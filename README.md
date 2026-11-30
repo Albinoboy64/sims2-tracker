@@ -130,9 +130,9 @@ the 🎮 button, and manage them in ⚙ Settings.
   Neighborhoods folder. Choose a **second copy** folder (another drive, a USB
   stick or OneDrive) to keep each backup there too, and select **Check** on a
   backup to see whether any Sims, households or family links in it are missing now.
-- **Search** for any Sim by name, job, LTW or note, and use **Show ▾** to
+- **Search** for any Sim by name, job, LTW, turn-on, badge or note, and use **Show ▾** to
   include family-bin households, townies, Sims who died or Sims who left the save.
-- **⬇ Export** downloads the neighborhood in the original spreadsheet layout,
+- **⬇ Export** downloads the neighborhood in the original spreadsheet layout (plus turn-ons and badges),
   if you ever want a copy. You don't need it: everything stays in the tracker.
 - **? Help** explains all of this inside the app.
 

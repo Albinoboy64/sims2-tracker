@@ -633,6 +633,13 @@ class Store:
     def set_hood_pref(self, hood, key, value):
         if key not in self.HOOD_PREFS:
             raise ValueError("unknown setting")
+        days = lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 < v <= 60
+        if value is not None and (
+                (key == "turn_days" and not days(value))
+                or (key == "turn_days_fam" and not (isinstance(value, dict) and all(days(v) for v in value.values())))
+                or (key == "checklist" and not (isinstance(value, dict) and all(isinstance(v, list) for v in value.values())))
+                or (key in ("rotation_out", "round_breaks") and not isinstance(value, list))):
+            raise ValueError("bad value")
         with self.lock, self.conn:
             if value is None:
                 self.conn.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:{key}",))
@@ -849,7 +856,8 @@ class Store:
         # Turn length in Sim days: one for everyone, or a household's own. A household whose
         # turn this round is still short of it stays "up next" until it's reached.
         def target(f):
-            own = (prefs.get("turn_days_fam") or {}).get(str(f))
+            fam_t = prefs.get("turn_days_fam")
+            own = fam_t.get(str(f)) if isinstance(fam_t, dict) else None
             t = own if own else prefs.get("turn_days")
             return int(t) if isinstance(t, (int, float)) and t > 0 else None
 

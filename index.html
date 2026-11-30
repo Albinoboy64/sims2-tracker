@@ -55,7 +55,8 @@ button:disabled { cursor: default; opacity: .5; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 700; margin: 0; white-space: nowrap; }
 .plumbob { width: 16px; height: 26px; background: linear-gradient(160deg, #8ce99a, #2f9e44 55%, #1b6e2c);
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-.hoods { display: flex; gap: 8px; overflow-x: auto; padding: 2px; flex: 1; min-width: 0; scrollbar-width: thin; }
+.hoods { display: flex; gap: 8px; overflow-x: auto; padding: 2px; flex: 1; min-width: min(100%, 340px); scrollbar-width: none; }
+.hoods::-webkit-scrollbar { display: none; }
 .hood { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; border: 1px solid var(--line);
   background: var(--panel); white-space: nowrap; }
 .hood:hover { border-color: var(--accent); }
@@ -430,6 +431,9 @@ table.careers { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.careers th, table.careers td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 table.careers th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 table.careers .here { font-size: 12px; margin-top: 2px; }
+table.careers .needs { font-size: 12px; color: var(--muted); margin-top: 2px; }
+table.careers td:nth-child(3) { min-width: 96px; }
+table.careers th, table.careers td { white-space: normal; }
 table.careers .here::before { content: "★ "; color: var(--accent); }
 .checklist { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
 .checklist h3 { margin: 0 0 8px; font-size: 14px; }
@@ -522,7 +526,7 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
     <div class="search">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <label class="sr" for="q">Search</label>
-      <input type="search" id="q" placeholder="Search Sims…" title="Search by name, career, Lifetime Want, notes and more. Press / to jump here." autocomplete="off">
+      <input type="search" id="q" placeholder="Search Sims…" title="Search by name, career, Lifetime Want, turn-ons, badges, notes and more. Press / to jump here." autocomplete="off">
     </div>
     <details class="menu" id="showMenu">
       <summary class="btn" title="Choose which Sims and columns to show">Show ▾</summary>
@@ -730,7 +734,14 @@ function renderHoods() {
     + ` title="${esc(hoodLabel(h))} (folder ${esc(h.folder)})${h.status === "missing" ? ": not in your game's save folder right now, showing what the tracker remembers" : ""}">`
     + (h.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph"></span>`)
     + `${esc(hoodLabel(h))}${(healthSummary.hoods[h.id] || {}).warn ? '<span class="warn-dot" title="The health check found something worth a look"></span>' : ""}</button>`).join("");
+  requestAnimationFrame(showCurrentHood);
 }
+/* The mouse wheel scrolls the neighborhood strip sideways when it doesn't all fit. */
+$("#hoods").addEventListener("wheel", e => {
+  const el = e.currentTarget;
+  if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); }
+}, {passive: false});
+function showCurrentHood() { $("#hoods .hood.on")?.scrollIntoView({block: "nearest", inline: "nearest"}); }
 $("#hoods").onclick = e => { const b = e.target.closest(".hood"); if (b && b.dataset.id !== current) select(b.dataset.id); };
 $("#locPanel").onclick = e => {
   const b = e.target.closest(".loc-item"); if (!b) return;
@@ -897,7 +908,8 @@ const an = w => (/^[AEIOU]/.test(w) ? "an " : "a ") + w;
 const SEARCH_FIELDS = ["first", "last", "household", "age", "zodiac", "aspiration", "asp2", "ltw", "career", "job", "hobby", "partner"];
 function searchText(s) {
   const n = data.notes?.[s.guid] || {}, g = data.goals?.[s.guid];
-  return SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), g ? [g.title] : [], notesFor(s.guid).map(x => x.text))
+  return SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), g ? [g.title] : [], notesFor(s.guid).map(x => x.text),
+    s.turn_ons || [], s.turn_offs || [], Object.keys(s.badges || {}))
     .join(" ").toLowerCase();
 }
 function groupsToShow() {
@@ -1289,8 +1301,8 @@ function renderMatchPanel() {
   $("#dBody").innerHTML = `<div class="match-filters">`
     + `<label>Show ${sel("mGender", matchPrefs.gender, [["any", "everyone"], ["Female", "women"], ["Male", "men"]])}</label>`
     + `<label>from ${sel("mWhere", matchPrefs.where, [["all", "the whole neighborhood"], ["hh", "households only"], ["town", "townies only"]])}</label></div>`
-    + `<p class="hint" style="margin-top:0">${shown.length} single ${shown.length === 1 ? "Sim" : "Sims"}${kinCount ? ` · ${kinCount} close relative${kinCount === 1 ? "" : "s"} left out (up to cousins)` : ""}. Sims ${esc(s.first)} already likes come first.</p>`
-    + (s.turn_ons?.length ? `<p class="hint" style="margin-top:0">⚡ ${esc(s.first)}'s turn-ons: <b>${esc(s.turn_ons.join(", "))}</b>${s.turn_offs?.length ? ` · turn-off: <b>${esc(s.turn_offs.join(", "))}</b>` : ""}. Sims who match come first.</p>` : "")
+    + `<p class="hint" style="margin-top:0">${shown.length} single ${shown.length === 1 ? "Sim" : "Sims"}${kinCount ? ` · ${kinCount} close relative${kinCount === 1 ? "" : "s"} left out (up to cousins)` : ""}. Sims ${esc(s.first)} already likes${s.turn_ons?.length ? " or who match" : ""} come first.</p>`
+    + (s.turn_ons?.length ? `<p class="hint" style="margin-top:0">⚡ ${esc(s.first)}'s turn-ons: <b>${esc(s.turn_ons.join(", "))}</b>${s.turn_offs?.length ? ` · turn-off: <b>${esc(s.turn_offs.join(", "))}</b>` : ""}.</p>` : "")
     + (scored.length ? scored.slice(0, LIMIT).map(({o, r, back, hits, offs, theirs}) => {
         const tags = relTags(r, back, s, o);
         const about = [o.age, o.playable ? o.household + " household" : "Townie", o.aspiration && o.aspiration + " aspiration", o.zodiac, o.job && o.job !== "Retired" ? o.job : ""].filter(Boolean);
@@ -1658,12 +1670,13 @@ function renderCareers() {
     const friends = c.req?.friends?.[lv] || 0;
     const hrs = j.hours?.[lv] ? `${hourTxt(j.start[lv])} – ${hourTxt(j.start[lv] + j.hours[lv])}` : "";
     const here = workers.filter(x => +x.level === lv);
-    return `<tr><td>${lv}</td><td><b>${esc(t)}</b>${here.length ? `<div class="here">${here.map(x => `<button class="simlink" data-open-sim="${x.guid}">${esc(x.first)}</button>`).join(", ")}</div>` : ""}</td>`
-      + `<td>${j.pay?.[lv] ? money(j.pay[lv]) : ""}</td><td>${hrs}${j.days?.[lv] ? `<br><small>${j.days[lv]} days a week</small>` : ""}</td>`
-      + `<td>${skills.join(", ") || "–"}</td><td>${friends || "–"}</td></tr>`;
+    const needs = [skills.join(", "), friends ? `${friends} family friend${friends === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+    return `<tr><td>${lv}</td><td><b>${esc(t)}</b><div class="needs">${needs ? "Needs " + esc(needs) : "No skills needed"}</div>`
+      + `${here.length ? `<div class="here">${here.map(x => `<button class="simlink" data-open-sim="${x.guid}">${esc(x.first)}</button>`).join(", ")}</div>` : ""}</td>`
+      + `<td>${j.pay?.[lv] ? `<b>${money(j.pay[lv])}</b> a day` : ""}${hrs ? `<br><small>${hrs}</small>` : ""}${j.days?.[lv] ? `<br><small>${j.days[lv]} days a week</small>` : ""}</td></tr>`;
   }).join("");
   body.innerHTML = `<div class="match-pick"><label for="careerSel">Career</label> <select id="careerSel">${all.map(e => opt(e[0], label(e), e[0] === careerPick)).join("")}</select></div>`
-    + `<div class="table-wrap"><table class="careers"><thead><tr><th>Level</th><th>Job</th><th>Pay a day</th><th>Hours</th><th>Skills needed</th><th>Family friends</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    + `<div class="table-wrap"><table class="careers"><thead><tr><th>Level</th><th>Job and what's needed</th><th>Pay and hours</th></tr></thead><tbody>${rows}</tbody></table></div>`
     + `<p class="hint">${workers.length ? `In ${esc(data.name)}: ${workers.length} Sim${workers.length === 1 ? "" : "s"} in this career (shown on their level). ` : ""}Read from your own game, so it includes every pack you have. Skills and family friends are what's needed to be promoted to that level.</p>`;
   $("#careerSel").onchange = e => { careerPick = e.target.value; store.set("careerPick", careerPick); renderCareers(); };
 }

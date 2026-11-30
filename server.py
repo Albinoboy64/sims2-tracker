@@ -31,7 +31,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "4.5"
+VERSION = "4.6"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -343,7 +343,8 @@ class Watcher(threading.Thread):
     def ensure_tables(self):
         """Career and want names come from the player's own game (first start, or if missing)."""
         import build_tables
-        if os.path.exists(os.path.join(HERE, "careers.json")) and os.path.exists(os.path.join(HERE, "wants.json"))                 and sims2data.TABLES_VERSION >= build_tables.TABLES_VERSION:
+        have = all(os.path.exists(os.path.join(HERE, f)) for f in ("careers.json", "wants.json"))
+        if have and sims2data.TABLES_VERSION >= build_tables.TABLES_VERSION:
             return
         self.progress = {"busy": True, "message": "Reading career and want names from your game…"}
         try:
@@ -416,9 +417,9 @@ def request_quit():
 # ---------------------------------------------------------------- export
 HEADERS = ["Rotation", "Household", "Last Name", "First Name", "Role", "Age", "Zodiac", "Aspiration",
            "2nd Asp", "LTW", "Career", "Level", "Job", "Hobby", "Bank Acct", "Generation",
-           "Partner", "Notes", "Custom LTW", "Asp Points", "Last Played"]
-OPTIONAL_COLS = {"Role", "2nd Asp", "Generation"}   # left out when nobody has one
-WIDTHS = [9, 14, 13, 13, 11, 9, 12, 12, 10, 30, 15, 6, 24, 16, 11, 10, 22, 40, 30, 11, 18]
+           "Partner", "Notes", "Custom LTW", "Asp Points", "Last Played", "Turn-ons", "Turn-off", "Badges"]
+OPTIONAL_COLS = {"Role", "2nd Asp", "Generation", "Turn-ons", "Turn-off", "Badges"}   # left out when nobody has one
+WIDTHS = [9, 14, 13, 13, 11, 9, 12, 12, 10, 30, 15, 6, 24, 16, 11, 10, 22, 40, 30, 11, 18, 26, 16, 30]
 
 
 def legacy_roles(sims, founder, notes):
@@ -484,9 +485,11 @@ def export_rows(data):
                 s.get("asp_points") or "",
                 time.strftime("%d %b %Y %H:%M", time.localtime(played[str(fam["id"])]["last"]))
                 if k == 0 and (played.get(str(fam["id"])) or {}).get("last") else "",
+                ", ".join(s.get("turn_ons") or []), ", ".join(s.get("turn_offs") or []),
+                ", ".join(f"{b} ({lvl.lower()})" for b, lvl in sorted((s.get("badges") or {}).items())),
             ])
         rows.append([])
-    # leave out columns nobody has (Role and Generation need a legacy founder; 2nd Asp needs the pack)
+    # leave out columns nobody has (Role and Generation need a legacy founder; 2nd Asp, turn-ons and badges need packs)
     drop = [k for k, h in enumerate(HEADERS) if h in OPTIONAL_COLS and not any(len(r) > k and r[k] not in ("", None) for r in rows[1:])]
     if drop:
         rows = [[v for k, v in enumerate(r) if k not in drop] for r in rows]
