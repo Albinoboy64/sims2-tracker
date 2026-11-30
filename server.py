@@ -30,7 +30,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "3.2"
+VERSION = "3.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("rotation", "role", "asp2", "subhobby", "generation", "heir")
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")

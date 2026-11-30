@@ -22,6 +22,11 @@ Double-click **Sims 2 Tracker.exe**. It opens in its own window. Close the
 window and the tracker stops. Your data lives in that folder's `data` folder,
 so copying the folder copies everything.
 
+The window opens at a size that suits your screen (1080p, 1440p or 4K). If the
+table has more columns than fit, a **More Columns ›** button appears at the
+bottom right, and the Sims' names stay pinned on the left while you scroll. To
+make text bigger or smaller, hold **Ctrl** and press **+** or **−**.
+
 The first time, it reads the career and want names from your own copy of the
 game (a few seconds), so they always match the packs you have.
 

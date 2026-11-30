@@ -24,7 +24,25 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
+html, body { height: 100%; }
+/* App layout: header on top, the table fills the rest of the window and scrolls on its own,
+   so its scrollbars and column names are always on screen whatever the window size. */
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
+  display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+#updBanner, #banner { flex: none; }
+.tablebox { position: relative; flex: 1; min-height: 0; display: flex; }
+.edge { position: absolute; top: 0; width: 40px; pointer-events: none; z-index: 3; opacity: 0; transition: opacity .15s; }
+.edge.r { background: linear-gradient(to right, transparent, color-mix(in srgb, var(--ink) 14%, transparent)); }
+.edge.l { left: 0; background: linear-gradient(to left, transparent, color-mix(in srgb, var(--ink) 14%, transparent)); }
+.edge.on { opacity: 1; }
+.morecols { position: absolute; bottom: 22px; z-index: 4; border-radius: 999px; padding: 8px 14px; border: 0; font-weight: 700;
+  background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); }
+.morecols:hover { background: var(--accent-strong); }
+th.stick, td.stick { position: sticky; left: calc(-1 * var(--padx)); z-index: 1; background: var(--panel); }
+thead th.stick { z-index: 3; }
+tbody tr:not(.hh):hover td.stick { background: color-mix(in srgb, var(--accent-soft) 45%, var(--panel)); }
+.wrap.scrolled-x td.stick, .wrap.scrolled-x th.stick { box-shadow: 6px 0 8px -6px color-mix(in srgb, var(--ink) 30%, transparent); }
+.morecols.l { left: 24px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .5; }
@@ -32,7 +50,7 @@ button:disabled { cursor: default; opacity: .5; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- header ---------- */
-.top { position: sticky; top: 0; z-index: 6; background: var(--panel); border-bottom: 1px solid var(--line); }
+.top { position: relative; flex: none; z-index: 6; background: var(--panel); border-bottom: 1px solid var(--line); }
 .brand-row { display: flex; align-items: center; gap: 12px 20px; padding: 10px 20px 8px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 700; margin: 0; white-space: nowrap; }
 .plumbob { width: 16px; height: 26px; background: linear-gradient(160deg, #8ce99a, #2f9e44 55%, #1b6e2c);
@@ -142,17 +160,19 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .welcome li { margin: 6px 0; }
 
 /* ---------- table ---------- */
-.wrap { padding: 14px 20px 60px; overflow-x: auto; }
+.wrap { --padx: 20px; padding: 0 var(--padx) 70px; overflow: auto; flex: 1; min-width: 0; }
+.wrap > .welcome, .wrap > .empty { margin-top: 40px; }
+.wrap > table { margin-top: 14px; }
 table { border-collapse: separate; border-spacing: 0; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 th, td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; vertical-align: middle; }
-thead th { background: var(--panel); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; cursor: help; }
+thead th { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 0 var(--line); background: var(--panel); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; cursor: help; }
 thead th:first-child { border-top-left-radius: var(--radius); }
 thead th:last-child { border-top-right-radius: var(--radius); }
 thead th.mine { color: #a07d10; }
 @media (prefers-color-scheme: dark) { thead th.mine { color: #e3c260; } }
 tbody tr:not(.hh):hover td { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
 tr.hh td { background: var(--hh); padding-top: 9px; padding-bottom: 9px; }
-.hh-name { font-weight: 700; letter-spacing: .05em; background: none; border: 0; padding: 0; color: inherit; font-size: 13.5px; }
+.hh-name { position: sticky; left: calc(12px - var(--padx)); display: inline-block; font-weight: 700; letter-spacing: .05em; background: none; border: 0; padding: 0; color: inherit; font-size: 13.5px; }
 button.hh-name:hover { color: var(--accent-strong); text-decoration: underline; }
 .hh-meta { color: var(--muted); margin-left: 10px; font-size: 12.5px; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -435,7 +455,7 @@ th.sk { text-align: center; }
 
 @media (max-width: 760px) {
   .brand-row, .tools, .legend { padding-left: 16px; padding-right: 16px; }
-  .wrap { padding: 12px 16px 50px; }
+  .wrap { --padx: 16px; padding: 0 var(--padx) 60px; }
   .banner { margin-left: 16px; margin-right: 16px; }
   .status { width: 100%; }
   .facts { grid-template-columns: 1fr; }
@@ -453,7 +473,8 @@ th.sk { text-align: center; }
     </details>
     <nav class="hoods" id="hoods" aria-label="Neighborhoods"></nav>
     <div class="status" role="status"><span class="dot idle" id="dot"></span><span id="status">Starting…</span></div>
-    <div class="corner"><button class="btn small" id="settingsBtn" title="Settings: game folders, your data, and closing the tracker">⚙ Settings</button>
+    <div class="corner"><a class="btn small" id="exportBtn" href="#" title="Download this neighborhood as an Excel spreadsheet">⬇ Export</a>
+      <button class="btn small" id="settingsBtn" title="Settings: game folders, your data, and closing the tracker">⚙ Settings</button>
       <button class="btn small" id="helpBtn" title="How the tracker works">? Help</button></div>
   </div>
   <div class="tools">
@@ -484,7 +505,6 @@ th.sk { text-align: center; }
     <button class="btn" id="recentBtn" title="Everything that has changed in this neighborhood, newest first">🕘 What's New</button>
     <button class="btn" id="bdayBtn" title="Who grows up next in this neighborhood">🎂 Birthdays <span class="badge soft" id="bdayBadge"></span></button>
     <button class="btn" id="healthBtn" title="Checks this neighborhood for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button>
-    <a class="btn" id="exportBtn" href="#" title="Download this neighborhood as an Excel spreadsheet">⬇ Export</a>
   </div>
   <div class="legend">
     <span>Select a <b>name</b> to see a Sim's details.</span>
@@ -495,7 +515,12 @@ th.sk { text-align: center; }
 
 <div id="updBanner"></div>
 <div id="banner"></div>
-<main class="wrap" id="main"></main>
+<div class="tablebox" id="tablebox">
+  <main class="wrap" id="main"></main>
+  <span class="edge l" id="edgeL"></span><span class="edge r" id="edgeR"></span>
+  <button class="morecols l" id="moreL" hidden title="Scroll back to the first columns">‹ Back</button>
+  <button class="morecols" id="moreR" hidden title="Some columns don't fit in the window. Select to scroll right (or hold Shift and use your mouse wheel).">More Columns ›</button>
+</div>
 
 <div class="shade" id="shade"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dName">
@@ -872,7 +897,7 @@ function render(flashChanges) {
   const q = $("#q").value.trim().toLowerCase();
   const faces = $("#showFaces").checked;
   const C = cols(), fundsAt = C.findIndex(c => c[0] === "funds");
-  $("#grid thead").innerHTML = "<tr>" + C.map(c => `<th class="${c[2]}" title="${esc(c[3])}">${c[1]}</th>`).join("") + "</tr>";
+  $("#grid thead").innerHTML = "<tr>" + C.map(c => `<th class="${c[2]}${c[0] === "first" ? " stick" : ""}" title="${esc(c[3])}">${c[1]}</th>`).join("") + "</tr>";
   const next = new Map();
   let html = "";
   for (const {fam, members} of groupsToShow()) {
@@ -898,7 +923,7 @@ function render(flashChanges) {
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v ?? ""}</td>`; }
         if (key === "rotation" || key === "funds") return "<td></td>";
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : ""}</td>`;
-        if (key === "first") return `<td><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}</button>${isHeir(s) ? '<span class="heir" title="Heir">👑</span>' : ""}`
+        if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}</button>${isHeir(s) ? '<span class="heir" title="Heir">👑</span>' : ""}`
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
         if (key === "goal") {
           const g = data.goals?.[s.guid];
@@ -921,6 +946,7 @@ function render(flashChanges) {
     }
   }
   prevVals = next;
+  requestAnimationFrame(() => typeof updateEdges === "function" && updateEdges());
   $("#grid tbody").innerHTML = html || `<tr><td colspan="${C.length}"><div class="empty">`
     + (q ? `<h2>No Sims match “${esc(q)}”</h2>Try another word, or clear the search box.` : `<h2>Nobody to show</h2>Try turning on more groups under <b>Show ▾</b>.`) + `</div></td></tr>`;
 }
@@ -1518,6 +1544,7 @@ function renderHelpPanel() {
     <h3>Closing the tracker</h3>
     <p>Just close the tracker window. It stops by itself shortly after. You can also use <b>⚙ Settings → Close the tracker</b>.</p>
     <h3>Shortcuts</h3>
+    <p>If the window is too narrow for every column, a <b>More Columns ›</b> button appears at the bottom right. You can also hold <span class="chip">Shift</span> and use your mouse wheel to scroll sideways. Text too small or too large? Hold <span class="chip">Ctrl</span> and press <span class="chip">+</span> or <span class="chip">−</span> (<span class="chip">Ctrl</span> + <span class="chip">0</span> resets it).</p>
     <p><span class="chip">/</span> jumps to search · <span class="chip">Esc</span> closes whatever is open · <span class="chip">Enter</span> saves a yellow box · <span class="chip">Ctrl + Enter</span> adds a note</p>
   </div>`;
 }
@@ -2235,6 +2262,25 @@ $("#statsBody").addEventListener("click", e => {
 const closeStats = () => { $("#statsview").classList.remove("show"); tip.classList.remove("show"); };
 $("#statsBtn").onclick = openStats;
 $("#statsClose").onclick = closeStats;
+
+/* ================= more columns than fit ================= */
+function updateEdges() {
+  const m = $("#main"), over = m.scrollWidth - m.clientWidth, x = m.scrollLeft;
+  const sbW = m.offsetWidth - m.clientWidth, sbH = m.offsetHeight - m.clientHeight;
+  const right = over > 4 && x < over - 4, left = x > 4;
+  $("#moreR").hidden = !right; $("#moreL").hidden = !left;
+  $("#moreR").style.right = (sbW + 16) + "px";
+  $("#moreR").style.bottom = $("#moreL").style.bottom = (sbH + 16) + "px";
+  $("#edgeR").style.right = sbW + "px";
+  $("#edgeR").style.bottom = $("#edgeL").style.bottom = sbH + "px";
+  $("#edgeR").classList.toggle("on", right); $("#edgeL").classList.toggle("on", left);
+  m.classList.toggle("scrolled-x", left);
+}
+$("#main").addEventListener("scroll", updateEdges, {passive: true});
+addEventListener("resize", updateEdges);
+new ResizeObserver(updateEdges).observe($("#main"));
+$("#moreR").onclick = () => $("#main").scrollBy({left: $("#main").clientWidth * .7, behavior: "smooth"});
+$("#moreL").onclick = () => $("#main").scrollTo({left: 0, behavior: "smooth"});
 
 /* ================= updates ================= */
 let UPD = null;

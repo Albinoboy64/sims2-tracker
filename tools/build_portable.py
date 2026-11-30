@@ -243,6 +243,22 @@ static class Program
         return null;
     }
 
+    // Fit the window to the screen: Windows reports the usable area (minus the taskbar) in the
+    // same scaled units the browser uses, so a 1080p laptop at 125% gives about 1536 x 824.
+    // Small screens get a maximised window; bigger ones a comfortable size, centred.
+    static string WindowSize()
+    {
+        try
+        {
+            var wa = Screen.PrimaryScreen.WorkingArea;
+            if (wa.Width < 1500 || wa.Height < 940) return " --start-maximized";
+            int w = Math.Min(Math.Max((int)(wa.Width * 0.82), 1400), 2200);
+            int h = Math.Min(Math.Max((int)(wa.Height * 0.88), 900), 1400);
+            return " --window-size=" + w + "," + h + " --window-position=" + (wa.Left + (wa.Width - w) / 2) + "," + (wa.Top + (wa.Height - h) / 2);
+        }
+        catch { return " --start-maximized"; }
+    }
+
     static Process OpenWindow(int port, string data)
     {
         string url = "http://127.0.0.1:" + port + "/";
@@ -253,7 +269,7 @@ static class Program
         if (browser != null)
         {
             string profile = Path.Combine(data, "window");
-            string args = "--app=" + url + " --user-data-dir=" + Q(profile) + " --window-size=1400,900 --no-first-run " +
+            string args = "--app=" + url + " --user-data-dir=" + Q(profile) + WindowSize() + " --no-first-run " +
                           "--no-default-browser-check --disable-background-timer-throttling --disable-renderer-backgrounding " +
                           "--disable-features=msEdgeStartupBoost,Translate --disable-sync";
             try { return Process.Start(new ProcessStartInfo(browser, args) { UseShellExecute = false }); }
