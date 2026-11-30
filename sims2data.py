@@ -9,7 +9,7 @@ import os
 import re
 import struct
 
-from dbpf import Package
+from dbpf import Package, open_cached
 
 T_SDSC, T_FAMI, T_SREL, T_SWAF = 0xAACE2EFB, 0x46414D49, 0xCC364C2A, 0xCD95548E
 T_NGBH = 0x4E474248
@@ -450,7 +450,7 @@ def storytelling(hood_dir):
 def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
     """Return {"families": [...], "sims": [...]} for one neighborhood folder."""
     pkg_path = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))[0]
-    p = Package(pkg_path)
+    p = open_cached(pkg_path)
     faces = {} if with_faces else None
     names = _character_names(hood_dir, faces, faces_since)
 

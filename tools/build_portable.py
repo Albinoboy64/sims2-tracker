@@ -27,10 +27,17 @@ APP_FILES = ["server.py", "db.py", "sims2data.py", "dbpf.py", "discovery.py", "h
              "index.html"]   # careers.json / wants.json are built from the player's own game on first start
 CSC = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
-# Parts of Python the tracker never uses (keeps the download small).
+# Parts of Python the tracker never uses (keeps the download small). The tracker has no
+# windows of its own (the page runs in Edge; the folder picker is Windows' own), so the
+# Tk toolkit goes too, as do test, packaging, async and debugging modules.
 SKIP_DIRS = {"test", "tests", "idlelib", "turtledemo", "ensurepip", "site-packages", "__pycache__", "lib2to3",
-             "pydoc_data", "Doc", "Scripts", "include", "libs", "Tools", "demos", "tzdata"}
-SKIP_FILES = {"python_d.exe", "pythonw_d.exe", "NEWS.txt"}
+             "pydoc_data", "Doc", "Scripts", "include", "libs", "Tools", "demos", "tzdata", "tcl", "tkinter",
+             "venv", "unittest", "asyncio", "concurrent", "multiprocessing", "_pyrepl", "xmlrpc", "wsgiref",
+             "curses", "dbm", "zoneinfo", "tomllib", "sysconfigdata"}
+SKIP_FILES = {"python_d.exe", "pythonw_d.exe", "NEWS.txt", "_tkinter.pyd", "tcl86t.dll", "tk86t.dll",
+              "_asyncio.pyd", "_multiprocessing.pyd", "_overlapped.pyd", "_zstd.pyd", "winsound.pyd", "_ctypes_test.pyd",
+              "turtle.py", "pydoc.py", "doctest.py", "_pydecimal.py", "pdb.py", "py.ico", "pyc.ico", "pyd.ico"}
+SKIP_PREFIX = ("_test",)   # _testcapi.pyd and friends
 SKIP_EXT = {".pdb", ".lib", ".pyc"}
 
 
@@ -316,24 +323,50 @@ HELP
 
 # ---------------------------------------------------------------- build
 def copy_runtime(dest):
+    """A private, trimmed Python: the program and its DLLs as files, and the standard library
+    pre-compiled into one zip (like Python's official "embeddable" edition). Smaller on disk
+    and quicker to start, since nothing is compiled on the player's PC."""
+    import py_compile
+    import tempfile
     src = sys.base_prefix
-    total = 0
-    for dirpath, dirnames, filenames in os.walk(src):
-        rel = os.path.relpath(dirpath, src)
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not (rel == "." and d == "Lib" and False)]
-        if rel.startswith(("tcl" + os.sep + "tk8", "tcl" + os.sep + "tcl8")) and os.path.basename(dirpath) in ("demos", "images"):
-            dirnames[:] = []
-            continue
-        os.makedirs(os.path.join(dest, rel), exist_ok=True)
-        for f in filenames:
-            if f in SKIP_FILES or os.path.splitext(f)[1] in SKIP_EXT:
-                continue
-            shutil.copy2(os.path.join(dirpath, f), os.path.join(dest, rel, f))
-            total += os.path.getsize(os.path.join(dirpath, f))
-    # A ._pth file makes this Python ignore any other Python setup on the PC (PYTHONPATH, registry...).
     ver = f"{sys.version_info.major}{sys.version_info.minor}"
+    total = 0
+    os.makedirs(dest, exist_ok=True)
+
+    def keep(name):
+        return name not in SKIP_FILES and os.path.splitext(name)[1] not in SKIP_EXT and not name.startswith(SKIP_PREFIX)
+
+    # 1) the program, its DLLs and compiled modules
+    for f in os.listdir(src):
+        full = os.path.join(src, f)
+        if os.path.isfile(full) and keep(f) and f.lower().endswith((".exe", ".dll", ".txt")):
+            shutil.copy2(full, os.path.join(dest, f))
+            total += os.path.getsize(full)
+    os.makedirs(os.path.join(dest, "DLLs"), exist_ok=True)
+    for f in os.listdir(os.path.join(src, "DLLs")):
+        if keep(f) and f.lower().endswith((".pyd", ".dll")):
+            shutil.copy2(os.path.join(src, "DLLs", f), os.path.join(dest, "DLLs", f))
+            total += os.path.getsize(os.path.join(src, "DLLs", f))
+
+    # 2) the standard library, pre-compiled, in python3XX.zip
+    lib = os.path.join(src, "Lib")
+    zpath = os.path.join(dest, f"python{ver}.zip")
+    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for dirpath, dirnames, filenames in os.walk(lib):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            for f in filenames:
+                if not f.endswith(".py") or not keep(f):
+                    continue
+                rel = os.path.relpath(os.path.join(dirpath, f), lib)
+                pyc = os.path.join(tmp, rel + "c")
+                os.makedirs(os.path.dirname(pyc), exist_ok=True)
+                py_compile.compile(os.path.join(dirpath, f), cfile=pyc, dfile=rel, doraise=True,
+                                   invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+                z.write(pyc, rel.replace(os.sep, "/") + "c")
+    total += os.path.getsize(zpath)
+    # A ._pth file makes this Python ignore any other Python setup on the PC (PYTHONPATH, registry...).
     with open(os.path.join(dest, f"python{ver}._pth"), "w", encoding="ascii") as f:
-        f.write("Lib\nDLLs\n..\\app\n")
+        f.write(f"python{ver}.zip\nDLLs\n..\\app\n")
     return total
 
 

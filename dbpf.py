@@ -57,12 +57,10 @@ def qfs_decompress(data):
             src = o - off
             if off >= copy:
                 out[o:o + copy] = out[src:src + copy]
-                o += copy
-            else:  # overlapping copy
-                for _ in range(copy):
-                    out[o] = out[src]
-                    o += 1
-                    src += 1
+            else:  # overlapping copy: the last `off` bytes repeat (a run)
+                run = out[src:o]
+                out[o:o + copy] = (run * (copy // off + 1))[:copy]
+            o += copy
         if c0 >= 0xFC:
             break
     return bytes(out)
@@ -72,6 +70,7 @@ class Package:
     def __init__(self, path):
         with open(path, "rb") as f:
             self.raw = f.read()
+        self._unpacked = {}   # offset -> decompressed resource (each is unpacked only once)
         raw = self.raw
         if raw[:4] != b"DBPF":
             raise ValueError(f"{path}: not a DBPF package")
@@ -103,10 +102,32 @@ class Package:
 
     def data(self, e):
         t, g, i, i2, off, sz = e
-        d = self.raw[off:off + sz]
-        if (t, g, i, i2) in self.compressed:
-            d = qfs_decompress(d)
+        if (t, g, i, i2) not in self.compressed:
+            return self.raw[off:off + sz]
+        d = self._unpacked.get(off)
+        if d is None:
+            d = self._unpacked[off] = qfs_decompress(self.raw[off:off + sz])
         return d
 
     def of_type(self, t):
         return [e for e in self.entries if e[0] == t]
+
+
+_open = {}   # path -> ((mtime_ns, size), Package): the last few packages read
+
+
+def open_cached(path, keep=2):
+    """The same Package for the same unchanged file, so the save reader and the health
+    check share one read and one decompression per save."""
+    import os
+    st = os.stat(path)
+    key = (st.st_mtime_ns, st.st_size)
+    hit = _open.get(path)
+    if hit and hit[0] == key:
+        return hit[1]
+    pkg = Package(path)
+    _open.pop(path, None)
+    _open[path] = (key, pkg)
+    while len(_open) > keep:
+        _open.pop(next(iter(_open)))
+    return pkg

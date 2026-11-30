@@ -14,7 +14,7 @@ import os
 import struct
 
 import sims2data as S
-from dbpf import Package
+from dbpf import Package, open_cached
 
 KEY_TYPES = {S.T_SDSC: "Sim", S.T_FAMI: "household", S.T_SREL: "relationship", S.T_SWAF: "wants",
              S.T_NGBH: "memories", S.T_FAMILY_TIES: "family tree", S.T_STR: "text"}
@@ -32,7 +32,7 @@ def check_neighborhood(hood_dir):
         return [{"level": "warn", "title": "No neighborhood file", "detail": "This folder has no neighborhood file.",
                  "advice": "If the game can't open this neighborhood, restore it from a backup.", "names": []}]
     try:
-        p = Package(pkg_paths[0])
+        p = open_cached(pkg_paths[0])
     except Exception as e:  # noqa: BLE001
         return [{"level": "warn", "title": "The neighborhood file can't be opened",
                  "detail": f"The tracker couldn't read it ({e}).",

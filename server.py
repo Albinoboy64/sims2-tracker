@@ -30,7 +30,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "3.4"
+VERSION = "3.5"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("rotation", "role", "asp2", "subhobby", "generation", "heir")
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -381,23 +381,73 @@ def career_requirements():
     return out
 
 
+DESKTOP_GUID = "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}"
+PROGRAMS_GUID = "{A77F5D77-2E2B-44C3-A6A2-ABA601054A51}"   # Start menu > Programs
+
+
+def make_shortcuts():
+    """Desktop and Start-menu shortcuts to Sims 2 Tracker.exe (portable app only).
+    Returns the folders they were put in."""
+    import subprocess
+    exe = os.path.join(os.path.dirname(HERE), "Sims 2 Tracker.exe")
+    if not PORTABLE or not os.path.exists(exe):
+        raise ValueError("Shortcuts can only be made from the Sims 2 Tracker app.")
+    made = []
+    for guid in (DESKTOP_GUID, PROGRAMS_GUID):
+        folder = discovery._known_folder(guid)
+        if not folder or not os.path.isdir(folder):
+            continue
+        q = lambda v: "'" + str(v).replace("'", "''") + "'"   # PowerShell single-quoted string
+        lnk = os.path.join(folder, "Sims 2 Tracker.lnk")
+        script = (f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut({q(lnk)});$s.TargetPath={q(exe)};"
+                  f"$s.WorkingDirectory={q(os.path.dirname(exe))};$s.IconLocation={q(exe + ',0')};"
+                  f"$s.Description='Sims 2 Tracker';$s.Save()")
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                           capture_output=True, timeout=30, creationflags=0x08000000)  # no console window
+        if r.returncode == 0 and os.path.exists(lnk):
+            made.append(folder)
+    if not made:
+        raise ValueError("Windows didn't let the tracker make shortcuts.")
+    return made
+
+
 _dialog_lock = threading.Lock()
 
 
 def pick_folder():
-    """Windows folder picker (runs on this PC, shown on top of other windows)."""
-    if not _dialog_lock.acquire(blocking=False):
+    """Windows' own folder picker, shown on top of the tracker window. Returns a path or None.
+    (Uses Windows directly, so the app doesn't need to carry a separate window toolkit.)"""
+    if os.name != "nt" or not _dialog_lock.acquire(blocking=False):
         return None
     try:
-        import tkinter
-        from tkinter import filedialog
-        root = tkinter.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        path = filedialog.askdirectory(title="Choose your Sims 2 folder (the one with a Neighborhoods folder inside)",
-                                       mustexist=True)
-        root.destroy()
-        return path or None
+        import ctypes
+        from ctypes import wintypes
+
+        class BROWSEINFO(ctypes.Structure):
+            _fields_ = [("hwndOwner", wintypes.HWND), ("pidlRoot", ctypes.c_void_p), ("pszDisplayName", wintypes.LPWSTR),
+                        ("lpszTitle", wintypes.LPCWSTR), ("ulFlags", wintypes.UINT), ("lpfn", ctypes.c_void_p),
+                        ("lParam", wintypes.LPARAM), ("iImage", ctypes.c_int)]
+        ole32, shell32, user32 = ctypes.WinDLL("ole32"), ctypes.WinDLL("shell32"), ctypes.WinDLL("user32")
+        shell32.SHBrowseForFolderW.restype = ctypes.c_void_p
+        shell32.SHBrowseForFolderW.argtypes = (ctypes.POINTER(BROWSEINFO),)
+        shell32.SHGetPathFromIDListW.argtypes = (ctypes.c_void_p, wintypes.LPWSTR)
+        ole32.CoTaskMemFree.argtypes = (ctypes.c_void_p,)
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        ole32.OleInitialize(None)
+        try:
+            name = ctypes.create_unicode_buffer(260)
+            info = BROWSEINFO(user32.GetForegroundWindow(), None, ctypes.cast(name, wintypes.LPWSTR),
+                              "Choose your Sims 2 folder (the one with a Neighborhoods folder inside).",
+                              0x0001 | 0x0040 | 0x0200, None, 0, 0)  # folders only, resizable, no "New folder" button
+            pidl = shell32.SHBrowseForFolderW(ctypes.byref(info))
+            if not pidl:
+                return None
+            path = ctypes.create_unicode_buffer(1024)
+            ok = shell32.SHGetPathFromIDListW(pidl, path)
+            ole32.CoTaskMemFree(pidl)
+            return path.value if ok and path.value else None
+        finally:
+            ole32.OleUninitialize()
     finally:
         _dialog_lock.release()
 
@@ -500,7 +550,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"app": "sims2-tracker", "version": VERSION})
             if path == "/api/status":
                 w = self.watcher
-                return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION,
+                return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION, "portable": PORTABLE,
                                         "data": os.path.abspath(self.store.path), "instances": self.store.instances()})
             if path == "/api/hoods":
                 insts = {i["id"]: i for i in self.store.instances()}
@@ -622,6 +672,12 @@ class Handler(BaseHTTPRequestHandler):
                         request_quit()
                     return None
                 return self._send(400, {"error": "unknown action"})
+            if path == "/api/shortcuts":
+                try:
+                    made = make_shortcuts()
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+                return self._send(200, {"ok": True, "count": len(made)})
             if path == "/api/rescan":
                 started = self.watcher.start_deep_scan()
                 return self._send(200, {"ok": True, "started": started})
@@ -654,12 +710,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
 
             # ----- per-neighborhood actions -----
-            m = re.fullmatch(r"/api/(notes|goal|journal|prefs)/([^/]+)", path)
+            m = re.fullmatch(r"/api/(notes|goal|journal|prefs|rotation)/([^/]+)", path)
             if not m:
                 return self._send(404, {"error": "not found"})
             action, hood = m.group(1), self._hood(m.group(2))
             if not hood:
                 return self._send(404, {"error": "no such neighborhood"})
+            if action == "rotation":
+                ids = body.get("order") or []
+                if not isinstance(ids, list) or len(ids) > 500 or not all(isinstance(x, int) for x in ids):
+                    return self._send(400, {"error": "bad order"})
+                self.store.set_rotation_order(hood, ids)
+                return self._send(200, {"ok": True})
             if action == "prefs":
                 value = body.get("value")
                 if len(json.dumps(value)) > 20_000:

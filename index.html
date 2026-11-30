@@ -397,12 +397,21 @@ th.sk { text-align: center; }
 
 /* ---------- rotation ---------- */
 .rot { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; background: var(--panel-2); }
+.rot { cursor: grab; }
+.rot.dragging { opacity: .4; }
+.rot.drop-before { box-shadow: 0 -3px 0 var(--accent); }
+.rot.drop-after { box-shadow: 0 3px 0 var(--accent); }
+.rot .grip { color: var(--muted); font-size: 18px; line-height: 1; cursor: grab; user-select: none; flex: none; }
+.rot:hover .grip { color: var(--accent-strong); }
+.rot .mv { display: flex; gap: 0; opacity: 0; }
+.rot:hover .mv, .rot .mv:focus-within { opacity: 1; }
+.rot .mv .btn { padding: 4px 5px; }
+.draghint { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 10px; border-radius: 10px;
+  background: var(--hh); font-size: 13px; }
 .rot.next { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .rot.done { opacity: .7; }
 .rot .rot-n { width: 26px; height: 26px; border-radius: 50%; background: var(--hh); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; flex: none; }
 .rot.next .rot-n { background: var(--accent); color: var(--accent-ink); }
-.rot [data-rot-out] { opacity: 0; }
-.rot:hover [data-rot-out], .rot [data-rot-out]:focus { opacity: 1; }
 .rot input.num { width: 46px; text-align: center; padding: 5px; border: 1px dashed var(--mine-line); background: var(--mine); border-radius: 6px; }
 .rot input.num.rot-pos { width: 38px; height: 34px; border-radius: 50%; padding: 0; font-weight: 800; text-align: center; flex: none; }
 .rot.next input.rot-pos { border: 2px solid var(--accent); }
@@ -742,6 +751,7 @@ async function select(id) {
   closePanel(true); closeTree(); closeStats();
   renderHoods();
   $("#exportBtn").href = `/api/export/${encodeURIComponent(id)}.xlsx`;
+  document.title = h ? `${hoodLabel(h)} · Sims 2 Tracker` : "Sims 2 Tracker";
   $("#main").innerHTML = `<div class="empty">Loading…</div>`;
   await refresh(true);
 }
@@ -1301,6 +1311,7 @@ function describe(c) {
     case "love": return c.new ? `💕 Fell in love with ${esc(c.new)}` : `No longer in love with ${esc(c.old)}`;
     case "enemy": return c.new ? `😠 Became enemies with ${esc(c.new)}` : `Made peace with ${esc(c.old)}`;
     case "heir": return c.new ? "👑 Marked as heir" : "No longer marked as heir";
+    case "rotation_order": return c.new === "automatic order" ? "🔄 Rotation back to the automatic order" : "🔄 Rotation order changed";
     case "note_added": return `📝 Note added: “${esc(c.new)}”`;
     case "note_edited": return `📝 Note edited: “${esc(c.new)}”`;
     case "note_deleted": return `📝 Note deleted: “${esc(c.old)}”`;
@@ -1440,6 +1451,9 @@ async function renderSettingsPanel() {
     + `<div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-act2="add-loc">➕ Add a Sims 2 folder…</button>
        <button class="btn" data-act2="rescan" ${deep.running ? "disabled" : ""}>${deep.running ? `<span class="spinner"></span> Searching this PC…` : "🔍 Search this PC again"}</button></div>
        <p class="hint">${deep.last ? "Last full search: " + when(deep.last) + ". " : ""}The tracker searches your drives about once a week, reading folder names only.</p>
+    ${st.portable ? `<h3 class="sec">Shortcuts</h3>
+    <p style="margin:0 0 8px">Start the tracker from your desktop or the Start menu, without opening its folder.</p>
+    <button class="btn" data-act2="shortcuts">🖥 Add Desktop &amp; Start Menu Shortcuts</button>` : ""}
     <h3 class="sec">Your data</h3>
     <p style="margin:0">Your notes, your own details, custom goals, history and photos are kept in:</p>
     <p class="hint" style="overflow-wrap:anywhere;margin-top:4px">${esc(st.data)}</p>
@@ -1478,6 +1492,7 @@ $("#dBody").addEventListener("click", async e => {
     if (t.dataset.act2 === "add-loc") addLocation();
     if (t.dataset.act2 === "rescan") rescan();
     if (t.dataset.act2 === "quit") quitTracker();
+    if (t.dataset.act2 === "shortcuts") { const r = await api("/api/shortcuts", {}); toast(r.count > 1 ? "✓ Shortcuts added to your desktop and Start menu" : "✓ Shortcut added"); }
   } catch (err) { toast(err.message, true); }
 });
 $("#settingsBtn").onclick = () => openPanel({kind: "settings"});
@@ -1520,7 +1535,7 @@ function renderHelpPanel() {
     <p>💞 <b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
     <h3>Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
-    <p>Households are numbered for you in the order you played them last round. To move one, type a number in its Rotation field; clear it to go back to automatic. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
+    <p>Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼, or type a number in a household's Rotation field). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
     <p><b>Age Balance:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play Log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households.</p>
     <h3>Album</h3>
@@ -1539,6 +1554,8 @@ function renderHelpPanel() {
     <p>⬇ <b>Export</b> downloads the neighborhood in the same layout as the original tracking spreadsheet, notes included. You don't need it, because everything is kept here.</p>
     <h3>Updates</h3>
     <p>The tracker checks once a day for a new version on its GitHub page. When there is one, a green bar appears at the top: click <b>Update Now</b> and it updates itself, keeping all your notes and history. You can also check by hand in <b>⚙ Settings → Updates</b>.</p>
+    <h3>Shortcuts</h3>
+    <p>In <b>⚙ Settings → Shortcuts</b>, one click adds Sims 2 Tracker to your desktop and Start menu.</p>
     <h3>Where is my data?</h3>
     <p>In a file called <b>tracker.db</b>, in the tracker's <b>data</b> folder (⚙ Settings shows exactly where). A backup copy is made every day. To move the tracker to another PC, copy the whole Sims 2 Tracker folder. Your data comes with it.</p>
     <h3>Closing the tracker</h3>
@@ -1904,7 +1921,8 @@ function rotRow(f, r, i) {
     ? "This round: " + ([info.round_days != null ? daysTxt(info.round_days) : "", info.round_secs ? shortDur(info.round_secs) : ""].filter(Boolean).join(" · ") || "played")
     : lastPlayedText(f);
   const behind = driftTxt(info.drift);
-  return `<div class="rot${next ? " next" : ""}${played ? " done" : ""}">`
+  return `<div class="rot${next ? " next" : ""}${played ? " done" : ""}" draggable="true" data-rot-fam="${f.id}">`
+    + `<span class="grip" title="Drag to change the order" aria-hidden="true">⠿</span>`
     + `<label class="sr" for="rn-${f.id}">Position of ${esc(f.name)}</label><input class="mine-input num rot-pos${data.notes?.["family:" + f.id]?.rotation ? "" : " has-auto"}" id="rn-${f.id}" data-key="family:${f.id}" data-field="rotation"`
     + ` value="${esc(data.notes?.["family:" + f.id]?.rotation ?? "")}" placeholder="${i + 1}" maxlength="3" inputmode="numeric"`
     + ` title="${data.notes?.["family:" + f.id]?.rotation ? "You set this position. Clear it to go back to automatic." : "Numbered for you from the order you play. Type a number to move this household."}">`
@@ -1912,8 +1930,52 @@ function rotRow(f, r, i) {
     + `<small>${line}</small>`
     + `<small>${bd ? `🎂 Next birthday in ${bd.days} day${bd.days === 1 ? "" : "s"}` : ""}${bd && behind ? "" : ""}${behind ? (bd ? behind : behind.replace(/^ · /, "")) : ""}</small></div>`
     + `<span class="faces">${members.slice(0, 6).map(m => faceHtml(m)).join("")}</span>`
-    + `<button class="btn link small" data-rot-out="${f.id}" title="Take this household out of the rotation for now">Leave Out</button>`
+    + `<span class="mv"><button class="btn link small" data-rot-move="-1" title="Move up" aria-label="Move ${esc(f.name)} up">▲</button>`
+    + `<button class="btn link small" data-rot-move="1" title="Move down" aria-label="Move ${esc(f.name)} down">▼</button>`
+    + `<button class="btn link small" data-rot-out="${f.id}" title="Take this household out of the rotation for now">Leave Out</button></span>`
     + `</div>`;
+}
+/* Your own order: drag a household (or use ▲▼) and the whole order is saved at once. */
+async function saveOrder(ids, msg) {
+  try { await api(`/api/rotation/${encodeURIComponent(current)}`, {order: ids}); await refresh(true); renderPanel(); toast(msg); }
+  catch (e) { toast("Couldn't save the order: " + e.message, true); }
+}
+function wireRotationDrag(list) {
+  if (!list) return;
+  const ids = () => [...list.querySelectorAll("[data-rot-fam]")].map(el => +el.dataset.rotFam);
+  let dragId = null;
+  const clear = () => list.querySelectorAll(".drop-before, .drop-after, .dragging").forEach(el => el.classList.remove("drop-before", "drop-after", "dragging"));
+  list.addEventListener("dragstart", e => {
+    const row = e.target.closest("[data-rot-fam]");
+    if (!row || e.target.closest("input, button")) return e.preventDefault();
+    dragId = +row.dataset.rotFam; row.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(dragId));
+  });
+  list.addEventListener("dragover", e => {
+    const row = e.target.closest("[data-rot-fam]");
+    if (dragId == null || !row) return;
+    e.preventDefault();
+    const b = row.getBoundingClientRect(), after = e.clientY > b.top + b.height / 2;
+    list.querySelectorAll(".drop-before, .drop-after").forEach(el => el.classList.remove("drop-before", "drop-after"));
+    if (+row.dataset.rotFam !== dragId) row.classList.add(after ? "drop-after" : "drop-before");
+  });
+  list.addEventListener("drop", e => {
+    e.preventDefault();
+    const row = e.target.closest("[data-rot-fam]");
+    if (dragId == null || !row || +row.dataset.rotFam === dragId) { clear(); dragId = null; return; }
+    const after = row.classList.contains("drop-after"), order = ids().filter(x => x !== dragId);
+    order.splice(order.indexOf(+row.dataset.rotFam) + (after ? 1 : 0), 0, dragId);
+    clear(); dragId = null;
+    saveOrder(order, "Order saved ✓");
+  });
+  list.addEventListener("dragend", () => { clear(); dragId = null; });
+  list.addEventListener("click", e => {
+    const b = e.target.closest("[data-rot-move]"); if (!b) return;
+    const id = +b.closest("[data-rot-fam]").dataset.rotFam, order = ids(), i = order.indexOf(id), j = i + +b.dataset.rotMove;
+    if (j < 0 || j >= order.length) return;
+    order.splice(i, 1); order.splice(j, 0, id);
+    saveOrder(order, "Order saved ✓");
+  });
 }
 function renderRotationPanel() {
   const r = rot(), rd = r.round || {};
@@ -1937,12 +1999,16 @@ function renderRotationPanel() {
       + (next ? `<div class="promo" style="margin-bottom:14px"><b style="font-size:15px">▶ Up next: <button class="simlink" data-act="family" data-id="${next.id}">${esc(next.name)}</button></b>`
         + `<div class="hint" style="margin-top:4px">${lastPlayedText(next, true)}`
         + (rd.typical_days ? ` · play about <b>${daysTxt(Math.max(1, rd.typical_days - (nextInfo.drift || 0)))}</b> to keep in step` : driftTxt(nextInfo.drift)) + `</div></div>` : "")
-      + (order.length ? order.map((f, i) => rotRow(f, r, i)).join("") : `<p class="hint">No households on a lot yet.</p>`)
+      + (order.length > 1 ? `<div class="draghint">✋ <span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
+        + (r.fixed?.length ? ` You're using your own order. <button class="btn link small" id="rotAuto" style="padding:0">Use Automatic Order</button>` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
+      + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
       + (out.length ? `<h3 class="sec">Left out of the rotation</h3>` + out.map(f => `<div class="rot done"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}">Add Back</button></div>`).join("") : "")
       + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "")
       + `<p class="hint"><b>All automatic:</b> a household counts as played when the game saves its lot. A round ends once every household has been played, and the next one starts by itself. `
-      + `Households are numbered in the order you played them last round. Type a number in the circle to move a household; clear it to go back to automatic.</p>`
+      + `You can also type a number in a household's circle to move it.</p>`
       + (r.tracked ? `<p class="hint"><button class="btn link small" id="rotBreak" style="padding:0">Start a New Round</button> (if you want to begin again before everyone has had a turn)</p>` : "");
+    wireRotationDrag($("#rotList"));
+    $("#rotAuto")?.addEventListener("click", () => { if (confirm("Go back to the automatic order? Households will be numbered in the order you play them.")) saveOrder([], "Using the automatic order"); });
     $("#rotBreak")?.addEventListener("click", async () => {
       if (!confirm("Start a new round now? Everyone goes back to “waiting”.")) return;
       try { await setPref("round_breaks", (data.prefs?.round_breaks || []).concat(Date.now() / 1000)); await refresh(true); toast("🔄 New round started"); }

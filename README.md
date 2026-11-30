@@ -20,7 +20,8 @@ Click **More info → Run anyway**.
 
 Double-click **Sims 2 Tracker.exe**. It opens in its own window. Close the
 window and the tracker stops. Your data lives in that folder's `data` folder,
-so copying the folder copies everything.
+so copying the folder copies everything. **⚙ Settings → Shortcuts** adds it to
+your desktop and Start menu.
 
 The window opens at a size that suits your screen (1080p, 1440p or 4K). If the
 table has more columns than fit, a **More Columns ›** button appears at the
@@ -82,7 +83,8 @@ the 🎮 button, and manage them in ⚙ Settings.
   you play them (type a number to move one). A household counts as played when
   the game saves its lot. Rounds end once every household has been played and the next
   one starts by itself. The order repeats how you played last round (or type a
-  number in the Rotation box to fix a place), and **Up next** shows who's due.
+  number in the Rotation box to fix a place, or drag households into your own
+  order), and **Up next** shows who's due.
   **Keeping in step** counts the Sim days each household has played (from the
   age bars) and warns when one drifts ahead or behind. **Play log** lists every
   session with its real time and Sim days. The game doesn't record play time,

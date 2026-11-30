@@ -33,7 +33,7 @@ LABELS = {"first": "First name", "last": "Last name", "age": "Age", "aspiration"
           "goal": "Achieved custom LTW", "edit": "Save edited (older tracker)",
           "undo": "Save restored from backup (older tracker)",
           "note_added": "Note added", "note_edited": "Note edited", "note_deleted": "Note deleted",
-          "heir": "Heir", "best": "Best friends", "crush": "Crush", "love": "In love", "enemy": "Enemies"}
+          "heir": "Heir", "rotation_order": "Rotation order", "best": "Best friends", "crush": "Crush", "love": "In love", "enemy": "Enemies"}
 
 # Relationship states logged in the history (bit in the game's relationship flags -> field)
 REL_EVENTS = {"crush": 1 << 0, "love": 1 << 1, "best": 1 << 5, "enemy": 1 << 7}
@@ -605,6 +605,16 @@ class Store:
         for r in rows:
             r["label"] = LABELS.get(r["field"], r["field"])
         return rows
+
+    def set_rotation_order(self, hood, fam_ids):
+        """Save the play order the player arranged (fam ids, first = 1). An empty list goes
+        back to the automatic order. Logged once, not once per household."""
+        with self.lock, self.conn:
+            self.conn.execute("DELETE FROM notes WHERE hood=? AND field='rotation' AND key LIKE 'family:%'", (hood,))
+            for pos, f in enumerate(fam_ids, 1):
+                self.conn.execute("INSERT OR REPLACE INTO notes VALUES (?,?,?,?)", (hood, "family:%d" % int(f), "rotation", str(pos)))
+            self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
+                              (hood, "hood", time.time(), "rotation_order", "", "your own order" if fam_ids else "automatic order", "you"))
 
     # ---------- per-neighborhood choices (legacy founder, rotation round) ----------
     HOOD_PREFS = ("legacy_founder", "round", "rotation_out", "round_breaks")
