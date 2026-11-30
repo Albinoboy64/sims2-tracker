@@ -30,7 +30,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "3.3"
+VERSION = "3.4"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("rotation", "role", "asp2", "subhobby", "generation", "heir")
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -736,6 +736,8 @@ def main():
     except Exception:
         log.exception("Couldn't open the tracker data")
         raise
+    if PORTABLE:
+        UPDATER.cleanup()   # the launcher left behind by the last update
     watcher = Watcher(store, data_dir, args.folders)
     if args.no_deep_scan:
         watcher.deep["last"] = time.time()

@@ -20,6 +20,7 @@ REPO_URL = f"https://github.com/{REPO}"
 RELEASES_URL = f"{REPO_URL}/releases/latest"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 APP_PREFIX = "Sims 2 Tracker/app/"       # where the program files sit inside the release zip
+LAUNCHER_ZIP_NAME = "Sims 2 Tracker/Sims 2 Tracker.exe"
 MAX_DOWNLOAD = 80_000_000
 log = logging.getLogger("tracker")
 
@@ -58,6 +59,42 @@ class Updater:
     def _trusted(url):
         u = urlparse(url or "")
         return u.scheme == "https" and u.hostname == "github.com" and u.path.startswith(f"/{REPO}/releases/download/")
+
+    def _swap_launcher(self, z):
+        """Replace Sims 2 Tracker.exe too. It's running, but Windows allows renaming a running
+        program: the old one becomes .old.exe and is deleted the next time the tracker starts.
+        Optional: if anything goes wrong the old launcher simply stays."""
+        name = LAUNCHER_ZIP_NAME
+        if name not in z.namelist():
+            return
+        exe = os.path.join(os.path.dirname(self.app_dir), os.path.basename(name))
+        old = exe[:-4] + ".old.exe"
+        try:
+            data = z.read(name)
+            if data[:2] != b"MZ":
+                return
+            if os.path.exists(old):
+                os.remove(old)
+            if os.path.exists(exe):
+                os.replace(exe, old)
+            with open(exe + ".part", "wb") as f:
+                f.write(data)
+            os.replace(exe + ".part", exe)
+        except OSError as e:
+            log.info("Kept the old launcher (%s)", e)
+            if not os.path.exists(exe) and os.path.exists(old):
+                try:
+                    os.replace(old, exe)
+                except OSError:
+                    pass
+
+    def cleanup(self):
+        """Remove the launcher left behind by the last update."""
+        old = os.path.join(os.path.dirname(self.app_dir), os.path.basename(LAUNCHER_ZIP_NAME)[:-4] + ".old.exe")
+        try:
+            os.remove(old)
+        except OSError:
+            pass
 
     def install(self):
         """Download the latest release zip and replace the program files. Returns (ok, message)."""
@@ -118,6 +155,7 @@ class Updater:
                     raise
             finally:
                 shutil.rmtree(stage, ignore_errors=True)
+            self._swap_launcher(z)
             self.state.update(installed=self.state["latest"], available=False)
             log.info("Updated to version %s (%d files).", self.state["latest"], len(files))
             return True, f"Updated to version {self.state['latest']}."
