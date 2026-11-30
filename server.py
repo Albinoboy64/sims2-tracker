@@ -30,7 +30,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "4.0"
+VERSION = "4.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -144,6 +144,7 @@ class Watcher(threading.Thread):
         self.backup_result = {}    # hood key -> {"ok", "message", "at"} of the last backup
         self._backup_lock = threading.Lock()
         self._auto_lock = threading.Lock()
+        self._auto_failed = {}     # hood key -> (save stamp, when) of the last failed automatic backup
         self.started = time.time()
 
     # ---------- locations ----------
@@ -181,19 +182,34 @@ class Watcher(threading.Thread):
         finally:
             self.deep["running"] = False
 
-    # ---------- reading saves ----------
     # ---------- neighborhood backups (zip copies in the tracker's data folder) ----------
     def hood_path(self, key):
         return next((path for k, _, path in self._hood_dirs() if k == key), None)
 
     def backup_hood(self, key, path=None):
-        """Back up one neighborhood. Returns (ok, message)."""
+        """Back up one neighborhood now (waits for it). Returns (ok, message)."""
         path = path or self.hood_path(key)
         if not path:
             return False, "That neighborhood isn't in your game's save folder right now."
         if not self._backup_lock.acquire(blocking=False):
             return False, "A backup is already being made."
         self.backing_up = key
+        return self._backup_locked(key, path)
+
+    def start_backup(self, key):
+        """Start a backup in the background. Marked busy straight away, so the page shows it.
+        Returns None if it started, or a message saying why not."""
+        path = self.hood_path(key)
+        if not path:
+            return "That neighborhood isn't in your game's save folder right now."
+        if not self._backup_lock.acquire(blocking=False):
+            return "A backup is already being made."
+        self.backing_up = key
+        threading.Thread(target=self._backup_locked, args=(key, path), daemon=True, name="backup").start()
+        return None
+
+    def _backup_locked(self, key, path):
+        """The backup itself; the caller holds _backup_lock, which is released here."""
         try:
             stamp = self.store.stamp(key)
             name = (next((h["name"] for h in self.store.hoods() if h["id"] == key), None)) or os.path.basename(path)
@@ -229,10 +245,16 @@ class Watcher(threading.Thread):
             stamp = self.store.stamp(key)
             if stamp is None or self.store.setting("backup_stamp:" + key) == stamp:
                 continue
+            failed = self._auto_failed.get(key)
+            if failed and failed[0] == stamp and time.time() - failed[1] < 1800:
+                continue   # it didn't work a moment ago; try again in half an hour (or after the next save)
             if self.game_running or self.stop_event.is_set():
                 return
             ok, msg = self.backup_hood(key, path)
-            if not ok:
+            if ok:
+                self._auto_failed.pop(key, None)
+            else:
+                self._auto_failed[key] = (stamp, time.time())
                 log.info("Automatic backup of %s skipped: %s", key, msg)
 
     def scan_once(self):
@@ -449,7 +471,7 @@ def export_rows(data):
                 if k == 0 and (played.get(str(fam["id"])) or {}).get("last") else "",
             ])
         rows.append([])
-    # leave out typed-only columns nobody has filled in (Role, 2nd Asp, Sub-Hobby, Generation)
+    # leave out columns nobody has (Role and Generation need a legacy founder; 2nd Asp needs the pack)
     drop = [k for k, h in enumerate(HEADERS) if h in OPTIONAL_COLS and not any(len(r) > k and r[k] not in ("", None) for r in rows[1:])]
     if drop:
         rows = [[v for k, v in enumerate(r) if k not in drop] for r in rows]
@@ -836,9 +858,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True})
                 if self.watcher.game_running and not body.get("anyway"):
                     return self._send(200, {"ok": False, "game": True})
-                if self.watcher.backing_up:
+                why = self.watcher.start_backup(hood)
+                if why == "A backup is already being made.":
                     return self._send(200, {"ok": False, "busy": True})
-                threading.Thread(target=self.watcher.backup_hood, args=(hood,), daemon=True, name="backup").start()
+                if why:
+                    return self._send(400, {"error": why})
                 return self._send(200, {"ok": True, "started": True})
             if action == "rotation":
                 ids = body.get("order") or []

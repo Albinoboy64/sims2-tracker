@@ -1447,7 +1447,7 @@ async function renderBackupBox() {
     + `<button class="btn" id="bkOpen">📂 Open Backups Folder</button></div>` + last
     + (b.backups.length ? `<ul class="bk-list">${b.backups.map(x => `<li><span>${esc(when(x.made))}</span><span class="hint" style="margin:0">${size(x.size)}</span></li>`).join("")}</ul>`
                         : `<p class="hint">${b.available ? "No backups of this neighborhood yet." : "This neighborhood isn't in your game's save folder right now, so it can't be backed up."}</p>`)
-    + `<details class="hint" style="margin-top:6px"><summary style="cursor:pointer">How to restore a backup</summary><p>Close The Sims 2. Open your game's <b>Neighborhoods</b> folder (⚙ Settings → 📂 Open folder), move the neighborhood's folder somewhere safe, then open the backup and copy its folder in. The tracker never changes your game's files itself.</p></details>`;
+    + `<details class="hint" style="margin-top:6px"><summary style="cursor:pointer">How to restore a backup</summary><p>Close The Sims 2. Open your Sims 2 folder (📂 Open folder, at the top of Settings), then its <b>Neighborhoods</b> folder. Move the neighborhood's folder (for example N001) somewhere safe, then open the backup and copy its folder in. The tracker never changes your game's files itself.</p></details>`;
   $("#bkAuto").onchange = e => api("/api/backup-settings", {auto: e.target.checked}).then(() => toast(e.target.checked ? "Automatic backups on" : "Automatic backups off")).catch(err => toast(err.message, true));
   $("#bkKeep").onchange = e => api("/api/backup-settings", {keep: +e.target.value}).then(() => toast("Saved ✓")).catch(err => toast(err.message, true));
   $("#bkOpen").onclick = () => api(`/api/backup/${encodeURIComponent(current)}`, {open: true}).catch(err => toast(err.message, true));
@@ -1461,7 +1461,12 @@ async function renderBackupBox() {
       renderBackupBox();
     } catch (e) { toast(e.message, true); }
   };
-  if (b.busy) bkTimer = setTimeout(() => { if (panel?.kind === "settings") renderBackupBox().then(() => { if (!$("#bkNow")?.disabled) toast("✓ Backup made"); }); }, 2000);
+  if (b.busy) bkTimer = setTimeout(async () => {
+    if (panel?.kind !== "settings") return;
+    const after = await renderBackupBox();
+    if (after && !after.busy && after.last) toast(after.last.ok ? "✓ Backup made" : after.last.message, !after.last.ok);
+  }, 2000);
+  return b;
 }
 $("#dBody").addEventListener("change", async e => {
   const w = e.target.closest("[data-inst-watch]");

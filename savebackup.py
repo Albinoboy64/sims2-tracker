@@ -51,6 +51,12 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=3):
         raise ValueError("That neighborhood folder is empty.")
     dest = folder_for(data_dir, key)
     os.makedirs(dest, exist_ok=True)
+    for e in os.scandir(dest):   # half-made copies left by a crash or power cut
+        if e.name.endswith(".zip.part"):
+            try:
+                os.remove(e.path)
+            except OSError:
+                pass
     if shutil.disk_usage(dest).free < size * 1.2 + 200_000_000:
         raise ValueError("There isn't enough free disk space for a backup.")
     safe = re.sub(r'[<>:"/\\|?*]', "", hood_name).strip() or "Neighborhood"
@@ -66,7 +72,10 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=3):
             for dirpath, _, files in os.walk(hood_path):
                 for f in files:
                     full = os.path.join(dirpath, f)
-                    z.write(full, os.path.join(top, os.path.relpath(full, hood_path)))
+                    try:
+                        z.write(full, os.path.join(top, os.path.relpath(full, hood_path)))
+                    except FileNotFoundError:
+                        raise ValueError("The game changed its files while the backup was being made. It will try again.") from None
         after, _, _ = _newest_change(hood_path)
         if after != before:
             raise ValueError("The game saved while the backup was being made. It will try again.")
