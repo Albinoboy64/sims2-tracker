@@ -30,9 +30,9 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "3.7"
+VERSION = "3.8"
 HERE = os.path.dirname(os.path.abspath(__file__))
-MANUAL_FIELDS = ("rotation", "role", "asp2", "subhobby", "generation", "heir")
+MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
 POLL_SECONDS = 2.0
 SETTLE_SECONDS = 1.5          # wait until the game has finished writing a save
@@ -316,10 +316,37 @@ def request_quit():
 
 # ---------------------------------------------------------------- export
 HEADERS = ["Rotation", "Household", "Last Name", "First Name", "Role", "Age", "Zodiac", "Aspiration",
-           "2nd Asp", "LTW", "Career", "Level", "Job", "Hobby", "Sub-Hobby", "Bank Acct", "Generation",
+           "2nd Asp", "LTW", "Career", "Level", "Job", "Hobby", "Bank Acct", "Generation",
            "Partner", "Notes", "Custom LTW", "Asp Points", "Last Played"]
-OPTIONAL_COLS = {"Role", "2nd Asp", "Sub-Hobby", "Generation"}
-WIDTHS = [9, 14, 13, 13, 11, 9, 12, 12, 10, 30, 15, 6, 24, 16, 11, 11, 10, 22, 40, 30, 11, 18]
+OPTIONAL_COLS = {"Role", "2nd Asp", "Generation"}   # left out when nobody has one
+WIDTHS = [9, 14, 13, 13, 11, 9, 12, 12, 10, 30, 15, 6, 24, 16, 11, 10, 22, 40, 30, 11, 18]
+
+
+def legacy_roles(sims, founder, notes):
+    """{guid: (role, generation)} for a legacy family, the same way the tracker's page works
+    it out: the founder's descendants generation by generation, plus spouses who married in."""
+    out = {}
+    if founder not in sims:
+        return out
+    gens, seen = [[founder]], {founder}
+    while len(gens) < 12:
+        nxt = []
+        for g in gens[-1]:
+            for c in (sims[g].get("tree") or {}).get("children", []):
+                if c in sims and c not in seen:
+                    seen.add(c)
+                    nxt.append(c)
+        if not nxt:
+            break
+        gens.append(nxt)
+    for i, gen in enumerate(gens):
+        for g in gen:
+            heir = (notes.get(g) or {}).get("heir") == "Yes"
+            out[g] = ("Founder" if i == 0 else "Heir" if heir else "Spare", i + 1)
+            for sp in (sims[g].get("tree") or {}).get("spouses", []):
+                if sp in sims and sp not in seen and sp not in out:
+                    out[sp] = ("Spouse", i + 1)
+    return out
 
 
 def export_rows(data):
@@ -327,6 +354,7 @@ def export_rows(data):
     played = ((data.get("rotation") or {}).get("fams") or {})
     auto_pos = {f: i + 1 for i, f in enumerate((data.get("rotation") or {}).get("order") or [])}
     sims = {s["guid"]: s for s in data["sims"]}
+    legacy = legacy_roles(sims, (data.get("prefs") or {}).get("legacy_founder"), n)
     rows = [HEADERS]
 
     def notes_text(subject):
@@ -350,11 +378,11 @@ def export_rows(data):
                 sim_notes = "Household: " + fam_notes + (" | " + sim_notes if sim_notes else "")
             g = goals.get(s["guid"])
             rows.append([
-                (fnote.get("rotation") or auto_pos.get(fam["id"], "")) if k == 0 else "", fam["name"].upper() if k == 0 else "",
-                s["last"], s["first"], sn.get("role", ""), s["age"], s["zodiac"], s["aspiration"],
-                s.get("asp2") or sn.get("asp2", ""), s["ltw"], s["career"], s["level"] if s["level"] != "" else "",
-                s["job"], s["hobby"], sn.get("subhobby", ""), fam["funds"] if k == 0 else "",
-                sn.get("generation", ""), s["partner"], sim_notes,
+                auto_pos.get(fam["id"], "") if k == 0 else "", fam["name"].upper() if k == 0 else "",
+                s["last"], s["first"], legacy.get(s["guid"], ("", ""))[0], s["age"], s["zodiac"], s["aspiration"],
+                s.get("asp2") or "", s["ltw"], s["career"], s["level"] if s["level"] != "" else "",
+                s["job"], s["hobby"], fam["funds"] if k == 0 else "",
+                legacy.get(s["guid"], ("", ""))[1], s["partner"], sim_notes,
                 (g["title"] + (" (achieved)" if g["achieved_at"] else "")) if g else "",
                 s.get("asp_points") or "",
                 time.strftime("%d %b %Y %H:%M", time.localtime(played[str(fam["id"])]["last"]))

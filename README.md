@@ -63,9 +63,8 @@ the 🎮 button, and manage them in ⚙ Settings.
   - *History:* everything that has changed for them since the tracker started watching
 - **Click a household name** (in capitals) for its members, notes and history.
 - **Click a face** to see that Sim at every life stage.
-- **Yellow boxes** (Role and Gen, plus 2nd Asp when the game hasn't filled
-  it in) are yours to fill in. Click, type, and press Enter. They save by
-  themselves. Role and Gen appear once you pick a legacy founder.
+- **Nothing to type in:** every column comes from your save. Role and Gen
+  appear once you pick a legacy founder, and follow the heirs you mark.
 - **Aspiration points:** the points each Sim can spend in the Aspiration
   Rewards catalog, in their own column (turn it off under **Show ▾**).
 - **Skills, personality and promotions:** each Sim's Overview shows their 7
@@ -75,7 +74,7 @@ the 🎮 button, and manage them in ⚙ Settings.
 - **🌳 Family Tree:** grandparents down to grandchildren. Point at someone
   for a quick summary, or click them for their details. Switch to **👑 Legacy**,
   pick a founder, and see every generation of descendants. Mark each
-  generation's heir, fill in everyone's Gen box in one go, and **🖼 Save as
+  generation's heir (Role and Gen fill themselves in), and **🖼 Save as
   Picture** to keep the tree as a PNG.
 - **💞 Relationships:** couples, crushes, love triangles, best friends, enemies
   and Sims without friends, plus a Relationships tab for every Sim. New crushes,
@@ -114,7 +113,7 @@ the 🎮 button, and manage them in ⚙ Settings.
 
 ## Your data
 
-Everything the tracker knows (your notes, yellow-box details, custom LTWs,
+Everything the tracker knows (your notes, heirs, rotation order, custom LTWs,
 history and Sim pictures) is kept in one file called **tracker.db**, in this
 folder. Sims who move away or are deleted from the game stay in the tracker.
 

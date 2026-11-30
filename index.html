@@ -99,8 +99,6 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .menu-panel input { margin-top: 3px; accent-color: var(--accent); }
 .menu-panel small { display: block; color: var(--muted); }
 .legend { display: flex; gap: 6px 18px; flex-wrap: wrap; padding: 0 20px 10px; color: var(--muted); font-size: 12.5px; }
-.swatch { display: inline-block; width: 14px; height: 12px; border: 1px dashed var(--mine-line); background: var(--mine);
-  border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
 
 .loc-btn { max-width: 280px; }
 .loc-btn span { overflow: hidden; text-overflow: ellipsis; }
@@ -189,15 +187,6 @@ tr.dim td { color: var(--muted); }
 .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft);
   color: var(--accent-strong); font-weight: 700; margin-left: 6px; vertical-align: 1px; }
 .tag.grey { background: var(--line); color: var(--muted); }
-.mine-cell { display: block; min-width: 64px; min-height: 24px; padding: 2px 6px; border-radius: 5px; border: 1px dashed transparent;
-  background: var(--mine); cursor: text; outline: none; white-space: pre; }
-.mine-cell:hover { border-color: var(--mine-line); }
-.mine-cell:focus { border: 1px solid var(--accent); background: var(--panel); box-shadow: 0 0 0 3px var(--accent-soft); }
-.mine-cell:empty::before { content: attr(data-placeholder); color: var(--muted); opacity: 0; }
-.mine-cell:empty:hover::before, .mine-cell:empty:focus::before { opacity: .75; }
-.mine-cell.has-auto:empty::before { opacity: .85; font-style: italic; }
-.mine-input.has-auto::placeholder { font-style: italic; }
-.autodemo { color: var(--muted); font-style: italic; }
 .note-btn { background: none; border: 0; padding: 2px 4px; color: var(--accent-strong); font-weight: 600; max-width: 280px;
   text-align: left; display: inline-flex; gap: 6px; align-items: center; border-radius: 6px; }
 .note-btn:hover { background: var(--accent-soft); }
@@ -252,8 +241,6 @@ h3.sec { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; colo
 .form label { color: var(--muted); }
 .form input, .form select, textarea { width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .form input:focus, .form select:focus, textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
-.form input.mine-input { background: var(--mine); border-color: var(--mine-line); }
-.form input.mine-input:focus { background: var(--panel); }
 .row2 { display: flex; gap: 6px; }
 .hint { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
 .members { display: grid; gap: 6px; }
@@ -417,10 +404,6 @@ th.sk { text-align: center; }
 .rot.done { opacity: .7; }
 .rot .rot-n { width: 26px; height: 26px; border-radius: 50%; background: var(--hh); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; flex: none; }
 .rot.next .rot-n { background: var(--accent); color: var(--accent-ink); }
-.rot input.num { width: 46px; text-align: center; padding: 5px; border: 1px dashed var(--mine-line); background: var(--mine); border-radius: 6px; }
-.rot input.num.rot-pos { width: 38px; height: 34px; border-radius: 50%; padding: 0; font-weight: 800; text-align: center; flex: none; }
-.rot.next input.rot-pos { border: 2px solid var(--accent); }
-.rot input.rot-pos.has-auto::placeholder { color: var(--ink); font-style: normal; opacity: .8; }
 .rot .who2 { flex: 1; min-width: 0; }
 .rot small { display: block; color: var(--muted); }
 .rot .faces { display: flex; }
@@ -522,8 +505,7 @@ th.sk { text-align: center; }
   </div>
   <div class="legend">
     <span>Select a <b>name</b> to see a Sim's details.</span>
-    <span><span class="swatch"></span>Yellow fields are yours to edit. <span class="autodemo">Pale text</span> was filled in for you.</span>
-    <span>Everything else updates each time you save your game.</span>
+    <span>Everything updates by itself each time you save your game.</span>
   </div>
 </header>
 
@@ -813,21 +795,20 @@ const COLS = [
   ["household", "Household", "", "The household this Sim lives in."],
   ["last", "Last Name", "", ""],
   ["first", "First Name", "", "Select a name to see everything about this Sim."],
-  ["role", "Role", "mine", "Founder, Heir, Spouse or Spare: filled in for you once you choose a legacy founder. Type your own to change it."],
+  ["role", "Role", "", "Founder, Heir, Spouse or Spare in your legacy family. Shown once you choose a founder in Family Tree → Legacy."],
   ["age", "Life Stage", "", "From your saved game."],
   ["bday", "Ages Up In", "", "Sim days until this Sim's next birthday, from their age bar. Sims only age while their household is being played."],
   ["zodiac", "Zodiac", "", "Star sign, from your saved game."],
   ["aspiration", "Aspiration", "", "From your saved game."],
-  ["asp2", "Secondary Asp.", "mine", "Secondary aspiration (Free Time). Filled in from your saved game when the Sim has one; otherwise you can type it."],
+  ["asp2", "Secondary Asp.", "", "Secondary aspiration (Free Time), from your saved game. Shown when a Sim in this neighborhood has one."],
   ["ltw", "Lifetime Want", "", "From your saved game."],
   ["goal", "Custom Goal", "", "A goal you set for this Sim yourself. The tracker ticks it off when it happens in your game."],
   ["career", "Career", "", "From your saved game."],
   ["level", "Level", "", "Career level."],
   ["job", "Job", "", "Job title, or Retired."],
   ["hobby", "Hobby", "", "The hobby this Sim was born to love (Free Time)."],
-  ["subhobby", "Sub-Hobby", "mine", "Your own note about their hobby."],
   ["funds", "Family Funds", "", "From your saved game."],
-  ["generation", "Generation", "mine", "Filled in for you once you choose a legacy founder (founder = 1). Type your own to change it."],
+  ["generation", "Generation", "", "Generation in your legacy family (founder = 1). Shown once you choose a founder in Family Tree → Legacy."],
   ["partner", "Partner", "", "Spouse, fiancé(e) or steady partner, from your saved game."],
   ["notes", "Notes", "", "Your notes about this Sim. Select to read or add one."],
 ];
@@ -835,14 +816,13 @@ const SKILLS = [["cooking", "Cooking"], ["mechanical", "Mechanical"], ["charisma
 const TRAITS = [["neat", "Neat", "Sloppy"], ["outgoing", "Outgoing", "Shy"], ["active", "Active", "Lazy"], ["playful", "Playful", "Serious"], ["nice", "Nice", "Grouchy"]];
 /* Columns only appear when they have something to show:
    Household only for the Townies / Left-the-save lists (households have their own header rows),
-   Role and Generation once you pick a legacy founder (or type one), Sub-Hobby only if you used it. */
-const typedAny = (...fields) => Object.values(data?.notes || {}).some(n => fields.some(f => n?.[f]));
+   Role and Generation once you pick a legacy founder, Secondary Asp. when a Sim has one. */
 function cols() {
   const on = id => $("#" + id).checked;
   const hide = new Set();
   if (!on("showTownies") && !on("showGone")) hide.add("household");
-  if (!data?.prefs?.legacy_founder && !typedAny("role", "generation")) { hide.add("role"); hide.add("generation"); }
-  if (!typedAny("subhobby")) hide.add("subhobby");
+  if (!legacyAuto().size) { hide.add("role"); hide.add("generation"); }
+  if (!data?.sims?.some(x => x.asp2)) hide.add("asp2");
   const out = COLS.slice(0, -1).filter(c => !hide.has(c[0]));
   if ($("#showAsp").checked) out.splice(out.findIndex(c => c[0] === "aspiration") + 1, 0, ["asp_points", "Asp pts", "", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]);
   if ($("#showSkills").checked) out.push(...SKILLS.map(([k, n]) => ["sk_" + k, n.slice(0, 4), "sk", `${n} skill (0–10), from your save.`]));
@@ -882,19 +862,8 @@ function groupsToShow() {
     groups.push({fam: {id: -2, name: "Left the save"}, members: data.sims.filter(s => s.gone && (s.first || s.last)).sort((a, b) => b.last_seen - a.last_seen)});
   return groups;
 }
-function mineCell(key, field, value, label) {
-  const auto = value ? "" : autoValue(key, field);
-  return `<span class="mine-cell${auto ? " has-auto" : ""}" contenteditable="plaintext-only" role="textbox" aria-label="${esc(label)}${auto ? `: ${esc(auto)} (automatic)` : ""}"`
-    + ` title="${auto ? `Filled in for you: ${esc(auto)}. Select to type your own.` : "Select to type"}"`
-    + ` data-key="${esc(key)}" data-field="${field}" data-placeholder="${esc(auto || label)}" spellcheck="false">${esc(value)}</span>`;
-}
-/* Values the tracker fills in by itself when you haven't typed your own:
-   Rotation from the play order, Generation and Role from the legacy founder. */
+/* Generation and Role, worked out from the legacy founder and the heirs you mark. */
 function autoValue(key, field) {
-  if (field === "rotation" && key.startsWith("family:")) {
-    const i = (rot().order || []).indexOf(+key.slice(7));
-    return i >= 0 ? String(i + 1) : "";
-  }
   if (field === "generation" || field === "role") {
     const a = legacyAuto().get(key);
     return a ? String(field === "generation" ? a.gen : a.role) : "";
@@ -967,8 +936,7 @@ function render(flashChanges) {
           const b = bday(s);
           return `<td>${b ? `<span class="bday${b.days <= 2 ? " soon" : ""}" title="Becomes ${b.next === "Elder" || b.next === "Adult" ? "an" : "a"} ${b.next} in about ${b.days} Sim day${b.days === 1 ? "" : "s"}">🎂 ${b.days} day${b.days === 1 ? "" : "s"}</span>` : ""}</td>`;
         }
-        if (key === "asp2" && s.asp2) return cell(s, key, s.asp2, flashChanges, next);
-        if (kind === "mine") return `<td>${mineCell(s.guid, key, mine(s, key), C.find(c => c[0] === key)[1])}</td>`;
+        if (key === "role" || key === "generation") return cell(s, key, autoValue(s.guid, key), flashChanges, next);
         return cell(s, key, s[key] ?? "", flashChanges, next);
       }).join("") + "</tr>";
     }
@@ -986,37 +954,11 @@ function cell(s, key, v, flashChanges, next) {
   return `<td class="${cls}">${esc(v)}</td>`;
 }
 $("#main").addEventListener("click", e => {
-  if (e.target.closest(".mine-cell")) return;
   if (e.target.closest("[data-rot-open]")) return openPanel({kind: "rotation", tab: "now"});
   const s = e.target.closest("[data-sim]");
   if (s) return openPanel({kind: "sim", guid: s.dataset.sim, tab: s.dataset.tab || "overview"});
   const f = e.target.closest("[data-family]");
   if (f) return openPanel({kind: "family", id: +f.dataset.family, tab: f.dataset.tab || "members"});
-});
-
-/* saving the yellow boxes (table and panel) */
-const isMine = el => el?.matches?.(".mine-cell, .mine-input");
-const valueOf = el => (el.isContentEditable ? el.textContent : el.value).replace(/\s+/g, " ").trim();
-const setValue = (el, v) => { if (el.isContentEditable) el.textContent = v; else el.value = v; };
-document.addEventListener("focusin", e => { if (isMine(e.target)) { editing = true; e.target.dataset.orig = valueOf(e.target); } });
-document.addEventListener("keydown", e => {
-  if (!isMine(e.target)) return;
-  if (e.key === "Enter") { e.preventDefault(); e.target.blur(); }
-  if (e.key === "Escape") { setValue(e.target, e.target.dataset.orig); e.stopPropagation(); e.target.blur(); }
-});
-document.addEventListener("focusout", async e => {
-  const el = e.target;
-  if (!isMine(el)) return;
-  editing = false;
-  const value = valueOf(el);
-  if (value === el.dataset.orig) return;
-  const {key, field} = el.dataset;
-  (data.notes[key] = data.notes[key] || {})[field] = value;
-  try {
-    await api(`/api/notes/${encodeURIComponent(current)}`, {key, field, value}); toast("Saved ✓");
-    if (field === "rotation" || field === "heir") await refresh(true);   // other households' numbers / roles move too
-  }
-  catch (err) { toast("Couldn't save: " + err.message, true); }
 });
 
 /* ================= side panel ================= */
@@ -1053,6 +995,7 @@ $("#drawer").addEventListener("click", e => {
   if (e.target.closest("[data-close]")) return closePanel();
   const s = e.target.closest("[data-open-sim]");
   if (s) return openPanel({kind: "sim", guid: s.dataset.openSim, tab: "overview"});
+  if (e.target.closest("[data-rot-open]")) return openPanel({kind: "rotation", tab: "now"});
   const a = e.target.closest("[data-act]");
   if (!a) return;
   if (a.dataset.act === "tree") { const g = panel.guid; closePanel(); treeMode = "legacy"; setTreeMode("family"); openTree(g); }
@@ -1073,11 +1016,6 @@ function renderPanelInner() {
     pictures: renderPicturesPanel})[panel.kind]();
 }
 const fact = (label, value, wide) => value ? `<div class="fact${wide ? " wide" : ""}"><b>${label}</b><span>${esc(value)}</span></div>` : "";
-function mineInput(key, field, label, value, ph) {
-  const auto = value ? "" : autoValue(key, field);
-  return `<label for="mi-${field}">${label}</label><input class="mine-input${auto ? " has-auto" : ""}" id="mi-${field}" data-key="${esc(key)}" data-field="${field}" value="${esc(value)}"`
-    + ` placeholder="${esc(auto ? auto + " (filled in for you)" : ph)}" maxlength="200"${auto ? ` title="Filled in for you. Type to change it."` : ""}>`;
-}
 async function loadHistory(subject, check) {
   $("#dBody").innerHTML = `<p class="hint">Loading…</p>`;
   const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}`);
@@ -1101,20 +1039,15 @@ function renderSimPanel() {
     body.innerHTML = `<div class="facts">`
       + (bday(s) ? fact("Next birthday", `🎂 Becomes ${an(bday(s).next)} in ${bday(s).days} Sim day${bday(s).days === 1 ? "" : "s"}`, true) : "")
       + (s.age === "Elder" && s.age_days_left && !s.dead ? fact("Age bar", `${s.age_days_left} Sim day${s.age_days_left === 1 ? "" : "s"} left on their elder age bar`, true) : "")
-      + fact("Aspiration", s.aspiration) + fact("Aspiration points", s.asp_points ? s.asp_points.toLocaleString() + " to spend on rewards" : "") + fact("Secondary aspiration", s.asp2 || mine(s, "asp2")) + fact("Lifetime want", s.ltw, true)
+      + fact("Aspiration", s.aspiration) + fact("Aspiration points", s.asp_points ? s.asp_points.toLocaleString() + " to spend on rewards" : "") + fact("Secondary aspiration", s.asp2) + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "") + fact("Lifetime want", s.ltw, true)
       + fact("Career", career) + fact("Job", s.job) + fact("Hobby", s.hobby) + fact("Partner", s.partner)
       + fact("Household funds", money(s.funds)) + fact("Zodiac", s.zodiac)
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
       + (g ? fact("Custom goal", (g.achieved_at ? "✓ " : "") + g.title, true) : "")
       + `</div>`
       + promoHtml(s) + skillsHtml(s) + personalityHtml(s) + wantsHtml(s)
-      + (s.dead || s.gone ? "" : `<h3 class="sec">Your details</h3><div class="form">`
-        + mineInput(s.guid, "role", "Role", mine(s, "role"), "e.g. Founder, Heir, Spouse")
-        + mineInput(s.guid, "generation", "Generation", mine(s, "generation"), "e.g. 1")
-        + (s.asp2 ? "" : mineInput(s.guid, "asp2", "Secondary Asp.", mine(s, "asp2"), "If they have one"))
-        + (mine(s, "subhobby") ? mineInput(s.guid, "subhobby", "Sub-Hobby", mine(s, "subhobby"), "Anything about their hobby") : "")
-        + `<label for="heirChk">Heir</label><label style="color:inherit"><input type="checkbox" id="heirChk" ${isHeir(s) ? "checked" : ""} style="width:auto"> 👑 This Sim is an heir (for legacy play)</label>`
-        + `</div><p class="hint">These save as soon as you click away or press Enter. Everything above comes from your game.</p>`)
+      + (s.dead || s.gone ? "" : `<h3 class="sec">Legacy</h3>`
+        + `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="heirChk" ${isHeir(s) ? "checked" : ""}> 👑 This Sim is their generation's heir</label>`)
       + `<h3 class="sec">Latest note</h3>` + (ns.length ? `<div class="note"><p>${esc(ns[0].text)}</p><div class="meta">${when(ns[0].created)}</div></div>`
           + `<p><button class="btn link" data-act="notes">See all ${ns.length} note${ns.length > 1 ? "s" : ""} →</button></p>`
         : `<p class="hint" style="margin-top:0">No notes yet. <button class="btn link" data-act="notes">Write one →</button></p>`)
@@ -1146,8 +1079,8 @@ function renderFamilyPanel() {
   setTabs([["members", "Members"], ["pics", "Album", fpics.length], ["notes", "Notes", notesFor(fkey).length], ["history", "History"]]);
   const body = $("#dBody");
   if (panel.tab === "members") {
-    body.innerHTML = `<div class="form" style="margin-bottom:16px">${mineInput(fkey, "rotation", "Rotation", data.notes?.[fkey]?.rotation ?? "", "Play order")}</div>`
-      + `<p class="hint" style="margin-top:-6px">🏠 ${lastPlayedText(f, true)}${driftTxt(rot().fams[f.id]?.drift)}${rot().up_next === f.id ? " · <b>▶ up next in the rotation</b>" : ""}</p>`
+    const rpos = (rot().order || []).indexOf(f.id) + 1;
+    body.innerHTML = `<p class="hint">🏠 ${rpos ? `Number ${rpos} in your <button class="btn link" data-rot-open>rotation</button> · ` : ""}${lastPlayedText(f, true)}${driftTxt(rot().fams[f.id]?.drift)}${rot().up_next === f.id ? " · <b>▶ up next in the rotation</b>" : ""}</p>`
       + familyPromoHtml(f) + `<div id="awayBox"></div>`
       + `<div class="members">${members.map(m => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button>`
       + `<small>${esc([m.age, m.job || m.career, m.dead ? "died" : ""].filter(Boolean).join(" · "))}</small></div>`
@@ -1540,7 +1473,7 @@ function renderHelpPanel() {
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
     <h3>Your own info</h3>
-    <p>The <span class="chip" style="background:var(--mine)">yellow fields</span> (Role, Generation, and Secondary Asp. when the game hasn't filled it in) are yours to edit. Select one, type, then press Enter. They save automatically.</p><p>Some fill themselves in, shown in <span class="autodemo">pale text</span>: <b>Role</b> and <b>Generation</b> come from your legacy founder, and their columns appear once you choose one in 🌳 Family Tree → 👑 Legacy. Type your own to change one, or clear it to go back to automatic.</p>
+    <p>Everything in the table comes from your saved game. <b>Role</b> and <b>Generation</b> appear once you choose a legacy founder in 🌳 Family Tree → 👑 Legacy, and follow the heirs you mark there.</p>
     <h3>Notes</h3>
     <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add Note</b> (it appears when you point at a row), or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
     <h3>Custom goals</h3>
@@ -1554,7 +1487,7 @@ function renderHelpPanel() {
     <p>💞 <b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
     <h3>Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
-    <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼, or type a number in its circle). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
+    <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
     <p><b>Age Balance:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play Log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households.</p>
     <h3>Album</h3>
@@ -1581,7 +1514,7 @@ function renderHelpPanel() {
     <p>Just close the tracker window. It stops by itself shortly after. You can also use <b>⚙ Settings → Close the tracker</b>.</p>
     <h3>Shortcuts</h3>
     <p>If the window is too narrow for every column, a <b>More Columns ›</b> button appears at the bottom right. You can also hold <span class="chip">Shift</span> and use your mouse wheel to scroll sideways. Text too small or too large? Hold <span class="chip">Ctrl</span> and press <span class="chip">+</span> or <span class="chip">−</span> (<span class="chip">Ctrl</span> + <span class="chip">0</span> resets it).</p>
-    <p><span class="chip">/</span> jumps to search · <span class="chip">Esc</span> closes whatever is open · <span class="chip">Enter</span> saves a yellow box · <span class="chip">Ctrl + Enter</span> adds a note</p>
+    <p><span class="chip">/</span> jumps to search · <span class="chip">Esc</span> closes whatever is open · <span class="chip">Ctrl + Enter</span> adds a note</p>
   </div>`;
 }
 $("#helpBtn").onclick = () => openPanel({kind: "help"});
@@ -1642,9 +1575,9 @@ function renderTree() {
 }
 function hoverHtml(s) {
   const n = notesFor(s.guid).length;
-  const rows = [["Life Stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} in ${bday(s).days} day${bday(s).days === 1 ? "" : "s"}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary Asp.", s.asp2 || mine(s, "asp2")], ["Lifetime Want", s.ltw],
+  const rows = [["Life Stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} in ${bday(s).days} day${bday(s).days === 1 ? "" : "s"}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary Asp.", s.asp2], ["Lifetime Want", s.ltw],
     ["Job", s.job ? `${s.job}${s.career ? ` (${s.career}${s.level !== "" ? " " + s.level : ""})` : ""}` : ""], ["Hobby", s.hobby],
-    ["Partner", s.partner], ["Role", mine(s, "role") || autoValue(s.guid, "role")], ["Generation", mine(s, "generation") || autoValue(s.guid, "generation")], ["Notes", n ? `${n} note${n > 1 ? "s" : ""}` : ""],
+    ["Partner", s.partner], ["Role", autoValue(s.guid, "role")], ["Generation", autoValue(s.guid, "generation")], ["Notes", n ? `${n} note${n > 1 ? "s" : ""}` : ""],
     ["Status", s.dead ? "Died" : s.gone ? "Left the save" : ""]].filter(([, v]) => v);
   return faceHtml(s) + `<h4>${esc(fullName(s))}</h4><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`
     + `<div class="tip">Click for details · click the face for life stages · ⤢ for their tree</div>`;
@@ -1766,7 +1699,7 @@ function wantsHtml(s) {
 }
 async function setHeir(guid, on) {
   try { await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : ""});
-    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? "👑 Marked as heir" : "No longer an heir"); render(); if (treeFocus) renderTree(); }
+    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? "👑 Marked as heir" : "No longer an heir"); render(); if (panel?.kind === "sim") renderPanel(); if (treeFocus) renderTree(); }
   catch (e) { toast("Couldn't save: " + e.message, true); }
 }
 
@@ -1943,9 +1876,7 @@ function rotRow(f, r, i) {
   const behind = driftTxt(info.drift);
   return `<div class="rot${next ? " next" : ""}${played ? " done" : ""}" draggable="true" data-rot-fam="${f.id}">`
     + `<span class="grip" title="Drag to change the order" aria-hidden="true">⠿</span>`
-    + `<label class="sr" for="rn-${f.id}">Position of ${esc(f.name)}</label><input class="mine-input num rot-pos${data.notes?.["family:" + f.id]?.rotation ? "" : " has-auto"}" id="rn-${f.id}" data-key="family:${f.id}" data-field="rotation"`
-    + ` value="${esc(data.notes?.["family:" + f.id]?.rotation ?? "")}" placeholder="${i + 1}" maxlength="3" inputmode="numeric"`
-    + ` title="${data.notes?.["family:" + f.id]?.rotation ? "You set this position. Clear it to go back to automatic." : "Numbered for you from the order you play. Type a number to move this household."}">`
+    + `<span class="rot-n" title="Number ${i + 1} in the rotation">${i + 1}</span>`
     + `<div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> ${status}`
     + `<small>${line}</small>`
     + `<small>${bd ? `🎂 Next birthday in ${bd.days} day${bd.days === 1 ? "" : "s"}` : ""}${bd && behind ? "" : ""}${behind ? (bd ? behind : behind.replace(/^ · /, "")) : ""}</small></div>`
@@ -2025,7 +1956,7 @@ function renderRotationPanel() {
       + (out.length ? `<h3 class="sec">Left out of the rotation</h3>` + out.map(f => `<div class="rot done"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}">Add Back</button></div>`).join("") : "")
       + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "")
       + `<p class="hint"><b>All automatic:</b> a household counts as played when the game saves its lot. A round ends once every household has been played, and the next one starts by itself. `
-      + `You can also type a number in a household's circle to move it.</p>`
+      + `Drag a household by the ⠿ grip to change the order.</p>`
       + (r.tracked ? `<p class="hint"><button class="btn link small" id="rotBreak" style="padding:0">Start a New Round</button> (if you want to begin again before everyone has had a turn)</p>` : "");
     wireRotationDrag($("#rotList"));
     $("#rotAuto")?.addEventListener("click", () => { if (confirm("Go back to the automatic order? Households will be numbered in the order you play them.")) saveOrder([], "Using the automatic order"); });
@@ -2069,8 +2000,6 @@ function renderRotationPanel() {
   });
 }
 $("#rotBtn").onclick = () => data && openPanel({kind: "rotation", tab: "now"});
-// A fixed position was typed: the order is worked out on the tracker, so reload it.
-document.addEventListener("focusout", e => { if (panel?.kind === "rotation" && e.target.matches?.("input.num")) setTimeout(async () => { if (!editing) { await refresh(true); renderPanel(); } }, 300); });
 
 /* ================= legacy ================= */
 let treeMode = "family";
@@ -2122,16 +2051,6 @@ function renderLegacy() {
 async function setFounder(guid) {
   try { await setPref("legacy_founder", guid || null); toast(guid ? "👑 Founder chosen" : "Founder cleared"); renderTree(); }
   catch (e) { toast(e.message, true); }
-}
-async function fillGenerations(gens) {
-  const todo = [];
-  gens.forEach((g, i) => g.forEach(s => { if (!mine(s, "generation")) todo.push([s, String(i + 1)]); }));
-  if (!todo.length) return toast("Every Gen box in this family is already filled in");
-  if (!confirm(`Fill in the Gen box for ${todo.length} Sim${todo.length > 1 ? "s" : ""} in this family (founder = 1, children = 2, …)? Boxes you've already filled in are left as they are.`)) return;
-  try {
-    for (const [s, v] of todo) { await api(`/api/notes/${encodeURIComponent(current)}`, {key: s.guid, field: "generation", value: v}); (data.notes[s.guid] = data.notes[s.guid] || {}).generation = v; }
-    toast(`Filled in ${todo.length} Gen box${todo.length > 1 ? "es" : ""} ✓`); render();
-  } catch (e) { toast("Couldn't save: " + e.message, true); }
 }
 function setTreeMode(m) {
   treeMode = m;
@@ -2423,7 +2342,7 @@ setInterval(() => { if (!trackerClosed) loadUpdate(); }, 10 * 60 * 1000);
 document.addEventListener("keydown", e => {
   const f = e.target.closest?.("[data-faces]");
   if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); return openStages(f.dataset.faces); }
-  if (e.key !== "Escape" || isMine(e.target)) return;
+  if (e.key !== "Escape") return;
   if ($("#lightbox").classList.contains("show")) { e.stopPropagation(); return closeStages(); }
   if ($("#showMenu").open) return closeMenus();
   if ($("#locMenu").open) { $("#locMenu").open = false; return; }
