@@ -24,12 +24,13 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import discovery
 import health
+import savebackup
 import sims2data
 import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "3.9"
+VERSION = "4.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -137,7 +138,12 @@ class Watcher(threading.Thread):
         self.stop_event = threading.Event()
         self._last_backup_check = 0
         self._last_game_check = 0
+        self._last_save_backup = 0
         self.game_running = False
+        self.backing_up = None     # hood key being backed up right now
+        self.backup_result = {}    # hood key -> {"ok", "message", "at"} of the last backup
+        self._backup_lock = threading.Lock()
+        self._auto_lock = threading.Lock()
         self.started = time.time()
 
     # ---------- locations ----------
@@ -176,6 +182,59 @@ class Watcher(threading.Thread):
             self.deep["running"] = False
 
     # ---------- reading saves ----------
+    # ---------- neighborhood backups (zip copies in the tracker's data folder) ----------
+    def hood_path(self, key):
+        return next((path for k, _, path in self._hood_dirs() if k == key), None)
+
+    def backup_hood(self, key, path=None):
+        """Back up one neighborhood. Returns (ok, message)."""
+        path = path or self.hood_path(key)
+        if not path:
+            return False, "That neighborhood isn't in your game's save folder right now."
+        if not self._backup_lock.acquire(blocking=False):
+            return False, "A backup is already being made."
+        self.backing_up = key
+        try:
+            stamp = self.store.stamp(key)
+            name = (next((h["name"] for h in self.store.hoods() if h["id"] == key), None)) or os.path.basename(path)
+            made = savebackup.make_backup(path, self.data_dir, key, name, keep=int(self.store.setting("backup_keep", 3)))
+            self.store.set_setting("backup_stamp:" + key, stamp)
+            log.info("Neighborhood backup made: %s", made)
+            self.backup_result[key] = {"ok": True, "message": made, "at": time.time()}
+            return True, made
+        except ValueError as e:
+            self.backup_result[key] = {"ok": False, "message": str(e), "at": time.time()}
+            return False, str(e)
+        except Exception:  # noqa: BLE001
+            log.exception("Neighborhood backup failed for %s", key)
+            self.backup_result[key] = {"ok": False, "message": "The backup couldn't be made. Details are in tracker.log.", "at": time.time()}
+            return False, self.backup_result[key]["message"]
+        finally:
+            self.backing_up = None
+            self._backup_lock.release()
+
+    def _auto_backup(self):
+        """After you play (game closed), back up each neighborhood that has a save newer than its last backup."""
+        if not self._auto_lock.acquire(blocking=False):
+            return
+        try:
+            self._auto_backup_all()
+        except Exception:  # noqa: BLE001
+            log.exception("Automatic backups failed")
+        finally:
+            self._auto_lock.release()
+
+    def _auto_backup_all(self):
+        for key, _, path in self._hood_dirs():
+            stamp = self.store.stamp(key)
+            if stamp is None or self.store.setting("backup_stamp:" + key) == stamp:
+                continue
+            if self.game_running or self.stop_event.is_set():
+                return
+            ok, msg = self.backup_hood(key, path)
+            if not ok:
+                log.info("Automatic backup of %s skipped: %s", key, msg)
+
     def scan_once(self):
         with self.scan_lock:
             self._scan()
@@ -289,6 +348,10 @@ class Watcher(threading.Thread):
                     self.store.game_seen(start)
             except Exception:  # noqa: BLE001
                 log.exception("Couldn't check whether the game is running")
+        if now - self._last_save_backup > 60 and not self.game_running and not self.backing_up \
+                and self.store.setting("backup_auto", True) and now - self.started > 30:
+            self._last_save_backup = now
+            threading.Thread(target=self._auto_backup, daemon=True, name="auto-backup").start()
         if now - self._last_backup_check > 3600:
             self._last_backup_check = now
             try:
@@ -620,6 +683,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not hood:
                     return self._send(404, {"error": "no such neighborhood"})
                 return self._image(self.store.picture(hood, m.group(2), thumb="thumb" in qs))
+            m = re.fullmatch(r"/api/hood/([^/]+)/backups", path)
+            if m:
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighborhood"})
+                return self._send(200, {"backups": savebackup.list_backups(self.watcher.data_dir, hood),
+                                        "busy": self.watcher.backing_up == hood, "available": bool(self.watcher.hood_path(hood)),
+                                        "auto": self.store.setting("backup_auto", True), "keep": self.store.setting("backup_keep", 3),
+                                        "game": self.watcher.game_running, "last": self.watcher.backup_result.get(hood)})
             m = re.fullmatch(r"/api/hood/([^/]+)(?:/(stamp|history|image\.png|health|stats))?", path)
             if m:
                 hood = self._hood(m.group(1))
@@ -744,12 +816,30 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
 
             # ----- per-neighborhood actions -----
-            m = re.fullmatch(r"/api/(notes|goal|journal|prefs|rotation)/([^/]+)", path)
+            if path == "/api/backup-settings":
+                if "auto" in body:
+                    self.store.set_setting("backup_auto", bool(body["auto"]))
+                if "keep" in body:
+                    self.store.set_setting("backup_keep", max(1, min(int(body["keep"]), 20)))
+                return self._send(200, {"ok": True})
+            m = re.fullmatch(r"/api/(notes|goal|journal|prefs|rotation|backup)/([^/]+)", path)
             if not m:
                 return self._send(404, {"error": "not found"})
             action, hood = m.group(1), self._hood(m.group(2))
             if not hood:
                 return self._send(404, {"error": "no such neighborhood"})
+            if action == "backup":
+                if body.get("open"):
+                    folder = savebackup.folder_for(self.watcher.data_dir, hood)
+                    os.makedirs(folder, exist_ok=True)
+                    os.startfile(folder)  # opens the backups folder in File Explorer
+                    return self._send(200, {"ok": True})
+                if self.watcher.game_running and not body.get("anyway"):
+                    return self._send(200, {"ok": False, "game": True})
+                if self.watcher.backing_up:
+                    return self._send(200, {"ok": False, "busy": True})
+                threading.Thread(target=self.watcher.backup_hood, args=(hood,), daemon=True, name="backup").start()
+                return self._send(200, {"ok": True, "started": True})
             if action == "rotation":
                 ids = body.get("order") or []
                 if not isinstance(ids, list) or len(ids) > 500 or not all(isinstance(x, int) for x in ids):

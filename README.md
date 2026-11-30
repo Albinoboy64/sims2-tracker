@@ -105,6 +105,12 @@ the 🎮 button, and manage them in ⚙ Settings.
   households, unreadable data, empty neighborhood folders). It runs every time
   you save. EA's own neighborhoods ship with some leftovers, so the tracker
   compares with the game's original copy and marks those "came with the game".
+- **💾 Neighborhood backups:** after you play (once the game is closed), the
+  tracker zips a full copy of every neighborhood you saved into its own
+  *Neighborhood Backups* folder, keeping the last 3 of each. **Back Up Now** in
+  ⚙ Settings makes one whenever you like. It only reads the game's files; to
+  restore, close the game and copy the folder from the zip back into your
+  Neighborhoods folder.
 - **Search** for any Sim by name, job, LTW or note, and use **Show ▾** to
   include family-bin households, townies, Sims who died or Sims who left the save.
 - **⬇ Export** downloads the neighborhood in the original spreadsheet layout,

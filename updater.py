@@ -122,7 +122,6 @@ class Updater:
                 files[rel] = z.read(name)
             if "server.py" not in files or "index.html" not in files:
                 return False, "The download didn't look right, so it wasn't installed."
-            # Write everything to a staging folder first, then swap files in one by one.
             # Write everything to a staging folder first, keep a copy of the current files,
             # then swap them in. If anything goes wrong, the old files are put back.
             stage = tempfile.mkdtemp(prefix="update-", dir=os.path.dirname(self.app_dir))
