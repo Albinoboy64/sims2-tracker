@@ -1,0 +1,112 @@
+"""Minimal reader for Sims 2 DBPF .package files.
+
+Read-only: the tracker never writes to game files.
+
+Handles index versions 7.0 and 7.1 and QFS/RefPack-compressed resources.
+"""
+import struct
+
+T_DIR = 0xE86B1EEF
+
+
+def qfs_decompress(data):
+    """Decompress a Sims 2 QFS (RefPack) block. `data` starts at the 9-byte
+    header: uint32 compressed size, 0x10FB magic, 24-bit BE uncompressed size."""
+    if len(data) < 9 or data[4] != 0x10 or data[5] != 0xFB:
+        raise ValueError("not QFS")
+    out_len = (data[6] << 16) | (data[7] << 8) | data[8]
+    out = bytearray(out_len)
+    o = 0
+    i = 9
+    n = len(data)
+    while i < n:
+        c0 = data[i]
+        if c0 < 0x80:
+            c1 = data[i + 1]
+            plain = c0 & 3
+            copy = ((c0 & 0x1C) >> 2) + 3
+            off = ((c0 & 0x60) << 3) + c1 + 1
+            i += 2
+        elif c0 < 0xC0:
+            c1, c2 = data[i + 1], data[i + 2]
+            plain = (c1 >> 6) & 3
+            copy = (c0 & 0x3F) + 4
+            off = ((c1 & 0x3F) << 8) + c2 + 1
+            i += 3
+        elif c0 < 0xE0:
+            c1, c2, c3 = data[i + 1], data[i + 2], data[i + 3]
+            plain = c0 & 3
+            copy = ((c0 & 0x0C) << 6) + c3 + 5
+            off = ((c0 & 0x10) << 12) + (c1 << 8) + c2 + 1
+            i += 4
+        elif c0 < 0xFC:
+            plain = ((c0 & 0x1F) << 2) + 4
+            copy = 0
+            off = 0
+            i += 1
+        else:
+            plain = c0 & 3
+            copy = 0
+            off = 0
+            i += 1
+        if plain:
+            out[o:o + plain] = data[i:i + plain]
+            i += plain
+            o += plain
+        if copy:
+            src = o - off
+            if off >= copy:
+                out[o:o + copy] = out[src:src + copy]
+                o += copy
+            else:  # overlapping copy
+                for _ in range(copy):
+                    out[o] = out[src]
+                    o += 1
+                    src += 1
+        if c0 >= 0xFC:
+            break
+    return bytes(out)
+
+
+class Package:
+    def __init__(self, path):
+        with open(path, "rb") as f:
+            self.raw = f.read()
+        raw = self.raw
+        if raw[:4] != b"DBPF":
+            raise ValueError(f"{path}: not a DBPF package")
+        idx_major, idx_count, idx_off, idx_size = struct.unpack_from("<4I", raw, 0x20)
+        idx_minor = struct.unpack_from("<I", raw, 0x3C)[0]
+        self.has_inst2 = idx_minor >= 2
+        esz = 24 if self.has_inst2 else 20
+        self.entries = []  # (type, group, inst, inst2, offset, size)
+        for k in range(idx_count):
+            p = idx_off + k * esz
+            if self.has_inst2:
+                t, g, i, i2, off, sz = struct.unpack_from("<6I", raw, p)
+            else:
+                t, g, i, off, sz = struct.unpack_from("<5I", raw, p)
+                i2 = 0
+            self.entries.append((t, g, i, i2, off, sz))
+        self.compressed = set()
+        for e in self.entries:
+            if e[0] == T_DIR:
+                d = raw[e[4]:e[4] + e[5]]
+                rs = 20 if self.has_inst2 else 16
+                for q in range(0, len(d) - rs + 1, rs):
+                    if self.has_inst2:
+                        t, g, i, i2, _ = struct.unpack_from("<5I", d, q)
+                    else:
+                        t, g, i, _ = struct.unpack_from("<4I", d, q)
+                        i2 = 0
+                    self.compressed.add((t, g, i, i2))
+
+    def data(self, e):
+        t, g, i, i2, off, sz = e
+        d = self.raw[off:off + sz]
+        if (t, g, i, i2) in self.compressed:
+            d = qfs_decompress(d)
+        return d
+
+    def of_type(self, t):
+        return [e for e in self.entries if e[0] == t]

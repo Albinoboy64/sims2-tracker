@@ -1,0 +1,20 @@
+# Your own data: never published
+tracker.db*
+*.db
+*.db-*
+*.log
+notes.json*
+data/
+backups/
+
+# Built app (published as a release download instead)
+dist/
+
+# Text read from EA's game files: each player builds these from their own game
+careers.json
+wants.json
+
+# Python leftovers
+__pycache__/
+*.pyc
+*.part

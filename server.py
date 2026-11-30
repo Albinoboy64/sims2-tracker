@@ -1,0 +1,761 @@
+"""Sims 2 Tracker - local web app.
+
+Usage:  server.py [extra Sims 2 folder ...] [--port 8722] [--data DIR] [--no-browser] [--exit-when-idle SECONDS]
+
+Finds every Sims 2 location on this PC by itself, watches their neighborhoods,
+and keeps everything in tracker.db (in the data folder): the latest state of
+every Sim, what you type in, your notes, and a history of what changed.
+The tracker only ever READS game files; it never changes them.
+"""
+import argparse
+import gzip
+import json
+import logging
+import logging.handlers
+import os
+import re
+import socket
+import sys
+import threading
+import time
+import traceback
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
+
+import discovery
+import health
+import sims2data
+import updater
+from db import AGE_ORDER, RULES, Store
+from xlsx import write_xlsx
+
+VERSION = "3.1"
+HERE = os.path.dirname(os.path.abspath(__file__))
+MANUAL_FIELDS = ("rotation", "role", "asp2", "subhobby", "generation", "heir")
+PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
+POLL_SECONDS = 2.0
+SETTLE_SECONDS = 1.5          # wait until the game has finished writing a save
+DEEP_SCAN_EVERY = 7 * 86400   # search the whole PC again weekly
+SUBJECT_RE = re.compile(r"(family:\d+|[0-9a-f]{8})")
+HOOD_KEY_RE = re.compile(r"\d+~[^/\\:*?\"<>|]{1,80}")
+log = logging.getLogger("tracker")
+HEADLESS = sys.stdout is None  # started with pythonw (the portable app): no console window
+PORTABLE = os.path.isdir(os.path.join(os.path.dirname(HERE), "runtime"))
+UPDATER = updater.Updater(VERSION, HERE, PORTABLE)
+UPDATE_EVERY = 86400          # look for a new version once a day (if the player allows it)
+
+
+def default_data_dir():
+    """Portable layout keeps data next to the app: <app>/data. Otherwise next to this file."""
+    parent = os.path.dirname(HERE)
+    if os.path.isdir(os.path.join(parent, "runtime")):
+        return os.path.join(parent, "data")
+    return HERE
+
+
+def setup_logging(data_dir):
+    os.makedirs(data_dir, exist_ok=True)
+    handler = logging.handlers.RotatingFileHandler(os.path.join(data_dir, "tracker.log"), maxBytes=1_000_000,
+                                                   backupCount=2, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    log.setLevel(logging.INFO)
+    log.addHandler(handler)
+    if sys.stdout is not None:
+        console = logging.StreamHandler(sys.stdout)
+        console.setFormatter(logging.Formatter("%(message)s"))
+        log.addHandler(console)
+    else:  # pythonw: no console. Make stray prints/tracebacks harmless.
+        sys.stdout = sys.stderr = open(os.devnull, "w")
+
+
+GAME_EXE_RE = re.compile(r"sims2\w*\.exe", re.I)   # Sims2.exe, Sims2EP9.exe, Sims2RPC.exe, ...
+
+
+def game_start_time():
+    """When the running Sims 2 game was started (epoch seconds), or None if it isn't running.
+    Only lists running programs (read-only); used to time play sessions."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    from ctypes import wintypes
+    k32, psapi = ctypes.WinDLL("kernel32"), ctypes.WinDLL("psapi")
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    k32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
+    k32.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (ctypes.POINTER(wintypes.FILETIME),) * 4
+    pids = (wintypes.DWORD * 8192)()
+    got = wintypes.DWORD()
+    if not psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(got)):
+        return None
+    best = None
+    for pid in pids[:got.value // ctypes.sizeof(wintypes.DWORD)]:
+        h = k32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            continue
+        try:
+            buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+            if not k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                continue
+            if not GAME_EXE_RE.fullmatch(os.path.basename(buf.value)):
+                continue
+            t = [wintypes.FILETIME() for _ in range(4)]
+            if k32.GetProcessTimes(h, *(ctypes.byref(x) for x in t)):
+                start = ((t[0].dwHighDateTime << 32) | t[0].dwLowDateTime) / 1e7 - 11644473600
+                best = start if best is None else min(best, start)
+        finally:
+            k32.CloseHandle(h)
+    return best
+
+
+def hood_stamp(hood_dir):
+    """Changes whenever the game writes the neighborhood or its characters."""
+    stamp = 0.0
+    for name in os.listdir(hood_dir):
+        if name.endswith("_Neighborhood.package"):
+            stamp = max(stamp, os.path.getmtime(os.path.join(hood_dir, name)))
+    for sub in ("Characters", "Storytelling"):
+        folder = os.path.join(hood_dir, sub)
+        if os.path.isdir(folder):
+            stamp = max(stamp, os.path.getmtime(folder))
+    return stamp
+
+
+class Watcher(threading.Thread):
+    """Finds Sims 2 locations and stores every new save in the database."""
+
+    def __init__(self, store, data_dir, extra_paths=()):
+        super().__init__(daemon=True, name="watcher")
+        self.store, self.data_dir, self.extra_paths = store, data_dir, list(extra_paths)
+        self.errors = {}          # hood key -> message
+        self.status = {}          # hood key -> "live" | "missing"
+        self.scan_lock = threading.Lock()
+        self.progress = {"busy": True, "message": "Starting…"}
+        self.deep = {"running": False, "last": store.setting("deep_scan_last", 0), "found": 0}
+        self.idle_limit = None
+        self.last_contact = time.time()
+        self.stop_event = threading.Event()
+        self._last_backup_check = 0
+        self._last_game_check = 0
+        self.game_running = False
+        self.started = time.time()
+
+    # ---------- locations ----------
+    def find_locations(self):
+        for p in self.extra_paths:
+            loc = discovery.location_for(p)
+            if loc:
+                self.store.add_instance(loc, "manual")
+            else:
+                log.warning("Not a Sims 2 folder: %s", p)
+        for loc in discovery.quick_scan():
+            _, new = self.store.add_instance(loc, "auto")
+            if new:
+                log.info("Found Sims 2 location: %s", loc)
+
+    def start_deep_scan(self):
+        if self.deep["running"]:
+            return False
+        threading.Thread(target=self._deep_scan, daemon=True, name="deep-scan").start()
+        return True
+
+    def _deep_scan(self):
+        self.deep.update(running=True, found=0)
+        try:
+            def found(loc):
+                _, new = self.store.add_instance(loc, "auto")
+                if new:
+                    self.deep["found"] += 1
+                    log.info("Found Sims 2 location: %s", loc)
+            discovery.deep_scan(90, on_found=found)
+            self.deep["last"] = time.time()
+            self.store.set_setting("deep_scan_last", self.deep["last"])
+        except Exception:  # noqa: BLE001
+            log.exception("PC search failed")
+        finally:
+            self.deep["running"] = False
+
+    # ---------- reading saves ----------
+    def scan_once(self):
+        with self.scan_lock:
+            self._scan()
+
+    def _hood_dirs(self):
+        """(key, folder, path) for every neighborhood in every watched location."""
+        out = []
+        for inst in self.store.instances():
+            if not inst["enabled"] or inst["hidden"] or not inst["available"]:
+                continue
+            nb = os.path.join(inst["path"], "Neighborhoods")
+            try:
+                entries = sorted(os.scandir(nb), key=lambda e: e.name.lower())
+            except OSError:
+                continue
+            for e in entries:
+                try:
+                    if e.is_dir() and any(f.endswith("_Neighborhood.package") for f in os.listdir(e.path)):
+                        out.append((f"{inst['id']}~{e.name}", e.name, e.path))
+                except OSError:
+                    continue
+        return out
+
+    def _scan(self):
+        live = set()
+        todo = []
+        for key, folder, path in self._hood_dirs():
+            try:
+                stamp = hood_stamp(path)
+            except OSError:
+                continue
+            live.add(key)
+            if self.store.stamp(key) != stamp or self.store.outdated(key):
+                todo.append((key, folder, path, stamp))
+        for n, (key, folder, path, stamp) in enumerate(todo, 1):
+            if time.time() - stamp < SETTLE_SECONDS:
+                continue  # the game is probably still writing; catch it next round
+            first_time = self.store.stamp(key) is None
+            if first_time or len(todo) > 1:
+                self.progress = {"busy": True, "message": f"Reading neighborhood {n} of {len(todo)}…"}
+            try:
+                since = 0.0 if (first_time or self.store.outdated(key)) else (self.store.stamp(key) or 0.0)
+                data = sims2data.load_neighborhood(path, with_faces=True, faces_since=since)
+                after = hood_stamp(path)
+                if after != stamp:
+                    continue  # changed while we read it; read again next round
+                data["id"], data["stamp"] = key, after
+                changes = self.store.ingest(data)
+                self.errors.pop(key, None)
+                try:  # copy new Storytelling pictures into the tracker
+                    added = self.store.add_pictures(key, sims2data.storytelling(path))
+                    if added:
+                        log.info("%s: %d new picture%s from Storytelling", data["name"], added, "" if added == 1 else "s")
+                except Exception:  # noqa: BLE001
+                    log.exception("Couldn't read Storytelling pictures in %s", path)
+                try:  # read-only health check, compared with the game's original copy
+                    self.store.set_health(key, after, health.check_with_baseline(path, data["name"]))
+                except Exception:  # noqa: BLE001
+                    log.exception("Health check failed for %s", path)
+                log.info("%s (%s): save recorded, %d change%s", data["name"], key, changes, "" if changes == 1 else "s")
+            except Exception as e:  # noqa: BLE001
+                self.errors[key] = "The tracker couldn't read the latest save yet. It will keep trying."
+                log.warning("Couldn't read %s: %s", path, e)
+        for h in self.store.hoods():
+            self.status[h["id"]] = "live" if h["id"] in live else "missing"
+        self.progress = {"busy": False, "message": ""}
+
+    # ---------- housekeeping ----------
+    def ensure_tables(self):
+        """Career and want names come from the player's own game (first start, or if missing)."""
+        if os.path.exists(os.path.join(HERE, "careers.json")) and os.path.exists(os.path.join(HERE, "wants.json")):
+            return
+        self.progress = {"busy": True, "message": "Reading career and want names from your game…"}
+        try:
+            import build_tables
+            if build_tables.build(say=lambda m: log.info("tables: %s", m)):
+                sims2data.reload_tables()
+                log.info("Career and want names read from the game.")
+        except Exception:  # noqa: BLE001
+            log.exception("Couldn't read career and want names from the game")
+
+    def run(self):
+        try:
+            self.ensure_tables()
+            self.progress = {"busy": True, "message": "Looking for your Sims 2 games…"}
+            self.find_locations()
+            if time.time() - (self.deep["last"] or 0) > DEEP_SCAN_EVERY:
+                self.start_deep_scan()
+        except Exception:  # noqa: BLE001
+            log.exception("Location search failed")
+        while not self.stop_event.is_set():
+            try:
+                self.scan_once()
+                self._housekeeping()
+            except Exception:  # noqa: BLE001
+                log.exception("Watcher error")
+            self.stop_event.wait(POLL_SECONDS)
+
+    def _housekeeping(self):
+        now = time.time()
+        last = self.store.setting("update_checked", 0) or 0
+        if self.store.setting("update_auto", True) and now - last > UPDATE_EVERY and now - self.started > 20:
+            self.store.set_setting("update_checked", now)
+            threading.Thread(target=UPDATER.check, daemon=True, name="update-check").start()
+        if now - self._last_game_check > 10:   # is the game open? (to time play sessions)
+            self._last_game_check = now
+            try:
+                start = game_start_time()
+                self.game_running = start is not None
+                if start:
+                    self.store.game_seen(start)
+            except Exception:  # noqa: BLE001
+                log.exception("Couldn't check whether the game is running")
+        if now - self._last_backup_check > 3600:
+            self._last_backup_check = now
+            try:
+                made = self.store.backup(os.path.join(self.data_dir, "backups"))
+                if made:
+                    log.info("Daily backup: %s", made)
+            except Exception:  # noqa: BLE001
+                log.exception("Backup failed")
+        if self.idle_limit and now - self.last_contact > self.idle_limit:
+            log.info("No window open for %d s; closing.", self.idle_limit)
+            request_quit()
+
+
+SERVER = None
+
+
+def request_quit():
+    def _stop():
+        time.sleep(0.3)
+        if SERVER:
+            SERVER.shutdown()
+    threading.Thread(target=_stop, daemon=True).start()
+
+
+# ---------------------------------------------------------------- export
+HEADERS = ["Rotation", "Household", "Last Name", "First Name", "Role", "Age", "Zodiac", "Aspiration",
+           "2nd Asp", "LTW", "Career", "Level", "Job", "Hobby", "Sub-Hobby", "Bank Acct", "Generation",
+           "Partner", "Notes", "Custom LTW", "Asp Points", "Last Played"]
+WIDTHS = [9, 14, 13, 13, 11, 9, 12, 12, 10, 30, 15, 6, 24, 16, 11, 11, 10, 22, 40, 30, 11, 18]
+
+
+def export_rows(data):
+    n, goals, journal = data["notes"], data.get("goals", {}), data.get("journal", {})
+    played = ((data.get("rotation") or {}).get("fams") or {})
+    sims = {s["guid"]: s for s in data["sims"]}
+    rows = [HEADERS]
+
+    def notes_text(subject):
+        entries = sorted(journal.get(subject, []), key=lambda e: e["created"])
+        return " | ".join(e["text"].replace("\n", " ") for e in entries)
+
+    for fam in data["families"]:
+        if not fam["household"]:
+            continue
+        members = [sims[g] for g in fam["members"] if g in sims and not sims[g]["dead"]]
+        if not members:
+            continue
+        fnote = n.get("family:%d" % fam["id"], {})
+        fam_notes = notes_text("family:%d" % fam["id"])
+        for k, s in enumerate(members):
+            sn = n.get(s["guid"], {})
+            sim_notes = notes_text(s["guid"])
+            if k == 0 and fam_notes:
+                sim_notes = "Household: " + fam_notes + (" | " + sim_notes if sim_notes else "")
+            g = goals.get(s["guid"])
+            rows.append([
+                fnote.get("rotation", "") if k == 0 else "", fam["name"].upper() if k == 0 else "",
+                s["last"], s["first"], sn.get("role", ""), s["age"], s["zodiac"], s["aspiration"],
+                s.get("asp2") or sn.get("asp2", ""), s["ltw"], s["career"], s["level"] if s["level"] != "" else "",
+                s["job"], s["hobby"], sn.get("subhobby", ""), fam["funds"] if k == 0 else "",
+                sn.get("generation", ""), s["partner"], sim_notes,
+                (g["title"] + (" (achieved)" if g["achieved_at"] else "")) if g else "",
+                s.get("asp_points") or "",
+                time.strftime("%d %b %Y %H:%M", time.localtime(played[str(fam["id"])]["last"]))
+                if k == 0 and (played.get(str(fam["id"])) or {}).get("last") else "",
+            ])
+        rows.append([])
+    return rows
+
+
+def options():
+    careers = sorted({sims2data.CAREER_ALIASES.get(c["name"], c["name"]) for c in sims2data.CAREERS.values()
+                      if c.get("titles") and not any(x in c.get("object", "") for x in ("School", "Pet", "Owned Business"))})
+    aspirations = [a for a in sims2data.ASPIRATIONS.values() if a != "Power"]
+    return {"careers": careers, "aspirations": aspirations, "ages": AGE_ORDER, "rules": RULES,
+            "career_reqs": career_requirements(), "skills": [k for k, _ in sims2data.SKILLS]}
+
+
+def career_requirements():
+    """Career GUID -> {"levels": n, "titles": [...], "req": {skill or "friends": [needed at level 0..10]}}.
+    Only lists that never go down are kept (a few packs store odd values)."""
+    out = {}
+    for guid, c in sims2data.CAREERS.items():
+        req = {k: v for k, v in (c.get("req") or {}).items()
+               if len(v) == 11 and all(b >= a for a, b in zip(v[1:], v[2:]))}
+        if c.get("titles"):
+            out[guid] = {"levels": len(c["titles"]), "titles": c["titles"], "req": req}
+    return out
+
+
+_dialog_lock = threading.Lock()
+
+
+def pick_folder():
+    """Windows folder picker (runs on this PC, shown on top of other windows)."""
+    if not _dialog_lock.acquire(blocking=False):
+        return None
+    try:
+        import tkinter
+        from tkinter import filedialog
+        root = tkinter.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        path = filedialog.askdirectory(title="Choose your Sims 2 folder (the one with a Neighborhoods folder inside)",
+                                       mustexist=True)
+        root.destroy()
+        return path or None
+    finally:
+        _dialog_lock.release()
+
+
+# ---------------------------------------------------------------- HTTP
+class Server(ThreadingHTTPServer):
+    """Claims the port exclusively, so a second copy can't start alongside."""
+    allow_reuse_address = False
+    daemon_threads = True
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+PAGE_CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+
+
+class Handler(BaseHTTPRequestHandler):
+    store = None
+    watcher = None
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):  # keep quiet; errors go to tracker.log
+        pass
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        elif isinstance(body, str):
+            body = body.encode("utf-8")
+        extra = dict(extra or {})
+        compressible = ctype.startswith(("application/json", "text/"))
+        if compressible and len(body) > 2048 and "gzip" in self.headers.get("Accept-Encoding", ""):
+            body = gzip.compress(body, 5)
+            extra["Content-Encoding"] = "gzip"
+            extra["Vary"] = "Accept-Encoding"
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        if "Cache-Control" not in extra:
+            self.send_header("Cache-Control", "no-store")
+        for k, v in {**SECURITY_HEADERS, **extra}.items():
+            self.send_header(k, v)
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (ConnectionError, OSError):
+            pass  # the window closed or reloaded mid-reply; nothing to do
+
+    def _trusted(self, write):
+        """Only the tracker's own page may use it, so other websites you have open
+        can't read your data or send it commands (Host check stops DNS rebinding;
+        Origin and JSON-only POSTs stop cross-site requests)."""
+        port = self.server.server_address[1]
+        allowed = {f"localhost:{port}", f"127.0.0.1:{port}"}
+        if self.headers.get("Host", "") not in allowed:
+            return False
+        origin = self.headers.get("Origin")
+        if origin and origin.split("://", 1)[-1] not in allowed:
+            return False
+        if write and self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
+            return False
+        return True
+
+    def _hood(self, raw):
+        key = unquote(raw)
+        if not HOOD_KEY_RE.fullmatch(key) or self.store.stamp(key) is None:
+            return None
+        return key
+
+    def _image(self, img):
+        if not img:
+            return self._send(404, {"error": "no picture"})
+        ctype = "image/png" if img[1:4] == b"PNG" else "image/jpeg"
+        # URLs carry ?v=<save time>, so a new save gets a fresh URL.
+        return self._send(200, img, ctype, {"Cache-Control": "private, max-age=86400"})
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        path, qs = url.path, parse_qs(url.query)
+        if not self._trusted(write=False):
+            return self._send(403, {"error": "forbidden"})
+        self.watcher.last_contact = time.time()
+        try:
+            if path in ("/", "/index.html"):
+                with open(os.path.join(HERE, "index.html"), "rb") as f:
+                    return self._send(200, f.read(), "text/html; charset=utf-8", {"Content-Security-Policy": PAGE_CSP})
+            if path == "/favicon.ico":
+                return self._send(204, b"", "image/x-icon")
+            if path == "/api/ping":
+                return self._send(200, {"app": "sims2-tracker", "version": VERSION})
+            if path == "/api/status":
+                w = self.watcher
+                return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION,
+                                        "data": os.path.abspath(self.store.path), "instances": self.store.instances()})
+            if path == "/api/hoods":
+                insts = {i["id"]: i for i in self.store.instances()}
+                hoods = []
+                for h in self.store.hoods():
+                    inst = insts.get(h["instance"])
+                    if not inst or inst["hidden"]:
+                        continue
+                    hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing")})
+                return self._send(200, {"hoods": hoods, "instances": list(insts.values()), "progress": self.watcher.progress})
+            if path == "/api/health":
+                summary = {k: {"warn": sum(f["level"] == "warn" for f in v["findings"]),
+                               "info": sum(f["level"] == "info" for f in v["findings"])} for k, v in self.store.health().items()}
+                locations = {}
+                for inst in self.store.instances():
+                    if inst["available"] and not inst["hidden"]:
+                        locations[inst["id"]] = health.check_location(inst["path"])
+                return self._send(200, {"hoods": summary, "locations": locations})
+            if path == "/api/options":
+                return self._send(200, options())
+            if path == "/api/update":
+                return self._send(200, {**UPDATER.state, "version": VERSION, "portable": PORTABLE,
+                                        "auto": self.store.setting("update_auto", True), "repo": updater.REPO_URL})
+            m = re.fullmatch(r"/api/face/([^/]+)/([0-9a-f]{8})(?:/([A-Za-z%20 ]+))?\.jpg", path)
+            if m:
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighborhood"})
+                if m.group(3):
+                    return self._image(self.store.face_stage(hood, m.group(2), unquote(m.group(3))))
+                return self._image(self.store.face(hood, m.group(2)))
+            m = re.fullmatch(r"/api/pic/([^/]+)/(snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg)", path)
+            if m:
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighborhood"})
+                return self._image(self.store.picture(hood, m.group(2), thumb="thumb" in qs))
+            m = re.fullmatch(r"/api/hood/([^/]+)(?:/(stamp|history|image\.png|health|stats))?", path)
+            if m:
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighborhood"})
+                part = m.group(2)
+                if part == "stamp":
+                    return self._send(200, {"stamp": self.store.stamp(hood), "progress": self.watcher.progress,
+                                        "game": self.watcher.game_running})
+                if part == "health":
+                    return self._send(200, self.store.health(hood) or {"findings": None})
+                if part == "stats":
+                    return self._send(200, self.store.stats(hood))
+                if part == "image.png":
+                    return self._image(self.store.hood_image(hood))
+                if part == "history":
+                    subject = qs.get("subject", [None])[0]
+                    try:
+                        limit = max(1, min(int(qs.get("limit", ["200"])[0]), 2000))
+                    except ValueError:
+                        limit = 200
+                    return self._send(200, {"changes": self.store.history(hood, subject, limit)})
+                data = self.store.hood(hood)
+                data["status"] = self.watcher.status.get(hood, "missing")
+                data["warning"] = self.watcher.errors.get(hood)
+                return self._send(200, data)
+            m = re.fullmatch(r"/api/export/([^/]+)\.xlsx", path)
+            if m:
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighborhood"})
+                data = self.store.hood(hood)
+                blob = write_xlsx(export_rows(data), sheet_name=data["name"], widths=WIDTHS)
+                fname = re.sub(r"[^A-Za-z0-9 _-]", "", data["name"]) or "Neighborhood"
+                return self._send(200, blob, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                  {"Content-Disposition": f'attachment; filename="{fname} Tracker.xlsx"'})
+            return self._send(404, {"error": "not found"})
+        except (ConnectionError, BrokenPipeError):
+            return None
+        except Exception as e:  # noqa: BLE001
+            log.exception("GET %s failed", path)
+            return self._send(500, {"error": "Something went wrong. Details are in tracker.log."})
+
+    def do_POST(self):
+        if not self._trusted(write=True):
+            return self._send(403, {"error": "forbidden"})
+        self.watcher.last_contact = time.time()
+        path = urlparse(self.path).path
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            if length > 200_000:
+                return self._send(413, {"error": "too large"})
+            body = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(body, dict):
+                return self._send(400, {"error": "bad request"})
+
+            # ----- app-level actions -----
+            if path == "/api/quit":
+                self._send(200, {"ok": True})
+                log.info("Quit requested from the page.")
+                request_quit()
+                return None
+            if path == "/api/update":
+                action = body.get("action")
+                if action == "check":
+                    self.store.set_setting("update_checked", time.time())
+                    return self._send(200, UPDATER.check())
+                if action == "auto":
+                    self.store.set_setting("update_auto", bool(body.get("value")))
+                    return self._send(200, {"ok": True})
+                if action == "open":   # only ever this project's own GitHub pages
+                    url = UPDATER.state.get("page") if body.get("what") == "release" else updater.REPO_URL
+                    if not str(url).startswith(updater.REPO_URL):
+                        url = updater.REPO_URL
+                    webbrowser.open(url)
+                    return self._send(200, {"ok": True})
+                if action == "install":
+                    ok, message = UPDATER.install()
+                    self._send(200, {"ok": ok, "message": message})
+                    if ok:
+                        log.info("Closing so the new version starts next time.")
+                        request_quit()
+                    return None
+                return self._send(400, {"error": "unknown action"})
+            if path == "/api/rescan":
+                started = self.watcher.start_deep_scan()
+                return self._send(200, {"ok": True, "started": started})
+            if path == "/api/locations/add":
+                chosen = pick_folder() if body.get("dialog") else str(body.get("path") or "")
+                if not chosen:
+                    return self._send(200, {"ok": False, "cancelled": True})
+                loc = discovery.location_for(chosen)
+                if not loc:
+                    return self._send(400, {"error": "That folder doesn't contain a Sims 2 Neighborhoods folder with any saved neighborhoods."})
+                inst, new = self.store.add_instance(loc, "manual")
+                threading.Thread(target=self.watcher.scan_once, daemon=True).start()
+                return self._send(200, {"ok": True, "id": inst, "new": new, "path": loc})
+            m = re.fullmatch(r"/api/locations/(\d+)", path)
+            if m:
+                inst = int(m.group(1))
+                if body.get("open"):
+                    match = [i for i in self.store.instances() if i["id"] == inst and i["available"]]
+                    if match:
+                        os.startfile(match[0]["path"])  # opens the folder in File Explorer
+                    return self._send(200, {"ok": bool(match)})
+                fields = {}
+                if "label" in body:
+                    fields["label"] = str(body["label"]).strip()[:80] or None
+                for k in ("enabled", "hidden"):
+                    if k in body:
+                        fields[k] = 1 if body[k] else 0
+                fields = {k: v for k, v in fields.items() if v is not None}
+                self.store.update_instance(inst, **fields)
+                return self._send(200, {"ok": True})
+
+            # ----- per-neighborhood actions -----
+            m = re.fullmatch(r"/api/(notes|goal|journal|prefs)/([^/]+)", path)
+            if not m:
+                return self._send(404, {"error": "not found"})
+            action, hood = m.group(1), self._hood(m.group(2))
+            if not hood:
+                return self._send(404, {"error": "no such neighborhood"})
+            if action == "prefs":
+                value = body.get("value")
+                if len(json.dumps(value)) > 20_000:
+                    return self._send(413, {"error": "too large"})
+                self.store.set_hood_pref(hood, str(body.get("key")), value)
+                return self._send(200, {"ok": True})
+            key = str(body.get("key") or body.get("subject") or body.get("guid") or "")
+            if not SUBJECT_RE.fullmatch(key):
+                return self._send(400, {"error": "bad subject"})
+            if action == "notes":
+                field, value = str(body.get("field")), str(body.get("value") or "").strip()[:2000]
+                if field not in MANUAL_FIELDS:
+                    return self._send(400, {"error": "bad field"})
+                self.store.set_note(hood, key, field, value)
+                return self._send(200, {"ok": True})
+            if action == "goal":
+                title = str(body.get("title") or "").strip()[:200]
+                rule = body.get("rule") or {"kind": "manual"}
+                if not isinstance(rule, dict) or rule.get("kind") not in RULES:
+                    return self._send(400, {"error": "unknown rule"})
+                self.store.set_goal(hood, key, title, rule)
+                return self._send(200, {"ok": True})
+            text = str(body.get("text") or "").strip()[:20000]
+            note_id = body.get("id")
+            pics = body.get("pics") or []
+            if not isinstance(pics, list) or len(pics) > 40 or not all(isinstance(x, str) and PIC_RE.fullmatch(x) for x in pics):
+                return self._send(400, {"error": "bad pictures"})
+            if body.get("delete"):
+                self.store.delete_note(hood, int(note_id))
+                return self._send(200, {"ok": True})
+            if not text and not pics:
+                return self._send(400, {"error": "The note is empty."})
+            if note_id:
+                self.store.edit_note(hood, int(note_id), text, pics)
+                return self._send(200, {"ok": True, "id": int(note_id)})
+            return self._send(200, {"ok": True, "id": self.store.add_note(hood, key, text, pics)})
+        except KeyError as e:
+            return self._send(404, {"error": str(e).strip("'")})
+        except (ValueError, TypeError):
+            return self._send(400, {"error": "bad request"})
+        except Exception:  # noqa: BLE001
+            log.exception("POST %s failed", path)
+            return self._send(500, {"error": "Something went wrong. Details are in tracker.log."})
+
+
+def main():
+    global SERVER
+    ap = argparse.ArgumentParser(description="Live Sims 2 neighborhood tracker")
+    ap.add_argument("folders", nargs="*", help="extra Sims 2 folders to watch (found automatically otherwise)")
+    ap.add_argument("--port", type=int, default=8722)
+    ap.add_argument("--data", help="folder for tracker.db, logs and backups")
+    ap.add_argument("--db", help=argparse.SUPPRESS)
+    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--no-deep-scan", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--exit-when-idle", type=int, default=0, help="quit when no window has been open this many seconds")
+    args = ap.parse_args()
+
+    data_dir = os.path.abspath(args.data or (os.path.dirname(os.path.abspath(args.db)) if args.db else default_data_dir()))
+    setup_logging(data_dir)
+
+    url = f"http://127.0.0.1:{args.port}/"  # IPv4 literal: "localhost" may resolve to IPv6 first
+    try:
+        SERVER = Server(("127.0.0.1", args.port), Handler)
+    except OSError:
+        log.info("The tracker is already running. Opening it.")
+        if not args.no_browser:
+            webbrowser.open(url)
+        return 0
+
+    try:
+        # Data from trackers before v2 belongs to the first location found the usual way.
+        legacy = (discovery.quick_scan() or [None])[0]
+        store = Store(args.db or os.path.join(data_dir, "tracker.db"), legacy_location=legacy)
+    except Exception:
+        log.exception("Couldn't open the tracker data")
+        raise
+    watcher = Watcher(store, data_dir, args.folders)
+    if args.no_deep_scan:
+        watcher.deep["last"] = time.time()
+    watcher.idle_limit = args.exit_when_idle or None
+    Handler.store, Handler.watcher = store, watcher
+    watcher.start()
+
+    log.info("Sims 2 Tracker %s  |  data: %s  |  %s", VERSION, data_dir, url)
+    if not HEADLESS:
+        print("\nReady! Leave this window open while you play. Close it to stop the tracker.\n")
+    if not args.no_browser:
+        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    try:
+        SERVER.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        watcher.stop_event.set()
+        log.info("Tracker stopped.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

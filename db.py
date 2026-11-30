@@ -1,0 +1,864 @@
+"""Persistent store for the tracker (SQLite, one file: tracker.db).
+
+Holds the latest known state of every Sim and household, everything you type
+in, and a change log built by comparing each save with the one before it.
+Sims that disappear from the save are kept and marked as gone.
+
+Neighborhoods are keyed "<location id>~<folder>", e.g. "1~N001", so the same
+neighborhood in two Sims 2 locations (or two copies of Pleasantview) never mix.
+"""
+import bisect
+import json
+import os
+import sqlite3
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(HERE, "tracker.db")
+# Bump when the decoder starts reading something new, so stored neighborhoods
+# are re-read once on start-up (3 = family trees + life-stage portraits).
+DECODER_VERSION = 7  # 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
+                     # 6 = skills, personality, relationships, wants, lot save times, 7 = aspiration points
+
+# Fields whose changes are written to the history log.
+TRACKED = ["first", "last", "age", "aspiration", "asp2", "ltw", "career", "level", "job",
+           "hobby", "partner", "household", "dead"]
+LABELS = {"first": "First name", "last": "Last name", "age": "Age", "aspiration": "Aspiration",
+          "asp2": "2nd Asp", "ltw": "LTW", "career": "Career", "level": "Level", "job": "Job",
+          "hobby": "Hobby", "partner": "Partner", "household": "Household", "dead": "Died",
+          "funds": "Bank Acct", "gone": "Left the save", "new": "First seen",
+          "rotation": "Rotation", "role": "Role", "subhobby": "Sub-Hobby",
+          "generation": "Generation", "notes": "Notes", "custom_ltw": "Custom LTW",
+          "goal": "Achieved custom LTW", "edit": "Save edited (older tracker)",
+          "undo": "Save restored from backup (older tracker)",
+          "note_added": "Note added", "note_edited": "Note edited", "note_deleted": "Note deleted",
+          "heir": "Heir", "best": "Best friends", "crush": "Crush", "love": "In love", "enemy": "Enemies"}
+
+# Relationship states logged in the history (bit in the game's relationship flags -> field)
+REL_EVENTS = {"crush": 1 << 0, "love": 1 << 1, "best": 1 << 5, "enemy": 1 << 7}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS instances (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE COLLATE NOCASE, label TEXT,
+  enabled INTEGER DEFAULT 1, hidden INTEGER DEFAULT 0, source TEXT, found REAL);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS health (hood TEXT PRIMARY KEY, stamp REAL, checked REAL, findings TEXT);
+CREATE TABLE IF NOT EXISTS hoods (
+  id TEXT PRIMARY KEY, name TEXT, stamp REAL, ingested_at REAL);
+CREATE TABLE IF NOT EXISTS families (
+  hood TEXT, fam_id INTEGER, name TEXT, lot INTEGER, funds INTEGER, household INTEGER,
+  members TEXT, present INTEGER DEFAULT 1, PRIMARY KEY (hood, fam_id));
+CREATE TABLE IF NOT EXISTS sims (
+  hood TEXT, guid TEXT, data TEXT, first_seen REAL, last_seen REAL, gone INTEGER DEFAULT 0,
+  PRIMARY KEY (hood, guid));
+CREATE TABLE IF NOT EXISTS changes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, hood TEXT, subject TEXT, stamp REAL,
+  field TEXT, old TEXT, new TEXT, source TEXT DEFAULT 'save');
+CREATE INDEX IF NOT EXISTS changes_by_subject ON changes (hood, subject, stamp);
+CREATE INDEX IF NOT EXISTS changes_by_time ON changes (hood, stamp);
+CREATE TABLE IF NOT EXISTS notes (
+  hood TEXT, key TEXT, field TEXT, value TEXT, PRIMARY KEY (hood, key, field));
+CREATE TABLE IF NOT EXISTS journal (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, hood TEXT, subject TEXT, text TEXT, created REAL, updated REAL);
+CREATE INDEX IF NOT EXISTS journal_by_subject ON journal (hood, subject);
+CREATE TABLE IF NOT EXISTS hood_images (
+  hood TEXT PRIMARY KEY, img BLOB);
+DROP TABLE IF EXISTS pending;
+CREATE TABLE IF NOT EXISTS faces (
+  hood TEXT, guid TEXT, img BLOB, PRIMARY KEY (hood, guid));
+CREATE TABLE IF NOT EXISTS face_stages (
+  hood TEXT, guid TEXT, stage TEXT, img BLOB, seen REAL, PRIMARY KEY (hood, guid, stage));
+CREATE TABLE IF NOT EXISTS rels (
+  hood TEXT PRIMARY KEY, data TEXT);
+CREATE TABLE IF NOT EXISTS stats (
+  hood TEXT, stamp REAL, data TEXT, PRIMARY KEY (hood, stamp));
+CREATE TABLE IF NOT EXISTS pictures (
+  hood TEXT, name TEXT, family INTEGER, album TEXT, lot TEXT, caption TEXT, taken REAL, seen REAL,
+  img BLOB, thumb BLOB, PRIMARY KEY (hood, name));
+CREATE TABLE IF NOT EXISTS plays (
+  hood TEXT, fam_id INTEGER, stamp REAL, PRIMARY KEY (hood, fam_id, stamp));
+CREATE TABLE IF NOT EXISTS game_runs (
+  start REAL PRIMARY KEY, seen REAL);
+CREATE TABLE IF NOT EXISTS goals (
+  hood TEXT, guid TEXT, title TEXT, rule TEXT, created REAL, achieved_at REAL,
+  PRIMARY KEY (hood, guid));
+"""
+
+# ---------- custom lifetime wants (tracker goals) ----------
+AGE_ORDER = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
+RULES = {
+    "career_level": "Reach a career level",
+    "funds": "Household funds at least",
+    "married": "Get married",
+    "age": "Reach a life stage",
+    "aspiration": "Have an aspiration",
+    "manual": "Tick it off yourself",
+}
+
+
+def rule_met(rule, sim):
+    kind = rule.get("kind")
+    if kind == "career_level":
+        return (bool(sim.get("career")) and sim.get("career") == rule.get("career")
+                and sim.get("job") != "Retired" and int(sim.get("level") or 0) >= int(rule.get("level") or 0))
+    if kind == "funds":
+        return sim.get("funds") is not None and int(sim["funds"]) >= int(rule.get("amount") or 0)
+    if kind == "married":
+        p = sim.get("partner") or ""
+        return bool(p) and "(" not in p
+    if kind == "age":
+        a, target = sim.get("age"), rule.get("age")
+        return a in AGE_ORDER and target in AGE_ORDER and AGE_ORDER.index(a) >= AGE_ORDER.index(target)
+    if kind == "aspiration":
+        return sim.get("aspiration") == rule.get("aspiration")
+    if kind == "manual":
+        return bool(rule.get("done"))
+    return False
+
+
+def _fmt(v):
+    if v is None or v is False:
+        return ""
+    if v is True:
+        return "Yes"
+    return str(v)
+
+
+def _rel_changes(old, new, sims):
+    """History entries for relationship states that started or ended (household Sims only)."""
+    def states(rels):
+        out = set()
+        for a, b, _daily, _life, flags in rels:
+            for field, bit in REL_EVENTS.items():
+                if flags & bit:
+                    out.add((a, b, field))
+        return out
+    name = lambda g: f"{sims[g]['first']} {sims[g]['last']}".strip() if g in sims else ""
+    before, after = states(old), states(new)
+    log = []
+    for (a, b, field) in sorted(before ^ after):
+        s = sims.get(a)
+        if not s or not s.get("playable") or s.get("dead") or not name(b):
+            continue
+        if (a, b, field) in after:
+            log.append((a, field, "", name(b)))
+        else:
+            log.append((a, field, name(b), ""))
+    return log
+
+
+AGE_KEYS = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
+
+
+def _stats_row(data):
+    """A small summary of the neighborhood at this save, for the stats page."""
+    sims = {s["guid"]: s for s in data["sims"]}
+    pop = {a: 0 for a in AGE_KEYS}
+    funds, households, skill_pts, members, ages = {}, 0, 0.0, 0, {}
+    for f in data["families"]:
+        if not f["household"]:
+            continue
+        alive = [sims[g] for g in f["members"] if g in sims and not sims[g]["dead"]]
+        if not alive:
+            continue
+        households += 1
+        funds[str(f["id"])] = f["funds"]
+        for s in alive:
+            members += 1
+            if s["age"] in pop:
+                pop[s["age"]] += 1
+            skill_pts += sum((s.get("skills") or {}).values())
+            if s.get("age_days_left"):
+                ages[s["guid"]] = [s["age"], s["age_days_left"]]
+    townies = sum(1 for s in data["sims"] if not s["playable"] and not s["dead"] and (s["first"] or s["last"]))
+    return {"pop": pop, "households": households, "members": members, "townies": townies,
+            "dead": sum(1 for s in data["sims"] if s["dead"]), "funds": funds, "skills": round(skill_pts, 1),
+            "ages": ages}
+
+
+class Store:
+    def __init__(self, path=DB_PATH, legacy_location=None):
+        self.path = path
+        self.legacy_notes = os.path.join(os.path.dirname(os.path.abspath(path)), "notes.json")
+        self.lock = threading.RLock()
+        self.conn = sqlite3.connect(path, check_same_thread=False, timeout=10)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.execute("PRAGMA synchronous=NORMAL")
+        self.conn.execute("PRAGMA busy_timeout=10000")
+        self.conn.executescript(SCHEMA)
+        self._migrate_to_locations(legacy_location)
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(hoods)")}
+        if "decoder" not in cols:
+            self.conn.execute("ALTER TABLE hoods ADD COLUMN decoder INTEGER DEFAULT 0")
+            self.conn.commit()
+        for table, col, kind in (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT")):
+            if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+                self.conn.commit()
+        self._migrate_notes_json()
+        self._migrate_notes_column()
+
+    # ---------- notes (your columns) ----------
+    def _migrate_notes_json(self):
+        if not os.path.exists(self.legacy_notes):
+            return
+        try:
+            with open(self.legacy_notes, encoding="utf-8") as f:
+                legacy = json.load(f)
+        except (OSError, ValueError):
+            return
+        with self.lock, self.conn:
+            for hood, keys in legacy.items():
+                for key, fields in keys.items():
+                    for field, value in fields.items():
+                        self.conn.execute("INSERT OR IGNORE INTO notes VALUES (?,?,?,?)", (hood, key, field, value))
+        os.replace(self.legacy_notes, self.legacy_notes + ".imported")
+
+    # ---------- Sims 2 locations ----------
+    HOOD_TABLES = ("health:hood", "hoods:id", "families:hood", "sims:hood", "changes:hood", "notes:hood", "journal:hood",
+                   "hood_images:hood", "faces:hood", "face_stages:hood", "goals:hood", "rels:hood", "stats:hood",
+                   "pictures:hood", "plays:hood")
+
+    def _migrate_to_locations(self, legacy_location):
+        """Older trackers keyed neighborhoods by folder only ("N001"). Give them a location."""
+        with self.lock, self.conn:
+            old = self.conn.execute("SELECT COUNT(*) FROM hoods WHERE id NOT LIKE '%~%'").fetchone()[0]
+            if not old:
+                return
+            inst = self._ensure_instance(legacy_location or "(older tracker data)", "auto")
+            for spec in self.HOOD_TABLES:
+                table, col = spec.split(":")
+                self.conn.execute(f"UPDATE {table} SET {col} = ? || '~' || {col} WHERE {col} NOT LIKE '%~%'", (str(inst),))
+
+    def _ensure_instance(self, path, source):
+        r = self.conn.execute("SELECT id, hidden FROM instances WHERE path=?", (path,)).fetchone()
+        if r:
+            return r["id"]
+        label = os.path.basename(os.path.normpath(path)).replace("™", "").replace("  ", " ").strip() or path
+        cur = self.conn.execute("INSERT INTO instances (path, label, enabled, hidden, source, found) VALUES (?,?,1,0,?,?)",
+                                (path, label, source, time.time()))
+        return cur.lastrowid
+
+    def add_instance(self, path, source="auto"):
+        """Returns (id, is_new). A location the user hid stays hidden when found again automatically."""
+        with self.lock, self.conn:
+            r = self.conn.execute("SELECT id, hidden FROM instances WHERE path=?", (path,)).fetchone()
+            if r:
+                if source == "manual" and r["hidden"]:
+                    self.conn.execute("UPDATE instances SET hidden=0, enabled=1 WHERE id=?", (r["id"],))
+                return r["id"], False
+            return self._ensure_instance(path, source), True
+
+    def instances(self):
+        with self.lock:
+            rows = [dict(r) for r in self.conn.execute(
+                "SELECT i.*, (SELECT COUNT(*) FROM hoods h WHERE h.id LIKE i.id || '~%') AS hood_count "
+                "FROM instances i ORDER BY i.id")]
+        for r in rows:
+            r["available"] = os.path.isdir(os.path.join(r["path"], "Neighborhoods"))
+        return rows
+
+    def update_instance(self, inst_id, **fields):
+        allowed = {k: v for k, v in fields.items() if k in ("label", "enabled", "hidden")}
+        if not allowed:
+            return
+        with self.lock, self.conn:
+            sets = ", ".join(f"{k}=?" for k in allowed)
+            self.conn.execute(f"UPDATE instances SET {sets} WHERE id=?", (*allowed.values(), inst_id))
+
+    def setting(self, key, default=None):
+        with self.lock:
+            r = self.conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return json.loads(r["value"]) if r else default
+
+    def set_setting(self, key, value):
+        with self.lock, self.conn:
+            self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(value)))
+
+    def backup(self, folder, keep=7):
+        """Daily copy of tracker.db (safe while running, via SQLite's backup API)."""
+        os.makedirs(folder, exist_ok=True)
+        name = time.strftime("tracker-%Y-%m-%d.db")
+        dest = os.path.join(folder, name)
+        if os.path.exists(dest):
+            return None
+        tmp = dest + ".part"
+        with self.lock:
+            out = sqlite3.connect(tmp)
+            try:
+                self.conn.backup(out)
+            finally:
+                out.close()
+        os.replace(tmp, dest)
+        olds = sorted(f for f in os.listdir(folder) if f.startswith("tracker-") and f.endswith(".db"))
+        for f in olds[:-keep]:
+            try:
+                os.remove(os.path.join(folder, f))
+            except OSError:
+                pass
+        return dest
+
+    def _migrate_notes_column(self):
+        """The old single "Notes" column becomes each Sim's first note."""
+        with self.lock, self.conn:
+            rows = self.conn.execute("SELECT hood, key, value FROM notes WHERE field='notes'").fetchall()
+            for r in rows:
+                if r["value"]:
+                    now = time.time()
+                    self.conn.execute("INSERT INTO journal (hood, subject, text, created, updated) VALUES (?,?,?,?,?)",
+                                      (r["hood"], r["key"], r["value"], now, now))
+            self.conn.execute("DELETE FROM notes WHERE field='notes'")
+
+    # ---------- free-form notes on Sims and households ----------
+    def journal(self, hood):
+        out = {}
+        with self.lock:
+            for r in self.conn.execute("SELECT * FROM journal WHERE hood=? ORDER BY created DESC, id DESC", (hood,)):
+                out.setdefault(r["subject"], []).append(
+                    {"id": r["id"], "text": r["text"], "created": r["created"], "updated": r["updated"],
+                     "pics": json.loads(r["pics"]) if r["pics"] else []})
+        return out
+
+    def add_note(self, hood, subject, text, pics=None):
+        now = time.time()
+        with self.lock, self.conn:
+            cur = self.conn.execute("INSERT INTO journal (hood, subject, text, created, updated, pics) VALUES (?,?,?,?,?,?)",
+                                    (hood, subject, text, now, now, json.dumps(pics) if pics else None))
+            self._log_note(hood, subject, "note_added", "", text)
+            return cur.lastrowid
+
+    def edit_note(self, hood, note_id, text, pics=None):
+        with self.lock, self.conn:
+            r = self.conn.execute("SELECT subject, text, pics FROM journal WHERE hood=? AND id=?", (hood, note_id)).fetchone()
+            if not r:
+                raise KeyError("note not found")
+            new_pics = json.dumps(pics) if pics else None
+            if r["text"] == text and (r["pics"] or None) == new_pics:
+                return
+            self.conn.execute("UPDATE journal SET text=?, updated=?, pics=? WHERE id=?", (text, time.time(), new_pics, note_id))
+            if r["text"] != text:
+                self._log_note(hood, r["subject"], "note_edited", r["text"], text)
+
+    def delete_note(self, hood, note_id):
+        with self.lock, self.conn:
+            r = self.conn.execute("SELECT subject, text FROM journal WHERE hood=? AND id=?", (hood, note_id)).fetchone()
+            if not r:
+                raise KeyError("note not found")
+            self.conn.execute("DELETE FROM journal WHERE id=?", (note_id,))
+            self._log_note(hood, r["subject"], "note_deleted", r["text"], "")
+
+    def _log_note(self, hood, subject, field, old, new):
+        short = lambda t: (t[:80] + "…") if len(t) > 80 else t
+        self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
+                          (hood, subject, time.time(), field, short(old), short(new), "you"))
+
+    def set_health(self, hood, stamp, findings):
+        with self.lock, self.conn:
+            self.conn.execute("INSERT OR REPLACE INTO health VALUES (?,?,?,?)", (hood, stamp, time.time(), json.dumps(findings)))
+
+    def health(self, hood=None):
+        with self.lock:
+            rows = self.conn.execute("SELECT * FROM health" + (" WHERE hood=?" if hood else ""), (hood,) if hood else ()).fetchall()
+        out = {r["hood"]: {"stamp": r["stamp"], "checked": r["checked"], "findings": json.loads(r["findings"])} for r in rows}
+        return out.get(hood) if hood else out
+
+    def hood_image(self, hood):
+        with self.lock:
+            r = self.conn.execute("SELECT img FROM hood_images WHERE hood=?", (hood,)).fetchone()
+        return bytes(r["img"]) if r else None
+
+    def notes(self, hood):
+        out = {}
+        with self.lock:
+            for r in self.conn.execute("SELECT key, field, value FROM notes WHERE hood=?", (hood,)):
+                out.setdefault(r["key"], {})[r["field"]] = r["value"]
+        return out
+
+    def set_note(self, hood, key, field, value):
+        with self.lock, self.conn:
+            row = self.conn.execute("SELECT value FROM notes WHERE hood=? AND key=? AND field=?",
+                                    (hood, key, field)).fetchone()
+            old = row["value"] if row else ""
+            if old == value:
+                return
+            if value:
+                self.conn.execute("INSERT OR REPLACE INTO notes VALUES (?,?,?,?)", (hood, key, field, value))
+            else:
+                self.conn.execute("DELETE FROM notes WHERE hood=? AND key=? AND field=?", (hood, key, field))
+            self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
+                              (hood, key, time.time(), field, old, value, "you"))
+
+    # ---------- ingesting a save ----------
+    def outdated(self, hood):
+        """True if this neighborhood was stored by an older tracker that lacked newer fields
+        (e.g. family trees), so it should be re-read even without a new save."""
+        with self.lock:
+            r = self.conn.execute("SELECT decoder FROM hoods WHERE id=?", (hood,)).fetchone()
+        return bool(r) and (r["decoder"] or 0) < DECODER_VERSION
+
+    def face(self, hood, guid):
+        with self.lock:
+            r = self.conn.execute("SELECT img FROM faces WHERE hood=? AND guid=?", (hood, guid)).fetchone()
+        return bytes(r["img"]) if r else None
+
+    def face_stage(self, hood, guid, stage):
+        with self.lock:
+            r = self.conn.execute("SELECT img FROM face_stages WHERE hood=? AND guid=? AND stage=?",
+                                  (hood, guid, stage)).fetchone()
+        return bytes(r["img"]) if r else None
+
+    def face_stage_ids(self, hood):
+        out = {}
+        with self.lock:
+            for r in self.conn.execute("SELECT guid, stage FROM face_stages WHERE hood=?", (hood,)):
+                out.setdefault(r["guid"], []).append(r["stage"])
+        return out
+
+    def face_ids(self, hood):
+        with self.lock:
+            return [r["guid"] for r in self.conn.execute("SELECT guid FROM faces WHERE hood=?", (hood,))]
+
+    def stamp(self, hood):
+        with self.lock:
+            r = self.conn.execute("SELECT stamp FROM hoods WHERE id=?", (hood,)).fetchone()
+        return r["stamp"] if r else None
+
+    def ingest(self, data):
+        """Store a freshly decoded neighborhood and log what changed since the last save."""
+        hood, stamp = data["id"], data["stamp"]
+        faces = data.pop("faces", None) or {}
+        image = data.pop("image", None)
+        with self.lock, self.conn:
+            c = self.conn
+            known = c.execute("SELECT 1 FROM hoods WHERE id=?", (hood,)).fetchone() is not None
+            log = []
+
+            # Households
+            old_fams = {r["fam_id"]: r for r in c.execute("SELECT * FROM families WHERE hood=?", (hood,))}
+            r0 = c.execute("SELECT stamp FROM hoods WHERE id=?", (hood,)).fetchone()
+            prev_stamp = r0["stamp"] if r0 else None
+            seen_fams = set()
+            for f in data["families"]:
+                seen_fams.add(f["id"])
+                prev = old_fams.get(f["id"])
+                if known and f["household"] and prev is not None and prev["funds"] != f["funds"]:
+                    log.append(("family:%d" % f["id"], "funds", prev["funds"], f["funds"]))
+                # The game saved this household's lot since last time: they were played.
+                # (Older trackers didn't store lot times: then compare with the previous save instead.)
+                since = prev["lot_saved"] if prev is not None and prev["lot_saved"] else prev_stamp
+                if (f["household"] and prev is not None and since and f.get("lot_saved")
+                        and f["lot_saved"] > since + (1 if prev["lot_saved"] else 120)):
+                    c.execute("INSERT OR IGNORE INTO plays VALUES (?,?,?)", (hood, f["id"], f["lot_saved"]))
+                c.execute("INSERT OR REPLACE INTO families (hood, fam_id, name, lot, funds, household, members, present, lot_saved) "
+                          "VALUES (?,?,?,?,?,?,?,1,?)",
+                          (hood, f["id"], f["name"], f["lot"], f["funds"], int(f["household"]),
+                           json.dumps(f["members"]), f.get("lot_saved")))
+            for fam_id in set(old_fams) - seen_fams:
+                c.execute("UPDATE families SET present=0, members='[]' WHERE hood=? AND fam_id=?", (hood, fam_id))
+
+            # Sims
+            old_sims = {r["guid"]: r for r in c.execute("SELECT guid, data, gone FROM sims WHERE hood=?", (hood,))}
+            seen = set()
+            for s in data["sims"]:
+                g = s["guid"]
+                seen.add(g)
+                prev = old_sims.get(g)
+                if prev is None:
+                    if known and (s["first"] or s["last"]):
+                        log.append((g, "new", "", f"{s['first']} {s['last']}".strip()))
+                    c.execute("INSERT INTO sims VALUES (?,?,?,?,?,0)", (hood, g, json.dumps(s), stamp, stamp))
+                    continue
+                before = json.loads(prev["data"])
+                for field in TRACKED:
+                    a, b = before.get(field), s.get(field)
+                    if _fmt(a) != _fmt(b):
+                        log.append((g, field, a, b))
+                if prev["gone"]:
+                    log.append((g, "gone", "Yes", ""))
+                c.execute("UPDATE sims SET data=?, last_seen=?, gone=0 WHERE hood=? AND guid=?",
+                          (json.dumps(s), stamp, hood, g))
+            for g, prev in old_sims.items():
+                if g not in seen and not prev["gone"]:
+                    c.execute("UPDATE sims SET gone=1 WHERE hood=? AND guid=?", (hood, g))
+                    log.append((g, "gone", "", "Yes"))
+
+            # Relationships: log new/ended crushes, love, best friends and enemies for household Sims
+            rels = data.get("rels")
+            if rels is not None:
+                prev = c.execute("SELECT data FROM rels WHERE hood=?", (hood,)).fetchone()
+                if prev:
+                    log.extend(_rel_changes(json.loads(prev["data"]), rels, {s["guid"]: s for s in data["sims"]}))
+                c.execute("INSERT OR REPLACE INTO rels VALUES (?,?)", (hood, json.dumps(rels, separators=(",", ":"))))
+            c.execute("INSERT OR REPLACE INTO stats VALUES (?,?,?)", (hood, stamp, json.dumps(_stats_row(data))))
+
+            c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new) VALUES (?,?,?,?,?,?)",
+                          [(hood, subj, stamp, field, _fmt(a), _fmt(b)) for subj, field, a, b in log])
+            # Portraits: keep the newest; Sims who leave the save keep their last one.
+            c.executemany("INSERT OR REPLACE INTO faces VALUES (?,?,?)",
+                          [(hood, g, sqlite3.Binary(f["current"])) for g, f in faces.items() if f.get("current")])
+            # Every life-stage portrait ever seen is kept, even if the game later drops it.
+            c.executemany("INSERT OR REPLACE INTO face_stages VALUES (?,?,?,?,?)",
+                          [(hood, g, st, sqlite3.Binary(img), stamp)
+                           for g, f in faces.items() for st, img in f.get("stages", {}).items()])
+            if image:
+                c.execute("INSERT OR REPLACE INTO hood_images VALUES (?,?)", (hood, sqlite3.Binary(image)))
+            current = {s["guid"]: s for s in data["sims"]}
+            self._check_goals(hood, current, stamp)
+            c.execute("INSERT OR REPLACE INTO hoods (id, name, stamp, ingested_at, decoder) VALUES (?,?,?,?,?)",
+                      (hood, data["name"], stamp, time.time(), DECODER_VERSION))
+            return len(log)
+
+    # ---------- custom LTWs ----------
+    def _check_goals(self, hood, sims, stamp):
+        """Mark custom LTWs achieved the first time their rule is met (caller holds the lock)."""
+        for r in self.conn.execute("SELECT * FROM goals WHERE hood=? AND achieved_at IS NULL", (hood,)).fetchall():
+            s = sims.get(r["guid"])
+            if s and rule_met(json.loads(r["rule"]), s):
+                self.conn.execute("UPDATE goals SET achieved_at=? WHERE hood=? AND guid=?", (stamp, hood, r["guid"]))
+                self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new) VALUES (?,?,?,?,?,?)",
+                                  (hood, r["guid"], stamp, "goal", "", r["title"]))
+
+    def goals(self, hood):
+        with self.lock:
+            return {r["guid"]: {"title": r["title"], "rule": json.loads(r["rule"]), "created": r["created"],
+                                "achieved_at": r["achieved_at"]}
+                    for r in self.conn.execute("SELECT * FROM goals WHERE hood=?", (hood,))}
+
+    def set_goal(self, hood, guid, title, rule):
+        with self.lock, self.conn:
+            old = self.conn.execute("SELECT title FROM goals WHERE hood=? AND guid=?", (hood, guid)).fetchone()
+            if not title:
+                self.conn.execute("DELETE FROM goals WHERE hood=? AND guid=?", (hood, guid))
+            else:
+                self.conn.execute("INSERT OR REPLACE INTO goals VALUES (?,?,?,?,?,NULL)",
+                                  (hood, guid, title, json.dumps(rule), time.time()))
+            self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
+                              (hood, guid, time.time(), "custom_ltw", old["title"] if old else "", title, "you"))
+            # It may already be met by the current save.
+            row = self.conn.execute("SELECT data FROM sims WHERE hood=? AND guid=?", (hood, guid)).fetchone()
+            if title and row:
+                self._check_goals(hood, {guid: json.loads(row["data"])}, time.time())
+
+    def log(self, hood, subject, field, old, new, source="you"):
+        with self.lock, self.conn:
+            self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
+                              (hood, subject, time.time(), field, old, new, source))
+
+    # ---------- reading ----------
+    def hoods(self):
+        with self.lock:
+            rows = [{**dict(r), "has_image": bool(r["has_image"])} for r in self.conn.execute(
+                "SELECT h.*, (SELECT COUNT(*) FROM hood_images i WHERE i.hood=h.id) AS has_image FROM hoods h ORDER BY h.id")]
+        for r in rows:
+            inst, _, folder = r["id"].partition("~")
+            r["instance"], r["folder"] = int(inst), folder
+        return rows
+
+    def hood(self, hood):
+        with self.lock:
+            h = self.conn.execute("SELECT * FROM hoods WHERE id=?", (hood,)).fetchone()
+            if not h:
+                return None
+            fams = []
+            for r in self.conn.execute("SELECT * FROM families WHERE hood=? AND present=1", (hood,)):
+                fams.append({"id": r["fam_id"], "name": r["name"], "lot": r["lot"], "funds": r["funds"],
+                             "household": bool(r["household"]), "members": json.loads(r["members"]),
+                             "lot_saved": r["lot_saved"]})
+            rr = self.conn.execute("SELECT data FROM rels WHERE hood=?", (hood,)).fetchone()
+            pics = [dict(r) for r in self.conn.execute(
+                "SELECT name, family, album, lot, caption, taken FROM pictures WHERE hood=? ORDER BY taken DESC, name", (hood,))]
+            sims = []
+            for r in self.conn.execute("SELECT data, gone, first_seen, last_seen FROM sims WHERE hood=?", (hood,)):
+                s = json.loads(r["data"])
+                s["gone"] = bool(r["gone"])
+                s["first_seen"], s["last_seen"] = r["first_seen"], r["last_seen"]
+                sims.append(s)
+        fams.sort(key=lambda f: (not f["household"], not f["lot"], f["name"].lower()))
+        return {"id": hood, "name": h["name"], "stamp": h["stamp"], "families": fams, "sims": sims,
+                "notes": self.notes(hood), "goals": self.goals(hood), "journal": self.journal(hood),
+                "faces": self.face_ids(hood), "face_stages": self.face_stage_ids(hood),
+                "rels": json.loads(rr["data"]) if rr else [], "pictures": pics, "prefs": self.hood_prefs(hood),
+                "rotation": self._safe(self.rotation, hood, sims, self.notes(hood))}
+
+    @staticmethod
+    def _safe(fn, *args):
+        """Extras like Rotation must never stop the neighborhood from loading."""
+        try:
+            return fn(*args)
+        except Exception:  # noqa: BLE001
+            import logging
+            logging.getLogger("tracker").exception("%s failed", fn.__name__)
+            return None
+
+    def history(self, hood, subject=None, limit=200):
+        q = "SELECT * FROM changes WHERE hood=?"
+        args = [hood]
+        if subject:
+            q += " AND subject=?"
+            args.append(subject)
+        q += " ORDER BY stamp DESC, id DESC LIMIT ?"
+        args.append(limit)
+        with self.lock:
+            rows = [dict(r) for r in self.conn.execute(q, args)]
+        for r in rows:
+            r["label"] = LABELS.get(r["field"], r["field"])
+        return rows
+
+    # ---------- per-neighborhood choices (legacy founder, rotation round) ----------
+    HOOD_PREFS = ("legacy_founder", "round", "rotation_out", "round_breaks")
+
+    def hood_prefs(self, hood):
+        with self.lock:
+            rows = self.conn.execute("SELECT key, value FROM settings WHERE key LIKE ?", (f"hood:{hood}:%",)).fetchall()
+        return {r["key"].rsplit(":", 1)[1]: json.loads(r["value"]) for r in rows}
+
+    def set_hood_pref(self, hood, key, value):
+        if key not in self.HOOD_PREFS:
+            raise ValueError("unknown setting")
+        with self.lock, self.conn:
+            if value is None:
+                self.conn.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:{key}",))
+            else:
+                self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{hood}:{key}", json.dumps(value)))
+
+    # ---------- Storytelling pictures ----------
+    def picture_names(self, hood):
+        with self.lock:
+            return {r["name"] for r in self.conn.execute("SELECT name FROM pictures WHERE hood=?", (hood,))}
+
+    def add_pictures(self, hood, pics, max_bytes=8_000_000):
+        """Copy new Storytelling pictures into the tracker (so they survive if the game
+        later drops them) and refresh album details for ones it already has."""
+        known = self.picture_names(hood)
+        added = 0
+        for name, p in pics.items():
+            meta = (p["family"], p["album"], p["lot"], p["caption"], p["taken"])
+            if name in known:
+                with self.lock, self.conn:
+                    self.conn.execute("UPDATE pictures SET family=?, album=?, lot=?, caption=?, taken=? WHERE hood=? AND name=?",
+                                      (*meta, hood, name))
+                continue
+            try:
+                if os.path.getsize(p["path"]) > max_bytes:
+                    continue
+                with open(p["path"], "rb") as f:
+                    img = f.read()
+                thumb = None
+                if p.get("thumb") and os.path.getsize(p["thumb"]) < max_bytes:
+                    with open(p["thumb"], "rb") as f:
+                        thumb = f.read()
+            except OSError:
+                continue
+            if img[:3] != b"\xff\xd8\xff":
+                continue
+            with self.lock, self.conn:
+                self.conn.execute("INSERT OR REPLACE INTO pictures VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                  (hood, name, *meta, time.time(), sqlite3.Binary(img),
+                                   sqlite3.Binary(thumb) if thumb and thumb[:3] == b"\xff\xd8\xff" else None))
+            added += 1
+        return added
+
+    def picture(self, hood, name, thumb=False):
+        with self.lock:
+            r = self.conn.execute("SELECT img, thumb FROM pictures WHERE hood=? AND name=?", (hood, name)).fetchone()
+        if not r:
+            return None
+        return bytes(r["thumb"] if thumb and r["thumb"] else r["img"])
+
+    # ---------- stats over time ----------
+    def stats(self, hood):
+        with self.lock:
+            rows = [{"stamp": r["stamp"], **json.loads(r["data"])}
+                    for r in self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp", (hood,))]
+        for r in rows:
+            r.pop("ages", None)          # only used by Rotation; keeps this reply small
+        if len(rows) > 400:              # plenty of points for a chart
+            step = len(rows) / 400
+            rows = [rows[int(i * step)] for i in range(400)] + [rows[-1]]
+        with self.lock:
+            events = [dict(r) for r in self.conn.execute(
+                "SELECT subject, stamp, field, old, new FROM changes WHERE hood=? AND source='save' "
+                "AND field IN ('new','dead','age','level','partner','funds','gone','best','enemy','love','crush','job') "
+                "ORDER BY stamp", (hood,))]
+        return {"rows": rows, "events": events}
+
+    # ---------- play sessions (real time) and Sim days played ----------
+    def game_seen(self, start):
+        """The game (started at `start`) is running right now."""
+        start, now = round(start), time.time()
+        with self.lock, self.conn:
+            self.conn.execute("INSERT OR IGNORE INTO game_runs VALUES (?,?)", (start, now))
+            self.conn.execute("UPDATE game_runs SET seen=? WHERE start=?", (now, start))
+
+    def sessions(self):
+        """Play sessions worked out from lot saves: [{hood, fam, start, end}].
+
+        The game doesn't record play time, so: a household's session runs from when the
+        game started, or from the previous *other* household's lot save in the same game
+        run (whichever is later), to its own last save before switching. Start is None
+        when the tracker didn't see the game running then (length unknown)."""
+        with self.lock:
+            events = self.conn.execute("SELECT hood, fam_id, stamp FROM plays ORDER BY stamp").fetchall()
+            runs = self.conn.execute("SELECT start, seen FROM game_runs ORDER BY start").fetchall()
+
+        def run_of(t):
+            for r in runs:
+                if r["start"] - 5 <= t <= r["seen"] + 180:
+                    return r["start"]
+            return None
+        out, prev = [], None
+        for e in events:
+            run = run_of(e["stamp"])
+            if prev and out and (prev["hood"], prev["fam_id"]) == (e["hood"], e["fam_id"]) and run is not None \
+                    and run == run_of(prev["stamp"]):
+                out[-1]["end"] = e["stamp"]          # saved again while still playing the same household
+            else:
+                start = None
+                if run is not None:
+                    start = run
+                    if prev and run_of(prev["stamp"]) == run:
+                        start = max(start, prev["stamp"])
+                out.append({"hood": e["hood"], "fam": e["fam_id"], "start": start, "first": e["stamp"], "end": e["stamp"]})
+            prev = e
+        return out
+
+    STAGE_START = {"Toddler": 3, "Child": 7, "Teen": 14, "Adult": 28}
+    NEXT_AGE = {"Baby": "Toddler", "Toddler": "Child", "Child": "Teen", "Teen": "Adult"}
+
+    @classmethod
+    def _days_between(cls, before, after, members):
+        """Sim days a household played between two age-bar snapshots ({guid: [age, days left]}).
+        A household only ages while it's being played, so the drop in its Sims' age bars is
+        the number of days played. Median of the members, so one odd Sim doesn't skew it."""
+        days = []
+        for g in members:
+            b, a = before.get(g), after.get(g)
+            if not b or not a:
+                continue
+            (age0, left0), (age1, left1) = b, a
+            if age1 == age0 and left0 >= left1:
+                days.append(left0 - left1)
+            elif cls.NEXT_AGE.get(age0) == age1 and age1 in cls.STAGE_START and left1 <= cls.STAGE_START[age1]:
+                days.append(left0 + cls.STAGE_START[age1] - left1)   # grew up during the session
+        if not days:
+            return None
+        days.sort()
+        return days[len(days) // 2]
+
+    def rotation(self, hood, sims, notes):
+        """Everything the Rotation view needs, worked out automatically from play sessions:
+
+        - rounds: a round ends once every household in the rotation has been played; the next
+          play starts a new round (the player can also force a new round, "round_breaks").
+        - each session's real time and Sim days (from age bars before and after it).
+        - order: your Rotation numbers if you typed any, else the order you played last round,
+          else whoever has waited longest. "Up next" is the first not yet played this round.
+        - keeping in step: Sim days played since tracking began, and how far behind the leader."""
+        prefs = self.hood_prefs(hood)
+        out_of = set(prefs.get("rotation_out") or [])
+        breaks = sorted(prefs.get("round_breaks") or [])
+        alive = {x["guid"] for x in sims if not x.get("dead") and not x.get("gone")}
+        with self.lock:
+            fam_rows = self.conn.execute("SELECT fam_id, name, lot, members FROM families WHERE hood=? AND household=1 AND present=1",
+                                         (hood,)).fetchall()
+            rows = [(r["stamp"], json.loads(r["data"]).get("ages")) for r in
+                    self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp", (hood,))]
+        rows = [(t, a) for t, a in rows if a is not None]
+        fams = {}
+        for r in fam_rows:
+            members = [g for g in json.loads(r["members"]) if g in alive]
+            if members:
+                fams[r["fam_id"]] = {"id": r["fam_id"], "name": r["name"], "lot": r["lot"], "members": members}
+        active = [f for f in fams if fams[f]["lot"] and f not in out_of]
+
+        stamps = [st for st, _ in rows]
+
+        def row_before(t):
+            i = bisect.bisect_left(stamps, t - 2)
+            return rows[i - 1][1] if i > 0 else None
+
+        def row_after(t):
+            i = bisect.bisect_left(stamps, t - 2)
+            return rows[i][1] if i < len(rows) else None
+
+        sessions = [x for x in self.sessions() if x["hood"] == hood and x["fam"] in fams]
+        for ses in sessions:
+            ses["secs"] = ses["end"] - ses["start"] if ses["start"] is not None else None
+            b, a = row_before(ses["first"]), row_after(ses["end"])
+            ses["days"] = self._days_between(b, a, fams[ses["fam"]]["members"]) if b and a else None
+
+        # rounds
+        rounds = []
+        for ses in sessions:
+            t0 = ses["start"] if ses["start"] is not None else ses["first"]
+            cur = rounds[-1] if rounds else None
+            forced = cur and any(cur["start"] < b <= t0 for b in breaks)
+            done = cur and active and set(active) <= set(cur["fams"])
+            if not cur or forced or done:
+                start = max([b for b in breaks if b <= t0] + [t0]) if forced else t0
+                rounds.append({"n": len(rounds) + 1, "start": start, "fams": {}})
+                cur = rounds[-1]
+            cur["fams"].setdefault(ses["fam"], []).append(ses)
+            ses["round"] = cur["n"]
+        if breaks and (not rounds or breaks[-1] > rounds[-1]["start"]):   # forced a new round, nothing played yet
+            rounds.append({"n": len(rounds) + 1, "start": breaks[-1], "fams": {}})
+        cur = rounds[-1] if rounds else {"n": 1, "start": None, "fams": {}}
+        complete = bool(active) and set(active) <= set(cur["fams"])
+
+        # order
+        def num(f):
+            try:
+                return float(str((notes.get("family:%d" % f) or {}).get("rotation", "")).strip())
+            except ValueError:
+                return None
+        last_end = {}
+        for ses in sessions:
+            last_end[ses["fam"]] = ses["end"]
+        prev_round = rounds[-2] if len(rounds) > 1 else cur
+        first_play = {}
+        for f, ss in prev_round["fams"].items():
+            first_play[f] = min(x["end"] for x in ss)
+
+        def key(f):
+            n = num(f)
+            return (n is None, n or 0, f not in first_play, first_play.get(f, 0), last_end.get(f, 0), fams[f]["name"].lower())
+        order = sorted(active, key=key)
+        if complete:
+            up_next = order[0] if order else None
+        else:
+            up_next = next((f for f in order if f not in cur["fams"]), None)
+
+        # keeping in step
+        info = {}
+        for f in fams:
+            ss = [x for x in sessions if x["fam"] == f]
+            mine = cur["fams"].get(f, [])
+            known_days = [x["days"] for x in ss if x["days"] is not None]
+            info[str(f)] = {
+                "in": f in active,
+                "last": ss[-1]["end"] if ss else None,
+                "last_secs": ss[-1]["secs"] if ss else None,
+                "last_days": ss[-1]["days"] if ss else None,
+                "round_days": sum(x["days"] or 0 for x in mine) if mine else 0,
+                "round_secs": sum(x["secs"] or 0 for x in mine),
+                "round_played": bool(mine),
+                "total_days": sum(known_days),
+                "total_secs": sum(x["secs"] or 0 for x in ss),
+                "sessions": len(ss),
+            }
+        # Drift: compare Sim days over finished rounds only (a household waiting for its turn
+        # this round isn't behind), against the typical household. + is ahead, - is behind.
+        done_days = {f: sum(x["days"] or 0 for x in sessions if x["fam"] == f and x.get("round", 0) < cur["n"]) for f in active}
+        if len(rounds) > 1 and done_days:
+            vals = sorted(done_days.values())
+            typical = vals[len(vals) // 2]
+            for f in active:
+                info[str(f)]["drift"] = done_days[f] - typical
+        played_days = sorted(info[str(f)]["round_days"] for f in cur["fams"] if f in active)
+        log = [{"fam": x["fam"], "start": x["start"], "end": x["end"], "secs": x["secs"], "days": x["days"], "round": x.get("round")}
+               for x in sessions[-60:]][::-1]
+        return {"round": {"n": cur["n"], "start": cur["start"], "complete": complete, "played": sorted(cur["fams"]),
+                          "typical_days": played_days[len(played_days) // 2] if played_days else None},
+                "order": order, "up_next": up_next, "fams": info, "log": log, "tracked": bool(sessions)}

@@ -1,0 +1,661 @@
+"""Decode Sims 2 neighborhood saves into tracker rows.
+
+Field offsets were worked out against the premade Pleasantview / Strangetown
+Sims (whose values are known) and checked on game-upgraded saves (version 0x36).
+"""
+import glob
+import json
+import os
+import re
+import struct
+
+from dbpf import Package
+
+T_SDSC, T_FAMI, T_SREL, T_SWAF = 0xAACE2EFB, 0x46414D49, 0xCC364C2A, 0xCD95548E
+T_NGBH = 0x4E474248
+T_FAMILY_TIES = 0x8C870743
+O_GENDER = 0x8E  # SDSC: 0 male, 1 female
+TOKEN_SECONDARY_ASP = 0x53D08989  # "Token - Secondary Aspiration" (Free Time)
+T_STR, T_CTSS, T_OBJD = 0x53545223, 0x43545353, 0x4F424A44
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+AGES = {0x01: "Baby", 0x02: "Toddler", 0x03: "Child", 0x10: "Teen", 0x13: "Adult", 0x33: "Elder", 0x40: "Young Adult"}
+ZODIAC = ["", "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio",
+          "Sagittarius", "Capricorn", "Aquarius", "Pisces"]
+ASPIRATIONS = {1: "Romance", 2: "Family", 4: "Fortune", 8: "Power", 16: "Popularity", 32: "Knowledge",
+               64: "Grow Up", 128: "Pleasure", 256: "Grilled Cheese"}
+HOBBIES = ["Cuisine", "Arts & Crafts", "Film & Literature", "Sports", "Games", "Nature",
+           "Tinkering", "Fitness", "Science", "Music & Dance"]  # predestined id 0xCC + index
+CAREER_ALIASES = {"Medicine": "Medical"}  # match the naming used in the tracker spreadsheets
+
+# Sim Description (SDSC) offsets, little-endian uint16 unless noted
+O_ASP = 0x68
+O_LEVEL = 0x7E
+O_AGE = 0x80
+O_FLAGS = 0x94          # bit 0: dead / family-tree-only ancestor
+O_ZODIAC = 0x98
+O_CAREER = 0xBE         # uint32 career GUID
+O_RETIRED_CAREER = 0x15A  # uint32
+O_RETIRED_LEVEL = 0x15E
+O_HOBBY = 0x1BA         # Free Time and later (version >= 0x33)
+# Days left in the current life stage (the age bar). Fresh Sims start one below the
+# game's stage lengths (toddler 3, child 7, teen 14, adult 28); elders' is randomised.
+# 0 means unknown (e.g. aging off for that Sim), not "today".
+O_AGE_DAYS_LEFT = 0x144
+# Aspiration reward points (spent in the Aspiration Rewards catalog), stored divided by 10.
+# Checked in game: Isabel Baldwin 32,500 (stored 3,250) and Benjamin Baldwin 8,500 (850).
+O_ASP_POINTS = 0x14E
+NEXT_STAGE = {"Baby": "Toddler", "Toddler": "Child", "Child": "Teen", "Teen": "Adult", "Adult": "Elder"}
+O_ENTHUSIASM = 0x1A4    # 10 x uint16, same order as HOBBIES
+GUID_OFFSET = {0x20: 0x162, 0x2C: 0x19E, 0x33: 0x1D6, 0x36: 0x1DC}
+
+# Skills and personality, stored as 0-1000 (the game shows 0-10). Skill offsets were
+# matched against the game's own career requirements (career townies are created
+# with exactly the skills their level needs). Personality order was matched against
+# zodiac signs, which the game picks from personality (420 of 808 Sims exact).
+SKILLS = [("cooking", 0x20), ("mechanical", 0x24), ("charisma", 0x22), ("body", 0x2E),
+          ("logic", 0x30), ("creativity", 0x2A), ("cleaning", 0x1E)]
+PERSONALITY = [("neat", 0x1A), ("outgoing", 0x18), ("active", 0x12), ("playful", 0x16), ("nice", 0x10)]
+
+# Relationship flag bits (SREL value[1])
+R_CRUSH, R_LOVE, R_ENGAGED, R_MARRIED, R_FRIEND, R_BEST, R_STEADY, R_ENEMY = (1 << i for i in range(8))
+
+
+def read_strings(d):
+    """Parse a STR#/CTSS resource -> [(language_id, text)]."""
+    fmt, cnt = struct.unpack_from("<HH", d, 64)
+    p = 68
+    out = []
+    for _ in range(cnt):
+        if fmt == 0xFFFD:
+            lang = d[p]
+            p += 1
+            a = d.index(b"\0", p)
+            v = d[p:a]
+            p = a + 1
+            p = d.index(b"\0", p) + 1  # skip description
+        else:
+            lang = 1
+            a = d.index(b"\0", p)
+            v = d[p:a]
+            p = a + 1
+        out.append((lang, v.decode("utf-8", "replace")))
+    return out
+
+
+def english(entries):
+    return [v for lang, v in entries if lang == 1]
+
+
+def _u16(d, o):
+    return struct.unpack_from("<H", d, o)[0] if o + 2 <= len(d) else 0
+
+
+def _u32(d, o):
+    return struct.unpack_from("<I", d, o)[0] if o + 4 <= len(d) else 0
+
+
+def load_table(name):
+    path = os.path.join(HERE, name)
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+CAREERS = load_table("careers.json")
+WANTS = load_table("wants.json")
+
+
+def reload_tables():
+    """Pick up careers.json / wants.json after they've been (re)built."""
+    global CAREERS, WANTS
+    CAREERS, WANTS = load_table("careers.json"), load_table("wants.json")
+
+
+def default_neighborhoods_dir():
+    """The Neighborhoods folder with the most recently saved neighborhood (there can
+    be several Sims 2 folders, e.g. old installs, OneDrive or a Legacy Collection)."""
+    home = os.path.expanduser("~")
+    best, best_t = None, -1.0
+    for docs in (os.path.join(home, "Documents"), os.path.join(home, "OneDrive", "Documents")):
+        for d in glob.glob(os.path.join(docs, "EA Games", "The Sims*2*", "Neighborhoods")):
+            times = [os.path.getmtime(p) for p in glob.glob(os.path.join(d, "*", "*_Neighborhood.package"))]
+            t = max(times) if times else 0.0
+            if t > best_t:
+                best, best_t = d, t
+    return best
+
+
+def list_neighborhoods(root):
+    out = []
+    for path in sorted(glob.glob(os.path.join(root, "*", "*_Neighborhood.package"))):
+        hood_id = os.path.basename(os.path.dirname(path))
+        out.append({"id": hood_id, "name": neighborhood_name(path) or hood_id,
+                    "mtime": os.path.getmtime(path)})
+    return out
+
+
+def neighborhood_name(package_path):
+    try:
+        p = package_path if isinstance(package_path, Package) else Package(package_path)
+        for e in p.of_type(T_CTSS):
+            s = english(read_strings(p.data(e)))
+            if s and s[0]:
+                return s[0]
+    except Exception:
+        pass
+    return None
+
+
+T_IMG = 0x856DDBAC  # JPEG images inside a character file
+# A character file keeps one portrait per life stage; the image instance is the
+# game's life-stage flag (black masks sit at flag x 0x100). Checked against the
+# current age of ~1,300 Sims across six neighborhoods.
+PORTRAIT_STAGES = {0x20: "Baby", 0x01: "Toddler", 0x02: "Child", 0x04: "Teen",
+                   0x40: "Young Adult", 0x08: "Adult", 0x10: "Elder"}
+STAGE_ORDER = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
+
+
+def _character_names(hood_dir, faces=None, faces_since=0.0):
+    """GUID -> (first, last) from the Characters folder.
+
+    If `faces` is a dict, it is filled with GUID -> {life stage: portrait JPEG}
+    for character files changed after `faces_since` (a file time; 0 = all).
+
+    Character files are cached by (modified time, size), so a save that only
+    touched a few Sims re-reads only those few files."""
+    names = {}
+    for f in glob.glob(os.path.join(hood_dir, "Characters", "*.package")):
+        try:
+            st = os.stat(f)
+        except OSError:
+            continue
+        key = (st.st_mtime_ns, st.st_size)
+        hit = _CHAR_CACHE.get(f)
+        if not hit or hit[0] != key:
+            hit = (key,) + _read_character(f)
+            _CHAR_CACHE[f] = hit
+        _, guid, nm, stages = hit
+        if guid is not None and nm:
+            names[guid] = nm
+        if faces is not None and guid is not None and stages and st.st_mtime > faces_since:
+            faces[guid] = stages
+    return names
+
+
+_CHAR_CACHE = {}  # character file path -> ((mtime_ns, size), guid, (first, last), {stage: jpeg})
+
+
+def _read_character(path):
+    try:
+        q = Package(path)
+    except Exception:
+        return None, None, None
+    guid = None
+    nm = None
+    stages = {}
+    for e in q.entries:
+        try:
+            if e[0] == T_OBJD:
+                guid = _u32(q.data(e), 0x5C)
+            elif e[0] == T_CTSS:
+                s = english(read_strings(q.data(e)))
+                if s:
+                    nm = (s[0], s[2] if len(s) > 2 else "")
+            elif e[0] == T_IMG and e[2] in PORTRAIT_STAGES:
+                d = q.data(e)
+                k = d.find(b"\xff\xd8\xff")
+                if k >= 0:
+                    stages[PORTRAIT_STAGES[e[2]]] = d[k:]
+        except Exception:
+            continue  # one damaged resource shouldn't hide the whole Sim
+    return guid, nm, stages
+
+
+def _current_face(stages, age):
+    """The portrait for the Sim's current age, else the latest stage they have."""
+    if age in stages:
+        return stages[age]
+    if age == "Young Adult" and "Adult" in stages:
+        return stages["Adult"]
+    for st in reversed(STAGE_ORDER):
+        if st in stages:
+            return stages[st]
+    return None
+
+
+def _sim_guid(d, version, known):
+    off = GUID_OFFSET.get(version)
+    if off is not None:
+        return _u32(d, off)
+    # Unknown version: look for any known character GUID after the base block.
+    for o in range(0x160, len(d) - 3, 2):
+        g = _u32(d, o)
+        if g in known:
+            GUID_OFFSET[version] = o
+            return g
+    return None
+
+
+def _career(guid, level):
+    c = CAREERS.get("%08x" % guid)
+    if not c:
+        return ("Unknown (%08x)" % guid, level, "")
+    name = CAREER_ALIASES.get(c["name"], c["name"])
+    titles = c.get("titles") or []
+    title = titles[level - 1] if 1 <= level <= len(titles) else ""
+    return (name, level, title)
+
+
+PROPERTY_LEN = {0: 0, 1: 2, 2: 4, 3: 2, 4: 2, 5: 4}
+
+
+def ltw_name(guid, value):
+    w = WANTS.get("%08x" % guid)
+    if not w:
+        return "Unknown want (%08x)" % guid
+    return re.sub(r"\$int|\bX\b", str(value), w["name"])
+
+
+def _ltw(d):
+    """First entry of the wants/fears record is the lifetime want -> (name, guid)."""
+    if len(d) < 19 or _u32(d, 0) < 6:  # older (base game) records have no LTW list
+        return "", None
+    if not _u32(d, 4):
+        return "", None
+    guid = _u32(d, 14)
+    value = _u32(d, 19 + PROPERTY_LEN.get(d[18], 0))
+    return ltw_name(guid, value), guid
+
+
+def want_name(guid, value=None):
+    w = WANTS.get("%08x" % guid)
+    if not w:
+        return None
+    name = re.sub(r"\$int|\bX\b", str(value), w["name"]) if value is not None else w["name"]
+    name = re.sub(r"\$\w+\s*", "", name)          # "$skill" and similar placeholders
+    name = re.sub(r"\s{2,}", " ", name).strip()
+    # Wants about another Sim or an amount end mid-sentence ("Flirt with"); drop the dangling word.
+    name = re.sub(r"\s+(of|with|by|for|to|from|at least|on)$", "", name, flags=re.I)
+    return name or None
+
+
+WANT_ITEM = b"\x0a\x00\x00\x00\x18\x00"   # each want/fear entry starts with these bytes
+
+
+def _wants_fears(d):
+    """Current wants and fears from the wants/fears record.
+
+    After the lifetime want come two lists, each preceded by uint32 (slots, count):
+    wants (up to 4) then fears (up to 3). Entries start with WANT_ITEM, then the
+    want's GUID. Anything that doesn't add up returns ([], []) rather than guessing."""
+    if len(d) < 19 or _u32(d, 0) < 6:
+        return [], []
+    starts = []
+    i = d.find(WANT_ITEM, 8)
+    while i >= 0 and len(starts) < 12:
+        starts.append(i)
+        i = d.find(WANT_ITEM, i + 6)
+    if len(starts) < 2:
+        return [], []
+
+    def entry(pos):
+        g = _u32(d, pos + 6)
+        val = _u16(d, pos + 11) if d[pos + 10] in (1, 3, 4) else None
+        return want_name(g, val)
+
+    out = []
+    k = 1  # skip the lifetime want
+    for limit in (4, 3):
+        if k >= len(starts):
+            out.append([])
+            continue
+        count = _u32(d, starts[k] - 4)
+        if count > limit:
+            return [], []
+        names = []
+        for j in range(count):
+            if k + j >= len(starts):
+                return [], []
+            n = entry(starts[k + j])
+            if n:
+                names.append(n)
+        out.append(names)
+        k += count
+    return out[0], out[1]
+
+
+def _sim_tokens(d):
+    """Parse the neighborhood memory/inventory block (NGBH).
+
+    Layout: header, one neighborhood slot, then three sections (lots, families,
+    Sims), each a uint32 count of slots. A slot is: uint32 instance, uint32
+    marker, then two item lists (uint32 count + items). An item is: uint32 GUID,
+    uint16 flags, 8 bytes, uint32 value count, uint16 values[count].
+    Returns {sim instance: [(guid, [values])]}.
+    """
+    def items(q):
+        n = _u32(d, q)
+        q += 4
+        out = []
+        for _ in range(n):
+            cnt = _u32(d, q + 14)
+            if cnt > 20000 or q + 18 + 2 * cnt > len(d):
+                raise ValueError("bad item")
+            out.append((_u32(d, q), list(struct.unpack_from("<%dH" % cnt, d, q + 18))))
+            q += 18 + 2 * cnt
+        return q, out
+
+    def slot(q):
+        inst = _u32(d, q)
+        q, a = items(q + 8)
+        q, b = items(q)
+        return q, inst, a + b
+
+    q = d.find(b"\xbe\x00\x00\x00") - 4
+    if q < 0:
+        return {}
+    q = slot(q)[0]
+    sections = []
+    while q + 4 <= len(d) and len(sections) < 3:
+        n = _u32(d, q)
+        q += 4
+        sec = {}
+        for _ in range(n):
+            q, inst, its = slot(q)
+            sec[inst] = its
+        sections.append(sec)
+    return sections[2] if len(sections) == 3 else {}
+
+
+def _secondary_aspiration(tokens):
+    """The token's property 1 is a bit field in the same order as the primary
+    aspiration (bit N-1 = entry N of the game's 'Aspirations' constant table)."""
+    for guid, values in tokens:
+        if guid == TOKEN_SECONDARY_ASP:
+            bits = values[1] if len(values) > 1 else 0
+            names = [ASPIRATIONS[1 << i] for i in range(9) if bits & (1 << i) and (1 << i) in ASPIRATIONS]
+            return ", ".join(names), values
+    return "", None
+
+
+def _hood_image(pkg_path):
+    """The neighborhood's picture the game shows in its neighborhood chooser."""
+    png = pkg_path[:-len(".package")] + ".png"
+    try:
+        with open(png, "rb") as f:
+            data = f.read()
+        return data if data[1:4] == b"PNG" else None  # PNG files start with 0x89 then "PNG"
+    except OSError:
+        return None
+
+
+SNAPSHOT_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
+
+
+def storytelling(hood_dir):
+    """Pictures from the neighborhood's Storytelling folder.
+
+    Each album has a webentry_<id>.xml naming its household (FamilyId), lot and
+    captions, and listing its snapshot_*.jpg / thumbnail_*.jpg files.
+    Returns {snapshot file name: {"family": id or 0, "album", "lot", "caption", "taken", "path", "thumb"}}."""
+    import time
+    import xml.etree.ElementTree as ET
+    folder = os.path.join(hood_dir, "Storytelling")
+    try:
+        files = set(os.listdir(folder))
+    except OSError:
+        return {}
+    out = {}
+    for name in sorted(files):
+        if not (name.startswith("webentry_") and name.endswith(".xml")):
+            continue
+        try:
+            root = ET.parse(os.path.join(folder, name)).getroot()
+        except (ET.ParseError, OSError):
+            continue
+        for album in root.iter("Album"):
+            fam = (album.findtext("FamilyId") or "0").strip()
+            info = {"family": int(fam) if fam.isdigit() else 0, "album": (album.findtext("Title") or "").strip(),
+                    "lot": (album.findtext("LotName") or "").strip()}
+            for ent in album.iter("Entry"):
+                snap = (ent.findtext("Snapshot") or "").strip()
+                if not SNAPSHOT_RE.fullmatch(snap) or snap not in files:
+                    continue
+                taken = None
+                try:
+                    taken = time.mktime(time.strptime((ent.findtext("TimeStamp") or "").strip(), "%m/%d/%Y %H:%M:%S"))
+                except (ValueError, OverflowError):
+                    pass
+                caption = " ".join(t for t in ((ent.findtext("Title") or "").strip(), (ent.findtext("Text") or "").strip()) if t)
+                thumb = (ent.findtext("ThumbnailFilename") or "").strip()
+                out[snap] = {**info, "caption": caption, "taken": taken, "path": os.path.join(folder, snap),
+                             "thumb": os.path.join(folder, thumb) if thumb in files else None}
+    for name in files:   # pictures without an album description
+        if SNAPSHOT_RE.fullmatch(name) and name not in out:
+            thumb = "thumbnail_" + name[len("snapshot_"):]
+            out[name] = {"family": 0, "album": "", "lot": "", "caption": "", "taken": None,
+                         "path": os.path.join(folder, name), "thumb": os.path.join(folder, thumb) if thumb in files else None}
+    for v in out.values():
+        if v["taken"] is None:
+            try:
+                v["taken"] = os.path.getmtime(v["path"])
+            except OSError:
+                v["taken"] = 0
+    return out
+
+
+def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
+    """Return {"families": [...], "sims": [...]} for one neighborhood folder."""
+    pkg_path = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))[0]
+    p = Package(pkg_path)
+    faces = {} if with_faces else None
+    names = _character_names(hood_dir, faces, faces_since)
+
+    strings = {}
+    for e in p.of_type(T_STR):
+        strings[e[2]] = e
+
+    def family_name(inst):
+        e = strings.get(inst)
+        if not e:
+            return ""
+        s = english(read_strings(p.data(e)))
+        return s[0] if s else ""
+
+    families = {}
+    member_of = {}
+    for e in p.of_type(T_FAMI):
+        d = p.data(e)
+        if d[:4] != b"IMAF":
+            continue
+        ver = _u32(d, 4)
+        lot = _u32(d, 0x0C)
+        o = 0x10
+        if ver >= 0x4F:
+            o += 4  # business lot
+        if ver >= 0x55:  # Bon Voyage added a vacation lot (0x54 Seasons saves have none; checked on Riverblossom Hills)
+            o += 4  # vacation lot
+        funds = _u32(d, o + 4)
+        count = _u32(d, o + 16)
+        members = [_u32(d, o + 20 + 4 * k) for k in range(min(count, 64))]
+        # Instance 0 is a placeholder; 0x7000+ are the game's townie / NPC pools.
+        household = 0 < e[2] < 0x7000
+        fam = {"id": e[2], "name": family_name(e[2]), "lot": lot, "funds": funds,
+               "household": household, "members": members}
+        families[e[2]] = fam
+        for g in members:
+            member_of[g] = fam
+
+    sims = {}
+    inst_to_guid = {}
+    for e in p.of_type(T_SDSC):
+        d = p.data(e)
+        ver = _u32(d, 4)
+        guid = _sim_guid(d, ver, names)
+        if guid is None:
+            continue
+        first, last = names.get(guid, ("", ""))
+        career_guid = _u32(d, O_CAREER)
+        level = _u16(d, O_LEVEL)
+        career = job = ""
+        lvl = ""
+        if career_guid:
+            career, lvl, job = _career(career_guid, level)
+        else:
+            rc = _u32(d, O_RETIRED_CAREER)
+            if rc:
+                career, lvl, _ = _career(rc, _u16(d, O_RETIRED_LEVEL))
+                job = "Retired"
+        hobby = ""
+        if ver >= 0x33:
+            h = _u16(d, O_HOBBY)
+            if 0xCC <= h < 0xCC + len(HOBBIES):
+                hobby = HOBBIES[h - 0xCC]
+        fam = member_of.get(guid)
+        sims[guid] = {
+            "guid": "%08x" % guid,
+            "instance": e[2],
+            "first": first,
+            "last": last,
+            "age": AGES.get(_u16(d, O_AGE), ""),
+            "zodiac": ZODIAC[_u16(d, O_ZODIAC)] if _u16(d, O_ZODIAC) < 13 else "",
+            "aspiration": ASPIRATIONS.get(_u16(d, O_ASP), ""),
+            "ltw": "",
+            "career": career,
+            "career_id": "%08x" % career_guid if career_guid else "",
+            "level": lvl,
+            "job": job,
+            "hobby": hobby,
+            "funds": fam["funds"] if fam and fam["household"] else None,
+            "household": fam["name"] if fam and fam["household"] else "",
+            "family_id": fam["id"] if fam else None,
+            "playable": bool(fam and fam["household"]),
+            "family_bin": bool(fam and fam["household"] and not fam["lot"]),
+            "dead": bool(_u16(d, O_FLAGS) & 1),
+            "partner": "",
+            "version": ver,
+            "gender": "Female" if _u16(d, O_GENDER) == 1 else "Male",
+            "age_days_left": (_u16(d, O_AGE_DAYS_LEFT) or None)
+                             if AGES.get(_u16(d, O_AGE)) in ("Baby", "Toddler", "Child", "Teen", "Adult", "Elder") else None,
+            "tree": {"parents": [], "spouses": [], "siblings": [], "children": []},
+            "skills": {k: round(_u16(d, o) / 100, 2) for k, o in SKILLS},
+            "personality": {k: _u16(d, o) // 100 for k, o in PERSONALITY},
+            "asp_points": _u16(d, O_ASP_POINTS) * 10,
+            "wants": [],
+            "fears": [],
+        }
+        inst_to_guid[e[2]] = guid
+
+    for e in p.of_type(T_SWAF):
+        g = inst_to_guid.get(e[2])
+        if g in sims:
+            try:
+                swaf = p.data(e)
+                sims[g]["ltw"] = _ltw(swaf)[0]
+                sims[g]["wants"], sims[g]["fears"] = _wants_fears(swaf)
+            except Exception:
+                pass
+
+    for s in sims.values():
+        s["asp2"] = ""
+    try:
+        ngbh = p.of_type(T_NGBH)
+        by_inst = _sim_tokens(p.data(ngbh[0])) if ngbh else {}
+        for inst, tokens in by_inst.items():
+            g = inst_to_guid.get(inst)
+            if g in sims:
+                name, raw = _secondary_aspiration(tokens)
+                sims[g]["asp2"] = name
+                if raw is not None:
+                    sims[g]["asp2_raw"] = raw  # kept for checking the decoding
+    except Exception:
+        pass  # never let this break the rest of the tracker
+
+    # Family tree: u32 version, u32 count, then per Sim: u16 instance, u32 (unused),
+    # u32 tie count, ties of (u32 type, u16 other Sim). Types 0/1 = parent,
+    # 2 = spouse, 3 = sibling, 4 = child.
+    try:
+        ft = p.of_type(T_FAMILY_TIES)
+        if ft:
+            d = p.data(ft[0])
+            q = 8
+            kinds = {0: "parents", 1: "parents", 2: "spouses", 3: "siblings", 4: "children"}
+            for _ in range(_u32(d, 4)):
+                inst, count = _u16(d, q), _u32(d, q + 6)
+                q += 10
+                me = sims.get(inst_to_guid.get(inst))
+                for _ in range(count):
+                    t, other = _u32(d, q), _u16(d, q + 4)
+                    q += 6
+                    og = inst_to_guid.get(other)
+                    if me and og in sims and t in kinds and "%08x" % og not in me["tree"][kinds[t]]:
+                        me["tree"][kinds[t]].append("%08x" % og)
+    except Exception:
+        pass  # the tree is optional; never break the rest
+
+    # Relationships. SREL: uint32, uint32 value count, then int32 values:
+    # [0] daily, [1] flags, [2] lifetime, ... One record per direction (A's view of B).
+    # Partner: strongest romantic tie (married > engaged > going steady)
+    rank = {}
+    rels = []
+    for e in p.of_type(T_SREL):
+        a, b = e[2] >> 16, e[2] & 0xFFFF
+        ga, gb = inst_to_guid.get(a), inst_to_guid.get(b)
+        if ga not in sims or gb not in sims or ga == gb:
+            continue
+        d = p.data(e)
+        if len(d) < 16:
+            continue
+        flags = _u32(d, 12) & 0xFFFF
+        if len(d) >= 20 and (sims[ga]["playable"] or sims[gb]["playable"]):
+            daily, life = struct.unpack_from("<i", d, 8)[0], struct.unpack_from("<i", d, 16)[0]
+            if flags & 0xFF or abs(life) >= 25 or abs(daily) >= 25:
+                rels.append(["%08x" % ga, "%08x" % gb, daily, life, flags & 0xFF])
+        if flags & R_MARRIED:
+            r, label = 3, "Married"
+        elif flags & R_ENGAGED:
+            r, label = 2, "Engaged"
+        elif flags & R_STEADY:
+            r, label = 1, "Steady"
+        else:
+            continue
+        if sims[gb]["dead"]:
+            continue
+        if r > rank.get(ga, (0,))[0]:
+            rank[ga] = (r, label, gb)
+    for g, (r, label, other) in rank.items():
+        o = sims[other]
+        sims[g]["partner"] = f"{o['first']} {o['last']}".strip() + ("" if label == "Married" else f" ({label})")
+
+    # When each household's lot was last saved by the game (i.e. last played).
+    lots_dir = os.path.join(hood_dir, "Lots")
+    prefix = os.path.basename(pkg_path)[:-len("_Neighborhood.package")]
+    for f in families.values():
+        f["lot_saved"] = None
+        if f["household"] and f["lot"]:
+            try:
+                f["lot_saved"] = os.path.getmtime(os.path.join(lots_dir, f"{prefix}_Lot{f['lot']}.package"))
+            except OSError:
+                pass
+
+    fam_list = sorted(families.values(), key=lambda f: (not f["household"], not f["lot"], f["name"].lower()))
+    age_rank = {"Elder": 0, "Adult": 1, "Young Adult": 2, "Teen": 3, "Child": 4, "Toddler": 5, "Baby": 6}
+    for f in fam_list:
+        present = [g for g in f["members"] if g in sims]
+        present.sort(key=lambda g: age_rank.get(sims[g]["age"], 9))  # stable: keeps game order within an age
+        f["members"] = ["%08x" % g for g in present]
+    return {
+        "id": os.path.basename(hood_dir),
+        "name": neighborhood_name(p) or os.path.basename(hood_dir),
+        "mtime": os.path.getmtime(pkg_path),
+        "families": fam_list,
+        "sims": list(sims.values()),
+        "rels": rels,
+        # guid -> {"current": jpeg, "stages": {life stage: jpeg}}; only when with_faces=True
+        "image": _hood_image(pkg_path) if with_faces else None,
+        "faces": {"%08x" % g: {"current": _current_face(st, sims[g]["age"] if g in sims else ""), "stages": st}
+                  for g, st in (faces or {}).items()},
+    }

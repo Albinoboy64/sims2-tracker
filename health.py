@@ -1,0 +1,277 @@
+"""Read-only neighborhood health check.
+
+Looks for the usual warning signs of a damaged ("corrupted") Sims 2 neighborhood,
+most often left behind by deleting Sims or households with outside tools:
+household members with no character file, the same Sim twice, broken family-tree
+links, leftover relationships to Sims who no longer exist, and data that can't
+be read. It only reads files; it never changes anything.
+
+Each finding: {"level": "warn" | "info", "title", "detail", "advice", "names": [...]}
+"warn" = worth a look (keep a backup before playing on); "info" = usually harmless.
+"""
+import glob
+import os
+import struct
+
+import sims2data as S
+from dbpf import Package
+
+KEY_TYPES = {S.T_SDSC: "Sim", S.T_FAMI: "household", S.T_SREL: "relationship", S.T_SWAF: "wants",
+             S.T_NGBH: "memories", S.T_FAMILY_TIES: "family tree", S.T_STR: "text"}
+
+
+def _name(names, guid):
+    n = names.get(guid)
+    return f"{n[0]} {n[1]}".strip() if n else "a Sim (%08x)" % guid
+
+
+def check_neighborhood(hood_dir):
+    findings = []
+    pkg_paths = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))
+    if not pkg_paths:
+        return [{"level": "warn", "title": "No neighborhood file", "detail": "This folder has no neighborhood file.",
+                 "advice": "If the game can't open this neighborhood, restore it from a backup.", "names": []}]
+    try:
+        p = Package(pkg_paths[0])
+    except Exception as e:  # noqa: BLE001
+        return [{"level": "warn", "title": "The neighborhood file can't be opened",
+                 "detail": f"The tracker couldn't read it ({e}).",
+                 "advice": "Don't play this neighborhood until you've made a backup. If the game also struggles with it, restore it from a backup.",
+                 "names": []}]
+
+    # 1. data that can't be read
+    bad = {}
+    for e in p.entries:
+        if e[0] in KEY_TYPES:
+            try:
+                p.data(e)
+            except Exception:  # noqa: BLE001
+                bad[KEY_TYPES[e[0]]] = bad.get(KEY_TYPES[e[0]], 0) + 1
+    if bad:
+        findings.append({"level": "warn", "title": "Some data can't be read",
+                         "count": sum(bad.values()), "detail": "Unreadable records: " + ", ".join(f"{n} {k}" for k, n in bad.items()) + ".",
+                         "advice": "This can mean the file is damaged. Back up the neighborhood before playing, and watch for odd behaviour in game.",
+                         "names": []})
+
+    # character files
+    char_guids = {}
+    for f in glob.glob(os.path.join(hood_dir, "Characters", "*.package")):
+        try:
+            hit = S._CHAR_CACHE.get(f)
+            guid = hit[1] if hit else S._read_character(f)[0]
+        except Exception:  # noqa: BLE001
+            guid = None
+        if guid is not None:
+            char_guids.setdefault(guid, []).append(os.path.basename(f))
+    names = S._character_names(hood_dir)
+
+    dupes = {g: fs for g, fs in char_guids.items() if len(fs) > 1}
+    if dupes:
+        findings.append({"level": "warn", "title": "The same Sim appears more than once", "count": len(dupes),
+                         "detail": f"{len(dupes)} Sim{'s have' if len(dupes) > 1 else ' has'} more than one character file.",
+                         "advice": "Duplicate Sims are a known sign of neighborhood damage. Keep a backup and avoid moving these Sims in or out until you've checked them in game.",
+                         "names": [_name(names, g) for g in dupes][:20]})
+
+    # Sim records
+    inst_to_guid, guid_to_inst = {}, {}
+    versions = set()
+    for e in p.of_type(S.T_SDSC):
+        try:
+            d = p.data(e)
+        except Exception:  # noqa: BLE001
+            continue
+        ver = S._u32(d, 4)
+        versions.add(ver)
+        g = S._sim_guid(d, ver, names)
+        if g is not None:
+            inst_to_guid[e[2]] = g
+            guid_to_inst.setdefault(g, []).append(e[2])
+    sims = set(inst_to_guid)
+
+    twice = [g for g, insts in guid_to_inst.items() if len(insts) > 1]
+    if twice:
+        findings.append({"level": "warn", "title": "A Sim has two records", "count": len(twice),
+                         "detail": f"{len(twice)} Sim{'s have' if len(twice) > 1 else ' has'} two separate records in the neighborhood.",
+                         "advice": "This is a known corruption sign. Keep a backup of this neighborhood before playing on.",
+                         "names": [_name(names, g) for g in twice][:20]})
+
+    # households
+    member_of = {}
+    missing_members, no_file = [], []
+    for e in p.of_type(S.T_FAMI):
+        try:
+            d = p.data(e)
+        except Exception:  # noqa: BLE001
+            continue
+        if d[:4] != b"IMAF" or not 0 < e[2] < 0x7000:
+            continue
+        ver = S._u32(d, 4)
+        o = 0x10 + (4 if ver >= 0x4F else 0) + (4 if ver >= 0x55 else 0)
+        count = S._u32(d, o + 16)
+        for k in range(min(count, 64)):
+            g = S._u32(d, o + 20 + 4 * k)
+            member_of.setdefault(g, []).append(e[2])
+            if g not in guid_to_inst:
+                missing_members.append(g)
+            elif g not in char_guids:
+                no_file.append(g)
+    if missing_members:
+        findings.append({"level": "warn", "title": "A household lists a Sim who doesn't exist", "count": len(missing_members),
+                         "detail": f"{len(missing_members)} household member{'s are' if len(missing_members) > 1 else ' is'} missing from the neighborhood.",
+                         "advice": "Usually caused by deleting a Sim outside the game. The household may behave oddly. Back up before playing it.",
+                         "names": []})
+    if no_file:
+        findings.append({"level": "warn", "title": "A household member has no character file", "count": len(no_file),
+                         "detail": f"{len(no_file)} Sim{'s' if len(no_file) > 1 else ''} in households have no character file.",
+                         "advice": "The game needs these files to load the Sim. Back up the neighborhood and check these Sims in game.",
+                         "names": [_name(names, g) for g in no_file][:20]})
+    in_two = [g for g, fams in member_of.items() if len(set(fams)) > 1]
+    if in_two:
+        findings.append({"level": "warn", "title": "A Sim belongs to two households", "count": len(in_two),
+                         "detail": f"{len(in_two)} Sim{'s are' if len(in_two) > 1 else ' is'} listed in more than one household.",
+                         "advice": "This is a known corruption sign. Avoid moving these Sims until you've made a backup.",
+                         "names": [_name(names, g) for g in in_two][:20]})
+
+    # family tree links
+    broken_ties = 0
+    for e in p.of_type(S.T_FAMILY_TIES):
+        try:
+            d = p.data(e)
+            q = 8
+            for _ in range(S._u32(d, 4)):
+                me, count = S._u16(d, q), S._u32(d, q + 6)
+                q += 10
+                for _ in range(count):
+                    other = S._u16(d, q + 4)
+                    q += 6
+                    if me not in sims or other not in sims:
+                        broken_ties += 1
+        except Exception:  # noqa: BLE001
+            bad["family tree"] = 1
+    if broken_ties:
+        findings.append({"level": "warn", "title": "Broken family-tree links", "count": broken_ties,
+                         "detail": f"{broken_ties} family-tree link{'s point' if broken_ties > 1 else ' points'} to Sims who no longer exist.",
+                         "advice": "Common after deleting Sims outside the game. Usually harmless day to day, but it's a sign to keep good backups.",
+                         "names": []})
+
+    # leftover relationships, wants and memories
+    left_rel = sum(1 for e in p.of_type(S.T_SREL) if (e[2] >> 16) not in sims or (e[2] & 0xFFFF) not in sims)
+    left_wants = sum(1 for e in p.of_type(S.T_SWAF) if e[2] not in sims)
+    left_mem = 0
+    try:
+        ng = p.of_type(S.T_NGBH)
+        if ng:
+            left_mem = sum(1 for inst in S._sim_tokens(p.data(ng[0])) if inst not in sims)
+    except Exception:  # noqa: BLE001
+        pass
+    if left_rel or left_wants or left_mem:
+        parts = [f"{n} {label}" for n, label in ((left_rel, "relationships"), (left_wants, "wants records"), (left_mem, "memory records")) if n]
+        findings.append({"level": "info", "title": "Leftovers from Sims who are gone", "count": left_rel + left_wants + left_mem,
+                         "detail": "Found " + ", ".join(parts) + " belonging to Sims who are no longer in the neighborhood.",
+                         "advice": "Usually harmless. These are typically left when Sims are removed outside the game.",
+                         "names": []})
+
+    # leftover character files
+    orphans = [g for g in char_guids if g not in guid_to_inst]
+    if orphans:
+        findings.append({"level": "info", "title": "Spare character files", "count": len(orphans),
+                         "detail": f"{len(orphans)} character file{'s have' if len(orphans) > 1 else ' has'} no Sim in the neighborhood.",
+                         "advice": "Usually harmless leftovers from Sims who were removed.",
+                         "names": [_name(names, g) for g in orphans][:20]})
+
+    # size
+    if len(sims) > 1200:
+        findings.append({"level": "info", "title": "A very big neighborhood", "count": len(sims),
+                         "detail": f"This neighborhood has {len(sims)} Sims.",
+                         "advice": "Very large neighborhoods can make the game slower to load and save.",
+                         "names": []})
+    return findings
+
+
+def check_location(location_path):
+    """Problems with neighborhood folders themselves (e.g. an empty Pleasantview folder)."""
+    findings = []
+    nb = os.path.join(location_path, "Neighborhoods")
+    try:
+        entries = sorted(os.scandir(nb), key=lambda e: e.name.lower())
+    except OSError:
+        return findings
+    for e in entries:
+        if not e.is_dir():
+            continue
+        try:
+            files = os.listdir(e.path)
+        except OSError:
+            continue
+        has_pkg = any(f.endswith("_Neighborhood.package") for f in files)
+        if not has_pkg and e.name.lower() not in ("tutorial",) and (os.path.isdir(os.path.join(e.path, "Characters")) or not files):
+            findings.append({"level": "warn", "title": f"Empty neighborhood folder: {e.name}",
+                             "detail": f"The folder {e.name} has no neighborhood file in it.",
+                             "advice": "If a neighborhood is missing in game (for example Pleasantview is N001, Strangetown N002, "
+                                       "Veronaville N003), close the game and move this empty folder somewhere else. The game will "
+                                       "then set up the original neighborhood again. (The tracker never changes your files itself.)",
+                             "names": []})
+        elif has_pkg and not os.path.isdir(os.path.join(e.path, "Characters")):
+            findings.append({"level": "warn", "title": f"Missing Characters folder: {e.name}",
+                             "detail": f"The neighborhood in {e.name} has no Characters folder.",
+                             "advice": "The game keeps every Sim's character file there. Restore this neighborhood from a backup if Sims are missing.",
+                             "names": []})
+    return findings
+
+
+# ---------------------------------------------------------------- compare with the game's original
+def _install_roots():
+    """Every Sims 2 install on this PC: Ultimate Collection, Legacy Collection (Steam / EA app), disc."""
+    import discovery
+    return discovery.game_installs()
+_templates = None
+_baseline_cache = {}
+
+
+def _template_index():
+    """The game's original copies of its premade neighborhoods: {folder: path, name: path}."""
+    global _templates
+    if _templates is not None:
+        return _templates
+    _templates = {}
+    for root in _install_roots():
+        for pattern in ("**/UserData/Neighborhoods/*/*_Neighborhood.package", "**/NeighborhoodTemplate/*/*_Neighborhood.package"):
+            for pkg in glob.glob(os.path.join(root, pattern), recursive=True):
+                folder = os.path.dirname(pkg)
+                _templates.setdefault("id:" + os.path.basename(folder).upper(), folder)
+                name = S.neighborhood_name(pkg)
+                if name:
+                    _templates.setdefault("name:" + name.lower(), folder)
+    return _templates
+
+
+def check_with_baseline(hood_dir, name=None):
+    """Findings for a neighborhood, marking anything the game's own original copy
+    already had as "came with the game" (EA's premades ship with some leftovers)."""
+    findings = check_neighborhood(hood_dir)
+    idx = _template_index()
+    folder = os.path.basename(os.path.normpath(hood_dir)).upper()
+    tpl = idx.get("id:" + folder)
+    if tpl and name and S.neighborhood_name(glob.glob(os.path.join(tpl, "*_Neighborhood.package"))[0]) != name:
+        tpl = None  # same folder id but a different neighborhood (custom or replaced)
+    tpl = tpl or (idx.get("name:" + name.lower()) if name else None)
+    if not tpl or os.path.normcase(os.path.abspath(tpl)) == os.path.normcase(os.path.abspath(hood_dir)):
+        return findings
+    if tpl not in _baseline_cache:
+        try:
+            _baseline_cache[tpl] = {f["title"]: f.get("count", 1) for f in check_neighborhood(tpl)}
+        except Exception:  # noqa: BLE001
+            _baseline_cache[tpl] = {}
+    base = _baseline_cache[tpl]
+    for f in findings:
+        had = base.get(f["title"])
+        if had is None:
+            continue
+        if f.get("count", 1) <= had:
+            f["level"] = "info"
+            f["shipped"] = True
+            f["advice"] = ("The game's own copy of this neighborhood already has this, so it came with the game and "
+                           "isn't something you did. It's normal and safe to ignore.")
+        else:
+            f["detail"] += f" (The game's original copy has {had}; this one has {f.get('count')}.)"
+    return findings
