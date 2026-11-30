@@ -173,6 +173,11 @@ thead th.mine { color: #a07d10; }
 tbody tr:not(.hh):hover td { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
 tr.hh td { background: var(--hh); padding-top: 9px; padding-bottom: 9px; }
 .hh-name { position: sticky; left: calc(12px - var(--padx)); display: inline-block; font-weight: 700; letter-spacing: .05em; background: none; border: 0; padding: 0; color: inherit; font-size: 13.5px; }
+.hh-lead { position: sticky; left: calc(12px - var(--padx)); display: inline-flex; align-items: center; gap: 8px; }
+.hh-lead .hh-name { position: static; }
+.hh-pos { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; background: var(--panel); color: var(--ink); font-weight: 800; font-size: 11.5px; cursor: pointer; flex: none; }
+.hh-pos.next { background: var(--accent); color: var(--accent-ink); }
+.hh-pos:hover { box-shadow: 0 0 0 2px var(--accent); }
 button.hh-name:hover { color: var(--accent-strong); text-decoration: underline; }
 .hh-meta { color: var(--muted); margin-left: 10px; font-size: 12.5px; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -805,7 +810,6 @@ function setStatus() {
 
 /* ================= the table ================= */
 const COLS = [
-  ["rotation", "Rotation", "mine", "Play order. Numbered for you as you play (the order you played last round). Type a number to move this household; clear it to go back to automatic."],
   ["household", "Household", "", "The household this Sim lives in."],
   ["last", "Last Name", "", ""],
   ["first", "First Name", "", "Select a name to see everything about this Sim."],
@@ -855,7 +859,10 @@ function groupsToShow() {
   const sims = simsByGuid();
   const keep = s => s && !s.gone && (on("showDead") || !s.dead);
   const groups = [];
-  for (const fam of data.families) {
+  // Households in rotation order (the order you play them); left-out and family-bin ones after.
+  const order = rot().order || [], at = id => { const i = order.indexOf(id); return i < 0 ? 1e9 : i; };
+  const fams = data.families.map((f, i) => [f, i]).sort((a, b) => at(a[0].id) - at(b[0].id) || a[1] - b[1]).map(x => x[0]);
+  for (const fam of fams) {
     if (!fam.household || (!fam.lot && !on("showBin"))) continue;
     groups.push({fam, members: fam.members.map(g => sims.get(g)).filter(keep)});
   }
@@ -917,9 +924,11 @@ function render(flashChanges) {
     const fnotes = real ? notesFor(fkey).length : 0;
     next.set(fkey, String(fam.funds));
     const fundsFlash = flashChanges && prevVals.has(fkey) && prevVals.get(fkey) !== String(fam.funds) ? " flash" : "";
-    html += `<tr class="hh"><td>${real ? mineCell(fkey, "rotation", data.notes?.[fkey]?.rotation ?? "", "Rotation") : ""}</td>`
-      + `<td colspan="${fundsAt - 1}">` + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name.toUpperCase())}</button>`
-                                     : `<span class="hh-name">${esc(fam.name.toUpperCase())}</span>`)
+    const pos = real ? (rot().order || []).indexOf(fam.id) + 1 : 0;
+    html += `<tr class="hh"><td colspan="${fundsAt}"><span class="hh-lead">`
+      + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}" data-rot-open title="Number ${pos} in your rotation${rot().up_next === fam.id ? ", up next" : ""}. Click to change the order.">${pos}</button>` : "")
+      + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name.toUpperCase())}</button>`
+                                     : `<span class="hh-name">${esc(fam.name.toUpperCase())}</span>`) + `</span>`
       + (real && !fam.lot ? `<span class="tag">Family bin</span>` : "")
       + `<span class="hh-meta">${shown.length} Sim${shown.length === 1 ? "" : "s"}${real && fam.household && lastPlayed(fam) ? ` · played ${ago(lastPlayed(fam).at)}${lastPlayed(fam).secs ? ` for ${dur(lastPlayed(fam).secs).replace("about ", "")}` : ""}` : ""}${real && rot().up_next === fam.id ? ` · <b>▶ up next</b>` : ""}</span>`
       + (fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="Household notes">📝 <span class="count">${fnotes}</span></button>`
@@ -931,7 +940,7 @@ function render(flashChanges) {
           const p = skillPts(v); return `<td class="sk${p >= 10 ? " max" : p ? " some" : ""}" title="${esc(v)}">${p}</td>`; }
         if (key === "asp_points") return `<td class="num">${s.asp_points ? s.asp_points.toLocaleString() : ""}</td>`;
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v ?? ""}</td>`; }
-        if (key === "rotation" || key === "funds") return "<td></td>";
+        if (key === "funds") return "<td></td>";
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : ""}</td>`;
         if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}</button>${isHeir(s) ? '<span class="heir" title="Heir">👑</span>' : ""}`
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
@@ -969,6 +978,7 @@ function cell(s, key, v, flashChanges, next) {
 }
 $("#main").addEventListener("click", e => {
   if (e.target.closest(".mine-cell")) return;
+  if (e.target.closest("[data-rot-open]")) return openPanel({kind: "rotation", tab: "now"});
   const s = e.target.closest("[data-sim]");
   if (s) return openPanel({kind: "sim", guid: s.dataset.sim, tab: s.dataset.tab || "overview"});
   const f = e.target.closest("[data-family]");
@@ -1521,7 +1531,7 @@ function renderHelpPanel() {
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
     <h3>Your own info</h3>
-    <p>The <span class="chip" style="background:var(--mine)">yellow fields</span> (Rotation, Role, Secondary Asp., Sub-Hobby, Generation) are yours to edit. Select one, type, then press Enter. They save automatically.</p><p>Some fill themselves in, shown in <span class="autodemo">pale text</span>: <b>Rotation</b> numbers come from the order you play, and <b>Role</b> and <b>Generation</b> from your legacy founder. Type your own to change one, or clear it to go back to automatic.</p>
+    <p>The <span class="chip" style="background:var(--mine)">yellow fields</span> (Role, Secondary Asp., Sub-Hobby, Generation) are yours to edit. Select one, type, then press Enter. They save automatically.</p><p>Some fill themselves in, shown in <span class="autodemo">pale text</span>: <b>Role</b> and <b>Generation</b> come from your legacy founder. Type your own to change one, or clear it to go back to automatic.</p>
     <h3>Notes</h3>
     <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add Note</b> (it appears when you point at a row), or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
     <h3>Custom goals</h3>
@@ -1535,7 +1545,7 @@ function renderHelpPanel() {
     <p>💞 <b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
     <h3>Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
-    <p>Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼, or type a number in a household's Rotation field). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
+    <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼, or type a number in its circle). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
     <p><b>Age Balance:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play Log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households.</p>
     <h3>Album</h3>

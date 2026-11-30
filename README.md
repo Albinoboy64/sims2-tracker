@@ -63,7 +63,7 @@ the 🎮 button, and manage them in ⚙ Settings.
   - *History:* everything that has changed for them since the tracker started watching
 - **Click a household name** (in capitals) for its members, notes and history.
 - **Click a face** to see that Sim at every life stage.
-- **Yellow boxes** (Rotation, Role, 2nd Asp, Sub-hobby, Gen) are yours to fill
+- **Yellow boxes** (Role, 2nd Asp, Sub-hobby, Gen) are yours to fill
   in. Click, type, and press Enter. They save by themselves.
 - **Aspiration points:** the points each Sim can spend in the Aspiration
   Rewards catalog, in their own column (turn it off under **Show ▾**).
@@ -80,11 +80,11 @@ the 🎮 button, and manage them in ⚙ Settings.
   and Sims without friends, plus a Relationships tab for every Sim. New crushes,
   best friends and enemies appear in What's new.
 - **🔄 Rotation, all automatic:** households are numbered for you in the order
-  you play them (type a number to move one). A household counts as played when
+  you play them, and the main table lists them in that order, each with its
+  number in a circle. A household counts as played when
   the game saves its lot. Rounds end once every household has been played and the next
-  one starts by itself. The order repeats how you played last round (or type a
-  number in the Rotation box to fix a place, or drag households into your own
-  order), and **Up next** shows who's due.
+  one starts by itself. The order repeats how you played last round (or drag
+  households into your own order in 🔄 Rotation), and **Up next** shows who's due.
   **Keeping in step** counts the Sim days each household has played (from the
   age bars) and warns when one drifts ahead or behind. **Play log** lists every
   session with its real time and Sim days. The game doesn't record play time,

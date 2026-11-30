@@ -30,7 +30,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "3.5"
+VERSION = "3.6"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("rotation", "role", "asp2", "subhobby", "generation", "heir")
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -332,7 +332,9 @@ def export_rows(data):
         entries = sorted(journal.get(subject, []), key=lambda e: e["created"])
         return " | ".join(e["text"].replace("\n", " ") for e in entries)
 
-    for fam in data["families"]:
+    # households in rotation order, like the tracker's table
+    fams = sorted(data["families"], key=lambda f: auto_pos.get(f["id"], 10 ** 9))
+    for fam in fams:
         if not fam["household"]:
             continue
         members = [sims[g] for g in fam["members"] if g in sims and not sims[g]["dead"]]
