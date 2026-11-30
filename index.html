@@ -833,8 +833,17 @@ const COLS = [
 ];
 const SKILLS = [["cooking", "Cooking"], ["mechanical", "Mechanical"], ["charisma", "Charisma"], ["body", "Body"], ["logic", "Logic"], ["creativity", "Creativity"], ["cleaning", "Cleaning"]];
 const TRAITS = [["neat", "Neat", "Sloppy"], ["outgoing", "Outgoing", "Shy"], ["active", "Active", "Lazy"], ["playful", "Playful", "Serious"], ["nice", "Nice", "Grouchy"]];
+/* Columns only appear when they have something to show:
+   Household only for the Townies / Left-the-save lists (households have their own header rows),
+   Role and Generation once you pick a legacy founder (or type one), Sub-Hobby only if you used it. */
+const typedAny = (...fields) => Object.values(data?.notes || {}).some(n => fields.some(f => n?.[f]));
 function cols() {
-  const out = COLS.slice(0, -1);
+  const on = id => $("#" + id).checked;
+  const hide = new Set();
+  if (!on("showTownies") && !on("showGone")) hide.add("household");
+  if (!data?.prefs?.legacy_founder && !typedAny("role", "generation")) { hide.add("role"); hide.add("generation"); }
+  if (!typedAny("subhobby")) hide.add("subhobby");
+  const out = COLS.slice(0, -1).filter(c => !hide.has(c[0]));
   if ($("#showAsp").checked) out.splice(out.findIndex(c => c[0] === "aspiration") + 1, 0, ["asp_points", "Asp pts", "", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]);
   if ($("#showSkills").checked) out.push(...SKILLS.map(([k, n]) => ["sk_" + k, n.slice(0, 4), "sk", `${n} skill (0–10), from your save.`]));
   if ($("#showPers").checked) out.push(...TRAITS.map(([k, n, o]) => ["pe_" + k, n.slice(0, 4), "sk", `${n} personality points (0 = ${o}, 10 = ${n}).`]));
@@ -1103,7 +1112,7 @@ function renderSimPanel() {
         + mineInput(s.guid, "role", "Role", mine(s, "role"), "e.g. Founder, Heir, Spouse")
         + mineInput(s.guid, "generation", "Generation", mine(s, "generation"), "e.g. 1")
         + (s.asp2 ? "" : mineInput(s.guid, "asp2", "Secondary Asp.", mine(s, "asp2"), "If they have one"))
-        + mineInput(s.guid, "subhobby", "Sub-Hobby", mine(s, "subhobby"), "Anything about their hobby")
+        + (mine(s, "subhobby") ? mineInput(s.guid, "subhobby", "Sub-Hobby", mine(s, "subhobby"), "Anything about their hobby") : "")
         + `<label for="heirChk">Heir</label><label style="color:inherit"><input type="checkbox" id="heirChk" ${isHeir(s) ? "checked" : ""} style="width:auto"> 👑 This Sim is an heir (for legacy play)</label>`
         + `</div><p class="hint">These save as soon as you click away or press Enter. Everything above comes from your game.</p>`)
       + `<h3 class="sec">Latest note</h3>` + (ns.length ? `<div class="note"><p>${esc(ns[0].text)}</p><div class="meta">${when(ns[0].created)}</div></div>`
@@ -1531,7 +1540,7 @@ function renderHelpPanel() {
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
     <h3>Your own info</h3>
-    <p>The <span class="chip" style="background:var(--mine)">yellow fields</span> (Role, Secondary Asp., Sub-Hobby, Generation) are yours to edit. Select one, type, then press Enter. They save automatically.</p><p>Some fill themselves in, shown in <span class="autodemo">pale text</span>: <b>Role</b> and <b>Generation</b> come from your legacy founder. Type your own to change one, or clear it to go back to automatic.</p>
+    <p>The <span class="chip" style="background:var(--mine)">yellow fields</span> (Role, Generation, and Secondary Asp. when the game hasn't filled it in) are yours to edit. Select one, type, then press Enter. They save automatically.</p><p>Some fill themselves in, shown in <span class="autodemo">pale text</span>: <b>Role</b> and <b>Generation</b> come from your legacy founder, and their columns appear once you choose one in 🌳 Family Tree → 👑 Legacy. Type your own to change one, or clear it to go back to automatic.</p>
     <h3>Notes</h3>
     <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add Note</b> (it appears when you point at a row), or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
     <h3>Custom goals</h3>
@@ -1898,6 +1907,7 @@ $("#picsBtn").onclick = () => data && openPanel({kind: "pictures"});
 async function setPref(key, value) {
   await api(`/api/prefs/${encodeURIComponent(current)}`, {key, value});
   data.prefs = {...(data.prefs || {}), [key]: value};
+  if (key === "legacy_founder") render();   // Role and Generation columns come and go with the founder
 }
 const dur = secs => secs == null ? "" : secs < 90 ? "about a minute" : secs < 3600 ? `about ${Math.round(secs / 60)} min`
   : `about ${Math.floor(secs / 3600)} h ${Math.round(secs % 3600 / 60)} min`;

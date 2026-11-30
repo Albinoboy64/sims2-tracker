@@ -30,7 +30,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "3.6"
+VERSION = "3.7"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("rotation", "role", "asp2", "subhobby", "generation", "heir")
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -318,6 +318,7 @@ def request_quit():
 HEADERS = ["Rotation", "Household", "Last Name", "First Name", "Role", "Age", "Zodiac", "Aspiration",
            "2nd Asp", "LTW", "Career", "Level", "Job", "Hobby", "Sub-Hobby", "Bank Acct", "Generation",
            "Partner", "Notes", "Custom LTW", "Asp Points", "Last Played"]
+OPTIONAL_COLS = {"Role", "2nd Asp", "Sub-Hobby", "Generation"}
 WIDTHS = [9, 14, 13, 13, 11, 9, 12, 12, 10, 30, 15, 6, 24, 16, 11, 11, 10, 22, 40, 30, 11, 18]
 
 
@@ -360,6 +361,10 @@ def export_rows(data):
                 if k == 0 and (played.get(str(fam["id"])) or {}).get("last") else "",
             ])
         rows.append([])
+    # leave out typed-only columns nobody has filled in (Role, 2nd Asp, Sub-Hobby, Generation)
+    drop = [k for k, h in enumerate(HEADERS) if h in OPTIONAL_COLS and not any(len(r) > k and r[k] not in ("", None) for r in rows[1:])]
+    if drop:
+        rows = [[v for k, v in enumerate(r) if k not in drop] for r in rows]
     return rows
 
 
@@ -622,7 +627,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not hood:
                     return self._send(404, {"error": "no such neighborhood"})
                 data = self.store.hood(hood)
-                blob = write_xlsx(export_rows(data), sheet_name=data["name"], widths=WIDTHS)
+                rows = export_rows(data)
+                width = dict(zip(HEADERS, WIDTHS))
+                blob = write_xlsx(rows, sheet_name=data["name"], widths=[width.get(h, 12) for h in rows[0]])
                 fname = re.sub(r"[^A-Za-z0-9 _-]", "", data["name"]) or "Neighborhood"
                 return self._send(200, blob, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                   {"Content-Disposition": f'attachment; filename="{fname} Tracker.xlsx"'})

@@ -63,8 +63,9 @@ the 🎮 button, and manage them in ⚙ Settings.
   - *History:* everything that has changed for them since the tracker started watching
 - **Click a household name** (in capitals) for its members, notes and history.
 - **Click a face** to see that Sim at every life stage.
-- **Yellow boxes** (Role, 2nd Asp, Sub-hobby, Gen) are yours to fill
-  in. Click, type, and press Enter. They save by themselves.
+- **Yellow boxes** (Role and Gen, plus 2nd Asp when the game hasn't filled
+  it in) are yours to fill in. Click, type, and press Enter. They save by
+  themselves. Role and Gen appear once you pick a legacy founder.
 - **Aspiration points:** the points each Sim can spend in the Aspiration
   Rewards catalog, in their own column (turn it off under **Show ▾**).
 - **Skills, personality and promotions:** each Sim's Overview shows their 7
