@@ -439,6 +439,9 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .ck .how { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 10px; background: var(--accent-soft); color: var(--ink); white-space: nowrap; }
 .ck .how.myth { background: var(--warn-soft); color: var(--warn); }
 .ck-foot { display: flex; align-items: center; margin-top: 6px; }
+.chem { color: var(--ink) !important; }
+.chem .off { color: var(--danger); }
+.baby { font-size: 12px; color: var(--muted); margin-top: 3px; }
 .draghint { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 10px; border-radius: 10px;
   background: var(--hh); font-size: 13px; }
 .rot.next { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
@@ -1100,6 +1103,8 @@ function renderSimPanel() {
       + fact("Aspiration", s.aspiration) + fact("Aspiration points", s.asp_points ? s.asp_points.toLocaleString() + " to spend on rewards" : "") + fact("Secondary aspiration", s.asp2) + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "") + fact("Lifetime want", s.ltw, true)
       + fact("Career", career) + fact("Job", s.job) + fact("Hobby", s.hobby) + fact("Partner", s.partner)
       + fact("Household funds", money(s.funds)) + fact("Zodiac", s.zodiac)
+      + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
+      + fact("Genes", genesText(s), true)
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
       + (g ? fact("Custom goal", (g.achieved_at ? "✓ " : "") + g.title, true) : "")
       + `</div>`
@@ -1210,6 +1215,49 @@ function closeFamily(guid) {
 }
 const canDate = s => s && !s.dead && !s.gone && (s.age === "Teen" || GROWN.includes(s.age));
 const isTaken = s => s.partner && !/\(Steady\)$/.test(s.partner);
+/* Genes from the save: [the one that shows, the hidden one] for hair, eyes and skin. */
+function genesText(s) {
+  const g = s.genes || {};
+  const part = (k, word) => g[k] ? `${g[k][0]} ${word}${g[k][1] !== g[k][0] ? ` (also carries ${g[k][1].toLowerCase()})` : ""}` : "";
+  return [part("hair", "hair"), part("eyes", "eyes"), g.skin ? `${g.skin[0]} skin` : ""].filter(Boolean).join(" · ");
+}
+/* What we can tell about a Sim that a turn-on looks at. Hair is the natural (genetic) colour. */
+const SKILL_TURN = {"Logical": "logic", "Charismatic": "charisma", "Mechanical": "mechanical", "Creative": "creativity",
+                    "Athletic": "body", "Great Cook": "cooking", "Good at Cleaning": "cleaning"};
+const HAIR_TURN = {"Black Hair": "Black", "Brown Hair": "Brown", "Blonde Hair": "Blond", "Red Hair": "Red", "Grey Hair": "Grey"};
+function turnHits(list, o) {
+  const out = [];
+  for (const t of list || []) {
+    const hair = o.age === "Elder" ? "Grey" : o.genes?.hair?.[0];   // elders' hair turns grey
+    if (HAIR_TURN[t] && hair === HAIR_TURN[t]) out.push(`${t.toLowerCase().replace(" hair", "")} hair`);
+    else if (t === "Unemployed" && !o.career && GROWN.includes(o.age)) out.push("no job");
+    else if (SKILL_TURN[t] && skillPts(o.skills?.[SKILL_TURN[t]]) >= 5) out.push(`${SKILL_TURN[t] === "body" ? "body" : SKILL_TURN[t]} ${skillPts(o.skills[SKILL_TURN[t]])}`);
+  }
+  return out;
+}
+/* Baby forecast: each parent passes one of their two genes (50/50). Which one shows follows how genes
+   have passed down in the player's own neighborhoods: black and brown hair beat blond, blond beats red;
+   dark brown eyes usually win. Ties are shown as either. An estimate, not a promise. */
+const HAIR_RANK = {Black: 3, Brown: 3, Blond: 2, Red: 1};
+const EYE_RANK = {"Dark Brown": 2};
+function forecast(a, b, key, rank) {
+  const pa = a.genes?.[key], pb = b.genes?.[key];
+  if (!pa || !pb) return null;
+  const odds = {};
+  for (const x of pa) for (const y of pb) {
+    const rx = rank[x] || 1, ry = rank[y] || 1;
+    const shown = x === y ? [x] : rx > ry ? [x] : ry > rx ? [y] : [x, y];
+    for (const c of shown) odds[c] = (odds[c] || 0) + 25 / shown.length;
+  }
+  return Object.entries(odds).sort((p, q) => q[1] - p[1]).map(([c, n]) => `${c} ${Math.round(n)}%`).join(", ");
+}
+function babyHtml(a, b) {
+  const hair = forecast(a, b, "hair", HAIR_RANK), eyes = forecast(a, b, "eyes", EYE_RANK);
+  if (!hair && !eyes) return "";
+  const skins = [a.genes?.skin?.[0], b.genes?.skin?.[0]].filter(Boolean);
+  return `<div class="baby">👶 <b>Their children (estimate):</b> ${hair ? `hair ${esc(hair)}` : ""}${eyes ? ` · eyes ${esc(eyes)}` : ""}`
+    + (skins.length === 2 ? ` · skin ${skins[0] === skins[1] ? esc(skins[0].toLowerCase()) : `between ${esc(skins[0].toLowerCase())} and ${esc(skins[1].toLowerCase())}`}` : "") + `</div>`;
+}
 function renderMatchPanel() {
   const s = simsByGuid().get(panel.guid);
   if (!s) return closePanel(true);
@@ -1230,7 +1278,8 @@ function renderMatchPanel() {
     && (matchPrefs.where === "all" || (matchPrefs.where === "hh" ? o.playable : !o.playable)));
   const scored = shown.map(o => {
     const r = relOf(s.guid, o.guid), back = relOf(o.guid, s.guid), fl = (r?.[4] || 0) | (back?.[4] || 0);
-    return {o, r, back, score: (fl & (REL.love | REL.crush) ? 1000 : 0) + (r?.[3] || 0) + (o.playable ? 5 : 0)};
+    const hits = turnHits(s.turn_ons, o), offs = turnHits(s.turn_offs, o), theirs = turnHits(o.turn_ons, s);
+    return {o, r, back, hits, offs, theirs, score: (fl & (REL.love | REL.crush) ? 1000 : 0) + (hits.length + theirs.length - offs.length) * 40 + (r?.[3] || 0) + (o.playable ? 5 : 0)};
   }).sort((a, b) => b.score - a.score || fullName(a.o).localeCompare(fullName(b.o)));
   const LIMIT = 60;
   const sel = (id, val, opts) => `<select id="${id}">${opts.map(([v, l]) => opt(v, l, v === val)).join("")}</select>`;
@@ -1238,16 +1287,20 @@ function renderMatchPanel() {
     + `<label>Show ${sel("mGender", matchPrefs.gender, [["any", "everyone"], ["Female", "women"], ["Male", "men"]])}</label>`
     + `<label>from ${sel("mWhere", matchPrefs.where, [["all", "the whole neighborhood"], ["hh", "households only"], ["town", "townies only"]])}</label></div>`
     + `<p class="hint" style="margin-top:0">${shown.length} single ${shown.length === 1 ? "Sim" : "Sims"}${kinCount ? ` · ${kinCount} close relative${kinCount === 1 ? "" : "s"} left out (up to cousins)` : ""}. Sims ${esc(s.first)} already likes come first.</p>`
-    + (scored.length ? scored.slice(0, LIMIT).map(({o, r, back}) => {
+    + (s.turn_ons?.length ? `<p class="hint" style="margin-top:0">⚡ ${esc(s.first)}'s turn-ons: <b>${esc(s.turn_ons.join(", "))}</b>${s.turn_offs?.length ? ` · turn-off: <b>${esc(s.turn_offs.join(", "))}</b>` : ""}. Sims who match come first.</p>` : "")
+    + (scored.length ? scored.slice(0, LIMIT).map(({o, r, back, hits, offs, theirs}) => {
         const tags = relTags(r, back, s, o);
         const about = [o.age, o.playable ? o.household + " household" : "Townie", o.aspiration && o.aspiration + " aspiration", o.zodiac, o.job && o.job !== "Retired" ? o.job : ""].filter(Boolean);
         return `<div class="rel-row">${faceHtml(o)}<div class="who2"><button class="simlink" data-open-sim="${o.guid}">${esc(fullName(o))}</button>`
           + (o.partner ? ` <span class="tag grey">going steady</span>` : "")
-          + `<small>${esc(about.join(" · "))}${tags.length ? "<br>" + tags.join(" · ") : ""}</small></div>`
+          + `<small>${esc(about.join(" · "))}${tags.length ? "<br>" + tags.join(" · ") : ""}</small>`
+          + (hits.length || offs.length || theirs.length ? `<small class="chem">${hits.length ? `⚡ Has ${esc(s.first)}'s turn-ons: ${esc(hits.join(", "))}` : ""}${theirs.length ? `${hits.length ? " · " : ""}⚡ ${esc(s.first)} has their turn-ons: ${esc(theirs.join(", "))}` : ""}${offs.length ? `${hits.length || theirs.length ? " · " : ""}<span class="off">✗ Has ${esc(s.first)}'s turn-off: ${esc(offs.join(", "))}</span>` : ""}</small>` : "")
+          + (o.turn_ons?.length ? `<small>Their turn-ons: ${esc(o.turn_ons.join(", "))}</small>` : "")
+          + babyHtml(s, o) + `</div>`
           + (r ? `<div class="meters">${meterHtml("Daily", r[2])}${meterHtml("Life", r[3])}</div>` : `<div class="meters hint" style="margin:0">Haven't met</div>`) + `</div>`;
       }).join("") + (scored.length > LIMIT ? `<p class="hint">And ${scored.length - LIMIT} more. Narrow it down with the choices above.</p>` : "")
       : `<div class="empty"><h2>Nobody to show</h2>Try showing everyone, or the whole neighborhood. You can also make new Sims in the game, or move one in.</div>`)
-    + `<p class="hint">Married and engaged Sims are left out. Bars show how ${esc(s.first)} feels about each Sim. From your latest save.</p>`;
+    + `<p class="hint">Married and engaged Sims are left out. Bars show how ${esc(s.first)} feels about each Sim. Hair matches use each Sim's natural hair colour, so dyed hair isn't counted; skills count from 5 up. The game's exact attraction score isn't stored, so ⚡ shows the matches the tracker can see. Baby estimates use the genes in your save and how hair and eye colours have passed down in your neighborhoods. From your latest save.</p>`;
   const save = () => { store.set("matchPrefs", matchPrefs); renderPanel(); };
   $("#mGender").onchange = e => { matchPrefs.gender = e.target.value; save(); };
   $("#mWhere").onchange = e => { matchPrefs.where = e.target.value; save(); };
@@ -1848,6 +1901,7 @@ function renderHelpPanel() {
     <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighborhood now. It's a quick way to spot damage and to know which backup to put back.</p>
     <h3>Finding a partner</h3>
     <p>Select <b>💍 Find a partner</b> on any single teen or older Sim, or pick one at the top of 💞 Relationships. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first.</p>
+    <p>Each Sim's <span class="chip">Overview</span> shows their <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be.</p>
     <h3>Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
     <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>

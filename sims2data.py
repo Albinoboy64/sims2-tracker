@@ -46,6 +46,25 @@ O_AGE_DAYS_LEFT = 0x144
 # Aspiration reward points (spent in the Aspiration Rewards catalog), stored divided by 10.
 # Checked in game: Isabel Baldwin 32,500 (stored 3,250) and Benjamin Baldwin 8,500 (850).
 O_ASP_POINTS = 0x14E
+# Turn-ons and turn-off (Nightlife), bit flags: 0x178 + 0x17A = turn-ons, 0x17C + 0x17E = turn-off.
+# Checked in game on 10 test Sims with every one of these picked in Create-a-Sim (2026-11-30).
+# Bits 0-13 follow the game's own list; from Blonde Hair on, each is 2 places further on.
+# Bits 14-15 and the newer supernatural ones (31+) weren't checked, so they're left out.
+O_TURN_ON, O_TURN_OFF = 0x178, 0x17C
+TURN_BITS = {0: "Cologne", 1: "Stink", 2: "Fatness", 3: "Fitness", 4: "Formal Wear", 5: "Swim Wear",
+             6: "Underwear", 7: "Vampirism", 8: "Facial Hair", 9: "Glasses", 10: "Makeup", 11: "Full Face Makeup",
+             12: "Hats", 13: "Jewelry", 16: "Blonde Hair", 17: "Red Hair", 18: "Brown Hair", 19: "Black Hair",
+             20: "Custom Hair", 21: "Grey Hair", 22: "Hard Worker", 23: "Unemployed", 24: "Logical",
+             25: "Charismatic", 26: "Great Cook", 27: "Mechanical", 28: "Creative", 29: "Athletic",
+             30: "Good at Cleaning"}
+# Genes (the game's "Sim DNA" record, one per Sim in the neighborhood file): key N is the gene that
+# shows, key 0x10000000 + N the hidden one. Hair and skin codes were checked by making test Sims with
+# each colour; eye colours were matched from portraits (green is the remaining common default).
+T_SDNA = 0xEBFEE33F
+HAIR_GENES = {"00000001": "Black", "00000002": "Brown", "00000003": "Blond", "00000004": "Red"}
+EYE_GENES = {"32dee745": "Dark Brown", "e43f3360": "Dark Blue", "2d6839c5": "Light Blue", "0758508c": "Grey",
+             "51c4a750": "Green"}
+SKIN_GENES = {"00000001": "Light", "00000002": "Medium", "00000003": "Tan", "00000004": "Dark"}
 NEXT_STAGE = {"Baby": "Toddler", "Toddler": "Child", "Child": "Teen", "Teen": "Adult", "Adult": "Elder"}
 GUID_OFFSET = {0x20: 0x162, 0x2C: 0x19E, 0x33: 0x1D6, 0x36: 0x1DC}
 
@@ -220,6 +239,25 @@ def _sim_guid(d, version, known):
             GUID_OFFSET[version] = o
             return g
     return None
+
+
+def _turns(d, ver, off):
+    """Names of the turn-ons (or turn-off) set in a Sim's description, newest saves only."""
+    if ver < 0x36 or len(d) < off + 4:
+        return []
+    v = _u16(d, off) | _u16(d, off + 2) << 16
+    return [name for bit, name in TURN_BITS.items() if v >> bit & 1]
+
+
+def _genes(xml):
+    """{"hair": [shows, hidden], "eyes": [...], "skin": [...]} from a Sim DNA record."""
+    kv = dict(re.findall(r'key="(\d+)"[^>]*>([^<]*)<', xml))
+    out = {}
+    for name, key, table in (("hair", 1, HAIR_GENES), ("eyes", 3, EYE_GENES), ("skin", 6, SKIN_GENES)):
+        pair = [table.get((kv.get(str(k)) or "")[:8]) for k in (key, 0x10000000 + key)]
+        if all(pair):
+            out[name] = pair
+    return out
 
 
 def _career(guid, level):
@@ -527,6 +565,8 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             "skills": {k: round(_u16(d, o) / 100, 2) for k, o in SKILLS},
             "personality": {k: _u16(d, o) // 100 for k, o in PERSONALITY},
             "asp_points": _u16(d, O_ASP_POINTS) * 10,
+            "turn_ons": _turns(d, ver, O_TURN_ON),
+            "turn_offs": _turns(d, ver, O_TURN_OFF),
             "wants": [],
             "fears": [],
         }
@@ -541,6 +581,14 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                 sims[g]["wants"], sims[g]["fears"] = _wants_fears(swaf)
             except Exception:
                 pass
+
+    for e in p.of_type(T_SDNA):
+        g = inst_to_guid.get(e[2])
+        if g in sims:
+            try:
+                sims[g]["genes"] = _genes(p.data(e).decode("latin-1"))
+            except Exception:
+                pass  # genes are a bonus; never break the rest
 
     for s in sims.values():
         s["asp2"] = ""
