@@ -79,11 +79,16 @@ the 🎮 button, and manage them in ⚙ Settings.
 - **💞 Relationships:** couples, crushes, love triangles, best friends, enemies
   and Sims without friends, plus a Relationships tab for every Sim. New crushes,
   best friends and enemies appear in What's new.
-- **💍 Find a partner:** for any single teen or older Sim, every single Sim of
-  the right age in the neighborhood (townies too), with close family up to
-  cousins left out and Sims they already like listed first. ⚡ shows turn-on
-  matches the tracker can see (natural hair colour, no job, skills of 5+), and
-  👶 estimates their children's hair and eye colours from the genes in your save.
+- **💍 Find a Partner** (in the toolbar): choose a single teen or older Sim to
+  see every single Sim of the right age in the neighborhood (townies too), with
+  close family up to cousins left out and Sims they already like listed first.
+  ⚡ shows turn-on matches the tracker can see (natural hair colour, no job,
+  skills of 5+), and 👶 estimates their children's hair and eye colours from the
+  genes in your save. Couples already together get the same estimate on each
+  partner's Overview, in their household's panel and in 💞 Relationships.
+- **Toolbar in three groups:** Playing (Rotation, What's New, Birthdays),
+  Family & love (Family Tree, Relationships, Find a Partner) and Neighborhood
+  (Album, Stats, Guides, Health Check).
 - **Talent badges, turn-ons, turn-off and genes** on every Sim's Overview, read from the save
   (checked in game on test Sims).
 - **🔄 Rotation, all automatic:** households are numbered for you in the order

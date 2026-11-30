@@ -57,6 +57,9 @@ button:disabled { cursor: default; opacity: .5; }
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .hoods { display: flex; gap: 8px; overflow-x: auto; padding: 2px; flex: 1; min-width: min(100%, 340px); scrollbar-width: none; }
 .hoods::-webkit-scrollbar { display: none; }
+.hoods.fade-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px); mask-image: linear-gradient(to right, transparent, #000 28px); }
+.hoods.fade-r { -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); }
+.hoods.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .hood { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; border: 1px solid var(--line);
   background: var(--panel); white-space: nowrap; }
 .hood:hover { border-color: var(--accent); }
@@ -70,7 +73,9 @@ button:disabled { cursor: default; opacity: .5; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: none; } }
 
 .tools { display: flex; align-items: center; gap: 6px 5px; padding: 0 20px 10px; flex-wrap: wrap; }
-.tools > .btn, .tools > details > summary.btn { padding: 6px 9px; font-size: 13px; }
+.tools > .btn, .tools > details > summary.btn, .tgroup > .btn { padding: 6px 9px; font-size: 13px; }
+.tgroup { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding-left: 10px; margin-left: 4px; border-left: 1px solid var(--line); }
+.tlabel { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-right: 2px; }
 .tools .search { margin-right: 4px; }
 .corner { display: flex; gap: 6px; }
 .search { flex: 0 1 230px !important; min-width: 150px !important; }
@@ -446,6 +451,14 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .chem { color: var(--ink) !important; }
 .chem .off { color: var(--danger); }
 .baby { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.pick-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 6px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.pick-row:hover, .pick-row:focus-visible { border-color: var(--accent); }
+.pick-row small { display: block; color: var(--muted); }
+.pick-row > span:nth-child(2) { flex: 1; min-width: 0; }
+.pick-row .go { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.babies { margin: 0 0 6px; padding-left: 20px; font-size: 13px; }
+.babies li { margin: 3px 0; }
 .draghint { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 10px; border-radius: 10px;
   background: var(--hh); font-size: 13px; }
 .rot.next { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
@@ -533,7 +546,7 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
       <div class="menu-panel">
         <label><input type="checkbox" id="showFaces" checked><span>Faces<small>Each Sim's in-game portrait.</small></span></label>
         <label><input type="checkbox" id="showBin" checked><span>Family bin households<small>Households that aren't living on a lot.</small></span></label>
-        <label><input type="checkbox" id="showTownies"><span>Townies &amp; NPCs<small>Everyone who isn't in a playable household.</small></span></label>
+        <label><input type="checkbox" id="showTownies"><span>Townies &amp; other Sims<small>Everyone who doesn't live in one of your households: townies, service Sims and so on.</small></span></label>
         <label><input type="checkbox" id="showDead"><span>Sims who have died</span></label>
         <label><input type="checkbox" id="showGone"><span>Sims who left the save<small>Moved away, deleted or merged. The tracker still remembers them.</small></span></label>
         <label><input type="checkbox" id="showAsp" checked><span>Aspiration points column<small>Points to spend in the Aspiration Rewards catalog.</small></span></label>
@@ -541,20 +554,23 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
         <label><input type="checkbox" id="showPers"><span>Personality columns<small>Neat, Outgoing, Active, Playful, Nice (0–10).</small></span></label>
       </div>
     </details>
-    <span class="spacer"></span>
-    <button class="btn" id="treeBtn" title="Family trees, and legacy tools for following a family through the generations">🌳 Family Tree</button>
-    <button class="btn" id="relBtn" title="Couples, crushes, best friends and enemies in this neighborhood">💞 Relationships</button>
-    <button class="btn" id="rotBtn" title="Who to play next, and keeping every household the same age">🔄 Rotation <span class="nextchip" id="rotNext"></span></button>
-    <button class="btn" id="picsBtn" title="Snapshots from Storytelling mode and family albums">📷 Album</button>
-    <button class="btn" id="statsBtn" title="Statistics: charts and records about wealth, life events and more over time">📈 Stats</button>
-    <button class="btn" id="recentBtn" title="Everything that has changed in this neighborhood, newest first">🕘 What's New</button>
-    <button class="btn" id="bdayBtn" title="Who grows up next in this neighborhood">🎂 Birthdays <span class="badge soft" id="bdayBadge"></span></button>
-    <button class="btn" id="guidesBtn" title="Graveyard, careers and checklists for your game">📚 Guides</button>
-    <button class="btn" id="healthBtn" title="Checks this neighborhood for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button>
+    <div class="tgroup" role="group" aria-label="Playing"><span class="tlabel">Playing</span>
+      <button class="btn" id="rotBtn" title="Which household to play next, and how long to play them">🔄 Rotation <span class="nextchip" id="rotNext"></span></button>
+      <button class="btn" id="recentBtn" title="Everything that has changed in this neighborhood, newest first">🕘 What's New</button>
+      <button class="btn" id="bdayBtn" title="Who grows up next">🎂 Birthdays <span class="badge soft" id="bdayBadge"></span></button></div>
+    <div class="tgroup" role="group" aria-label="Family and love"><span class="tlabel">Family &amp; love</span>
+      <button class="btn" id="treeBtn" title="Family trees, and following a legacy family through the generations">🌳 Family Tree</button>
+      <button class="btn" id="relBtn" title="Couples, crushes, best friends and enemies">💞 Relationships</button>
+      <button class="btn" id="partnerBtn" title="Find a boyfriend, girlfriend or spouse for a single Sim, with turn-on matches and what their children could look like">💍 Find a Partner</button></div>
+    <div class="tgroup" role="group" aria-label="Neighborhood"><span class="tlabel">Neighborhood</span>
+      <button class="btn" id="picsBtn" title="Snapshots from Storytelling mode and family albums">📷 Album</button>
+      <button class="btn" id="statsBtn" title="Charts and records: money, population, life events and more">📈 Stats</button>
+      <button class="btn" id="guidesBtn" title="Graveyard, careers and checklists">📚 Guides</button>
+      <button class="btn" id="healthBtn" title="Checks this neighborhood's save for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button></div>
   </div>
   <div class="legend">
-    <span>Select a <b>name</b> to see a Sim's details.</span>
-    <span>Everything updates by itself each time you save your game.</span>
+    <span>Click a <b>Sim's name</b> for everything about them, or a <b>household name</b> for the whole family.</span>
+    <span>The tracker updates by itself every time you save in the game.</span>
   </div>
 </header>
 
@@ -741,7 +757,19 @@ $("#hoods").addEventListener("wheel", e => {
   const el = e.currentTarget;
   if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); }
 }, {passive: false});
-function showCurrentHood() { $("#hoods .hood.on")?.scrollIntoView({block: "nearest", inline: "nearest"}); }
+function showCurrentHood() {
+  const el = $("#hoods");
+  el.querySelector(".hood.on")?.scrollIntoView({block: "nearest", inline: "nearest"});
+  hoodFade();
+}
+/* Fade the strip's edges when there are more neighborhoods to scroll to, so a cut-off name reads as "more this way". */
+function hoodFade() {
+  const el = $("#hoods");
+  el.classList.toggle("fade-l", el.scrollLeft > 2);
+  el.classList.toggle("fade-r", el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+}
+$("#hoods").addEventListener("scroll", hoodFade);
+addEventListener("resize", hoodFade);
 $("#hoods").onclick = e => { const b = e.target.closest(".hood"); if (b && b.dataset.id !== current) select(b.dataset.id); };
 $("#locPanel").onclick = e => {
   const b = e.target.closest(".loc-item"); if (!b) return;
@@ -852,7 +880,7 @@ function setStatus() {
   }
   $("#dot").className = "dot" + (live ? "" : " idle");
   const saved = new Date(data.stamp * 1000).toDateString() === new Date().toDateString() ? clock(data.stamp) : when(data.stamp);
-  $("#status").textContent = live ? `${gameOpen ? "Game open" : "Watching"} · saved ${saved}` : `Remembered copy from ${when(data.stamp)}`;
+  $("#status").textContent = live ? `${gameOpen ? "Game is open" : "Up to date"} · last save ${saved}` : `Not in your game folder · copy from ${when(data.stamp)}`;
   $("#status").title = live ? `Watching your game. Last save ${when(data.stamp)}. Save in The Sims 2 and this page updates within a few seconds.`
                             : "This neighborhood isn't in your game's save folder right now, so you're seeing what the tracker remembers.";
   $("#banner").innerHTML = data.warning ? `<div class="banner" role="alert">⚠ <div>${esc(data.warning)}</div></div>` : "";
@@ -865,10 +893,10 @@ const COLS = [
   ["first", "First Name", "", "Select a name to see everything about this Sim."],
   ["role", "Role", "", "Founder, Heir, Spouse or Spare in your legacy family. Shown once you choose a founder in Family Tree → Legacy."],
   ["age", "Life Stage", "", "From your saved game."],
-  ["bday", "Ages Up In", "", "Sim days until this Sim's next birthday, from their age bar. Sims only age while their household is being played."],
+  ["bday", "Grows Up In", "", "Sim days until this Sim's next birthday, from their age bar. Sims only age while their household is being played."],
   ["zodiac", "Zodiac", "", "Star sign, from your saved game."],
   ["aspiration", "Aspiration", "", "From your saved game."],
-  ["asp2", "Secondary Asp.", "", "Secondary aspiration (Free Time), from your saved game. Shown when a Sim in this neighborhood has one."],
+  ["asp2", "2nd Aspiration", "", "Secondary aspiration (Free Time), from your saved game. Shown when a Sim in this neighborhood has one."],
   ["ltw", "Lifetime Want", "", "From your saved game."],
   ["goal", "Custom Goal", "", "A goal you set for this Sim yourself. The tracker ticks it off when it happens in your game."],
   ["career", "Career", "", "From your saved game."],
@@ -892,7 +920,7 @@ function cols() {
   if (!legacyAuto().size) { hide.add("role"); hide.add("generation"); }
   if (!data?.sims?.some(x => x.asp2)) hide.add("asp2");
   const out = COLS.slice(0, -1).filter(c => !hide.has(c[0]));
-  if ($("#showAsp").checked) out.splice(out.findIndex(c => c[0] === "aspiration") + 1, 0, ["asp_points", "Asp pts", "", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]);
+  if ($("#showAsp").checked) out.splice(out.findIndex(c => c[0] === "aspiration") + 1, 0, ["asp_points", "Asp. Points", "", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]);
   if ($("#showSkills").checked) out.push(...SKILLS.map(([k, n]) => ["sk_" + k, n.slice(0, 4), "sk", `${n} skill (0–10), from your save.`]));
   if ($("#showPers").checked) out.push(...TRAITS.map(([k, n, o]) => ["pe_" + k, n.slice(0, 4), "sk", `${n} personality points (0 = ${o}, 10 = ${n}).`]));
   return out.concat([COLS[COLS.length - 1]]);
@@ -925,7 +953,7 @@ function groupsToShow() {
     groups.push({fam, members: fam.members.map(g => sims.get(g)).filter(keep)});
   }
   if (on("showTownies"))
-    groups.push({fam: {id: -1, name: "Townies & NPCs"}, members: data.sims.filter(s => !s.playable && keep(s) && (s.first || s.last))
+    groups.push({fam: {id: -1, name: "Townies & other Sims"}, members: data.sims.filter(s => !s.playable && keep(s) && (s.first || s.last))
       .sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first))});
   if (on("showGone"))
     groups.push({fam: {id: -2, name: "Left the save"}, members: data.sims.filter(s => s.gone && (s.first || s.last)).sort((a, b) => b.last_seen - a.last_seen)});
@@ -1068,6 +1096,7 @@ $("#drawer").addEventListener("click", e => {
   if (e.target.closest("[data-open-settings]")) return openPanel({kind: "settings"});
   const mt = e.target.closest("[data-match]");
   if (mt) return openPanel({kind: "match", guid: mt.dataset.match});
+  if (e.target.closest("[data-match-pick]")) return openPanel({kind: "match"});
   const a = e.target.closest("[data-act]");
   if (!a) return;
   if (a.dataset.act === "tree") { const g = panel.guid; closePanel(); treeMode = "legacy"; setTreeMode("family"); openTree(g); }
@@ -1098,10 +1127,10 @@ function renderSimPanel() {
   const s = simsByGuid().get(panel.guid);
   if (!s) return closePanel(true);
   const fam = s.family_id != null ? famById(s.family_id) : null;
-  const sub = [s.age, s.zodiac, s.household ? s.household + " household" : (s.playable ? "" : "Townie / NPC")].filter(Boolean).join(" · ");
+  const sub = [s.age, s.zodiac, s.household ? s.household + " household" : (s.playable ? "" : "Townie")].filter(Boolean).join(" · ");
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}</h2><p>${esc(sub)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" data-act="tree">🌳 Family tree</button>`
-    + (canDate(s) && !isTaken(s) ? `<button class="btn small" data-match="${s.guid}">💍 Find a partner</button>` : "")
+    + (canDate(s) && !isTaken(s) ? `<button class="btn small" data-match="${s.guid}">💍 Find a Partner</button>` : "")
     + (fam && fam.household ? `<button class="btn small" data-act="family" data-id="${fam.id}">🏠 ${esc(fam.name)} household</button>` : "");
   setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["goal", "Custom Goal"], ["history", "History"]]);
   const body = $("#dBody");
@@ -1109,19 +1138,25 @@ function renderSimPanel() {
     const career = s.career ? `${s.career}${s.level !== "" ? " · level " + s.level : ""}` : "";
     const g = data.goals?.[s.guid];
     const ns = notesFor(s.guid);
+    const partner = !s.dead ? partnerOf(s) : null;
+    const group = (title, inner) => inner ? `<h3 class="sec">${title}</h3><div class="facts">${inner}</div>` : "";
     body.innerHTML = `<div class="facts">`
       + (bday(s) ? fact("Next birthday", `🎂 Becomes ${an(bday(s).next)} in ${bday(s).days} Sim day${bday(s).days === 1 ? "" : "s"}`, true) : "")
       + (s.age === "Elder" && s.age_days_left && !s.dead ? fact("Age bar", `${s.age_days_left} Sim day${s.age_days_left === 1 ? "" : "s"} left on their elder age bar`, true) : "")
-      + fact("Aspiration", s.aspiration) + fact("Aspiration points", s.asp_points ? s.asp_points.toLocaleString() + " to spend on rewards" : "") + fact("Secondary aspiration", s.asp2) + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "") + fact("Lifetime want", s.ltw, true)
-      + fact("Career", career) + fact("Job", s.job) + fact("Hobby", s.hobby) + fact("Partner", s.partner)
-      + fact("Household funds", money(s.funds)) + fact("Zodiac", s.zodiac)
-      + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
-      + fact("Genes", genesText(s), true)
-      + fact("Talent badges", Object.entries(s.badges || {}).sort((a, b) => BADGE_RANK[b[1]] - BADGE_RANK[a[1]] || a[0].localeCompare(b[0]))
-          .map(([k, v]) => `${BADGE_ICON[v]} ${k} (${v.toLowerCase()})`).join(" · "), true)
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
-      + (g ? fact("Custom goal", (g.achieved_at ? "✓ " : "") + g.title, true) : "")
       + `</div>`
+      + group("Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Secondary aspiration", s.asp2)
+          + fact("Aspiration points", s.asp_points ? s.asp_points.toLocaleString() + " to spend on rewards" : "")
+          + fact("Zodiac", s.zodiac) + fact("Hobby", s.hobby) + fact("Lifetime want", s.ltw, true)
+          + (g ? fact("Custom goal", (g.achieved_at ? "✓ " : "") + g.title, true) : ""))
+      + group("Work &amp; money", fact("Career", career) + fact("Job", s.job) + fact("Household funds", money(s.funds))
+          + fact("Talent badges", Object.entries(s.badges || {}).sort((a, b) => BADGE_RANK[b[1]] - BADGE_RANK[a[1]] || a[0].localeCompare(b[0]))
+            .map(([k, v]) => `${BADGE_ICON[v]} ${k} (${v.toLowerCase()})`).join(" · "), true))
+      + group("Love &amp; family", fact("Partner", s.partner)
+          + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "")
+          + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
+          + (partner && babyLine(s, partner) ? fact(`👶 Children with ${partner.first} (estimate)`, babyLine(s, partner), true) : "")
+          + fact("Genes", genesText(s), true))
       + promoHtml(s) + skillsHtml(s) + personalityHtml(s) + wantsHtml(s)
       + (s.dead || s.gone ? "" : `<h3 class="sec">Legacy</h3>`
         + `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="heirChk" ${isHeir(s) ? "checked" : ""}> 👑 This Sim is their generation's heir</label>`)
@@ -1158,7 +1193,7 @@ function renderFamilyPanel() {
   if (panel.tab === "members") {
     const rpos = (rot().order || []).indexOf(f.id) + 1;
     body.innerHTML = `<p class="hint">🏠 ${rpos ? `Number ${rpos} in your <button class="btn link" data-rot-open>rotation</button> · ` : ""}${lastPlayedText(f, true)}${driftTxt(rot().fams[f.id]?.drift)}${rot().up_next === f.id ? " · <b>▶ up next in the rotation</b>" : ""}</p>`
-      + familyPromoHtml(f) + `<div id="turnBox"></div><div id="awayBox"></div>`
+      + familyPromoHtml(f) + familyBabiesHtml(members) + `<div id="turnBox"></div><div id="awayBox"></div>`
       + `<div class="members">${members.map(m => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button>`
       + `<small>${esc([m.age, m.job || m.career, m.dead ? "died" : ""].filter(Boolean).join(" · "))}</small></div>`
       + (notesFor(m.guid).length ? `<span class="count" title="Notes">📝 ${notesFor(m.guid).length}</span>` : "") + `</div>`).join("") || `<p class="hint">No members.</p>`}</div>`;
@@ -1190,6 +1225,19 @@ async function loadAway(f) {
     : `<p class="hint" style="margin-top:0">Nothing has changed for them since you last played them ${esc(ago(lp.at))}.</p>`);
 }
 
+/* Couples in a household and what their children could look like. */
+function familyBabiesHtml(members) {
+  const seen = new Set(), rows = [];
+  for (const m of members) {
+    if (m.dead || seen.has(m.guid)) continue;
+    const p = partnerOf(m);
+    if (!p || seen.has(p.guid)) continue;
+    seen.add(m.guid); seen.add(p.guid);
+    const line = babyLine(m, p);
+    if (line) rows.push(`<li><b>${esc(m.first)} &amp; ${esc(p.first)}</b>: ${esc(line)}</li>`);
+  }
+  return rows.length ? `<h3 class="sec">👶 Future children (estimate)</h3><ul class="babies">${rows.join("")}</ul>` : "";
+}
 /* Last turn: what happened while you played this household last time (from its last play
    session the tracker saw), so you can pick up the story where you left off. */
 function lastTurnHtml(f, changes, subjects) {
@@ -1264,20 +1312,51 @@ function forecast(a, b, key, rank) {
     const shown = x === y ? [x] : rx > ry ? [x] : ry > rx ? [y] : [x, y];
     for (const c of shown) odds[c] = (odds[c] || 0) + 25 / shown.length;
   }
-  return Object.entries(odds).sort((p, q) => q[1] - p[1]).map(([c, n]) => `${c} ${Math.round(n)}%`).join(", ");
+  return Object.entries(odds).sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0])).map(([c, n]) => `${c} ${Math.round(n)}%`).join(", ");
 }
-function babyHtml(a, b) {
+/* The Sim's spouse, fiancé(e) or steady partner (alive), from the relationship flags. */
+function partnerOf(s) {
+  const sims = simsByGuid();
+  let best = null, rank = 0;
+  for (const r of data.rels || []) {
+    if (r[0] !== s.guid) continue;
+    const o = sims.get(r[1]);
+    if (!o || o.dead || o.gone) continue;
+    const k = r[4] & REL.married ? 3 : r[4] & REL.engaged ? 2 : r[4] & REL.steady ? 1 : 0;
+    if (k > rank) { rank = k; best = o; }
+  }
+  return best;
+}
+/* Plain text: "hair Black 50%, Brown 50% · eyes Grey 100% · skin medium" (or "" if genes are missing). */
+function babyLine(a, b) {
   const hair = forecast(a, b, "hair", HAIR_RANK), eyes = forecast(a, b, "eyes", EYE_RANK);
   if (!hair && !eyes) return "";
   const skins = [a.genes?.skin?.[0], b.genes?.skin?.[0]].filter(Boolean);
-  return `<div class="baby">👶 <b>Their children (estimate):</b> ${hair ? `hair ${esc(hair)}` : ""}${eyes ? ` · eyes ${esc(eyes)}` : ""}`
-    + (skins.length === 2 ? ` · skin ${skins[0] === skins[1] ? esc(skins[0].toLowerCase()) : `between ${esc(skins[0].toLowerCase())} and ${esc(skins[1].toLowerCase())}`}` : "") + `</div>`;
+  return [hair ? `hair ${hair}` : "", eyes ? `eyes ${eyes}` : "",
+    skins.length === 2 ? `skin ${skins[0] === skins[1] ? skins[0].toLowerCase() : `between ${skins[0].toLowerCase()} and ${skins[1].toLowerCase()}`}` : ""].filter(Boolean).join(" · ");
+}
+function babyHtml(a, b) {
+  const line = babyLine(a, b);
+  return line ? `<div class="baby">👶 <b>Their children (estimate):</b> ${esc(line)}</div>` : "";
+}
+function renderMatchPicker() {
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">💍</span><div class="d-title"><h2 id="dName">Find a Partner</h2><p>Choose who needs a partner</p></div>` + closeBtn;
+  $("#dActions").innerHTML = ""; setTabs([]);
+  const singles = data.sims.filter(x => x.playable && canDate(x) && !isTaken(x));
+  const byFam = new Map();
+  for (const x of singles) { const k = x.household || "Other"; if (!byFam.has(k)) byFam.set(k, []); byFam.get(k).push(x); }
+  $("#dBody").innerHTML = singles.length
+    ? `<p class="hint" style="margin-top:0">Single teens and older in your households. Choose one to see everyone they could date or marry, the turn-ons they share, and what their children could look like.</p>`
+      + [...byFam.keys()].sort((a, b) => a.localeCompare(b)).map(k => `<h3 class="sec">${esc(k)} household</h3>`
+        + byFam.get(k).map(x => `<button class="pick-row" data-match="${x.guid}">${faceHtml(x)}<span><b>${esc(fullName(x))}</b><small>${esc([x.age, isHeir(x) ? "👑 heir" : "", x.turn_ons?.length ? "turn-ons: " + x.turn_ons.join(", ") : ""].filter(Boolean).join(" · "))}</small></span><span class="go">Find ›</span></button>`).join("")).join("")
+    : `<div class="empty"><h2>Everyone's taken</h2>Every teen and adult in your households already has a partner.</div>`;
 }
 function renderMatchPanel() {
+  if (!panel.guid) return renderMatchPicker();
   const s = simsByGuid().get(panel.guid);
   if (!s) return closePanel(true);
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">💍 A partner for ${esc(s.first || fullName(s))}</h2><p>Single Sims ${esc(s.first)} could date or marry</p></div>` + closeBtn;
-  $("#dActions").innerHTML = `<button class="btn small" data-open-sim="${s.guid}">← Back to ${esc(s.first || "this Sim")}</button>`;
+  $("#dActions").innerHTML = `<button class="btn small" data-open-sim="${s.guid}">${esc(s.first || "This Sim")}'s details</button><button class="btn small" data-match-pick>Choose someone else</button>`;
   setTabs([]);
   if (!canDate(s)) { $("#dBody").innerHTML = `<div class="empty"><h2>Not old enough yet</h2>Teens can date teens, and young adults and older can date each other.</div>`; return; }
   const kin = closeFamily(s.guid);
@@ -1593,6 +1672,7 @@ async function renderHealthPanel() {
 }
 $("#healthBtn").onclick = () => data && openPanel({kind: "health"});
 $("#guidesBtn").onclick = () => data && openPanel({kind: "guides", tab: "graves"});
+$("#partnerBtn").onclick = () => data && openPanel({kind: "match"});
 
 /* ================= guides: graveyard, careers, checklists ================= */
 function renderGuidesPanel() {
@@ -1723,7 +1803,7 @@ function renderChecklists() {
 
 /* ---------- settings ---------- */
 async function renderSettingsPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">⚙</span><div class="d-title"><h2 id="dName">Settings</h2><p>Your Sims 2 games, your data, and closing the tracker</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">⚙</span><div class="d-title"><h2 id="dName">Settings</h2><p>Backups, updates, reminders and your Sims 2 folders</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   let st;
   try { st = await api("/api/status"); } catch (e) { $("#dBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
@@ -1731,7 +1811,7 @@ async function renderSettingsPanel() {
   const all = st.instances;
   const shown = all.filter(i => !i.hidden), hidden = all.filter(i => i.hidden);
   const deep = st.deep;
-  $("#dBody").innerHTML = `<h3 class="sec" style="margin-top:0">Your Sims 2 games &amp; save folders</h3>
+  const gamesHtml = `<h3 class="sec">Your Sims 2 games &amp; save folders</h3>
     <p class="hint" style="margin-top:0">The tracker finds these by itself. Each one keeps its own neighborhoods, so copies and backups never get mixed up.</p>`
     + shown.map(i => `<div class="loc-row${i.enabled ? "" : " off"}" data-inst="${i.id}">
         <label class="sr" for="ln-${i.id}">Name</label><input class="name" id="ln-${i.id}" value="${esc(i.label)}" maxlength="80" data-inst-label="${i.id}" title="Click to rename">
@@ -1743,21 +1823,22 @@ async function renderSettingsPanel() {
         + hidden.map(i => `<div class="loc-row off"><b>${esc(i.label)}</b><div class="path">${esc(i.path)}</div><button class="btn small" data-inst-unhide="${i.id}">Show again</button></div>`).join("") + `</details>` : "")
     + `<div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-act2="add-loc">➕ Add a Sims 2 folder…</button>
        <button class="btn" data-act2="rescan" ${deep.running ? "disabled" : ""}>${deep.running ? `<span class="spinner"></span> Searching this PC…` : "🔍 Search this PC again"}</button></div>
-       <p class="hint">${deep.last ? "Last full search: " + when(deep.last) + ". " : ""}The tracker searches your drives about once a week, reading folder names only.</p>
-    ${st.portable ? `<h3 class="sec">Shortcuts</h3>
-    <p style="margin:0 0 8px">Start the tracker from your desktop or the Start menu, without opening its folder.</p>
-    <button class="btn" data-act2="shortcuts">🖥 Add Desktop &amp; Start Menu Shortcuts</button>` : ""}
-    <h3 class="sec">Neighborhood backups</h3>
+       <p class="hint">${deep.last ? "Last full search: " + when(deep.last) + ". " : ""}The tracker searches your drives about once a week, reading folder names only.</p>`;
+  $("#dBody").innerHTML = `<h3 class="sec" style="margin-top:0">Neighborhood backups</h3>
     <div id="bkBox"><p class="hint" style="margin-top:0">Loading…</p></div>
-    <h3 class="sec">Your data</h3>
-    <p style="margin:0">Your notes, heirs, custom goals, history and photos are kept in:</p>
-    <p class="hint" style="overflow-wrap:anywhere;margin-top:4px">${esc(st.data)}</p>
-    <p class="hint">A copy of the tracker's own data is made every day (the last 7 are kept) in the <b>backups</b> folder next to it.</p>
     <h3 class="sec">Updates</h3>
     <div id="updBox"><p class="hint" style="margin-top:0">Checking…</p></div>
     <h3 class="sec">Reminders</h3>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pacifierChk" ${store.get("pacifierOff", false) ? "" : "checked"}> 🍼 Remind me to roll the pacifier when the game opens</label>
     <p class="hint" style="margin:2px 0 0 26px">Helps new babies get their own looks instead of copying an older sibling.</p>
+    ${st.portable ? `<h3 class="sec">Shortcuts</h3>
+    <p style="margin:0 0 8px">Start the tracker from your desktop or the Start menu, without opening its folder.</p>
+    <button class="btn" data-act2="shortcuts">🖥 Add Desktop &amp; Start Menu Shortcuts</button>` : ""}`
+    + gamesHtml + `
+    <h3 class="sec">Your data</h3>
+    <p style="margin:0">Your notes, heirs, custom goals, history and photos are kept in:</p>
+    <p class="hint" style="overflow-wrap:anywhere;margin-top:4px">${esc(st.data)}</p>
+    <p class="hint">A copy of the tracker's own data is made every day (the last 7 are kept) in the <b>backups</b> folder next to it.</p>
     <h3 class="sec">Close the tracker</h3>
     <p style="margin:0 0 8px">The tracker uses very little power, but you can close it when you're done playing.</p>
     <button class="btn danger" data-act2="quit">⏻ Close the tracker</button>
@@ -1916,8 +1997,8 @@ function renderHelpPanel() {
     <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the last 3 of each, in its own folder. You can also click <b>💾 Back Up Now</b> in ⚙ Settings before trying something risky. The tracker only reads your game's files to do this, and never changes them. Settings also explains how to put a backup back.</p>
     <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighborhood now. It's a quick way to spot damage and to know which backup to put back.</p>
     <h3>Finding a partner</h3>
-    <p>Select <b>💍 Find a partner</b> on any single teen or older Sim, or pick one at the top of 💞 Relationships. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first.</p>
-    <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be.</p>
+    <p>Click <b>💍 Find a Partner</b> in the toolbar and choose a single Sim (or use the button on any Sim's panel). You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first.</p>
+    <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a Partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
     <h3>Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
     <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
@@ -2223,20 +2304,19 @@ function renderRelsPanel() {
   const sec = (title, hint, list) => `<h3 class="sec">${title} <span class="count">${list.length}</span></h3>` + (list.length ? list.join("") : `<p class="hint" style="margin-top:0">${hint}</p>`);
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">💞</span><div class="d-title"><h2 id="dName">Relationships</h2><p>Who loves, likes and can't stand whom in ${esc(data.name)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
-  const singles = data.sims.filter(x => x.playable && canDate(x) && !isTaken(x)).sort((a, b) => fullName(a).localeCompare(fullName(b)));
-  $("#dBody").innerHTML = (singles.length ? `<div class="match-pick"><label for="matchFor">💍 Find a partner for</label> <select id="matchFor">`
-      + singles.map(x => opt(x.guid, `${fullName(x)} (${x.age})`, isHeir(x))).join("") + `</select> <button class="btn small primary" id="matchGo">Find</button></div>` : "") +
+  $("#dActions").innerHTML = `<button class="btn small" data-match-pick>💍 Find a Partner</button>`;
+  $("#dBody").innerHTML =
     sec("⚠ Love triangles", "Nobody with a partner has eyes for someone else. For now!",
       triangles.map(([a, b, p]) => pairRow(a, b, (relOf(a, b)[4] & REL.love) ? "💕" : "💘", `${esc(sims.get(a)?.first)} is with ${esc(fullName(sims.get(p) || {}))}, but has feelings for ${esc(sims.get(b)?.first)}.`)))
     + sec("💘 Crushes", "No crushes outside couples right now.",
       secret.map(([a, b, mutual]) => pairRow(a, b, mutual ? "💞" : "💘", mutual ? "They both feel it, but they're not a couple yet." : `${esc(sims.get(b)?.first)} doesn't feel the same way (yet).`)))
     + sec("💑 Couples", "No couples yet.", couples.map(([a, b, f]) => pairRow(a, b, f & REL.married ? "💍" : f & REL.engaged ? "💍" : "💑",
-      f & REL.married ? "Married" : f & REL.engaged ? "Engaged" : "Going steady")))
+      (f & REL.married ? "Married" : f & REL.engaged ? "Engaged" : "Going steady")
+      + (sims.get(a) && sims.get(b) && babyLine(sims.get(a), sims.get(b)) ? ` · 👶 children: ${esc(babyLine(sims.get(a), sims.get(b)))}` : ""))))
     + sec("⭐ Best friends", "No best friends yet.", best.map(([a, b]) => pairRow(a, b, "⭐")))
     + sec("😠 Enemies", "No enemies. A peaceful neighborhood!", enemies.map(([a, b]) => pairRow(a, b, "⚡")))
     + sec("🙁 No friends yet", "Everyone in a household has at least one friend.", lonely.map(s => `<div class="pair">${faceHtml(s)}${nm(s.guid)}<small>${esc(s.age)} · ${esc(s.household)} household</small></div>`))
     + `<p class="hint">From your latest save. Only Sims in households (and the Sims they know) are shown. Changes appear in 🕘 What's new.</p>`;
-  if ($("#matchGo")) $("#matchGo").onclick = () => openPanel({kind: "match", guid: $("#matchFor").value});
 }
 $("#relBtn").onclick = () => data && openPanel({kind: "rels"});
 
@@ -2673,7 +2753,7 @@ function populationCard() {
     + `<table class="pop"><thead><tr><th>Life stage</th><th>Women</th><th>Men</th></tr></thead><tbody>`
     + rows.map(([a, f, ma]) => `<tr><td>${a}</td><td>${f}</td><td>${ma}</td></tr>`).join("")
     + `<tr class="tot"><td>Total</td><td>${rows.reduce((t, r) => t + r[1], 0)}</td><td>${rows.reduce((t, r) => t + r[2], 0)}</td></tr></tbody></table>`
-    + `<p class="pop-line">💍 Single young adults and adults: <b>${w}</b> women, <b>${m}</b> men. <span class="hint">Use 💍 Find a partner on any Sim.</span></p>`
+    + `<p class="pop-line">💍 Single young adults and adults: <b>${w}</b> women, <b>${m}</b> men. <span class="hint">Use 💍 Find a Partner in the toolbar.</span></p>`
     + (old.length ? `<p class="pop-line">⌛ Elders near the end of their age bar: ${old.map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button> <span class="hint">(${daysTxt(s.age_days_left)})</span>`).join(", ")}</p>` : "")
     + warn.map(x => `<p class="pop-line" style="color:var(--warn)">⚠ ${esc(x)}</p>`).join("") + `</div>`;
 }
@@ -2690,7 +2770,7 @@ async function openStats() {
   const hh = data.families.filter(f => f.household && f.members.some(g => sims.get(g) && !sims.get(g).dead));
   const living = data.sims.filter(s => s.playable && !s.dead && !s.gone);
   const count = test => ev.filter(test).length;
-  const tiles = [["Households", hh.length, ""], ["Sims in households", living.length, ""], ["Townies & NPCs", data.sims.filter(s => !s.playable && !s.dead && !s.gone && (s.first || s.last)).length, ""],
+  const tiles = [["Households", hh.length, ""], ["Sims in households", living.length, ""], ["Townies & other Sims", data.sims.filter(s => !s.playable && !s.dead && !s.gone && (s.first || s.last)).length, ""],
     ["Total household funds", money(hh.reduce((a, f) => a + (f.funds || 0), 0)), ""],
     ["Births & new Sims", count(e => e.field === "new"), "since tracking began"], ["Weddings", count(e => e.field === "partner" && e.new && !e.new.includes("(")), "since tracking began"],
     ["Promotions", count(e => e.field === "level" && +e.new > +e.old), "since tracking began"], ["Deaths", count(e => e.field === "dead" && e.new === "Yes"), "since tracking began"]];
