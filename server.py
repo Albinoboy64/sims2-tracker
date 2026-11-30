@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 import webbrowser
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -30,7 +31,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "4.1"
+VERSION = "4.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -144,6 +145,7 @@ class Watcher(threading.Thread):
         self.backup_result = {}    # hood key -> {"ok", "message", "at"} of the last backup
         self._backup_lock = threading.Lock()
         self._auto_lock = threading.Lock()
+        self.compare_lock = threading.Lock()   # one backup check at a time (they share a folder)
         self._auto_failed = {}     # hood key -> (save stamp, when) of the last failed automatic backup
         self.started = time.time()
 
@@ -213,10 +215,23 @@ class Watcher(threading.Thread):
         try:
             stamp = self.store.stamp(key)
             name = (next((h["name"] for h in self.store.hoods() if h["id"] == key), None)) or os.path.basename(path)
-            made = savebackup.make_backup(path, self.data_dir, key, name, keep=int(self.store.setting("backup_keep", 3)))
+            keep = int(self.store.setting("backup_keep", 3))
+            made = savebackup.make_backup(path, self.data_dir, key, name, keep=keep)
             self.store.set_setting("backup_stamp:" + key, stamp)
             log.info("Neighborhood backup made: %s", made)
-            self.backup_result[key] = {"ok": True, "message": made, "at": time.time()}
+            result = {"ok": True, "message": made, "at": time.time()}
+            copy_root = self.store.setting("backup_copy_dir")
+            if copy_root:
+                try:
+                    if not os.path.isdir(copy_root):
+                        raise OSError("folder not found")
+                    savebackup.copy_out(os.path.join(savebackup.folder_for(self.data_dir, key), made), copy_root, key, keep)
+                    result["copied"] = True
+                except OSError as e:
+                    log.warning("Couldn't copy the backup to %s: %s", copy_root, e)
+                    result["copy_error"] = (f"The backup was made, but it couldn't be copied to {copy_root}. "
+                                            "Is the drive plugged in?")
+            self.backup_result[key] = result
             return True, made
         except ValueError as e:
             self.backup_result[key] = {"ok": False, "message": str(e), "at": time.time()}
@@ -531,7 +546,7 @@ def make_shortcuts():
 _dialog_lock = threading.Lock()
 
 
-def pick_folder():
+def pick_folder(title="Choose your Sims 2 folder (the one with a Neighborhoods folder inside).", new_folder=False):
     """Windows' own folder picker, shown on top of the tracker window. Returns a path or None.
     (Uses Windows directly, so the app doesn't need to carry a separate window toolkit.)"""
     if os.name != "nt" or not _dialog_lock.acquire(blocking=False):
@@ -554,8 +569,7 @@ def pick_folder():
         try:
             name = ctypes.create_unicode_buffer(260)
             info = BROWSEINFO(user32.GetForegroundWindow(), None, ctypes.cast(name, wintypes.LPWSTR),
-                              "Choose your Sims 2 folder (the one with a Neighborhoods folder inside).",
-                              0x0001 | 0x0040 | 0x0200, None, 0, 0)  # folders only, resizable, no "New folder" button
+                              title, 0x0001 | 0x0040 | (0 if new_folder else 0x0200), None, 0, 0)  # folders only, resizable
             pidl = shell32.SHBrowseForFolderW(ctypes.byref(info))
             if not pidl:
                 return None
@@ -713,7 +727,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"backups": savebackup.list_backups(self.watcher.data_dir, hood),
                                         "busy": self.watcher.backing_up == hood, "available": bool(self.watcher.hood_path(hood)),
                                         "auto": self.store.setting("backup_auto", True), "keep": self.store.setting("backup_keep", 3),
-                                        "game": self.watcher.game_running, "last": self.watcher.backup_result.get(hood)})
+                                        "game": self.watcher.game_running, "last": self.watcher.backup_result.get(hood),
+                                        "copy_dir": self.store.setting("backup_copy_dir")})
             m = re.fullmatch(r"/api/hood/([^/]+)(?:/(stamp|history|image\.png|health|stats))?", path)
             if m:
                 hood = self._hood(m.group(1))
@@ -843,6 +858,23 @@ class Handler(BaseHTTPRequestHandler):
                     self.store.set_setting("backup_auto", bool(body["auto"]))
                 if "keep" in body:
                     self.store.set_setting("backup_keep", max(1, min(int(body["keep"]), 20)))
+                if body.get("copy_dir") == "pick":
+                    chosen = pick_folder("Choose a second place for neighborhood backups, such as another drive, "
+                                         "a USB stick or your OneDrive folder.", new_folder=True)
+                    if not chosen:
+                        return self._send(200, {"ok": False, "cancelled": True})
+                    real = os.path.normcase(os.path.realpath(chosen))
+                    games = [os.path.normcase(os.path.realpath(i["path"])) for i in self.store.instances()]
+                    if any(real == g or real.startswith(g + os.sep) for g in games):
+                        return self._send(400, {"error": "Please choose a folder outside your Sims 2 game folders. "
+                                                         "The tracker never puts anything in your game's folders."})
+                    if real.startswith(os.path.normcase(os.path.realpath(self.watcher.data_dir))):
+                        return self._send(400, {"error": "That's inside the tracker's own folder. Choose somewhere else, "
+                                                         "ideally another drive."})
+                    self.store.set_setting("backup_copy_dir", chosen)
+                    return self._send(200, {"ok": True, "copy_dir": chosen})
+                if "copy_dir" in body and not body["copy_dir"]:
+                    self.store.set_setting("backup_copy_dir", None)
                 return self._send(200, {"ok": True})
             m = re.fullmatch(r"/api/(notes|goal|journal|prefs|rotation|backup)/([^/]+)", path)
             if not m:
@@ -851,6 +883,18 @@ class Handler(BaseHTTPRequestHandler):
             if not hood:
                 return self._send(404, {"error": "no such neighborhood"})
             if action == "backup":
+                if body.get("compare"):
+                    name = str(body["compare"])
+                    if name not in {b["name"] for b in savebackup.list_backups(self.watcher.data_dir, hood)}:
+                        return self._send(404, {"error": "That backup isn't there any more."})
+                    try:
+                        with self.watcher.compare_lock:
+                            old = savebackup.read_backup(os.path.join(savebackup.folder_for(self.watcher.data_dir, hood), name),
+                                                         self.watcher.data_dir)
+                    except (ValueError, zipfile.BadZipFile) as e:
+                        return self._send(400, {"error": str(e) if isinstance(e, ValueError) else "That backup file is damaged."})
+                    now = self.store.hood(hood)
+                    return self._send(200, savebackup.compare(old, now["sims"], now["families"]))
                 if body.get("open"):
                     folder = savebackup.folder_for(self.watcher.data_dir, hood)
                     os.makedirs(folder, exist_ok=True)

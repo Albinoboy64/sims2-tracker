@@ -401,6 +401,21 @@ th.sk { text-align: center; }
 .bk-keep option { background: var(--panel); color: var(--ink); }
 .bk-list { list-style: none; padding: 0; margin: 10px 0 0; }
 .bk-list li { display: flex; justify-content: space-between; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 4px; background: var(--panel-2); }
+.bk-copy { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bk-list li { align-items: center; gap: 12px; }
+.bk-result { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.bk-result h4 { margin: 12px 0 4px; font-size: 13px; }
+.bk-result h4:first-child { margin-top: 0; }
+.bk-found { margin: 0; padding-left: 20px; }
+.bk-found li { margin: 2px 0; }
+.match-filters, .match-pick { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.match-pick { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); margin-bottom: 14px; }
+.match-filters select, .match-pick select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; max-width: 100%; }
+table.pop { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }
+table.pop th, table.pop td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+table.pop th:not(:first-child), table.pop td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+table.pop tr.tot td { font-weight: 600; border-bottom: 0; }
+.pop-line { margin: 6px 0; font-size: 13px; }
 .draghint { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 10px; border-radius: 10px;
   background: var(--hh); font-size: 13px; }
 .rot.next { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
@@ -999,6 +1014,8 @@ $("#drawer").addEventListener("click", e => {
   if (s) return openPanel({kind: "sim", guid: s.dataset.openSim, tab: "overview"});
   if (e.target.closest("[data-rot-open]")) return openPanel({kind: "rotation", tab: "now"});
   if (e.target.closest("[data-open-settings]")) return openPanel({kind: "settings"});
+  const mt = e.target.closest("[data-match]");
+  if (mt) return openPanel({kind: "match", guid: mt.dataset.match});
   const a = e.target.closest("[data-act]");
   if (!a) return;
   if (a.dataset.act === "tree") { const g = panel.guid; closePanel(); treeMode = "legacy"; setTreeMode("family"); openTree(g); }
@@ -1016,7 +1033,7 @@ function renderPanel() {
 function renderPanelInner() {
   ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     birthdays: renderBirthdaysPanel, health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
-    pictures: renderPicturesPanel})[panel.kind]();
+    pictures: renderPicturesPanel, match: renderMatchPanel})[panel.kind]();
 }
 const fact = (label, value, wide) => value ? `<div class="fact${wide ? " wide" : ""}"><b>${label}</b><span>${esc(value)}</span></div>` : "";
 async function loadHistory(subject, check) {
@@ -1032,6 +1049,7 @@ function renderSimPanel() {
   const sub = [s.age, s.zodiac, s.household ? s.household + " household" : (s.playable ? "" : "Townie / NPC")].filter(Boolean).join(" · ");
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}</h2><p>${esc(sub)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" data-act="tree">🌳 Family tree</button>`
+    + (canDate(s) && !isTaken(s) ? `<button class="btn small" data-match="${s.guid}">💍 Find a partner</button>` : "")
     + (fam && fam.household ? `<button class="btn small" data-act="family" data-id="${fam.id}">🏠 ${esc(fam.name)} household</button>` : "");
   setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["goal", "Custom Goal"], ["history", "History"]]);
   const body = $("#dBody");
@@ -1084,7 +1102,7 @@ function renderFamilyPanel() {
   if (panel.tab === "members") {
     const rpos = (rot().order || []).indexOf(f.id) + 1;
     body.innerHTML = `<p class="hint">🏠 ${rpos ? `Number ${rpos} in your <button class="btn link" data-rot-open>rotation</button> · ` : ""}${lastPlayedText(f, true)}${driftTxt(rot().fams[f.id]?.drift)}${rot().up_next === f.id ? " · <b>▶ up next in the rotation</b>" : ""}</p>`
-      + familyPromoHtml(f) + `<div id="awayBox"></div>`
+      + familyPromoHtml(f) + `<div id="turnBox"></div><div id="awayBox"></div>`
       + `<div class="members">${members.map(m => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button>`
       + `<small>${esc([m.age, m.job || m.career, m.dead ? "died" : ""].filter(Boolean).join(" · "))}</small></div>`
       + (notesFor(m.guid).length ? `<span class="count" title="Notes">📝 ${notesFor(m.guid).length}</span>` : "") + `</div>`).join("") || `<p class="hint">No members.</p>`}</div>`;
@@ -1109,10 +1127,93 @@ async function loadAway(f) {
   let changes;
   try { ({changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=800`)); } catch { return; }
   if (panel?.kind !== "family" || panel.id !== fid || panel.tab !== "members" || !$("#awayBox")) return;
+  $("#turnBox").innerHTML = lastTurnHtml(f, changes, subjects);
   const away = changes.filter(c => subjects.has(c.subject) && c.stamp > lp.at + 90 && c.source !== "you" && c.field !== "funds");
   $("#awayBox").innerHTML = `<h3 class="sec">While you were away</h3>` + (away.length
     ? feedHtml(away.slice(0, 20), true) + (away.length > 20 ? `<p class="hint">And ${away.length - 20} more in their History tab.</p>` : "")
     : `<p class="hint" style="margin-top:0">Nothing has changed for them since you last played them ${esc(ago(lp.at))}.</p>`);
+}
+
+/* Last turn: what happened while you played this household last time (from its last play
+   session the tracker saw), so you can pick up the story where you left off. */
+function lastTurnHtml(f, changes, subjects) {
+  const log = rot().log || [];
+  const i = log.findIndex(x => x.fam === f.id);
+  if (i < 0) return "";
+  const ses = log[i], prevEnd = log[i + 1]?.end;
+  const lo = prevEnd ?? ses.start ?? ses.end - 6 * 3600, hi = ses.end + 90;
+  const inTurn = changes.filter(c => subjects.has(c.subject) && c.stamp > lo && c.stamp <= hi && c.source !== "you");
+  const fund = inTurn.filter(c => c.field === "funds" && c.subject === "family:" + f.id).sort((a, b) => a.stamp - b.stamp);
+  const delta = fund.length ? +fund[fund.length - 1].new - +fund[0].old : null;
+  const events = inTurn.filter(c => c.field !== "funds");
+  const bits = [ses.days != null ? daysTxt(ses.days) : "", ses.secs ? `${Math.round(ses.secs / 60)} minutes of real time` : "",
+    delta ? `${delta > 0 ? "earned" : "spent"} ${money(Math.abs(delta))}` : ""].filter(Boolean);
+  return `<h3 class="sec">Last turn <small class="hint" style="font-weight:400">${esc(when(ses.end))}</small></h3>`
+    + (bits.length ? `<p class="hint" style="margin-top:0">${esc(bits.join(" · "))}</p>` : "")
+    + (events.length ? feedHtml(events.slice(0, 15), true) + (events.length > 15 ? `<p class="hint">And ${events.length - 15} more in their History tab.</p>` : "")
+                     : `<p class="hint" style="margin-top:0">No big life events last turn.</p>`);
+}
+
+/* ---------- partner finder ---------- */
+const GROWN = ["Young Adult", "Adult", "Elder"];
+let matchPrefs = store.get("matchPrefs", {gender: "any", where: "all"});
+/* Close family the game wouldn't let them romance, and that a legacy shouldn't marry:
+   anyone descended from their grandparents (siblings, aunts, uncles, cousins, nieces…), plus their own line. */
+function closeFamily(guid) {
+  const sims = simsByGuid();
+  const parents = g => sims.get(g)?.tree?.parents || [], kids = g => sims.get(g)?.tree?.children || [];
+  const fam = new Set([guid]);
+  let gen = [guid];
+  for (let i = 0; i < 2; i++) { gen = gen.flatMap(parents).filter(g => !fam.has(g)); gen.forEach(g => fam.add(g)); }
+  let front = [...fam];
+  for (let i = 0; i < 4; i++) { front = front.flatMap(kids).filter(g => !fam.has(g)); front.forEach(g => fam.add(g)); }
+  (sims.get(guid)?.tree?.siblings || []).forEach(g => fam.add(g));
+  fam.delete(guid);
+  return fam;
+}
+const canDate = s => s && !s.dead && !s.gone && (s.age === "Teen" || GROWN.includes(s.age));
+const isTaken = s => s.partner && !/\(Steady\)$/.test(s.partner);
+function renderMatchPanel() {
+  const s = simsByGuid().get(panel.guid);
+  if (!s) return closePanel(true);
+  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">💍 A partner for ${esc(s.first || fullName(s))}</h2><p>Single Sims ${esc(s.first)} could date or marry</p></div>` + closeBtn;
+  $("#dActions").innerHTML = `<button class="btn small" data-open-sim="${s.guid}">← Back to ${esc(s.first || "this Sim")}</button>`;
+  setTabs([]);
+  if (!canDate(s)) { $("#dBody").innerHTML = `<div class="empty"><h2>Not old enough yet</h2>Teens can date teens, and young adults and older can date each other.</div>`; return; }
+  const kin = closeFamily(s.guid);
+  const teen = s.age === "Teen";
+  let kinCount = 0;
+  const pool = data.sims.filter(o => {
+    if (o.guid === s.guid || !canDate(o) || !(o.first || o.last) || isTaken(o)) return false;
+    if (teen !== (o.age === "Teen")) return false;
+    if (kin.has(o.guid)) { kinCount++; return false; }
+    return true;
+  });
+  const shown = pool.filter(o => (matchPrefs.gender === "any" || o.gender === matchPrefs.gender)
+    && (matchPrefs.where === "all" || (matchPrefs.where === "hh" ? o.playable : !o.playable)));
+  const scored = shown.map(o => {
+    const r = relOf(s.guid, o.guid), back = relOf(o.guid, s.guid), fl = (r?.[4] || 0) | (back?.[4] || 0);
+    return {o, r, back, score: (fl & (REL.love | REL.crush) ? 1000 : 0) + (r?.[3] || 0) + (o.playable ? 5 : 0)};
+  }).sort((a, b) => b.score - a.score || fullName(a.o).localeCompare(fullName(b.o)));
+  const LIMIT = 60;
+  const sel = (id, val, opts) => `<select id="${id}">${opts.map(([v, l]) => opt(v, l, v === val)).join("")}</select>`;
+  $("#dBody").innerHTML = `<div class="match-filters">`
+    + `<label>Show ${sel("mGender", matchPrefs.gender, [["any", "everyone"], ["Female", "women"], ["Male", "men"]])}</label>`
+    + `<label>from ${sel("mWhere", matchPrefs.where, [["all", "the whole neighborhood"], ["hh", "households only"], ["town", "townies only"]])}</label></div>`
+    + `<p class="hint" style="margin-top:0">${shown.length} single ${shown.length === 1 ? "Sim" : "Sims"}${kinCount ? ` · ${kinCount} close relative${kinCount === 1 ? "" : "s"} left out (up to cousins)` : ""}. Sims ${esc(s.first)} already likes come first.</p>`
+    + (scored.length ? scored.slice(0, LIMIT).map(({o, r, back}) => {
+        const tags = relTags(r, back, s, o);
+        const about = [o.age, o.playable ? o.household + " household" : "Townie", o.aspiration && o.aspiration + " aspiration", o.zodiac, o.job && o.job !== "Retired" ? o.job : ""].filter(Boolean);
+        return `<div class="rel-row">${faceHtml(o)}<div class="who2"><button class="simlink" data-open-sim="${o.guid}">${esc(fullName(o))}</button>`
+          + (o.partner ? ` <span class="tag grey">going steady</span>` : "")
+          + `<small>${esc(about.join(" · "))}${tags.length ? "<br>" + tags.join(" · ") : ""}</small></div>`
+          + (r ? `<div class="meters">${meterHtml("Daily", r[2])}${meterHtml("Life", r[3])}</div>` : `<div class="meters hint" style="margin:0">Haven't met</div>`) + `</div>`;
+      }).join("") + (scored.length > LIMIT ? `<p class="hint">And ${scored.length - LIMIT} more. Narrow it down with the choices above.</p>` : "")
+      : `<div class="empty"><h2>Nobody to show</h2>Try showing everyone, or the whole neighborhood. You can also make new Sims in the game, or move one in.</div>`)
+    + `<p class="hint">Married and engaged Sims are left out. Bars show how ${esc(s.first)} feels about each Sim. From your latest save.</p>`;
+  const save = () => { store.set("matchPrefs", matchPrefs); renderPanel(); };
+  $("#mGender").onchange = e => { matchPrefs.gender = e.target.value; save(); };
+  $("#mWhere").onchange = e => { matchPrefs.where = e.target.value; save(); };
 }
 
 /* ---------- notes ---------- */
@@ -1438,19 +1539,35 @@ async function renderBackupBox() {
   try { b = await api(`/api/hood/${encodeURIComponent(current)}/backups`); } catch (e) { box.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
   if (!$("#bkBox")) return;
   const size = n => n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
-  const last = b.last && !b.last.ok && Date.now() / 1000 - b.last.at < 3600 ? `<p class="hint" style="color:var(--danger)">⚠ ${esc(b.last.message)}</p>` : "";
+  const recent = b.last && Date.now() / 1000 - b.last.at < 3600;
+  const last = recent && (!b.last.ok || b.last.copy_error) ? `<p class="hint" style="color:var(--danger)">⚠ ${esc(b.last.copy_error || b.last.message)}</p>` : "";
   $("#bkBox").innerHTML = `<p style="margin:0 0 8px">A backup is a full copy of <b>${esc(data?.name || "this neighborhood")}</b>, kept safe in case a save ever goes wrong. The tracker only reads your game's files to make it.</p>`
     + `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="bkAuto" ${b.auto ? "checked" : ""}> Back up automatically after you play</label>`
     + `<p class="hint" style="margin:2px 0 10px 26px">Once the game is closed, for every neighborhood you saved.</p>`
     + `<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Keep the last <select id="bkKeep" class="bk-keep">${[1, 2, 3, 5, 10].map(n => `<option ${n === b.keep ? "selected" : ""}>${n}</option>`).join("")}</select> backups of each neighborhood</label>`
+    + `<div class="bk-copy"><span>📁 Second copy: <b>${b.copy_dir ? "on" : "off"}</b></span>`
+    + `<button class="btn small" id="bkCopyPick">${b.copy_dir ? "Change Folder…" : "Choose a Folder…"}</button>${b.copy_dir ? `<button class="btn link small danger" id="bkCopyOff">Stop Copying</button>` : ""}</div>`
+    + (b.copy_dir ? `<p class="hint" style="margin:2px 0 0;overflow-wrap:anywhere">${esc(b.copy_dir)}</p>` : "")
+    + `<p class="hint" style="margin:2px 0 10px">Also keeps each new backup on another drive, a USB stick or OneDrive, in case this PC's drive ever fails.</p>`
     + `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="bkNow" ${b.busy || !b.available ? "disabled" : ""}>${b.busy ? `<span class="spinner"></span> Backing up…` : "💾 Back Up Now"}</button>`
     + `<button class="btn" id="bkOpen">📂 Open Backups Folder</button></div>` + last
-    + (b.backups.length ? `<ul class="bk-list">${b.backups.map(x => `<li><span>${esc(when(x.made))}</span><span class="hint" style="margin:0">${size(x.size)}</span></li>`).join("")}</ul>`
+    + (b.backups.length ? `<ul class="bk-list">${b.backups.map(x => `<li><span>${esc(when(x.made))}</span><span class="hint" style="margin:0 0 0 auto">${size(x.size)}</span><button class="btn link small" data-bk-check="${esc(x.name)}" title="See whether any Sims, households or family links in this backup are missing now">Check</button></li>`).join("")}</ul><div id="bkCheck"></div>`
                         : `<p class="hint">${b.available ? "No backups of this neighborhood yet." : "This neighborhood isn't in your game's save folder right now, so it can't be backed up."}</p>`)
     + `<details class="hint" style="margin-top:6px"><summary style="cursor:pointer">How to restore a backup</summary><p>Close The Sims 2. Open your Sims 2 folder (📂 Open folder, at the top of Settings), then its <b>Neighborhoods</b> folder. Move the neighborhood's folder (for example N001) somewhere safe, then open the backup and copy its folder in. The tracker never changes your game's files itself.</p></details>`;
   $("#bkAuto").onchange = e => api("/api/backup-settings", {auto: e.target.checked}).then(() => toast(e.target.checked ? "Automatic backups on" : "Automatic backups off")).catch(err => toast(err.message, true));
   $("#bkKeep").onchange = e => api("/api/backup-settings", {keep: +e.target.value}).then(() => toast("Saved ✓")).catch(err => toast(err.message, true));
   $("#bkOpen").onclick = () => api(`/api/backup/${encodeURIComponent(current)}`, {open: true}).catch(err => toast(err.message, true));
+  $("#bkCopyPick").onclick = async () => {
+    try { const r = await api("/api/backup-settings", {copy_dir: "pick"}); if (r.ok) toast("📁 New backups will also be copied there"); renderBackupBox(); }
+    catch (e) { toast(e.message, true); }
+  };
+  if ($("#bkCopyOff")) $("#bkCopyOff").onclick = () => api("/api/backup-settings", {copy_dir: null}).then(() => { toast("Stopped copying backups"); renderBackupBox(); }).catch(e => toast(e.message, true));
+  $("#bkBox").querySelectorAll("[data-bk-check]").forEach(btn => btn.onclick = async () => {
+    const box = $("#bkCheck"), name = btn.dataset.bkCheck, made = b.backups.find(x => x.name === name)?.made;
+    box.innerHTML = `<p class="hint"><span class="spinner"></span> Reading the backup from ${esc(when(made))}…</p>`;
+    try { const r = await api(`/api/backup/${encodeURIComponent(current)}`, {compare: name}); if ($("#bkCheck")) $("#bkCheck").innerHTML = backupCheckHtml(r, made); }
+    catch (e) { if ($("#bkCheck")) box.innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+  });
   $("#bkNow").onclick = async () => {
     try {
       let r = await api(`/api/backup/${encodeURIComponent(current)}`, {});
@@ -1464,9 +1581,32 @@ async function renderBackupBox() {
   if (b.busy) bkTimer = setTimeout(async () => {
     if (panel?.kind !== "settings") return;
     const after = await renderBackupBox();
-    if (after && !after.busy && after.last) toast(after.last.ok ? "✓ Backup made" : after.last.message, !after.last.ok);
+    if (after && !after.busy && after.last) toast(after.last.copy_error || (after.last.ok ? "✓ Backup made" + (after.last.copied ? " and copied" : "") : after.last.message), !after.last.ok || !!after.last.copy_error);
   }, 2000);
   return b;
+}
+/* The result of checking a backup against the neighborhood as it is now. */
+function backupCheckHtml(r, made) {
+  const sims = simsByGuid(), nm = g => sims.get(g) ? `<button class="simlink" data-open-sim="${g}">${esc(fullName(sims.get(g)))}</button>` : "a Sim";
+  const seen = new Set(), links = [];
+  for (const l of r.links) {
+    const [a, b, k] = l.kind === "child" ? [l.b, l.a, "parent"] : [l.a, l.b, l.kind];
+    const key = k === "spouse" ? [a, b].sort().join("|") + k : a + ">" + b + k;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    links.push(k === "spouse" ? `${nm(a)} and ${nm(b)} are no longer listed as spouses <span class="hint">(a divorce does this too)</span>` : `${nm(b)} is no longer listed as ${nm(a)}'s parent`);
+  }
+  const bad = r.missing.length + r.lost_households.length + links.length;
+  const li = arr => `<ul class="bk-found">${arr.map(x => `<li>${x}</li>`).join("")}</ul>`;
+  return `<div class="bk-result"><h4>Backup from ${esc(when(made))} compared with now</h4>`
+    + (bad ? `<div class="banner" role="status">⚠ <div><b>Some things in this backup are missing now.</b> If that's not what you expected, this backup still has them. See <i>How to restore a backup</i> below.</div></div>`
+           : `<div class="banner good">✅ <div><b>Nothing missing.</b> Every Sim and household in this backup is still in your neighborhood, and their family links match.</div></div>`)
+    + `<p class="hint">In the backup: ${r.then.sims} Sims in ${r.then.households} households. Now: ${r.now.sims} Sims in ${r.now.households} households${r.new ? ` (${r.new} new since)` : ""}.</p>`
+    + (r.missing.length ? `<h4>Sims missing now</h4>` + li(r.missing.map(x => `<b>${esc(x.name)}</b> <span class="hint">${esc([x.age, x.household && x.household + " household"].filter(Boolean).join(" · "))}</span>`)) : "")
+    + (r.lost_households.length ? `<h4>Households missing now</h4>` + li(r.lost_households.map(esc)) : "")
+    + (links.length ? `<h4>Family links that changed</h4>` + li(links.slice(0, 40)) : "")
+    + (r.died.length ? `<h4>Died since this backup</h4><p class="hint" style="margin-top:0">${r.died.map(x => nm(x.guid)).join(", ")}</p>` : "")
+    + `</div>`;
 }
 $("#dBody").addEventListener("change", async e => {
   const w = e.target.closest("[data-inst-watch]");
@@ -1537,15 +1677,18 @@ function renderHelpPanel() {
     <p>💞 <b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
     <h3>Backups</h3>
     <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the last 3 of each, in its own folder. You can also click <b>💾 Back Up Now</b> in ⚙ Settings before trying something risky. The tracker only reads your game's files to do this, and never changes them. Settings also explains how to put a backup back.</p>
+    <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighborhood now. It's a quick way to spot damage and to know which backup to put back.</p>
+    <h3>Finding a partner</h3>
+    <p>Select <b>💍 Find a partner</b> on any single teen or older Sim, or pick one at the top of 💞 Relationships. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first.</p>
     <h3>Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
     <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
     <p><b>Age Balance:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play Log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
-    <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households.</p>
+    <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households. <b>Last turn</b> above it recaps what happened the last time you played them, so you can pick up the story.</p>
     <h3>Album</h3>
     <p>📷 <b>Album</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, select <b>📷 Add Photos</b> to put them in a note. The tracker keeps its own copy of every photo.</p>
     <h3>Stats</h3>
-    <p>📈 <b>Statistics</b> shows how your neighborhood changes over time: household wealth, life events each week, the number of Sims, and neighborhood records like the richest household and the most skilled Sim. It fills in more each time you save.</p>
+    <p>📈 <b>Statistics</b> shows how your neighborhood changes over time: household wealth, life events each week, the number of Sims, and neighborhood records like the richest household and the most skilled Sim. <b>Population</b> counts everyone by life stage, how many singles there are to marry, and which elders are near the end of their age bar. It fills in more each time you save.</p>
     <h3>Birthdays</h3>
     <p>The <b>Ages Up In</b> column shows how many Sim days are left on each Sim's age bar. 🎂 <b>Birthdays</b> lists who grows up next, and the badge counts birthdays in the next 2 days. Sims only age while their household is being played.</p>
     <h3>Health check</h3>
@@ -1838,7 +1981,9 @@ function renderRelsPanel() {
   const sec = (title, hint, list) => `<h3 class="sec">${title} <span class="count">${list.length}</span></h3>` + (list.length ? list.join("") : `<p class="hint" style="margin-top:0">${hint}</p>`);
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">💞</span><div class="d-title"><h2 id="dName">Relationships</h2><p>Who loves, likes and can't stand whom in ${esc(data.name)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
-  $("#dBody").innerHTML =
+  const singles = data.sims.filter(x => x.playable && canDate(x) && !isTaken(x)).sort((a, b) => fullName(a).localeCompare(fullName(b)));
+  $("#dBody").innerHTML = (singles.length ? `<div class="match-pick"><label for="matchFor">💍 Find a partner for</label> <select id="matchFor">`
+      + singles.map(x => opt(x.guid, `${fullName(x)} (${x.age})`, isHeir(x))).join("") + `</select> <button class="btn small primary" id="matchGo">Find</button></div>` : "") +
     sec("⚠ Love triangles", "Nobody with a partner has eyes for someone else. For now!",
       triangles.map(([a, b, p]) => pairRow(a, b, (relOf(a, b)[4] & REL.love) ? "💕" : "💘", `${esc(sims.get(a)?.first)} is with ${esc(fullName(sims.get(p) || {}))}, but has feelings for ${esc(sims.get(b)?.first)}.`)))
     + sec("💘 Crushes", "No crushes outside couples right now.",
@@ -1849,6 +1994,7 @@ function renderRelsPanel() {
     + sec("😠 Enemies", "No enemies. A peaceful neighborhood!", enemies.map(([a, b]) => pairRow(a, b, "⚡")))
     + sec("🙁 No friends yet", "Everyone in a household has at least one friend.", lonely.map(s => `<div class="pair">${faceHtml(s)}${nm(s.guid)}<small>${esc(s.age)} · ${esc(s.household)} household</small></div>`))
     + `<p class="hint">From your latest save. Only Sims in households (and the Sims they know) are shown. Changes appear in 🕘 What's new.</p>`;
+  if ($("#matchGo")) $("#matchGo").onclick = () => openPanel({kind: "match", guid: $("#matchFor").value});
 }
 $("#relBtn").onclick = () => data && openPanel({kind: "rels"});
 
@@ -2243,6 +2389,26 @@ function stackedWeeks(events) {
   return `<div class="chart" data-chart="bars"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Life events per week">${g}</svg></div>`
     + `<div class="legend2">${cats.map((c, i) => `<span><i class="sq" style="background:${SERIES[i]}"></i>${c[0]}</span>`).join("")}</div>`;
 }
+/* Population: everyone living in the neighborhood (townies too), by life stage, plus who is
+   free to marry and who is near the end of their elder years. */
+function populationCard() {
+  const all = data.sims.filter(s => !s.dead && !s.gone && (s.first || s.last));
+  const rows = STAGES.map(a => [a, all.filter(s => s.age === a && s.gender === "Female").length, all.filter(s => s.age === a && s.gender === "Male").length]).filter(r => r[1] + r[2]);
+  const single = g => all.filter(s => ["Young Adult", "Adult"].includes(s.age) && s.gender === g && !s.partner).length;
+  const w = single("Female"), m = single("Male");
+  const old = all.filter(s => s.age === "Elder" && s.age_days_left && s.age_days_left <= 5 && s.playable).sort((a, b) => a.age_days_left - b.age_days_left);
+  const grown = all.filter(s => ["Young Adult", "Adult"].includes(s.age)).length, elders = all.filter(s => s.age === "Elder").length;
+  const warn = [];
+  if (Math.min(w, m) < 3 && w + m) warn.push(`Only ${Math.min(w, m)} single ${w < m ? "women" : "men"} are young adults or adults. New households or townies would give your Sims more choice.`);
+  if (elders > grown && grown) warn.push("There are more elders than adults. The neighborhood is getting older.");
+  return `<div class="card"><h3>Population</h3><p class="sub">Everyone living here, townies included</p>`
+    + `<table class="pop"><thead><tr><th>Life stage</th><th>Women</th><th>Men</th></tr></thead><tbody>`
+    + rows.map(([a, f, ma]) => `<tr><td>${a}</td><td>${f}</td><td>${ma}</td></tr>`).join("")
+    + `<tr class="tot"><td>Total</td><td>${rows.reduce((t, r) => t + r[1], 0)}</td><td>${rows.reduce((t, r) => t + r[2], 0)}</td></tr></tbody></table>`
+    + `<p class="pop-line">💍 Single young adults and adults: <b>${w}</b> women, <b>${m}</b> men. <span class="hint">Use 💍 Find a partner on any Sim.</span></p>`
+    + (old.length ? `<p class="pop-line">⌛ Elders near the end of their age bar: ${old.map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button> <span class="hint">(${daysTxt(s.age_days_left)})</span>`).join(", ")}</p>` : "")
+    + warn.map(x => `<p class="pop-line" style="color:var(--warn)">⚠ ${esc(x)}</p>`).join("") + `</div>`;
+}
 async function openStats() {
   if (!data) return;
   closeTree(); closePanel(true);
@@ -2293,6 +2459,7 @@ async function openStats() {
     + (masters.length ? `<div class="record"><span class="face icon" aria-hidden="true">★</span><div><small>Skill masters (a skill at 10)</small>${masters.slice(0, 8).map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(s.first)}</button>`).join(", ")}${masters.length > 8 ? ` and ${masters.length - 8} more` : ""}</div></div>` : "")
     + `</div></div>`
     + `<div class="card"><h3>Life stages</h3><p class="sub">Sims in households right now</p>${barList(ages)}</div>`
+    + populationCard()
     + `<div class="card"><h3>Careers</h3><p class="sub">Sims in households working in each career</p>${barList(careers)}</div>`
     + `</div><p class="hint">Stats build up each time you save. Bank accounts and life events go back to when the tracker started watching this neighborhood.</p>`;
 }

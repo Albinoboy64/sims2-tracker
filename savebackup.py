@@ -93,3 +93,95 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=3):
         except OSError:
             pass
     return name
+
+
+# ---------- a second copy somewhere else (another drive, OneDrive, a USB stick) ----------
+COPY_NAME = "Sims 2 Tracker Backups"
+
+
+def copy_folder_for(copy_root, key):
+    return os.path.join(copy_root, COPY_NAME, re.sub(r"[^A-Za-z0-9_-]", "-", key))
+
+
+def copy_out(zip_path, copy_root, key, keep=3):
+    """Copy a finished backup into the second folder and keep only the newest `keep` there."""
+    dest = copy_folder_for(copy_root, key)
+    os.makedirs(dest, exist_ok=True)
+    final = os.path.join(dest, os.path.basename(zip_path))
+    tmp = final + ".part"
+    try:
+        shutil.copyfile(zip_path, tmp)
+        os.replace(tmp, final)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    zips = sorted((e for e in os.scandir(dest) if e.is_file() and e.name.endswith(".zip")),
+                  key=lambda e: e.stat().st_mtime, reverse=True)
+    for old in zips[max(1, keep):]:
+        try:
+            os.remove(old.path)
+        except OSError:
+            pass
+
+
+# ---------- compare a backup with the neighborhood as it is now ----------
+def read_backup(zip_path, work_dir):
+    """Read the Sims and households in a backup (only the tracker's own copy is unpacked,
+    into its own folder, and removed again). Returns sims2data.load_neighborhood's result."""
+    import sims2data
+    tmp = os.path.join(work_dir, "_checking-backup")
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            names = z.namelist()
+            top = names[0].split("/")[0] if names else ""
+            want = [n for n in names if n.count("/") == 1 and n.endswith("_Neighborhood.package")
+                    or n.startswith(top + "/Characters/") and n.endswith(".package") and n.count("/") == 2]
+            if not any(n.endswith("_Neighborhood.package") for n in want):
+                raise ValueError("That backup doesn't look like a neighborhood.")
+            for n in want:
+                if ".." in n.split("/") or ":" in n or n.startswith("/"):
+                    raise ValueError("That backup doesn't look right.")
+                z.extract(n, tmp)
+        folder = os.path.join(tmp, top)
+        return sims2data.load_neighborhood(folder, with_faces=False)
+    finally:
+        for k in [k for k in sims2data._CHAR_CACHE if k.startswith(tmp)]:
+            sims2data._CHAR_CACHE.pop(k, None)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def compare(old, now_sims, now_fams):
+    """What's different between a backup (`old`) and the neighborhood now. Looks for signs of
+    damage: Sims or households that disappeared and family links that broke."""
+    name = lambda s: f"{s['first']} {s['last']}".strip()
+    now = {s["guid"]: s for s in now_sims}
+    then = {s["guid"]: s for s in old["sims"] if name(s)}
+    alive_now = lambda g: g in now and not now[g].get("gone")
+    missing, died = [], []
+    for g, s in then.items():
+        if s["dead"]:
+            continue
+        if not alive_now(g):
+            missing.append({"name": name(s), "household": s["household"], "age": s["age"]})
+        elif now[g]["dead"]:
+            died.append({"name": name(s), "guid": g})
+    fams_now = {f["id"] for f in now_fams}
+    lost_fams = [f["name"] or "A household" for f in old["families"]
+                 if f["household"] and f["members"] and f["id"] not in fams_now
+                 and any(alive_now(m) for m in f["members"] if m in then and not then[m]["dead"])]
+    links = []
+    kinds = {"parents": "parent", "spouses": "spouse", "children": "child"}
+    for g, s in then.items():
+        if not alive_now(g):
+            continue
+        for k, word in kinds.items():
+            for o in s["tree"].get(k, []):
+                if o in then and alive_now(o) and o not in (now[g].get("tree") or {}).get(k, []):
+                    links.append({"a": g, "b": o, "kind": word})
+    new = sum(1 for g, s in now.items() if g not in then and not s.get("gone") and (s.get("first") or s.get("last")))
+    return {"missing": missing, "died": died, "lost_households": lost_fams, "links": links[:200], "new": new,
+            "then": {"sims": sum(1 for s in then.values() if not s["dead"]),
+                     "households": sum(1 for f in old["families"] if f["household"] and f["members"])},
+            "now": {"sims": sum(1 for s in now.values() if not s.get("gone") and not s["dead"] and (s.get("first") or s.get("last"))),
+                    "households": sum(1 for f in now_fams if f["household"] and f["members"])}}

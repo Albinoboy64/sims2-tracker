@@ -79,6 +79,9 @@ the 🎮 button, and manage them in ⚙ Settings.
 - **💞 Relationships:** couples, crushes, love triangles, best friends, enemies
   and Sims without friends, plus a Relationships tab for every Sim. New crushes,
   best friends and enemies appear in What's new.
+- **💍 Find a partner:** for any single teen or older Sim, every single Sim of
+  the right age in the neighborhood (townies too), with close family up to
+  cousins left out and Sims they already like listed first.
 - **🔄 Rotation, all automatic:** households are numbered for you in the order
   you play them, and the main table lists them in that order, each with its
   number in a circle. A household counts as played when
@@ -90,11 +93,14 @@ the 🎮 button, and manage them in ⚙ Settings.
   session with its real time and Sim days. The game doesn't record play time,
   so the tracker measures it while it's running.
 - **While you were away:** a household's Members tab lists what happened to
-  its Sims while you were playing other households.
+  its Sims while you were playing other households, and **Last turn** recaps
+  what happened the last time you played them (Sim days, money, life events).
 - **📷 Album:** snapshots from Storytelling mode and family albums, grouped
   by household. Add them to any note. The tracker keeps its own copy.
 - **📈 Stats (Statistics):** household wealth over time, life events per week, population,
-  and neighborhood records (richest household, most skilled Sim…).
+  and neighborhood records (richest household, most skilled Sim…). **Population**
+  counts everyone by life stage, women and men, singles to marry, and elders
+  near the end of their age bar.
 - **🕘 What's New:** promotions, birthdays, new partners, deaths, money and
   your own notes, newest first.
 - **🎂 Birthdays:** the *Grows up in* column shows the Sim days left on each
@@ -110,7 +116,9 @@ the 🎮 button, and manage them in ⚙ Settings.
   *Neighborhood Backups* folder, keeping the last 3 of each. **Back Up Now** in
   ⚙ Settings makes one whenever you like. It only reads the game's files; to
   restore, close the game and copy the folder from the zip back into your
-  Neighborhoods folder.
+  Neighborhoods folder. Choose a **second copy** folder (another drive, a USB
+  stick or OneDrive) to keep each backup there too, and select **Check** on a
+  backup to see whether any Sims, households or family links in it are missing now.
 - **Search** for any Sim by name, job, LTW or note, and use **Show ▾** to
   include family-bin households, townies, Sims who died or Sims who left the save.
 - **⬇ Export** downloads the neighborhood in the original spreadsheet layout,
