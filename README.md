@@ -84,7 +84,7 @@ the 🎮 button, and manage them in ⚙ Settings.
   cousins left out and Sims they already like listed first. ⚡ shows turn-on
   matches the tracker can see (natural hair colour, no job, skills of 5+), and
   👶 estimates their children's hair and eye colours from the genes in your save.
-- **Turn-ons, turn-off and genes** on every Sim's Overview, read from the save
+- **Talent badges, turn-ons, turn-off and genes** on every Sim's Overview, read from the save
   (checked in game on test Sims).
 - **🔄 Rotation, all automatic:** households are numbered for you in the order
   you play them, and the main table lists them in that order, each with its

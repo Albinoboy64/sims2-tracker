@@ -61,6 +61,17 @@ TURN_BITS = {0: "Cologne", 1: "Stink", 2: "Fatness", 3: "Fitness", 4: "Formal We
 # shows, key 0x10000000 + N the hidden one. Hair and skin codes were checked by making test Sims with
 # each colour; eye colours were matched from portraits (green is the remaining common default).
 T_SDNA = 0xEBFEE33F
+# Talent badges (Open for Business, Seasons, FreeTime): a token per badge in the Sim's inventory whose
+# first value is progress on a 0-1000 scale; badges sit at 333 (bronze), 666 (silver) and 1000 (gold).
+# Bronze checked in game (Gabe O'Mackey's fishing badge, 2026-11-30).
+BADGE_TOKENS = {0x505FDC28: "Cash Register", 0x705FDC8F: "Cosmetology", 0x12297157: "Fishing",
+                0x905FDBB5: "Flower Arranging", 0x1215A8C1: "Gardening", 0xF3D9B8DA: "Pottery",
+                0x505FDBC6: "Robotics", 0xB05FDC1B: "Sales", 0x305FDC9F: "Security", 0xD3DB2A27: "Sewing",
+                0x105FDC52: "Restocking", 0xD05FDB91: "Toy Making"}
+
+
+def badge_level(value):
+    return "Gold" if value >= 990 else "Silver" if value >= 660 else "Bronze" if value >= 330 else None
 HAIR_GENES = {"00000001": "Black", "00000002": "Brown", "00000003": "Blond", "00000004": "Red"}
 EYE_GENES = {"32dee745": "Dark Brown", "e43f3360": "Dark Blue", "2d6839c5": "Light Blue", "0758508c": "Grey",
              "51c4a750": "Green"}
@@ -598,6 +609,12 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         for inst, tokens in by_inst.items():
             g = inst_to_guid.get(inst)
             if g in sims:
+                badges = {}
+                for tg, vals in tokens:
+                    if tg in BADGE_TOKENS and vals and badge_level(vals[0]):
+                        badges[BADGE_TOKENS[tg]] = badge_level(vals[0])
+                if badges:
+                    sims[g]["badges"] = badges
                 name, raw = _secondary_aspiration(tokens)
                 sims[g]["asp2"] = name
                 if raw is not None:

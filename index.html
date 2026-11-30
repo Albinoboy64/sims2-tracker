@@ -1105,6 +1105,8 @@ function renderSimPanel() {
       + fact("Household funds", money(s.funds)) + fact("Zodiac", s.zodiac)
       + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
       + fact("Genes", genesText(s), true)
+      + fact("Talent badges", Object.entries(s.badges || {}).sort((a, b) => BADGE_RANK[b[1]] - BADGE_RANK[a[1]] || a[0].localeCompare(b[0]))
+          .map(([k, v]) => `${BADGE_ICON[v]} ${k} (${v.toLowerCase()})`).join(" · "), true)
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
       + (g ? fact("Custom goal", (g.achieved_at ? "✓ " : "") + g.title, true) : "")
       + `</div>`
@@ -1215,6 +1217,7 @@ function closeFamily(guid) {
 }
 const canDate = s => s && !s.dead && !s.gone && (s.age === "Teen" || GROWN.includes(s.age));
 const isTaken = s => s.partner && !/\(Steady\)$/.test(s.partner);
+const BADGE_RANK = {Gold: 3, Silver: 2, Bronze: 1}, BADGE_ICON = {Gold: "🥇", Silver: "🥈", Bronze: "🥉"};
 /* Genes from the save: [the one that shows, the hidden one] for hair, eyes and skin. */
 function genesText(s) {
   const g = s.genes || {};
@@ -1901,7 +1904,7 @@ function renderHelpPanel() {
     <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighborhood now. It's a quick way to spot damage and to know which backup to put back.</p>
     <h3>Finding a partner</h3>
     <p>Select <b>💍 Find a partner</b> on any single teen or older Sim, or pick one at the top of 💞 Relationships. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first.</p>
-    <p>Each Sim's <span class="chip">Overview</span> shows their <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be.</p>
+    <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be.</p>
     <h3>Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
     <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
