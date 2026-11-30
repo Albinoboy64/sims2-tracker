@@ -623,7 +623,7 @@ class Store:
                               (hood, "hood", time.time(), "rotation_order", "", "your own order" if fam_ids else "automatic order", "you"))
 
     # ---------- per-neighborhood choices (legacy founder, rotation round) ----------
-    HOOD_PREFS = ("legacy_founder", "round", "rotation_out", "round_breaks")
+    HOOD_PREFS = ("legacy_founder", "round", "rotation_out", "round_breaks", "turn_days", "turn_days_fam", "checklist")
 
     def hood_prefs(self, hood):
         with self.lock:
@@ -845,10 +845,23 @@ class Store:
         for f in sorted((f for f in active if num(f) is not None), key=lambda f: (num(f), fams[f]["name"].lower())):
             order.insert(max(0, min(len(order), int(num(f)) - 1)), f)
         fixed = [f for f in active if num(f) is not None]
-        if complete:
+
+        # Turn length in Sim days: one for everyone, or a household's own. A household whose
+        # turn this round is still short of it stays "up next" until it's reached.
+        def target(f):
+            own = (prefs.get("turn_days_fam") or {}).get(str(f))
+            t = own if own else prefs.get("turn_days")
+            return int(t) if isinstance(t, (int, float)) and t > 0 else None
+
+        def round_days(f):
+            return sum(x["days"] or 0 for x in cur["fams"].get(f, []))
+
+        def finished(f):
+            return f in cur["fams"] and (target(f) is None or round_days(f) >= target(f))
+        if complete and all(finished(f) for f in active):
             up_next = order[0] if order else None
         else:
-            up_next = next((f for f in order if f not in cur["fams"]), None)
+            up_next = next((f for f in order if not finished(f)), None)
 
         # keeping in step
         info = {}
@@ -867,6 +880,8 @@ class Store:
                 "total_days": sum(known_days),
                 "total_secs": sum(x["secs"] or 0 for x in ss),
                 "sessions": len(ss),
+                "target": target(f),
+                "turn_done": bool(f in cur["fams"] and target(f) and round_days(f) >= target(f)),
             }
         # Drift: compare Sim days over finished rounds only (a household waiting for its turn
         # this round isn't behind), against the typical household. + is ahead, - is behind.

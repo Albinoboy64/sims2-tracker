@@ -103,14 +103,21 @@ def load_table(name):
         return json.load(f)
 
 
-CAREERS = load_table("careers.json")
+def _careers():
+    """careers.json, and which version of it (newer ones also hold work hours and pay)."""
+    t = load_table("careers.json")
+    v = t.pop("_version", 1)
+    return t, v if isinstance(v, int) else 1
+
+
+CAREERS, TABLES_VERSION = _careers()
 WANTS = load_table("wants.json")
 
 
 def reload_tables():
     """Pick up careers.json / wants.json after they've been (re)built."""
-    global CAREERS, WANTS
-    CAREERS, WANTS = load_table("careers.json"), load_table("wants.json")
+    global CAREERS, WANTS, TABLES_VERSION
+    (CAREERS, TABLES_VERSION), WANTS = _careers(), load_table("wants.json")
 
 
 def neighborhood_name(package_path):

@@ -21,6 +21,10 @@ T_BCON = 0x42434F4E
 REQ_LABELS = {"Skill Req - Cooking": "cooking", "Skill Req - Mechanical": "mechanical", "Skill Req - Body": "body",
               "Skill Req - Charisma": "charisma", "Skill Req - Creativity": "creativity", "Skill Req - Logic": "logic",
               "Skill Req - Cleaning": "cleaning", "Tuning - Family Friends": "friends"}
+# Work hours and pay per level (index = level), straight from the game's career tuning.
+JOB_LABELS = {"Tuning - Daily Wages": "pay", "Tuning - Start Hour": "start", "Tuning - Hours per Day": "hours",
+              "Tuning - Work Day Flags": "days"}
+TABLES_VERSION = 2   # bump when careers.json gains new fields, so it's read again from the game
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ROOTS = [
@@ -58,6 +62,12 @@ def scan_careers(path, careers):
                 vals = list(struct.unpack_from("<11h", d, 66))
                 if any(vals):
                     c.setdefault("req", {})[key] = vals
+            job = JOB_LABELS.get(label)
+            if job and len(d) >= 66 + 22:
+                vals = list(struct.unpack_from("<11H", d, 66))
+                if job == "days":
+                    vals = [bin(v & 0x7F).count("1") for v in vals]   # one bit per weekday: count them
+                c.setdefault("job", {})[job] = vals
         elif e[0] == T_CTSS:
             s = english(read_strings(p.data(e)))
             if s and s[0]:
@@ -109,6 +119,7 @@ def build(roots=None, say=print):
                 say(f"skipped {path}: {e}")
     if not careers and not wants:
         return False
+    careers["_version"] = TABLES_VERSION
     for name, table in (("careers.json", careers), ("wants.json", wants)):
         tmp = os.path.join(HERE, name + ".part")
         with open(tmp, "w", encoding="utf-8") as f:

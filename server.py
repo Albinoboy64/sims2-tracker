@@ -31,7 +31,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "4.2"
+VERSION = "4.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -342,11 +342,11 @@ class Watcher(threading.Thread):
     # ---------- housekeeping ----------
     def ensure_tables(self):
         """Career and want names come from the player's own game (first start, or if missing)."""
-        if os.path.exists(os.path.join(HERE, "careers.json")) and os.path.exists(os.path.join(HERE, "wants.json")):
+        import build_tables
+        if os.path.exists(os.path.join(HERE, "careers.json")) and os.path.exists(os.path.join(HERE, "wants.json"))                 and sims2data.TABLES_VERSION >= build_tables.TABLES_VERSION:
             return
         self.progress = {"busy": True, "message": "Reading career and want names from your game…"}
         try:
-            import build_tables
             if build_tables.build(say=lambda m: log.info("tables: %s", m)):
                 sims2data.reload_tables()
                 log.info("Career and want names read from the game.")
@@ -509,7 +509,9 @@ def career_requirements():
         req = {k: v for k, v in (c.get("req") or {}).items()
                if len(v) == 11 and all(b >= a for a, b in zip(v[1:], v[2:]))}
         if c.get("titles"):
-            out[guid] = {"levels": len(c["titles"]), "titles": c["titles"], "req": req}
+            out[guid] = {"levels": len(c["titles"]), "titles": c["titles"], "req": req,
+                         "name": sims2data.CAREER_ALIASES.get(c["name"], c["name"]), "object": c.get("object", ""),
+                         "job": c.get("job") or {}}
     return out
 
 

@@ -91,7 +91,9 @@ the 🎮 button, and manage them in ⚙ Settings.
   **Keeping in step** counts the Sim days each household has played (from the
   age bars) and warns when one drifts ahead or behind. **Play log** lists every
   session with its real time and Sim days. The game doesn't record play time,
-  so the tracker measures it while it's running.
+  so the tracker measures it while it's running. **Turn length:** choose how
+  many Sim days each household plays per round (one for all, or per household);
+  rows show progress and Up next waits until a turn is done.
 - **While you were away:** a household's Members tab lists what happened to
   its Sims while you were playing other households, and **Last turn** recaps
   what happened the last time you played them (Sim days, money, life events).
@@ -106,6 +108,11 @@ the 🎮 button, and manage them in ⚙ Settings.
 - **🎂 Birthdays:** the *Grows up in* column shows the Sim days left on each
   Sim's age bar, and the Birthdays list shows who grows up next. The badge
   counts birthdays in the next 2 days.
+- **📚 Guides:** a **Graveyard** of every Sim who has died with their parents,
+  partners, children and legacy generation; **Careers** from your own game
+  with pay, hours, days a week and promotion needs per level; and **Checklists**
+  (private school, babies, play sessions) with each line marked confirmed,
+  reported or myth. A 🍼 reminder to roll the pacifier appears when the game opens.
 - **🩺 Health Check:** a read-only check for the usual signs of a damaged
   neighborhood (missing or duplicate Sims, broken family trees, Sims in two
   households, unreadable data, empty neighborhood folders). It runs every time

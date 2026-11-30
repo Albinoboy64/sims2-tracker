@@ -416,6 +416,29 @@ table.pop th, table.pop td { text-align: left; padding: 4px 8px; border-bottom: 
 table.pop th:not(:first-child), table.pop td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 table.pop tr.tot td { font-weight: 600; border-bottom: 0; }
 .pop-line { margin: 6px 0; font-size: 13px; }
+.hh-pos.turn { box-shadow: 0 0 0 2px var(--accent); }
+.turn-box { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.turn-box select, .turn-own select, #careerSel { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; }
+.turn-own { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.turn-prog { display: inline-flex; gap: 6px; align-items: center; }
+.turn-bar { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.turn-bar i { display: block; height: 100%; background: var(--accent); }
+.grave { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.grave small { display: block; color: var(--muted); }
+.table-wrap { overflow-x: auto; }
+table.careers { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.careers th, table.careers td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+table.careers th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+table.careers .here { font-size: 12px; margin-top: 2px; }
+table.careers .here::before { content: "★ "; color: var(--accent); }
+.checklist { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.checklist h3 { margin: 0 0 8px; font-size: 14px; }
+.ck { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
+.ck input { margin-top: 3px; }
+.ck input:checked + span { color: var(--muted); text-decoration: line-through; }
+.ck .how { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 10px; background: var(--accent-soft); color: var(--ink); white-space: nowrap; }
+.ck .how.myth { background: var(--warn-soft); color: var(--warn); }
+.ck-foot { display: flex; align-items: center; margin-top: 6px; }
 .draghint { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 10px; border-radius: 10px;
   background: var(--hh); font-size: 13px; }
 .rot.next { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
@@ -519,6 +542,7 @@ table.pop tr.tot td { font-weight: 600; border-bottom: 0; }
     <button class="btn" id="statsBtn" title="Statistics: charts and records about wealth, life events and more over time">📈 Stats</button>
     <button class="btn" id="recentBtn" title="Everything that has changed in this neighborhood, newest first">🕘 What's New</button>
     <button class="btn" id="bdayBtn" title="Who grows up next in this neighborhood">🎂 Birthdays <span class="badge soft" id="bdayBadge"></span></button>
+    <button class="btn" id="guidesBtn" title="Graveyard, careers and checklists for your game">📚 Guides</button>
     <button class="btn" id="healthBtn" title="Checks this neighborhood for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button>
   </div>
   <div class="legend">
@@ -528,6 +552,7 @@ table.pop tr.tot td { font-weight: 600; border-bottom: 0; }
 </header>
 
 <div id="updBanner"></div>
+<div id="tipBanner"></div>
 <div id="banner"></div>
 <div class="tablebox" id="tablebox">
   <main class="wrap" id="main"></main>
@@ -767,7 +792,9 @@ async function refresh(force) {
   try {
     const s = await api(`/api/hood/${encodeURIComponent(current)}/stamp`);
     const wasBusy = !!(progress && progress.busy);
+    const wasGame = gameOpen;
     progress = s.progress; gameOpen = !!s.game;
+    if (gameOpen && !wasGame) showPacifierTip();
     if (wasBusy !== !!(progress && progress.busy)) setStatus();
     if (offline) { offline = false; force = true; }
     if (!force && s.stamp === stamp) return;
@@ -791,6 +818,16 @@ async function refresh(force) {
   }
 }
 let progress = null, trackerClosed = false, gameOpen = false;
+/* A reminder when the game opens: babies born early in a session can copy an older sibling's
+   looks ("first-born syndrome"), so roll the pacifier in Create-a-Sim first. Once per 6 hours. */
+function showPacifierTip() {
+  if (store.get("pacifierOff", false) || Date.now() - store.get("pacifierShown", 0) < 6 * 3600e3) return;
+  store.set("pacifierShown", Date.now());
+  $("#tipBanner").innerHTML = `<div class="banner" role="status">🍼 <div><b>The Sims 2 is open.</b> Expecting a baby this session? Roll the pacifier in Create-a-Sim first (randomise a few Sims, then leave without saving) or use a resetter, so the new baby doesn't copy an older sibling's looks.`
+    + `<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" id="tipOk">Got It</button><button class="btn link small" id="tipOff">Don't remind me</button></div></div></div>`;
+  $("#tipOk").onclick = () => { $("#tipBanner").innerHTML = ""; };
+  $("#tipOff").onclick = () => { store.set("pacifierOff", true); $("#tipBanner").innerHTML = ""; toast("Pacifier reminder off. Turn it back on in Settings."); };
+}
 function setStatus() {
   if (!data) return;
   const live = data.status === "live";
@@ -921,7 +958,7 @@ function render(flashChanges) {
     const fundsFlash = flashChanges && prevVals.has(fkey) && prevVals.get(fkey) !== String(fam.funds) ? " flash" : "";
     const pos = real ? (rot().order || []).indexOf(fam.id) + 1 : 0;
     html += `<tr class="hh"><td colspan="${fundsAt}"><span class="hh-lead">`
-      + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}" data-rot-open title="Number ${pos} in your rotation${rot().up_next === fam.id ? ", up next" : ""}. Click to change the order.">${pos}</button>` : "")
+      + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open title="Number ${pos} in your rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn finished this round" : ""}. Click to change the order.">${pos}</button>` : "")
       + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name.toUpperCase())}</button>`
                                      : `<span class="hh-name">${esc(fam.name.toUpperCase())}</span>`) + `</span>`
       + (real && !fam.lot ? `<span class="tag">Family bin</span>` : "")
@@ -1033,7 +1070,7 @@ function renderPanel() {
 function renderPanelInner() {
   ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     birthdays: renderBirthdaysPanel, health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
-    pictures: renderPicturesPanel, match: renderMatchPanel})[panel.kind]();
+    pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel})[panel.kind]();
 }
 const fact = (label, value, wide) => value ? `<div class="fact${wide ? " wide" : ""}"><b>${label}</b><span>${esc(value)}</span></div>` : "";
 async function loadHistory(subject, check) {
@@ -1487,6 +1524,133 @@ async function renderHealthPanel() {
   $("#dBody").innerHTML = html;
 }
 $("#healthBtn").onclick = () => data && openPanel({kind: "health"});
+$("#guidesBtn").onclick = () => data && openPanel({kind: "guides", tab: "graves"});
+
+/* ================= guides: graveyard, careers, checklists ================= */
+function renderGuidesPanel() {
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">📚</span><div class="d-title"><h2 id="dName">Guides</h2><p>Reference for ${esc(data.name)} and your game</p></div>` + closeBtn;
+  $("#dActions").innerHTML = "";
+  const dead = data.sims.filter(x => x.dead && (x.first || x.last));
+  setTabs([["graves", "Graveyard", dead.length], ["careers", "Careers"], ["lists", "Checklists"]]);
+  if (!["graves", "careers", "lists"].includes(panel.tab)) panel.tab = "graves";
+  if (panel.tab === "graves") renderGraves(dead);
+  else if (panel.tab === "careers") renderCareers();
+  else renderChecklists();
+}
+
+/* Graveyard & lineage: every Sim who has died, with their family branch, grouped by family name. */
+let graveQ = "";
+async function renderGraves(dead) {
+  const body = $("#dBody");
+  const sims = simsByGuid();
+  const nm = g => sims.get(g) ? `<button class="simlink" data-open-sim="${g}">${esc(fullName(sims.get(g)))}</button>` : "";
+  const list = gs => gs.map(nm).filter(Boolean).join(", ");
+  const founder = sims.get(data.prefs?.legacy_founder);
+  const gen = new Map();
+  if (founder) legacyGens(founder, sims).forEach((g, i) => g.forEach(x => gen.set(x.guid, i + 1)));
+  const draw = died => {
+    const q = graveQ.trim().toLowerCase();
+    const shown = dead.filter(x => !q || fullName(x).toLowerCase().includes(q) || (x.household || "").toLowerCase().includes(q));
+    const groups = new Map();
+    for (const x of shown.sort((a, b) => (died.get(b.guid) || 0) - (died.get(a.guid) || 0) || fullName(a).localeCompare(fullName(b)))) {
+      const k = x.last || "No family name";
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(x);
+    }
+    const keys = [...groups.keys()].sort((a, b) => a.localeCompare(b));
+    $("#graveList").innerHTML = keys.length ? keys.map(k => `<h3 class="sec">${esc(k)} <span class="count">${groups.get(k).length}</span></h3>` + groups.get(k).map(x => {
+        const t = x.tree || {};
+        const facts = [t.parents?.length ? `Child of ${list(t.parents)}` : "", t.spouses?.length ? `Partner of ${list(t.spouses)}` : "",
+          t.children?.length ? `Parent of ${list(t.children)}` : ""].filter(Boolean);
+        const meta = [x.age && `Died as ${an(x.age).toLowerCase()}`, died.get(x.guid) ? `seen ${when(died.get(x.guid))}` : "",
+          x.household && `${x.household} household`, gen.has(x.guid) ? `generation ${gen.get(x.guid)} of the ${founder.last || fullName(founder)} legacy` : ""].filter(Boolean);
+        return `<div class="grave">${faceHtml(x)}<div><span class="g-name">🪦 ${nm(x.guid)}</span><small>${esc(meta.join(" · "))}</small>`
+          + (facts.length ? `<small>${facts.join(" · ")}</small>` : "") + `</div></div>`;
+      }).join("")).join("") : `<p class="hint">${q ? "Nobody matches that search." : ""}</p>`;
+  };
+  if (!dead.length) { body.innerHTML = `<div class="empty"><h2>No graves yet</h2>Sims who die in ${esc(data.name)} are listed here with their family, so you always know who they were.</div>`; return; }
+  body.innerHTML = `<div class="search" style="margin-bottom:8px"><label class="sr" for="graveQ">Search the graveyard</label><input type="search" id="graveQ" placeholder="Search by name or household…" value="${esc(graveQ)}"></div>`
+    + `<p class="hint" style="margin-top:0">${dead.length} Sim${dead.length === 1 ? "" : "s"} who have died, grouped by family name, newest first. Select a name for their full story and family tree.</p><div id="graveList"></div>`
+    + `<p class="hint">Where a grave or urn sits isn't stored in a way the tracker can read yet, so jot it in a Sim's Notes if you like.</p>`;
+  let died = new Map();
+  draw(died);
+  $("#graveQ").oninput = e => { graveQ = e.target.value; draw(died); };
+  try {
+    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=2000`);
+    died = new Map(changes.filter(c => c.field === "dead" && c.new === "Yes").map(c => [c.subject, c.stamp]));
+    if (panel?.kind === "guides" && panel.tab === "graves" && $("#graveList")) draw(died);
+  } catch { /* dates are a bonus */ }
+}
+
+/* Careers, read from your own game: pay, hours and what each promotion needs. */
+let careerPick = store.get("careerPick", "");
+const hourTxt = h => { h = ((h % 24) + 24) % 24; return h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h} am` : `${h - 12} pm`; };
+function renderCareers() {
+  const body = $("#dBody");
+  const all = Object.entries(OPTS?.career_reqs || {}).filter(([, c]) => !/School|Pet|Owned Business/.test(c.object || ""));
+  if (!all.length) { body.innerHTML = `<div class="empty"><h2>Careers aren't ready yet</h2>The tracker reads them from your game when it starts. Try again in a minute.</div>`; return; }
+  const teenOf = c => /Teen/.test(c.object || "");
+  all.sort((a, b) => teenOf(a[1]) - teenOf(b[1]) || a[1].name.localeCompare(b[1].name));
+  if (!all.some(([g]) => g === careerPick)) careerPick = all[0][0];
+  const c = OPTS.career_reqs[careerPick], j = c.job || {};
+  const label = ([, x]) => `${x.name}${teenOf(x) ? " (teens & elders)" : ""}`;
+  const workers = data.sims.filter(x => x.career_id === careerPick && !x.dead && !x.gone && x.job !== "Retired");
+  const SK = {cooking: "Cooking", mechanical: "Mechanical", charisma: "Charisma", body: "Body", logic: "Logic", creativity: "Creativity", cleaning: "Cleaning"};
+  const rows = c.titles.map((t, i) => {
+    const lv = i + 1;
+    const skills = Object.entries(c.req || {}).filter(([k, v]) => k !== "friends" && v[lv] > 0).map(([k, v]) => `${SK[k] || k} ${Math.round(v[lv] / 100)}`);
+    const friends = c.req?.friends?.[lv] || 0;
+    const hrs = j.hours?.[lv] ? `${hourTxt(j.start[lv])} – ${hourTxt(j.start[lv] + j.hours[lv])}` : "";
+    const here = workers.filter(x => +x.level === lv);
+    return `<tr><td>${lv}</td><td><b>${esc(t)}</b>${here.length ? `<div class="here">${here.map(x => `<button class="simlink" data-open-sim="${x.guid}">${esc(x.first)}</button>`).join(", ")}</div>` : ""}</td>`
+      + `<td>${j.pay?.[lv] ? money(j.pay[lv]) : ""}</td><td>${hrs}${j.days?.[lv] ? `<br><small>${j.days[lv]} days a week</small>` : ""}</td>`
+      + `<td>${skills.join(", ") || "–"}</td><td>${friends || "–"}</td></tr>`;
+  }).join("");
+  body.innerHTML = `<div class="match-pick"><label for="careerSel">Career</label> <select id="careerSel">${all.map(e => opt(e[0], label(e), e[0] === careerPick)).join("")}</select></div>`
+    + `<div class="table-wrap"><table class="careers"><thead><tr><th>Level</th><th>Job</th><th>Pay a day</th><th>Hours</th><th>Skills needed</th><th>Family friends</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    + `<p class="hint">${workers.length ? `In ${esc(data.name)}: ${workers.length} Sim${workers.length === 1 ? "" : "s"} in this career (shown on their level). ` : ""}Read from your own game, so it includes every pack you have. Skills and family friends are what's needed to be promoted to that level.</p>`;
+  $("#careerSel").onchange = e => { careerPick = e.target.value; store.set("careerPick", careerPick); renderCareers(); };
+}
+
+/* Checklists: reference cards with tick-boxes (ticks are kept per neighborhood). Each line says how sure it is. */
+const CHECKLISTS = [
+  {id: "baby", title: "🍼 Before a baby arrives", items: [
+    ["Roll the pacifier: open Create-a-Sim, randomise a few Sims with the dice, then leave without saving (or use a resetter). Without this, a baby born early in a session can copy an older sibling's looks.", "Community tip"],
+    ["Eating cheesecake once the Sim is pregnant gives twins (needs Open for Business).", "Widely reported"],
+    ["Apples and watermelons choose the baby's gender.", "Myth in The Sims 2 (that's The Sims 3)"]]},
+  {id: "school", title: "🎓 Getting into private school", source: "The Sims Wiki. Fan guides disagree on some details.", items: [
+    ["Have a child or teen in the household, then invite the headmaster with the phone.", "Sims Wiki"],
+    ["Greet him soon after he arrives.", "Fan guides"],
+    ["Give him a tour of your best rooms (up to 5 count).", "Sims Wiki"],
+    ["Serve dinner. A good cook helps.", "Sims Wiki"],
+    ["Schmooze him while he's there.", "Sims Wiki"],
+    ["About 90 of 135 points gets the children in.", "Sims Wiki"],
+    ["Children who grow up or join the household later have to apply separately.", "Sims Wiki"],
+    ["Don't use teleporting to speed up the tour. He won't follow.", "Sims Wiki"]]},
+  {id: "session", title: "🎮 Before each play session", items: [
+    ["Have the tracker running, so play time and Sim days are measured.", "Tracker"],
+    ["Check 🔄 Rotation for who's up next and how many Sim days to play.", "Tracker"],
+    ["Make a backup (⚙ Settings → 💾 Back Up Now) before anything risky.", "Tracker"]]},
+];
+async function setTicks(id, ticks) {
+  const all = {...(data.prefs?.checklist || {})};
+  if (ticks.length) all[id] = ticks; else delete all[id];
+  await setPref("checklist", Object.keys(all).length ? all : null);
+}
+function renderChecklists() {
+  const ticks = data.prefs?.checklist || {};
+  $("#dBody").innerHTML = CHECKLISTS.map(c => `<div class="checklist"><h3>${esc(c.title)}</h3>`
+    + c.items.map(([t, how], i) => `<label class="ck"><input type="checkbox" data-ck="${c.id}" data-i="${i}" ${(ticks[c.id] || []).includes(i) ? "checked" : ""}><span>${esc(t)} <i class="how${/Myth/.test(how) ? " myth" : ""}">${esc(how)}</i></span></label>`).join("")
+    + `<div class="ck-foot">${c.source ? `<span class="hint" style="margin:0">Source: ${esc(c.source)}</span>` : ""}<span class="spacer"></span>${(ticks[c.id] || []).length ? `<button class="btn link small" data-ck-clear="${c.id}">Clear ticks</button>` : ""}</div></div>`).join("")
+    + `<p class="hint">Ticks are kept for ${esc(data.name)} only. Lines marked <i>Myth</i> are popular beliefs that don't work in The Sims 2.</p>`;
+  $("#dBody").querySelectorAll("[data-ck]").forEach(b => b.onchange = async () => {
+    const id = b.dataset.ck, on = [...$("#dBody").querySelectorAll(`[data-ck="${id}"]`)].filter(x => x.checked).map(x => +x.dataset.i);
+    try { await setTicks(id, on); } catch (e) { toast(e.message, true); }
+  });
+  $("#dBody").querySelectorAll("[data-ck-clear]").forEach(b => b.onclick = async () => {
+    try { await setTicks(b.dataset.ckClear, []); renderChecklists(); } catch (e) { toast(e.message, true); }
+  });
+}
 
 /* ---------- settings ---------- */
 async function renderSettingsPanel() {
@@ -1522,12 +1686,16 @@ async function renderSettingsPanel() {
     <p class="hint">A copy of the tracker's own data is made every day (the last 7 are kept) in the <b>backups</b> folder next to it.</p>
     <h3 class="sec">Updates</h3>
     <div id="updBox"><p class="hint" style="margin-top:0">Checking…</p></div>
+    <h3 class="sec">Reminders</h3>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pacifierChk" ${store.get("pacifierOff", false) ? "" : "checked"}> 🍼 Remind me to roll the pacifier when the game opens</label>
+    <p class="hint" style="margin:2px 0 0 26px">Helps new babies get their own looks instead of copying an older sibling.</p>
     <h3 class="sec">Close the tracker</h3>
     <p style="margin:0 0 8px">The tracker uses very little power, but you can close it when you're done playing.</p>
     <button class="btn danger" data-act2="quit">⏻ Close the tracker</button>
     <p class="hint">Sims 2 Tracker ${esc(st.version)}</p>`;
   renderUpdBox();
   renderBackupBox();
+  $("#pacifierChk").onchange = e => { store.set("pacifierOff", !e.target.checked); toast(e.target.checked ? "Pacifier reminder on" : "Pacifier reminder off"); };
 }
 /* Neighborhood backups: zip copies of the neighborhood folder, made by the tracker (it only reads the game's files). */
 let bkTimer = null;
@@ -1685,6 +1853,10 @@ function renderHelpPanel() {
     <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
     <p><b>Age Balance:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play Log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households. <b>Last turn</b> above it recaps what happened the last time you played them, so you can pick up the story.</p>
+    <p><b>Turn length:</b> choose how many Sim days each household plays per round (⏱ at the top of This Round), and change it for any one household in its row. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done. A ring round the number in the main table means that household's turn is finished.</p>
+    <h3>Guides</h3>
+    <p>📚 <b>Guides</b> has three tabs. <b>Graveyard</b> lists every Sim who has died, with their parents, partners, children and legacy generation, so nobody's forgotten across rotations. <b>Careers</b> shows every career in your game, level by level: pay, hours, days a week, and the skills and family friends needed, with your Sims marked on their level. <b>Checklists</b> are tick-off cards for things like getting into private school, each line marked as confirmed, reported or a myth.</p>
+    <p>When the game opens, a 🍼 reminder suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks. Turn it off in ⚙ Settings.</p>
     <h3>Album</h3>
     <p>📷 <b>Album</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, select <b>📷 Add Photos</b> to put them in a note. The tracker keeps its own copy of every photo.</p>
     <h3>Stats</h3>
@@ -2062,12 +2234,27 @@ function lastPlayedText(f, long) {
   const extra = [lp.secs ? `for ${dur(lp.secs)}` : "", lp.days != null ? daysTxt(lp.days) : ""].filter(Boolean).join(", ");
   return `Last played ${ago(lp.at)}${long ? ` (${clock(lp.at)})` : ""}${extra ? " · " + extra : ""}`;
 }
+const TURN_CHOICES = [1, 2, 3, 4, 5, 6, 7, 10, 14];
+function turnBoxHtml() {
+  const def = data.prefs?.turn_days || 0;
+  return `<div class="turn-box"><label for="turnDays">⏱ Each household's turn:</label> <select id="turnDays">${opt(0, "no set length", !def)}`
+    + TURN_CHOICES.map(n => opt(n, daysTxt(n), n === def)).join("") + `</select>`
+    + `<span class="hint" style="margin:0">${def ? "Change it for one household in its row below." : "Choose how many Sim days to play each household per round."}</span></div>`;
+}
+function turnHtml(f, info) {
+  if (!info.target) return "";
+  const got = info.round_days || 0, pct = Math.min(100, got / info.target * 100);
+  return `<span class="turn-prog" title="Sim days played this round">${info.turn_done ? "✓ " : ""}${got} of ${daysTxt(info.target)}<span class="turn-bar"><i style="width:${pct}%"></i></span></span>`;
+}
 function rotRow(f, r, i) {
   const info = r.fams[f.id] || {}, sims = simsByGuid();
   const members = f.members.map(g => sims.get(g)).filter(s => s && !s.dead);
   const bd = members.map(bday).filter(Boolean).sort((a, b) => a.days - b.days)[0];
   const played = r.round.played?.includes(f.id), next = r.up_next === f.id;
-  const status = played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up Next</span>` : `<span class="tag grey">Waiting</span>`;
+  const short = played && info.target && !info.turn_done;
+  const status = short ? `<span class="tag">${next ? "Up Next · " : ""}Turn not finished</span>` : played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up Next</span>` : `<span class="tag grey">Waiting</span>`;
+  const own = data.prefs?.turn_days_fam?.[f.id] || 0;
+  const turnSel = data.prefs?.turn_days || own ? `<label class="turn-own" title="This household's turn length">Turn <select data-turn-fam="${f.id}" aria-label="Turn length for ${esc(f.name)}">${opt(0, "usual", !own)}${TURN_CHOICES.map(n => opt(n, daysTxt(n), n === own)).join("")}</select></label>` : "";
   const line = played
     ? "This round: " + ([info.round_days != null ? daysTxt(info.round_days) : "", info.round_secs ? shortDur(info.round_secs) : ""].filter(Boolean).join(" · ") || "played")
     : lastPlayedText(f);
@@ -2076,7 +2263,7 @@ function rotRow(f, r, i) {
     + `<span class="grip" title="Drag to change the order" aria-hidden="true">⠿</span>`
     + `<span class="rot-n" title="Number ${i + 1} in the rotation">${i + 1}</span>`
     + `<div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> ${status}`
-    + `<small>${line}</small>`
+    + `<small>${line}</small>` + (info.target ? `<small>${turnHtml(f, info)}</small>` : "") + turnSel
     + `<small>${bd ? `🎂 Next birthday in ${bd.days} day${bd.days === 1 ? "" : "s"}` : ""}${bd && behind ? "" : ""}${behind ? (bd ? behind : behind.replace(/^ · /, "")) : ""}</small></div>`
     + `<span class="faces">${members.slice(0, 6).map(m => faceHtml(m)).join("")}</span>`
     + `<span class="mv"><button class="btn link small" data-rot-move="-1" title="Move up" aria-label="Move ${esc(f.name)} up">▲</button>`
@@ -2147,7 +2334,9 @@ function renderRotationPanel() {
       + (rd.typical_days != null ? `<br>Households played <b>${daysTxt(rd.typical_days)}</b> each so far this round.` : "") + `</div></div>`
       + (next ? `<div class="promo" style="margin-bottom:14px"><b style="font-size:15px">▶ Up next: <button class="simlink" data-act="family" data-id="${next.id}">${esc(next.name)}</button></b>`
         + `<div class="hint" style="margin-top:4px">${lastPlayedText(next, true)}`
-        + (rd.typical_days ? ` · play about <b>${daysTxt(Math.max(1, rd.typical_days - (nextInfo.drift || 0)))}</b> to keep in step` : driftTxt(nextInfo.drift)) + `</div></div>` : "")
+        + (nextInfo.target ? ` · play <b>${daysTxt(Math.max(1, nextInfo.target - (nextInfo.round_days || 0)))}</b>${nextInfo.round_days ? " more" : ""} this turn`
+           : rd.typical_days ? ` · play about <b>${daysTxt(Math.max(1, rd.typical_days - (nextInfo.drift || 0)))}</b> to keep in step` : driftTxt(nextInfo.drift)) + `</div></div>` : "")
+      + turnBoxHtml()
       + (order.length > 1 ? `<div class="draghint">✋ <span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
         + (r.fixed?.length ? ` You're using your own order. <button class="btn link small" id="rotAuto" style="padding:0">Use Automatic Order</button>` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
       + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
@@ -2157,6 +2346,15 @@ function renderRotationPanel() {
       + `Drag a household by the ⠿ grip to change the order.</p>`
       + (r.tracked ? `<p class="hint"><button class="btn link small" id="rotBreak" style="padding:0">Start a New Round</button> (if you want to begin again before everyone has had a turn)</p>` : "");
     wireRotationDrag($("#rotList"));
+    $("#turnDays")?.addEventListener("change", async e => {
+      const v = +e.target.value;
+      try { await setPref("turn_days", v || null); await refresh(true); renderPanel(); toast(v ? `Each turn is now ${daysTxt(v)}` : "Turn length off"); } catch (err) { toast(err.message, true); }
+    });
+    body.querySelectorAll("[data-turn-fam]").forEach(sel => sel.onchange = async () => {
+      const own = {...(data.prefs?.turn_days_fam || {})};
+      if (+sel.value) own[sel.dataset.turnFam] = +sel.value; else delete own[sel.dataset.turnFam];
+      try { await setPref("turn_days_fam", Object.keys(own).length ? own : null); await refresh(true); renderPanel(); toast("Saved ✓"); } catch (err) { toast(err.message, true); }
+    });
     $("#rotAuto")?.addEventListener("click", () => { if (confirm("Go back to the automatic order? Households will be numbered in the order you play them.")) saveOrder([], "Using the automatic order"); });
     $("#rotBreak")?.addEventListener("click", async () => {
       if (!confirm("Start a new round now? Everyone goes back to “waiting”.")) return;
