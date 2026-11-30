@@ -11,10 +11,9 @@ Each finding: {"level": "warn" | "info", "title", "detail", "advice", "names": [
 """
 import glob
 import os
-import struct
 
 import sims2data as S
-from dbpf import Package, open_cached
+from dbpf import open_cached
 
 KEY_TYPES = {S.T_SDSC: "Sim", S.T_FAMI: "household", S.T_SREL: "relationship", S.T_SWAF: "wants",
              S.T_NGBH: "memories", S.T_FAMILY_TIES: "family tree", S.T_STR: "text"}

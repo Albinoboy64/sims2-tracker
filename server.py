@@ -18,7 +18,6 @@ import socket
 import sys
 import threading
 import time
-import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
@@ -30,7 +29,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "3.8"
+VERSION = "3.9"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -369,10 +368,8 @@ def export_rows(data):
         members = [sims[g] for g in fam["members"] if g in sims and not sims[g]["dead"]]
         if not members:
             continue
-        fnote = n.get("family:%d" % fam["id"], {})
         fam_notes = notes_text("family:%d" % fam["id"])
         for k, s in enumerate(members):
-            sn = n.get(s["guid"], {})
             sim_notes = notes_text(s["guid"])
             if k == 0 and fam_notes:
                 sim_notes = "Household: " + fam_notes + (" | " + sim_notes if sim_notes else "")
@@ -664,7 +661,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"error": "not found"})
         except (ConnectionError, BrokenPipeError):
             return None
-        except Exception as e:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
             log.exception("GET %s failed", path)
             return self._send(500, {"error": "Something went wrong. Details are in tracker.log."})
 

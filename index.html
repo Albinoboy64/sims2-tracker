@@ -170,9 +170,8 @@ thead th.mine { color: #a07d10; }
 @media (prefers-color-scheme: dark) { thead th.mine { color: #e3c260; } }
 tbody tr:not(.hh):hover td { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
 tr.hh td { background: var(--hh); padding-top: 9px; padding-bottom: 9px; }
-.hh-name { position: sticky; left: calc(12px - var(--padx)); display: inline-block; font-weight: 700; letter-spacing: .05em; background: none; border: 0; padding: 0; color: inherit; font-size: 13.5px; }
+.hh-name { display: inline-block; font-weight: 700; letter-spacing: .05em; background: none; border: 0; padding: 0; color: inherit; font-size: 13.5px; }
 .hh-lead { position: sticky; left: calc(12px - var(--padx)); display: inline-flex; align-items: center; gap: 8px; }
-.hh-lead .hh-name { position: static; }
 .hh-pos { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; background: var(--panel); color: var(--ink); font-weight: 800; font-size: 11.5px; cursor: pointer; flex: none; }
 .hh-pos.next { background: var(--accent); color: var(--accent-ink); }
 .hh-pos:hover { box-shadow: 0 0 0 2px var(--accent); }
@@ -588,7 +587,7 @@ const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? " selected" : "
 
 /* ================= state ================= */
 let hoods = [], instances = [], current = store.get("hood", null), curLoc = store.get("loc", null), data = null, stamp = null, OPTS = null;
-let prevVals = new Map(), editing = false, panel = null, panelDirty = false;
+let prevVals = new Map(), panel = null, panelDirty = false;
 const simsByGuid = () => new Map(data.sims.map(s => [s.guid, s]));
 const fullName = s => `${s.first} ${s.last}`.trim() || "Unnamed Sim";
 const famById = id => data.families.find(f => f.id === id);
@@ -753,7 +752,6 @@ async function refresh(force) {
     if (wasBusy !== !!(progress && progress.busy)) setStatus();
     if (offline) { offline = false; force = true; }
     if (!force && s.stamp === stamp) return;
-    if (editing) return;                         // don't redraw while you're typing
     const d = await api(`/api/hood/${encodeURIComponent(current)}`);
     const first = stamp === null, newSave = !first && d.stamp !== stamp;
     data = d; stamp = d.stamp;

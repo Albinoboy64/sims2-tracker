@@ -300,16 +300,22 @@ class Store:
                 pass
         return dest
 
+    # Typed boxes that no longer exist (Notes column; Role, Generation, Secondary Asp. and
+    # Sub-Hobby are now worked out or read from the save): anything typed in them becomes a note.
+    RETIRED_FIELDS = {"notes": "", "subhobby": "Sub-Hobby: ", "role": "Role: ", "generation": "Generation: ",
+                      "asp2": "Secondary aspiration: "}
+
     def _migrate_notes_column(self):
-        """The old single "Notes" column becomes each Sim's first note."""
         with self.lock, self.conn:
-            rows = self.conn.execute("SELECT hood, key, value FROM notes WHERE field='notes'").fetchall()
+            marks = ",".join("?" * len(self.RETIRED_FIELDS))
+            rows = self.conn.execute(f"SELECT hood, key, field, value FROM notes WHERE field IN ({marks})",
+                                     tuple(self.RETIRED_FIELDS)).fetchall()
             for r in rows:
-                if r["value"]:
+                if (r["value"] or "").strip():
                     now = time.time()
                     self.conn.execute("INSERT INTO journal (hood, subject, text, created, updated) VALUES (?,?,?,?,?)",
-                                      (r["hood"], r["key"], r["value"], now, now))
-            self.conn.execute("DELETE FROM notes WHERE field='notes'")
+                                      (r["hood"], r["key"], self.RETIRED_FIELDS[r["field"]] + r["value"].strip(), now, now))
+            self.conn.execute(f"DELETE FROM notes WHERE field IN ({marks})", tuple(self.RETIRED_FIELDS))
 
     # ---------- free-form notes on Sims and households ----------
     def journal(self, hood):

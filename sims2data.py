@@ -47,7 +47,6 @@ O_AGE_DAYS_LEFT = 0x144
 # Checked in game: Isabel Baldwin 32,500 (stored 3,250) and Benjamin Baldwin 8,500 (850).
 O_ASP_POINTS = 0x14E
 NEXT_STAGE = {"Baby": "Toddler", "Toddler": "Child", "Child": "Teen", "Teen": "Adult", "Adult": "Elder"}
-O_ENTHUSIASM = 0x1A4    # 10 x uint16, same order as HOBBIES
 GUID_OFFSET = {0x20: 0x162, 0x2C: 0x19E, 0x33: 0x1D6, 0x36: 0x1DC}
 
 # Skills and personality, stored as 0-1000 (the game shows 0-10). Skill offsets were
@@ -112,29 +111,6 @@ def reload_tables():
     """Pick up careers.json / wants.json after they've been (re)built."""
     global CAREERS, WANTS
     CAREERS, WANTS = load_table("careers.json"), load_table("wants.json")
-
-
-def default_neighborhoods_dir():
-    """The Neighborhoods folder with the most recently saved neighborhood (there can
-    be several Sims 2 folders, e.g. old installs, OneDrive or a Legacy Collection)."""
-    home = os.path.expanduser("~")
-    best, best_t = None, -1.0
-    for docs in (os.path.join(home, "Documents"), os.path.join(home, "OneDrive", "Documents")):
-        for d in glob.glob(os.path.join(docs, "EA Games", "The Sims*2*", "Neighborhoods")):
-            times = [os.path.getmtime(p) for p in glob.glob(os.path.join(d, "*", "*_Neighborhood.package"))]
-            t = max(times) if times else 0.0
-            if t > best_t:
-                best, best_t = d, t
-    return best
-
-
-def list_neighborhoods(root):
-    out = []
-    for path in sorted(glob.glob(os.path.join(root, "*", "*_Neighborhood.package"))):
-        hood_id = os.path.basename(os.path.dirname(path))
-        out.append({"id": hood_id, "name": neighborhood_name(path) or hood_id,
-                    "mtime": os.path.getmtime(path)})
-    return out
 
 
 def neighborhood_name(package_path):

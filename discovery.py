@@ -284,12 +284,6 @@ def _dedupe_dirs(paths):
     return out
 
 
-def label_for(path):
-    """A friendly name, e.g. 'The Sims 2 Ultimate Collection'."""
-    name = os.path.basename(os.path.normpath(path)) or path
-    return name.replace("™", "").replace("  ", " ").strip()
-
-
 if __name__ == "__main__":
     t = time.time()
     print("quick:", quick_scan(), f"{time.time() - t:.2f}s")
