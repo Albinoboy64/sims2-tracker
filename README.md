@@ -65,16 +65,17 @@ the 🎮 button, and manage them in ⚙ Settings.
   skills, 5 personality traits, current wants and fears, and exactly what they
   still need for their **next promotion** (skills and household friends, from
   the game's own career rules). **Show ▾** adds skill or personality columns.
-- **🌳 Family:** grandparents down to grandchildren. Point at someone
+- **🌳 Family Tree:** grandparents down to grandchildren. Point at someone
   for a quick summary, or click them for their details. Switch to **👑 Legacy**,
   pick a founder, and see every generation of descendants. Mark each
   generation's heir, fill in everyone's Gen box in one go, and **🖼 Save as
-  picture** to keep the tree as a PNG.
+  Picture** to keep the tree as a PNG.
 - **💞 Relationships:** couples, crushes, love triangles, best friends, enemies
   and Sims without friends, plus a Relationships tab for every Sim. New crushes,
   best friends and enemies appear in What's new.
-- **🔄 Rotation, all automatic:** a household counts as played when the game
-  saves its lot. Rounds end once every household has been played and the next
+- **🔄 Rotation, all automatic:** households are numbered for you in the order
+  you play them (type a number to move one). A household counts as played when
+  the game saves its lot. Rounds end once every household has been played and the next
   one starts by itself. The order repeats how you played last round (or type a
   number in the Rotation box to fix a place), and **Up next** shows who's due.
   **Keeping in step** counts the Sim days each household has played (from the
@@ -83,23 +84,23 @@ the 🎮 button, and manage them in ⚙ Settings.
   so the tracker measures it while it's running.
 - **While you were away:** a household's Members tab lists what happened to
   its Sims while you were playing other households.
-- **📷 Pictures:** snapshots from Storytelling mode and family albums, grouped
+- **📷 Album:** snapshots from Storytelling mode and family albums, grouped
   by household. Add them to any note. The tracker keeps its own copy.
-- **📈 Stats:** household wealth over time, life events per week, population,
+- **📈 Stats (Statistics):** household wealth over time, life events per week, population,
   and neighborhood records (richest household, most skilled Sim…).
-- **🕘 What's new:** promotions, birthdays, new partners, deaths, money and
+- **🕘 What's New:** promotions, birthdays, new partners, deaths, money and
   your own notes, newest first.
 - **🎂 Birthdays:** the *Grows up in* column shows the Sim days left on each
   Sim's age bar, and the Birthdays list shows who grows up next. The badge
   counts birthdays in the next 2 days.
-- **🩺 Health:** a read-only check for the usual signs of a damaged
+- **🩺 Health Check:** a read-only check for the usual signs of a damaged
   neighborhood (missing or duplicate Sims, broken family trees, Sims in two
   households, unreadable data, empty neighborhood folders). It runs every time
   you save. EA's own neighborhoods ship with some leftovers, so the tracker
   compares with the game's original copy and marks those "came with the game".
 - **Search** for any Sim by name, job, LTW or note, and use **Show ▾** to
   include family-bin households, townies, Sims who died or Sims who left the save.
-- **⬇ Excel** downloads the neighborhood in the original spreadsheet layout,
+- **⬇ Export** downloads the neighborhood in the original spreadsheet layout,
   if you ever want a copy. You don't need it: everything stays in the tracker.
 - **? Help** explains all of this inside the app.
 

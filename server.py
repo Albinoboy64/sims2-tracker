@@ -30,7 +30,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "3.1"
+VERSION = "3.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("rotation", "role", "asp2", "subhobby", "generation", "heir")
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -324,6 +324,7 @@ WIDTHS = [9, 14, 13, 13, 11, 9, 12, 12, 10, 30, 15, 6, 24, 16, 11, 11, 10, 22, 4
 def export_rows(data):
     n, goals, journal = data["notes"], data.get("goals", {}), data.get("journal", {})
     played = ((data.get("rotation") or {}).get("fams") or {})
+    auto_pos = {f: i + 1 for i, f in enumerate((data.get("rotation") or {}).get("order") or [])}
     sims = {s["guid"]: s for s in data["sims"]}
     rows = [HEADERS]
 
@@ -346,7 +347,7 @@ def export_rows(data):
                 sim_notes = "Household: " + fam_notes + (" | " + sim_notes if sim_notes else "")
             g = goals.get(s["guid"])
             rows.append([
-                fnote.get("rotation", "") if k == 0 else "", fam["name"].upper() if k == 0 else "",
+                (fnote.get("rotation") or auto_pos.get(fam["id"], "")) if k == 0 else "", fam["name"].upper() if k == 0 else "",
                 s["last"], s["first"], sn.get("role", ""), s["age"], s["zodiac"], s["aspiration"],
                 s.get("asp2") or sn.get("asp2", ""), s["ltw"], s["career"], s["level"] if s["level"] != "" else "",
                 s["job"], s["hobby"], sn.get("subhobby", ""), fam["funds"] if k == 0 else "",

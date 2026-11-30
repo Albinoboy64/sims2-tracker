@@ -821,10 +821,14 @@ class Store:
         for f, ss in prev_round["fams"].items():
             first_play[f] = min(x["end"] for x in ss)
 
+        # Automatic order: as you played them last round (this round, in round 1), then whoever
+        # has waited longest. A number typed in a household's Rotation box moves it to that place.
         def key(f):
-            n = num(f)
-            return (n is None, n or 0, f not in first_play, first_play.get(f, 0), last_end.get(f, 0), fams[f]["name"].lower())
-        order = sorted(active, key=key)
+            return (f not in first_play, first_play.get(f, 0), last_end.get(f, 0), fams[f]["name"].lower())
+        order = sorted((f for f in active if num(f) is None), key=key)
+        for f in sorted((f for f in active if num(f) is not None), key=lambda f: (num(f), fams[f]["name"].lower())):
+            order.insert(max(0, min(len(order), int(num(f)) - 1)), f)
+        fixed = [f for f in active if num(f) is not None]
         if complete:
             up_next = order[0] if order else None
         else:
@@ -861,4 +865,4 @@ class Store:
                for x in sessions[-60:]][::-1]
         return {"round": {"n": cur["n"], "start": cur["start"], "complete": complete, "played": sorted(cur["fams"]),
                           "typical_days": played_days[len(played_days) // 2] if played_days else None},
-                "order": order, "up_next": up_next, "fams": info, "log": log, "tracked": bool(sessions)}
+                "order": order, "fixed": fixed, "up_next": up_next, "fams": info, "log": log, "tracked": bool(sessions)}

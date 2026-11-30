@@ -50,11 +50,11 @@ button:disabled { cursor: default; opacity: .5; }
 .dot.off { background: var(--warn); animation: none; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70% { box-shadow: 0 0 0 8px transparent; } 100% { box-shadow: none; } }
 
-.tools { display: flex; align-items: center; gap: 6px 6px; padding: 0 20px 10px; flex-wrap: wrap; }
-.tools > .btn, .tools > details > summary.btn { padding: 6px 10px; font-size: 13px; }
+.tools { display: flex; align-items: center; gap: 6px 5px; padding: 0 20px 10px; flex-wrap: wrap; }
+.tools > .btn, .tools > details > summary.btn { padding: 6px 9px; font-size: 13px; }
 .tools .search { margin-right: 4px; }
 .corner { display: flex; gap: 6px; }
-.search { flex: 0 1 280px !important; min-width: 170px !important; }
+.search { flex: 0 1 230px !important; min-width: 150px !important; }
 .nextchip { font-weight: 600; color: var(--accent-strong); max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .nextchip:empty { display: none; }
 .search { position: relative; flex: 0 1 320px; min-width: 200px; }
@@ -156,7 +156,7 @@ tr.hh td { background: var(--hh); padding-top: 9px; padding-bottom: 9px; }
 button.hh-name:hover { color: var(--accent-strong); text-decoration: underline; }
 .hh-meta { color: var(--muted); margin-left: 10px; font-size: 12.5px; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
-td.wrapcell { white-space: normal; min-width: 170px; }
+td.wrapcell { white-space: normal; min-width: 230px; }
 tr.dim td { color: var(--muted); }
 .sim { display: inline-flex; align-items: center; gap: 8px; }
 .simlink { background: none; border: 0; padding: 0; color: inherit; font-weight: 600; text-align: left; }
@@ -170,6 +170,9 @@ tr.dim td { color: var(--muted); }
 .mine-cell:focus { border: 1px solid var(--accent); background: var(--panel); box-shadow: 0 0 0 3px var(--accent-soft); }
 .mine-cell:empty::before { content: attr(data-placeholder); color: var(--muted); opacity: 0; }
 .mine-cell:empty:hover::before, .mine-cell:empty:focus::before { opacity: .75; }
+.mine-cell.has-auto:empty::before { opacity: .85; font-style: italic; }
+.mine-input.has-auto::placeholder { font-style: italic; }
+.autodemo { color: var(--muted); font-style: italic; }
 .note-btn { background: none; border: 0; padding: 2px 4px; color: var(--accent-strong); font-weight: 600; max-width: 280px;
   text-align: left; display: inline-flex; gap: 6px; align-items: center; border-radius: 6px; }
 .note-btn:hover { background: var(--accent-soft); }
@@ -381,6 +384,9 @@ th.sk { text-align: center; }
 .rot [data-rot-out] { opacity: 0; }
 .rot:hover [data-rot-out], .rot [data-rot-out]:focus { opacity: 1; }
 .rot input.num { width: 46px; text-align: center; padding: 5px; border: 1px dashed var(--mine-line); background: var(--mine); border-radius: 6px; }
+.rot input.num.rot-pos { width: 38px; height: 34px; border-radius: 50%; padding: 0; font-weight: 800; text-align: center; flex: none; }
+.rot.next input.rot-pos { border: 2px solid var(--accent); }
+.rot input.rot-pos.has-auto::placeholder { color: var(--ink); font-style: normal; opacity: .8; }
 .rot .who2 { flex: 1; min-width: 0; }
 .rot small { display: block; color: var(--muted); }
 .rot .faces { display: flex; }
@@ -454,10 +460,10 @@ th.sk { text-align: center; }
     <div class="search">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <label class="sr" for="q">Search</label>
-      <input type="search" id="q" placeholder="Search Sims, careers, LTWs, notes…" autocomplete="off">
+      <input type="search" id="q" placeholder="Search Sims…" title="Search by name, career, Lifetime Want, notes and more. Press / to jump here." autocomplete="off">
     </div>
     <details class="menu" id="showMenu">
-      <summary class="btn">Show ▾</summary>
+      <summary class="btn" title="Choose which Sims and columns to show">Show ▾</summary>
       <div class="menu-panel">
         <label><input type="checkbox" id="showFaces" checked><span>Faces<small>Each Sim's in-game portrait.</small></span></label>
         <label><input type="checkbox" id="showBin" checked><span>Family bin households<small>Households that aren't living on a lot.</small></span></label>
@@ -470,20 +476,20 @@ th.sk { text-align: center; }
       </div>
     </details>
     <span class="spacer"></span>
-    <button class="btn" id="treeBtn" title="Family tree and legacy (generations, heirs)">🌳 Family</button>
-    <button class="btn" id="relBtn" title="Couples, crushes, best friends and enemies">💞 Relationships</button>
-    <button class="btn" id="rotBtn" title="Who to play next, and keeping households in step">🔄 Rotation <span class="nextchip" id="rotNext"></span></button>
-    <button class="btn" id="picsBtn" title="Pictures from the game's Storytelling mode">📷 Pictures</button>
-    <button class="btn" id="statsBtn" title="How your neighborhood changes over time">📈 Stats</button>
-    <button class="btn" id="recentBtn">🕘 What's new</button>
-    <button class="btn" id="bdayBtn" title="Upcoming birthdays in this neighborhood">🎂 Birthdays <span class="badge soft" id="bdayBadge"></span></button>
-    <button class="btn" id="healthBtn" title="Check this neighborhood for signs of damage (read-only)">🩺 Health <span class="badge" id="healthBadge"></span></button>
-    <a class="btn" id="exportBtn" href="#" title="Download this neighborhood as an Excel spreadsheet">⬇ Excel</a>
+    <button class="btn" id="treeBtn" title="Family trees, and legacy tools for following a family through the generations">🌳 Family Tree</button>
+    <button class="btn" id="relBtn" title="Couples, crushes, best friends and enemies in this neighborhood">💞 Relationships</button>
+    <button class="btn" id="rotBtn" title="Who to play next, and keeping every household the same age">🔄 Rotation <span class="nextchip" id="rotNext"></span></button>
+    <button class="btn" id="picsBtn" title="Snapshots from Storytelling mode and family albums">📷 Album</button>
+    <button class="btn" id="statsBtn" title="Statistics: charts and records about wealth, life events and more over time">📈 Stats</button>
+    <button class="btn" id="recentBtn" title="Everything that has changed in this neighborhood, newest first">🕘 What's New</button>
+    <button class="btn" id="bdayBtn" title="Who grows up next in this neighborhood">🎂 Birthdays <span class="badge soft" id="bdayBadge"></span></button>
+    <button class="btn" id="healthBtn" title="Checks this neighborhood for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button>
+    <a class="btn" id="exportBtn" href="#" title="Download this neighborhood as an Excel spreadsheet">⬇ Export</a>
   </div>
   <div class="legend">
-    <span>Click a <b>name</b> for details, notes and history.</span>
-    <span><span class="swatch"></span>Yellow boxes are yours to fill in. They save automatically.</span>
-    <span>Everything else updates by itself when you save in the game.</span>
+    <span>Select a <b>name</b> to see a Sim's details.</span>
+    <span><span class="swatch"></span>Yellow fields are yours to edit. <span class="autodemo">Pale text</span> was filled in for you.</span>
+    <span>Everything else updates each time you save your game.</span>
   </div>
 </header>
 
@@ -502,12 +508,12 @@ th.sk { text-align: center; }
 <section class="treeview" id="treeview" aria-label="Family tree">
   <div class="tv-bar">
     <h2 id="treeTitle">Family tree</h2>
-    <div class="tv-modes" role="group" aria-label="View"><button id="modeFamily" aria-pressed="true">Close family</button><button id="modeLegacy" aria-pressed="false">👑 Legacy</button></div>
+    <div class="tv-modes" role="group" aria-label="View"><button id="modeFamily" aria-pressed="true" title="Parents, grandparents, children and grandchildren of one Sim">Close Family</button><button id="modeLegacy" aria-pressed="false" title="Every generation of a founder's descendants, with heirs">👑 Legacy</button></div>
     <label class="sr" for="treePick">Show the family of</label>
     <select id="treePick"></select>
     <label><input type="checkbox" id="treeFaces" checked> Faces</label>
     <button class="btn" id="treeBack">← Back</button>
-    <button class="btn" id="treePng" title="Save this tree as a picture (PNG) in your Downloads folder">🖼 Save as picture</button>
+    <button class="btn" id="treePng" title="Save this tree as a picture in your Downloads folder">🖼 Save as Picture</button>
     <button class="btn primary" id="treeClose">Close</button>
   </div>
   <div class="tree" id="tree"></div>
@@ -742,7 +748,7 @@ async function refresh(force) {
     offline = true;
     $("#dot").className = "dot off";
     $("#status").textContent = "Tracker has stopped";
-    $("#banner").innerHTML = `<div class="banner" role="alert">⚠ <div><b>The tracker has stopped.</b> Double-click <b>Start Tracker.bat</b> to start it again. This page reconnects by itself.</div></div>`;
+    $("#banner").innerHTML = `<div class="banner" role="alert">⚠ <div><b>The tracker has stopped.</b> Open <b>Sims 2 Tracker</b> again to continue. This page reconnects by itself.</div></div>`;
   }
 }
 let progress = null, trackerClosed = false, gameOpen = false;
@@ -764,27 +770,27 @@ function setStatus() {
 
 /* ================= the table ================= */
 const COLS = [
-  ["rotation", "Rotation", "mine", "Optional: a number fixes this household's place in the rotation. Leave it empty and the tracker repeats the order you played last round."],
-  ["household", "Household", "", "The household the Sim lives in."],
-  ["last", "Last name", "", ""],
-  ["first", "First name", "", "Click a name to see everything about that Sim."],
-  ["role", "Role", "mine", "Your label for them, e.g. Founder, Spouse, Heir."],
-  ["age", "Age", "", "Life stage, from your save."],
-  ["bday", "Grows up in", "", "Sim days until they reach the next life stage, from the game's age bar. Sims only age while their household is being played."],
-  ["zodiac", "Zodiac", "", "Star sign, from the Sim's personality."],
-  ["aspiration", "Aspiration", "", "Main aspiration, from your save."],
-  ["asp2", "2nd Asp", "mine", "Secondary aspiration (Free Time). Filled in from your save when the Sim has one, otherwise you can type it."],
-  ["ltw", "LTW", "", "Lifetime want, from your save."],
-  ["goal", "Custom LTW", "", "Your own lifetime goal for the Sim. Set one in their details."],
-  ["career", "Career", "", "Career track, from your save."],
+  ["rotation", "Rotation", "mine", "Play order. Numbered for you as you play (the order you played last round). Type a number to move this household; clear it to go back to automatic."],
+  ["household", "Household", "", "The household this Sim lives in."],
+  ["last", "Last Name", "", ""],
+  ["first", "First Name", "", "Select a name to see everything about this Sim."],
+  ["role", "Role", "mine", "Founder, Heir, Spouse or Spare: filled in for you once you choose a legacy founder. Type your own to change it."],
+  ["age", "Life Stage", "", "From your saved game."],
+  ["bday", "Ages Up In", "", "Sim days until this Sim's next birthday, from their age bar. Sims only age while their household is being played."],
+  ["zodiac", "Zodiac", "", "Star sign, from your saved game."],
+  ["aspiration", "Aspiration", "", "From your saved game."],
+  ["asp2", "Secondary Asp.", "mine", "Secondary aspiration (Free Time). Filled in from your saved game when the Sim has one; otherwise you can type it."],
+  ["ltw", "Lifetime Want", "", "From your saved game."],
+  ["goal", "Custom Goal", "", "A goal you set for this Sim yourself. The tracker ticks it off when it happens in your game."],
+  ["career", "Career", "", "From your saved game."],
   ["level", "Level", "", "Career level."],
-  ["job", "Job", "", "Job title (or Retired)."],
-  ["hobby", "Hobby", "", "The hobby the Sim was born to love (Free Time)."],
-  ["subhobby", "Sub-hobby", "mine", "Your own note on their hobby."],
-  ["funds", "Bank acct", "", "Household funds, from your save."],
-  ["generation", "Gen", "mine", "Which generation they are, e.g. 1, 2, 3."],
-  ["partner", "Partner", "", "Spouse, fiancé(e) or steady partner, from your save."],
-  ["notes", "Notes", "", "Your notes about this Sim. Click to read or add one."],
+  ["job", "Job", "", "Job title, or Retired."],
+  ["hobby", "Hobby", "", "The hobby this Sim was born to love (Free Time)."],
+  ["subhobby", "Sub-Hobby", "mine", "Your own note about their hobby."],
+  ["funds", "Family Funds", "", "From your saved game."],
+  ["generation", "Generation", "mine", "Filled in for you once you choose a legacy founder (founder = 1). Type your own to change it."],
+  ["partner", "Partner", "", "Spouse, fiancé(e) or steady partner, from your saved game."],
+  ["notes", "Notes", "", "Your notes about this Sim. Select to read or add one."],
 ];
 const SKILLS = [["cooking", "Cooking"], ["mechanical", "Mechanical"], ["charisma", "Charisma"], ["body", "Body"], ["logic", "Logic"], ["creativity", "Creativity"], ["cleaning", "Cleaning"]];
 const TRAITS = [["neat", "Neat", "Sloppy"], ["outgoing", "Outgoing", "Shy"], ["active", "Active", "Lazy"], ["playful", "Playful", "Serious"], ["nice", "Nice", "Grouchy"]];
@@ -826,8 +832,39 @@ function groupsToShow() {
   return groups;
 }
 function mineCell(key, field, value, label) {
-  return `<span class="mine-cell" contenteditable="plaintext-only" role="textbox" aria-label="${esc(label)}" title="Click to type"`
-    + ` data-key="${esc(key)}" data-field="${field}" data-placeholder="${esc(label)}" spellcheck="false">${esc(value)}</span>`;
+  const auto = value ? "" : autoValue(key, field);
+  return `<span class="mine-cell${auto ? " has-auto" : ""}" contenteditable="plaintext-only" role="textbox" aria-label="${esc(label)}${auto ? `: ${esc(auto)} (automatic)` : ""}"`
+    + ` title="${auto ? `Filled in for you: ${esc(auto)}. Select to type your own.` : "Select to type"}"`
+    + ` data-key="${esc(key)}" data-field="${field}" data-placeholder="${esc(auto || label)}" spellcheck="false">${esc(value)}</span>`;
+}
+/* Values the tracker fills in by itself when you haven't typed your own:
+   Rotation from the play order, Generation and Role from the legacy founder. */
+function autoValue(key, field) {
+  if (field === "rotation" && key.startsWith("family:")) {
+    const i = (rot().order || []).indexOf(+key.slice(7));
+    return i >= 0 ? String(i + 1) : "";
+  }
+  if (field === "generation" || field === "role") {
+    const a = legacyAuto().get(key);
+    return a ? String(field === "generation" ? a.gen : a.role) : "";
+  }
+  return "";
+}
+let legacyCache = {sig: null, map: new Map()};
+function legacyAuto() {
+  const fg = data?.prefs?.legacy_founder;
+  const sig = `${data?.stamp}|${fg}|${JSON.stringify(Object.entries(data?.notes || {}).filter(([, v]) => v.heir).map(([k]) => k))}`;
+  if (legacyCache.sig === sig) return legacyCache.map;
+  const map = new Map(), sims = simsByGuid(), founder = sims.get(fg);
+  if (founder) {
+    const gens = legacyGens(founder, sims), blood = new Set(gens.flat().map(x => x.guid));
+    gens.forEach((g, i) => g.forEach(x => {
+      map.set(x.guid, {gen: i + 1, role: i === 0 ? "Founder" : isHeir(x) ? "Heir" : "Spare"});
+      for (const sp of relatives(x, sims).spouses) if (!blood.has(sp.guid) && !map.has(sp.guid)) map.set(sp.guid, {gen: i + 1, role: "Spouse"});
+    }));
+  }
+  legacyCache = {sig, map};
+  return map;
 }
 function render(flashChanges) {
   if (!data) return;
@@ -851,7 +888,7 @@ function render(flashChanges) {
       + (real && !fam.lot ? `<span class="tag">Family bin</span>` : "")
       + `<span class="hh-meta">${shown.length} Sim${shown.length === 1 ? "" : "s"}${real && fam.household && lastPlayed(fam) ? ` · played ${ago(lastPlayed(fam).at)}${lastPlayed(fam).secs ? ` for ${dur(lastPlayed(fam).secs).replace("about ", "")}` : ""}` : ""}${real && rot().up_next === fam.id ? ` · <b>▶ up next</b>` : ""}</span>`
       + (fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="Household notes">📝 <span class="count">${fnotes}</span></button>`
-                : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes">＋ Household note</button>` : "")
+                : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes">＋ Household Note</button>` : "")
       + `</td><td class="num${fundsFlash}">${real ? money(fam.funds) : ""}</td><td colspan="${C.length - fundsAt - 1}"></td></tr>`;
     for (const s of shown) {
       html += `<tr class="${s.dead || s.gone ? "dim" : ""}">` + C.map(([key, , kind]) => {
@@ -871,7 +908,7 @@ function render(flashChanges) {
           const ns = notesFor(s.guid);
           return `<td>${ns.length
             ? `<button class="note-btn" data-sim="${s.guid}" data-tab="notes" title="${esc(ns[0].text)}">📝 <span class="note-snip">${esc(ns[0].text.split("\n")[0])}</span>${ns.length > 1 ? `<span class="count">${ns.length}</span>` : ""}</button>`
-            : `<button class="note-btn add" data-sim="${s.guid}" data-tab="notes">＋ Add note</button>`}</td>`;
+            : `<button class="note-btn add" data-sim="${s.guid}" data-tab="notes">＋ Add Note</button>`}</td>`;
         }
         if (key === "bday") {
           const b = bday(s);
@@ -920,7 +957,10 @@ document.addEventListener("focusout", async e => {
   if (value === el.dataset.orig) return;
   const {key, field} = el.dataset;
   (data.notes[key] = data.notes[key] || {})[field] = value;
-  try { await api(`/api/notes/${encodeURIComponent(current)}`, {key, field, value}); toast("Saved ✓"); }
+  try {
+    await api(`/api/notes/${encodeURIComponent(current)}`, {key, field, value}); toast("Saved ✓");
+    if (field === "rotation" || field === "heir") await refresh(true);   // other households' numbers / roles move too
+  }
   catch (err) { toast("Couldn't save: " + err.message, true); }
 });
 
@@ -979,7 +1019,9 @@ function renderPanelInner() {
 }
 const fact = (label, value, wide) => value ? `<div class="fact${wide ? " wide" : ""}"><b>${label}</b><span>${esc(value)}</span></div>` : "";
 function mineInput(key, field, label, value, ph) {
-  return `<label for="mi-${field}">${label}</label><input class="mine-input" id="mi-${field}" data-key="${esc(key)}" data-field="${field}" value="${esc(value)}" placeholder="${esc(ph)}" maxlength="200">`;
+  const auto = value ? "" : autoValue(key, field);
+  return `<label for="mi-${field}">${label}</label><input class="mine-input${auto ? " has-auto" : ""}" id="mi-${field}" data-key="${esc(key)}" data-field="${field}" value="${esc(value)}"`
+    + ` placeholder="${esc(auto ? auto + " (filled in for you)" : ph)}" maxlength="200"${auto ? ` title="Filled in for you. Type to change it."` : ""}>`;
 }
 async function loadHistory(subject, check) {
   $("#dBody").innerHTML = `<p class="hint">Loading…</p>`;
@@ -995,7 +1037,7 @@ function renderSimPanel() {
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}</h2><p>${esc(sub)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" data-act="tree">🌳 Family tree</button>`
     + (fam && fam.household ? `<button class="btn small" data-act="family" data-id="${fam.id}">🏠 ${esc(fam.name)} household</button>` : "");
-  setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["goal", "Custom LTW"], ["history", "History"]]);
+  setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["goal", "Custom Goal"], ["history", "History"]]);
   const body = $("#dBody");
   if (panel.tab === "overview") {
     const career = s.career ? `${s.career}${s.level !== "" ? " · level " + s.level : ""}` : "";
@@ -1004,18 +1046,18 @@ function renderSimPanel() {
     body.innerHTML = `<div class="facts">`
       + (bday(s) ? fact("Next birthday", `🎂 Becomes ${an(bday(s).next)} in ${bday(s).days} Sim day${bday(s).days === 1 ? "" : "s"}`, true) : "")
       + (s.age === "Elder" && s.age_days_left && !s.dead ? fact("Age bar", `${s.age_days_left} Sim day${s.age_days_left === 1 ? "" : "s"} left on their elder age bar`, true) : "")
-      + fact("Aspiration", s.aspiration) + fact("Aspiration points", s.asp_points ? s.asp_points.toLocaleString() + " to spend on rewards" : "") + fact("2nd aspiration", s.asp2 || mine(s, "asp2")) + fact("Lifetime want", s.ltw, true)
+      + fact("Aspiration", s.aspiration) + fact("Aspiration points", s.asp_points ? s.asp_points.toLocaleString() + " to spend on rewards" : "") + fact("Secondary aspiration", s.asp2 || mine(s, "asp2")) + fact("Lifetime want", s.ltw, true)
       + fact("Career", career) + fact("Job", s.job) + fact("Hobby", s.hobby) + fact("Partner", s.partner)
       + fact("Household funds", money(s.funds)) + fact("Zodiac", s.zodiac)
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
-      + (g ? fact("Custom LTW", (g.achieved_at ? "✓ " : "") + g.title, true) : "")
+      + (g ? fact("Custom goal", (g.achieved_at ? "✓ " : "") + g.title, true) : "")
       + `</div>`
       + promoHtml(s) + skillsHtml(s) + personalityHtml(s) + wantsHtml(s)
       + (s.dead || s.gone ? "" : `<h3 class="sec">Your details</h3><div class="form">`
         + mineInput(s.guid, "role", "Role", mine(s, "role"), "e.g. Founder, Heir, Spouse")
         + mineInput(s.guid, "generation", "Generation", mine(s, "generation"), "e.g. 1")
-        + (s.asp2 ? "" : mineInput(s.guid, "asp2", "2nd aspiration", mine(s, "asp2"), "If they have one"))
-        + mineInput(s.guid, "subhobby", "Sub-hobby", mine(s, "subhobby"), "Anything about their hobby")
+        + (s.asp2 ? "" : mineInput(s.guid, "asp2", "Secondary Asp.", mine(s, "asp2"), "If they have one"))
+        + mineInput(s.guid, "subhobby", "Sub-Hobby", mine(s, "subhobby"), "Anything about their hobby")
         + `<label for="heirChk">Heir</label><label style="color:inherit"><input type="checkbox" id="heirChk" ${isHeir(s) ? "checked" : ""} style="width:auto"> 👑 This Sim is an heir (for legacy play)</label>`
         + `</div><p class="hint">These save as soon as you click away or press Enter. Everything above comes from your game.</p>`)
       + `<h3 class="sec">Latest note</h3>` + (ns.length ? `<div class="note"><p>${esc(ns[0].text)}</p><div class="meta">${when(ns[0].created)}</div></div>`
@@ -1046,10 +1088,10 @@ function renderFamilyPanel() {
     + `<p>${members.filter(m => !m.dead).length} Sims · ${money(f.funds)} · ${f.lot ? "Living on a lot" : "In the family bin"}</p></div>` + closeBtn;
   $("#dActions").innerHTML = "";
   const fpics = (data.pictures || []).filter(p => p.family === f.id);
-  setTabs([["members", "Members"], ["pics", "Pictures", fpics.length], ["notes", "Notes", notesFor(fkey).length], ["history", "History"]]);
+  setTabs([["members", "Members"], ["pics", "Album", fpics.length], ["notes", "Notes", notesFor(fkey).length], ["history", "History"]]);
   const body = $("#dBody");
   if (panel.tab === "members") {
-    body.innerHTML = `<div class="form" style="margin-bottom:16px">${mineInput(fkey, "rotation", "Rotation", data.notes?.[fkey]?.rotation ?? "", "Your play order")}</div>`
+    body.innerHTML = `<div class="form" style="margin-bottom:16px">${mineInput(fkey, "rotation", "Rotation", data.notes?.[fkey]?.rotation ?? "", "Play order")}</div>`
       + `<p class="hint" style="margin-top:-6px">🏠 ${lastPlayedText(f, true)}${driftTxt(rot().fams[f.id]?.drift)}${rot().up_next === f.id ? " · <b>▶ up next in the rotation</b>" : ""}</p>`
       + familyPromoHtml(f) + `<div id="awayBox"></div>`
       + `<div class="members">${members.map(m => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button>`
@@ -1057,8 +1099,8 @@ function renderFamilyPanel() {
       + (notesFor(m.guid).length ? `<span class="count" title="Notes">📝 ${notesFor(m.guid).length}</span>` : "") + `</div>`).join("") || `<p class="hint">No members.</p>`}</div>`;
     loadAway(f);
   } else if (panel.tab === "pics") {
-    body.innerHTML = fpics.length ? `<div class="pics">${fpics.map(p => picHtml(p)).join("")}</div><p class="hint">Pictures from the game's Storytelling mode and family album. Click one to see it bigger. The tracker keeps a copy, so they stay here even if the game drops them.</p>`
-      : `<div class="empty"><h2>No pictures yet</h2>Take snapshots in the game (the camera in Live mode, or Storytelling mode) and save. They appear here by themselves.</div>`;
+    body.innerHTML = fpics.length ? `<div class="pics">${fpics.map(p => picHtml(p)).join("")}</div><p class="hint">Photos from Storytelling mode and the family album. Select one to see it larger. The tracker keeps its own copy, so they stay here even if the game removes them.</p>`
+      : `<div class="empty"><h2>No photos yet</h2>Take snapshots in the game (the camera in Live mode, or Storytelling mode) and save. They appear here automatically.</div>`;
   } else if (panel.tab === "notes") {
     body.innerHTML = notesHtml(fkey, `the ${f.name} household`, f.id);
     wireNotes(fkey, f.id);
@@ -1090,8 +1132,8 @@ function notesHtml(subject, who, famId) {
     + `<textarea id="noteText" placeholder="Write a note about ${esc(who)}… stories, birthdays, plans, anything you like"></textarea>`
     + `<div class="pics" id="notePicked" style="margin-top:8px"></div>`
     + `<div class="row"><span class="hint" style="margin:0">Tip: press Ctrl + Enter to add it.</span><span class="spacer"></span>`
-    + (anyPics ? `<button class="btn" id="notePicsBtn" title="Add pictures from the game's Storytelling mode">📷 Add pictures</button>` : "")
-    + `<button class="btn primary" id="noteAdd">Add note</button></div><div id="notePicker"></div></div>`
+    + (anyPics ? `<button class="btn" id="notePicsBtn" title="Add photos from Storytelling mode and family albums">📷 Add Photos</button>` : "")
+    + `<button class="btn primary" id="noteAdd">Add Note</button></div><div id="notePicker"></div></div>`
     + (list.length ? `<ul class="notes">${list.map(noteItem).join("")}</ul>`
                    : `<div class="empty" style="padding:30px 10px">No notes yet.<br>Notes are kept in the tracker, never in your game.</div>`);
 }
@@ -1118,10 +1160,10 @@ function wireNotes(subject, famId) {
   const drawPicker = all => {
     const pics = (data.pictures || []).filter(p => all || famId == null || p.family === famId);
     $("#notePicker").innerHTML = `<div class="picker"><div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">`
-      + `<b style="flex:1">Click pictures to add them to your note</b>`
-      + (famId != null ? `<label class="switch"><input type="checkbox" id="picAll" ${all ? "checked" : ""}> All pictures</label>` : "")
+      + `<b style="flex:1">Select photos to add them to your note</b>`
+      + (famId != null ? `<label class="switch"><input type="checkbox" id="picAll" ${all ? "checked" : ""}> All photos</label>` : "")
       + `<button class="btn small" id="picDone">Done</button></div>`
-      + (pics.length ? `<div class="pics">${pics.map(p => picHtml(p)).join("")}</div>` : `<p class="hint">This household has no pictures yet. Tick <b>All pictures</b> to choose from the whole neighborhood.</p>`) + `</div>`;
+      + (pics.length ? `<div class="pics">${pics.map(p => picHtml(p)).join("")}</div>` : `<p class="hint">This household has no photos yet. Tick <b>All photos</b> to choose from the whole neighborhood.</p>`) + `</div>`;
     showPicked();
     $("#picAll")?.addEventListener("change", e => drawPicker(e.target.checked));
     $("#picDone").onclick = () => { $("#notePicker").innerHTML = ""; };
@@ -1176,7 +1218,7 @@ function goalHtml(s) {
   const rule = g?.rule || {kind: "career_level"};
   const status = g ? (g.achieved_at ? `<div class="banner good">🏆 <div><b>Achieved!</b> ${when(g.achieved_at)}</div></div>`
                                     : `<p class="hint" style="margin-top:0">Not achieved yet. The tracker checks every time you save.</p>`) : "";
-  return status + `<p style="margin-top:0">Give ${esc(s.first || "this Sim")} a lifetime goal of your own. The tracker ticks it off when it comes true in your game.</p>`
+  return status + `<p style="margin-top:0">Give ${esc(s.first || "this Sim")} a goal of your own. The tracker ticks it off when it comes true in your game.</p>`
     + `<div class="form">`
     + `<label for="gTitle">Goal</label><input id="gTitle" maxlength="200" placeholder="e.g. Become a science legend" value="${esc(g?.title || "")}">`
     + `<label for="gKind">Done when</label><select id="gKind">${Object.entries(OPTS.rules).map(([k, v]) => opt(k, v, k === rule.kind)).join("")}</select>`
@@ -1186,8 +1228,8 @@ function goalHtml(s) {
     + `<label class="gp gp-age" for="gAge">Life stage</label><select class="gp gp-age" id="gAge">${OPTS.ages.map(a => opt(a, a, a === rule.age)).join("")}</select>`
     + `<label class="gp gp-aspiration" for="gAsp">Aspiration</label><select class="gp gp-aspiration" id="gAsp">${OPTS.aspirations.map(a => opt(a, a, a === rule.aspiration)).join("")}</select>`
     + `<label class="gp gp-manual" for="gDone">Done?</label><label class="gp gp-manual" style="color:inherit"><input id="gDone" type="checkbox" ${rule.done ? "checked" : ""} style="width:auto"> Tick when it happens</label>`
-    + `</div><div class="d-actions" style="padding:16px 0 0"><button class="btn primary" id="gSave">${g ? "Save changes" : "Set this goal"}</button>${g ? `<button class="btn danger" id="gDel">Remove goal</button>` : ""}</div>`
-    + `<p class="hint">Custom LTWs live in the tracker only. In the game, ${esc(s.first || "the Sim")} keeps their normal LTW.</p>`;
+    + `</div><div class="d-actions" style="padding:16px 0 0"><button class="btn primary" id="gSave">${g ? "Save Changes" : "Set Goal"}</button>${g ? `<button class="btn danger" id="gDel">Remove Goal</button>` : ""}</div>`
+    + `<p class="hint">Custom goals are kept in the tracker only. In the game, ${esc(s.first || "the Sim")} keeps their usual Lifetime Want.</p>`;
 }
 function wireGoal(s) {
   const kind = $("#gKind");
@@ -1210,7 +1252,7 @@ function wireGoal(s) {
     if (k === "manual") rule.done = $("#gDone").checked;
     send(title, rule, "Goal saved ✓");
   };
-  $("#gDel") && ($("#gDel").onclick = () => { if (confirm("Remove this custom LTW?")) send("", null, "Goal removed"); });
+  $("#gDel") && ($("#gDel").onclick = () => { if (confirm("Remove this custom goal?")) send("", null, "Goal removed"); });
 }
 
 /* ---------- history / what's new ---------- */
@@ -1226,8 +1268,8 @@ function describe(c) {
     case "new": return "Appeared in your save";
     case "gone": return c.new ? "Left the save (moved away, deleted or merged)" : "Came back to the save";
     case "dead": return c.new === "Yes" ? "Died 🕊" : "Came back to life";
-    case "goal": return `🏆 Achieved their custom LTW: <b>${esc(c.new)}</b>`;
-    case "custom_ltw": return c.new ? `🎯 Custom LTW set: ${esc(c.new)}` : `Custom LTW removed (was ${esc(c.old)})`;
+    case "goal": return `🏆 Achieved their custom goal: <b>${esc(c.new)}</b>`;
+    case "custom_ltw": return c.new ? `🎯 Custom goal set: ${esc(c.new)}` : `Custom goal removed (was ${esc(c.old)})`;
     case "best": return c.new ? `⭐ Became best friends with ${esc(c.new)}` : `No longer best friends with ${esc(c.old)}`;
     case "crush": return c.new ? `💘 Has a crush on ${esc(c.new)}` : `Got over their crush on ${esc(c.old)}`;
     case "love": return c.new ? `💕 Fell in love with ${esc(c.new)}` : `No longer in love with ${esc(c.old)}`;
@@ -1261,7 +1303,7 @@ function feedHtml(changes, withNames) {
   return `<ul class="feed">${html}</ul>`;
 }
 async function renderRecentPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🕘</span><div class="d-title"><h2 id="dName">What's new</h2><p>Everything that changed in ${esc(data.name)}, newest first</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🕘</span><div class="d-title"><h2 id="dName">What's New</h2><p>Everything that changed in ${esc(data.name)}, newest first</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   $("#dBody").innerHTML = `<p class="hint">Loading…</p>`;
   const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=400`);
@@ -1283,7 +1325,7 @@ function upcomingBirthdays() {
 }
 function renderBirthdaysPanel() {
   const list = upcomingBirthdays();
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🎂</span><div class="d-title"><h2 id="dName">Upcoming birthdays</h2><p>Who grows up next in ${esc(data.name)}</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🎂</span><div class="d-title"><h2 id="dName">Upcoming Birthdays</h2><p>Who grows up next in ${esc(data.name)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   const groups = [["Very soon", x => x.b.days <= 2], ["This week", x => x.b.days > 2 && x.b.days <= 7], ["Later", x => x.b.days > 7]];
   $("#dBody").innerHTML = (list.length ? groups.map(([label, test]) => {
@@ -1311,7 +1353,7 @@ function updateBadges() {
   $("#healthBtn").title = (h.warn + locWarn) ? `${h.warn + locWarn} thing${h.warn + locWarn > 1 ? "s" : ""} worth a look` : "Nothing worrying found";
   const nx = famById(rot().up_next);
   $("#rotNext").textContent = nx ? "▶ " + nx.name : "";
-  $("#rotBtn").title = nx ? `Up next: the ${nx.name} household. Click for the rotation.` : "Who to play next, and keeping households in step";
+  $("#rotBtn").title = nx ? `Up next: the ${nx.name} household. Click to see the rotation.` : "Who to play next, and keeping every household the same age";
   const soon = upcomingBirthdays().filter(x => x.b.days <= 2).length;
   $("#bdayBadge").textContent = soon || "";
   $("#bdayBtn").title = soon ? `${soon} Sim${soon > 1 ? "s" : ""} grow${soon > 1 ? "" : "s"} up in the next 2 days` : "Upcoming birthdays in this neighborhood";
@@ -1322,7 +1364,7 @@ function findingHtml(f) {
     + (f.names && f.names.length ? `<p class="who">Sims: ${f.names.map(esc).join(", ")}</p>` : "") + `</div>`;
 }
 async function renderHealthPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🩺</span><div class="d-title"><h2 id="dName">Health check</h2><p>${esc(data.name)}: looking for signs of damage (read-only)</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🩺</span><div class="d-title"><h2 id="dName">Health Check</h2><p>${esc(data.name)}: looking for signs of damage (read-only)</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   $("#dBody").innerHTML = `<p class="hint">Checking…</p>`;
   let res;
@@ -1373,7 +1415,7 @@ async function renderSettingsPanel() {
        <button class="btn" data-act2="rescan" ${deep.running ? "disabled" : ""}>${deep.running ? `<span class="spinner"></span> Searching this PC…` : "🔍 Search this PC again"}</button></div>
        <p class="hint">${deep.last ? "Last full search: " + when(deep.last) + ". " : ""}The tracker searches your drives about once a week, reading folder names only.</p>
     <h3 class="sec">Your data</h3>
-    <p style="margin:0">Notes, your details, custom LTWs, history and Sim pictures are kept in:</p>
+    <p style="margin:0">Your notes, your own details, custom goals, history and photos are kept in:</p>
     <p class="hint" style="overflow-wrap:anywhere;margin-top:4px">${esc(st.data)}</p>
     <p class="hint">A backup copy is made every day (the last 7 are kept) in the <b>backups</b> folder next to it.</p>
     <h3 class="sec">Updates</h3>
@@ -1424,7 +1466,7 @@ async function quitTracker() {
 
 /* ---------- help ---------- */
 function renderHelpPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">💡</span><div class="d-title"><h2 id="dName">How the tracker works</h2><p>A quick guide</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">💡</span><div class="d-title"><h2 id="dName">How the Tracker Works</h2><p>A quick guide</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   $("#dBody").innerHTML = `<div class="help">
     <h3>It updates by itself</h3>
@@ -1435,42 +1477,42 @@ function renderHelpPanel() {
     <p>Switch neighborhoods with the round buttons next to it. Custom neighborhoods and copies are all picked up. If two have the same name, their folder name (like N004) is shown too. A greyed-out one isn't in your game folder right now, but the tracker still remembers it.</p>
     <p>Saves somewhere unusual? Use <b>🎮 ▾ → Add a Sims 2 folder…</b> and pick the folder that has a <i>Neighborhoods</i> folder inside.</p>
     <h3>Sims and households</h3>
-    <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Notes</span> <span class="chip">Custom LTW</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
+    <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
     <h3>Your own info</h3>
-    <p>The <span class="chip" style="background:var(--mine)">yellow boxes</span> (Rotation, Role, 2nd Asp, Sub-hobby, Gen) are yours. Click, type, then press Enter or click somewhere else. They save by themselves.</p>
+    <p>The <span class="chip" style="background:var(--mine)">yellow fields</span> (Rotation, Role, Secondary Asp., Sub-Hobby, Generation) are yours to edit. Select one, type, then press Enter. They save automatically.</p><p>Some fill themselves in, shown in <span class="autodemo">pale text</span>: <b>Rotation</b> numbers come from the order you play, and <b>Role</b> and <b>Generation</b> from your legacy founder. Type your own to change one, or clear it to go back to automatic.</p>
     <h3>Notes</h3>
-    <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add note</b> (it appears when you point at a row), or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
-    <h3>Custom LTWs</h3>
+    <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add Note</b> (it appears when you point at a row), or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
+    <h3>Custom goals</h3>
     <p>Make up your own lifetime goals, like “Reach level 10 in Science” or “Have §100,000”. The tracker ticks them off ✓ when they happen in your game.</p>
     <h3>Skills, personality and promotions</h3>
     <p>A Sim's <span class="chip">Overview</span> shows their skills, personality, current wants and fears, and exactly what they still need for their <b>next promotion</b> (skills and household friends, straight from the game's career rules). Turn on skill or personality columns for the whole table under <b>Show ▾</b>.</p>
     <h3>Family tree and legacy</h3>
-    <p>🌳 <b>Family</b> shows grandparents down to grandchildren. Point at anyone for a quick summary, click them for their details, or click ⤢ to see their own tree.</p>
-    <p>Switch to <b>👑 Legacy</b> and pick a founder to see every generation of their descendants. Click 👑 on a card to mark each generation's heir, and <b>Fill in the Gen boxes</b> to number everyone's generation. <b>🖼 Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>
+    <p>🌳 <b>Family Tree</b> shows grandparents down to grandchildren. Point at anyone for a quick summary, click them for their details, or click ⤢ to see their own tree.</p>
+    <p>Switch to <b>👑 Legacy</b> and pick a founder to see every generation of their descendants. Select 👑 on a card to mark each generation's heir. Generation and Role then fill themselves in for the whole family. <b>🖼 Save as Picture</b> saves the tree you're looking at to your Downloads folder.</p>
     <h3>Relationships</h3>
     <p>💞 <b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
     <h3>Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
-    <p>The order repeats how you played last round. To fix a household's place, type a number in its Rotation box (in Rotation or the table). Use <b>Leave out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
-    <p><b>Keeping in step:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
+    <p>Households are numbered for you in the order you played them last round. To move one, type a number in its Rotation field; clear it to go back to automatic. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
+    <p><b>Age Balance:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play Log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households.</p>
-    <h3>Pictures</h3>
-    <p>📷 <b>Pictures</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, click <b>📷 Add pictures</b> to put them in a note. The tracker keeps its own copy of every picture.</p>
+    <h3>Album</h3>
+    <p>📷 <b>Album</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, select <b>📷 Add Photos</b> to put them in a note. The tracker keeps its own copy of every photo.</p>
     <h3>Stats</h3>
-    <p>📈 <b>Stats</b> shows how your neighborhood changes over time: household wealth, life events each week, the number of Sims, and neighborhood records like the richest household and the most skilled Sim. It fills in more each time you save.</p>
+    <p>📈 <b>Statistics</b> shows how your neighborhood changes over time: household wealth, life events each week, the number of Sims, and neighborhood records like the richest household and the most skilled Sim. It fills in more each time you save.</p>
     <h3>Birthdays</h3>
-    <p>The <b>Grows up in</b> column shows how many Sim days are left on each Sim's age bar. 🎂 <b>Birthdays</b> lists who grows up next, and the badge counts birthdays in the next 2 days. Sims only age while their household is being played.</p>
+    <p>The <b>Ages Up In</b> column shows how many Sim days are left on each Sim's age bar. 🎂 <b>Birthdays</b> lists who grows up next, and the badge counts birthdays in the next 2 days. Sims only age while their household is being played.</p>
     <h3>Health check</h3>
-    <p>🩺 <b>Health</b> looks for the usual signs of a damaged neighborhood, like missing or duplicate Sims, broken family trees and empty neighborhood folders. It runs every time you save. A small orange dot on a neighborhood button means something is worth a look. It only reads your files, and things that came with EA's own neighborhoods are marked as harmless.</p>
+    <p>🩺 <b>Health Check</b> looks for the usual signs of a damaged neighborhood, like missing or duplicate Sims, broken family trees and empty neighborhood folders. It runs every time you save. A small orange dot on a neighborhood button means something is worth a look. It only reads your files, and things that came with EA's own neighborhoods are marked as harmless.</p>
     <h3>What's new</h3>
-    <p>🕘 <b>What's new</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money, with the date and time.</p>
+    <p>🕘 <b>What's New</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money, with the date and time.</p>
     <h3>Search and Show</h3>
-    <p>Type in the search box to find Sims by name, job, LTW, notes and more. <b>Show ▾</b> turns faces, family-bin households, townies, Sims who died and Sims who left the save on or off.</p>
+    <p>Type in the search box to find Sims by name, job, Lifetime Want, notes and more. <b>Show ▾</b> turns faces, family-bin households, townies, Sims who died and Sims who left the save on or off.</p>
     <h3>Excel</h3>
-    <p>⬇ <b>Excel</b> downloads the neighborhood in the same layout as the original tracking spreadsheet, notes included. You don't need it, because everything is kept here.</p>
+    <p>⬇ <b>Export</b> downloads the neighborhood in the same layout as the original tracking spreadsheet, notes included. You don't need it, because everything is kept here.</p>
     <h3>Updates</h3>
-    <p>The tracker checks once a day for a new version on its GitHub page. When there is one, a green bar appears at the top: click <b>Update now</b> and it updates itself, keeping all your notes and history. You can also check by hand in <b>⚙ Settings → Updates</b>.</p>
+    <p>The tracker checks once a day for a new version on its GitHub page. When there is one, a green bar appears at the top: click <b>Update Now</b> and it updates itself, keeping all your notes and history. You can also check by hand in <b>⚙ Settings → Updates</b>.</p>
     <h3>Where is my data?</h3>
     <p>In a file called <b>tracker.db</b>, in the tracker's <b>data</b> folder (⚙ Settings shows exactly where). A backup copy is made every day. To move the tracker to another PC, copy the whole Sims 2 Tracker folder. Your data comes with it.</p>
     <h3>Closing the tracker</h3>
@@ -1537,9 +1579,9 @@ function renderTree() {
 }
 function hoverHtml(s) {
   const n = notesFor(s.guid).length;
-  const rows = [["Age", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} in ${bday(s).days} day${bday(s).days === 1 ? "" : "s"}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["2nd Asp", s.asp2 || mine(s, "asp2")], ["LTW", s.ltw],
+  const rows = [["Life Stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} in ${bday(s).days} day${bday(s).days === 1 ? "" : "s"}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary Asp.", s.asp2 || mine(s, "asp2")], ["Lifetime Want", s.ltw],
     ["Job", s.job ? `${s.job}${s.career ? ` (${s.career}${s.level !== "" ? " " + s.level : ""})` : ""}` : ""], ["Hobby", s.hobby],
-    ["Partner", s.partner], ["Role", mine(s, "role")], ["Notes", n ? `${n} note${n > 1 ? "s" : ""}` : ""],
+    ["Partner", s.partner], ["Role", mine(s, "role") || autoValue(s.guid, "role")], ["Generation", mine(s, "generation") || autoValue(s.guid, "generation")], ["Notes", n ? `${n} note${n > 1 ? "s" : ""}` : ""],
     ["Status", s.dead ? "Died" : s.gone ? "Left the save" : ""]].filter(([, v]) => v);
   return faceHtml(s) + `<h4>${esc(fullName(s))}</h4><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`
     + `<div class="tip">Click for details · click the face for life stages · ⤢ for their tree</div>`;
@@ -1768,14 +1810,14 @@ const picUrl = (n, thumb) => `/api/pic/${encodeURIComponent(current)}/${n}${thum
 function picHtml(p) {
   const fam = p.family ? famById(p.family) : null;
   const title = [p.caption, fam ? fam.name + " household" : p.album, p.taken ? when(p.taken) : ""].filter(Boolean).join(" · ");
-  return `<button class="pic" data-pic="${esc(p.name)}" title="${esc(title || "Picture")}"><img src="${picUrl(p.name, true)}" alt="${esc(p.caption || "Picture from the game")}" loading="lazy"></button>`;
+  return `<button class="pic" data-pic="${esc(p.name)}" title="${esc(title || "Photo")}"><img src="${picUrl(p.name, true)}" alt="${esc(p.caption || "Photo from the game")}" loading="lazy"></button>`;
 }
 function openPic(name) {
   const p = picByName(name) || {name};
   const fam = p.family ? famById(p.family) : null;
   hideHover();
   $("#lbTitle").textContent = p.caption || (fam ? `${fam.name} household` : "Neighborhood story");
-  $("#lbStages").innerHTML = `<img class="bigpic" src="${picUrl(name)}" alt="${esc(p.caption || "Picture from the game")}">`;
+  $("#lbStages").innerHTML = `<img class="bigpic" src="${picUrl(name)}" alt="${esc(p.caption || "Photo from the game")}">`;
   $("#lbNote").textContent = [fam ? `${fam.name} household` : p.album || "Neighborhood stories", p.lot, p.taken ? "Taken " + when(p.taken) : ""].filter(Boolean).join(" · ");
   $("#lightbox").classList.add("show");
   $("#lbClose").focus();
@@ -1783,15 +1825,15 @@ function openPic(name) {
 document.addEventListener("click", e => { const b = e.target.closest("[data-pic]"); if (b) openPic(b.dataset.pic); });
 function renderPicturesPanel() {
   const pics = data.pictures || [];
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">📷</span><div class="d-title"><h2 id="dName">Pictures</h2><p>${pics.length} picture${pics.length === 1 ? "" : "s"} from Storytelling and family albums in ${esc(data.name)}</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">📷</span><div class="d-title"><h2 id="dName">Album</h2><p>${pics.length} photo${pics.length === 1 ? "" : "s"} from Storytelling mode and family albums in ${esc(data.name)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   const groups = new Map();
   for (const p of pics) { const k = p.family && famById(p.family) ? p.family : 0; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
   const order = [...groups.keys()].sort((a, b) => (a === 0) - (b === 0) || (famById(a)?.name || "").localeCompare(famById(b)?.name || ""));
   $("#dBody").innerHTML = pics.length ? order.map(k => `<h3 class="sec">${k ? `<button class="btn link" data-act="family" data-id="${k}" style="padding:0">${esc(famById(k).name)} household</button>` : "Neighborhood stories"}</h3>`
       + `<div class="pics">${groups.get(k).map(p => picHtml(p)).join("")}</div>`).join("")
-      + `<p class="hint">Click a picture to see it bigger. To put pictures in a note, open a Sim or household, go to <b>Notes</b> and click <b>📷 Add pictures</b>. The tracker keeps its own copy of every picture.</p>`
-    : `<div class="empty"><h2>No pictures yet</h2>Take snapshots in the game (the camera in Live mode, or Storytelling mode) and save. They appear here by themselves.</div>`;
+      + `<p class="hint">Select a photo to see it larger. To add photos to a note, open a Sim or household, go to <b>Notes</b> and select <b>📷 Add Photos</b>. The tracker keeps its own copy of every photo.</p>`
+    : `<div class="empty"><h2>No photos yet</h2>Take snapshots in the game (the camera in Live mode, or Storytelling mode) and save. They appear here automatically.</div>`;
 }
 $("#picsBtn").onclick = () => data && openPanel({kind: "pictures"});
 
@@ -1830,17 +1872,20 @@ function rotRow(f, r, i) {
   const members = f.members.map(g => sims.get(g)).filter(s => s && !s.dead);
   const bd = members.map(bday).filter(Boolean).sort((a, b) => a.days - b.days)[0];
   const played = r.round.played?.includes(f.id), next = r.up_next === f.id;
-  const status = played
-    ? `<span class="tag">✓ Played</span> <small>${[info.round_days ? daysTxt(info.round_days) : "", info.round_secs ? shortDur(info.round_secs) : ""].filter(Boolean).join(" · ")}</small>`
-    : next ? `<span class="tag">Up next</span>` : `<span class="tag grey">Waiting</span>`;
+  const status = played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up Next</span>` : `<span class="tag grey">Waiting</span>`;
+  const line = played
+    ? "This round: " + ([info.round_days != null ? daysTxt(info.round_days) : "", info.round_secs ? shortDur(info.round_secs) : ""].filter(Boolean).join(" · ") || "played")
+    : lastPlayedText(f);
   const behind = driftTxt(info.drift);
   return `<div class="rot${next ? " next" : ""}${played ? " done" : ""}">`
-    + `<span class="rot-n" title="Position in the rotation">${i + 1}</span>`
+    + `<label class="sr" for="rn-${f.id}">Position of ${esc(f.name)}</label><input class="mine-input num rot-pos${data.notes?.["family:" + f.id]?.rotation ? "" : " has-auto"}" id="rn-${f.id}" data-key="family:${f.id}" data-field="rotation"`
+    + ` value="${esc(data.notes?.["family:" + f.id]?.rotation ?? "")}" placeholder="${i + 1}" maxlength="3" inputmode="numeric"`
+    + ` title="${data.notes?.["family:" + f.id]?.rotation ? "You set this position. Clear it to go back to automatic." : "Numbered for you from the order you play. Type a number to move this household."}">`
     + `<div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> ${status}`
-    + `<small>${lastPlayedText(f)}${bd ? ` · 🎂 next birthday in ${bd.days} day${bd.days === 1 ? "" : "s"}` : ""}${behind}</small></div>`
+    + `<small>${line}</small>`
+    + `<small>${bd ? `🎂 Next birthday in ${bd.days} day${bd.days === 1 ? "" : "s"}` : ""}${bd && behind ? "" : ""}${behind ? (bd ? behind : behind.replace(/^ · /, "")) : ""}</small></div>`
     + `<span class="faces">${members.slice(0, 6).map(m => faceHtml(m)).join("")}</span>`
-    + `<label class="sr" for="rn-${f.id}">Fixed position for ${esc(f.name)}</label><input class="mine-input num" id="rn-${f.id}" data-key="family:${f.id}" data-field="rotation" value="${esc(data.notes?.["family:" + f.id]?.rotation ?? "")}" placeholder="#" maxlength="20" title="Optional: type a number to fix this household's place in the order">`
-    + `<button class="btn link small" data-rot-out="${f.id}" title="Leave this household out of the rotation">Leave out</button>`
+    + `<button class="btn link small" data-rot-out="${f.id}" title="Take this household out of the rotation for now">Leave Out</button>`
     + `</div>`;
 }
 function renderRotationPanel() {
@@ -1852,7 +1897,7 @@ function renderRotationPanel() {
   const next = famById(r.up_next);
   const done = (rd.played || []).filter(id => order.some(f => f.id === id)).length;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🔄</span><div class="d-title"><h2 id="dName">Rotation</h2><p>Who to play next in ${esc(data.name)}, worked out from your saves</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([["now", "This round"], ["step", "Keeping in step"], ["log", "Play log", (r.log || []).length]]);
+  $("#dActions").innerHTML = ""; setTabs([["now", "This Round"], ["step", "Age Balance"], ["log", "Play Log", (r.log || []).length]]);
   if (!panel.tab || !["now", "step", "log"].includes(panel.tab)) panel.tab = "now";
   const body = $("#dBody");
   if (panel.tab === "now") {
@@ -1866,11 +1911,11 @@ function renderRotationPanel() {
         + `<div class="hint" style="margin-top:4px">${lastPlayedText(next, true)}`
         + (rd.typical_days ? ` · play about <b>${daysTxt(Math.max(1, rd.typical_days - (nextInfo.drift || 0)))}</b> to keep in step` : driftTxt(nextInfo.drift)) + `</div></div>` : "")
       + (order.length ? order.map((f, i) => rotRow(f, r, i)).join("") : `<p class="hint">No households on a lot yet.</p>`)
-      + (out.length ? `<h3 class="sec">Left out of the rotation</h3>` + out.map(f => `<div class="rot done"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}">Add back</button></div>`).join("") : "")
+      + (out.length ? `<h3 class="sec">Left out of the rotation</h3>` + out.map(f => `<div class="rot done"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}">Add Back</button></div>`).join("") : "")
       + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "")
       + `<p class="hint"><b>All automatic:</b> a household counts as played when the game saves its lot. A round ends once every household has been played, and the next one starts by itself. `
-      + `The order repeats how you played last round. Type a number in a household's box to fix its place instead.</p>`
-      + (r.tracked ? `<p class="hint"><button class="btn link small" id="rotBreak" style="padding:0">Start a new round now</button> (if you want to begin again before everyone has had a turn)</p>` : "");
+      + `Households are numbered in the order you played them last round. Type a number in the circle to move a household; clear it to go back to automatic.</p>`
+      + (r.tracked ? `<p class="hint"><button class="btn link small" id="rotBreak" style="padding:0">Start a New Round</button> (if you want to begin again before everyone has had a turn)</p>` : "");
     $("#rotBreak")?.addEventListener("click", async () => {
       if (!confirm("Start a new round now? Everyone goes back to “waiting”.")) return;
       try { await setPref("round_breaks", (data.prefs?.round_breaks || []).concat(Date.now() / 1000)); await refresh(true); toast("🔄 New round started"); }
@@ -1955,10 +2000,10 @@ function renderLegacy() {
     }).join("");
     return `<div class="gen"><p class="gen-label">${genName(i)}</p><div class="gen-row">${inner}</div></div>`;
   }).join("");
-  html += `<p class="legacy-sum" style="margin-top:22px"><button class="btn" id="fillGen">Fill in the Gen boxes</button> <button class="btn link" id="clearFounder">Choose a different founder</button><br>`
-    + `<small>Click 👑 on a card to mark that Sim as their generation's heir. Spouses who married in are shown next to their partner.</small></p>`;
+  html += `<p class="legacy-sum" style="margin-top:22px"><button class="btn link" id="clearFounder">Choose a Different Founder</button><br>`
+    + `<small>Select 👑 on a card to make that Sim their generation's heir. Spouses who married in are shown next to their partner.<br>`
+    + `Generation and Role are filled in for everyone in this family automatically.</small></p>`;
   $("#tree").innerHTML = html;
-  $("#fillGen").onclick = () => fillGenerations(gens);
   $("#clearFounder").onclick = () => setFounder(null);
 }
 async function setFounder(guid) {
@@ -2017,7 +2062,7 @@ async function treePng() {
   }
   for (const e of root.querySelectorAll(".legacy-sum")) {
     const b = box(e); c.fillStyle = css("--muted"); c.font = "13px Segoe UI, system-ui, sans-serif"; c.textAlign = "center";
-    const lines = e.innerText.split("\n").filter(l => !/Fill in|Click 👑|different founder/.test(l));
+    const lines = e.innerText.split("\n").filter(l => !/Select 👑|Generation and Role|Different Founder/.test(l));
     lines.forEach((l, i) => c.fillText(l, X(b.x + b.w / 2), Y(b.y) + 16 + i * 18)); c.textAlign = "left";
   }
   for (const n of root.querySelectorAll(".node")) {
@@ -2202,9 +2247,9 @@ function renderUpdBanner() {
   const b = $("#updBanner");
   if (!UPD?.available || store.get("updDismissed") === UPD.latest) { b.innerHTML = ""; return; }
   b.innerHTML = `<div class="banner upd" role="status">✨ <div><b>A new version of the tracker is ready: ${esc(UPD.latest)}</b> (you have ${esc(UPD.version)}).</div><span class="spacer"></span>`
-    + `<button class="btn small" data-upd="notes">What's new</button>`
-    + (UPD.portable ? `<button class="btn small primary" data-upd="install">Update now</button>` : `<button class="btn small primary" data-upd="page">Download</button>`)
-    + `<button class="btn small link" data-upd="later" title="Hide until the next version">Not now</button></div>`;
+    + `<button class="btn small" data-upd="notes">What's New</button>`
+    + (UPD.portable ? `<button class="btn small primary" data-upd="install">Update Now</button>` : `<button class="btn small primary" data-upd="page">Download</button>`)
+    + `<button class="btn small link" data-upd="later" title="Hide until the next version">Not Now</button></div>`;
 }
 function renderUpdBox() {
   const box = $("#updBox");
@@ -2216,10 +2261,10 @@ function renderUpdBox() {
   box.innerHTML = `<p style="margin:0 0 8px">${status}</p>`
     + (UPD.available && UPD.notes ? `<div class="relnotes">${esc(UPD.notes)}</div>` : "")
     + `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">`
-    + (UPD.available ? (UPD.portable ? `<button class="btn primary" data-upd="install">Update now</button>` : `<button class="btn primary" data-upd="page">Download from GitHub</button>`) : "")
-    + `<button class="btn" data-upd="check">Check for updates</button><button class="btn link" data-upd="repo">Open the tracker's GitHub page</button></div>`
+    + (UPD.available ? (UPD.portable ? `<button class="btn primary" data-upd="install">Update Now</button>` : `<button class="btn primary" data-upd="page">Download from GitHub</button>`) : "")
+    + `<button class="btn" data-upd="check">Check for Updates</button><button class="btn link" data-upd="repo">Visit the Tracker's Website</button></div>`
     + `<label class="switch" style="margin-top:10px"><input type="checkbox" data-upd-auto ${UPD.auto ? "checked" : ""}> Check for new versions once a day</label>`
-    + `<p class="hint">Updating only replaces the tracker's program files. Your notes, history and pictures stay exactly as they are.</p>`;
+    + `<p class="hint">Updating only replaces the tracker's program files. Your notes, history and photos stay exactly as they are.</p>`;
 }
 async function updAction(what) {
   try {
@@ -2261,7 +2306,7 @@ api("/api/options").then(o => { OPTS = o; if (panel?.tab === "goal") renderPanel
 loadHoods().catch(() => {
   offline = true;
   $("#dot").className = "dot off"; $("#status").textContent = "Tracker not running";
-  $("#main").innerHTML = `<div class="welcome"><h2>The tracker isn't running</h2><p>Double-click <b>Start Tracker.bat</b> in the Sims2Tracker folder, then refresh this page.</p></div>`;
+  $("#main").innerHTML = `<div class="welcome"><h2>The tracker isn't running</h2><p>Open <b>Sims 2 Tracker</b> again, then refresh this page.</p></div>`;
 });
 setInterval(() => {
   if (trackerClosed) return;
