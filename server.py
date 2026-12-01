@@ -37,7 +37,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.15"
+VERSION = "6.16"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -1453,8 +1453,10 @@ def main():
     except Exception:
         log.exception("Couldn't open the tracker data")
         raise
+    os.chdir(data_dir)   # not the app folder, so an update can swap that folder while the tracker runs
+    UPDATER.data_dir = data_dir
     if PORTABLE:
-        UPDATER.cleanup()   # the launcher left behind by the last update
+        UPDATER.cleanup()   # this version started: tidy up after the last update
     watcher = Watcher(store, data_dir, args.folders)
     watcher.versions = hoodversions.Manager(store, data_dir, watcher, lambda: game_start_time() is not None)
     if args.no_deep_scan:

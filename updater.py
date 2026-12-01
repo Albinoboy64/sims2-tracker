@@ -3,6 +3,7 @@
 Only the program files in app\\ are replaced; the data folder (notes, history, pictures)
 is never touched. Downloads are only accepted from this project's own GitHub releases.
 """
+import hashlib
 import io
 import json
 import logging
@@ -22,6 +23,8 @@ API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 APP_PREFIX = "Sims 2 Tracker/app/"       # where the program files sit inside the release zip
 LAUNCHER_ZIP_NAME = "Sims 2 Tracker/Sims 2 Tracker.exe"
 MAX_DOWNLOAD = 80_000_000
+KEEP_FILES = ("careers.json", "wants.json")   # made on each PC from the player's own game
+PENDING = "update-pending.txt"                # in the data folder until the new version has started once
 log = logging.getLogger("tracker")
 
 
@@ -30,8 +33,8 @@ def version_tuple(v):
 
 
 class Updater:
-    def __init__(self, version, app_dir, portable):
-        self.version, self.app_dir, self.portable = version, app_dir, portable
+    def __init__(self, version, app_dir, portable, data_dir=None):
+        self.version, self.app_dir, self.portable, self.data_dir = version, app_dir, portable, data_dir
         self.state = {"checked": None, "latest": None, "available": False, "notes": "", "page": RELEASES_URL,
                       "asset": None, "error": None, "busy": False, "installed": None}
 
@@ -45,10 +48,11 @@ class Updater:
             with self._get(API_LATEST) as r:
                 rel = json.load(r)
             tag = str(rel.get("tag_name") or "")
-            asset = next((a.get("browser_download_url") for a in rel.get("assets") or []
-                          if str(a.get("name", "")).lower().endswith(".zip")), None)
+            zips = [a for a in rel.get("assets") or [] if str(a.get("name", "")).lower().endswith(".zip")]
+            asset = zips[0].get("browser_download_url") if zips else None
+            digest = zips[0].get("digest") if zips else None   # GitHub's own "sha256:..." of the download
             self.state.update(checked=time.time(), latest=tag.lstrip("vV") or None, notes=str(rel.get("body") or "")[:5000],
-                              page=rel.get("html_url") or RELEASES_URL, asset=asset, error=None,
+                              page=rel.get("html_url") or RELEASES_URL, asset=asset, digest=digest, error=None,
                               available=bool(tag) and version_tuple(tag) > version_tuple(self.version))
         except Exception as e:  # noqa: BLE001
             self.state.update(checked=time.time(), error="Couldn't reach GitHub to check for updates. Are you online?")
@@ -89,19 +93,33 @@ class Updater:
                     pass
 
     def cleanup(self):
-        """Remove the launcher left behind by the last update."""
-        old = os.path.join(os.path.dirname(self.app_dir), os.path.basename(LAUNCHER_ZIP_NAME)[:-4] + ".old.exe")
+        """After a good start: remove the launcher left behind by the last update, half-made update
+        folders, and the "update pending" mark (this version started, so no rollback is needed)."""
+        root = os.path.dirname(self.app_dir)
+        old = os.path.join(root, os.path.basename(LAUNCHER_ZIP_NAME)[:-4] + ".old.exe")
         try:
             os.remove(old)
         except OSError:
             pass
+        for name in os.listdir(root):
+            if name.startswith("update-") or name in ("app.new", "app.failed"):
+                shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+        if self.data_dir:
+            try:
+                os.remove(os.path.join(self.data_dir, PENDING))
+            except OSError:
+                pass
 
     def install(self):
-        """Download the latest release zip and replace the program files. Returns (ok, message)."""
+        """Download the latest release, check it, and swap the whole app folder for the new one.
+        Returns (ok, message). The previous app folder is kept as app.previous; if the new version
+        doesn't start, the launcher puts it back."""
         if not self.portable:
             return False, "This copy runs from source files. Download the new version from GitHub instead."
         if not self.state.get("available") or not self._trusted(self.state.get("asset")):
             return False, "There's no update to install. Check for updates first."
+        if self.state.get("busy"):
+            return False, "The update is already being installed."
         self.state["busy"] = True
         try:
             with self._get(self.state["asset"], accept="application/octet-stream") as r:
@@ -111,58 +129,63 @@ class Updater:
                 blob = r.read(MAX_DOWNLOAD + 1)
             if len(blob) > MAX_DOWNLOAD:
                 return False, "The download was unexpectedly large, so it wasn't installed."
+            want = str(self.state.get("digest") or "")
+            if want.startswith("sha256:") and hashlib.sha256(blob).hexdigest() != want[7:].lower():
+                log.warning("Update download didn't match GitHub's checksum")
+                return False, "The download was damaged or changed on the way, so it wasn't installed. Try again later."
             z = zipfile.ZipFile(io.BytesIO(blob))
             files = {}
             for name in z.namelist():
                 if not name.startswith(APP_PREFIX) or name.endswith("/"):
                     continue
                 rel = name[len(APP_PREFIX):]
-                if not rel or ".." in rel.split("/") or rel.startswith("/") or ":" in rel:
+                if not rel or ".." in rel.split("/") or rel.startswith("/") or ":" in rel or "\\" in rel:
                     return False, "The download didn't look right, so it wasn't installed."
                 files[rel] = z.read(name)
             if "server.py" not in files or "index.html" not in files:
                 return False, "The download didn't look right, so it wasn't installed."
-            free = shutil.disk_usage(os.path.dirname(self.app_dir)).free
+            inside = re.search(rb'^VERSION = "([^"]+)"', files["server.py"], re.M)
+            if not inside or version_tuple(inside.group(1).decode()) != version_tuple(self.state.get("latest")):
+                return False, "The download isn't the version it should be, so it wasn't installed."
+            root = os.path.dirname(self.app_dir)
+            free = shutil.disk_usage(root).free
             if free < 3 * sum(len(v) for v in files.values()) + 1_000_000_000:
                 return False, "There isn't enough free disk space to install the update. Free up some space and try again."
-            # Write everything to a staging folder first, keep a copy of the current files,
-            # then swap them in. If anything goes wrong, the old files are put back.
-            stage = tempfile.mkdtemp(prefix="update-", dir=os.path.dirname(self.app_dir))
-            backup = os.path.join(stage, "_previous")
-            swapped = []
-            try:
-                for rel, data in files.items():
-                    dest = os.path.join(stage, "new", *rel.split("/"))
-                    os.makedirs(os.path.dirname(dest), exist_ok=True)
-                    with open(dest, "wb") as f:
-                        f.write(data)
-                try:
-                    for rel in files:
-                        cur = os.path.join(self.app_dir, *rel.split("/"))
-                        if os.path.exists(cur):
-                            keep = os.path.join(backup, *rel.split("/"))
-                            os.makedirs(os.path.dirname(keep), exist_ok=True)
-                            shutil.copy2(cur, keep)
-                        os.makedirs(os.path.dirname(cur), exist_ok=True)
-                        os.replace(os.path.join(stage, "new", *rel.split("/")), cur)
-                        swapped.append(rel)
-                except Exception:
-                    for rel in swapped:   # put the previous version back
-                        keep = os.path.join(backup, *rel.split("/"))
-                        cur = os.path.join(self.app_dir, *rel.split("/"))
-                        if os.path.exists(keep):
-                            shutil.copy2(keep, cur)
-                        else:
-                            os.remove(cur)
-                    raise
-            finally:
-                shutil.rmtree(stage, ignore_errors=True)
+            # 1. The new app folder, complete, next to the current one. Files the tracker makes on
+            #    each PC (career and want names read from your game) come along.
+            new, prev = os.path.join(root, "app.new"), os.path.join(root, "app.previous")
+            shutil.rmtree(new, ignore_errors=True)
+            for rel, data in files.items():
+                dest = os.path.join(new, *rel.split("/"))
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with open(dest, "wb") as f:
+                    f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())
+            for keep in KEEP_FILES:
+                cur = os.path.join(self.app_dir, keep)
+                if keep not in files and os.path.isfile(cur):
+                    shutil.copy2(cur, os.path.join(new, keep))
+            # 2. The launcher first (the new one knows how to put a failed update back).
             self._swap_launcher(z)
+            # 3. Swap the folders: two renames. If the second fails, the first is undone.
+            shutil.rmtree(prev, ignore_errors=True)
+            os.rename(self.app_dir, prev)
+            try:
+                os.rename(new, self.app_dir)
+            except OSError:
+                os.rename(prev, self.app_dir)
+                raise
+            if self.data_dir:   # cleared by the new version once it has started
+                with open(os.path.join(self.data_dir, PENDING), "w", encoding="utf-8") as f:
+                    f.write(str(self.state["latest"]))
             self.state.update(installed=self.state["latest"], available=False)
             log.info("Updated to version %s (%d files).", self.state["latest"], len(files))
             return True, f"Updated to version {self.state['latest']}."
         except Exception as e:  # noqa: BLE001
             log.exception("Update failed")
-            return False, f"The update couldn't be installed ({e}). Nothing was changed. You can download it from GitHub instead."
+            return False, ("The update couldn't be installed. Nothing was changed. You can download it from GitHub instead. "
+                           f"(Details: {type(e).__name__})")
         finally:
+            shutil.rmtree(os.path.join(os.path.dirname(self.app_dir), "app.new"), ignore_errors=True)
             self.state["busy"] = False

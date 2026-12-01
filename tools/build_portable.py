@@ -36,6 +36,8 @@ SKIP_DIRS = {"test", "tests", "idlelib", "turtledemo", "ensurepip", "site-packag
              "curses", "dbm", "zoneinfo", "tomllib", "sysconfigdata"}
 SKIP_FILES = {"python_d.exe", "pythonw_d.exe", "NEWS.txt", "_tkinter.pyd", "tcl86t.dll", "tk86t.dll",
               "_asyncio.pyd", "_multiprocessing.pyd", "_overlapped.pyd", "_zstd.pyd", "winsound.pyd", "_ctypes_test.pyd",
+              # never loaded (checked with a full run of every feature, 2026-12-01)
+              "_decimal.pyd", "_zoneinfo.pyd", "_remote_debugging.pyd", "_wmi.pyd", "_uuid.pyd",
               "turtle.py", "pydoc.py", "doctest.py", "_pydecimal.py", "pdb.py", "py.ico", "pyc.ico", "pyd.ico"}
 SKIP_PREFIX = ("_test",)   # _testcapi.pyd and friends
 SKIP_EXT = {".pdb", ".lib", ".pyc"}
@@ -106,7 +108,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Sims 2 Tracker")]
 [assembly: System.Reflection.AssemblyProduct("Sims 2 Tracker")]
-[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("@VERSION@")]
 
 static class Program
 {
@@ -115,6 +117,7 @@ static class Program
     [STAThread]
     static int Main()
     {
+        RecoverApp();
         string py = Path.Combine(Root, "runtime", "pythonw.exe");
         string server = Path.Combine(Root, "app", "server.py");
         if (!File.Exists(py) || !File.Exists(server))
@@ -138,24 +141,15 @@ static class Program
 
         port = FreePort();
         try { File.WriteAllText(portFile, port.ToString()); } catch { }
-        var psi = new ProcessStartInfo(py, Q(server) + " --no-browser --port " + port + " --data " + Q(data) + " --exit-when-idle 300");
-        psi.UseShellExecute = false;
-        psi.CreateNoWindow = true;
-        psi.WorkingDirectory = Path.Combine(Root, "app");
-        Process srv;
-        try { srv = Process.Start(psi); }
-        catch (Exception e) { Fail("The tracker couldn't start:\n" + e.Message); return 1; }
-
-        for (int i = 0; i < 150 && !Ping(port); i++)
+        string problem = StartServer(py, server, port, data);
+        if (problem != null && RollBack(data))
         {
-            if (srv.HasExited)
-            {
-                Fail("The tracker stopped while starting. Details are in:\n" + Path.Combine(data, "tracker.log"));
-                return 1;
-            }
-            Thread.Sleep(200);
+            problem = StartServer(py, server, port, data);
+            if (problem == null)
+                MessageBox.Show("The new version of the tracker didn't start, so the previous version was put back. " +
+                                "Your notes and history are safe.", "Sims 2 Tracker", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-        if (!Ping(port)) { Fail("The tracker is taking too long to start. Details are in:\n" + Path.Combine(data, "tracker.log")); return 1; }
+        if (problem != null) { Fail(problem); return 1; }
 
         Process win = OpenWindow(port, data);
         if (win != null)
@@ -170,6 +164,60 @@ static class Program
     }
 
     static string Q(string s) { return "\"" + s + "\""; }
+
+    // Start the tracker and wait until it answers. Returns null, or what went wrong.
+    static string StartServer(string py, string server, int port, string data)
+    {
+        var psi = new ProcessStartInfo(py, Q(server) + " --no-browser --port " + port + " --data " + Q(data) + " --exit-when-idle 300");
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+        psi.WorkingDirectory = data;   // not the app folder, so an update can swap that folder
+        Process srv;
+        try { srv = Process.Start(psi); }
+        catch (Exception e) { return "The tracker couldn't start:\n" + e.Message; }
+        for (int i = 0; i < 150 && !Ping(port); i++)
+        {
+            if (srv.HasExited) return "The tracker stopped while starting. Details are in:\n" + Path.Combine(data, "tracker.log");
+            Thread.Sleep(200);
+        }
+        if (!Ping(port))
+        {
+            try { srv.Kill(); } catch { }
+            return "The tracker is taking too long to start. Details are in:\n" + Path.Combine(data, "tracker.log");
+        }
+        return null;
+    }
+
+    // An update swaps the app folder for a new one (two renames). If the PC stopped between them,
+    // finish the swap, or put the previous folder back.
+    static void RecoverApp()
+    {
+        string app = Path.Combine(Root, "app"), nw = Path.Combine(Root, "app.new"), prev = Path.Combine(Root, "app.previous");
+        try
+        {
+            if (Directory.Exists(app)) return;
+            if (Directory.Exists(nw) && File.Exists(Path.Combine(nw, "server.py"))) Directory.Move(nw, app);
+            else if (Directory.Exists(prev)) Directory.Move(prev, app);
+        }
+        catch { }
+    }
+
+    // The new version didn't start after an update: put the previous version back.
+    static bool RollBack(string data)
+    {
+        string marker = Path.Combine(data, "update-pending.txt"), app = Path.Combine(Root, "app");
+        string prev = Path.Combine(Root, "app.previous"), failed = Path.Combine(Root, "app.failed");
+        if (!File.Exists(marker) || !Directory.Exists(prev)) return false;
+        try
+        {
+            if (Directory.Exists(failed)) Directory.Delete(failed, true);
+            Directory.Move(app, failed);
+            Directory.Move(prev, app);
+            File.Delete(marker);
+            return true;
+        }
+        catch { return false; }
+    }
 
     static bool ProfileInUse(string profile)
     {
@@ -445,8 +493,12 @@ def main():
     make_icon(icon)
     shutil.copy2(icon, os.path.join(OUT, "app", "plumbob.ico"))
     cs = os.path.join(build, "launcher.cs")
-    with open(cs, "w", encoding="utf-8") as f:
-        f.write(LAUNCHER_CS)
+    import re as _re
+    with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as f:
+        app_version = _re.search(r'^VERSION = "([^"]+)"', f.read(), _re.M).group(1)
+    parts = (app_version.split(".") + ["0", "0", "0"])[:4]
+    with open(cs, "w", encoding="utf-8") as f:   # the launcher carries the app's version number
+        f.write(LAUNCHER_CS.replace("@VERSION@", ".".join(p if p.isdigit() else "0" for p in parts)))
     exe = os.path.join(OUT, "Sims 2 Tracker.exe")
     res = subprocess.run([CSC, "/nologo", "/target:winexe", "/optimize+", f"/win32icon:{icon}", f"/out:{exe}",
                           "/r:System.Windows.Forms.dll", cs], capture_output=True, text=True)
