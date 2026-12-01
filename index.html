@@ -746,6 +746,11 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .ctx button:focus-visible, .menu-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pets { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
 .pets small { color: var(--muted); }
+.space-list { margin-top: 10px; display: grid; gap: 4px; }
+.space-list h4 { margin: 0 0 2px; }
+.space-list .row { display: flex; justify-content: space-between; gap: 12px; }
+.space-list .row small { display: block; color: var(--muted); }
+.space-list .tidy { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -3029,6 +3034,18 @@ function verHowHtml(h) {
     <dt>🛟 Nothing is lost</dt><dd>Making a backup or a version never changes or deletes anything. A version is only deleted if you choose Delete and type its name.</dd></dl>`;
 }
 /* Where everything is kept on this PC, with buttons to look. */
+/* What's using space in the tracker's data folder, with tidy-ups that only ever use the Recycle Bin. */
+function spaceHtml(sp) {
+  const rows = [["💾", "Backups", sp.backups, [sp.kept && `${vSize(sp.kept)} kept because something went missing`, sp.safety && `${vSize(sp.safety)} made before a restore`].filter(Boolean).join(", ")],
+    ["📦", "Stored versions", sp.versions, ""], ["🗃", "Your notes, history and pictures", sp.db, sp.daily ? `plus ${vSize(sp.daily)} of daily safety copies` : ""],
+    ["🪟", "The tracker window's browser files", sp.window, ""], ["🧊", "3D faces index", sp.f3d, ""]];
+  const tidy = [sp.kept_extra > 0 && `<button class="btn small" data-ver-tidy="kept" data-size="${Number(sp.kept_extra)}">🧹 Clear older kept backups (${vSize(sp.kept_extra)})</button>`,
+    sp.orphans > 0 && `<button class="btn small" data-ver-tidy="orphans" data-size="${Number(sp.orphans)}">🧹 Clear backups of neighborhoods that are gone (${vSize(sp.orphans)})</button>`].filter(Boolean);
+  return `<div class="space-list"><h4>What's using space</h4>${rows.filter(r => r[2]).map(([ic, t, n, note]) =>
+      `<div class="row"><span>${ic} ${t}${note ? `<small>${esc(note)}</small>` : ""}</span><b>${vSize(n)}</b></div>`).join("")}`
+    + (sp.free != null ? `<div class="row"><span>Free on this drive</span><b>${vSize(sp.free)}</b></div>` : "")
+    + (tidy.length ? `<div class="tidy">${tidy.join("")}</div><p class="hint">Tidying moves files to the Recycle Bin, so you can get them back.</p>` : "") + `</div>`;
+}
 function verWhereHtml(r, h) {
   const row = (icon, title, path, what, extra = {}) => `<div class="row"><span>${icon} <b>${title}</b><small>${esc(path || "")}</small></span>`
     + `<button class="btn small" data-ver-open="${what}"${extra.home ? ` data-home="${esc(extra.home)}"` : ""}>📂 Open</button></div>`;
@@ -3037,8 +3054,7 @@ function verWhereHtml(r, h) {
     + (r.game_folder && gh ? row("🎮", h ? `${esc(h.hood)} in your game` : "Your game's neighborhoods", h ? `${r.game_folder}\\${h.folder}` : r.game_folder, "game", {home: gh}) : "")
     + row("📦", "Stored versions", r.folder, "versions")
     + row("💾", "Backups", r.backups_folder, "backups")
-    + (r.space ? `<div class="space-bar"><span>💾 Backups use <b>${vSize(r.space.backups) || "0 MB"}</b></span><span>📦 Stored versions use <b>${vSize(r.space.versions) || "0 MB"}</b></span>`
-      + (r.space.free != null ? `<span>Free on this drive: <b>${vSize(r.space.free)}</b></span>` : "") + `</div>`
+    + (r.space ? spaceHtml(r.space)
       + (r.space.free != null && r.space.free < 3e9 ? `<div class="banner" role="status" style="margin:8px 0 0">⚠ <div><b>This drive is nearly full.</b> New backups need room: delete backups or stored versions you don't need, or free up space on the drive.</div></div>` : "") : "")
     + `<p class="hint" style="margin:6px 0 2px">Stored versions and backups are kept in the tracker's data folder, apart from the game, so they stay safe. Leave their files as they are: use this screen to swap, restore or delete.</p></div>`;
 }
@@ -3253,6 +3269,17 @@ $("#dBody").addEventListener("click", async e => {
   if (home) { panel.home = home.dataset.verHome || null; $("#dBody").scrollTop = 0; return renderVersionsBody(); }
   const btn = e.target.closest("[data-ver-act]");
   if (btn && !btn.disabled) return verAction(btn);
+  const td = e.target.closest("[data-ver-tidy]");
+  if (td) {
+    const kept = td.dataset.verTidy === "kept";
+    const ok = await ask({title: kept ? "🧹 Clear older kept backups" : "🧹 Clear backups of neighborhoods that are gone", ok: "Move to the Recycle Bin",
+      html: kept ? `<p>For each neighborhood, the newest backup kept because something went missing stays. Older ones (${vSize(+td.dataset.size)}) go to the Recycle Bin.</p>`
+                 : `<p>These backups belong to neighborhoods the tracker no longer has (${vSize(+td.dataset.size)}). They go to the Recycle Bin.</p>`});
+    if (!ok) return;
+    try { const res = await api("/api/versions", {action: "tidy", what: td.dataset.verTidy}); toast(`🧹 ${res.moved} moved to the Recycle Bin`); renderVersionsBody(); }
+    catch (err) { toast(err.message, true); }
+    return;
+  }
   const op = e.target.closest("[data-ver-open]");
   if (op) return api("/api/versions", {action: "open", what: op.dataset.verOpen, key: op.dataset.key || "", home: op.dataset.home || ""}).catch(err => toast(err.message, true));
   const chk = e.target.closest("[data-ver-check]");

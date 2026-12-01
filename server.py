@@ -37,7 +37,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.20"
+VERSION = "6.21"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -1150,22 +1150,89 @@ class Handler(BaseHTTPRequestHandler):
                 drives[drive] = {"drive": drive, "free": free, "kinds": [kind]}
         return {"drives": list(drives.values()), "reserve": savebackup.RESERVE}
 
-    def _space(self):
-        """How much room backups and stored versions take, and how much is free on that drive."""
+    _space_cache = (0.0, None)
+
+    def _known_backup_dirs(self):
+        """Backup folder names that belong to a neighborhood the tracker knows: in its data, in a
+        watched game folder right now, or a stored version. Anything else is "gone"."""
         d = self.watcher.data_dir
-        backups = 0
-        for dirpath, _, files in os.walk(os.path.join(d, savebackup.ROOT_NAME)):
-            for f in files:
-                try:
-                    backups += os.path.getsize(os.path.join(dirpath, f))
-                except OSError:
-                    pass
-        versions = sum(v["size"] or 0 for v in self.store.versions() if v["state"] == "stored")
+        keys = [h["id"] for h in self.store.hoods()] + [k for k, _, _ in self.watcher._hood_dirs()]             + [hoodversions.shelf_key(v["id"]) for v in self.store.versions()]
+        return {os.path.basename(savebackup.folder_for(d, k)) for k in keys}
+
+    def _space(self, fresh=False):
+        """What uses room in the tracker's data folder (worked out at most once a minute), and how much is free."""
+        at, val = Handler._space_cache
+        if val and not fresh and time.time() - at < 60:
+            return val
+        d = self.watcher.data_dir
+
+        def size_of(path):
+            if os.path.isfile(path):
+                return os.path.getsize(path)
+            total = 0
+            for dirpath, _, files in os.walk(path):
+                for f in files:
+                    try:
+                        total += os.path.getsize(os.path.join(dirpath, f))
+                    except OSError:
+                        pass
+            return total
+        known = self._known_backup_dirs()
+        backups = kept = kept_extra = safety = orphans = 0
+        root = os.path.join(d, savebackup.ROOT_NAME)
+        for e in (os.scandir(root) if os.path.isdir(root) else []):
+            if not e.is_dir() or e.name.startswith("_"):
+                continue
+            n = size_of(e.path)
+            backups += n
+            if e.name not in known:
+                orphans += n
+            zips = sorted((z for z in os.scandir(e.path) if z.name.endswith(".zip")), key=lambda z: savebackup._made(z.name, 0), reverse=True)
+            kz = [z for z in zips if savebackup.is_kept(z.name)]
+            kept += sum(z.stat().st_size for z in kz)
+            kept_extra += sum(z.stat().st_size for z in kz[1:])
+            safety += sum(z.stat().st_size for z in zips if "(before restoring)" in z.name)
         try:
             free = shutil.disk_usage(d).free
         except OSError:
             free = None
-        return {"backups": backups, "versions": versions, "free": free}
+        val = {"backups": backups, "kept": kept, "kept_extra": kept_extra, "safety": safety, "orphans": orphans,
+               "versions": sum(v["size"] or 0 for v in self.store.versions() if v["state"] == "stored"),
+               "db": sum(size_of(self.store.path + x) for x in ("", "-wal", "-shm") if os.path.exists(self.store.path + x)),
+               "daily": size_of(os.path.join(d, "backups")), "window": size_of(os.path.join(d, "window")),
+               "f3d": size_of(os.path.join(d, "face3d_index.json")) if os.path.exists(os.path.join(d, "face3d_index.json")) else 0,
+               "free": free}
+        Handler._space_cache = (time.time(), val)
+        return val
+
+    def _tidy(self, what):
+        """Clear out copies nobody needs, to the Recycle Bin: older "kept" backups (the newest of each
+        neighborhood stays), or backup folders of neighborhoods the tracker no longer has."""
+        w = self.watcher
+        if not w._backup_lock.acquire(blocking=False):
+            return self._send(400, {"error": "A backup is being made right now. Try again in a moment."})
+        try:
+            d = w.data_dir
+            root = os.path.join(d, savebackup.ROOT_NAME)
+            known = self._known_backup_dirs()
+            moved = 0
+            for e in (os.scandir(root) if os.path.isdir(root) else []):
+                if not e.is_dir() or e.name.startswith("_"):
+                    continue
+                if what == "orphans" and e.name not in known:
+                    hoodversions.recycle(e.path)
+                    moved += 1
+                elif what == "kept":
+                    zips = sorted((z for z in os.scandir(e.path) if savebackup.is_kept(z.name)),
+                                  key=lambda z: savebackup._made(z.name, 0), reverse=True)
+                    for z in zips[1:]:
+                        hoodversions.recycle(z.path)
+                        moved += 1
+            log.info("Tidied %d %s to the Recycle Bin", moved, what)
+            self._space(fresh=True)
+            return self._send(200, {"ok": True, "moved": moved})
+        finally:
+            w._backup_lock.release()
 
     def _versions_action(self, body):
         """Neighborhood versions: rename, swap into the game, Maxis original, copies, backups, delete."""
@@ -1176,6 +1243,10 @@ class Handler(BaseHTTPRequestHandler):
         good_key = HOOD_KEY_RE.fullmatch(key) or (key.startswith("shelf~") and VERSION_ID_RE.fullmatch(key[6:]))
         need = {"rename": "key", "switch": "id", "maxis": "home", "copy": "home", "from_backup": "key",
                 "restore": "key", "backup": "key", "delete": "id", "delete_backup": "key"}.get(action)
+        if action == "tidy":
+            if body.get("what") not in ("kept", "orphans"):
+                return self._send(400, {"error": "bad request"})
+            return self._tidy(body["what"])
         if action == "open":   # show one of the tracker's (or the game's) folders in File Explorer
             what = body.get("what") or "versions"
             folder = None

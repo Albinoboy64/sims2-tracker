@@ -80,7 +80,28 @@ class ServerTests(TempCase):
     def test_versions_screen_reports_space(self):
         code, body = self.req("GET", f"/api/versions?inst={self.inst}")
         self.assertEqual(code, 200)
-        self.assertEqual(set(body["space"]), {"backups", "versions", "free"})
+        self.assertTrue({"backups", "versions", "free", "kept", "db", "window"} <= set(body["space"]))
+
+    def test_tidy_clears_older_kept_backups_and_lost_neighborhoods(self):
+        import os
+        import zipfile
+        import savebackup
+        from helpers import make_hood
+        make_hood(self.hoods_dir, self.CODE)   # the neighborhood is in the game, so its backups aren't "gone"
+        dest = savebackup.folder_for(self.data, self.home)
+        os.makedirs(dest)
+        for day in (1, 2):
+            with zipfile.ZipFile(os.path.join(dest, f"T 2026-01-0{day} 10.00 (kept).zip"), "w") as z:
+                z.writestr("x", "y")
+        lost = os.path.join(self.data, savebackup.ROOT_NAME, "9-N009")
+        os.makedirs(lost)
+        open(os.path.join(lost, "old.zip"), "w").close()
+        self.assertEqual(self.req("POST", "/api/versions", {"action": "tidy", "what": "everything"})[0], 400)
+        code, body = self.req("POST", "/api/versions", {"action": "tidy", "what": "kept"})
+        self.assertEqual((code, body["moved"]), (200, 1))
+        self.assertEqual(os.listdir(dest), ["T 2026-01-02 10.00 (kept).zip"])
+        code, body = self.req("POST", "/api/versions", {"action": "tidy", "what": "orphans"})
+        self.assertEqual((code, body["moved"], os.path.exists(lost), os.path.exists(dest)), (200, 1, False, True))
 
     # ---- v6.12 safety fixes ----
     def raw(self, data, wait=5):

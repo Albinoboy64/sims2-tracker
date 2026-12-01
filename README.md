@@ -223,7 +223,9 @@ each version and backup is kept.
   the newest 3 kept and 3 before-restore backups stay, and older ones go to the
   Recycle Bin. If the tracker or the PC stops halfway through moving or restoring
   a neighborhood, it finishes or undoes that the next time it starts (with the
-  game closed). The screen shows how much space backups and versions use.
+  game closed). **What's using space** lists backups, stored versions, the tracker's
+  own data and more, with tidy-up buttons for older kept backups and backups of
+  neighborhoods that are gone (to the Recycle Bin).
 
   The backup settings (automatic backups, how many to keep, a second copy on
   another drive or OneDrive) are at the bottom of the screen.
