@@ -182,6 +182,14 @@ Fears.
   marked as confirmed, reported or a myth.
 - **🏘 Lots:** every lot in the neighborhood and its areas (homes, apartments,
   community and hobby lots), who lives where, and each lot's description.
+- **⭐ Famous:** the Sims and townies worth knowing. **Famous faces**: the
+  series' best-known characters (when they're in the neighborhood), the families
+  the neighborhood came with and each one's story, the families expansion packs
+  add everywhere, and the game's special characters (Grim Reaper, Social Bunny,
+  Mrs. CrumpleBottom, Bigfoot...). **Local stars**: most friends, richest
+  households, Sims at the top of their career, founders of the biggest families
+  and the most aspiration points, from your save. Famous Sims say so on their
+  own page too. Family stories are from The Sims Wiki, in our own words.
 - **🗺 Map:** the whole neighborhood drawn from your save (land, water, roads,
   bridges, trees and every lot, the way the game's camera sees it), with a tab for
   each area attached to it (University, Downtown, shopping districts, holiday

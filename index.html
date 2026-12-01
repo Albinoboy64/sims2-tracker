@@ -710,6 +710,14 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .legend2 span { display: inline-flex; align-items: center; gap: 6px; }
 .legend2 i { width: 12px; height: 4px; border-radius: 2px; display: inline-block; }
 .legend2 i.sq { height: 12px; width: 12px; border-radius: 3px; }
+/* ---------- famous Sims ---------- */
+.famous-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: var(--panel-2); }
+.famous-card p { margin: 4px 0 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.who-chip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px 5px 5px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
+.who-chip:hover, .who-chip:focus-visible { border-color: var(--accent); }
+.who-chip .face { width: 30px; height: 30px; flex: none; }
+.who-chip small { display: block; color: var(--muted); font-size: 12px; }
 /* ---------- custom content checker ---------- */
 .ccview .tv-bar select { max-width: 320px; }
 .cc-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 14px; }
@@ -913,6 +921,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
       <button class="btn" id="guidesBtn" title="Graveyard, careers and checklists">📚 Guides</button>
       <button class="btn" id="lotsBtn" title="Every lot: who lives where, community lots, apartments and more">🏘 Lots</button>
       <button class="btn" id="mapBtn" title="A map of the neighborhood drawn from your save, with who lived where over time">🗺 Map</button>
+      <button class="btn" id="famousBtn" title="Famous Sims and townies: the game's best-known families and characters, and this neighborhood's own stars">⭐ Famous</button>
       <button class="btn" id="healthBtn" title="Checks this neighborhood's save for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button></div>
   </div>
   <div class="legend">
@@ -1891,7 +1900,7 @@ function renderPanelInner() {
   ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     birthdays: renderBirthdaysPanel, health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
     pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel,
-    versions: renderVersionsPanel, lots: renderLotsPanel})[panel.kind]();
+    versions: renderVersionsPanel, lots: renderLotsPanel, famous: renderFamousPanel})[panel.kind]();
 }
 /* Hobby enthusiasm (Free Time), as the game's 10-step bars. */
 function hobbyHtml(s) {
@@ -1929,6 +1938,7 @@ function renderSimPanel() {
     const partner = !s.dead ? partnerOf(s) : null;
     const group = (title, inner) => inner ? `<h3 class="sec">${title}</h3><div class="facts">${inner}</div>` : "";
     body.innerHTML = `<div class="facts">`
+      + (famousNote(s) ? fact("⭐ Famous", famousNote(s), true) : "")
       + (bday(s) ? fact("Next birthday", `🎂 Becomes ${an(bday(s).next)} in ${bday(s).days} Sim day${bday(s).days === 1 ? "" : "s"}`, true) : "")
       + (s.age === "Elder" && s.age_days_left && !s.dead ? fact("Age bar", `${s.age_days_left} Sim day${s.age_days_left === 1 ? "" : "s"} left on their elder age bar`, true) : "")
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
@@ -1998,6 +2008,144 @@ function renderLotsPanel() {
       + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + (l.type !== 9 ? ` <button class="simlink" data-map-lot="${l.id}">📍 On the map</button>` : "") + `</li>`).join("") + `</ul>` : "";
   }).join("") + `<p class="hint">Read from your save (lot names, types and descriptions). Lot values aren't stored in the save, so they can't be shown.</p>`;
 }
+/* ================= famous Sims ================= */
+/* Sims and townies worth knowing: the characters the community knows best, the families the game ships
+   with (each with its story hook, in our own words from The Sims Wiki), the game's special characters,
+   and this neighborhood's own stars worked out from the save. */
+const FAMOUS_FAMILIES = {   // household name: [where they come from, members' first names, story]
+  Aspir: ["Desiderata Valley (FreeTime)", ["Luis", "Victor", "Elizabeth", "Pauline"], "Victor wants a bigger family, and Luis hopes something in the attic answers a question he's had all his life."],
+  Bell: ["Desiderata Valley (FreeTime)", ["Issac", "Hannah", "Daniel", "Sharon"], "Doing well, until Hannah's sister moves in."],
+  Contrary: ["Desiderata Valley (FreeTime)", ["Edward", "Opal", "Rick"], "Trying to hold the family together under strain."],
+  Jocque: ["Desiderata Valley (FreeTime)", ["Marcel", "Sophia", "Violet"], "A happy family life that has hard times coming."],
+  Mole: ["Desiderata Valley (FreeTime)", ["John"], "A Sim who watches others and has to learn to live his own life."],
+  Una: ["Desiderata Valley (FreeTime)", ["Natasha"], "Loves grilled cheese and wants a partner who shares her dreams."],
+  Greenman: ["Riverblossom Hills (Seasons)", ["Jason", "Rose", "Daisy"], "Jason took the name of Rose, a PlantSim; they're raising a child while Rose gets used to town life."],
+  McGreggor: ["Riverblossom Hills (Seasons)", ["Leod"], "A farmer and orchard keeper who can forget his friends for his crops."],
+  "O'Mackey": ["Riverblossom Hills (Seasons)", ["Gabe", "Jules", "Alexandra"], "Gabe's wife Alexandra left to become a pirate, so he's slow to trust again."],
+  Roth: ["Riverblossom Hills (Seasons)", ["Morty", "Stella", "Sandra", "Xander"], "Just moved to town, and Stella seems restless."],
+  Viejo: ["Riverblossom Hills (Seasons)", ["Catherine", "Betty", "Andrew", "Jacob"], "Facing loss, while Andrew and Jacob Martin (Dreamers) chase their dreams."],
+  Wan: ["Riverblossom Hills (Seasons)", ["Patricia", "Cleo"], "Moved into Cleo's aunt's old house; will Patricia and Gabe O'Mackey get together?"],
+  Baldwin: ["Belladonna Cove (Apartment Life)", ["Benjamin", "Isabel", "Sofia", "Marcus"], "A happy couple, though Isabel's uncle Carlos Contender may embarrass them."],
+  Cho: ["Belladonna Cove (Apartment Life)", ["Vivian", "Etsu"], "A single mother juggling work and her child, still hoping for love."],
+  Cleveland: ["Belladonna Cove (Apartment Life)", ["Jason", "Marissa", "Justin"], "Comfortable, but Justin's friend may distract him from school."],
+  Contender: ["Belladonna Cove (Apartment Life)", ["Carlos"], "A retired romantic legend who now looks out for his niece's family."],
+  Cordial: ["Belladonna Cove (Apartment Life)", ["Samantha", "Kimberly"], "Rival sisters pushed out of their home town, who make some mysterious friends."],
+  DeBateau: ["Belladonna Cove (Apartment Life)", ["Armand", "Tara"], "Armand adopted Tara and is proud of his heir."],
+  Green: ["Belladonna Cove (Apartment Life)", ["Gabriel", "Chastity"], "Roommates, and Chastity is a wild one."],
+  Patel: ["Belladonna Cove (Apartment Life)", ["Ramir", "Ana"], "Ana is expecting, and Ramir hopes the child goes into politics like him."],
+  Peterson: ["Belladonna Cove (Apartment Life)", ["Jessica"], "Left Armand DeBateau and his fortune to make her own way."],
+  Riley: ["Belladonna Cove (Apartment Life)", ["Timothy", "Sally"], "Timothy wants a fresh start, maybe with Vivian Cho."],
+  Rutherford: ["Belladonna Cove (Apartment Life)", ["Geoff", "Connor"], "Roommates who disagree: parties or the future?"],
+  Ottomas: ["every neighborhood (Seasons)", ["Dora", "Peter", "Samantha", "David", "Sharla", "Tommy"], "A big family with more children on the way; Grandma's help is key."],
+  Ramaswami: ["every neighborhood (Seasons)", ["Sanjay", "Priya"], "Ready to settle down somewhere."],
+  Traveller: ["every neighborhood (Bon Voyage)", ["Trent", "Trisha", "Tina"], "Trent gave up law to travel the world with his family."],
+  Roseland: ["every neighborhood (Pets)", ["Cyd", "Porthos"], "Cyd and his dog Porthos, founders of the Dognatchi way of training dogs."],
+  Crittur: ["every neighborhood (Pets)", ["Danny", "Sarah"], "Once homeless, now looking for a good home for future children."],
+  Cooke: ["every neighborhood (FreeTime)", ["Julien"], "A chef who lost his prize recipe to a rival and left to start again."],
+  Picaso: ["every neighborhood (FreeTime)", ["Matthew", "Jessica"], "Newly married: careers first, or a family?"],
+  Gavigan: ["every neighborhood (Apartment Life)", ["Nathan", "Mary", "Isaiah"], "Nathan wants to move to a new town."],
+  Goodie: ["every neighborhood (Apartment Life)", ["Herbert", "Faith"], "Retired and wanting to see the world."],
+  Newson: ["every neighborhood (Apartment Life)", ["Gavin", "Ginger", "Gabriella", "Gallagher", "Garrett", "Georgia"], "Adopted brothers and sisters facing foster care after their parents died."],
+  Goth: ["Pleasantview (The Sims 2)", ["Bella", "Mortimer", "Cassandra", "Alexander"], "The most famous family in the series: Bella vanished, abducted by aliens."],
+  Lothario: ["Pleasantview (The Sims 2)", ["Don"], "The famous charmer, engaged to Cassandra Goth."],
+  Caliente: ["Pleasantview (The Sims 2)", ["Dina", "Nina"], "The sisters with their eyes on Mortimer Goth and Don Lothario."],
+  Pleasant: ["Pleasantview (The Sims 2)", ["Daniel", "Mary-Sue", "Angela", "Lilith"], "The family the neighborhood is named after."],
+  Broke: ["Pleasantview (The Sims 2)", ["Brandi", "Dustin", "Beau"], "A widowed mother bringing up two boys."],
+  Burb: ["Pleasantview (The Sims 2)", ["John", "Jennifer", "Lucy"], "The family waiting in Pleasantview's Family Bin."],
+  Dreamer: ["Pleasantview (The Sims 2)", ["Darren", "Dirk"], "Father and son with big dreams."],
+  Curious: ["Strangetown (The Sims 2)", ["Pascal", "Lazlo", "Vidcund"], "Three scientist brothers, one of them expecting an alien's baby."],
+  Smith: ["Strangetown (The Sims 2)", ["Pollination Technician #9", "Pollination", "Johnny", "Jenny"], "Pollination Technician #9 and his family from beyond the stars."],
+  Specter: ["Strangetown (The Sims 2)", ["Olive", "Nervous", "Ophelia"], "Old Olive Specter and her niece Ophelia Nigmos."],
+  Nigmos: ["Strangetown (The Sims 2)", ["Ophelia"], "Olive Specter's niece, of Strangetown."],
+  Grunt: ["Strangetown (The Sims 2)", ["Buzz", "Tank", "Ripp", "Buck"], "A military father and his sons."],
+  Monty: ["Veronaville (The Sims 2)", ["Patrizio", "Isabella", "Mercutio", "Romeo", "Antonio", "Beatrice", "Benedick", "Bianca"], "One side of Veronaville's Shakespearean feud."],
+  Capp: ["Veronaville (The Sims 2)", ["Consort", "Tybalt", "Hermia", "Juliette"], "The other side of Veronaville's feud with the Montys."]};
+const FAMOUS_ROLES = {   // the game's special characters, by their job in the save
+  "Grim Reaper": "Comes for Sims when they die.", "Social Bunny": "A giant pink bunny that only a lonely Sim can see.",
+  "Therapist": "Turns up when a Sim's aspiration hits rock bottom.", "Repo Man": "Takes your things away when the bills go unpaid.",
+  "Social Worker": "Takes neglected children away, and brings adopted ones home.", "Mrs. CrumpleBottom": "Nightlife's grumpy old lady, who swings her handbag at couples kissing in public.",
+  "Grand Vampire": "Nightlife's vampire, who can turn Sims into vampires.", "Matchmaker": "Finds blind dates and sells love potions, for a price.",
+  "Bigfoot": "Lives in the mountains (Bon Voyage) and can be befriended and moved in.", "Ninja": "A holiday-spot character (Bon Voyage) said to teach teleporting.",
+  "Witch Doctor": "A holiday-spot character (Bon Voyage).", "Ghost Pirate": "A ghostly pirate from the islands (Bon Voyage).",
+  "Fire Dancer": "Performs at the island holiday spot (Bon Voyage).", "Wise Old Man": "A holiday-spot character (Bon Voyage).",
+  "Charlatan": "A shady holiday-spot character (Bon Voyage).", "Genie": "Grants wishes from a magic lamp.",
+  "Servo": "A robot built by a Sim (Open for Business).", "Streaker": "The University streaker.", "Mascot": "A university mascot.",
+  "Leader of the Pack": "The wolf who leads the pack (Pets).", "Skunk": "The neighborhood skunk (Pets).", "Spectral Cat": "A ghostly cat.",
+  "Breakdancer": "A street performer.", "Human Statue": "A street performer who stands very, very still.",
+  "Hot Dog Chef": "Runs a hot dog stand.", "Food Judge": "Judges cooking.", "Headmaster": "Decides whether children get into private school.",
+  "Witch": "One of the neighborhood's witches (Apartment Life)."};
+const famousFamilyOf = s => {
+  const f = FAMOUS_FAMILIES[s.household] || FAMOUS_FAMILIES[s.last];
+  if (!f) return null;
+  const name = s.household && FAMOUS_FAMILIES[s.household] ? s.household : s.last;
+  return f[1].some(n => (s.first || "").toLowerCase() === n.toLowerCase()) || (s.household === name && !s.species) ? [name, ...f] : null;
+};
+function famousNote(s) {
+  const f = famousFamilyOf(s);
+  if (f) return `${f[0] === s.household ? "The " + f[0] + " household" : "One of the " + f[0] + "s"}, from ${f[1]}: ${f[3]}`;
+  return FAMOUS_ROLES[s.group] ? `${s.group}: ${FAMOUS_ROLES[s.group]}` : "";
+}
+$("#famousBtn").onclick = () => data && openPanel({kind: "famous", tab: "faces"});
+function famousChip(s, extra) {
+  const nm = s.first || s.last ? fullName(s) : (s.group || "Unnamed Sim");   // the Grim Reaper has no name of his own
+  return `<button class="who-chip" data-open-sim="${esc(s.guid)}">${faceHtml(s, "", true)}<span><b>${esc(nm)}</b>`
+    + `<small>${esc([extra, s.dead ? "died" : "", s.gone ? "left the save" : ""].filter(Boolean).join(" · "))}</small></span></button>`;
+}
+function renderFamousPanel() {
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">⭐</span><div class="d-title"><h2 id="dName">Famous Sims</h2><p>Who's who in ${esc(data.name)}</p></div>` + closeBtn;
+  $("#dActions").innerHTML = "";
+  setTabs([["faces", "Famous faces"], ["stars", "Local stars"]]);
+  const body = $("#dBody");
+  if (panel.tab === "stars") return renderLocalStars(body, data.sims.filter(s => !s.species));
+  const sims = data.sims.filter(s => !s.species || s.household);   // household pets count (Porthos!), strays and pets for sale don't
+  const fams = {}, roles = {};
+  for (const s of sims) {
+    const f = famousFamilyOf(s);
+    if (f) (fams[f[0]] ||= {info: f, sims: []}).sims.push(s);
+    else if (FAMOUS_ROLES[s.group]) (roles[s.group] ||= []).push(s);
+  }
+  const section = (title, keys, hint) => keys.length ? `<h3 class="sec">${title}</h3>${hint ? `<p class="hint" style="margin-top:0">${hint}</p>` : ""}`
+    + keys.map(k => { const {info, sims: list} = fams[k]; return `<div class="famous-card"><b>${esc(k)}</b> <small class="hint">${esc(info[1])}</small><p>${esc(info[3])}</p>`
+      + `<div class="chips">${list.sort((a, b) => a.first.localeCompare(b.first)).map(s => famousChip(s, s.household && s.household !== k ? s.household + " household" : s.age)).join("")}</div></div>`; }).join("") : "";
+  const keys = Object.keys(fams).sort();
+  const classic = keys.filter(k => /The Sims 2\)$/.test(fams[k].info[1]));
+  const bin = keys.filter(k => fams[k].info[1].startsWith("every neighborhood"));
+  const own = keys.filter(k => !classic.includes(k) && !bin.includes(k));
+  body.innerHTML = section("🌟 The series' best-known Sims", classic, "Characters from the original neighborhoods that players know best.")
+    + section(`🏡 ${esc(data.name)}${/s$/i.test(data.name) ? "’" : "’s"} own families`, own, "The households this neighborhood came with, and the story the game gives each one.")
+    + section("🧳 Families every neighborhood gets", bin, "Expansion packs add these households to the Family Bin of every neighborhood.")
+    + (Object.keys(roles).length ? `<h3 class="sec">✨ The game's special characters</h3><p class="hint" style="margin-top:0">Characters with a job of their own in the game.</p>`
+      + Object.keys(roles).sort().map(r => `<div class="famous-card"><b>${esc(r)}</b><p>${esc(FAMOUS_ROLES[r])}</p><div class="chips">${roles[r].sort((a, b) => fullName(a).localeCompare(fullName(b))).map(s => famousChip(s, s.age)).join("")}</div></div>`).join("") : "")
+    + (keys.length || Object.keys(roles).length ? "" : `<div class="empty"><h2>No famous faces here yet</h2>The tracker knows the families that come with the game and its special characters; none are in this neighborhood.</div>`)
+    + `<p class="hint">Family stories are from The Sims Wiki, in our own words. Click anyone to see their page.</p>`;
+}
+/* This neighborhood's own stars, worked out from the save. */
+function renderLocalStars(body, sims) {
+  const live = sims.filter(s => !s.dead && !s.gone);
+  const by = new Map(sims.map(s => [s.guid, s]));
+  const friends = new Map();
+  for (const [a, b, daily] of data.rels || []) if (daily >= 50 && by.has(a) && by.has(b)) friends.set(a, (friends.get(a) || 0) + 1);
+  const desc = new Map();
+  const countDesc = (g, seen = new Set()) => {
+    const s = by.get(g); if (!s || seen.has(g)) return 0; seen.add(g);
+    return (s.tree?.children || []).reduce((n, c) => n + (seen.has(c) ? 0 : 1 + countDesc(c, seen)), 0);
+  };
+  for (const s of sims) desc.set(s.guid, countDesc(s.guid));
+  const top = (list, val, n = 5) => list.map(s => [s, val(s)]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, n);
+  const block = (title, rows, fmt, hint) => rows.length ? `<h3 class="sec">${title}</h3>${hint ? `<p class="hint" style="margin-top:0">${hint}</p>` : ""}<div class="chips">`
+    + rows.map(([s, v]) => famousChip(s, fmt(v, s))).join("") + `</div>` : "";
+  const rich = data.families.filter(f => f.household && f.lot && f.funds > 0)   // living on a lot, not waiting in the Family Bin.sort((a, b) => b.funds - a.funds).slice(0, 3);
+  body.innerHTML = block("👥 Most friends", top(live, s => friends.get(s.guid) || 0), v => `${v} friend${v === 1 ? "" : "s"}`, "Sims who count the most others as friends.")
+    + (rich.length ? `<h3 class="sec">💰 Richest households</h3><div class="chips">` + rich.map(f => `<button class="who-chip" data-family="${f.id}"><span class="face icon" aria-hidden="true">🏠</span><span><b>The ${esc(f.name)} household</b><small>§${f.funds.toLocaleString()}</small></span></button>`).join("") + `</div>` : "")
+    + block("🏆 At the top of their career", live.filter(s => +s.level >= 10 && !/retire/i.test(`${s.career} ${s.job}`)).map(s => [s, 1]).slice(0, 12), (v, s) => s.job || s.career || "Top of their career")
+    + block("🌳 Biggest families", top(sims, s => desc.get(s.guid) || 0), v => `${v} descendant${v === 1 ? "" : "s"}`, "Founders whose children, grandchildren and beyond are in this neighborhood.")
+    + block("⭐ Most aspiration points", top(live, s => +s.asp_points || 0), v => `${v.toLocaleString()} points`)
+    + `<p class="hint">Worked out from your save each time it's read.</p>`;
+}
+$("#dBody").addEventListener("click", e => {
+  if (panel?.kind !== "famous") return;
+  const f = e.target.closest("[data-family]"); if (f) openPanel({kind: "family", id: +f.dataset.family, tab: "members"});
+});
 /* ================= custom content checker ================= */
 /* Everything in one game's Downloads folder (see ccscan.py): damaged files, mods that clash, missing
    meshes and textures, duplicates, heavy items. It only reads the files. */
@@ -4298,9 +4446,11 @@ function renderHelpPanel() {
     <p>Saves somewhere unusual? Use <b>🎮 ▾ → Add a Sims 2 folder…</b> and pick the folder that has a <i>Neighborhoods</i> folder inside.</p>
     <p><button class="btn small" id="tourAgain" type="button">Show the 3-step tour again</button></p>
     <h3>Keyboard shortcuts</h3>
-    <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>M</b> Map · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
+    <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>M</b> Map · <b>F</b> Famous · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
     <h3>🗺 Neighborhood map</h3>
     <p><b>🗺 Map</b> draws the neighborhood from your save: its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Drag to move around, scroll or use <b>+</b> and <b>−</b> to zoom. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did. The <b>time slider</b> goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; earlier lot pictures come from your backups. <b>▶ Play</b> runs through it like a film.</p>
+    <h3>⭐ Famous Sims</h3>
+    <p><b>⭐ Famous</b> finds the Sims and townies worth knowing. <b>Famous faces</b> lists the series' best-known characters (if they're in this neighborhood), the families this neighborhood came with and the story the game gives each one, the families expansion packs add to every neighborhood, and the game's special characters (the Grim Reaper, the Social Bunny, Mrs. CrumpleBottom, Bigfoot and more). <b>Local stars</b> works out this neighborhood's own celebrities from your save: most friends, richest households, Sims at the top of their career, the founders of the biggest families and the most aspiration points. Famous Sims also say so on their own page.</p>
     <h3>Sims and households</h3>
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
@@ -5517,7 +5667,7 @@ window.addEventListener("beforeunload", e => { if (panelDirty) { e.preventDefaul
 /* ================= start ================= */
 /* Keyboard shortcuts (not while typing): / search, ? help, and a letter for each tool. */
 $("#main").tabIndex = -1;   // so "Skip to the table" moves the keyboard there
-const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", m: "mapBtn", "?": "helpBtn"};
+const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", m: "mapBtn", f: "famousBtn", "?": "helpBtn"};
 document.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
   if (e.key === "/") { e.preventDefault(); $("#q")?.focus(); return; }
