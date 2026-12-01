@@ -83,6 +83,8 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   townies, Sims who died, Sims who left the save) and which extra columns show
   (faces, Aspiration Reward Points, skills, personality).
 - **Search** finds Sims by name, job, Lifetime Want, turn-on, talent badge or note.
+  Sims with that name in your other neighborhoods show just above the table: click one
+  to jump there.
 
 ### A Sim's Overview
 

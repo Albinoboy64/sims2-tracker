@@ -723,6 +723,21 @@ class Store:
             logging.getLogger("tracker").exception("%s failed", fn.__name__)
             return None
 
+    def search(self, text, hoods, limit=30):
+        """Sims (not pets) whose name contains `text`, in the given neighborhoods: [{hood, guid, first, last, age, household, gone}]."""
+        like = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"   # "!" escapes LIKE wildcards
+        marks = ",".join("?" * len(hoods))
+        if not hoods:
+            return []
+        with self.lock:
+            rows = self.conn.execute(
+                "SELECT hood, guid, gone, json_extract(data, '$.first') AS first, json_extract(data, '$.last') AS last, "
+                "json_extract(data, '$.age') AS age, json_extract(data, '$.household') AS household, json_extract(data, '$.dead') AS dead FROM sims "
+                f"WHERE hood IN ({marks}) AND coalesce(json_extract(data, '$.species'), '') = '' "
+                "AND (coalesce(json_extract(data, '$.first'), '') || ' ' || coalesce(json_extract(data, '$.last'), '')) LIKE ? ESCAPE '!' "
+                "ORDER BY gone, first, last LIMIT ?", (*hoods, like, limit)).fetchall()
+        return [{**dict(r), "gone": bool(r["gone"])} for r in rows]
+
     def history(self, hood, subject=None, limit=200):
         q = "SELECT * FROM changes WHERE hood=?"
         args = [hood]

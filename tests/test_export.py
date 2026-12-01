@@ -32,5 +32,20 @@ class SettingsKeyTests(TempCase):
         self.assertEqual(self.store.hood_prefs(f"{self.inst}~NX01"), {"turn_days": 3})
 
 
+class SearchTests(TempCase):
+    def test_find_sims_by_name_in_every_neighborhood(self):
+        from test_history import sim
+        other = f"{self.inst}~N002"
+        for hood, sims in ((self.home, [sim(first="Rick", last="Contrary")]),
+                           (other, [sim(guid="00000def", first="Ricky", last="100%_Real"), sim(guid="00000f01", first="Ricky", species="Cat")])):
+            self.store.ingest({"id": hood, "stamp": 1.0, "name": hood, "families": [], "sims": sims, "rels": []})
+        names = lambda q, hoods: sorted(s["first"] + " " + s["last"] for s in self.store.search(q, hoods))
+        self.assertEqual(names("rick", [self.home, other]), ["Rick Contrary", "Ricky 100%_Real"], "pets are left out")
+        self.assertEqual(names("rick", [other]), ["Ricky 100%_Real"])
+        self.assertEqual(names("100%_", [self.home, other]), ["Ricky 100%_Real"])
+        self.assertEqual(names("0_", [self.home, other]), [], "% and _ are plain characters")
+        self.assertEqual(self.store.search("x", []), [])
+
+
 if __name__ == "__main__":
     unittest.main()

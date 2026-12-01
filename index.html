@@ -751,6 +751,8 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .space-list .row { display: flex; justify-content: space-between; gap: 12px; }
 .space-list .row small { display: block; color: var(--muted); }
 .space-list .tidy { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.elsewhere { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 20px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.elsewhere small { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -830,6 +832,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 <div id="spaceBanner"></div>
 <div id="tipBanner"></div>
 <div id="banner"></div>
+<div class="elsewhere" id="elsewhere" hidden></div>
 <div class="tablebox" id="tablebox">
   <main class="wrap" id="main"></main>
   <span class="edge l" id="edgeL"></span><span class="edge r" id="edgeR"></span>
@@ -1012,7 +1015,31 @@ function areaOf(fam, members) {
 }
 showDot();
 let searchTimer;
-$("#q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(render, 120); });
+$("#q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { render(); searchElsewhere(); }, 120); });
+/* While searching: Sims with that name in your other neighborhoods, one click away. */
+let elsewhereFor = "";
+async function searchElsewhere() {
+  const q = $("#q").value.trim(), box = $("#elsewhere");
+  elsewhereFor = q;
+  if (q.length < 2) { box.hidden = true; return; }
+  let found = [];
+  try { found = (await api(`/api/search?q=${encodeURIComponent(q)}`)).sims.filter(s => s.hood !== current); } catch {}
+  if (elsewhereFor !== q) return;   // typed more meanwhile
+  box.hidden = !found.length;
+  box.innerHTML = found.length ? `<span>🔎 Also in your other neighborhoods:</span> ` + found.slice(0, 12).map(s =>
+    `<button class="chip-btn" data-else-hood="${esc(s.hood)}" data-else-sim="${esc(s.guid)}">${esc(`${s.first || ""} ${s.last || ""}`.trim() || "A Sim")}`
+    + ` <small>${esc([s.hood_name, s.dead ? "died" : s.gone ? "left the save" : s.household ? s.household + " household" : s.age].filter(Boolean).join(" · "))}</small></button>`).join("")
+    + (found.length > 12 ? ` <small>and ${found.length - 12} more: type more of the name</small>` : "") : "";
+}
+$("#elsewhere").addEventListener("click", async e => {
+  const b = e.target.closest("[data-else-sim]");
+  if (!b) return;
+  const guid = b.dataset.elseSim;
+  await select(b.dataset.elseHood);
+  for (let i = 0; i < 40 && !data; i++) await new Promise(r => setTimeout(r, 100));   // wait for that neighborhood to load
+  if (data) openPanel({kind: "sim", guid, tab: "overview"});
+  searchElsewhere();
+});
 document.addEventListener("keydown", e => {
   if (e.key === "/" && !e.target.closest("input, textarea, select, [contenteditable]")) { e.preventDefault(); $("#q").focus(); }
 });

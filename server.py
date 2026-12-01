@@ -37,7 +37,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.21"
+VERSION = "6.22"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -1032,6 +1032,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"hoods": summary, "locations": locations})
             if path == "/api/options":
                 return self._send(200, options())
+            if path == "/api/search":   # Sims by name in every neighborhood you can see
+                text = (qs.get("q", [""])[0] or "").strip()[:60]
+                if len(text) < 2:
+                    return self._send(200, {"sims": []})
+                hidden = {i["id"] for i in self.store.instances() if i["hidden"]}
+                names = {h["id"]: h["name"] for h in self.store.hoods() if h["instance"] not in hidden}
+                found = self.store.search(text, list(names))
+                return self._send(200, {"sims": [{**s, "hood_name": names.get(s["hood"], "")} for s in found]})
             if path == "/api/update":
                 return self._send(200, {**UPDATER.state, "version": VERSION, "portable": PORTABLE,
                                         "auto": self.store.setting("update_auto", True), "repo": updater.REPO_URL})
