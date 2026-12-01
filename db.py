@@ -24,13 +24,13 @@ DECODER_VERSION = 9  # 9 = talent badges, 8 = turn-ons and genes; 4 = neighborho
 # Fields whose changes are written to the history log.
 TRACKED = ["first", "last", "age", "aspiration", "asp2", "ltw", "career", "level", "job",
            "hobby", "partner", "household", "dead"]
-LABELS = {"first": "First name", "last": "Last name", "age": "Age", "aspiration": "Aspiration",
-          "asp2": "2nd Asp", "ltw": "LTW", "career": "Career", "level": "Level", "job": "Job",
+LABELS = {"first": "First name", "last": "Last name", "age": "Life stage", "aspiration": "Aspiration",
+          "asp2": "Secondary Aspiration", "ltw": "Lifetime Want", "career": "Career", "level": "Level", "job": "Job",
           "hobby": "Hobby", "partner": "Partner", "household": "Household", "dead": "Died",
-          "funds": "Bank Acct", "gone": "Left the save", "new": "First seen",
+          "funds": "Family Funds", "gone": "Left the save", "new": "First seen",
           "rotation": "Rotation", "role": "Role", "subhobby": "Sub-Hobby",
-          "generation": "Generation", "notes": "Notes", "custom_ltw": "Custom LTW",
-          "goal": "Achieved custom LTW", "edit": "Save edited (older tracker)",
+          "generation": "Generation", "notes": "Notes", "custom_ltw": "Custom goal",
+          "goal": "Achieved custom goal", "edit": "Save edited (older tracker)",
           "undo": "Save restored from backup (older tracker)",
           "note_added": "Note added", "note_edited": "Note edited", "note_deleted": "Note deleted",
           "heir": "Heir", "rotation_order": "Rotation order", "best": "Best friends", "crush": "Crush", "love": "In love", "enemy": "Enemies"}
@@ -89,7 +89,7 @@ CREATE TABLE IF NOT EXISTS goals (
 AGE_ORDER = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
 RULES = {
     "career_level": "Reach a career level",
-    "funds": "Household funds at least",
+    "funds": "Family Funds of at least",
     "married": "Get married",
     "age": "Reach a life stage",
     "aspiration": "Have an aspiration",

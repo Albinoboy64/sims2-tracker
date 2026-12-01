@@ -1,8 +1,9 @@
 # Sims 2 Tracker
 
-Your neighborhood tracking spreadsheet, but it fills itself in. Leave it
+Your neighborhood tracking spreadsheet, except it fills itself in. Leave it
 running while you play The Sims 2, and every time you **save in the game** it
-updates within a few seconds.
+updates within a few seconds: households, Sims, careers, relationships,
+birthdays, your rotation and more.
 
 The tracker only **looks at** your game. It never changes your saves.
 
@@ -16,173 +17,160 @@ even Python. Windows only.
 Windows may warn that the app is from an unknown publisher (it isn't signed).
 Click **More info → Run anyway**.
 
-## Starting it
+## Getting started
 
-Double-click **Sims 2 Tracker.exe**. It opens in its own window. Close the
-window and the tracker stops. Your data lives in that folder's `data` folder,
-so copying the folder copies everything. **⚙ Settings → Shortcuts** adds it to
-your desktop and Start menu.
-
-The window opens at a size that suits your screen (1080p, 1440p or 4K). If the
-table has more columns than fit, a **More Columns ›** button appears at the
-bottom right, and the Sims' names stay pinned on the left while you scroll. To
-make text bigger or smaller, hold **Ctrl** and press **+** or **−**.
-
-The first time, it reads the career and want names from your own copy of the
-game (a few seconds), so they always match the packs you have.
-
-**Updates:** the tracker checks this GitHub page once a day. When there's a new
-version, a green bar appears. Click **Update now** and it updates itself, keeping
-all your notes and history. You can also check in **⚙ Settings → Updates**.
-
-**From the source files instead:** double-click **Start Tracker.bat** (needs
-Python 3 installed). Leave the black window open while you play.
-
-To build the portable app yourself: `py tools\build_portable.py`.
+- **Start it:** double-click **Sims 2 Tracker.exe**. It opens in its own window,
+  finds your games by itself and reads your neighborhoods (the first time takes
+  a minute). Close the window and the tracker stops.
+- **Shortcuts:** **⚙ Settings → Shortcuts** adds it to your desktop and Start menu.
+- **While you play:** keep it open. Each time you save in the game, it updates.
+- **Text size:** hold **Ctrl** and press **+** or **−**.
+- **Updates:** the tracker checks for a new version once a day. When there is
+  one, a green bar appears. Click **Update Now**: it updates itself and keeps
+  all your notes and history.
 
 ## Finding your games
 
-The tracker finds every copy of The Sims 2 on the PC by itself: the Ultimate
-Collection, the original game, the Legacy Collection (Steam or EA app: saves in
-`Documents\EA Games\The Sims 2 Legacy`, game in any Steam library), OneDrive copies, backups
-and other drives. Each one is a separate **game folder** with its own
-neighborhoods, so copies of the same neighborhood never get mixed up. Custom
-and modded neighborhoods are picked up like any other. Switch game folders with
-the 🎮 button, and manage them in ⚙ Settings.
+The tracker finds every copy of The Sims 2 on your PC by itself: the Ultimate
+Collection, the original game and expansion packs, the Legacy Collection (Steam
+or EA app), OneDrive copies, backups and other drives. Each one is kept separate
+with its own neighborhoods, so copies of the same neighborhood never get mixed
+up. Custom neighborhoods are picked up like any other.
 
-## What you can do
+Switch between games with the 🎮 button at the top, and between neighborhoods
+with the round picture buttons next to it.
 
-- **See every household at a glance:** names, faces, ages, zodiac,
-  aspirations, LTWs, careers, jobs, hobbies, bank accounts and partners, all
-  taken straight from your game.
-- **Switch neighborhoods** with the round picture buttons at the top.
-- **Click a Sim's name** to open their details:
-  - *Overview:* everything about them, plus your own details (role, generation…)
-  - *Notes:* write as many notes as you like, and edit or delete them any time
-  - *Custom LTW:* make up your own lifetime goal; the tracker ticks it off when it happens
-  - *History:* everything that has changed for them since the tracker started watching
-- **Click a household name** (in capitals) for its members, notes and history.
+## What's in it
+
+### The table
+
+Every household in the neighborhood, in your rotation order: names, faces, life
+stages, when each Sim grows up, zodiac, aspirations, Lifetime Wants, careers,
+jobs, hobbies, Family Funds and partners, all straight from your save.
+
+- **Click a Sim's name** for everything about them, in tabs: *Overview*,
+  *Relationships*, *Notes*, *Custom Goal* and *History*.
+- **Click a household name** (in capitals) for its members, couples, album,
+  notes and history.
 - **Click a face** to see that Sim at every life stage.
-- **Nothing to type in:** every column comes from your save. Role and Gen
-  appear once you pick a legacy founder, and follow the heirs you mark.
-- **Aspiration points:** the points each Sim can spend in the Aspiration
-  Rewards catalog, in their own column (turn it off under **Show ▾**).
-- **Skills, personality and promotions:** each Sim's Overview shows their 7
-  skills, 5 personality traits, current wants and fears, and exactly what they
-  still need for their **next promotion** (skills and household friends, from
-  the game's own career rules). **Show ▾** adds skill or personality columns.
-- **🌳 Family Tree:** grandparents down to grandchildren. Point at someone
-  for a quick summary, or click them for their details. Switch to **👑 Legacy**,
-  pick a founder, and see every generation of descendants. Mark each
-  generation's heir (Role and Gen fill themselves in), and **🖼 Save as
-  Picture** to keep the tree as a PNG.
-- **💞 Relationships:** couples, crushes, love triangles, best friends, enemies
-  and Sims without friends, plus a Relationships tab for every Sim. New crushes,
-  best friends and enemies appear in What's new.
-- **💍 Find a Partner** (in the toolbar): choose a single teen or older Sim to
-  see every single Sim of the right age in the neighborhood (townies too), with
-  close family up to cousins left out and Sims they already like listed first.
-  ⚡ shows turn-on matches the tracker can see (natural hair colour, no job,
-  skills of 5+), and 👶 estimates their children's hair and eye colours from the
-  genes in your save. Couples already together get the same estimate on each
-  partner's Overview, in their household's panel and in 💞 Relationships.
-- **Toolbar in three groups:** Playing (Rotation, What's New, Birthdays),
-  Family & love (Family Tree, Relationships, Find a Partner) and Neighborhood
-  (Album, Stats, Guides, Health Check).
-- **Talent badges, turn-ons, turn-off and genes** on every Sim's Overview, read from the save
-  (checked in game on test Sims).
-- **🔄 Rotation, all automatic:** households are numbered for you in the order
-  you play them, and the main table lists them in that order, each with its
-  number in a circle. A household counts as played when
-  the game saves its lot. Rounds end once every household has been played and the next
-  one starts by itself. The order repeats how you played last round (or drag
-  households into your own order in 🔄 Rotation), and **Up next** shows who's due.
-  **Keeping in step** counts the Sim days each household has played (from the
-  age bars) and warns when one drifts ahead or behind. **Play log** lists every
-  session with its real time and Sim days. The game doesn't record play time,
-  so the tracker measures it while it's running. **Turn length:** choose how
-  many Sim days each household plays per round (one for all, or per household);
-  rows show progress and Up next waits until a turn is done.
-- **While you were away:** a household's Members tab lists what happened to
-  its Sims while you were playing other households, and **Last turn** recaps
-  what happened the last time you played them (Sim days, money, life events).
-- **📷 Album:** snapshots from Storytelling mode and family albums, grouped
-  by household. Add them to any note. The tracker keeps its own copy.
-- **📈 Stats (Statistics):** household wealth over time, life events per week, population,
-  and neighborhood records (richest household, most skilled Sim…). **Population**
-  counts everyone by life stage, women and men, singles to marry, and elders
-  near the end of their age bar.
+- **☰ Sims & Columns** chooses which Sims are listed (Family Bin households,
+  townies, Sims who died, Sims who left the save) and which extra columns show
+  (faces, Aspiration Reward Points, skills, personality).
+- **Search** finds Sims by name, job, Lifetime Want, turn-on, talent badge or note.
+
+### A Sim's Overview
+
+Next birthday, then **Life & aims** (aspiration, Aspiration Reward Points,
+zodiac, hobby, Lifetime Want, your custom goal), **Work & money** (career,
+Family Funds, Talent Badges) and **Love & family** (partner, legacy role,
+turn-ons and turn-off, an estimate of what their children with their partner
+could look like, and their genes). Below that: what they still need for their
+**next promotion**, their 7 skills, 5 personality traits, and current Wants &
+Fears.
+
+### Playing
+
+- **🔄 Rotation:** works by itself. A household counts as played when the game
+  saves its lot. Households are numbered in the order you play them (or drag
+  them into your own order). **Up next** shows who's due. Choose how many Sim
+  days each household plays per turn, for everyone or one household. **Age
+  Balance** shows when a household drifts ahead or behind in age, and the **Play
+  Log** lists every session with its real time and Sim days.
+- A household's panel shows **Last turn** (what happened the last time you
+  played them) and **While you were away** (what happened to them since).
 - **🕘 What's New:** promotions, birthdays, new partners, deaths, money and
   your own notes, newest first.
-- **🎂 Birthdays:** the *Grows up in* column shows the Sim days left on each
-  Sim's age bar, and the Birthdays list shows who grows up next. The badge
-  counts birthdays in the next 2 days.
-- **📚 Guides:** a **Graveyard** of every Sim who has died with their parents,
-  partners, children and legacy generation; **Careers** from your own game
-  with pay, hours, days a week and promotion needs per level; and **Checklists**
-  (private school, babies, play sessions) with each line marked confirmed,
-  reported or myth. A 🍼 reminder to roll the pacifier appears when the game opens.
-- **🩺 Health Check:** a read-only check for the usual signs of a damaged
-  neighborhood (missing or duplicate Sims, broken family trees, Sims in two
-  households, unreadable data, empty neighborhood folders). It runs every time
-  you save. EA's own neighborhoods ship with some leftovers, so the tracker
-  compares with the game's original copy and marks those "came with the game".
+- **🎂 Birthdays:** who grows up next, from each Sim's age bar.
+
+### Family & love
+
+- **🌳 Family Tree:** grandparents down to grandchildren. Switch to
+  **👑 Legacy**, pick a founder and see every generation, mark each generation's
+  heir, and save the tree as a picture.
+- **💞 Relationships:** couples, crushes, love triangles, best friends, enemies
+  and Sims without friends.
+- **👶 Baby Planner:** pick any two Sims and see the chances for their
+  children's hair and eye colours, and their skin, from the genes in your save.
+- **💍 Find a Partner:** choose a single Sim to see everyone the right age they
+  could date or marry (townies too), with close family left out. ⚡ shows the
+  turn-ons they share, and 👶 what their children could look like.
+
+### Neighborhood
+
+- **📷 Album:** snapshots from Storytelling mode and family albums, by
+  household. The tracker keeps its own copy, and you can add them to notes.
+- **📈 Stats:** Family Funds over time, life events each week, population by
+  life stage, singles to marry and neighborhood records.
+- **📚 Guides:** a **Graveyard** of every Sim who has died with their family;
+  **Careers** from your own game with pay, hours and what each promotion needs;
+  and **Checklists** (babies, private school, play sessions) with each line
+  marked as confirmed, reported or a myth.
+- **🩺 Health Check:** looks for the usual signs of a damaged neighborhood
+  (missing or duplicate Sims, broken family trees and more) every time you save.
+  It only looks and never changes anything.
+
+### Backups and export
+
 - **💾 Neighborhood backups:** after you play (once the game is closed), the
-  tracker zips a full copy of every neighborhood you saved into its own
-  *Neighborhood Backups* folder, keeping the last 3 of each. **Back Up Now** in
-  ⚙ Settings makes one whenever you like. It only reads the game's files; to
-  restore, close the game and copy the folder from the zip back into your
-  Neighborhoods folder. Choose a **second copy** folder (another drive, a USB
-  stick or OneDrive) to keep each backup there too, and select **Check** on a
-  backup to see whether any Sims, households or family links in it are missing now.
-- **Search** for any Sim by name, job, LTW, turn-on, badge or note, and use **Show ▾** to
-  include family-bin households, townies, Sims who died or Sims who left the save.
-- **⬇ Export** downloads the neighborhood in the original spreadsheet layout (plus turn-ons and badges),
-  if you ever want a copy. You don't need it: everything stays in the tracker.
-- **? Help** explains all of this inside the app.
+  tracker saves a zip copy of every neighborhood you played, keeping the last 3
+  of each. **⚙ Settings** has **Back Up Now**, a second copy to another drive or
+  OneDrive, **Check** (is anything in a backup missing now?) and how to put a
+  backup back.
+- **⬇ Export** downloads the neighborhood as an Excel spreadsheet, in the
+  classic tracking-spreadsheet layout.
+- A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
+- **? Help** explains everything inside the app.
 
 ## Your data
 
-Everything the tracker knows (your notes, heirs, rotation order, custom LTWs,
-history and Sim pictures) is kept in one file called **tracker.db**, in this
-folder. Sims who move away or are deleted from the game stay in the tracker.
+Your notes, heirs, rotation order, custom goals, history and pictures live in the
+`data` folder next to **Sims 2 Tracker.exe**, so copying that folder copies
+everything. The tracker also makes a copy of its own data every day (the last 7
+are kept in `data\backups`). Sims who move away or are deleted from the game
+stay in the tracker.
 
-**To back up:** close the tracker, then copy `tracker.db` somewhere safe.
+The tracker never sends your data anywhere. The only thing it fetches from the
+internet is the update check on this GitHub page (you can turn it off in
+⚙ Settings).
 
 ## If something isn't right
 
-- **The page says the tracker has stopped:** double-click Start Tracker.bat again.
+- **The page says the tracker has stopped:** open Sims 2 Tracker again.
 - **A neighborhood is missing:** open it in the game and save once.
 - **A neighborhood button is greyed out:** it isn't in your game's save folder
-  right now. The tracker is showing what it remembers.
-- **Job titles or LTW names say "Unknown":** you've installed new packs. Run
-  `build_tables.py` once (double-click it, or run `py build_tables.py`).
+  right now, so the tracker shows what it remembers.
+- **Career or Lifetime Want names say "Unknown" after installing a pack:**
+  close the tracker and open it again. It notices new packs and reads the
+  names from your game again.
 
 ---
 
 <details>
 <summary>For the technically curious</summary>
 
-- Needs Python 3 (already installed on this PC). No other software.
-- Finds `Documents\EA Games\The Sims™ 2 …\Neighborhoods` by itself. To use
-  another folder: `py server.py "D:\path\to\Neighborhoods"`.
-- The page is served at http://localhost:8722 and only answers requests from
-  its own page on this computer.
-- Files: `server.py` (web page and save watcher), `db.py` (tracker.db),
-  `sims2data.py` (reads Sims, families, relationships, wants, portraits and
-  family trees from the save), `dbpf.py` (reads `.package` files),
-  `build_tables.py` (career and want names from the installed game),
-  `xlsx.py` (Excel export), `index.html` (the page).
-- Known gaps: 2nd Asp is read from the game's secondary-aspiration token, which
-  hasn't been checked against a real one yet. Family trees and LTWs only show
-  what the game itself records. Aspiration reward points are stored divided
-  by 10 at SDSC 0x14E (checked in game on two Sims).
-  Wants and fears are only stored by the game for households that have been
-  played, and wants about another Sim don't name that Sim.
-- Skill offsets were matched against the game's career requirements (career
-  townies are created with exactly the skills their level needs); personality
-  order was matched against zodiac signs. Promotion requirements come from the
-  careers' BCON tables (`build_tables.py` writes them into careers.json).
-- Rebuilding the portable app (`py tools\build_portable.py`) keeps an existing
-  `dist\Sims 2 Tracker\data` folder, and the zip never includes it.
+- **From the source files:** double-click **Start Tracker.bat** (needs Python 3,
+  standard library only). To build the portable app: `py tools\build_portable.py`
+  (it keeps an existing `dist\Sims 2 Tracker\data` folder, and the zip never
+  includes it).
+- The page is served at http://127.0.0.1:8722 and only answers requests from its
+  own page on this computer.
+- Files: `server.py` (web page and save watcher), `db.py` (the tracker's
+  database), `sims2data.py` (reads Sims, families, relationships, wants,
+  portraits, family trees, turn-ons, genes and badges from the save), `dbpf.py`
+  (reads `.package` files), `health.py` (health check), `savebackup.py`
+  (neighborhood backups), `build_tables.py` (career and want names, pay and hours
+  from the installed game), `updater.py`, `xlsx.py` (Excel export) and
+  `index.html` (the page).
+- How the save is read: aspiration reward points are stored divided by 10 at
+  SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
+  (bits 0–13 follow the game's own list, later ones are 2 places on); genes come
+  from each Sim's DNA record (hair 1 black, 2 brown, 3 blond, 4 red; skin 1–4);
+  talent badges are inventory tokens at 333/666/1000 for bronze/silver/gold.
+  Each was checked in game on test Sims. Skill offsets were matched against the
+  game's career requirements; personality order against zodiac signs.
+- Known gaps: the secondary aspiration hasn't been checked against a real one
+  yet; grey and light blue eye colours were matched from portraits; the newest
+  supernatural turn-ons aren't read. Lightning bolts and grave locations aren't
+  stored in a way the tracker can read. Wants and fears are only stored for
+  households that have been played.
 </details>

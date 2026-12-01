@@ -31,7 +31,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "4.7"
+VERSION = "5.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -340,11 +340,26 @@ class Watcher(threading.Thread):
         self.progress = {"busy": False, "message": ""}
 
     # ---------- housekeeping ----------
+    @staticmethod
+    def _packs_added():
+        """True if a pack was installed since the career and want names were read (a folder in the
+        game's install folder is newer than careers.json). Read-only: only looks at folder dates."""
+        try:
+            read_at = os.path.getmtime(os.path.join(HERE, "careers.json"))
+            for root in discovery.game_installs():
+                for e in os.scandir(root):
+                    if e.is_dir() and e.stat().st_mtime > read_at:
+                        log.info("New pack found (%s); reading career and want names again.", e.name)
+                        return True
+        except OSError:
+            pass
+        return False
+
     def ensure_tables(self):
         """Career and want names come from the player's own game (first start, or if missing)."""
         import build_tables
         have = all(os.path.exists(os.path.join(HERE, f)) for f in ("careers.json", "wants.json"))
-        if have and sims2data.TABLES_VERSION >= build_tables.TABLES_VERSION:
+        if have and sims2data.TABLES_VERSION >= build_tables.TABLES_VERSION and not self._packs_added():
             return
         self.progress = {"busy": True, "message": "Reading career and want names from your game…"}
         try:
