@@ -901,11 +901,37 @@ async function api(path, body) {
   return j;
 }
 let toastTimer;
-function toast(msg, bad) {
+function toast(msg, bad, ms) {
   const t = $("#toast");
   t.textContent = msg; t.className = "toast show" + (bad ? " bad" : "");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = "toast" + (bad ? " bad" : ""); }, bad ? 4200 : 1900);
+  toastTimer = setTimeout(() => { t.className = "toast" + (bad ? " bad" : ""); }, ms || (bad ? 4200 : 1900));
+}
+/* First-run tour: three short steps, once (can be shown again from Help). */
+const TOUR = [
+  ["👋 Welcome!", "The tracker found your Sims 2 games by itself. Switch neighborhoods with the round buttons at the top, and games with 🎮."],
+  ["👆 Click to see more", "Click a Sim's name for everything about them, or a household name (in capitals) for the whole family. ☰ Sims & Columns chooses who and what is shown."],
+  ["🛡 Safe while you play", "Keep this window open: each save shows up here within seconds, and the tracker rests while the game runs. 🗂 Versions & Backups keeps copies of your neighborhoods."]];
+function showTour(step = 0) {
+  if (step >= TOUR.length) { store.set("toured", true); setHtml($("#tipBanner"), ""); return; }
+  const [title, text] = TOUR[step];
+  setHtml($("#tipBanner"), `<div class="banner" role="status">${title.split(" ")[0]} <div><b>${esc(title.slice(title.indexOf(" ") + 1))}</b> ${esc(text)}`
+    + `<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small primary" id="tourNext">${step === TOUR.length - 1 ? "Got It" : `Next (${step + 1} of ${TOUR.length})`}</button>`
+    + `<button class="btn link small" id="tourSkip">Skip the tour</button></div></div></div>`);
+  $("#tourNext").onclick = () => showTour(step + 1);
+  $("#tourSkip").onclick = () => showTour(TOUR.length);
+}
+/* A few seconds after each save: what changed, in one line (the full list is in What's New). */
+async function saveSummary(d) {
+  try {
+    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=80`);
+    const fresh = changes.filter(c => c.stamp === d.stamp && c.source !== "you");
+    if (!fresh.length) return toast(`✨ ${d.name} saved. Nothing new to note.`);
+    const sims = simsByGuid(), tmp = document.createElement("div");
+    const line = c => { const s = sims.get(c.subject); tmp.innerHTML = describe(c); return `${s ? s.first || fullName(s) : subjectName(c.subject)}: ${tmp.textContent.trim()}`; };
+    toast(`✨ ${d.name} saved · ` + fresh.slice(0, 3).map(line).join(" · ")
+          + (fresh.length > 3 ? ` · and ${fresh.length - 3} more in 🕘 What's New (N)` : ""), false, 7000);
+  } catch { toast(`✨ ${d.name} updated from your latest save`); }
 }
 const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
 
@@ -1380,7 +1406,7 @@ async function refresh(force) {
     const d = await api(`/api/hood/${encodeURIComponent(current)}`);
     const first = stamp === null, newSave = !first && d.stamp !== stamp;
     data = splitPets(d); stamp = d.stamp;
-    if (newSave) toast(`✨ ${d.name} updated from your latest save`);
+    if (newSave) saveSummary(d);
     try {   // a drawing problem must not look like "the tracker has stopped"
       render(newSave);
       setStatus();
@@ -1389,6 +1415,7 @@ async function refresh(force) {
       if (panel && !panelDirty && !$("#drawer").contains(document.activeElement)) renderPanel();
     } catch (err) { console.error(err); toast("Part of the page couldn't be shown. Try switching neighborhoods.", true); }
     if (first || newSave) setTimeout(loadHealth, newSave ? 3000 : 0);
+    if (first && !store.get("toured", false)) showTour();
   } catch (e) {
     if (e.message === "no such neighborhood") {   // it left the game (🗂 Versions & Backups): show another one
       if (!verReopen) await loadHoods().catch(() => {});
@@ -3343,6 +3370,7 @@ function renderHelpPanel() {
     <p>The tracker finds The Sims 2 on your PC by itself, including the Ultimate Collection, the Legacy Collection (Steam or EA app), older versions, backups and copies on other drives. Each one is a separate <b>game folder</b>. Switch between them with the 🎮 button at the top left.</p>
     <p>Switch neighborhoods with the round buttons next to it. Custom neighborhoods and copies are all picked up. If two have the same name, their folder name (like N004) is shown too. A greyed-out one isn't in your game folder right now, but the tracker still remembers it.</p>
     <p>Saves somewhere unusual? Use <b>🎮 ▾ → Add a Sims 2 folder…</b> and pick the folder that has a <i>Neighborhoods</i> folder inside.</p>
+    <p><button class="btn small" id="tourAgain" type="button">Show the 3-step tour again</button></p>
     <h3>Keyboard shortcuts</h3>
     <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
     <h3>Sims and households</h3>
@@ -3428,6 +3456,7 @@ function renderHelpPanel() {
   </div>`;
 }
 $("#helpBtn").onclick = () => openPanel({kind: "help"});
+$("#dBody").addEventListener("click", e => { if (e.target.closest("#tourAgain")) { closePanel(); showTour(0); } });
 $("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-help-jump]"); if (j) document.getElementById(j.dataset.helpJump)?.scrollIntoView({behavior: smooth(), block: "start"}); });
 
 /* ================= family tree ================= */
