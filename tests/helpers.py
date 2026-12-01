@@ -3,6 +3,7 @@ a fresh tracker database and data folder. Real saves are never touched."""
 import json
 import os
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
@@ -66,3 +67,39 @@ class TempCase(unittest.TestCase):
     def add_play(self, hood, fam_id, stamp):
         with self.store.lock, self.store.conn:
             self.store.conn.execute("INSERT INTO plays VALUES (?,?,?)", (hood, fam_id, stamp))
+
+
+def qfs_literal(data):
+    """QFS-compress `data` the simplest way the game reads (literal runs only), to test compressed resources."""
+    out, i = bytearray(), 0
+    while len(data) - i >= 4:
+        n = min(112, (len(data) - i) // 4 * 4)
+        out.append(0xE0 + (n - 4) // 4)
+        out += data[i:i + n]
+        i += n
+    out.append(0xFC + len(data) - i)
+    out += data[i:]
+    return struct.pack("<I", 9 + len(out)) + b"\x10\xfb" + len(data).to_bytes(3, "big") + bytes(out)
+
+
+def package(path, resources):
+    """A real DBPF package: resources = [(type, group, instance, bytes, compress?)]."""
+    import dbpf
+    body, index, comp = bytearray(), [], []
+    for t, g, i, data, packed in resources:
+        stored = qfs_literal(data) if packed else data
+        index.append((t, g, i, 96 + len(body), len(stored)))
+        if packed:
+            comp.append(struct.pack("<4I", t, g, i, len(data)))
+        body += stored
+    if comp:
+        d = b"".join(comp)
+        index.append((dbpf.T_DIR, 0xE86B1EEF, 0x286B1F03, 96 + len(body), len(d)))
+        body += d
+    head = bytearray(96)
+    head[:4] = b"DBPF"
+    struct.pack_into("<2I", head, 0x24, len(index), 96 + len(body))
+    struct.pack_into("<I", head, 0x3C, 1)   # index version 7.1: five numbers per entry
+    with open(path, "wb") as f:
+        f.write(bytes(head) + bytes(body) + b"".join(struct.pack("<5I", *e) for e in index))
+    return path

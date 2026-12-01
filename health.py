@@ -212,9 +212,12 @@ def check_location(location_path):
         if not has_pkg and e.name.lower() not in ("tutorial",) and (os.path.isdir(os.path.join(e.path, "Characters")) or not files):
             findings.append({"level": "warn", "title": f"Empty neighborhood folder: {e.name}",
                              "detail": f"The folder {e.name} has no neighborhood file in it.",
-                             "advice": "If a neighborhood is missing in game (for example Pleasantview is N001, Strangetown N002, "
-                                       "Veronaville N003), close the game and move this empty folder somewhere else. The game will "
-                                       "then set up the original neighborhood again. (The tracker never changes your files itself.)",
+                             # Checked in game (2026-12-01): The Sims 2 doesn't set up one removed neighborhood again by
+                             # itself (only a whole new Neighborhoods folder), so moving the folder away doesn't bring it back.
+                             "advice": "If you don't play this neighborhood, the empty folder does no harm. If it's one that came with "
+                                       "the game (Pleasantview is N001, Strangetown N002, Veronaville N003) and you want it back, put it "
+                                       "back from a backup: the game won't set up a single missing neighborhood again by itself. "
+                                       "(The tracker never changes your files itself.)",
                              "names": []})
         elif has_pkg and not os.path.isdir(os.path.join(e.path, "Characters")):
             findings.append({"level": "warn", "title": f"Missing Characters folder: {e.name}",

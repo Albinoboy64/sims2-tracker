@@ -235,7 +235,8 @@ each version and backup is kept.
   the newest 3 kept and 3 before-restore backups stay, and older ones go to the
   Recycle Bin. If the tracker or the PC stops halfway through moving or restoring
   a neighborhood, it finishes or undoes that the next time it starts (with the
-  game closed). **What's using space** lists backups, stored versions, the tracker's
+  game closed), and clears away any half-made copies of its own files.
+  **What's using space** lists backups, stored versions, the tracker's
   own data and more, with tidy-up buttons for older kept backups and backups of
   neighborhoods that are gone (to the Recycle Bin).
 
@@ -288,8 +289,9 @@ internet is the update check on this GitHub page (you can turn it off in
   Python is made from it; otherwise from the Python installed on the PC. The build runs the tests in `tests\` first and stops if any
   fail; run them yourself with `py -m unittest discover -s tests`. They use
   temporary fake neighborhoods, never real saves.
-- The page is served at http://127.0.0.1:8722 and only answers requests from its
-  own page on this computer.
+- The page is served at http://127.0.0.1:8722 (or the next free port, if another
+  program already uses that one) and only answers requests from its own page on
+  this computer.
 - Files: `server.py` (web page and save watcher), `db.py` (the tracker's
   database), `sims2data.py` (reads Sims, families, relationships, wants,
   portraits, family trees, turn-ons, genes and badges from the save), `dbpf.py`
@@ -298,7 +300,8 @@ internet is the update check on this GitHub page (you can turn it off in
   from the installed game), `updater.py`, `xlsx.py` (Excel export) and
   `hoodversions.py` (neighborhood versions: the only code that changes the game's
   Neighborhoods folder, by moving whole neighborhood folders when you ask),
-  `discovery.py` (finds the game's installs and save folders), `cc.py` (custom content check), `face3d.py` (the
+  `discovery.py` (finds the game's installs and save folders), `cc.py` (custom content check), `safefile.py`
+  (safe writes of the tracker's own files, and tidying up after a crash), `face3d.py` (the
   Baby Planner's 3D faces, read from the game's own 3D files) and `index.html`
   (the page).
 - How the save is read: aspiration reward points are stored divided by 10 at

@@ -7,12 +7,12 @@ The tracker does this by itself the first time it starts. Run it again after
 installing new packs:  py build_tables.py [game folder ...]
 """
 import glob
-import json
 import os
 import re
 import struct
 import sys
 
+import safefile
 from dbpf import Package
 from sims2data import read_strings
 
@@ -128,10 +128,7 @@ def build(roots=None, say=print):
     careers["_majors"] = majors   # college majors, {guid: "Biology"}
     careers["_tokens"] = tokens   # {guid: "Memory - Love - Very First Kiss"}
     for name, table in (("careers.json", careers), ("wants.json", wants)):
-        tmp = os.path.join(HERE, name + ".part")
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(table, f, indent=1, ensure_ascii=False, sort_keys=True)
-        os.replace(tmp, os.path.join(HERE, name))
+        safefile.write_json(os.path.join(HERE, name), table, indent=1, ensure_ascii=False, sort_keys=True)
         say(f"wrote {len(table)} entries to {name}")
     return True
 

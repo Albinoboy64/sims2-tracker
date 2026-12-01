@@ -1,0 +1,74 @@
+"""Safe writes, and tidying up after a crash. For the tracker's own files only, never game files."""
+import json
+import os
+import shutil
+
+# Half-written files and folders end in this while they're being made, so a crash or power cut never
+# leaves something that looks finished, and leftovers are easy to recognise as the tracker's own.
+TEMP = ".tracker-part"
+
+
+def write_json(path, obj, **dump_args):
+    """Write a JSON file so a crash or power cut leaves the old file or the new one, never half of one."""
+    tmp = path + TEMP
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(obj, f, **dump_args)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+
+
+def _drop(path, gone):
+    try:
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        else:
+            os.remove(path)
+        gone.append(path)
+    except OSError:
+        pass
+
+
+def tidy_leftovers(data_dir, app_dir):
+    """Remove half-written files and work folders a crash or power cut left in the tracker's own folders
+    (call at start, before anything else runs). Returns what was removed, for the log."""
+    gone = []
+    old_names = {"face3d_index.json.tmp", "parts_index.json.tmp", "_checking-backup"}   # from before v6.28
+    for folder, extra in ((data_dir, old_names),
+                          (os.path.join(data_dir, "backups"), set()),                        # daily copies of tracker.db
+                          (app_dir, {"careers.json.part", "wants.json.part"})):
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for n in names:
+            if n.endswith(TEMP) or n in extra or (folder.endswith("backups") and n.endswith(".db.part")):
+                _drop(os.path.join(folder, n), gone)
+    # Stored neighborhood versions: a copy cut short is a "<folder>.tracker-part" (".part" before v6.28)
+    # in the version's own folder, which then has nothing else in it.
+    shelves = os.path.join(data_dir, "Neighborhood Versions")
+    try:
+        vids = [e for e in os.scandir(shelves) if e.is_dir() and not e.name.startswith("_")]
+    except OSError:
+        vids = []
+    for v in vids:
+        try:
+            inside = os.listdir(v.path)
+        except OSError:
+            continue
+        for n in inside:
+            if n.endswith(TEMP) or n.endswith(".part"):
+                _drop(os.path.join(v.path, n), gone)
+        try:
+            if not os.listdir(v.path):
+                os.rmdir(v.path)
+        except OSError:
+            pass
+    return gone

@@ -9,17 +9,19 @@ import struct
 T_DIR = 0xE86B1EEF
 
 
-def qfs_decompress(data):
+def qfs_decompress(data, limit=None):
     """Decompress a Sims 2 QFS (RefPack) block. `data` starts at the 9-byte
-    header: uint32 compressed size, 0x10FB magic, 24-bit BE uncompressed size."""
+    header: uint32 compressed size, 0x10FB magic, 24-bit BE uncompressed size.
+    With `limit`, stop once about that many bytes are out (for reading just a header)."""
     if len(data) < 9 or data[4] != 0x10 or data[5] != 0xFB:
         raise ValueError("not QFS")
     out_len = (data[6] << 16) | (data[7] << 8) | data[8]
-    out = bytearray(out_len)
+    stop = min(out_len, limit + 1024) if limit else out_len
+    out = bytearray(stop)
     o = 0
     i = 9
     n = len(data)
-    while i < n:
+    while i < n and o < stop:
         c0 = data[i]
         if c0 < 0x80:
             c1 = data[i + 1]
@@ -63,7 +65,7 @@ def qfs_decompress(data):
             o += copy
         if c0 >= 0xFC:
             break
-    return bytes(out)
+    return bytes(out[:o]) if limit else bytes(out)
 
 
 class Package:

@@ -32,13 +32,14 @@ import cc
 import face3d
 import health
 import hoodversions
+import safefile
 import savebackup
 import sims2data
 import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.27"
+VERSION = "6.28"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -1536,11 +1537,39 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(500, {"error": "Something went wrong. Details are in tracker.log."})
 
 
+DEFAULT_PORT = 8722
+
+
+def is_tracker(port):
+    """Is the program answering on this port another copy of the tracker?"""
+    import urllib.request
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"http://127.0.0.1:{port}/api/ping", timeout=2) as r:
+            return json.loads(r.read(4096)).get("app") == "sims2-tracker"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def claim_port(port=None, first=DEFAULT_PORT, tries=78):
+    """(server, url) on the port asked for. With none asked for (started by hand, Start Tracker.bat), 8722,
+    or the next free port if another program has it, rather than opening that program's page.
+    (None, url) when the tracker is already running there; (None, None) when no port is free."""
+    for p in ([port] if port else range(first, first + tries)):
+        url = f"http://127.0.0.1:{p}/"  # IPv4 literal: "localhost" may resolve to IPv6 first
+        try:
+            return Server(("127.0.0.1", p), Handler), url
+        except OSError:
+            if port or is_tracker(p):
+                return None, url
+    return None, None
+
+
 def main():
     global SERVER
     ap = argparse.ArgumentParser(description="Live Sims 2 neighborhood tracker")
     ap.add_argument("folders", nargs="*", help="extra Sims 2 folders to watch (found automatically otherwise)")
-    ap.add_argument("--port", type=int, default=8722)
+    ap.add_argument("--port", type=int, help="default 8722, or the next free one if another program has it")
     ap.add_argument("--data", help="folder for tracker.db, logs and backups")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-deep-scan", action="store_true", help=argparse.SUPPRESS)
@@ -1550,10 +1579,11 @@ def main():
     data_dir = os.path.abspath(args.data or default_data_dir())
     setup_logging(data_dir)
 
-    url = f"http://127.0.0.1:{args.port}/"  # IPv4 literal: "localhost" may resolve to IPv6 first
-    try:
-        SERVER = Server(("127.0.0.1", args.port), Handler)
-    except OSError:
+    SERVER, url = claim_port(args.port)
+    if SERVER is None:
+        if not url:
+            log.error("No free port for the tracker between %d and %d.", DEFAULT_PORT, DEFAULT_PORT + 77)
+            return 1
         log.info("The tracker is already running. Opening it.")
         if not args.no_browser:
             webbrowser.open(url)
@@ -1565,6 +1595,8 @@ def main():
         log.exception("Couldn't open the tracker data")
         raise
     os.chdir(data_dir)   # not the app folder, so an update can swap that folder while the tracker runs
+    for path in safefile.tidy_leftovers(data_dir, HERE):
+        log.warning("Removed a half-made file left by a crash: %s", path)
     UPDATER.data_dir = data_dir
     if PORTABLE:
         UPDATER.cleanup()   # this version started: tidy up after the last update

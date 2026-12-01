@@ -15,6 +15,7 @@ import threading
 
 import discovery
 import face3d
+import safefile
 
 PARTS_VERSION = 1
 LOCAL_GROUP = 0xFFFFFFFF   # a part stored in the Sim's own file
@@ -63,11 +64,8 @@ class GameParts:
                 except (OSError, ValueError, IndexError):
                     continue
             groups = {g for g, _ in parts}
-            tmp = self.cache + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"version": PARTS_VERSION, "sig": sig, "parts": ["%08x:%08x" % k for k in sorted(parts)],
-                           "groups": ["%08x" % g for g in sorted(groups)]}, f)
-            os.replace(tmp, self.cache)
+            safefile.write_json(self.cache, {"version": PARTS_VERSION, "sig": sig, "parts": ["%08x:%08x" % k for k in sorted(parts)],
+                                             "groups": ["%08x" % g for g in sorted(groups)]})
             self.parts, self.groups = parts, groups
             return parts, groups
 

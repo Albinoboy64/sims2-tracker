@@ -278,7 +278,7 @@ class Store:
         dest = os.path.join(folder, name)
         if os.path.exists(dest):
             return None
-        tmp = dest + ".part"
+        tmp = dest + ".tracker-part"
         import logging
         import savebackup
         log = logging.getLogger("tracker")

@@ -1,0 +1,256 @@
+"""v6.28: safe writes, clearing up after a crash, picking a free port, one decompressor, and reading
+a real character file (all in temporary folders)."""
+import json
+import os
+import socket
+import struct
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+from helpers import TempCase, package, qfs_literal
+
+import dbpf
+import face3d
+import health
+import safefile
+import server
+import sims2data
+
+
+class SafeWriteTests(TempCase):
+    def test_writes_and_leaves_no_temp_file(self):
+        path = os.path.join(self.data, "x.json")
+        safefile.write_json(path, {"a": 1}, indent=1)
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"a": 1})
+        self.assertEqual([n for n in os.listdir(self.data) if n.endswith(safefile.TEMP)], [])
+
+    def test_a_failed_write_keeps_the_old_file(self):
+        path = os.path.join(self.data, "x.json")
+        safefile.write_json(path, {"old": True})
+        with self.assertRaises(TypeError):
+            safefile.write_json(path, {"bad": object()})
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"old": True})
+        self.assertFalse(os.path.exists(path + safefile.TEMP))
+
+
+class LeftoverTests(TempCase):
+    def touch(self, *parts):
+        path = os.path.join(*parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write("x")
+        return path
+
+    def test_crash_leftovers_go_and_real_files_stay(self):
+        app = os.path.join(self.tmp, "app")
+        left = [self.touch(self.data, "face3d_index.json.tmp"), self.touch(self.data, "parts_index.json" + safefile.TEMP),
+                self.touch(self.data, "_checking-backup", "N001", "N001_Neighborhood.package"),
+                self.touch(self.data, "backups", "tracker-2026-01-01.db.part"),
+                self.touch(self.data, "backups", "tracker-2026-01-02.db" + safefile.TEMP),
+                self.touch(app, "careers.json.part"),
+                self.touch(self.data, "Neighborhood Versions", "abc123", "N001" + safefile.TEMP, "N001_Neighborhood.package"),
+                self.touch(self.data, "Neighborhood Versions", "def456", "N002.part", "N002_Neighborhood.package")]
+        keep = [self.touch(self.data, "face3d_index.json"), self.touch(self.data, "backups", "tracker-2026-01-03.db"),
+                self.touch(app, "careers.json"),
+                self.touch(self.data, "Neighborhood Versions", "ghi789", "N001", "N001_Neighborhood.package"),
+                self.touch(self.data, "Neighborhood Versions", "_in-progress.json")]
+        gone = safefile.tidy_leftovers(self.data, app)
+        self.assertEqual(len(gone), 8)
+        for p in left:
+            self.assertFalse(os.path.exists(p), p)
+        for p in keep:
+            self.assertTrue(os.path.exists(p), p)
+        self.assertFalse(os.path.exists(os.path.join(self.data, "Neighborhood Versions", "abc123")), "an emptied version folder goes too")
+
+    def test_nothing_to_do(self):
+        self.assertEqual(safefile.tidy_leftovers(os.path.join(self.tmp, "none"), os.path.join(self.tmp, "none2")), [])
+
+
+def _free_ports(n):
+    """A run of n free ports in a row on this PC."""
+    for _ in range(50):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        base = s.getsockname()[1]
+        s.close()
+        if base + n >= 65535:
+            continue
+        ok = True
+        for p in range(base, base + n):
+            t = socket.socket()
+            try:
+                t.bind(("127.0.0.1", p))
+            except OSError:
+                ok = False
+            finally:
+                t.close()
+        if ok:
+            return base
+    raise unittest.SkipTest("no run of free ports")
+
+
+def _answering(port, body):
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+    srv = HTTPServer(("127.0.0.1", port), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+class PortTests(unittest.TestCase):
+    def test_another_program_on_the_port_means_the_next_one(self):
+        base = _free_ports(2)
+        other = _answering(base, b"<html>some other program</html>")
+        try:
+            srv, url = server.claim_port(first=base, tries=2)
+            self.assertIsNotNone(srv)
+            self.assertEqual(url, f"http://127.0.0.1:{base + 1}/")
+            srv.server_close()
+        finally:
+            other.shutdown()
+            other.server_close()
+
+    def test_the_tracker_already_running_is_opened(self):
+        base = _free_ports(2)
+        other = _answering(base, json.dumps({"app": "sims2-tracker", "version": "6.0"}).encode())
+        try:
+            self.assertEqual(server.claim_port(first=base, tries=2), (None, f"http://127.0.0.1:{base}/"))
+        finally:
+            other.shutdown()
+            other.server_close()
+
+    def test_a_port_asked_for_is_never_swapped(self):
+        base = _free_ports(1)
+        other = _answering(base, b"not the tracker")
+        try:
+            self.assertEqual(server.claim_port(base), (None, f"http://127.0.0.1:{base}/"))
+        finally:
+            other.shutdown()
+            other.server_close()
+
+
+class DecompressTests(unittest.TestCase):
+    def runs(self):
+        """'abcd' then 300 copies of the last 4 bytes, 10 at a time (the game's overlapping-copy case)."""
+        body = bytes([0xE0]) + b"abcd" + bytes([0x1C, 3]) * 300 + bytes([0xFC])
+        size = 4 + 3000
+        return struct.pack("<I", 9 + len(body)) + b"\x10\xfb" + size.to_bytes(3, "big") + body, (b"abcd" * 751)[:size]
+
+    def test_whole(self):
+        data, want = self.runs()
+        self.assertEqual(dbpf.qfs_decompress(data), want)
+        self.assertEqual(dbpf.qfs_decompress(qfs_literal(b"hello world, hello Sims")), b"hello world, hello Sims")
+
+    def test_just_the_start(self):
+        data, want = self.runs()
+        part = dbpf.qfs_decompress(data, limit=10)
+        self.assertGreaterEqual(len(part), 10)
+        self.assertLess(len(part), len(want))
+        self.assertTrue(want.startswith(part))
+
+    def test_the_3d_faces_use_the_same_one(self):
+        self.assertIs(face3d._qfs, dbpf.qfs_decompress)
+
+    def test_not_qfs(self):
+        with self.assertRaises(ValueError):
+            dbpf.qfs_decompress(b"\0" * 20)
+
+
+def ctss(entries):
+    """A text list like a Sim's name resource: [(language, text)]."""
+    d = bytearray(64) + struct.pack("<HH", 0xFFFD, len(entries))
+    for lang, text in entries:
+        d += bytes([lang]) + text.encode() + b"\0" + b"\0"
+    return bytes(d)
+
+
+class CharacterFileTests(TempCase):
+    def objd(self, guid):
+        d = bytearray(0x80)
+        struct.pack_into("<I", d, 0x5C, guid)
+        return bytes(d)
+
+    def test_a_real_character_file(self):
+        jpeg = b"\xff\xd8\xff\xe0" + b"picture" * 10
+        path = package(os.path.join(self.tmp, "N001_User00001.package"), [
+            (sims2data.T_OBJD, 1, 1, self.objd(0x1234ABCD), False),
+            (sims2data.T_CTSS, 1, 1, ctss([(1, "Rose"), (1, ""), (1, "Greenman")]), True),   # compressed, like the game's
+            (sims2data.T_IMG, 1, 0x02, b"\0" * 24 + jpeg, False),     # child portrait (with the game's header in front)
+            (sims2data.T_IMG, 1, 0x200, b"\0" * 24 + jpeg, False),    # a mask, not a life stage
+            (sims2data.T_IMG, 1, 0x04, b"no picture here", False)])
+        guid, name, stages = sims2data._read_character(path)
+        self.assertEqual((guid, name), (0x1234ABCD, ("Rose", "Greenman")))
+        self.assertEqual(stages, {"Child": jpeg})
+
+    def test_another_language_only(self):
+        path = package(os.path.join(self.tmp, "N001_User00002.package"), [
+            (sims2data.T_OBJD, 1, 1, self.objd(7), False),
+            (sims2data.T_CTSS, 1, 1, ctss([(6, "Hana"), (6, ""), (6, "Sato")]), False)])
+        self.assertEqual(sims2data._read_character(path)[:2], (7, ("Hana", "Sato")))
+
+    def test_one_damaged_resource_doesnt_hide_the_sim(self):
+        path = package(os.path.join(self.tmp, "N001_User00003.package"), [
+            (sims2data.T_CTSS, 1, 1, b"\x01\x02", False),                 # far too short to read
+            (sims2data.T_OBJD, 1, 1, self.objd(99), False)])
+        self.assertEqual(sims2data._read_character(path)[0], 99)
+
+    def test_not_a_package(self):
+        path = os.path.join(self.tmp, "junk.package")
+        with open(path, "wb") as f:
+            f.write(b"junk")
+        self.assertEqual(sims2data._read_character(path), (None, None, None))
+
+
+class StorytellingTests(TempCase):
+    def test_albums_captions_and_loose_pictures(self):
+        folder = os.path.join(self.tmp, "N001", "Storytelling")
+        os.makedirs(folder)
+        a, b, c = "snapshot_00000001_00000002.jpg", "snapshot_00000001_00000003.jpg", "snapshot_0000000a_0000000b.jpg"
+        for n in (a, "thumbnail_00000001_00000002.jpg", c):
+            with open(os.path.join(folder, n), "wb") as f:
+                f.write(bytes([0xFF, 0xD8, 0xFF]))
+        with open(os.path.join(folder, "webentry_1.xml"), "w", encoding="utf-8") as f:
+            f.write(f"""<?xml version="1.0"?><Root><Album><FamilyId>12</FamilyId><Title>Rose's album</Title>
+                <LotName>12 Sim Lane</LotName>
+                <Entry><Snapshot>{a}</Snapshot><Title>First day</Title><Text>at school</Text>
+                       <TimeStamp>03/04/2026 10:11:12</TimeStamp><ThumbnailFilename>thumbnail_00000001_00000002.jpg</ThumbnailFilename></Entry>
+                <Entry><Snapshot>{b}</Snapshot><Title>Picture that was deleted</Title></Entry>
+                <Entry><Snapshot>../../outside.jpg</Snapshot></Entry></Album></Root>""")
+        with open(os.path.join(folder, "webentry_2.xml"), "w") as f:
+            f.write("<Root><Album>not finished")
+        pics = sims2data.storytelling(os.path.join(self.tmp, "N001"))
+        self.assertEqual(sorted(pics), [a, c])
+        self.assertEqual((pics[a]["family"], pics[a]["album"], pics[a]["lot"], pics[a]["caption"]),
+                         (12, "Rose's album", "12 Sim Lane", "First day at school"))
+        self.assertTrue(pics[a]["thumb"].endswith("thumbnail_00000001_00000002.jpg"))
+        self.assertEqual((pics[c]["family"], pics[c]["thumb"]), (0, None))
+        self.assertGreater(pics[c]["taken"], 0)
+
+    def test_no_storytelling_folder(self):
+        self.assertEqual(sims2data.storytelling(os.path.join(self.tmp, "none")), {})
+
+
+class FolderCheckTests(TempCase):
+    def test_empty_and_broken_neighborhood_folders(self):
+        os.makedirs(os.path.join(self.hoods_dir, "N002", "Characters"))      # an empty leftover (Strangetown's folder)
+        os.makedirs(os.path.join(self.hoods_dir, "Tutorial"))                 # the game's own, always empty
+        os.makedirs(os.path.join(self.hoods_dir, "N003"))
+        with open(os.path.join(self.hoods_dir, "N003", "N003_Neighborhood.package"), "w") as f:
+            f.write("x")                                                      # no Characters folder
+        found = {f["title"]: f for f in health.check_location(self.game)}
+        self.assertEqual(sorted(found), ["Empty neighborhood folder: N002", "Missing Characters folder: N003"])
+        # checked in game: removing one neighborhood's folder does not make the game set it up again
+        self.assertNotIn("set up the original", found["Empty neighborhood folder: N002"]["advice"])
+
+
+if __name__ == "__main__":
+    unittest.main()

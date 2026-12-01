@@ -28,6 +28,8 @@ import threading
 import zlib
 
 import discovery
+import safefile
+from dbpf import qfs_decompress as _qfs   # one decompressor for the whole tracker
 
 log = logging.getLogger("tracker")
 
@@ -47,39 +49,6 @@ HAIR_BAD = ("hat", "bald", "cap", "helmet", "hood", "bandana", "scarf", "costume
 
 
 # ---------------------------------------------------------------- DBPF reading (by seek, no whole-file reads)
-
-def _qfs(data, limit=None):
-    """QFS (RefPack) decompression; with `limit`, stop once that many bytes are out."""
-    if len(data) < 9 or data[4] != 0x10 or data[5] != 0xFB:
-        raise ValueError("not QFS")
-    out_len = (data[6] << 16) | (data[7] << 8) | data[8]
-    if limit:
-        out_len = min(out_len, limit + 1024)
-    out = bytearray()
-    i, n = 9, len(data)
-    while i < n and len(out) < out_len:
-        c0 = data[i]
-        if c0 < 0x80:
-            c1 = data[i + 1]; plain = c0 & 3; copy = ((c0 & 0x1C) >> 2) + 3; off = ((c0 & 0x60) << 3) + c1 + 1; i += 2
-        elif c0 < 0xC0:
-            c1, c2 = data[i + 1], data[i + 2]; plain = (c1 >> 6) & 3; copy = (c0 & 0x3F) + 4; off = ((c1 & 0x3F) << 8) + c2 + 1; i += 3
-        elif c0 < 0xE0:
-            c1, c2, c3 = data[i + 1], data[i + 2], data[i + 3]
-            plain = c0 & 3; copy = ((c0 & 0x0C) << 6) + c3 + 5; off = ((c0 & 0x10) << 12) + (c1 << 8) + c2 + 1; i += 4
-        elif c0 < 0xFC:
-            plain = ((c0 & 0x1F) << 2) + 4; copy = 0; off = 0; i += 1
-        else:
-            plain = c0 & 3; copy = 0; off = 0; i += 1
-        if plain:
-            out += data[i:i + plain]; i += plain
-        if copy:
-            src = len(out) - off
-            for k in range(copy):
-                out.append(out[src + k])
-        if c0 >= 0xFC:
-            break
-    return bytes(out)
-
 
 def _package_index(path):
     """[(type, group, inst, inst2, offset, size, compressed)] read from the package's index only."""
@@ -260,10 +229,7 @@ class Install:
                     raise RuntimeError("The tracker couldn't find The Sims 2's install folder.")
                 self.progress = 0.0
                 self.idx = self._build(pkgs, sig, self)
-                tmp = self.cache + ".tmp"
-                with open(tmp, "w", encoding="utf-8") as f:
-                    json.dump(self.idx, f)
-                os.replace(tmp, self.cache)
+                safefile.write_json(self.cache, self.idx)
                 return self.idx
             finally:
                 self.building = False

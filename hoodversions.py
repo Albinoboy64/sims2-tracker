@@ -21,6 +21,7 @@ import threading
 import time
 import zipfile
 
+import safefile
 import savebackup
 
 ROOT_NAME = "Neighborhood Versions"
@@ -109,7 +110,7 @@ def copy_tree(src, dst, progress=None):
     progress(done_bytes, total_bytes) is called as it goes."""
     size, count = folder_size(src)
     _need_space(os.path.dirname(dst), size)
-    tmp = dst + ".part"
+    tmp = dst + safefile.TEMP   # a name the game never uses, so a half copy is never taken for a neighborhood
     shutil.rmtree(tmp, ignore_errors=True)
     done = [0]
 
@@ -164,12 +165,7 @@ def _journal(add=None, remove=None):
         if add is not None or remove is not None:
             if items:
                 os.makedirs(os.path.dirname(JOURNAL), exist_ok=True)
-                tmp = JOURNAL + ".tmp"
-                with open(tmp, "w", encoding="utf-8") as f:
-                    json.dump(items, f)
-                    f.flush()
-                    os.fsync(f.fileno())
-                os.replace(tmp, JOURNAL)
+                safefile.write_json(JOURNAL, items)
             else:
                 try:
                     os.remove(JOURNAL)
@@ -223,7 +219,8 @@ def recover():
                     recycle(aside)   # the copy finished; only the old copy's removal was cut short
                     done.append(f"tidied {aside}")
                 elif os.path.isdir(aside) and not os.path.exists(src):
-                    shutil.rmtree(dst + ".part", ignore_errors=True)
+                    for half in (dst + safefile.TEMP, dst + ".part"):   # ".part" before v6.28
+                        shutil.rmtree(half, ignore_errors=True)
                     os.rename(aside, src)
                     done.append(f"put back {src}")
             elif item.get("kind") == "restore":
@@ -267,7 +264,7 @@ def extract_backup(zip_path, dst, progress=None):
             raise ValueError("That backup file is damaged, so it wasn't used. Nothing was changed.")
         total = sum(i.file_size for i in z.infolist())
         _need_space(os.path.dirname(dst), total)
-        tmp = dst + ".part"
+        tmp = dst + safefile.TEMP
         shutil.rmtree(tmp, ignore_errors=True)
         try:
             done = 0
@@ -375,10 +372,10 @@ class Manager:
         v = self.store.version(vid)
         if v and v["state"] == "stored" and os.path.isdir(self.shelf(vid)):
             try:
-                with open(os.path.join(self.shelf(vid), "version.json"), "w", encoding="utf-8") as f:
-                    json.dump({"name": v["name"], "neighborhood": v["home"], "made": v["created"], "from": v["made_from"],
-                               "note": "A stored neighborhood version, kept by Sims 2 Tracker. Use the tracker's "
-                                       "Versions & Backups screen to put it back in the game."}, f, indent=1)
+                safefile.write_json(os.path.join(self.shelf(vid), "version.json"),
+                                    {"name": v["name"], "neighborhood": v["home"], "made": v["created"], "from": v["made_from"],
+                                     "note": "A stored neighborhood version, kept by Sims 2 Tracker. Use the tracker's "
+                                             "Versions & Backups screen to put it back in the game."}, indent=1)
             except OSError:
                 pass
 
