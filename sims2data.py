@@ -667,7 +667,10 @@ def storytelling(hood_dir):
 
 def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
     """Return {"families": [...], "sims": [...]} for one neighborhood folder."""
-    pkg_path = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))[0]
+    found = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))
+    if not found:
+        raise ValueError("That folder has no neighborhood file in it.")
+    pkg_path = found[0]
     p = open_cached(pkg_path)
     faces = {} if with_faces else None
     names = _character_names(hood_dir, faces, faces_since)

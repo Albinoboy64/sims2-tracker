@@ -9,7 +9,9 @@ The tracker only READS game files, with one exception you control: the Versions 
 screen (hoodversions.py) swaps neighborhood folders in and out of the game when you ask it to.
 """
 import argparse
+import base64
 import gzip
+import hashlib
 import json
 import logging
 import logging.handlers
@@ -35,7 +37,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.11"
+VERSION = "6.12"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -156,6 +158,7 @@ class Watcher(threading.Thread):
         self.scan_lock = threading.Lock()
         self.progress = {"busy": True, "message": "Starting…"}
         self.deep = {"running": False, "last": store.setting("deep_scan_last", 0), "found": 0}
+        self._deep_lock = threading.Lock()
         self.idle_limit = None
         self.last_contact = time.time()
         self.stop_event = threading.Event()
@@ -185,13 +188,14 @@ class Watcher(threading.Thread):
                 log.info("Found Sims 2 location: %s", loc)
 
     def start_deep_scan(self):
-        if self.deep["running"]:
-            return False
+        with self._deep_lock:   # marked running before the thread starts, so two quick clicks start one search
+            if self.deep["running"]:
+                return False
+            self.deep.update(running=True, found=0)
         threading.Thread(target=self._deep_scan, daemon=True, name="deep-scan").start()
         return True
 
     def _deep_scan(self):
-        self.deep.update(running=True, found=0)
         try:
             def found(loc):
                 _, new = self.store.add_instance(loc, "auto")
@@ -693,17 +697,50 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
-PAGE_CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-            "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+MAX_BODY = 200_000
+SCRIPT_RE = re.compile(rb"<script>(.*?)</script>", re.S)
+_page_cache = {"key": None, "body": b"", "csp": ""}
+
+
+def page():
+    """index.html and its Content-Security-Policy. Scripts may only run if they are exactly the
+    page's own script block (its SHA-256 is in the policy), so text from a save file can never
+    run as script, even if a name slipped through unescaped somewhere."""
+    path = os.path.join(HERE, "index.html")
+    st = os.stat(path)
+    key = (st.st_mtime_ns, st.st_size)
+    if _page_cache["key"] != key:
+        with open(path, "rb") as f:
+            body = f.read()
+        # The browser hashes the script text as it reads it, with Windows line endings turned into \n.
+        hashes = " ".join("'sha256-%s'" % base64.b64encode(hashlib.sha256(s.replace(b"\r\n", b"\n").replace(b"\r", b"\n")).digest()).decode()
+                          for s in SCRIPT_RE.findall(body))
+        csp = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+               f"script-src 'self' {hashes}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+               "form-action 'none'; object-src 'none'")
+        _page_cache.update(key=key, body=body, csp=csp)
+    return _page_cache["body"], _page_cache["csp"]
 
 
 class Handler(BaseHTTPRequestHandler):
     store = None
     watcher = None
     protocol_version = "HTTP/1.1"
+    timeout = 30                      # a connection that sends nothing for 30 s is closed
+    server_version = "Sims2Tracker"   # don't announce the Python version
+    sys_version = ""
 
     def log_message(self, fmt, *args):  # keep quiet; errors go to tracker.log
         pass
+
+    def send_error(self, code, message=None, explain=None):
+        """Python's own error replies (unknown method, malformed request) as JSON with the usual
+        safety headers, instead of a bare HTML page."""
+        self.close_connection = True
+        try:
+            self._send(code, {"error": message or "bad request"})
+        except Exception:  # noqa: BLE001 - the connection may already be gone
+            pass
 
     def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
         if isinstance(body, (dict, list)):
@@ -712,7 +749,8 @@ class Handler(BaseHTTPRequestHandler):
             body = body.encode("utf-8")
         extra = dict(extra or {})
         compressible = ctype.startswith(("application/json", "text/"))
-        if compressible and len(body) > 2048 and "gzip" in self.headers.get("Accept-Encoding", ""):
+        headers = getattr(self, "headers", None)   # missing when the request line itself was bad
+        if compressible and len(body) > 2048 and headers and "gzip" in headers.get("Accept-Encoding", ""):
             body = gzip.compress(body, 5)
             extra["Content-Encoding"] = "gzip"
             extra["Vary"] = "Accept-Encoding"
@@ -736,6 +774,10 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         allowed = {f"localhost:{port}", f"127.0.0.1:{port}"}
         if self.headers.get("Host", "") not in allowed:
+            return False
+        # Browsers say where a request comes from. Another website (or another local app's page)
+        # can't even trigger work here, e.g. by pointing a picture at /api/face3d/status.
+        if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
             return False
         origin = self.headers.get("Origin")
         if origin and origin.split("://", 1)[-1] not in allowed:
@@ -827,8 +869,8 @@ class Handler(BaseHTTPRequestHandler):
         self.watcher.last_contact = time.time()
         try:
             if path in ("/", "/index.html"):
-                with open(os.path.join(HERE, "index.html"), "rb") as f:
-                    return self._send(200, f.read(), "text/html; charset=utf-8", {"Content-Security-Policy": PAGE_CSP})
+                body, csp = page()
+                return self._send(200, body, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
             if path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
             if path == "/api/ping":
@@ -1101,9 +1143,16 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         try:
             length = int(self.headers.get("Content-Length", 0))
-            if length > 200_000:
+            if length < 0:
+                self.close_connection = True
+                return self._send(400, {"error": "bad request"})
+            if length > MAX_BODY:
+                self.close_connection = True
                 return self._send(413, {"error": "too large"})
-            body = json.loads(self.rfile.read(length) or b"{}")
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except RecursionError:   # absurdly nested JSON: no page ever sends this
+                return self._send(400, {"error": "bad request"})
             if not isinstance(body, dict):
                 return self._send(400, {"error": "bad request"})
 
@@ -1145,7 +1194,8 @@ class Handler(BaseHTTPRequestHandler):
                 started = self.watcher.start_deep_scan()
                 return self._send(200, {"ok": True, "started": started})
             if path == "/api/locations/add":
-                chosen = pick_folder() if body.get("dialog") else str(body.get("path") or "")
+                # Only Windows' own folder picker: a typed path (e.g. \\server\share) is never accepted here.
+                chosen = pick_folder() if body.get("dialog") else None
                 if not chosen:
                     return self._send(200, {"ok": False, "cancelled": True})
                 loc = discovery.location_for(chosen)

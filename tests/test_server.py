@@ -82,6 +82,84 @@ class ServerTests(TempCase):
         self.assertEqual(code, 200)
         self.assertEqual(set(body["space"]), {"backups", "versions", "free"})
 
+    # ---- v6.12 safety fixes ----
+    def raw(self, data, wait=5):
+        import socket
+        s = socket.create_connection(("127.0.0.1", self.port), timeout=wait)
+        s.sendall(data)
+        out = b""
+        try:
+            while b"\r\n\r\n" not in out:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                out += chunk
+        finally:
+            s.close()
+        return out
+
+    def test_negative_body_length_is_refused_at_once(self):
+        host = f"127.0.0.1:{self.port}".encode()
+        r = self.raw(b"POST /api/rescan HTTP/1.1\r\nHost: " + host + b"\r\nContent-Type: application/json\r\nContent-Length: -1\r\n\r\n{}")
+        self.assertTrue(r.startswith(b"HTTP/1.1 400"), r[:40])
+
+    def test_other_sites_cant_trigger_work(self):
+        self.assertEqual(self.req("GET", "/api/face3d/status", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.req("GET", "/api/ping", headers={"Sec-Fetch-Site": "same-site"})[0], 403)
+        self.assertEqual(self.req("GET", "/api/ping", headers={"Sec-Fetch-Site": "same-origin"})[0], 200)
+        self.assertEqual(self.req("GET", "/api/ping", headers={"Sec-Fetch-Site": "none"})[0], 200)
+
+    def test_error_pages_have_the_safety_headers(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("OPTIONS", "/api/quit", headers={"Host": f"127.0.0.1:{self.port}"})
+        r = c.getresponse()
+        r.read()
+        c.close()
+        self.assertEqual(r.status, 501)
+        self.assertEqual(r.getheader("X-Content-Type-Options"), "nosniff")
+        self.assertNotIn("Python", r.getheader("Server") or "")
+
+    def test_page_scripts_are_pinned_by_hash(self):
+        import base64
+        import hashlib
+        import re
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("GET", "/", headers={"Host": f"127.0.0.1:{self.port}"})
+        r = c.getresponse()
+        page = r.read()
+        c.close()
+        csp = r.getheader("Content-Security-Policy")
+        self.assertNotIn("'unsafe-inline'", csp.split("script-src", 1)[1].split(";")[0])
+        scripts = re.findall(rb"<script>(.*?)</script>", page, re.S)
+        self.assertEqual(len(scripts), 1, "one script block, so one hash")
+        text = scripts[0].replace(b"\r\n", b"\n").replace(b"\r", b"\n")   # what the browser hashes
+        digest = base64.b64encode(hashlib.sha256(text).digest()).decode()
+        self.assertIn(f"'sha256-{digest}'", csp)
+        self.assertIsNone(re.search(rb"\son[a-z]+=", page), "inline event handlers would be blocked by the policy")
+
+    def test_typed_folder_paths_are_ignored(self):
+        code, body = self.req("POST", "/api/locations/add", {"path": "\\\\example\\share"})
+        self.assertEqual((code, body.get("cancelled")), (200, True))
+
+    def test_deeply_nested_json_is_a_bad_request(self):
+        host = f"127.0.0.1:{self.port}".encode()
+        body = b"[" * 20000 + b"]" * 20000
+        r = self.raw(b"POST /api/rescan HTTP/1.1\r\nHost: " + host + b"\r\nContent-Type: application/json\r\nContent-Length: "
+                     + str(len(body)).encode() + b"\r\n\r\n" + body)
+        self.assertTrue(r.startswith(b"HTTP/1.1 400"), r[:40])
+
+    def test_two_quick_rescans_start_one_search(self):
+        import discovery
+        real = discovery.deep_scan
+        discovery.deep_scan = lambda *a, **k: __import__("time").sleep(0.5) or ([], True)
+        try:
+            first = self.req("POST", "/api/rescan", {})[1]["started"]
+            second = self.req("POST", "/api/rescan", {})[1]["started"]
+        finally:
+            __import__("time").sleep(0.7)
+            discovery.deep_scan = real
+        self.assertEqual((first, second), (True, False))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1491,7 +1491,7 @@ function groupsToShow() {
   const fams = data.families.map((f, i) => [f, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
   for (const fam of fams) {
     if (!fam.household || (!fam.lot && !on("showBin"))) continue;
-    const where = $("#whereBox").hidden ? "all" : $("#whereShow").value;
+    const where = $("#whereBox").hidden ? "all" : ($("#whereShow").value || "all");   // a stale saved choice shows everyone
     const area = areaOf(fam, fam.members.map(g => sims.get(g)).filter(Boolean)) || "home";
     if (where !== "all" && (where === "hidden" ? !["secret", "magic", "other"].includes(area) : area !== where)) continue;
     groups.push({fam, members: fam.members.map(g => sims.get(g)).filter(keep)});
@@ -1568,7 +1568,7 @@ function render(flashChanges) {
           const p = skillPts(v); return `<td class="sk${p >= 10 ? " max" : p ? " some" : ""}" title="${esc(v)}">${p}</td>`; }
         if (key === "asp_points") return `<td class="num">${s.asp_points ? s.asp_points.toLocaleString() : ""}</td>`;
         if (key.startsWith("x_")) return cell(s, key, moreValue(s, key), flashChanges, next);
-        if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v ?? ""}</td>`; }
+        if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${esc(v ?? "")}</td>`; }
         if (key === "funds") return "<td></td>";
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : ""}</td>`;
         if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}</button>${isHeir(s) ? '<span class="heir" title="Heir">👑</span>' : ""}`
@@ -1727,7 +1727,7 @@ function renderSimPanel() {
       + group("Love &amp; family", fact("Partner", s.partner) + fact("Attracted to", attractText(s))
           + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "")
           + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
-          + (partner && babyLine(s, partner) ? fact(`👶 Children with ${partner.first} (estimate)`, babyLine(s, partner), true) : "")
+          + (partner && babyLine(s, partner) ? fact(`👶 Children with ${esc(partner.first)} (estimate)`, babyLine(s, partner), true) : "")
           + fact("Genes", genesText(s), true))
       + promoHtml(s) + skillsHtml(s) + personalityHtml(s) + interestsHtml(s) + wantsHtml(s)
       + (s.dead || s.gone ? "" : `<h3 class="sec">Legacy</h3>`
@@ -1975,7 +1975,7 @@ function babyFactsHtml(a, b) {
   facts.push(`<li><b>Can they have a baby?</b> ${babyCan(a, b).text}</li>`);
   const r = relOf(a.guid, b.guid), back = relOf(b.guid, a.guid);
   const tags = r || back ? relTags(r, back, a, b) : [];
-  facts.push(`<li><b>Together:</b> ${tags.length ? tags.join(" · ") : r ? "they know each other" : "they haven't met yet"}${r ? ` (Daily ${r[2]}, Lifetime ${r[3]})` : ""}</li>`);
+  facts.push(`<li><b>Together:</b> ${tags.length ? tags.join(" · ") : r ? "they know each other" : "they haven't met yet"}${r ? ` (Daily ${esc(r[2])}, Lifetime ${esc(r[3])})` : ""}</li>`);
   const kids = (a.tree?.children || []).filter(g => (b.tree?.children || []).includes(g)).map(g => sims.get(g)).filter(Boolean);
   if (kids.length) facts.push(`<li><b>Children together:</b> ${kids.map(k => `<button class="simlink" data-open-sim="${k.guid}">${esc(k.first)}</button>${k.genes?.hair ? ` <span class="hint">(${esc(k.genes.hair[0].toLowerCase())} hair, ${esc((k.genes.eyes?.[0] || "?").toLowerCase())} eyes)</span>` : ""}`).join(", ")}</li>`);
   for (const x of [a, b].filter(x => x.playable && x.family_id != null)) {
@@ -2116,10 +2116,10 @@ async function f3dLoad(A, B) {
 }
 function f3dShow(d, A, B) {
   const out = $("#f3dOut"), who = {A: A.first, B: B.first, both: "both"};
-  const reg = Object.entries(d.regions).map(([r, w]) => `${r} from ${w === "both" ? "both" : esc(who[w])}`).join(", ");
+  const reg = Object.entries(d.regions).map(([r, w]) => `${esc(r)} from ${w === "both" ? "both" : esc(who[w])}`).join(", ");
   out.innerHTML = `<div class="f3d-row" role="list">` + d.stages.map((s, i) =>
-      `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="${d.sex === "f" ? "Girl" : "Boy"} as ${s.age === "Elder" ? "an elder" : "a " + s.age.toLowerCase()}"></canvas><figcaption>${s.age}</figcaption></figure>`).join("")
-    + `</div><p class="f3d-desc"><b>${d.sex === "f" ? "Girl" : "Boy"}</b> · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · skin tone ${d.skin} of 5<br><small class="hint">${reg}. An estimate: the game picks at random when the baby is born.</small></p>`;
+      `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="${d.sex === "f" ? "Girl" : "Boy"} as ${s.age === "Elder" ? "an elder" : "a " + esc(s.age.toLowerCase())}"></canvas><figcaption>${esc(s.age)}</figcaption></figure>`).join("")
+    + `</div><p class="f3d-desc"><b>${d.sex === "f" ? "Girl" : "Boy"}</b> · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · skin tone ${esc(d.skin)} of 5<br><small class="hint">${reg}. An estimate: the game picks at random when the baby is born.</small></p>`;
   const views = [...out.querySelectorAll("canvas[data-f3d]")].map((c, i) => f3dView(c, d.stages[i]));
   let yaw = 0, drag = null;
   const redraw = () => views.forEach(v => v && v.draw(yaw));
@@ -2498,7 +2498,7 @@ function goalHtml(s) {
     + `<label for="gKind">Done when</label><select id="gKind">${Object.entries(OPTS.rules).map(([k, v]) => opt(k, v, k === rule.kind)).join("")}</select>`
     + `<label class="gp gp-career_level" for="gCareer">Career</label><div class="row2 gp gp-career_level"><select id="gCareer">${OPTS.careers.map(n => opt(n, n, n === rule.career)).join("")}</select>`
     + `<select id="gLevel" aria-label="Level" style="max-width:110px">${[...Array(10)].map((_, i) => opt(i + 1, "Level " + (i + 1), i + 1 === (rule.level || 10))).join("")}</select></div>`
-    + `<label class="gp gp-funds" for="gAmount">At least §</label><input class="gp gp-funds" id="gAmount" type="number" min="0" step="1000" value="${rule.amount || 100000}">`
+    + `<label class="gp gp-funds" for="gAmount">At least §</label><input class="gp gp-funds" id="gAmount" type="number" min="0" step="1000" value="${Number(rule.amount) || 100000}">`
     + `<label class="gp gp-age" for="gAge">Life stage</label><select class="gp gp-age" id="gAge">${OPTS.ages.map(a => opt(a, a, a === rule.age)).join("")}</select>`
     + `<label class="gp gp-aspiration" for="gAsp">Aspiration</label><select class="gp gp-aspiration" id="gAsp">${OPTS.aspirations.map(a => opt(a, a, a === rule.aspiration)).join("")}</select>`
     + `<label class="gp gp-manual" for="gDone">Done?</label><label class="gp gp-manual" style="color:inherit"><input id="gDone" type="checkbox" ${rule.done ? "checked" : ""} style="width:auto"> Tick when it happens</label>`
@@ -2918,7 +2918,7 @@ function renderVersionsBody() {
   if (panel.home && !r.hoods.some(h => h.home === panel.home)) panel.home = null;
   let html = "";
   if (job.running) html += `<div class="banner" role="status" style="margin:0 0 12px"><span class="spinner"></span><div><b>${esc(job.title)}…</b> ${esc(job.message || "")}`
-    + (job.pct != null ? `<div class="pbar" role="progressbar" aria-valuenow="${job.pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Progress"><i style="width:${job.pct}%"></i></div><small>${job.pct}%</small>` : "")
+    + (job.pct != null ? `<div class="pbar" role="progressbar" aria-valuenow="${Number(job.pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Progress"><i style="width:${Number(job.pct)}%"></i></div><small>${Number(job.pct)}%</small>` : "")
     + `<br>Please don't start The Sims 2 until this is done.</div></div>`;
   else if (verResult && Date.now() / 1000 - verResult.at < 300)
     html += `<div class="banner${verResult.ok ? " good" : ""}" role="status" style="margin:0 0 12px">${verResult.ok ? "✅" : "⚠"} <div>${esc(verResult.message)}</div></div>`;
@@ -3770,7 +3770,7 @@ $("#relBtn").onclick = () => data && openPanel({kind: "rels"});
 
 /* ================= pictures ================= */
 const picByName = n => (data.pictures || []).find(p => p.name === n);
-const picUrl = (n, thumb) => `/api/pic/${encodeURIComponent(current)}/${n}${thumb ? "?thumb=1" : ""}`;
+const picUrl = (n, thumb) => esc(`/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(n)}${thumb ? "?thumb=1" : ""}`);
 function picHtml(p) {
   const fam = p.family ? famById(p.family) : null;
   const title = [p.caption, fam ? fam.name + " household" : p.album, p.taken ? when(p.taken) : ""].filter(Boolean).join(" · ");

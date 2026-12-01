@@ -1,7 +1,21 @@
 """Tiny .xlsx writer (standard library only)."""
 import io
+import re
 import zipfile
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape as _escape
+
+_XML_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")   # not allowed in XML at all
+
+
+def escape(text):
+    return _escape(_XML_BAD.sub("", text))
+
+
+def sheet_title(name):
+    """Excel refuses : \\ / ? * [ ] in sheet names, a name over 31 characters, an empty one, or one
+    starting or ending with an apostrophe."""
+    t = re.sub(r"[:\\/?*\[\]]", " ", _XML_BAD.sub("", str(name or ""))).strip().strip("'").strip()
+    return t[:31].strip() or "Sheet1"
 
 
 def _col(n):
@@ -55,7 +69,7 @@ def write_xlsx(rows, sheet_name="Sheet1", widths=None, bold_rows=(0,)):
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
             'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-            f'<sheets><sheet name="{escape(sheet_name[:31])}" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+            f'<sheets><sheet name="{escape(sheet_title(sheet_name))}" sheetId="1" r:id="rId1"/></sheets></workbook>'),
         "xl/_rels/workbook.xml.rels": (
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'

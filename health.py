@@ -133,6 +133,7 @@ def check_neighborhood(hood_dir):
 
     # family tree links
     broken_ties = 0
+    tree_unreadable = False
     for e in p.of_type(S.T_FAMILY_TIES):
         try:
             d = p.data(e)
@@ -146,7 +147,12 @@ def check_neighborhood(hood_dir):
                     if me not in sims or other not in sims:
                         broken_ties += 1
         except Exception:  # noqa: BLE001
-            bad["family tree"] = 1
+            tree_unreadable = True
+    if tree_unreadable and "family tree" not in bad:   # readable, but not laid out as expected
+        findings.append({"level": "warn", "title": "The family tree can't be read",
+                         "count": 1, "detail": "The neighborhood's family-tree record isn't laid out the way the game normally writes it.",
+                         "advice": "This can mean the file is damaged. Back up the neighborhood before playing, and check family links in game.",
+                         "names": []})
     if broken_ties:
         findings.append({"level": "warn", "title": "Broken family-tree links", "count": broken_ties,
                          "detail": f"{broken_ties} family-tree link{'s point' if broken_ties > 1 else ' points'} to Sims who no longer exist.",

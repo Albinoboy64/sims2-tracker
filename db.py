@@ -723,7 +723,9 @@ class Store:
 
     def hood_prefs(self, hood):
         with self.lock:
-            rows = self.conn.execute("SELECT key, value FROM settings WHERE key LIKE ?", (f"hood:{hood}:%",)).fetchall()
+            # substr, not LIKE: a "%" or "_" in a folder name must not match other neighborhoods
+            a = f"hood:{hood}:"
+            rows = self.conn.execute("SELECT key, value FROM settings WHERE substr(key, 1, ?)=?", (len(a), a)).fetchall()
         return {r["key"].rsplit(":", 1)[1]: json.loads(r["value"]) for r in rows}
 
     def set_hood_pref(self, hood, key, value):
