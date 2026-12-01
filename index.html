@@ -758,6 +758,8 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .story-faces img { width: 84px; height: 105px; object-fit: cover; border-radius: 8px; }
 .story-faces figcaption, .story-miles span { font-size: 12px; color: var(--muted); }
 .story-fam, .story-miles { padding-left: 1.2em; margin: 6px 0; display: grid; gap: 3px; }
+.lot-list { list-style: none; padding: 0; margin: 6px 0 12px; display: grid; gap: 8px; }
+.lot-list small { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -823,6 +825,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
       <button class="btn" id="picsBtn" title="Snapshots from Storytelling mode and family albums">📷 Album</button>
       <button class="btn" id="statsBtn" title="Charts and records: money, population, life events and more">📈 Stats</button>
       <button class="btn" id="guidesBtn" title="Graveyard, careers and checklists">📚 Guides</button>
+      <button class="btn" id="lotsBtn" title="Every lot: who lives where, community lots, apartments and more">🏘 Lots</button>
       <button class="btn" id="healthBtn" title="Checks this neighborhood's save for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button></div>
   </div>
   <div class="legend">
@@ -1554,7 +1557,7 @@ function bday(s) {
   return {days: s.age_days_left, next: NEXT_STAGE[s.age]};
 }
 const an = w => (/^[AEIOU]/.test(w) ? "an " : "a ") + w;
-const SEARCH_FIELDS = ["first", "last", "household", "age", "zodiac", "aspiration", "asp2", "ltw", "career", "job", "hobby", "partner", "group", "grade"];
+const SEARCH_FIELDS = ["first", "last", "household", "age", "zodiac", "aspiration", "asp2", "ltw", "career", "job", "hobby", "partner", "group", "grade", "life"];
 function searchText(s) {
   const n = data.notes?.[s.guid] || {}, g = data.goals?.[s.guid];
   return SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), g ? [g.title] : [], notesFor(s.guid).map(x => x.text),
@@ -1762,7 +1765,7 @@ function renderPanelInner() {
   ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     birthdays: renderBirthdaysPanel, health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
     pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel,
-    versions: renderVersionsPanel})[panel.kind]();
+    versions: renderVersionsPanel, lots: renderLotsPanel})[panel.kind]();
 }
 /* Hobby enthusiasm (Free Time), as the game's 10-step bars. */
 function hobbyHtml(s) {
@@ -1817,6 +1820,7 @@ function renderSimPanel() {
             .map(([k, v]) => `${BADGE_ICON[v]} ${k} (${v.toLowerCase()})`).join(" · "), true))
       + group("Love &amp; family", fact("Partner", s.partner) + fact("Attracted to", attractText(s))
           + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "")
+          + fact("Life state", s.life === "Witch" ? "🧙 Witch" : s.life || "")
           + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
           + (partner && babyLine(s, partner) ? fact(`👶 Children with ${esc(partner.first)} (estimate)`, babyLine(s, partner), true) : "")
           + fact("Genes", genesText(s), true))
@@ -1842,6 +1846,31 @@ function renderSimPanel() {
     loadHistory(s.guid, () => panel?.guid === s.guid && panel.tab === "history");
   }
 }
+/* Every lot in the neighborhood (and its attached areas): who lives where, and what each lot is. */
+$("#lotsBtn").onclick = () => data && openPanel({kind: "lots"});
+function renderLotsPanel() {
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏘</span><div class="d-title"><h2 id="dName">Lots</h2><p>Every lot in ${esc(data.name)}, and who lives where</p></div>` + closeBtn;
+  $("#dActions").innerHTML = ""; setTabs([]);
+  const lots = data.lots || [];
+  if (!lots.length) { $("#dBody").innerHTML = `<div class="empty"><h2>No lots yet</h2>Save in the game and the tracker reads every lot.</div>`; return; }
+  const here = (l, f) => f.lot === l.id && (f.area || "") === (l.area || "") && f.household;
+  const who = l => data.families.filter(f => here(l, f));
+  const groups = [["🏠 Homes", l => (l.type === 0 || l.type === 9 || l.type === 2 || l.type === 3) && who(l).length],
+                  ["🏚 Empty homes", l => (l.type === 0 || l.type === 9) && !who(l).length],
+                  ["🏢 Apartment buildings", l => l.type === 8], ["🛍 Community lots", l => l.type === 1],
+                  ["🎓 Dorms and Greek houses", l => (l.type === 2 || l.type === 3) && !who(l).length],
+                  ["🎨 Hobby and secret lots", l => [4, 6, 7, 10].includes(l.type)], ["🏨 Hotels", l => l.type === 5]];
+  const areaName = a => a ? (AREA_TAG[a]?.[1] || a) : "";
+  const used = new Set();
+  $("#dBody").innerHTML = groups.map(([title, test]) => {
+    const list = lots.filter(l => !used.has(l) && test(l)).sort((a, b) => (a.area || "").localeCompare(b.area || "") || a.name.localeCompare(b.name));
+    list.forEach(l => used.add(l));
+    return list.length ? `<h3 class="sec">${title} <span class="count">${list.length}</span></h3><ul class="lot-list">` + list.map(l => `<li><b>${esc(l.name || "A lot")}</b>`
+      + ` <small>${esc([l.kind, areaName(l.area)].filter(Boolean).join(" · "))}</small>`
+      + (who(l).length ? `<div>${who(l).map(f => `<button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button>`).join(", ")}</div>` : "")
+      + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + `</li>`).join("") + `</ul>` : "";
+  }).join("") + `<p class="hint">Read from your save (lot names, types and descriptions). Lot values aren't stored in the save, so they can't be shown.</p>`;
+}
 /* A Sim's story: every life-stage portrait, their family, and the milestones the tracker has seen. */
 const STORY_FIELDS = new Set(["new", "age", "level", "career", "partner", "dead", "gone", "household", "aspiration", "ltw", "grade", "college", "badges", "goal"]);
 async function loadStory(s) {
@@ -1861,11 +1890,14 @@ async function loadStory(s) {
   const miles = changes.filter(c => STORY_FIELDS.has(c.field)).sort((a, b) => a.stamp - b.stamp);
   const tmp = document.createElement("div");
   const line = c => { tmp.innerHTML = describe(c); return tmp.textContent.trim(); };
-  panel.story = {s, stages, fam, miles: miles.map(c => [dayName(c.stamp), line(c)])};
+  panel.story = {s, stages, fam, miles: miles.map(c => [dayName(c.stamp), line(c)])
+    .concat((s.memories || []).slice(-12).map(([m, o]) => ["Memory", m.replace(" - ", " · ") + (o && nm(o) && o !== s.guid ? ` with ${nm(o)}` : "")]))};
   body.innerHTML = `<div class="story">`
     + (stages.length ? `<div class="story-faces">${stages.map(st => `<figure><img src="/api/face/${encodeURIComponent(current)}/${esc(s.guid)}/${encodeURIComponent(st)}.jpg?v=${data.stamp}" alt="${esc(fullName(s))} as ${esc(st.toLowerCase())}" crossorigin="anonymous"><figcaption>${esc(st)}</figcaption></figure>`).join("")}</div>` : "")
     + `<p>${esc([s.age, s.zodiac, s.aspiration && s.aspiration + " aspiration", s.career && (s.job || s.career)].filter(Boolean).join(" · "))}</p>`
     + (fam.length ? `<h3 class="sec">Family</h3><ul class="story-fam">${fam.map(([k, n]) => `<li><b>${k}:</b> ${esc(n.join(", "))}</li>`).join("")}</ul>` : "")
+    + ((s.memories || []).length ? `<h3 class="sec">Memories <span class="count">${s.memories.length}</span></h3><ol class="story-miles">`
+        + s.memories.map(([m, o]) => `<li>${esc(m.replace(" - ", " · "))}${o && nm(o) && o !== s.guid ? ` <span>with ${esc(nm(o))}</span>` : ""}</li>`).join("") + `</ol>` : "")
     + `<h3 class="sec">Milestones</h3>` + (miles.length ? `<ol class="story-miles">${panel.story.miles.map(([d, l]) => `<li><span>${esc(d)}</span> ${esc(l)}</li>`).join("")}</ol>`
       : `<p class="hint">Milestones appear here as you play: birthdays, promotions, partners and more, from each save the tracker sees.</p>`)
     + `<p><button class="btn small" id="storySave" type="button">📷 Save as a picture</button></p></div>`;
@@ -3518,7 +3550,7 @@ function renderHelpPanel() {
     <p>Saves somewhere unusual? Use <b>🎮 ▾ → Add a Sims 2 folder…</b> and pick the folder that has a <i>Neighborhoods</i> folder inside.</p>
     <p><button class="btn small" id="tourAgain" type="button">Show the 3-step tour again</button></p>
     <h3>Keyboard shortcuts</h3>
-    <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
+    <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
     <h3>Sims and households</h3>
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
@@ -4694,7 +4726,7 @@ window.addEventListener("beforeunload", e => { if (panelDirty) { e.preventDefaul
 /* ================= start ================= */
 /* Keyboard shortcuts (not while typing): / search, ? help, and a letter for each tool. */
 $("#main").tabIndex = -1;   // so "Skip to the table" moves the keyboard there
-const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", "?": "helpBtn"};
+const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", "?": "helpBtn"};
 document.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
   if (e.key === "/") { e.preventDefault(); $("#q")?.focus(); return; }

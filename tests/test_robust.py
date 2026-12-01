@@ -23,6 +23,21 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(sims2data.english([]), [])
 
 
+class LotTests(unittest.TestCase):
+    def test_lot_records_as_the_game_writes_them(self):
+        import struct
+        def rec(kind, name, desc=b""):
+            head = bytearray(19)
+            struct.pack_into("<HH", head, 0, 0x12, 0x0B)
+            head[12] = kind
+            return bytes(head) + struct.pack("<I", len(name)) + name + struct.pack("<I", len(desc)) + desc
+        self.assertEqual(sims2data._lot(rec(0, b"120 Siena Street")), {"type": 0, "kind": "House", "name": "120 Siena Street", "desc": ""})
+        park = sims2data._lot(rec(1, b"Central Park", b"Great for a barbeque"))
+        self.assertEqual((park["kind"], park["desc"]), ("Community lot", "Great for a barbeque"))
+        self.assertEqual(sims2data._lot(rec(10, b"Palace"))["kind"], "Magic realm lot")
+        self.assertEqual(sims2data._lot(bytes(8))["name"], "", "a short record is safe")
+
+
 class LegacyFolderTests(unittest.TestCase):
     def test_saves_under_electronic_arts_are_found(self):
         docs = tempfile.mkdtemp()

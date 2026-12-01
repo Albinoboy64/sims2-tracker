@@ -70,7 +70,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 
 - **Click a Sim's name** for everything about them, in tabs: *Overview*,
   *Relationships*, *Notes*, *Custom Goal*, *Story* (every life-stage portrait,
-  their family and milestones, which you can save as a picture) and *History*.
+  their family, the game's own memories and milestones, which you can save as a picture) and *History*.
 - **Custom Goal (tracker only):** pick a goal for any Sim from the drop-down in
   the table (top of their career, next promotion, get married, grow up, Family
   Funds of §100,000…) or write your own. The tracker ticks it off when it
@@ -177,6 +177,8 @@ Fears.
   **Careers** from your own game with pay, hours and what each promotion needs;
   and **Checklists** (babies, private school, play sessions) with each line
   marked as confirmed, reported or a myth.
+- **🏘 Lots:** every lot in the neighborhood and its areas (homes, apartments,
+  community and hobby lots), who lives where, and each lot's description.
 - **🩺 Health Check:** looks for the usual signs of a damaged neighborhood
   (missing or duplicate Sims, broken family trees and more) every time you save.
   It only looks and never changes anything.

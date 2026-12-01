@@ -243,7 +243,46 @@ AREA_KINDS = (("University", "university"), ("Downtown", "downtown"), ("Vacation
 SUBURB_NAMED = {"hobbies": "secret", "magic": "magic"}
 
 
-_AREA_CACHE = {}   # area file path -> ((mtime_ns, size), lots, title)
+LOT_TYPES = {0: "House", 1: "Community lot", 2: "Dorm", 3: "Greek house", 4: "Secret society", 5: "Hotel",
+             6: "Secret vacation lot", 7: "Hobby lot", 8: "Apartment building", 9: "Apartment",
+             10: "Magic realm lot"}   # 0, 1, 7, 8, 9, 10 checked on save copies
+
+
+def _lot(d):
+    """One lot record (type 0x0BF999E7): name and description (length-prefixed text from offset 19),
+    and its type at offset 12 (0 house, 1 community, 8 apartment building, 9 apartment)."""
+    t = d[12] if len(d) > 12 else 0
+    n = _u32(d, 19)
+    name = d[23:23 + n].decode("utf-8", "replace") if 0 < n < 200 else ""
+    m = _u32(d, 23 + n)
+    desc = d[27 + n:27 + n + m].decode("utf-8", "replace").strip() if 0 < m < 2000 else ""
+    if desc.lower().startswith("does this string"):   # EA's placeholder on apartment units
+        desc = ""
+    return {"type": t, "kind": LOT_TYPES.get(t, "Lot"), "name": name.strip(), "desc": desc}
+
+
+def lot_records(p, areas=None):
+    """[{id, name, kind, type, desc, area}] for every lot in a neighborhood package (+ attached areas)."""
+    out = []
+    for e in p.of_type(T_LOT_INFO):
+        try:
+            out.append({"id": e[2], **_lot(p.data(e)), "area": ""})
+        except Exception:  # noqa: BLE001
+            continue
+    for area, lots in (areas or {}).items():
+        out += [{"id": i, **info, "area": area} for i, info in lots.items()]
+    return out
+
+
+def attached_lot_names(hood_dir, prefix):
+    """{area kind: {lot id: lot}} for University, Downtown, shopping districts... next to a neighborhood."""
+    out = {}
+    for a in attached_areas(hood_dir, prefix):
+        out.setdefault(a["kind"], {}).update(a.get("lot_info") or {})
+    return out
+
+
+_AREA_CACHE = {}   # area file path -> ((mtime_ns, size), lots, title, lot info)
 
 
 def _area_info(path):
@@ -253,12 +292,13 @@ def _area_info(path):
     key = (st.st_mtime_ns, st.st_size)
     hit = _AREA_CACHE.get(path)
     if hit and hit[0] == key:
-        return hit[1], hit[2]
+        return hit[1], hit[2], hit[3]
     p = Package(path)   # not open_cached: that small cache is kept for the main neighborhood file
-    lots = {e[2] for e in p.of_type(T_LOT_INFO)}
+    info = {r["id"]: {k: v for k, v in r.items() if k not in ("id", "area")} for r in lot_records(p)}
+    lots = set(info)
     title = neighborhood_name(p) or ""
-    _AREA_CACHE[path] = (key, lots, title)
-    return lots, title
+    _AREA_CACHE[path] = (key, lots, title, info)
+    return lots, title, info
 
 
 def attached_areas(hood_dir, prefix):
@@ -276,14 +316,14 @@ def attached_areas(hood_dir, prefix):
         if not kind:
             continue
         try:
-            lots, title = _area_info(os.path.join(hood_dir, name))
+            lots, title, info = _area_info(os.path.join(hood_dir, name))
         except Exception:  # noqa: BLE001 - an unreadable area file never breaks the neighborhood
             continue
         if kind == "suburb":
             if not lots:
                 continue   # a background pool of Sims, not a place you can visit
             kind = SUBURB_NAMED.get(title.strip().lower(), "shopping")
-        out.append({"kind": kind, "name": title, "lots": sorted(lots)})
+        out.append({"kind": kind, "name": title, "lots": sorted(lots), "lot_info": info})
     return out
 
 
@@ -352,15 +392,17 @@ def _careers():
 
 CAREERS, TABLES_VERSION = _careers()
 MAJORS = CAREERS.pop("_majors", {})
+TOKEN_NAMES = {int(k, 16): v for k, v in CAREERS.pop("_tokens", {}).items()}
 WANTS = load_table("wants.json")
 
 
 def reload_tables():
     """Pick up careers.json / wants.json after they've been (re)built."""
     global CAREERS, WANTS, TABLES_VERSION
-    global MAJORS
+    global MAJORS, TOKEN_NAMES
     (CAREERS, TABLES_VERSION), WANTS = _careers(), load_table("wants.json")
     MAJORS = CAREERS.pop("_majors", {})
+    TOKEN_NAMES = {int(k, 16): v for k, v in CAREERS.pop("_tokens", {}).items()}
 
 
 def neighborhood_name(package_path):
@@ -868,6 +910,18 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                         badges[BADGE_TOKENS[tg]] = badge_level(vals[0])
                 if badges:
                     sims[g]["badges"] = badges
+                # Memories (in the order the game keeps them) and who each was with; checked on
+                # Belladonna Cove: "Very First Kiss" with the Sim GUID in values 5 and 6.
+                mems = []
+                for tg, vals in tokens:
+                    n = TOKEN_NAMES.get(tg, "")
+                    if n == "Token - Witch Token":
+                        sims[g]["life"] = "Witch"
+                    elif n.startswith("Memory - "):
+                        other = (vals[6] << 16) | vals[5] if len(vals) > 6 else 0
+                        mems.append([n[9:], "%08x" % other if other else ""])
+                if mems:
+                    sims[g]["memories"] = mems[-60:]
                 name, raw = _secondary_aspiration(tokens)
                 sims[g]["asp2"] = name
                 if raw is not None:
@@ -959,6 +1013,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         "families": fam_list,
         "sims": list(sims.values()),
         "rels": rels,
+        "lots": lot_records(p, areas=attached_lot_names(hood_dir, prefix)),
         "skipped": skipped[0],   # damaged records left out
         # guid -> {"current": jpeg, "stages": {life stage: jpeg}}; only when with_faces=True
         "image": _hood_image(pkg_path) if with_faces else None,

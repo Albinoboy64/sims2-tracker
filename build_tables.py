@@ -24,7 +24,7 @@ REQ_LABELS = {"Skill Req - Cooking": "cooking", "Skill Req - Mechanical": "mecha
 # Work hours and pay per level (index = level), straight from the game's career tuning.
 JOB_LABELS = {"Tuning - Daily Wages": "pay", "Tuning - Start Hour": "start", "Tuning - Hours per Day": "hours",
               "Tuning - Work Day Flags": "days"}
-TABLES_VERSION = 3   # bump when careers.json gains new fields, so it's read again from the game
+TABLES_VERSION = 4   # bump when careers.json gains new fields, so it's read again from the game (4 = memory names)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ROOTS = [
@@ -40,7 +40,7 @@ DEFAULT_ROOTS = [
 from sims2data import english  # noqa: E402  (one copy: US English, else the game's own language)
 
 
-def scan_careers(path, careers, majors=None):
+def scan_careers(path, careers, majors=None, tokens=None):
     p = Package(path)
     objd = {}
     for e in p.of_type(T_OBJD):
@@ -48,6 +48,8 @@ def scan_careers(path, careers, majors=None):
         name = d[:64].split(b"\0")[0].decode("latin-1")
         if name.startswith("Major - ") and majors is not None:
             majors["%08x" % struct.unpack_from("<I", d, 0x5C)[0]] = name[8:].strip()
+        if tokens is not None and (name.startswith("Memory - ") or name == "Token - Witch Token"):
+            tokens["%08x" % struct.unpack_from("<I", d, 0x5C)[0]] = name   # memories and witches in each Sim's inventory
         if name.startswith("JobData"):
             objd[e[1]] = (struct.unpack_from("<I", d, 0x5C)[0], name)
     found = 0
@@ -107,12 +109,12 @@ def build(roots=None, say=print):
     if not roots:
         say("Couldn't find the game folder.")
         return False
-    careers, wants, majors = {}, {}, {}
+    careers, wants, majors, tokens = {}, {}, {}, {}
     for root in roots:
         for path in sorted(glob.glob(os.path.join(root, "**", "objects.package"), recursive=True)):
             if "Locale" not in path:
                 try:
-                    say(f"{scan_careers(path, careers, majors):4d} careers  {path}")
+                    say(f"{scan_careers(path, careers, majors, tokens):4d} careers  {path}")
                 except Exception as e:  # noqa: BLE001  one damaged file shouldn't stop the rest
                     say(f"skipped {path}: {e}")
         for path in sorted(glob.glob(os.path.join(root, "**", "Wants", "Wants.package"), recursive=True)):
@@ -124,6 +126,7 @@ def build(roots=None, say=print):
         return False
     careers["_version"] = TABLES_VERSION
     careers["_majors"] = majors   # college majors, {guid: "Biology"}
+    careers["_tokens"] = tokens   # {guid: "Memory - Love - Very First Kiss"}
     for name, table in (("careers.json", careers), ("wants.json", wants)):
         tmp = os.path.join(HERE, name + ".part")
         with open(tmp, "w", encoding="utf-8") as f:
