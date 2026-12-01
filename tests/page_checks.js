@@ -259,7 +259,7 @@
       whatsNewCheck(pageVersion);
       await until(() => q("#ask").open, "the What's new window");
       const txt = q("#ask").textContent;
-      ok(/since version 6\.40/.test(txt) && /Version 6\.41/.test(txt) && /Version 6\.43/.test(txt) && !/Version 6\.40/.test(txt), "the skipped versions aren't all listed");
+      ok(/since version 6\.40/.test(txt) && /Version 6\.41/.test(txt) && /Version 6\.43/.test(txt) && !/Version 6\.40\b/.test(txt), "the skipped versions aren't all listed");
       eq(store.get("seenVersion"), pageVersion, "remembered");
       q("#wnTour").click();
       await until(() => q("#tourCard"), "the what's-new tour");
