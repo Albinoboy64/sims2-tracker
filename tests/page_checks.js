@@ -270,6 +270,20 @@
       ok(!q("#ask").open, "it showed again for the same version");
     });
 
+    await check("What's New offers history from old copies, and its window opens and closes", async () => {
+      openPanel({kind: "recent"});
+      await until(() => q("#dBody [data-old-copies]"), "the old copies link");
+      q("#dBody [data-old-copies]").click();
+      await until(() => q("#ask").open && q("#copiesFolder"), "the old copies window");
+      ok(/old copies/i.test(q("#ask").textContent) && q("#copiesZip"), "it doesn't explain or offer a zip");
+      q('#ask button[type="submit"]').click();
+      await until(() => !q("#ask").open, "Close closes it");
+      eq(pastText({old: "Family - Family Married", new: "0000a002", subject: "0000a001"}).includes("got married"), true, "a memory in plain words");
+      ok(!/\{|\}/.test(pastText({old: "Knowledge - Death - General", new: "", subject: "0000a001"})), "no other Sim: no leftover braces");
+      ok(/the game's own story/.test(pastText({old: "*Love - In Love", new: "0000a002", subject: "0000a001"})), "EA's backstory is labelled");
+      await closeAll();
+    });
+
     await check("the tours menu opens from the corner and starts a tour", async () => {
       q("#toursBtn").click();
       await until(() => q("#ask").open && q('[data-tour="table"]'), "the tours menu");

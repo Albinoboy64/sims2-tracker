@@ -1,0 +1,105 @@
+"""Old copies of a neighborhood, to fill in its history from before the tracker started.
+
+Many players keep copies of their saves: a copied neighborhood folder, a copied Neighborhoods folder, or a
+zip of either. Each copy is a snapshot of the neighborhood on the day it was made. Read in date order and
+compared one after another (the same comparison the tracker makes after each save), they give the History
+tab real dates, the Stats charts earlier points and the map's time slider earlier steps.
+
+Read-only: copies are only read. A zipped copy's neighborhood file and character files are unpacked into a
+work folder in the tracker's data folder (removed afterwards); nothing is ever written where the copy is.
+"""
+import os
+import re
+import shutil
+import time
+import zipfile
+
+import safefile
+import sims2data
+
+MAX_COPIES = 200          # in one folder (more is almost certainly the wrong folder)
+MAX_DEPTH = 6             # how deep inside the chosen folder to look
+MAX_ENTRY = 400_000_000   # a single file inside a zip
+SKIP_DIRS = {"windows", "program files", "program files (x86)", "$recycle.bin", "appdata", "node_modules", ".git"}
+
+
+def _code_re(code):
+    return re.compile(r"(^|/)" + re.escape(code) + r"_Neighborhood\.package$", re.I)
+
+
+def find_copies(root, code):
+    """Every copy of neighborhood `code` (e.g. "E001") in a folder or zip: [{"kind": "folder"|"zip", "path",
+    "entry" (zip: the neighborhood file's path inside it), "date", "label"}], oldest first."""
+    want, out = _code_re(code), []
+
+    def from_zip(path):
+        try:
+            with zipfile.ZipFile(path) as z:
+                for i in z.infolist():
+                    if want.search(i.filename.replace("\\", "/")) and i.file_size < MAX_ENTRY:
+                        out.append({"kind": "zip", "path": path, "entry": i.filename,
+                                    "date": time.mktime(i.date_time + (0, 0, -1)), "label": os.path.basename(path)})
+        except (OSError, zipfile.BadZipFile, ValueError):
+            pass
+
+    if os.path.isfile(root):
+        if root.lower().endswith(".zip"):
+            from_zip(root)
+    else:
+        base = os.path.realpath(root).rstrip(os.sep).count(os.sep)
+        for dp, dirs, files in os.walk(root):
+            if os.path.realpath(dp).count(os.sep) - base >= MAX_DEPTH:
+                dirs[:] = []
+            dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+            for f in files:
+                full = os.path.join(dp, f)
+                if want.search(f):
+                    out.append({"kind": "folder", "path": dp, "entry": f, "date": os.path.getmtime(full),
+                                "label": os.path.relpath(dp, root) if dp != root else os.path.basename(dp)})
+                elif f.lower().endswith(".zip"):
+                    from_zip(full)
+            if len(out) > MAX_COPIES:
+                break
+    return sorted(out, key=lambda c: c["date"])[:MAX_COPIES]
+
+
+def _forget(prefix):
+    """Drop a copy's files from the reader's small cache, so old copies don't keep memory."""
+    import dbpf
+    with dbpf._open_lock:
+        for k in [k for k in dbpf._open if os.path.normcase(k).startswith(os.path.normcase(prefix))]:
+            dbpf._open.pop(k, None)
+
+
+def read_copy(copy, work):
+    """The neighborhood as it was in this copy (sims2data.load_neighborhood's result)."""
+    if copy["kind"] == "folder":
+        try:
+            return sims2data.load_neighborhood(copy["path"])
+        finally:
+            _forget(copy["path"])
+    folder = os.path.join(work, "copy" + safefile.TEMP)
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(os.path.join(folder, "Characters"))
+    entry = copy["entry"].replace("\\", "/")
+    top = entry.rsplit("/", 1)[0] + "/" if "/" in entry else ""
+    try:
+        with zipfile.ZipFile(copy["path"]) as z:
+            for i in z.infolist():
+                n = i.filename.replace("\\", "/")
+                if i.file_size > MAX_ENTRY or not n.startswith(top) or n.endswith("/"):
+                    continue
+                rest = n[len(top):]
+                # the neighborhood's own files (main file, attached areas) and its Sims' character files
+                if "/" not in rest and rest.lower().endswith(".package"):
+                    dest = os.path.join(folder, rest)
+                elif rest.lower().startswith("characters/") and rest.count("/") == 1 and rest.lower().endswith(".package"):
+                    dest = os.path.join(folder, "Characters", rest.split("/", 1)[1])
+                else:
+                    continue
+                with z.open(i) as src, open(dest, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+        return sims2data.load_neighborhood(folder)
+    finally:
+        _forget(folder)
+        shutil.rmtree(folder, ignore_errors=True)

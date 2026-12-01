@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "tracker.db")
 # Bump when the decoder starts reading something new, so stored neighborhoods
 # are re-read once on start-up (3 = family trees + life-stage portraits).
-DECODER_VERSION = 18  # 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
+DECODER_VERSION = 19  # 19 = life stories (memories, births, deaths) told once per neighborhood; 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
                      # 6 = skills, personality, relationships, wants, lot save times, 7 = aspiration points
 
 # Fields whose changes are written to the history log.
@@ -167,6 +167,40 @@ def _rel_changes(old, new, sims):
 
 
 AGE_KEYS = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
+
+
+def diff_snapshots(a, b):
+    """What changed between two readings of a neighborhood ({"sims", "families", "rels"}), as ingest logs it:
+    [(subject, field, old, new)]. Used for old copies of a neighborhood (see oldcopies.py)."""
+    log = []
+    fams = {f["id"]: f for f in a.get("families") or []}
+    for f in b.get("families") or []:
+        p = fams.get(f["id"])
+        if f.get("household") and p is not None and p.get("funds") != f.get("funds"):
+            log.append(("family:%d" % f["id"], "funds", p.get("funds"), f.get("funds")))
+    before = {s["guid"]: s for s in a.get("sims") or []}
+    after = {s["guid"]: s for s in b.get("sims") or []}
+    stray = lambda s: bool(s.get("species")) and not s.get("household")
+    for g, s in after.items():
+        p = before.get(g)
+        if p is None:
+            if (s.get("first") or s.get("last")) and not stray(s):
+                log.append((g, "new", "", f"{s.get('first', '')} {s.get('last', '')}".strip()))
+            continue
+        if stray(s):
+            continue
+        for field in TRACKED:
+            x, y = p.get(field), s.get(field)
+            if field in SOFT_TRACKED and (field not in p or field not in s or (field != "attracted_to" and not (x and y))):
+                continue
+            if _fmt(x) != _fmt(y):
+                log.append((g, field, x, y))
+    for g, p in before.items():
+        if g not in after and not stray(p):
+            log.append((g, "gone", "", "Yes"))
+    if a.get("rels") is not None and b.get("rels") is not None:
+        log.extend(_rel_changes(a["rels"], b["rels"], after))
+    return log
 
 
 def _stats_row(data):
@@ -540,6 +574,7 @@ class Store:
 
             c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new) VALUES (?,?,?,?,?,?)",
                           [(hood, subj, stamp, field, _fmt(a), _fmt(b)) for subj, field, a, b in log])
+            self._tell_the_past(c, hood, data)
             # The current portrait is picked from the life-stage ones when asked (see face()), so it isn't stored twice.
             # Every life-stage portrait ever seen is kept, even if the game later drops it.
             c.executemany("INSERT OR REPLACE INTO face_stages VALUES (?,?,?,?,?)",
@@ -552,6 +587,76 @@ class Store:
             c.execute("INSERT OR REPLACE INTO hoods (id, name, stamp, ingested_at, decoder) VALUES (?,?,?,?,?)",
                       (hood, data["name"], stamp, time.time(), DECODER_VERSION))
             return len(log)
+
+    def _tell_the_past(self, c, hood, data):
+        """Once per neighborhood: each Sim's life before the tracker, from the save itself (the game keeps
+        every Sim's memories in order, with who was involved, but no dates): born to their parents, the
+        memories worth telling, and their death. Stored as undated history (source 'past', stamp 0, in
+        order of id) and shown under "Before the tracker started"; What's New leaves them out."""
+        past = data.pop("past", None)
+        key = f"past_told:{hood}"
+        if past is None or c.execute("SELECT 1 FROM settings WHERE key=?", (key,)).fetchone():
+            return
+        rows = []
+        for s in data["sims"]:
+            if (s.get("species") and not s.get("household")) or not (s.get("first") or s.get("last")):
+                continue
+            g = s["guid"]
+            parents = (s.get("tree") or {}).get("parents") or []
+            if parents:
+                rows.append((hood, g, 0.0, "past", "Born", ",".join(parents), "past"))
+            rows += [(hood, g, 0.0, "past", m, other, "past") for m, other in past.get(g, [])]
+            if s.get("dead"):
+                rows.append((hood, g, 0.0, "past", "Died", "", "past"))
+        c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)", rows)
+        c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(time.time())))
+
+    # ---------- old copies of a neighborhood (see oldcopies.py) ----------
+    def tracking_start(self, hood):
+        """When the tracker first saw this neighborhood (its first own reading), or None."""
+        copies = {c["date"] for c in self.hood_prefs(hood).get("old_copies") or []}
+        with self.lock:
+            rows = self.conn.execute("SELECT stamp FROM stats WHERE hood=? ORDER BY stamp", (hood,)).fetchall()
+        return next((r["stamp"] for r in rows if r["stamp"] not in copies), None)
+
+    def forget_copies(self, hood):
+        """Take out everything read from old copies (history, chart points, map steps)."""
+        copies = self.hood_prefs(hood).get("old_copies") or []
+        with self.lock, self.conn:
+            c = self.conn
+            c.execute("DELETE FROM changes WHERE hood=? AND source='copy'", (hood,))
+            c.executemany("DELETE FROM stats WHERE hood=? AND stamp=?", [(hood, x["date"]) for x in copies])
+            c.execute("DELETE FROM map_states WHERE hood=? AND source LIKE 'copy:%'", (hood,))
+            c.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:old_copies",))
+        return len(copies)
+
+    def add_copies(self, hood, snaps, now):
+        """Store old copies ([(date, label, data)], oldest first, all before the tracker started) as history:
+        each copy compared with the one before, and the last with the neighborhood as the tracker knows it now
+        (`now`, dated just before the tracker started). Anything the tracker already logged itself isn't
+        repeated. Replaces copies read before. Returns how many changes were added."""
+        import hoodmap
+        self.forget_copies(hood)
+        start = self.tracking_start(hood) or time.time()
+        with self.lock, self.conn:
+            c = self.conn
+            seen = {(r["subject"], r["field"], r["new"]) for r in c.execute(
+                "SELECT subject, field, new FROM changes WHERE hood=? AND source='save'", (hood,))}
+            rows = []
+            chain = [(d, l, x) for d, l, x in snaps] + [(start - 1, "now", now)]
+            for (d0, _, a), (d1, _, b) in zip(chain, chain[1:]):
+                for subj, field, x, y in diff_snapshots(a, b):
+                    if field != "funds" and (subj, field, _fmt(y)) in seen:
+                        continue
+                    rows.append((hood, subj, d1, field, _fmt(x), _fmt(y), "copy"))
+            c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)", rows)
+            for d, label, x in snaps:
+                c.execute("INSERT OR IGNORE INTO stats VALUES (?,?,?)", (hood, d, json.dumps(_stats_row(x))))
+                if x.get("lots") is not None:
+                    self._add_map_state(c, hood, d, hoodmap.state_from_data(x), "copy:" + label)
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{hood}:old_copies", json.dumps(
+                [{"date": d, "label": label, "sims": len(x.get("sims") or [])} for d, label, x in snaps])))
+        return len(rows)
 
     # ---------- custom LTWs ----------
     def _check_goals(self, hood, sims, stamp):
@@ -789,8 +894,9 @@ class Store:
                 "ORDER BY gone, first, last LIMIT ?", (*hoods, like, limit)).fetchall()
         return [{**dict(r), "gone": bool(r["gone"])} for r in rows]
 
-    def history(self, hood, subject=None, limit=200):
-        q = "SELECT * FROM changes WHERE hood=?"
+    def history(self, hood, subject=None, limit=200, past=False):
+        """Newest first. Life stories from before the tracker (source 'past') only when asked for."""
+        q = "SELECT * FROM changes WHERE hood=?" + ("" if past else " AND source != 'past'")
         args = [hood]
         if subject:
             q += " AND subject=?"
@@ -881,6 +987,12 @@ class Store:
             with self.lock, self.conn:
                 self.conn.executemany("UPDATE pictures SET family=?, album=?, lot=?, caption=?, taken=? WHERE hood=? AND name=?", changed)
         return added
+
+    def pictures(self, hood):
+        """Album pictures: [{name, family, album, lot, caption, taken}] (no images)."""
+        with self.lock:
+            return [dict(r) for r in self.conn.execute(
+                "SELECT name, family, album, lot, caption, taken FROM pictures WHERE hood=? ORDER BY taken DESC", (hood,))]
 
     def picture(self, hood, name, thumb=False):
         with self.lock:

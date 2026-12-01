@@ -34,6 +34,7 @@ import ccdeps
 import ccscan
 import ccsources
 import modarchive
+import oldcopies
 import modchanges
 import phone
 import face3d
@@ -47,7 +48,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.44"
+VERSION = "6.45"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -793,7 +794,8 @@ def pick_folder(title="Choose your Sims 2 folder (the one with a Neighborhoods f
         _dialog_lock.release()
 
 
-def pick_file(title="Choose the update you downloaded (a .package, .zip, .rar or .7z file)"):
+def pick_file(title="Choose the update you downloaded (a .package, .zip, .rar or .7z file)",
+              filt="Mods (*.package, *.zip, *.rar, *.7z)\0*.package;*.zip;*.rar;*.7z\0\0"):
     """Windows' own file picker, shown on top of the tracker window. Returns a path or None."""
     if os.name != "nt" or not _dialog_lock.acquire(blocking=False):
         return None
@@ -813,7 +815,6 @@ def pick_file(title="Choose the update you downloaded (a .package, .zip, .rar or
         comdlg, user32 = ctypes.WinDLL("comdlg32"), ctypes.WinDLL("user32")
         user32.GetForegroundWindow.restype = wintypes.HWND
         buf = ctypes.create_unicode_buffer(1024)
-        filt = "Mods (*.package, *.zip, *.rar, *.7z)\0*.package;*.zip;*.rar;*.7z\0\0"
         start = os.path.join(os.path.expanduser("~"), "Downloads")
         ofn = OPENFILENAMEW(ctypes.sizeof(OPENFILENAMEW), user32.GetForegroundWindow(), None, filt, None, 0, 1, buf, 1024,
                             None, 0, start if os.path.isdir(start) else None, title, 0x00001000 | 0x00000800 | 0x00080000 | 0x00000008,
@@ -1047,6 +1048,60 @@ class Handler(BaseHTTPRequestHandler):
             log.warning("3D faces for %s + %s failed: %s", a.get("first"), b.get("first"), e)
             return self._send(200, {"error": "The tracker couldn't build 3D faces for these two Sims."})
         return self._send(200, out)
+
+    def _old_copies(self, body):
+        """Read old copies of a neighborhood (a folder or zip the player picks in Windows' own picker; a typed
+        path is never accepted) into its history, or take that history out again."""
+        hood = self._hood(str(body.get("hood") or ""))
+        action = body.get("action")
+        if not hood or action not in ("status", "folder", "zip", "forget"):
+            return self._send(400, {"error": "bad request"})
+        if action == "status":
+            return self._send(200, {"copies": self.store.hood_prefs(hood).get("old_copies") or [], "start": self.store.tracking_start(hood)})
+        if action == "forget":
+            return self._send(200, {"removed": self.store.forget_copies(hood)})
+        code = hood.split("~", 1)[1]
+        root = pick_folder("Choose the folder with your old copies of this neighborhood (copied folders or zips; it looks inside)") \
+            if action == "folder" else pick_file("Choose a zip with an old copy of this neighborhood", "Zip files (*.zip)\0*.zip\0\0")
+        if not root:
+            return self._send(200, {"cancelled": True})
+        key = "copies:" + hood
+        prog = lambda pct, text: self.app.progress.__setitem__(key, {"pct": pct, "text": text})
+        try:
+            prog(None, "Looking for copies of this neighborhood")
+            name = (self.store.hood(hood) or {}).get("name", "")
+            start = self.store.tracking_start(hood) or time.time()
+            found = [c for c in oldcopies.find_copies(root, code) if c["date"] < start - 60]
+            if not found:
+                return self._send(200, {"added": 0, "copies": 0, "message": f"No copies of {name} from before the tracker started were found there."})
+            work = os.path.join(self.watcher.data_dir, "_old copies")
+            snaps, other, broken, dates = [], 0, 0, set()
+            for k, copy in enumerate(found):
+                prog(round(90 * k / len(found)), f"Reading copy {k + 1} of {len(found)} ({time.strftime('%d %b %Y', time.localtime(copy['date']))})")
+                try:
+                    d = oldcopies.read_copy(copy, work)
+                except Exception as e:  # noqa: BLE001 - a damaged copy is left out
+                    log.warning("Old copy %s couldn't be read: %s", copy["label"], e)
+                    broken += 1
+                    continue
+                if d.get("name") != name:
+                    other += 1          # the same folder name (e.g. N001), but another neighborhood
+                    continue
+                if round(copy["date"]) in dates:
+                    continue            # the same copy twice (a folder and its zip)
+                dates.add(round(copy["date"]))
+                snaps.append((copy["date"], copy["label"], d))
+            shutil.rmtree(work, ignore_errors=True)
+            if not snaps:
+                return self._send(200, {"added": 0, "copies": 0, "message": f"Copies were found, but none of them is {name}." if other else "The copies found couldn't be read."})
+            prog(95, "Comparing the copies")
+            now = self.store.hood(hood) or {}
+            now = {"sims": [s for s in now.get("sims", []) if not s.get("gone")], "families": now.get("families", []), "rels": now.get("rels")}
+            added = self.store.add_copies(hood, snaps, now)
+            return self._send(200, {"added": added, "copies": len(snaps), "other": other, "broken": broken,
+                                    "from": snaps[0][0], "to": snaps[-1][0]})
+        finally:
+            self.app.progress.pop(key, None)
 
     def _planner_start(self, planner, retry=False):
         """Read (or the first time, build) the index of the game's 3D files, in the background."""
@@ -1861,7 +1916,15 @@ class Handler(BaseHTTPRequestHandler):
                         limit = max(1, min(int(qs.get("limit", ["200"])[0]), 2000))
                     except ValueError:
                         limit = 200
-                    return self._send(200, {"changes": self.store.history(hood, subject, limit)})
+                    changes = self.store.history(hood, subject, limit, past=qs.get("past", [""])[0] == "1")
+                    if qs.get("pics", [""])[0] == "1":   # album pictures on the timeline, on the day they were taken
+                        fam = int(subject.split(":")[1]) if subject and subject.startswith("family:") else None
+                        if subject is None or fam is not None:
+                            pics = [{"subject": "family:%d" % p["family"] if p.get("family") is not None else "hood", "stamp": p["taken"],
+                                     "field": "picture", "old": p["name"], "new": p.get("caption") or "", "source": "album", "label": "Picture"}
+                                    for p in self.store.pictures(hood) if p.get("taken") and (fam is None or p.get("family") == fam)]
+                            changes = sorted(changes + pics, key=lambda c: -c["stamp"])[:limit]
+                    return self._send(200, {"changes": changes})
                 data = self.store.hood(hood)
                 data["status"] = self.watcher.status.get(hood, "missing")
                 data["warning"] = self.watcher.errors.get(hood)
@@ -2137,6 +2200,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
                 return self._send(200, {"ok": True, "count": len(made)})
+            if path == "/api/oldcopies":   # history from old copies of a neighborhood (see oldcopies.py)
+                return self._old_copies(body)
             if path == "/api/rescan":
                 started = self.watcher.start_deep_scan()
                 return self._send(200, {"ok": True, "started": started})

@@ -788,6 +788,10 @@ def storytelling(hood_dir):
     return out
 
 
+# Memories too common to tell in a life story (counted on three neighborhoods: "Met Someone" is one in five).
+PAST_NOISE = {"Reputation - Met Someone", "Love - Kissed Sim"}
+
+
 def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
     """Return {"families": [...], "sims": [...]} for one neighborhood folder."""
     found = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))
@@ -938,6 +942,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
 
     for s in sims.values():
         s["asp2"] = ""
+    past = {}   # guid -> every memory worth telling, in the game's order (for life stories; see db.Store.ingest)
     try:
         ngbh = p.of_type(T_NGBH)
         by_inst = _sim_tokens(p.data(ngbh[0])) if ngbh else {}
@@ -952,16 +957,26 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                     sims[g]["badges"] = badges
                 # Memories (in the order the game keeps them) and who each was with; checked on
                 # Belladonna Cove: "Very First Kiss" with the Sim GUID in values 5 and 6.
-                mems = []
+                mems, told = [], []
                 for tg, vals in tokens:
                     n = TOKEN_NAMES.get(tg, "")
                     if n == "Token - Witch Token" and "Witch" not in sims[g]["life"]:
                         sims[g]["life"] = " and ".join(x for x in (sims[g]["life"], "Witch") if x)
                     elif n.startswith("Memory - "):
                         other = (vals[6] << 16) | vals[5] if len(vals) > 6 else 0
+                        # EA's own backstory carries the date 15 June 1997. With a Sim who isn't in the save,
+                        # it's filler the game gives generated townies (1,320 of them in Belladonna Cove): left out.
+                        # With a real Sim it's a ready-made family's story: kept, marked "*" in the life story.
+                        ea = len(vals) > 1 and vals[1] == 1997
+                        if ea and other not in sims:
+                            continue
                         mems.append([n[9:], "%08x" % other if other else ""])
+                        if n[9:] not in PAST_NOISE:
+                            told.append([("*" if ea else "") + n[9:], "%08x" % other if other else ""])
                 if mems:
                     sims[g]["memories"] = mems[-60:]
+                if told:
+                    past[g] = told
                 name, raw = _secondary_aspiration(tokens)
                 sims[g]["asp2"] = name
                 if raw is not None:
@@ -1053,6 +1068,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         "families": fam_list,
         "sims": list(sims.values()),
         "rels": rels,
+        "past": {"%08x" % g: v for g, v in past.items()},
         "lots": lot_records(p, areas=attached_lot_names(hood_dir, prefix)),
         "skipped": skipped[0],   # damaged records left out
         # guid -> {"current": jpeg, "stages": {life stage: jpeg}}; only when with_faces=True

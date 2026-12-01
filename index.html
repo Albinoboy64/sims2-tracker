@@ -177,6 +177,8 @@ button.tag { cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; 
 .tlabel { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-right: 2px; }
 .tools .search { margin-right: 4px; }
 .corner { display: flex; gap: 6px; }
+.feed-pic { max-width: 140px; width: 100%; border-radius: 8px; margin-top: 4px; cursor: zoom-in; display: block; }
+.feed li.past .when { display: none; }
 /* guided tours */
 .tour-hole { position: fixed; z-index: 1000; border-radius: 12px; pointer-events: none; outline: 3px solid var(--accent);
   box-shadow: 0 0 0 9999px color-mix(in srgb, #000 58%, transparent); transition: left .25s, top .25s, width .25s, height .25s; }
@@ -1181,12 +1183,12 @@ const TOURS = {
   sim: {icon: "🧑", title: "A Sim's page", about: "Everything about one Sim: overview, relationships, story and history", steps: [
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dHead", title: "A Sim's page", text: "Click any Sim's name to open their page. Click their face to see them at every life stage."},
     {at: "#dActions", title: "Quick actions", text: "Rate their looks (💖 / 👎), find <b>👯 Similar faces</b> to rate everyone with a face like theirs at once, see their family tree, find them a partner, or open their household."},
-    {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (aims, school, work, love and what they need for their next promotion), <b>Relationships</b>, <b>Notes</b>, <b>Custom Goal</b>, <b>Story</b> (their life so far, as a story you can save) and <b>History</b> (every change the tracker has seen)."},
+    {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (aims, school, work, love and what they need for their next promotion), <b>Relationships</b>, <b>Notes</b>, <b>Custom Goal</b>, <b>Story</b> (their life so far, as a story you can save) and <b>History</b> (every change the tracker has seen, and their life before it, from the memories in your save)."},
     {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career and the promotion needs, turn-ons, talent badges, hobbies and more."}]},
   playing: {icon: "🔄", title: "Rotation & what's new", about: "Who to play next, what changed, and birthdays", steps: [
     {at: "#rotBtn", title: "🔄 Rotation", text: "Which household to play next, and for how long. The tracker notices who you played and moves the rotation on by itself."},
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, leave some out, or let some sit out a round. Households away at university or downtown can have their own rotation."},
-    {at: "#recentBtn", title: "🕘 What's New", text: "Everything that changed in this neighborhood since you last looked, newest first: births, deaths, promotions, new couples, moves and more."},
+    {at: "#recentBtn", title: "🕘 What's New", text: "Everything that changed in this neighborhood since you last looked, newest first: births, deaths, promotions, new couples, moves and more, plus your album pictures on the day they were taken. Played before the tracker? <b>📥 Add history from old copies</b> at the bottom fills in the past."},
     {at: "#bdayBtn", title: "🎂 Birthdays", text: "Who grows up next. Sims only age while their household is played, so this shows Sim days left on each age bar."}]},
   family: {icon: "🌳", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
     {at: "#treeBtn", title: "🌳 Family Tree", text: "Anyone's family tree, and <b>Legacy</b> mode for following a legacy family: pick a founder and mark heirs, and the table shows each Sim's generation and role."},
@@ -1216,6 +1218,11 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.45", ["History from before the tracker: each Sim's life so far, told from the memories the game keeps, in their History tab.",
+            "📥 Add history from old copies: copies of a neighborhood you kept (folders or zips) fill in History with real dates, earlier Stats and earlier map steps.",
+            "Album pictures appear in What's New and each household's History on the day they were taken."],
+    [{go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "history"}); }, at: "#dBody", title: "Life before the tracker", text: "Each Sim's History now goes back before the tracker: their memories from the save, in order, under <b>Before the tracker started</b>."},
+     {go: tourPanel({kind: "recent"}), at: "#dBody", title: "📥 Old copies", text: "Kept copies of your neighborhood? <b>📥 Add history from old copies</b> (at the bottom here) reads them to fill in what happened before, with real dates."}]],
   ["6.44", ["Progress bars everywhere something takes more than a moment, with real percentages where the tracker can tell how far it has got.",
             "Guided tours: the basics, plus a tour for every part of the tracker. 🎓 Tours (top-right corner) runs any of them again.",
             "This window: after an update, what's new since the version you last used, even if you skipped a few.",
@@ -2324,8 +2331,11 @@ const fact = (label, value, wide) => value ? `<div class="fact${wide ? " wide" :
 async function loadHistory(subject, check) {
   $("#dBody").innerHTML = `<p class="hint">Loading…</p>`;
   try {
-    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}`);
-    if (check()) $("#dBody").innerHTML = feedHtml(changes, false);
+    const fam = subject.startsWith("family:");
+    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}&limit=600${fam ? "&pics=1" : "&past=1"}`);
+    if (check()) $("#dBody").innerHTML = feedHtml(changes, false)
+      + (changes.some(c => c.source === "past") ? `<p class="hint">Before the tracker started: from the memories the game keeps for each Sim, in the order they happened (the game doesn't keep their dates).</p>` : "")
+      + `<p class="hint">Played before the tracker? <button class="btn link small" data-old-copies type="button">📥 Add history from old copies</button></p>`;
   } catch (e) { if (check()) $("#dBody").innerHTML = `<p class="hint">Couldn't load the history: ${esc(e.message)} Try again in a moment.</p>`; }
 }
 
@@ -4540,9 +4550,101 @@ function subjectName(subject) {
   const s = simsByGuid().get(subject);
   return s ? fullName(s) : "A Sim";
 }
+/* ---------- life before the tracker: each Sim's memories from the save, in order (no dates) ---------- */
+/* What each memory means, in plain words ({o} = the other Sim). Memories not listed are named from the game's own name. */
+const PAST = {
+  "Born": ["👶", "Born to {o}"], "Died": ["🕊", "Died"],
+  "Love - Very First Kiss": ["💋", "First kiss{ with o}"], "Love - In Love": ["💕", "Fell in love{ with o}"],
+  "Love - WooHoo": ["❤️", "WooHoo{ with o}"], "EP1 - Very First WooHoo": ["❤️", "First WooHoo{ with o}"],
+  "Love - Go Steady": ["💑", "Started going steady{ with o}"], "Love - Make Out with Sim": ["💋", "Made out{ with o}"],
+  "Love - Break up with Steady": ["💔", "Broke up{ with o}"], "Love - Affair": ["🤫", "Had an affair{ with o}"],
+  "Love - Affair - Get Caught": ["😳", "Got caught having an affair"], "Love - Affair - Catch Lover": ["😠", "Caught {o} cheating"],
+  "Reputation - First Best Friend": ["🤝", "First best friend{: o}"], "Reputation - 2 Best Friends": ["🤝", "Had 2 best friends"],
+  "Reputation - 3 Best Friends": ["🤝", "Had 3 best friends"], "Reputation - 5 Best Friends": ["🤝", "Had 5 best friends"],
+  "Reputation - Lost Best Friend": ["😢", "Lost a best friend{: o}"], "Reputation - Enemy": ["😠", "Made an enemy{: o}"],
+  "Reputation - Move In": ["🏠", "Moved in{ with o}"], "Reputation - Move Out": ["🧳", "Moved out"],
+  "EP7 - BFF - With": ["💛", "Became BFFs{ with o}"],
+  "Family - Birth": ["👶", "Had a baby{: o}"], "Family - New Family Member": ["👪", "{O} joined the family"],
+  "Family - Adopt Child": ["👪", "Adopted {o}"], "Family - Grandchild": ["👵", "Became a grandparent{: o}"],
+  "Family - Engagement - Success": ["💍", "Got engaged{ to o}"], "Family - Marriage - Success": ["💒", "Got married{ to o}"],
+  "Family - Family Engagement": ["💍", "{O} got engaged"], "Family - Family Married": ["💒", "{O} got married"],
+  "Family - Break Up Spouse (Fear)": ["💔", "Split up with their spouse{ o}"], "Family - Break Up Spouse (Want)": ["💔", "Left their spouse{ o}"],
+  "Family - Break Up - Relative": ["💔", "{O} split up"], "Family - Sneak Out - First": ["🌙", "Sneaked out for the first time"],
+  "Family - Sneak Out - Busted": ["🚨", "Got caught sneaking out"],
+  "Knowledge - Death - General": ["🕯", "Lost {o}"], "Knowledge - Death - Strong": ["💔", "Lost {o}, who meant a lot to them"],
+  "Knowledge - Be Taught to Talk": ["🗣", "Learned to talk"], "Grow Up - Be Taught to Walk": ["🚶", "Learned to walk"],
+  "Grow Up - Potty Trained": ["🚽", "Potty trained"], "Knowledge - Be Taught to Study": ["📚", "Learned to study"],
+  "Knowledge - Teach to Talk": ["🗣", "Taught {o} to talk"], "Grow Up - First Teach to Walk": ["🚶", "Taught {o} to walk"],
+  "Knowledge - Potty Trainer": ["🚽", "Potty trained {o}"], "Knowledge - Teach to Study": ["📚", "Taught {o} to study"],
+  "Grow Up - Good": ["🎂", "Grew up well"], "Grow Up - Bad": ["🎂", "Grew up badly"], "Grow Up - Overachiever": ["🌟", "Grew up an overachiever"],
+  "Grow Up - Good - Other Sim": ["🎂", "Saw {o} grow up well"], "Grow Up - Bad - Other Sim": ["🎂", "Saw {o} grow up badly"],
+  "Knowledge - First A+ Report Card": ["📝", "First A+ report card"], "Knowledge - D Report Card": ["📝", "Got a D report card"],
+  "Knowledge - First A+ - Family": ["📝", "{O} got an A+"], "Knowledge - Over Achiever - Family": ["🌟", "{O} became an overachiever"],
+  "Knowledge - Private School (child) - Win": ["🎓", "Got into private school"],
+  "Knowledge - Private School (parent) - Win": ["🎓", "Got their child into private school"], "Knowledge - Sim Met Alien": ["👽", "Met an alien"],
+  "Wealth - Career - Promotion": ["⬆", "Promoted"], "Wealth - Career - Enter Track": ["💼", "Started a career"],
+  "Wealth - Career - Quit Job": ["🚪", "Quit their job"], "Wealth - Retirement": ["🏖", "Retired"],
+  "Wealth - Earn 5000": ["💰", "Earned §5,000"], "Wealth - Earn 10000": ["💰", "Earned §10,000"], "Wealth - Burglar": ["🦹", "Was burgled"],
+  "Weather - See First Snow": ["❄", "Saw their first snow"], "EP4 - Met Pet": ["🐾", "Met a pet{: o}"],
+  "EP4 - Pet - New Pack Member": ["🐾", "{O} joined the pack"], "EP5 - Became Plantman": ["🌱", "Became a PlantSim"],
+  "Plantman - Produce Spore": ["🌱", "Made a PlantSim baby"]};
+function pastText(c) {
+  const ea = c.old.startsWith("*"), key = ea ? c.old.slice(1) : c.old;
+  const sims = simsByGuid();
+  const others = (c.new || "").split(",").filter(g => g && g !== c.subject).map(g => sims.get(g)).filter(Boolean);   // the game sometimes names the Sim themselves
+  const o = others.map(x => `<button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button>`).join(" and ");
+  let [icon, text] = PAST[key] || ["✨", null];
+  if (!text) {   // a memory without its own words: the game's name for it, tidied
+    const m = key.match(/^EP\d+ - (?:Hobby Enthusiasm - Maximum - (.+)|Secret Lot - Membership - (.+))$/);
+    text = m ? (m[1] ? `Became a ${m[1]} fanatic` : `Joined the ${m[2]} hobby club`) : key.replace(/^(EP\d+|Love|Family|Knowledge|Wealth|Reputation|Grow Up|Weather) - /, "").replace(/ - /g, " · ") + "{ with o}";
+  }
+  // "{O} …": the other Sim leads the sentence; "{ with o}": only when there is one; "{o}": their name
+  text = esc(text).replace(/\{O\} ?/, o ? o + " " : "").replace(/\{([^}]*)\bo\}/g, (all, pre) => o ? esc(pre) + o : "").trim();
+  return `${icon} ${text.charAt(0).toUpperCase() + text.slice(1)}${ea ? ' <span class="hint">(the game\'s own story)</span>' : ""}`;
+}
+/* Old copies of this neighborhood (folders or zips you kept), read as dated snapshots for History, Stats and the map. */
+async function oldCopies() {
+  const d = $("#ask");
+  if (d.open) d.close();
+  let st = {copies: []};
+  try { st = await api("/api/oldcopies", {hood: current, action: "status"}); } catch { /* shown empty */ }
+  const fmt = t => new Date(t * 1000).toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"});
+  d.innerHTML = `<form method="dialog"><h2 id="askTitle">📥 History from old copies</h2><div class="ask-body">`
+    + `<p style="margin-top:0">Played ${esc(data.name)} before the tracker? If you kept copies of it (a copied neighborhood or Neighborhoods folder, or a zip), the tracker can read them to fill in what happened before it started: History with real dates, earlier points on the Stats charts, and earlier steps on the map's time slider.</p>`
+    + `<p class="hint">Choose the folder they're in (the tracker looks inside, for folders and zips) or a single zip. Copies are only read, never changed. Each copy is dated by when it was made${st.start ? `, and only copies from before ${esc(fmt(st.start))} (when the tracker started) are used` : ""}. Reading copies again replaces what was read before.</p>`
+    + (st.copies.length ? `<p><b>Read now: ${st.copies.length} cop${st.copies.length === 1 ? "y" : "ies"}</b>, from ${esc(fmt(st.copies[0].date))} to ${esc(fmt(st.copies[st.copies.length - 1].date))}.</p>` : "")
+    + `<div id="copiesProg"></div></div><div class="ask-btns">`
+    + (st.copies.length ? `<button class="btn link" type="button" id="copiesForget">Take this history out</button>` : "")
+    + `<button class="btn" type="submit">Close</button><button class="btn" type="button" id="copiesZip">Choose a zip…</button>`
+    + `<button class="btn primary" type="button" id="copiesFolder">Choose a folder…</button></div></form>`;
+  d.oncancel = null; d.onclick = null;
+  const run = async action => {
+    d.querySelectorAll(".ask-btns button").forEach(b => b.disabled = true);
+    try {
+      const r = await withProgress("copies:" + current, $("#copiesProg"), "Waiting for you to choose", api("/api/oldcopies", {hood: current, action}));
+      if (r.cancelled) return oldCopies();
+      d.close();
+      if (r.message) return toast(r.message, true);
+      toast(`📥 ${r.copies} cop${r.copies === 1 ? "y" : "ies"} read (${fmt(r.from)} to ${fmt(r.to)}): ${r.added.toLocaleString()} changes added to History`);
+      if (panel) renderPanel();
+    } catch (e) { d.close(); toast(e.message, true); }
+  };
+  $("#copiesFolder").onclick = () => run("folder");
+  $("#copiesZip").onclick = () => run("zip");
+  $("#copiesForget") && ($("#copiesForget").onclick = async () => {
+    try { const r = await api("/api/oldcopies", {hood: current, action: "forget"}); d.close(); toast(`History from ${r.removed} old cop${r.removed === 1 ? "y" : "ies"} taken out`); if (panel) renderPanel(); }
+    catch (e) { toast(e.message, true); }
+  });
+  d.showModal();
+  $("#copiesFolder").focus();
+}
+document.addEventListener("click", e => { if (e.target.closest("[data-old-copies]")) oldCopies(); });
+
 function describe(c) {
   const v = x => x === "" ? "—" : esc(x);
   switch (c.field) {
+    case "past": return pastText(c);
+    case "picture": return `📷 ${c.new ? esc(c.new) : "A picture"}<br><img class="feed-pic" src="/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(c.old)}?thumb=1" alt="${esc(c.new || "A picture from the album")}" loading="lazy" data-pic="${esc(c.old)}" role="button" tabindex="0">`;
     case "new": return "Appeared in your save";
     case "gone": return c.new ? "Left the save (moved away, deleted or merged)" : "Came back to the save";
     case "dead": return c.new === "Yes" ? "Died 🕊" : "Came back to life";
@@ -4572,12 +4674,13 @@ function feedHtml(changes, withNames) {
   const sims = simsByGuid();
   let html = "", lastDay = "";
   for (const c of changes) {
-    const day = dayName(c.stamp);
+    const day = c.source === "past" ? "Before the tracker started" : dayName(c.stamp);
     if (day !== lastDay) { html += `<li class="day">${day}</li>`; lastDay = day; }
     const s = sims.get(c.subject);
     const who = !withNames ? "" : s ? `<button class="who" data-open-sim="${s.guid}">${esc(fullName(s))}</button> · ` : `<b>${esc(subjectName(c.subject))}</b> · `;
     const pic = !withNames ? "" : s ? faceHtml(s) : `<span class="face" aria-hidden="true">${c.subject.startsWith("family:") ? "🏠" : "🏘"}</span>`;
-    html += `<li>${pic}<div class="what">${who}${describe(c)}${c.source === "you" ? '<span class="you">you</span>' : ""}<div class="when">${clock(c.stamp)}</div></div></li>`;
+    const when = c.source === "past" ? "" : c.source === "copy" ? "from an old copy" : c.source === "album" ? `${clock(c.stamp)} · album` : clock(c.stamp);
+    html += `<li${c.source === "past" ? ' class="past"' : ""}>${pic}<div class="what">${who}${describe(c)}${c.source === "you" ? '<span class="you">you</span>' : ""}<div class="when">${when}</div></div></li>`;
   }
   return `<ul class="feed">${html}</ul>`;
 }
@@ -4586,8 +4689,9 @@ async function renderRecentPanel() {
   $("#dActions").innerHTML = ""; setTabs([]);
   $("#dBody").innerHTML = `<p class="hint">Loading…</p>`;
   try {
-    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=400`);
-    if (panel?.kind === "recent") $("#dBody").innerHTML = feedHtml(changes, true);
+    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=400&pics=1`);
+    if (panel?.kind === "recent") $("#dBody").innerHTML = feedHtml(changes, true)
+      + `<p class="hint">Played ${esc(data.name)} before the tracker? <button class="btn link small" data-old-copies type="button">📥 Add history from old copies</button></p>`;
   } catch (e) { if (panel?.kind === "recent") $("#dBody").innerHTML = `<p class="hint">Couldn't load what's new: ${esc(e.message)} Try again in a moment.</p>`; }
 }
 $("#recentBtn").onclick = () => data && openPanel({kind: "recent"});
@@ -5408,6 +5512,8 @@ function renderHelpPanel() {
   $("#dBody").innerHTML = `<div class="help">
     <nav class="help-toc" aria-label="Help topics"><button class="chip-btn" data-help-jump="hg0">Getting started</button><button class="chip-btn" data-help-jump="hg1">Playing</button><button class="chip-btn" data-help-jump="hg2">Family &amp; love</button><button class="chip-btn" data-help-jump="hg3">Neighborhood</button><button class="chip-btn" data-help-jump="hg4">Backups, data &amp; settings</button></nav>
     <h2 class="help-group" id="hg0">Getting started</h2>
+    <h3>📜 History from before the tracker</h3>
+    <p>The first time the tracker reads a neighborhood, it tells each Sim's life so far from the memories the game keeps (born to their parents, first kiss, best friends, weddings, babies, promotions, losses...), in the order they happened, under <b>Before the tracker started</b> in their History tab. The game doesn't keep dates for these, and it leaves out the filler memories it gives generated townies; ready-made families' backstories are marked as the game's own story. If you kept <b>old copies</b> of a neighborhood (copied folders or zips), <b>📥 Add history from old copies</b> (at the bottom of What's New and every History tab) reads them as dated snapshots: History gets real dates, Stats gets earlier points and the map earlier steps. Album pictures appear in What's New and each household's History on the day they were taken.</p>
     <h3>🎓 Guided tours</h3>
     <p>The first time, a short tour shows you around. <b>🎓 Tours</b> in the top-right corner has a tour for every part of the tracker, any time: each one dims the window and points at one part at a time (arrow keys or the buttons; Esc stops). After an update, a window shows what's new since the version you last used, even if you skipped a few, and can show you the new parts.</p>
     <h3>Progress bars</h3>

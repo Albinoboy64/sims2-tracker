@@ -53,7 +53,7 @@ class TempCase(unittest.TestCase):
         import server
         import webbrowser
         self.opened = []
-        self._real_openers = [(server, "pick_folder"), (server, "make_shortcuts"), (server, "show_in_explorer"),
+        self._real_openers = [(server, "pick_folder"), (server, "pick_file"), (server, "make_shortcuts"), (server, "show_in_explorer"),
                               (webbrowser, "open")] + ([(os, "startfile")] if hasattr(os, "startfile") else [])
         self._real_openers = [(mod, name, getattr(mod, name)) for mod, name in self._real_openers]
         for mod, name, _ in self._real_openers:

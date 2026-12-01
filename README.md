@@ -126,6 +126,30 @@ could look like, and their genes). Below that: what they still need for their
 **next promotion**, their 7 skills, 5 personality traits, and current Wants &
 Fears.
 
+### History from before the tracker
+
+- **Life stories:** the first time the tracker reads a neighborhood, it tells each
+  Sim's life so far from the memories the game keeps for them: born to their
+  parents, first kiss, best friends, falling in love, engagements and weddings,
+  babies, learning to walk and talk, growing up, promotions, losses and their own
+  death, in the order they happened, under **Before the tracker started** in
+  their History tab. The game doesn't keep dates for memories, so these have none.
+  It also gives generated townies filler memories with a Sim who doesn't exist
+  (dated 15 June 1997); those are left out, and the ready-made families' backstories
+  are marked as the game's own story. What's New only shows what happened since.
+- **📥 Old copies:** if you kept copies of a neighborhood (a copied neighborhood
+  or Neighborhoods folder, or a zip), **📥 Add history from old copies** (at the
+  bottom of What's New and every History tab) reads them. Choose the folder
+  they're in (it looks inside for folders and zips) or a single zip. Each copy is
+  dated by when it was made, and copies from after the tracker started are left
+  out. The tracker compares each copy with the one before (and the last with the
+  neighborhood as it first saw it), so History gets real dates, the Stats charts
+  get earlier points and the map's time slider earlier steps. Copies are only
+  read, never changed; reading again replaces what was read before, and **Take
+  this history out** removes it.
+- **Album pictures** appear in What's New and each household's History on the day
+  they were taken.
+
 ### Playing
 
 - **🔄 Rotation:** works by itself. A household counts as played when the game
