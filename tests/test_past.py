@@ -43,6 +43,18 @@ class LifeStoryTests(TempCase):
         self.assertEqual(len(self.store.history(self.home, "0000a001", past=True)), 3)
 
 
+class FlagMigrationTests(TempCase):
+    def test_old_flags_move_under_their_neighborhood(self):
+        """v6.48: flags kept as "past_told:<hood>" / "map_read:<hood>" move to "hood:<hood>:..." once."""
+        self.store.set_setting(f"past_told:{self.home}", 123.0)
+        self.store.set_setting(f"map_read:{self.home}", ["a.zip"])
+        store = db.Store(self.store.path)
+        self.assertEqual(store.setting(f"hood:{self.home}:past_told"), 123.0)
+        self.assertEqual(store.setting(f"hood:{self.home}:map_read"), ["a.zip"])
+        self.assertIsNone(store.setting(f"past_told:{self.home}"))
+        store.conn.close()
+
+
 class DiffTests(unittest.TestCase):
     def test_what_changed_between_two_copies(self):
         a = hood([sim("0000a001", "Ann", career="Science", level=2), sim("0000a003", "Cy")], funds=500)
@@ -75,6 +87,23 @@ class CopiesTests(TempCase):
         self.assertEqual(self.store.forget_copies(self.home), 2)
         self.assertEqual([h for h in self.store.history(self.home) if h["source"] == "copy"], [])
         self.assertEqual(len(self.store.stats(self.home)["rows"]), 1)
+
+    def test_a_zip_entry_naming_a_drive_is_never_written(self):
+        """v6.48: "C:evil.package" in a zip would land in another drive's folder; it's skipped, and the
+        character files read from the work folder aren't remembered afterwards."""
+        import sims2data
+        zp = os.path.join(self.tmp, "old.zip")
+        with zipfile.ZipFile(zp, "w") as z:
+            z.writestr("Neighborhoods/N001/N001_Neighborhood.package", b"DBPF")
+            z.writestr("Neighborhoods/N001/C:evil.package", b"DBPF")
+        copy = oldcopies.find_copies(zp, "N001")[0]
+        work = os.path.join(self.tmp, "work")
+        try:
+            oldcopies.read_copy(copy, work)
+        except Exception:  # noqa: BLE001 - the fake neighborhood file can't be read; the point is what got written
+            pass
+        self.assertFalse(os.path.exists(os.path.join(os.getcwd(), "evil.package")))
+        self.assertFalse(any(k.startswith(work) for k in sims2data.CHARACTERS._items))
 
     def test_finds_folders_and_zips_inside_a_folder(self):
         root = os.path.join(self.tmp, "old")

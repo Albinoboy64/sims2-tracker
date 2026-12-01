@@ -507,10 +507,14 @@ class Manager:
         size, _ = folder_size(path)
         self._step(f"Storing “{v['name']}”…")
         move_tree(path, self.stored_path(v), self._progress, journal=self.journal)
+        rekeyed = False
         try:
             self.store.rekey(home, shelf_key(vid))
+            rekeyed = True
             self._move_backups(home, shelf_key(vid))
-        except BaseException:
+        except BaseException:   # put everything back as it was: the tracker's data, then the folder
+            if rekeyed:
+                self.store.rekey(shelf_key(vid), home)
             move_tree(self.stored_path(v), path, journal=self.journal)
             raise
         self.store.update_version(vid, state="stored", size=size,
@@ -526,10 +530,14 @@ class Manager:
             raise ValueError(f"There's already a {os.path.basename(target)} folder in your game. Nothing was changed.")
         self._step(f"Putting “{v['name']}” in your game…")
         move_tree(self.stored_path(v), target, self._progress, journal=self.journal)
+        rekeyed = False
         try:
             self.store.rekey(shelf_key(vid), v["home"])
+            rekeyed = True
             self._move_backups(shelf_key(vid), v["home"])
-        except BaseException:
+        except BaseException:   # put everything back as it was: the tracker's data, then the folder
+            if rekeyed:
+                self.store.rekey(v["home"], shelf_key(vid))
             move_tree(target, self.stored_path(v), journal=self.journal)
             raise
         self.store.update_version(vid, state="live", size=None)

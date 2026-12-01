@@ -29,6 +29,30 @@ class ArchiveTests(TempCase):
         self.assertEqual(arch.list(), [])
 
 
+class ArchiveSafetyTests(TempCase):
+    def test_a_kept_copy_that_has_gone_doesnt_lose_the_file(self):
+        """v6.48: the same bytes kept before, but that copy was deleted by hand: this one is kept, not thrown away."""
+        arch = modarchive.Archive(self.data)
+        first = arch.add(self.inst, package(os.path.join(self.tmp, "a", "mod.package"), [(T["BHAV"], 1, 1, bhav("A"), False)]), "mod.package")
+        os.remove(arch.get(first["id"])["path"])
+        again = package(os.path.join(self.tmp, "b", "mod.package"), [(T["BHAV"], 1, 1, bhav("A"), False)])
+        e = arch.add(self.inst, again, "mod.package")
+        self.assertTrue(os.path.isfile(arch.get(e["id"])["path"]))
+        self.assertEqual(len(arch.list()), 1)
+
+    def test_a_full_drive_stops_a_backup_with_files(self):
+        import savebackup
+        dl = os.path.join(self.game, "Downloads")
+        package(os.path.join(dl, "a.package"), [(T["BHAV"], 1, 1, bhav("A"), False)])
+        real, savebackup.free_space = savebackup.free_space, lambda p: 1000
+        try:
+            with self.assertRaises(ValueError):
+                modarchive.Backups(self.data).make(self.inst, dl, {}, with_files=True)
+            self.assertEqual(modarchive.Backups(self.data).make(self.inst, dl, {}, with_files=False)["count"], 1, "the list alone needs no room check")
+        finally:
+            savebackup.free_space = real
+
+
 class BackupTests(TempCase):
     def setUp(self):
         super().setUp()

@@ -15,6 +15,7 @@ import time
 import zipfile
 
 import safefile
+import savebackup
 import sims2data
 
 MAX_COPIES = 200          # in one folder (more is almost certainly the wrong folder)
@@ -69,6 +70,7 @@ def _forget(prefix):
     with dbpf._open_lock:
         for k in [k for k in dbpf._open if os.path.normcase(k).startswith(os.path.normcase(prefix))]:
             dbpf._open.pop(k, None)
+    sims2data.CHARACTERS.forget(prefix)   # who each character file is, remembered by path
 
 
 def read_copy(copy, work):
@@ -85,9 +87,11 @@ def read_copy(copy, work):
     top = entry.rsplit("/", 1)[0] + "/" if "/" in entry else ""
     try:
         with zipfile.ZipFile(copy["path"]) as z:
-            for i in z.infolist():
+            mine = [i for i in z.infolist() if i.filename.replace("\\", "/").startswith(top)]
+            savebackup.check_space(work, sum(i.file_size for i in mine), "reading an old copy")
+            for i in mine:
                 n = i.filename.replace("\\", "/")
-                if i.file_size > MAX_ENTRY or not n.startswith(top) or n.endswith("/"):
+                if i.file_size > MAX_ENTRY or n.endswith("/") or ":" in n:   # "C:x" would land on another drive's folder
                     continue
                 rest = n[len(top):]
                 # the neighborhood's own files (main file, attached areas) and its Sims' character files
@@ -97,6 +101,8 @@ def read_copy(copy, work):
                     dest = os.path.join(folder, "Characters", rest.split("/", 1)[1])
                 else:
                     continue
+                if os.path.commonpath([os.path.realpath(folder), os.path.realpath(dest)]) != os.path.realpath(folder):
+                    continue   # never anywhere but the work folder
                 with z.open(i) as src, open(dest, "wb") as dst:
                     shutil.copyfileobj(src, dst)
         return sims2data.load_neighborhood(folder)

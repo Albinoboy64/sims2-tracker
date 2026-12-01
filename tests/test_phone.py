@@ -69,6 +69,14 @@ class PhoneTests(TempCase):
         self.assertIn(("Arthur Roseland", "Life stage"), {(c["who"], c["what"]) for c in d["changes"]})
         self.assertTrue(self.contacts, "a phone looking keeps the tracker from closing for lack of a window")
 
+    def test_a_hidden_game_folder_isnt_shown(self):
+        """v6.48: neighborhoods of a game folder hidden in Settings stay off the phone too, as on the PC."""
+        k = self.ph.key
+        with self.store.lock, self.store.conn:
+            self.store.conn.execute("UPDATE instances SET hidden=1 WHERE id=?", (self.inst,))
+        self.assertEqual(json.loads(self.get(f"/{k}/api/hoods")[1])["hoods"], [])
+        self.assertEqual(self.get(f"/{k}/api/hood/{self.home.replace('~', '%7E')}")[0], 404)
+
     def test_wrong_keys_and_other_requests_are_refused(self):
         k = self.ph.key
         self.assertEqual(self.get("/")[0], 404)

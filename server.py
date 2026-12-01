@@ -48,7 +48,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.47"
+VERSION = "6.48"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -540,12 +540,15 @@ class Watcher(threading.Thread):
                 except Exception:  # noqa: BLE001
                     log.exception("Couldn't compact the tracker's data")
         app = getattr(self, "app", None)
-        planner = app.planner if app else None   # 3D faces: let their memory go after 10 minutes without use
-        if planner is not None and now - app.planner_used > 600 and not planner.install.building and not planner.job \
-                and not any(j.get("state") == "running" for j in app.look_jobs.values()):
-            with app.planner_lock:
-                app.planner = None
-            log.info("3D faces not used for 10 minutes: memory released.")
+        if app is not None:   # 3D faces: let their memory go after 10 minutes without use (decided under the lock,
+            with app.planner_lock:   # so a request that has just asked for the planner keeps the same one)
+                planner = app.planner
+                idle = planner is not None and now - app.planner_used > 600 and not planner.install.building and not planner.job \
+                    and not any(j.get("state") == "running" for j in list(app.look_jobs.values()))
+                if idle:
+                    app.planner = None
+            if idle:
+                log.info("3D faces not used for 10 minutes: memory released.")
         if now - self._last_save_backup > 60 and not self.game_running and not self.backing_up \
                 and self.store.setting("backup_auto", True) and now - self.started > 30:
             self._last_save_backup = now
@@ -1560,8 +1563,8 @@ class Handler(BaseHTTPRequestHandler):
                 if st:
                     self.store.add_map_state(hood, b["order"], st, "backup:" + b["name"])
                 # remembered even when nobody moved (no new step) or it couldn't be read, so it's read only once
-                read = self.store.setting(f"map_read:{hood}", []) or []
-                self.store.set_setting(f"map_read:{hood}", (read + [b["name"]])[-500:])
+                read = self.store.setting(f"hood:{hood}:map_read", []) or []
+                self.store.set_setting(f"hood:{hood}:map_read", (read + [b["name"]])[-500:])
         finally:
             with self.app.map_lock:
                 self.app.map_jobs.pop(hood, None)
@@ -1576,7 +1579,7 @@ class Handler(BaseHTTPRequestHandler):
             if data and data.get("lots"):
                 self.store.add_map_state(hood, data["stamp"] or time.time(), hoodmap.state_from_data(data), "save")
                 states = self.store.map_states(hood)
-        done = self.store.map_sources(hood) | {"backup:" + n for n in self.store.setting(f"map_read:{hood}", []) or []}
+        done = self.store.map_sources(hood) | {"backup:" + n for n in self.store.setting(f"hood:{hood}:map_read", []) or []}
         todo = [b for b in savebackup.list_backups(self.watcher.data_dir, hood) if "backup:" + b["name"] not in done]
         with self.app.map_lock:
             importing = self.app.map_jobs.get(hood)

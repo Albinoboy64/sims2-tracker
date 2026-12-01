@@ -53,6 +53,26 @@ class PageTests(unittest.TestCase):
         for host in ("modthesims.info.evil.com", "evilmodthesims.info", "example.com", "", None):
             self.assertFalse(ccsources.mts_host(host), host)
 
+    def test_a_redirect_to_plain_http_is_refused(self):
+        """v6.48: after redirects the address must still be https, not only Mod The Sims."""
+        import urllib.request
+
+        class Reply(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def geturl(self):
+                return "http://skuld.modthesims2.com/file.zip"
+        real, urllib.request.urlopen = urllib.request.urlopen, lambda *a, **k: Reply(b"data")
+        try:
+            with self.assertRaises(ValueError):
+                ccsources._get("https://modthesims.info/d/1")
+        finally:
+            urllib.request.urlopen = real
+
     def test_only_mod_the_sims_is_fetched(self):
         for url in ("https://example.com/x", "http://modthesims.info/d/1", "https://modthesims.info.evil.com/d/1"):
             with self.assertRaises(ValueError, msg=url):
@@ -87,6 +107,24 @@ class UnpackTests(TempCase):
         finally:
             ccsources.MAX_UNPACKED = old
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "out", "a.package")))
+
+    def test_rar_and_7z_listings_are_checked_before_unpacking(self):
+        """v6.48: .rar/.7z archives are listed first; anything landing outside, links and huge totals are refused."""
+        row = lambda kind, size, name: f"{kind}rw-r--r--  0 0      0 {size:>11} Jan 01  2020 {name}\n"
+        self.assertTrue(ccsources._safe_listing(row("-", 2048, "mod/a.package"), ccsources._parse_tar))
+        for bad in (row("-", 2048, "../evil.package"), row("l", 0, "mod/link -> C:/Windows"), row("-", 2048, "C:/evil.package"),
+                    row("-", 99999999999, "mod/huge.package")):
+            with self.assertRaises(ValueError, msg=bad):
+                ccsources._safe_listing(bad, ccsources._parse_tar)
+        block = lambda *fields: "\n".join(fields) + "\n\n"
+        seven = block("Path = x.7z", "Type = 7z") + "----------\n" + block("Path = mod\\a.package", "Folder = -", "Size = 10", "Attributes = A")
+        self.assertTrue(ccsources._safe_listing(seven, ccsources._parse_7z))
+        for bad in (block("Path = ..\\..\\evil.package", "Size = 1", "Attributes = A"),
+                    block("Path = mod\\link", "Size = 0", "Attributes = A -lrwxrwxrwx"),
+                    block("Path = mod\\link", "Size = 0", "Symbolic Link = C:\\Windows", "Attributes = A")):
+            with self.assertRaises(ValueError, msg=bad):
+                ccsources._safe_listing("----------\n" + bad, ccsources._parse_7z)
+        self.assertFalse(ccsources._safe_listing(None, ccsources._parse_tar), "couldn't list: try the other tool")
 
     def test_other_files_are_refused(self):
         with self.assertRaises(ValueError):

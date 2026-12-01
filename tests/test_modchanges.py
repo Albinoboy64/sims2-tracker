@@ -33,11 +33,35 @@ class ChangeSetTests(TempCase):
         self.assertEqual(self.files(), [os.path.join("Hair", "b.package")])
         st = self.changes.status(self.inst)
         self.assertEqual(len(st["actions"]), 2)
-        self.assertTrue(os.path.isfile(os.path.join(st["folder"], "a.package")), "kept in the change set, not deleted")
+        self.assertTrue(os.path.isfile(os.path.join(st["folder"], "1", "a.package")), "kept in the change set, not deleted")
         r = self.changes.undo(self.inst)
         self.assertEqual((r["restored"], r["differences"]), (2, []))
         self.assertEqual(modchanges.snapshot(self.dl), before)
         self.assertIsNone(self.changes.status(self.inst), "the set is closed")
+
+    def test_the_same_file_twice_keeps_the_original(self):
+        """v6.48: updating a mod twice (or updating it, then putting it aside) in one set used to overwrite
+        the original's kept copy, so Undo couldn't bring it back."""
+        orig = os.path.join(self.dl, "a.package")
+        before = modchanges.sha256(orig)
+        v2 = package(os.path.join(self.tmp, "v2", "a.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("v2"), False)])
+        v3 = package(os.path.join(self.tmp, "v3", "a.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("v3"), False)])
+        self.changes.install(self.inst, self.dl, v2, "a.package", "update")
+        self.changes.install(self.inst, self.dl, v3, "a.package", "update again")
+        self.changes.put_aside(self.inst, self.dl, ["a.package"], "and then put aside")
+        self.assertFalse(os.path.exists(orig))
+        self.changes.undo(self.inst)
+        self.assertEqual(modchanges.sha256(orig), before, "Undo brings back the original, not an update")
+
+    def test_a_set_opened_by_an_older_version_still_undoes(self):
+        self.changes.put_aside(self.inst, self.dl, ["a.package"])
+        folder = os.path.dirname(self.changes.status(self.inst)["folder"])
+        st = self.changes._state(folder)
+        old = os.path.join(folder, "files", "a.package")
+        os.replace(os.path.join(folder, st["actions"][0].pop("kept")), old)   # where versions before v6.48 kept it
+        safefile.write_json(os.path.join(folder, "state.json"), st)
+        self.changes.undo(self.inst)
+        self.assertTrue(os.path.exists(os.path.join(self.dl, "a.package")))
 
     def test_undo_leaves_files_added_since_and_says_so(self):
         self.changes.put_aside(self.inst, self.dl, ["a.package"])
@@ -61,7 +85,7 @@ class ChangeSetTests(TempCase):
     def test_a_crash_halfway_is_finished_at_the_next_start(self):
         self.changes.put_aside(self.inst, self.dl, ["a.package"])     # opens the set
         folder = os.path.dirname(self.changes.status(self.inst)["folder"])
-        st = json.load(open(os.path.join(folder, "state.json"), encoding="utf-8"))
+        st = self.changes._state(folder)
         src = os.path.join(self.dl, os.path.join("Hair", "b.package"))
         st["pending"] = {"kind": "aside", "rel": os.path.join("Hair", "b.package"), "sha256": modchanges.sha256(src), "size": 1, "reason": "", "at": 0}
         safefile.write_json(os.path.join(folder, "state.json"), st)

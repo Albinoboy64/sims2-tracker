@@ -117,6 +117,31 @@ class VersionTests(TempCase):
         self.assertEqual(self.stored(), [])
         self.assertEqual(self.families(self.home), ["Goth"])
 
+    def test_a_failed_backup_folder_move_puts_the_data_back_too(self):
+        """v6.48: the neighborhood went back to the game but its notes and history stayed under the stored key."""
+        self.game_original()
+        real = self.vm._move_backups
+
+        def locked(old, new):
+            raise OSError("a file in the backups folder is open")
+        self.vm._move_backups = locked
+        try:
+            with self.assertRaises(OSError):
+                self.vm.maxis(self.home, store_as="Mine")
+        finally:
+            self.vm._move_backups = real
+        self.assertEqual(read_marker(self.live, self.CODE), "original", "your version is back in the game")
+        self.assertEqual(self.families(self.home), ["Goth"], "and so is its history")
+
+    def test_life_stories_follow_the_neighborhood(self):
+        """v6.48: the "life stories told" flag moves with a stored version, so a fresh copy in the same slot gets its own."""
+        self.store.set_setting(f"hood:{self.home}:past_told", 1)
+        self.game_original()
+        self.vm.maxis(self.home, store_as="Mine")
+        [v] = self.stored()
+        self.assertIsNone(self.store.setting(f"hood:{self.home}:past_told"), "the fresh copy hasn't been told yet")
+        self.assertEqual(self.store.setting(f"hood:{hoodversions.shelf_key(v['id'])}:past_told"), 1)
+
     def test_fresh_maxis_start_only_for_neighborhoods_from_the_game(self):
         with self.assertRaises(ValueError):
             self.vm.maxis(self.home)

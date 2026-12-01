@@ -154,3 +154,19 @@ class RotationTests(TempCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AgeCacheTests(TempCase):
+    """v6.48: the rotation's age bars are read once and again only when a save adds or changes a stats row."""
+
+    def test_a_new_save_is_seen(self):
+        def save(t, days):
+            sims = [{"guid": "00000001", "first": "Ann", "last": "Alto", "age": "Adult", "dead": False, "gone": False, "playable": True,
+                     "household": "Alto", "family_id": 1, "age_days_left": days, "tree": {}}]
+            fams = [{"id": 1, "name": "Alto", "lot": 10, "funds": 100, "household": True, "members": ["00000001"], "lot_saved": None, "area": ""}]
+            self.store.ingest({"id": self.home, "stamp": t, "name": "Test Valley", "families": fams, "sims": sims, "rels": []})
+        save(1000.0, 20)
+        first = self.store._age_rows(self.home)
+        self.assertIs(self.store._age_rows(self.home), first, "read once")
+        save(2000.0, 18)
+        self.assertEqual(len(self.store._age_rows(self.home)), len(first) + 1, "the new save is in")

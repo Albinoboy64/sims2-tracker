@@ -51,7 +51,8 @@ def _get(url, limit=MAX_DOWNLOAD):
         raise ValueError("The tracker only fetches from Mod The Sims.")
     req = urllib.request.Request(url, headers={"User-Agent": AGENT})
     with urllib.request.urlopen(req, timeout=30) as r:
-        if not mts_host(urllib.parse.urlparse(r.geturl()).hostname):
+        final = urllib.parse.urlparse(r.geturl())
+        if final.scheme != "https" or not mts_host(final.hostname):
             raise ValueError("Mod The Sims sent the download somewhere else, so it wasn't fetched.")
         data = r.read(limit + 1)
     if len(data) > limit:
@@ -176,6 +177,56 @@ def _tool(name):
     return next((p for p in places if os.path.isfile(p)), None)
 
 
+def _run(cmd):
+    """The text a listing command prints, or None if it failed."""
+    r = subprocess.run(cmd, capture_output=True, creationflags=0x08000000)
+    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+
+
+def _parse_tar(text):
+    """`tar -tvf` lines -> [(name, size, kind)]; kind "file", "dir" or "link" (symbolic or hard)."""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"^(\S)\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\d+\s+\S+\s+(.*)$", line)
+        if not m:
+            continue
+        t, size, name = m.groups()
+        kind = "dir" if t == "d" else "link" if t in "lh" else "file"
+        if kind == "link":
+            name = re.split(r" -> | link to ", name)[0]
+        out.append((name, int(size), kind))
+    return out
+
+
+def _parse_7z(text):
+    """`7z l -slt` -> [(name, size, kind)] (the blocks after the "----------" line; one per entry)."""
+    out = []
+    for block in text.split("----------", 1)[-1].split("\n\n"):
+        f = dict(line.split(" = ", 1) for line in block.strip().splitlines() if " = " in line)
+        if "Path" not in f:
+            continue
+        attrs = f.get("Attributes", "")
+        link = f.get("Symbolic Link") or f.get("Hard Link") or re.search(r"(^|\s|-)l[r-][w-][x-]", attrs)
+        kind = "link" if link else "dir" if f.get("Folder") == "+" or attrs.startswith("D") else "file"
+        out.append((f["Path"], int(f.get("Size") or 0), kind))
+    return out
+
+
+def _safe_listing(text, parse):
+    """True if every entry stays inside the folder it's unpacked into, none is a link, and it isn't far too big.
+    Raises ValueError for an archive that's unsafe; False if it couldn't be listed (then try another tool)."""
+    if text is None:
+        return False
+    entries = parse(text)
+    for name, size, kind in entries:
+        n = name.replace("\\", "/")
+        if kind == "link" or n.startswith("/") or ":" in n or ".." in n.split("/"):
+            raise ValueError("That archive has files that would land outside its folder (or links), so it wasn't unpacked.")
+    if len(entries) > MAX_FILES or sum(e[1] for e in entries) > MAX_UNPACKED:
+        raise ValueError("That archive unpacks to far more than any mod would, so it wasn't unpacked.")
+    return True
+
+
 def unpack(archive, dest):
     """Unpack a .zip (Python itself), or a .rar/.7z (Windows' own tar, which reads most of them; 7-Zip for
     the rest, if it's installed). Every path is checked to stay inside `dest`. Returns the .package files."""
@@ -194,11 +245,13 @@ def unpack(archive, dest):
                     raise ValueError("That archive tries to put files outside its folder, so it wasn't unpacked.")
             z.extractall(dest)
     elif low.endswith((".rar", ".7z")):
+        # Listed first, so nothing that would land outside `dest` (or is a link, or is far too big) is ever
+        # unpacked: the check after unpacking can only see what landed inside.
         tar, seven = _tool("tar"), _tool("7z")
         ok = False
-        if tar:
+        if tar and _safe_listing(_run([tar, "-tvf", archive]), _parse_tar):
             ok = subprocess.run([tar, "-xf", archive, "-C", dest], capture_output=True, creationflags=0x08000000).returncode == 0
-        if not ok and seven:
+        if not ok and seven and _safe_listing(_run([seven, "l", "-slt", archive]), _parse_7z):
             ok = subprocess.run([seven, "x", "-y", "-o" + dest, archive], capture_output=True, creationflags=0x08000000).returncode == 0
         if not ok:
             raise ValueError("Windows couldn't unpack that archive, and 7-Zip isn't installed. Unpack it yourself, then install the .package files.")

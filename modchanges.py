@@ -5,7 +5,7 @@ player clicks, with the game closed (the server checks both):
 - Before the first change of a "change set", it records every file in Downloads (path, size and SHA-256).
   That record is also the load order: the game reads Downloads in alphabetical order of each path.
 - "Put aside" moves a file out of Downloads into the change set's own folder in the tracker's data folder
-  (<data>/Custom Content Changes/game-<n>/<set>/files/<the same path>), copied and checked byte for byte
+  (<data>/Custom Content Changes/game-<n>/<set>/files/<action number>/<the same path>), copied and checked byte for byte
   before the original goes. Nothing is ever deleted outright.
 - "Undo" puts back everything the set moved and takes out anything it put in, then compares Downloads with
   the record and says what differs (files you added yourself since are left alone).
@@ -131,13 +131,23 @@ class Changes:
             return moved
 
     def _aside(self, folder, state, full, rel, reason):
-        entry = {"kind": "aside", "rel": rel, "sha256": sha256(full), "size": os.path.getsize(full), "reason": reason, "at": time.time()}
+        # Each put-aside file gets a folder of its own (files/<action number>/<path>): the same file can be
+        # put aside twice in one set (updated twice, or updated and then put aside), and the first copy,
+        # the original, must never be overwritten.
+        kept = os.path.join("files", str(len(state["actions"]) + 1), rel)
+        entry = {"kind": "aside", "rel": rel, "kept": kept, "sha256": sha256(full), "size": os.path.getsize(full),
+                 "reason": reason, "at": time.time()}
         state["pending"] = entry   # written first: a crash halfway is finished by recover()
         self._save(folder, state)
-        _move_checked(full, os.path.join(folder, "files", rel))
+        _move_checked(full, os.path.join(folder, kept))
         state["actions"].append(entry)
         state["pending"] = None
         self._save(folder, state)
+
+    @staticmethod
+    def _kept(folder, entry):
+        """Where a put-aside file is kept in the set (sets opened before v6.48 kept it at files/<path>)."""
+        return os.path.join(folder, entry.get("kept") or os.path.join("files", entry["rel"]))
 
     def install(self, inst, downloads, src, rel, reason=""):
         """Copy a new file into Downloads at `rel` (an update, or a new file of one). A file already there is
@@ -184,7 +194,7 @@ class Changes:
                         _move_checked(target, os.path.join(folder, "installed, then undone", entry["rel"]))
                         restored += 1
                 elif entry["kind"] == "aside":
-                    kept = os.path.join(folder, "files", entry["rel"])
+                    kept = self._kept(folder, entry)
                     target = os.path.join(downloads, entry["rel"])
                     if not os.path.exists(kept):
                         continue
@@ -220,8 +230,8 @@ class Changes:
             kept = 0
             if keep:
                 for entry in self._state(folder)["actions"]:
-                    path = os.path.join(folder, "files", entry["rel"])
-                    if entry["kind"] == "aside" and os.path.isfile(path) and keep(entry, path):
+                    path = self._kept(folder, entry) if entry["kind"] == "aside" else ""
+                    if path and os.path.isfile(path) and keep(entry, path):
                         kept += 1
             hoodversions.recycle(folder)
             return kept
@@ -255,7 +265,7 @@ class Changes:
                 self._save(folder, state)
                 return entry["rel"]
             src = os.path.join(state["downloads"], entry["rel"])
-            kept = os.path.join(folder, "files", entry["rel"])
+            kept = self._kept(folder, entry)
             for half in (kept + safefile.TEMP,):
                 if os.path.exists(half):
                     os.remove(half)

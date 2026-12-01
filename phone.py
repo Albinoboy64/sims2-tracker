@@ -171,12 +171,15 @@ class PhoneHandler(BaseHTTPRequestHandler):
             if rest in ("", "index.html"):
                 body, csp = ph.page()
                 return self._send(200, body, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
+            # neighborhoods of game folders hidden in Settings aren't shown here either (as on the PC)
+            hidden = {i["id"] for i in ph.store.instances() if i["hidden"]}
+            shown = [h for h in ph.store.hoods() if h.get("instance") not in hidden]
             if rest == "api/hoods":
-                return self._send(200, {"hoods": [{"id": h["id"], "name": h["name"]} for h in ph.store.hoods()]})
+                return self._send(200, {"hoods": [{"id": h["id"], "name": h["name"]} for h in shown]})
             m = re.fullmatch(r"api/hood/([^/]+)", rest)
             if m:
                 key = unquote(m.group(1))
-                if key not in {h["id"] for h in ph.store.hoods()}:
+                if key not in {h["id"] for h in shown}:
                     return self._send(404, {"error": "no such neighborhood"})
                 data = ph.store.hood(key)
                 import db
@@ -184,7 +187,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"face/([^/]+)/([0-9a-f]{8})\.jpg", rest)
             if m:
                 key = unquote(m.group(1))
-                img = ph.store.face(key, m.group(2)) if key in {h["id"] for h in ph.store.hoods()} else None
+                img = ph.store.face(key, m.group(2)) if key in {h["id"] for h in shown} else None
                 if not img:
                     return self._send(404, {"error": "no picture"})
                 return self._send(200, img, "image/png" if img[1:4] == b"PNG" else "image/jpeg", {"Cache-Control": "private, max-age=3600"})
@@ -225,16 +228,18 @@ class Phone:
         return self._page()
 
     def refused(self, who):
-        n, since = self.bad.get(who, (0, 0))
-        if n >= MAX_BAD and time.time() - since < 3600:
-            return True
-        if time.time() - since >= 3600:
-            self.bad.pop(who, None)
-        return False
+        with self.lock:   # requests come in on several threads at once
+            n, since = self.bad.get(who, (0, 0))
+            if n >= MAX_BAD and time.time() - since < 3600:
+                return True
+            if time.time() - since >= 3600:
+                self.bad.pop(who, None)
+            return False
 
     def wrong_key(self, who):
-        n, since = self.bad.get(who, (0, time.time()))
-        self.bad[who] = (n + 1, since)
+        with self.lock:
+            n, since = self.bad.get(who, (0, time.time()))
+            self.bad[who] = (n + 1, since)
 
     def start(self):
         with self.lock:

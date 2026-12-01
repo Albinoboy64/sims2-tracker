@@ -19,6 +19,11 @@ import zipfile
 
 import modchanges
 import safefile
+import savebackup
+
+
+def _same_drive(a, b):
+    return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
 
 ARCHIVE = "Custom Content Archive"
 BACKUPS = "Custom Content Backups"
@@ -54,13 +59,21 @@ class Archive:
             known = next((e for e in items if e["sha256"] == digest), None)
             dest = os.path.join(self.root, digest[:2], digest, name)
             if known:
-                os.remove(src)      # already kept: the same bytes, under the name it was first kept as
-                return known
+                if os.path.isfile(os.path.join(self.root, digest[:2], digest, known["name"])):
+                    os.remove(src)      # already kept: the same bytes, under the name it was first kept as
+                    return known
+                items = [e for e in items if e is not known]   # its kept copy has gone: keep this one instead
+            if not _same_drive(src, self.root):   # a copy, not just a rename: keep the space the game needs
+                savebackup.check_space(self.root, os.path.getsize(src), "keeping this mod in the Mod Archive")
             modchanges._move_checked(src, dest)
             entry = {"id": digest[:16], "sha256": digest, "name": name, "rel": rel, "size": os.path.getsize(dest), "game": inst,
                      "at": time.time(), "source": source or None, "reason": reason}
             items.append(entry)
-            self._save(items)
+            try:
+                self._save(items)
+            except BaseException:
+                modchanges._move_checked(dest, src)   # not listed, so not kept: put it back where it was
+                raise
             return entry
 
     def get(self, item_id):
@@ -93,6 +106,8 @@ class Backups:
         work = os.path.join(self._dir(inst), name + safefile.TEMP)
         os.makedirs(work, exist_ok=True)
         files = modchanges.snapshot(downloads)
+        if with_files:   # the zip can be as big as the mods themselves: keep the space the game needs
+            savebackup.check_space(self.root, sum(r[1] for r in files), "a backup of your mods")
         listing = {"made": made, "downloads": downloads, "files": files, "sources": sources or {}, "with_files": bool(with_files)}
         safefile.write_json(os.path.join(work, "list.json"), listing, indent=1)
         if with_files:

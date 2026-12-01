@@ -270,6 +270,8 @@ class Store:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
                 self.conn.commit()
         self._migrate_notes_column()
+        self._migrate_hood_flags()
+        self._ages = {}   # hood -> (fingerprint of its stats rows, [(stamp, age bars)]): see _age_rows
         if not self.setting("faces_from_stages"):   # v6.15: current portraits came from face_stages, so drop the copies
             with self.lock, self.conn:
                 self.conn.execute("DELETE FROM faces WHERE EXISTS (SELECT 1 FROM face_stages s WHERE s.hood=faces.hood AND s.guid=faces.guid)")
@@ -372,6 +374,16 @@ class Store:
     # Sub-Hobby are now worked out or read from the save): anything typed in them becomes a note.
     RETIRED_FIELDS = {"notes": "", "subhobby": "Sub-Hobby: ", "role": "Role: ", "generation": "Generation: ",
                       "asp2": "Secondary aspiration: "}
+
+    def _migrate_hood_flags(self):
+        """v6.48: "past_told:<hood>" and "map_read:<hood>" became "hood:<hood>:past_told" / "...:map_read", so they
+        move, copy and go with the rest of a neighborhood's settings (stored versions, Fresh Maxis Start)."""
+        with self.lock, self.conn:
+            for old in ("past_told", "map_read"):
+                for r in self.conn.execute("SELECT key, value FROM settings WHERE substr(key, 1, ?)=?", (len(old) + 1, old + ":")).fetchall():
+                    hood = r["key"][len(old) + 1:]
+                    self.conn.execute("INSERT OR IGNORE INTO settings VALUES (?,?)", (f"hood:{hood}:{old}", r["value"]))
+                    self.conn.execute("DELETE FROM settings WHERE key=?", (r["key"],))
 
     def _migrate_notes_column(self):
         with self.lock, self.conn:
@@ -616,7 +628,7 @@ class Store:
         memories worth telling, and their death. Stored as undated history (source 'past', stamp 0, in
         order of id) and shown under "Before the tracker started"; What's New leaves them out."""
         past = data.pop("past", None)
-        key = f"past_told:{hood}"
+        key = f"hood:{hood}:past_told"   # with the neighborhood's other settings, so it travels with it
         if past is None or c.execute("SELECT 1 FROM settings WHERE key=?", (key,)).fetchone():
             return
         rows = []
@@ -888,7 +900,7 @@ class Store:
                 "notes": self.notes(hood), "goals": self.goals(hood), "journal": self.journal(hood),
                 "faces": self.face_ids(hood), "face_stages": self.face_stage_ids(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
-                "pictures": pics, "prefs": self.hood_prefs(hood),
+                "pictures": pics, "prefs": {k: v for k, v in self.hood_prefs(hood).items() if k not in ("past_told", "map_read")},   # tracker-only flags stay here
                 "rotation": self._safe(self.rotation, hood, [s for s in sims if not s.get("species")], self.notes(hood))}
 
     @staticmethod
@@ -1125,6 +1137,21 @@ class Store:
         r["away_mode"], r["away_fams"] = mode, sorted(away)
         return r
 
+    def _age_rows(self, hood):
+        """[(stamp, age bars)] of every save, oldest first, for the rotation. Read again only when the stats
+        rows change (checked by a cheap fingerprint), not on every refresh: a keen player saves thousands of
+        times a year, and re-reading every row each time added up."""
+        with self.lock:
+            sig = tuple(self.conn.execute("SELECT COUNT(*), MAX(stamp), TOTAL(LENGTH(data)) FROM stats WHERE hood=?", (hood,)).fetchone())
+            hit = self._ages.get(hood)
+            if hit and hit[0] == sig:
+                return hit[1]
+            rows = [(r["stamp"], json.loads(r["data"]).get("ages")) for r in
+                    self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp", (hood,))]
+            rows = [(t, a) for t, a in rows if a is not None]
+            self._ages[hood] = (sig, rows)
+            return rows
+
     def _rotation(self, hood, sims, notes, only=None, skip=()):
         """Everything the Rotation view needs, worked out automatically from play sessions:
 
@@ -1147,9 +1174,7 @@ class Store:
         with self.lock:
             fam_rows = self.conn.execute("SELECT fam_id, name, lot, members FROM families WHERE hood=? AND household=1 AND present=1",
                                          (hood,)).fetchall()
-            rows = [(r["stamp"], json.loads(r["data"]).get("ages")) for r in
-                    self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp", (hood,))]
-        rows = [(t, a) for t, a in rows if a is not None]
+        rows = self._age_rows(hood)
         fams = {}
         for r in fam_rows:
             members = [g for g in json.loads(r["members"]) if g in alive]
