@@ -181,7 +181,9 @@ Fears.
   community and hobby lots), who lives where, and each lot's description.
 - **🩺 Health Check:** looks for the usual signs of a damaged neighborhood
   (missing or duplicate Sims, broken family trees and more) every time you save.
-  It only looks and never changes anything.
+  It only looks and never changes anything. **🧵 Custom content** (in the Health
+  Check) lists Sims whose hair, clothes or accessories come from custom content
+  missing from your Downloads folder, plus duplicate or unreadable files there.
 
 ### Versions & Backups
 
@@ -293,7 +295,7 @@ internet is the update check on this GitHub page (you can turn it off in
   from the installed game), `updater.py`, `xlsx.py` (Excel export) and
   `hoodversions.py` (neighborhood versions: the only code that changes the game's
   Neighborhoods folder, by moving whole neighborhood folders when you ask),
-  `discovery.py` (finds the game's installs and save folders), `face3d.py` (the
+  `discovery.py` (finds the game's installs and save folders), `cc.py` (custom content check), `face3d.py` (the
   Baby Planner's 3D faces, read from the game's own 3D files) and `index.html`
   (the page).
 - How the save is read: aspiration reward points are stored divided by 10 at

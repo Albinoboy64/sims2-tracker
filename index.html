@@ -2873,6 +2873,9 @@ async function renderHealthPanel() {
     + `<button class="btn link small" data-open-versions style="padding:0">🗂 Versions &amp; Backups →</button></p>`;
   if (findings && findings.length) html += `<h3 class="sec">${esc(data.name)}</h3>` + findings.map(findingHtml).join("");
   if (loc.length) html += `<h3 class="sec">Your game folder</h3>` + loc.map(findingHtml).join("");
+  html += `<h3 class="sec">🧵 Custom content</h3><div id="ccBox">${panel.cc ? ccHtml(panel.cc) : `<p class="hint" style="margin-top:0">Checks whether any Sim's hair,
+    clothes or accessories come from custom content that's missing from your Downloads folder, and what that folder holds. It only reads files.</p>
+    <button class="btn small" id="ccRun" type="button">🔎 Check custom content</button>`}</div>`;
   html += `<h3 class="sec">About the health check</h3>
     <p class="hint" style="margin-top:0">The tracker looks for the usual signs of a damaged Sims 2 neighborhood: missing or duplicate Sims, broken family trees and
     leftovers from Sims removed with outside tools. It only reads your files and never changes them. EA's own neighborhoods come with a few leftovers,
@@ -2882,6 +2885,28 @@ async function renderHealthPanel() {
   $("#dBody").innerHTML = html;
 }
 $("#healthBtn").onclick = () => data && openPanel({kind: "health"});
+function ccHtml(r) {
+  const d = r.downloads, size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
+  const lines = [!d.exists ? "There's no Downloads folder, so no custom content is installed in this game."
+      : `Downloads folder: ${d.files} file${d.files === 1 ? "" : "s"} (${size(d.size)}) with ${d.parts} hair, clothing and accessory parts.`];
+  if (d.unreadable) lines.push(`${d.unreadable} file${d.unreadable === 1 ? "" : "s"} in Downloads couldn't be read (damaged or not a Sims 2 package).`);
+  if (d.duplicates) lines.push(`${d.duplicates} part${d.duplicates === 1 ? " is" : "s are"} in more than one file, so only one copy shows in game: ${d.duplicate_files.join(", ")}`);
+  lines.push(`${r.checked} Sims checked · ${r.sims_using_cc} use custom content.`);
+  const miss = r.missing || [];
+  return (miss.length ? `<div class="banner" role="status">⚠ <div><b>${miss.length} Sim${miss.length === 1 ? " uses" : "s use"} custom content that isn't in your Downloads folder.</b>
+      In game they show something else (or nothing) in its place. Put the missing files back in Downloads to fix it.</div></div>`
+      + `<ul>${miss.map(m => `<li>${m.guid && simsByGuid().get(m.guid) ? `<button class="simlink" data-open-sim="${esc(m.guid)}">${esc(m.name)}</button>` : esc(m.name)}`
+      + ` <small class="hint">${m.parts.length} missing part${m.parts.length === 1 ? "" : "s"}</small></li>`).join("")}</ul>`
+    : `<div class="banner good">✅ <div><b>No missing custom content.</b> Every part your Sims use is in the game or your Downloads folder.</div></div>`)
+    + `<p class="hint">${lines.map(esc).join("<br>")}</p><button class="btn small" id="ccRun" type="button">🔎 Check again</button>`;
+}
+$("#dBody").addEventListener("click", async e => {
+  if (!e.target.closest("#ccRun") || panel?.kind !== "health") return;
+  const box = $("#ccBox");
+  box.innerHTML = `<p class="hint"><span class="spinner"></span> Checking… The first time takes about half a minute while the tracker lists the game's own parts.</p>`;
+  try { panel.cc = await api(`/api/cc/${encodeURIComponent(current)}`); box.innerHTML = ccHtml(panel.cc); }
+  catch (err) { box.innerHTML = `<p class="hint">Couldn't check: ${esc(err.message)}</p><button class="btn small" id="ccRun" type="button">Try again</button>`; }
+});
 $("#guidesBtn").onclick = () => data && openPanel({kind: "guides", tab: "graves"});
 $("#partnerBtn").onclick = () => data && openPanel({kind: "match"});
 document.querySelector(".legend").addEventListener("click", e => { if (data && e.target.closest("[data-rot-open]")) openPanel({kind: "rotation", tab: "now"}); });

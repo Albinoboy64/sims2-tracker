@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 import discovery
+import cc
 import face3d
 import health
 import hoodversions
@@ -37,7 +38,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.25"
+VERSION = "6.26"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -899,6 +900,8 @@ class Handler(BaseHTTPRequestHandler):
     # ---------- Baby Planner 3D faces (read-only; see face3d.py) ----------
     _planner = None
     _planner_lock = threading.Lock()
+    _parts = None                  # the game's hair, clothes and accessories, for the custom content check
+    _cc_lock = threading.Lock()
     _planner_used = 0.0
 
     def _get_planner(self):
@@ -1032,6 +1035,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"hoods": summary, "locations": locations})
             if path == "/api/options":
                 return self._send(200, options())
+            m = re.fullmatch(r"/api/cc/([^/]+)", path)
+            if m:   # custom content check (read-only; reads the game's parts once, then from a cache)
+                hood = self._hood(m.group(1))
+                folder = self.watcher.hood_path(hood) if hood else None
+                if not folder:
+                    return self._send(404, {"error": "That neighborhood isn't in your game's save folder right now."})
+                if not Handler._cc_lock.acquire(blocking=False):
+                    return self._send(409, {"error": "A check is already running. Try again in a moment."})
+                try:
+                    if Handler._parts is None:
+                        Handler._parts = cc.GameParts(self.watcher.data_dir)
+                    names = {int(s["guid"], 16): (s["first"], s["last"]) for s in (self.store.hood(hood) or {}).get("sims", [])}
+                    location = os.path.dirname(os.path.dirname(folder))
+                    return self._send(200, cc.check(folder, location, Handler._parts.ready(), names))
+                finally:
+                    Handler._cc_lock.release()
             if path == "/api/search":   # Sims by name in every neighborhood you can see
                 text = (qs.get("q", [""])[0] or "").strip()[:60]
                 if len(text) < 2:
