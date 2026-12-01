@@ -280,8 +280,15 @@ def _sim_guid(d, version, known):
 
 
 def _turns(d, ver, off):
-    """Names of the turn-ons (or turn-off) set in a Sim's description, newest saves only."""
-    if ver < 0x36 or len(d) < off + 4:
+    """Names of the turn-ons (or turn-off) set in a Sim's description.
+
+    Turn-ons came with Nightlife (Sim description version 0x29), and later packs only add fields
+    after them, so they're read from any record of that version or newer, whichever pack wrote it.
+    (Each record ends with the Sim's ID, so the turn-on bytes must come before it.) Checked on
+    Desiderata Valley: version 0x33 records (Free Time) hold the same turn-on bytes as after the game
+    updated them to 0x36 (Apartment Life)."""
+    end = GUID_OFFSET.get(ver)
+    if ver < 0x29 or len(d) < off + 4 or (end is not None and end < off + 4):
         return []
     v = _u16(d, off) | _u16(d, off + 2) << 16
     return [name for bit, name in TURN_BITS.items() if v >> bit & 1]

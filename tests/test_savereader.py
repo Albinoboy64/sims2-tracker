@@ -30,6 +30,29 @@ class SaveReaderTests(unittest.TestCase):
     def test_nonsense_values_are_ignored(self):
         self.assertEqual(S.hobby_levels(sim_record([0, 65535, 1000, 0, 0, 0, 0, 0, 0, 0]), 0x33), {"Film & Literature": 10.0})
 
+    def turn_record(self, ver, length=0x1E0):
+        d = bytearray(max(length, 0x1E0))
+        struct.pack_into("<I", d, 4, ver)
+        struct.pack_into("<H", d, S.O_TURN_ON, 1 << 3)         # Fitness (low half)
+        struct.pack_into("<H", d, S.O_TURN_ON + 2, 1 << 10)    # Great Cook (bit 26: high half)
+        struct.pack_into("<H", d, S.O_TURN_OFF, 1 << 10)       # Makeup
+        return bytes(d[:length])
+
+    def test_turn_ons_whichever_pack_wrote_the_save(self):
+        # Nightlife (0x29) onwards, e.g. Pets 0x2C, Free Time 0x33, Apartment Life 0x36: same place
+        for ver in (0x29, 0x2C, 0x33, 0x36):
+            d = self.turn_record(ver)
+            self.assertEqual(S._turns(d, ver, S.O_TURN_OFF), ["Makeup"], hex(ver))
+            self.assertEqual(S._turns(d, ver, S.O_TURN_ON), ["Fitness", "Great Cook"], hex(ver))
+
+    def test_no_turn_ons_before_nightlife(self):
+        for ver in (0x20, 0x22):   # base game, University
+            self.assertEqual(S._turns(self.turn_record(ver), ver, S.O_TURN_OFF), [], hex(ver))
+
+    def test_short_records_are_safe(self):
+        self.assertEqual(S._turns(self.turn_record(0x33, length=0x170), 0x33, S.O_TURN_OFF), [])
+        self.assertEqual(S.hobby_levels(b"\0" * 0x100, 0x33), {})
+
     def test_stored_chemistry(self):
         self.assertEqual(S.chemistry_value([98, 49211, 96, 9, 0, 0, 0, 0, 25, 0]), 25)     # Victor -> Elizabeth
         self.assertEqual(S.chemistry_value([60, 49200, 58, 0, 0, 0, 0, 0, -29, 0]), -29)   # Luis -> Elizabeth
