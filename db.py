@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "tracker.db")
 # Bump when the decoder starts reading something new, so stored neighborhoods
 # are re-read once on start-up (3 = family trees + life-stage portraits).
-DECODER_VERSION = 15  # 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
+DECODER_VERSION = 16  # 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
                      # 6 = skills, personality, relationships, wants, lot save times, 7 = aspiration points
 
 # Fields whose changes are written to the history log.
@@ -167,7 +167,7 @@ AGE_KEYS = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
 
 def _stats_row(data):
     """A small summary of the neighborhood at this save, for the stats page."""
-    sims = {s["guid"]: s for s in data["sims"]}
+    sims = {s["guid"]: s for s in data["sims"] if not s.get("species")}   # pets aren't Sims in the stats
     pop = {a: 0 for a in AGE_KEYS}
     funds, households, skill_pts, members, ages = {}, 0, 0.0, 0, {}
     for f in data["families"]:
@@ -185,10 +185,11 @@ def _stats_row(data):
             skill_pts += sum((s.get("skills") or {}).values())
             if s.get("age_days_left"):
                 ages[s["guid"]] = [s["age"], s["age_days_left"]]
-    townies = sum(1 for s in data["sims"] if not s["playable"] and not s["dead"] and (s["first"] or s["last"]))
+    people = list(sims.values())
+    townies = sum(1 for s in people if not s["playable"] and not s["dead"] and (s["first"] or s["last"]))
     return {"pop": pop, "households": households, "members": members, "townies": townies,
-            "dead": sum(1 for s in data["sims"] if s["dead"]), "funds": funds, "skills": round(skill_pts, 1),
-            "ages": ages}
+            "dead": sum(1 for s in people if s["dead"]), "funds": funds, "skills": round(skill_pts, 1),
+            "ages": ages, "pets": sum(1 for s in data["sims"] if s.get("species") and s.get("playable") and not s["dead"])}
 
 
 class Store:
@@ -467,20 +468,21 @@ class Store:
                 g = s["guid"]
                 seen.add(g)
                 prev = old_sims.get(g)
+                stray = bool(s.get("species")) and not s.get("household")   # pets for sale, adoption, strays: no history
                 if prev is None:
-                    if known and (s["first"] or s["last"]):
+                    if known and (s["first"] or s["last"]) and not stray:
                         log.append((g, "new", "", f"{s['first']} {s['last']}".strip()))
                     c.execute("INSERT INTO sims VALUES (?,?,?,?,?,0)", (hood, g, json.dumps(s), stamp, stamp))
                     continue
                 before = json.loads(prev["data"])
-                for field in TRACKED:
+                for field in (() if stray else TRACKED):
                     a, b = before.get(field), s.get(field)
                     if field in SOFT_TRACKED and (field not in before or field not in s
                                                   or (field != "attracted_to" and not (a and b))):
                         continue
                     if _fmt(a) != _fmt(b):
                         log.append((g, field, a, b))
-                if prev["gone"]:
+                if prev["gone"] and not stray:
                     log.append((g, "gone", "Yes", ""))
                 new = json.dumps(s)
                 if new != prev["data"] or prev["gone"]:   # unchanged Sims aren't rewritten (only last_seen, below)
@@ -488,7 +490,9 @@ class Store:
             for g, prev in old_sims.items():
                 if g not in seen and not prev["gone"]:
                     c.execute("UPDATE sims SET gone=1 WHERE hood=? AND guid=?", (hood, g))
-                    log.append((g, "gone", "", "Yes"))
+                    was = json.loads(prev["data"])
+                    if not (was.get("species") and not was.get("household")):
+                        log.append((g, "gone", "", "Yes"))
             c.execute("UPDATE sims SET last_seen=? WHERE hood=? AND gone=0", (stamp, hood))   # everyone in this save
 
             # Relationships: log new/ended crushes, love, best friends and enemies for household Sims
@@ -683,7 +687,7 @@ class Store:
                 "notes": self.notes(hood), "goals": self.goals(hood), "journal": self.journal(hood),
                 "faces": self.face_ids(hood), "face_stages": self.face_stage_ids(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "pictures": pics, "prefs": self.hood_prefs(hood),
-                "rotation": self._safe(self.rotation, hood, sims, self.notes(hood))}
+                "rotation": self._safe(self.rotation, hood, [s for s in sims if not s.get("species")], self.notes(hood))}
 
     @staticmethod
     def _safe(fn, *args):

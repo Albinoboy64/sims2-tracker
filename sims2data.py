@@ -153,6 +153,20 @@ O_ASP_POINTS = 0x14E
 # Bits 0-13 follow the game's own list; from Blonde Hair on, each is 2 places further on.
 # Bits 14-15 and the newer supernatural ones (31+) weren't checked, so they're left out.
 O_TURN_ON, O_TURN_OFF = 0x178, 0x17C
+# Species, right after the turn-offs (same Nightlife-and-later block). Checked on save copies
+# (2026-12-01): all 60 pets for sale, up for adoption or stray hold 1-3 and other Sims 0; a pet's own
+# character file confirms 2 = small dog ("smalldogtemplate") and 3 = cat (an Ocicat), so 1 = large dog.
+O_SPECIES = 0x180
+SPECIES = {1: "Large dog", 2: "Small dog", 3: "Cat"}
+PET_GROUPS = {"Stray pet", "Pet up for adoption", "Pet for sale"}
+
+
+def species(d, ver):
+    """"" for a Sim, else "Large dog" / "Small dog" / "Cat"."""
+    end = GUID_OFFSET.get(ver)
+    if ver < 0x29 or len(d) < O_SPECIES + 2 or (end is not None and end < O_SPECIES + 2):
+        return ""
+    return SPECIES.get(_u16(d, O_SPECIES), "")
 TURN_BITS = {0: "Cologne", 1: "Stink", 2: "Fatness", 3: "Fitness", 4: "Formal Wear", 5: "Swim Wear",
              6: "Underwear", 7: "Vampirism", 8: "Facial Hair", 9: "Glasses", 10: "Makeup", 11: "Full Face Makeup",
              12: "Hats", 13: "Jewelry", 16: "Blonde Hair", 17: "Red Hair", 18: "Brown Hair", 19: "Black Hair",
@@ -794,10 +808,13 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             "asp_points": _u16(d, O_ASP_POINTS) * 10,
             "turn_ons": _turns(d, ver, O_TURN_ON),
             "turn_offs": _turns(d, ver, O_TURN_OFF),
+            "species": species(d, ver),
             "wants": [],
             "fears": [],
             **_safe_extra_fields(d, ver, career_guid, fam),
         }
+        if not sims[guid]["species"] and sims[guid].get("group") in PET_GROUPS:
+            sims[guid]["species"] = "Pet"   # an older save without the species field
         inst_to_guid[e[2]] = guid
 
     for e in p.of_type(T_SWAF):

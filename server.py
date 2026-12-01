@@ -37,7 +37,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.13"
+VERSION = "6.14"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -600,7 +600,7 @@ def export_rows(data):
     n, goals, journal = data["notes"], data.get("goals", {}), data.get("journal", {})
     played = ((data.get("rotation") or {}).get("fams") or {})
     auto_pos = {f: i + 1 for i, f in enumerate((data.get("rotation") or {}).get("order") or [])}
-    sims = {s["guid"]: s for s in data["sims"]}
+    sims = {s["guid"]: s for s in data["sims"] if not s.get("species")}   # pets aren't rows in the spreadsheet
     legacy = legacy_roles(sims, (data.get("prefs") or {}).get("legacy_founder"), n)
     rows = [HEADERS]
 

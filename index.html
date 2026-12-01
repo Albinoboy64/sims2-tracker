@@ -739,6 +739,8 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
   .facts { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+.pets { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
+.pets small { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -862,6 +864,12 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 "use strict";
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
+/* Pets are stored in the save like Sims. They're shown with their household, never as Sims. */
+function splitPets(d) { const all = d.sims || []; d.pets = all.filter(s => s.species); d.sims = all.filter(s => !s.species); return d; }
+const PET_ICON = {"Large dog": "🐕", "Small dog": "🐶", "Cat": "🐈", "Pet": "🐾"};
+const petsOf = f => (data?.pets || []).filter(p => f.members.includes(p.guid) && !p.dead && !p.gone);
+const petAge = p => ["Baby", "Toddler", "Child", "Teen"].includes(p.age) ? (p.species === "Cat" ? "kitten" : p.species === "Pet" ? "young" : "puppy") : (p.age || "").toLowerCase();
+const petLine = p => `${PET_ICON[p.species] || "🐾"} <b>${esc(p.first || "A pet")}</b> <small>${esc([p.species === "Pet" ? "" : p.species, petAge(p)].filter(Boolean).join(" · "))}</small>`;
 const setHtml = (el, html) => { if (el && el._html !== html) { el.innerHTML = html; el._html = html; } };   // only when it changed
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const money = n => n == null || n === "" ? "" : "§" + Number(n).toLocaleString();
@@ -1365,7 +1373,7 @@ async function refresh(force) {
     if (!force && s.stamp === stamp) return;
     const d = await api(`/api/hood/${encodeURIComponent(current)}`);
     const first = stamp === null, newSave = !first && d.stamp !== stamp;
-    data = d; stamp = d.stamp;
+    data = splitPets(d); stamp = d.stamp;
     if (newSave) toast(`✨ ${d.name} updated from your latest save`);
     try {   // a drawing problem must not look like "the tracker has stopped"
       render(newSave);
@@ -1770,7 +1778,8 @@ function renderFamilyPanel() {
       + familyPromoHtml(f) + familyBabiesHtml(members) + `<div id="turnBox"></div><div id="awayBox"></div>`
       + `<div class="members">${members.map(m => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button>`
       + `<small>${esc([m.age, m.job || m.career, m.dead ? "died" : ""].filter(Boolean).join(" · "))}</small></div>`
-      + (notesFor(m.guid).length ? `<span class="count" title="Notes">📝 ${notesFor(m.guid).length}</span>` : "") + `</div>`).join("") || `<p class="hint">No members.</p>`}</div>`;
+      + (notesFor(m.guid).length ? `<span class="count" title="Notes">📝 ${notesFor(m.guid).length}</span>` : "") + `</div>`).join("") || `<p class="hint">No members.</p>`}</div>`
+      + (petsOf(f).length ? `<h3 class="sec">Pets</h3><ul class="pets">${petsOf(f).map(p => `<li>${petLine(p)}</li>`).join("")}</ul>` : "");
     loadAway(f);
   } else if (panel.tab === "pics") {
     body.innerHTML = fpics.length ? `<div class="pics">${fpics.map(p => picHtml(p)).join("")}</div><p class="hint">Photos from Storytelling mode and the family album. Select one to see it larger. The tracker keeps its own copy, so they stay here even if the game removes them.</p>`
@@ -1984,8 +1993,8 @@ function babyFactsHtml(a, b) {
     if (facts.some(f => f.includes(`data-fam-room="${x.family_id}"`))) continue;
     const f = famById(x.family_id);
     if (!f) continue;
-    const n = f.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length;
-    facts.push(`<li data-fam-room="${x.family_id}"><b>Room in the ${esc(f.name)} household:</b> ${n} of 8 Sims${n >= 8 ? " — it's full, so a baby or adoption isn't possible until someone moves out" : ` — room for ${8 - n} more`}</li>`);
+    const pets = petsOf(f).length, n = f.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length + pets;
+    facts.push(`<li data-fam-room="${x.family_id}"><b>Room in the ${esc(f.name)} household:</b> ${n} of 8${pets ? ` (${pets} pet${pets > 1 ? "s" : ""} count too)` : " Sims"}${n >= 8 ? " — it's full, so a baby or adoption isn't possible until someone moves out" : ` — room for ${8 - n} more`}</li>`);
   }
   return `<ul class="babies">${facts.join("")}</ul>`
     + `<p class="hint" style="margin:0">Tip: eating cheesecake once pregnant is widely reported to give twins (Open for Business). See 📚 Guides → Checklists.</p>`;
@@ -4275,6 +4284,7 @@ async function openStats() {
   const living = data.sims.filter(s => s.playable && !s.dead && !s.gone);
   const count = test => ev.filter(test).length;
   const tiles = [["Households", hh.length, ""], ["Sims in households", living.length, ""], ["Townies & other Sims", data.sims.filter(s => !s.playable && !s.dead && !s.gone && (s.first || s.last)).length, ""],
+    ["Pets in households", (data.pets || []).filter(p => p.playable && !p.dead && !p.gone).length, `${(data.pets || []).filter(p => !p.playable && !p.dead && !p.gone).length} for sale, up for adoption or stray`],
     ["Total Family Funds", money(hh.reduce((a, f) => a + (f.funds || 0), 0)), ""],
     ["Births & new Sims", count(e => e.field === "new"), "since tracking began"], ["Weddings", count(e => e.field === "partner" && e.new && !e.new.includes("(")), "since tracking began"],
     ["Promotions", count(e => e.field === "level" && +e.new > +e.old), "since tracking began"], ["Deaths", count(e => e.field === "dead" && e.new === "Yes"), "since tracking began"]];

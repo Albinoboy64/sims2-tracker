@@ -73,7 +73,9 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   Funds of §100,000…) or write your own. The tracker ticks it off when it
   happens. Custom goals stay in the tracker: they don't appear in the game.
 - **Click a household name** (in capitals) for its members, couples, album,
-  notes and history.
+  notes and history. Pets are listed there with their species and age; they
+  aren't counted as Sims anywhere else (the table, Find a Partner, the Baby
+  Planner, stats), but they do count toward a household's 8 places.
 - **Click a face** to see that Sim at every life stage.
 - **☰ Sims & Columns** chooses which Sims are listed (Family Bin households,
   townies, Sims who died, Sims who left the save) and which extra columns show
