@@ -136,14 +136,18 @@ def chemistry_value(vals):
 # main file, with lot numbers shared across all areas (checked in game, 2026-12-01: a dorm at Sim State
 # University was lot 63, listed in F001_University001.package, saved as F001_Lot63.package).
 T_LOT_INFO = 0x0BF999E7
-AREA_KINDS = (("University", "university"), ("Downtown", "downtown"), ("Vacation", "vacation"), ("Suburb", "other"))
+AREA_KINDS = (("University", "university"), ("Downtown", "downtown"), ("Vacation", "vacation"), ("Suburb", "suburb"))
+# "Suburb" files are shopping districts (Open for Business), plus areas packs attach by themselves:
+# Free Time's secret society ("Hobbies"), Apartment Life's magic realm ("Magic"), and background pools
+# without lots ("Pets", "Weather", "Exotic Destinations"; checked on Desiderata Valley, 2026-12-01).
+SUBURB_NAMED = {"hobbies": "secret", "magic": "magic"}
 
 
-def lot_areas(hood_dir, prefix):
-    """{lot id: area kind} for lots in the areas attached to a neighborhood."""
-    out = {}
+def attached_areas(hood_dir, prefix):
+    """[{kind, name, lots}] for each area attached to a neighborhood (background pools left out)."""
+    out = []
     try:
-        names = os.listdir(hood_dir)
+        names = sorted(os.listdir(hood_dir))
     except OSError:
         return out
     for name in names:
@@ -154,10 +158,25 @@ def lot_areas(hood_dir, prefix):
         if not kind:
             continue
         try:
-            for e in open_cached(os.path.join(hood_dir, name)).of_type(T_LOT_INFO):
-                out.setdefault(e[2], kind)
+            p = open_cached(os.path.join(hood_dir, name))
+            lots = {e[2] for e in p.of_type(T_LOT_INFO)}
+            title = neighborhood_name(p) or ""
         except Exception:  # noqa: BLE001 - an unreadable area file never breaks the neighborhood
             continue
+        if kind == "suburb":
+            if not lots:
+                continue   # a background pool of Sims, not a place you can visit
+            kind = SUBURB_NAMED.get(title.strip().lower(), "shopping")
+        out.append({"kind": kind, "name": title, "lots": sorted(lots)})
+    return out
+
+
+def lot_areas(hood_dir, prefix):
+    """{lot id: area kind} for lots in the areas attached to a neighborhood."""
+    out = {}
+    for a in attached_areas(hood_dir, prefix):
+        for lot in a["lots"]:
+            out.setdefault(lot, a["kind"])
     return out
 
 

@@ -16,6 +16,7 @@ are the starting copies, not your saves.
 """
 import ctypes
 import os
+import re
 import string
 import time
 from collections import deque
@@ -271,6 +272,63 @@ def game_installs(extra_steam_libraries=()):
     # Drop folders inside another install (the registry sometimes points at a sub-folder).
     keys = [os.path.normcase(p) + os.sep for p in out]
     return [p for p, k in zip(out, keys) if not any(k != o and k.startswith(o) for o in keys)]
+
+
+# Expansion and Stuff packs. Every edition keeps each pack in a folder with its own TSData:
+# the Ultimate Collection uses names ("Seasons", "Free Time") and EPn/SPn folders inside bundles
+# (Mansion & Garden is SP9 there); the Legacy Collection uses EP1-EP9 and SP1-SP8 (Mansion & Garden
+# is EP9 there); disc installs have one folder per pack ("The Sims 2 Nightlife").
+PACKS = [("EP1", "University", "Expansion"), ("EP2", "Nightlife", "Expansion"), ("EP3", "Open for Business", "Expansion"),
+         ("EP4", "Pets", "Expansion"), ("EP5", "Seasons", "Expansion"), ("EP6", "Bon Voyage", "Expansion"),
+         ("EP7", "FreeTime", "Expansion"), ("EP8", "Apartment Life", "Expansion"),
+         ("SP1", "Family Fun Stuff", "Stuff"), ("SP2", "Glamour Life Stuff", "Stuff"), ("SP3", "Happy Holiday Stuff", "Stuff"),
+         ("SP4", "Celebration! Stuff", "Stuff"), ("SP5", "H&M Fashion Stuff", "Stuff"), ("SP6", "Teen Style Stuff", "Stuff"),
+         ("SP7", "Kitchen & Bath Interior Design Stuff", "Stuff"), ("SP8", "IKEA Home Stuff", "Stuff"),
+         ("SP9", "Mansion & Garden Stuff", "Stuff")]
+_PACK_WORDS = [("university", "EP1"), ("nightlife", "EP2"), ("open for business", "EP3"), ("pets", "EP4"), ("seasons", "EP5"),
+               ("bon voyage", "EP6"), ("freetime", "EP7"), ("free time", "EP7"), ("apartment life", "EP8"),
+               ("family fun", "SP1"), ("glamour life", "SP2"), ("happy holiday", "SP3"), ("christmas", "SP3"),
+               ("celebration", "SP4"), ("h&m", "SP5"), ("h m fashion", "SP5"), ("teen style", "SP6"),
+               ("kitchen", "SP7"), ("ikea", "SP8"), ("mansion", "SP9")]
+
+
+def pack_id(folder_name):
+    """The pack a folder with its own TSData holds: "EP1".."EP8", "SP1".."SP9", "BASE", or None."""
+    n = folder_name.strip().lower()
+    m = re.fullmatch(r"(ep|sp)(\d)", n)
+    if m:
+        return "SP9" if n == "ep9" else n.upper()   # Legacy Collection: EP9 is Mansion & Garden Stuff
+    if n == "base":
+        return "BASE"
+    n = n.replace("the sims 2", "").replace("the sims\u2122 2", "").strip(" -_")
+    if not n:
+        return "BASE"
+    return next((pid for word, pid in _PACK_WORDS if word in n), None)
+
+
+def installed_packs(installs=None):
+    """[{path, packs}] for each Sims 2 install: the packs found in it (read-only, folder names only)."""
+    out = []
+    for root in (installs if installs is not None else game_installs()):
+        found = set()
+        try:
+            if os.path.isdir(os.path.join(root, "TSData")):
+                found.add(pack_id(os.path.basename(os.path.normpath(root))))
+            for e in os.scandir(root):
+                if not e.is_dir():
+                    continue
+                if os.path.isdir(os.path.join(e.path, "TSData")):
+                    found.add(pack_id(e.name))
+                try:
+                    for e2 in os.scandir(e.path):
+                        if e2.is_dir() and os.path.isdir(os.path.join(e2.path, "TSData")):
+                            found.add(pack_id(e2.name))
+                except OSError:
+                    pass
+        except OSError:
+            continue
+        out.append({"path": root, "packs": sorted(p for p in found if p)})
+    return out
 
 
 def _dedupe_dirs(paths):

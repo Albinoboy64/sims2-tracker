@@ -65,6 +65,21 @@ class SteamTests(unittest.TestCase):
         self.assertEqual(os.path.normcase(originals["N001"]), os.path.normcase(self.new))
         self.assertNotIn("U001", originals, "sub-neighborhood templates are never whole neighborhoods")
 
+    def test_packs_in_the_legacy_collection(self):
+        [found] = discovery.installed_packs([self.install])
+        self.assertEqual(found["packs"], ["BASE", "EP1", "SP8", "SP9"], "EP9 is Mansion & Garden Stuff in the Legacy Collection")
+
+    def test_packs_in_the_ultimate_collection_and_disc_installs(self):
+        uc = os.path.join(self.tmp, "The Sims 2 Ultimate Collection")
+        for sub in ("Seasons", "Free Time", "Glamour Life Stuff", os.path.join("Double Deluxe", "Base"),
+                    os.path.join("Double Deluxe", "EP2"), os.path.join("Fun with Pets", "SP9"), "Support"):
+            os.makedirs(os.path.join(uc, sub, "TSData") if sub != "Support" else os.path.join(uc, sub))
+        disc = os.path.join(self.tmp, "The Sims 2 Nightlife")
+        os.makedirs(os.path.join(disc, "TSData"))
+        got = {os.path.basename(i["path"]): i["packs"] for i in discovery.installed_packs([uc, disc])}
+        self.assertEqual(got["The Sims 2 Ultimate Collection"], ["BASE", "EP2", "EP5", "EP7", "SP2", "SP9"])
+        self.assertEqual(got["The Sims 2 Nightlife"], ["EP2"])
+
     def test_game_program_is_recognised(self):
         tsbin = os.path.join(self.install, "EP9", "TSBin")
         self.assertTrue(server.is_game_exe(os.path.join(tsbin, "Sims2EP9.exe")))

@@ -34,7 +34,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.5"
+VERSION = "6.6"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -745,7 +745,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/status":
                 w = self.watcher
                 return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION, "portable": PORTABLE,
-                                        "data": os.path.abspath(self.store.path), "instances": self.store.instances()})
+                                        "data": os.path.abspath(self.store.path), "instances": self.store.instances(),
+                                        "packs": self._packs(), "pack_list": discovery.PACKS})
             if path == "/api/hoods":
                 insts = {i["id"]: i for i in self.store.instances()}
                 hoods, stored = [], {}
@@ -759,7 +760,8 @@ class Handler(BaseHTTPRequestHandler):
                     row = self.store.live_version(h["id"])
                     hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing"), "version": row["name"] if row else None,
                                   "stored": stored.get(h["id"], 0), "maxis": h["folder"].upper() in hoodversions.maxis_originals(),
-                                  "backups": len(savebackup.list_backups(self.watcher.data_dir, h["id"]))})
+                                  "backups": len(savebackup.list_backups(self.watcher.data_dir, h["id"])),
+                                  "areas": self._areas(h)})
                 # Neighborhoods that are only stored in the tracker right now (none of them in the game),
                 # e.g. just after a Fresh Maxis Start, before the game has built the new copy.
                 live_ids = {h["id"] for h in self.store.hoods()}
@@ -773,7 +775,8 @@ class Handler(BaseHTTPRequestHandler):
                     stored_only.append({"home": home, "instance": inst["id"], "folder": home.split("~", 1)[1], "name": name,
                                         "versions": n, "maxis": home.split("~", 1)[1].upper() in hoodversions.maxis_originals()})
                 return self._send(200, {"hoods": hoods, "stored_only": stored_only, "instances": list(insts.values()),
-                                        "progress": self.watcher.progress, "space": self._drives(insts)})
+                                        "progress": self.watcher.progress, "space": self._drives(insts),
+                                        "packs": sorted({p for i in self._packs() for p in i["packs"]})})
             if path == "/api/health":
                 summary = {k: {"warn": sum(f["level"] == "warn" for f in v["findings"]),
                                "info": sum(f["level"] == "info" for f in v["findings"])} for k, v in self.store.health().items()}
@@ -868,6 +871,22 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001
             log.exception("GET %s failed", path)
             return self._send(500, {"error": "Something went wrong. Details are in tracker.log."})
+
+    _packs_cache = (0, None)
+
+    def _packs(self):
+        at, val = Handler._packs_cache
+        if val is None or time.time() - at > 600:
+            val = discovery.installed_packs()
+            Handler._packs_cache = (time.time(), val)
+        return val
+
+    def _areas(self, h):
+        """Areas attached to a neighborhood (University, Downtown...), from the files next to its main file."""
+        folder = self.watcher.hood_path(h["id"])
+        if not folder:
+            return None
+        return [{"kind": a["kind"], "name": a["name"]} for a in sims2data.attached_areas(folder, h["folder"])]
 
     def _drives(self, insts):
         """Free space on the drive with the tracker's data and each drive with game saves."""
