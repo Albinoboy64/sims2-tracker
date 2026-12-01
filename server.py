@@ -47,7 +47,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.43"
+VERSION = "6.44"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -385,7 +385,7 @@ class Watcher(threading.Thread):
                 continue  # the game is probably still writing; catch it next round
             first_time = self.store.stamp(key) is None
             if first_time or len(todo) > 1:
-                self.progress = {"busy": True, "message": f"Reading neighborhood {n} of {len(todo)}…"}
+                self.progress = {"busy": True, "message": f"Reading neighborhood {n} of {len(todo)}…", "pct": round(100 * (n - 1) / len(todo))}
             try:
                 since = 0.0 if (first_time or self.store.outdated(key)) else (self.store.stamp(key) or 0.0)
                 data = sims2data.load_neighborhood(path, with_faces=True, faces_since=since)
@@ -833,9 +833,12 @@ class App:
         self.store, self.watcher, self.phone, self.server = store, watcher, phone, server
         self.planner, self.planner_lock, self.planner_used = None, threading.Lock(), 0.0   # Baby Planner 3D faces
         self.look_jobs = {}   # hood -> working out how alike its Sims' faces are (face3d.Lookalikes)
+        # How far slow requests have got, for the page's progress bars while it waits for them:
+        # key (e.g. "cc:1~N001", "mts:1", "update") -> {"pct": 0-100 or None when it can't be known, "text"}.
+        self.progress = {}
         self.parts, self.cc_lock = None, threading.Lock()   # the game's hair and clothes, for the custom content check
         self.ccjobs, self.ccjob_lock = {}, threading.Lock()   # game folder (instance id) -> its latest full check
-        self.map_jobs, self.map_lock = set(), threading.Lock()   # neighborhoods whose backups are being read for the map
+        self.map_jobs, self.map_lock = {}, threading.Lock()   # hood -> [backups read, backups to read] for the map's history
         self.packs_cache, self.space_cache = (0, None), (0.0, None)
         # changes to each game's Downloads folder, only on the player's click (see modchanges.py)
         self.changes = modchanges.Changes(watcher.data_dir) if watcher is not None else None
@@ -1150,10 +1153,14 @@ class Handler(BaseHTTPRequestHandler):
         if not inst:
             return self._send(404, {"error": "That game folder isn't known to the tracker."})
         if action == "check":
+            key = f"mts:{inst_id}"
             try:
-                return self._send(200, self.app.sources.check(inst_id))
+                return self._send(200, self.app.sources.check(inst_id, lambda k, n, title: self.app.progress.__setitem__(
+                    key, {"pct": round(100 * k / max(n, 1)), "text": f"Reading page {k + 1} of {n}: {title}" if k < n else "Done"})))
             except OSError as e:
                 return self._send(200, {"updates": [], "failed": [], "checked": 0, "error": f"Mod The Sims couldn't be reached ({e})."})
+            finally:
+                self.app.progress.pop(key, None)
         files = body.get("files")
         if not isinstance(files, list) or not files or len(files) > 500 or not all(isinstance(f, str) for f in files):
             return self._send(400, {"error": "bad request"})
@@ -1384,11 +1391,12 @@ class Handler(BaseHTTPRequestHandler):
     def _backup_start(self, inst_id, folder, with_files):
         if (self.app.backup_jobs.get(inst_id) or {}).get("state") == "running" or not os.path.isdir(folder):
             return
-        self.app.backup_jobs[inst_id] = {"state": "running", "files": with_files}
+        self.app.backup_jobs[inst_id] = {"state": "running", "files": with_files, "pct": 0}
 
         def run():
             try:
-                self.app.backups.make(inst_id, folder, self.app.sources.all(inst_id), with_files)
+                self.app.backups.make(inst_id, folder, self.app.sources.all(inst_id), with_files,
+                                      lambda f: self.app.backup_jobs[inst_id].update(pct=round(100 * f)))
                 self.app.backup_jobs[inst_id] = {"state": "done", "at": time.time()}
             except (OSError, ValueError) as e:
                 log.warning("A mod-list backup failed: %s", e)
@@ -1487,7 +1495,8 @@ class Handler(BaseHTTPRequestHandler):
     def _map_import(self, hood, backups):
         """Read who lived where from backups the time slider hasn't seen yet (in the background)."""
         try:
-            for b in backups:
+            for k, b in enumerate(backups):
+                self.app.map_jobs[hood] = [k, len(backups)]
                 try:
                     st = hoodmap.state_from_backup(os.path.join(savebackup.folder_for(self.watcher.data_dir, hood), b["name"]))
                 except Exception as e:  # noqa: BLE001 - a damaged backup is left out
@@ -1497,7 +1506,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.store.add_map_state(hood, b["order"], st, "backup:" + b["name"])
         finally:
             with self.app.map_lock:
-                self.app.map_jobs.discard(hood)
+                self.app.map_jobs.pop(hood, None)
 
     def _map_summary(self, hood):
         folder, prefix = self._map_folder(hood)
@@ -1512,11 +1521,10 @@ class Handler(BaseHTTPRequestHandler):
         done = self.store.map_sources(hood)
         todo = [b for b in savebackup.list_backups(self.watcher.data_dir, hood) if "backup:" + b["name"] not in done]
         with self.app.map_lock:
-            importing = hood in self.app.map_jobs
+            importing = self.app.map_jobs.get(hood)
             if todo and not importing:
-                self.app.map_jobs.add(hood)
+                importing = self.app.map_jobs[hood] = [0, len(todo)]
                 threading.Thread(target=self._map_import, args=(hood, todo), daemon=True, name="map-backups").start()
-                importing = True
         if states:   # before the first save or backup the tracker has: worked back from its change log
             data = self.store.hood(hood) or {}
             members = {g for h in states[0]["homes"].values() for g in h[2]}
@@ -1581,6 +1589,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(204, b"", "image/x-icon")
             if path == "/api/ping":
                 return self._send(200, {"app": "sims2-tracker", "version": VERSION})
+            if path == "/api/progress":   # how far a slow request has got (see App.progress)
+                return self._send(200, {"progress": self.app.progress.get(qs.get("key", [""])[0][:80])})
             if path == "/api/status":
                 w = self.watcher
                 return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION, "portable": PORTABLE,
@@ -1635,13 +1645,19 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "That neighborhood isn't in your game's save folder right now."})
                 if not self.app.cc_lock.acquire(blocking=False):
                     return self._send(409, {"error": "A check is already running. Try again in a moment."})
+                key = "cc:" + hood
                 try:
                     if self.app.parts is None:
                         self.app.parts = cc.GameParts(self.watcher.data_dir)
                     names = {int(s["guid"], 16): (s["first"], s["last"]) for s in (self.store.hood(hood) or {}).get("sims", [])}
                     location = os.path.dirname(os.path.dirname(folder))
-                    return self._send(200, cc.check(folder, location, self.app.parts.ready(), names))
+
+                    def prog(part, f, text):   # the game's parts (first time only) are the first 60%
+                        self.app.progress[key] = {"pct": round(60 * f if part == "game" else 60 + 40 * f), "text": text}
+                    game = self.app.parts.ready(lambda f: prog("game", f, "Listing the game's own parts (only the first time)"))
+                    return self._send(200, cc.check(folder, location, game, names, lambda f: prog("sims", f, "Checking each Sim's clothes and hair")))
                 finally:
+                    self.app.progress.pop(key, None)
                     self.app.cc_lock.release()
             if path == "/api/phone":   # the phone view: on or off, and its links
                 ph = self.app.phone
@@ -2105,7 +2121,10 @@ class Handler(BaseHTTPRequestHandler):
                     webbrowser.open(url)
                     return self._send(200, {"ok": True})
                 if action == "install":
-                    ok, message = UPDATER.install()
+                    try:
+                        ok, message = UPDATER.install(lambda pct, text: self.app.progress.__setitem__("update", {"pct": pct, "text": text}))
+                    finally:
+                        self.app.progress.pop("update", None)
                     self._send(200, {"ok": ok, "message": message})
                     if ok:
                         log.info("Closing so the new version starts next time.")

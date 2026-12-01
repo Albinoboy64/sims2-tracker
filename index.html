@@ -112,8 +112,17 @@ small { font-size: max(12px, .85em); }   /* never smaller than 12px */
 .away-box { border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; margin: 14px 0; }
 .space-need { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
 .space-need.bad { color: var(--danger); font-weight: 600; }
-.pbar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 6px 0 2px; max-width: 320px; }
-.pbar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .4s; }
+/* Progress bars (progHtml): a percentage when the tracker knows how far it has got, otherwise a moving
+   stripe that says "still working". Always with words saying what's happening. */
+.prog { margin: 8px 0 6px; max-width: 520px; }
+.prog .track { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; position: relative; }
+.prog .fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width .35s ease; }
+.prog.busy .fill { width: 35% !important; position: absolute; left: 0; animation: progslide 1.3s ease-in-out infinite; }
+@keyframes progslide { from { left: -35%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .prog.busy .fill { animation: none; width: 100% !important; opacity: .45; } }
+.prog small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.status .prog { margin: 0; min-width: 160px; }
+.status .prog small { display: inline; margin: 0 0 0 6px; }
 .ver-hist { list-style: none; margin: 6px 0 0; padding: 0 0 0 4px; border-left: 2px solid var(--line); }
 .ver-hist li { position: relative; padding: 2px 0 6px 12px; font-size: 12.5px; }
 .ver-hist li::before { content: ""; position: absolute; left: -6px; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
@@ -168,11 +177,32 @@ button.tag { cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; 
 .tlabel { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-right: 2px; }
 .tools .search { margin-right: 4px; }
 .corner { display: flex; gap: 6px; }
+/* guided tours */
+.tour-hole { position: fixed; z-index: 1000; border-radius: 12px; pointer-events: none; outline: 3px solid var(--accent);
+  box-shadow: 0 0 0 9999px color-mix(in srgb, #000 58%, transparent); transition: left .25s, top .25s, width .25s, height .25s; }
+.tour-block { position: fixed; inset: 0; z-index: 999; }
+.tour-card { position: fixed; z-index: 1001; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.35); padding: 14px 16px; }
+.tour-card h2 { margin: 2px 0 6px; font-size: 17px; }
+.tour-card p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; }
+.tour-count { font-size: 12px; color: var(--muted); font-weight: 600; }
+.tour-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tour-btns .spacer { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .tour-hole { transition: none; } }
+.tour-list { display: grid; gap: 6px; }
+.tour-pick { display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.tour-pick:hover, .tour-pick:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.tour-pick > span:first-child { font-size: 20px; width: 26px; text-align: center; }
+.tour-pick small { display: block; color: var(--muted); font-size: 12px; }
+.wn-ver { margin: 10px 0 2px; font-size: 14px; }
+.wn-list { margin: 0; padding-left: 20px; }
+.wn-list li { margin: 3px 0; }
 .upd-chip { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .upd-chip:hover { background: var(--accent-strong); }
 /* Looks: your own pretty / ugly rating */
 td.looks { white-space: nowrap; }
-.lk { background: none; border: 0; padding: 1px 3px; border-radius: 6px; font-size: 15px; line-height: 1; opacity: .18; cursor: pointer; filter: grayscale(1); }
+.lk { background: none; border: 0; padding: 1px 3px; border-radius: 6px; font-size: 15px; line-height: 1; opacity: .3; cursor: pointer; filter: grayscale(1); }
 tr:hover .lk, .lk:focus-visible { opacity: .55; }
 .lk.on { opacity: 1; filter: none; }
 .lk.on.like { opacity: .6; }
@@ -222,6 +252,8 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .menu-note { margin: 0 8px 2px; font-size: 12px; color: var(--muted); }
 .menu-foot { border-top: 1px solid var(--line); margin-top: 6px; padding: 6px 8px 2px; }
 .dot-on { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
+.legend.off { display: none; }
+.legend-x { margin-left: auto; padding: 0 4px; }
 .legend { display: flex; gap: 6px 18px; flex-wrap: wrap; padding: 0 20px 10px; color: var(--muted); font-size: 12.5px; }
 
 .loc-btn { max-width: 280px; }
@@ -243,7 +275,6 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .loc-row input.name:focus { border-color: var(--accent); background: var(--panel); outline: none; }
 .switch { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
 .switch input { accent-color: var(--accent); width: 16px; height: 16px; }
-.progress { display: inline-flex; align-items: center; gap: 8px; }
 .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -623,10 +654,6 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-hero h3 { margin: 0 0 4px; font-size: 16px; }
 .f3d-hero .lead { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .f3d-hero .btn.big { font-size: 15px; padding: 9px 18px; }
-.f3d-prog { margin: 6px 0 4px; }
-.f3d-prog .track { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
-.f3d-prog .fill { height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .35s ease; }
-.f3d-prog small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .f3d-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0 8px; }
 .f3d-bar select { max-width: 210px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; }
 .f3d-tree { --line3d: color-mix(in srgb, var(--accent) 55%, var(--line)); margin: 4px 0 0; }
@@ -805,8 +832,6 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .cc-item details { margin-top: 6px; }
 .cc-item summary { cursor: pointer; color: var(--accent-strong); }
 .cc-item ul { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
-.cc-progress { height: 10px; border-radius: 999px; background: var(--hh); overflow: hidden; max-width: 520px; margin: 10px 0; }
-.cc-progress i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
 .lvl { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
 .lvl.problem { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
 .lvl.note { background: var(--warn-soft); color: var(--warn); }
@@ -944,6 +969,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
     <div class="corner"><button class="btn small upd-chip" id="updChip" type="button" hidden title="A new version of the tracker is ready. Click for what's new and to update.">✨ Update ready</button>
       <a class="btn small" id="exportBtn" href="#" title="Download this neighborhood as an Excel spreadsheet">⬇ Export</a>
       <button class="btn small" id="settingsBtn" title="Settings: game folders, your data, and closing the tracker">⚙ Settings</button>
+      <button class="btn small" id="toursBtn" type="button" title="Guided tours of every part of the tracker">🎓 Tours</button>
       <button class="btn small" id="helpBtn" title="How the tracker works">? Help</button></div>
   </div>
   <div class="tools">
@@ -1005,6 +1031,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
     <span>Want your own play order? <button class="btn link small" data-rot-open style="padding:0">Drag households in 🔄 Rotation</button>.</span>
     <span>The tracker updates by itself every time you save in the game.</span>
     <span><b>Point at a neighborhood</b> to see its backups and other versions.</span>
+    <button class="btn link small legend-x" id="tipsHide" type="button" title="Hide these tips (🎓 Tours explains everything; Settings brings them back)">✕ Hide tips</button>
   </div>
 </header>
 
@@ -1124,20 +1151,238 @@ function toast(msg, bad, ms) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.className = "toast" + (bad ? " bad" : ""); }, ms || (bad ? 4200 : 1900));
 }
-/* First-run tour: three short steps, once (can be shown again from Help). */
-const TOUR = [
-  ["👋 Welcome!", "The tracker found your Sims 2 games by itself. Switch neighborhoods with the round buttons at the top, and games with 🎮."],
-  ["👆 Click to see more", "Click a Sim's name for everything about them, or a household name (in capitals) for the whole family. ☰ Sims & Columns chooses who and what is shown."],
-  ["🛡 Safe while you play", "Keep this window open: each save shows up here within seconds, and the tracker rests while the game runs. 🗂 Versions & Backups keeps copies of your neighborhoods."]];
-function showTour(step = 0) {
-  if (step >= TOUR.length) { store.set("toured", true); setHtml($("#tipBanner"), ""); return; }
-  const [title, text] = TOUR[step];
-  setHtml($("#tipBanner"), `<div class="banner" role="status">${title.split(" ")[0]} <div><b>${esc(title.slice(title.indexOf(" ") + 1))}</b> ${esc(text)}`
-    + `<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn small primary" id="tourNext">${step === TOUR.length - 1 ? "Got It" : `Next (${step + 1} of ${TOUR.length})`}</button>`
-    + `<button class="btn link small" id="tourSkip">Skip the tour</button></div></div></div>`);
-  $("#tourNext").onclick = () => showTour(step + 1);
-  $("#tourSkip").onclick = () => showTour(TOUR.length);
+/* ================= guided tours ================= */
+/* A tour dims the window, lights up one part at a time and says what it's for. "basics" runs once on the
+   first start; every tour can be run again from 🎓 Tours (top-right corner) or Help. Steps:
+   {at: CSS selector to light up (none: a card in the middle), title, text (our own HTML), go: run first
+   (open a panel or view)}. A step whose part isn't on screen is shown in the middle instead.
+   KEEP UP TO DATE: a new feature gets a step in the right tour, and every release gets a WHATS_NEW entry
+   (a test checks the current version has one). */
+const firstSim = () => data?.sims.find(s => s.playable && !s.dead && !s.gone) || data?.sims[0];
+const tourPanel = p => () => { if (data) openPanel(p); };
+const TOURS = {
+  basics: {icon: "👋", title: "The basics", about: "Finding your way around: neighborhoods, the table and the toolbar", steps: [
+    {title: "👋 Welcome to Sims 2 Tracker", text: "It reads your Sims 2 saves and shows everything about your neighborhoods: every Sim, household, relationship and change. It only reads your game's files; it never changes them unless you ask it to (for example when you make a backup). This tour takes a minute. Use the arrow keys or the buttons, and Esc to stop."},
+    {at: "#hoods", title: "Your neighborhoods", text: "Each round button is one of your neighborhoods. Click one to switch. Point at it to see its backups and other versions."},
+    {at: "#locMenu", title: "Your Sims 2 games", text: "If you have more than one Sims 2 folder (for example a second install), choose which game's neighborhoods to show here."},
+    {at: "#status", title: "Always up to date", text: "Keep this window open while you play: each time you <b>save in The Sims 2</b>, this page updates within a few seconds, and anything that changed glows for a moment. While the game runs, the tracker rests so it never slows the game down."},
+    {at: "#grid", title: "The table", text: "Every Sim, grouped by household in your play order. Click a <b>Sim's name</b> for everything about them, or a <b>household name</b> (in capitals) for the whole family. The 📋 table tour shows more."},
+    {at: ".search", title: "Search", text: "Find Sims by name, job, Lifetime Want, turn-on, talent badge or your notes. Sims with that name in your other neighborhoods show up too. Press <b>/</b> to jump here."},
+    {at: "#top .tools, .tools", title: "The toolbar", text: "Tools in groups: <b>Playing</b> (rotation, what's new, birthdays), <b>Family &amp; love</b> (family tree, relationships, baby planner, find a partner) and <b>Neighborhood</b> (album, stats, guides, lots, map, iconic Sims, custom content, health check). Each has a tour of its own."},
+    {at: "#verBtn", title: "Versions & Backups", text: "Keeps your neighborhoods safe: automatic backups after you play, copies you can switch between, and a fresh copy of the game's own neighborhoods."},
+    {at: "#toursBtn", title: "More tours, any time", text: "That's the basics! <b>🎓 Tours</b> has a short tour for every part of the tracker, and <b>? Help</b> explains everything in words. After an update, a window shows what's new."}]},
+  table: {icon: "📋", title: "The table", about: "Columns, your own notes and goals, rating looks, and moving columns", steps: [
+    {at: "#grid tr.hh", title: "Households", text: "Each household starts with its name in capitals, its place in your rotation (the round number), when you last played it and its money. Click the name for the whole family."},
+    {at: "#grid thead", title: "Columns", text: "The usual order: who they are, their life stage and next birthday, their partner, what they want, their work, then the rest. <b>Drag a heading</b> to move a column wherever you like (or select it and press Alt + arrow keys)."},
+    {at: '#grid th[data-col="looks"]', title: "💖 Looks", text: "Your own rating: 💖 pretty or 👎 ugly, one click (click again to clear). Handy for going through townies to find ones to play with. Ratings stay in the tracker; the game never sees them."},
+    {at: '#grid th[data-col="goal"]', title: "Custom goals", text: "Give any Sim your own goal (pick one or write your own). The tracker ticks it off ✓ when it comes true in your game."},
+    {at: '#grid th[data-col="notes"]', title: "Notes", text: "Notes for any Sim or household, with pictures if you like. They're kept in the tracker and searchable."},
+    {at: "#showMenu", title: "☰ Sims & Columns", text: "Choose who's listed (Family Bin, townies, Sims who died or left) and which extra columns show (skills, personality, school and work). It can also hide townies you rated ugly, and put moved columns back in the usual order."}]},
+  sim: {icon: "🧑", title: "A Sim's page", about: "Everything about one Sim: overview, relationships, story and history", steps: [
+    {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dHead", title: "A Sim's page", text: "Click any Sim's name to open their page. Click their face to see them at every life stage."},
+    {at: "#dActions", title: "Quick actions", text: "Rate their looks (💖 / 👎), find <b>👯 Similar faces</b> to rate everyone with a face like theirs at once, see their family tree, find them a partner, or open their household."},
+    {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (aims, school, work, love and what they need for their next promotion), <b>Relationships</b>, <b>Notes</b>, <b>Custom Goal</b>, <b>Story</b> (their life so far, as a story you can save) and <b>History</b> (every change the tracker has seen)."},
+    {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career and the promotion needs, turn-ons, talent badges, hobbies and more."}]},
+  playing: {icon: "🔄", title: "Rotation & what's new", about: "Who to play next, what changed, and birthdays", steps: [
+    {at: "#rotBtn", title: "🔄 Rotation", text: "Which household to play next, and for how long. The tracker notices who you played and moves the rotation on by itself."},
+    {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, leave some out, or let some sit out a round. Households away at university or downtown can have their own rotation."},
+    {at: "#recentBtn", title: "🕘 What's New", text: "Everything that changed in this neighborhood since you last looked, newest first: births, deaths, promotions, new couples, moves and more."},
+    {at: "#bdayBtn", title: "🎂 Birthdays", text: "Who grows up next. Sims only age while their household is played, so this shows Sim days left on each age bar."}]},
+  family: {icon: "🌳", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
+    {at: "#treeBtn", title: "🌳 Family Tree", text: "Anyone's family tree, and <b>Legacy</b> mode for following a legacy family: pick a founder and mark heirs, and the table shows each Sim's generation and role."},
+    {at: "#relBtn", title: "💞 Relationships", text: "Couples, crushes, best friends and enemies across the whole neighborhood."},
+    {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "👶 Baby Planner", text: "Pick any two Sims (townies too) to see their children: likely hair, eyes and skin, and <b>3D faces</b> of one possible child at every age, laid out like a family tree, made from the parents' faces the way the game mixes them."},
+    {at: "#partnerBtn", title: "💍 Find a Partner", text: "For a single Sim: who's free, turn-on matches, and what their children could look like."}]},
+  hood: {icon: "🏘", title: "Your neighborhood", about: "Album, stats, guides, lots, the map and iconic Sims", steps: [
+    {at: "#picsBtn", title: "📷 Album", text: "Your Storytelling snapshots and family albums, all in one place, with your notes."},
+    {at: "#statsBtn", title: "📈 Stats", text: "Charts and records: money, population, life stages, careers and life events over time."},
+    {at: "#guidesBtn", title: "📚 Guides", text: "The graveyard, every career's levels and what each promotion needs, and checklists (marked confirmed, reported or myth)."},
+    {at: "#lotsBtn", title: "🏘 Lots", text: "Every lot: who lives where, community and hobby lots, apartments, and each lot's description."},
+    {at: "#mapBtn", title: "🗺 Map", text: "The neighborhood drawn from your save, with houses from above. Click a lot for its picture and history; the time slider goes back through who lived where."},
+    {at: "#famousBtn", title: "✨ Iconic", text: "The fan favourites (Bella Goth, Don Lothario, Goopy GilsCarbo and more) with their stories and the fan memes about them, plus your neighborhood's own stars."}]},
+  safety: {icon: "🛡", title: "Health & backups", about: "Checking your save, backups and versions of your neighborhoods", steps: [
+    {at: "#healthBtn", title: "🩺 Health Check", text: "Looks for signs of damage in this neighborhood's save, in plain words, with what to do. It only looks; it never changes anything. The number shows how many things it found."},
+    {at: "#verBtn", title: "🗂 Versions & Backups", text: "Automatic backups after you play, kept for as long as you choose. Make extra versions of a neighborhood (for a challenge, say), switch between them, or start fresh with the game's own copy."},
+    {go: tourPanel({kind: "versions"}), at: "#dBody", title: "Your versions", text: "Each neighborhood with its backups and stored versions. Everything here asks first, works with the game closed, and can be undone or put back."}]},
+  cc: {icon: "🧵", title: "Custom content", about: "Checking, tidying and updating your mods safely", steps: [
+    {at: "#ccBtn", title: "🧵 Custom Content", text: "Checks everything in your game's Downloads folder: damaged files, mods that clash, missing meshes or textures, duplicates and heavy items, each explained in plain words, with what it is and a picture."},
+    {go: () => openCc(), at: "#ccview", title: "Safe changes, only on your click", text: "Put files aside (never deleted) with the game closed; a record of your Downloads is kept first, and <b>↩ Undo</b> puts everything back exactly. Files your Sims use need a second yes. After you play, the tracker asks if everything worked."},
+    {at: "#ccview", title: "Links and updates", text: "Link a mod to its Mod The Sims page and <b>🔄 Check for updates</b> (only when you press it). Updates are downloaded, unpacked and checked before anything changes. Mods that can't be downloaded again are kept for good in the <b>Mod Archive</b>, and mod-list backups keep a copy of your whole list."}]},
+  extras: {icon: "⚙", title: "Settings, phone & export", about: "Backups settings, the phone view, updates and Excel", steps: [
+    {at: "#exportBtn", title: "⬇ Export", text: "This neighborhood as an Excel spreadsheet."},
+    {go: tourPanel({kind: "settings"}), at: "#phoneBox", title: "📱 Phone view", text: "See your neighborhood on your phone over your home Wi-Fi (read-only, with a private link)."},
+    {at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. When there is one, a window shows what's new and <b>✨ Update ready</b> stays in the top-right corner until you update. Your notes and history are always kept."},
+    {at: "#dBody", title: "Your Sims 2 folders and data", text: "Which game folders to watch, where backups go, reminders, and closing the tracker."}]}};
+/* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
+   After an update, everything since the version you last used is shown, however many you skipped. */
+const WHATS_NEW = [
+  ["6.44", ["Progress bars everywhere something takes more than a moment, with real percentages where the tracker can tell how far it has got.",
+            "Guided tours: the basics, plus a tour for every part of the tracker. 🎓 Tours (top-right corner) runs any of them again.",
+            "This window: after an update, what's new since the version you last used, even if you skipped a few.",
+            "The tips under the toolbar can be hidden (✕ Hide tips); Settings brings them back.",
+            "Safer custom content: an archive that would unpack to far more than any mod (a \"zip bomb\") is refused."],
+    [{at: "#toursBtn", title: "🎓 Tours", text: "A short tour for every part of the tracker, any time."}]],
+  ["6.43", ["Baby Planner: the 3D faces are laid out like a family tree (parents on top, their child at every age below).",
+            "Drag a column's heading to move it; ☰ Sims & Columns puts them back.",
+            "💖 Looks: rate Sims pretty or ugly, and 👯 Similar faces rates everyone with a face like theirs at once.",
+            "A window tells you when a new version is ready, and ✨ Update ready stays in the corner."],
+    [{at: '#grid th[data-col="looks"]', title: "💖 Looks", text: "Rate any Sim 💖 pretty or 👎 ugly with one click. On a Sim's page, 👯 Similar faces rates everyone with a face like theirs at once."},
+     {at: "#grid thead", title: "Move columns", text: "Drag a heading to put the columns in your own order. ☰ Sims & Columns puts them back."}]],
+  ["6.42", ["✨ Iconic replaces Famous: the fan favourites, each with their story and the fan memes about them."],
+    [{at: "#famousBtn", title: "✨ Iconic", text: "Bella Goth, Don Lothario, Goopy GilsCarbo and the other fan favourites, with their stories and fan memes."}]],
+  ["6.41", ["Mods you put aside that can't be downloaded again are kept for good in the Mod Archive.", "Mod-list backups: a copy of the list of your mods (and the mods too, if you like)."], []],
+  ["6.40", ["Link mods to their Mod The Sims page, check for updates on your click, and update several at once."], []],
+  ["6.39", ["Custom content changes: put files aside safely with Undo, and after you play the tracker asks if everything worked."], []],
+  ["6.38", ["🧵 Custom Content on the toolbar, saying what each file is, with a picture."],
+    [{at: "#ccBtn", title: "🧵 Custom Content", text: "Everything in your Downloads folder, checked and explained."}]]];
+const vNum = v => String(v || "0").split(".").map(Number);
+const vCmp = (a, b) => { const x = vNum(a), y = vNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+
+let tour = null;
+function startTour(name, steps) {
+  endTour(false);
+  const t = TOURS[name];
+  tour = {name, steps: steps || t.steps, i: 0, title: t ? t.title : "What's new"};
+  document.body.insertAdjacentHTML("beforeend", `<div class="tour-hole" id="tourHole" aria-hidden="true"></div><div class="tour-block" id="tourBlock"></div>`
+    + `<div class="tour-card" id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourTitle"></div>`);
+  document.addEventListener("keydown", tourKeys, true);
+  window.addEventListener("resize", tourPlace);
+  tourShow();
 }
+async function tourShow() {
+  if (!tour) return;
+  const st = tour.steps[tour.i], n = tour.steps.length, last = tour.i === n - 1;
+  try {   // open what the step shows first (waiting for it, up to a few seconds)
+    if (st.go) await Promise.race([Promise.resolve(st.go()), new Promise(r => setTimeout(r, 4000))]);
+  } catch { /* the step still shows, in the middle */ }
+  await new Promise(r => setTimeout(r, st.go ? 250 : 30));
+  if (!tour) return;
+  const card = $("#tourCard");
+  card.innerHTML = `<div class="tour-count">${esc(tour.title)} · ${tour.i + 1} of ${n}</div><h2 id="tourTitle">${esc(st.title)}</h2><p>${st.text}</p>`
+    + `<div class="tour-btns"><button class="btn link small" id="tourEnd" type="button">${last ? "Close" : "End the tour"}</button><span class="spacer"></span>`
+    + (tour.i ? `<button class="btn small" id="tourBack" type="button">‹ Back</button>` : "")
+    + (last ? `<button class="btn small" id="tourMore" type="button">🎓 More tours</button><button class="btn small primary" id="tourNext" type="button">Finish</button>`
+            : `<button class="btn small primary" id="tourNext" type="button">Next ›</button>`) + `</div>`;
+  $("#tourNext").onclick = () => tourGo(1);
+  $("#tourBack") && ($("#tourBack").onclick = () => tourGo(-1));
+  $("#tourEnd").onclick = () => endTour(true);
+  $("#tourMore") && ($("#tourMore").onclick = () => { endTour(true); tourMenu(); });
+  const el = tourTarget(st);
+  el?.scrollIntoView?.({block: "nearest", inline: "nearest"});
+  tourPlace();
+  $("#tourNext").focus();
+}
+function tourTarget(st) {
+  if (!st.at) return null;
+  for (const sel of st.at.split(",")) {
+    const el = document.querySelector(sel.trim());
+    if (el && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden" && el.getBoundingClientRect().width > 0) return el;
+  }
+  return null;
+}
+function tourPlace() {
+  if (!tour) return;
+  const hole = $("#tourHole"), card = $("#tourCard"), el = tourTarget(tour.steps[tour.i]);
+  const W = innerWidth, H = innerHeight, cw = Math.min(380, W - 24);
+  card.style.width = cw + "px";
+  if (!el) {   // nothing to point at: a card in the middle of a dimmed window
+    Object.assign(hole.style, {left: W / 2 + "px", top: H / 2 + "px", width: "0px", height: "0px"});
+    card.style.left = (W - cw) / 2 + "px"; card.style.top = Math.max(12, (H - card.offsetHeight) / 2) + "px";
+    return;
+  }
+  const r = el.getBoundingClientRect(), pad = 6;
+  const box = {left: Math.max(4, r.left - pad), top: Math.max(4, r.top - pad), right: Math.min(W - 4, r.right + pad), bottom: Math.min(H - 4, r.bottom + pad)};
+  Object.assign(hole.style, {left: box.left + "px", top: box.top + "px", width: box.right - box.left + "px", height: box.bottom - box.top + "px"});
+  const ch = card.offsetHeight, gap = 12;
+  let x, y;
+  if (H - box.bottom >= ch + gap) { y = box.bottom + gap; x = box.left; }                 // below
+  else if (box.top >= ch + gap) { y = box.top - ch - gap; x = box.left; }                 // above
+  else if (box.left >= cw + gap) { x = box.left - cw - gap; y = box.top; }                // left (a part of a panel)
+  else if (W - box.right >= cw + gap) { x = box.right + gap; y = box.top; }               // right
+  else { x = (W - cw) / 2; y = H - ch - 12; }                                            // big part: over its bottom
+  card.style.left = Math.max(12, Math.min(W - cw - 12, x)) + "px";
+  card.style.top = Math.max(12, Math.min(H - ch - 12, y)) + "px";
+}
+function tourGo(d) {
+  if (!tour) return;
+  if (tour.i + d >= tour.steps.length) return endTour(true);
+  tour.i = Math.max(0, tour.i + d);
+  tourShow();
+}
+function tourKeys(e) {
+  if (!tour) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endTour(true); }
+  else if (e.key === "ArrowRight" && !e.target.closest?.("input,textarea,select")) { e.preventDefault(); e.stopPropagation(); tourGo(1); }
+  else if (e.key === "ArrowLeft" && !e.target.closest?.("input,textarea,select")) { e.preventDefault(); e.stopPropagation(); tourGo(-1); }
+  else if (e.key === "Tab") {   // keep the keyboard inside the card
+    const f = [...$("#tourCard").querySelectorAll("button")], i = f.indexOf(document.activeElement);
+    e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
+  }
+}
+function endTour(tidy) {
+  if (!tour) return;
+  const name = tour.name;
+  tour = null;
+  ["#tourHole", "#tourBlock", "#tourCard"].forEach(s => $(s)?.remove());
+  document.removeEventListener("keydown", tourKeys, true);
+  window.removeEventListener("resize", tourPlace);
+  if (name === "basics") store.set("toured", true);
+  if (tidy) {   // close what the tour opened
+    if (panel) closePanel();
+    for (const [view, btn] of [["#ccview", "#ccClose"], ["#mapview", "#mapClose"], ["#statsview", "#statsClose"], ["#treeview", "#treeClose"]])
+      if ($(view)?.classList.contains("show")) $(btn)?.click();
+  }
+}
+/* 🎓 Tours: every tour, and what's new in recent versions. */
+function tourMenu() {
+  const d = $("#ask");
+  if (d.open) d.close();
+  d.innerHTML = `<form method="dialog"><h2 id="askTitle">🎓 Guided tours</h2><div class="ask-body"><p class="hint" style="margin-top:0">Short tours that point at each part of the tracker. Use the arrow keys or the buttons; Esc stops.</p>`
+    + `<div class="tour-list">${Object.entries(TOURS).map(([k, t]) => `<button type="button" class="tour-pick" data-tour="${k}"><span aria-hidden="true">${t.icon}</span><span><b>${esc(t.title)}</b><small>${esc(t.about)}</small></span></button>`).join("")}`
+    + `<button type="button" class="tour-pick" data-tour-new><span aria-hidden="true">✨</span><span><b>What's new</b><small>The latest versions' new features</small></span></button></div></div>`
+    + `<div class="ask-btns"><button class="btn" id="askNo" type="submit">Close</button></div></form>`;
+  d.onclick = e => {
+    const b = e.target.closest("[data-tour]");
+    if (b) { d.close(); return startTour(b.dataset.tour); }
+    if (e.target.closest("[data-tour-new]")) { d.close(); whatsNew(WHATS_NEW[3]?.[0] || "0", pageVersion || WHATS_NEW[0][0], true); }
+  };
+  d.oncancel = null;
+  d.showModal();
+  d.querySelector(".tour-pick").focus();
+}
+/* After an update: what's new since the version this window last showed (several versions if skipped). */
+async function whatsNew(since, now, asked) {
+  const items = WHATS_NEW.filter(([v]) => vCmp(v, since) > 0 && vCmp(v, now) <= 0);
+  if (!items.length) return;
+  const d = $("#ask");
+  if (d.open) { if (!asked) return; d.close(); }
+  const steps = items.slice().reverse().flatMap(([, , s]) => s);
+  const shown = items.slice(0, 6), more = items.length - shown.length;
+  d.innerHTML = `<form method="dialog"><h2 id="askTitle">✨ ${asked ? "What's new" : `What's new since version ${esc(since)}`}</h2><div class="ask-body">`
+    + (!asked && items.length > 1 ? `<p class="hint" style="margin-top:0">You've updated past ${items.length} versions in one go: here's everything that's new.</p>` : "")
+    + shown.map(([v, notes]) => `<h3 class="wn-ver">Version ${esc(v)}</h3><ul class="wn-list">${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>`).join("")
+    + (more ? `<p class="hint">And ${more} more version${more === 1 ? "" : "s"} before that: see the release notes on GitHub.</p>` : "")
+    + `</div><div class="ask-btns"><button class="btn" id="askNo" type="submit">Close</button>`
+    + (steps.length ? `<button class="btn primary" type="button" id="wnTour">Show me (${steps.length} step${steps.length === 1 ? "" : "s"})</button>` : "") + `</div></form>`;
+  d.oncancel = null;
+  d.onclick = e => { if (e.target.closest("#wnTour")) { d.close(); startTour("whatsnew", steps); } };
+  d.showModal();
+  ($("#wnTour") || $("#askNo")).focus();
+}
+async function whatsNewCheck(version) {
+  if (!version) return;
+  let seen = store.get("seenVersion", null);
+  store.set("seenVersion", version);
+  if (!seen) {
+    if (!store.get("toured", false)) return;   // a new player: the basics tour instead
+    seen = "6.43";                              // updated from before this window existed
+  }
+  if (vCmp(seen, version) < 0) whatsNew(seen, version, false);
+}
+$("#toursBtn").onclick = () => tourMenu();
+$(".legend").classList.toggle("off", !!store.get("tipsOff", false));
+$("#tipsHide").onclick = () => { store.set("tipsOff", true); $(".legend").classList.add("off"); toast("Tips hidden. 🎓 Tours explains everything; ⚙ Settings brings them back"); };
+
 /* A few seconds after each save: what changed, in one line (the full list is in What's New). */
 async function saveSummary(d) {
   try {
@@ -1195,6 +1440,26 @@ function cached(name, build) {
 }
 const simsByGuid = () => cached("sims", () => new Map(data.sims.map(s => [s.guid, s])));
 const fullName = s => `${s.first} ${s.last}`.trim() || "Unnamed Sim";
+/* A progress bar: pct 0-100, or null when how far it has got can't be known (then a moving stripe). */
+function progHtml(pct, text, cls = "") {
+  const known = pct != null && isFinite(pct), p = known ? Math.max(2, Math.min(100, Math.round(pct))) : 0;
+  return `<div class="prog${known ? "" : " busy"} ${cls}" role="progressbar" aria-valuemin="0" aria-valuemax="100"${known ? ` aria-valuenow="${p}"` : ""} aria-label="${esc(text || "Working")}">`
+    + `<div class="track"><div class="fill" style="width:${known ? p : 35}%"></div></div><small>${esc(text || "Working…")}${known ? ` · ${p}%` : ""}</small></div>`;
+}
+/* While a slow request runs, ask the tracker how far it has got (App.progress on the server) and show it in el. */
+async function withProgress(key, el, first, promise) {
+  if (el) el.innerHTML = progHtml(null, first);
+  let done = false;
+  const tick = async () => {
+    while (!done) {
+      await new Promise(r => setTimeout(r, 400));
+      if (done) break;
+      try { const p = (await api(`/api/progress?key=${encodeURIComponent(key)}`)).progress; if (p && !done && el?.isConnected) el.innerHTML = progHtml(p.pct, p.text); } catch { /* keep the last bar */ }
+    }
+  };
+  tick();
+  try { return await promise; } finally { done = true; }
+}
 const famById = id => data.families.find(f => f.id === id);
 const notesFor = subject => data.journal?.[subject] || [];
 const mine = (s, f) => data.notes?.[s.guid]?.[f] ?? "";
@@ -1618,9 +1883,9 @@ function showWelcome(progress) {
   $("#hoods").innerHTML = ""; $("#locMenu").hidden = true;
   $("#dot").className = "dot idle";
   const busy = progress && progress.busy;
-  $("#status").innerHTML = busy ? `<span class="progress"><span class="spinner"></span>${esc(progress.message)}</span>` : "No neighborhoods yet";
+  $("#status").innerHTML = busy ? progHtml(progress.pct ?? null, progress.message) : "No neighborhoods yet";
   $("#main").innerHTML = `<div class="welcome"><h2>Welcome to your Sims 2 Tracker 👋</h2>`
-    + (busy ? `<p><span class="progress"><span class="spinner"></span><b>${esc(progress.message || "Looking for your Sims 2 games…")}</b></span></p><p>This only takes a moment the first time.</p>`
+    + (busy ? progHtml(progress.pct ?? null, progress.message || "Looking for your Sims 2 games…") + `<p>The first time takes a moment for each neighborhood.</p>`
     : `<p>The tracker looks for The Sims 2 on this PC by itself, but hasn't found any saved neighborhoods yet.</p>
       <ol><li>Start The Sims 2, open a neighborhood (for example Pleasantview), play for a moment and <b>save</b>. It appears here by itself.</li>
       <li>Or, if your saves are somewhere unusual: <button class="btn small" data-act="add-loc">➕ Add a Sims 2 folder…</button></li>
@@ -1671,7 +1936,11 @@ async function refresh(force) {
       if (panel && !panelDirty && !$("#drawer").contains(document.activeElement)) renderPanel();
     } catch (err) { console.error(err); toast("Part of the page couldn't be shown. Try switching neighborhoods.", true); }
     if (first || newSave) setTimeout(loadHealth, newSave ? 3000 : 0);
-    if (first && !store.get("toured", false)) showTour();
+    if (first && !welcomed) {   // once per start: the basics tour for a new player, or what's new after an update
+      welcomed = true;
+      if (!store.get("toured", false)) { store.set("seenVersion", pageVersion || ""); setTimeout(() => !tour && !$("#ask").open && startTour("basics"), 600); }
+      else whatsNewCheck(pageVersion);
+    }
   } catch (e) {
     if (e.message === "no such neighborhood") {   // it left the game (🗂 Versions & Backups): show another one
       if (!verReopen) await loadHoods().catch(() => {});
@@ -1683,7 +1952,7 @@ async function refresh(force) {
     setHtml($("#banner"), `<div class="banner" role="alert">⚠ <div><b>The tracker has stopped.</b> Open <b>Sims 2 Tracker</b> again to continue. This page reconnects by itself.</div></div>`);
   }
 }
-let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null;
+let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null, welcomed = false;
 /* A reminder when the game opens: babies born early in a session can copy an older sibling's
    looks ("first-born syndrome"), so roll the pacifier in Create-a-Sim first. Once per 6 hours. */
 function showPacifierTip() {
@@ -1699,7 +1968,7 @@ function setStatus() {
   const live = data.status === "live";
   if (progress && progress.busy) {
     $("#dot").className = "dot";
-    $("#status").innerHTML = `<span class="progress"><span class="spinner"></span>${esc(progress.message)}</span>`;
+    $("#status").innerHTML = progHtml(progress.pct ?? null, progress.message);
     return;
   }
   $("#dot").className = "dot" + (live ? "" : " idle");
@@ -1989,6 +2258,8 @@ function closePanel(force) {
 $("#shade").onclick = () => closePanel();
 function closeMenus() { $("#showMenu").open = false; }
 function setTabs(tabs) {
+  // a tab this panel doesn't have (an old link, or one carried over from another panel) opens its first tab
+  if (tabs.length && !tabs.some(([id]) => id === panel.tab)) panel.tab = tabs[0][0];
   $("#dTabs").innerHTML = tabs.map(([id, label, count]) => `<button class="tab" role="tab" data-tab="${id}" aria-selected="${panel.tab === id}" aria-controls="dBody" tabindex="${panel.tab === id ? 0 : -1}">${label}${count ? ` <span class="count">${count}</span>` : ""}</button>`).join("");
 }
 $("#dTabs").addEventListener("keydown", e => {   // arrow keys, Home and End move between tabs
@@ -2203,7 +2474,7 @@ function lookalikeHtml(s) {
   const st = panel.look;
   if (!st || st.guid !== s.guid) return "";
   const head = `<section class="lookalike" aria-label="Sims with a similar face"><h3>👯 Sims with a face like ${esc(s.first)}'s</h3>`;
-  if (st.busy) return head + `<div class="f3d-prog" role="progressbar" aria-valuenow="${st.pct || 0}" aria-valuemin="0" aria-valuemax="100"><div class="track"><div class="fill" style="width:${st.pct || 0}%"></div></div><small>${esc(st.text || "")}</small></div></section>`;
+  if (st.busy) return head + progHtml(st.pct || 0, st.text || "Comparing faces") + `</section>`;
   const r = st.res || {};
   const close = `<button class="btn small link" data-lk-close>Close</button>`;
   if (r.state === "error") return head + `<p class="hint">${esc(r.error || "Couldn't compare the faces.")}</p>${close}</section>`;
@@ -2473,8 +2744,7 @@ async function ccRefresh(autoStart) {
   if (st.state === "running") {
     const pct = Math.round((st.progress || 0) * 100);
     $("#ccBody").innerHTML = `<h3 style="margin-top:0">Checking your custom content…</h3>`
-      + `<div class="cc-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`
-      + `<p class="hint">${pct < 15 ? "First the tracker lists the game's own files (about half a minute), so it can tell what's yours." : "Reading every file in your Downloads folder. It only reads them: nothing is changed."}</p>`
+      + progHtml(pct, pct < 15 ? "First the tracker lists the game's own files (about half a minute, only the first time), so it can tell what's yours" : "Reading every file in your Downloads folder (it only reads them: nothing is changed)")
       + `<button class="btn small" data-cc="stop">Stop</button>`;
     ccTimer = setTimeout(() => ccRefresh(false), 900);
     return;
@@ -2528,7 +2798,7 @@ function ccUpdatesHtml() {
   const links = Object.values(ccSrc.sources).filter(e => e.page);
   const u = ccSrc.update;
   let out = links.length || ccCheck ? `<div class="cc-updates"><button class="btn small" data-cc-check>🔄 Check for updates</button> <small class="hint">${links.length ? `${new Set(links.map(e => e.page)).size} Mod The Sims page${new Set(links.map(e => e.page)).size === 1 ? "" : "s"} linked. Only checked when you press this.` : ""}</small>` : "";
-  if (u.state === "running") out += `<p>⏳ ${esc(u.text || "Getting the update ready…")}</p>`;
+  if (u.state === "running") out += progHtml(u.progress != null ? u.progress * 100 : null, u.text || "Getting the update ready");
   if (u.state === "error") out += `<p class="cc-bad">⚠ ${esc(u.error)}</p>`;
   if (ccCheck) {
     out += ccCheck.updates.length ? `<ul class="cc-up-list">` + ccCheck.updates.map(x => `<li><b><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></b>: ${esc(x.new.map(f => f.name).join(", "))} <button class="btn small" data-cc-update="${x.page}">⬇ Update</button></li>`).join("") + `</ul>`
@@ -2573,6 +2843,8 @@ async function ccUpdateRun(body) {
 let ccArch = null;
 const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
 async function ccAskBackup() {
+  // not over a tour or another question, and only while the custom content page is still open (asked next time otherwise)
+  if (tour || $("#ask").open || !$("#ccview").classList.contains("show")) return;
   const v = await choose({title: "Keep a backup of your custom content?",
     html: `<p>If something ever goes wrong with your Downloads folder, a backup brings it back. It's kept in the tracker's data folder until you delete it (at the bottom of this page).</p>`,
     options: [["files", "💾 Yes: my mod files and the list", true], ["list", "📝 Just the list (names, load order and where they came from)"], ["no", "No thanks"]]});
@@ -2590,7 +2862,7 @@ function ccArchiveHtml() {
         + ` <button class="btn link small" data-arch-restore="${esc(e.id)}" title="Copy it back into Downloads (the kept copy stays; Undo takes it out again)">↩ Put back in Downloads</button>`
         + ` <button class="btn link small" data-arch-delete="${esc(e.id)}" data-arch-name="${esc(e.name)}">🗑 Delete</button></li>`).join("") + `</ul>` : `<p class="hint">Nothing here yet.</p>`)
     + `</section><section class="cc-group cc-keep"><h3>💾 Mod-list backups <span class="count">${b.length}</span></h3>`
-    + (job?.state === "running" ? `<p>⏳ Making a backup…</p>` : job?.state === "error" ? `<p class="cc-bad">⚠ ${esc(job.error)}</p>` : "")
+    + (job?.state === "running" ? progHtml(job.pct ?? null, job.files ? "Making a backup of your mods and their list" : "Making a backup of your mod list") : job?.state === "error" ? `<p class="cc-bad">⚠ ${esc(job.error)}</p>` : "")
     + (b.length ? `<ul class="cc-keep-list">` + b.map(x => `<li><b>${esc(when(x.made))}</b> <small class="hint">${x.count} files · ${x.with_files ? `mods and list, ${mb(x.size)}` : "the list only"}</small>`
         + ` <button class="btn link small" data-bk-restore="${esc(x.name)}" data-bk-files="${x.with_files ? 1 : ""}">${x.with_files ? "↩ Put back what's missing" : "🔍 What's missing now?"}</button>`
         + ` <button class="btn link small" data-bk-delete="${esc(x.name)}">🗑 Delete</button></li>`).join("") + `</ul>` : `<p class="hint">No backups yet.</p>`)
@@ -2744,8 +3016,10 @@ function ccAffectsHtml(files) {
 }
 function ccEmpty(st) {
   return `<div class="banner good">✅ <div><b>No custom content in this game.</b> There's no Downloads folder in ${esc(st.game)}, so nothing to check.</div></div>`
-    + `<p class="hint">Custom content goes in <code>${esc(st.folder)}</code>.</p>`;
+    + `<p class="hint">Custom content (.package files, often downloaded as .zip or .rar) goes in a folder called <b>Downloads</b> here: <code>${esc(st.folder)}</code>. Once there's some, this page checks it all, says what each file is, and helps you tidy and update it safely.</p>`
+    + `<p><button class="btn small" type="button" data-cc-tour>🎓 Take the custom content tour</button></p>`;
 }
+document.addEventListener("click", e => { if (e.target.closest("[data-cc-tour]")) { $("#ccClose")?.click(); startTour("cc"); } });
 function renderCc() {
   const st = ccLast, r = st?.report;
   if (!r) return;
@@ -2813,7 +3087,7 @@ $("#ccBody").addEventListener("click", async e => {
   const pics = e.target.closest("[data-cc-pics]");
   if (pics) {
     const box = pics.closest(".cc-src").querySelector(".cc-pics");
-    box.innerHTML = `<p class="hint">Fetching the pictures from Mod The Sims…</p>`;
+    box.innerHTML = progHtml(null, "Fetching the pictures from Mod The Sims");
     try { const r = await api(`/api/ccsources/pictures?page=${pics.dataset.ccPics}`); box.innerHTML = r.pictures.length ? r.pictures.map(u => `<img src="${esc(u)}" alt="A picture from the mod's page">`).join("") : `<p class="hint">${esc(r.error || "The page has no pictures.")}</p>`; }
     catch (err) { box.innerHTML = `<p class="hint">${esc(err.message)}</p>`; }
     return;
@@ -2822,7 +3096,8 @@ $("#ccBody").addEventListener("click", async e => {
   if (manual) return ccUpdateRun({file: manual.dataset.ccManual});
   if (e.target.closest("[data-cc-check]")) {
     const b = e.target.closest("[data-cc-check]"); b.disabled = true; b.textContent = "🔄 Checking Mod The Sims…";
-    try { ccCheck = await api("/api/ccsources", {instance: ccInst, action: "check"}); if (ccCheck.error) toast(ccCheck.error, true); } catch (err) { toast(err.message, true); }
+    const bar = document.createElement("div"); b.after(bar);
+    try { ccCheck = await withProgress(`mts:${ccInst}`, bar, "Reading your Mod The Sims pages", api("/api/ccsources", {instance: ccInst, action: "check"})); if (ccCheck.error) toast(ccCheck.error, true); } catch (err) { toast(err.message, true); }
     return renderCc();
   }
   const upd = e.target.closest("[data-cc-update]");
@@ -2935,6 +3210,7 @@ async function loadMapSummary(first) {
   MAP.idx = Math.min(MAP.idx, Math.max(0, MAP.states.length - 1));
   renderAreaTabs(); setupTime();
   clearTimeout(MAP.poll);
+  MAP.importing = sum.importing || null;
   if (sum.importing) MAP.poll = setTimeout(() => mapOpen() && loadMapSummary(false).then(() => { drawLots(); renderMapSide(); }), 2500);
 }
 function renderAreaTabs() {
@@ -2948,7 +3224,7 @@ async function showArea(key) {
   renderAreaTabs();
   let g = MAP.geo[MAP.area];
   if (!g) {
-    $("#mapSide").innerHTML = `<p class="hint">Drawing the map…</p>`;
+    $("#mapSide").innerHTML = progHtml(null, "Reading the map from your save");
     try { g = MAP.geo[MAP.area] = await api(`/api/hood/${mapKey()}/map/${encodeURIComponent(MAP.area)}.json`); }
     catch (e) { $("#mapSide").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
   }
@@ -3212,6 +3488,11 @@ function changesHtml(g) {
 function renderMapSide() {
   const g = MAP.geo[MAP.area], side = $("#mapSide");
   if (!g) return;
+  queueMicrotask(() => {   // reading backups for the time slider: how far it has got, above the lot list
+    if (!MAP.importing || !Array.isArray(MAP.importing) || side.querySelector(".map-import")) return;
+    const [k, n] = MAP.importing;
+    side.insertAdjacentHTML("afterbegin", progHtml(100 * k / Math.max(n, 1), `Reading your backups for the time slider: ${k} of ${n}`, "map-import"));
+  });
   const st = curState();
   if (MAP.sel == null) {
     const lots = g.lots.filter(l => l.type !== 9);
@@ -3743,10 +4024,7 @@ function f3dBar(pct, text) {
   const box = $("#f3dProg");
   if (!box) return;
   if (pct === null) { box.innerHTML = ""; return; }
-  if (!box.firstChild) box.innerHTML = `<div class="f3d-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="track"><div class="fill"></div></div><small></small></div>`;
-  box.querySelector(".f3d-prog").setAttribute("aria-valuenow", Math.round(pct));
-  box.querySelector(".fill").style.width = Math.max(3, Math.min(100, pct)) + "%";
-  box.querySelector("small").textContent = text ? `${text}… ${Math.round(pct)}%` : `${Math.round(pct)}%`;
+  box.innerHTML = progHtml(pct, text || "Making the faces");
 }
 async function f3dLoad(A, B) {
   const st = panel.f3d, pair = st.pair;
@@ -4421,8 +4699,7 @@ $("#dBody").addEventListener("click", e => { if (e.target.closest("#ccAll") && p
 $("#dBody").addEventListener("click", async e => {
   if (!e.target.closest("#ccRun") || panel?.kind !== "health") return;
   const box = $("#ccBox");
-  box.innerHTML = `<p class="hint"><span class="spinner"></span> Checking… The first time takes about half a minute while the tracker lists the game's own parts.</p>`;
-  try { panel.cc = await api(`/api/cc/${encodeURIComponent(current)}`); box.innerHTML = ccHtml(panel.cc); }
+  try { panel.cc = await withProgress("cc:" + current, box, "Starting the check", api(`/api/cc/${encodeURIComponent(current)}`)); box.innerHTML = ccHtml(panel.cc); }
   catch (err) { box.innerHTML = `<p class="hint">Couldn't check: ${esc(err.message)}</p><button class="btn small" id="ccRun" type="button">Try again</button>`; }
 });
 $("#guidesBtn").onclick = () => data && openPanel({kind: "guides", tab: "graves"});
@@ -4591,7 +4868,7 @@ async function renderSettingsPanel() {
     + (hidden.length ? `<details style="margin:4px 0 12px"><summary class="hint" style="cursor:pointer">${hidden.length} hidden folder${hidden.length > 1 ? "s" : ""}</summary>`
         + hidden.map(i => `<div class="loc-row off"><b>${esc(i.label)}</b><div class="path">${esc(i.path)}</div><button class="btn small" data-inst-unhide="${i.id}">Show again</button></div>`).join("") + `</details>` : "")
     + `<div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-act2="add-loc">➕ Add a Sims 2 folder…</button>
-       <button class="btn" data-act2="rescan" ${deep.running ? "disabled" : ""}>${deep.running ? `<span class="spinner"></span> Searching this PC…` : "🔍 Search this PC again"}</button></div>
+       <button class="btn" data-act2="rescan" ${deep.running ? "disabled" : ""}>${deep.running ? "Searching this PC…" : "🔍 Search this PC again"}</button></div>${deep.running ? progHtml(null, "Searching this PC's drives for Sims 2 saves (a minute or two)") : ""}
        <p class="hint">${deep.last ? "Last full search: " + when(deep.last) + ". " : ""}The tracker searches your drives about once a week, reading folder names only.</p>`;
   $("#dBody").innerHTML = `<h3 class="sec" style="margin-top:0">Neighborhood backups &amp; versions</h3>
     <p style="margin:0 0 8px">Backups, their settings, and other versions of your neighborhoods now have their own screen.</p>
@@ -4599,6 +4876,7 @@ async function renderSettingsPanel() {
     <h3 class="sec">Updates</h3>
     <div id="updBox"><p class="hint" style="margin-top:0">Checking…</p></div>
     <h3 class="sec">Reminders</h3>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="tipsChk" ${store.get("tipsOff", false) ? "" : "checked"}> 💡 Show the tips under the toolbar</label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pacifierChk" ${store.get("pacifierOff", false) ? "" : "checked"}> 🍼 Remind me to roll the pacifier when the game opens</label>
     <p class="hint" style="margin:2px 0 0 26px">Helps new babies get their own looks instead of copying an older sibling.</p>
     <h3 class="sec">📱 Phone view</h3>
@@ -4617,6 +4895,7 @@ async function renderSettingsPanel() {
     <p class="hint">Sims 2 Tracker ${esc(st.version)}</p>`;
   renderUpdBox();
   renderPhoneBox();
+  $("#tipsChk").onchange = e => { store.set("tipsOff", !e.target.checked); $(".legend").classList.toggle("off", !e.target.checked); };
   $("#pacifierChk").onchange = e => { store.set("pacifierOff", !e.target.checked); toast(e.target.checked ? "Pacifier reminder on" : "Pacifier reminder off"); };
 }
 /* The phone view: a read-only copy of the tracker for a phone or tablet on the same home network (phone.py). */
@@ -4718,9 +4997,9 @@ function renderVersionsBody() {
   const r = verData, job = r.job || {};
   if (panel.home && !r.hoods.some(h => h.home === panel.home)) panel.home = null;
   let html = "";
-  if (job.running) html += `<div class="banner" role="status" style="margin:0 0 12px"><span class="spinner"></span><div><b>${esc(job.title)}…</b> ${esc(job.message || "")}`
-    + (job.pct != null ? `<div class="pbar" role="progressbar" aria-valuenow="${Number(job.pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Progress"><i style="width:${Number(job.pct)}%"></i></div><small>${Number(job.pct)}%</small>` : "")
-    + `<br>Please don't start The Sims 2 until this is done.</div></div>`;
+  if (job.running) html += `<div class="banner" role="status" style="margin:0 0 12px"><div style="flex:1"><b>${esc(job.title)}…</b>`
+    + progHtml(job.pct != null ? Number(job.pct) : null, job.message || "Working")
+    + `Please don't start The Sims 2 until this is done.</div></div>`;
   else if (verResult && Date.now() / 1000 - verResult.at < 300)
     html += `<div class="banner${verResult.ok ? " good" : ""}" role="status" style="margin:0 0 12px">${verResult.ok ? "✅" : "⚠"} <div>${esc(verResult.message)}</div></div>`;
   const keptNote = Object.values(r.last || {}).filter(x => x?.kept && Date.now() / 1000 - x.at < 86400).map(x => x.kept);
@@ -5024,7 +5303,7 @@ $("#dBody").addEventListener("click", async e => {
   const chk = e.target.closest("[data-ver-check]");
   if (chk) {
     const box = $("#bkCheck"), name = chk.dataset.verCheck, made = verFind(current).v?.backups.find(x => x.name === name)?.made;
-    box.innerHTML = `<p class="hint"><span class="spinner"></span> Reading the backup from ${esc(when(made))}…</p>`;
+    box.innerHTML = progHtml(null, `Reading the backup from ${when(made)} and comparing it with your save`);
     try { const r = await api(`/api/backup/${encodeURIComponent(current)}`, {compare: name}); if ($("#bkCheck")) $("#bkCheck").innerHTML = backupCheckHtml(r, made); }
     catch (err) { if ($("#bkCheck")) box.innerHTML = `<p class="hint">${esc(err.message)}</p>`; }
   }
@@ -5129,6 +5408,10 @@ function renderHelpPanel() {
   $("#dBody").innerHTML = `<div class="help">
     <nav class="help-toc" aria-label="Help topics"><button class="chip-btn" data-help-jump="hg0">Getting started</button><button class="chip-btn" data-help-jump="hg1">Playing</button><button class="chip-btn" data-help-jump="hg2">Family &amp; love</button><button class="chip-btn" data-help-jump="hg3">Neighborhood</button><button class="chip-btn" data-help-jump="hg4">Backups, data &amp; settings</button></nav>
     <h2 class="help-group" id="hg0">Getting started</h2>
+    <h3>🎓 Guided tours</h3>
+    <p>The first time, a short tour shows you around. <b>🎓 Tours</b> in the top-right corner has a tour for every part of the tracker, any time: each one dims the window and points at one part at a time (arrow keys or the buttons; Esc stops). After an update, a window shows what's new since the version you last used, even if you skipped a few, and can show you the new parts.</p>
+    <h3>Progress bars</h3>
+    <p>Anything that takes more than a moment (reading your neighborhoods the first time, 3D faces, comparing faces, checking custom content, backups, downloading an update) shows a bar saying what it's doing, with a percentage whenever the tracker can tell how far it has got, or a moving stripe when it can't.</p>
     <h3>It updates by itself</h3>
     <p>Keep the tracker window open while you play. Every time you <b>save in The Sims 2</b>, this page updates within a few seconds. Anything that changed glows yellow for a moment.</p>
     <p>The tracker only <b>looks at</b> your game. It never changes your saves, so it's safe with any neighborhood.</p>
@@ -5136,7 +5419,7 @@ function renderHelpPanel() {
     <p>The tracker finds The Sims 2 on your PC by itself, including the Ultimate Collection, the Legacy Collection (Steam or EA app), older versions, backups and copies on other drives. Each one is a separate <b>game folder</b>. Switch between them with the 🎮 button at the top left.</p>
     <p>Switch neighborhoods with the round buttons next to it. Custom neighborhoods and copies are all picked up. If two have the same name, their folder name (like N004) is shown too. A greyed-out one isn't in your game folder right now, but the tracker still remembers it.</p>
     <p>Saves somewhere unusual? Use <b>🎮 ▾ → Add a Sims 2 folder…</b> and pick the folder that has a <i>Neighborhoods</i> folder inside.</p>
-    <p><button class="btn small" id="tourAgain" type="button">Show the 3-step tour again</button></p>
+    <p><button class="btn small primary" id="tourAgain" type="button">🎓 Guided tours</button> A short tour of every part of the tracker; also in the top-right corner, any time.</p>
     <h3>Keyboard shortcuts</h3>
     <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>M</b> Map · <b>I</b> Iconic · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
     <h3>🗺 Neighborhood map</h3>
@@ -5231,7 +5514,7 @@ function renderHelpPanel() {
   </div>`;
 }
 $("#helpBtn").onclick = () => openPanel({kind: "help"});
-$("#dBody").addEventListener("click", e => { if (e.target.closest("#tourAgain")) { closePanel(); showTour(0); } });
+$("#dBody").addEventListener("click", e => { if (e.target.closest("#tourAgain")) { closePanel(); tourMenu(); } });
 $("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-help-jump]"); if (j) document.getElementById(j.dataset.helpJump)?.scrollIntoView({behavior: smooth(), block: "start"}); });
 
 /* ================= family tree ================= */
@@ -6284,7 +6567,7 @@ function renderUpdBanner() {
   const chip = $("#updChip");
   chip.hidden = !UPD?.available;
   if (UPD?.available) chip.title = `Version ${UPD.latest} is ready (you have ${UPD.version}). Click for what's new and to update.`;
-  if (UPD?.available && !updPopped && !$("#ask").open) { updPopped = true; showUpdPopup(); }
+  if (UPD?.available && !updPopped && !$("#ask").open && !tour) { updPopped = true; showUpdPopup(); }
 }
 async function showUpdPopup() {
   if (!UPD?.available || $("#ask").open) return;
@@ -6319,8 +6602,11 @@ async function updAction(what) {
     if (what === "check") { toast("Checking for updates…"); await api("/api/update", {action: "check"}); await loadUpdate(); toast(UPD.available ? `✨ Version ${UPD.latest} is available` : UPD.error ? UPD.error : "You have the latest version ✓", !!UPD.error); return; }
     if (what === "install" || what === "install-now") {
       if (what === "install" && !confirm(`Update the tracker to version ${UPD.latest}? It downloads the new version from GitHub, then closes so it can start fresh. Your notes and history are kept.`)) return;
-      toast("Downloading the update… this takes a moment");
-      const r = await api("/api/update", {action: "install"});
+      const d = $("#ask");
+      d.innerHTML = `<form><h2 id="askTitle">Updating to version ${esc(UPD.latest)}…</h2><div class="ask-body" id="updProg"></div><p class="hint">Please keep this window open. The tracker closes by itself when it's done.</p></form>`;
+      d.oncancel = e => e.preventDefault();
+      if (!d.open) d.showModal();
+      const r = await withProgress("update", $("#updProg"), "Starting the download", api("/api/update", {action: "install"})).finally(() => { if (d.open) d.close(); });
       if (!r.ok) return toast(r.message, true);
       trackerClosed = true; closePanel(true);
       document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>Updated to version ${esc(UPD.latest)} 🎉</h2><p>Close this window and open <b>Sims 2 Tracker</b> again to start the new version. Your notes and history are all still there.</p></div>`;

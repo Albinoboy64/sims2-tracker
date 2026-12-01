@@ -86,7 +86,7 @@ class Backups:
     def _dir(self, inst):
         return os.path.join(self.root, f"game-{int(inst)}")
 
-    def make(self, inst, downloads, sources=None, with_files=False):
+    def make(self, inst, downloads, sources=None, with_files=False, progress=None):
         """A new backup of Downloads: its list (load order, sizes, SHA-256, sources) and, if asked, the files."""
         made = time.time()
         name = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(made))
@@ -97,8 +97,12 @@ class Backups:
         safefile.write_json(os.path.join(work, "list.json"), listing, indent=1)
         if with_files:
             with zipfile.ZipFile(os.path.join(work, "files.zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
-                for rel, _, _ in files:
+                total, done = sum(r[1] for r in files) or 1, 0
+                for rel, size, _ in files:
                     z.write(os.path.join(downloads, rel), rel.replace(os.sep, "/"))
+                    done += size
+                    if progress:
+                        progress(done / total)
         final = os.path.join(self._dir(inst), name)
         os.replace(work, final)
         return self.info(inst, name)

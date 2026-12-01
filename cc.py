@@ -42,7 +42,7 @@ class GameParts:
                 out += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
         return sorted(out)
 
-    def ready(self):
+    def ready(self, progress=None):
         with self._lock:
             if self.parts is not None:
                 return self.parts, self.groups
@@ -58,7 +58,9 @@ class GameParts:
             except (OSError, ValueError, KeyError):
                 pass
             parts = set()
-            for p in pkgs:
+            for k, p in enumerate(pkgs):
+                if progress and k % 20 == 0:
+                    progress(k / max(len(pkgs), 1))
                 try:
                     parts.update((e[1], e[2]) for e in face3d._package_index(p) if e[0] == face3d.T_GZPS)
                 except (OSError, ValueError, IndexError):
@@ -95,14 +97,17 @@ def scan_downloads(folder):
     return out
 
 
-def check(hood_dir, location, game, names=None):
+def check(hood_dir, location, game, names=None, progress=None):
     """Custom content in one neighborhood. `game` = (parts, groups) from GameParts.ready().
     `names` = {guid: (first, last)}. Returns a summary for the page."""
     parts, groups = game
     dl = scan_downloads(os.path.join(location, "Downloads"))
     missing, using, checked = [], 0, 0
     import sims2data
-    for f in sorted(os.listdir(os.path.join(hood_dir, "Characters")) if os.path.isdir(os.path.join(hood_dir, "Characters")) else []):
+    chars = sorted(os.listdir(os.path.join(hood_dir, "Characters")) if os.path.isdir(os.path.join(hood_dir, "Characters")) else [])
+    for k, f in enumerate(chars):
+        if progress and k % 10 == 0:
+            progress(k / max(len(chars), 1))
         if not f.lower().endswith(".package"):
             continue
         path = os.path.join(hood_dir, "Characters", f)

@@ -845,10 +845,6 @@ class Store:
                 self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{hood}:{key}", json.dumps(value)))
 
     # ---------- Storytelling pictures ----------
-    def picture_names(self, hood):
-        with self.lock:
-            return {r["name"] for r in self.conn.execute("SELECT name FROM pictures WHERE hood=?", (hood,))}
-
     def add_pictures(self, hood, pics, max_bytes=8_000_000):
         """Copy new Storytelling pictures into the tracker (so they survive if the game
         later drops them) and refresh album details for ones it already has."""

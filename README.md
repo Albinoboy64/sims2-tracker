@@ -24,6 +24,17 @@ Click **More info → Run anyway**.
 - **Start it:** double-click **Sims 2 Tracker.exe**. It opens in its own window,
   finds your games by itself and reads your neighborhoods (the first time takes
   a minute). Close the window and the tracker stops.
+- **Guided tours:** the first time, a short tour shows you around. **🎓 Tours**
+  (top-right corner) has a tour for every part of the tracker (the table, a Sim's
+  page, rotation, family and love, your neighborhood, health and backups, custom
+  content, settings), any time. After an update, a window shows what's new since
+  the version you last used, even if you skipped several, with a tour of the new
+  parts.
+- **Progress bars:** anything that takes more than a moment shows a bar with what
+  it's doing, and a percentage whenever the tracker can tell how far it has got
+  (otherwise a moving stripe that says it's still working).
+- **Tips:** the tips under the toolbar can be hidden (✕ Hide tips); **⚙ Settings**
+  brings them back.
 - **Shortcuts:** **⚙ Settings → Shortcuts** adds it to your desktop and Start menu.
 - **While you play:** keep it open. Each time you save in the game, it updates.
   While The Sims 2 is open the tracker rests: it drops to low priority, its window

@@ -10,7 +10,6 @@ import logging
 import os
 import re
 import shutil
-import tempfile
 import time
 import urllib.request
 import zipfile
@@ -110,7 +109,7 @@ class Updater:
             except OSError:
                 pass
 
-    def install(self):
+    def install(self, progress=None):
         """Download the latest release, check it, and swap the whole app folder for the new one.
         Returns (ok, message). The previous app folder is kept as app.previous; if the new version
         doesn't start, the launcher puts it back."""
@@ -126,7 +125,18 @@ class Updater:
                 final = urlparse(r.geturl()).hostname or ""
                 if not (final == "github.com" or final.endswith(".githubusercontent.com")):
                     return False, "The download came from an unexpected place, so it wasn't installed."
-                blob = r.read(MAX_DOWNLOAD + 1)
+                total = int((getattr(r, "headers", None) or {}).get("Content-Length") or 0)
+                chunks, got = [], 0
+                while got <= MAX_DOWNLOAD:   # in pieces, so the page can show how far the download has got
+                    piece = r.read(256 * 1024)
+                    if not piece:
+                        break
+                    chunks.append(piece); got += len(piece)
+                    if progress:
+                        progress(round(90 * got / total) if total else None, f"Downloading: {got / 1e6:.1f} MB" + (f" of {total / 1e6:.1f} MB" if total else ""))
+                blob = b"".join(chunks)
+                if progress:
+                    progress(95, "Checking the download")
             if len(blob) > MAX_DOWNLOAD:
                 return False, "The download was unexpectedly large, so it wasn't installed."
             want = str(self.state.get("digest") or "")

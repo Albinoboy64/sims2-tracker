@@ -47,7 +47,8 @@
   const settle = async () => { await sleep(120); await until(() => !/Loading…|Reading…/.test(q("#dBody").textContent), "loading", 4000).catch(() => {}); };
   async function closeAll() {
     for (let i = 0; i < 4 && overlayOpen(); i++) { key("Escape"); await sleep(80); }
-    ok(!overlayOpen(), "Escape didn't close everything");
+    ok(!overlayOpen(), "Escape didn't close everything: " + JSON.stringify({panel: panel?.kind, views: ["#treeview", "#statsview", "#mapview", "#ccview"].filter(s => q(s).classList.contains("show")),
+      dialog: q("#ask").open, tour: !!q("#tourCard"), focus: document.activeElement?.id || document.activeElement?.tagName}));
   }
   async function everyTab(where) {
     const seen = new Set();
@@ -72,9 +73,10 @@
 
     await check("the welcome tour shows once and goes away", async () => {
       await until(() => q("#tourNext"), "the tour");
-      for (let i = 0; i < 5 && q("#tourNext"); i++) { q("#tourNext").click(); await sleep(30); }
-      ok(!q("#tourNext"), "the tour didn't finish");
+      for (let i = 0; i < 20 && q("#tourCard"); i++) { await until(() => q("#tourNext"), "the next step"); q("#tourNext").click(); await sleep(60); }
+      ok(!q("#tourCard"), "the tour didn't finish");
       eq(store.get("toured", false), true, "remembered");
+      ok(!overlayOpen(), "the tour left something open");
     });
 
     await check("pets aren't listed as Sims", async () => {
@@ -230,6 +232,51 @@
       await until(() => panel?.kind === "sim" && panel.guid === "0000e003", "Goopy's page");
       ok(/Iconic/.test(q("#dBody").textContent) && /Goopy Carbonara/.test(q("#dBody").textContent), "Goopy's page doesn't show his bio and memes");
       await closeAll();
+    });
+
+    await check("every guided tour runs to the end and finds what it points at", async () => {
+      const missing = [];
+      for (const [name, t] of Object.entries(TOURS)) {
+        startTour(name);
+        for (let i = 0; i < t.steps.length; i++) {
+          await until(() => q("#tourCard h2")?.textContent === t.steps[i].title, `${name} step ${i + 1}`);
+          await sleep(20);
+          if (t.steps[i].at && !tourTarget(t.steps[i])) missing.push(`${name}: ${t.steps[i].at}`);
+          ok(/\d+ of \d+/.test(q(".tour-count").textContent), "no step count");
+          q("#tourNext").click();
+        }
+        await until(() => !q("#tourCard"), `${name} ends`);
+        await sleep(80);
+        ok(!overlayOpen(), `the ${name} tour left something open`);
+      }
+      eq(missing.filter(m => !/#locMenu/.test(m)), [], "steps pointing at nothing");
+    });
+
+    await check("What's new lists every version since the one last used, and has this version", async () => {
+      ok(WHATS_NEW.some(([v]) => v === pageVersion), `no WHATS_NEW entry for version ${pageVersion}: add one with each release`);
+      ok(WHATS_NEW.every(([v], i) => !i || vCmp(WHATS_NEW[i - 1][0], v) > 0), "WHATS_NEW isn't newest first");
+      store.set("seenVersion", "6.40");
+      whatsNewCheck(pageVersion);
+      await until(() => q("#ask").open, "the What's new window");
+      const txt = q("#ask").textContent;
+      ok(/since version 6\.40/.test(txt) && /Version 6\.41/.test(txt) && /Version 6\.43/.test(txt) && !/Version 6\.40/.test(txt), "the skipped versions aren't all listed");
+      eq(store.get("seenVersion"), pageVersion, "remembered");
+      q("#wnTour").click();
+      await until(() => q("#tourCard"), "the what's-new tour");
+      for (let i = 0; i < 20 && q("#tourCard"); i++) { await until(() => q("#tourNext") || !q("#tourCard"), "the next step"); q("#tourNext")?.click(); await sleep(80); }
+      ok(!q("#tourCard"), "the what's-new tour didn't finish");
+      whatsNewCheck(pageVersion);
+      await sleep(100);
+      ok(!q("#ask").open, "it showed again for the same version");
+    });
+
+    await check("the tours menu opens from the corner and starts a tour", async () => {
+      q("#toursBtn").click();
+      await until(() => q("#ask").open && q('[data-tour="table"]'), "the tours menu");
+      q('[data-tour="table"]').click();
+      await until(() => q("#tourCard"), "the table tour");
+      key("Escape");
+      await until(() => !q("#tourCard"), "Esc ends it");
     });
 
     await check("columns can be moved, and put back in the usual order", async () => {

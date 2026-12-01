@@ -75,6 +75,19 @@ class UnpackTests(TempCase):
             ccsources.unpack(z, os.path.join(self.tmp, "out"))
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "evil.package")))
 
+    def test_an_archive_that_unpacks_to_too_much_is_refused(self):
+        z = os.path.join(self.tmp, "big.zip")
+        with open(z, "wb") as f:
+            f.write(zip_of({"a.package": b"DBPF" + b"0" * 5000}))
+        old = ccsources.MAX_UNPACKED
+        ccsources.MAX_UNPACKED = 1000
+        try:
+            with self.assertRaises(ValueError):
+                ccsources.unpack(z, os.path.join(self.tmp, "out"))
+        finally:
+            ccsources.MAX_UNPACKED = old
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "out", "a.package")))
+
     def test_other_files_are_refused(self):
         with self.assertRaises(ValueError):
             ccsources.unpack(os.path.join(self.tmp, "setup.exe"), os.path.join(self.tmp, "out"))

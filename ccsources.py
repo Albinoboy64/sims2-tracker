@@ -37,6 +37,7 @@ LINK_RE = re.compile(r'<a class="downloadlink" href="(https://chii\.modthesims\.
 IMAGE_RE = re.compile(r'(https://thumbs\.modthesims\.info/getimage\.php\?file=\d+)')
 ARCHIVES = (".zip", ".rar", ".7z")
 MAX_DOWNLOAD = 200_000_000
+MAX_UNPACKED, MAX_FILES = 2_000_000_000, 20_000   # an archive that unpacks to more is refused (a "zip bomb" would fill the disk)
 
 
 def page_number(url):
@@ -142,7 +143,7 @@ class Sources:
                     entry["title"] = page["title"]
             safefile.write_json(self.path, data, indent=1)
 
-    def check(self, inst):
+    def check(self, inst, progress=None):
         """Read every linked Mod The Sims page (once each) and list the ones with updates:
         [{"page", "title", "url", "files": [the linked files], "new": [downloads]}], plus pages that couldn't be read."""
         pages = {}
@@ -150,7 +151,9 @@ class Sources:
             if entry.get("page"):
                 pages.setdefault(entry["page"], {"entry": entry, "files": []})["files"].append(rel)
         found, failed = [], []
-        for number, info in sorted(pages.items()):
+        for k, (number, info) in enumerate(sorted(pages.items())):
+            if progress:
+                progress(k, len(pages), info["entry"].get("title") or f"page {number}")
             try:
                 page = read_page(number, self.fetch)
             except (OSError, ValueError) as e:
@@ -182,6 +185,9 @@ def unpack(archive, dest):
         shutil.copy2(archive, os.path.join(dest, os.path.basename(archive)))
     elif low.endswith(".zip"):
         with zipfile.ZipFile(archive) as z:
+            infos = z.infolist()
+            if len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_UNPACKED:
+                raise ValueError("That archive unpacks to far more than any mod would, so it wasn't unpacked.")
             for n in z.namelist():
                 target = os.path.realpath(os.path.join(dest, n))
                 if not target.startswith(os.path.realpath(dest) + os.sep):
@@ -198,13 +204,16 @@ def unpack(archive, dest):
             raise ValueError("Windows couldn't unpack that archive, and 7-Zip isn't installed. Unpack it yourself, then install the .package files.")
     else:
         raise ValueError("That isn't a .package file or an archive the tracker can unpack (.zip, .rar or .7z).")
-    out = []
+    out, total, count = [], 0, 0
     real = os.path.realpath(dest)
     for dp, _, fn in os.walk(dest):
         for f in fn:
             full = os.path.realpath(os.path.join(dp, f))
             if not full.startswith(real + os.sep):
                 raise ValueError("That archive put files outside its folder, so nothing was installed.")
+            total += os.path.getsize(full); count += 1
+            if total > MAX_UNPACKED or count > MAX_FILES:   # .rar/.7z sizes are only known once unpacked
+                raise ValueError("That archive unpacks to far more than any mod would, so nothing was installed.")
             if f.lower().endswith(".package"):
                 out.append(full)
     return sorted(out)

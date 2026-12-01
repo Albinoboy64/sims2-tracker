@@ -27,7 +27,11 @@ touches their real game or their own copy of the tracker.
 
 ## Releasing (one release per request, or per item if the owner asks)
 
-1. Raise `VERSION` in `server.py`; update `README.md` for anything a player would notice.
+1. Raise `VERSION` in `server.py`; update `README.md` for anything a player would notice. Add the version to
+   `WHATS_NEW` in `index.html` (newest first: a few plain words per change, plus tour steps for big ones; a page
+   check fails without it), and give any new major feature a step in the right tour in `TOURS` (the page checks
+   run every tour and fail if a step points at nothing). Anything slower than instant shows `progHtml` (a real
+   percentage where the tracker can tell, via `App.progress` and `withProgress` for slow requests).
 2. Commit as `git -c user.email=358524009+Albinoboy64@users.noreply.github.com -c user.name=Albinoboy64 commit`,
    the message ending with the `Co-Authored-By` line. Never put the owner's real email anywhere.
 3. `py tools\release.py --notes "What's new, in plain words."` pushes, builds, checks the zip and publishes,

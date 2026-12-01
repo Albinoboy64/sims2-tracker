@@ -587,11 +587,6 @@ def rebuilt_from_log(first, changes):
     return out[::-1]
 
 
-def residents_at(state, lot_id):
-    home = state["homes"].get(str(lot_id))
-    return home or None
-
-
 def periods(states, lot_id):
     """The households that lived on a lot, oldest first: [{from, to, fam, name, members}] (to=None: still there)."""
     out = []
