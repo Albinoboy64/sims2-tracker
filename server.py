@@ -31,7 +31,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "5.1"
+VERSION = "5.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -985,13 +985,12 @@ def main():
     ap.add_argument("folders", nargs="*", help="extra Sims 2 folders to watch (found automatically otherwise)")
     ap.add_argument("--port", type=int, default=8722)
     ap.add_argument("--data", help="folder for tracker.db, logs and backups")
-    ap.add_argument("--db", help=argparse.SUPPRESS)
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-deep-scan", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--exit-when-idle", type=int, default=0, help="quit when no window has been open this many seconds")
     args = ap.parse_args()
 
-    data_dir = os.path.abspath(args.data or (os.path.dirname(os.path.abspath(args.db)) if args.db else default_data_dir()))
+    data_dir = os.path.abspath(args.data or default_data_dir())
     setup_logging(data_dir)
 
     url = f"http://127.0.0.1:{args.port}/"  # IPv4 literal: "localhost" may resolve to IPv6 first
@@ -1004,9 +1003,7 @@ def main():
         return 0
 
     try:
-        # Data from trackers before v2 belongs to the first location found the usual way.
-        legacy = (discovery.quick_scan() or [None])[0]
-        store = Store(args.db or os.path.join(data_dir, "tracker.db"), legacy_location=legacy)
+        store = Store(os.path.join(data_dir, "tracker.db"))
     except Exception:
         log.exception("Couldn't open the tracker data")
         raise

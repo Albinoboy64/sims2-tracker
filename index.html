@@ -697,7 +697,14 @@ const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? " selected" : "
 /* ================= state ================= */
 let hoods = [], instances = [], current = store.get("hood", null), curLoc = store.get("loc", null), data = null, stamp = null, OPTS = null;
 let prevVals = new Map(), panel = null, panelDirty = false;
-const simsByGuid = () => new Map(data.sims.map(s => [s.guid, s]));
+/* Lookups built once per neighborhood load (data is replaced on every save, which resets them). */
+const memo = new WeakMap();
+function cached(name, build) {
+  let m = memo.get(data);
+  if (!m) memo.set(data, m = {});
+  return m[name] ??= build();
+}
+const simsByGuid = () => cached("sims", () => new Map(data.sims.map(s => [s.guid, s])));
 const fullName = s => `${s.first} ${s.last}`.trim() || "Unnamed Sim";
 const famById = id => data.families.find(f => f.id === id);
 const notesFor = subject => data.journal?.[subject] || [];
@@ -1369,16 +1376,16 @@ function forecast(a, b, key, rank) {
 }
 /* The Sim's spouse, fiancé(e) or steady partner (alive), from the relationship flags. */
 function partnerOf(s) {
-  const sims = simsByGuid();
-  let best = null, rank = 0;
-  for (const r of data.rels || []) {
-    if (r[0] !== s.guid) continue;
-    const o = sims.get(r[1]);
-    if (!o || o.dead || o.gone) continue;
-    const k = r[4] & REL.married ? 3 : r[4] & REL.engaged ? 2 : r[4] & REL.steady ? 1 : 0;
-    if (k > rank) { rank = k; best = o; }
-  }
-  return best;
+  return cached("partners", () => {
+    const sims = simsByGuid(), best = new Map();
+    for (const r of data.rels || []) {
+      const o = sims.get(r[1]);
+      if (!o || o.dead || o.gone) continue;
+      const k = r[4] & REL.married ? 3 : r[4] & REL.engaged ? 2 : r[4] & REL.steady ? 1 : 0;
+      if (k && k > (best.get(r[0])?.[0] || 0)) best.set(r[0], [k, o]);
+    }
+    return best;
+  }).get(s.guid)?.[1] || null;
 }
 /* Where a Sim lives, as a small coloured tag: a household on a lot, the Family Bin, or a townie. */
 function whereKind(x) { return !x.playable ? "town" : x.family_bin ? "bin" : "hh"; }

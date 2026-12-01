@@ -178,9 +178,8 @@ def _stats_row(data):
 
 
 class Store:
-    def __init__(self, path=DB_PATH, legacy_location=None):
+    def __init__(self, path=DB_PATH):
         self.path = path
-        self.legacy_notes = os.path.join(os.path.dirname(os.path.abspath(path)), "notes.json")
         self.lock = threading.RLock()
         self.conn = sqlite3.connect(path, check_same_thread=False, timeout=10)
         self.conn.row_factory = sqlite3.Row
@@ -188,7 +187,6 @@ class Store:
         self.conn.execute("PRAGMA synchronous=NORMAL")
         self.conn.execute("PRAGMA busy_timeout=10000")
         self.conn.executescript(SCHEMA)
-        self._migrate_to_locations(legacy_location)
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(hoods)")}
         if "decoder" not in cols:
             self.conn.execute("ALTER TABLE hoods ADD COLUMN decoder INTEGER DEFAULT 0")
@@ -197,41 +195,9 @@ class Store:
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
                 self.conn.commit()
-        self._migrate_notes_json()
         self._migrate_notes_column()
 
-    # ---------- notes (your columns) ----------
-    def _migrate_notes_json(self):
-        if not os.path.exists(self.legacy_notes):
-            return
-        try:
-            with open(self.legacy_notes, encoding="utf-8") as f:
-                legacy = json.load(f)
-        except (OSError, ValueError):
-            return
-        with self.lock, self.conn:
-            for hood, keys in legacy.items():
-                for key, fields in keys.items():
-                    for field, value in fields.items():
-                        self.conn.execute("INSERT OR IGNORE INTO notes VALUES (?,?,?,?)", (hood, key, field, value))
-        os.replace(self.legacy_notes, self.legacy_notes + ".imported")
-
     # ---------- Sims 2 locations ----------
-    HOOD_TABLES = ("health:hood", "hoods:id", "families:hood", "sims:hood", "changes:hood", "notes:hood", "journal:hood",
-                   "hood_images:hood", "faces:hood", "face_stages:hood", "goals:hood", "rels:hood", "stats:hood",
-                   "pictures:hood", "plays:hood")
-
-    def _migrate_to_locations(self, legacy_location):
-        """Older trackers keyed neighborhoods by folder only ("N001"). Give them a location."""
-        with self.lock, self.conn:
-            old = self.conn.execute("SELECT COUNT(*) FROM hoods WHERE id NOT LIKE '%~%'").fetchone()[0]
-            if not old:
-                return
-            inst = self._ensure_instance(legacy_location or "(older tracker data)", "auto")
-            for spec in self.HOOD_TABLES:
-                table, col = spec.split(":")
-                self.conn.execute(f"UPDATE {table} SET {col} = ? || '~' || {col} WHERE {col} NOT LIKE '%~%'", (str(inst),))
-
     def _ensure_instance(self, path, source):
         r = self.conn.execute("SELECT id, hidden FROM instances WHERE path=?", (path,)).fetchone()
         if r:

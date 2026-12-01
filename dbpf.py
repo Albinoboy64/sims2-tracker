@@ -74,7 +74,7 @@ class Package:
         raw = self.raw
         if raw[:4] != b"DBPF":
             raise ValueError(f"{path}: not a DBPF package")
-        idx_major, idx_count, idx_off, idx_size = struct.unpack_from("<4I", raw, 0x20)
+        idx_count, idx_off = struct.unpack_from("<2I", raw, 0x24)   # index entry count and offset
         idx_minor = struct.unpack_from("<I", raw, 0x3C)[0]
         self.has_inst2 = idx_minor >= 2
         esz = 24 if self.has_inst2 else 20
