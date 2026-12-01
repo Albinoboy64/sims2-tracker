@@ -44,6 +44,7 @@ STAGES = [(0, "Toddler"), (1, "Child"), (2, "Teen"), (3, "Adult"), (4, "Elder")]
 HEAD_PFX = {0: "pu", 1: "cu", 2: "t", 3: "a", 7: "a", 4: "e"}
 HAIR_RANK = {"Black": 3, "Brown": 3, "Blond": 2, "Red": 1}
 INDEX_VERSION = 4
+BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder
 HAIR_BAD = ("hat", "bald", "cap", "helmet", "hood", "bandana", "scarf", "costume", "kimono", "rave", "towel", "mask")
 
@@ -419,12 +420,61 @@ def _key(a, b):
 class FaceModel:
     """Heads, templates and sliders from the install, and the per-age bases built from them."""
 
-    def __init__(self, install):
+    def __init__(self, install, saved=None):
         self.ins = install
         self.meshes = {}
         self.bases = {}
         self.regions = {}
         self._lock = threading.Lock()
+        # The bases depend only on the game's install, so they're kept in a file (beside the install index)
+        # and made again only when the game's 3D files change: the first child of each start is then quick.
+        self.saved_path = saved
+        self._saved = None
+
+    def _saved_key(self):
+        import hashlib
+        return hashlib.sha256(json.dumps([BASES_VERSION, INDEX_VERSION, self.ins.idx.get("sig")]).encode()).hexdigest()
+
+    def _load_saved(self):
+        """{(age, sex): (names, columns, gram)} from the saved file, if it was made from this install."""
+        self._saved = {}
+        if not self.saved_path:
+            return
+        try:
+            with open(self.saved_path, "rb") as f:
+                raw = zlib.decompress(f.read())
+            head, _, body = raw.partition(b"\0")
+            info = json.loads(head)
+            if info.get("key") != self._saved_key():
+                return
+            import array
+            values = array.array("d")
+            values.frombytes(body)
+            at = 0
+            for age, sex, names, length in info["entries"]:
+                n = len(names)
+                cols = [values[at + k * length:at + (k + 1) * length].tolist() for k in range(n)]
+                at += n * length
+                gram = [values[at + k * n:at + (k + 1) * n].tolist() for k in range(n)]
+                at += n * n
+                self._saved[(age, sex)] = (names, cols, gram)
+        except (OSError, ValueError, KeyError, zlib.error):
+            self._saved = {}   # missing or damaged: they're made again
+
+    def _store_saved(self):
+        if not self.saved_path:
+            return
+        import array
+        entries, values = [], array.array("d")
+        for (age, sex), (names, cols, gram) in sorted(self.bases.items()):
+            entries.append([age, sex, names, len(cols[0]) if cols else 0])
+            for c in cols + gram:
+                values.extend(c)
+        head = json.dumps({"key": self._saved_key(), "entries": entries}).encode()
+        try:
+            safefile.write_bytes(self.saved_path, zlib.compress(head + b"\0" + values.tobytes(), 6))
+        except OSError as e:
+            log.warning("3D faces: couldn't keep the face bases: %s", e)
 
     def mesh(self, name):
         if name not in self.meshes:
@@ -475,6 +525,11 @@ class FaceModel:
         with self._lock:
             if (age, sex) in self.bases:
                 return self.bases[(age, sex)]
+            if self._saved is None:
+                self._load_saved()
+            if (age, sex) in self._saved:
+                self.bases[(age, sex)] = self._saved[(age, sex)]
+                return self.bases[(age, sex)]
             href = self.head(age, sex)
             p = {0: "pu", 1: "cu", 2: "t" + sex, 3: "a" + sex}[age]
             names, cols = [], []
@@ -498,8 +553,13 @@ class FaceModel:
                 dl = [[(x[i] - h[i]) if x else 0.0 for i in range(3)] for x, h in zip(v, af.v)]
                 cols.append([dl[j][i] * k[i] if j is not None else 0.0 for j in tmap for i in range(3)]); names.append(n)
             cols = self._fill(cols, href)
-            gram = [[sum(map(float.__mul__, ci, cj)) for cj in cols] for ci in cols]
+            # every pair of columns multiplied out: symmetric, so each pair once (math.sumprod runs in C)
+            gram = [[0.0] * len(cols) for _ in cols]
+            for i, ci in enumerate(cols):
+                for j in range(i, len(cols)):
+                    gram[i][j] = gram[j][i] = math.sumprod(ci, cols[j])
             self.bases[(age, sex)] = (names, cols, gram)
+            self._store_saved()
             return self.bases[(age, sex)]
 
     def settings(self, sex, offsets, age=3):
@@ -509,7 +569,7 @@ class FaceModel:
         n = len(cols); A = [row[:] for row in G]; t = sum(A[i][i] for i in range(n)) / n
         for i in range(n):
             A[i][i] += 1e-3 * t
-        b = [sum(map(float.__mul__, col, y)) for col in cols]
+        b = [math.sumprod(col, y) for col in cols]
         for i in range(n):
             p = max(range(i, n), key=lambda r: abs(A[r][i])); A[i], A[p] = A[p], A[i]; b[i], b[p] = b[p], b[i]
             for r in range(i + 1, n):
@@ -646,7 +706,7 @@ class Planner:
 
     def __init__(self, data_dir):
         self.install = Install(data_dir)
-        self.model = FaceModel(self.install)
+        self.model = FaceModel(self.install, os.path.join(data_dir, "face3d_bases.bin"))
         self.tex = Textures(self.install)
         self.parents = {}
         self.pngs = {}

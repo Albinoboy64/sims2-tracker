@@ -3264,7 +3264,7 @@ function f3dShow(d, A, B) {
 /* All the faces on one picture, with names and ages, saved to the Downloads folder. */
 function f3dSave(out, d, A, B) {
   const kids = [...out.querySelectorAll("canvas[data-f3d]")], pars = [...out.querySelectorAll("canvas[data-f3dp]")];
-  const w = 264, h = 320, pad = 16, cols = Math.max(kids.length, 1), rows = pars.length ? 2 : 1;
+  const w = 396, h = 480, pad = 16, cols = Math.max(kids.length, 1), rows = pars.length ? 2 : 1;   // 1.5 times the old size
   const cv = document.createElement("canvas");
   cv.width = pad + cols * (w + pad); cv.height = 70 + rows * (h + 40);
   const c = cv.getContext("2d");
@@ -3300,7 +3300,7 @@ void main() {
 const F3D_FS = `precision mediump float; uniform sampler2D tex; uniform float cut; varying vec2 vt; varying vec3 vn;
 void main() {
   vec4 c = texture2D(tex, vt);
-  if (c.a < cut) discard;
+  if (c.a < cut - 0.12) discard;   // hair: the edge band left is smoothed by alpha-to-coverage (see f3dView)
   vec3 n = normalize(vn);
   if (cut > 0.0 && n.y < -0.2) n = -n;
   vec3 v = vec3(0.0, 1.0, 0.0), col = 0.30 * c.rgb;
@@ -3310,10 +3310,16 @@ void main() {
     float d = max(dot(n, L[i]), 0.0), s = pow(max(dot(n, normalize(L[i] + v)), 0.0), 24.0);
     col += K[i] * (d * c.rgb + (cut > 0.0 ? 0.25 : 0.12) * s);
   }
-  gl_FragColor = vec4(pow(min(col, vec3(1.0)), vec3(1.0 / 1.1)), 1.0);
+  gl_FragColor = vec4(pow(min(col, vec3(1.0)), vec3(1.0 / 1.1)), cut > 0.0 ? clamp((c.a - cut) / 0.24 + 0.5, 0.0, 1.0) : 1.0);
 }`;
 function f3dView(canvas, stage) {
-  const gl = canvas.getContext("webgl", {antialias: true, premultipliedAlpha: false, preserveDrawingBuffer: true});   // so "Save as picture" can copy it
+  // Drawn at the size it shows on screen (times the display's scaling, at least 264 px wide), not stretched.
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  canvas.width = Math.max(264, Math.round((canvas.clientWidth || 264) * dpr));
+  canvas.height = Math.round(canvas.width * 320 / 264);
+  // Opaque (alpha: false), so hair edges softened by alpha-to-coverage never show the page through;
+  // preserveDrawingBuffer so "Save as a picture" can copy it.
+  const gl = canvas.getContext("webgl", {antialias: true, alpha: false, preserveDrawingBuffer: true});
   if (!gl) { canvas.replaceWith(Object.assign(document.createElement("p"), {className: "hint", textContent: "3D isn't available in this window."})); return null; }
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = gl.createProgram();
@@ -3348,7 +3354,18 @@ function f3dView(canvas, stage) {
       part.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part.tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      // Smaller copies of the texture for when it's drawn small (game textures are powers of two), so skin
+      // and hair don't shimmer; and sharper at an angle where the graphics card can.
+      const pot = n => n > 0 && (n & (n - 1)) === 0;
+      if (pot(img.width) && pot(img.height)) {
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        const an = gl.getExtension("EXT_texture_filter_anisotropic");
+        if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      } else {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      }
       view.draw(view.yaw);
     };
     img.src = `/api/face3d/tex/${encodeURIComponent(id)}.png`;
@@ -3361,6 +3378,7 @@ function f3dView(canvas, stage) {
     parts.forEach((pt, k) => {
       if (!pt.tex) return;
       gl.uniform1f(loc.cut, k ? 0.43 : -1.0);
+      if (k) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);   // smooth hair edges
       gl.bindTexture(gl.TEXTURE_2D, pt.tex);
       for (const [a, b, size] of [[loc.p, pt.p, 3], [loc.t, pt.t, 2], [loc.n, pt.n, 3]]) {
         gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);

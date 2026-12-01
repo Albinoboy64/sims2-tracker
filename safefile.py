@@ -10,10 +10,15 @@ TEMP = ".tracker-part"
 
 def write_json(path, obj, **dump_args):
     """Write a JSON file so a crash or power cut leaves the old file or the new one, never half of one."""
+    write_bytes(path, json.dumps(obj, **dump_args).encode("utf-8"))
+
+
+def write_bytes(path, data):
+    """Write a file so a crash or power cut leaves the old file or the new one, never half of one."""
     tmp = path + TEMP
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(obj, f, **dump_args)
+        with open(tmp, "wb") as f:
+            f.write(data)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)

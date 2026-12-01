@@ -123,3 +123,41 @@ class Face3dTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SavedBasesTests(unittest.TestCase):
+    """v6.37: the face bases are kept in a file and made again only when the game's 3D files change."""
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp(prefix="s2t-bases-")
+        self.path = self.tmp + "/face3d_bases.bin"
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def model(self, sig):
+        install = type("Install", (), {"idx": {"sig": sig}})()
+        return face3d.FaceModel(install, self.path)
+
+    def test_kept_and_read_back_exactly(self):
+        m = self.model([["a.package", 1, 2]])
+        m.bases[(3, "f")] = (["Nose", "Chin"], [[0.1, -2.5, 1e-9], [3.0, 0.0, 7.25]], [[1.0, 0.5], [0.5, 2.0]])
+        m.bases[(0, "m")] = (["Nose"], [[1.5, 2.5]], [[4.0]])
+        m._store_saved()
+        again = self.model([["a.package", 1, 2]])
+        again._load_saved()
+        self.assertEqual(again._saved, m.bases)
+
+    def test_made_again_when_the_game_changes_or_the_file_is_damaged(self):
+        m = self.model([["a.package", 1, 2]])
+        m.bases[(3, "f")] = (["Nose"], [[1.0]], [[1.0]])
+        m._store_saved()
+        patched = self.model([["a.package", 1, 3]])   # a pack was patched: its date changed
+        patched._load_saved()
+        self.assertEqual(patched._saved, {})
+        with open(self.path, "r+b") as f:
+            f.write(b"junk")
+        damaged = self.model([["a.package", 1, 2]])
+        damaged._load_saved()
+        self.assertEqual(damaged._saved, {})

@@ -142,7 +142,12 @@ Fears.
   own faces show below, and 📷 saves all the faces as one picture. The game picks at
   random when the baby is born, so it shows what the child could look like, not
   a promise. The first time, the tracker takes about a minute to read the
-  game's 3D files; it only reads them and never changes them.
+  game's 3D files; it only reads them and never changes them. After that the
+  first child each time takes about a second (the face shapes it works out from
+  the game are kept in `face3d_bases.bin` in its data folder, and worked out
+  again only if the game's 3D files change). The faces are drawn by the
+  graphics card at the size they show on screen, with smoothed edges (hair
+  included) and textures that stay crisp when small.
 - **💍 Find a Partner:** choose any single Sim (from your households, the
   Family Bin or a townie) to see everyone the right age they could date or marry,
   with close family left out. Tags show where each Sim lives: 🏠 household,
