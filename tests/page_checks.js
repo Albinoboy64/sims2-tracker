@@ -262,6 +262,11 @@
       await until(() => q("#ask").open, "the What's new window");
       ok(q("#ask").textContent.includes(`since version ${seen}`) && [0, 1, 2].every(i => has(WHATS_NEW[i][0])) && !has(seen), "the skipped versions aren't all listed");
       eq(store.get("seenVersion"), pageVersion, "remembered");
+      q("#askNo").click();   // the newest versions may have no "Show me" steps: the tour is checked on its own below
+      await until(() => !q("#ask").open, "Close closes it");
+      const since = WHATS_NEW[WHATS_NEW.findIndex(([, , steps]) => steps.length) + 1][0];   // just before a version with steps
+      whatsNew(since, pageVersion, true);
+      await until(() => q("#wnTour"), "a what's-new window with a tour");
       q("#wnTour").click();
       await until(() => q("#tourCard"), "the what's-new tour");
       for (let i = 0; i < 20 && q("#tourCard"); i++) { await until(() => q("#tourNext") || !q("#tourCard"), "the next step"); q("#tourNext")?.click(); await sleep(80); }
