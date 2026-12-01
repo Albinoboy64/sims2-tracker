@@ -532,6 +532,16 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .ck-foot { display: flex; align-items: center; margin-top: 6px; }
 .chem { color: var(--ink) !important; }
 .chem .off { color: var(--danger); }
+.fact .hobby-list { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; align-items: center; font-size: 13px; }
+.fact .hobby-list > span { display: flex; align-items: center; gap: 6px; }
+.fact .hobby-bar { display: inline-flex; gap: 2px; }
+.fact .hobby-bar i { display: block; width: 9px; height: 9px; border-radius: 2px; background: var(--line); }
+.fact .hobby-bar i.on { background: var(--accent); }
+.tag.chem-pos { background: var(--accent-soft); color: var(--accent-strong); }
+.tag.chem-neg { background: var(--warn-soft); color: var(--ink); }
+.factors { font-size: 12px; }
+.factors .ok { color: var(--accent-strong); }
+.factors .no { color: var(--danger); }
 .baby { font-size: 12px; color: var(--muted); margin-top: 3px; }
 .pick-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 6px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
@@ -1334,7 +1344,7 @@ const SEARCH_FIELDS = ["first", "last", "household", "age", "zodiac", "aspiratio
 function searchText(s) {
   const n = data.notes?.[s.guid] || {}, g = data.goals?.[s.guid];
   return SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), g ? [g.title] : [], notesFor(s.guid).map(x => x.text),
-    s.turn_ons || [], s.turn_offs || [], Object.keys(s.badges || {}))
+    s.turn_ons || [], s.turn_offs || [], Object.keys(s.badges || {}), Object.keys(s.hobbies || {}))
     .join(" ").toLowerCase();
 }
 function groupsToShow() {
@@ -1520,6 +1530,15 @@ function renderPanelInner() {
     pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel,
     versions: renderVersionsPanel})[panel.kind]();
 }
+/* Hobby enthusiasm (Free Time), as the game's 10-step bars. */
+function hobbyHtml(s) {
+  const h = Object.entries(s.hobbies || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  if (!h.length) return "";
+  const bar = v => `<span class="hobby-bar" aria-hidden="true">${Array.from({length: 10}, (_, i) => `<i class="${i < Math.round(v) ? "on" : ""}"></i>`).join("")}</span>`;
+  return `<div class="fact wide"><b>Hobby enthusiasm</b><span class="hobby-list">`
+    + h.map(([k, v]) => `<span>${esc(k)}${k === s.hobby ? " 💚" : ""}</span><span title="${esc(k)}: ${v} of 10">${bar(v)} ${Math.round(v)}/10</span>`).join("")
+    + `</span></div>`;
+}
 const fact = (label, value, wide) => value ? `<div class="fact${wide ? " wide" : ""}"><b>${label}</b><span>${esc(value)}</span></div>` : "";
 async function loadHistory(subject, check) {
   $("#dBody").innerHTML = `<p class="hint">Loading…</p>`;
@@ -1551,7 +1570,8 @@ function renderSimPanel() {
       + `</div>`
       + group("Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Secondary Aspiration", s.asp2)
           + fact("Aspiration Reward Points", s.asp_points ? s.asp_points.toLocaleString() + " to spend in the Rewards catalog" : "")
-          + fact("Zodiac", s.zodiac) + fact("Hobby", s.hobby) + fact("Lifetime Want", s.ltw, true)
+          + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Lifetime Want", s.ltw, true)
+          + hobbyHtml(s)
           + (g ? fact("Custom goal (tracker only)", (g.achieved_at ? "✓ " : "") + g.title, true) : ""))
       + group("Work &amp; money", fact("Career", career) + fact("Job", s.job) + fact("Family Funds", money(s.funds))
           + fact("Talent Badges", Object.entries(s.badges || {}).sort((a, b) => BADGE_RANK[b[1]] - BADGE_RANK[a[1]] || a[0].localeCompare(b[0]))
@@ -1904,7 +1924,9 @@ function renderMatchPanel() {
   const scored = shown.map(o => {
     const r = relOf(s.guid, o.guid), back = relOf(o.guid, s.guid), fl = (r?.[4] || 0) | (back?.[4] || 0);
     const hits = turnHits(s.turn_ons, o), offs = turnHits(s.turn_offs, o), theirs = turnHits(o.turn_ons, s);
-    return {o, r, back, hits, offs, theirs, score: (fl & (REL.love | REL.crush) ? 1000 : 0) + (hits.length + theirs.length - offs.length) * 40 + (r?.[3] || 0) + (o.playable ? 5 : 0)};
+    const chem = chemOf(s.guid, o.guid), rules = attractFactors(s, o).reduce((n, x) => n + x.v, 0);
+    return {o, r, back, hits, offs, theirs, score: (fl & (REL.love | REL.crush) ? 1000 : 0) + (chem ? (chem.kind === "pos" ? 300 : -300) : 0)
+      + (hits.length + theirs.length - offs.length) * 40 + rules * 15 + (r?.[3] || 0) + (o.playable ? 5 : 0)};
   }).sort((a, b) => b.score - a.score || fullName(a.o).localeCompare(fullName(b.o)));
   const LIMIT = 60;
   const sel = (id, val, opts) => `<select id="${id}">${opts.map(([v, l]) => opt(v, l, v === val)).join("")}</select>`;
@@ -1920,12 +1942,13 @@ function renderMatchPanel() {
           + (o.partner ? ` <span class="tag grey">going steady</span>` : "")
           + `<small>${esc(about.join(" · "))}${tags.length ? "<br>" + tags.join(" · ") : ""}</small>`
           + (hits.length || offs.length || theirs.length ? `<small class="chem">${hits.length ? `⚡ Has ${esc(s.first)}'s turn-ons: ${esc(hits.join(", "))}` : ""}${theirs.length ? `${hits.length ? " · " : ""}⚡ ${esc(s.first)} has their turn-ons: ${esc(theirs.join(", "))}` : ""}${offs.length ? `${hits.length || theirs.length ? " · " : ""}<span class="off">✗ Has ${esc(s.first)}'s turn-off: ${esc(offs.join(", "))}</span>` : ""}</small>` : "")
+          + factorsHtml(s, o)
           + (o.turn_ons?.length ? `<small>Their turn-ons: ${esc(o.turn_ons.join(", "))}</small>` : "")
           + babyHtml(s, o) + `</div>`
           + (r ? `<div class="meters">${meterHtml("Daily", r[2])}${meterHtml("Lifetime", r[3])}</div>` : `<div class="meters hint" style="margin:0">Haven't met</div>`) + `</div>`;
       }).join("") + (scored.length > LIMIT ? `<p class="hint">And ${scored.length - LIMIT} more. Narrow it down with the choices above.</p>` : "")
       : `<div class="empty"><h2>Nobody to show</h2>Try showing everyone, or the whole neighborhood. You can also make new Sims in the game, or move one in.</div>`)
-    + `<p class="hint">Married and engaged Sims are left out. Bars show how ${esc(s.first)} feels about each Sim. Hair matches use each Sim's natural hair colour, so dyed hair isn't counted; skills count from 5 up. The game's exact attraction score isn't stored, so ⚡ shows the matches the tracker can see. Baby estimates use the genes in your save and how hair and eye colours have passed down in your neighborhoods. From your latest save.</p>`;
+    + `<p class="hint">Married and engaged Sims are left out. Bars show how ${esc(s.first)} feels about each Sim. Hair matches use each Sim's natural hair colour, so dyed hair isn't counted; skills count from 5 up. <b>⚡ Chemistry in your game</b> is the game's own figure, read from your save, for pairs it has worked out (it shows as lightning bolts in the game's Relationships panel); for everyone else, the ✓ and ✗ lines show the game's attraction rules (signs, aspirations, personality) and ⚡ shows the turn-on matches the tracker can see. Outfits, makeup and scent count in the game too, but aren't in the save. Baby estimates use the genes in your save and how hair and eye colours have passed down in your neighborhoods. From your latest save.</p>`;
   const save = () => { store.set("matchPrefs", matchPrefs); renderPanel(); };
   $("#mGender").onchange = e => { matchPrefs.gender = e.target.value; save(); };
   $("#mWhere").onchange = e => { matchPrefs.where = e.target.value; save(); };
@@ -2888,6 +2911,8 @@ function renderHelpPanel() {
     <p>💞 <b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
     <h3>💍 Find a Partner</h3>
     <p>Click <b>💍 Find a Partner</b> in the toolbar and choose any single Sim, from your households or a townie (or use the button on any Sim's panel). Tags show where each Sim lives: 🏠 one of your households, 📦 the Family Bin, 🚶 a townie. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first.</p>
+    <p><b>⚡ Chemistry in your game</b> is the game's own chemistry figure, read from your save, for pairs it has worked out: it's what shows as lightning bolts in the game's Relationships panel (<b>✗ Negative chemistry</b> is the crossed-out bolt). It also shows on each Sim's Relationships tab. For everyone else, the <b>✓ and ✗</b> lines show the game's attraction rules: zodiac signs that attract or repel, aspirations that suit or clash, and very similar or very different personalities. The game also counts outfits, makeup and scent, which aren't in the save, so treat them as a guide rather than a bolt count.</p>
+    <p><b>Hobby enthusiasm</b> (Free Time): each Sim's Overview shows how keen they are on every hobby, as the game's 10-step bars, with 💚 on the hobby they were born to love.</p>
     <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a Partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
     <h3>👶 Baby Planner</h3>
     <p>Click <b>👶 Baby Planner</b> in the toolbar, pick any two Sims, townies included (or one of your couples), and see the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). Colour chances are an estimate based on the genes in your save.</p>
@@ -3129,6 +3154,63 @@ function relMap() {
 }
 const relOf = (a, b) => relMap().get(a + ">" + b);
 const isRomance = f => f & (REL.married | REL.engaged | REL.steady);
+/* Chemistry the game has worked out for a pair (stored in each direction's relationship record).
+   Checked in game: a figure above 0 shows bolts, -29 showed a crossed-out bolt, no figure shows none. */
+function chemOf(a, b) {
+  const x = relOf(a, b)?.[5] || 0, y = relOf(b, a)?.[5] || 0;
+  if (Math.min(x, y) <= -25 && Math.max(x, y) <= 0) return {kind: "neg", x, y};
+  if (Math.max(x, y) > 0 && Math.min(x, y) > -25) return {kind: "pos", x, y};
+  return null;
+}
+function chemTag(a, b, s, o) {
+  const c = chemOf(a, b);
+  if (!c) return "";
+  const nums = `The game's figures: ${s.first} → ${o.first} ${c.x}, ${o.first} → ${s.first} ${c.y}.`;
+  return c.kind === "pos"
+    ? `<span class="tag chem-pos" title="The game has worked out chemistry for these two: it shows as lightning bolts in the game's Relationships panel. ${esc(nums)}">⚡ Chemistry in your game</span>`
+    : `<span class="tag chem-neg" title="The game has worked out negative chemistry for these two: a crossed-out bolt in the game's Relationships panel. ${esc(nums)}">✗ Negative chemistry</span>`;
+}
+/* The game's own attraction rules (Nightlife): which zodiac signs attract or repel, and which
+   aspirations suit or clash. Each Sim's view counts, so both directions are checked. */
+const ZODIAC_LIKES = {Aries: ["Gemini", "Taurus"], Taurus: ["Aries", "Libra"], Gemini: ["Pisces", "Virgo"], Cancer: ["Taurus", "Scorpio"],
+  Leo: ["Sagittarius", "Cancer"], Virgo: ["Aquarius", "Sagittarius"], Libra: ["Virgo", "Cancer"], Scorpio: ["Pisces", "Leo"],
+  Sagittarius: ["Pisces", "Capricorn"], Capricorn: ["Aquarius", "Taurus"], Aquarius: ["Capricorn", "Sagittarius"], Pisces: ["Scorpio", "Gemini"]};
+const ZODIAC_DISLIKES = {Aries: ["Cancer", "Libra"], Taurus: ["Virgo", "Cancer"], Gemini: ["Capricorn", "Aries"], Cancer: ["Gemini", "Aries"],
+  Leo: ["Capricorn", "Gemini"], Virgo: ["Leo", "Taurus"], Libra: ["Pisces", "Scorpio"], Scorpio: ["Libra", "Aquarius"],
+  Sagittarius: ["Libra", "Scorpio"], Capricorn: ["Leo", "Gemini"], Aquarius: ["Scorpio", "Virgo"], Pisces: ["Leo", "Aries"]};
+const ASP_SUITS = {Romance: ["Romance", "Popularity"], Fortune: ["Fortune", "Family", "Grilled Cheese"], Popularity: ["Popularity"],
+  Family: ["Family", "Knowledge"], Knowledge: ["Knowledge"], Pleasure: ["Romance", "Fortune", "Pleasure"], "Grilled Cheese": ["Grilled Cheese"]};
+const ASP_CLASHES = {Romance: ["Family", "Knowledge"], Fortune: ["Popularity"], Popularity: ["Fortune", "Knowledge", "Pleasure"],
+  Family: ["Romance", "Popularity", "Pleasure"], Knowledge: ["Romance", "Fortune"], Pleasure: ["Family"]};
+function attractFactors(s, o) {
+  const out = [];
+  const zod = (a, b) => ZODIAC_LIKES[a.zodiac]?.includes(b.zodiac) ? 1 : ZODIAC_DISLIKES[a.zodiac]?.includes(b.zodiac) ? -1 : 0;
+  const asp = (a, b) => ASP_SUITS[a.aspiration]?.includes(b.aspiration) ? 1 : ASP_CLASHES[a.aspiration]?.includes(b.aspiration) ? -1 : 0;
+  // one line per factor: both ways, or whichever Sim it applies to
+  const both = (f, together, one) => {
+    const x = f(s, o), y = f(o, s);
+    if (x && x === y) return out.push({v: 2 * x, text: together(x > 0)});
+    if (x) out.push({v: x, text: one(s, o, x > 0)});
+    if (y) out.push({v: y, text: one(o, s, y > 0)});
+  };
+  const nm = x => esc(x.first || fullName(x));
+  if (s.zodiac && o.zodiac) both(zod, g => g ? "Signs attract both ways" : "Signs repel both ways",
+    (a, b, g) => `${nm(a)} is ${g ? "drawn to" : "put off by"} ${nm(b)}'s sign`);
+  if (s.aspiration && o.aspiration) both(asp, g => g ? "Aspirations suit each other" : "Aspirations clash",
+    (a, b, g) => `${nm(a)}'s aspiration ${g ? "suits" : "clashes with"} ${nm(b)}'s`);
+  const p1 = s.personality, p2 = o.personality;
+  if (p1 && p2) {
+    const d = ["neat", "outgoing", "active", "playful", "nice"].reduce((n, k) => n + Math.abs((p1[k] || 0) - (p2[k] || 0)), 0);
+    if (d <= 8) out.push({v: 1, text: "Very similar personalities"});
+    else if (d >= 24) out.push({v: -1, text: "Very different personalities"});
+  }
+  return out;
+}
+function factorsHtml(s, o) {
+  const f = attractFactors(s, o);
+  return f.length ? `<small class="factors" title="From the game's attraction rules: signs that attract or repel, aspirations that suit or clash, and how alike their personalities are. The game also counts outfits, makeup and scent, which aren't in the save.">`
+    + f.map(x => `<span class="${x.v > 0 ? "ok" : "no"}">${x.v > 0 ? "✓" : "✗"} ${x.text}</span>`).join(" · ") + `</small>` : "";
+}
 function relTags(r, back, s, o) {
   const f = r ? r[4] : 0, g = back ? back[4] : 0, t = [];
   if (f & REL.married || g & REL.married) t.push("💍 Married");
@@ -3143,6 +3225,8 @@ function relTags(r, back, s, o) {
   else if (f & REL.best || g & REL.best) t.push("⭐ Best friend (one way)");
   else if (f & REL.friend || g & REL.friend) t.push("🤝 Friends");
   if (f & REL.enemy || g & REL.enemy) t.push("😠 Enemies");
+  const c = s && o ? chemTag(s.guid, o.guid, s, o) : "";
+  if (c) t.push(c);
   return t;
 }
 function meterHtml(label, v) {

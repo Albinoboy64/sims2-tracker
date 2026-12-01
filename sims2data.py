@@ -39,6 +39,10 @@ O_CAREER = 0xBE         # uint32 career GUID
 O_RETIRED_CAREER = 0x15A  # uint32
 O_RETIRED_LEVEL = 0x15E
 O_HOBBY = 0x1BA         # Free Time and later (version >= 0x33)
+# Hobby enthusiasm (Free Time): 10 uint16 on a 0-1000 scale, in HOBBIES order, just before the
+# born-to-love hobby. Checked in game (2026-12-01, Desiderata Valley): Victor Aspir Nature 200 = 2 bars,
+# Luis Aspir Tinkering 600 = 6 bars, Elizabeth Aspir Arts & Crafts 400 = 4 bars.
+O_HOBBY_ENTHUSIASM = 0x1A4
 # Days left in the current life stage (the age bar). Fresh Sims start one below the
 # game's stage lengths (toddler 3, child 7, teen 14, adult 28); elders' is randomised.
 # 0 means unknown (e.g. aging off for that Sim), not "today".
@@ -89,6 +93,29 @@ PERSONALITY = [("neat", 0x1A), ("outgoing", 0x18), ("active", 0x12), ("playful",
 
 # Relationship flag bits (SREL value[1])
 R_CRUSH, R_LOVE, R_ENGAGED, R_MARRIED, R_FRIEND, R_BEST, R_STEADY, R_ENEMY = (1 << i for i in range(8))
+
+
+def hobby_levels(d, ver):
+    """{hobby: enthusiasm 0-10} for the hobbies a Sim has any enthusiasm for (Free Time and later)."""
+    if ver < 0x33 or len(d) < O_HOBBY_ENTHUSIASM + 20:
+        return {}
+    out = {}
+    for i, name in enumerate(HOBBIES):
+        v = _u16(d, O_HOBBY_ENTHUSIASM + 2 * i)
+        if 0 < v <= 1000:
+            out[name] = round(v / 100, 1)
+    return out
+
+
+# Relationship record value 8 (Nightlife and later): the game's attraction / chemistry figure for that
+# direction, 0 until the game has worked it out. Checked in game (2026-12-01): pairs with a figure show
+# bolts in the Relationships panel (Victor -> Elizabeth Aspir 25: one bolt; Opal <-> Edward Contrary 42:
+# one bolt; Luis -> Elizabeth Aspir -29: crossed-out bolt); pairs without one show none.
+SREL_CHEMISTRY = 8
+
+
+def chemistry_value(vals):
+    return vals[SREL_CHEMISTRY] if len(vals) > SREL_CHEMISTRY and -200 < vals[SREL_CHEMISTRY] < 200 else 0
 
 
 def read_strings(d):
@@ -561,6 +588,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             "level": lvl,
             "job": job,
             "hobby": hobby,
+            "hobbies": hobby_levels(d, ver),
             "funds": fam["funds"] if fam and fam["household"] else None,
             "household": fam["name"] if fam and fam["household"] else "",
             "family_id": fam["id"] if fam else None,
@@ -660,8 +688,10 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         flags = _u32(d, 12) & 0xFFFF
         if len(d) >= 20 and (sims[ga]["playable"] or sims[gb]["playable"]):
             daily, life = struct.unpack_from("<i", d, 8)[0], struct.unpack_from("<i", d, 16)[0]
-            if flags & 0xFF or abs(life) >= 25 or abs(daily) >= 25:
-                rels.append(["%08x" % ga, "%08x" % gb, daily, life, flags & 0xFF])
+            n = min(_u32(d, 4), (len(d) - 8) // 4)
+            chem = chemistry_value(struct.unpack_from(f"<{n}i", d, 8)) if n > SREL_CHEMISTRY else 0
+            if flags & 0xFF or abs(life) >= 25 or abs(daily) >= 25 or chem:
+                rels.append(["%08x" % ga, "%08x" % gb, daily, life, flags & 0xFF, chem])
         if flags & R_MARRIED:
             r, label = 3, "Married"
         elif flags & R_ENGAGED:

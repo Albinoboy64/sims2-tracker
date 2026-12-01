@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "tracker.db")
 # Bump when the decoder starts reading something new, so stored neighborhoods
 # are re-read once on start-up (3 = family trees + life-stage portraits).
-DECODER_VERSION = 9  # 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
+DECODER_VERSION = 10  # 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
                      # 6 = skills, personality, relationships, wants, lot save times, 7 = aspiration points
 
 # Fields whose changes are written to the history log.
@@ -139,7 +139,7 @@ def _rel_changes(old, new, sims):
     """History entries for relationship states that started or ended (household Sims only)."""
     def states(rels):
         out = set()
-        for a, b, _daily, _life, flags in rels:
+        for a, b, _daily, _life, flags, *_ in rels:
             for field, bit in REL_EVENTS.items():
                 if flags & bit:
                     out.add((a, b, field))

@@ -117,6 +117,17 @@ Fears.
   with close family left out. Tags show where each Sim lives: 🏠 household,
   📦 Family Bin, 🚶 townie. ⚡ shows the
   turn-ons they share, and 👶 what their children could look like.
+  - **⚡ Chemistry in your game** / **✗ Negative chemistry**: the game's own
+    chemistry figure, read from your save, for pairs the game has worked it out
+    for (it's what shows as lightning bolts in the game's Relationships panel).
+    It also shows on each Sim's Relationships tab.
+  - **✓ / ✗ attraction factors**: the game's rules for signs that attract or
+    repel, aspirations that suit or clash, and similar personalities. The game
+    also counts outfits, makeup and scent, which aren't in the save, so these
+    are factors, not a bolt count.
+- **Hobby enthusiasm** (Free Time): each Sim's panel shows their enthusiasm for
+  every hobby as the game's 10-step bars, with 💚 on the hobby they were born to
+  love.
 
 ### Neighborhood
 
