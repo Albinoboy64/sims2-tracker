@@ -265,7 +265,7 @@ def read_backup(zip_path, work_dir):
         folder = os.path.join(tmp, top)
         return sims2data.load_neighborhood(folder, with_faces=False)
     finally:
-        sims2data.forget_characters(tmp)
+        sims2data.CHARACTERS.forget(tmp)
         shutil.rmtree(tmp, ignore_errors=True)
 
 

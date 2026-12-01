@@ -2,14 +2,12 @@
 These tests keep it on this PC (127.0.0.1), so Windows never asks about the firewall."""
 import http.client
 import json
-import threading
 import time
 import unittest
 
 from helpers import TempCase
 from test_history import sim
 
-import hoodversions
 import phone
 import server
 
@@ -104,21 +102,10 @@ class PhoneTests(TempCase):
 class SettingsRouteTests(TempCase):
     def setUp(self):
         super().setUp()
-        watcher = server.Watcher(self.store, self.data, [])
-        watcher.versions = hoodversions.Manager(self.store, self.data, watcher, lambda: False)
-        server.Handler.store, server.Handler.watcher = self.store, watcher
-        self._phone = server.PHONE
-        server.PHONE = phone.Phone(self.store, page=server.phone_page, host="127.0.0.1")
-        self.httpd = server.Server(("127.0.0.1", 0), server.Handler)
+        self.httpd = self.start_server()
         self.port = self.httpd.server_address[1]
-        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
-
-    def tearDown(self):
-        server.PHONE.stop()
-        server.PHONE = self._phone
-        self.httpd.shutdown()
-        self.httpd.server_close()
-        super().tearDown()
+        self.phone = self.httpd.app.phone = phone.Phone(self.store, page=server.phone_page, host="127.0.0.1")
+        self.addCleanup(self.phone.stop)
 
     def req(self, method, body=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
@@ -134,9 +121,9 @@ class SettingsRouteTests(TempCase):
         code, st = self.req("POST", {"on": True})
         self.assertTrue(st["on"])
         self.assertTrue(self.store.setting("phone_on"))
-        key = server.PHONE.key
+        key = self.phone.key
         self.req("POST", {"new_key": True})
-        self.assertNotEqual(server.PHONE.key, key)
+        self.assertNotEqual(self.phone.key, key)
         self.assertFalse(self.req("POST", {"on": False})[1]["on"])
         self.assertEqual(self.req("POST", {"on": "yes"})[0], 400)
 

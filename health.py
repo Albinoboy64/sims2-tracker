@@ -56,8 +56,7 @@ def check_neighborhood(hood_dir):
     char_guids = {}
     for f in glob.glob(os.path.join(hood_dir, "Characters", "*.package")):
         try:
-            hit = S._CHAR_CACHE.get(f)
-            guid = hit[1] if hit else S._read_character(f)[0]
+            guid = S.CHARACTERS.who(f)[0]
         except Exception:  # noqa: BLE001
             guid = None
         if guid is not None:

@@ -530,10 +530,11 @@ class Watcher(threading.Thread):
                     self.store.compact()   # weekly: give back the space of deleted rows
                 except Exception:  # noqa: BLE001
                     log.exception("Couldn't compact the tracker's data")
-        planner = Handler._planner   # 3D faces: let their memory go after 10 minutes without use
-        if planner is not None and now - Handler._planner_used > 600 and not planner.install.building and not planner.job:
-            with Handler._planner_lock:
-                Handler._planner = None
+        app = getattr(self, "app", None)
+        planner = app.planner if app else None   # 3D faces: let their memory go after 10 minutes without use
+        if planner is not None and now - app.planner_used > 600 and not planner.install.building and not planner.job:
+            with app.planner_lock:
+                app.planner = None
             log.info("3D faces not used for 10 minutes: memory released.")
         if now - self._last_save_backup > 60 and not self.game_running and not self.backing_up \
                 and self.store.setting("backup_auto", True) and now - self.started > 30:
@@ -549,15 +550,13 @@ class Watcher(threading.Thread):
                 log.exception("Backup failed")
         if self.idle_limit and now - self.last_contact > self.idle_limit:
             log.info("No window open for %d s; closing.", self.idle_limit)
-            request_quit()
+            request_quit(getattr(self, "app", None))
 
 
-SERVER = None
 
 
-def busy_with():
-    """What would be cut short by closing right now (a folder move, a backup), or None."""
-    w = Handler.watcher
+def busy_with(w):
+    """What would be cut short by closing the watcher's tracker right now (a folder move, a backup), or None."""
     if w is None:
         return None
     if (getattr(w, "versions", None) and w.versions.job.get("running")):
@@ -567,17 +566,19 @@ def busy_with():
     return None
 
 
-def request_quit():
+def request_quit(app):
+    """Close the tracker (app's server) once nothing would be cut short."""
     def _stop():
         time.sleep(0.3)
         waited = 0
-        while busy_with() and waited < 600:   # never stop halfway through moving a neighborhood or a backup
+        w = app.watcher if app else None
+        while busy_with(w) and waited < 600:   # never stop halfway through moving a neighborhood or a backup
             if waited == 0:
-                log.info("Closing after %s finishes.", busy_with())
+                log.info("Closing after %s finishes.", busy_with(w))
             time.sleep(1)
             waited += 1
-        if SERVER:
-            SERVER.shutdown()
+        if app and app.server:
+            app.server.shutdown()
     threading.Thread(target=_stop, daemon=True).start()
 
 
@@ -784,10 +785,28 @@ def pick_folder(title="Choose your Sims 2 folder (the one with a Neighborhoods f
 
 
 # ---------------------------------------------------------------- HTTP
+class App:
+    """Everything one tracker server works with: its database, save watcher and phone view, and the jobs and
+    caches its requests share. Each Server has its own (Server.app), so nothing is kept in module or class
+    variables, and the tests build their own."""
+
+    def __init__(self, store, watcher, phone=None, server=None):
+        self.store, self.watcher, self.phone, self.server = store, watcher, phone, server
+        self.planner, self.planner_lock, self.planner_used = None, threading.Lock(), 0.0   # Baby Planner 3D faces
+        self.parts, self.cc_lock = None, threading.Lock()   # the game's hair and clothes, for the custom content check
+        self.ccjobs, self.ccjob_lock = {}, threading.Lock()   # game folder (instance id) -> its latest full check
+        self.map_jobs, self.map_lock = set(), threading.Lock()   # neighborhoods whose backups are being read for the map
+        self.packs_cache, self.space_cache = (0, None), (0.0, None)
+
+
 class Server(ThreadingHTTPServer):
     """Claims the port exclusively, so a second copy can't start alongside."""
     allow_reuse_address = False
     daemon_threads = True
+
+    def __init__(self, address, handler, app=None):
+        self.app = app   # set before serving (main() makes it once the port is claimed)
+        super().__init__(address, handler)
 
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # Windows
@@ -830,7 +849,6 @@ def csp_for(body):
 
 
 _phone_cache = {"key": None, "body": b"", "csp": ""}
-PHONE = None   # the phone view (phone.py), made in main()
 
 
 def phone_page():
@@ -859,8 +877,9 @@ def page():
 
 
 class Handler(BaseHTTPRequestHandler):
-    store = None
-    watcher = None
+    app = property(lambda self: self.server.app)
+    store = property(lambda self: self.server.app.store)
+    watcher = property(lambda self: self.server.app.watcher)
     protocol_version = "HTTP/1.1"
     timeout = 30                      # a connection that sends nothing for 30 s is closed
     server_version = "Sims2Tracker"   # don't announce the Python version
@@ -929,18 +948,13 @@ class Handler(BaseHTTPRequestHandler):
         return key
 
     # ---------- Baby Planner 3D faces (read-only; see face3d.py) ----------
-    _planner = None
-    _planner_lock = threading.Lock()
-    _parts = None                  # the game's hair, clothes and accessories, for the custom content check
-    _cc_lock = threading.Lock()
-    _planner_used = 0.0
-
     def _get_planner(self):
-        with Handler._planner_lock:
-            Handler._planner_used = time.time()
-            if Handler._planner is None:
-                Handler._planner = face3d.Planner(self.watcher.data_dir)
-            return Handler._planner
+        app = self.app
+        with app.planner_lock:
+            app.planner_used = time.time()
+            if app.planner is None:
+                app.planner = face3d.Planner(self.watcher.data_dir)
+            return app.planner
 
     def _face3d(self, path, qs):
         planner = self._get_planner()
@@ -949,7 +963,7 @@ class Handler(BaseHTTPRequestHandler):
             if state == "cold" and planner.install.error and "retry" in qs:
                 planner.install.error = None   # "Show 3D faces" pressed again after a failure: try again
             if state == "cold" and not planner.install.error:   # read (or the first time, build) the install index
-                with Handler._planner_lock:
+                with self.app.planner_lock:
                     if planner.status() == "cold" and not planner.install.building:
                         planner.install.building = True   # marked now, so the next poll doesn't start a second reader
                         threading.Thread(target=self._face3d_warm, args=(planner,), daemon=True).start()
@@ -1000,15 +1014,12 @@ class Handler(BaseHTTPRequestHandler):
             log.warning("3D faces: reading the game's install failed: %s", e)
 
     # ---------- custom content checker (read-only; see ccscan.py) ----------
-    _ccjobs = {}                   # game folder (instance id) -> the latest check
-    _ccjob_lock = threading.Lock()
-
     def _cc_folder(self, inst_id):
         inst = next((i for i in self.store.instances() if i["id"] == inst_id), None)
         return (inst, os.path.join(inst["path"], "Downloads")) if inst else (None, None)
 
     def _cc_run(self, inst_id, folder):
-        job = Handler._ccjobs[inst_id]
+        job = self.app.ccjobs[inst_id]
 
         def prog(p):
             job["progress"] = round(p, 3)
@@ -1029,13 +1040,11 @@ class Handler(BaseHTTPRequestHandler):
         inst, folder = self._cc_folder(inst_id)
         if not inst:
             return 404, {"error": "That game folder isn't known to the tracker."}
-        job = Handler._ccjobs.get(inst_id) or {"state": "idle"}
+        job = self.app.ccjobs.get(inst_id) or {"state": "idle"}
         return 200, {"game": inst.get("label") or os.path.basename(inst["path"]), "folder": folder,
                      "exists": os.path.isdir(folder), **{k: v for k, v in job.items() if k != "stop"}}
 
     # ---------- neighborhood map (read-only; see hoodmap.py) ----------
-    _map_jobs = set()              # neighborhoods whose backups are being read for the time slider
-    _map_lock = threading.Lock()
     AREA_LABEL = {"university": "University", "downtown": "Downtown", "vacation": "Vacation spot", "shopping": "Shopping district",
                   "secret": "Secret society", "magic": "Magic realm"}
 
@@ -1074,8 +1083,8 @@ class Handler(BaseHTTPRequestHandler):
                 if st:
                     self.store.add_map_state(hood, b["order"], st, "backup:" + b["name"])
         finally:
-            with Handler._map_lock:
-                Handler._map_jobs.discard(hood)
+            with self.app.map_lock:
+                self.app.map_jobs.discard(hood)
 
     def _map_summary(self, hood):
         folder, prefix = self._map_folder(hood)
@@ -1089,10 +1098,10 @@ class Handler(BaseHTTPRequestHandler):
                 states = self.store.map_states(hood)
         done = self.store.map_sources(hood)
         todo = [b for b in savebackup.list_backups(self.watcher.data_dir, hood) if "backup:" + b["name"] not in done]
-        with Handler._map_lock:
-            importing = hood in Handler._map_jobs
+        with self.app.map_lock:
+            importing = hood in self.app.map_jobs
             if todo and not importing:
-                Handler._map_jobs.add(hood)
+                self.app.map_jobs.add(hood)
                 threading.Thread(target=self._map_import, args=(hood, todo), daemon=True, name="map-backups").start()
                 importing = True
         if states:   # before the first save or backup the tracker has: worked back from its change log
@@ -1177,7 +1186,7 @@ class Handler(BaseHTTPRequestHandler):
                         continue
                     row = self.store.live_version(h["id"])
                     hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing"), "version": row["name"] if row else None,
-                                  "stored": stored.get(h["id"], 0), "maxis": h["folder"].upper() in hoodversions.maxis_originals(),
+                                  "stored": stored.get(h["id"], 0), "maxis": h["folder"].upper() in self.watcher.versions.maxis_originals(),
                                   "backups": len(savebackup.list_backups(self.watcher.data_dir, h["id"])),
                                   "areas": self._areas(h, paths.get(h["id"]))})
                 # Neighborhoods that are only stored in the tracker right now (none of them in the game),
@@ -1191,7 +1200,7 @@ class Handler(BaseHTTPRequestHandler):
                     newest = max((v for v in self.store.versions(home) if v["state"] == "stored"), key=lambda v: v["created"])
                     name = self.store.hood_summary(hoodversions.shelf_key(newest["id"]))["name"] or home.split("~", 1)[1]
                     stored_only.append({"home": home, "instance": inst["id"], "folder": home.split("~", 1)[1], "name": name,
-                                        "versions": n, "maxis": home.split("~", 1)[1].upper() in hoodversions.maxis_originals()})
+                                        "versions": n, "maxis": home.split("~", 1)[1].upper() in self.watcher.versions.maxis_originals()})
                 return self._send(200, {"hoods": hoods, "stored_only": stored_only, "instances": list(insts.values()),
                                         "progress": self.watcher.progress, "space": self._drives(insts),
                                         "packs": sorted({p for i in self._packs() for p in i["packs"]})})
@@ -1211,18 +1220,19 @@ class Handler(BaseHTTPRequestHandler):
                 folder = self.watcher.hood_path(hood) if hood else None
                 if not folder:
                     return self._send(404, {"error": "That neighborhood isn't in your game's save folder right now."})
-                if not Handler._cc_lock.acquire(blocking=False):
+                if not self.app.cc_lock.acquire(blocking=False):
                     return self._send(409, {"error": "A check is already running. Try again in a moment."})
                 try:
-                    if Handler._parts is None:
-                        Handler._parts = cc.GameParts(self.watcher.data_dir)
+                    if self.app.parts is None:
+                        self.app.parts = cc.GameParts(self.watcher.data_dir)
                     names = {int(s["guid"], 16): (s["first"], s["last"]) for s in (self.store.hood(hood) or {}).get("sims", [])}
                     location = os.path.dirname(os.path.dirname(folder))
-                    return self._send(200, cc.check(folder, location, Handler._parts.ready(), names))
+                    return self._send(200, cc.check(folder, location, self.app.parts.ready(), names))
                 finally:
-                    Handler._cc_lock.release()
+                    self.app.cc_lock.release()
             if path == "/api/phone":   # the phone view: on or off, and its links
-                return self._send(200, PHONE.status() if PHONE else {"on": False, "links": [], "error": "unavailable"})
+                ph = self.app.phone
+                return self._send(200, ph.status() if ph else {"on": False, "links": [], "error": "unavailable"})
             if path == "/api/ccscan":   # the custom content checker's progress and report for one game folder
                 try:
                     inst_id = int(qs.get("instance", [""])[0])
@@ -1383,13 +1393,11 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("GET %s failed", path)
             return self._send(500, {"error": "Something went wrong. Details are in tracker.log."})
 
-    _packs_cache = (0, None)
-
     def _packs(self):
-        at, val = Handler._packs_cache
+        at, val = self.app.packs_cache
         if val is None or time.time() - at > 600:
             val = discovery.installed_packs()
-            Handler._packs_cache = (time.time(), val)
+            self.app.packs_cache = (time.time(), val)
         return val
 
     def _areas(self, h, folder):
@@ -1414,8 +1422,6 @@ class Handler(BaseHTTPRequestHandler):
                 drives[drive] = {"drive": drive, "free": free, "kinds": [kind]}
         return {"drives": list(drives.values()), "reserve": savebackup.RESERVE}
 
-    _space_cache = (0.0, None)
-
     def _known_backup_dirs(self):
         """Backup folder names that belong to a neighborhood the tracker knows: in its data, in a
         watched game folder right now, or a stored version. Anything else is "gone"."""
@@ -1425,7 +1431,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _space(self, fresh=False):
         """What uses room in the tracker's data folder (worked out at most once a minute), and how much is free."""
-        at, val = Handler._space_cache
+        at, val = self.app.space_cache
         if val and not fresh and time.time() - at < 60:
             return val
         d = self.watcher.data_dir
@@ -1466,7 +1472,7 @@ class Handler(BaseHTTPRequestHandler):
                "daily": size_of(os.path.join(d, "backups")), "window": size_of(os.path.join(d, "window")),
                "f3d": size_of(os.path.join(d, "face3d_index.json")) if os.path.exists(os.path.join(d, "face3d_index.json")) else 0,
                "free": free}
-        Handler._space_cache = (time.time(), val)
+        self.app.space_cache = (time.time(), val)
         return val
 
     def _tidy(self, what):
@@ -1606,7 +1612,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/quit":
                 self._send(200, {"ok": True})
                 log.info("Quit requested from the page.")
-                request_quit()
+                request_quit(self.app)
                 return None
             if path == "/api/update":
                 action = body.get("action")
@@ -1627,7 +1633,7 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, {"ok": ok, "message": message})
                     if ok:
                         log.info("Closing so the new version starts next time.")
-                        request_quit()
+                        request_quit(self.app)
                     return None
                 return self._send(400, {"error": "unknown action"})
             if path == "/api/shortcuts":
@@ -1671,17 +1677,18 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/versions":
                 return self._versions_action(body)
             if path == "/api/phone":   # switch the phone view on or off, or make a new key (old links stop working)
-                if not PHONE or not isinstance(body.get("on", False), bool):
+                ph = self.app.phone
+                if not ph or not isinstance(body.get("on", False), bool):
                     return self._send(400, {"error": "bad request"})
                 if body.get("new_key"):
-                    PHONE.new_key()
+                    ph.new_key()
                 if "on" in body:
                     self.store.set_setting("phone_on", body["on"])
                     if body["on"]:
-                        PHONE.start()
+                        ph.start()
                     else:
-                        PHONE.stop()
-                return self._send(200, PHONE.status())
+                        ph.stop()
+                return self._send(200, ph.status())
             if path == "/api/ccscan":   # start (or stop) a custom content check: it only reads files
                 inst_id = body.get("instance")
                 if not isinstance(inst_id, int) or body.get("action", "start") not in ("start", "stop", "show"):
@@ -1695,15 +1702,15 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(400, {"error": "That file isn't in the Downloads folder any more."})
                     show_in_explorer(full)
                     return self._send(200, {"ok": True})
-                with Handler._ccjob_lock:
-                    job = Handler._ccjobs.get(inst_id)
+                with self.app.ccjob_lock:
+                    job = self.app.ccjobs.get(inst_id)
                     if body.get("action") == "stop":
                         if job and job["state"] == "running":
                             job["stop"] = True
                         return self._send(200, {"ok": True})
                     if job and job["state"] == "running":
                         return self._send(200, {"ok": True, "already": True})
-                    Handler._ccjobs[inst_id] = {"state": "running", "progress": 0.0, "started": time.time()}
+                    self.app.ccjobs[inst_id] = {"state": "running", "progress": 0.0, "started": time.time()}
                 threading.Thread(target=self._cc_run, args=(inst_id, folder), daemon=True, name="cc-check").start()
                 return self._send(200, {"ok": True})
 
@@ -1838,7 +1845,6 @@ def claim_port(port=None, first=DEFAULT_PORT, tries=78):
 
 
 def main():
-    global SERVER
     ap = argparse.ArgumentParser(description="Live Sims 2 neighborhood tracker")
     ap.add_argument("folders", nargs="*", help="extra Sims 2 folders to watch (found automatically otherwise)")
     ap.add_argument("--port", type=int, help="default 8722, or the next free one if another program has it")
@@ -1851,8 +1857,8 @@ def main():
     data_dir = os.path.abspath(args.data or default_data_dir())
     setup_logging(data_dir)
 
-    SERVER, url = claim_port(args.port)
-    if SERVER is None:
+    srv, url = claim_port(args.port)
+    if srv is None:
         if not url:
             log.error("No free port for the tracker between %d and %d.", DEFAULT_PORT, DEFAULT_PORT + 77)
             return 1
@@ -1877,12 +1883,11 @@ def main():
     if args.no_deep_scan:
         watcher.deep["last"] = time.time()
     watcher.idle_limit = args.exit_when_idle or None
-    Handler.store, Handler.watcher = store, watcher
+    ph = phone.Phone(store, contact=lambda: setattr(watcher, "last_contact", time.time()), page=phone_page)
+    srv.app = watcher.app = App(store, watcher, ph, srv)
     watcher.start()
-    global PHONE
-    PHONE = phone.Phone(store, contact=lambda: setattr(watcher, "last_contact", time.time()), page=phone_page)
     if store.setting("phone_on", False):
-        PHONE.start()
+        ph.start()
 
     log.info("Sims 2 Tracker %s  |  data: %s  |  %s", VERSION, data_dir, url)
     if not HEADLESS:
@@ -1890,7 +1895,7 @@ def main():
     if not args.no_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:
-        SERVER.serve_forever(poll_interval=0.5)
+        srv.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         pass
     finally:

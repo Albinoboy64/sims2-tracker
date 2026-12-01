@@ -14,8 +14,7 @@ import server
 
 class CrashRecoveryTests(TempCase):
     def manager(self):
-        w = server.Watcher(self.store, self.data, [])
-        return hoodversions.Manager(self.store, self.data, w, lambda: False)
+        return super().manager(server.Watcher(self.store, self.data, []))
 
     def test_a_restore_cut_short_puts_the_neighborhood_back(self):
         m = self.manager()
@@ -23,7 +22,7 @@ class CrashRecoveryTests(TempCase):
         work = os.path.join(self.data, hoodversions.ROOT_NAME, "_restoring-x")
         os.makedirs(os.path.join(work, "_replaced"))
         shutil.move(folder, os.path.join(work, "_replaced", self.CODE))   # the crash happened here
-        hoodversions._journal(add={"kind": "restore", "path": folder, "work": work})
+        m.journal(add={"kind": "restore", "path": folder, "work": work})
         self.assertTrue(m.needs_recovery())
         m.recover()
         self.assertEqual(read_marker(folder, self.CODE), "mine")
@@ -35,7 +34,7 @@ class CrashRecoveryTests(TempCase):
         folder = make_hood(self.hoods_dir, self.CODE, "restored")
         work = os.path.join(self.data, hoodversions.ROOT_NAME, "_restoring-y")
         make_hood(os.path.join(work, "_replaced"), self.CODE, "old")
-        hoodversions._journal(add={"kind": "restore", "path": folder, "work": work})
+        m.journal(add={"kind": "restore", "path": folder, "work": work})
         m.recover()
         self.assertEqual(read_marker(folder, self.CODE), "restored")
         self.assertFalse(os.path.exists(work))
@@ -47,7 +46,7 @@ class CrashRecoveryTests(TempCase):
         os.rename(folder, aside)
         dst = os.path.join(self.data, "elsewhere", self.CODE)
         os.makedirs(dst + ".part")   # a half copy
-        hoodversions._journal(add={"kind": "move", "src": folder, "aside": aside, "dst": dst})
+        m.journal(add={"kind": "move", "src": folder, "aside": aside, "dst": dst})
         m.recover()
         self.assertEqual(read_marker(folder, self.CODE), "mine")
         self.assertFalse(os.path.exists(dst + ".part"))
@@ -106,14 +105,13 @@ class BackupOrderTests(TempCase):
 class QuitTests(TempCase):
     def test_closing_waits_for_a_backup(self):
         w = server.Watcher(self.store, self.data, [])
-        w.versions = hoodversions.Manager(self.store, self.data, w, lambda: False)
-        server.Handler.watcher = w
-        self.assertIsNone(server.busy_with())
+        w.versions = self.manager(w)
+        self.assertIsNone(server.busy_with(w))
         w.backing_up = self.home
-        self.assertEqual(server.busy_with(), "a backup")
+        self.assertEqual(server.busy_with(w), "a backup")
         w.backing_up = None
         w.versions.job = {"running": True}
-        self.assertEqual(server.busy_with(), "a version change")
+        self.assertEqual(server.busy_with(w), "a version change")
 
 
 class PortraitTests(TempCase):

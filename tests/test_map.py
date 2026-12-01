@@ -4,7 +4,6 @@ import base64
 import http.client
 import json
 import os
-import threading
 import struct
 import time
 import zipfile
@@ -12,8 +11,6 @@ import zipfile
 from helpers import TempCase, make_hood, package
 
 import hoodmap
-import hoodversions
-import server
 import sims2data
 
 
@@ -186,12 +183,8 @@ class HistoryTests(TempCase):
 class MapRouteTests(TempCase):
     def setUp(self):
         super().setUp()
-        watcher = server.Watcher(self.store, self.data, [])   # not started: no scanning
-        watcher.versions = hoodversions.Manager(self.store, self.data, watcher, lambda: False)
-        server.Handler.store, server.Handler.watcher = self.store, watcher
-        self.httpd = server.Server(("127.0.0.1", 0), server.Handler)
+        self.httpd = self.start_server()   # stopped when the test ends
         self.port = self.httpd.server_address[1]
-        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
         folder = make_hood(self.hoods_dir, self.CODE)
         hood_package(os.path.join(folder, f"{self.CODE}_Neighborhood.package"), [(5, lot_bytes("12 Sim Lane", 10, 20, 3, 2, 1, 1))])
         os.makedirs(os.path.join(folder, "Lots"), exist_ok=True)
@@ -200,11 +193,6 @@ class MapRouteTests(TempCase):
         self.store.ingest({"id": self.home, "stamp": time.time(), "name": "Test Valley", "sims": [], "rels": [],
                            "families": [{"id": 1, "name": "Roth", "lot": 5, "funds": 0, "household": True, "members": [], "area": "", "lot_saved": None}],
                            "lots": [{"id": 5, "name": "12 Sim Lane", "type": 0, "kind": "House", "desc": "", "area": ""}]})
-
-    def tearDown(self):
-        self.httpd.shutdown()
-        self.httpd.server_close()
-        super().tearDown()
 
     def req(self, method, path):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)

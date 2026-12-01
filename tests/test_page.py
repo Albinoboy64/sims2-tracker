@@ -23,7 +23,6 @@ from test_history import sim
 
 import cc
 
-import hoodversions
 import server
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -105,8 +104,6 @@ class PageTests(TempCase):
             d["id"] = self.home
             self.store.ingest(d)
         self.store.add_note(self.home, "0000a001", "Wants a <b>lab</b> & a garden.")
-        watcher = server.Watcher(self.store, self.data, [])   # not started: no scanning, no update check
-        watcher.versions = hoodversions.Manager(self.store, self.data, watcher, lambda: False)
         self.blocked, self.results, self.got = [], {}, threading.Event()
         case = self
 
@@ -123,7 +120,6 @@ class PageTests(TempCase):
                     return self._send(403, {"error": "not in tests"})
                 return super().do_POST()
 
-        Handler.store, Handler.watcher = self.store, watcher
         with open(os.path.join(server.HERE, "index.html"), "rb") as f:
             body = f.read()
         with open(os.path.join(HERE, "page_checks.js"), "rb") as f:
@@ -139,9 +135,8 @@ class PageTests(TempCase):
         server.page = lambda: (body, server.csp_for(body))
         server.os.startfile = lambda p, *a: self.blocked.append("startfile " + str(p))
         server.webbrowser.open = lambda u, *a, **k: self.blocked.append("browser " + str(u))
-        self.httpd = server.Server(("127.0.0.1", 0), Handler)
+        self.httpd = self.start_server(Handler)   # its watcher isn't started: no scanning, no update check
         self.port = self.httpd.server_address[1]
-        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
         self.profile = tempfile.mkdtemp(prefix="s2t-edge-")
 
     def tearDown(self):
@@ -149,8 +144,6 @@ class PageTests(TempCase):
         cc.GameParts._packages = self._packages
         if self._startfile:
             server.os.startfile = self._startfile
-        self.httpd.shutdown()
-        self.httpd.server_close()
         for _ in range(20):   # Edge lets go of its profile a moment after it closes
             shutil.rmtree(self.profile, ignore_errors=True)
             if not os.path.exists(self.profile):

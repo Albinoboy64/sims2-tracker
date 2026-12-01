@@ -33,12 +33,10 @@ class SteamTests(unittest.TestCase):
         make_hood(os.path.join(self.saves, "Neighborhoods"), "N001", "mine")
         self._docs = discovery.documents_folders
         self._installs = discovery.game_installs
-        hoodversions._maxis = None
 
     def tearDown(self):
         discovery.documents_folders = self._docs
         discovery.game_installs = self._installs
-        hoodversions._maxis = None
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_install_found_in_a_steam_library(self):
@@ -61,7 +59,7 @@ class SteamTests(unittest.TestCase):
 
     def test_fresh_maxis_start_uses_the_newest_whole_neighborhood(self):
         discovery.game_installs = lambda *a, **k: [self.install]
-        originals = hoodversions.maxis_originals()
+        originals = hoodversions.find_maxis_originals()
         self.assertEqual(os.path.normcase(originals["N001"]), os.path.normcase(self.new))
         self.assertNotIn("U001", originals, "sub-neighborhood templates are never whole neighborhoods")
 

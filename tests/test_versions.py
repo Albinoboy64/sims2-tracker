@@ -14,7 +14,9 @@ class VersionTests(TempCase):
     def setUp(self):
         super().setUp()
         self.live = make_hood(self.hoods_dir, self.CODE, "original")
-        self.vm = hoodversions.Manager(self.store, self.data, watcher=None, game_open=lambda: False)
+        self.originals = {}   # the game's own neighborhoods, as the Manager finds them
+        self.vm = self.manager(originals=None)
+        self.vm._find_originals = lambda: self.originals
         self.add_family(self.home, 1, "Goth", [101])
 
     def stored(self):
@@ -77,7 +79,7 @@ class VersionTests(TempCase):
     def game_original(self):
         """The game's own untouched copy, as in its install folder."""
         install = os.path.join(self.tmp, "install")
-        hoodversions._maxis = {self.CODE: make_hood(install, self.CODE, "maxis")}
+        self.originals[self.CODE] = make_hood(install, self.CODE, "maxis")
 
     def test_fresh_maxis_start(self):
         self.game_original()

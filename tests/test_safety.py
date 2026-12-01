@@ -6,7 +6,6 @@ from unittest import mock
 
 from helpers import TempCase, make_hood
 
-import hoodversions
 import savebackup
 import server
 
@@ -22,7 +21,7 @@ class SafetyTests(TempCase):
 
     def test_version_copy_refused_when_it_would_eat_the_reserve(self):
         make_hood(self.hoods_dir, self.CODE)
-        vm = hoodversions.Manager(self.store, self.data, None, lambda: False)
+        vm = self.manager()
         with mock.patch.object(savebackup, "free_space", return_value=savebackup.RESERVE):
             with self.assertRaises(ValueError):
                 vm.copy_live(self.home, "Copy")
@@ -52,7 +51,7 @@ class SafetyTests(TempCase):
             self.assertFalse(server.HOOD_KEY_RE.fullmatch(bad), bad)
 
     def test_game_folder_never_escapes_the_neighborhoods_folder(self):
-        vm = hoodversions.Manager(self.store, self.data, None, lambda: False)
+        vm = self.manager()
         self.assertEqual(os.path.dirname(vm.game_folder(self.home)), os.path.normpath(self.hoods_dir))
         for sneaky in ("..", ".", "../Downloads", "N001/../.."):
             with self.assertRaises(ValueError, msg=sneaky):

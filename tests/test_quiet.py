@@ -53,7 +53,7 @@ class PortraitCacheTests(TempCase):
             faces = {}
             sims2data._character_names(folder, faces, 0.0)
             self.assertEqual(faces, {0xABC: {"Teen": b"\xff\xd8\xffjpeg"}})
-            self.assertIsNone(sims2data._CHAR_CACHE[f][3], "the cache keeps no picture bytes")
+            self.assertEqual(sims2data.CHARACTERS.get(f), (0xABC, ("Rick", "Contrary")), "the cache keeps no picture bytes")
             sims2data._character_names(folder)   # names only: no re-read
             self.assertEqual(len(calls), 1)
             faces = {}
@@ -62,7 +62,7 @@ class PortraitCacheTests(TempCase):
             self.assertIn(0xABC, faces)
         finally:
             sims2data._read_character = real
-            sims2data.forget_characters(self.tmp)
+            sims2data.CHARACTERS.forget(self.tmp)
 
 
 class BackupGivesWayTests(TempCase):

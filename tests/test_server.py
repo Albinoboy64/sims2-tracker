@@ -1,29 +1,18 @@
 """The tracker's web server: only its own page may use it, and bad requests are refused."""
 import http.client
 import json
-import threading
 import unittest
 
 from helpers import TempCase
 
 import hoodversions
-import server
 
 
 class ServerTests(TempCase):
     def setUp(self):
         super().setUp()
-        watcher = server.Watcher(self.store, self.data, [])   # not started: no scanning
-        watcher.versions = hoodversions.Manager(self.store, self.data, watcher, lambda: False)
-        server.Handler.store, server.Handler.watcher = self.store, watcher
-        self.httpd = server.Server(("127.0.0.1", 0), server.Handler)
+        self.httpd = self.start_server()   # stopped when the test ends
         self.port = self.httpd.server_address[1]
-        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
-
-    def tearDown(self):
-        self.httpd.shutdown()
-        self.httpd.server_close()
-        super().tearDown()
 
     def req(self, method, path, body=None, headers=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)

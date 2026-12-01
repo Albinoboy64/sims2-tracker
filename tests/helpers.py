@@ -46,7 +46,6 @@ class TempCase(unittest.TestCase):
         self.store = db.Store(os.path.join(self.data, "tracker.db"))
         self.inst, _ = self.store.add_instance(self.game, "manual")
         self.home = f"{self.inst}~{self.CODE}"
-        hoodversions._maxis = {}          # don't search the PC for the game's original neighborhoods
         self._recycle = hoodversions.recycle
         hoodversions.recycle = lambda p: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
         # Nothing a test does may open a window on the screen (a folder picker, File Explorer, a web page) or
@@ -64,13 +63,35 @@ class TempCase(unittest.TestCase):
         for mod, name, real in self._real_openers:
             setattr(mod, name, real)
         hoodversions.recycle = self._recycle
-        hoodversions._maxis = None
         try:
             self.store.conn.close()
         except Exception:  # noqa: BLE001
             pass
         shutil.rmtree(self.tmp, ignore_errors=True)
         self.assertEqual(self.opened, [], "a test tried to open a window on the screen")
+
+    def manager(self, watcher=None, originals=None):
+        """A versions Manager for this test's data folder. It never searches the PC for the game's original
+        neighborhoods: `originals` ({folder code: path}) stands in for them."""
+        return hoodversions.Manager(self.store, self.data, watcher, lambda: False, find_originals=lambda: dict(originals or {}))
+
+    def start_server(self, handler=None, originals=None):
+        """The tracker's server for this test on a free port (stopped when the test ends), with its own App:
+        a watcher (not started: no scanning) and a Manager. Returns the server; its app is server.app."""
+        import threading
+        import server
+        watcher = server.Watcher(self.store, self.data, [])
+        watcher.versions = self.manager(watcher, originals)
+        httpd = server.Server(("127.0.0.1", 0), handler or server.Handler, server.App(self.store, watcher))
+        httpd.app.server = httpd
+        watcher.app = httpd.app
+        threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
+
+        def stop():
+            httpd.shutdown()
+            httpd.server_close()
+        self.addCleanup(stop)
+        return httpd
 
     def add_family(self, hood, fam_id, name, members, lot=1):
         with self.store.lock, self.store.conn:

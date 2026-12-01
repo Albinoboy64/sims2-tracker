@@ -4,7 +4,6 @@ import http.client
 import json
 import os
 import struct
-import threading
 import time
 import unittest
 
@@ -12,7 +11,6 @@ from helpers import TempCase, package
 
 import cc
 import ccscan
-import hoodversions
 import server
 
 T = ccscan.T
@@ -243,18 +241,11 @@ class CheckRouteTests(TempCase):
         cc.GameParts._packages = staticmethod(lambda: [])          # never read the real install in tests
         package(os.path.join(self.game, "Downloads", "x.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("X"), False)])
         package(os.path.join(self.game, "Downloads", "y.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("Y"), False)])
-        watcher = server.Watcher(self.store, self.data, [])
-        watcher.versions = hoodversions.Manager(self.store, self.data, watcher, lambda: False)
-        server.Handler.store, server.Handler.watcher = self.store, watcher
-        server.Handler._ccjobs = {}
-        self.httpd = server.Server(("127.0.0.1", 0), server.Handler)
+        self.httpd = self.start_server()   # stopped when the test ends
         self.port = self.httpd.server_address[1]
-        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
 
     def tearDown(self):
         cc.GameParts._packages = self.real_packages
-        self.httpd.shutdown()
-        self.httpd.server_close()
         super().tearDown()
 
     def req(self, method, path, body=None):

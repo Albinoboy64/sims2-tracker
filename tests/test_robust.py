@@ -63,8 +63,8 @@ class FaceStatusTests(TempCase):
         server.threading.Thread = lambda *a, **k: started.append(1) or real(target=lambda: None)
         try:
             h = server.Handler.__new__(server.Handler)
-            h.watcher = server.Watcher(self.store, self.data, [])
-            server.Handler._planner = planner
+            h.server = type("S", (), {"app": server.App(self.store, server.Watcher(self.store, self.data, []))})()
+            h.app.planner = planner
             sent = []
             h._send = lambda code, body, *a, **k: sent.append(body)
             h._face3d("/api/face3d/status", {})
@@ -73,7 +73,6 @@ class FaceStatusTests(TempCase):
             self.assertEqual((sent[-1]["error"], len(started)), (None, 1))
         finally:
             server.threading.Thread = real
-            server.Handler._planner = None
 
 
 class ThreadErrorTests(TempCase):

@@ -117,9 +117,8 @@ def check(hood_dir, location, game, names=None):
         using += 1
         gone = [k for k in custom if k not in dl["parts"]]
         if gone:
-            hit = sims2data._CHAR_CACHE.get(path)
-            guid = hit[1] if hit else sims2data._read_character(path)[0]
-            nm = (names or {}).get(guid) or (hit[2] if hit else None)
+            guid, known = sims2data.CHARACTERS.who(path)
+            nm = (names or {}).get(guid) or known
             missing.append({"guid": "%08x" % guid if guid is not None else "", "file": f,
                             "name": " ".join(x for x in (nm or ()) if x) or f, "parts": ["%08x:%08x" % k for k in sorted(gone)]})
     dupes = {k: v for k, v in dl["parts"].items() if len(set(v)) > 1}

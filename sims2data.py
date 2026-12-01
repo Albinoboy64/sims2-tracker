@@ -8,6 +8,7 @@ import json
 import os
 import re
 import struct
+import threading
 
 from dbpf import Package, open_cached
 
@@ -455,12 +456,13 @@ def _character_names(hood_dir, faces=None, faces_since=0.0):
             continue
         key = (st.st_mtime_ns, st.st_size)
         want_faces = faces is not None and st.st_mtime > faces_since
-        hit = _CHAR_CACHE.get(f)
-        if not hit or hit[0] != key or (want_faces and hit[3] is None):
-            hit = (key,) + _read_character(f)
-        _, guid, nm, stages = hit
-        # Portraits go into the tracker's database; the cache only remembers who each file is.
-        _CHAR_CACHE[f] = (key, guid, nm, None)
+        hit = None if want_faces else CHARACTERS.get(f, key)
+        if hit:
+            (guid, nm), stages = hit, None
+        else:
+            guid, nm, stages = _read_character(f)
+            # Portraits go into the tracker's database; the cache only remembers who each file is.
+            CHARACTERS.put(f, key, guid, nm)
         if guid is not None and nm:
             names[guid] = nm
         if want_faces and guid is not None and stages:
@@ -468,13 +470,37 @@ def _character_names(hood_dir, faces=None, faces_since=0.0):
     return names
 
 
-_CHAR_CACHE = {}  # character file path -> ((mtime_ns, size), guid, (first, last), None)
+class CharacterCache:
+    """Who each character file is (the Sim's GUID and name), remembered by the file's time and size, so a
+    save that touched only a few Sims re-reads only those few files. There's one for the whole tracker (as
+    dbpf has for packages): a file is the same file whoever asks. Portraits aren't kept here."""
+
+    def __init__(self):
+        self._items = {}   # path -> ((mtime_ns, size), guid, (first, last))
+        self._lock = threading.Lock()
+
+    def get(self, path, key=None):
+        """(guid, (first, last)) for a file read before (and unchanged, if its key is given), or None."""
+        with self._lock:
+            hit = self._items.get(path)
+        return hit[1:] if hit and (key is None or hit[0] == key) else None
+
+    def put(self, path, key, guid, name):
+        with self._lock:
+            self._items[path] = (key, guid, name)
+
+    def who(self, path):
+        """(guid, (first, last)) of a character file: remembered, or read now."""
+        return self.get(path) or _read_character(path)[:2]
+
+    def forget(self, prefix):
+        """Drop the files under a folder (e.g. a backup unpacked for checking)."""
+        with self._lock:
+            for k in [k for k in self._items if k.startswith(prefix)]:
+                del self._items[k]
 
 
-def forget_characters(prefix):
-    """Drop cached character files under a folder (e.g. a backup unpacked for checking)."""
-    for k in [k for k in list(_CHAR_CACHE) if k.startswith(prefix)]:
-        _CHAR_CACHE.pop(k, None)
+CHARACTERS = CharacterCache()
 
 
 def _read_character(path):
