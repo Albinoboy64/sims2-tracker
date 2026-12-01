@@ -30,6 +30,11 @@ def folder_for(data_dir, key):
     return os.path.join(data_dir, ROOT_NAME, re.sub(r"[^A-Za-z0-9_-]", "-", key))
 
 
+def is_safety(name):
+    """A backup made automatically just before another one was put back."""
+    return "(before restoring)" in name
+
+
 def list_backups(data_dir, key):
     folder = folder_for(data_dir, key)
     out = []
@@ -43,7 +48,7 @@ def list_backups(data_dir, key):
     return sorted(out, key=lambda b: b["made"], reverse=True)
 
 
-def make_backup(hood_path, data_dir, key, hood_name, keep=3):
+def make_backup(hood_path, data_dir, key, hood_name, keep=1):
     """Zip the neighborhood folder. Returns the backup's file name. Raises ValueError with a
     friendly message if it can't be done (e.g. the game saved while copying)."""
     before, count, size = _newest_change(hood_path)
@@ -87,7 +92,8 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=3):
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
-    for old in list_backups(data_dir, key)[max(1, keep):]:
+    # Only the usual backups are cleared out; one made just before a restore stays until you delete it.
+    for old in [b for b in list_backups(data_dir, key) if not is_safety(b["name"])][max(1, keep):]:
         try:
             os.remove(os.path.join(dest, old["name"]))
         except OSError:
@@ -103,7 +109,7 @@ def copy_folder_for(copy_root, key):
     return os.path.join(copy_root, COPY_NAME, re.sub(r"[^A-Za-z0-9_-]", "-", key))
 
 
-def copy_out(zip_path, copy_root, key, keep=3):
+def copy_out(zip_path, copy_root, key, keep=1):
     """Copy a finished backup into the second folder and keep only the newest `keep` there."""
     dest = copy_folder_for(copy_root, key)
     os.makedirs(dest, exist_ok=True)
@@ -115,7 +121,7 @@ def copy_out(zip_path, copy_root, key, keep=3):
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
-    zips = sorted((e for e in os.scandir(dest) if e.is_file() and e.name.endswith(".zip")),
+    zips = sorted((e for e in os.scandir(dest) if e.is_file() and e.name.endswith(".zip") and not is_safety(e.name)),
                   key=lambda e: e.stat().st_mtime, reverse=True)
     for old in zips[max(1, keep):]:
         try:

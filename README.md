@@ -82,6 +82,12 @@ Fears.
   days each household plays per turn, for everyone or one household. **Age
   Balance** shows when a household drifts ahead or behind in age, and the **Play
   Log** lists every session with its real time and Sim days.
+  - **Skipping:** if you play someone else while a household is up next, the
+    tracker notices and flags it **⏭ Skipped**. You choose: keep it up next,
+    play it last, skip it this round, or leave it out.
+  - **⏭ Skip Round** (on any household) sits it out of this round only; it comes
+    back to its usual place next round. **🚫 Leave Out** takes it out of the
+    rotation until you choose **↩ Add Back**. Both can be undone at any time.
 - A household's panel shows **Last turn** (what happened the last time you
   played them) and **While you were away** (what happened to them since).
 - **🕘 What's New:** promotions, birthdays, new partners, deaths, money and
@@ -123,9 +129,9 @@ Fears.
 ### Versions & Backups
 
 **🗂 Versions & Backups** (the button just left of your neighborhoods) keeps
-every copy of your neighborhoods in one place. You can also **right-click any
-neighborhood** to jump to its backups and other versions; the small text under
-each neighborhood's name shows how many it has. Making a new version never
+every copy of your neighborhoods in one place. **Point at any neighborhood** to
+see how many backups and other versions it has (and jump straight to them), or
+right-click it for quick actions. Making a new version never
 deletes or changes the old one, and the screen shows exactly where on your PC
 each version and backup is kept.
 
@@ -144,7 +150,7 @@ each version and backup is kept.
   - **🗑 Delete…** is only for stored versions, and only once you type the
     version's name. It goes to the Recycle Bin, with its backups.
 - **💾 Backups:** after you play (once the game is closed), the tracker saves a
-  zip copy of every neighborhood you played, keeping the last 3 of each. Open a
+  zip copy of every neighborhood you played, keeping the newest one of each (you can keep more). Open a
   version's backups to:
   - **Restore…** a backup in place of that version. The tracker backs up what's
     there first, just in case.

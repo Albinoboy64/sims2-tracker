@@ -475,7 +475,7 @@ class Manager:
     def backup_stored(self, key):
         path, v, _ = self.owner(key)
         self._step(f"Backing up “{v['name']}”…")
-        made = savebackup.make_backup(path, self.data_dir, key, v["name"], keep=int(self.store.setting("backup_keep", 3)))
+        made = savebackup.make_backup(path, self.data_dir, key, v["name"], keep=int(self.store.setting("backup_keep", 1)))
         return f"Backed up “{v['name']}” ({made[:-4]})."
 
     def delete(self, vid):

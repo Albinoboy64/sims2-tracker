@@ -33,7 +33,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "5.4"
+VERSION = "5.5"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -218,7 +218,7 @@ class Watcher(threading.Thread):
         try:
             stamp = self.store.stamp(key)
             name = (next((h["name"] for h in self.store.hoods() if h["id"] == key), None)) or os.path.basename(path)
-            keep = int(self.store.setting("backup_keep", 3))
+            keep = int(self.store.setting("backup_keep", 1))
             made = savebackup.make_backup(path, self.data_dir, key, name, keep=keep)
             self.store.set_setting("backup_stamp:" + key, stamp)
             log.info("Neighborhood backup made: %s", made)
@@ -757,7 +757,7 @@ class Handler(BaseHTTPRequestHandler):
                 game_dir = next((os.path.join(i["path"], "Neighborhoods") for i in self.store.instances() if i["id"] == inst), None)
                 return self._send(200, {"hoods": vm.listing(inst), "job": vm.job, "game": self.watcher.game_running,
                                         "game_folder": game_dir, "backups_folder": os.path.join(self.watcher.data_dir, savebackup.ROOT_NAME),
-                                        "keep": self.store.setting("backup_keep", 3), "auto": self.store.setting("backup_auto", True),
+                                        "keep": self.store.setting("backup_keep", 1), "auto": self.store.setting("backup_auto", True),
                                         "copy_dir": self.store.setting("backup_copy_dir"),
                                         "last": self.watcher.backup_result, "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
             m = re.fullmatch(r"/api/hood/([^/]+)/backups", path)
@@ -767,7 +767,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "no such neighborhood"})
                 return self._send(200, {"backups": savebackup.list_backups(self.watcher.data_dir, hood),
                                         "busy": self.watcher.backing_up == hood, "available": bool(self.watcher.hood_path(hood)),
-                                        "auto": self.store.setting("backup_auto", True), "keep": self.store.setting("backup_keep", 3),
+                                        "auto": self.store.setting("backup_auto", True), "keep": self.store.setting("backup_keep", 1),
                                         "game": self.watcher.game_running, "last": self.watcher.backup_result.get(hood),
                                         "copy_dir": self.store.setting("backup_copy_dir")})
             m = re.fullmatch(r"/api/hood/([^/]+)(?:/(stamp|history|image\.png|health|stats))?", path)

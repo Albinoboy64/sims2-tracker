@@ -93,6 +93,19 @@ button:disabled { cursor: default; opacity: .5; }
 .bk-list li.flash { animation: verflash 1.6s ease-out; border-radius: 8px; }
 @keyframes verflash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .ver-stored-note { margin: -4px 0 8px; }
+.hood-card { width: 290px; padding: 4px; }
+.hood-card .ctx-head { padding: 6px 8px; }
+.hood-card button b { font-weight: 600; }
+.hood-card .go { margin-left: auto; color: var(--accent); align-self: center; }
+.hood-card .none { color: var(--muted); }
+.hood-card .ctx-note { margin-top: 2px; }
+.skip-card { border: 1px solid var(--warn); background: var(--warn-soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+.skip-card p { margin: 0 0 8px; }
+.skip-card .ver-btns .btn { background: var(--panel); }
+.tag.warn { background: var(--warn-soft); color: var(--ink); border: 1px solid var(--warn); }
+button.tag { cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; }
+.rot.skipped, .rot.left-out { opacity: .75; border-style: dashed; }
+.rot-note { color: var(--muted); }
 .hood img, .hood .ph { width: 36px; height: 26px; border-radius: 999px; object-fit: cover; background: var(--hh); flex: none; }
 .hood.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .hood.missing:not(.on) { color: var(--muted); }
@@ -434,9 +447,12 @@ th.sk { text-align: center; }
 .rot.drop-after { box-shadow: 0 3px 0 var(--accent); }
 .rot .grip { color: var(--muted); font-size: 18px; line-height: 1; cursor: grab; user-select: none; flex: none; }
 .rot:hover .grip { color: var(--accent-strong); }
-.rot .mv { display: flex; gap: 0; opacity: 0; }
-.rot:hover .mv, .rot .mv:focus-within { opacity: 1; }
-.rot .mv .btn { padding: 4px 5px; }
+.rot .mv { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.rot .mv .arrows { display: flex; opacity: 0; }
+.rot:hover .mv .arrows, .rot .mv .arrows:focus-within { opacity: 1; }
+.rot .mv .btn { padding: 3px 5px; white-space: nowrap; }
+.rot .faces { flex: none; }
+@media (max-width: 560px) { .rot .faces { display: none; } }
 .bk-keep { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
 .bk-keep option { background: var(--panel); color: var(--ink); }
 .bk-list { list-style: none; padding: 0; margin: 10px 0 0; }
@@ -630,6 +646,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
     <button class="btn ver-open-btn" id="verBtn" title="Versions &amp; Backups: every copy of your neighborhoods and their backups. Store a copy, swap one into the game, put a backup back or restore the Maxis original. Tip: you can also right-click a neighborhood.">🗂 Versions &amp; Backups</button>
     <nav class="hoods" id="hoods" aria-label="Neighborhoods"></nav>
     <div class="ctx" id="hoodMenu" role="menu" hidden></div>
+    <div class="ctx hood-card" id="hoodCard" hidden></div>
     <div class="status" role="status"><span class="dot idle" id="dot"></span><span id="status">Starting…</span></div>
     <div class="corner"><a class="btn small" id="exportBtn" href="#" title="Download this neighborhood as an Excel spreadsheet">⬇ Export</a>
       <button class="btn small" id="settingsBtn" title="Settings: game folders, your data, and closing the tracker">⚙ Settings</button>
@@ -677,7 +694,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
     <span>Click a <b>Sim's name</b> for everything about them, or a <b>household name</b> for the whole family.</span>
     <span>Want your own play order? <button class="btn link small" data-rot-open style="padding:0">Drag households in 🔄 Rotation</button>.</span>
     <span>The tracker updates by itself every time you save in the game.</span>
-    <span><b>Right-click a neighborhood</b> for its backups and other versions.</span>
+    <span><b>Point at a neighborhood</b> to see its backups and other versions.</span>
   </div>
 </header>
 
@@ -875,7 +892,7 @@ function renderHoods() {
     + `<button class="loc-item" data-act="settings"><span aria-hidden="true">⚙</span><span><b>Manage game folders</b></span></button>`;
   $("#hoods").innerHTML = hoodsIn(curLoc).map(h => `<button class="hood${h.id === current ? " on" : ""}${h.status === "missing" ? " missing" : ""}" data-id="${esc(h.id)}"`
     + (h.id === current ? ` aria-current="page"` : "")
-    + ` title="${esc(hoodLabel(h))} (folder ${esc(h.folder)})${h.version && h.version !== h.name ? ` · version: ${esc(h.version)}` : ""}${h.status === "missing" ? ": not in your game's save folder right now, showing what the tracker remembers" : ""}\n${esc(hoodCounts(h, true))}\nRight-click for its backups and other versions">`
+    + ` aria-description="${esc(hoodCounts(h, true))}. Right-click for quick actions.">`
     + (h.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph"></span>`)
     + `<span class="hood-txt">${esc(hoodLabel(h))}<span class="hood-sub">${esc(hoodCounts(h))}</span></span>${(healthSummary.hoods[h.id] || {}).warn ? '<span class="warn-dot" title="The health check found something worth a look"></span>' : ""}</button>`).join("");
   requestAnimationFrame(showCurrentHood);
@@ -918,6 +935,7 @@ function placeHoodMenu(x, y) {
 }
 async function openHoodMenu(id, x, y) {
   const h = hoods.find(x => x.id === id); if (!h) return;
+  hideHoodCard();
   const m = $("#hoodMenu");
   hoodMenuFor = id;
   const head = `<div class="ctx-head">${h.has_image ? `<img class="ver-thumb" src="/api/hood/${encodeURIComponent(id)}/image.png?v=${h.stamp}" alt="">` : `<span aria-hidden="true">🏘</span>`}`
@@ -951,6 +969,44 @@ async function openHoodMenu(id, x, y) {
   placeHoodMenu(parseFloat(m.style.left), parseFloat(m.style.top));
   if (m.contains(document.activeElement) || document.activeElement === document.body) m.querySelector("button")?.focus();
 }
+/* Pointing at a neighborhood shows a small card with its backups and other versions. It waits a
+   moment, so it doesn't pop up while the mouse is just passing over the strip. */
+let hoodCardTimer = null, hoodCardFor = null;
+function hideHoodCard() { clearTimeout(hoodCardTimer); $("#hoodCard").hidden = true; hoodCardFor = null; }
+function showHoodCard(pill) {
+  const id = pill.dataset.id, h = hoods.find(x => x.id === id); if (!h || !$("#hoodMenu").hidden) return;
+  const b = h.backups || 0, v = h.stored || 0, c = $("#hoodCard");
+  hoodCardFor = id;
+  c.innerHTML = `<div class="ctx-head"><div><b>${esc(hoodLabel(h))}</b><small>${h.status === "missing" ? "Not in your game's save folder right now. Showing what the tracker remembers." : (id === current ? "Showing now" : "Click to show it") + ` · folder ${esc(h.folder)}`}</small>${h.version && h.version !== h.name ? `<small>Version in your game: <b>${esc(h.version)}</b></small>` : ""}</div></div>`
+    + `<button data-hc="bk"><span>💾</span><span>${b ? `<b>${b} backup${b === 1 ? "" : "s"}</b> of this version` : `<span class="none">No backups of this version yet</span>`}</span><span class="go">›</span></button>`
+    + `<button data-hc="ver"><span>📦</span><span>${v ? `<b>${v} other version${v === 1 ? "" : "s"}</b> stored in the tracker` : `<span class="none">No other versions</span>`}</span><span class="go">›</span></button>`
+    + `<p class="ctx-note">Right-click for quick actions.</p>`;
+  c.hidden = false;
+  const r = pill.getBoundingClientRect();
+  c.style.left = Math.max(8, Math.min(r.left, innerWidth - c.offsetWidth - 8)) + "px";
+  c.style.top = (r.bottom + 6) + "px";
+}
+$("#hoods").addEventListener("mouseover", e => {
+  const pill = e.target.closest(".hood"); if (!pill) return;
+  if (hoodCardFor === pill.dataset.id) return clearTimeout(hoodCardTimer);
+  clearTimeout(hoodCardTimer);
+  hoodCardTimer = setTimeout(() => showHoodCard(pill), $("#hoodCard").hidden ? 450 : 120);
+});
+const hoodCardLeave = e => {
+  if (e.relatedTarget?.closest?.("#hoodCard, #hoods .hood")) return;
+  clearTimeout(hoodCardTimer); hoodCardTimer = setTimeout(hideHoodCard, 250);
+};
+$("#hoods").addEventListener("mouseout", hoodCardLeave);
+$("#hoodCard").addEventListener("mouseout", hoodCardLeave);
+$("#hoodCard").addEventListener("mouseover", () => clearTimeout(hoodCardTimer));
+$("#hoodCard").addEventListener("click", e => {
+  const b = e.target.closest("[data-hc]"), id = hoodCardFor; if (!b || !id) return;
+  hideHoodCard();
+  openPanel(b.dataset.hc === "bk" ? {kind: "versions", home: id, openBk: id, focus: id} : {kind: "versions", home: id});
+});
+$("#hoods").addEventListener("mousedown", hideHoodCard);
+$("#hoods").addEventListener("scroll", hideHoodCard);
+addEventListener("blur", hideHoodCard);
 $("#hoodMenu").addEventListener("click", e => {
   const b = e.target.closest("button[data-hm]"); if (!b || b.disabled) return;
   const id = hoodMenuFor, kind = b.dataset.hm;
@@ -1153,8 +1209,8 @@ function groupsToShow() {
   const keep = s => s && !s.gone && (on("showDead") || !s.dead);
   const groups = [];
   // Households in rotation order (the order you play them); left-out and family-bin ones after.
-  const order = rot().order || [], at = id => { const i = order.indexOf(id); return i < 0 ? 1e9 : i; };
-  const fams = data.families.map((f, i) => [f, i]).sort((a, b) => at(a[0].id) - at(b[0].id) || a[1] - b[1]).map(x => x[0]);
+  const order = rot().order || [], at = f => { const i = order.indexOf(f.id); return i >= 0 ? i : f.lot ? 1e8 : 1e9; };
+  const fams = data.families.map((f, i) => [f, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
   for (const fam of fams) {
     if (!fam.household || (!fam.lot && !on("showBin"))) continue;
     groups.push({fam, members: fam.members.map(g => sims.get(g)).filter(keep)});
@@ -1212,6 +1268,9 @@ function render(flashChanges) {
       + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name.toUpperCase())}</button>`
                                      : `<span class="hh-name">${esc(fam.name.toUpperCase())}</span>`) + `</span>`
       + (real && !fam.lot ? `<span class="tag">Family bin</span>` : "")
+      + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open title="You played another household while this one was up next. Click to choose what to do.">⏭ Skipped · choose…</button>` : "")
+      + (real && rot().skipped?.includes(fam.id) ? `<button class="tag grey" data-rot-open title="Sitting out this round. Click to undo it in Rotation.">⏭ Sitting out this round</button>` : "")
+      + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open title="Not in the rotation until you add them back. Click to open Rotation.">🚫 Left out of the rotation</button>` : "")
       + `<span class="hh-meta">${shown.length} Sim${shown.length === 1 ? "" : "s"}${real && fam.household && lastPlayed(fam) ? ` · played ${ago(lastPlayed(fam).at)}${lastPlayed(fam).secs ? ` for ${dur(lastPlayed(fam).secs).replace("about ", "")}` : ""}` : ""}${real && rot().up_next === fam.id ? ` · <b>▶ up next</b>` : ""}</span>`
       + (fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="Household notes">📝 <span class="count">${fnotes}</span></button>`
                 : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes">＋ Household Note</button>` : "")
@@ -2394,7 +2453,8 @@ function verSettingsHtml(r) {
   return `<details class="ver-bk" data-ver-bk="~settings" style="margin-top:18px"><summary>⚙ Backup settings</summary>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="bkAuto" ${r.auto ? "checked" : ""}> Back up automatically after you play</label>
     <p class="hint" style="margin:2px 0 10px 26px">Once the game is closed, for every neighborhood you saved.</p>
-    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Keep the last <select id="bkKeep" class="bk-keep">${[1, 2, 3, 5, 10].map(n => `<option ${n === r.keep ? "selected" : ""}>${n}</option>`).join("")}</select> backups of each version</label>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Keep the newest <select id="bkKeep" class="bk-keep">${[1, 2, 3, 5, 10].map(n => `<option ${n === r.keep ? "selected" : ""}>${n}</option>`).join("")}</select> backup${r.keep === 1 ? "" : "s"} of each version</label>
+    <p class="hint" style="margin:-6px 0 10px">1 saves disk space. Keeping 2 or 3 means you can go further back if a problem isn't spotted straight away.</p>
     <div class="bk-copy"><span>📁 Second copy: <b>${r.copy_dir ? "on" : "off"}</b></span>
     <button class="btn small" id="bkCopyPick">${r.copy_dir ? "Change Folder…" : "Choose a Folder…"}</button>${r.copy_dir ? `<button class="btn link small danger" id="bkCopyOff">Stop Copying</button>` : ""}</div>
     ${r.copy_dir ? `<p class="hint" style="margin:2px 0 0;overflow-wrap:anywhere">${esc(r.copy_dir)}</p>` : ""}
@@ -2527,7 +2587,7 @@ $("#dBody").addEventListener("change", async e => {
   } else if (t.id === "bkAuto") {
     api("/api/backup-settings", {auto: t.checked}).then(() => toast(t.checked ? "Automatic backups on" : "Automatic backups off")).catch(err => toast(err.message, true));
   } else if (t.id === "bkKeep") {
-    api("/api/backup-settings", {keep: +t.value}).then(() => toast("Saved ✓")).catch(err => toast(err.message, true));
+    api("/api/backup-settings", {keep: +t.value}).then(() => { toast("Saved ✓"); renderVersionsPanel(); }).catch(err => toast(err.message, true));
   }
 });
 $("#dBody").addEventListener("keydown", e => { if (panel?.kind === "versions" && e.key === "Enter" && e.target.matches("input[data-ver-rename]")) e.target.blur(); });
@@ -2634,7 +2694,8 @@ function renderHelpPanel() {
     <h2 class="help-group" id="hg1">Playing</h2>
     <h3>🔄 Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
-    <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
+    <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Family-bin households are left out until they move in.</p>
+    <p><b>Skipping:</b> if you play someone else while a household is up next, the tracker notices and flags it <span class="tag warn">⏭ Skipped</span> in Rotation and the main table. You can keep them up next, play them last, skip them this round, or leave them out. In any household's row, <b>⏭ Skip Round</b> sits it out of this round only (it comes back by itself next round), and <b>🚫 Leave Out</b> takes it out of the rotation until you choose <b>↩ Add Back</b>. Both move it to the bottom with a note, and both can be undone at any time. Without this, a skipped household would hold up the round forever.</p>
     <p><b>Age Balance:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play Log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households. <b>Last turn</b> above it recaps what happened the last time you played them, so you can pick up the story.</p>
     <p><b>Turn length:</b> choose how many Sim days each household plays per round (⏱ at the top of This Round), and change it for any one household in its row. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done. A ring round the number in the main table means that household's turn is finished.</p>
@@ -2665,12 +2726,12 @@ function renderHelpPanel() {
     <p>🩺 <b>Health Check</b> looks for the usual signs of a damaged neighborhood, like missing or duplicate Sims, broken family trees and empty neighborhood folders. It runs every time you save. A small orange dot on a neighborhood button means something is worth a look. It only reads your files, and things that came with EA's own neighborhoods are marked as harmless.</p>
     <h2 class="help-group" id="hg4">Backups, data &amp; settings</h2>
     <h3>💾 Backups</h3>
-    <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the last 3 of each, in its own folder. You can also click <b>💾 Back Up Now</b> in <b>🗂 Versions &amp; Backups</b> before trying something risky.</p>
+    <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the newest one of each, in its own folder; you can keep more in Backup settings. You can also click <b>💾 Back Up Now</b> in <b>🗂 Versions &amp; Backups</b> before trying something risky.</p>
     <p>Open a backup's list (under any version) to <b>Restore…</b> it, which puts that backup back in place of the version (the tracker backs up what's there first, just in case), or <b>Save as New Version…</b>, which keeps it as a separate version and leaves the one you're playing alone.</p>
     <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighborhood now. It's a quick way to spot damage and to know which backup to put back. The backup settings are at the bottom of the 🗂 Versions &amp; Backups screen.</p>
     <h3>🗂 Neighborhood versions</h3>
     <p>A version is a whole, separate copy of a neighborhood. One version of each neighborhood is in your game; any others are kept safely in the tracker's <b>Neighborhood Versions</b> folder (next to its backups) until you want them. Each version keeps its own notes, history and backups, and you can give each one a name, like “Legacy challenge” or “Fresh start”, by clicking its name.</p>
-    <p>Open it with the <b>🗂 Versions &amp; Backups</b> button next to your neighborhoods, or <b>right-click any neighborhood</b> to go straight to its backups and other versions. The small text under each neighborhood's name shows how many backups and other versions it has. Making a new version never deletes or changes the old one.</p>
+    <p>Open it with the <b>🗂 Versions &amp; Backups</b> button next to your neighborhoods. <b>Point at any neighborhood</b> to see how many backups and other versions it has, or right-click it for quick actions. The small text under each neighborhood's name shows how many backups and other versions it has. Making a new version never deletes or changes the old one.</p>
     <ul>
       <li><b>▶ Put in My Game…</b> swaps a stored version into the game. The version that was there is stored first, so nothing is lost.</li>
       <li><b>📋 Store a Copy…</b> keeps a copy of the version you're playing, which carries on as it is.</li>
@@ -3060,24 +3121,27 @@ function rotRow(f, r, i) {
   const members = f.members.map(g => sims.get(g)).filter(s => s && !s.dead);
   const bd = members.map(bday).filter(Boolean).sort((a, b) => a.days - b.days)[0];
   const played = r.round.played?.includes(f.id), next = r.up_next === f.id;
+  const skipped = r.skipped?.includes(f.id), passed = r.passed?.includes(f.id);
   const short = played && info.target && !info.turn_done;
-  const status = short ? `<span class="tag">${next ? "Up Next · " : ""}Turn not finished</span>` : played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up Next</span>` : `<span class="tag grey">Waiting</span>`;
+  const status = skipped ? `<span class="tag grey">⏭ Sitting out this round</span>` : (passed ? `<span class="tag warn" title="You played another household while this one was up next">⏭ Skipped</span> ` : "") + (short ? `<span class="tag">${next ? "Up Next · " : ""}Turn not finished</span>` : played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up Next</span>` : `<span class="tag grey">Waiting</span>`);
   const own = data.prefs?.turn_days_fam?.[f.id] || 0;
   const turnSel = data.prefs?.turn_days || own ? `<label class="turn-own" title="This household's turn length">Turn <select data-turn-fam="${f.id}" aria-label="Turn length for ${esc(f.name)}">${opt(0, "usual", !own)}${TURN_CHOICES.map(n => opt(n, daysTxt(n), n === own)).join("")}</select></label>` : "";
-  const line = played
+  const line = skipped ? `<span class="rot-note">Skipped this round. Back in the rotation when the next round starts.</span>` : played
     ? "This round: " + ([info.round_days != null ? daysTxt(info.round_days) : "", info.round_secs ? shortDur(info.round_secs) : ""].filter(Boolean).join(" · ") || "played")
     : lastPlayedText(f);
   const behind = driftTxt(info.drift);
-  return `<div class="rot${next ? " next" : ""}${played ? " done" : ""}" draggable="true" data-rot-fam="${f.id}">`
+  return `<div class="rot${next ? " next" : ""}${played ? " done" : ""}${skipped ? " skipped" : ""}" draggable="true" data-rot-fam="${f.id}">`
     + `<span class="grip" title="Drag to change the order" aria-hidden="true">⠿</span>`
     + `<span class="rot-n" title="Number ${i + 1} in the rotation">${i + 1}</span>`
     + `<div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> ${status}`
     + `<small>${line}</small>` + (info.target ? `<small>${turnHtml(f, info)}</small>` : "") + turnSel
     + `<small>${bd ? `🎂 Next birthday in ${bd.days} day${bd.days === 1 ? "" : "s"}` : ""}${bd && behind ? "" : ""}${behind ? (bd ? behind : behind.replace(/^ · /, "")) : ""}</small></div>`
     + `<span class="faces">${members.slice(0, 6).map(m => faceHtml(m)).join("")}</span>`
-    + `<span class="mv"><button class="btn link small" data-rot-move="-1" title="Move up" aria-label="Move ${esc(f.name)} up">▲</button>`
-    + `<button class="btn link small" data-rot-move="1" title="Move down" aria-label="Move ${esc(f.name)} down">▼</button>`
-    + `<button class="btn link small" data-rot-out="${f.id}" title="Take this household out of the rotation for now">Leave Out</button></span>`
+    + `<span class="mv"><span class="arrows"><button class="btn link small" data-rot-move="-1" title="Move up" aria-label="Move ${esc(f.name)} up">▲</button>`
+    + `<button class="btn link small" data-rot-move="1" title="Move down" aria-label="Move ${esc(f.name)} down">▼</button></span>`
+    + (skipped ? `<button class="btn link small" data-rot-unskip="${f.id}" title="Put ${esc(f.name)} back into this round">↩ Undo Skip</button>`
+       : played ? "" : `<button class="btn link small" data-rot-skip="${f.id}" title="Sit this round out. ${esc(f.name)} comes back by itself next round.">⏭ Skip Round</button>`)
+    + `<button class="btn link small" data-rot-out="${f.id}" title="Take ${esc(f.name)} out of the rotation until you add it back">🚫 Leave Out</button></span>`
     + `</div>`;
 }
 /* Your own order: drag a household (or use ▲▼) and the whole order is saved at once. */
@@ -3137,9 +3201,15 @@ function renderRotationPanel() {
   if (panel.tab === "now") {
     const roundLine = !r.tracked ? `Rounds start by themselves the first time you play a household with the tracker running.`
       : rd.complete ? `<b>Round ${rd.n} complete! 🎉</b> Round ${rd.n + 1} starts when you play the next household.`
-      : `<b>Round ${rd.n}</b>${rd.start ? ` · started ${esc(when(rd.start))}` : ""} · ${done} of ${order.length} played`;
+      : `<b>Round ${rd.n}</b>${rd.start ? ` · started ${esc(when(rd.start))}` : ""} · ${done} of ${order.length - (r.skipped || []).length} played${r.skipped?.length ? ` · ${r.skipped.length} sitting out` : ""}`;
     const nextInfo = next ? r.fams[next.id] || {} : null;
-    body.innerHTML = `<div class="banner good" style="margin-bottom:12px">🔄 <div>${roundLine}`
+    const passedHtml = (r.passed || []).map(famById).filter(Boolean).map(f => `<div class="skip-card" role="status">`
+      + `<p>⏭ <b>${esc(f.name)}</b> was skipped: you played another household while they were up next. What would you like to do?</p>`
+      + `<div class="ver-btns"><button class="btn small" data-skip-do="keep" data-id="${f.id}" title="Leave them where they are. They stay up next.">▶ Keep Them Up Next</button>`
+      + `<button class="btn small" data-skip-do="later" data-id="${f.id}" title="Move them to the end of the order, so they're played last this round">⤵ Play Them Last</button>`
+      + `<button class="btn small" data-skip-do="skip" data-id="${f.id}" title="They sit this round out and come back by themselves next round">⏭ Skip This Round</button>`
+      + `<button class="btn small" data-skip-do="out" data-id="${f.id}" title="Out of the rotation until you add them back">🚫 Leave Out</button></div></div>`).join("");
+    body.innerHTML = passedHtml + `<div class="banner good" style="margin-bottom:12px">🔄 <div>${roundLine}`
       + (rd.typical_days != null ? `<br>Households played <b>${daysTxt(rd.typical_days)}</b> each so far this round.` : "") + `</div></div>`
       + (next ? `<div class="promo" style="margin-bottom:14px"><b style="font-size:15px">▶ Up next: <button class="simlink" data-act="family" data-id="${next.id}">${esc(next.name)}</button></b>`
         + `<div class="hint" style="margin-top:4px">${lastPlayedText(next, true)}`
@@ -3149,10 +3219,11 @@ function renderRotationPanel() {
       + (order.length > 1 ? `<div class="draghint">✋ <span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
         + (r.fixed?.length ? ` You're using your own order. <button class="btn link small" id="rotAuto" style="padding:0">Use Automatic Order</button>` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
       + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
-      + (out.length ? `<h3 class="sec">Left out of the rotation</h3>` + out.map(f => `<div class="rot done"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}">Add Back</button></div>`).join("") : "")
+      + (out.length ? `<h3 class="sec">🚫 Left out of the rotation <span class="count">${out.length}</span></h3><p class="hint" style="margin-top:0">They don't count towards rounds until you add them back.</p>`
+        + out.map(f => `<div class="rot left-out"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> <span class="tag grey">Left out</span><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}" title="Put ${esc(f.name)} back in the rotation">↩ Add Back</button></div>`).join("") : "")
       + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "")
-      + `<p class="hint"><b>All automatic:</b> a household counts as played when the game saves its lot. A round ends once every household has been played, and the next one starts by itself. `
-      + `Drag a household by the ⠿ grip to change the order.</p>`
+      + `<p class="hint"><b>All automatic:</b> a household counts as played when the game saves its lot. A round ends once every household has been played (or skipped), and the next one starts by itself. `
+      + `If you play someone else while a household is up next, the tracker notices and asks what to do. Drag a household by the ⠿ grip to change the order.</p>`
       + (r.tracked ? `<p class="hint"><button class="btn link small" id="rotBreak" style="padding:0">Start a New Round</button> (if you want to begin again before everyone has had a turn)</p>` : "");
     wireRotationDrag($("#rotList"));
     $("#turnDays")?.addEventListener("change", async e => {
@@ -3195,13 +3266,32 @@ function renderRotationPanel() {
         + `<div class="when">${x.start ? `${clock(x.start)} – ` : "saved "}${clock(x.end)}${x.round ? ` · round ${x.round}` : ""}</div></div></li>`;
     }).join("") + `</ul>` : `<div class="empty"><h2>No play sessions yet</h2>Each time you play a household and save, it's logged here: when, for how long, and how many Sim days.</div>`;
   }
-  body.querySelectorAll("[data-rot-out]").forEach(b => b.onclick = async () => {
-    const id = +b.dataset.rotOut;
-    try { await setPref("rotation_out", [...new Set((data.prefs?.rotation_out || []).concat(id))]); await refresh(true); toast("Left out of the rotation"); } catch (e) { toast(e.message, true); }
+  const famName = id => famById(id)?.name || "That household";
+  const leaveOut = async id => {
+    try { await setPref("rotation_out", [...new Set((data.prefs?.rotation_out || []).concat(id))]); await refresh(true); renderPanel(); toast(`🚫 ${famName(id)} left out of the rotation. Add them back any time.`); } catch (e) { toast(e.message, true); }
+  };
+  // "skip" sits a household out of this round; "keep" says a skipped household is fine where it is.
+  const choose = async (id, kind) => {
+    const start = r.round?.start || 0, list = (data.prefs?.round_skips || []).filter(c => !(c.fam === id && c.at >= start));
+    if (kind) list.push({fam: id, kind, at: Date.now() / 1000});
+    try { await setPref("round_skips", list.slice(-400)); await refresh(true); renderPanel(); } catch (e) { toast(e.message, true); return false; }
+    return true;
+  };
+  body.querySelectorAll("[data-rot-out]").forEach(b => b.onclick = () => leaveOut(+b.dataset.rotOut));
+  body.querySelectorAll("[data-rot-skip]").forEach(b => b.onclick = async () => { const id = +b.dataset.rotSkip; if (await choose(id, "skip")) toast(`⏭ ${famName(id)} will sit this round out`); });
+  body.querySelectorAll("[data-rot-unskip]").forEach(b => b.onclick = async () => { const id = +b.dataset.rotUnskip; if (await choose(id, null)) toast(`↩ ${famName(id)} is back in this round`); });
+  body.querySelectorAll("[data-skip-do]").forEach(b => b.onclick = async () => {
+    const id = +b.dataset.id, what = b.dataset.skipDo;
+    if (what === "out") return leaveOut(id);
+    if (what === "later") {
+      const ord = (r.order || []).filter(x => x !== id), sk = r.skipped || [];
+      return saveOrder([...ord.filter(x => !sk.includes(x)), id, ...ord.filter(x => sk.includes(x))], `⤵ ${famName(id)} moved to the end of the order`);
+    }
+    if (await choose(id, what)) toast(what === "skip" ? `⏭ ${famName(id)} will sit this round out` : `▶ ${famName(id)} stays up next`);
   });
   body.querySelectorAll("[data-rot-in]").forEach(b => b.onclick = async () => {
     const id = +b.dataset.rotIn;
-    try { await setPref("rotation_out", (data.prefs?.rotation_out || []).filter(x => x !== id)); await refresh(true); toast("Back in the rotation"); } catch (e) { toast(e.message, true); }
+    try { await setPref("rotation_out", (data.prefs?.rotation_out || []).filter(x => x !== id)); await refresh(true); renderPanel(); toast(`↩ ${famName(id)} is back in the rotation`); } catch (e) { toast(e.message, true); }
   });
 }
 $("#rotBtn").onclick = () => data && openPanel({kind: "rotation", tab: "now"});
