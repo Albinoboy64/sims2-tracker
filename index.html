@@ -7,12 +7,12 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 32'%3E%3Cpath d='M10 0 20 16 10 32 0 16z' fill='%2337b24d'/%3E%3C/svg%3E">
 <style>
 :root {
-  --bg: #f4f6f2; --panel: #ffffff; --panel-2: #f9faf7; --ink: #1c2620; --muted: #66746b; --line: #e0e6de;
-  --accent: #2f9e44; --accent-strong: #237a34; --accent-ink: #ffffff; --accent-soft: #e5f4e8;
+  --bg: #f4f6f2; --panel: #ffffff; --panel-2: #f9faf7; --ink: #1c2620; --muted: #56645b; --line: #e0e6de;
+  --accent: #237a34; --accent-strong: #1b6e2c; --accent-ink: #ffffff; --accent-soft: #e5f4e8;   /* 5.4:1 with white */
   --hh: #edf3ec; --flash: #fff0a3; --warn: #b54708; --warn-soft: #fff3e2; --danger: #c92a2a;
   --mine: #fffbe8; --mine-line: #efd98a; --shade: rgba(16, 28, 20, .38);
   --male: #4c8bd6; --female: #d6618f; --shadow: 0 10px 30px rgba(20, 40, 25, .14);
-  --radius: 10px;
+  --radius: 10px; --on-warn: #ffffff; --on-danger: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -20,6 +20,7 @@
     --accent: #51cf66; --accent-strong: #69db7c; --accent-ink: #0c1a10; --accent-soft: #1c3322;
     --hh: #1f2923; --flash: #5c4f12; --warn: #f5a524; --warn-soft: #3a2a12; --danger: #ff6b6b;
     --mine: #262414; --mine-line: #5b5222; --shade: rgba(0, 0, 0, .6); --shadow: 0 10px 30px rgba(0, 0, 0, .5);
+    --on-warn: #1a1205; --on-danger: #1a0505;   /* dark text on the bright dark-mode orange and red */
   }
 }
 * { box-sizing: border-box; }
@@ -225,7 +226,7 @@ details.menu > summary::-webkit-details-marker { display: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .badge { display: inline-flex; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; font-size: 11px; font-weight: 800;
-  align-items: center; justify-content: center; background: var(--warn); color: #fff; }
+  align-items: center; justify-content: center; background: var(--warn); color: var(--on-warn); }
 .badge.soft { background: var(--accent); color: var(--accent-ink); }
 .badge:empty { display: none; }
 .hood .warn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex: none; }
@@ -433,7 +434,7 @@ h3.sec { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; colo
 .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); background: var(--ink); color: var(--bg);
   padding: 9px 16px; border-radius: 999px; font-weight: 600; z-index: 20; opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none; max-width: 90vw; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
-.toast.bad { background: var(--danger); color: #fff; }
+.toast.bad { background: var(--danger); color: var(--on-danger); }
 
 /* ---------- skills, personality, relationships ---------- */
 td.sk { text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 34px; }
@@ -657,8 +658,8 @@ dialog.ask .ask-field { display: block; font-weight: 600; margin: 4px 0 4px; }
 dialog.ask .ask-field input { display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); }
 dialog.ask .ask-field input:focus { outline: none; border-color: var(--accent); }
 dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
-.btn.danger-fill:hover:not(:disabled) { color: #fff; filter: brightness(1.08); border-color: var(--danger); }
+.btn.danger-fill { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+.btn.danger-fill:hover:not(:disabled) { color: var(--on-danger); filter: brightness(1.08); border-color: var(--danger); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .ver-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--panel-2); }
 .ver-card.live { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
@@ -738,12 +739,22 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
   .status { width: 100%; }
   .facts { grid-template-columns: 1fr; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
+/* Small or short windows: the whole page scrolls, so the table is never pushed out of reach. */
+@media (max-width: 800px), (max-height: 600px) {
+  body { height: auto; min-height: 100vh; overflow: auto; }
+  .tablebox { flex: none; height: max(360px, 85vh); }
+}
+.skip { position: absolute; left: 12px; top: -60px; z-index: 50; background: var(--panel); color: var(--ink); padding: 8px 14px;
+  border: 2px solid var(--accent); border-radius: 8px; font-weight: 700; }
+.skip:focus { top: 8px; }
+.ctx button:focus-visible, .menu-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pets { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; }
 .pets small { color: var(--muted); }
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to the table</a>
 <header class="top" id="top">
   <div class="brand-row">
     <h1 class="brand"><span class="plumbob" aria-hidden="true"></span>Sims 2 Tracker</h1>
@@ -888,7 +899,8 @@ const store = {
 };
 async function api(path, body) {
   const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
-  const r = await fetch(path, opts);
+  let r;
+  try { r = await fetch(path, opts); } catch { throw new Error("The tracker isn't answering. Is it still open?"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
@@ -1643,8 +1655,17 @@ function closePanel(force) {
 $("#shade").onclick = () => closePanel();
 function closeMenus() { $("#showMenu").open = false; }
 function setTabs(tabs) {
-  $("#dTabs").innerHTML = tabs.map(([id, label, count]) => `<button class="tab" role="tab" data-tab="${id}" aria-selected="${panel.tab === id}">${label}${count ? ` <span class="count">${count}</span>` : ""}</button>`).join("");
+  $("#dTabs").innerHTML = tabs.map(([id, label, count]) => `<button class="tab" role="tab" data-tab="${id}" aria-selected="${panel.tab === id}" aria-controls="dBody" tabindex="${panel.tab === id ? 0 : -1}">${label}${count ? ` <span class="count">${count}</span>` : ""}</button>`).join("");
 }
+$("#dTabs").addEventListener("keydown", e => {   // arrow keys, Home and End move between tabs
+  const tabs = [...$("#dTabs").querySelectorAll(".tab")], i = tabs.indexOf(document.activeElement);
+  if (i < 0) return;
+  const j = {ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1}[e.key];
+  if (j === undefined) return;
+  e.preventDefault();
+  const t = tabs[(j + tabs.length) % tabs.length];
+  t.click(); $(`#dTabs .tab[data-tab="${t.dataset.tab}"]`)?.focus();
+});
 $("#dTabs").onclick = e => {
   const t = e.target.closest(".tab");
   if (!t || t.dataset.tab === panel.tab) return;
@@ -1697,8 +1718,10 @@ function hobbyHtml(s) {
 const fact = (label, value, wide) => value ? `<div class="fact${wide ? " wide" : ""}"><b>${label}</b><span>${esc(value)}</span></div>` : "";
 async function loadHistory(subject, check) {
   $("#dBody").innerHTML = `<p class="hint">Loading…</p>`;
-  const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}`);
-  if (check()) $("#dBody").innerHTML = feedHtml(changes, false);
+  try {
+    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}`);
+    if (check()) $("#dBody").innerHTML = feedHtml(changes, false);
+  } catch (e) { if (check()) $("#dBody").innerHTML = `<p class="hint">Couldn't load the history: ${esc(e.message)} Try again in a moment.</p>`; }
 }
 
 function renderSimPanel() {
@@ -2592,8 +2615,10 @@ async function renderRecentPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🕘</span><div class="d-title"><h2 id="dName">What's New</h2><p>Everything that changed in ${esc(data.name)}, newest first</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   $("#dBody").innerHTML = `<p class="hint">Loading…</p>`;
-  const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=400`);
-  if (panel?.kind === "recent") $("#dBody").innerHTML = feedHtml(changes, true);
+  try {
+    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=400`);
+    if (panel?.kind === "recent") $("#dBody").innerHTML = feedHtml(changes, true);
+  } catch (e) { if (panel?.kind === "recent") $("#dBody").innerHTML = `<p class="hint">Couldn't load what's new: ${esc(e.message)} Try again in a moment.</p>`; }
 }
 $("#recentBtn").onclick = () => data && openPanel({kind: "recent"});
 
@@ -2675,7 +2700,7 @@ async function renderHealthPanel() {
     <p class="hint" style="margin-top:0">The tracker looks for the usual signs of a damaged Sims 2 neighborhood: missing or duplicate Sims, broken family trees and
     leftovers from Sims removed with outside tools. It only reads your files and never changes them. EA's own neighborhoods come with a few leftovers,
     so the tracker compares with the game's original copy and marks those as <i>came with the game</i>.</p>
-    <p class="hint">Before fixing anything yourself, close the game and make a backup (🗂 Versions &amp; Backups → 💾 Back Up Now). If a save does go wrong, you can put a backup back from there.</p>`
+    <p class="hint">Before fixing anything yourself, close the game and make a backup (🗂 Versions &amp; Backups → 💾 Back Up). If a save does go wrong, you can put a backup back from there.</p>`
     + (res.checked ? `<p class="hint">Last checked ${when(res.checked)}.</p>` : "");
   $("#dBody").innerHTML = html;
 }
@@ -2790,7 +2815,7 @@ const CHECKLISTS = [
   {id: "session", title: "🎮 Before each play session", items: [
     ["Have the tracker running, so play time and Sim days are measured.", "Tracker"],
     ["Check 🔄 Rotation for who's up next and how many Sim days to play.", "Tracker"],
-    ["Make a backup (🗂 Versions & Backups → 💾 Back Up Now) before anything risky.", "Tracker"]]},
+    ["Make a backup (🗂 Versions & Backups → 💾 Back Up) before anything risky.", "Tracker"]]},
 ];
 async function setTicks(id, ticks) {
   const all = {...(data.prefs?.checklist || {})};
@@ -3059,7 +3084,7 @@ function verSettingsHtml(r) {
     ${r.copy_dir ? `<p class="hint" style="margin:2px 0 0;overflow-wrap:anywhere">${esc(r.copy_dir)}</p>` : ""}
     <p class="hint" style="margin:2px 0 10px">Also keeps each new backup on another drive, a USB stick or OneDrive, in case this PC's drive ever fails.</p>
     ${last ? `<p class="hint" style="color:var(--danger)">⚠ ${esc(last.copy_error || last.message)}</p>` : ""}
-    <p class="hint" style="margin-bottom:0">Only the oldest automatic and Back Up Now backups are cleared out. Stored versions, and backups made before a restore, are never removed by themselves.</p></details>`;
+    <p class="hint" style="margin-bottom:0">Only the oldest automatic and 💾 Back Up backups are cleared out. Stored versions are never removed by themselves. Of the backups made before a restore, and the ones kept because something went missing, the newest 3 of each stay and older ones go to the Recycle Bin.</p></details>`;
 }
 
 /* Start a change and follow it until it's done. */
@@ -3268,14 +3293,19 @@ function backupCheckHtml(r, made) {
 }
 $("#dBody").addEventListener("change", async e => {
   const w = e.target.closest("[data-inst-watch]");
-  if (w) { await api(`/api/locations/${w.dataset.instWatch}`, {enabled: w.checked}).catch(err => toast(err.message, true)); toast(w.checked ? "Watching this folder" : "Stopped watching this folder"); await loadHoods(); renderPanel(); }
+  if (w) {
+    try { await api(`/api/locations/${w.dataset.instWatch}`, {enabled: w.checked}); toast(w.checked ? "Watching this folder" : "Stopped watching this folder"); }
+    catch (err) { toast(err.message, true); }
+    await loadHoods().catch(() => {}); renderPanel();
+  }
 });
 $("#dBody").addEventListener("focusout", async e => {
   const n = e.target.closest?.("[data-inst-label]");
   if (!n) return;
   const v = n.value.trim();
   if (!v) { renderPanel(); return; }
-  await api(`/api/locations/${n.dataset.instLabel}`, {label: v}).catch(err => toast(err.message, true));
+  try { await api(`/api/locations/${n.dataset.instLabel}`, {label: v}); }
+  catch (err) { toast(err.message, true); renderPanel(); return; }
   toast("Renamed ✓"); instances = instances.map(i => i.id === +n.dataset.instLabel ? {...i, label: v} : i); renderHoods();
 });
 $("#dBody").addEventListener("keydown", e => { if (e.target.closest?.("[data-inst-label]") && e.key === "Enter") e.target.blur(); });
@@ -3319,6 +3349,8 @@ function renderHelpPanel() {
     <p>The tracker finds The Sims 2 on your PC by itself, including the Ultimate Collection, the Legacy Collection (Steam or EA app), older versions, backups and copies on other drives. Each one is a separate <b>game folder</b>. Switch between them with the 🎮 button at the top left.</p>
     <p>Switch neighborhoods with the round buttons next to it. Custom neighborhoods and copies are all picked up. If two have the same name, their folder name (like N004) is shown too. A greyed-out one isn't in your game folder right now, but the tracker still remembers it.</p>
     <p>Saves somewhere unusual? Use <b>🎮 ▾ → Add a Sims 2 folder…</b> and pick the folder that has a <i>Neighborhoods</i> folder inside.</p>
+    <h3>Keyboard shortcuts</h3>
+    <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
     <h3>Sims and households</h3>
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
@@ -3344,7 +3376,7 @@ function renderHelpPanel() {
     <h3>🕘 What's New</h3>
     <p>🕘 <b>What's New</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money, with the date and time.</p>
     <h3>🎂 Birthdays</h3>
-    <p>The <b>Ages Up In</b> column shows how many Sim days are left on each Sim's age bar. 🎂 <b>Birthdays</b> lists who grows up next, and the badge counts birthdays in the next 2 days. Sims only age while their household is being played.</p>
+    <p>The <b>Grows Up In</b> column shows how many Sim days are left on each Sim's age bar. 🎂 <b>Birthdays</b> lists who grows up next, and the badge counts birthdays in the next 2 days. Sims only age while their household is being played.</p>
     <h2 class="help-group" id="hg2">Family &amp; love</h2>
     <h3>🌳 Family Tree and legacy</h3>
     <p>🌳 <b>Family Tree</b> shows grandparents down to grandchildren. Point at anyone for a quick summary, click them for their details, or click ⤢ to see their own tree.</p>
@@ -3363,7 +3395,7 @@ function renderHelpPanel() {
     <h3>📷 Album</h3>
     <p>📷 <b>Album</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, select <b>📷 Add Photos</b> to put them in a note. The tracker keeps its own copy of every photo.</p>
     <h3>📈 Stats</h3>
-    <p>📈 <b>Statistics</b> shows how your neighborhood changes over time: household wealth, life events each week, the number of Sims, and neighborhood records like the richest household and the most skilled Sim. <b>Population</b> counts everyone by life stage, how many singles there are to marry, and which elders are near the end of their age bar. It fills in more each time you save.</p>
+    <p>📈 <b>Stats</b> shows how your neighborhood changes over time: household wealth, life events each week, the number of Sims, and neighborhood records like the richest household and the most skilled Sim. <b>Population</b> counts everyone by life stage, how many singles there are to marry, and which elders are near the end of their age bar. It fills in more each time you save.</p>
     <h3>📚 Guides</h3>
     <p>📚 <b>Guides</b> has three tabs. <b>Graveyard</b> lists every Sim who has died, with their parents, partners, children and legacy generation, so nobody's forgotten across rotations. <b>Careers</b> shows every career in your game, level by level: pay, hours, days a week, and the skills and family friends needed, with your Sims marked on their level. <b>Checklists</b> are tick-off cards for things like getting into private school, each line marked as confirmed, reported or a myth.</p>
     <p>When the game opens, a 🍼 reminder suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks. Turn it off in ⚙ Settings.</p>
@@ -3402,7 +3434,7 @@ function renderHelpPanel() {
   </div>`;
 }
 $("#helpBtn").onclick = () => openPanel({kind: "help"});
-$("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-help-jump]"); if (j) document.getElementById(j.dataset.helpJump)?.scrollIntoView({behavior: "smooth", block: "start"}); });
+$("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-help-jump]"); if (j) document.getElementById(j.dataset.helpJump)?.scrollIntoView({behavior: smooth(), block: "start"}); });
 
 /* ================= family tree ================= */
 let treeFocus = null, treeHistory = [];
@@ -4365,8 +4397,9 @@ function updateEdges() {
 $("#main").addEventListener("scroll", updateEdges, {passive: true});
 addEventListener("resize", updateEdges);
 new ResizeObserver(updateEdges).observe($("#main"));
-$("#moreR").onclick = () => $("#main").scrollBy({left: $("#main").clientWidth * .7, behavior: "smooth"});
-$("#moreL").onclick = () => $("#main").scrollTo({left: 0, behavior: "smooth"});
+const smooth = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+$("#moreR").onclick = () => $("#main").scrollBy({left: $("#main").clientWidth * .7, behavior: smooth()});
+$("#moreL").onclick = () => $("#main").scrollTo({left: 0, behavior: smooth()});
 
 /* ================= updates ================= */
 let UPD = null;
@@ -4436,7 +4469,19 @@ document.addEventListener("keydown", e => {
 window.addEventListener("beforeunload", e => { if (panelDirty) { e.preventDefault(); e.returnValue = ""; } });
 
 /* ================= start ================= */
-api("/api/options").then(o => { OPTS = o; if (panel?.tab === "goal") renderPanel(); }).catch(() => {});
+/* Keyboard shortcuts (not while typing): / search, ? help, and a letter for each tool. */
+$("#main").tabIndex = -1;   // so "Skip to the table" moves the keyboard there
+const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", "?": "helpBtn"};
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  if (e.key === "/") { e.preventDefault(); $("#q")?.focus(); return; }
+  const id = KEYS[e.key.length === 1 ? e.key.toLowerCase() : ""] || (e.key === "?" ? "helpBtn" : null);
+  if (id && document.getElementById(id) && !$("#ask")?.open) { e.preventDefault(); document.getElementById(id).click(); }
+});
+(function loadOptions(wait) {
+  api("/api/options").then(o => { OPTS = o; if (panel?.tab === "goal" || panel?.kind === "guides") renderPanel(); })
+    .catch(() => setTimeout(() => loadOptions(Math.min(wait * 2, 30000)), wait));
+})(2000);
 loadHoods().catch(() => {
   offline = true;
   $("#dot").className = "dot off"; $("#status").textContent = "Tracker not running";

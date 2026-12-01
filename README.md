@@ -30,6 +30,8 @@ Click **More info → Run anyway**.
   stops checking for changes while minimised, and the health check, new album
   pictures and automatic backups wait until you close the game.
 - **Text size:** hold **Ctrl** and press **+** or **−**.
+- **Keyboard:** **/** searches, and single letters open each tool (**R** Rotation,
+  **B** Baby Planner, **T** Family Tree…); **? Help** lists them all.
 - **Updates:** the tracker checks for a new version once a day. When there is
   one, a green bar appears. Click **Update Now**: it updates itself and keeps
   all your notes and history.
@@ -279,8 +281,10 @@ internet is the update check on this GitHub page (you can turn it off in
   (neighborhood backups), `build_tables.py` (career and want names, pay and hours
   from the installed game), `updater.py`, `xlsx.py` (Excel export) and
   `hoodversions.py` (neighborhood versions: the only code that changes the game's
-  Neighborhoods folder, by moving whole neighborhood folders when you ask) and
-  `index.html` (the page).
+  Neighborhoods folder, by moving whole neighborhood folders when you ask),
+  `discovery.py` (finds the game's installs and save folders), `face3d.py` (the
+  Baby Planner's 3D faces, read from the game's own 3D files) and `index.html`
+  (the page).
 - How the save is read: aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come
@@ -290,8 +294,9 @@ internet is the update check on this GitHub page (you can turn it off in
   game's career requirements; personality order against zodiac signs.
 - Known gaps: the secondary aspiration hasn't been checked against a real one
   yet; the newest
-  supernatural turn-ons aren't read. Lightning bolts and grave locations aren't
-  stored in a way the tracker can read. Wants and fears are only stored for
+  supernatural turn-ons aren't read. The lightning bolts themselves aren't stored
+  (the tracker shows the game's stored chemistry figure instead), and grave
+  locations aren't stored in a way the tracker can read. Wants and fears are only stored for
   households that have been played.
 </details>
 
