@@ -49,7 +49,7 @@ class ChangeSetTests(TempCase):
     def test_it_works_clears_the_backups(self):
         self.changes.put_aside(self.inst, self.dl, ["a.package"])
         folder = self.changes.status(self.inst)["folder"]
-        self.assertTrue(self.changes.confirm(self.inst))
+        self.assertEqual(self.changes.confirm(self.inst), 0)
         self.assertFalse(os.path.exists(folder))
         self.assertNotIn("a.package", self.files())
 

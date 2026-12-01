@@ -241,6 +241,10 @@
     await check("the custom content check lists clashing mods in load order and can show a file", async () => {
       openCc(instances[0].id);
       await until(() => q("#ccBody .cc-file"), "the report", 15000);
+      // the first time there are mods, the tracker asks about a backup of them
+      await until(() => q("#ask[open] [data-choose]"), "the backup question");
+      q('#ask [data-choose="no"]').click();
+      await sleep(200);
       const files = qa("#ccBody .cc-file").map(d => d.textContent);
       ok(/^.*Hacks.*read 1st/.test(files[0]) && /zz_mine.*read last · probably wins/.test(files[1]), "load order: " + files.join(" / "));
       ok(/folder names included/.test(q("#ccBody .cc-why").textContent), "no reason given");

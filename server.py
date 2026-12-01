@@ -33,6 +33,7 @@ import cc
 import ccdeps
 import ccscan
 import ccsources
+import modarchive
 import modchanges
 import phone
 import face3d
@@ -46,7 +47,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.40"
+VERSION = "6.41"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -835,6 +836,10 @@ class App:
         # where custom content came from, and update downloads (only when the player asks; see ccsources.py)
         self.sources = ccsources.Sources(watcher.data_dir) if watcher is not None else None
         self.updates, self.update_lock = {}, threading.Lock()   # game folder -> its update job
+        # mods kept for good, and backups of each game's mod list (see modarchive.py)
+        self.archive = modarchive.Archive(watcher.data_dir) if watcher is not None else None
+        self.backups = modarchive.Backups(watcher.data_dir) if watcher is not None else None
+        self.backup_jobs = {}   # game folder -> a backup being made
 
 
 class Server(ThreadingHTTPServer):
@@ -1248,6 +1253,96 @@ class Handler(BaseHTTPRequestHandler):
             self._update_cleanup(inst_id)
         return {"installed": done, "errors": errors, **self._mods_status(inst_id)}
 
+    def _keep_unavailable(self, inst_id):
+        """keep(entry, path) for Changes.confirm: a put-aside file goes to the Mod Archive unless its Mod The Sims
+        page still offers it (asked now: the player just clicked). No link, another site, a page that's gone,
+        or no answer from Mod The Sims: kept."""
+        sources, pages = self.app.sources.all(inst_id), {}
+
+        def keep(entry, path):
+            src = sources.get(entry["rel"]) or {}
+            number = src.get("page")
+            if number:
+                if number not in pages:
+                    try:
+                        pages[number] = {str(f["file"]) for f in ccsources.read_page(number)["files"]}
+                    except (OSError, ValueError):
+                        pages[number] = set()
+                if set(src.get("known") or {}) & pages[number]:
+                    return False   # it can be downloaded again
+            self.app.archive.add(inst_id, path, entry["rel"], {"url": src["url"], "title": src["title"]} if src else None,
+                                 entry.get("reason") or "")
+            return True
+        return keep
+
+    def _archive_action(self, body):
+        inst_id, action = body.get("instance"), body.get("action")
+        if not isinstance(inst_id, int) or action not in ("choice", "backup", "delete_backup", "restore_backup", "archive_restore", "archive_delete"):
+            return self._send(400, {"error": "bad request"})
+        inst, folder = self._cc_folder(inst_id)
+        if not inst:
+            return self._send(404, {"error": "That game folder isn't known to the tracker."})
+        name, item = body.get("name"), body.get("id")
+        if action == "choice":
+            value = body.get("value")
+            if value not in ("files", "list", "no"):
+                return self._send(400, {"error": "bad request"})
+            self.store.set_setting(f"cc_backup_{inst_id}", value)
+            if value != "no":
+                self._backup_start(inst_id, folder, value == "files")
+            return self._send(200, {"ok": True})
+        if action == "backup":
+            self._backup_start(inst_id, folder, bool(body.get("files")))
+            return self._send(200, {"ok": True})
+        if action == "delete_backup":
+            try:
+                self.app.backups.delete(inst_id, str(name or ""))
+            except ValueError as e:
+                return self._send(404, {"error": str(e)})
+            return self._send(200, {"ok": True})
+        if action == "archive_delete":
+            return self._send(200 if self.app.archive.delete(str(item or "")) else 404, {"ok": True})
+        if self.watcher.game_running or game_start_time() is not None:
+            return self._send(409, {"error": "Close The Sims 2 first: the game reads these files while it runs."})
+        if action == "archive_restore":   # back into Downloads (the kept copy stays), through a change set
+            entry = self.app.archive.get(str(item or ""))
+            if not entry or entry.get("game") != inst_id:
+                return self._send(404, {"error": "That mod isn't in the archive."})
+            try:
+                rel = self.app.changes.install(inst_id, folder, entry["path"], entry["rel"], "put back from the Mod Archive")
+            except (OSError, ValueError) as e:
+                return self._send(500, {"error": str(e)})
+            return self._send(200, {"installed": [rel]})
+        try:   # restore_backup: put back what's missing or different, from a backup that has the files
+            missing = [r[0] for r in self.app.backups.missing(inst_id, str(name or ""), folder)]
+            if not missing:
+                return self._send(200, {"installed": []})
+            if not self.app.backups.info(inst_id, str(name))["with_files"]:
+                return self._send(409, {"error": "That backup only has the list of your mods, not the files.", "missing": missing})
+            work = os.path.join(self.watcher.data_dir, modchanges.ROOT_NAME, "_incoming", "backup-" + time.strftime("%Y%m%d-%H%M%S"))
+            try:
+                done = [self.app.changes.install(inst_id, folder, path, rel, f"put back from the backup of {name}")
+                        for rel, path in self.app.backups.extract(inst_id, str(name), missing, work).items()]
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
+            return self._send(400, {"error": str(e)})
+        return self._send(200, {"installed": done})
+
+    def _backup_start(self, inst_id, folder, with_files):
+        if (self.app.backup_jobs.get(inst_id) or {}).get("state") == "running" or not os.path.isdir(folder):
+            return
+        self.app.backup_jobs[inst_id] = {"state": "running", "files": with_files}
+
+        def run():
+            try:
+                self.app.backups.make(inst_id, folder, self.app.sources.all(inst_id), with_files)
+                self.app.backup_jobs[inst_id] = {"state": "done", "at": time.time()}
+            except (OSError, ValueError) as e:
+                log.warning("A mod-list backup failed: %s", e)
+                self.app.backup_jobs[inst_id] = {"state": "error", "error": f"The backup couldn't be made ({e})."}
+        threading.Thread(target=run, daemon=True, name="cc-backup").start()
+
     def _mods_status(self, inst_id):
         st = self.app.changes.status(inst_id) if self.app.changes else None
         if not st:
@@ -1269,8 +1364,9 @@ class Handler(BaseHTTPRequestHandler):
             st = self._mods_status(inst_id)
             self.app.changes.mark_asked(inst_id, st.get("last_run"))
             return self._send(200, {"ok": True})
-        if action == "confirm":
-            return self._send(200, {"ok": self.app.changes.confirm(inst_id)})
+        if action == "confirm":   # files that can't be downloaded again are kept for good, not binned
+            kept = self.app.changes.confirm(inst_id, keep=self._keep_unavailable(inst_id))
+            return self._send(200, {"ok": kept is not None, "kept": kept or 0})
         if self.watcher.game_running or game_start_time() is not None:
             return self._send(409, {"error": "Close The Sims 2 first: the game reads these files while it runs."})
         if action == "undo":
@@ -1530,6 +1626,22 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError, OSError) as e:
                     return self._send(200, {"pictures": [], "error": str(e)})
                 return self._send(200, {"pictures": pics})
+            if path == "/api/ccarchive":   # mods kept for good, mod-list backups, and the player's choice about them
+                try:
+                    inst_id = int(qs.get("instance", [""])[0])
+                except ValueError:
+                    return self._send(400, {"error": "bad request"})
+                inst, folder = self._cc_folder(inst_id)
+                if not inst:
+                    return self._send(404, {"error": "That game folder isn't known to the tracker."})
+                name = qs.get("missing", [""])[0]
+                if name:
+                    try:
+                        return self._send(200, {"missing": self.app.backups.missing(inst_id, name, folder)})
+                    except (OSError, ValueError) as e:
+                        return self._send(404, {"error": str(e)})
+                return self._send(200, {"archive": self.app.archive.list(inst_id), "backups": self.app.backups.list(inst_id),
+                                        "choice": self.store.setting(f"cc_backup_{inst_id}"), "job": self.app.backup_jobs.get(inst_id)})
             if path == "/api/mods":   # the open custom content change set of one game folder, if any
                 try:
                     inst_id = int(qs.get("instance", [""])[0])
@@ -2003,6 +2115,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._sources_action(body)
             if path == "/api/ccupdate":   # get an update ready (download, unpack, check), install it, or cancel
                 return self._update_action(body)
+            if path == "/api/ccarchive":   # make or delete a mod-list backup, put files back, or delete a kept mod
+                return self._archive_action(body)
             if path == "/api/mods":   # put files aside, undo, or confirm it all works (only on a click, game closed)
                 return self._mods_action(body)
             if path == "/api/ccscan":   # start (or stop) a custom content check: it only reads files

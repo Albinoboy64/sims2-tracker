@@ -740,6 +740,10 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .cc-what img { border-radius: 8px; background: repeating-conic-gradient(#d9d9d9 0 25%, #f4f4f4 0 50%) 0 / 16px 16px; flex: none; }
 .cc-nopic { width: 96px; height: 96px; display: grid; place-items: center; font-size: 34px; background: var(--panel-2); border-radius: 8px; flex: none; }
 .cc-fix { margin: 8px 0 0; }
+.cc-keep { margin-top: 22px; }
+.cc-keep-list { margin: 6px 0; padding-left: 20px; }
+.cc-keep-list li { margin: 4px 0; overflow-wrap: anywhere; }
+.ask-col { flex-direction: column; align-items: stretch; }
 .cc-src { margin: 6px 0 8px 22px; font-family: system-ui, "Segoe UI", sans-serif; }
 .cc-src p { margin: 4px 0; }
 .cc-src-btns { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -2285,6 +2289,8 @@ async function ccRefresh(autoStart) {
   ccLast = st;
   try { ccMods = await api(`/api/mods?instance=${ccInst}`); } catch { ccMods = null; }
   try { ccSrc = await api(`/api/ccsources?instance=${ccInst}`); } catch { ccSrc = {sources: {}, update: {state: "idle"}}; }
+  try { ccArch = await api(`/api/ccarchive?instance=${ccInst}`); } catch { ccArch = null; }
+  if (ccArch && ccArch.choice == null && st.report?.packages && !$("#ask").open) setTimeout(ccAskBackup, 300);
   renderCc();
 }
 /* A finding's files, each with a button to see it in File Explorer. Files that clash are listed in the
@@ -2368,6 +2374,80 @@ async function ccUpdateRun(body) {
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
 }
+/* Mods kept for good (they can't be downloaded again) and backups of the mod list (modarchive.py). */
+let ccArch = null;
+const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
+async function ccAskBackup() {
+  const v = await choose({title: "Keep a backup of your custom content?",
+    html: `<p>If something ever goes wrong with your Downloads folder, a backup brings it back. It's kept in the tracker's data folder until you delete it (at the bottom of this page).</p>`,
+    options: [["files", "💾 Yes: my mod files and the list", true], ["list", "📝 Just the list (names, load order and where they came from)"], ["no", "No thanks"]]});
+  if (!v) return;
+  try { await api("/api/ccarchive", {instance: ccInst, action: "choice", value: v}); } catch (e) { return toast(e.message, true); }
+  if (v !== "no") toast(v === "files" ? "💾 Backing up your mods…" : "📝 Saving the list of your mods…");
+  setTimeout(() => ccRefresh(false), 1500);
+}
+function ccArchiveHtml() {
+  if (!ccArch) return "";
+  const a = ccArch.archive, b = ccArch.backups, job = ccArch.job;
+  let out = `<section class="cc-group cc-keep"><h3>🗄 Mod Archive <span class="count">${a.length}</span></h3>`
+    + `<p>Mods you put aside that can't be downloaded again (from another site, of unknown origin, or from a page that's gone) are kept here for good instead of being thrown away${a.length ? ` (${mb(a.reduce((n, e) => n + e.size, 0))})` : ""}.</p>`
+    + (a.length ? `<ul class="cc-keep-list">` + a.map(e => `<li><b>${esc(e.name)}</b> <small class="hint">${esc(e.source ? e.source.title : "where it came from isn't known")} · kept ${esc(when(e.at))}${e.reason ? ` · ${esc(e.reason)}` : ""}</small>`
+        + ` <button class="btn link small" data-arch-restore="${esc(e.id)}" title="Copy it back into Downloads (the kept copy stays; Undo takes it out again)">↩ Put back in Downloads</button>`
+        + ` <button class="btn link small" data-arch-delete="${esc(e.id)}" data-arch-name="${esc(e.name)}">🗑 Delete</button></li>`).join("") + `</ul>` : `<p class="hint">Nothing here yet.</p>`)
+    + `</section><section class="cc-group cc-keep"><h3>💾 Mod-list backups <span class="count">${b.length}</span></h3>`
+    + (job?.state === "running" ? `<p>⏳ Making a backup…</p>` : job?.state === "error" ? `<p class="cc-bad">⚠ ${esc(job.error)}</p>` : "")
+    + (b.length ? `<ul class="cc-keep-list">` + b.map(x => `<li><b>${esc(when(x.made))}</b> <small class="hint">${x.count} files · ${x.with_files ? `mods and list, ${mb(x.size)}` : "the list only"}</small>`
+        + ` <button class="btn link small" data-bk-restore="${esc(x.name)}" data-bk-files="${x.with_files ? 1 : ""}">${x.with_files ? "↩ Put back what's missing" : "🔍 What's missing now?"}</button>`
+        + ` <button class="btn link small" data-bk-delete="${esc(x.name)}">🗑 Delete</button></li>`).join("") + `</ul>` : `<p class="hint">No backups yet.</p>`)
+    + `<p class="cc-src-btns"><button class="btn small" data-bk-new="files">💾 Back up my mods and the list now</button><button class="btn small" data-bk-new="list">📝 Back up the list only</button>`
+    + `<small class="hint">${ccArch.choice === "no" ? "You chose no automatic backup. " : ""}Backups stay until you delete them.</small></p></section>`;
+  return out;
+}
+async function ccArchiveClick(e) {
+  const t = e.target;
+  const restore = t.closest("[data-arch-restore]");
+  if (restore) {
+    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "archive_restore", id: restore.dataset.archRestore}); toast(`↩ Put back ${r.installed.join(", ")}. ↩ Undo is at the top.`); }
+    catch (err) { return toast(err.message, true); }
+    try { await api("/api/ccscan", {instance: ccInst}); } catch {}
+    ccRefresh(false); return true;
+  }
+  const del = t.closest("[data-arch-delete]");
+  if (del) {
+    if (!await ask({title: `Delete ${del.dataset.archName}?`, danger: true, ok: "🗑 Delete", html: "<p>It can't be downloaded again, so this is the tracker's last copy. It goes to the Recycle Bin (you can still get it back from there until it's emptied).</p>"})) return true;
+    try { await api("/api/ccarchive", {instance: ccInst, action: "archive_delete", id: del.dataset.archDelete}); } catch (err) { return toast(err.message, true); }
+    ccRefresh(false); return true;
+  }
+  const bkNew = t.closest("[data-bk-new]");
+  if (bkNew) {
+    try { await api("/api/ccarchive", {instance: ccInst, action: "backup", files: bkNew.dataset.bkNew === "files"}); } catch (err) { return toast(err.message, true); }
+    toast("💾 Making a backup…"); setTimeout(() => ccRefresh(false), 1500); return true;
+  }
+  const bkDel = t.closest("[data-bk-delete]");
+  if (bkDel) {
+    if (!await ask({title: "Delete this backup?", danger: true, ok: "🗑 Delete", html: "<p>It goes to the Recycle Bin.</p>"})) return true;
+    try { await api("/api/ccarchive", {instance: ccInst, action: "delete_backup", name: bkDel.dataset.bkDelete}); } catch (err) { return toast(err.message, true); }
+    ccRefresh(false); return true;
+  }
+  const bkRes = t.closest("[data-bk-restore]");
+  if (bkRes) {
+    let miss;
+    try { miss = (await api(`/api/ccarchive?instance=${ccInst}&missing=${encodeURIComponent(bkRes.dataset.bkRestore)}`)).missing; } catch (err) { return toast(err.message, true); }
+    const list = miss.slice(0, 20).map(r => `<li>${esc(r[0])}</li>`).join("") + (miss.length > 20 ? `<li>…and ${miss.length - 20} more</li>` : "");
+    if (!miss.length) { toast("✅ Nothing's missing: everything in that backup is in Downloads."); return true; }
+    if (!bkRes.dataset.bkFiles) {
+      await ask({title: `${miss.length} file${miss.length === 1 ? " is" : "s are"} missing or different now`, ok: "OK", html: `<ul class="ask-list">${list}</ul><p>This backup only has the list, so the tracker can't put them back, but it tells you what to look for.</p>`});
+      return true;
+    }
+    if (!await ask({title: `Put back ${miss.length} file${miss.length === 1 ? "" : "s"}?`, ok: "↩ Put Back",
+        html: `<ul class="ask-list">${list}</ul><p>From the backup of ${esc(bkRes.dataset.bkRestore)}. A file there now with the same name is put aside first, so <b>↩ Undo</b> reverses this too. The game must be closed.</p>`})) return true;
+    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "restore_backup", name: bkRes.dataset.bkRestore}); toast(`↩ Put back ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}. ↩ Undo is at the top.`); }
+    catch (err) { return toast(err.message, true); }
+    try { await api("/api/ccscan", {instance: ccInst}); } catch {}
+    ccRefresh(false); return true;
+  }
+  return false;
+}
 /* A one-click fix for the findings that have an obvious one (it only ever puts files aside; Undo puts them back). */
 function ccFixHtml(f) {
   if (f.extra?.length) return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.extra))}" data-cc-why="extra copies">📦 Put aside the ${f.extra.length} extra cop${f.extra.length === 1 ? "y" : "ies"}</button></p>`;
@@ -2414,9 +2494,10 @@ async function ccUndo() {
   ccRefresh(false);
 }
 async function ccWorks() {
-  if (!await ask({title: "Clear the backups?", ok: "✅ Clear Them", html: "<p>The files you put aside go to the Recycle Bin (you can still get them back from there), and this change can no longer be undone.</p>"})) return;
-  try { await api("/api/mods", {instance: ccInst, action: "confirm"}); } catch (e) { return toast(e.message, true); }
-  toast("✅ Backups cleared (to the Recycle Bin)");
+  if (!await ask({title: "Clear the backups?", ok: "✅ Clear Them", html: "<p>Files you can download again from their Mod The Sims page go to the Recycle Bin. Anything that can't be downloaded again (from another site, of unknown origin, or from a page that's gone) is kept for good in the 🗄 Mod Archive instead. This change can no longer be undone.</p>"})) return;
+  let r;
+  try { r = await api("/api/mods", {instance: ccInst, action: "confirm"}); } catch (e) { return toast(e.message, true); }
+  toast(r.kept ? `✅ Done. ${r.kept} file${r.kept === 1 ? " that can't" : "s that can't"} be downloaded again ${r.kept === 1 ? "is" : "are"} kept in the 🗄 Mod Archive.` : "✅ Backups cleared (to the Recycle Bin)", false, 7000);
   ccRefresh(false);
 }
 /* When the game closes after a change, ask once whether everything worked (any game folder). */
@@ -2431,10 +2512,10 @@ async function askAfterPlay() {
   try {
     const n = p.open.actions.length;
     const works = await ask({title: "Did everything work in the game?", ok: "✅ Yes, Clear the Backups", no: "No, or not sure…",
-      html: `<p>On ${esc(when(p.open.made))} you put aside ${n} custom content file${n === 1 ? "" : "s"}${instances.length > 1 ? ` in ${esc(p.game)}` : ""}, and you've played since.</p><p>If everything looked right, the tracker can send the backups to the Recycle Bin.</p>`});
+      html: `<p>On ${esc(when(p.open.made))} you put aside ${n} custom content file${n === 1 ? "" : "s"}${instances.length > 1 ? ` in ${esc(p.game)}` : ""}, and you've played since.</p><p>If everything looked right, the tracker can clear the backups. Anything that can't be downloaded again is kept for good in the Mod Archive.</p>`});
     if (works) {
-      await api("/api/mods", {instance: p.instance, action: "confirm"});
-      toast("✅ Backups cleared (to the Recycle Bin)");
+      const r = await api("/api/mods", {instance: p.instance, action: "confirm"});
+      toast(r.kept ? `✅ Done. ${r.kept} file${r.kept === 1 ? " that can't" : "s that can't"} be downloaded again ${r.kept === 1 ? "is" : "are"} kept in the 🗄 Mod Archive (in 🧵 Custom Content).` : "✅ Backups cleared (to the Recycle Bin)", false, 7000);
       return;
     }
     const back = await ask({title: "Put everything back?", ok: "↩ Put Everything Back", no: "Ask Me After Next Time",
@@ -2505,15 +2586,16 @@ function renderCc() {
         + `</div>`).join("")
       + (list.length > 200 ? `<p class="hint">…and ${list.length - 200} more. Use the search box to find one.</p>` : "") + `</section>`;
   }).join("") || (r.findings.length ? `<p class="hint">Nothing matches.</p>` : "");
-  html += `<p class="hint" style="margin-top:18px">Read from <code>${esc(r.folder)}</code>${st.finished ? `, ${esc(when(st.finished))}` : ""}. The tracker only reads these files; it never moves or deletes anything.
+  html += `<p class="hint" style="margin-top:18px">Read from <code>${esc(r.folder)}</code>${st.finished ? `, ${esc(when(st.finished))}` : ""}. Checking only reads these files. The tracker only moves one when you click 📦 Put aside, ⬇ Update or ↩ Put back, and never deletes one: you can undo each change.
     Files load in alphabetical order, and when two mods change the same thing the one loading last usually wins.</p>
-    <button class="btn small" data-cc="start">🔎 Check again</button>`;
+    <button class="btn small" data-cc="start">🔎 Check again</button>` + ccArchiveHtml();
   const hadFocus = document.activeElement?.id === "ccQ";
   $("#ccBody").innerHTML = html;
   if (hadFocus) { const i = $("#ccQ"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
 $("#ccBody").addEventListener("click", async e => {
   const f = e.target.closest("[data-ccf]"); if (f) { ccFilter = f.dataset.ccf; return renderCc(); }
+  if (e.target.closest("[data-arch-restore], [data-arch-delete], [data-bk-new], [data-bk-delete], [data-bk-restore]")) return ccArchiveClick(e);
   const srcBtn = e.target.closest("[data-cc-src]");
   if (srcBtn) {
     const box = srcBtn.parentElement.querySelector(".cc-src"), open = box.hidden;
@@ -4359,6 +4441,20 @@ document.addEventListener("click", async e => {
   if (!await ask({title: "Make a new phone address?", html: "<p>The old address stops working straight away. Open the new one on your phone.</p>", ok: "Make a New Address"})) return;
   try { renderPhoneBox(await api("/api/phone", {new_key: true})); toast("New address made"); } catch (err) { toast(err.message, true); }
 });
+/* A question with several answers (buttons); resolves to the chosen value, or null if closed. */
+function choose({title, html, options}) {
+  return new Promise(resolve => {
+    const d = $("#ask");
+    d.innerHTML = `<form><h2 id="askTitle">${esc(title)}</h2><div class="ask-body">${html || ""}</div><div class="ask-btns ask-col">`
+      + options.map(([v, label, primary]) => `<button type="button" class="btn ${primary ? "primary" : ""}" data-choose="${esc(v)}">${esc(label)}</button>`).join("") + `</div></form>`;
+    let done = false;
+    const finish = v => { if (done) return; done = true; d.close(); resolve(v); };
+    d.querySelectorAll("[data-choose]").forEach(b => { b.onclick = () => finish(b.dataset.choose); });
+    d.oncancel = e => { e.preventDefault(); finish(null); };
+    d.showModal();
+    d.querySelector("[data-choose]").focus();
+  });
+}
 /* ---------- neighborhood versions & backups ---------- */
 /* A question in a pop-up box. Resolves to the typed text (or true when there's nothing to type), or null if cancelled.
    mustType: the OK button only works once that exact text (any capitals) is typed. */
@@ -4891,7 +4987,7 @@ function renderHelpPanel() {
     <p>When the game opens, a 🍼 reminder suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks. Turn it off in ⚙ Settings.</p>
     <h3>🩺 Health Check</h3>
     <p>🩺 <b>Health Check</b> looks for the usual signs of a damaged neighborhood, like missing or duplicate Sims, broken family trees and empty neighborhood folders. It runs every time you save. A small orange dot on a neighborhood button means something is worth a look. It only reads your files, and things that came with EA's own neighborhoods are marked as harmless.</p>
-    <p><b>🧵 Custom Content</b> (on the toolbar, key C, and at the bottom of the Health Check) reads everything in your game's Downloads folder and lists, in plain words: damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only one can work, usually the one whose name comes last alphabetically); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies and items loaded twice; very large textures and very detailed meshes; and, for your information, which mods change the game itself. Each comes with what to do about it. If you have more than one game, pick which one at the top. It never moves or deletes anything: close the game before you take files out, and keep a copy of what you remove.</p>
+    <p><b>🧵 Custom Content</b> (on the toolbar, key C, and at the bottom of the Health Check) reads everything in your game's Downloads folder and lists, in plain words: damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only one can work, usually the one whose name comes last alphabetically); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies and items loaded twice; very large textures and very detailed meshes; and, for your information, which mods change the game itself. Each comes with what to do about it. If you have more than one game, pick which one at the top. Checking only reads them. If you choose, <b>📦 Put aside</b> moves a file into the tracker's backup folder (only with the game closed, and files your Sims or lots use need a second yes), <b>↩ Undo</b> puts everything back, and when you close the game the tracker asks whether everything worked. <b>🔗 Where's it from?</b> links a file to its page; <b>🔄 Check for updates</b> reads the linked Mod The Sims pages only when you press it, and <b>⬇ Update</b> checks an update before installing it. Mods that can't be downloaded again are kept for good in the <b>🗄 Mod Archive</b>, and <b>💾 Mod-list backups</b> keep your list of mods (and the files, if you choose) until you delete them.</p>
     <h2 class="help-group" id="hg4">Backups, data &amp; settings</h2>
     <h3>💾 Backups</h3>
     <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the newest one of each, in its own folder; you can keep more in Backup settings. You can also click <b>💾 Back Up Now</b> in <b>🗂 Versions &amp; Backups</b> before trying something risky.</p>

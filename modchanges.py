@@ -209,14 +209,22 @@ class Changes:
                 hoodversions.recycle(folder)
             return {"restored": restored, "differences": diffs}
 
-    def confirm(self, inst):
-        """Everything works: the put-aside files go to the Recycle Bin and the set closes."""
+    def confirm(self, inst, keep=None):
+        """Everything works: the set closes and its put-aside files go to the Recycle Bin, except any that
+        `keep(entry, path)` keeps for good first (moving them out; see modarchive.py). Returns how many it kept."""
         import hoodversions
         with self.lock:
             folder = self._open_dir(inst)
-            if folder:
-                hoodversions.recycle(folder)
-            return bool(folder)
+            if not folder:
+                return None
+            kept = 0
+            if keep:
+                for entry in self._state(folder)["actions"]:
+                    path = os.path.join(folder, "files", entry["rel"])
+                    if entry["kind"] == "aside" and os.path.isfile(path) and keep(entry, path):
+                        kept += 1
+            hoodversions.recycle(folder)
+            return kept
 
     def mark_asked(self, inst, run_start):
         """The after-play question was answered "later" for this game run: ask again after the next one."""

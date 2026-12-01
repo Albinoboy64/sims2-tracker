@@ -1,0 +1,159 @@
+"""Keeping custom content safe for good (the player decides what goes).
+
+- The Mod Archive (<data>/Custom Content Archive): a mod put aside and then confirmed ("everything works")
+  is only sent to the Recycle Bin when it can be downloaded again (its Mod The Sims page still offers it).
+  Anything else (from another site, of unknown origin, or from a page that's gone) is kept here for good,
+  with where it came from, until the player deletes it. Files are stored by their SHA-256, so the same mod
+  is never kept twice.
+- Mod-list backups (<data>/Custom Content Backups/game-<n>/<date>/): the list of every file in Downloads
+  in load order, with sizes, SHA-256 and where each came from, and (if the player chose it) a zip of the
+  files themselves. Kept until the player deletes them; "put back what's missing" brings back files from
+  one (through a change set, so it can be undone).
+"""
+import json
+import os
+import shutil
+import threading
+import time
+import zipfile
+
+import modchanges
+import safefile
+
+ARCHIVE = "Custom Content Archive"
+BACKUPS = "Custom Content Backups"
+
+
+class Archive:
+    def __init__(self, data_dir):
+        self.root = os.path.join(data_dir, ARCHIVE)
+        self.lock = threading.Lock()
+
+    def _index(self):
+        try:
+            with open(os.path.join(self.root, "index.json"), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return []
+
+    def _save(self, items):
+        os.makedirs(self.root, exist_ok=True)
+        safefile.write_json(os.path.join(self.root, "index.json"), items, indent=1)
+
+    def list(self, inst=None):
+        items = self._index()
+        return [dict(e, path=os.path.join(self.root, e["sha256"][:2], e["sha256"], e["name"]))
+                for e in items if inst is None or e.get("game") == inst]
+
+    def add(self, inst, src, rel, source=None, reason=""):
+        """Keep this file for good (moved here). Returns its entry."""
+        digest = modchanges.sha256(src)
+        name = os.path.basename(rel)
+        with self.lock:
+            items = self._index()
+            known = next((e for e in items if e["sha256"] == digest), None)
+            dest = os.path.join(self.root, digest[:2], digest, name)
+            if known:
+                os.remove(src)      # already kept: the same bytes, under the name it was first kept as
+                return known
+            modchanges._move_checked(src, dest)
+            entry = {"id": digest[:16], "sha256": digest, "name": name, "rel": rel, "size": os.path.getsize(dest), "game": inst,
+                     "at": time.time(), "source": source or None, "reason": reason}
+            items.append(entry)
+            self._save(items)
+            return entry
+
+    def get(self, item_id):
+        return next((e for e in self.list() if e["id"] == item_id), None)
+
+    def delete(self, item_id):
+        """Send a kept mod to the Recycle Bin and forget it."""
+        import hoodversions
+        with self.lock:
+            items = self._index()
+            entry = next((e for e in items if e["id"] == item_id), None)
+            if not entry:
+                return False
+            hoodversions.recycle(os.path.join(self.root, entry["sha256"][:2], entry["sha256"]))
+            self._save([e for e in items if e["id"] != item_id])
+            return True
+
+
+class Backups:
+    def __init__(self, data_dir):
+        self.root = os.path.join(data_dir, BACKUPS)
+
+    def _dir(self, inst):
+        return os.path.join(self.root, f"game-{int(inst)}")
+
+    def make(self, inst, downloads, sources=None, with_files=False):
+        """A new backup of Downloads: its list (load order, sizes, SHA-256, sources) and, if asked, the files."""
+        made = time.time()
+        name = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(made))
+        work = os.path.join(self._dir(inst), name + safefile.TEMP)
+        os.makedirs(work, exist_ok=True)
+        files = modchanges.snapshot(downloads)
+        listing = {"made": made, "downloads": downloads, "files": files, "sources": sources or {}, "with_files": bool(with_files)}
+        safefile.write_json(os.path.join(work, "list.json"), listing, indent=1)
+        if with_files:
+            with zipfile.ZipFile(os.path.join(work, "files.zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+                for rel, _, _ in files:
+                    z.write(os.path.join(downloads, rel), rel.replace(os.sep, "/"))
+        final = os.path.join(self._dir(inst), name)
+        os.replace(work, final)
+        return self.info(inst, name)
+
+    def info(self, inst, name):
+        folder = os.path.join(self._dir(inst), name)
+        with open(os.path.join(folder, "list.json"), encoding="utf-8") as f:
+            listing = json.load(f)
+        z = os.path.join(folder, "files.zip")
+        return {"name": name, "made": listing["made"], "count": len(listing["files"]), "with_files": os.path.isfile(z),
+                "size": os.path.getsize(z) if os.path.isfile(z) else 0, "mods_size": sum(r[1] for r in listing["files"])}
+
+    def list(self, inst):
+        try:
+            names = sorted((e.name for e in os.scandir(self._dir(inst)) if e.is_dir() and not e.name.endswith(safefile.TEMP)), reverse=True)
+        except OSError:
+            return []
+        out = []
+        for n in names:
+            try:
+                out.append(self.info(inst, n))
+            except (OSError, ValueError, KeyError):
+                continue
+        return out
+
+    def _folder(self, inst, name):
+        folder = os.path.join(self._dir(inst), name)
+        if os.path.dirname(os.path.realpath(folder)) != os.path.realpath(self._dir(inst)) or not os.path.isfile(os.path.join(folder, "list.json")):
+            raise ValueError("That backup isn't there.")
+        return folder
+
+    def missing(self, inst, name, downloads):
+        """Files in a backup that aren't in Downloads now (or differ): [[path inside Downloads, size, sha256]]."""
+        with open(os.path.join(self._folder(inst, name), "list.json"), encoding="utf-8") as f:
+            listing = json.load(f)
+        now = {r[0].lower(): r[2] for r in modchanges.snapshot(downloads)}
+        return [r for r in listing["files"] if now.get(r[0].lower()) != r[2]]
+
+    def extract(self, inst, name, rels, dest):
+        """{path inside Downloads: extracted file} for these files from a backup's zip (checked against its list)."""
+        folder = self._folder(inst, name)
+        with open(os.path.join(folder, "list.json"), encoding="utf-8") as f:
+            sums = {r[0]: r[2] for r in json.load(f)["files"]}
+        out = {}
+        with zipfile.ZipFile(os.path.join(folder, "files.zip")) as z:
+            for rel in rels:
+                target = os.path.join(dest, str(len(out)), os.path.basename(rel))
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with z.open(rel.replace(os.sep, "/")) as src, open(target, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                if modchanges.sha256(target) != sums.get(rel):
+                    raise ValueError(f"{rel} in that backup is damaged, so nothing was put back.")
+                out[rel] = target
+        return out
+
+    def delete(self, inst, name):
+        import hoodversions
+        hoodversions.recycle(self._folder(inst, name))

@@ -243,8 +243,17 @@ Fears.
   file in Downloads (and so its load order); **↩ Undo** puts everything back
   exactly as it was and checks it. Files your neighborhoods use need a second,
   clear yes. When you close the game after a change, the tracker asks whether
-  everything worked: yes sends the backups to the Recycle Bin, no puts
-  everything back (or it asks again next time).
+  everything worked: yes clears the backups, no puts everything back (or it
+  asks again next time). Clearing only sends a file to the Recycle Bin if its
+  Mod The Sims page still offers it; anything that can't be downloaded again
+  (from another site, of unknown origin, or from a page that's gone) is kept
+  for good in the **🗄 Mod Archive**, with where it came from, until you delete
+  it there (**↩ Put back in Downloads** copies one back). The first time you
+  open Custom Content with mods installed, the tracker asks whether to keep a
+  **💾 mod-list backup**: your mod files and the list (load order, sizes and
+  where each came from), just the list, or nothing. Backups stay until you
+  delete them; **↩ Put back what's missing** brings files back from one (and
+  can be undone), and a list-only backup tells you what's missing.
   **🔗 Where's it from?** links a file to the page you got it from (package files
   don't say where they came from): paste the address, or **🔎 Find it on Mod The
   Sims**. For Mod The Sims pages, **🖼 Pictures from the page** shows its
@@ -438,6 +447,9 @@ data folder.
   newer upload time or a new file on a page is an update; only Mod The Sims'
   own domains (modthesims.info, and modthesims2.com, its file server) are ever
   contacted, and archives are checked so nothing unpacks outside its folder.
+  The Mod Archive and backups (`modarchive.py`) are in `data\Custom Content
+  Archive` (each mod once, by its SHA-256) and `data\Custom Content Backups`
+  (a `list.json` per backup, and a `files.zip` if you chose the files).
 - How the save is read: aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come

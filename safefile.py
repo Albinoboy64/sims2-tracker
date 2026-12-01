@@ -58,6 +58,13 @@ def tidy_leftovers(data_dir, app_dir):
                 _drop(os.path.join(folder, n), gone)
     # Updates being got ready (downloaded and unpacked) are only ever needed while the tracker runs.
     _drop(os.path.join(data_dir, "Custom Content Changes", "_incoming"), gone)
+    # Mod-list backups being made, and mods being moved into the Mod Archive, end in TEMP too.
+    for sub in ("Custom Content Backups", "Custom Content Archive"):
+        for dp, dirs, files in os.walk(os.path.join(data_dir, sub)):
+            for n in dirs + files:
+                if n.endswith(TEMP):
+                    _drop(os.path.join(dp, n), gone)
+            dirs[:] = [d for d in dirs if not d.endswith(TEMP)]
     # Custom content change sets: a set being made, or a file being copied in, ends in TEMP.
     for dp, dirs, files in os.walk(os.path.join(data_dir, "Custom Content Changes"), topdown=True):
         for n in dirs + files:
