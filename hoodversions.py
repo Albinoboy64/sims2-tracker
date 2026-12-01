@@ -1,0 +1,515 @@
+"""Neighborhood versions: other copies of a neighborhood, kept in the tracker's data folder
+("Neighborhood Versions", next to "Neighborhood Backups"), that you can swap into the game.
+
+This is the only part of the tracker that changes the game's Neighborhoods folder. It only does so
+when you ask, with the game closed, and never deletes anything on its own:
+- the version that leaves the game is always stored first (a folder move, so nothing is lost),
+- putting a backup back first makes a fresh backup of what it replaces,
+- a stored version is only deleted when you type its name, and it goes to the Recycle Bin.
+
+Each version keeps its own tracker data (notes, history, photos) under the key "shelf~<id>"
+while it's stored, and its own backups, so versions never mix."""
+import glob
+import json
+import logging
+import os
+import re
+import secrets
+import shutil
+import threading
+import time
+import zipfile
+
+import savebackup
+
+ROOT_NAME = "Neighborhood Versions"
+NAME_MAX = 80
+log = logging.getLogger("tracker")
+
+
+def shelf_key(vid):
+    return "shelf~" + vid
+
+
+def new_id():
+    return time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
+
+
+def clean_name(name):
+    name = re.sub(r"\s+", " ", str(name or "")).strip()[:NAME_MAX]
+    if not name:
+        raise ValueError("Please give it a name.")
+    return name
+
+
+def folder_size(path):
+    total = count = 0
+    for dirpath, _, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(dirpath, f))
+                count += 1
+            except OSError:
+                pass
+    return total, count
+
+
+def is_hood_folder(path):
+    try:
+        return os.path.isdir(path) and any(f.endswith("_Neighborhood.package") for f in os.listdir(path))
+    except OSError:
+        return False
+
+
+_maxis = None
+
+
+def maxis_originals():
+    """{folder: path} of the neighborhoods the game rebuilds by itself when their folder is missing
+    (the ones in each pack's TSData/Res/UserData/Neighborhoods, e.g. N001 Pleasantview)."""
+    global _maxis
+    if _maxis is None:
+        import discovery
+        found = {}
+        for root in discovery.game_installs():
+            for pkg in glob.glob(os.path.join(root, "**", "UserData", "Neighborhoods", "*", "*_Neighborhood.package"), recursive=True):
+                folder = os.path.dirname(pkg)
+                code = os.path.basename(folder)
+                if os.path.basename(pkg).upper() == f"{code}_NEIGHBORHOOD.PACKAGE".upper():
+                    found.setdefault(code.upper(), folder)
+        _maxis = found
+    return _maxis
+
+
+def _same_drive(a, b):
+    return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
+
+
+def _need_space(where, size):
+    os.makedirs(where, exist_ok=True)
+    if shutil.disk_usage(where).free < size * 1.1 + 200_000_000:
+        raise ValueError("There isn't enough free disk space for that.")
+
+
+def copy_tree(src, dst):
+    """Copy a folder, check the copy is complete, then give it its name (so a half copy never counts)."""
+    size, count = folder_size(src)
+    _need_space(os.path.dirname(dst), size)
+    tmp = dst + ".part"
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        shutil.copytree(src, tmp)
+        if folder_size(tmp) != (size, count):
+            raise ValueError("The copy didn't check out, so it wasn't kept. Nothing was changed.")
+        os.rename(tmp, dst)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def move_tree(src, dst):
+    """Move a neighborhood folder. On the same drive it's a rename, which either works completely or not
+    at all. To another drive: rename it aside first (which fails if anything still has a file open),
+    copy, check, then remove the original."""
+    if os.path.exists(dst):
+        raise ValueError("There's already a folder where that should go. Nothing was changed.")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    try:
+        os.rename(src, dst)
+        return
+    except OSError as e:
+        if _same_drive(src, dst):
+            raise ValueError("Windows wouldn't let the tracker move the neighborhood's folder. Close The Sims 2 and "
+                             "anything else that might be using it (SimPE, File Explorer windows), then try again.") from e
+    aside = src.rstrip("\\/") + ".moving"
+    try:
+        os.rename(src, aside)
+    except OSError as e:
+        raise ValueError("Windows wouldn't let the tracker move the neighborhood's folder. Close The Sims 2 and "
+                         "anything else that might be using it, then try again.") from e
+    try:
+        copy_tree(aside, dst)
+    except BaseException:
+        os.rename(aside, src)
+        raise
+    shutil.rmtree(aside, ignore_errors=True)
+
+
+def _safe_names(z):
+    names = z.namelist()
+    for n in names:
+        parts = n.replace("\\", "/").split("/")
+        if n.startswith(("/", "\\")) or ":" in n or ".." in parts:
+            raise ValueError("That backup doesn't look right, so it wasn't used.")
+    return names
+
+
+def extract_backup(zip_path, dst):
+    """Unpack a neighborhood backup into the folder `dst` (which mustn't exist yet). The backup has to be
+    of the same neighborhood folder (e.g. both N001)."""
+    want = os.path.basename(dst)
+    with zipfile.ZipFile(zip_path) as z:
+        names = _safe_names(z)
+        tops = {n.replace("\\", "/").split("/")[0] for n in names}
+        if len(tops) != 1:
+            raise ValueError("That backup doesn't look like a neighborhood.")
+        top = tops.pop()
+        if top.upper() != want.upper():
+            raise ValueError(f"That backup is of the {top} folder, not {want}.")
+        if not any(n.lower() == f"{top}/{top}_neighborhood.package".lower() for n in names):
+            raise ValueError("That backup doesn't look like a neighborhood.")
+        if z.testzip():
+            raise ValueError("That backup file is damaged, so it wasn't used. Nothing was changed.")
+        _need_space(os.path.dirname(dst), sum(i.file_size for i in z.infolist()))
+        tmp = dst + ".part"
+        shutil.rmtree(tmp, ignore_errors=True)
+        try:
+            z.extractall(tmp)
+            os.rename(os.path.join(tmp, top), dst)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+def recycle(path):
+    """Send a folder to the Recycle Bin (Windows), so even a deleted version can be got back."""
+    if not os.path.exists(path):
+        return
+    if os.name != "nt":
+        shutil.rmtree(path)
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", wintypes.LPCWSTR),
+                    ("pTo", wintypes.LPCWSTR), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", wintypes.BOOL),
+                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+    FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI, FOF_WANTNUKEWARNING = 3, 4, 0x10, 0x40, 0x400, 0x4000
+    op = SHFILEOPSTRUCTW(None, FO_DELETE, os.path.abspath(path) + "\0", None,
+                         FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI | FOF_WANTNUKEWARNING, False, None, None)
+    res = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
+    if res or op.fAnyOperationsAborted or os.path.exists(path):
+        raise ValueError("Windows couldn't move it to the Recycle Bin, so it was kept. Close anything that might be "
+                         "using its files and try again.")
+
+
+class Manager:
+    """Lists and changes neighborhood versions. One change at a time, run in the background; the page
+    follows `job`. While a change runs, the save watcher and backups wait."""
+
+    def __init__(self, store, data_dir, watcher, game_open):
+        self.store, self.data_dir, self.w, self.game_open = store, data_dir, watcher, game_open
+        self.job = {"running": False}
+        self._lock = threading.Lock()
+
+    # ---------- where things are ----------
+    def _instance(self, home):
+        inst_id = int(home.split("~", 1)[0])
+        return next((i for i in self.store.instances() if i["id"] == inst_id), None)
+
+    def game_folder(self, home):
+        inst = self._instance(home)
+        if not inst or not inst["available"]:
+            raise ValueError("That game's save folder can't be found right now.")
+        return os.path.join(inst["path"], "Neighborhoods", home.split("~", 1)[1])
+
+    def live_path(self, home):
+        try:
+            path = self.game_folder(home)
+        except ValueError:
+            return None
+        return path if is_hood_folder(path) else None
+
+    def shelf(self, vid):
+        return os.path.join(self.data_dir, ROOT_NAME, vid)
+
+    def stored_path(self, v):
+        return os.path.join(self.shelf(v["id"]), v["home"].split("~", 1)[1])
+
+    def owner(self, key):
+        """(path, version row or None, home) of a live neighborhood ("3~N001") or a stored version ("shelf~id")."""
+        if key.startswith("shelf~"):
+            v = self.store.version(key[6:])
+            if not v or v["state"] != "stored":
+                raise ValueError("That version isn't there any more.")
+            path = self.stored_path(v)
+            if not is_hood_folder(path):
+                raise ValueError("That version's folder is missing from the tracker's Neighborhood Versions folder.")
+            return path, v, v["home"]
+        path = self.live_path(key)
+        if not path:
+            raise ValueError("That neighborhood isn't in your game's save folder right now.")
+        return path, self.store.live_version(key), key
+
+    def _write_about(self, vid):
+        v = self.store.version(vid)
+        if v and v["state"] == "stored" and os.path.isdir(self.shelf(vid)):
+            try:
+                with open(os.path.join(self.shelf(vid), "version.json"), "w", encoding="utf-8") as f:
+                    json.dump({"name": v["name"], "neighborhood": v["home"], "made": v["created"], "from": v["made_from"],
+                               "note": "A stored neighborhood version, kept by Sims 2 Tracker. Use the tracker's "
+                                       "Versions & Backups screen to put it back in the game."}, f, indent=1)
+            except OSError:
+                pass
+
+    def _move_backups(self, old, new):
+        src, dst = savebackup.folder_for(self.data_dir, old), savebackup.folder_for(self.data_dir, new)
+        if os.path.isdir(src) and not os.path.exists(dst):
+            os.rename(src, dst)
+        copy_root = self.store.setting("backup_copy_dir")
+        if copy_root:   # the second copies follow too, when that drive is there
+            try:
+                a, b = savebackup.copy_folder_for(copy_root, old), savebackup.copy_folder_for(copy_root, new)
+                if os.path.isdir(a) and not os.path.exists(b):
+                    os.rename(a, b)
+            except OSError:
+                pass
+
+    # ---------- listing ----------
+    def listing(self, inst_id):
+        prefix = f"{inst_id}~"
+        names = {h["id"]: h["name"] for h in self.store.hoods() if h["id"].startswith(prefix)}
+        homes = set(names)
+        allv = [v for v in self.store.versions() if v["home"].startswith(prefix)]
+        homes |= {v["home"] for v in allv}
+        maxis = maxis_originals()
+        out = []
+        for home in homes:
+            folder = home.split("~", 1)[1]
+            live_path = self.live_path(home)
+            row = self.store.live_version(home)
+            summary = self.store.hood_summary(home)
+            stored = []
+            for v in allv:
+                if v["home"] != home or v["state"] != "stored":
+                    continue
+                key = shelf_key(v["id"])
+                stored.append({"id": v["id"], "key": key, "name": v["name"], "created": v["created"],
+                               "made_from": v["made_from"], "size": v["size"], "summary": self.store.hood_summary(key),
+                               "present": is_hood_folder(self.stored_path(v)),
+                               "backups": savebackup.list_backups(self.data_dir, key)})
+            hood_name = summary["name"] or next((s["summary"]["name"] for s in stored if s["summary"]["name"]), None) or folder
+            live = None
+            if live_path:
+                live = {"key": home, "id": row["id"] if row else None, "name": row["name"] if row else hood_name,
+                        "summary": summary, "backups": savebackup.list_backups(self.data_dir, home),
+                        "busy": self.w.backing_up == home}
+            out.append({"home": home, "folder": folder, "hood": hood_name, "maxis": folder.upper() in maxis,
+                        "live": live, "stored": sorted(stored, key=lambda s: -s["created"])})
+        out.sort(key=lambda h: (h["live"] is None and not h["stored"], h["hood"].lower()))
+        return out
+
+    # ---------- running a change ----------
+    def start(self, title, fn, *args):
+        if self.game_open():
+            raise ValueError("Please close The Sims 2 first. Neighborhoods can only be swapped or put back while the game is closed.")
+        if not self._lock.acquire(blocking=False):
+            raise ValueError("The tracker is still busy with the last change. Please wait a moment.")
+        self.job = {"running": True, "title": title, "started": time.time()}
+
+        def run():
+            got_scan = got_backup = False
+            try:
+                got_scan = self.w.scan_lock.acquire(timeout=300)
+                got_backup = self.w._backup_lock.acquire(timeout=600)
+                if not (got_scan and got_backup):
+                    raise ValueError("The tracker was busy reading or backing up. Please try again in a minute.")
+                if self.game_open():
+                    raise ValueError("The Sims 2 was opened, so nothing was changed. Close it and try again.")
+                msg = fn(*args)
+                self.job = {"running": False, "ok": True, "title": title, "message": msg, "at": time.time()}
+                log.info("Versions: %s: %s", title, msg)
+            except ValueError as e:
+                self.job = {"running": False, "ok": False, "title": title, "message": str(e), "at": time.time()}
+                log.warning("Versions: %s failed: %s", title, e)
+            except Exception:  # noqa: BLE001
+                log.exception("Versions: %s failed", title)
+                self.job = {"running": False, "ok": False, "title": title, "at": time.time(),
+                            "message": "That couldn't be done. Details are in tracker.log. Your neighborhoods weren't lost: "
+                                       "check the Neighborhood Versions folder."}
+            finally:
+                if got_backup:
+                    self.w._backup_lock.release()
+                if got_scan:
+                    self.w.scan_lock.release()
+                self._lock.release()
+                threading.Thread(target=self.w.scan_once, daemon=True).start()
+        threading.Thread(target=run, daemon=True, name="versions").start()
+
+    def _step(self, message):
+        self.job = {**self.job, "message": message}
+
+    # ---------- the changes (called inside start) ----------
+    def _store_live(self, home, name=None):
+        """Move the neighborhood out of the game into the tracker's Versions folder. Returns its version id."""
+        path = self.live_path(home)
+        if not path:
+            raise ValueError("That neighborhood isn't in your game's save folder right now.")
+        row = self.store.live_version(home)
+        vid = row["id"] if row else new_id()
+        if not row:
+            summary = self.store.hood_summary(home)
+            self.store.add_version(vid, home, clean_name(name or summary["name"] or home.split("~", 1)[1]),
+                                   "Was in your game", state="live")
+        elif name:
+            self.store.update_version(vid, name=clean_name(name))
+        v = self.store.version(vid)
+        size, _ = folder_size(path)
+        self._step(f"Storing “{v['name']}”…")
+        move_tree(path, self.stored_path(v))
+        try:
+            self.store.rekey(home, shelf_key(vid))
+            self._move_backups(home, shelf_key(vid))
+        except BaseException:
+            move_tree(self.stored_path(v), path)
+            raise
+        self.store.update_version(vid, state="stored", size=size,
+                                  made_from=f"Taken out of your game on {time.strftime('%d %b %Y, %H:%M')}")
+        self._write_about(vid)
+        return vid
+
+    def _put_live(self, vid):
+        v = self.store.version(vid)
+        target = self.game_folder(v["home"])
+        if os.path.exists(target):
+            raise ValueError(f"There's already a {os.path.basename(target)} folder in your game. Nothing was changed.")
+        self._step(f"Putting “{v['name']}” in your game…")
+        move_tree(self.stored_path(v), target)
+        try:
+            self.store.rekey(shelf_key(vid), v["home"])
+            self._move_backups(shelf_key(vid), v["home"])
+        except BaseException:
+            move_tree(target, self.stored_path(v))
+            raise
+        self.store.update_version(vid, state="live", size=None)
+        try:
+            os.remove(os.path.join(self.shelf(vid), "version.json"))
+            os.rmdir(self.shelf(vid))
+        except OSError:
+            pass
+
+    def switch(self, vid, store_as=None):
+        v = self.store.version(vid)
+        if not v or v["state"] != "stored":
+            raise ValueError("That version isn't there any more.")
+        if not is_hood_folder(self.stored_path(v)):
+            raise ValueError("That version's folder is missing from the tracker's Neighborhood Versions folder.")
+        old = self._store_live(v["home"], store_as) if self.live_path(v["home"]) else None
+        try:
+            self._put_live(vid)
+        except BaseException:
+            if old:
+                self._put_live(old)
+            raise
+        return f"“{v['name']}” is now in your game." + (" The version that was there is stored safely." if old else "")
+
+    def maxis(self, home, store_as=None):
+        folder = home.split("~", 1)[1]
+        if folder.upper() not in maxis_originals():
+            raise ValueError("The game has no original copy of this neighborhood to rebuild from.")
+        vid = self._store_live(home, store_as)
+        return (f"“{self.store.version(vid)['name']}” is stored safely. Start The Sims 2 and it will build a fresh, "
+                f"original copy of the neighborhood.")
+
+    def copy_live(self, home, name):
+        path = self.live_path(home)
+        if not path:
+            raise ValueError("That neighborhood isn't in your game's save folder right now.")
+        vid, name = new_id(), clean_name(name)
+        self._step(f"Copying to “{name}”…")
+        dst = os.path.join(self.shelf(vid), os.path.basename(path))
+        copy_tree(path, dst)
+        self.store.add_version(vid, home, name, f"Copy of the version in your game, {time.strftime('%d %b %Y, %H:%M')}", size=folder_size(dst)[0])
+        self.store.copy_hood_data(home, shelf_key(vid))
+        self._write_about(vid)
+        return f"Stored a copy called “{name}”."
+
+    def from_backup(self, key, backup, name):
+        _, _, home = self.owner(key)
+        zip_path = self._backup_file(key, backup)
+        made = os.path.getmtime(zip_path)
+        vid, name = new_id(), clean_name(name)
+        self._step(f"Unpacking the backup into “{name}”…")
+        dst = os.path.join(self.shelf(vid), home.split("~", 1)[1])
+        os.makedirs(self.shelf(vid), exist_ok=True)
+        try:
+            extract_backup(zip_path, dst)
+        except BaseException:
+            shutil.rmtree(self.shelf(vid), ignore_errors=True)
+            raise
+        self.store.add_version(vid, home, name, f"Made from the backup of {time.strftime('%d %b %Y, %H:%M', time.localtime(made))}",
+                               size=folder_size(dst)[0])
+        self.store.copy_hood_data(key, shelf_key(vid), until=made)
+        self._write_about(vid)
+        return f"Stored the backup as a new version, “{name}”."
+
+    def restore(self, key, backup):
+        path, v, home = self.owner(key)
+        zip_path = self._backup_file(key, backup)
+        made = time.strftime("%d %b %Y, %H:%M", time.localtime(os.path.getmtime(zip_path)))
+        label = (v["name"] if v else self.store.hood_summary(home)["name"]) or home.split("~", 1)[1]
+        self._step("Backing up what's there now, just in case…")
+        safety = savebackup.make_backup(path, self.data_dir, key, f"{label} (before restoring)", keep=10 ** 6)
+        self._step(f"Putting back the backup from {made}…")
+        work = os.path.join(self.data_dir, ROOT_NAME, "_restoring")
+        shutil.rmtree(work, ignore_errors=True)
+        os.makedirs(work)
+        try:
+            fresh = os.path.join(work, os.path.basename(path))
+            extract_backup(zip_path, fresh)
+            old = os.path.join(work, "_replaced")
+            os.makedirs(old)
+            old = os.path.join(old, os.path.basename(path))
+            move_tree(path, old)
+            try:
+                move_tree(fresh, path)
+            except BaseException:
+                move_tree(old, path)
+                raise
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        if v and v["state"] == "stored":
+            self.store.update_version(v["id"], size=folder_size(path)[0])
+        self.store.log(key, "hood", "version", "", f"Put back the backup from {made}")
+        return f"Put back the backup from {made}. What was there before is kept as a backup too ({safety[:-4]})."
+
+    def backup_stored(self, key):
+        path, v, _ = self.owner(key)
+        self._step(f"Backing up “{v['name']}”…")
+        made = savebackup.make_backup(path, self.data_dir, key, v["name"], keep=int(self.store.setting("backup_keep", 3)))
+        return f"Backed up “{v['name']}” ({made[:-4]})."
+
+    def delete(self, vid):
+        v = self.store.version(vid)
+        if not v or v["state"] != "stored":
+            raise ValueError("That version isn't there any more.")
+        self._step(f"Moving “{v['name']}” to the Recycle Bin…")
+        recycle(self.shelf(vid))
+        backups = savebackup.folder_for(self.data_dir, shelf_key(vid))
+        if os.path.isdir(backups):
+            recycle(backups)
+        self.store.delete_hood_data(shelf_key(vid))
+        self.store.remove_version(vid)
+        return f"Moved “{v['name']}” and its backups to the Recycle Bin."
+
+    def _backup_file(self, key, name):
+        if name not in {b["name"] for b in savebackup.list_backups(self.data_dir, key)}:
+            raise ValueError("That backup isn't there any more.")
+        return os.path.join(savebackup.folder_for(self.data_dir, key), name)
+
+    # ---------- quick changes (no files moved) ----------
+    def rename(self, key, name):
+        name = clean_name(name)
+        if key.startswith("shelf~"):
+            v = self.store.version(key[6:])
+            if not v:
+                raise ValueError("That version isn't there any more.")
+            self.store.update_version(v["id"], name=name)
+            self._write_about(v["id"])
+            return
+        if not self.live_path(key):
+            raise ValueError("That neighborhood isn't in your game's save folder right now.")
+        row = self.store.live_version(key)
+        if row:
+            self.store.update_version(row["id"], name=name)
+        else:
+            self.store.add_version(new_id(), key, name, "Was in your game", state="live")

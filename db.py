@@ -6,8 +6,10 @@ Sims that disappear from the save are kept and marked as gone.
 
 Neighborhoods are keyed "<location id>~<folder>", e.g. "1~N001", so the same
 neighborhood in two Sims 2 locations (or two copies of Pleasantview) never mix.
+Stored versions of a neighborhood (see hoodversions.py) are keyed "shelf~<version id>".
 """
 import bisect
+import re
 import json
 import os
 import sqlite3
@@ -83,7 +85,15 @@ CREATE TABLE IF NOT EXISTS game_runs (
 CREATE TABLE IF NOT EXISTS goals (
   hood TEXT, guid TEXT, title TEXT, rule TEXT, created REAL, achieved_at REAL,
   PRIMARY KEY (hood, guid));
+CREATE TABLE IF NOT EXISTS versions (
+  id TEXT PRIMARY KEY, home TEXT, name TEXT, created REAL, made_from TEXT, state TEXT, size INTEGER);
 """
+
+# Every table that holds one neighborhood's tracker data (column "hood"). A stored neighborhood
+# version keeps its data under the key "shelf~<version id>", so notes and history go with it.
+VERSIONED_TABLES = ("families", "sims", "changes", "notes", "journal", "hood_images", "faces", "face_stages",
+                    "rels", "stats", "pictures", "plays", "goals", "health")
+TIMED = {"changes": "stamp", "stats": "stamp", "plays": "stamp", "journal": "created"}
 
 # ---------- custom lifetime wants (tracker goals) ----------
 AGE_ORDER = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
@@ -518,11 +528,100 @@ class Store:
             self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
                               (hood, subject, time.time(), field, old, new, source))
 
+    # ---------- neighborhood versions ----------
+    def versions(self, home=None):
+        with self.lock:
+            rows = self.conn.execute("SELECT * FROM versions" + (" WHERE home=?" if home else "") + " ORDER BY created",
+                                     (home,) if home else ()).fetchall()
+        return [dict(r) for r in rows]
+
+    def version(self, vid):
+        with self.lock:
+            r = self.conn.execute("SELECT * FROM versions WHERE id=?", (vid,)).fetchone()
+        return dict(r) if r else None
+
+    def live_version(self, home):
+        with self.lock:
+            r = self.conn.execute("SELECT * FROM versions WHERE home=? AND state='live'", (home,)).fetchone()
+        return dict(r) if r else None
+
+    def add_version(self, vid, home, name, made_from, state="stored", size=None):
+        with self.lock, self.conn:
+            self.conn.execute("INSERT INTO versions VALUES (?,?,?,?,?,?,?)", (vid, home, name, time.time(), made_from, state, size))
+
+    def update_version(self, vid, **fields):
+        fields = {k: v for k, v in fields.items() if k in ("name", "state", "size", "made_from")}
+        if fields:
+            with self.lock, self.conn:
+                self.conn.execute(f"UPDATE versions SET {', '.join(k + '=?' for k in fields)} WHERE id=?", (*fields.values(), vid))
+
+    def remove_version(self, vid):
+        with self.lock, self.conn:
+            self.conn.execute("DELETE FROM versions WHERE id=?", (vid,))
+
+    def _settings_move(self, old, new, copy=False):
+        """Per-neighborhood settings ("hood:<key>:..." and "backup_stamp:<key>") moved or copied to another key."""
+        a, b = f"hood:{old}:", f"hood:{new}:"
+        for r in self.conn.execute("SELECT key, value FROM settings WHERE substr(key, 1, ?)=?", (len(a), a)).fetchall():
+            self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (b + r["key"][len(a):], r["value"]))
+            if not copy:
+                self.conn.execute("DELETE FROM settings WHERE key=?", (r["key"],))
+        if not copy:
+            self.conn.execute("UPDATE OR REPLACE settings SET key=? WHERE key=?", (f"backup_stamp:{new}", f"backup_stamp:{old}"))
+
+    def rekey(self, old, new):
+        """Move a neighborhood's tracker data to another key (when a version goes into or out of the game)."""
+        with self.lock, self.conn:
+            if self.conn.execute("SELECT 1 FROM hoods WHERE id=?", (new,)).fetchone():
+                raise ValueError(f"The tracker already has data for {new}.")
+            for t in VERSIONED_TABLES:
+                self.conn.execute(f"DELETE FROM {t} WHERE hood=?", (new,))   # leftovers with no neighborhood row
+                self.conn.execute(f"UPDATE {t} SET hood=? WHERE hood=?", (new, old))
+            self.conn.execute("UPDATE hoods SET id=? WHERE id=?", (new, old))
+            self._settings_move(old, new)
+
+    def copy_hood_data(self, src, dst, until=None):
+        """Copy a neighborhood's tracker data (notes, history, photos...) to a new key, for a new version.
+        With `until`, history after that time is left out (a version made from an older backup)."""
+        with self.lock, self.conn:
+            for t in VERSIONED_TABLES:
+                cols = [r["name"] for r in self.conn.execute(f"PRAGMA table_info({t})")
+                        if not (r["name"] == "id" and t in ("changes", "journal"))]
+                picked = ", ".join("?" if c == "hood" else c for c in cols)
+                where = f" AND {TIMED[t]}<=?" if until and t in TIMED else ""
+                args = (dst, src) + ((until,) if where else ())
+                self.conn.execute(f"INSERT OR REPLACE INTO {t} ({', '.join(cols)}) SELECT {picked} FROM {t} WHERE hood=?{where}", args)
+            h = self.conn.execute("SELECT * FROM hoods WHERE id=?", (src,)).fetchone()
+            if h:   # stamp 0: read again from the files when this version goes into the game
+                self.conn.execute("INSERT OR REPLACE INTO hoods (id, name, stamp, ingested_at, decoder) VALUES (?,?,?,?,?)",
+                                  (dst, h["name"], 0, h["ingested_at"], 0))
+            self._settings_move(src, dst, copy=True)
+
+    def delete_hood_data(self, key):
+        with self.lock, self.conn:
+            for t in VERSIONED_TABLES:
+                self.conn.execute(f"DELETE FROM {t} WHERE hood=?", (key,))
+            self.conn.execute("DELETE FROM hoods WHERE id=?", (key,))
+            a = f"hood:{key}:"
+            self.conn.execute("DELETE FROM settings WHERE substr(key, 1, ?)=? OR key=?", (len(a), a, f"backup_stamp:{key}"))
+
+    def hood_summary(self, key):
+        """Name, last save and head counts of a neighborhood (live or stored), from the tracker's data."""
+        with self.lock:
+            h = self.conn.execute("SELECT name, stamp FROM hoods WHERE id=?", (key,)).fetchone()
+            st = self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp DESC LIMIT 1", (key,)).fetchone()
+        out = {"name": h["name"] if h else None, "saved": (h["stamp"] if h and h["stamp"] else st["stamp"] if st else None)}
+        if st:
+            d = json.loads(st["data"])
+            out.update(households=d.get("households"), sims=d.get("members"), townies=d.get("townies"))
+        return out
+
     # ---------- reading ----------
     def hoods(self):
         with self.lock:
             rows = [{**dict(r), "has_image": bool(r["has_image"])} for r in self.conn.execute(
                 "SELECT h.*, (SELECT COUNT(*) FROM hood_images i WHERE i.hood=h.id) AS has_image FROM hoods h ORDER BY h.id")]
+        rows = [r for r in rows if re.match(r"\d+~", r["id"])]   # stored versions aren't in the game
         for r in rows:
             inst, _, folder = r["id"].partition("~")
             r["instance"], r["folder"] = int(inst), folder

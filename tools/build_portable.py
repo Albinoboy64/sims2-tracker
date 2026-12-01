@@ -23,7 +23,7 @@ DIST = os.path.join(ROOT, "dist")
 if "--out" in sys.argv:   # a clean build somewhere else, e.g. for a GitHub release
     DIST = os.path.abspath(sys.argv[sys.argv.index("--out") + 1])
 OUT = os.path.join(DIST, "Sims 2 Tracker")
-APP_FILES = ["server.py", "db.py", "sims2data.py", "dbpf.py", "discovery.py", "health.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py",
+APP_FILES = ["server.py", "db.py", "sims2data.py", "dbpf.py", "discovery.py", "health.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "hoodversions.py",
              "index.html"]   # careers.json / wants.json are built from the player's own game on first start
 CSC = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
@@ -297,8 +297,9 @@ HOW TO START
   Double-click "Sims 2 Tracker.exe". The tracker opens in its own window.
   Keep it open while you play. Every time you SAVE in The Sims 2, it updates.
 
-  Nothing needs installing. The tracker only LOOKS at your game: it never
-  changes your saves.
+  Nothing needs installing. The tracker only LOOKS at your game. The one
+  exception is the "Versions & Backups" screen, which swaps neighborhood
+  folders in and out of the game, only when you ask and with the game closed.
 
 WHERE ARE MY SAVES?
   The tracker finds The Sims 2 on this PC by itself, including the Ultimate

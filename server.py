@@ -5,7 +5,8 @@ Usage:  server.py [extra Sims 2 folder ...] [--port 8722] [--data DIR] [--no-bro
 Finds every Sims 2 location on this PC by itself, watches their neighborhoods,
 and keeps everything in tracker.db (in the data folder): the latest state of
 every Sim, what you type in, your notes, and a history of what changed.
-The tracker only ever READS game files; it never changes them.
+The tracker only READS game files, with one exception you control: the Versions & Backups
+screen (hoodversions.py) swaps neighborhood folders in and out of the game when you ask it to.
 """
 import argparse
 import gzip
@@ -25,13 +26,14 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import discovery
 import health
+import hoodversions
 import savebackup
 import sims2data
 import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "5.2"
+VERSION = "5.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -40,6 +42,7 @@ SETTLE_SECONDS = 1.5          # wait until the game has finished writing a save
 DEEP_SCAN_EVERY = 7 * 86400   # search the whole PC again weekly
 SUBJECT_RE = re.compile(r"(family:\d+|[0-9a-f]{8})")
 HOOD_KEY_RE = re.compile(r"\d+~[^/\\:*?\"<>|]{1,80}")
+VERSION_ID_RE = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}")
 log = logging.getLogger("tracker")
 HEADLESS = sys.stdout is None  # started with pythonw (the portable app): no console window
 PORTABLE = os.path.isdir(os.path.join(os.path.dirname(HERE), "runtime"))
@@ -710,7 +713,8 @@ class Handler(BaseHTTPRequestHandler):
                     inst = insts.get(h["instance"])
                     if not inst or inst["hidden"]:
                         continue
-                    hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing")})
+                    row = self.store.live_version(h["id"])
+                    hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing"), "version": row["name"] if row else None})
                 return self._send(200, {"hoods": hoods, "instances": list(insts.values()), "progress": self.watcher.progress})
             if path == "/api/health":
                 summary = {k: {"warn": sum(f["level"] == "warn" for f in v["findings"]),
@@ -739,6 +743,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not hood:
                     return self._send(404, {"error": "no such neighborhood"})
                 return self._image(self.store.picture(hood, m.group(2), thumb="thumb" in qs))
+            if path == "/api/versions":
+                try:
+                    inst = int(qs.get("inst", [""])[0])
+                except ValueError:
+                    return self._send(400, {"error": "bad request"})
+                vm = self.watcher.versions
+                return self._send(200, {"hoods": vm.listing(inst), "job": vm.job, "game": self.watcher.game_running,
+                                        "keep": self.store.setting("backup_keep", 3), "auto": self.store.setting("backup_auto", True),
+                                        "copy_dir": self.store.setting("backup_copy_dir"),
+                                        "last": self.watcher.backup_result, "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
             m = re.fullmatch(r"/api/hood/([^/]+)/backups", path)
             if m:
                 hood = self._hood(m.group(1))
@@ -793,6 +807,54 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001
             log.exception("GET %s failed", path)
             return self._send(500, {"error": "Something went wrong. Details are in tracker.log."})
+
+    def _versions_action(self, body):
+        """Neighborhood versions: rename, swap into the game, Maxis original, copies, backups, delete."""
+        vm, action = self.watcher.versions, body.get("action")
+        key = str(body.get("key") or "")
+        vid = str(body.get("id") or "")
+        home = str(body.get("home") or "")
+        good_key = HOOD_KEY_RE.fullmatch(key) or (key.startswith("shelf~") and VERSION_ID_RE.fullmatch(key[6:]))
+        need = {"rename": "key", "switch": "id", "maxis": "home", "copy": "home", "from_backup": "key",
+                "restore": "key", "backup": "key", "delete": "id"}.get(action)
+        if action == "open":
+            folder = os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)
+            os.makedirs(folder, exist_ok=True)
+            os.startfile(folder)  # opens the tracker's Neighborhood Versions folder in File Explorer
+            return self._send(200, {"ok": True})
+        if not need or (need == "key" and not good_key) or (need == "id" and not VERSION_ID_RE.fullmatch(vid)) \
+                or (need == "home" and not HOOD_KEY_RE.fullmatch(home)):
+            return self._send(400, {"error": "bad request"})
+        store_as = body.get("store_as") or None
+        backup = str(body.get("backup") or "")
+        try:
+            if action == "rename":
+                vm.rename(key, body.get("name"))
+                return self._send(200, {"ok": True})
+            if action == "delete":
+                v = self.store.version(vid)
+                if not v or v["state"] != "stored":
+                    return self._send(404, {"error": "That version isn't there any more."})
+                if str(body.get("confirm") or "").strip().casefold() != v["name"].strip().casefold():
+                    return self._send(400, {"error": "The name you typed doesn't match, so nothing was deleted."})
+                vm.start("Delete a version", vm.delete, vid)
+            elif action == "switch":
+                vm.start("Put a version in the game", vm.switch, vid, store_as)
+            elif action == "maxis":
+                vm.start("Restore the Maxis original", vm.maxis, home, store_as)
+            elif action == "copy":
+                vm.start("Store a copy", vm.copy_live, home, hoodversions.clean_name(body.get("name")))
+            elif action == "from_backup":
+                vm.start("Save a backup as a new version", vm.from_backup, key, backup, hoodversions.clean_name(body.get("name")))
+            elif action == "restore":
+                vm.start("Restore a backup", vm.restore, key, backup)
+            elif action == "backup":
+                if not key.startswith("shelf~"):
+                    return self._send(400, {"error": "bad request"})
+                vm.start("Back up a stored version", vm.backup_stored, key)
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        return self._send(200, {"ok": True, "started": True})
 
     def do_POST(self):
         if not self._trusted(write=True):
@@ -872,6 +934,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.store.update_instance(inst, **fields)
                 return self._send(200, {"ok": True})
 
+            if path == "/api/versions":
+                return self._versions_action(body)
+
             # ----- per-neighborhood actions -----
             if path == "/api/backup-settings":
                 if "auto" in body:
@@ -887,7 +952,7 @@ class Handler(BaseHTTPRequestHandler):
                     games = [os.path.normcase(os.path.realpath(i["path"])) for i in self.store.instances()]
                     if any(real == g or real.startswith(g + os.sep) for g in games):
                         return self._send(400, {"error": "Please choose a folder outside your Sims 2 game folders. "
-                                                         "The tracker never puts anything in your game's folders."})
+                                                         "Backups are kept apart from the game so they stay safe."})
                     if real.startswith(os.path.normcase(os.path.realpath(self.watcher.data_dir))):
                         return self._send(400, {"error": "That's inside the tracker's own folder. Choose somewhere else, "
                                                          "ideally another drive."})
@@ -1010,6 +1075,7 @@ def main():
     if PORTABLE:
         UPDATER.cleanup()   # the launcher left behind by the last update
     watcher = Watcher(store, data_dir, args.folders)
+    watcher.versions = hoodversions.Manager(store, data_dir, watcher, lambda: game_start_time() is not None)
     if args.no_deep_scan:
         watcher.deep["last"] = time.time()
     watcher.idle_limit = args.exit_when_idle or None

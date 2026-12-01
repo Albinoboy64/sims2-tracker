@@ -5,7 +5,9 @@ running while you play The Sims 2, and every time you **save in the game** it
 updates within a few seconds: households, Sims, careers, relationships,
 birthdays, your rotation and more.
 
-The tracker only **looks at** your game. It never changes your saves.
+The tracker only **looks at** your game. The one exception is **🗂 Versions &
+Backups**, which swaps neighborhood folders in and out of the game, and only
+when you ask, with the game closed.
 
 ## Download
 
@@ -118,13 +120,40 @@ Fears.
   (missing or duplicate Sims, broken family trees and more) every time you save.
   It only looks and never changes anything.
 
-### Backups and export
+### Versions & Backups
 
-- **💾 Neighborhood backups:** after you play (once the game is closed), the
-  tracker saves a zip copy of every neighborhood you played, keeping the last 3
-  of each. **⚙ Settings** has **Back Up Now**, a second copy to another drive or
-  OneDrive, **Check** (is anything in a backup missing now?) and how to put a
-  backup back.
+**🗂 Versions & Backups** (in the toolbar) keeps every copy of your
+neighborhoods in one place.
+
+- **Versions:** a version is a whole, separate copy of a neighborhood. One is in
+  your game. Others wait in the tracker's `Neighborhood Versions` folder, next to
+  its backups. Click a version's name to rename it (for example "Legacy
+  challenge" or "Fresh start"). Each version keeps its own notes, history and
+  backups.
+  - **▶ Put in My Game…** swaps a stored version in. The one that was there is
+    stored first, so nothing is lost.
+  - **📋 Store a Copy…** keeps a copy of the version you're playing.
+  - **🏭 Restore Maxis Original…** (for neighborhoods that came with the game)
+    stores the version you're playing and takes it out of the game. The next
+    time you start The Sims 2, it builds a fresh copy just as it came, the same
+    as moving the folder out of your Documents by hand.
+  - **🗑 Delete…** is only for stored versions, and only once you type the
+    version's name. It goes to the Recycle Bin, with its backups.
+- **💾 Backups:** after you play (once the game is closed), the tracker saves a
+  zip copy of every neighborhood you played, keeping the last 3 of each. Open a
+  version's backups to:
+  - **Restore…** a backup in place of that version. The tracker backs up what's
+    there first, just in case.
+  - **Save as New Version…**, which keeps the backup as a separate version.
+  - **Check** whether anything in it is missing now.
+  - Use **Back Up Now** before anything risky.
+
+  The backup settings (automatic backups, how many to keep, a second copy on
+  another drive or OneDrive) are at the bottom of the screen.
+- Swapping, restoring and storing only work while The Sims 2 is closed.
+
+### Export and more
+
 - **⬇ Export** downloads the neighborhood as an Excel spreadsheet, in the
   classic tracking-spreadsheet layout.
 - A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
@@ -133,8 +162,8 @@ Fears.
 ## Your data
 
 Your notes, heirs, rotation order, custom goals, history and pictures live in the
-`data` folder next to **Sims 2 Tracker.exe**, so copying that folder copies
-everything. The tracker also makes a copy of its own data every day (the last 7
+`data` folder next to **Sims 2 Tracker.exe**, along with neighborhood backups and
+stored versions, so copying that folder copies everything. The tracker also makes a copy of its own data every day (the last 7
 are kept in `data\backups`). Sims who move away or are deleted from the game
 stay in the tracker.
 
@@ -169,6 +198,8 @@ internet is the update check on this GitHub page (you can turn it off in
   (reads `.package` files), `health.py` (health check), `savebackup.py`
   (neighborhood backups), `build_tables.py` (career and want names, pay and hours
   from the installed game), `updater.py`, `xlsx.py` (Excel export) and
+  `hoodversions.py` (neighborhood versions: the only code that changes the game's
+  Neighborhoods folder, by moving whole neighborhood folders when you ask) and
   `index.html` (the page).
 - How the save is read: aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
