@@ -154,7 +154,7 @@
     });
 
     await check("keyboard shortcuts open their tools", async () => {
-      for (const [k, kind] of [["f", "famous"], ["l", "lots"], ["r", "rotation"], ["?", "help"]]) {
+      for (const [k, kind] of [["i", "famous"], ["l", "lots"], ["r", "rotation"], ["?", "help"]]) {
         key(k);
         await until(() => panel?.kind === kind, `${k} to open ${kind}`);
         await closeAll();
@@ -216,17 +216,19 @@
       eq(chemOf("0000a001", "0000a002")?.kind, "pos", "Arthur and Beatrice's chemistry");
     });
 
-    await check("Famous opens on the Sims 2 legends, and a legend who lives here can be clicked", async () => {
-      key("f");
-      await until(() => panel?.kind === "famous" && panel.tab === "legends", "the legends tab");
+    await check("Iconic lists the fan favourites with their memes, and one who lives here can be clicked", async () => {
+      key("i");
+      await until(() => panel?.kind === "famous" && panel.tab === "legends", "the Iconic tab");
       const body = q("#dBody").textContent;
-      ok(/Bella Goth/.test(body) && /Strangetown/.test(body), "the legends aren't listed");
-      ok(/One lives in Test Valley/.test(body), "it doesn't say one legend lives here");
+      ok(/Bella Goth/.test(body) && /Strangetown/.test(body) && /Knut Futa/.test(body), "the fan favourites aren't listed");
+      ok(/The Goopster/.test(body), "the fan memes aren't shown");
+      ok(!/Pollination Technician/.test(body), "only the owner's list belongs here");
+      ok(/One lives in Test Valley/.test(body), "it doesn't say one of them lives here");
       const chip = q('#dBody [data-open-sim="0000e003"]');
       ok(chip, "Goopy GilsCarbo isn't clickable");
       chip.click();
       await until(() => panel?.kind === "sim" && panel.guid === "0000e003", "Goopy's page");
-      ok(/A Sims 2 legend/.test(q("#dBody").textContent), "Goopy's page doesn't say he's a legend");
+      ok(/Iconic/.test(q("#dBody").textContent) && /Goopy Carbonara/.test(q("#dBody").textContent), "Goopy's page doesn't show his bio and memes");
       await closeAll();
     });
 

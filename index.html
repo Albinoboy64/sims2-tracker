@@ -713,6 +713,8 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 /* ---------- famous Sims ---------- */
 .famous-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: var(--panel-2); }
 .famous-card p { margin: 4px 0 8px; }
+.famous-card .memes, .fact .memes { margin: 2px 0 8px; padding-left: 20px; }
+.famous-card .memes li, .fact .memes li { margin: 2px 0; font-size: .92em; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .who-chip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px 5px 5px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
 .who-chip:hover, .who-chip:focus-visible { border-color: var(--accent); }
@@ -953,7 +955,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
       <button class="btn" id="guidesBtn" title="Graveyard, careers and checklists">📚 Guides</button>
       <button class="btn" id="lotsBtn" title="Every lot: who lives where, community lots, apartments and more">🏘 Lots</button>
       <button class="btn" id="mapBtn" title="A map of the neighborhood drawn from your save, with who lived where over time">🗺 Map</button>
-      <button class="btn" id="famousBtn" title="Famous Sims: the Sims 2 legends and their stories, the families and characters in this neighborhood, and its own stars">⭐ Famous</button>
+      <button class="btn" id="famousBtn" title="Iconic Sims: the fan favourites, their stories and the fan memes about them, and this neighborhood's own stars (I)">✨ Iconic</button>
       <button class="btn" id="ccBtn" title="Custom content: check everything in your game's Downloads folder (key C). It only reads the files.">🧵 Custom Content</button>
       <button class="btn" id="healthBtn" title="Checks this neighborhood's save for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button></div>
   </div>
@@ -1971,7 +1973,7 @@ function renderSimPanel() {
     const partner = !s.dead ? partnerOf(s) : null;
     const group = (title, inner) => inner ? `<h3 class="sec">${title}</h3><div class="facts">${inner}</div>` : "";
     body.innerHTML = `<div class="facts">`
-      + (famousNote(s) ? fact("⭐ Famous", famousNote(s), true) : "")
+      + iconicFact(s)
       + (bday(s) ? fact("Next birthday", `🎂 Becomes ${an(bday(s).next)} in ${bday(s).days} Sim day${bday(s).days === 1 ? "" : "s"}`, true) : "")
       + (s.age === "Elder" && s.age_days_left && !s.dead ? fact("Age bar", `${s.age_days_left} Sim day${s.age_days_left === 1 ? "" : "s"} left on their elder age bar`, true) : "")
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
@@ -2041,109 +2043,135 @@ function renderLotsPanel() {
       + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + (l.type !== 9 ? ` <button class="simlink" data-map-lot="${l.id}">📍 On the map</button>` : "") + `</li>`).join("") + `</ul>` : "";
   }).join("") + `<p class="hint">Read from your save (lot names, types and descriptions). Lot values aren't stored in the save, so they can't be shown.</p>`;
 }
-/* ================= famous Sims ================= */
-/* Sims and townies worth knowing: the characters the community knows best, the families the game ships
-   with (each with its story hook, in our own words from The Sims Wiki), the game's special characters,
-   and this neighborhood's own stars worked out from the save. */
-const FAMOUS_FAMILIES = {   // household name: [where they come from, members' first names, story]
-  Aspir: ["Desiderata Valley (FreeTime)", ["Luis", "Victor", "Elizabeth", "Pauline"], "Victor wants a bigger family, and Luis hopes something in the attic answers a question he's had all his life."],
-  Bell: ["Desiderata Valley (FreeTime)", ["Issac", "Hannah", "Daniel", "Sharon"], "Doing well, until Hannah's sister moves in."],
-  Contrary: ["Desiderata Valley (FreeTime)", ["Edward", "Opal", "Rick"], "Trying to hold the family together under strain."],
-  Jocque: ["Desiderata Valley (FreeTime)", ["Marcel", "Sophia", "Violet"], "A happy family life that has hard times coming."],
-  Mole: ["Desiderata Valley (FreeTime)", ["John"], "A Sim who watches others and has to learn to live his own life."],
-  Una: ["Desiderata Valley (FreeTime)", ["Natasha"], "Loves grilled cheese and wants a partner who shares her dreams."],
-  Greenman: ["Riverblossom Hills (Seasons)", ["Jason", "Rose", "Daisy"], "Jason took the name of Rose, a PlantSim; they're raising a child while Rose gets used to town life."],
-  McGreggor: ["Riverblossom Hills (Seasons)", ["Leod"], "A farmer and orchard keeper who can forget his friends for his crops."],
-  "O'Mackey": ["Riverblossom Hills (Seasons)", ["Gabe", "Jules", "Alexandra"], "Gabe's wife Alexandra left to become a pirate, so he's slow to trust again."],
-  Roth: ["Riverblossom Hills (Seasons)", ["Morty", "Stella", "Sandra", "Xander"], "Just moved to town, and Stella seems restless."],
-  Viejo: ["Riverblossom Hills (Seasons)", ["Catherine", "Betty", "Andrew", "Jacob"], "Facing loss, while Andrew and Jacob Martin (Dreamers) chase their dreams."],
-  Wan: ["Riverblossom Hills (Seasons)", ["Patricia", "Cleo"], "Moved into Cleo's aunt's old house; will Patricia and Gabe O'Mackey get together?"],
-  Baldwin: ["Belladonna Cove (Apartment Life)", ["Benjamin", "Isabel", "Sofia", "Marcus"], "A happy couple, though Isabel's uncle Carlos Contender may embarrass them."],
-  Cho: ["Belladonna Cove (Apartment Life)", ["Vivian", "Etsu"], "A single mother juggling work and her child, still hoping for love."],
-  Cleveland: ["Belladonna Cove (Apartment Life)", ["Jason", "Marissa", "Justin"], "Comfortable, but Justin's friend may distract him from school."],
-  Contender: ["Belladonna Cove (Apartment Life)", ["Carlos"], "A retired romantic legend who now looks out for his niece's family."],
-  Cordial: ["Belladonna Cove (Apartment Life)", ["Samantha", "Kimberly"], "Rival sisters pushed out of their home town, who make some mysterious friends."],
-  DeBateau: ["Belladonna Cove (Apartment Life)", ["Armand", "Tara"], "Armand adopted Tara and is proud of his heir."],
-  Green: ["Belladonna Cove (Apartment Life)", ["Gabriel", "Chastity"], "Roommates, and Chastity is a wild one."],
-  Patel: ["Belladonna Cove (Apartment Life)", ["Ramir", "Ana"], "Ana is expecting, and Ramir hopes the child goes into politics like him."],
-  Peterson: ["Belladonna Cove (Apartment Life)", ["Jessica"], "Left Armand DeBateau and his fortune to make her own way."],
-  Riley: ["Belladonna Cove (Apartment Life)", ["Timothy", "Sally"], "Timothy wants a fresh start, maybe with Vivian Cho."],
-  Rutherford: ["Belladonna Cove (Apartment Life)", ["Geoff", "Connor"], "Roommates who disagree: parties or the future?"],
-  Ottomas: ["every neighborhood (Seasons)", ["Dora", "Peter", "Samantha", "David", "Sharla", "Tommy"], "A big family with more children on the way; Grandma's help is key."],
-  Ramaswami: ["every neighborhood (Seasons)", ["Sanjay", "Priya"], "Ready to settle down somewhere."],
-  Traveller: ["every neighborhood (Bon Voyage)", ["Trent", "Trisha", "Tina"], "Trent gave up law to travel the world with his family."],
-  Roseland: ["every neighborhood (Pets)", ["Cyd", "Porthos"], "Cyd and his dog Porthos, founders of the Dognatchi way of training dogs."],
-  Crittur: ["every neighborhood (Pets)", ["Danny", "Sarah"], "Once homeless, now looking for a good home for future children."],
-  Cooke: ["every neighborhood (FreeTime)", ["Julien"], "A chef who lost his prize recipe to a rival and left to start again."],
-  Picaso: ["every neighborhood (FreeTime)", ["Matthew", "Jessica"], "Newly married: careers first, or a family?"],
-  Gavigan: ["every neighborhood (Apartment Life)", ["Nathan", "Mary", "Isaiah"], "Nathan wants to move to a new town."],
-  Goodie: ["every neighborhood (Apartment Life)", ["Herbert", "Faith"], "Retired and wanting to see the world."],
-  Newson: ["every neighborhood (Apartment Life)", ["Gavin", "Ginger", "Gabriella", "Gallagher", "Garrett", "Georgia"], "Adopted brothers and sisters facing foster care after their parents died."],
-  Goth: ["Pleasantview (The Sims 2)", ["Bella", "Mortimer", "Cassandra", "Alexander"], "The most famous family in the series: Bella vanished, abducted by aliens."],
-  Lothario: ["Pleasantview (The Sims 2)", ["Don"], "The famous charmer, engaged to Cassandra Goth."],
-  Caliente: ["Pleasantview (The Sims 2)", ["Dina", "Nina"], "The sisters with their eyes on Mortimer Goth and Don Lothario."],
-  Pleasant: ["Pleasantview (The Sims 2)", ["Daniel", "Mary-Sue", "Angela", "Lilith"], "The family the neighborhood is named after."],
-  Broke: ["Pleasantview (The Sims 2)", ["Brandi", "Dustin", "Beau"], "A widowed mother bringing up two boys."],
-  Burb: ["Pleasantview (The Sims 2)", ["John", "Jennifer", "Lucy"], "The family waiting in Pleasantview's Family Bin."],
-  Dreamer: ["Pleasantview (The Sims 2)", ["Darren", "Dirk"], "Father and son with big dreams."],
-  Curious: ["Strangetown (The Sims 2)", ["Pascal", "Lazlo", "Vidcund"], "Three scientist brothers, one of them expecting an alien's baby."],
-  Smith: ["Strangetown (The Sims 2)", ["Pollination Technician #9", "Pollination", "Johnny", "Jenny"], "Pollination Technician #9 and his family from beyond the stars."],
-  Specter: ["Strangetown (The Sims 2)", ["Olive", "Nervous", "Ophelia"], "Old Olive Specter and her niece Ophelia Nigmos."],
-  Nigmos: ["Strangetown (The Sims 2)", ["Ophelia"], "Olive Specter's niece, of Strangetown."],
-  Grunt: ["Strangetown (The Sims 2)", ["Buzz", "Tank", "Ripp", "Buck"], "A military father and his sons."],
-  Monty: ["Veronaville (The Sims 2)", ["Patrizio", "Isabella", "Mercutio", "Romeo", "Antonio", "Beatrice", "Benedick", "Bianca"], "One side of Veronaville's Shakespearean feud."],
-  Capp: ["Veronaville (The Sims 2)", ["Consort", "Tybalt", "Hermia", "Juliette"], "The other side of Veronaville's feud with the Montys."]};
-const FAMOUS_ROLES = {   // the game's special characters, by their job in the save
-  "Grim Reaper": "Comes for Sims when they die.", "Social Bunny": "A giant pink bunny that only a lonely Sim can see.",
-  "Therapist": "Turns up when a Sim's aspiration hits rock bottom.", "Repo Man": "Takes your things away when the bills go unpaid.",
-  "Social Worker": "Takes neglected children away, and brings adopted ones home.", "Mrs. CrumpleBottom": "Nightlife's grumpy old lady, who swings her handbag at couples kissing in public.",
-  "Grand Vampire": "Nightlife's vampire, who can turn Sims into vampires.", "Matchmaker": "Finds blind dates and sells love potions, for a price.",
-  "Bigfoot": "Lives in the mountains (Bon Voyage) and can be befriended and moved in.", "Ninja": "A holiday-spot character (Bon Voyage) said to teach teleporting.",
-  "Witch Doctor": "A holiday-spot character (Bon Voyage).", "Ghost Pirate": "A ghostly pirate from the islands (Bon Voyage).",
-  "Fire Dancer": "Performs at the island holiday spot (Bon Voyage).", "Wise Old Man": "A holiday-spot character (Bon Voyage).",
-  "Charlatan": "A shady holiday-spot character (Bon Voyage).", "Genie": "Grants wishes from a magic lamp.",
-  "Servo": "A robot built by a Sim (Open for Business).", "Streaker": "The University streaker.", "Mascot": "A university mascot.",
-  "Leader of the Pack": "The wolf who leads the pack (Pets).", "Skunk": "The neighborhood skunk (Pets).", "Spectral Cat": "A ghostly cat.",
-  "Breakdancer": "A street performer.", "Human Statue": "A street performer who stands very, very still.",
-  "Hot Dog Chef": "Runs a hot dog stand.", "Food Judge": "Judges cooking.", "Headmaster": "Decides whether children get into private school.",
-  "Witch": "One of the neighborhood's witches (Apartment Life)."};
-/* Sims 2 legends: the characters players know best, with their story (checked against The Sims Wiki and
-   other fan sources, in our own words; fan theories are called theories). Shown whether or not they live here. */
-const LEGENDS = [   // [town, title, names (as in the save), story]
-  ["Pleasantview", "Bella Goth", ["Bella Goth"], "The series' great mystery. Bella vanished just before The Sims 2 begins (the game blames aliens), leaving Mortimer, Cassandra and little Alexander. A Bella with no memory of her family turns up as a townie in Strangetown, and players still argue whether it's really her."],
-  ["Pleasantview", "Mortimer Goth", ["Mortimer Goth"], "Bella's husband, now an elder, left to raise the children alone. Dina Caliente has her eye on him, and on his fortune."],
-  ["Pleasantview", "Cassandra Goth", ["Cassandra Goth"], "Bella and Mortimer's daughter, grown up and engaged to Don Lothario, a match her father doesn't like."],
-  ["Pleasantview", "Alexander Goth", ["Alexander Goth"], "The Goths' young son, born between the first game and the second."],
-  ["Pleasantview", "Don Lothario", ["Don Lothario"], "Pleasantview's charmer: engaged to Cassandra Goth while seeing both Caliente sisters and the Pleasants' maid. Bella turned him down not long before she disappeared, and some fans suspect him."],
-  ["Pleasantview", "Nina Caliente", ["Nina Caliente"], "The romantic Caliente twin, seeing Don Lothario, who is secretly seeing her sister too."],
-  ["Pleasantview", "Dina Caliente", ["Dina Caliente"], "The scheming Caliente twin. The sisters moved to town the night Bella vanished, and Dina is after Mortimer Goth's money."],
-  ["Pleasantview", "Daniel Pleasant", ["Daniel Pleasant"], "Married to Mary-Sue, father of the twins Angela and Lilith, and secretly in a romance with the family's maid, Kaylynn Langerak."],
-  ["Pleasantview", "Kaylynn Langerak", ["Kaylynn Langerak"], "The Pleasants' maid, in a secret romance with Daniel Pleasant (and with Don Lothario too)."],
-  ["Every neighborhood", "Goopy GilsCarbo", ["Goopy GilsCarbo"], "A townie from the first game's neighborhood, loved for his goofy face and his unshakeable self-esteem. The Sims 2 copies Pleasantview's townies into new neighborhoods, so he can turn up almost anywhere."],
-  ["Strangetown", "Pollination Technician #9", ["Pollination Technician #9 Smith", "Pollination Tech#9 Smith", "Pollination Technician #9"], "The alien who settled down in Strangetown with his human wife Jenny; their children are Johnny and Jill Smith. His name is his old job."],
-  ["Strangetown", "The Curious brothers", ["Vidcund Curious", "Pascal Curious", "Lazlo Curious"], "Three scientist brothers. Pascal starts the game expecting an alien's baby, and Vidcund, who longs to explore the stars, is next in line to be taken."],
-  ["Strangetown", "Olive Specter", ["Olive Specter"], "Lives among the gravestones at 13 Dead End Lane with her niece Ophelia. Her son is Nervous Subject; fans say his father is the Grim Reaper."],
-  ["Strangetown", "Ophelia Nigmos", ["Ophelia Nigmos"], "Olive Specter's niece, in her care since her parents drowned."],
-  ["Strangetown", "Nervous Subject", ["Nervous Subject"], "Olive Specter's son, adopted by the scientists Loki and Circe Beaker, who use him in their strange experiments."],
-  ["Strangetown", "Loki and Circe Beaker", ["Loki Beaker", "Circe Beaker"], "Strangetown's mad-scientist couple, experimenting on their adopted son Nervous Subject."],
-  ["Strangetown", "Buzz and Tank Grunt", ["Buzz Grunt", "Tank Grunt"], "General Buzz Grunt raises his sons Tank, Ripp and Buck army-style, and distrusts the Curious brothers and the alien Smiths."],
-  ["Veronaville", "Romeo Monty and Juliette Capp", ["Romeo Monty", "Juliette Capp"], "Secretly in love, though their families' feud has already cost lives on both sides: the game's Romeo and Juliet."],
-  ["Nightlife", "Mrs. CrumpleBottom", ["Agnes Crumplebottom", "Mrs. CrumpleBottom"], "The grumpy old lady who swings her handbag at Sims being romantic in public, spoiling their dates."]];
-const legendKey = s => `${s.first || ""} ${s.last || ""}`.trim().replace(/\s+/g, " ").toLowerCase();
-const legendOf = s => cached("legends", () => new Map(LEGENDS.flatMap(L => L[2].map(n => [n.toLowerCase(), L]))))
-  .get(legendKey(s)) || (s.group === "Mrs. CrumpleBottom" ? LEGENDS.find(L => L[2].includes("Mrs. CrumpleBottom")) : null);
-const famousFamilyOf = s => {
-  const f = FAMOUS_FAMILIES[s.household] || FAMOUS_FAMILIES[s.last];
-  if (!f) return null;
-  const name = s.household && FAMOUS_FAMILIES[s.household] ? s.household : s.last;
-  return f[1].some(n => (s.first || "").toLowerCase() === n.toLowerCase()) || (s.household === name && !s.species) ? [name, ...f] : null;
-};
-function famousNote(s) {
-  const L = legendOf(s);
-  if (L) return `A Sims 2 legend (${L[0]}): ${L[3]}`;
-  const f = famousFamilyOf(s);
-  if (f) return `${f[0] === s.household ? "The " + f[0] + " household" : "One of the " + f[0] + "s"}, from ${f[1]}: ${f[3]}`;
-  return FAMOUS_ROLES[s.group] ? `${s.group}: ${FAMOUS_ROLES[s.group]}` : "";
+/* ================= iconic Sims ================= */
+/* The fan favourites (the owner's list): each with a short bio (the game's own story in our own words where
+   it has one, otherwise what fans make of them) and the fan memes about them. Checked against The Sims Wiki,
+   TV Tropes and fan forums; anything fans only suspect is called a theory. */
+const ICONIC = [   // [section, title, names (as in the save), bio, "game" (the game's own story) or "fans", memes]
+  ["Pleasantview", "Bella Goth", ["Bella Goth"], "Mortimer's wife and the series' great mystery. She vanished just before The Sims 2 begins (the game hints at aliens), leaving Mortimer to raise Cassandra and Alexander. A Bella Goth with no memory of her family turns up in Strangetown.", "game",
+    ["“Where's Bella?” is the fandom's oldest question, and every new game starts the theories again.",
+     "The Strangetown Bella: a clone, an alien copy, or just a glitch? Fans have argued about it for twenty years (theories).",
+     "Some fans blame Don Lothario, or the Caliente sisters, who moved to town the night she vanished (theories).",
+     "Bringing her home: plenty of players move the Strangetown Bella into the Goth house."]],
+  ["Pleasantview", "Mortimer Goth", ["Mortimer Goth"], "Bella's husband, now an elder, raising Cassandra and Alexander alone since she vanished. Dina Caliente has her eye on him, and on his fortune.", "game",
+    ["The classic plan: let Dina marry him and watch the clock (he's an elder; she wants the inheritance).",
+     "Many players won't let him remarry: he's still waiting for Bella."]],
+  ["Pleasantview", "Cassandra Goth", ["Cassandra Goth"], "The Goths' daughter, engaged to Don Lothario, who is secretly seeing other women. Darren Dreamer is in love with her.", "game",
+    ["Go straight to the wedding and Don can leave her at the altar: one of the game's best-known heartbreaks.",
+     "The fans' favourite fix: dump Don, marry Darren Dreamer.",
+     "“Poor Cassandra” is practically her full name in the fandom."]],
+  ["Pleasantview", "Alexander Goth", ["Alexander Goth"], "Bella and Mortimer's young son, growing up without his mother.", "game", []],
+  ["Pleasantview", "Don Lothario", ["Don Lothario"], "Pleasantview's ladies' man: engaged to Cassandra Goth while seeing both Caliente sisters and the Pleasants' maid.", "game",
+    ["His surname means a womaniser, and he has lived up to it in more than one Sims game.",
+     "Leaving Cassandra at the altar made him the fandom's favourite villain.",
+     "Bella turned him down not long before she vanished, so some fans suspect him (theory)."]],
+  ["Pleasantview", "Dina Caliente", ["Dina Caliente"], "The scheming Caliente twin, after Mortimer Goth's money while also seeing Don Lothario.", "game",
+    ["Fan lore makes the Calientes a quarter alien: their father was born after an alien abduction (from fan wikis, not shown in the game).",
+     "Marry Mortimer, wait, inherit: the most-played gold-digger story in Pleasantview.",
+     "She and Nina arrived the night Bella vanished, and fans have never let that go."]],
+  ["Pleasantview", "Nina Caliente", ["Nina Caliente"], "The romantic Caliente twin, in love with Don Lothario, who is also seeing her sister.", "game",
+    ["The twin who actually loves Don, so players often rescue her from him.",
+     "Shares the quarter-alien family tree fans love to point out."]],
+  ["Pleasantview", "Brandi Broke", ["Brandi Broke"], "A widow raising teenage Dustin and baby Beau after her husband Skip died in a “pool ladder incident”, with no life insurance to fall back on.", "game",
+    ["Skip's pool ladder death is the most famous death in Sims 2 lore, and fans joke Brandi took the ladder away.",
+     "Rags to riches: the Brokes are the family players pick when they want a struggle.",
+     "Skip turned up alive in The Sims 4: Adventure Awaits, and fans asked what he had to explain."]],
+  ["Pleasantview", "Dustin Broke", ["Dustin Broke"], "Brandi's rebellious teenage son, already in trouble when the game begins.", "game", []],
+  ["Pleasantview", "Daniel Pleasant", ["Daniel Pleasant"], "Married to Mary-Sue, father of the twins Angela and Lilith, and secretly in a romance with the family's maid.", "game", []],
+  ["Pleasantview", "Angela Pleasant", ["Angela Pleasant"], "Lilith's twin, the daughter her parents seem to favour.", "game", []],
+  ["Pleasantview", "Lilith Pleasant", ["Lilith Pleasant"], "Angela's twin and the goth of the family, who feels her parents favour her sister.", "game",
+    ["The “un-favourite” twin: players love fixing Lilith's life, often at Angela's expense.",
+     "Fan stories often cast Angela as a spoiled Mary Sue.",
+     "Her Sims 4 return as a stylish vampire kept her a fan favourite."]],
+  ["Pleasantview", "Darren Dreamer", ["Darren Dreamer"], "A widower raising his son Dirk, and in love with Cassandra Goth.", "game", []],
+  ["Strangetown", "Olive Specter", ["Olive Specter"], "An old widow living among the graves with her niece Ophelia. Her memories hint at a romance with the Grim Reaper, and their son is Nervous Subject.", "game",
+    ["The fandom's black widow: so many husbands and graves on her lot that fans call her a killer (never confirmed).",
+     "Even Death couldn't resist her.",
+     "The Sims 4 named her late husbands with death puns, like Earl E. DeMise."]],
+  ["Strangetown", "Nervous Subject", ["Nervous Subject"], "The test subject of the mad scientists Loki and Circe Beaker. The game hints he is Olive Specter's son by the Grim Reaper.", "game",
+    ["Rescuing him from the Beakers is a fandom tradition.",
+     "The son of Death, and the most nervous Sim in Strangetown.",
+     "Fans report the developers once said his name before the experiments was Nyon."]],
+  ["Strangetown", "Pascal Curious", ["Pascal Curious"], "The eldest Curious brother, a scientist who starts the game expecting an alien's baby.", "game",
+    ["A pregnant man in 2004: many players' first shock in Strangetown.",
+     "His baby, Tycho, became official in the PSP version of The Sims 2."]],
+  ["Strangetown", "Vidcund Curious", ["Vidcund Curious"], "The brother who longs to explore space, and gets his wish: aliens take him, and he comes back expecting too.", "game",
+    ["A pot-stirrer: fans love his rivalry with Circe Beaker.",
+     "The reason every Strangetown player buys a telescope."]],
+  ["Strangetown", "Lazlo Curious", ["Lazlo Curious"], "The youngest Curious brother, who has a crush on Crystal Vu.", "game",
+    ["The fans' joke: the only Curious brother not (yet) expecting an alien's baby."]],
+  ["Strangetown", "Ripp Grunt", ["Ripp Grunt"], "General Buzz Grunt's middle son and the rebel of the family.", "game",
+    ["Strangetown's heartthrob, and a star of the famous fan comic Strangetown, Here We Come, with Johnny Smith and Ophelia Nigmos.",
+     "Fans read his rebellion as his answer to his father's army rules."]],
+  ["Strangetown", "Tank Grunt", ["Tank Grunt"], "The eldest Grunt son, following his father into the army.", "game",
+    ["All muscle: lifting heavy things and being bigger than the other guy."]],
+  ["Strangetown", "General Buzz Grunt", ["Buzz Grunt"], "A military father raising his sons army-style, who distrusts the Curious brothers and the alien Smiths.", "game", []],
+  ["Strangetown", "Loki Beaker", ["Loki Beaker"], "Half of Strangetown's mad-scientist couple, experimenting on Nervous Subject.", "game", []],
+  ["Strangetown", "Circe Beaker", ["Circe Beaker"], "Loki's wife and fellow scientist, running the experiments on Nervous Subject.", "game", []],
+  ["Strangetown", "Crystal Vu", ["Crystal Vu"], "A Strangetown Sim who comes with the neighborhood; Lazlo Curious has a crush on her.", "fans",
+    ["A magnet for relationship drama: players love putting her between the Curious brothers."]],
+  ["Strangetown", "Knut Futa", ["Knut Futa"], "A dead Strangetown Sim whose file is the most broken of any that come with the game: almost everything but his looks is missing, and his grave was taken out before release.", "fans",
+    ["Fans read his name as “Not Future”: fitting for a Sim with no data.",
+     "“Don't resurrect him” is the advice everywhere."]],
+  ["Veronaville", "Tybalt Capp", ["Tybalt Capp"], "A hot-headed Capp, always ready to fight the Montys, and Mercutio most of all.", "game",
+    ["Fans' favourite Veronaville pairing: Tybalt and Mercutio, enemies to lovers.",
+     "His body skill means he almost always wins the fight.",
+     "The family photos hint he's picked on Mercutio since they were children."]],
+  ["Veronaville", "Mercutio Monty", ["Mercutio Monty"], "A Monty caught in the feud: Hermia Capp likes him, and Tybalt picks on him.", "game",
+    ["The fans' favourite match for him isn't Hermia, it's Tybalt.",
+     "Shakespeare's Mercutio dies in the feud; players work hard to keep this one alive."]],
+  ["Desiderata Valley", "Natasha Una", ["Natasha Una"], "Loves arts and crafts and grilled cheese, and wants a partner who shares her dreams. The first Sim to come with the Grilled Cheese aspiration.", "game",
+    ["Grilled cheese is the fandom's favourite in-joke, and Natasha is its patron saint.",
+     "Every want, every fear: cheese."]],
+  ["La Fiesta Tech", "Stella Terrano", ["Stella Terrano"], "An alien student with the Knowledge aspiration, waiting in La Fiesta Tech's Family Bin: one of the game's only pureblood aliens, and the university's link to Strangetown.", "game",
+    ["A Family Bin favourite: players move her in just to have an alien at college.",
+     "Fans wonder whose child she is; some link her to Strangetown's Smiths (theory)."]],
+  ["Townies and NPCs", "Goopy GilsCarbo", ["Goopy GilsCarbo", "Goopi GilsCarbo"], "A Pleasantview townie the game copies into every new neighborhood, so he turns up everywhere. Fans love his name, his plaid shirt and cowboy boots, his eyebrows, and his sky-high self-esteem.", "fans",
+    ["The number one meme townie.",
+     "Nicknamed “The Goopster”.",
+     "The Sims 3 named a dish after him: Goopy Carbonara.",
+     "Players marry him into their families just to pass on those eyebrows."]],
+  ["Townies and NPCs", "Sandy Bruty", ["Sandy Bruty"], "A Pleasantview townie found in every neighborhood, known for her strong face and bright blue eyeshadow.", "fans",
+    ["Her face is said to win out in any family she marries into.",
+     "Blue eyeshadow, every day, with every outfit."]],
+  ["Townies and NPCs", "Benjamin Long", ["Benjamin Long"], "A townie known for his large nose and his checked shorts.", "fans",
+    ["That nose is the townie gene players fear passing on.",
+     "Checked shorts: a fashion statement nobody asked for."]],
+  ["Townies and NPCs", "Meadow Thayer", ["Meadow Thayer"], "A teen townie who turns up everywhere and has married into countless players' family lines.", "fans",
+    ["Half the fandom's heirs seem to have married Meadow.",
+     "Named among the game's most iconic townies."]],
+  ["Townies and NPCs", "Marsha Bruenig", ["Marsha Bruenig"], "A townie girl who follows the children home from school, and then just stays.", "fans",
+    ["Always there: at the door, in the kitchen, at every birthday.",
+     "Fan stories use her name for someone who simply won't leave."]],
+  ["Townies and NPCs", "Kaylynn Langerak", ["Kaylynn Langerak"], "The Pleasants' maid, in a secret romance with Daniel Pleasant, and with Don Lothario too.", "game",
+    ["Hire her and drama comes with the cleaning.",
+     "Fans' eternal question: why hasn't Mary-Sue fired her yet?"]],
+  ["Townies and NPCs", "Mrs. CrumpleBottom", ["Agnes Crumplebottom", "Mrs. CrumpleBottom"], "Downtown's grumpy old lady (Nightlife), who swings her handbag at Sims being romantic in public, or wearing swimwear where they shouldn't.", "game",
+    ["Getting whacked by her handbag is a Downtown rite of passage.",
+     "Keep your swimsuit for the pool, or else."]],
+  ["Townies and NPCs", "The Tricou family", ["Tricou"], "A Downtown family who are all dead (Nightlife). Their old home, the House of Fallen Trees, is haunted by some of them, and the rest lie in the Gothier Green Lawns cemetery.", "game",
+    ["Their father, Jon Smith Tricou, left six teenage children around Downtown, each a Downtownie with a different mother.",
+     "Befriend all six, move them in, bring back their dad and the family can be brought back: one of Nightlife's best hidden stories.",
+     "Bring money: bringing the whole family back costs a fortune."]]];
+const iconicKey = s => `${s.first || ""} ${s.last || ""}`.trim().replace(/\s+/g, " ").toLowerCase();
+const TRICOU = () => ICONIC.find(L => L[2][0] === "Tricou");
+/* Who in the save is one of them: by name; Mrs. CrumpleBottom by her job; the Tricous by surname, and the six
+   Downtownie teens by their father's. */
+function iconicOf(s) {
+  const L = cached("iconic", () => new Map(ICONIC.flatMap(L => L[2].map(n => [n.toLowerCase(), L])))).get(iconicKey(s));
+  if (L) return L;
+  if (s.group === "Mrs. CrumpleBottom") return ICONIC.find(L => L[2].includes("Mrs. CrumpleBottom"));
+  const tri = x => /^tricou$/i.test(x?.last || "");
+  if (tri(s) || (s.tree?.parents || []).some(g => tri(simsByGuid().get(g)))) return TRICOU();
+  return null;
+}
+const iconicMemes = L => L[5].length ? `<ul class="memes">${L[5].map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : "";
+/* On a Sim's page: the bio, then the memes. */
+function iconicFact(s) {
+  const L = iconicOf(s);
+  if (!L) return "";
+  return `<div class="fact wide"><b>✨ Iconic</b><span><b>${esc(L[1])}</b> (${esc(L[0])}). ${L[4] === "game" ? "" : "<i>What fans make of them:</i> "}${esc(L[3])}`
+    + (L[5].length ? `<br><small class="hint">Fan memes</small>${iconicMemes(L)}` : "") + `</span></div>`;
 }
 $("#famousBtn").onclick = () => data && openPanel({kind: "famous", tab: "legends"});
 function famousChip(s, extra) {
@@ -2152,48 +2180,27 @@ function famousChip(s, extra) {
     + `<small>${esc([extra, s.dead ? "died" : "", s.gone ? "left the save" : ""].filter(Boolean).join(" · "))}</small></span></button>`;
 }
 function renderFamousPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">⭐</span><div class="d-title"><h2 id="dName">Famous Sims</h2><p>Who's who in ${esc(data.name)}</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">✨</span><div class="d-title"><h2 id="dName">Iconic Sims</h2><p>The fan favourites, and ${esc(data.name)}'s own stars</p></div>` + closeBtn;
   $("#dActions").innerHTML = "";
-  setTabs([["legends", "Sims 2 legends"], ["faces", "In this neighborhood"], ["stars", "Local stars"]]);
+  setTabs([["legends", "Iconic Sims"], ["stars", "Local stars"]]);
   const body = $("#dBody");
   if (panel.tab === "stars") return renderLocalStars(body, data.sims.filter(s => !s.species));
-  if (panel.tab === "legends") return renderLegends(body);
-  const sims = data.sims.filter(s => !s.species || s.household);   // household pets count (Porthos!), strays and pets for sale don't
-  const fams = {}, roles = {};
-  for (const s of sims) {
-    const f = famousFamilyOf(s);
-    if (f) (fams[f[0]] ||= {info: f, sims: []}).sims.push(s);
-    else if (FAMOUS_ROLES[s.group]) (roles[s.group] ||= []).push(s);
-  }
-  const section = (title, keys, hint) => keys.length ? `<h3 class="sec">${title}</h3>${hint ? `<p class="hint" style="margin-top:0">${hint}</p>` : ""}`
-    + keys.map(k => { const {info, sims: list} = fams[k]; return `<div class="famous-card"><b>${esc(k)}</b> <small class="hint">${esc(info[1])}</small><p>${esc(info[3])}</p>`
-      + `<div class="chips">${list.sort((a, b) => a.first.localeCompare(b.first)).map(s => famousChip(s, s.household && s.household !== k ? s.household + " household" : s.age)).join("")}</div></div>`; }).join("") : "";
-  const keys = Object.keys(fams).sort();
-  const classic = keys.filter(k => /The Sims 2\)$/.test(fams[k].info[1]));
-  const bin = keys.filter(k => fams[k].info[1].startsWith("every neighborhood"));
-  const own = keys.filter(k => !classic.includes(k) && !bin.includes(k));
-  body.innerHTML = section("🌟 Families from the original neighborhoods", classic, "Their best-known Sims are in Sims 2 legends too.")
-    + section(`🏡 ${esc(data.name)}${/s$/i.test(data.name) ? "’" : "’s"} own families`, own, "The households this neighborhood came with, and the story the game gives each one.")
-    + section("🧳 Families every neighborhood gets", bin, "Expansion packs add these households to the Family Bin of every neighborhood.")
-    + (Object.keys(roles).length ? `<h3 class="sec">✨ The game's special characters</h3><p class="hint" style="margin-top:0">Characters with a job of their own in the game.</p>`
-      + Object.keys(roles).sort().map(r => `<div class="famous-card"><b>${esc(r)}</b><p>${esc(FAMOUS_ROLES[r])}</p><div class="chips">${roles[r].sort((a, b) => fullName(a).localeCompare(fullName(b))).map(s => famousChip(s, s.age)).join("")}</div></div>`).join("") : "")
-    + (keys.length || Object.keys(roles).length ? "" : `<div class="empty"><h2>No famous faces here yet</h2>The tracker knows the families that come with the game and its special characters; none are in this neighborhood.</div>`)
-    + `<p class="hint">Family stories are from The Sims Wiki, in our own words. Click anyone to see their page.</p>`;
+  return renderIconic(body);
 }
-/* The legends, by town; anyone who lives in this neighborhood can be clicked. */
-function renderLegends(body) {
+/* The fan favourites, by town; anyone who lives in this neighborhood can be clicked. */
+function renderIconic(body) {
   const here = new Map();
-  for (const s of data.sims) { const L = legendOf(s); if (L) (here.get(L) || here.set(L, []).get(L)).push(s); }
-  const towns = [...new Set(LEGENDS.map(L => L[0]))];
-  body.innerHTML = `<p class="hint" style="margin-top:0">The characters Sims 2 players know best, and their stories. ${here.size
+  for (const s of data.sims) { const L = iconicOf(s); if (L) (here.get(L) || here.set(L, []).get(L)).push(s); }
+  const towns = [...new Set(ICONIC.map(L => L[0]))];
+  body.innerHTML = `<p class="hint" style="margin-top:0">The Sims fans love most: their story, and the jokes about them. ${here.size
       ? `${here.size === 1 ? "One lives" : `${here.size} live`} in ${esc(data.name)}: click them to see their page.`
-      : `None of them live in ${esc(data.name)}; they come with the game's original neighborhoods.`}</p>`
-    + towns.map(t => `<h3 class="sec">${{Pleasantview: "🏡", Strangetown: "👽", Veronaville: "🎭", Nightlife: "🌙"}[t] || "🚶"} ${esc(t)}</h3>`
-      + LEGENDS.filter(L => L[0] === t).map(L => `<div class="famous-card"><b>${esc(L[1])}</b>`
-        + `<p>${esc(L[3])}</p>`
+      : `None of them live in ${esc(data.name)}; they come with the game's own neighborhoods.`}</p>`
+    + towns.map(t => `<h3 class="sec">${{Pleasantview: "🏡", Strangetown: "👽", Veronaville: "🎭", "Desiderata Valley": "🌲", "La Fiesta Tech": "🎓"}[t] || "🚶"} ${esc(t)}</h3>`
+      + ICONIC.filter(L => L[0] === t).map(L => `<div class="famous-card"><b>${esc(L[1])}</b>`
+        + `<p>${L[4] === "game" ? "" : "<i>What fans make of them:</i> "}${esc(L[3])}</p>` + iconicMemes(L)
         + (here.get(L) ? `<div class="chips">${here.get(L).map(s => famousChip(s, s.household ? s.household + " household" : s.group || s.age)).join("")}</div>`
                        : here.size ? `<small class="hint">Not in this neighborhood</small>` : "") + `</div>`).join("")).join("")
-    + `<p class="hint">From The Sims Wiki and other fan sources, in our own words. What fans only suspect is called a theory.</p>`;
+    + `<p class="hint">From The Sims Wiki, TV Tropes and fan forums, in our own words. Where the game gives no story, the bio is what fans make of them; what fans only suspect is called a theory.</p>`;
 }
 /* This neighborhood's own stars, worked out from the save. */
 function renderLocalStars(body, sims) {
@@ -4932,11 +4939,11 @@ function renderHelpPanel() {
     <p>Saves somewhere unusual? Use <b>🎮 ▾ → Add a Sims 2 folder…</b> and pick the folder that has a <i>Neighborhoods</i> folder inside.</p>
     <p><button class="btn small" id="tourAgain" type="button">Show the 3-step tour again</button></p>
     <h3>Keyboard shortcuts</h3>
-    <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>M</b> Map · <b>F</b> Famous · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
+    <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>M</b> Map · <b>I</b> Iconic · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
     <h3>🗺 Neighborhood map</h3>
     <p><b>🗺 Map</b> draws the neighborhood from your save: its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Drag to move around, scroll or use <b>+</b> and <b>−</b> to zoom. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did. The <b>time slider</b> goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; earlier lot pictures come from your backups. <b>▶ Play</b> runs through it like a film.</p>
-    <h3>⭐ Famous Sims</h3>
-    <p><b>⭐ Famous</b> finds the Sims and townies worth knowing. <b>Famous faces</b> lists the series' best-known characters (if they're in this neighborhood), the families this neighborhood came with and the story the game gives each one, the families expansion packs add to every neighborhood, and the game's special characters (the Grim Reaper, the Social Bunny, Mrs. CrumpleBottom, Bigfoot and more). <b>Local stars</b> works out this neighborhood's own celebrities from your save: most friends, richest households, Sims at the top of their career, the founders of the biggest families and the most aspiration points. Famous Sims also say so on their own page.</p>
+    <h3>✨ Iconic Sims</h3>
+    <p><b>✨ Iconic</b> lists the fan favourites by town: Bella Goth and the Pleasantview gang, Strangetown's oddballs, Tybalt and Mercutio, Natasha Una, Stella Terrano, and the townies fans love (Goopy GilsCarbo, Meadow Thayer, Mrs. CrumpleBottom, the Tricou family and more). Each has a short bio (the game's own story, or what fans make of them where the game gives none) and the fan memes about them. Any who live in this neighborhood can be clicked, and their own page says so too. <b>Local stars</b> works out this neighborhood's own celebrities from your save: most friends, richest households, Sims at the top of their career, the founders of the biggest families and the most aspiration points.</p>
     <h3>Sims and households</h3>
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
@@ -6153,7 +6160,7 @@ window.addEventListener("beforeunload", e => { if (panelDirty) { e.preventDefaul
 /* ================= start ================= */
 /* Keyboard shortcuts (not while typing): / search, ? help, and a letter for each tool. */
 $("#main").tabIndex = -1;   // so "Skip to the table" moves the keyboard there
-const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", m: "mapBtn", f: "famousBtn", c: "ccBtn", "?": "helpBtn"};
+const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", m: "mapBtn", i: "famousBtn", c: "ccBtn", "?": "helpBtn"};
 document.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
   if (e.key === "/") { e.preventDefault(); $("#q")?.focus(); return; }

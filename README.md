@@ -187,18 +187,19 @@ Fears.
   marked as confirmed, reported or a myth.
 - **🏘 Lots:** every lot in the neighborhood and its areas (homes, apartments,
   community and hobby lots), who lives where, and each lot's description.
-- **⭐ Famous:** the Sims and townies worth knowing. **Sims 2 legends**: the
-  characters players know best and their stories, by town (Bella Goth's
-  disappearance, Don Lothario, the Caliente sisters, Goopy GilsCarbo, Pollination
-  Technician #9, Olive Specter, Romeo and Juliette...), whether or not they live
-  in your neighborhood; any who do can be clicked. **In this neighborhood**: the
-  families the neighborhood came with and each one's story, the families expansion
-  packs add everywhere, and the game's special characters (Grim Reaper, Social
-  Bunny, Mrs. CrumpleBottom, Bigfoot...). **Local stars**: most friends, richest
-  households, Sims at the top of their career, founders of the biggest families
-  and the most aspiration points, from your save. Famous Sims say so on their
-  own page too. Stories are from The Sims Wiki and other fan sources, in our own
-  words.
+- **✨ Iconic (I):** the fan favourites, by town: Bella, Mortimer, Cassandra and
+  Alexander Goth, Don Lothario, the Caliente twins, the Brokes, the Pleasants and
+  Darren Dreamer; Olive Specter, Nervous Subject, the Curious brothers, the Grunts,
+  the Beakers, Crystal Vu and Knut Futa; Tybalt Capp and Mercutio Monty; Natasha
+  Una; Stella Terrano; and the townies fans love (Goopy GilsCarbo, Sandy Bruty,
+  Benjamin Long, Meadow Thayer, Marsha Bruenig, Kaylynn Langerak, Mrs.
+  CrumpleBottom and the Tricou family). Each has a short bio (the game's own story,
+  or what fans make of them where the game gives none) with the fan memes about
+  them underneath. Any who live in your neighborhood can be clicked, and their own
+  page shows it too. **Local stars**: most friends, richest households, Sims at the
+  top of their career, founders of the biggest families and the most aspiration
+  points, from your save. Bios are from The Sims Wiki, TV Tropes and fan forums,
+  in our own words; fan theories are called theories.
 - **🗺 Map:** the whole neighborhood drawn from your save (land, water, roads,
   bridges, trees and every lot, the way the game's camera sees it), with a tab for
   each area attached to it (University, Downtown, shopping districts, holiday
