@@ -1,0 +1,575 @@
+"""Custom content checker (read-only): everything in one game's Downloads folder.
+
+Looks for what the Sims 2 community's own tools look for (HCDU Plus and SG Checker from Sims2Tools,
+SimPE's scans, Delphy's Download Organiser), from the files alone:
+- files the game can't use: damaged packages, packages for The Sims 3 or 4, .sims2pack files that
+  were never installed, archives never unpacked, program files (.asi, .dll, .exe) in the wrong folder;
+- mods that change the same game behaviour (BHAV and friends in a shared group) in different ways:
+  only one of them works, and which one probably depends on the load order (alphabetical);
+- the same file twice, the same item in two files, two objects with the same ID (GUID);
+- missing parts: recolours whose mesh isn't installed, materials whose texture isn't, models whose
+  pieces aren't, objects whose model isn't (checked against Downloads and the game's own files);
+- heavy items: very large textures and very detailed meshes;
+- what replaces or changes the game itself (global mods, default replacements): worth knowing when
+  something odd happens after a pack or patch.
+
+Names become resource IDs the way the game does it (checked on downloaded custom content,
+2026-12-01): instance = CRC-24 (OpenPGP) of the lower-case name | 0xFF000000, second instance =
+CRC-32/MPEG-2 of it, group from a "##0x1C050000!" prefix when there is one (Sims2Tools' Hashes).
+It never changes, moves or deletes a file.
+"""
+import hashlib
+import os
+import re
+import struct
+
+from dbpf import qfs_decompress
+import face3d
+
+T = {"BHAV": 0x42484156, "BCON": 0x42434F4E, "TTAB": 0x54544142, "TTAs": 0x54544173, "TRCN": 0x5452434E,
+     "OBJf": 0x4F424A66, "OBJD": 0x4F424A44, "STR#": 0x53545223, "GLOB": 0x474C4F42, "TPRP": 0x54505250,
+     "TXTR": 0x1C4A276C, "TXMT": 0x49596978, "GMDC": 0xAC4F8687, "GMND": 0x7BA3838C, "SHPE": 0xFC6EB1F7,
+     "CRES": 0xE519C933, "LIFO": 0xED534136, "GZPS": 0xEBCF3E27, "MMAT": 0x4C697E5A, "3IDR": 0xAC506764,
+     "XOBJ": 0xCCA8E925, "XMOL": 0x0C1FE246, "DIR": 0xE86B1EEF}
+NAMES = {v: k for k, v in T.items()}
+BEHAVIOUR = {T[k] for k in ("BHAV", "BCON", "TTAB", "TTAs", "TRCN", "OBJf", "OBJD", "STR#", "GLOB", "TPRP")}
+SCENE = {T[k] for k in ("TXTR", "TXMT", "GMDC", "GMND", "SHPE", "CRES", "LIFO", "GZPS", "MMAT", "XOBJ", "XMOL")}
+RCOL = {T[k] for k in ("TXTR", "TXMT", "GMDC", "GMND", "SHPE", "CRES", "LIFO")}
+WANTED = BEHAVIOUR | SCENE
+LOCAL = 0xFFFFFFFF
+MESHES = {0xE519C933, 0xFC6EB1F7, 0x7BA3838C, 0xAC4F8687}   # CRES, SHPE, GMND, GMDC: without these an item can't show at all
+WHAT = {T["TXTR"]: "texture", T["LIFO"]: "texture", T["TXMT"]: "material", T["GMDC"]: "mesh", T["GMND"]: "mesh",
+        T["SHPE"]: "shape", T["CRES"]: "model", T["GZPS"]: "outfit or hair part", T["MMAT"]: "object recolour"}
+ARCHIVES = (".zip", ".rar", ".7z", ".tar", ".gz")
+PROGRAMS = (".asi", ".dll", ".exe", ".bat", ".cmd", ".msi", ".ps1", ".vbs")
+OFF = (".noload", ".disabled", ".off", ".bak", ".old")
+BIG_TEXTURE = 2048        # the r/sims2help wiki calls 2K textures a big cause of pink flashing
+DETAILED_MESH = 20000     # triangles; the game's own hair and clothes are a few thousand
+LONG_PATH = 250           # Windows' classic limit is 260 characters for a whole path
+
+
+# ---------------------------------------------------------------- names -> resource IDs
+
+def crc24(data):
+    crc = 0xB704CE
+    for b in data:
+        crc ^= b << 16
+        for _ in range(8):
+            crc <<= 1
+            if crc & 0x1000000:
+                crc ^= 0x1864CFB
+    return crc & 0xFFFFFF
+
+
+_CRC32 = []
+for _n in range(256):
+    _c = _n << 24
+    for _ in range(8):
+        _c = ((_c << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if _c & 0x80000000 else (_c << 1) & 0xFFFFFFFF
+    _CRC32.append(_c)
+
+
+def crc32_mpeg2(data):
+    crc = 0xFFFFFFFF
+    for b in data:
+        crc = ((crc << 8) & 0xFFFFFFFF) ^ _CRC32[((crc >> 24) ^ b) & 0xFF]
+    return crc
+
+
+SUFFIX = {T["TXTR"]: "_txtr", T["TXMT"]: "_txmt", T["CRES"]: "_cres", T["SHPE"]: "_shpe", T["GMND"]: "_gmnd", T["GMDC"]: "_gmdc"}
+
+
+def name_key(name, t):
+    """(group or None, instance, second instance) of a scene-graph resource called `name`."""
+    group = None
+    m = re.match(r"##0x([0-9a-fA-F]{8})!(.*)$", name.strip())
+    if m:
+        group, name = int(m.group(1), 16), m.group(2)
+    base = name.strip().lower()
+    suffix = SUFFIX[t]
+    if not base.endswith(suffix):
+        base += suffix
+    data = base.encode("latin1", "replace")
+    return group, crc24(data) | 0xFF000000, crc32_mpeg2(data)
+
+
+# ---------------------------------------------------------------- small readers
+
+def _s7(d, o):
+    """A length-prefixed string (7 bits a byte for the length, like .NET's BinaryReader)."""
+    n = shift = 0
+    while True:
+        b = d[o]
+        o += 1
+        n |= (b & 0x7F) << shift
+        shift += 7
+        if not b & 0x80:
+            break
+    return d[o:o + n].decode("latin1"), o + n
+
+
+def rcol_links(d):
+    """The resources a model, mesh or material file says it uses: [(type, group, instance, instance2)]."""
+    count = struct.unpack_from("<I", d, 0)[0]
+    versioned = count == 0xFFFF0001
+    o = 4
+    if versioned:
+        count = struct.unpack_from("<I", d, 4)[0]
+        o = 8
+    if count > 500:
+        raise ValueError("not a scene-graph file")
+    out = []
+    for _ in range(count):
+        if versioned:
+            g, i, i2, t = struct.unpack_from("<4I", d, o)
+            o += 16
+        else:
+            g, i, t = struct.unpack_from("<3I", d, o)
+            i2 = None
+            o += 12
+        out.append((t, g, i, i2))
+    return out, o
+
+
+def material_textures(d):
+    """Texture names a material (TXMT) uses: its properties ending in "TextureName" and its texture list."""
+    _, o = rcol_links(d)
+    nblocks = struct.unpack_from("<I", d, o)[0]
+    o += 4 + 4 * nblocks
+    _, o = _s7(d, o)            # "cMaterialDefinition"
+    o += 4
+    ver = struct.unpack_from("<I", d, o)[0]
+    o += 4
+    _, o = _s7(d, o)            # "cSGResource"
+    o += 8
+    _, o = _s7(d, o)            # its own name
+    _, o = _s7(d, o)            # description
+    _, o = _s7(d, o)            # material type
+    out = []
+    n = struct.unpack_from("<I", d, o)[0]
+    o += 4
+    for _ in range(min(n, 500)):
+        k, o = _s7(d, o)
+        v, o = _s7(d, o)
+        if k.endswith("TextureName") and k.startswith("stdMatBase") and v and v.lower() not in ("null", "none"):
+            out.append(v)
+    return out
+
+
+def texture_size(d):
+    """(width, height) of a texture (TXTR), from the start of its image block."""
+    k = d.find(b"cSGResource")
+    if k < 0:
+        return None
+    _, o = _s7(d, k + 11 + 8)
+    w, h = struct.unpack_from("<ii", d, o)
+    return (w, h) if 0 < w <= 16384 and 0 < h <= 16384 else None
+
+
+def property_set(d):
+    """{name: value} of a property set (MMAT, GZPS...), binary or XML."""
+    out = {}
+    if d[:4] == b"\xe0\x50\xe7\xcb":
+        o = 6
+        n = struct.unpack_from("<I", d, o)[0]
+        o += 4
+        for _ in range(min(n, 400)):
+            typ, ln = struct.unpack_from("<II", d, o)
+            o += 8
+            key = d[o:o + ln].decode("latin1")
+            o += ln
+            if typ == 0x0B8BEA18:      # text
+                vl = struct.unpack_from("<I", d, o)[0]
+                out[key] = d[o + 4:o + 4 + vl].decode("latin1")
+                o += 4 + vl
+            elif typ == 0xCBA908E1:    # yes/no
+                out[key] = bool(d[o])
+                o += 1
+            else:                       # numbers
+                out[key] = struct.unpack_from("<I", d, o)[0]
+                o += 4
+        return out
+    text = d.decode("latin1", "replace")
+    for m in re.finditer(r'<AnyString key="([^"]+)"[^>]*>([^<]*)</AnyString>', text):
+        out[m.group(1)] = m.group(2)
+    return out
+
+
+def idr_refs(d):
+    ver, n = struct.unpack_from("<II", d, 4)
+    o, size = 12, (16 if ver == 2 else 12)
+    out = []
+    for _ in range(min(n, 2000)):
+        if ver == 2:
+            t, g, i, i2 = struct.unpack_from("<4I", d, o)
+        else:
+            (t, g, i), i2 = struct.unpack_from("<3I", d, o), None
+        out.append((t, g, i, i2))
+        o += size
+    return out
+
+
+def _resource_name(d):
+    """Behaviour resources start with a 64-byte name."""
+    n = d[:64].split(b"\0", 1)[0]
+    return n.decode("latin1", "replace").strip()
+
+
+# ---------------------------------------------------------------- the game's own resources
+
+class GameIndex:
+    """Every behaviour and scene-graph resource the installed game has, as packed numbers (it's built
+    for one check and then let go: about 30 MB while it's in use). Names only give a resource's
+    instance numbers, so scene-graph parts are looked up by type and instance."""
+
+    def __init__(self, packages_fn):
+        self.packages_fn = packages_fn
+        self.loose2 = self.behaviour = None
+
+    def ready(self, progress=None):
+        pkgs = self.packages_fn()
+        loose2, beh = set(), set()
+        for k, p in enumerate(pkgs):
+            if progress and k % 50 == 0:
+                progress(k / max(1, len(pkgs)))
+            try:
+                for t, g, i, *_ in face3d._package_index(p):
+                    if t in WANTED:
+                        loose2.add((t << 32) | i)
+                        if t in BEHAVIOUR:
+                            beh.add((t << 64) | (g << 32) | i)
+            except (OSError, ValueError, IndexError, struct.error):
+                continue
+        self.loose2, self.behaviour = loose2, beh
+        return self
+
+    def has(self, t, i):
+        return ((t << 32) | i) in self.loose2
+
+    def changes(self, t, g, i):
+        return ((t << 64) | (g << 32) | i) in self.behaviour
+
+
+# ---------------------------------------------------------------- one Downloads folder
+
+def _files(folder):
+    out = []
+    for dp, dirs, fn in os.walk(folder):
+        dirs.sort(key=str.lower)
+        for f in fn:
+            out.append(os.path.join(dp, f))
+    return sorted(out, key=lambda p: os.path.relpath(p, folder).lower())
+
+
+def scan(folder, game, progress=None, stop=None):
+    """A report on one Downloads folder. `game` is a ready GameIndex (or None to skip the game checks)."""
+    rep = {"folder": folder, "exists": os.path.isdir(folder), "files": 0, "packages": 0, "size": 0, "findings": []}
+    if not rep["exists"]:
+        return rep
+    find = rep["findings"]
+
+    def add(kind, level, files, detail, what, **extra):
+        find.append({"kind": kind, "level": level, "files": files, "detail": detail, "what": what, **extra})
+
+    paths = _files(folder)
+    rep["files"] = len(paths)
+    order = {}                              # load order: alphabetical by path inside Downloads
+    digests = {}                            # whole-file hash -> files
+    behaviour = {}                          # (t, g, i) -> [(file, data hash, name)]
+    scene = {}                              # (t, g, i, i2) -> [(file, data hash)]
+    keys_loose2 = set()                    # (type, instance) of everything in Downloads
+    local = {}                              # file -> {(t, i, i2)} of its own local-group resources
+    guids = {}                              # object GUID -> [(file, name)]
+    needs = []                              # (file, type, group, instance, instance2, label)
+    big_tex, big_mesh = [], []
+    broken, wrong_game = [], []
+    pkgs = []
+    for n, path in enumerate(paths):
+        if stop and stop():
+            raise InterruptedError("stopped")
+        if progress and n % 20 == 0:
+            progress(0.15 + 0.75 * n / max(1, len(paths)))
+        rel = os.path.relpath(path, folder)
+        low = rel.lower()
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            continue
+        rep["size"] += size
+        if len(path) >= LONG_PATH:
+            add("long_path", "note", [rel], f"The whole path is {len(path)} characters long.",
+                "Windows programs as old as The Sims 2 may skip files with very long paths. Move it to a shorter folder or give it a shorter name.")
+        if low.endswith(".sims2pack"):
+            add("sims2pack", "problem", [rel], "A .sims2pack file is an installer package: the game doesn't read it from Downloads.",
+                "Install it with the Sims2Pack Clean Installer (it puts the real files where they belong), then remove the .sims2pack file.")
+            continue
+        if low.endswith(ARCHIVES):
+            add("archive", "problem", [rel], "The game can't read inside archives, so nothing in this one is in your game.",
+                "Unpack it (right-click → Extract All), keep the .package files in Downloads and remove the archive.")
+            continue
+        if low.endswith(PROGRAMS):
+            add("program", "problem", [rel], "Programs and game add-ons (.asi, .dll) don't work from Downloads.",
+                "Game fixes such as .asi and .dll files go in the game's TSBin folder (follow the mod's own instructions); other programs don't belong here.")
+            continue
+        if low.endswith(OFF) or ".package." in low:
+            add("off", "info", [rel], "This file is turned off: the game only reads files ending in .package.", "Nothing to do, unless you meant to use it.")
+            continue
+        if not low.endswith(".package"):
+            continue
+        rep["packages"] += 1
+        order[rel] = len(order)
+        if size == 0:
+            broken.append((rel, "The file is empty."))
+            continue
+        try:
+            with open(path, "rb") as f:
+                raw = f.read()
+        except OSError as e:
+            broken.append((rel, f"Windows couldn't read it ({e.strerror or e})."))
+            continue
+        digests.setdefault(hashlib.blake2b(raw, digest_size=16).digest(), []).append(rel)
+        if raw[:4] != b"DBPF":
+            broken.append((rel, "It isn't a Sims package at all (damaged, or renamed from something else)."))
+            continue
+        major = struct.unpack_from("<I", raw, 4)[0]
+        if major in (2, 3):     # The Sims 2 writes version 1; The Sims 3 and 4 write 2 (Spore too)
+            wrong_game.append(rel)
+            continue
+        try:
+            entries = _entries(raw)
+        except ValueError as e:
+            broken.append((rel, str(e)))
+            continue
+        pkgs.append(rel)
+        loc = local.setdefault(rel, set())
+        bad = 0
+        for t, g, i, i2, off, sz, comp in entries:
+            if t not in WANTED and t != T["3IDR"]:
+                continue
+            stored = raw[off:off + sz]
+            if comp and stored[4:6] != b"\x10\xfb":
+                bad += 1
+                continue
+            keys_loose2.add((t, i))
+            if g == LOCAL:
+                loc.add((t, i, i2))
+            digest = hashlib.blake2b(stored, digest_size=12).digest()
+            if t in BEHAVIOUR and g != LOCAL:
+                name = ""
+                if t != T["STR#"]:
+                    try:
+                        name = _resource_name(qfs_decompress(stored, 64) if comp else stored)
+                    except (ValueError, IndexError):
+                        bad += 1
+                behaviour.setdefault((t, g, i), []).append((rel, digest, name))
+            elif t in SCENE and t not in (T["GZPS"], T["XOBJ"], T["XMOL"]):
+                scene.setdefault((t, g, i, i2), []).append((rel, digest))
+            try:
+                _inspect(t, g, i, i2, stored, comp, rel, guids, needs, big_tex, big_mesh)
+            except (ValueError, IndexError, struct.error, UnicodeError):
+                if t in (T["TXMT"], T["3IDR"]):
+                    bad += 1
+        if bad:
+            broken.append((rel, f"{bad} of its parts can't be read."))
+
+    if progress:
+        progress(0.92)
+    # ---- files the game can't use
+    for rel, why in broken:
+        add("broken", "problem", [rel], why, "Download it again from where you got it, or remove it. A damaged package can crash the game.")
+    for rel in wrong_game:
+        add("wrong_game", "problem", [rel], "This package was made for The Sims 3 or The Sims 4, so The Sims 2 can't use it.", "Remove it.")
+    # ---- the same file twice (anything else these copies share follows from that, so it isn't listed again)
+    twin = {}
+    for k, files in enumerate(digests.values()):
+        if len(files) > 1:
+            add("same_file", "note", files, f"These {len(files)} files are exactly the same.", "Keep one and remove the others: the extra copies only slow loading.")
+            for f in files:
+                twin[f] = k
+
+    def copies_only(files):
+        return len(files) > 1 and len({twin.get(f, ("own", f)) for f in files}) == 1
+    # ---- mods changing the same game behaviour
+    by_files = {}
+    for (t, g, i), owners in behaviour.items():
+        files = list(dict.fromkeys(o[0] for o in owners))
+        if len(files) < 2:
+            continue
+        same = len({o[1] for o in owners}) == 1
+        item = NAMES.get(t, "%08x" % t) + (f" “{owners[0][2]}”" if owners[0][2] else "") + f" (group {g:08X}, {i:04X})"
+        entry = by_files.setdefault(tuple(sorted(files, key=lambda f: order.get(f, 0))), {"differ": [], "same": []})
+        entry["same" if same else "differ"].append(item)
+    for files, e in by_files.items():
+        if copies_only(files):
+            continue
+        n = len(e["differ"])
+        if n:
+            also = f" ({len(e['same'])} more part{'s are' if len(e['same']) > 1 else ' is'} changed the same way in both.)" if e["same"] else ""
+            add("conflict", "problem", list(files), f"These mods change the same {n} part{'s' if n > 1 else ''} of the game in different ways, so only one of them works: "
+                f"probably {files[-1]}, which loads last (files load in alphabetical order).{also}",
+                "Keep the one you want and remove the other, or look for a version made to work with both (the mods' pages often list conflicts).",
+                items=e["differ"][:12])
+        else:
+            add("same_change", "note", list(files), f"These files make exactly the same change to {len(e['same'])} part{'s' if len(e['same']) > 1 else ''} of the game, so one of them is enough.",
+                "Keep one of them.", items=e["same"][:12])
+    # ---- the same item in two files, and replacements of the game's own items
+    pairs, replaced = {}, {}
+    for key, owners in scene.items():
+        files = list(dict.fromkeys(o[0] for o in owners))
+        in_game = game is not None and key[1] != LOCAL and game.has(key[0], key[2])
+        if len(files) > 1:
+            same = len({o[1] for o in owners}) == 1
+            pairs.setdefault((tuple(files), same, in_game), []).append(key)
+        elif in_game:
+            replaced.setdefault(files[0], []).append(key)
+    for (files, same, in_game), keys in pairs.items():
+        if copies_only(files):
+            continue
+        kinds = sorted({WHAT.get(k[0], NAMES.get(k[0], "item")) for k in keys})
+        if in_game and not same:
+            add("replace_conflict", "problem", list(files), f"These files each replace the same {', '.join(kinds)} of the game, so only one shows: probably {files[-1]} (it loads last).",
+                "Keep the one you like best and remove the other.")
+        elif same:
+            add("same_item", "note", list(files), f"The same {', '.join(kinds)} ({len(keys)}) is in each of these files, so it's loaded more than once.",
+                "Usually harmless, but often one file is an older copy of the other. Keep the newest.")
+        else:
+            add("two_versions", "note", list(files), f"These files hold different versions of the same {', '.join(kinds)} ({len(keys)}): only one is used, probably from {files[-1]}.",
+                "Keep the one you want. If something looks wrong in game, this is a good place to start.")
+    for rel, keys in replaced.items():
+        kinds = sorted({WHAT.get(k[0], "item") for k in keys})
+        add("replaces_game", "info", [rel], f"Replaces {len(keys)} of the game's own {', '.join(kinds)} items (a default replacement).",
+            "Fine to keep. If the game looks odd after a pack or patch, try without it.")
+    changed = {}
+    for (t, g, i), owners in behaviour.items():
+        if game is not None and t != T["STR#"] and game.changes(t, g, i):
+            for o in owners:
+                changed.setdefault(o[0], set()).add((t, g, i))
+    for rel, keys in changed.items():
+        add("global_mod", "info", [rel], f"Changes {len(keys)} of the game's own behaviour{'s' if len(keys) > 1 else ''} (a global mod or hack).",
+            "Hacks are made for particular packs and patches: if your Sims act oddly, check the mod's page says it works with your game.")
+    # ---- two objects with one ID
+    shared = {}
+    for guid, owners in guids.items():
+        files = tuple(dict.fromkeys(o[0] for o in owners))
+        if guid and len(files) > 1 and not copies_only(files):
+            names = ", ".join(sorted({o[1] for o in owners if o[1]})) or "no name"
+            shared.setdefault(files, []).append(f"ID {guid:08X} ({names})")
+    for files, items in shared.items():
+        add("guid", "problem", list(files), f"{len(items)} object{'s' if len(items) > 1 else ''} in these files share{'' if len(items) > 1 else 's'} an ID, so one of them may vanish from the catalogue or turn into the other.",
+            "Usually one file is a copy or an older version of the other: keep one. If they're different objects, ask the creator for a fixed version.", items=items[:12])
+    # ---- missing parts
+    if game is not None:
+        missing = {}
+        for rel, t, g, i, i2, label in needs:
+            if g == LOCAL:   # in the same file
+                own = local.get(rel, set())
+                if (t, i, i2) in own or (not i2 and any(k[0] == t and k[1] == i for k in own)):
+                    continue
+            # anywhere else in Downloads or the game, by instance numbers (names don't give the group)
+            if (t, i) in keys_loose2 or game.has(t, i):   # by instance alone: the game's own files often give a different second number
+                continue
+            missing.setdefault((rel, t in MESHES), []).append(label)
+        for (rel, mesh), labels in missing.items():
+            labels = list(dict.fromkeys(labels))
+            many = len(labels) > 1
+            if mesh:
+                add("missing_mesh", "problem", [rel], f"Needs {len(labels)} mesh{'es' if many else ''} that {'aren' if many else 'isn'}'t in your Downloads folder or the game: "
+                    "it's a recolour (or part) of something you don't have.",
+                    "Download the mesh it needs (the item's page usually links it). Until then it shows invisible or doesn't show at all.", items=labels[:12])
+            else:
+                add("missing_texture", "note", [rel], f"Probably needs {len(labels)} texture{'s' if many else ''} or material{'s' if many else ''} that {'aren' if many else 'isn'}'t in your Downloads folder or the game.",
+                    "If it looks blank, flashes or shows the wrong colour in game, download it again from where you got it (some files come with a separate texture or mesh file).",
+                    items=labels[:12])
+    # ---- heavy items
+    for rel, name, w, h in big_tex:
+        add("big_texture", "note", [rel], f"A {w}×{h} texture{(' (' + name + ')') if name else ''}: that's very large for this game.",
+            "Large textures are a common cause of pink flashing and slow loading. Fine for a few items; if the game struggles, look for a smaller version.")
+    for rel, name, tris in big_mesh:
+        add("big_mesh", "note", [rel], f"A very detailed mesh: {tris:,} triangles{(' (' + name + ')') if name else ''}.",
+            "Very detailed meshes slow the game down where many are on screen. Fine for a few items.")
+    if rep["packages"] > 8000 or rep["size"] > 6e9:
+        add("many", "note", [], f"{rep['packages']:,} packages, {rep['size'] / 1e9:.1f} GB.",
+            "A big Downloads folder makes the game slow to load and uses more memory. Removing what you don't use helps; merging files (with a CC merger) loads faster.")
+    rank = {"problem": 0, "note": 1, "info": 2}
+    find.sort(key=lambda x: (rank[x["level"]], x["kind"], x["files"][0].lower() if x["files"] else ""))
+    rep["counts"] = {lv: sum(1 for x in find if x["level"] == lv) for lv in rank}
+    return rep
+
+
+def _entries(raw):
+    if len(raw) < 96:
+        raise ValueError("The file is cut short.")
+    cnt, off = struct.unpack_from("<2I", raw, 0x24)
+    esz = 24 if struct.unpack_from("<I", raw, 0x3C)[0] >= 2 else 20
+    if off + cnt * esz > len(raw) or cnt > 2_000_000:
+        raise ValueError("Its list of contents is cut short or damaged.")
+    entries = []
+    for k in range(cnt):
+        if esz == 24:
+            t, g, i, i2, o, s = struct.unpack_from("<6I", raw, off + k * esz)
+        else:
+            (t, g, i, o, s), i2 = struct.unpack_from("<5I", raw, off + k * esz), 0
+        if o + s > len(raw):
+            raise ValueError("Some of its parts are missing (the file is cut short).")
+        entries.append([t, g, i, i2, o, s, False])
+    comp = set()
+    for e in entries:
+        if e[0] == T["DIR"]:
+            d = raw[e[4]:e[4] + e[5]]
+            rs = 20 if esz == 24 else 16
+            for q in range(0, len(d) - rs + 1, rs):
+                if esz == 24:
+                    comp.add(struct.unpack_from("<4I", d, q))
+                else:
+                    t, g, i = struct.unpack_from("<3I", d, q)
+                    comp.add((t, g, i, 0))
+    for e in entries:
+        e[6] = (e[0], e[1], e[2], e[3]) in comp
+    return entries
+
+
+def _inspect(t, g, i, i2, stored, comp, rel, guids, needs, big_tex, big_mesh):
+    """Read what one resource needs or what it weighs."""
+    def data(limit=None):
+        return qfs_decompress(stored, limit) if comp else (stored[:limit] if limit else stored)
+    if t == T["OBJD"]:
+        d = data(0x80)
+        if len(d) >= 0x60:
+            guids.setdefault(struct.unpack_from("<I", d, 0x5C)[0], []).append((rel, _resource_name(d)))
+    elif t == T["TXTR"]:
+        d = data(600)
+        size = texture_size(d)
+        if size and max(size) >= BIG_TEXTURE:
+            big_tex.append((rel, face3d._sgname(d) or "", *size))
+    elif t == T["GMDC"] and len(stored) > 250_000:
+        d = data()
+        try:
+            tris = sum(len(f) // 3 for _, _, f in face3d.parse_gmdc(d)["groups"])
+        except (struct.error, IndexError, ValueError):
+            tris = 0
+        if tris >= DETAILED_MESH:
+            big_mesh.append((rel, face3d._sgname(d) or "", tris))
+    if t in RCOL and t != T["TXTR"]:
+        d = data()
+        links, _ = rcol_links(d)
+        for lt, lg, li, li2 in links:
+            if lt in SCENE:
+                needs.append((rel, lt, lg, li, li2, f"{WHAT.get(lt, 'part')} needed by {WHAT.get(t, 'a part')} “{face3d._sgname(d) or '?'}”"))
+        if t == T["TXMT"]:
+            for name in material_textures(d):
+                grp, ii, ii2 = name_key(name, T["TXTR"])
+                needs.append((rel, T["TXTR"], grp, ii, ii2, f"texture “{name.split('!')[-1]}”"))
+    elif t == T["3IDR"]:
+        for lt, lg, li, li2 in idr_refs(data()):
+            if lt in (T["CRES"], T["SHPE"], T["TXMT"], T["TXTR"], T["GMND"], T["GMDC"]):
+                needs.append((rel, lt, lg, li, li2, f"{WHAT.get(lt, 'part')} (ID {lg:08X}-{li:08X})"))
+    elif t == T["MMAT"]:
+        props = property_set(data())
+        model = props.get("modelName")
+        if isinstance(model, str) and model:
+            grp, ii, ii2 = name_key(model, T["CRES"])
+            needs.append((rel, T["CRES"], grp, ii, ii2, f"the object “{model.split('!')[-1]}” this recolours"))
+        mat = props.get("name")
+        if isinstance(mat, str) and mat:
+            grp, ii, ii2 = name_key(mat, T["TXMT"])
+            needs.append((rel, T["TXMT"], grp, ii, ii2, f"material “{mat.split('!')[-1]}”"))

@@ -1,0 +1,244 @@
+"""v6.30: the custom content checker, on a fake Downloads folder of fake mods (built like real ones:
+the hashes and layouts were checked on custom content downloaded from ModTheSims, 2026-12-01)."""
+import http.client
+import json
+import os
+import struct
+import threading
+import time
+import unittest
+
+from helpers import TempCase, package
+
+import cc
+import ccscan
+import hoodversions
+import server
+
+T = ccscan.T
+
+
+def s7(text):
+    b = text.encode("latin1")
+    return bytes([len(b)]) + b
+
+
+def txmt(name, texture):
+    """A material (RCOL with one cMaterialDefinition block) whose base texture is `texture`."""
+    body = s7("cMaterialDefinition") + struct.pack("<II", 0x49596978, 11) + s7("cSGResource") + struct.pack("<II", 0, 2) + s7(name)
+    body += s7("desc") + s7("StandardMaterial") + struct.pack("<I", 2)
+    body += s7("stdMatBaseTextureName") + s7(texture) + s7("stdMatDiffCoef") + s7("1,1,1,1")
+    return struct.pack("<I", 0) + struct.pack("<II", 1, 0x49596978) + body + struct.pack("<I", 0)
+
+
+def txtr(name, w, h):
+    return (struct.pack("<I", 0) + struct.pack("<II", 1, 0x1C4A276C) + s7("cImageData") + struct.pack("<II", 0x1C4A276C, 9)
+            + s7("cSGResource") + struct.pack("<II", 0, 2) + s7(name) + struct.pack("<iiII", w, h, 1, 1) + bytes(32))
+
+
+def cpf(fields):
+    d = bytearray(b"\xe0\x50\xe7\xcb") + struct.pack("<HI", 2, len(fields))
+    for k, v in fields.items():
+        d += struct.pack("<II", 0x0B8BEA18, len(k)) + k.encode() + struct.pack("<I", len(v)) + v.encode()
+    return bytes(d)
+
+
+def bhav(name, body=b"\x01\x02"):
+    return name.encode().ljust(64, b"\0") + body
+
+
+def objd(name, guid):
+    d = bytearray(0x80)
+    d[:len(name)] = name.encode()
+    struct.pack_into("<I", d, 0x5C, guid)
+    return bytes(d)
+
+
+class FakeGame:
+    """The game's own resources, without reading an install."""
+    def __init__(self, have=(), behaviour=()):
+        self.loose2 = {(t << 32) | i for t, i in have}
+        self.behaviour = {(t << 64) | (g << 32) | i for t, g, i in behaviour}
+
+    def has(self, t, i):
+        return ((t << 32) | i) in self.loose2
+
+    def changes(self, t, g, i):
+        return ((t << 64) | (g << 32) | i) in self.behaviour
+
+
+class HashTests(unittest.TestCase):
+    def test_names_become_ids_like_the_game(self):
+        # a texture from a ModTheSims download: name -> (instance, second instance) as stored in the file
+        name = "marrick-food-pepphotpocket[56178241-83d1-47f3-b0eb-1499babf48ea]-foodcookhotdog-cooked"
+        g, i, i2 = ccscan.name_key("##0x1C050000!" + name, T["TXTR"])
+        self.assertEqual((g, i, i2), (0x1C050000, 0xFFE8C672, 0x304EE689))
+        self.assertEqual(ccscan.name_key(name + "_txtr", T["TXTR"])[1:], (0xFFE8C672, 0x304EE689))   # suffix already there
+
+    def test_readers(self):
+        self.assertEqual(ccscan.material_textures(txmt("red_sofa_txmt", "##0x1c050000!red_sofa-base")), ["##0x1c050000!red_sofa-base"])
+        self.assertEqual(ccscan.texture_size(txtr("big_txtr", 2048, 1024)), (2048, 1024))
+        self.assertEqual(ccscan.property_set(cpf({"modelName": "sofa", "name": "sofa_red"})), {"modelName": "sofa", "name": "sofa_red"})
+        self.assertEqual(ccscan.property_set(b'<cGZPropertySetString><AnyString key="modelName" type="0x0b8bea18">chair</AnyString></cGZPropertySetString>'),
+                         {"modelName": "chair"})
+        idr = struct.pack("<III", 0, 2, 1) + struct.pack("<4I", T["CRES"], 0x1C050000, 0xFF000001, 0x22)
+        self.assertEqual(ccscan.idr_refs(idr), [(T["CRES"], 0x1C050000, 0xFF000001, 0x22)])
+
+
+class ScanTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.dl = os.path.join(self.tmp, "Downloads")
+        os.makedirs(self.dl)
+
+    def put(self, rel, resources):
+        path = os.path.join(self.dl, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        return package(path, resources)
+
+    def write(self, rel, data):
+        path = os.path.join(self.dl, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def kinds(self, rep):
+        return sorted((f["kind"], tuple(f["files"])) for f in rep["findings"])
+
+    def test_no_downloads_folder(self):
+        rep = ccscan.scan(os.path.join(self.tmp, "none"), FakeGame())
+        self.assertEqual((rep["exists"], rep["findings"]), (False, []))
+
+    def test_files_the_game_cant_use(self):
+        self.write("house.sims2pack", b"<?xml?>")
+        self.write("hair.zip", b"PK\x03\x04")
+        self.write("fix\\d3d9.dll", b"MZ")
+        self.write("old.package.bak", b"DBPF")
+        self.write("notes.txt", b"from modthesims")      # harmless
+        head = bytearray(96); head[:4] = b"DBPF"; struct.pack_into("<II", head, 4, 2, 0)
+        self.write("sims3.package", bytes(head))
+        self.write("empty.package", b"")
+        self.write("junk.package", b"hello")
+        good = self.put("good.package", [(T["BHAV"], 0x7FD46CD0, 0x1001, bhav("Fix"), False)])
+        with open(good, "rb") as f:
+            raw = f.read()
+        self.write("cut.package", raw[:100])
+        rep = ccscan.scan(self.dl, FakeGame())
+        k = {kind for kind, _ in self.kinds(rep)}
+        self.assertTrue({"sims2pack", "archive", "program", "off", "wrong_game", "broken"} <= k)
+        self.assertEqual(sorted(f["files"][0] for f in rep["findings"] if f["kind"] == "broken"), ["cut.package", "empty.package", "junk.package"])
+        self.assertEqual(rep["counts"]["problem"], 7)
+
+    def test_mods_that_clash_and_which_wins(self):
+        self.put("a\\faster school.package", [(T["BHAV"], 0x7F17E3A4, 0x202C, bhav("Wants Satisfy"), False),
+                                               (T["BCON"], 0x7F17E3A4, 0x2002, bhav("Tuning - Class Generals", b"\x48"), False)])
+        self.put("b\\shorter school.package", [(T["BHAV"], 0x7F17E3A4, 0x202C, bhav("Wants Satisfy"), False),
+                                                (T["BCON"], 0x7F17E3A4, 0x2002, bhav("Tuning - Class Generals", b"\x24"), True)])
+        rep = ccscan.scan(self.dl, FakeGame(behaviour=[(T["BHAV"], 0x7F17E3A4, 0x202C)]))
+        c = [f for f in rep["findings"] if f["kind"] == "conflict"]
+        self.assertEqual(len(c), 1)
+        self.assertIn("probably b\\shorter school.package", c[0]["detail"])      # loads last
+        self.assertEqual(c[0]["items"], ["BCON “Tuning - Class Generals” (group 7F17E3A4, 2002)"])
+        self.assertIn("1 more part is changed the same way", c[0]["detail"])
+        self.assertEqual(sorted(f["files"][0] for f in rep["findings"] if f["kind"] == "global_mod"), ["a\\faster school.package", "b\\shorter school.package"])
+
+    def test_the_same_change_twice_is_only_a_note(self):
+        for n in ("x.package", "y.package"):
+            self.put(n, [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("Same"), False)])
+        rep = ccscan.scan(self.dl, FakeGame())
+        self.assertEqual(self.kinds(rep), [("same_file", ("x.package", "y.package"))])   # identical files: one note covers it
+        self.put("z.package", [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("Same"), False), (T["BHAV"], 0x7FD46CD0, 0x11, bhav("Other"), False)])
+        rep = ccscan.scan(self.dl, FakeGame())
+        self.assertIn(("same_change", ("x.package", "y.package", "z.package")), self.kinds(rep))
+
+    def test_objects_that_share_an_id(self):
+        self.put("chair.package", [(T["OBJD"], 0xFFFFFFFF, 0x41A8, objd("Chair", 0x52A19D73), False)])
+        self.put("table.package", [(T["OBJD"], 0xFFFFFFFF, 0x41A8, objd("Table", 0x52A19D73), False)])
+        rep = ccscan.scan(self.dl, FakeGame())
+        g = [f for f in rep["findings"] if f["kind"] == "guid"]
+        self.assertEqual((len(g), g[0]["items"]), (1, ["ID 52A19D73 (Chair, Table)"]))
+
+    def test_missing_meshes_and_textures(self):
+        self.put("sofa recolour.package", [(T["MMAT"], 0x1C050000, 0x5001, cpf({"modelName": "##0x1c050000!sofa_by_someone", "name": "sofa_by_someone_red"}), False)])
+        _, ti, ti2 = ccscan.name_key("##0x1c050000!lamp-base", T["TXTR"])
+        self.put("lamp.package", [(T["TXMT"], 0x1C050000, 0xFF000010, txmt("lamp_txmt", "##0x1c050000!lamp-base"), True),
+                                  (T["TXMT"], 0x1C050000, 0xFF000011, txmt("lamp2_txmt", "##0x1c050000!lamp-shade"), False),
+                                  (T["TXTR"], 0x1C050000, ti, txtr("lamp-base_txtr", 4096, 4096), False)])
+        _, si, _ = ccscan.name_key("sofa_by_someone", T["CRES"])
+        rep = ccscan.scan(self.dl, FakeGame())
+        by = {f["kind"]: f for f in rep["findings"]}
+        self.assertEqual(by["missing_mesh"]["files"], ["sofa recolour.package"])
+        self.assertEqual(by["missing_texture"]["items"], ["material “sofa_by_someone_red”"])   # the recolour's own material
+        lamp = [f for f in rep["findings"] if f["kind"] == "missing_texture" and f["files"] == ["lamp.package"]]
+        self.assertEqual(lamp[0]["items"], ["texture “lamp-shade”"])                         # lamp-base is in the same file
+        self.assertIn("4096×4096", by["big_texture"]["detail"])
+        # once the mesh is installed (in the game, here), the recolour is fine
+        rep = ccscan.scan(self.dl, FakeGame(have=[(T["CRES"], si)]))
+        self.assertNotIn("missing_mesh", {f["kind"] for f in rep["findings"]})
+
+    def test_replacements_of_the_game(self):
+        self.put("blue sky.package", [(T["TXTR"], 0x1C050000, 0xFF0000AA, txtr("sky_txtr", 256, 256), False)])
+        rep = ccscan.scan(self.dl, FakeGame(have=[(T["TXTR"], 0xFF0000AA)]))
+        self.assertEqual(self.kinds(rep), [("replaces_game", ("blue sky.package",))])
+        self.put("pink sky.package", [(T["TXTR"], 0x1C050000, 0xFF0000AA, txtr("sky_txtr", 512, 512), False)])
+        rep = ccscan.scan(self.dl, FakeGame(have=[(T["TXTR"], 0xFF0000AA)]))
+        self.assertIn(("replace_conflict", ("blue sky.package", "pink sky.package")), self.kinds(rep))
+
+    def test_stop(self):
+        self.put("a.package", [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("A"), False)])
+        with self.assertRaises(InterruptedError):
+            ccscan.scan(self.dl, FakeGame(), stop=lambda: True)
+
+
+class CheckRouteTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.real_packages = cc.GameParts._packages
+        cc.GameParts._packages = staticmethod(lambda: [])          # never read the real install in tests
+        package(os.path.join(self.game, "Downloads", "x.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("X"), False)])
+        package(os.path.join(self.game, "Downloads", "y.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("Y"), False)])
+        watcher = server.Watcher(self.store, self.data, [])
+        watcher.versions = hoodversions.Manager(self.store, self.data, watcher, lambda: False)
+        server.Handler.store, server.Handler.watcher = self.store, watcher
+        server.Handler._ccjobs = {}
+        self.httpd = server.Server(("127.0.0.1", 0), server.Handler)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True).start()
+
+    def tearDown(self):
+        cc.GameParts._packages = self.real_packages
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        super().tearDown()
+
+    def req(self, method, path, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        h = {"Host": f"127.0.0.1:{self.port}"}
+        if body is not None:
+            h["Content-Type"] = "application/json"
+        c.request(method, path, body=None if body is None else json.dumps(body), headers=h)
+        r = c.getresponse()
+        data = json.loads(r.read())
+        c.close()
+        return r.status, data
+
+    def test_a_check_runs_in_the_background(self):
+        self.assertEqual(self.req("GET", f"/api/ccscan?instance={self.inst}")[1]["state"], "idle")
+        self.assertEqual(self.req("POST", "/api/ccscan", {"instance": self.inst})[0], 200)
+        for _ in range(100):
+            code, st = self.req("GET", f"/api/ccscan?instance={self.inst}")
+            if st["state"] != "running":
+                break
+            time.sleep(0.05)
+        self.assertEqual(st["state"], "done")
+        self.assertEqual([f["kind"] for f in st["report"]["findings"]], ["conflict"])
+
+    def test_bad_requests(self):
+        self.assertEqual(self.req("GET", "/api/ccscan?instance=x")[0], 400)
+        self.assertEqual(self.req("GET", "/api/ccscan?instance=99")[0], 404)
+        self.assertEqual(self.req("POST", "/api/ccscan", {"instance": "1"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/ccscan", {"instance": self.inst, "action": "zap"})[0], 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

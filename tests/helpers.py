@@ -98,8 +98,10 @@ def package(path, resources):
         body += d
     head = bytearray(96)
     head[:4] = b"DBPF"
+    struct.pack_into("<II", head, 4, 1, 1)   # package version 1.1, as The Sims 2 writes it
     struct.pack_into("<2I", head, 0x24, len(index), 96 + len(body))
     struct.pack_into("<I", head, 0x3C, 1)   # index version 7.1: five numbers per entry
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
         f.write(bytes(head) + bytes(body) + b"".join(struct.pack("<5I", *e) for e in index))
     return path

@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import discovery
 import cc
+import ccscan
 import face3d
 import health
 import hoodmap
@@ -41,7 +42,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.29"
+VERSION = "6.30"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -971,6 +972,40 @@ class Handler(BaseHTTPRequestHandler):
             planner.install.error = str(e)
             log.warning("3D faces: reading the game's install failed: %s", e)
 
+    # ---------- custom content checker (read-only; see ccscan.py) ----------
+    _ccjobs = {}                   # game folder (instance id) -> the latest check
+    _ccjob_lock = threading.Lock()
+
+    def _cc_folder(self, inst_id):
+        inst = next((i for i in self.store.instances() if i["id"] == inst_id), None)
+        return (inst, os.path.join(inst["path"], "Downloads")) if inst else (None, None)
+
+    def _cc_run(self, inst_id, folder):
+        job = Handler._ccjobs[inst_id]
+
+        def prog(p):
+            job["progress"] = round(p, 3)
+        try:
+            prog(0.01)
+            game = ccscan.GameIndex(cc.GameParts._packages).ready(lambda p: prog(0.15 * p))
+            job["report"] = ccscan.scan(folder, game, prog, stop=lambda: job.get("stop"))
+            job["state"] = "done"
+        except InterruptedError:
+            job["state"] = "stopped"
+        except Exception:  # noqa: BLE001
+            log.exception("Custom content check failed")
+            job["state"], job["error"] = "error", "The check stopped with an error. The details are in tracker.log."
+        finally:
+            job["progress"], job["finished"] = 1.0, time.time()
+
+    def _cc_status(self, inst_id):
+        inst, folder = self._cc_folder(inst_id)
+        if not inst:
+            return 404, {"error": "That game folder isn't known to the tracker."}
+        job = Handler._ccjobs.get(inst_id) or {"state": "idle"}
+        return 200, {"game": inst.get("label") or os.path.basename(inst["path"]), "folder": folder,
+                     "exists": os.path.isdir(folder), **{k: v for k, v in job.items() if k != "stop"}}
+
     # ---------- neighborhood map (read-only; see hoodmap.py) ----------
     _map_jobs = set()              # neighborhoods whose backups are being read for the time slider
     _map_lock = threading.Lock()
@@ -1151,6 +1186,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, cc.check(folder, location, Handler._parts.ready(), names))
                 finally:
                     Handler._cc_lock.release()
+            if path == "/api/ccscan":   # the custom content checker's progress and report for one game folder
+                try:
+                    inst_id = int(qs.get("instance", [""])[0])
+                except ValueError:
+                    return self._send(400, {"error": "bad request"})
+                code, body = self._cc_status(inst_id)
+                return self._send(code, body)
             if path == "/api/search":   # Sims by name in every neighborhood you can see
                 text = (qs.get("q", [""])[0] or "").strip()[:60]
                 if len(text) < 2:
@@ -1572,6 +1614,24 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/versions":
                 return self._versions_action(body)
+            if path == "/api/ccscan":   # start (or stop) a custom content check: it only reads files
+                inst_id = body.get("instance")
+                if not isinstance(inst_id, int) or body.get("action", "start") not in ("start", "stop"):
+                    return self._send(400, {"error": "bad request"})
+                inst, folder = self._cc_folder(inst_id)
+                if not inst:
+                    return self._send(404, {"error": "That game folder isn't known to the tracker."})
+                with Handler._ccjob_lock:
+                    job = Handler._ccjobs.get(inst_id)
+                    if body.get("action") == "stop":
+                        if job and job["state"] == "running":
+                            job["stop"] = True
+                        return self._send(200, {"ok": True})
+                    if job and job["state"] == "running":
+                        return self._send(200, {"ok": True, "already": True})
+                    Handler._ccjobs[inst_id] = {"state": "running", "progress": 0.0, "started": time.time()}
+                threading.Thread(target=self._cc_run, args=(inst_id, folder), daemon=True, name="cc-check").start()
+                return self._send(200, {"ok": True})
 
             # ----- per-neighborhood actions -----
             if path == "/api/backup-settings":

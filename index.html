@@ -710,6 +710,32 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .legend2 span { display: inline-flex; align-items: center; gap: 6px; }
 .legend2 i { width: 12px; height: 4px; border-radius: 2px; display: inline-block; }
 .legend2 i.sq { height: 12px; width: 12px; border-radius: 3px; }
+/* ---------- custom content checker ---------- */
+.ccview .tv-bar select { max-width: 320px; }
+.cc-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 14px; }
+.cc-filters .chipbtn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 5px 12px; font: inherit; cursor: pointer; }
+.cc-filters .chipbtn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.cc-filters input { flex: 1; min-width: 180px; max-width: 360px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; }
+.cc-group { margin: 18px 0 6px; }
+.cc-group h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.cc-group > p { margin: 2px 0 8px; color: var(--muted); max-width: 80ch; }
+.cc-item { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.cc-item.problem { border-left-color: var(--danger); }
+.cc-item.note { border-left-color: var(--warn); }
+.cc-item.info { border-left-color: var(--accent); }
+.cc-item .files { font: 12.5px/1.5 Consolas, "Cascadia Mono", monospace; overflow-wrap: anywhere; }
+.cc-item .files div + div { margin-top: 2px; }
+.cc-item p { margin: 6px 0 0; }
+.cc-item .what { color: var(--muted); }
+.cc-item details { margin-top: 6px; }
+.cc-item summary { cursor: pointer; color: var(--accent-strong); }
+.cc-item ul { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
+.cc-progress { height: 10px; border-radius: 999px; background: var(--hh); overflow: hidden; max-width: 520px; margin: 10px 0; }
+.cc-progress i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+.lvl { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
+.lvl.problem { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+.lvl.note { background: var(--warn-soft); color: var(--warn); }
+.lvl.info { background: var(--accent-soft); color: var(--accent-strong); }
 /* ---------- neighborhood map ---------- */
 .mapview .tv-bar h2 { flex: 0 1 auto; }
 .map-areas { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
@@ -933,6 +959,10 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 <section class="fullview" id="statsview" aria-label="Stats">
   <div class="tv-bar"><h2 id="statsTitle">📈 Stats</h2><button class="btn primary" id="statsClose">Close</button></div>
   <div class="fv-body" id="statsBody"></div>
+</section>
+<section class="fullview ccview" id="ccview" aria-label="Custom content check">
+  <div class="tv-bar"><h2 id="ccTitle">🧵 Custom content check</h2><select id="ccGame" aria-label="Game" hidden></select><button class="btn primary" id="ccClose">Close</button></div>
+  <div class="fv-body" id="ccBody"></div>
 </section>
 <section class="fullview mapview" id="mapview" aria-label="Neighborhood map">
   <div class="tv-bar">
@@ -1968,6 +1998,129 @@ function renderLotsPanel() {
       + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + (l.type !== 9 ? ` <button class="simlink" data-map-lot="${l.id}">📍 On the map</button>` : "") + `</li>`).join("") + `</ul>` : "";
   }).join("") + `<p class="hint">Read from your save (lot names, types and descriptions). Lot values aren't stored in the save, so they can't be shown.</p>`;
 }
+/* ================= custom content checker ================= */
+/* Everything in one game's Downloads folder (see ccscan.py): damaged files, mods that clash, missing
+   meshes and textures, duplicates, heavy items. It only reads the files. */
+const CC_KIND = {
+  broken: ["💥", "Damaged files", "The game can't read these properly. A damaged file can crash the game."],
+  wrong_game: ["🎮", "Made for another Sims game", "Packages for The Sims 3 or 4 don't work in The Sims 2."],
+  sims2pack: ["📦", "Not installed", "A .sims2pack file has to be installed; the game doesn't read it from Downloads."],
+  archive: ["🗜", "Still packed", "Zip and rar files have to be unpacked: the game can't read inside them."],
+  program: ["⚙️", "Program files in Downloads", "Game fixes and programs don't work from Downloads."],
+  conflict: ["⚔️", "Mods that clash", "Two mods change the same part of the game in different ways, so only one of them works."],
+  replace_conflict: ["⚔️", "Replacements that clash", "Two files replace the same game item, so only one shows."],
+  guid: ["🆔", "Objects that share an ID", "Two objects with the same ID can disappear from the catalogue or swap with each other."],
+  missing_mesh: ["🧩", "Missing meshes", "Recolours and parts of something you don't have: they show invisible or not at all."],
+  missing_texture: ["🎨", "Possibly missing textures", "Materials whose texture wasn't found. The game itself has a few of these, so check in game first."],
+  same_file: ["👯", "The same file twice", "Exact copies: one is enough."],
+  same_change: ["👯", "The same change twice", "Files that make exactly the same change: one is enough."],
+  same_item: ["👯", "The same item in two files", "Loaded more than once; often one file is an older copy."],
+  two_versions: ["🔀", "Two versions of one item", "Only one is used."],
+  big_texture: ["🐘", "Very large textures", "Large textures use a lot of graphics memory."],
+  big_mesh: ["🐘", "Very detailed meshes", "Very detailed meshes slow the game down."],
+  long_path: ["📏", "Very long file paths", "Old Windows programs can skip files with very long paths."],
+  many: ["📚", "A big Downloads folder", ""],
+  global_mod: ["🛠", "Mods that change the game", "Global mods and hacks: they're made for particular packs and patches."],
+  replaces_game: ["🎨", "Default replacements", "Files that replace something the game comes with."],
+  off: ["💤", "Turned-off files", "Files the game skips because of their name."]};
+const CC_LEVEL = {problem: "Problem", note: "Worth a look", info: "For your information"};
+let ccReturn = null, ccInst = null, ccTimer = null, ccFilter = "all", ccQuery = "", ccLast = null;
+const ccOpen = () => $("#ccview").classList.contains("show");
+async function openCc(inst) {
+  closeTree(); closePanel(true); closeStats(); closeMap();
+  if (!ccOpen()) ccReturn = document.activeElement;
+  $("#ccview").classList.add("show"); $("#ccClose").focus();
+  ccInst = inst ?? hoods.find(h => h.id === current)?.instance ?? instances[0]?.id;
+  const games = instances.filter(i => !i.hidden);
+  $("#ccGame").hidden = games.length < 2;
+  $("#ccGame").innerHTML = games.map(i => `<option value="${i.id}"${i.id === ccInst ? " selected" : ""}>${esc(i.label || i.path)}</option>`).join("");
+  $("#ccBody").innerHTML = `<p class="hint">Loading…</p>`;
+  await ccRefresh(true);
+}
+$("#ccGame").addEventListener("change", e => { ccInst = +e.target.value; ccRefresh(true); });
+async function ccRefresh(autoStart) {
+  clearTimeout(ccTimer);
+  if (!ccOpen()) return;
+  let st;
+  try { st = await api(`/api/ccscan?instance=${ccInst}`); } catch (e) { $("#ccBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  $("#ccTitle").textContent = `🧵 Custom content in ${st.game}`;
+  if (st.state === "idle" && autoStart) {
+    if (!st.exists) { $("#ccBody").innerHTML = ccEmpty(st); return; }
+    try { await api("/api/ccscan", {instance: ccInst}); } catch (e) { $("#ccBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    return ccRefresh(false);
+  }
+  if (st.state === "running") {
+    const pct = Math.round((st.progress || 0) * 100);
+    $("#ccBody").innerHTML = `<h3 style="margin-top:0">Checking your custom content…</h3>`
+      + `<div class="cc-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`
+      + `<p class="hint">${pct < 15 ? "First the tracker lists the game's own files (about half a minute), so it can tell what's yours." : "Reading every file in your Downloads folder. It only reads them: nothing is changed."}</p>`
+      + `<button class="btn small" data-cc="stop">Stop</button>`;
+    ccTimer = setTimeout(() => ccRefresh(false), 900);
+    return;
+  }
+  if (st.state === "error") { $("#ccBody").innerHTML = `<p class="hint">${esc(st.error || "The check didn't finish.")}</p><button class="btn small" data-cc="start">Try again</button>`; return; }
+  if (st.state === "stopped") { $("#ccBody").innerHTML = `<p class="hint">The check was stopped.</p><button class="btn small" data-cc="start">Check again</button>`; return; }
+  ccLast = st; renderCc();
+}
+function ccEmpty(st) {
+  return `<div class="banner good">✅ <div><b>No custom content in this game.</b> There's no Downloads folder in ${esc(st.game)}, so nothing to check.</div></div>`
+    + `<p class="hint">Custom content goes in <code>${esc(st.folder)}</code>.</p>`;
+}
+function renderCc() {
+  const st = ccLast, r = st?.report;
+  if (!r) return;
+  if (!r.exists) { $("#ccBody").innerHTML = ccEmpty(st); return; }
+  const size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
+  const c = r.counts || {}, q = ccQuery.trim().toLowerCase();
+  const shown = r.findings.filter(f => (ccFilter === "all" || f.level === ccFilter)
+    && (!q || [f.detail, ...f.files, ...(f.items || [])].some(x => String(x).toLowerCase().includes(q))));
+  const groups = {};
+  shown.forEach(f => (groups[f.kind] ||= []).push(f));
+  let html = `<div class="tiles">`
+    + `<div class="tile"><b>Files in Downloads</b><span>${r.packages.toLocaleString()}</span><small>packages · ${size(r.size)}${r.files > r.packages ? ` · ${r.files - r.packages} other files` : ""}</small></div>`
+    + `<div class="tile"><b>Problems</b><span>${c.problem || 0}</span><small>stop things working</small></div>`
+    + `<div class="tile"><b>Worth a look</b><span>${c.note || 0}</span><small>may slow the game or look odd</small></div>`
+    + `<div class="tile"><b>For your information</b><span>${c.info || 0}</span><small>mods that change the game</small></div></div>`;
+  html += !c.problem ? `<div class="banner good">✅ <div><b>No problems found.</b> Nothing in your Downloads folder looks broken, clashing or incomplete.</div></div>`
+    : `<div class="banner" role="status">⚠ <div><b>${c.problem} problem${c.problem === 1 ? "" : "s"} found.</b> Close the game before moving or removing files, and keep a copy of anything you take out.</div></div>`;
+  html += `<div class="cc-filters" role="group" aria-label="Show">`
+    + [["all", "Everything"], ["problem", "Problems"], ["note", "Worth a look"], ["info", "For your information"]]
+      .map(([k, t]) => `<button class="chipbtn" data-ccf="${k}" aria-pressed="${ccFilter === k}">${t}</button>`).join("")
+    + `<input type="search" id="ccQ" placeholder="Find a file or mod…" value="${esc(ccQuery)}" aria-label="Find a file or mod"></div>`;
+  const order = Object.keys(CC_KIND);
+  html += Object.keys(groups).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(k => {
+    const [icon, title, about] = CC_KIND[k] || ["•", k, ""];
+    const list = groups[k];
+    return `<section class="cc-group"><h3>${icon} ${title} <span class="count">${list.length}</span> <span class="lvl ${list[0].level}">${CC_LEVEL[list[0].level]}</span></h3>${about ? `<p>${about}</p>` : ""}`
+      + list.slice(0, 200).map(f => `<div class="cc-item ${f.level}">`
+        + (f.files.length ? `<div class="files">${f.files.map(x => `<div>📄 ${esc(x)}</div>`).join("")}</div>` : "")
+        + `<p>${esc(f.detail)}</p><p class="what">👉 ${esc(f.what)}</p>`
+        + (f.items?.length ? `<details><summary>What exactly (${f.items.length})</summary><ul>${f.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "")
+        + `</div>`).join("")
+      + (list.length > 200 ? `<p class="hint">…and ${list.length - 200} more. Use the search box to find one.</p>` : "") + `</section>`;
+  }).join("") || (r.findings.length ? `<p class="hint">Nothing matches.</p>` : "");
+  html += `<p class="hint" style="margin-top:18px">Read from <code>${esc(r.folder)}</code>${st.finished ? `, ${esc(when(st.finished))}` : ""}. The tracker only reads these files; it never moves or deletes anything.
+    Files load in alphabetical order, and when two mods change the same thing the one loading last usually wins.</p>
+    <button class="btn small" data-cc="start">🔎 Check again</button>`;
+  const hadFocus = document.activeElement?.id === "ccQ";
+  $("#ccBody").innerHTML = html;
+  if (hadFocus) { const i = $("#ccQ"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+}
+$("#ccBody").addEventListener("click", async e => {
+  const f = e.target.closest("[data-ccf]"); if (f) { ccFilter = f.dataset.ccf; return renderCc(); }
+  const b = e.target.closest("[data-cc]"); if (!b) return;
+  try { await api("/api/ccscan", {instance: ccInst, action: b.dataset.cc}); } catch (err) { return toast(err.message, true); }
+  ccRefresh(false);
+});
+$("#ccBody").addEventListener("input", e => { if (e.target.id === "ccQ") { ccQuery = e.target.value; renderCc(); } });
+function closeCc() {
+  if (!ccOpen()) return;
+  clearTimeout(ccTimer);
+  $("#ccview").classList.remove("show");
+  if (ccReturn?.isConnected) ccReturn.focus();
+  ccReturn = null;
+}
+$("#ccClose").onclick = closeCc;
 /* ================= neighborhood map ================= */
 /* Drawn from the save itself (land, water, roads, bridges, trees and lots; see hoodmap.py), for the
    neighborhood and each area attached to it, with a time slider over every change of who lived where
@@ -2003,7 +2156,7 @@ function homesOn(l, st, g) {
 }
 async function openMap(lotId) {
   if (!data) return;
-  closeTree(); closePanel(true); closeStats();
+  closeTree(); closePanel(true); closeStats(); closeCc();
   if (!mapOpen()) mapReturn = document.activeElement;
   $("#mapview").classList.add("show");
   $("#mapClose").focus();
@@ -3442,7 +3595,9 @@ async function renderHealthPanel() {
   if (loc.length) html += `<h3 class="sec">Your game folder</h3>` + loc.map(findingHtml).join("");
   html += `<h3 class="sec">🧵 Custom content</h3><div id="ccBox">${panel.cc ? ccHtml(panel.cc) : `<p class="hint" style="margin-top:0">Checks whether any Sim's hair,
     clothes or accessories come from custom content that's missing from your Downloads folder, and what that folder holds. It only reads files.</p>
-    <button class="btn small" id="ccRun" type="button">🔎 Check custom content</button>`}</div>`;
+    <button class="btn small" id="ccRun" type="button">🔎 Check custom content</button>`}</div>
+    <p class="hint">For everything in your Downloads folder (damaged files, mods that clash, missing meshes and textures, duplicates, very large textures):</p>
+    <button class="btn small" id="ccAll" type="button">🧵 Check all my custom content</button>`;
   html += `<h3 class="sec">About the health check</h3>
     <p class="hint" style="margin-top:0">The tracker looks for the usual signs of a damaged Sims 2 neighborhood: missing or duplicate Sims, broken family trees and
     leftovers from Sims removed with outside tools. It only reads your files and never changes them. EA's own neighborhoods come with a few leftovers,
@@ -3467,6 +3622,7 @@ function ccHtml(r) {
     : `<div class="banner good">✅ <div><b>No missing custom content.</b> Every part your Sims use is in the game or your Downloads folder.</div></div>`)
     + `<p class="hint">${lines.map(esc).join("<br>")}</p><button class="btn small" id="ccRun" type="button">🔎 Check again</button>`;
 }
+$("#dBody").addEventListener("click", e => { if (e.target.closest("#ccAll") && panel?.kind === "health") openCc(); });
 $("#dBody").addEventListener("click", async e => {
   if (!e.target.closest("#ccRun") || panel?.kind !== "health") return;
   const box = $("#ccBox");
@@ -4195,6 +4351,7 @@ function renderHelpPanel() {
     <p>When the game opens, a 🍼 reminder suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks. Turn it off in ⚙ Settings.</p>
     <h3>🩺 Health Check</h3>
     <p>🩺 <b>Health Check</b> looks for the usual signs of a damaged neighborhood, like missing or duplicate Sims, broken family trees and empty neighborhood folders. It runs every time you save. A small orange dot on a neighborhood button means something is worth a look. It only reads your files, and things that came with EA's own neighborhoods are marked as harmless.</p>
+    <p><b>🧵 Check all my custom content</b> (at the bottom of the Health Check) reads everything in your game's Downloads folder and lists, in plain words: damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only one can work, usually the one whose name comes last alphabetically); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies and items loaded twice; very large textures and very detailed meshes; and, for your information, which mods change the game itself. Each comes with what to do about it. If you have more than one game, pick which one at the top. It never moves or deletes anything: close the game before you take files out, and keep a copy of what you remove.</p>
     <h2 class="help-group" id="hg4">Backups, data &amp; settings</h2>
     <h3>💾 Backups</h3>
     <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the newest one of each, in its own folder; you can keep more in Backup settings. You can also click <b>💾 Back Up Now</b> in <b>🗂 Versions &amp; Backups</b> before trying something risky.</p>
@@ -4238,7 +4395,7 @@ function openTree(guid, push = true) {
   if (!data || !simsByGuid().get(guid)) return;
   if (push && treeFocus && treeFocus !== guid) treeHistory.push(treeFocus);
   treeFocus = guid;
-  closeMap();
+  closeMap(); closeCc();
   const opening = !$("#treeview").classList.contains("show");
   if (opening) treeReturn = document.activeElement;
   $("#treeview").classList.add("show");
@@ -5162,7 +5319,7 @@ function populationCard() {
 }
 async function openStats() {
   if (!data) return;
-  closeTree(); closePanel(true); closeMap();
+  closeTree(); closePanel(true); closeMap(); closeCc();
   if (!$("#statsview").classList.contains("show")) statsReturn = document.activeElement;
   $("#statsview").classList.add("show");
   $("#statsClose").focus();
@@ -5329,6 +5486,7 @@ document.addEventListener("keydown", e => {
   if ($("#showMenu").open) return closeMenus();
   if ($("#locMenu").open) { $("#locMenu").open = false; return; }
   if (panel) return closePanel();
+  if (ccOpen()) return closeCc();
   if (mapOpen()) return closeMap();
   if ($("#statsview").classList.contains("show")) return closeStats();
   if (treeFocus) return closeTree();
@@ -5336,6 +5494,7 @@ document.addEventListener("keydown", e => {
 function topLayer() {
   if ($("#lightbox").classList.contains("show")) return $("#lightbox");
   if (panel) return $("#drawer");
+  if (ccOpen()) return $("#ccview");
   if (mapOpen()) return $("#mapview");
   if ($("#statsview").classList.contains("show")) return $("#statsview");
   if ($("#treeview").classList.contains("show")) return $("#treeview");

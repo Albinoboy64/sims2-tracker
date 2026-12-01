@@ -10,6 +10,7 @@ Creates  dist\\Sims 2 Tracker\\  and  dist\\Sims 2 Tracker.zip  containing:
 Nothing is downloaded: the runtime is copied from the Python already installed
 here, and the launcher is compiled with the C# compiler built into Windows.
 """
+import json
 import os
 import shutil
 import struct
@@ -23,7 +24,7 @@ DIST = os.path.join(ROOT, "dist")
 if "--out" in sys.argv:   # a clean build somewhere else, e.g. for a GitHub release
     DIST = os.path.abspath(sys.argv[sys.argv.index("--out") + 1])
 OUT = os.path.join(DIST, "Sims 2 Tracker")
-APP_FILES = ["server.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "discovery.py", "health.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "hoodversions.py",
+APP_FILES = ["server.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "ccscan.py", "discovery.py", "health.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "hoodversions.py",
              "index.html"]   # careers.json / wants.json are built from the player's own game on first start
 CSC = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
@@ -510,8 +511,12 @@ def main():
         try:
             with open(port_file) as f:
                 port = int(f.read().strip() or 0)
-            urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=1)
-            sys.exit("The Sims 2 Tracker app is running. Close it (Settings > Close the tracker), then build again.")
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as r:
+                running = json.loads(r.read()).get("data") or ""
+            # Another copy of the tracker (e.g. one unzipped into Downloads) may answer on the same port: only
+            # this build's own copy has to be closed.
+            if os.path.normcase(os.path.dirname(os.path.abspath(running))) == os.path.normcase(os.path.abspath(os.path.join(OUT, "data"))):
+                sys.exit("The Sims 2 Tracker app is running. Close it (Settings > Close the tracker), then build again.")
         except (OSError, ValueError):
             pass  # not running
     # A tracker window can outlive the tracker; Edge then holds files in data\window open.

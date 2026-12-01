@@ -197,6 +197,15 @@ Fears.
   It only looks and never changes anything. **🧵 Custom content** (in the Health
   Check) lists Sims whose hair, clothes or accessories come from custom content
   missing from your Downloads folder, plus duplicate or unreadable files there.
+  **🧵 Check all my custom content** reads the whole Downloads folder of the game
+  you pick and explains, item by item: damaged files and packages for The Sims 3
+  or 4; .sims2pack files never installed, archives never unpacked and program
+  files in the wrong place; mods that change the same game behaviour in different
+  ways (and which one probably wins, by load order); objects sharing an ID;
+  recolours whose mesh is missing and materials whose texture is missing (checked
+  against Downloads and the game's own files); exact copies and items loaded
+  twice; very large (2048 px and up) textures and very detailed meshes; and which
+  mods change or replace the game itself. It only reads files.
 
 ### Versions & Backups
 
@@ -310,7 +319,8 @@ internet is the update check on this GitHub page (you can turn it off in
   from the installed game), `updater.py`, `xlsx.py` (Excel export) and
   `hoodversions.py` (neighborhood versions: the only code that changes the game's
   Neighborhoods folder, by moving whole neighborhood folders when you ask),
-  `discovery.py` (finds the game's installs and save folders), `cc.py` (custom content check), `hoodmap.py`
+  `discovery.py` (finds the game's installs and save folders), `cc.py` (custom content a neighborhood's Sims use),
+  `ccscan.py` (the full custom content checker for a Downloads folder), `hoodmap.py`
   (the neighborhood map: land, water, roads, trees and lots read from the save, and who lived where), `safefile.py`
   (safe writes of the tracker's own files, and tidying up after a crash), `face3d.py` (the
   Baby Planner's 3D faces, read from the game's own 3D files) and `index.html`
@@ -322,6 +332,14 @@ internet is the update check on this GitHub page (you can turn it off in
   `0xABD0DC63`; each lot record (`0x0BF999E7`, SimPE's LTXT layout) gives a corner
   in 10-unit tiles and the side its road is on, which places 299 of 306 lots beside
   their road. The map is the file's x axis reversed, as the game's camera shows it.
+- How the custom content checker works: it reads each package's index, and the
+  parts it needs (behaviour resources in shared groups, OBJD IDs, materials,
+  textures, property sets, 3IDR lists and the links at the start of each 3D
+  file). Names become resource IDs the game's way: instance = CRC-24 (OpenPGP) of
+  the lower-case name OR 0xFF000000, second instance = CRC-32/MPEG-2 (checked on
+  custom content from ModTheSims), so materials can be followed to textures and
+  recolours to meshes. The game's own files list a few links to nothing, so a
+  missing texture is only "worth a look"; a missing mesh is a problem.
 - How the save is read: aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come
