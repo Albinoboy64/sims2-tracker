@@ -1,0 +1,173 @@
+"""v6.40: where custom content came from, and updates. No network: Mod The Sims is stood in for by a small
+page laid out like its download pages (checked on 14 real pages, 2026-12-01) and a fake zip download."""
+import http.client
+import io
+import json
+import os
+import time
+import unittest
+import zipfile
+
+from helpers import TempCase, package
+from test_ccscan import T, bhav
+
+import cc
+import ccsources
+import modchanges
+import server
+
+
+def page_html(title, files):
+    rows = "".join(f'<tr><td><strong> <a class="downloadlink" href="https://chii.modthesims.info/getfile.php?file={fid}&v={v}"> {name}</a> </strong></td></tr>'
+                   for fid, v, name in files)
+    return (f"<html><head><title>Mod The Sims - {title}</title></head><body><table>{rows}</table>"
+            '<img src="https://thumbs.modthesims.info/getimage.php?file=111"></body></html>').encode()
+
+
+def zip_of(files):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+class PageTests(unittest.TestCase):
+    def test_page_numbers(self):
+        for url, n in (("https://modthesims.info/d/289442/easy-sofa.html", 289442), ("http://modthesims.info/download.php?t=150276", 150276),
+                       ("https://db.modthesims.info/d/97800", 97800), ("https://example.com/d/1", None), ("not a url", None)):
+            self.assertEqual(ccsources.page_number(url), n, url)
+
+    def test_reading_a_page_and_its_updates(self):
+        html = page_html("Easy Sofa &amp; More", [(1001, 500, "Sofa.zip"), (1002, 600, "Extra.zip")])
+        page = ccsources.read_page(42, lambda url: html)
+        self.assertEqual((page["title"], [f["file"] for f in page["files"]]), ("Easy Sofa & More", [1001, 1002]))
+        self.assertEqual(page["images"], ["https://thumbs.modthesims.info/getimage.php?file=111"])
+        self.assertEqual([f["file"] for f in ccsources.updates_on(page, {"1001": 500, "1002": 500})], [1002], "newer upload time")
+        self.assertEqual([f["file"] for f in ccsources.updates_on(page, {"1001": 500})], [1002], "a new file")
+        self.assertEqual(ccsources.updates_on(page, {"1001": 500, "1002": 600}), [])
+
+    def test_mod_the_sims_own_hosts(self):
+        for host in ("modthesims.info", "chii.modthesims.info", "skuld.modthesims2.com", "SKULD.MODTHESIMS2.COM."):
+            self.assertTrue(ccsources.mts_host(host), host)
+        for host in ("modthesims.info.evil.com", "evilmodthesims.info", "example.com", "", None):
+            self.assertFalse(ccsources.mts_host(host), host)
+
+    def test_only_mod_the_sims_is_fetched(self):
+        for url in ("https://example.com/x", "http://modthesims.info/d/1", "https://modthesims.info.evil.com/d/1"):
+            with self.assertRaises(ValueError, msg=url):
+                ccsources._get(url)
+
+
+class UnpackTests(TempCase):
+    def test_a_zip_and_a_package(self):
+        z = os.path.join(self.tmp, "mod.zip")
+        with open(z, "wb") as f:
+            f.write(zip_of({"mod/a.package": b"DBPF", "readme.txt": b"hi"}))
+        got = ccsources.unpack(z, os.path.join(self.tmp, "out"))
+        self.assertEqual([os.path.basename(p) for p in got], ["a.package"])
+
+    def test_an_archive_that_escapes_its_folder_is_refused(self):
+        z = os.path.join(self.tmp, "bad.zip")
+        with open(z, "wb") as f:
+            f.write(zip_of({"../../evil.package": b"DBPF"}))
+        with self.assertRaises(ValueError):
+            ccsources.unpack(z, os.path.join(self.tmp, "out"))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "evil.package")))
+
+    def test_other_files_are_refused(self):
+        with self.assertRaises(ValueError):
+            ccsources.unpack(os.path.join(self.tmp, "setup.exe"), os.path.join(self.tmp, "out"))
+
+
+class InstallTests(TempCase):
+    def test_install_then_undo(self):
+        dl = os.path.join(self.game, "Downloads")
+        old = package(os.path.join(dl, "Hacks", "sofa.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("Old"), False)])
+        new = package(os.path.join(self.tmp, "new", "sofa.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("New"), False)])
+        before = modchanges.snapshot(dl)
+        ch = modchanges.Changes(self.data)
+        self.assertEqual(ch.install(self.inst, dl, new, os.path.join("Hacks", "sofa.package")), os.path.join("Hacks", "sofa.package"))
+        self.assertEqual(modchanges.sha256(old), modchanges.sha256(new), "the new file is in place")
+        with self.assertRaises(ValueError):
+            ch.install(self.inst, dl, new, os.path.join("..", "outside.package"))
+        r = ch.undo(self.inst)
+        self.assertEqual(r["differences"], [])
+        self.assertEqual(modchanges.snapshot(dl), before, "the old file is back, exactly")
+
+
+class UpdateRouteTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.dl = os.path.join(self.game, "Downloads")
+        package(os.path.join(self.dl, "Hacks", "sofa.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("Old"), False)])
+        self.page = page_html("Easy Sofa", [(1001, 500, "Sofa.zip")])
+        new = io.BytesIO()
+        with open(package(os.path.join(self.tmp, "new", "sofa.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("New"), False)]), "rb") as f:
+            self.new_pkg = f.read()
+        self.zip = zip_of({"Sofa/sofa.package": self.new_pkg})
+        self.fetched = []
+
+        def fake_get(url, limit=0):
+            self.fetched.append(url)
+            if "getfile.php" in url:
+                return self.zip
+            return self.page
+        self._get, ccsources._get = ccsources._get, fake_get
+        self._packages, cc.GameParts._packages = cc.GameParts._packages, staticmethod(lambda: [])
+        self._game, server.game_start_time = server.game_start_time, lambda: None
+        self.httpd = self.start_server()
+        self.httpd.app.sources.fetch = fake_get
+        self.port = self.httpd.server_address[1]
+
+    def tearDown(self):
+        ccsources._get, cc.GameParts._packages, server.game_start_time = self._get, self._packages, self._game
+        super().tearDown()
+
+    def req(self, method, path, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request(method, path, body=None if body is None else json.dumps(body), headers={"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json"})
+        r = c.getresponse()
+        data = json.loads(r.read())
+        c.close()
+        return r.status, data
+
+    def test_link_check_update_and_undo(self):
+        rel = os.path.join("Hacks", "sofa.package")
+        code, r = self.req("POST", "/api/ccsources", {"instance": self.inst, "action": "link", "files": [rel], "url": "https://modthesims.info/d/289442"})
+        self.assertEqual((code, r["source"]["title"]), (200, "Easy Sofa"))
+        self.assertEqual(self.req("POST", "/api/ccsources", {"instance": self.inst, "action": "check"})[1]["updates"], [])
+        self.page = page_html("Easy Sofa v2", [(1001, 900, "Sofa.zip")])      # the creator uploaded a new version
+        found = self.req("POST", "/api/ccsources", {"instance": self.inst, "action": "check"})[1]["updates"]
+        self.assertEqual([(u["page"], u["files"]) for u in found], [(289442, [rel])])
+        self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "prepare", "pages": [289442]})[0], 200)
+        for _ in range(100):
+            job = self.req("GET", f"/api/ccsources?instance={self.inst}")[1]["update"]
+            if job["state"] != "running":
+                break
+            time.sleep(0.05)
+        self.assertEqual(job["state"], "ready", job)
+        self.assertEqual([[r_ for r_, _ in it["replace"]] for it in job["items"]], [[rel]])
+        with open(os.path.join(self.dl, rel), "rb") as f:
+            self.assertNotEqual(f.read(), self.new_pkg, "nothing changes until you click Install")
+        code, r = self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "install"})
+        self.assertEqual(r["installed"], [rel])
+        with open(os.path.join(self.dl, rel), "rb") as f:
+            self.assertEqual(f.read(), self.new_pkg)
+        self.assertEqual(self.req("POST", "/api/ccsources", {"instance": self.inst, "action": "check"})[1]["updates"], [], "up to date now")
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})
+        with open(os.path.join(self.dl, rel), "rb") as f:
+            self.assertNotEqual(f.read(), self.new_pkg, "Undo brings the old version back")
+        self.assertTrue(all("modthesims.info" in u for u in self.fetched))
+
+    def test_bad_requests(self):
+        for body in ({"instance": self.inst, "action": "link", "files": ["Hacks\\\\sofa.package"], "url": "javascript:alert(1)"},
+                     {"instance": self.inst, "action": "link", "files": ["..\\\\x.package"], "url": "https://modthesims.info/d/1"},
+                     {"instance": self.inst, "action": "zap"}):
+            self.assertEqual(self.req("POST", "/api/ccsources", body)[0], 400, body)
+        self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "install"})[0], 409, "nothing ready")
+        self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "prepare"})[0], 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

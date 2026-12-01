@@ -1,0 +1,210 @@
+"""Where custom content came from, and its updates (only ever when the player asks).
+
+A package file doesn't say where it was downloaded from, and Mod The Sims doesn't put its download number in
+the file names (checked on 56 files from 14 downloads, 2026-12-01). So the player links a file to its page
+once (or the tracker remembers the page when it installs an update), and the link is kept in the data folder:
+<data>/Custom Content Sources.json, by game folder and by the file's path inside Downloads.
+
+Mod The Sims pages (modthesims.info/d/<number>) are read for their title, their downloads and their pictures.
+Each download link is getfile.php?file=<file number>&v=<upload time>: a new upload time, or a new file, on
+the page since it was linked means an update. Other sites are kept as a link only (no update check).
+Nothing is fetched unless the player presses a button; the only sites contacted are modthesims.info and its
+download and picture hosts, and the tracker says who it is ("Sims 2 Tracker"), never who the player is.
+"""
+import html
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import urllib.parse
+import urllib.request
+import zipfile
+
+import safefile
+
+FILE_NAME = "Custom Content Sources.json"
+AGENT = "Sims 2 Tracker"
+MTS_DOMAINS = ("modthesims.info", "modthesims2.com")   # its pages, and its file server (skuld.modthesims2.com) downloads redirect to
+
+
+def mts_host(host):
+    host = (host or "").lower().rstrip(".")
+    return any(host == d or host.endswith("." + d) for d in MTS_DOMAINS)
+PAGE_RE = re.compile(r"^https?://(?:www\.|db\.|direct\.)?modthesims\.info/(?:d/(\d{1,9})(?:/[^?#]*)?|download\.php\?t=(\d{1,9}))", re.I)
+LINK_RE = re.compile(r'<a class="downloadlink" href="(https://chii\.modthesims\.info/getfile\.php\?file=(\d+)&(?:amp;)?v=(\d+))">\s*([^<]+?)\s*</a>')
+IMAGE_RE = re.compile(r'(https://thumbs\.modthesims\.info/getimage\.php\?file=\d+)')
+ARCHIVES = (".zip", ".rar", ".7z")
+MAX_DOWNLOAD = 200_000_000
+
+
+def page_number(url):
+    """The download number of a Mod The Sims page address, or None for any other address."""
+    m = PAGE_RE.match((url or "").strip())
+    return int(m.group(1) or m.group(2)) if m else None
+
+
+def _get(url, limit=MAX_DOWNLOAD):
+    if urllib.parse.urlparse(url).scheme != "https" or not mts_host(urllib.parse.urlparse(url).hostname):
+        raise ValueError("The tracker only fetches from Mod The Sims.")
+    req = urllib.request.Request(url, headers={"User-Agent": AGENT})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        if not mts_host(urllib.parse.urlparse(r.geturl()).hostname):
+            raise ValueError("Mod The Sims sent the download somewhere else, so it wasn't fetched.")
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("That download is too big.")
+    return data
+
+
+def read_page(number, fetch=None):
+    """{"number", "url", "title", "files": [{"file", "v", "name", "url"}], "images": [...]} of a Mod The Sims download page."""
+    url = f"https://modthesims.info/d/{int(number)}"
+    text = (fetch or _get)(url).decode("utf-8", "replace")
+    title = re.search(r"<title>(?:Mod The Sims - )?([^<]*)</title>", text)
+    files = [{"file": int(fid), "v": int(v), "name": html.unescape(name).strip(), "url": html.unescape(link)}
+             for link, fid, v, name in dict.fromkeys(LINK_RE.findall(text))]
+    if not files:
+        raise ValueError("That page has no downloads the tracker can read (is it a Sims 2 download page?).")
+    return {"number": int(number), "url": url, "title": html.unescape(title.group(1)).strip() if title else url,
+            "files": files, "images": list(dict.fromkeys(IMAGE_RE.findall(text)))[:8]}
+
+
+def updates_on(page, known):
+    """The downloads on a page that are new or newer than `known` ({file number: upload time})."""
+    return [f for f in page["files"] if str(f["file"]) not in known or f["v"] > known[str(f["file"])]]
+
+
+class Sources:
+    """The page each Downloads file came from, per game folder (instance id)."""
+
+    def __init__(self, data_dir, fetch=None):
+        self.path = os.path.join(data_dir, FILE_NAME)
+        self.fetch = fetch or _get
+        self.lock = threading.Lock()
+
+    def _load(self):
+        try:
+            import json
+            with open(self.path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def all(self, inst):
+        """{path inside Downloads: {"url", "title", "page", "known": {file: v}, "linked"}}."""
+        return self._load().get(f"game-{int(inst)}", {})
+
+    def link(self, inst, rels, url, page=None):
+        """Link these files to a page. A Mod The Sims page is read now, and what's on it then is taken as
+        the version you have."""
+        url = (url or "").strip()
+        if not re.match(r"^https?://[^\s/$.?#][^\s]*$", url) or len(url) > 500:
+            raise ValueError("That doesn't look like a web address.")
+        number = page_number(url)
+        if number and page is None:
+            page = read_page(number, self.fetch)
+        entry = {"url": page["url"] if page else url, "title": page["title"] if page else url, "page": number,
+                 "known": {str(f["file"]): f["v"] for f in page["files"]} if page else {}, "linked": time.time()}
+        with self.lock:
+            data = self._load()
+            game = data.setdefault(f"game-{int(inst)}", {})
+            for rel in rels:
+                game[rel] = entry
+            safefile.write_json(self.path, data, indent=1)
+        return entry
+
+    def unlink(self, inst, rels):
+        with self.lock:
+            data = self._load()
+            game = data.get(f"game-{int(inst)}", {})
+            for rel in rels:
+                game.pop(rel, None)
+            safefile.write_json(self.path, data, indent=1)
+
+    def moved(self, inst, old_rel, new_rel):
+        """Keep a link when the tracker installs an update under another name."""
+        with self.lock:
+            data = self._load()
+            game = data.get(f"game-{int(inst)}", {})
+            if old_rel in game:
+                game[new_rel] = game.pop(old_rel)
+                safefile.write_json(self.path, data, indent=1)
+
+    def mark_installed(self, inst, number, page):
+        """After an update from a page is installed, what's on it now is the version you have."""
+        with self.lock:
+            data = self._load()
+            for entry in data.get(f"game-{int(inst)}", {}).values():
+                if entry.get("page") == number:
+                    entry["known"] = {str(f["file"]): f["v"] for f in page["files"]}
+                    entry["title"] = page["title"]
+            safefile.write_json(self.path, data, indent=1)
+
+    def check(self, inst):
+        """Read every linked Mod The Sims page (once each) and list the ones with updates:
+        [{"page", "title", "url", "files": [the linked files], "new": [downloads]}], plus pages that couldn't be read."""
+        pages = {}
+        for rel, entry in self.all(inst).items():
+            if entry.get("page"):
+                pages.setdefault(entry["page"], {"entry": entry, "files": []})["files"].append(rel)
+        found, failed = [], []
+        for number, info in sorted(pages.items()):
+            try:
+                page = read_page(number, self.fetch)
+            except (OSError, ValueError) as e:
+                failed.append({"page": number, "title": info["entry"]["title"], "error": str(e)})
+                continue
+            new = updates_on(page, info["entry"].get("known") or {})
+            if new:
+                found.append({"page": number, "title": page["title"], "url": page["url"], "files": sorted(info["files"]), "new": new})
+        return {"updates": found, "failed": failed, "checked": len(pages)}
+
+
+# ---------------------------------------------------------------- unpacking downloads
+
+def _tool(name):
+    """Windows' own tar (it reads .zip, .rar and .7z) or 7-Zip's 7z.exe, if they're there."""
+    if name == "tar":
+        places = [os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "tar.exe")]
+    else:
+        places = [os.path.join(os.environ.get(v, ""), "7-Zip", "7z.exe") for v in ("ProgramFiles", "ProgramFiles(x86)")]
+    return next((p for p in places if os.path.isfile(p)), None)
+
+
+def unpack(archive, dest):
+    """Unpack a .zip (Python itself), or a .rar/.7z (Windows' own tar, which reads most of them; 7-Zip for
+    the rest, if it's installed). Every path is checked to stay inside `dest`. Returns the .package files."""
+    os.makedirs(dest, exist_ok=True)
+    low = archive.lower()
+    if low.endswith(".package"):
+        shutil.copy2(archive, os.path.join(dest, os.path.basename(archive)))
+    elif low.endswith(".zip"):
+        with zipfile.ZipFile(archive) as z:
+            for n in z.namelist():
+                target = os.path.realpath(os.path.join(dest, n))
+                if not target.startswith(os.path.realpath(dest) + os.sep):
+                    raise ValueError("That archive tries to put files outside its folder, so it wasn't unpacked.")
+            z.extractall(dest)
+    elif low.endswith((".rar", ".7z")):
+        tar, seven = _tool("tar"), _tool("7z")
+        ok = False
+        if tar:
+            ok = subprocess.run([tar, "-xf", archive, "-C", dest], capture_output=True, creationflags=0x08000000).returncode == 0
+        if not ok and seven:
+            ok = subprocess.run([seven, "x", "-y", "-o" + dest, archive], capture_output=True, creationflags=0x08000000).returncode == 0
+        if not ok:
+            raise ValueError("Windows couldn't unpack that archive, and 7-Zip isn't installed. Unpack it yourself, then install the .package files.")
+    else:
+        raise ValueError("That isn't a .package file or an archive the tracker can unpack (.zip, .rar or .7z).")
+    out = []
+    real = os.path.realpath(dest)
+    for dp, _, fn in os.walk(dest):
+        for f in fn:
+            full = os.path.realpath(os.path.join(dp, f))
+            if not full.startswith(real + os.sep):
+                raise ValueError("That archive put files outside its folder, so nothing was installed.")
+            if f.lower().endswith(".package"):
+                out.append(full)
+    return sorted(out)

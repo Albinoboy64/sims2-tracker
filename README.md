@@ -245,6 +245,19 @@ Fears.
   clear yes. When you close the game after a change, the tracker asks whether
   everything worked: yes sends the backups to the Recycle Bin, no puts
   everything back (or it asks again next time).
+  **🔗 Where's it from?** links a file to the page you got it from (package files
+  don't say where they came from): paste the address, or **🔎 Find it on Mod The
+  Sims**. For Mod The Sims pages, **🖼 Pictures from the page** shows its
+  screenshots and **🔄 Check for updates** reads the pages you linked (only when
+  you press it) and lists the mods with a new version. **⬇ Update** (or **Update
+  all**) downloads them, unpacks .zip, .rar and .7z files (with Windows' own
+  tools, or 7-Zip for the rest), works out which of your files each new one
+  replaces (versions you didn't choose are left out), and runs the full check
+  with the update in, all before anything changes; then it shows you the plan
+  and any new problems, and installs only when you say so, putting the old
+  files aside first. **📥 Install an update I downloaded…** does the same with a
+  file you downloaded yourself. Updates are part of the same change, so **↩
+  Undo** and the question after playing cover them too.
 
 ### Versions & Backups
 
@@ -330,9 +343,12 @@ are kept in `data\backups`). Sims who move away or are deleted from the game
 stay in the tracker.
 
 The tracker never sends your data anywhere (the phone view, if you turn it on,
-only answers your own devices at home). The only thing it fetches from the
-internet is the update check on this GitHub page (you can turn it off in
-⚙ Settings).
+only answers your own devices at home). By itself it only fetches the update
+check on this GitHub page (you can turn it off in ⚙ Settings). Custom content
+pages on Mod The Sims are read only when you press a button (link a file, check
+for updates, show pictures, update), and then the tracker only tells Mod The
+Sims which page it wants, as "Sims 2 Tracker"; the links you make stay in your
+data folder.
 
 ## If something isn't right
 
@@ -416,7 +432,12 @@ internet is the update check on this GitHub page (you can turn it off in
   keeps its record of Downloads and the put-aside files under
   `data\Custom Content Changes`, writes each step down before doing it (so a
   crash halfway is finished at the next start), and copies and checks a file
-  before the original goes when it moves between drives.
+  before the original goes when it moves between drives. Sources and updates
+  (`ccsources.py`): links are kept in `data\Custom Content Sources.json`; a Mod
+  The Sims download link is `getfile.php?file=<number>&v=<upload time>`, so a
+  newer upload time or a new file on a page is an update; only Mod The Sims'
+  own domains (modthesims.info, and modthesims2.com, its file server) are ever
+  contacted, and archives are checked so nothing unpacks outside its folder.
 - How the save is read: aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come

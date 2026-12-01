@@ -56,6 +56,8 @@ def tidy_leftovers(data_dir, app_dir):
         for n in names:
             if n.endswith(TEMP) or n in extra or (folder.endswith("backups") and n.endswith(".db.part")):
                 _drop(os.path.join(folder, n), gone)
+    # Updates being got ready (downloaded and unpacked) are only ever needed while the tracker runs.
+    _drop(os.path.join(data_dir, "Custom Content Changes", "_incoming"), gone)
     # Custom content change sets: a set being made, or a file being copied in, ends in TEMP.
     for dp, dirs, files in os.walk(os.path.join(data_dir, "Custom Content Changes"), topdown=True):
         for n in dirs + files:

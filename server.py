@@ -32,6 +32,7 @@ import discovery
 import cc
 import ccdeps
 import ccscan
+import ccsources
 import modchanges
 import phone
 import face3d
@@ -45,7 +46,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.39"
+VERSION = "6.40"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -786,6 +787,36 @@ def pick_folder(title="Choose your Sims 2 folder (the one with a Neighborhoods f
         _dialog_lock.release()
 
 
+def pick_file(title="Choose the update you downloaded (a .package, .zip, .rar or .7z file)"):
+    """Windows' own file picker, shown on top of the tracker window. Returns a path or None."""
+    if os.name != "nt" or not _dialog_lock.acquire(blocking=False):
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class OPENFILENAMEW(ctypes.Structure):
+            _fields_ = [("lStructSize", wintypes.DWORD), ("hwndOwner", wintypes.HWND), ("hInstance", wintypes.HINSTANCE),
+                        ("lpstrFilter", wintypes.LPCWSTR), ("lpstrCustomFilter", wintypes.LPWSTR), ("nMaxCustFilter", wintypes.DWORD),
+                        ("nFilterIndex", wintypes.DWORD), ("lpstrFile", wintypes.LPWSTR), ("nMaxFile", wintypes.DWORD),
+                        ("lpstrFileTitle", wintypes.LPWSTR), ("nMaxFileTitle", wintypes.DWORD), ("lpstrInitialDir", wintypes.LPCWSTR),
+                        ("lpstrTitle", wintypes.LPCWSTR), ("Flags", wintypes.DWORD), ("nFileOffset", wintypes.WORD),
+                        ("nFileExtension", wintypes.WORD), ("lpstrDefExt", wintypes.LPCWSTR), ("lCustData", wintypes.LPARAM),
+                        ("lpfnHook", ctypes.c_void_p), ("lpTemplateName", wintypes.LPCWSTR), ("pvReserved", ctypes.c_void_p),
+                        ("dwReserved", wintypes.DWORD), ("FlagsEx", wintypes.DWORD)]
+        comdlg, user32 = ctypes.WinDLL("comdlg32"), ctypes.WinDLL("user32")
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        buf = ctypes.create_unicode_buffer(1024)
+        filt = "Mods (*.package, *.zip, *.rar, *.7z)\0*.package;*.zip;*.rar;*.7z\0\0"
+        start = os.path.join(os.path.expanduser("~"), "Downloads")
+        ofn = OPENFILENAMEW(ctypes.sizeof(OPENFILENAMEW), user32.GetForegroundWindow(), None, filt, None, 0, 1, buf, 1024,
+                            None, 0, start if os.path.isdir(start) else None, title, 0x00001000 | 0x00000800 | 0x00080000 | 0x00000008,
+                            0, 0, None, 0, None, None, None, 0, 0)   # file must exist, path must exist, Explorer style, keep folder
+        return buf.value if comdlg.GetOpenFileNameW(ctypes.byref(ofn)) and buf.value else None
+    finally:
+        _dialog_lock.release()
+
+
 # ---------------------------------------------------------------- HTTP
 class App:
     """Everything one tracker server works with: its database, save watcher and phone view, and the jobs and
@@ -801,6 +832,9 @@ class App:
         self.packs_cache, self.space_cache = (0, None), (0.0, None)
         # changes to each game's Downloads folder, only on the player's click (see modchanges.py)
         self.changes = modchanges.Changes(watcher.data_dir) if watcher is not None else None
+        # where custom content came from, and update downloads (only when the player asks; see ccsources.py)
+        self.sources = ccsources.Sources(watcher.data_dir) if watcher is not None else None
+        self.updates, self.update_lock = {}, threading.Lock()   # game folder -> its update job
 
 
 class Server(ThreadingHTTPServer):
@@ -1050,6 +1084,169 @@ class Handler(BaseHTTPRequestHandler):
             job["state"], job["error"] = "error", "The check stopped with an error. The details are in tracker.log."
         finally:
             job["progress"], job["finished"] = 1.0, time.time()
+
+    def _sources_action(self, body):
+        inst_id, action = body.get("instance"), body.get("action")
+        if not isinstance(inst_id, int) or action not in ("link", "unlink", "check"):
+            return self._send(400, {"error": "bad request"})
+        inst, folder = self._cc_folder(inst_id)
+        if not inst:
+            return self._send(404, {"error": "That game folder isn't known to the tracker."})
+        if action == "check":
+            try:
+                return self._send(200, self.app.sources.check(inst_id))
+            except OSError as e:
+                return self._send(200, {"updates": [], "failed": [], "checked": 0, "error": f"Mod The Sims couldn't be reached ({e})."})
+        files = body.get("files")
+        if not isinstance(files, list) or not files or len(files) > 500 or not all(isinstance(f, str) for f in files):
+            return self._send(400, {"error": "bad request"})
+        if action == "unlink":
+            self.app.sources.unlink(inst_id, files)
+            return self._send(200, {"ok": True})
+        if any(not ccscan.file_in(folder, f) for f in files):
+            return self._send(400, {"error": "Some of those files aren't in the Downloads folder any more."})
+        try:
+            entry = self.app.sources.link(inst_id, files, body.get("url"))
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        except OSError as e:
+            return self._send(200, {"error": f"Mod The Sims couldn't be reached ({e}). Try again later."})
+        return self._send(200, {"ok": True, "source": entry})
+
+    def _update_action(self, body):
+        inst_id, action = body.get("instance"), body.get("action")
+        if not isinstance(inst_id, int) or action not in ("prepare", "install", "cancel"):
+            return self._send(400, {"error": "bad request"})
+        inst, folder = self._cc_folder(inst_id)
+        if not inst:
+            return self._send(404, {"error": "That game folder isn't known to the tracker."})
+        with self.app.update_lock:
+            job = self.app.updates.get(inst_id) or {}
+            if action == "cancel":
+                if job.get("state") != "running":
+                    self._update_cleanup(inst_id)
+                return self._send(200, {"ok": True})
+            if action == "install":
+                if job.get("state") != "ready":
+                    return self._send(409, {"error": "There's no update ready to install."})
+                if self.watcher.game_running or game_start_time() is not None:
+                    return self._send(409, {"error": "Close The Sims 2 first: the game reads these files while it runs."})
+                job["state"] = "installing"
+            elif job.get("state") in ("running", "installing"):
+                return self._send(409, {"error": "An update is already being got ready."})
+        if action == "install":
+            return self._send(200, self._update_install(inst_id, folder))
+        pages = body.get("pages") or []
+        if not isinstance(pages, list) or not all(isinstance(n, int) for n in pages) or len(pages) > 200:
+            return self._send(400, {"error": "bad request"})
+        picked = None
+        if body.get("file"):   # an update the player downloaded: Windows' own file picker
+            if not isinstance(body["file"], str) or not ccscan.file_in(folder, body["file"]):
+                return self._send(400, {"error": "That file isn't in the Downloads folder any more."})
+            picked = pick_file()
+            if not picked:
+                return self._send(200, {"ok": False, "cancelled": True})
+        elif not pages:
+            return self._send(400, {"error": "bad request"})
+        self.app.updates[inst_id] = {"state": "running", "progress": 0.0, "text": "Starting…", "started": time.time()}
+        threading.Thread(target=self._update_prepare, args=(inst_id, folder, pages, body.get("file"), picked), daemon=True, name="cc-update").start()
+        return self._send(200, {"ok": True})
+
+    def _update_cleanup(self, inst_id):
+        job = self.app.updates.pop(inst_id, None) or {}
+        if job.get("_work"):
+            shutil.rmtree(job["_work"], ignore_errors=True)
+
+    def _update_prepare(self, inst_id, folder, pages, file_rel, picked):
+        """Download (from Mod The Sims) or take the picked file, unpack it, work out what replaces what, and
+        check Downloads as it would be afterwards. Nothing in Downloads changes here."""
+        job = self.app.updates[inst_id]
+        work = os.path.join(self.watcher.data_dir, modchanges.ROOT_NAME, "_incoming", time.strftime("%Y%m%d-%H%M%S"))
+        job["_work"] = work
+        items, skipped = [], []
+        try:
+            sources = self.app.sources.all(inst_id)
+            if picked:
+                job["text"] = "Unpacking the file you picked…"
+                pkgs = ccsources.unpack(picked, os.path.join(work, "x", "picked"))
+                src = sources.get(file_rel)
+                rels = sorted(r for r, e in sources.items() if src and e.get("page") == src.get("page")) or [file_rel]
+                items.append(self._update_plan(os.path.basename(picked), None, None, rels, pkgs, every=True))
+            for k, number in enumerate(pages):
+                job["text"] = f"Downloading from Mod The Sims ({k + 1} of {len(pages)})…"
+                job["progress"] = 0.6 * k / max(1, len(pages))
+                rels = sorted(r for r, e in sources.items() if e.get("page") == number)
+                entry = sources[rels[0]] if rels else {}
+                page = ccsources.read_page(number)
+                for f in ccsources.updates_on(page, entry.get("known") or {}):
+                    name = re.sub(r'[\\/:*?"<>|]', "_", f["name"])
+                    dest = os.path.join(work, "dl", str(number), name)
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    with open(dest, "wb") as out:
+                        out.write(ccsources._get(f["url"]))
+                    try:
+                        pkgs = ccsources.unpack(dest, os.path.join(work, "x", str(number), str(f["file"])))
+                    except (ValueError, OSError, zipfile.BadZipFile) as e:
+                        skipped.append(f"{f['name']} ({page['title']}): {e}")
+                        continue
+                    plan = self._update_plan(page["title"], number, page, rels, pkgs)
+                    if plan["replace"]:
+                        items.append(plan)
+                    else:
+                        skipped.append(f"{f['name']} ({page['title']}): none of its files are ones you have, so it isn't installed (a version you didn't choose, perhaps)")
+            job["text"] = "Checking your custom content with the update in it…"
+            job["progress"] = 0.7
+            overlay = {rel: pkg for it in items for rel, pkg in it["replace"] + it["add"]}
+            problems = []
+            if overlay:
+                game = ccscan.GameIndex(cc.GameParts._packages).ready()
+                before = {(f["kind"], tuple(f["files"])) for f in ccscan.scan(folder, game)["findings"] if f["level"] == "problem"}
+                after = ccscan.scan(folder, game, overlay=overlay)
+                problems = [f for f in after["findings"] if f["level"] == "problem" and (f["kind"], tuple(f["files"])) not in before
+                            and set(f["files"]) & set(overlay)]
+            job.update(state="ready", progress=1.0, text="", items=[{k: v for k, v in it.items() if k != "_page"} for it in items],
+                       skipped=skipped, problems=problems, _items=items)
+        except (OSError, ValueError, zipfile.BadZipFile) as e:
+            log.warning("Getting a custom content update ready failed: %s", e)
+            job.update(state="error", error=str(e))
+            shutil.rmtree(work, ignore_errors=True)
+        except Exception:  # noqa: BLE001
+            log.exception("Getting a custom content update ready failed")
+            job.update(state="error", error="Something went wrong. The details are in tracker.log.")
+            shutil.rmtree(work, ignore_errors=True)
+
+    @staticmethod
+    def _update_plan(title, number, page, rels, pkgs, every=False):
+        """What one download replaces: a package with the same name as one of yours replaces it; the rest of the
+        download's packages are added beside them (only if it replaces something, or the player picked it)."""
+        by_name = {os.path.basename(r).lower(): r for r in rels}
+        home = os.path.dirname(rels[0]) if rels else ""
+        replace, add = [], []
+        for p in pkgs:
+            rel = by_name.get(os.path.basename(p).lower())
+            (replace if rel else add).append([rel or os.path.join(home, os.path.basename(p)), p])
+        if not replace and not every:
+            add = []
+        return {"title": title, "page": number, "replace": replace, "add": add, "_page": page,
+                "kept": sorted(set(rels) - {r for r, _ in replace})}
+
+    def _update_install(self, inst_id, folder):
+        job = self.app.updates[inst_id]
+        done, errors = [], []
+        try:
+            for it in job.get("_items", []):
+                for rel, pkg in it["replace"] + it["add"]:
+                    try:
+                        done.append(self.app.changes.install(inst_id, folder, pkg, rel, f"update: {it['title']}"))
+                    except (OSError, ValueError) as e:
+                        errors.append(f"{rel}: {e}")
+                if it.get("page") and it.get("_page"):
+                    self.app.sources.mark_installed(inst_id, it["page"], it["_page"])
+                    if it["add"]:
+                        self.app.sources.link(inst_id, [r for r, _ in it["add"]], it["_page"]["url"], page=it["_page"])
+        finally:
+            self._update_cleanup(inst_id)
+        return {"installed": done, "errors": errors, **self._mods_status(inst_id)}
 
     def _mods_status(self, inst_id):
         st = self.app.changes.status(inst_id) if self.app.changes else None
@@ -1317,6 +1514,22 @@ class Handler(BaseHTTPRequestHandler):
                 pic = d.pop("picture")
                 d["picture"] = "data:image/png;base64," + base64.b64encode(pic).decode() if pic else None
                 return self._send(200, d)
+            if path == "/api/ccsources":   # the page each Downloads file came from, and the update job
+                try:
+                    inst_id = int(qs.get("instance", [""])[0])
+                except ValueError:
+                    return self._send(400, {"error": "bad request"})
+                job = self.app.updates.get(inst_id) or {"state": "idle"}
+                return self._send(200, {"sources": self.app.sources.all(inst_id), "update": {k: v for k, v in job.items() if not k.startswith("_")}})
+            if path == "/api/ccsources/pictures":   # a page's pictures, fetched from Mod The Sims only when asked
+                try:
+                    number = int(qs.get("page", [""])[0])
+                    pics = []
+                    for url in ccsources.read_page(number)["images"][:6]:
+                        pics.append("data:image/jpeg;base64," + base64.b64encode(ccsources._get(url, 3_000_000)).decode())
+                except (ValueError, OSError) as e:
+                    return self._send(200, {"pictures": [], "error": str(e)})
+                return self._send(200, {"pictures": pics})
             if path == "/api/mods":   # the open custom content change set of one game folder, if any
                 try:
                     inst_id = int(qs.get("instance", [""])[0])
@@ -1786,6 +1999,10 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         ph.stop()
                 return self._send(200, ph.status())
+            if path == "/api/ccsources":   # link files to their page, unlink, or check the pages for updates
+                return self._sources_action(body)
+            if path == "/api/ccupdate":   # get an update ready (download, unpack, check), install it, or cancel
+                return self._update_action(body)
             if path == "/api/mods":   # put files aside, undo, or confirm it all works (only on a click, game closed)
                 return self._mods_action(body)
             if path == "/api/ccscan":   # start (or stop) a custom content check: it only reads files

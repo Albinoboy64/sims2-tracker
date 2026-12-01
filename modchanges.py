@@ -125,18 +125,46 @@ class Changes:
             moved = 0
             for rel in rels:
                 full = ccscan.file_in(downloads, rel)
-                if not full:
-                    continue
-                rel = os.path.relpath(full, os.path.realpath(downloads))
-                entry = {"kind": "aside", "rel": rel, "sha256": sha256(full), "size": os.path.getsize(full), "reason": reason, "at": time.time()}
-                state["pending"] = entry   # written first: a crash halfway is finished by recover()
-                self._save(folder, state)
-                _move_checked(full, os.path.join(folder, "files", rel))
-                state["actions"].append(entry)
-                state["pending"] = None
-                self._save(folder, state)
-                moved += 1
+                if full:
+                    self._aside(folder, state, full, os.path.relpath(full, os.path.realpath(downloads)), reason)
+                    moved += 1
             return moved
+
+    def _aside(self, folder, state, full, rel, reason):
+        entry = {"kind": "aside", "rel": rel, "sha256": sha256(full), "size": os.path.getsize(full), "reason": reason, "at": time.time()}
+        state["pending"] = entry   # written first: a crash halfway is finished by recover()
+        self._save(folder, state)
+        _move_checked(full, os.path.join(folder, "files", rel))
+        state["actions"].append(entry)
+        state["pending"] = None
+        self._save(folder, state)
+
+    def install(self, inst, downloads, src, rel, reason=""):
+        """Copy a new file into Downloads at `rel` (an update, or a new file of one). A file already there is
+        put aside first, so Undo brings it back. Returns the path inside Downloads."""
+        root = os.path.realpath(downloads)
+        target = os.path.realpath(os.path.join(root, rel))
+        if os.path.commonpath([root, target]) != root or target == root or not target.lower().endswith(".package"):
+            raise ValueError("That isn't a place for a package inside Downloads.")
+        rel = os.path.relpath(target, root)
+        with self.lock:
+            folder, state = self._start(inst, downloads)
+            if os.path.exists(target):
+                self._aside(folder, state, target, rel, "replaced by an update")
+            entry = {"kind": "install", "rel": rel, "sha256": sha256(src), "reason": reason, "at": time.time()}
+            state["pending"] = entry
+            self._save(folder, state)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            tmp = target + safefile.TEMP
+            shutil.copy2(src, tmp)
+            if sha256(tmp) != entry["sha256"]:
+                os.remove(tmp)
+                raise OSError("The copy didn't match the download, so it wasn't installed.")
+            os.replace(tmp, target)
+            state["actions"].append(entry)
+            state["pending"] = None
+            self._save(folder, state)
+            return rel
 
     def undo(self, inst):
         """Put back everything the open set moved, then compare Downloads with its record.
@@ -150,7 +178,12 @@ class Changes:
             downloads = state["downloads"]
             restored = 0
             for entry in reversed(state["actions"]):
-                if entry["kind"] == "aside":
+                if entry["kind"] == "install":   # taken out again (kept in the set, not deleted)
+                    target = os.path.join(downloads, entry["rel"])
+                    if os.path.exists(target) and sha256(target) == entry["sha256"]:
+                        _move_checked(target, os.path.join(folder, "installed, then undone", entry["rel"]))
+                        restored += 1
+                elif entry["kind"] == "aside":
                     kept = os.path.join(folder, "files", entry["rel"])
                     target = os.path.join(downloads, entry["rel"])
                     if not os.path.exists(kept):
@@ -204,6 +237,15 @@ class Changes:
             entry = state.get("pending")
             if not entry:
                 return None
+            if entry["kind"] == "install":   # a copy into Downloads cut short: its half-made file goes
+                target = os.path.join(state["downloads"], entry["rel"])
+                if os.path.exists(target + safefile.TEMP):
+                    os.remove(target + safefile.TEMP)
+                if os.path.exists(target) and sha256(target) == entry["sha256"]:
+                    state["actions"].append(entry)
+                state["pending"] = None
+                self._save(folder, state)
+                return entry["rel"]
             src = os.path.join(state["downloads"], entry["rel"])
             kept = os.path.join(folder, "files", entry["rel"])
             for half in (kept + safefile.TEMP,):

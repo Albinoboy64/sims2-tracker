@@ -447,8 +447,10 @@ def _files(folder):
     return sorted(out, key=lambda p: os.path.relpath(p, folder).lower())
 
 
-def scan(folder, game, progress=None, stop=None):
-    """A report on one Downloads folder. `game` is a ready GameIndex (or None to skip the game checks)."""
+def scan(folder, game, progress=None, stop=None, overlay=None, without=()):
+    """A report on one Downloads folder. `game` is a ready GameIndex (or None to skip the game checks).
+    A preview of the folder after an update: `overlay` {path inside Downloads: file elsewhere} adds files
+    (or stands in for ones there) and `without` leaves files out, without changing anything on disk."""
     rep = {"folder": folder, "exists": os.path.isdir(folder), "files": 0, "packages": 0, "size": 0, "findings": []}
     if not rep["exists"]:
         return rep
@@ -457,7 +459,12 @@ def scan(folder, game, progress=None, stop=None):
     def add(kind, level, files, detail, what, **extra):
         find.append({"kind": kind, "level": level, "files": files, "detail": detail, "what": what, **extra})
 
-    paths = _files(folder)
+    skip = {os.path.normcase(r) for r in list(without) + list(overlay or {})}
+    pairs = [(p, os.path.relpath(p, folder)) for p in _files(folder)]
+    pairs = [(p, r) for p, r in pairs if os.path.normcase(r) not in skip] + [(p, r) for r, p in (overlay or {}).items()]
+    pairs.sort(key=lambda pr: pr[1].lower())   # the game's load order
+    paths = [p for p, _ in pairs]
+    rels = {p: r for p, r in pairs}
     rep["files"] = len(paths)
     order = {}                              # load order: alphabetical by path inside Downloads
     digests = {}                            # whole-file hash -> files
@@ -475,7 +482,7 @@ def scan(folder, game, progress=None, stop=None):
             raise InterruptedError("stopped")
         if progress and n % 20 == 0:
             progress(0.15 + 0.75 * n / max(1, len(paths)))
-        rel = os.path.relpath(path, folder)
+        rel = rels[path]
         low = rel.lower()
         try:
             size = os.path.getsize(path)

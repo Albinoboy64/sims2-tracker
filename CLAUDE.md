@@ -10,6 +10,8 @@ touches their real game or their own copy of the tracker.
   (`modchanges.py`: game closed, a record of Downloads first, never deleting, a second yes for files in use). Test on copies of saves (a scratch folder with its own `--data` folder and a port other than
   8722/8723), never the real `Neighborhoods` folder.
 - Never launch The Sims 2 without asking first.
+- Network: the tracker contacts GitHub (its own update check) and, only when the owner presses a custom content button,
+  Mod The Sims' own domains (`ccsources.mts_host`). Tests never touch the network (stub `ccsources._get`).
 - The owner's own tracker runs from their Downloads folder and updates itself from GitHub releases: don't quit it.
   `dist\` is only the build output.
 - The tests never touch real saves, the network or other windows: keep it that way (stub `os.startfile`,
