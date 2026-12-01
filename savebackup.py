@@ -56,7 +56,7 @@ def list_backups(data_dir, key):
     return sorted(out, key=lambda b: b["made"], reverse=True)
 
 
-def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None):
+def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progress=None):
     """Zip the neighborhood folder. Returns the backup's file name. Raises ValueError with a
     friendly message if it can't be done (e.g. the game saved while copying).
 
@@ -85,14 +85,18 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None):
     final, tmp = os.path.join(dest, name), os.path.join(dest, name + ".part")
     top = os.path.basename(os.path.normpath(hood_path))
     try:
+        done = 0
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
             for dirpath, _, files in os.walk(hood_path):
                 for f in files:
                     full = os.path.join(dirpath, f)
                     try:
                         z.write(full, os.path.join(top, os.path.relpath(full, hood_path)))
+                        done += os.path.getsize(full)
                     except FileNotFoundError:
                         raise ValueError("The game changed its files while the backup was being made. It will try again.") from None
+                    if progress:
+                        progress(done, size)
         after, _, _ = _newest_change(hood_path)
         if after != before:
             raise ValueError("The game saved while the backup was being made. It will try again.")

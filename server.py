@@ -34,7 +34,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "5.8"
+VERSION = "5.9"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -75,6 +75,21 @@ def setup_logging(data_dir):
 
 
 GAME_EXE_RE = re.compile(r"sims2\w*\.exe", re.I)   # Sims2.exe, Sims2EP9.exe, Sims2RPC.exe, ...
+NOT_THE_GAME_RE = re.compile(r"bodyshop|crash|report|setup|unins|config", re.I)
+
+
+def is_game_exe(path):
+    """Is this running program The Sims 2 itself? Any Sims2*.exe (every edition so far), or any other
+    program in a Sims 2 install's TSBin folder (in case an edition, such as the Legacy Collection on
+    Steam, names it differently), except Body Shop and helper tools."""
+    name = os.path.basename(path)
+    if NOT_THE_GAME_RE.search(name):
+        return False
+    if GAME_EXE_RE.fullmatch(name):
+        return True
+    parts = [p.lower() for p in re.split(r"[\\/]", path)]
+    return (len(parts) > 1 and parts[-2] == "tsbin" and name.lower().endswith(".exe")
+            and any(p.startswith(("the sims 2", "the sims\u2122 2")) for p in parts))
 
 
 def game_start_time():
@@ -103,7 +118,7 @@ def game_start_time():
             buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
             if not k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
                 continue
-            if not GAME_EXE_RE.fullmatch(os.path.basename(buf.value)):
+            if not is_game_exe(buf.value):
                 continue
             t = [wintypes.FILETIME() for _ in range(4)]
             if k32.GetProcessTimes(h, *(ctypes.byref(x) for x in t)):

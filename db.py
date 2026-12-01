@@ -605,6 +605,13 @@ class Store:
             a = f"hood:{key}:"
             self.conn.execute("DELETE FROM settings WHERE substr(key, 1, ?)=? OR key=?", (len(a), a, f"backup_stamp:{key}"))
 
+    def version_history(self, key, limit=12):
+        """A version's timeline: made, swapped in and out, restored, renamed (newest first)."""
+        with self.lock:
+            return [{"at": r["stamp"], "text": r["new"]} for r in self.conn.execute(
+                "SELECT stamp, new FROM changes WHERE hood=? AND subject='hood' AND field='version' ORDER BY stamp DESC LIMIT ?",
+                (key, limit))]
+
     def hood_summary(self, key):
         """Name, last save and head counts of a neighborhood (live or stored), from the tracker's data."""
         with self.lock:

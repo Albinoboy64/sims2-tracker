@@ -76,11 +76,12 @@ def is_location(folder):
     if not os.path.isdir(nb) or _is_template(folder):
         return False
     try:
-        for entry in os.scandir(nb):
-            if entry.is_dir() and os.path.isfile(os.path.join(entry.path, entry.name + "_Neighborhood.package")):
-                return True
-            if entry.is_dir() and any(f.endswith("_Neighborhood.package") for f in os.listdir(entry.path)):
-                return True
+        with os.scandir(nb) as entries:
+            for entry in entries:
+                if entry.is_dir() and os.path.isfile(os.path.join(entry.path, entry.name + "_Neighborhood.package")):
+                    return True
+                if entry.is_dir() and any(f.endswith("_Neighborhood.package") for f in os.listdir(entry.path)):
+                    return True
     except OSError:
         return False
     return False

@@ -32,6 +32,8 @@ DEFAULT_ROOTS = [
     r"C:\Program Files (x86)\EA Games\The Sims 2 Ultimate Collection",
     r"C:\Program Files (x86)\EA GAMES\The Sims 2",
     r"C:\Program Files\EA Games\The Sims 2 Legacy Collection",
+    r"C:\Program Files\EA Games\The Sims 2 Legacy",
+    r"C:\Program Files (x86)\Steam\steamapps\common\The Sims 2 Legacy Collection",
 ]
 
 

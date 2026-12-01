@@ -103,7 +103,7 @@ class VersionTests(TempCase):
         self.game_original()
         real = hoodversions.copy_tree
 
-        def broken(src, dst):
+        def broken(src, dst, progress=None):
             raise ValueError("The copy didn't check out")
         hoodversions.copy_tree = broken
         try:
@@ -129,6 +129,28 @@ class VersionTests(TempCase):
         self.assertFalse(os.path.exists(self.vm.shelf(v["id"])))
         self.assertEqual(self.families(key), [])
         self.assertEqual(read_marker(self.live, self.CODE), "original")
+
+    def test_history_follows_each_version(self):
+        self.vm.copy_live(self.home, "Copy A")
+        [a] = self.stored()
+        a_key = hoodversions.shelf_key(a["id"])
+        self.vm.rename(a_key, "Legacy run")
+        self.vm.switch(a["id"], store_as="Main")
+        [main] = self.stored()
+        live = [e["text"] for e in self.store.version_history(self.home)]
+        self.assertEqual(live[0], "Put in your game")
+        self.assertTrue(any(t.startswith("Renamed from") for t in live), live)
+        self.assertTrue(any(t.startswith("Made as a new version") for t in live), live)
+        stored = [e["text"] for e in self.store.version_history(hoodversions.shelf_key(main["id"]))]
+        self.assertEqual(stored[0], "Taken out of your game and stored in the tracker")
+
+    def test_progress_is_reported_while_copying(self):
+        seen = []
+        hoodversions.copy_tree(self.live, os.path.join(self.tmp, "copy", self.CODE), lambda d, t: seen.append((d, t)))
+        self.assertTrue(seen)
+        self.assertEqual(seen[-1][0], seen[-1][1], "ends at 100%")
+        self.vm.copy_live(self.home, "Copy B")
+        self.assertEqual(self.vm.job.get("pct"), 100)
 
     def test_rename_and_bad_names(self):
         self.vm.copy_live(self.home, "Copy A")

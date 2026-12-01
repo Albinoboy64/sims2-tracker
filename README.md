@@ -39,6 +39,12 @@ or EA app), OneDrive copies, backups and other drives. Each one is kept separate
 with its own neighborhoods, so copies of the same neighborhood never get mixed
 up. Custom neighborhoods are picked up like any other.
 
+For the Legacy Collection on Steam, the tracker looks in every Steam library
+(including ones on other drives) for `steamapps\common\The Sims 2 Legacy
+Collection`, and finds your saves in `Documents\EA Games\The Sims 2 Legacy`.
+That layout is covered by the automatic tests, but hasn't been tried on a real
+Steam copy yet; if anything doesn't show up, please open an issue.
+
 Switch between games with the 🎮 button at the top, and between neighborhoods
 with the round picture buttons next to it.
 

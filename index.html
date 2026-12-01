@@ -97,6 +97,12 @@ button:disabled { cursor: default; opacity: .5; }
 .bk-list li.flash { animation: verflash 1.6s ease-out; border-radius: 8px; }
 @keyframes verflash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .ver-stored-note { margin: -4px 0 8px; }
+.pbar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 6px 0 2px; max-width: 320px; }
+.pbar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .4s; }
+.ver-hist { list-style: none; margin: 6px 0 0; padding: 0 0 0 4px; border-left: 2px solid var(--line); }
+.ver-hist li { position: relative; padding: 2px 0 6px 12px; font-size: 12.5px; }
+.ver-hist li::before { content: ""; position: absolute; left: -6px; top: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.ver-hist small { display: block; color: var(--muted); }
 .hood-card { width: 330px; padding: 4px; }
 .kind { display: flex; gap: 8px; align-items: flex-start; text-align: left; }
 .kind .ki { font-size: 18px; width: 24px; flex: none; text-align: center; line-height: 1.25; }
@@ -952,6 +958,7 @@ $("#hoods").onclick = e => {
 $("#hoods").addEventListener("contextmenu", e => {
   const b = e.target.closest(".hood"); if (!b) return;
   e.preventDefault();
+  if (lastPointer === "touch") return;
   if (b.dataset.stored) { hideHoodCard(); return openPanel({kind: "versions", home: b.dataset.stored}); }
   const r = b.getBoundingClientRect();
   openHoodMenu(b.dataset.id, e.clientX || r.left, e.clientY || r.bottom);
@@ -1096,6 +1103,41 @@ $("#hoodCard").addEventListener("click", e => {
   hideHoodCard();
   openPanel(b.dataset.hc === "bk" ? {kind: "versions", home: id, openBk: id, focus: id} : {kind: "versions", home: id});
 });
+/* Keyboard: the card appears when a neighborhood button gets focus (Tab), ↓ moves into it, Esc closes it. */
+$("#hoods").addEventListener("focusin", e => {
+  const pill = e.target.closest(".hood"); if (!pill || pill.matches(":hover")) return;
+  clearTimeout(hoodCardTimer);
+  hoodCardTimer = setTimeout(() => showHoodCard(pill), 300);
+});
+const hoodCardBlur = e => { if (!e.relatedTarget?.closest?.("#hoodCard, #hoods .hood")) { clearTimeout(hoodCardTimer); hideHoodCard(); } };
+$("#hoods").addEventListener("focusout", hoodCardBlur);
+$("#hoodCard").addEventListener("focusout", hoodCardBlur);
+$("#hoods").addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" && !$("#hoodCard").hidden) { e.preventDefault(); $("#hoodCard").querySelector("button:not(:disabled)")?.focus(); }
+});
+$("#hoodCard").addEventListener("keydown", e => {
+  const items = [...$("#hoodCard").querySelectorAll("button:not(:disabled)")], i = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus(); }
+  else if (e.key === "Escape") {
+    e.preventDefault(); e.stopPropagation();
+    const id = hoodCardFor; hideHoodCard();
+    $(`#hoods .hood[data-id="${CSS.escape(id || "")}"], #hoods .hood[data-stored="${CSS.escape(id || "")}"]`)?.focus();
+  }
+});
+/* Touch: press and hold a neighborhood to see its card (a quick tap still shows the neighborhood). */
+let hoodPress = null, hoodPressed = false, lastPointer = "mouse";
+$("#hoods").addEventListener("pointerdown", e => {
+  lastPointer = e.pointerType;
+  const pill = e.target.closest(".hood");
+  if (e.pointerType !== "touch" || !pill) return;
+  hoodPressed = false;
+  clearTimeout(hoodPress);
+  hoodPress = setTimeout(() => { hoodPressed = true; showHoodCard(pill); }, 500);
+});
+["pointerup", "pointercancel", "pointerleave"].forEach(t => $("#hoods").addEventListener(t, () => clearTimeout(hoodPress)));
+$("#hoods").addEventListener("pointermove", e => { if (e.pointerType === "touch" && Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(hoodPress); });
+$("#hoods").addEventListener("click", e => { if (hoodPressed) { hoodPressed = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+document.addEventListener("pointerdown", e => { if (e.pointerType === "touch" && !e.target.closest("#hoodCard, #hoods")) hideHoodCard(); });
 $("#hoods").addEventListener("mousedown", hideHoodCard);
 $("#hoods").addEventListener("scroll", hideHoodCard);
 addEventListener("blur", hideHoodCard);
@@ -2435,7 +2477,9 @@ function renderVersionsBody() {
   const r = verData, job = r.job || {};
   if (panel.home && !r.hoods.some(h => h.home === panel.home)) panel.home = null;
   let html = "";
-  if (job.running) html += `<div class="banner" role="status" style="margin:0 0 12px"><span class="spinner"></span><div><b>${esc(job.title)}…</b> ${esc(job.message || "")}<br>Please don't start The Sims 2 until this is done.</div></div>`;
+  if (job.running) html += `<div class="banner" role="status" style="margin:0 0 12px"><span class="spinner"></span><div><b>${esc(job.title)}…</b> ${esc(job.message || "")}`
+    + (job.pct != null ? `<div class="pbar" role="progressbar" aria-valuenow="${job.pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Progress"><i style="width:${job.pct}%"></i></div><small>${job.pct}%</small>` : "")
+    + `<br>Please don't start The Sims 2 until this is done.</div></div>`;
   else if (verResult && Date.now() / 1000 - verResult.at < 300)
     html += `<div class="banner${verResult.ok ? " good" : ""}" role="status" style="margin:0 0 12px">${verResult.ok ? "✅" : "⚠"} <div>${esc(verResult.message)}</div></div>`;
   const keptNote = Object.values(r.last || {}).filter(x => x?.kept && Date.now() / 1000 - x.at < 86400).map(x => x.kept);
@@ -2546,6 +2590,8 @@ function verCard(h, v, live, locked) {
     <div class="ver-meta">${esc(meta)}${!live && v.made_from ? `<br>${esc(v.made_from)}` : ""}</div>
     ${!live && !v.present ? `<p class="hint" style="color:var(--danger)">⚠ This version's folder is missing from the tracker's Neighborhood Versions folder.</p>` : ""}
     <div class="ver-btns">${btns}</div>
+    ${v.history?.length ? `<details class="ver-bk" data-ver-bk="hist~${esc(v.key)}"><summary>🕘 History of this version <span class="count">${v.history.length}</span></summary>`
+      + `<ul class="ver-hist">${v.history.map(e => `<li>${esc(e.text)}<small>${esc(when(e.at))}</small></li>`).join("")}</ul></details>` : ""}
     <details class="ver-bk" data-ver-bk="${esc(v.key)}"><summary>💾 Backups of this version <span class="count">${v.backups.length}</span></summary>${bk}
       <div class="ver-btns" style="margin-top:6px">${v.present !== false ? `<button class="btn link small" data-ver-open="version" data-key="${esc(v.key)}" title="Show this version's neighborhood folder in File Explorer">📂 Version's Files</button>` : ""}<button class="btn link small" data-ver-open="backups" data-key="${esc(v.key)}" title="Show this version's backups folder in File Explorer">📂 Backups Folder</button></div></details></div>`;
 }
@@ -2863,7 +2909,7 @@ function renderHelpPanel() {
     <p>Before an old backup is cleared out, the tracker compares it with the new one. If Sims or households have disappeared since, it keeps the older backup too (marked <b>🛡 kept</b>) and tells you, so a save that went wrong can't push out your last good copy. If you removed them on purpose, delete the kept backup with 🗑.</p>
     <h3>🗂 Neighborhood versions</h3>
     <p>A version is a whole, separate copy of a neighborhood. One version of each neighborhood is in your game; any others are kept safely in the tracker's <b>Neighborhood Versions</b> folder (next to its backups) until you want them. Each version keeps its own notes, history and backups, and you can give each one a name, like “Legacy challenge” or “Fresh start”, by clicking its name.</p>
-    <p>Open it with the <b>🗂 Versions &amp; Backups</b> button next to your neighborhoods. <b>Point at any neighborhood</b> to see how many backups and other versions it has, or right-click it for quick actions. The small text under each neighborhood's name shows how many backups and other versions it has. Making a new version never deletes or changes the old one.</p>
+    <p>Open it with the <b>🗂 Versions &amp; Backups</b> button next to your neighborhoods. <b>Point at any neighborhood</b> (or Tab to it, or press and hold on a touch screen) to see how many backups and other versions it has, or right-click it for quick actions. Each version also keeps a short <b>🕘 History</b>: when it was made, swapped in or out, restored or renamed. The small text under each neighborhood's name shows how many backups and other versions it has. Making a new version never deletes or changes the old one.</p>
     <ul>
       <li><b>▶ Put in My Game…</b> swaps a stored version into the game. The version that was there is stored first, so nothing is lost.</li>
       <li><b>💾 Back Up</b> makes a safety snapshot. Your game isn't changed. A backup isn't playable by itself: you restore it, or make a new version from it.</li>

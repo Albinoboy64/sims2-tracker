@@ -74,12 +74,22 @@ def maxis_originals():
         import discovery
         found = {}
         for root in discovery.game_installs():
-            for pkg in glob.glob(os.path.join(root, "**", "UserData", "Neighborhoods", "*", "*_Neighborhood.package"), recursive=True):
-                folder = os.path.dirname(pkg)
-                code = os.path.basename(folder)
-                if os.path.basename(pkg).upper() == f"{code}_NEIGHBORHOOD.PACKAGE".upper():
-                    found.setdefault(code.upper(), folder)
-        _maxis = found
+            # Only UserData/Neighborhoods: "NeighborhoodTemplate" folders hold sub-neighborhoods
+            # (downtowns, vacation spots), which are never whole neighborhoods of their own.
+            for pattern in (("UserData", "Neighborhoods"),):
+                for pkg in glob.glob(os.path.join(root, "**", *pattern, "*", "*_Neighborhood.package"), recursive=True):
+                    folder = os.path.dirname(pkg)
+                    code = os.path.basename(folder)
+                    if os.path.basename(pkg).upper() != f"{code}_NEIGHBORHOOD.PACKAGE".upper():
+                        continue
+                    # Some editions keep a copy in more than one pack folder: use the newest.
+                    try:
+                        newer = code.upper() not in found or os.path.getmtime(pkg) > found[code.upper()][1]
+                    except OSError:
+                        continue
+                    if newer:
+                        found[code.upper()] = (folder, os.path.getmtime(pkg))
+        _maxis = {k: v[0] for k, v in found.items()}
     return _maxis
 
 
@@ -93,14 +103,25 @@ def _need_space(where, size):
         raise ValueError("There isn't enough free disk space for that.")
 
 
-def copy_tree(src, dst):
-    """Copy a folder, check the copy is complete, then give it its name (so a half copy never counts)."""
+def copy_tree(src, dst, progress=None):
+    """Copy a folder, check the copy is complete, then give it its name (so a half copy never counts).
+    progress(done_bytes, total_bytes) is called as it goes."""
     size, count = folder_size(src)
     _need_space(os.path.dirname(dst), size)
     tmp = dst + ".part"
     shutil.rmtree(tmp, ignore_errors=True)
+    done = [0]
+
+    def copy_one(s, d):
+        shutil.copy2(s, d)
+        if progress:
+            try:
+                done[0] += os.path.getsize(s)
+            except OSError:
+                pass
+            progress(done[0], size)
     try:
-        shutil.copytree(src, tmp)
+        shutil.copytree(src, tmp, copy_function=copy_one)
         if folder_size(tmp) != (size, count):
             raise ValueError("The copy didn't check out, so it wasn't kept. Nothing was changed.")
         os.rename(tmp, dst)
@@ -120,7 +141,7 @@ def _make_writable(path):
                 pass
 
 
-def move_tree(src, dst):
+def move_tree(src, dst, progress=None):
     """Move a neighborhood folder. On the same drive it's a rename, which either works completely or not
     at all. To another drive: rename it aside first (which fails if anything still has a file open),
     copy, check, then remove the original."""
@@ -141,7 +162,7 @@ def move_tree(src, dst):
         raise ValueError("Windows wouldn't let the tracker move the neighborhood's folder. Close The Sims 2 and "
                          "anything else that might be using it, then try again.") from e
     try:
-        copy_tree(aside, dst)
+        copy_tree(aside, dst, progress)
     except BaseException:
         os.rename(aside, src)
         raise
@@ -157,7 +178,7 @@ def _safe_names(z):
     return names
 
 
-def extract_backup(zip_path, dst):
+def extract_backup(zip_path, dst, progress=None):
     """Unpack a neighborhood backup into the folder `dst` (which mustn't exist yet). The backup has to be
     of the same neighborhood folder (e.g. both N001)."""
     want = os.path.basename(dst)
@@ -173,11 +194,17 @@ def extract_backup(zip_path, dst):
             raise ValueError("That backup doesn't look like a neighborhood.")
         if z.testzip():
             raise ValueError("That backup file is damaged, so it wasn't used. Nothing was changed.")
-        _need_space(os.path.dirname(dst), sum(i.file_size for i in z.infolist()))
+        total = sum(i.file_size for i in z.infolist())
+        _need_space(os.path.dirname(dst), total)
         tmp = dst + ".part"
         shutil.rmtree(tmp, ignore_errors=True)
         try:
-            z.extractall(tmp)
+            done = 0
+            for info in z.infolist():
+                z.extract(info, tmp)
+                done += info.file_size
+                if progress:
+                    progress(done, total)
             os.rename(os.path.join(tmp, top), dst)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -300,13 +327,15 @@ class Manager:
                 stored.append({"id": v["id"], "key": key, "name": v["name"], "created": v["created"],
                                "made_from": v["made_from"], "size": v["size"], "summary": self.store.hood_summary(key),
                                "present": is_hood_folder(self.stored_path(v)), "path": self.stored_path(v),
+                               "history": self.store.version_history(key),
                                "backups": savebackup.list_backups(self.data_dir, key)})
             hood_name = summary["name"] or next((s["summary"]["name"] for s in stored if s["summary"]["name"]), None) or folder
             live = None
             if live_path:
                 live = {"key": home, "id": row["id"] if row else None, "name": row["name"] if row else hood_name,
                         "summary": summary, "backups": savebackup.list_backups(self.data_dir, home),
-                        "busy": self.w.backing_up == home, "path": live_path}
+                        "busy": self.w.backing_up == home, "path": live_path,
+                        "history": self.store.version_history(home)}
             out.append({"home": home, "folder": folder, "hood": hood_name, "maxis": folder.upper() in maxis,
                         "live": live, "stored": sorted(stored, key=lambda s: -s["created"])})
         out.sort(key=lambda h: (h["live"] is None and not h["stored"], h["hood"].lower()))
@@ -350,7 +379,19 @@ class Manager:
         threading.Thread(target=run, daemon=True, name="versions").start()
 
     def _step(self, message):
-        self.job = {**self.job, "message": message}
+        self.job = {**self.job, "message": message, "pct": None}
+
+    def _progress(self, done, total):
+        """Percentage of the current step, for the progress bar."""
+        if total:
+            self.job = {**self.job, "pct": min(100, int(done * 100 / total))}
+
+    def _history(self, key, text):
+        """A line in this version's timeline (kept with its history, so it follows the version around)."""
+        try:
+            self.store.log(key, "hood", "version", "", text)
+        except Exception:  # noqa: BLE001 - the timeline never stops a change
+            log.exception("Couldn't note %r for %s", text, key)
 
     # ---------- the changes (called inside start) ----------
     def _store_live(self, home, name=None):
@@ -369,7 +410,7 @@ class Manager:
         v = self.store.version(vid)
         size, _ = folder_size(path)
         self._step(f"Storing “{v['name']}”…")
-        move_tree(path, self.stored_path(v))
+        move_tree(path, self.stored_path(v), self._progress)
         try:
             self.store.rekey(home, shelf_key(vid))
             self._move_backups(home, shelf_key(vid))
@@ -378,6 +419,7 @@ class Manager:
             raise
         self.store.update_version(vid, state="stored", size=size,
                                   made_from=f"Taken out of your game on {time.strftime('%d %b %Y, %H:%M')}")
+        self._history(shelf_key(vid), "Taken out of your game and stored in the tracker")
         self._write_about(vid)
         return vid
 
@@ -387,7 +429,7 @@ class Manager:
         if os.path.exists(target):
             raise ValueError(f"There's already a {os.path.basename(target)} folder in your game. Nothing was changed.")
         self._step(f"Putting “{v['name']}” in your game…")
-        move_tree(self.stored_path(v), target)
+        move_tree(self.stored_path(v), target, self._progress)
         try:
             self.store.rekey(shelf_key(vid), v["home"])
             self._move_backups(shelf_key(vid), v["home"])
@@ -395,6 +437,7 @@ class Manager:
             move_tree(target, self.stored_path(v))
             raise
         self.store.update_version(vid, state="live", size=None)
+        self._history(v["home"], "Put in your game")
         try:
             os.remove(os.path.join(self.shelf(vid), "version.json"))
             os.rmdir(self.shelf(vid))
@@ -430,8 +473,9 @@ class Manager:
         vid = self._store_live(home, store_as) if self.live_path(home) else None
         self._step("Copying a brand-new neighborhood from the game's original…")
         try:
-            copy_tree(original, target)
+            copy_tree(original, target, self._progress)
             _make_writable(target)
+            self._history(home, "Brand-new copy put in your game, from the game's own original files")
         except BaseException:
             if vid and not os.path.exists(target):
                 self._put_live(vid)   # couldn't copy the fresh one: put theirs straight back
@@ -446,9 +490,10 @@ class Manager:
         vid, name = new_id(), clean_name(name)
         self._step(f"Copying to “{name}”…")
         dst = os.path.join(self.shelf(vid), os.path.basename(path))
-        copy_tree(path, dst)
+        copy_tree(path, dst, self._progress)
         self.store.add_version(vid, home, name, f"Copy of the version in your game, {time.strftime('%d %b %Y, %H:%M')}", size=folder_size(dst)[0])
         self.store.copy_hood_data(home, shelf_key(vid))
+        self._history(shelf_key(vid), "Made as a new version, a copy of the version in your game")
         self._write_about(vid)
         return f"Made a new version, “{name}”. Your game wasn't changed."
 
@@ -461,13 +506,14 @@ class Manager:
         dst = os.path.join(self.shelf(vid), home.split("~", 1)[1])
         os.makedirs(self.shelf(vid), exist_ok=True)
         try:
-            extract_backup(zip_path, dst)
+            extract_backup(zip_path, dst, self._progress)
         except BaseException:
             shutil.rmtree(self.shelf(vid), ignore_errors=True)
             raise
         self.store.add_version(vid, home, name, f"Made from the backup of {time.strftime('%d %b %Y, %H:%M', time.localtime(made))}",
                                size=folder_size(dst)[0])
         self.store.copy_hood_data(key, shelf_key(vid), until=made)
+        self._history(shelf_key(vid), f"Made as a new version, from the backup of {time.strftime('%d %b %Y, %H:%M', time.localtime(made))}")
         self._write_about(vid)
         return f"Made a new version, “{name}”, from the backup. Your game wasn't changed."
 
@@ -477,14 +523,14 @@ class Manager:
         made = time.strftime("%d %b %Y, %H:%M", time.localtime(os.path.getmtime(zip_path)))
         label = (v["name"] if v else self.store.hood_summary(home)["name"]) or home.split("~", 1)[1]
         self._step("Backing up what's there now, just in case…")
-        safety = savebackup.make_backup(path, self.data_dir, key, f"{label} (before restoring)", keep=10 ** 6)
+        safety = savebackup.make_backup(path, self.data_dir, key, f"{label} (before restoring)", keep=10 ** 6, progress=self._progress)
         self._step(f"Putting back the backup from {made}…")
         work = os.path.join(self.data_dir, ROOT_NAME, "_restoring")
         shutil.rmtree(work, ignore_errors=True)
         os.makedirs(work)
         try:
             fresh = os.path.join(work, os.path.basename(path))
-            extract_backup(zip_path, fresh)
+            extract_backup(zip_path, fresh, self._progress)
             old = os.path.join(work, "_replaced")
             os.makedirs(old)
             old = os.path.join(old, os.path.basename(path))
@@ -504,7 +550,7 @@ class Manager:
     def backup_stored(self, key):
         path, v, _ = self.owner(key)
         self._step(f"Backing up “{v['name']}”…")
-        made = savebackup.make_backup(path, self.data_dir, key, v["name"], keep=int(self.store.setting("backup_keep", 1)))
+        made = savebackup.make_backup(path, self.data_dir, key, v["name"], keep=int(self.store.setting("backup_keep", 1)), progress=self._progress)
         return f"Backed up “{v['name']}” ({made[:-4]})."
 
     def delete(self, vid):
@@ -532,13 +578,18 @@ class Manager:
             v = self.store.version(key[6:])
             if not v:
                 raise ValueError("That version isn't there any more.")
-            self.store.update_version(v["id"], name=name)
+            if name != v["name"]:
+                self.store.update_version(v["id"], name=name)
+                self._history(key, f"Renamed from “{v['name']}” to “{name}”")
             self._write_about(v["id"])
             return
         if not self.live_path(key):
             raise ValueError("That neighborhood isn't in your game's save folder right now.")
         row = self.store.live_version(key)
+        old = row["name"] if row else (self.store.hood_summary(key)["name"] or key.split("~", 1)[1])
         if row:
             self.store.update_version(row["id"], name=name)
         else:
             self.store.add_version(new_id(), key, name, "Was in your game", state="live")
+        if name != old:
+            self._history(key, f"Renamed from “{old}” to “{name}”")
