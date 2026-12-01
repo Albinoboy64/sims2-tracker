@@ -109,22 +109,48 @@ class UnpackTests(TempCase):
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "out", "a.package")))
 
     def test_rar_and_7z_listings_are_checked_before_unpacking(self):
-        """v6.48: .rar/.7z archives are listed first; anything landing outside, links and huge totals are refused."""
-        row = lambda kind, size, name: f"{kind}rw-r--r--  0 0      0 {size:>11} Jan 01  2020 {name}\n"
-        self.assertTrue(ccsources._safe_listing(row("-", 2048, "mod/a.package"), ccsources._parse_tar))
+        """v6.48/v6.50: .rar/.7z archives are listed first; anything landing outside, links and huge totals are
+        refused, wherever they are in the listing, with Windows line endings too; a listing that can't be read
+        with confidence vouches for nothing."""
+        row = lambda kind, size, name: f"{kind}rw-r--r--  0 0      0 {size:>11} Jan 01  2020 {name}\r\n"
+        ok = row("-", 2048, "mod/a.package") + row("-", 10, "mod/b.package")
+        self.assertTrue(ccsources._safe_listing(ok.replace("\r\n", "\n"), ccsources._parse_tar))
         for bad in (row("-", 2048, "../evil.package"), row("l", 0, "mod/link -> C:/Windows"), row("-", 2048, "C:/evil.package"),
                     row("-", 99999999999, "mod/huge.package")):
-            with self.assertRaises(ValueError, msg=bad):
-                ccsources._safe_listing(bad, ccsources._parse_tar)
-        block = lambda *fields: "\n".join(fields) + "\n\n"
-        seven = block("Path = x.7z", "Type = 7z") + "----------\n" + block("Path = mod\\a.package", "Folder = -", "Size = 10", "Attributes = A")
-        self.assertTrue(ccsources._safe_listing(seven, ccsources._parse_7z))
+            with self.assertRaises(ValueError, msg=bad):   # the bad entry first, then good ones
+                ccsources._safe_listing((bad + ok).replace("\r\n", "\n"), ccsources._parse_tar)
+        self.assertFalse(ccsources._safe_listing(ok + "something tar printed that isn't an entry\n", ccsources._parse_tar))
+        block = lambda *fields: "\r\n".join(fields) + "\r\n\r\n"
+        head = block("Path = x.7z", "Type = 7z") + "----------\r\n"
+        good = block("Path = mod\\a.package", "Folder = -", "Size = 10", "Attributes = A") + block("Path = mod\\b.package", "Size = 3", "Attributes = A")
+        norm = lambda t: t.replace("\r\n", "\n")   # what _run hands over
+        self.assertTrue(ccsources._safe_listing(norm(head + good), ccsources._parse_7z))
         for bad in (block("Path = ..\\..\\evil.package", "Size = 1", "Attributes = A"),
                     block("Path = mod\\link", "Size = 0", "Attributes = A -lrwxrwxrwx"),
+                    block("Path = mod\\link", "Size = 0", "Mode = lrwxrwxrwx"),
                     block("Path = mod\\link", "Size = 0", "Symbolic Link = C:\\Windows", "Attributes = A")):
             with self.assertRaises(ValueError, msg=bad):
-                ccsources._safe_listing("----------\n" + bad, ccsources._parse_7z)
+                ccsources._safe_listing(norm(head + bad + good), ccsources._parse_7z)
+        self.assertFalse(ccsources._safe_listing(norm(good), ccsources._parse_7z), "no ---------- line: not a listing")
         self.assertFalse(ccsources._safe_listing(None, ccsources._parse_tar), "couldn't list: try the other tool")
+
+    def test_real_listings_of_a_crafted_archive(self):
+        """With Windows' own tar and 7-Zip (when installed): an archive whose first entry escapes is refused by both."""
+        zp = os.path.join(self.tmp, "bad.zip")
+        with zipfile.ZipFile(zp, "w") as z:
+            z.writestr("../evil.package", b"DBPF")
+            z.writestr("mod/a.package", b"DBPF")
+            z.writestr("mod/b.package", b"DBPF")
+        tried = 0
+        for tool, cmd, parse in (("tar", ["-tvf"], ccsources._parse_tar), ("7z", ["l", "-slt"], ccsources._parse_7z)):
+            exe = ccsources._tool(tool)
+            if not exe:
+                continue
+            tried += 1
+            with self.assertRaises(ValueError, msg=tool):
+                ccsources._safe_listing(ccsources._run([exe, *cmd, zp]), parse)
+        if not tried:
+            self.skipTest("neither tar nor 7-Zip is on this PC")
 
     def test_other_files_are_refused(self):
         with self.assertRaises(ValueError):

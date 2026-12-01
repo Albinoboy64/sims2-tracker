@@ -104,10 +104,21 @@ class Backups:
         made = time.time()
         name = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(made))
         work = os.path.join(self._dir(inst), name + safefile.TEMP)
-        os.makedirs(work, exist_ok=True)
         files = modchanges.snapshot(downloads)
         if with_files:   # the zip can be as big as the mods themselves: keep the space the game needs
             savebackup.check_space(self.root, sum(r[1] for r in files), "a backup of your mods")
+        os.makedirs(work, exist_ok=True)
+        try:
+            self._fill(work, downloads, files, sources, with_files, made, progress)
+        except BaseException:
+            shutil.rmtree(work, ignore_errors=True)   # nothing half-made is left behind
+            raise
+        final = os.path.join(self._dir(inst), name)
+        os.replace(work, final)
+        return self.info(inst, name)
+
+    @staticmethod
+    def _fill(work, downloads, files, sources, with_files, made, progress):
         listing = {"made": made, "downloads": downloads, "files": files, "sources": sources or {}, "with_files": bool(with_files)}
         safefile.write_json(os.path.join(work, "list.json"), listing, indent=1)
         if with_files:
@@ -118,9 +129,6 @@ class Backups:
                     done += size
                     if progress:
                         progress(done / total)
-        final = os.path.join(self._dir(inst), name)
-        os.replace(work, final)
-        return self.info(inst, name)
 
     def info(self, inst, name):
         folder = os.path.join(self._dir(inst), name)

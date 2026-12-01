@@ -49,6 +49,8 @@ class ArchiveSafetyTests(TempCase):
             with self.assertRaises(ValueError):
                 modarchive.Backups(self.data).make(self.inst, dl, {}, with_files=True)
             self.assertEqual(modarchive.Backups(self.data).make(self.inst, dl, {}, with_files=False)["count"], 1, "the list alone needs no room check")
+            root = modarchive.Backups(self.data)._dir(self.inst)
+            self.assertFalse([n for n in os.listdir(root) if n.endswith(".tracker-part")], "a refused backup leaves nothing half-made")
         finally:
             savebackup.free_space = real
 

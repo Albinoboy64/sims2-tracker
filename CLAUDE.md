@@ -43,3 +43,5 @@ touches their real game or their own copy of the tracker.
   technically curious" section and in comments next to the code. Add new findings there.
 - Windows paths in Python strings: use raw strings or `os.path.join`; the build refuses SyntaxWarnings and tab or
   control characters in source files.
+- Output read from Windows programs (tar, 7-Zip, PowerShell) has `\r\n` line endings: normalise it, test the parser
+  with the real program's output (not only hand-written samples), and fail closed when a line can't be understood.

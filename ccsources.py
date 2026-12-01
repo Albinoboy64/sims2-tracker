@@ -178,18 +178,21 @@ def _tool(name):
 
 
 def _run(cmd):
-    """The text a listing command prints, or None if it failed."""
+    """The text a listing command prints (with plain line endings), or None if it failed."""
     r = subprocess.run(cmd, capture_output=True, creationflags=0x08000000)
-    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+    return r.stdout.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n") if r.returncode == 0 else None
 
 
 def _parse_tar(text):
-    """`tar -tvf` lines -> [(name, size, kind)]; kind "file", "dir" or "link" (symbolic or hard)."""
+    """`tar -tvf` lines -> [(name, size, kind)]; kind "file", "dir" or "link" (symbolic or hard).
+    None if any line can't be read: a listing that's only partly understood can't vouch for the archive."""
     out = []
     for line in text.splitlines():
+        if not line.strip():
+            continue
         m = re.match(r"^(\S)\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\d+\s+\S+\s+(.*)$", line)
         if not m:
-            continue
+            return None
         t, size, name = m.groups()
         kind = "dir" if t == "d" else "link" if t in "lh" else "file"
         if kind == "link":
@@ -199,25 +202,38 @@ def _parse_tar(text):
 
 
 def _parse_7z(text):
-    """`7z l -slt` -> [(name, size, kind)] (the blocks after the "----------" line; one per entry)."""
+    """`7z l -slt` -> [(name, size, kind)]: one block per entry after the "----------" line, blocks separated by
+    blank lines. None if the listing isn't in that shape (then nothing is vouched for)."""
+    if "\n----------\n" not in "\n" + text:
+        return None
     out = []
-    for block in text.split("----------", 1)[-1].split("\n\n"):
-        f = dict(line.split(" = ", 1) for line in block.strip().splitlines() if " = " in line)
-        if "Path" not in f:
+    for block in text.split("----------", 1)[1].split("\n\n"):
+        lines = [line for line in block.strip().splitlines() if line.strip()]
+        if not lines:
             continue
-        attrs = f.get("Attributes", "")
-        link = f.get("Symbolic Link") or f.get("Hard Link") or re.search(r"(^|\s|-)l[r-][w-][x-]", attrs)
+        f = dict(line.split(" = ", 1) for line in lines if " = " in line)
+        if "Path" not in f:
+            return None
+        attrs, mode = f.get("Attributes", ""), f.get("Mode", "")
+        link = (f.get("Symbolic Link") or f.get("Hard Link") or mode.startswith("l")
+                or re.search(r"(^|\s|-)l[r-][w-][x-]", attrs))
         kind = "link" if link else "dir" if f.get("Folder") == "+" or attrs.startswith("D") else "file"
-        out.append((f["Path"], int(f.get("Size") or 0), kind))
+        try:
+            out.append((f["Path"], int(f.get("Size") or 0), kind))
+        except ValueError:
+            return None
     return out
 
 
 def _safe_listing(text, parse):
     """True if every entry stays inside the folder it's unpacked into, none is a link, and it isn't far too big.
-    Raises ValueError for an archive that's unsafe; False if it couldn't be listed (then try another tool)."""
+    Raises ValueError for an archive that's unsafe. False if it couldn't be listed or the listing couldn't be read
+    with confidence (then the other tool is tried, and if neither can vouch for it, nothing is unpacked)."""
     if text is None:
         return False
     entries = parse(text)
+    if not entries:
+        return False
     for name, size, kind in entries:
         n = name.replace("\\", "/")
         if kind == "link" or n.startswith("/") or ":" in n or ".." in n.split("/"):
@@ -254,7 +270,7 @@ def unpack(archive, dest):
         if not ok and seven and _safe_listing(_run([seven, "l", "-slt", archive]), _parse_7z):
             ok = subprocess.run([seven, "x", "-y", "-o" + dest, archive], capture_output=True, creationflags=0x08000000).returncode == 0
         if not ok:
-            raise ValueError("Windows couldn't unpack that archive, and 7-Zip isn't installed. Unpack it yourself, then install the .package files.")
+            raise ValueError("The tracker couldn't check and unpack that archive safely (Windows' own tar couldn't, and 7-Zip isn't installed or couldn't either). Unpack it yourself, then install the .package files.")
     else:
         raise ValueError("That isn't a .package file or an archive the tracker can unpack (.zip, .rar or .7z).")
     out, total, count = [], 0, 0

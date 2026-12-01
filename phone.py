@@ -218,7 +218,8 @@ class Phone:
 
     def new_key(self):
         self.store.set_setting("phone_key", new_key())
-        self.bad.clear()
+        with self.lock:
+            self.bad.clear()
 
     def contact(self):
         if self._contact:
