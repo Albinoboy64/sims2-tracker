@@ -42,7 +42,9 @@ STAGES = [(0, "Toddler"), (1, "Child"), (2, "Teen"), (3, "Adult"), (4, "Elder")]
 HEAD_PFX = {0: "pu", 1: "cu", 2: "t", 3: "a", 7: "a", 4: "e"}
 HAIR_PFX = {0: "p", 1: "c", 2: "t", 3: "a", 4: "e"}
 HAIR_RANK = {"Black": 3, "Brown": 3, "Blond": 2, "Red": 1}
-INDEX_VERSION = 3
+INDEX_VERSION = 4
+AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder
+HAIR_BAD = ("hat", "bald", "cap", "helmet", "hood", "bandana", "scarf", "costume", "kimono", "rave", "towel", "mask")
 
 
 # ---------------------------------------------------------------- DBPF reading (by seek, no whole-file reads)
@@ -288,7 +290,10 @@ class Install:
                 if t == T_GZPS:
                     s = [x.decode("latin1") for x in re.findall(rb"[ -~]{2,}", head)]
                     if "hair" in s and "name" in s and s.index("name") + 1 < len(s):
-                        gzps["%08x:%08x" % (g, i)] = [s[s.index("name") + 1].lower(), pi]
+                        fam = s[s.index("family$") + 1] if "family$" in s and s.index("family$") + 1 < len(s) else ""
+                        am = re.search(rb"\x03\x00\x00\x00age(....)", head)
+                        ages = struct.unpack("<I", am.group(1))[0] if am else 0
+                        gzps["%08x:%08x" % (g, i)] = [s[s.index("name") + 1].lower(), pi, fam.lower(), ages]
                     continue
                 name = _sgname(head)
                 if not name:
@@ -691,13 +696,13 @@ class Planner:
     def hair_names(self):
         if self._hair_names is None:
             self._hair_names = {}
-            for k, (name, pi) in self.install.idx["gzps"].items():
-                self._hair_names.setdefault(name, k)
+            for k, v in self.install.idx["gzps"].items():
+                self._hair_names.setdefault(v[0], k)
         return self._hair_names
 
     def _hair_parts(self, key):
         """(mesh name, texture name) for a catalog hair part, from its shape and material records."""
-        name, pi = self.install.idx["gzps"][key]
+        name, pi = self.install.idx["gzps"][key][:2]
         g, i = key.split(":")
         refs = []
         d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
@@ -719,44 +724,121 @@ class Planner:
                     k += 21; n = r[k]; tx.append(r[k + 1:k + 1 + n].decode("latin1").lower())
         m = re.match(r"^(?:casie_)?([a-z]{2}hair[a-z]+?)(?:_ep\d+)?_([a-z]+)", name)
         colour = m.group(2) if m else ""
-        if tx and colour and colour not in tx[0]:
+        spell = {"grey": ("grey", "gray"), "blond": ("blond", "blonde")}.get(colour, (colour,))
+        if tx and colour and not any(c in tx[0] for c in spell):
             tx = []    # material points at another colour: use the naming convention
         if m and not gm:
             gm = [m.group(1) + "_tslocator_gmdc"]
-        if m and not tx:
-            suffix = m.group(1)[2:] + "-" + colour + "_txtr"
+        for c in (spell if m and not tx else ()):
+            suffix = m.group(1)[2:] + "-" + c + "_txtr"
             tx = sorted((k[:-5] for k in self.install.idx["tex"] if k.endswith(suffix)), key=lambda k: (k[:2] != m.group(1)[:2], k))[:1]
-        if m and not tx:   # looser: any texture of this style in this colour ("...hairdreadsband-dark-grey")
+            if tx:
+                break
+        for c in (spell if m and not tx else ()):   # looser: any texture of this style in this colour ("uuhairdreadsband-gray")
             stem = re.sub(r"(dark|light|long|short)$", "", m.group(1)[2:])
-            tx = sorted(k[:-5] for k in self.install.idx["tex"]
-                        if k.endswith("-" + colour + "_txtr") and k[2:].startswith(stem))[:1]
+            tx = sorted(k[:-5] for k in self.install.idx["tex"] if k.endswith("-" + c + "_txtr") and k[2:].startswith(stem))[:1]
+            if tx:
+                break
         return (gm[0] if gm else None), (tx[0] if tx else None)
 
-    def find_hair(self, age, sex, style, colour, rnd):
-        names = self.hair_names()
-        p = HAIR_PFX[age]
-        pfx = [p + sex, p + "u", "u" + sex] + (["a" + sex] if age == 4 else []) if age else ["p" + sex, "pu"]
-        if style:
-            for q in pfx:
-                pat = re.compile(r"^%shair%s(_ep\d+)?_%s(_clone)?$" % (q, re.escape(style), colour))
-                hit = next((n for n in names if pat.match(n)), None)
-                if hit:
-                    return hit
-        bad = ("hat", "bald", "cap", "helmet", "hood", "bandana", "scarf", "costume", "kimono", "rave", "clone", "_ep")
-        for q in pfx:
-            c = sorted(n for n in names if re.match(r"^%shair[a-z]+_%s$" % (q, colour), n) and not any(w in n for w in bad))
-            if c:
-                return c[rnd.randrange(len(c))]
-        return None
+    def _hair_db(self):
+        """Hair parts grouped into styles. The game links one style across ages with a shared
+        "family" ID (a Sim keeps the family when they grow up, if it has a part for the new age; the
+        parts can have different names, e.g. a toddler's "simple" becomes a child's "meg"). Some
+        Maxis styles use a new family per age but keep the name ("...hairbraidsup"): families that
+        hold only that one name are joined up by it."""
+        if getattr(self, "_hdb", None):
+            return self._hdb
+        parts, parent = [], {}
+
+        def find(x):
+            while parent.setdefault(x, x) != x:
+                parent[x] = parent[parent[x]]; x = parent[x]
+            return x
+
+        def union(a, b):
+            parent[find(a)] = find(b)
+        letters = {"p": 1, "c": 2, "t": 4, "y": 64, "a": 8 | 64, "e": 16, "u": 1 | 2 | 4 | 8 | 16 | 64}
+        for key, v in self.install.idx["gzps"].items():
+            name, fam, ages = v[0], (v[2] if len(v) > 2 else ""), (v[3] if len(v) > 3 else 0)
+            m = re.match(r"^(?:casie_)?([a-z])([mfu])hair([a-z]+?)(?:_ep\d+)?_(black|brown|blond|red|grey)(_clone)?$", name)
+            if not m or any(w in m.group(3) for w in HAIR_BAD):
+                continue
+            p = {"key": key, "name": name, "sex": m.group(2), "stem": m.group(3), "colour": m.group(4),
+                 "clone": bool(m.group(5)), "ages": ages or letters.get(m.group(1), 0)}
+            p["fam"] = fam if fam and fam.strip("0-") else "n:" + name   # no family: a style of its own
+            parts.append(p)
+        stems = {}
+        for p in parts:
+            stems.setdefault(p["fam"], set()).add(p["stem"])
+        for p in parts:
+            find("f:" + p["fam"])
+            if stems[p["fam"]] == {p["stem"]}:      # a single-name family: join others of that name
+                union("f:" + p["fam"], "s:" + p["stem"])
+        for p in parts:
+            p["group"] = find("f:" + p["fam"])
+        label = {}
+        for p in parts:
+            label.setdefault(p["group"], {}).setdefault(p["stem"], 0)
+            label[p["group"]][p["stem"]] += 1
+        # a style is named after its child version where it has one (what the picker lists)
+        kid = {}
+        for p in parts:
+            if p["ages"] & AGE_BITS[1]:
+                kid.setdefault(p["group"], p["stem"])
+        label = {g: kid.get(g) or max(c.items(), key=lambda kv: (kv[1], -len(kv[0])))[0] for g, c in label.items()}
+        by_label = {}
+        for g, lab in sorted(label.items()):
+            by_label.setdefault(lab, g)
+        self._hdb = {"parts": parts, "label": label, "by_key": {p["key"]: p for p in parts}, "by_stem": by_label}
+        return self._hdb
+
+    def hair_plan(self, sex, colour, prefer, rnd):
+        """{age: hair part name} for one child's whole life, the game's way: one style kept across
+        ages wherever it has a part for that age; where it has none, one other style that covers as
+        many of the missing ages as possible (so the hair doesn't jump around from age to age)."""
+        db = self._hair_db()
+        cand = {}
+        for age, _ in STAGES:
+            want = "grey" if age == 4 else colour
+            c = {}
+            for p in db["parts"]:
+                if p["ages"] & AGE_BITS[age] and p["sex"] in (sex, "u") and p["colour"] == want:
+                    c.setdefault(p["group"], []).append(p)
+            cand[age] = c
+        plan, missing = {}, [a for a, _ in STAGES]
+        if prefer:
+            for a in list(missing):
+                if prefer in cand[a]:
+                    plan[a] = prefer; missing.remove(a)
+        while missing:
+            cover = {}
+            for a in missing:
+                for g in cand[a]:
+                    cover[g] = cover.get(g, 0) + 1
+            if not cover:
+                break
+            best = max(cover.values())
+            options = sorted(g for g, n in cover.items() if n == best)
+            g = options[rnd.randrange(len(options))]
+            for a in list(missing):
+                if g in cand[a]:
+                    plan[a] = g; missing.remove(a)
+        out = {}
+        order = lambda ps: [p["name"] for p in sorted(ps, key=lambda p: (p["clone"], p["sex"] == "u", len(p["name"])))]
+        for a, _ in STAGES:
+            first = order(cand[a][plan[a]]) if a in plan else []
+            others = sorted(g for g in cand[a] if g != plan.get(a))
+            rnd2 = random.Random(rnd.random())
+            rnd2.shuffle(others)
+            out[a] = first + [n for g in others for n in order(cand[a][g])[:1]]   # fallbacks if a part can't be drawn
+        return out
 
     def styles(self, sex):
-        """Hairstyles a child of this sex can have (with a child version), for the picker."""
-        out = set()
-        for n in self.hair_names():
-            m = re.match(r"^c[%su]hair([a-z]+?)(?:_ep\d+)?_(black|brown|blond|red)$" % sex, n)
-            if m and not any(w in m.group(1) for w in ("hat", "bald", "cap", "helmet", "hood", "costume")):
-                out.add(m.group(1))
-        return sorted(out)
+        """Hairstyles a child of this sex can have (styles with a child version), for the picker."""
+        db = self._hair_db()
+        groups = {p["group"] for p in db["parts"] if p["ages"] & AGE_BITS[1] and p["sex"] in (sex, "u")}
+        return sorted({db["label"][g] for g in groups})
 
     # -- parents
     def parent(self, charfile):
@@ -771,12 +853,11 @@ class Planner:
             raise ValueError("no stored adult face")
         p = {"sex": sex, "w": self.model.settings(sex, faces[age], 3), "tex": info["faces"].get(3) or info["faces"].get(4)
              or next(iter(info["faces"].values()), None), "style": None}
+        db = self._hair_db()
         for key2 in info["hair"]:
-            hit = self.install.idx["gzps"].get(key2)
-            if hit and "bald" not in hit[0]:
-                m = re.match(r"^(?:casie_)?[a-z]{2}hair([a-z]+?)(?:_ep\d+)?_", hit[0])
-                if m:
-                    p["style"] = m.group(1); break
+            hit = db["by_key"].get(key2)
+            if hit:
+                p["style"] = hit["group"]; break
         if len(self.parents) > 40:
             self.parents.clear()
         self.parents[key] = p
@@ -820,7 +901,9 @@ class Planner:
         skin = rnd.choice([tones[0], tones[1], (tones[0] + tones[1] + 1) // 2])
         eyes = [n for n in ((ta or []) + (tb or [])) if "eye" in n] or ["uuface-eye-dkbrown"]
         eye = rnd.choice(eyes)
-        style = style or (A["style"] if A["sex"] == sex else B["style"] if B["sex"] == sex else None)
+        db = self._hair_db()
+        prefer = db["by_stem"].get(style) if style else (A["style"] if A["sex"] == sex else B["style"] if B["sex"] == sex else None)
+        plan = self.hair_plan(sex, colour, prefer, rnd)
         stages = []
         for k, (age, label) in enumerate(STAGES):
             self.job = {"pct": 25 + 15 * k, "text": "Making the %s" % label.lower()}
@@ -835,10 +918,7 @@ class Planner:
             ftid = "f-" + "-".join(names)
             self._png(ftid, lambda: self.tex.face(names))
             stage = {"age": label, "face": mesh_json(V, href.uv, href.t), "tex": ftid, "hair": None}
-            for want in ((style, None) if style else (None,)):   # the chosen style, else one of the game's usual ones
-                part = self.find_hair(age, sex, want, hcol, rnd)
-                if not part:
-                    continue
+            for part in plan.get(age, [])[:12]:
                 mname, tname = self._hair_parts(self.hair_names()[part])
                 hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
                 if hm and hm.v and hm.uv and tname:
@@ -848,7 +928,8 @@ class Planner:
                         break
             stages.append(stage)
         who = {1.0: "A", 0.0: "B"}
-        return {"seed": seed, "sex": sex, "hair": hair_c, "eyes": eye.split("-")[-1], "skin": skin, "style": style,
+        return {"seed": seed, "sex": sex, "hair": hair_c, "eyes": eye.split("-")[-1], "skin": skin,
+                "style": db["label"].get(prefer) if style else None,
                 "regions": {r.lower(): who.get(v, "both") for r, v in choice.items()},
                 "styles": self.styles(sex), "stages": stages}
 

@@ -97,6 +97,29 @@ class Face3dTests(unittest.TestCase):
             p.install.building, p.install.progress = True, 0.5
             self.assertEqual(p.progress()["pct"], 48)
 
+    def test_hair_keeps_one_style_across_ages(self):
+        """Like the game: one style family kept across ages, different names allowed (toddler
+        "simple" -> child "meg"); ages it doesn't cover get one other style, not a mix."""
+        import random
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = face3d.Planner(d)
+            gz = {}
+            def part(name, fam, ages):
+                gz["%08x:%08x" % (1, len(gz))] = [name, 0, fam, ages]
+            part("cfhairmeg_black", "fam-a", 2); part("tfhairmeg_black", "fam-a", 4); part("afhairmeg_black", "fam-a", 72)
+            part("pfhairsimple_black", "fam-b", 1); part("cfhairbun_black", "fam-b", 2); part("efhairbun_grey", "fam-b", 16)
+            part("pfhairmob_black", "fam-c", 1); part("efhairperm_grey", "fam-d", 16)
+            part("afhairbraidsup_black", "fam-e", 72); part("tfhairbraidsup_black", "fam-f", 4)   # one name, new family per age
+            p.install.idx = {"gzps": gz}
+            db = p._hair_db()
+            plan = p.hair_plan("f", "black", db["by_key"][next(k for k, v in gz.items() if v[0] == "cfhairmeg_black")]["group"], random.Random(1))
+            first = {a: names[0] for a, names in plan.items()}
+            self.assertEqual([first[1], first[2], first[3]], ["cfhairmeg_black", "tfhairmeg_black", "afhairmeg_black"])
+            self.assertEqual([first[0], first[4]], ["pfhairsimple_black", "efhairbun_grey"], "one other style covers the rest")
+            self.assertEqual(db["by_key"][next(k for k, v in gz.items() if v[0] == "afhairbraidsup_black")]["group"],
+                             db["by_key"][next(k for k, v in gz.items() if v[0] == "tfhairbraidsup_black")]["group"])
+
 
 if __name__ == "__main__":
     unittest.main()
