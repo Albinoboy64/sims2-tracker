@@ -174,3 +174,7 @@ internet is the update check on this GitHub page (you can turn it off in
   stored in a way the tracker can read. Wants and fears are only stored for
   households that have been played.
 </details>
+
+## Licence
+
+Free to use and change under the [MIT Licence](LICENSE). The Sims is a trademark of Electronic Arts; this is a fan-made tool and isn't made or endorsed by EA.
