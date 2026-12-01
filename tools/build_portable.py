@@ -413,6 +413,13 @@ def main():
             sys.exit("The Sims 2 Tracker app is running. Close it (Settings > Close the tracker), then build again.")
         except (OSError, ValueError):
             pass  # not running
+    # A tracker window can outlive the tracker; Edge then holds files in data\window open.
+    lock = os.path.join(OUT, "data", "window", "lockfile")
+    if os.path.exists(lock):
+        try:
+            os.remove(lock)   # fails while a tracker window is open
+        except OSError:
+            sys.exit("A Sims 2 Tracker window is still open. Close it, then build again.")
     # Keep the user's data (notes, history, pictures) when rebuilding over a copy that's been used.
     kept = None
     if os.path.isdir(os.path.join(OUT, "data")):

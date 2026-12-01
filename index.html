@@ -1012,11 +1012,11 @@ const KINDS = {
   version: {icon: "📦", name: "New Version", what: "A second, separate copy you can swap in and play, made from now or from a backup.", game: "Your game isn't changed", fx: "ok"},
   maxis: {icon: "🏭", name: "Fresh Maxis Start", what: "A brand-new copy, as it came with the game. Yours is stored as a version first.", game: "Swaps the one in your game", fx: "swap"},
 };
-const effectHtml = (k, why) => why ? `<span class="effect no">${esc(why)}</span>` : `<span class="effect ${KINDS[k].fx}">${KINDS[k].fx === "ok" ? "✓" : "⇄"} ${KINDS[k].game}</span>`;
-function kindHtml(k, attrs, {why, name, role} = {}) {
-  const d = KINDS[k];
+const effectHtml = (k, why, d = KINDS[k]) => why ? `<span class="effect no">${esc(why)}</span>` : `<span class="effect ${d.fx}">${d.fx === "ok" ? "✓" : "⇄"} ${d.game}</span>`;
+function kindHtml(k, attrs, {why, name, role, what, game, fx} = {}) {
+  const d = {...KINDS[k], ...(what ? {what} : {}), ...(game ? {game} : {}), ...(fx ? {fx} : {})};
   return `<button class="kind"${role ? ` role="${role}"` : ""} ${attrs}${why ? " disabled" : ""}><span class="ki" aria-hidden="true">${d.icon}</span>`
-    + `<span><b>${esc(name || d.name)}</b><small>${esc(d.what)}</small>${effectHtml(k, why)}</span></button>`;
+    + `<span><b>${esc(name || d.name)}</b><small>${esc(d.what)}</small>${effectHtml(k, why, d)}</span></button>`;
 }
 /* Why one of the three can't be used right now (or nothing, if it can). */
 function kindWhy(k, {live, maxis, busy}) {
@@ -1025,6 +1025,14 @@ function kindWhy(k, {live, maxis, busy}) {
   if (busy) return "Another change is running";
   if (k !== "backup" && gameOpen) return "Close The Sims 2 first";
   return "";
+}
+/* A Fresh Maxis Start for a neighborhood that's only stored (nothing in the game to store first). */
+async function hoodFresh(home) {
+  const x = storedOnly.find(s => s.home === home) || {}, nm = esc(x.name || "this neighborhood");
+  const ok = await ask({title: `🏭 Fresh Maxis start for ${x.name || "this neighborhood"}`, ok: "Copy In a Fresh One",
+    html: `<p>The tracker copies a brand-new ${nm} into your game from the game's own original files, exactly as it came with the game.</p>
+           <p class="safe-note">✓ Your stored versions aren't changed. You can put one back any time.</p>`});
+  if (ok) verRun({action: "maxis", home});
 }
 /* Do one of the three for a neighborhood from the strip (hover card or right-click menu). */
 async function hoodDo(id, k) {
@@ -1058,7 +1066,9 @@ function showStoredCard(pill) {
   hoodCardFor = x.home;
   c.innerHTML = `<div class="ctx-head"><div><b>${esc(x.name)}</b><small>Not in your game right now · folder ${esc(x.folder)}</small></div></div>`
     + `<button data-hc="ver"><span>📦</span><span><b>${x.versions} version${x.versions === 1 ? "" : "s"}</b> stored in the tracker</span><span class="go">›</span></button>`
-    + `<p class="ctx-note">${x.maxis ? `Start The Sims 2 and it builds a brand-new ${esc(x.name)} by itself, or put a stored version back.` : "Put a stored version back to play it again."}</p>`;
+    + (x.maxis ? kindHtml("maxis", `data-hc-fresh="${esc(x.home)}"`, {why: gameOpen ? "Close The Sims 2 first" : "",
+        what: "Copies a brand-new one into your game, as it came with the game.", game: "Your stored versions aren't changed", fx: "ok"}) : "")
+    + `<p class="ctx-note">${x.maxis ? "Or put a stored version back." : "Put a stored version back to play it again."}</p>`;
   c.hidden = false;
   const r = pill.getBoundingClientRect();
   c.style.left = Math.max(8, Math.min(r.left, innerWidth - c.offsetWidth - 8)) + "px";
@@ -1078,6 +1088,8 @@ $("#hoods").addEventListener("mouseout", hoodCardLeave);
 $("#hoodCard").addEventListener("mouseout", hoodCardLeave);
 $("#hoodCard").addEventListener("mouseover", () => clearTimeout(hoodCardTimer));
 $("#hoodCard").addEventListener("click", e => {
+  const fresh = e.target.closest("[data-hc-fresh]");
+  if (fresh && !fresh.disabled) { hideHoodCard(); return hoodFresh(fresh.dataset.hcFresh); }
   const doIt = e.target.closest("[data-hc-do]");
   if (doIt && !doIt.disabled && hoodCardFor) { const id = hoodCardFor; hideHoodCard(); return hoodDo(id, doIt.dataset.hcDo); }
   const b = e.target.closest("[data-hc]"), id = hoodCardFor; if (!b || !id) return;
@@ -2496,9 +2508,11 @@ function verHoodHtml(h, r) {
     + verHowHtml(h)
     + `<h3 class="sec">🎮 In your game now</h3>`;
   html += h.live ? verCard(h, h.live, true, locked)
-    : `<div class="ver-card gone-card"><b>Nothing in your game right now.</b><p class="hint" style="margin-bottom:0">${h.maxis
-        ? `Start The Sims 2 and it will build a fresh, original copy of ${esc(h.hood)} by itself. Or put a stored version back below.`
-        : "Put a stored version back below to play it again."}</p></div>`;
+    : `<div class="ver-card gone-card"><b>Nothing in your game right now.</b><p class="hint">${h.maxis
+        ? `Get a brand-new ${esc(h.hood)}, as it came with the game, or put a stored version back below.`
+        : "Put a stored version back below to play it again."}</p>`
+      + (h.maxis ? `<div class="kind-grid">${kindHtml("maxis", `data-ver-act="maxis-fresh" data-home="${esc(h.home)}"`, {why: locked ? (r.game ? "Close The Sims 2 first" : "Another change is running") : "",
+          what: "Copies a brand-new one into your game, as it came with the game.", game: "Your stored versions aren't changed", fx: "ok"})}</div>` : "") + `</div>`;
   html += `<h3 class="sec">📦 Stored in the tracker <span class="count">${h.stored.length}</span></h3>`;
   html += h.stored.length ? `<p class="hint ver-stored-note">Waiting safely in the tracker. Choose <b>▶ Put in My Game…</b> to play one; the version in your game is stored in its place.</p>` + h.stored.map(v => verCard(h, v, false, locked)).join("")
     : `<p class="hint" style="margin-top:0">None yet. Choose <b>📦 New Version</b> above to make one${h.maxis ? `. <b>🏭 Fresh Maxis Start</b> also stores the one you're playing here` : ""}.</p>`;
@@ -2584,6 +2598,7 @@ async function refreshHoodCounts() {
   try { const res = await api("/api/hoods"); hoods = res.hoods; storedOnly = res.stored_only || []; renderHoods(); } catch { /* the next poll catches up */ }
 }
 async function verAction(btn) {
+  if (btn.dataset.verAct === "maxis-fresh") return hoodFresh(btn.dataset.home);
   const act = btn.dataset.verAct, key = btn.dataset.key, {h, v, live} = verFind(key);
   const hoodName = h ? esc(h.hood) : "this neighborhood";
   if (!v) return;
@@ -2624,7 +2639,7 @@ async function verAction(btn) {
     const name = await ask({title: `🏭 Fresh Maxis start for ${h.hood}`, ok: "Store Mine and Start Fresh",
       html: `<p>This gives you a brand-new ${hoodName}, exactly as it came with the game. What happens:</p>
              <ol style="margin:0 0 10px;padding-left:20px"><li><b>${esc(v.name)}</b> is taken out of your game and stored here as a version, with its notes, history and backups. <b>It isn't deleted.</b></li>
-             <li>Next time you start The Sims 2, the game builds the fresh copy by itself.</li>
+             <li>A brand-new ${hoodName} is copied into your game from the game's own original files.</li>
              <li>To go back, choose <b>▶ Put in My Game</b> on the stored version.</li></ol>
              <p class="warnbox" style="margin-bottom:0">⇄ This swaps the neighborhood in your game. If you only want a safety copy, cancel and choose 💾 Back Up; to keep a copy alongside, choose 📦 New Version.</p>`,
       input: {label: "Name for the version being stored", value: v.name === h.hood ? `${v.name} (my game, ${today})` : v.name}});
@@ -2853,7 +2868,7 @@ function renderHelpPanel() {
       <li><b>▶ Put in My Game…</b> swaps a stored version into the game. The version that was there is stored first, so nothing is lost.</li>
       <li><b>💾 Back Up</b> makes a safety snapshot. Your game isn't changed. A backup isn't playable by itself: you restore it, or make a new version from it.</li>
       <li><b>📦 New Version</b> makes a second, separate copy you can swap in and play, from your game as it is now or from any backup. Your game isn't changed.</li>
-      <li><b>🏭 Fresh Maxis Start</b> (for neighborhoods that came with the game, like Pleasantview) stores the version you're playing as a version and takes it out of the game. Next time you start The Sims 2, it builds a fresh copy just as it came, the same as moving the folder out of your Documents by hand.</li>
+      <li><b>🏭 Fresh Maxis Start</b> (for neighborhoods that came with the game, like Pleasantview) stores the version you're playing as a version, then copies a brand-new one into your game from the game's own original files, just as it came.</li>
       <li><b>🗑 Delete…</b> is only for stored versions, and only after you type the version's name. It goes to the Recycle Bin with its backups.</li>
     </ul>
     <p>Swapping, restoring and putting back only work while The Sims 2 is closed.</p>

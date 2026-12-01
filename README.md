@@ -149,9 +149,10 @@ each version and backup is kept.
       made from now or from a backup. Your game isn't changed.
     - **🏭 Fresh Maxis Start:** swaps the one in your game for a brand-new copy.
   - **🏭 Fresh Maxis Start** (for neighborhoods that came with the game)
-    stores the version you're playing and takes it out of the game. The next
-    time you start The Sims 2, it builds a fresh copy just as it came, the same
-    as moving the folder out of your Documents by hand.
+    stores the version you're playing, then copies a brand-new one into your
+    game from the game's own original files, just as it came. (The game itself
+    only does this when the whole Neighborhoods folder is new, not for one
+    neighborhood, so the tracker does it for you.)
   - **🗑 Delete…** is only for stored versions, and only once you type the
     version's name. It goes to the Recycle Bin, with its backups.
 - **💾 Backups:** after you play (once the game is closed), the tracker saves a

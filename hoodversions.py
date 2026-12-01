@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import threading
 import time
 import zipfile
@@ -65,8 +66,9 @@ _maxis = None
 
 
 def maxis_originals():
-    """{folder: path} of the neighborhoods the game rebuilds by itself when their folder is missing
-    (the ones in each pack's TSData/Res/UserData/Neighborhoods, e.g. N001 Pleasantview)."""
+    """{folder: path} of the game's own original copy of each neighborhood that came with it (in each
+    pack's TSData/Res/UserData/Neighborhoods, e.g. N001 Pleasantview). The game only copies these into
+    your saves when the whole Neighborhoods folder is new, so a Fresh Maxis Start copies one itself."""
     global _maxis
     if _maxis is None:
         import discovery
@@ -104,6 +106,18 @@ def copy_tree(src, dst):
         os.rename(tmp, dst)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _make_writable(path):
+    """Files copied from the game's install folder can be read-only; the game needs to save over them."""
+    for dirpath, _, files in os.walk(path):
+        for f in files:
+            p = os.path.join(dirpath, f)
+            try:
+                if not os.access(p, os.W_OK):
+                    os.chmod(p, stat.S_IREAD | stat.S_IWRITE)
+            except OSError:
+                pass
 
 
 def move_tree(src, dst):
@@ -403,12 +417,27 @@ class Manager:
         return f"“{v['name']}” is now in your game." + (" The version that was there is stored safely." if old else "")
 
     def maxis(self, home, store_as=None):
+        """Store the version in the game (if there is one), then copy in the game's own original."""
         folder = home.split("~", 1)[1]
-        if folder.upper() not in maxis_originals():
-            raise ValueError("The game has no original copy of this neighborhood to rebuild from.")
-        vid = self._store_live(home, store_as)
-        return (f"“{self.store.version(vid)['name']}” is stored safely as a version. Start The Sims 2 and it will build "
-                f"a brand-new copy of the neighborhood, as it came with the game.")
+        original = maxis_originals().get(folder.upper())
+        if not original or not is_hood_folder(original):
+            raise ValueError("The game's original copy of this neighborhood can't be found, so nothing was changed.")
+        target = self.game_folder(home)
+        if os.path.isdir(target) and not is_hood_folder(target):
+            if os.listdir(target):
+                raise ValueError(f"There's a {folder} folder in your game that isn't a neighborhood. Nothing was changed.")
+            os.rmdir(target)   # an empty leftover folder (from removing a neighborhood by hand)
+        vid = self._store_live(home, store_as) if self.live_path(home) else None
+        self._step("Copying a brand-new neighborhood from the game's original…")
+        try:
+            copy_tree(original, target)
+            _make_writable(target)
+        except BaseException:
+            if vid and not os.path.exists(target):
+                self._put_live(vid)   # couldn't copy the fresh one: put theirs straight back
+            raise
+        stored = f"“{self.store.version(vid)['name']}” is stored safely as a version, and y" if vid else "Y"
+        return f"{stored}our game now has a brand-new copy of the neighborhood, as it came with the game."
 
     def copy_live(self, home, name):
         path = self.live_path(home)

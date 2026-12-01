@@ -74,13 +74,46 @@ class VersionTests(TempCase):
         self.assertEqual(read_marker(self.vm.stored_path(v), self.CODE), "original")
         self.assertEqual(read_marker(self.live, self.CODE), "played-on", "the game isn't changed")
 
+    def game_original(self):
+        """The game's own untouched copy, as in its install folder."""
+        install = os.path.join(self.tmp, "install")
+        hoodversions._maxis = {self.CODE: make_hood(install, self.CODE, "maxis")}
+
     def test_fresh_maxis_start(self):
-        hoodversions._maxis = {self.CODE: "somewhere"}
+        self.game_original()
         self.vm.maxis(self.home, store_as="My Pleasantview")
-        self.assertFalse(os.path.exists(self.live), "the game rebuilds it from its original")
+        self.assertEqual(read_marker(self.live, self.CODE), "maxis", "a brand-new copy is in the game")
         [v] = self.stored()
         self.assertEqual(v["name"], "My Pleasantview")
         self.assertEqual(read_marker(self.vm.stored_path(v), self.CODE), "original")
+        self.assertEqual(self.families(self.home), [], "the fresh copy starts with no tracker history")
+        self.assertEqual(self.families(hoodversions.shelf_key(v["id"])), ["Goth"])
+
+    def test_fresh_maxis_start_when_only_stored(self):
+        self.game_original()
+        self.vm.copy_live(self.home, "Copy A")
+        import shutil
+        shutil.rmtree(self.live)
+        os.makedirs(self.live)            # an empty leftover folder, as when removed by hand
+        self.vm.maxis(self.home)
+        self.assertEqual(read_marker(self.live, self.CODE), "maxis")
+        self.assertEqual(len(self.stored()), 1)
+
+    def test_failed_fresh_copy_puts_yours_back(self):
+        self.game_original()
+        real = hoodversions.copy_tree
+
+        def broken(src, dst):
+            raise ValueError("The copy didn't check out")
+        hoodversions.copy_tree = broken
+        try:
+            with self.assertRaises(ValueError):
+                self.vm.maxis(self.home, store_as="Mine")
+        finally:
+            hoodversions.copy_tree = real
+        self.assertEqual(read_marker(self.live, self.CODE), "original", "your version is back in the game")
+        self.assertEqual(self.stored(), [])
+        self.assertEqual(self.families(self.home), ["Goth"])
 
     def test_fresh_maxis_start_only_for_neighborhoods_from_the_game(self):
         with self.assertRaises(ValueError):
