@@ -404,7 +404,8 @@ each version and backup is kept.
 Your notes, heirs, rotation order, custom goals, history and pictures live in the
 `data` folder next to **Sims 2 Tracker.exe**, along with neighborhood backups and
 stored versions, so copying that folder copies everything. The tracker also makes a copy of its own data every day (the last 7
-are kept in `data\backups`). Sims who move away or are deleted from the game
+are kept in `data\backups`; choose 3, 14 or 30 in **🗂 Versions & Backups → Backup
+settings**). Sims who move away or are deleted from the game
 stay in the tracker.
 
 The tracker never sends your data anywhere (the phone view, if you turn it on,
