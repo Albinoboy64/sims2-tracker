@@ -4560,7 +4560,7 @@ function closeTree() {
   treeReturn = null;
 }
 function relatives(s, sims) {
-  const t = s.tree || {parents: [], spouses: [], siblings: [], children: []};
+  const t = {parents: [], spouses: [], siblings: [], children: [], ...s.tree};   // a Sim may have only some of the lists
   const get = g => sims.get(g);
   const parents = t.parents.map(get).filter(Boolean);
   const sibs = uniq(t.siblings.concat(...parents.map(p => p.tree?.children || [])).filter(g => g !== s.guid)).map(get).filter(Boolean);

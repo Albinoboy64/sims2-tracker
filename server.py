@@ -42,7 +42,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.31"
+VERSION = "6.32"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -811,23 +811,27 @@ SCRIPT_RE = re.compile(rb"<script>(.*?)</script>", re.S)
 _page_cache = {"key": None, "body": b"", "csp": ""}
 
 
+def csp_for(body):
+    """The Content-Security-Policy for a page: scripts may only run if they are exactly one of the
+    page's own script blocks (their SHA-256 is in the policy)."""
+    # The browser hashes the script text as it reads it, with Windows line endings turned into \n.
+    hashes = " ".join("'sha256-%s'" % base64.b64encode(hashlib.sha256(s.replace(b"\r\n", b"\n").replace(b"\r", b"\n")).digest()).decode()
+                      for s in SCRIPT_RE.findall(body))
+    return ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+            f"script-src 'self' {hashes}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+            "form-action 'none'; object-src 'none'")
+
+
 def page():
-    """index.html and its Content-Security-Policy. Scripts may only run if they are exactly the
-    page's own script block (its SHA-256 is in the policy), so text from a save file can never
-    run as script, even if a name slipped through unescaped somewhere."""
+    """index.html and its Content-Security-Policy, so text from a save file can never run as
+    script, even if a name slipped through unescaped somewhere."""
     path = os.path.join(HERE, "index.html")
     st = os.stat(path)
     key = (st.st_mtime_ns, st.st_size)
     if _page_cache["key"] != key:
         with open(path, "rb") as f:
             body = f.read()
-        # The browser hashes the script text as it reads it, with Windows line endings turned into \n.
-        hashes = " ".join("'sha256-%s'" % base64.b64encode(hashlib.sha256(s.replace(b"\r\n", b"\n").replace(b"\r", b"\n")).digest()).decode()
-                          for s in SCRIPT_RE.findall(body))
-        csp = ("default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-               f"script-src 'self' {hashes}; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
-               "form-action 'none'; object-src 'none'")
-        _page_cache.update(key=key, body=body, csp=csp)
+        _page_cache.update(key=key, body=body, csp=csp_for(body))
     return _page_cache["body"], _page_cache["csp"]
 
 

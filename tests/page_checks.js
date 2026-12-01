@@ -1,0 +1,225 @@
+/* Checks for the page's own code. tests/test_page.py adds this file to the page, in an invisible
+   Edge window with a made-up neighborhood, and the results go back to that test's server. The app
+   itself never loads it. Each check runs in turn; a script error during a check fails that check. */
+"use strict";
+(() => {
+  const errors = [], checks = [];
+  addEventListener("error", e => errors.push(`${e.message} (line ${e.lineno})`));
+  addEventListener("unhandledrejection", e => errors.push("unhandled: " + (e.reason && (e.reason.stack || e.reason))));
+  const realError = console.error.bind(console);
+  console.error = (...a) => { errors.push("console.error: " + a.map(x => (x && x.stack) || String(x)).join(" ")); realError(...a); };
+  window.confirm = () => true;   // "You have unsaved typing. Leave it?" would wait for a click that never comes
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+  async function until(test, what, ms = 8000) {
+    const end = Date.now() + ms;
+    for (;;) {
+      let v;
+      try { v = test(); } catch { v = false; }
+      if (v) return v;
+      if (Date.now() > end) throw new Error("waited too long for " + what);
+      await sleep(40);
+    }
+  }
+  function eq(got, want, what) {
+    if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+  }
+  function ok(v, what) { if (!v) throw new Error(what); }
+  async function check(name, fn) {
+    const before = errors.length, t0 = Date.now();
+    let why = "";
+    try { await fn(); await sleep(60); } catch (e) { why = String((e && e.message) || e); }
+    const extra = errors.splice(before);
+    if (extra.length) why = (why ? why + " | " : "") + "script errors: " + extra.join(" | ");
+    checks.push(why ? {name, ok: false, why, ms: Date.now() - t0} : {name, ok: true, ms: Date.now() - t0});
+  }
+  const key = (k, el = document.body) => el.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true, cancelable: true}));
+  const overlayOpen = () => document.body.classList.contains("panel-open")
+    || ["#treeview", "#statsview", "#mapview", "#ccview"].some(s => q(s).classList.contains("show"));
+  const broken = () => /couldn.t be shown/.test(q("#dBody").textContent) || /couldn.t be shown/.test(q("#toast").textContent);
+  // Panels fetch some of their parts; wait until nothing says "Loading" (or give up quietly after a while).
+  const settle = async () => { await sleep(120); await until(() => !/Loading…|Reading…/.test(q("#dBody").textContent), "loading", 4000).catch(() => {}); };
+  async function closeAll() {
+    for (let i = 0; i < 4 && overlayOpen(); i++) { key("Escape"); await sleep(80); }
+    ok(!overlayOpen(), "Escape didn't close everything");
+  }
+  async function everyTab(where) {
+    const seen = new Set();
+    for (let i = 0; i < 20; i++) {
+      const tab = qa("#dTabs .tab").find(t => !seen.has(t.dataset.tab));
+      if (!tab) break;
+      seen.add(tab.dataset.tab);
+      tab.click();
+      await settle();
+      ok(!broken(), `${where}, tab "${tab.dataset.tab}": the panel couldn't be shown`);
+    }
+    return seen.size;
+  }
+
+  async function run() {
+    await check("the page loads the neighborhood", async () => {
+      await until(() => qa("#grid .simlink").length, "the table");
+      ok(q("#status").textContent && !/stopped|not running/i.test(q("#status").textContent), "status says " + q("#status").textContent);
+      const names = qa("#grid .simlink").map(b => b.textContent);
+      ok(names.includes("Arthur") && names.includes("Clara"), "household Sims missing: " + names.join(", "));
+    });
+
+    await check("the welcome tour shows once and goes away", async () => {
+      await until(() => q("#tourNext"), "the tour");
+      for (let i = 0; i < 5 && q("#tourNext"); i++) { q("#tourNext").click(); await sleep(30); }
+      ok(!q("#tourNext"), "the tour didn't finish");
+      eq(store.get("toured", false), true, "remembered");
+    });
+
+    await check("pets aren't listed as Sims", async () => {
+      ok(!qa("#grid .simlink").some(b => b.textContent === "Porthos"), "Porthos the dog is in the table");
+      ok(data.pets.some(p => p.first === "Porthos"), "Porthos isn't among the pets");
+    });
+
+    await check("names from the save are shown as text, never run", async () => {
+      ok(qa("#grid .simlink").some(b => b.textContent.startsWith("<img")), "the trap name isn't shown as text");
+      ok(qa("#grid .hh-name").some(b => b.textContent.includes("<B>BOLD</B>")), "the trap household isn't shown as text");
+      ok(!q("img[src='x']") && !window.__pwned, "a name ran as HTML");
+    });
+
+    await check("search filters the table", async () => {
+      const box = q("#q");
+      box.value = "virgo"; box.dispatchEvent(new Event("input", {bubbles: true}));
+      await until(() => qa("#grid .simlink").map(b => b.textContent).join() === "Arthur", "only Arthur");
+      box.value = "nobody-has-this-name"; box.dispatchEvent(new Event("input", {bubbles: true}));
+      await until(() => /No Sims match/.test(q("#grid tbody").textContent), "the no-match message");
+      box.value = ""; box.dispatchEvent(new Event("input", {bubbles: true}));
+      await until(() => qa("#grid .simlink").length > 3, "everyone back");
+    });
+
+    await check("Sims & Columns switches show townies, the dead and skill columns", async () => {
+      const flip = async id => { q("#" + id).click(); await sleep(80); };
+      const cols = () => qa("#grid thead th").length;
+      const before = cols();
+      await flip("showSkills");
+      ok(cols() === before + 7, `skills added ${cols() - before} columns, not 7`);
+      await flip("showTownies"); await flip("showDead");
+      const names = qa("#grid .simlink").map(b => b.textContent);
+      ok(names.includes("Tina") && names.includes("Old"), "townie or dead Sim not shown: " + names.join(", "));
+      q("#showReset").click(); await sleep(80);
+      ok(cols() === before && !qa("#grid .simlink").some(b => b.textContent === "Tina"), "Back to the usual view didn't reset");
+    });
+
+    const tools = ["rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn",
+                   "guidesBtn", "lotsBtn", "mapBtn", "famousBtn", "healthBtn", "verBtn", "settingsBtn", "helpBtn"];
+    for (const id of tools) {
+      await check(`${q("#" + id).childNodes[0].textContent.replace(/[^ -~]/g, "").trim()} opens, shows every tab and closes`, async () => {
+        q("#" + id).click();
+        await until(overlayOpen, "it to open");
+        await settle();
+        if (document.body.classList.contains("panel-open")) {
+          ok(!broken(), "the panel couldn't be shown");
+          await everyTab(id);
+        }
+        await closeAll();
+      });
+    }
+
+    for (const guid of ["0000a001", "0000a002", "0000a003", "0000d001", "0000b001"]) {
+      await check(`a Sim's page (${guid}) shows every tab`, async () => {
+        q(`#grid .simlink[data-sim="${guid}"]`).click();
+        await until(() => panel?.kind === "sim", "the Sim's page");
+        await settle();
+        ok(await everyTab("Sim " + guid) >= 3, "too few tabs");
+        await closeAll();
+      });
+    }
+
+    for (const id of ["1", "2", "3", "4"]) {
+      await check(`household ${id}'s page shows every tab`, async () => {
+        q(`#grid .hh-name[data-family="${id}"]`).click();
+        await until(() => panel?.kind === "family", "the household page");
+        await settle();
+        await everyTab("household " + id);
+        await closeAll();
+      });
+    }
+
+    await check("a Sim's note keeps its HTML as text", async () => {
+      q('#grid .note-btn[data-sim="0000a001"]').click();
+      await until(() => panel?.tab === "notes", "the notes tab");
+      ok(q("#dBody").textContent.includes("Wants a <b>lab</b> & a garden."), "the note isn't shown as written");
+      await closeAll();
+    });
+
+    await check("keyboard shortcuts open their tools", async () => {
+      for (const [k, kind] of [["f", "famous"], ["l", "lots"], ["r", "rotation"], ["?", "help"]]) {
+        key(k);
+        await until(() => panel?.kind === kind, `${k} to open ${kind}`);
+        await closeAll();
+      }
+      key("m");
+      await until(() => q("#mapview").classList.contains("show"), "m to open the map");
+      await closeAll();
+      key("/");
+      eq(document.activeElement?.id, "q", "/ goes to search");
+      document.activeElement.blur();
+    });
+
+    await check("Tab stays inside an open panel", async () => {
+      q("#helpBtn").click();
+      await until(() => panel?.kind === "help", "help");
+      await sleep(100);
+      const items = qa('#drawer a[href], #drawer button:not([disabled]), #drawer input:not([disabled]), #drawer select:not([disabled]), #drawer summary')
+        .filter(el => el.getClientRects().length && !el.closest("[hidden], [inert]"));
+      ok(items.length > 2, "nothing to Tab to");
+      const tab = (el, shift) => el.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", shiftKey: shift, bubbles: true, cancelable: true}));
+      items[items.length - 1].focus(); tab(items[items.length - 1], false);
+      eq(document.activeElement === items[0], true, "Tab on the last item goes back to the first");
+      tab(items[0], true);
+      eq(document.activeElement === items[items.length - 1], true, "Shift+Tab on the first item goes to the last");
+      q("#q").focus(); tab(q("#q"), false);
+      ok(q("#drawer").contains(document.activeElement), "Tab from outside didn't come into the panel");
+      await closeAll();
+    });
+
+    await check("small helpers give the right answers", async () => {
+      eq(esc(`<a href="x">&'`), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;", "esc");
+      eq(esc(null), "", "esc(null)");
+      eq(fullName({first: "", last: ""}), "Unnamed Sim", "fullName");
+      eq([skillPts(2.9999999), skillPts(2.5), skillPts(undefined)], [3, 2, 0], "skillPts");
+      eq([an("Elder"), an("Teen")], ["an Elder", "a Teen"], "an");
+      eq([niceMax(0), niceMax(87), niceMax(120), niceMax(3000)], [1, 100, 200, 5000], "niceMax");
+      eq([compact(1500000), compact(2000000), compact(25400), compact(999)], ["1.5M", "2M", "25k", "999"], "compact");
+      eq([gbTxt(2.5e9), gbTxt(1e5), gbTxt(42e6)], ["2.5 GB", "1 MB", "42 MB"], "gbTxt");
+      eq([hourTxt(0), hourTxt(12), hourTxt(9), hourTxt(15), hourTxt(24), hourTxt(-1)], ["midnight", "noon", "9 am", "3 pm", "midnight", "11 pm"], "hourTxt");
+      eq([dur(null), dur(30), dur(600), dur(3900)], ["", "about a minute", "about 10 min", "about 1 h 5 min"], "dur");
+      eq(lifeText("Witch and PlantSim"), "🧙 Witch and 🌱 PlantSim", "lifeText");
+      eq([petAge({age: "Child", species: "Cat"}), petAge({age: "Teen", species: "Small dog"}), petAge({age: "Elder", species: "Cat"})],
+         ["kitten", "puppy", "elder"], "petAge");
+      eq(bday({age: "Teen", age_days_left: 3}), {days: 3, next: "Adult"}, "bday");
+      eq(bday({age: "Elder", age_days_left: 3}), null, "no birthday after Elder");
+      eq([canDate({age: "Child"}), canDate({age: "Teen"}), canDate({age: "Adult", dead: true})], [false, true, false], "canDate");
+      eq([!!isTaken({partner: "X (Steady)"}), !!isTaken({partner: "X (Married)"}), !!isTaken({partner: ""})], [false, true, false], "isTaken");
+    });
+
+    await check("baby odds follow the game's dominant genes", async () => {
+      const A = {genes: {hair: ["Black", "Blond"], eyes: ["Dark Brown", "Blue"]}}, B = {genes: {hair: ["Blond", "Blond"], eyes: ["Blue", "Blue"]}};
+      eq(forecast(A, B, "hair", HAIR_RANK), "Black 50%, Blond 50%", "hair");
+      eq(odds(A, B, "eyes", EYE_RANK), [["Blue", 50], ["Dark Brown", 50]], "eyes");
+      eq(forecast(A, {genes: {}}, "hair", HAIR_RANK), null, "no genes, no forecast");
+    });
+
+    await check("the neighborhood's relationships are read the right way round", async () => {
+      eq(partnerOf(simsByGuid().get("0000a001"))?.first, "Beatrice", "Arthur's spouse");
+      eq(chemOf("0000a001", "0000a002")?.kind, "pos", "Arthur and Beatrice's chemistry");
+    });
+
+    await check("nothing on the page ran from a name", async () => {
+      ok(!q("img[src='x']") && !window.__pwned, "a name ran as HTML somewhere");
+    });
+
+    const rest = errors.splice(0);
+    await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"},
+                                   body: JSON.stringify({checks, errors: rest})});
+  }
+  addEventListener("load", () => setTimeout(() => run().catch(e => fetch("/__page_checks", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({checks, errors: ["the checks themselves failed: " + ((e && e.stack) || e)]})})), 50));
+})();

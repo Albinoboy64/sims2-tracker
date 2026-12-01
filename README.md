@@ -315,7 +315,12 @@ internet is the update check on this GitHub page (you can turn it off in
   (for example `python-3.14.10-embed-amd64.zip` from python.org), the app's private
   Python is made from it; otherwise from the Python installed on the PC. The build runs the tests in `tests\` first and stops if any
   fail; run them yourself with `py -m unittest discover -s tests`. They use
-  temporary fake neighborhoods, never real saves.
+  temporary fake neighborhoods, never real saves. `tests\test_page.py` also
+  checks the page itself: it opens it in an invisible Microsoft Edge window with a
+  made-up neighborhood, and `tests\page_checks.js` clicks every button, panel and
+  tab, tries the keyboard shortcuts and search, checks that names from a save are
+  shown as text and never run, and checks the page's small helpers (skipped if Edge
+  isn't installed).
 - The page is served at http://127.0.0.1:8722 (or the next free port, if another
   program already uses that one) and only answers requests from its own page on
   this computer.
