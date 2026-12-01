@@ -40,7 +40,6 @@ ARCH = ["Alien", "Heart", "Cara", "Caus", "Cban", "Ccel", "Ceth", "Cind", "Cino"
 REGIONS = ["Brow", "Cheekbones", "Cheeks", "Ears", "Eyes", "Jaw", "Mouth", "Nose"]
 STAGES = [(0, "Toddler"), (1, "Child"), (2, "Teen"), (3, "Adult"), (4, "Elder")]
 HEAD_PFX = {0: "pu", 1: "cu", 2: "t", 3: "a", 7: "a", 4: "e"}
-HAIR_PFX = {0: "p", 1: "c", 2: "t", 3: "a", 4: "e"}
 HAIR_RANK = {"Black": 3, "Brown": 3, "Blond": 2, "Red": 1}
 INDEX_VERSION = 4
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder
@@ -116,9 +115,14 @@ def _package_index(path):
 
 def read_res(path, off, size, comp, limit=None):
     """One resource's bytes, decompressed; with `limit`, only about the first `limit` bytes."""
-    with open(path, "rb") as f:
-        f.seek(off)
-        d = f.read(size if not limit else min(size, limit * 4 + 64))
+    with open(path, "rb", buffering=0) as f:
+        return _read_from(f, off, size, comp, limit)
+
+
+def _read_from(f, off, size, comp, limit=None):
+    """Like read_res, from a file that's already open (unbuffered: only the bytes asked for are read)."""
+    f.seek(off)
+    d = f.read(size if not limit else min(size, limit * 4 + 64))
     if comp:
         return _qfs(d, limit)
     return d[:limit] if limit else d
@@ -274,36 +278,38 @@ class Install:
                 owner.progress = pi / max(1, len(pkgs))
             try:
                 entries = _package_index(path)
+                fh = open(path, "rb", buffering=0)   # one handle per package, not one per resource
             except (OSError, struct.error):
                 continue
-            for t, g, i, i2, off, size, comp in entries:
-                if t not in (T_GMDC, T_TXTR, T_LIFO, T_GZPS, T_SHPE, T_TXMT, T_3IDR):
-                    continue
-                loc = [pi, off, size, comp]
-                if t == T_3IDR:
-                    idr["%d:%08x:%08x" % (pi, g, i)] = loc
-                    continue
-                try:
-                    head = read_res(path, off, size, comp, limit=3000 if t == T_GZPS else 400)
-                except (ValueError, IndexError, OSError):
-                    continue
-                if t == T_GZPS:
-                    s = [x.decode("latin1") for x in re.findall(rb"[ -~]{2,}", head)]
-                    if "hair" in s and "name" in s and s.index("name") + 1 < len(s):
-                        fam = s[s.index("family$") + 1] if "family$" in s and s.index("family$") + 1 < len(s) else ""
-                        am = re.search(rb"\x03\x00\x00\x00age(....)", head)
-                        ages = struct.unpack("<I", am.group(1))[0] if am else 0
-                        gzps["%08x:%08x" % (g, i)] = [s[s.index("name") + 1].lower(), pi, fam.lower(), ages]
-                    continue
-                name = _sgname(head)
-                if not name:
-                    continue
-                if t == T_GMDC and keep_mesh.search(name):
-                    gmdc.setdefault(name, loc)
-                elif t in (T_TXTR, T_LIFO) and keep_tex.search(name):
-                    tex.setdefault(name, loc)
-                elif t in (T_SHPE, T_TXMT) and "hair" in name:
-                    tgi["%08x:%08x:%08x" % (t, g, i)] = loc
+            with fh:
+                for t, g, i, i2, off, size, comp in entries:
+                    if t not in (T_GMDC, T_TXTR, T_LIFO, T_GZPS, T_SHPE, T_TXMT, T_3IDR):
+                        continue
+                    loc = [pi, off, size, comp]
+                    if t == T_3IDR:
+                        idr["%d:%08x:%08x" % (pi, g, i)] = loc
+                        continue
+                    try:
+                        head = _read_from(fh, off, size, comp, limit=3000 if t == T_GZPS else 400)
+                    except (ValueError, IndexError, OSError):
+                        continue
+                    if t == T_GZPS:
+                        s = [x.decode("latin1") for x in re.findall(rb"[ -~]{2,}", head)]
+                        if "hair" in s and "name" in s and s.index("name") + 1 < len(s):
+                            fam = s[s.index("family$") + 1] if "family$" in s and s.index("family$") + 1 < len(s) else ""
+                            am = re.search(rb"\x03\x00\x00\x00age(....)", head)
+                            ages = struct.unpack("<I", am.group(1))[0] if am else 0
+                            gzps["%08x:%08x" % (g, i)] = [s[s.index("name") + 1].lower(), pi, fam.lower(), ages]
+                        continue
+                    name = _sgname(head)
+                    if not name:
+                        continue
+                    if t == T_GMDC and keep_mesh.search(name):
+                        gmdc.setdefault(name, loc)
+                    elif t in (T_TXTR, T_LIFO) and keep_tex.search(name):
+                        tex.setdefault(name, loc)
+                    elif t in (T_SHPE, T_TXMT) and "hair" in name:
+                        tgi["%08x:%08x:%08x" % (t, g, i)] = loc
         return {"version": INDEX_VERSION, "sig": sig, "pkgs": pkgs, "gmdc": gmdc, "tex": tex,
                 "gzps": gzps, "tgi": tgi, "idr": idr}
 

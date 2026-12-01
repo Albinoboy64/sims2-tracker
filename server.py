@@ -37,7 +37,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.17"
+VERSION = "6.18"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -64,6 +64,9 @@ def default_data_dir():
 
 def setup_logging(data_dir):
     os.makedirs(data_dir, exist_ok=True)
+    # Errors in background threads would otherwise vanish (the app has no console): log them.
+    threading.excepthook = lambda a: log.error("Error in %s", a.thread.name if a.thread else "a thread",
+                                               exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
     handler = logging.handlers.RotatingFileHandler(os.path.join(data_dir, "tracker.log"), maxBytes=1_000_000,
                                                    backupCount=2, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
@@ -175,6 +178,7 @@ class Watcher(threading.Thread):
         self.started = time.time()
         self.resting = False       # in Windows' background mode because the game is running
         self._deferred = {}        # hood key -> (path, name, stamp): pictures and health check after the game closes
+        self._read_failed = {}     # hood key -> (save stamp, when) of a save that couldn't be read
         self._last_quick_check = 0
 
     # ---------- locations ----------
@@ -359,6 +363,9 @@ class Watcher(threading.Thread):
             except OSError:
                 continue
             live.add(key)
+            failed = self._read_failed.get(key)
+            if failed and failed[0] == stamp and time.time() - failed[1] < 300:
+                continue   # couldn't read this save a moment ago: try again in 5 minutes or after the next save
             if self.store.stamp(key) != stamp or self.store.outdated(key):
                 todo.append((key, folder, path, stamp))
         for n, (key, folder, path, stamp) in enumerate(todo, 1):
@@ -374,8 +381,12 @@ class Watcher(threading.Thread):
                 if after != stamp:
                     continue  # changed while we read it; read again next round
                 data["id"], data["stamp"] = key, after
+                skipped = data.pop("skipped", 0)
                 changes = self.store.ingest(data)
                 self.errors.pop(key, None)
+                self._read_failed.pop(key, None)
+                if skipped:
+                    log.warning("%s: %d damaged record%s left out", data["name"], skipped, "" if skipped == 1 else "s")
                 if self.game_running:   # the heavier extras wait until you close the game
                     self._deferred[key] = (path, data["name"], after)
                 else:
@@ -383,7 +394,9 @@ class Watcher(threading.Thread):
                 log.info("%s (%s): save recorded, %d change%s", data["name"], key, changes, "" if changes == 1 else "s")
             except Exception as e:  # noqa: BLE001
                 self.errors[key] = "The tracker couldn't read the latest save yet. It will keep trying."
-                log.warning("Couldn't read %s: %s", path, e)
+                if self._read_failed.get(key, (None,))[0] != stamp:   # log once per save, not every 2 seconds
+                    log.warning("Couldn't read %s: %s", path, e)
+                self._read_failed[key] = (stamp, time.time())
         for h in self.store.hoods():
             self.status[h["id"]] = "live" if h["id"] in live else "missing"
         self.progress = {"busy": False, "message": ""}
@@ -899,8 +912,13 @@ class Handler(BaseHTTPRequestHandler):
         planner = self._get_planner()
         if path == "/api/face3d/status":
             state = planner.status()
-            if state == "cold":   # read (or the first time, build) the install index in the background
-                threading.Thread(target=self._face3d_warm, args=(planner,), daemon=True).start()
+            if state == "cold" and planner.install.error and "retry" in qs:
+                planner.install.error = None   # "Show 3D faces" pressed again after a failure: try again
+            if state == "cold" and not planner.install.error:   # read (or the first time, build) the install index
+                with Handler._planner_lock:
+                    if planner.status() == "cold" and not planner.install.building:
+                        planner.install.building = True   # marked now, so the next poll doesn't start a second reader
+                        threading.Thread(target=self._face3d_warm, args=(planner,), daemon=True).start()
                 state = "building"
             return self._send(200, {"state": state, "error": planner.install.error, "progress": planner.progress()})
         m = re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.png", path)
@@ -1361,11 +1379,6 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(400, {"error": str(e) if isinstance(e, ValueError) else "That backup file is damaged."})
                     now = self.store.hood(hood)
                     return self._send(200, savebackup.compare(old, now["sims"], now["families"]))
-                if body.get("open"):
-                    folder = savebackup.folder_for(self.watcher.data_dir, hood)
-                    os.makedirs(folder, exist_ok=True)
-                    os.startfile(folder)  # opens the backups folder in File Explorer
-                    return self._send(200, {"ok": True})
                 if self.watcher.game_running and not body.get("anyway"):
                     return self._send(200, {"ok": False, "game": True})
                 why = self.watcher.start_backup(hood)

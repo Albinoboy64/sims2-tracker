@@ -37,8 +37,7 @@ DEFAULT_ROOTS = [
 ]
 
 
-def english(entries):
-    return [v for lang, v in entries if lang == 1]
+from sims2data import english  # noqa: E402  (one copy: US English, else the game's own language)
 
 
 def scan_careers(path, careers, majors=None):

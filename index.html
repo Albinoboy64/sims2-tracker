@@ -85,8 +85,6 @@ button:disabled { cursor: default; opacity: .5; }
 .ctx .menu-head { padding: 10px 8px 2px; }
 .ctx .ctx-note { font-size: 11.5px; color: var(--muted); padding: 6px 8px 2px; border-top: 1px solid var(--line); margin-top: 6px; }
 .ver-how { list-style: none; padding: 10px 12px; margin: 0 0 14px; border-radius: 12px; background: var(--accent-soft); font-size: 13px; }
-.ver-how li { display: flex; gap: 8px; padding: 2px 0; }
-.ver-how li > span:first-child { flex: none; width: 20px; text-align: center; }
 .ver-where { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin: 18px 0 0; }
 .ver-where h3 { margin: 2px 0 6px; font-size: 14px; }
 .ver-where .row { display: flex; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); }
@@ -268,8 +266,6 @@ th, td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: lef
 thead th { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 0 var(--line); background: var(--panel); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; cursor: help; }
 thead th:first-child { border-top-left-radius: var(--radius); }
 thead th:last-child { border-top-right-radius: var(--radius); }
-thead th.mine { color: #a07d10; }
-@media (prefers-color-scheme: dark) { thead th.mine { color: #e3c260; } }
 tbody tr:not(.hh):hover td { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
 tr.hh td { background: var(--hh); padding-top: 9px; padding-bottom: 9px; }
 .hh-name { display: inline-block; font-weight: 700; letter-spacing: .05em; background: none; border: 0; padding: 0; color: inherit; font-size: 13.5px; }
@@ -596,7 +592,6 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .life-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
 .life-strip figure { margin: 0; flex: none; width: 72px; text-align: center; cursor: pointer; }
 .life-strip img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: var(--hh); display: block; }
-.life-strip .none { width: 72px; height: 72px; border-radius: 10px; border: 1px dashed var(--line); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px; }
 .life-strip figcaption { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
 .f3d-hero { border: 2px solid var(--accent); border-radius: 14px; padding: 12px 14px; margin: 10px 0 14px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .f3d-hero h3 { margin: 0 0 4px; font-size: 16px; }
@@ -1298,7 +1293,6 @@ $("#hoodMenu").addEventListener("click", e => {
   if (kind === "show") return select(id);
   if (kind === "panel") return openPanel({kind: "versions", home: id});
   if (kind === "do") return hoodDo(id, b.dataset.kind);
-  if (kind === "act") return openPanel({kind: "versions", home: id, then: {verAct: b.dataset.act, key: b.dataset.key}});
   if (kind === "bk") return openPanel({kind: "versions", home: id, openBk: b.dataset.key, focus: b.dataset.key, focusBk: b.dataset.backup});
   if (kind === "ver") return openPanel({kind: "versions", home: id, openBk: b.dataset.key, focus: b.dataset.key});
 });
@@ -2130,7 +2124,7 @@ async function f3dLoad(A, B) {
     }
   })();
   try {
-    const first = await api("/api/face3d/status");
+    const first = await api("/api/face3d/status?retry=1");
     if (first.error) throw new Error(first.error);
     while (first.state !== "ready") {   // the very first time, wait for the game's 3D files to be read
       const s = await api("/api/face3d/status");
@@ -3906,7 +3900,7 @@ function rotRow(f, r, i) {
     + `<span class="rot-n" title="Number ${i + 1} in the rotation">${i + 1}</span>`
     + `<div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> ${status}`
     + `<small>${line}</small>` + (info.target ? `<small>${turnHtml(f, info)}</small>` : "") + turnSel
-    + `<small>${bd ? `🎂 Next birthday in ${bd.days} day${bd.days === 1 ? "" : "s"}` : ""}${bd && behind ? "" : ""}${behind ? (bd ? behind : behind.replace(/^ · /, "")) : ""}</small></div>`
+    + `<small>${bd ? `🎂 Next birthday in ${bd.days} day${bd.days === 1 ? "" : "s"}` : ""}${behind ? (bd ? behind : behind.replace(/^ · /, "")) : ""}</small></div>`
     + `<span class="faces">${members.slice(0, 6).map(m => faceHtml(m)).join("")}</span>`
     + `<span class="mv"><span class="arrows"><button class="btn link small" data-rot-move="-1" title="Move up" aria-label="Move ${esc(f.name)} up">▲</button>`
     + `<button class="btn link small" data-rot-move="1" title="Move down" aria-label="Move ${esc(f.name)} down">▼</button></span>`
@@ -4181,7 +4175,7 @@ async function treePng() {
   for (const e of root.querySelectorAll(".gen-label, .cluster .of, .none-yet")) {
     const b = box(e); if (!b.w) continue;
     c.fillStyle = css("--muted"); c.font = e.matches(".gen-label") ? "700 11px Segoe UI, system-ui, sans-serif" : "12px Segoe UI, system-ui, sans-serif";
-    c.textAlign = "center"; c.fillText(e.textContent.toUpperCase === undefined ? e.textContent : (e.matches(".gen-label") ? e.textContent.toUpperCase() : e.textContent), X(b.x + b.w / 2), Y(b.y + b.h - 3)); c.textAlign = "left";
+    c.textAlign = "center"; c.fillText((e.matches(".gen-label") ? e.textContent.toUpperCase() : e.textContent), X(b.x + b.w / 2), Y(b.y + b.h - 3)); c.textAlign = "left";
   }
   for (const e of root.querySelectorAll(".legacy-sum")) {
     const b = box(e); c.fillStyle = css("--muted"); c.font = "13px Segoe UI, system-ui, sans-serif"; c.textAlign = "center";

@@ -105,7 +105,8 @@ def location_for(path):
 def quick_scan():
     found = []
     for docs in documents_folders():
-        for base in (os.path.join(docs, "EA Games"), docs, os.path.join(docs, "My Games")):
+        # "Electronic Arts" is where some Legacy Collection installs keep their saves.
+        for base in (os.path.join(docs, "EA Games"), os.path.join(docs, "Electronic Arts"), docs, os.path.join(docs, "My Games")):
             try:
                 entries = list(os.scandir(base))
             except OSError:
@@ -205,7 +206,6 @@ def _steam_libraries():
 
 def parse_library_folders(vdf_path):
     """Read the "path" entries from Steam's libraryfolders.vdf."""
-    import re
     try:
         with open(vdf_path, encoding="utf-8", errors="replace") as f:
             text = f.read()

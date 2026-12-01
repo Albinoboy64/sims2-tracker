@@ -193,7 +193,6 @@ HAIR_GENES = {"00000001": "Black", "00000002": "Brown", "00000003": "Blond", "00
 EYE_GENES = {"32dee745": "Dark Brown", "e43f3360": "Light Blue", "2d6839c5": "Dark Blue", "0758508c": "Grey",
              "51c4a750": "Green"}
 SKIN_GENES = {"00000001": "Light", "00000002": "Medium", "00000003": "Tan", "00000004": "Dark"}
-NEXT_STAGE = {"Baby": "Toddler", "Toddler": "Child", "Child": "Teen", "Teen": "Adult", "Adult": "Elder"}
 GUID_OFFSET = {0x20: 0x162, 0x2C: 0x19E, 0x33: 0x1D6, 0x36: 0x1DC}
 
 # Skills and personality, stored as 0-1000 (the game shows 0-10). Skill offsets were
@@ -320,7 +319,12 @@ def read_strings(d):
 
 
 def english(entries):
-    return [v for lang, v in entries if lang == 1]
+    """The US English texts; a game in another language may only have its own, so fall back to those."""
+    out = [v for lang, v in entries if lang == 1]
+    if any(out) or not entries:
+        return out
+    first = entries[0][0]
+    return [v for lang, v in entries if lang == first]
 
 
 def _u16(d, o):
@@ -717,18 +721,31 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
     for e in p.of_type(T_STR):
         strings[e[2]] = e
 
+    skipped = [0]
+
+    def safe_data(e):
+        """A record's bytes, or None if it's damaged (counted, so one bad record never hides the rest)."""
+        try:
+            return p.data(e)
+        except Exception:  # noqa: BLE001
+            skipped[0] += 1
+            return None
+
     def family_name(inst):
         e = strings.get(inst)
-        if not e:
-            return ""
-        s = english(read_strings(p.data(e)))
+        d = safe_data(e) if e else None
+        try:
+            s = english(read_strings(d)) if d else []
+        except Exception:  # noqa: BLE001
+            skipped[0] += 1
+            s = []
         return s[0] if s else ""
 
     families = {}
     member_of = {}
     for e in p.of_type(T_FAMI):
-        d = p.data(e)
-        if d[:4] != b"IMAF":
+        d = safe_data(e)
+        if d is None or d[:4] != b"IMAF":
             continue
         ver = _u32(d, 4)
         lot = _u32(d, 0x0C)
@@ -752,7 +769,9 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
     sims = {}
     inst_to_guid = {}
     for e in p.of_type(T_SDSC):
-        d = p.data(e)
+        d = safe_data(e)
+        if d is None:
+            continue
         ver = _u32(d, 4)
         guid = _sim_guid(d, ver, names)
         if guid is None:
@@ -888,8 +907,8 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         ga, gb = inst_to_guid.get(a), inst_to_guid.get(b)
         if ga not in sims or gb not in sims or ga == gb:
             continue
-        d = p.data(e)
-        if len(d) < 16:
+        d = safe_data(e)
+        if d is None or len(d) < 16:
             continue
         flags = _u32(d, 12) & 0xFFFF
         if len(d) >= 20 and (sims[ga]["playable"] or sims[gb]["playable"]):
@@ -940,6 +959,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         "families": fam_list,
         "sims": list(sims.values()),
         "rels": rels,
+        "skipped": skipped[0],   # damaged records left out
         # guid -> {"current": jpeg, "stages": {life stage: jpeg}}; only when with_faces=True
         "image": _hood_image(pkg_path) if with_faces else None,
         "faces": {"%08x" % g: {"current": _current_face(st, sims[g]["age"] if g in sims else ""), "stages": st}

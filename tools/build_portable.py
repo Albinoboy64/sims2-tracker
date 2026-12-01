@@ -177,7 +177,8 @@ static class Program
         catch (Exception e) { return "The tracker couldn't start:\n" + e.Message; }
         for (int i = 0; i < 150 && !Ping(port); i++)
         {
-            if (srv.HasExited) return "The tracker stopped while starting. Details are in:\n" + Path.Combine(data, "tracker.log");
+            if (srv.HasExited)   // another copy started at the same moment and is already answering: use that one
+                return Ping(port) ? null : "The tracker stopped while starting. Details are in:\n" + Path.Combine(data, "tracker.log");
             Thread.Sleep(200);
         }
         if (!Ping(port))
@@ -237,10 +238,13 @@ static class Program
         foreach (var d in new[] { "component_crx_cache", "extensions_crx_cache", "ProvenanceData", "ProvenanceDataTensors",
                                   "Edge Entity Extraction", "Edge Wallet", "Edge Shopping", "GPUPersistentCache", "ShaderCache",
                                   "GrShaderCache", "BrowserMetrics", @"Crashpad\reports", @"Default\Cache", @"Default\Code Cache",
-                                  @"Default\GPUCache", @"Default\Service Worker\CacheStorage" })
+                                  @"Default\GPUCache", @"Default\Service Worker\CacheStorage",
+                                  // add-on data the tracker's window never uses (about 20 MB)
+                                  "Subresource Filter", "EdgeLanguageDetectionModel", "Speech Recognition", "Edge Sidebar" })
         {
             try { string p = Path.Combine(profile, d); if (Directory.Exists(p)) Directory.Delete(p, true); } catch { }
         }
+        try { File.Delete(Path.Combine(profile, "BrowserMetrics-spare.pma")); } catch { }
     }
 
     static void Fail(string msg)
@@ -293,7 +297,7 @@ static class Program
 
     static string FindBrowser(string exe, string[] fallbacks)
     {
-        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+        foreach (var hive in new[] { Registry.LocalMachine, Registry.CurrentUser })   // the machine-wide install first
         {
             try
             {
