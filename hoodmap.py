@@ -142,7 +142,7 @@ def _lot(d, inst):
     front, deep = (dep, w) if rot in (0, 2) else (w, dep)
     ww, hh = (front, deep) if side in ("top", "bottom") else (deep, front)
     x0, y0 = x + ax, y + ay
-    return {"id": inst, "name": name, "type": typ, "kind": LOT_TYPES.get(typ, "Lot"),
+    return {"id": inst, "name": name, "type": typ, "kind": LOT_TYPES.get(typ, "Lot"), "lw": w, "ld": dep, "rot": rot,
             "x": TILES - (x0 + ww), "y": y0, "w": ww, "h": hh, "size": "%d×%d" % (w, dep),
             "road": FLIP_SIDE[side], "hidden": bool(flags & 0x10), "base": base if typ == 9 else 0}
 
@@ -208,6 +208,246 @@ def lot_picture(p):
         if k >= 0:
             return d[k:]
     return None
+
+
+# ---------------------------------------------------------------- lots seen from above
+
+# Each lot file holds the "imposter" the game shows from the neighborhood view: a small mesh with its own
+# textures. Its ground is painted only where the lot differs from the land around it (paths, gardens, water),
+# and its roofs have no texture coordinates of their own: they use the ground's (u = x / 64, v = 1 - y / 64 on
+# every lot checked). Coordinates are lot tiles: the lot is 10 x width by 10 x depth, less a 10-tile strip on
+# the street side, which the lot's rotation gives (0: x = 0, 1: y = max, 2: x = max, 3: y = 0).
+T_GMDC, T_TXTR = 0xAC4F8687, 0x1C4A276C
+E_POS, E_UV = 0x5B830781, 0xBB8307AB
+STREET = {0: "x0", 1: "y1", 2: "x1", 3: "y0"}
+# The map is the file's x axis reversed, so the lot is mirrored onto it: each street side and road side pair
+# has one mirroring. (A, B) are the imposter's extents; each gives (map x, map y) and whether width and depth swap.
+MIRROR = {"flipx": (lambda X, Y, A, B: (A - X, Y), False), "flipy": (lambda X, Y, A, B: (X, B - Y), False),
+          "swap": (lambda X, Y, A, B: (Y, X), True), "anti": (lambda X, Y, A, B: (B - Y, A - X), True)}
+NORMAL = {"flipx": lambda x, y: (-x, y), "flipy": lambda x, y: (x, -y), "swap": lambda x, y: (y, x), "anti": lambda x, y: (-y, -x)}
+SIDE_TO = {"flipx": {"x0": "right", "x1": "left", "y0": "top", "y1": "bottom"},
+           "flipy": {"x0": "left", "x1": "right", "y0": "bottom", "y1": "top"},
+           "swap": {"x0": "top", "x1": "bottom", "y0": "left", "y1": "right"},
+           "anti": {"x0": "bottom", "x1": "top", "y0": "right", "y1": "left"}}
+
+
+def _gmdc_parts(d):
+    """{group name: [((x, y, z), (u, v) or None) x 3 per triangle]} from a GMDC, following each part's index lists."""
+    o = [0]
+
+    def u32():
+        v = struct.unpack_from("<I", d, o[0])[0]
+        o[0] += 4
+        return v
+
+    def s7():
+        o[0] += 1 + d[o[0]]
+    o[0] = 12
+    u32(); s7(); u32(); ver = u32(); s7(); u32(); u32(); s7()
+    els = []
+    for _ in range(u32()):
+        u32(); ident = u32(); rep_ = u32(); u32(); u32(); bs = u32()
+        els.append((ident, rep_, d[o[0]:o[0] + bs]))
+        o[0] += bs
+        n = u32()   # (read first: o[0] += u32() would lose the 4 bytes u32() moves on)
+        o[0] += n * (2 if ver == 4 else 4)
+    links = []
+    for _ in range(u32()):
+        n = u32()
+        idx = list(struct.unpack_from("<%dH" % n, d, o[0]))
+        o[0] += 2 * n
+        u32(); u32()
+        aliases = []
+        for _ in range(3):
+            n = u32()
+            aliases.append(list(struct.unpack_from("<%dH" % n, d, o[0])))
+            o[0] += 2 * n
+        links.append((idx, aliases))
+    cache = {}
+
+    def values(e, fmt, size):
+        if e not in cache:
+            data = els[e][2]
+            cache[e] = list(struct.iter_unpack(fmt, data[:len(data) // size * size]))
+        return cache[e]
+    out = {}
+    for _ in range(u32()):
+        u32(); li = u32()
+        name = d[o[0] + 1:o[0] + 1 + d[o[0]]].decode("latin1")
+        o[0] += 1 + d[o[0]]
+        n = u32()
+        faces = struct.unpack_from("<%dH" % n, d, o[0])
+        o[0] += 2 * n
+        u32()
+        n = u32()
+        o[0] += 2 * n
+        if li >= len(links):
+            continue
+        idx, aliases = links[li]
+
+        def lookup(ident, fmt, size, v):
+            for j, e in enumerate(idx):
+                if e < len(els) and els[e][0] == ident and els[e][1] == 0:
+                    a = aliases[j] if j < 3 and aliases[j] else None
+                    k = a[v] if a and v < len(a) else v
+                    vals = values(e, fmt, size)
+                    return vals[k] if k < len(vals) else None
+            return None
+        tris = []
+        for q in range(0, len(faces) - 2, 3):
+            tri = [(lookup(E_POS, "<3f", 12, v), lookup(E_UV, "<2f", 8, v)) for v in faces[q:q + 3]]
+            if all(p for p, _ in tri):
+                tris.append(tri)
+        out[name] = tris
+    return out
+
+
+def _texture(d):
+    """(w, h, RGBA bytes) of a texture stored in the lot file itself, or None."""
+    import face3d
+    i = d.find(b"cSGResource")
+    if i < 0:
+        return None
+    i += 19
+    i += 1 + d[i]
+    w, h, fmt, _ = struct.unpack_from("<4I", d, i)
+    i += 28
+    i += 1 + d[i]
+    count = _u32(d, i)
+    i += 4
+    data = None
+    for _ in range(count):              # the last level is the full-size picture
+        if d[i] != 0:
+            return None                 # kept in another file
+        size = _u32(d, i + 1)
+        data = d[i + 5:i + 5 + size]
+        i += 5 + size
+    if data is None or w * h > 512 * 512:
+        return None
+    if fmt in (4, 5, 8):
+        return w, h, face3d.dxt_decode(data, w, h, fmt)
+    bpp = len(data) // (w * h)
+    if bpp not in (3, 4):
+        return None
+    out = bytearray(w * h * 4)
+    for k in range(w * h):
+        b = k * bpp
+        out[4 * k:4 * k + 4] = bytes((data[b + 2], data[b + 1], data[b], data[b + 3] if bpp == 4 else 255))
+    return w, h, bytes(out)
+
+
+def lot_from_above(path, lot, px=2):
+    """PNG of a lot seen from straight above (its painted ground, and roofs shaded by their slope), turned
+    and mirrored to sit in the lot's rectangle on the map, or None if the lot file has no imposter."""
+    import face3d
+    p = Package(path)
+    gmdc = [e for e in p.of_type(T_GMDC)]
+    if not gmdc:
+        return None
+    parts = _gmdc_parts(p.data(gmdc[0]))
+    tex = {}
+    for e in p.of_type(T_TXTR):
+        d = p.data(e)
+        k = d.find(b"cSGResource")
+        nm = d[k + 20:k + 20 + d[k + 19]].decode("latin1").lower() if k >= 0 else ""
+        nm = nm.split("!")[-1].replace("_txtr", "")
+        if nm in ("terrain", "roofs"):
+            tex[nm] = _texture(d)
+    A, B = 10 * lot["lw"], 10 * lot["ld"]
+    street = STREET.get(lot.get("rot"))
+    how = next((k for k, to in SIDE_TO.items() if to.get(street) == lot.get("road")), None)
+    if not how or not A or not B:
+        return None
+    fn, swapped = MIRROR[how]
+    W, H = (B, A) if swapped else (A, B)
+    if (W, H) != (10 * lot["w"], 10 * lot["h"]):
+        return None
+    W, H = W * px, H * px
+    img = bytearray(W * H * 4)
+    ground = [v for t in parts.get("terrain", []) for v in t if v[1]]
+    su = sv = None
+    if len(ground) >= 3:   # the ground's mapping, for the roofs: u = a x + c, v = b y + d
+        xs, ys = [v[0][0] for v in ground], [v[0][1] for v in ground]
+        us, vs = [v[1][0] for v in ground], [v[1][1] for v in ground]
+        if max(xs) > min(xs) and max(ys) > min(ys):
+            ia, ib = xs.index(max(xs)), xs.index(min(xs))
+            ja, jb = ys.index(max(ys)), ys.index(min(ys))
+            a = (us[ia] - us[ib]) / (xs[ia] - xs[ib])
+            b = (vs[ja] - vs[jb]) / (ys[ja] - ys[jb])
+            su, sv = (a, us[ib] - a * xs[ib]), (b, vs[jb] - b * ys[jb])
+    su, sv = su or (1 / 64, 0.0), sv or (-1 / 64, 1.0)
+    light = (-0.5, -0.5, 0.7)                # from the top left of the map
+    ll = sum(c * c for c in light) ** .5
+    layers = [("terrain", sorted(parts.get("terrain", []), key=lambda t: 0))]
+    roofs = [t for name, tris in parts.items() if name.startswith("roo") for t in tris]
+    layers.append(("roofs", sorted(roofs, key=lambda t: sum(v[0][2] for v in t))))
+    for name, tris in layers:
+        if not tex.get(name):
+            continue
+        tw, th, trgba = tex[name]
+        for tri in tris:
+            shade = 1.0
+            if name == "roofs":
+                (p0, p1, p2) = [v[0] for v in tri]
+                ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+                vx, vy, vz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
+                nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+                ln = (nx * nx + ny * ny + nz * nz) ** .5 or 1
+                if nz < 0:
+                    nx, ny, nz = -nx, -ny, -nz
+                mx, my = NORMAL[how](nx, ny)   # on the map's axes, so the light is the same for every lot
+                shade = 0.55 + 0.6 * max(0.0, (mx * light[0] + my * light[1] + nz * light[2]) / ln / ll)
+            pts, uvs = [], []
+            for (X, Y, _), uv in tri:
+                mx, my = fn(X, Y, A, B)
+                pts.append((mx * px, my * px))
+                uvs.append(uv if uv and name != "roofs" else (su[0] * X + su[1], sv[0] * Y + sv[1]))
+            (ax, ay), (bx, by), (cx, cy) = pts
+            den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(den) < 1e-9:
+                continue
+            for yy in range(max(0, int(min(ay, by, cy))), min(H, int(max(ay, by, cy)) + 1)):
+                py_ = yy + .5
+                for xx in range(max(0, int(min(ax, bx, cx))), min(W, int(max(ax, bx, cx)) + 1)):
+                    px_ = xx + .5
+                    l1 = ((by - cy) * (px_ - cx) + (cx - bx) * (py_ - cy)) / den
+                    l2 = ((cy - ay) * (px_ - cx) + (ax - cx) * (py_ - cy)) / den
+                    l3 = 1 - l1 - l2
+                    if l1 < -1e-6 or l2 < -1e-6 or l3 < -1e-6:
+                        continue
+                    u = l1 * uvs[0][0] + l2 * uvs[1][0] + l3 * uvs[2][0]
+                    v = l1 * uvs[0][1] + l2 * uvs[1][1] + l3 * uvs[2][1]
+                    q = (min(th - 1, max(0, int(v * th))) * tw + min(tw - 1, max(0, int(u * tw)))) * 4
+                    a = trgba[q + 3]
+                    if a < 8:
+                        continue
+                    o = (yy * W + xx) * 4
+                    keep = img[o + 3] * (255 - a) // 255          # what shows through from below
+                    out_a = a + keep
+                    for c in range(3):
+                        img[o + c] = (min(255, int(trgba[q + c] * shade)) * a + img[o + c] * keep) // out_a
+                    img[o + 3] = out_a
+    if not any(img[3::4]):
+        return None
+    return face3d.png(W, H, bytes(img))
+
+
+_ABOVE = {}
+
+
+def cached_lot_from_above(path, lot):
+    """lot_from_above, drawn again only when the game changes the lot file (or the lot is moved or turned)."""
+    st = os.stat(path)
+    key = (path, st.st_mtime_ns, st.st_size, lot["x"], lot["y"], lot["w"], lot["h"], lot.get("rot"), lot.get("road"))
+    with _CACHE_LOCK:
+        if key in _ABOVE:
+            return _ABOVE[key]
+    img = lot_from_above(path, lot)
+    with _CACHE_LOCK:
+        while len(_ABOVE) >= 400:
+            _ABOVE.pop(next(iter(_ABOVE)))
+        _ABOVE[key] = img
+    return img
 
 
 # ---------------------------------------------------------------- who lived where, then and now
@@ -308,6 +548,43 @@ def picture_from_backup(zip_path, lot_id):
 # ---------------------------------------------------------------- a lot's story
 
 STORY_FIELDS = ("new", "dead", "partner", "age", "household", "gone", "career", "level")
+
+
+def rebuilt_from_log(first, changes):
+    """Earlier map states, worked back from the first real one (a save or backup) through the tracker's change
+    log: each Sim who joined, left or changed household before it. Households are taken to have stayed on the
+    lot they had then (moves between lots aren't in the log). [{stamp, source: "log", lots, homes}] oldest first."""
+    homes = {lot: [h[0], h[1], list(h[2])] for lot, h in first["homes"].items()}
+    by_name = {h[1]: lot for lot, h in homes.items()}
+    steps = sorted((c for c in changes if c["stamp"] < first["stamp"]), key=lambda c: c["stamp"], reverse=True)
+    out = []
+    k = 0
+    while k < len(steps):
+        t = steps[k]["stamp"]
+        changed = False
+        while k < len(steps) and steps[k]["stamp"] == t:   # undo everything this save did
+            c = steps[k]
+            k += 1
+            g = c["subject"]
+            if c["field"] == "household":
+                leave, join = by_name.get(c["new"]), by_name.get(c["old"])
+            elif c["field"] == "new":           # before it, the Sim wasn't in the save
+                leave, join = next((lot for lot, h in homes.items() if g in h[2]), None), None
+            elif c["field"] == "gone" and c["new"] == "Yes":   # before it, they were still at home
+                leave, join = None, by_name.get(c.get("household") or "")
+            else:
+                continue
+            if leave and g in homes[leave][2]:
+                homes[leave][2].remove(g)
+                changed = True
+            if join and g not in homes[join][2]:
+                homes[join][2].append(g)
+                changed = True
+        if changed:   # how things were from the save before this one (or just before it, for the oldest)
+            start = steps[k]["stamp"] if k < len(steps) else t - 1
+            out.append({"stamp": start, "source": "log", "lots": first["lots"],
+                        "homes": {lot: [h[0], h[1], sorted(h[2])] for lot, h in homes.items() if h[2]}})
+    return out[::-1]
 
 
 def residents_at(state, lot_id):

@@ -774,6 +774,8 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .map-tools button { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 700 18px/1 "Segoe UI", sans-serif; cursor: pointer; box-shadow: var(--shadow); }
 .map-legend { position: absolute; left: 12px; bottom: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; display: grid; grid-template-columns: auto auto; gap: 3px 12px; box-shadow: var(--shadow); max-width: calc(100% - 80px); }
 .map-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.map-legend .map-above { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin-top: 3px; cursor: pointer; }
+.map-inner .lot image { pointer-events: none; image-rendering: auto; }
 .map-legend i { width: 14px; height: 10px; border-radius: 3px; border: 1.5px solid; display: inline-block; }
 .map-side { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 16px 18px 40px; }
 .map-side h3 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
@@ -2347,6 +2349,8 @@ const TERRAIN_RAMP = {
   Concrete: [[0, [194, 196, 189]], [.5, [169, 171, 163]], [1, [141, 143, 136]]],
   Dirt: [[0, [184, 156, 110]], [.5, [156, 127, 85]], [1, [127, 102, 70]]]};
 let mapReturn = null;
+MAP.above = store.get("mapAbove", true);   // each lot as the game draws it from far away, or plain colours
+document.addEventListener("change", e => { if (e.target.id === "mapAbove") { MAP.above = e.target.checked; store.set("mapAbove", MAP.above); drawLots(); } });
 const mapOpen = () => $("#mapview").classList.contains("show");
 const mapKey = () => encodeURIComponent(MAP.hood);
 function lotCat(l, homes) {
@@ -2370,7 +2374,7 @@ async function openMap(lotId) {
   $("#mapview").classList.add("show");
   $("#mapClose").focus();
   if (MAP.hood !== current) Object.assign(MAP, {geo: {}, base: {}, story: {}, pics: {}});
-  MAP.hood = current; MAP.sel = lotId ?? null;
+  MAP.hood = current; MAP.sel = lotId ?? null; MAP.v = stamp || Date.now();   // a new save, fresh lot pictures
   $("#mapTitle").textContent = `🗺 ${data.name}`;
   $("#mapSide").innerHTML = `<p class="hint">Reading the map from your save…</p>`;
   await loadMapSummary(true);
@@ -2413,7 +2417,8 @@ async function showArea(key) {
   if (!MAP.base[MAP.area]) MAP.base[MAP.area] = drawMapBase(g);
   c.clearRect(0, 0, MSIZE, MSIZE); c.drawImage(MAP.base[MAP.area], 0, 0);
   $("#mapLegend").innerHTML = Object.entries(LOT_WHAT).filter(([k]) => g.lots.some(l => l.type !== 9 && lotCat(l, homesOn(l, curState(), g)) === k))
-    .map(([k, t]) => `<span><i style="background:${LOT_COLORS[k][0]};border-color:${LOT_COLORS[k][1]}"></i>${t}</span>`).join("");
+    .map(([k, t]) => `<span><i style="background:${LOT_COLORS[k][0]};border-color:${LOT_COLORS[k][1]}"></i>${t}</span>`).join("")
+    + `<label class="map-above"><input type="checkbox" id="mapAbove"${MAP.above ? " checked" : ""}> Houses from above</label>`;
   drawLots(); fitMap(); renderMapSide();
 }
 /* The land: heights shaded as if lit from the top left, water by depth, a beach along the shore,
@@ -2525,8 +2530,10 @@ function drawLots() {
     const x = l.x * MPX, y = l.y * MPX, w = l.w * MPX, h = l.h * MPX;
     const who = homes.map(h => h[1]).filter(Boolean);
     const label = `${name}, ${LOT_WHAT[cat]}${who.length ? ", " + who.join(" and ") : ""}${future ? ", not there yet at this time" : ""}`;
+    const above = MAP.above && !future ? `<image href="/api/hood/${mapKey()}/lot/${l.id}/above.png?area=${encodeURIComponent(MAP.area)}&amp;v=${MAP.v}" x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" preserveAspectRatio="none"/>` : "";
     return `<g class="lot${MAP.sel === l.id ? " sel" : ""}${future ? " future" : ""}${changed ? " changed" : ""}${l.hidden ? " hidden" : ""}" data-lot="${l.id}" tabindex="0" role="button" aria-label="${esc(label)}">`
-      + `<title>${esc(label)}</title><rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" rx="3" fill="${fill}" fill-opacity=".86" stroke="${line}"/>`
+      + `<title>${esc(label)}</title><rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" rx="3" fill="${fill}" fill-opacity="${above ? ".5" : ".86"}" stroke="${above ? "none" : line}"/>`
+      + (above ? above + `<rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" rx="3" fill="none" stroke="${line}"/>` : "")
       + `<rect class="ring" x="${x - 1}" y="${y - 1}" width="${w + 2}" height="${h + 2}" rx="4" fill="none" stroke="none"/>`
       + (changed ? `<rect class="pulse" x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="5"/>` : "")
       + `<text class="lbl" x="${x + w / 2}" y="${y + h / 2}" dominant-baseline="middle" text-anchor="middle" data-full="${esc(who[0] || name)}" data-w="${w}"></text></g>`;
@@ -2610,7 +2617,7 @@ function setupTime() {
 function showWhen() {
   const st = MAP.states[MAP.idx], n = MAP.states.length;
   if (!st) { $("#mapWhen").innerHTML = `Now<small>History starts with your next save</small>`; return; }
-  const src = st.source?.startsWith("backup:") ? "from your backup" : "from a save";
+  const src = st.source?.startsWith("backup:") ? "from your backup" : st.source === "log" ? "rebuilt from the tracker's history (assuming households stayed on their lot)" : "from a save";
   $("#mapWhen").innerHTML = `${esc(when(st.stamp))}${atLatest() ? " · now" : ""}<small>Step ${MAP.idx + 1} of ${n}, ${src}`
     + (n < 2 ? ". Each save that moves someone in or out adds a step" : "") + `</small>`;
   $("#mapSlider").setAttribute("aria-valuetext", when(st.stamp));
@@ -2769,9 +2776,16 @@ function closeMap() {
 $("#mapClose").onclick = closeMap;
 $("#mapBtn").onclick = () => openMap();
 /* Save the map (land, lots and their names) as a picture. */
-function mapPng() {
+async function mapPng() {
   const g = MAP.geo[MAP.area], base = MAP.base[MAP.area];
   if (!g || !base) return;
+  const pics = new Map();   // the houses from above, as shown (same pictures the map has loaded)
+  if (MAP.above) await Promise.all([...$("#mapSvg").querySelectorAll(".lot")].map(async el => {
+    const src = el.querySelector("image")?.getAttribute("href");
+    if (!src) return;
+    const im = new Image(); im.src = src;
+    try { await im.decode(); pics.set(+el.dataset.lot, im); } catch {}
+  }));
   const head = 56, cv = document.createElement("canvas"); cv.width = MSIZE; cv.height = MSIZE + head;
   const c = cv.getContext("2d"), st = curState();
   c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height);
@@ -2782,7 +2796,11 @@ function mapPng() {
     const homes = homesOn(l, st, g), [fill, line] = LOT_COLORS[lotCat(l, homes)];
     const x = l.x * MPX, y = l.y * MPX + head, w = l.w * MPX, h = l.h * MPX;
     c.globalAlpha = st.lots[l.id] || !MAP.states.length ? 0.88 : 0.25;
-    c.fillStyle = fill; c.strokeStyle = line; c.lineWidth = 1.6; c.fillRect(x + 1, y + 1, w - 2, h - 2); c.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    const pic = pics.get(l.id), alpha = c.globalAlpha;
+    c.globalAlpha = pic ? alpha * .57 : alpha;
+    c.fillStyle = fill; c.strokeStyle = line; c.lineWidth = 1.6; c.fillRect(x + 1, y + 1, w - 2, h - 2);
+    if (pic) { c.globalAlpha = 1; c.drawImage(pic, x + 1, y + 1, w - 2, h - 2); c.globalAlpha = alpha; }
+    c.strokeRect(x + 1, y + 1, w - 2, h - 2);
     c.globalAlpha = 1;
     const txt = (homes[0]?.[1] || st.lots[l.id]?.[0] || l.name || "").slice(0, 16);
     c.font = "700 10px Segoe UI, sans-serif"; c.textAlign = "center"; c.lineWidth = 3; c.strokeStyle = "rgba(255,255,255,.9)";

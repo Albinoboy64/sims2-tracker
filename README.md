@@ -198,10 +198,14 @@ Fears.
   bridges, trees and every lot, the way the game's camera sees it), with a tab for
   each area attached to it (University, Downtown, shopping districts, holiday
   spots, the secret society, the magic realm). It works for custom neighborhoods
-  too. Click a lot for the game's own picture of it, who lives there, and its
+  too. **Houses from above** draws each lot the way the game shows it from far
+  away (its roofs, shaded by their slope, and its paths, gardens and ponds), read
+  from the lot's own file; untick it for plain colours. Click a lot for the
+  game's own picture of it, who lives there, and its
   history: every household that lived there and what happened while they did. The
   **time slider** steps back through each save that moved someone in or out (and
-  your backups, for earlier times), showing who lived where then, with the lot's
+  your backups, for earlier times, and before those, worked back from the
+  tracker's own history of who joined and left each household), showing who lived where then, with the lot's
   picture from your backups. **▶ Play** runs through it. **🖼 Save as Picture**
   saves the map.
 - **🩺 Health Check:** looks for the usual signs of a damaged neighborhood
@@ -351,6 +355,12 @@ internet is the update check on this GitHub page (you can turn it off in
   `0xABD0DC63`; each lot record (`0x0BF999E7`, SimPE's LTXT layout) gives a corner
   in 10-unit tiles and the side its road is on, which places 299 of 306 lots beside
   their road. The map is the file's x axis reversed, as the game's camera shows it.
+  Houses from above come from each lot's imposter (the mesh and textures in
+  `Lots\<code>_Lot<n>.package` the game shows from far away): its ground and roof
+  parts, drawn from straight above. Its coordinates are lot tiles, less a 10-tile
+  strip on the street side the lot's rotation gives; roofs have no texture
+  coordinates of their own and use the ground's. Mirrored onto the map (checked
+  against the game's photos of the lots).
 - How the custom content checker works: it reads each package's index, and the
   parts it needs (behaviour resources in shared groups, OBJD IDs, materials,
   textures, property sets, 3IDR lists and the links at the start of each 3D

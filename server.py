@@ -42,7 +42,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.34"
+VERSION = "6.35"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -1078,6 +1078,14 @@ class Handler(BaseHTTPRequestHandler):
                 Handler._map_jobs.add(hood)
                 threading.Thread(target=self._map_import, args=(hood, todo), daemon=True, name="map-backups").start()
                 importing = True
+        if states:   # before the first save or backup the tracker has: worked back from its change log
+            data = self.store.hood(hood) or {}
+            members = {g for h in states[0]["homes"].values() for g in h[2]}
+            members |= {s["guid"] for s in data.get("sims", []) if s.get("household")}
+            household = {s["guid"]: s.get("household", "") for s in data.get("sims", [])}
+            rows = [dict(r, household=r["old"] if r["field"] == "household" else household.get(r["subject"], ""))
+                    for r in self.store.changes_for(hood, members, ("household", "new", "gone"))]
+            states = hoodmap.rebuilt_from_log(states[0], rows) + states
         return 200, {"areas": self._map_areas(hood, folder, prefix), "states": states, "importing": importing,
                      "game": self.watcher.game_running}
 
@@ -1270,6 +1278,25 @@ class Handler(BaseHTTPRequestHandler):
                 except (OSError, ValueError, struct.error) as e:
                     log.warning("Map: couldn't read %s: %s", area["file"], e)
                     return self._send(500, {"error": "The tracker couldn't read that area's map from the save."})
+            m = re.fullmatch(r"/api/hood/([^/]+)/lot/(\d{1,6})/above\.png", path)
+            if m:   # a lot seen from above, for the map (from the lot's own file; drawn once per change of the file)
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighborhood"})
+                folder, prefix = self._map_folder(hood)
+                key = qs.get("area", ["main"])[0]
+                area = next((a for a in self._map_areas(hood, folder, prefix) if a["key"] == key), None) if folder else None
+                img = None
+                if area:
+                    try:
+                        lot = next((x for x in hoodmap.read_map(os.path.join(folder, area["file"]))["lots"] if x["id"] == int(m.group(2))), None)
+                        if lot:
+                            img = hoodmap.cached_lot_from_above(os.path.join(folder, "Lots", f"{prefix}_Lot{lot['id']}.package"), lot)
+                    except (OSError, ValueError, IndexError, struct.error) as e:
+                        log.info("Map: no picture from above for lot %s: %s", m.group(2), e)
+                if not img:
+                    return self._send(204, b"", "image/png")
+                return self._send(200, img, "image/png", {"Cache-Control": "private, max-age=86400"})
             m = re.fullmatch(r"/api/hood/([^/]+)/lot/(\d{1,6})(?:/(pictures|story)|\.jpg)", path)
             if m:
                 hood = self._hood(m.group(1))
