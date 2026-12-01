@@ -96,6 +96,56 @@ class RotationTests(TempCase):
         self.assertTrue(r["round"]["complete"])
         self.assertFalse(r["fams"]["3"]["in"])
 
+    def away(self, fam, area="university"):
+        with self.store.lock, self.store.conn:
+            self.store.conn.execute("UPDATE families SET area=? WHERE hood=? AND fam_id=?", (area, self.home, fam))
+
+    def test_households_away_from_home_are_in_the_rotation_by_default(self):
+        self.away(4)
+        r = self.rot()
+        self.assertIn(4, r["order"])
+        self.assertEqual(r["away_fams"], [4])
+        self.assertEqual(r["away_mode"], "together")
+
+    def test_households_away_from_home_can_be_left_out(self):
+        self.away(4)
+        self.store.set_hood_pref(self.home, "rotation_away", "out")
+        self.play(1, 2, 3)
+        r = self.rot()
+        self.assertNotIn(4, r["order"])
+        self.assertTrue(r["round"]["complete"], "the round finishes without the household at university")
+        self.assertNotIn("away", r)
+
+    def test_households_away_from_home_can_have_their_own_rotation(self):
+        self.away(3)
+        self.away(4)
+        self.store.set_hood_pref(self.home, "rotation_away", "separate")
+        self.play(1, 2, 3)
+        r = self.rot()
+        self.assertEqual(sorted(r["order"]), [1, 2])
+        self.assertTrue(r["round"]["complete"], "playing a college household doesn't count in the main round")
+        self.assertEqual(sorted(r["away"]["order"]), [3, 4])
+        self.assertEqual(r["away"]["up_next"], 4)
+        self.assertEqual(r["away"]["round"]["played"], [3])
+
+    def test_storing_a_neighborhood_keeps_where_households_live(self):
+        """End to end through the database: a freshly read neighborhood is stored and read back."""
+        sims = [{"guid": "%08x" % (1000 + f), "first": n, "last": "Fam", "age": "Adult", "dead": False, "gone": False,
+                 "playable": True, "gender": "Female", "career": "", "job": "", "funds": 100, "household": n,
+                 "family_id": f, "skills": {}, "personality": {}, "asp_points": 0, "age_days_left": 20,
+                 "turn_ons": [], "turn_offs": [], "hobbies": {}, "aspiration": "", "zodiac": "", "ltw": "", "tree": {}}
+                for f, n in FAMS.items()]
+        fams = [{"id": f, "name": n, "lot": 10 + f, "funds": 100, "household": True, "members": ["%08x" % (1000 + f)],
+                 "lot_saved": None, "area": "university" if f == 4 else ""} for f, n in FAMS.items()]
+        self.store.ingest({"id": self.home, "stamp": time.time(), "name": "Test Valley", "families": fams, "sims": sims, "rels": []})
+        got = {f["id"]: f["area"] for f in self.store.hood(self.home)["families"]}
+        self.assertEqual(got[4], "university")
+        self.assertEqual(got[1], "")
+
+    def test_bad_rotation_away_choice_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.store.set_hood_pref(self.home, "rotation_away", "sometimes")
+
     def test_bad_skip_choices_are_refused(self):
         for bad in ["x", [{"fam": "1", "kind": "skip", "at": 1}], [{"fam": 1, "kind": "zap", "at": 1}], [{"fam": 1, "kind": "skip"}]]:
             with self.assertRaises(ValueError):

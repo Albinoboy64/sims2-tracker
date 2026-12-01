@@ -34,7 +34,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.4"
+VERSION = "6.5"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -133,7 +133,9 @@ def hood_stamp(hood_dir):
     """Changes whenever the game writes the neighborhood or its characters."""
     stamp = 0.0
     for name in os.listdir(hood_dir):
-        if name.endswith("_Neighborhood.package"):
+        # the main file, and the files of attached areas (University, Downtown, ...): the game rewrites
+        # the main one whenever it saves anywhere in the neighborhood, but watching both costs nothing
+        if name.endswith(".package"):
             stamp = max(stamp, os.path.getmtime(os.path.join(hood_dir, name)))
     for sub in ("Characters", "Storytelling"):
         folder = os.path.join(hood_dir, sub)

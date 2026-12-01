@@ -48,6 +48,13 @@ Steam copy yet; if anything doesn't show up, please open an issue.
 Switch between games with the 🎮 button at the top, and between neighborhoods
 with the round picture buttons next to it.
 
+Areas you attach to a neighborhood in the game (a University, Downtown, shopping
+districts, holiday spots) are part of the same neighborhood, so they share one
+table: Sims move between them without their history splitting. Households living
+in one get a label such as **🎓 At university**, college students show as
+**Young Adults**, and **☰ Sims & Columns → Where they live** shows one area at a
+time.
+
 ## What's in it
 
 ### The table
@@ -91,6 +98,9 @@ Fears.
   - **Skipping:** if you play someone else while a household is up next, the
     tracker notices and flags it **⏭ Skipped**. You choose: keep it up next,
     play it last, skip it this round, or leave it out.
+  - **Households living away from home** (at a University, Downtown, a shopping
+    district or another attached area) can stay in the rotation, have a rotation
+    of their own, or be left out: choose at the top of 🔄 Rotation.
   - **⏭ Skip Round** (on any household) sits it out of this round only; it comes
     back to its usual place next round. **🚫 Leave Out** takes it out of the
     rotation until you choose **↩ Add Back**. Both can be undone at any time.

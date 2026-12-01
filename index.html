@@ -97,6 +97,9 @@ button:disabled { cursor: default; opacity: .5; }
 .bk-list li.flash { animation: verflash 1.6s ease-out; border-radius: 8px; }
 @keyframes verflash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .ver-stored-note { margin: -4px 0 8px; }
+.menu-panel .where-pick { align-items: center; }
+.menu-panel .where-pick select { margin-left: auto; }
+.away-box { border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; margin: 14px 0; }
 .space-need { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
 .space-need.bad { color: var(--danger); font-weight: 600; }
 .pbar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 6px 0 2px; max-width: 320px; }
@@ -722,6 +725,13 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
         <label><input type="checkbox" id="showTownies"><span>Townies &amp; other Sims<small>Everyone who doesn't live in one of your households: townies, service Sims and so on.</small></span></label>
         <label><input type="checkbox" id="showDead"><span>Sims who have died</span></label>
         <label><input type="checkbox" id="showGone"><span>Sims who left the save<small>Moved away, deleted or merged. The tracker still remembers them.</small></span></label>
+        <div id="whereBox" hidden>
+          <div class="menu-head">Where they live</div>
+          <label class="where-pick"><span>Households living<small>Areas attached to the neighborhood, like a University or Downtown.</small></span>
+            <select id="whereShow"><option value="all">everywhere</option><option value="home">in the home neighborhood</option>
+              <option value="university">at university</option><option value="downtown">downtown</option>
+              <option value="vacation">at a holiday spot</option><option value="other">in other areas</option></select></label>
+        </div>
         <div class="menu-head">Columns</div>
         <label><input type="checkbox" id="showFaces" checked><span>Faces<small>Each Sim's portrait next to their name.</small></span></label>
         <label><input type="checkbox" id="showAsp" checked><span>Aspiration Reward Points<small>Points each Sim can spend in the Rewards catalog.</small></span></label>
@@ -873,9 +883,20 @@ for (const id of ["showFaces", "showBin", "showTownies", "showDead", "showGone",
 }
 /* A small dot on "Sims & Columns" when anything other than the usual view is switched on. */
 const SHOW_DEFAULTS = {showFaces: true, showBin: true, showTownies: false, showDead: false, showGone: false, showAsp: true, showSkills: false, showPers: false};
-function showDot() { $("#showDot").hidden = Object.entries(SHOW_DEFAULTS).every(([id, v]) => $("#" + id).checked === v); }
+function showDot() { $("#showDot").hidden = Object.entries(SHOW_DEFAULTS).every(([id, v]) => $("#" + id).checked === v) && ($("#whereBox").hidden || $("#whereShow").value === "all"); }
 for (const id of Object.keys(SHOW_DEFAULTS)) $("#" + id).addEventListener("change", showDot);
-$("#showReset").onclick = () => { for (const [id, v] of Object.entries(SHOW_DEFAULTS)) { $("#" + id).checked = v; store.set(id, v); } showDot(); render(); };
+$("#showReset").onclick = () => { for (const [id, v] of Object.entries(SHOW_DEFAULTS)) { $("#" + id).checked = v; store.set(id, v); } $("#whereShow").value = "all"; store.set("whereShow", "all"); showDot(); render(); };
+$("#whereShow").value = store.get("whereShow", "all");
+$("#whereShow").addEventListener("change", e => { store.set("whereShow", e.target.value); showDot(); render(); });
+/* Where a household lives: "" for the home neighborhood, else the attached area its lot is in. */
+const AREA_TAG = {university: ["🎓", "At university", "Lives at the neighborhood's University"],
+  downtown: ["🌆", "Downtown", "Lives Downtown"], vacation: ["🏖", "Holiday spot", "Lives at a holiday spot"],
+  other: ["🏘", "Other area", "Lives in another area attached to the neighborhood, such as a shopping district"]};
+function areaOf(fam, members) {
+  if (fam.area) return fam.area;
+  const living = (members || []).filter(m => !m.dead && !m.gone);   // older saves read before areas were known
+  return fam.lot && living.length && living.every(m => m.age === "Young Adult") ? "university" : "";
+}
 showDot();
 let searchTimer;
 $("#q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(render, 120); });
@@ -1388,6 +1409,8 @@ function groupsToShow() {
   const fams = data.families.map((f, i) => [f, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
   for (const fam of fams) {
     if (!fam.household || (!fam.lot && !on("showBin"))) continue;
+    const where = $("#whereBox").hidden ? "all" : $("#whereShow").value;
+    if (where !== "all" && (areaOf(fam, fam.members.map(g => sims.get(g)).filter(Boolean)) || "home") !== where) continue;
     groups.push({fam, members: fam.members.map(g => sims.get(g)).filter(keep)});
   }
   if (on("showTownies"))
@@ -1423,6 +1446,11 @@ function legacyAuto() {
 }
 function render(flashChanges) {
   if (!data) return;
+  { // "Where they live" only appears once a household lives in an attached area
+    const sims = simsByGuid();
+    $("#whereBox").hidden = !data.families.some(f => f.household && f.lot && areaOf(f, f.members.map(g => sims.get(g)).filter(Boolean)));
+    showDot();
+  }
   if (!$("#grid")) $("#main").innerHTML = `<table id="grid"><thead></thead><tbody></tbody></table>`;
   const q = $("#q").value.trim().toLowerCase();
   const faces = $("#showFaces").checked;
@@ -1443,8 +1471,7 @@ function render(flashChanges) {
       + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name.toUpperCase())}</button>`
                                      : `<span class="hh-name">${esc(fam.name.toUpperCase())}</span>`) + `</span>`
       + (real && !fam.lot ? `<span class="tag">Family bin</span>` : "")
-      + (real && fam.lot && members.some(m => !m.dead && !m.gone) && members.filter(m => !m.dead && !m.gone).every(m => m.age === "Young Adult")
-        ? `<span class="tag" title="Young Adults living at college. Lots at a University are saved with the rest of the neighborhood, so the tracker follows them as usual.">🎓 At university</span>` : "")
+      + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. The game saves these households with the rest of the neighborhood, so the tracker follows them as usual.">${icon} ${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
       + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open title="You played another household while this one was up next. Click to choose what to do.">⏭ Skipped · choose…</button>` : "")
       + (real && rot().skipped?.includes(fam.id) ? `<button class="tag grey" data-rot-open title="Sitting out this round. Click to undo it in Rotation.">⏭ Sitting out this round</button>` : "")
       + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open title="Not in the rotation until you add them back. Click to open Rotation.">🚫 Left out of the rotation</button>` : "")
@@ -2997,6 +3024,7 @@ function renderHelpPanel() {
     <h3>🔄 Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
     <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Family-bin households are left out until they move in.</p>
+    <p><b>Households living away from home</b> (at a University, Downtown, a shopping district or another attached area) are labelled in the main table, for example <b>🎓 At university</b>, and ☰ Sims &amp; Columns → <b>Where they live</b> shows one area at a time. At the top of Rotation, choose whether they stay in the rotation, take turns in a rotation of their own, or are left out while they're away.</p>
     <p><b>Skipping:</b> if you play someone else while a household is up next, the tracker notices and flags it <span class="tag warn">⏭ Skipped</span> in Rotation and the main table. You can keep them up next, play them last, skip them this round, or leave them out. In any household's row, <b>⏭ Skip Round</b> sits it out of this round only (it comes back by itself next round), and <b>🚫 Leave Out</b> takes it out of the rotation until you choose <b>↩ Add Back</b>. Both move it to the bottom with a note, and both can be undone at any time. Without this, a skipped household would hold up the round forever.</p>
     <p><b>Age Balance:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play Log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households. <b>Last turn</b> above it recaps what happened the last time you played them, so you can pick up the story.</p>
@@ -3552,6 +3580,25 @@ function wireRotationDrag(list) {
     saveOrder(order, "Order saved ✓");
   });
 }
+/* Households living in an attached area (University, Downtown...): in this rotation, their own, or left out. */
+function awayChoiceHtml(r) {
+  const away = (r.away_fams || []).map(famById).filter(Boolean);
+  if (!away.length) return "";
+  const mode = r.away_mode || "together";
+  const names = away.map(f => esc(f.name)).join(", ");
+  let html = `<div class="turn-box"><label for="awayMode">🎓 Households living away from home</label> <select id="awayMode">`
+    + opt("together", "are in this rotation", mode === "together") + opt("separate", "have a rotation of their own", mode === "separate")
+    + opt("out", "are left out", mode === "out") + `</select>`
+    + `<span class="hint" style="margin:0">${names} ${away.length === 1 ? "lives" : "live"} at a University, Downtown or another area of the neighborhood.</span></div>`;
+  if (mode === "separate" && r.away) {
+    const a = r.away, order = (a.order || []).map(famById).filter(Boolean), next = famById(a.up_next);
+    html += `<div class="away-box"><h3 class="sec" style="margin-top:0">🎓 Away-from-home rotation</h3>`
+      + (next ? `<p style="margin:0 0 8px"><b>▶ Up next here: <button class="simlink" data-act="family" data-id="${next.id}">${esc(next.name)}</button></b> <span class="hint">${lastPlayedText(next)}</span></p>` : "")
+      + order.map((f, i) => rotRow(f, a, i).replace(/<span class="arrows">[\s\S]*?<\/span>/, "")).join("")
+      + `<p class="hint" style="margin-bottom:0">These households take turns among themselves, so playing them doesn't hold up the main round.</p></div>`;
+  } else if (mode === "out") html += `<p class="hint" style="margin:-4px 0 10px">${names} ${away.length === 1 ? "isn't" : "aren't"} counted in the rotation while living away. Change it above any time.</p>`;
+  return html;
+}
 function renderRotationPanel() {
   const r = rot(), rd = r.round || {};
   const order = (r.order || []).map(famById).filter(Boolean);
@@ -3581,7 +3628,7 @@ function renderRotationPanel() {
         + `<div class="hint" style="margin-top:4px">${lastPlayedText(next, true)}`
         + (nextInfo.target ? ` · play <b>${daysTxt(Math.max(1, nextInfo.target - (nextInfo.round_days || 0)))}</b>${nextInfo.round_days ? " more" : ""} this turn`
            : rd.typical_days ? ` · play about <b>${daysTxt(Math.max(1, rd.typical_days - (nextInfo.drift || 0)))}</b> to keep in step` : driftTxt(nextInfo.drift)) + `</div></div>` : "")
-      + turnBoxHtml()
+      + turnBoxHtml() + awayChoiceHtml(r)
       + (order.length > 1 ? `<div class="draghint">✋ <span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
         + (r.fixed?.length ? ` You're using your own order. <button class="btn link small" id="rotAuto" style="padding:0">Use Automatic Order</button>` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
       + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
@@ -3592,6 +3639,12 @@ function renderRotationPanel() {
       + `If you play someone else while a household is up next, the tracker notices and asks what to do. Drag a household by the ⠿ grip to change the order.</p>`
       + (r.tracked ? `<p class="hint"><button class="btn link small" id="rotBreak" style="padding:0">Start a New Round</button> (if you want to begin again before everyone has had a turn)</p>` : "");
     wireRotationDrag($("#rotList"));
+    $("#awayMode")?.addEventListener("change", async e => {
+      const v = e.target.value;
+      try { await setPref("rotation_away", v === "together" ? null : v); await refresh(true); renderPanel();
+        toast(v === "separate" ? "🎓 Households away from home now have their own rotation" : v === "out" ? "Households away from home are left out of the rotation" : "Households away from home are back in this rotation"); }
+      catch (err) { toast(err.message, true); }
+    });
     $("#turnDays")?.addEventListener("change", async e => {
       const v = +e.target.value;
       try { await setPref("turn_days", v || null); await refresh(true); renderPanel(); toast(v ? `Each turn is now ${daysTxt(v)}` : "Turn length off"); } catch (err) { toast(err.message, true); }

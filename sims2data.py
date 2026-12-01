@@ -130,6 +130,37 @@ def chemistry_value(vals):
     return vals[SREL_CHEMISTRY] if len(vals) > SREL_CHEMISTRY and -200 < vals[SREL_CHEMISTRY] < 200 else 0
 
 
+# Areas attached to a neighborhood each have their own file next to the main one, listing their own
+# lots: N001_University001, N001_Downtown..., N001_Vacation001, and N001_Suburb001... (shopping districts
+# and hidden areas such as Free Time's secret society). Households living there are still saved in the
+# main file, with lot numbers shared across all areas (checked in game, 2026-12-01: a dorm at Sim State
+# University was lot 63, listed in F001_University001.package, saved as F001_Lot63.package).
+T_LOT_INFO = 0x0BF999E7
+AREA_KINDS = (("University", "university"), ("Downtown", "downtown"), ("Vacation", "vacation"), ("Suburb", "other"))
+
+
+def lot_areas(hood_dir, prefix):
+    """{lot id: area kind} for lots in the areas attached to a neighborhood."""
+    out = {}
+    try:
+        names = os.listdir(hood_dir)
+    except OSError:
+        return out
+    for name in names:
+        m = re.fullmatch(re.escape(prefix) + r"_([A-Za-z]+?)(\d*)\.package", name, re.I)
+        if not m:
+            continue
+        kind = next((k for word, k in AREA_KINDS if m.group(1).lower() == word.lower()), None)
+        if not kind:
+            continue
+        try:
+            for e in open_cached(os.path.join(hood_dir, name)).of_type(T_LOT_INFO):
+                out.setdefault(e[2], kind)
+        except Exception:  # noqa: BLE001 - an unreadable area file never breaks the neighborhood
+            continue
+    return out
+
+
 def read_strings(d):
     """Parse a STR#/CTSS resource -> [(language_id, text)]."""
     fmt, cnt = struct.unpack_from("<HH", d, 64)
@@ -731,7 +762,9 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
     # When each household's lot was last saved by the game (i.e. last played).
     lots_dir = os.path.join(hood_dir, "Lots")
     prefix = os.path.basename(pkg_path)[:-len("_Neighborhood.package")]
+    areas = lot_areas(hood_dir, prefix)
     for f in families.values():
+        f["area"] = areas.get(f["lot"], "") if f["lot"] else ""
         f["lot_saved"] = None
         if f["household"] and f["lot"]:
             try:

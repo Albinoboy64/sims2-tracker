@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "tracker.db")
 # Bump when the decoder starts reading something new, so stored neighborhoods
 # are re-read once on start-up (3 = family trees + life-stage portraits).
-DECODER_VERSION = 12  # 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
+DECODER_VERSION = 13  # 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
                      # 6 = skills, personality, relationships, wants, lot save times, 7 = aspiration points
 
 # Fields whose changes are written to the history log.
@@ -201,7 +201,7 @@ class Store:
         if "decoder" not in cols:
             self.conn.execute("ALTER TABLE hoods ADD COLUMN decoder INTEGER DEFAULT 0")
             self.conn.commit()
-        for table, col, kind in (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT")):
+        for table, col, kind in (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT"), ("families", "area", "TEXT")):
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
                 self.conn.commit()
@@ -449,10 +449,10 @@ class Store:
                 if (f["household"] and prev is not None and since and f.get("lot_saved")
                         and f["lot_saved"] > since + (1 if prev["lot_saved"] else 120)):
                     c.execute("INSERT OR IGNORE INTO plays VALUES (?,?,?)", (hood, f["id"], f["lot_saved"]))
-                c.execute("INSERT OR REPLACE INTO families (hood, fam_id, name, lot, funds, household, members, present, lot_saved) "
-                          "VALUES (?,?,?,?,?,?,?,1,?)",
+                c.execute("INSERT OR REPLACE INTO families (hood, fam_id, name, lot, funds, household, members, present, lot_saved, area) "
+                          "VALUES (?,?,?,?,?,?,?,1,?,?)",
                           (hood, f["id"], f["name"], f["lot"], f["funds"], int(f["household"]),
-                           json.dumps(f["members"]), f.get("lot_saved")))
+                           json.dumps(f["members"]), f.get("lot_saved"), f.get("area") or ""))
             for fam_id in set(old_fams) - seen_fams:
                 c.execute("UPDATE families SET present=0, members='[]' WHERE hood=? AND fam_id=?", (hood, fam_id))
 
@@ -659,7 +659,7 @@ class Store:
             for r in self.conn.execute("SELECT * FROM families WHERE hood=? AND present=1", (hood,)):
                 fams.append({"id": r["fam_id"], "name": r["name"], "lot": r["lot"], "funds": r["funds"],
                              "household": bool(r["household"]), "members": json.loads(r["members"]),
-                             "lot_saved": r["lot_saved"]})
+                             "lot_saved": r["lot_saved"], "area": r["area"] or ""})
             rr = self.conn.execute("SELECT data FROM rels WHERE hood=?", (hood,)).fetchone()
             pics = [dict(r) for r in self.conn.execute(
                 "SELECT name, family, album, lot, caption, taken FROM pictures WHERE hood=? ORDER BY taken DESC, name", (hood,))]
@@ -711,7 +711,8 @@ class Store:
                               (hood, "hood", time.time(), "rotation_order", "", "your own order" if fam_ids else "automatic order", "you"))
 
     # ---------- per-neighborhood choices (legacy founder, rotation round) ----------
-    HOOD_PREFS = ("legacy_founder", "round", "rotation_out", "round_breaks", "turn_days", "turn_days_fam", "checklist", "round_skips")
+    HOOD_PREFS = ("legacy_founder", "round", "rotation_out", "round_breaks", "turn_days", "turn_days_fam", "checklist", "round_skips",
+                  "rotation_away")
 
     def hood_prefs(self, hood):
         with self.lock:
@@ -727,6 +728,7 @@ class Store:
                 or (key == "turn_days_fam" and not (isinstance(value, dict) and all(days(v) for v in value.values())))
                 or (key == "checklist" and not (isinstance(value, dict) and all(isinstance(v, list) for v in value.values())))
                 or (key in ("rotation_out", "round_breaks") and not isinstance(value, list))
+                or (key == "rotation_away" and value not in ("together", "separate", "out"))
                 or (key == "round_skips" and not (isinstance(value, list) and len(value) <= 500 and all(
                     isinstance(v, dict) and isinstance(v.get("fam"), int) and isinstance(v.get("at"), (int, float))
                     and v.get("kind") in ("skip", "keep") for v in value)))):
@@ -862,6 +864,23 @@ class Store:
         return days[len(days) // 2]
 
     def rotation(self, hood, sims, notes):
+        """The rotation, with households living away from home (University, Downtown and other areas)
+        handled as the player chose: in the same rotation (the default), in a rotation of their own
+        ("separate", returned under "away"), or left out ("out")."""
+        mode = self.hood_prefs(hood).get("rotation_away") or "together"
+        with self.lock:
+            away = {r["fam_id"] for r in self.conn.execute(
+                "SELECT fam_id FROM families WHERE hood=? AND household=1 AND present=1 AND lot!=0 AND COALESCE(area,'')!=''", (hood,))}
+        if mode == "together" or not away:
+            r = self._rotation(hood, sims, notes)
+        else:
+            r = self._rotation(hood, sims, notes, skip=away)
+            if mode == "separate":
+                r["away"] = self._rotation(hood, sims, notes, only=away)
+        r["away_mode"], r["away_fams"] = mode, sorted(away)
+        return r
+
+    def _rotation(self, hood, sims, notes, only=None, skip=()):
         """Everything the Rotation view needs, worked out automatically from play sessions:
 
         - rounds: a round ends once every household in the rotation has been played; the next
@@ -891,7 +910,9 @@ class Store:
             members = [g for g in json.loads(r["members"]) if g in alive]
             if members:
                 fams[r["fam_id"]] = {"id": r["fam_id"], "name": r["name"], "lot": r["lot"], "members": members}
-        active = [f for f in fams if fams[f]["lot"] and f not in out_of]
+        active = [f for f in fams if fams[f]["lot"] and f not in out_of and f not in skip and (only is None or f in only)]
+        if only is not None or skip:   # a rotation of part of the neighborhood: only those households' plays count
+            fams = {f: v for f, v in fams.items() if f not in skip and (only is None or f in only)}
 
         stamps = [st for st, _ in rows]
 
