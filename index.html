@@ -221,6 +221,7 @@ button.tag { cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; 
 .tour-pick > span:first-child { font-size: 20px; width: 26px; text-align: center; }
 .tour-pick small { display: block; color: var(--muted); font-size: 12px; }
 .wn-ver { margin: 10px 0 2px; font-size: 14px; }
+.wn-body { max-height: min(60vh, 520px); overflow-y: auto; padding-right: 4px; }
 .wn-list { margin: 0; padding-left: 20px; }
 .wn-list li { margin: 3px 0; }
 .upd-chip { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
@@ -1241,6 +1242,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.52", ["This window now lists every version you skipped, however many, instead of only the latest six.",
+            "Help and the README describe the Custom Goal column as it now works (point at a row, then ＋ Set a goal)."], []],
   ["6.51", ["Small fixes: on small screens the search box now shrinks as intended, and 7-Zip archives whose own name contains a row of dashes are no longer refused by mistake."], []],
   ["6.50", ["Safer custom content: .rar and .7z archives are now fully checked before unpacking when 7-Zip is used too, and an archive whose listing can't be read with confidence isn't unpacked at all.",
             "Small tidy-ups: a refused mod backup leaves nothing half-made behind, and the phone view's lockout is reset safely."], []],
@@ -1403,8 +1406,9 @@ async function whatsNew(since, now, asked) {
   const d = $("#ask");
   if (d.open) { if (!asked) return; d.close(); }
   const steps = items.slice().reverse().flatMap(([, , s]) => s);
-  const shown = items.slice(0, 6), more = items.length - shown.length;
-  d.innerHTML = `<form method="dialog"><h2 id="askTitle">✨ ${asked ? "What's new" : `What's new since version ${esc(since)}`}</h2><div class="ask-body">`
+  // every version skipped (newest first), in a list that scrolls on its own so the buttons stay in view
+  const shown = items.slice(0, 20), more = items.length - shown.length;
+  d.innerHTML = `<form method="dialog"><h2 id="askTitle">✨ ${asked ? "What's new" : `What's new since version ${esc(since)}`}</h2><div class="ask-body wn-body">`
     + (!asked && items.length > 1 ? `<p class="hint" style="margin-top:0">You've updated past ${items.length} versions in one go: here's everything that's new.</p>` : "")
     + shown.map(([v, notes]) => `<h3 class="wn-ver">Version ${esc(v)}</h3><ul class="wn-list">${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>`).join("")
     + (more ? `<p class="hint">And ${more} more version${more === 1 ? "" : "s"} before that: see the release notes on GitHub.</p>` : "")
@@ -5591,7 +5595,7 @@ function renderHelpPanel() {
     <h3>Notes</h3>
     <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add Note</b> (it appears when you point at a row), or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
     <h3>Custom goals</h3>
-    <p>Pick a goal for any Sim from the drop-down in the <b>Custom Goal (tracker only)</b> column, like “Reach the top of the Science career” or “Family Funds of §100,000”, or choose <b>✏ Write my own…</b>. The tracker ticks it off ✓ when it happens in your game. Custom goals are kept in the tracker only: they don't appear in The Sims 2 and don't change the Sim's Lifetime Want.</p>
+    <p>Point at a Sim's row and pick a goal from <b>＋ Set a goal</b> in the <b>Custom Goal</b> column (or use the Custom Goal tab on their page), like “Reach the top of the Science career” or “Family Funds of §100,000”, or choose <b>✏ Write my own…</b>. The tracker ticks it off ✓ when it happens in your game. Custom goals are kept in the tracker only: they don't appear in The Sims 2 and don't change the Sim's Lifetime Want.</p>
     <h3>Skills, personality and promotions</h3>
     <p>A Sim's <span class="chip">Overview</span> shows their skills, personality, current wants and fears, and exactly what they still need for their <b>next promotion</b> (skills and family friends, straight from the game's career rules). Turn on skill or personality columns for the whole table under <b>☰ Sims &amp; Columns</b>.</p>
     <h2 class="help-group" id="hg1">Playing</h2>

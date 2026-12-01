@@ -264,6 +264,13 @@
       eq(store.get("seenVersion"), pageVersion, "remembered");
       q("#askNo").click();   // the newest versions may have no "Show me" steps: the tour is checked on its own below
       await until(() => !q("#ask").open, "Close closes it");
+      // a big jump (v6.52: the owner went from 6.43 straight to 6.51) lists every version skipped, none hidden
+      const oldest = WHATS_NEW[WHATS_NEW.length - 1][0];
+      whatsNew("6.0", pageVersion, false);
+      await until(() => q("#ask").open, "the big-jump window");
+      ok(WHATS_NEW.every(([v]) => has(v)) && !/more version/.test(q("#ask").textContent), `not every version since 6.0 (to ${oldest}) is listed`);
+      q("#askNo").click();
+      await until(() => !q("#ask").open, "Close closes it");
       const since = WHATS_NEW[WHATS_NEW.findIndex(([, , steps]) => steps.length) + 1][0];   // just before a version with steps
       whatsNew(since, pageVersion, true);
       await until(() => q("#wnTour"), "a what's-new window with a tour");

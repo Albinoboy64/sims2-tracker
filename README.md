@@ -87,9 +87,10 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 - **Click a Sim's name** for everything about them, in tabs: *Overview*,
   *Relationships*, *Notes*, *Custom Goal*, *Story* (every life-stage portrait,
   their family, the game's own memories and milestones, which you can save as a picture) and *History*.
-- **Custom Goal (tracker only):** pick a goal for any Sim from the drop-down in
-  the table (top of their career, next promotion, get married, grow up, Family
-  Funds of §100,000…) or write your own. The tracker ticks it off when it
+- **Custom Goal:** point at a Sim's row and pick a goal from **＋ Set a goal** in
+  the Custom Goal column, or use the Custom Goal tab on their page (top of their
+  career, next promotion, get married, grow up, Family Funds of §100,000…), or
+  write your own. The tracker ticks it off when it
   happens. Custom goals stay in the tracker: they don't appear in the game.
 - **Click a household name** (in capitals) for its members, couples, album,
   notes and history. Pets are listed there with their species and age; they
