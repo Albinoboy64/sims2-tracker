@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "tracker.db")
 # Bump when the decoder starts reading something new, so stored neighborhoods
 # are re-read once on start-up (3 = family trees + life-stage portraits).
-DECODER_VERSION = 13  # 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
+DECODER_VERSION = 14  # 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
                      # 6 = skills, personality, relationships, wants, lot save times, 7 = aspiration points
 
 # Fields whose changes are written to the history log.

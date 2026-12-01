@@ -24,7 +24,7 @@ REQ_LABELS = {"Skill Req - Cooking": "cooking", "Skill Req - Mechanical": "mecha
 # Work hours and pay per level (index = level), straight from the game's career tuning.
 JOB_LABELS = {"Tuning - Daily Wages": "pay", "Tuning - Start Hour": "start", "Tuning - Hours per Day": "hours",
               "Tuning - Work Day Flags": "days"}
-TABLES_VERSION = 2   # bump when careers.json gains new fields, so it's read again from the game
+TABLES_VERSION = 3   # bump when careers.json gains new fields, so it's read again from the game
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ROOTS = [
@@ -41,12 +41,14 @@ def english(entries):
     return [v for lang, v in entries if lang == 1]
 
 
-def scan_careers(path, careers):
+def scan_careers(path, careers, majors=None):
     p = Package(path)
     objd = {}
     for e in p.of_type(T_OBJD):
         d = p.data(e)
         name = d[:64].split(b"\0")[0].decode("latin-1")
+        if name.startswith("Major - ") and majors is not None:
+            majors["%08x" % struct.unpack_from("<I", d, 0x5C)[0]] = name[8:].strip()
         if name.startswith("JobData"):
             objd[e[1]] = (struct.unpack_from("<I", d, 0x5C)[0], name)
     found = 0
@@ -106,12 +108,12 @@ def build(roots=None, say=print):
     if not roots:
         say("Couldn't find the game folder.")
         return False
-    careers, wants = {}, {}
+    careers, wants, majors = {}, {}, {}
     for root in roots:
         for path in sorted(glob.glob(os.path.join(root, "**", "objects.package"), recursive=True)):
             if "Locale" not in path:
                 try:
-                    say(f"{scan_careers(path, careers):4d} careers  {path}")
+                    say(f"{scan_careers(path, careers, majors):4d} careers  {path}")
                 except Exception as e:  # noqa: BLE001  one damaged file shouldn't stop the rest
                     say(f"skipped {path}: {e}")
         for path in sorted(glob.glob(os.path.join(root, "**", "Wants", "Wants.package"), recursive=True)):
@@ -122,6 +124,7 @@ def build(roots=None, say=print):
     if not careers and not wants:
         return False
     careers["_version"] = TABLES_VERSION
+    careers["_majors"] = majors   # college majors, {guid: "Biology"}
     for name, table in (("careers.json", careers), ("wants.json", wants)):
         tmp = os.path.join(HERE, name + ".part")
         with open(tmp, "w", encoding="utf-8") as f:

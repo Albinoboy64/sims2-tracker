@@ -552,6 +552,13 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .fact .hobby-bar { display: inline-flex; gap: 2px; }
 .fact .hobby-bar i { display: block; width: 9px; height: 9px; border-radius: 2px; background: var(--line); }
 .fact .hobby-bar i.on { background: var(--accent); }
+.interest-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, max-content) minmax(110px, 1fr)); gap: 3px 10px; align-items: center; font-size: 13px; }
+.interest-grid .hobby-bar { display: inline-flex; gap: 2px; }
+.interest-grid .hobby-bar i { display: block; width: 9px; height: 9px; border-radius: 2px; background: var(--line); }
+.interest-grid .hobby-bar i.on { background: var(--accent); }
+.perf-bar { display: inline-block; width: 90px; height: 9px; border-radius: 5px; background: var(--line); overflow: hidden; vertical-align: middle; position: relative; }
+.perf-bar i { display: block; height: 100%; background: var(--accent); }
+.perf-bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); }
 .tag.chem-pos { background: var(--accent-soft); color: var(--accent-strong); }
 .tag.chem-neg { background: var(--warn-soft); color: var(--ink); }
 .factors { font-size: 12px; }
@@ -1420,7 +1427,7 @@ function bday(s) {
   return {days: s.age_days_left, next: NEXT_STAGE[s.age]};
 }
 const an = w => (/^[AEIOU]/.test(w) ? "an " : "a ") + w;
-const SEARCH_FIELDS = ["first", "last", "household", "age", "zodiac", "aspiration", "asp2", "ltw", "career", "job", "hobby", "partner"];
+const SEARCH_FIELDS = ["first", "last", "household", "age", "zodiac", "aspiration", "asp2", "ltw", "career", "job", "hobby", "partner", "group", "grade"];
 function searchText(s) {
   const n = data.notes?.[s.guid] || {}, g = data.goals?.[s.guid];
   return SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), g ? [g.title] : [], notesFor(s.guid).map(x => x.text),
@@ -1663,15 +1670,18 @@ function renderSimPanel() {
           + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Lifetime Want", s.ltw, true)
           + hobbyHtml(s)
           + (g ? fact("Custom goal (tracker only)", (g.achieved_at ? "✓ " : "") + g.title, true) : ""))
-      + group("Work &amp; money", fact("Career", career) + fact("Job", s.job) + fact("Family Funds", money(s.funds))
+      + group("School &amp; college", fact("School grade", s.grade ? `${s.grade}${GRADE_WORD[s.grade] ? " · " + GRADE_WORD[s.grade] : ""}` : "")
+          + (s.college ? fact("College", [s.college.major ? s.college.major + " major" : "", s.college.semester ? `${YEARS[Math.ceil(s.college.semester / 2) - 1]} year, semester ${s.college.semester} of 8` : ""].filter(Boolean).join(" · "), true) : ""))
+      + group("Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Family Funds", money(s.funds))
+          + fact("Family friends", s.family_friends != null && s.playable ? `${s.family_friends} (careers need these for some promotions)` : "")
           + fact("Talent Badges", Object.entries(s.badges || {}).sort((a, b) => BADGE_RANK[b[1]] - BADGE_RANK[a[1]] || a[0].localeCompare(b[0]))
             .map(([k, v]) => `${BADGE_ICON[v]} ${k} (${v.toLowerCase()})`).join(" · "), true))
-      + group("Love &amp; family", fact("Partner", s.partner)
+      + group("Love &amp; family", fact("Partner", s.partner) + fact("Attracted to", attractText(s))
           + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "")
           + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
           + (partner && babyLine(s, partner) ? fact(`👶 Children with ${partner.first} (estimate)`, babyLine(s, partner), true) : "")
           + fact("Genes", genesText(s), true))
-      + promoHtml(s) + skillsHtml(s) + personalityHtml(s) + wantsHtml(s)
+      + promoHtml(s) + skillsHtml(s) + personalityHtml(s) + interestsHtml(s) + wantsHtml(s)
       + (s.dead || s.gone ? "" : `<h3 class="sec">Legacy</h3>`
         + `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="heirChk" ${isHeir(s) ? "checked" : ""}> 👑 This Sim is their generation's heir</label>`)
       + `<h3 class="sec">Latest note</h3>` + (ns.length ? `<div class="note"><p>${esc(ns[0].text)}</p><div class="meta">${when(ns[0].created)}</div></div>`
@@ -1845,7 +1855,7 @@ function partnerOf(s) {
 function whereKind(x) { return !x.playable ? "town" : x.family_bin ? "bin" : "hh"; }
 function whereText(x) {
   const k = whereKind(x);
-  return k === "hh" ? `${x.household} household` : k === "bin" ? `${x.household} household · Family Bin` : "Townie";
+  return k === "hh" ? `${x.household} household` : k === "bin" ? `${x.household} household · Family Bin` : (x.group || "Townie");
 }
 function whereTag(x) {
   const k = whereKind(x), icon = {hh: "🏠", bin: "📦", town: "🚶"}[k];
@@ -2069,7 +2079,9 @@ function renderMatchPanel() {
     const r = relOf(s.guid, o.guid), back = relOf(o.guid, s.guid), fl = (r?.[4] || 0) | (back?.[4] || 0);
     const hits = turnHits(s.turn_ons, o), offs = turnHits(s.turn_offs, o), theirs = turnHits(o.turn_ons, s);
     const chem = chemOf(s.guid, o.guid), rules = attractFactors(s, o).reduce((n, x) => n + x.v, 0);
-    return {o, r, back, hits, offs, theirs, score: (fl & (REL.love | REL.crush) ? 1000 : 0) + (chem ? (chem.kind === "pos" ? 300 : -300) : 0)
+    const like = likesGender(s, o), likeBack = likesGender(o, s), shared = sharedInterests(s, o);
+    return {o, r, back, hits, offs, theirs, like, likeBack, shared, score: (fl & (REL.love | REL.crush) ? 1000 : 0) + (chem ? (chem.kind === "pos" ? 300 : -300) : 0)
+      + (like === false ? -400 : 0) + (likeBack === false ? -400 : 0) + shared.length * 10
       + (hits.length + theirs.length - offs.length) * 40 + rules * 15 + (r?.[3] || 0) + (o.playable ? 5 : 0)};
   }).sort((a, b) => b.score - a.score || fullName(a.o).localeCompare(fullName(b.o)));
   const LIMIT = 60;
@@ -2078,8 +2090,9 @@ function renderMatchPanel() {
     + `<label>Show ${sel("mGender", matchPrefs.gender, [["any", "everyone"], ["Female", "women"], ["Male", "men"]])}</label>`
     + `<label>from ${sel("mWhere", matchPrefs.where, [["all", "everywhere (households and townies)"], ["hh", "your households only"], ["town", "townies only"]])}</label></div>`
     + `<p class="hint" style="margin-top:0">${shown.length} single ${shown.length === 1 ? "Sim" : "Sims"}${kinCount ? ` · ${kinCount} close relative${kinCount === 1 ? "" : "s"} left out (up to cousins)` : ""}. Sims ${esc(s.first)} already likes${s.turn_ons?.length ? " or who match" : ""} come first.</p>`
+    + (s.attracted_to ? `<p class="hint" style="margin-top:0">💗 ${esc(s.first)} is attracted to <b>${esc(s.attracted_to.toLowerCase())}</b>, from the game's attraction scores in your save. Sims who wouldn't be attracted are moved down the list.</p>` : "")
     + (s.turn_ons?.length ? `<p class="hint" style="margin-top:0">⚡ ${esc(s.first)}'s turn-ons: <b>${esc(s.turn_ons.join(", "))}</b>${s.turn_offs?.length ? ` · turn-off: <b>${esc(s.turn_offs.join(", "))}</b>` : ""}.</p>` : "")
-    + (scored.length ? scored.slice(0, LIMIT).map(({o, r, back, hits, offs, theirs}) => {
+    + (scored.length ? scored.slice(0, LIMIT).map(({o, r, back, hits, offs, theirs, like, likeBack, shared}) => {
         const tags = relTags(r, back, s, o);
         const about = [o.age, o.aspiration && o.aspiration + " aspiration", o.zodiac, o.job && o.job !== "Retired" ? o.job : ""].filter(Boolean);
         return `<div class="rel-row">${faceHtml(o)}<div class="who2"><button class="simlink" data-open-sim="${o.guid}">${esc(fullName(o))}</button> ${whereTag(o)}`
@@ -2087,6 +2100,8 @@ function renderMatchPanel() {
           + `<small>${esc(about.join(" · "))}${tags.length ? "<br>" + tags.join(" · ") : ""}</small>`
           + (hits.length || offs.length || theirs.length ? `<small class="chem">${hits.length ? `⚡ Has ${esc(s.first)}'s turn-ons: ${esc(hits.join(", "))}` : ""}${theirs.length ? `${hits.length ? " · " : ""}⚡ ${esc(s.first)} has their turn-ons: ${esc(theirs.join(", "))}` : ""}${offs.length ? `${hits.length || theirs.length ? " · " : ""}<span class="off">✗ Has ${esc(s.first)}'s turn-off: ${esc(offs.join(", "))}</span>` : ""}</small>` : "")
           + factorsHtml(s, o)
+          + (like === false || likeBack === false ? `<small class="chem"><span class="off">✗ ${like === false ? `${esc(s.first)} is attracted to ${esc(s.attracted_to.toLowerCase())}` : ""}${like === false && likeBack === false ? " · " : ""}${likeBack === false ? `${esc(o.first)} is attracted to ${esc(o.attracted_to.toLowerCase())}` : ""}</span></small>` : "")
+          + (shared.length ? `<small>💬 Both like talking about ${esc(shared.join(", "))}</small>` : "")
           + (o.turn_ons?.length ? `<small>Their turn-ons: ${esc(o.turn_ons.join(", "))}</small>` : "")
           + babyHtml(s, o) + `</div>`
           + (r ? `<div class="meters">${meterHtml("Daily", r[2])}${meterHtml("Lifetime", r[3])}</div>` : `<div class="meters hint" style="margin:0">Haven't met</div>`) + `</div>`;
@@ -3082,7 +3097,7 @@ function renderHelpPanel() {
     <h3>💞 Relationships</h3>
     <p>💞 <b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
     <h3>💍 Find a Partner</h3>
-    <p>Click <b>💍 Find a Partner</b> in the toolbar and choose any single Sim, from your households or a townie (or use the button on any Sim's panel). Tags show where each Sim lives: 🏠 one of your households, 📦 the Family Bin, 🚶 a townie. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first.</p>
+    <p>Click <b>💍 Find a Partner</b> in the toolbar and choose any single Sim, from your households or a townie (or use the button on any Sim's panel). Tags show where each Sim lives: 🏠 one of your households, 📦 the Family Bin, 🚶 a townie. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first. 💬 shows topics both Sims like talking about, and Sims who wouldn't be attracted to each other (from the attraction scores in your save) go further down.</p>
     <p><b>⚡ Chemistry in your game</b> is the game's own chemistry figure, read from your save, for pairs it has worked out: it's what shows as lightning bolts in the game's Relationships panel (<b>✗ Negative chemistry</b> is the crossed-out bolt). It also shows on each Sim's Relationships tab. For everyone else, the <b>✓ and ✗</b> lines show the game's attraction rules: zodiac signs that attract or repel, aspirations that suit or clash, and very similar or very different personalities. The game also counts outfits, makeup and scent, which aren't in the save, so treat them as a guide rather than a bolt count.</p>
     <p><b>Hobby enthusiasm</b> (Free Time): each Sim's Overview shows how keen they are on every hobby, as the game's 10-step bars, with 💚 on the hobby they were born to love.</p>
     <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a Partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
@@ -3304,6 +3319,38 @@ function personalityHtml(s) {
     const v = p[k] ?? 0;
     return `<span class="l${v <= 4 ? " on" : ""}">${lo}</span><span class="dots" title="${hi}: ${v} of 10">${[...Array(10)].map((_, i) => `<span class="${i < v ? "f" : ""}"></span>`).join("")}</span><span class="r${v >= 6 ? " on" : ""}">${hi} <b>${v}</b></span>`;
   }).join("") + `</div>`;
+}
+/* Interests (what a Sim likes to talk about), as the game's 10-step bars: strongest first. */
+const INTERESTS = ["Politics", "Money", "Environment", "Crime", "Entertainment", "Culture", "Food", "Health", "Fashion",
+  "Sports", "Paranormal", "Travel", "Work", "Weather", "Animals", "School", "Toys", "Sci-Fi"];
+function interestsHtml(s) {
+  if (!s.interests?.some(v => v > 0)) return "";
+  const list = INTERESTS.map((k, i) => [k, s.interests[i] || 0]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const bar = v => `<span class="hobby-bar" aria-hidden="true">${Array.from({length: 10}, (_, i) => `<i class="${i < Math.round(v) ? "on" : ""}"></i>`).join("")}</span>`;
+  return `<h3 class="sec">Interests</h3><p class="hint" style="margin-top:0">What ${esc(s.first || "this Sim")} likes to talk about. Chatting about a topic both Sims like goes down better.</p>`
+    + `<div class="interest-grid">` + list.map(([k, v]) => `<span title="${k}: ${Math.round(v)} of 10">${k}</span>${bar(v)}`).join("") + `</div>`;
+}
+/* Topics two Sims both like (7 or more out of 10). */
+function sharedInterests(a, b) {
+  if (!a.interests || !b.interests) return [];
+  return INTERESTS.filter((k, i) => a.interests[i] >= 7 && b.interests[i] >= 7);
+}
+function attractText(s) {
+  if (!["Teen", "Young Adult", "Adult", "Elder"].includes(s.age) || s.attracted_to == null) return "";
+  return s.attracted_to || "Not settled yet (the game decides as they flirt and date)";
+}
+/* Does a likes b by the game's attraction scores? null when it isn't settled. */
+function likesGender(a, b) {
+  if (!a.attracted_to) return null;
+  return a.attracted_to === "Men and women" || a.attracted_to === (b.gender === "Female" ? "Women" : "Men");
+}
+const GRADE_WORD = {"A+": "top of the class", A: "excellent", B: "good", C: "average", D: "struggling", F: "failing"};
+const YEARS = ["Freshman", "Sophomore", "Junior", "Senior"];
+function perfHtml(s) {
+  if (s.performance == null || !s.career) return "";
+  const v = s.performance, pct = Math.round((v + 100) / 2);
+  const word = v >= 60 ? "doing great, close to a promotion" : v >= 20 ? "doing well" : v > -20 ? "about average" : v > -60 ? "slipping" : "at risk of demotion";
+  return `<div class="fact"><b>Job performance</b><span title="${v} on the game's scale from -100 to 100"><span class="perf-bar"><i style="width:${pct}%"></i></span> ${word}</span></div>`;
 }
 function wantsHtml(s) {
   if (!s.wants?.length && !s.fears?.length) return "";

@@ -130,7 +130,14 @@ Fears.
   Family Bin or a townie) to see everyone the right age they could date or marry,
   with close family left out. Tags show where each Sim lives: 🏠 household,
   📦 Family Bin, 🚶 townie. ⚡ shows the
-  turn-ons they share, and 👶 what their children could look like.
+  turn-ons they share, 💬 topics they both like talking about, and 👶 what their
+  children could look like. Sims who wouldn't be attracted to each other (from the
+  game's attraction scores in your save) are moved down the list.
+- **Sim panel extras** (all read from your save and checked in the game): who a
+  teen or older Sim is attracted to, school grade (A to F), job performance,
+  family friends, all 18 interests, and for college students their major and
+  semester. Townies show their group (Socialite, Hobby Maven, Garden Club, a
+  tourist) or their service job (maid, mail carrier...).
   - **⚡ Chemistry in your game** / **✗ Negative chemistry**: the game's own
     chemistry figure, read from your save, for pairs the game has worked it out
     for (it's what shows as lightning bolts in the game's Relationships panel).

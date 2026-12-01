@@ -48,6 +48,91 @@ O_HOBBY_ENTHUSIASM = 0x1A4
 # (2026-12-01): Rick Contrary sent to Sim State University has 1 here; so do the University template's
 # 74 students, and no Sim in a neighborhood without a University.
 O_AT_COLLEGE = 0x16A
+# College (University): the major's object GUID and the semester (1-8), only for Sims at college.
+O_MAJOR, O_SEMESTER = 0x160, 0x168
+# Who a Sim is attracted to: two signed scores, men then women. Above 0 means attracted; the game moves
+# them as the Sim romances men or women. Maxis's premade couples all read as expected (2026-12-01).
+O_PREF_MALE, O_PREF_FEMALE = 0x38, 0x3A
+# Family friends sit right after the household's money in the family record; checked in game (Contrary 4).
+O_GRADE = 0x7C          # school grade (children and teens)
+O_JOB_PERF = 0x8A       # job performance, -100 to 100 (0 = the middle of the game's bar; checked in game)
+# Interests (what a Sim likes to talk about): 18 values on a 0-1000 scale, in this order. Checked in game
+# against Rick Contrary's Interests panel (2026-12-01): Politics 6, Money 9, Environment 0, Crime 3...
+O_INTERESTS = 0x104
+INTERESTS = ["Politics", "Money", "Environment", "Crime", "Entertainment", "Culture", "Food", "Health", "Fashion",
+             "Sports", "Paranormal", "Travel", "Work", "Weather", "Animals", "School", "Toys", "Sci-Fi"]
+O_NPC_TYPE = 0x142      # the job of a service Sim (maid, mail carrier...), 0 for everyone else
+NPC_ROLES = {1: "Bartender", 2: "Bartender", 3: "Boss", 4: "Burglar", 5: "Driver", 6: "Streaker", 7: "Coach",
+             8: "Dorm Cook", 9: "Police Officer", 10: "Grocery Delivery", 11: "Exterminator", 12: "Firefighter",
+             13: "Gardener", 14: "Barista", 15: "Grim Reaper", 16: "Repairman", 17: "Headmaster", 18: "Matchmaker",
+             19: "Maid", 20: "Mail Carrier", 21: "Nanny", 22: "Paper Delivery", 23: "Pizza Delivery", 24: "Professor",
+             25: "Mascot", 26: "Repo Man", 27: "Cheerleader", 28: "Mascot", 29: "Social Bunny", 30: "Social Worker",
+             31: "Shop Clerk", 32: "Therapist", 33: "Food Delivery", 34: "Restaurant Host", 35: "Waiter",
+             36: "Chef", 37: "DJ", 38: "Mrs. CrumpleBottom", 39: "Grand Vampire", 40: "Servo", 41: "Reporter",
+             42: "Hairdresser", 43: "Stray", 44: "Leader of the Pack", 45: "Skunk", 46: "Animal Control",
+             47: "Pet Trainer", 48: "Masseuse", 49: "Hotel Staff", 50: "Charlatan", 51: "Tour Guide",
+             52: "Wise Old Man", 53: "Ninja", 54: "Bigfoot", 55: "Housekeeper", 56: "Food Stand Chef",
+             57: "Fire Dancer", 58: "Witch Doctor", 59: "Ghost Pirate", 60: "Food Judge", 61: "Genie", 62: "DJ",
+             63: "Matchmaker", 64: "Witch", 65: "Breakdancer", 66: "Spectral Cat", 67: "Human Statue",
+             68: "Landlord", 69: "Butler", 70: "Hot Dog Chef", 71: "Witch", 72: "Witch"}
+# The game's fixed groups of Sims, by family number (checked on Desiderata Valley and Belladonna Cove:
+# the sizes match, and the game's own "Goopy" family sits at 0x7FF5).
+FAMILY_GROUPS = {0x7FFF: "Service Sim", 0x7FFE: "Townie", 0x7FFD: "Up for adoption", 0x7FFC: "Downtownie",
+                 0x7FFA: "Stray pet", 0x7FF9: "Pet up for adoption", 0x7FF8: "Pet for sale", 0x7FF7: "Pet for sale",
+                 0x7FF6: "Garden Club", 0x7FF4: "Tourist", 0x7FF3: "Local (Far East)", 0x7FF2: "Local (mountains)",
+                 0x7FF1: "Local (island)", 0x7FE4: "Hobby Maven", 0x7FE3: "Gearhead", 0x7FE2: "Bohemian",
+                 0x7FE1: "Jock", 0x7FE0: "Techie", 0x7FDF: "Socialite",
+                 **{i: "Tourist" for i in range(0x7FE5, 0x7FF1)}}
+
+
+def grade_name(v):
+    """School grade letter. Checked in game (2026-12-01, Desiderata Valley): Rick Contrary 9 shows B,
+    Daniel Bell 12 shows A; new children start at 6 (C). Three steps per letter."""
+    if v >= 13:
+        return "A+"
+    return "FFFDDDCCCBBBA"[v] if 0 <= v <= 12 else ""
+
+
+def _s16(d, o):
+    return struct.unpack_from("<h", d, o)[0]
+
+
+def attracted_to(men, women):
+    """"Men", "Women", "Men and women", or "" while the game hasn't settled it (children, new Sims)."""
+    return {(True, False): "Men", (False, True): "Women", (True, True): "Men and women"}.get((men > 0, women > 0), "")
+
+
+def _safe_extra_fields(d, ver, career_guid, fam):
+    try:
+        return _extra_fields(d, ver, career_guid, fam)
+    except struct.error:   # a short or damaged record: leave these details out
+        return {}
+
+
+def _extra_fields(d, ver, career_guid, fam):
+    """Details added in 6.7: attraction, school grade, job performance, interests, college, group."""
+    stage = life_stage(d, ver)
+    out = {"interests": [round(min(_u16(d, O_INTERESTS + 2 * i), 1000) / 100, 1) for i in range(len(INTERESTS))]}
+    if stage in ("Teen", "Young Adult", "Adult", "Elder"):
+        out["attracted_to"] = attracted_to(_s16(d, O_PREF_MALE), _s16(d, O_PREF_FEMALE))
+    if stage in ("Child", "Teen"):
+        out["grade"] = grade_name(_u16(d, O_GRADE))
+    if career_guid and stage in ("Teen", "Young Adult", "Adult", "Elder"):
+        out["performance"] = max(-100, min(100, _s16(d, O_JOB_PERF)))
+    if stage == "Young Adult":
+        major = MAJORS.get("%08x" % _u32(d, O_MAJOR), "")
+        sem = _u16(d, O_SEMESTER)
+        out["college"] = {"major": major, "semester": sem if 1 <= sem <= 8 else 0}
+    if fam:
+        if fam["household"]:
+            out["family_friends"] = fam["friends"]
+        group = FAMILY_GROUPS.get(fam["id"], "")
+        if group:
+            out["group"] = group
+    role = NPC_ROLES.get(_u16(d, O_NPC_TYPE))
+    if role:
+        out["group"] = role
+    return out
 
 
 def life_stage(d, ver):
@@ -230,13 +315,16 @@ def _careers():
 
 
 CAREERS, TABLES_VERSION = _careers()
+MAJORS = CAREERS.pop("_majors", {})
 WANTS = load_table("wants.json")
 
 
 def reload_tables():
     """Pick up careers.json / wants.json after they've been (re)built."""
     global CAREERS, WANTS, TABLES_VERSION
+    global MAJORS
     (CAREERS, TABLES_VERSION), WANTS = _careers(), load_table("wants.json")
+    MAJORS = CAREERS.pop("_majors", {})
 
 
 def neighborhood_name(package_path):
@@ -607,11 +695,12 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         if ver >= 0x55:  # Bon Voyage added a vacation lot (0x54 Seasons saves have none; checked on Riverblossom Hills)
             o += 4  # vacation lot
         funds = _u32(d, o + 4)
+        friends = _u32(d, o + 8)
         count = _u32(d, o + 16)
         members = [_u32(d, o + 20 + 4 * k) for k in range(min(count, 64))]
         # Instance 0 is a placeholder; 0x7000+ are the game's townie / NPC pools.
         household = 0 < e[2] < 0x7000
-        fam = {"id": e[2], "name": family_name(e[2]), "lot": lot, "funds": funds,
+        fam = {"id": e[2], "name": family_name(e[2]), "lot": lot, "funds": funds, "friends": friends,
                "household": household, "members": members}
         families[e[2]] = fam
         for g in members:
@@ -678,6 +767,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             "turn_offs": _turns(d, ver, O_TURN_OFF),
             "wants": [],
             "fears": [],
+            **_safe_extra_fields(d, ver, career_guid, fam),
         }
         inst_to_guid[e[2]] = guid
 

@@ -64,6 +64,50 @@ class SaveReaderTests(unittest.TestCase):
         struct.pack_into("<H", d, S.O_AGE, 0x33)                  # an elder is never a student
         self.assertEqual(S.life_stage(bytes(d), 0x36), "Elder")
 
+    def details(self, age=0x13, **vals):
+        d = bytearray(0x1E0)
+        struct.pack_into("<I", d, 4, 0x36)
+        struct.pack_into("<H", d, S.O_AGE, age)
+        for off, (fmt, v) in vals.items():
+            struct.pack_into(fmt, d, int(off[1:], 16), v)
+        return bytes(d)
+
+    def test_attraction(self):
+        self.assertEqual(S.attracted_to(10, -10), "Men")
+        self.assertEqual(S.attracted_to(-3, 16), "Women")
+        self.assertEqual(S.attracted_to(12, 4), "Men and women")
+        self.assertEqual(S.attracted_to(0, 0), "", "not settled yet")
+        d = self.details(**{"o38": ("<h", -10), "o3A": ("<h", 10)})
+        self.assertEqual(S._extra_fields(d, 0x36, 0, None)["attracted_to"], "Women")
+        self.assertNotIn("attracted_to", S._extra_fields(self.details(age=0x03), 0x36, 0, None), "children have none")
+
+    def test_school_grades_as_the_game_shows_them(self):
+        # In game: Rick Contrary 9 = B, Daniel Bell 12 = A; new children start at 6
+        self.assertEqual([S.grade_name(v) for v in (0, 3, 6, 9, 12, 13)], ["F", "D", "C", "B", "A", "A+"])
+        self.assertEqual(S._extra_fields(self.details(age=0x10, o7C=("<H", 9)), 0x36, 0, None)["grade"], "B")
+        self.assertNotIn("grade", S._extra_fields(self.details(o7C=("<H", 9)), 0x36, 0, None), "adults have no grade")
+
+    def test_interests_and_job_performance(self):
+        d = self.details(o104=("<H", 600), o106=("<H", 900), o8A=("<h", -150))
+        x = S._extra_fields(d, 0x36, 0x12345678, None)
+        self.assertEqual(x["interests"][:3], [6.0, 9.0, 0.0])
+        self.assertEqual(len(x["interests"]), 18)
+        self.assertEqual(x["performance"], -100, "kept on the game's -100 to 100 scale")
+        self.assertNotIn("performance", S._extra_fields(d, 0x36, 0, None), "no job, no performance")
+
+    def test_groups_and_service_jobs(self):
+        fam = {"id": 0x7FDF, "household": False, "friends": 1}
+        self.assertEqual(S._extra_fields(self.details(), 0x36, 0, fam)["group"], "Socialite")
+        fam = {"id": 0x7FFF, "household": False, "friends": 0}
+        self.assertEqual(S._extra_fields(self.details(o142=("<H", 19)), 0x36, 0, fam)["group"], "Maid")
+        fam = {"id": 3, "household": True, "friends": 4}
+        self.assertEqual(S._extra_fields(self.details(), 0x36, 0, fam)["family_friends"], 4)
+
+    def test_short_records_leave_the_details_out(self):
+        x = S._safe_extra_fields(b"\0" * 0x60, 0x36, 0, None)   # never raises
+        self.assertFalse(any(x.get("interests", [])))
+        self.assertNotIn("college", x)
+
     def test_stored_chemistry(self):
         self.assertEqual(S.chemistry_value([98, 49211, 96, 9, 0, 0, 0, 0, 25, 0]), 25)     # Victor -> Elizabeth
         self.assertEqual(S.chemistry_value([60, 49200, 58, 0, 0, 0, 0, 0, -29, 0]), -29)   # Luis -> Elizabeth
