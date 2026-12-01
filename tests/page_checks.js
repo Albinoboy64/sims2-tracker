@@ -255,11 +255,12 @@
     await check("What's new lists every version since the one last used, and has this version", async () => {
       ok(WHATS_NEW.some(([v]) => v === pageVersion), `no WHATS_NEW entry for version ${pageVersion}: add one with each release`);
       ok(WHATS_NEW.every(([v], i) => !i || vCmp(WHATS_NEW[i - 1][0], v) > 0), "WHATS_NEW isn't newest first");
-      store.set("seenVersion", "6.40");
+      // three versions skipped (whatever the newest is): all three listed, and not the one last used
+      const seen = WHATS_NEW[3][0], has = v => new RegExp(`Version ${v.replace(".", "\\.")}(?!\\d)`).test(q("#ask").textContent);
+      store.set("seenVersion", seen);
       whatsNewCheck(pageVersion);
       await until(() => q("#ask").open, "the What's new window");
-      const txt = q("#ask").textContent;
-      ok(/since version 6\.40/.test(txt) && /Version 6\.41/.test(txt) && /Version 6\.43/.test(txt) && !/Version 6\.40\b/.test(txt), "the skipped versions aren't all listed");
+      ok(q("#ask").textContent.includes(`since version ${seen}`) && [0, 1, 2].every(i => has(WHATS_NEW[i][0])) && !has(seen), "the skipped versions aren't all listed");
       eq(store.get("seenVersion"), pageVersion, "remembered");
       q("#wnTour").click();
       await until(() => q("#tourCard"), "the what's-new tour");
