@@ -69,7 +69,8 @@ stages, when each Sim grows up, zodiac, aspirations, Lifetime Wants, careers,
 jobs, hobbies, Family Funds and partners, all straight from your save.
 
 - **Click a Sim's name** for everything about them, in tabs: *Overview*,
-  *Relationships*, *Notes*, *Custom Goal* and *History*.
+  *Relationships*, *Notes*, *Custom Goal*, *Story* (every life-stage portrait,
+  their family and milestones, which you can save as a picture) and *History*.
 - **Custom Goal (tracker only):** pick a goal for any Sim from the drop-down in
   the table (top of their career, next promotion, get married, grow up, Family
   Funds of §100,000…) or write your own. The tracker ticks it off when it
@@ -136,7 +137,8 @@ Fears.
   shows one possible child as a toddler, child, teen, adult and elder, built
   from the two parents' faces the way the game mixes them, with the game's own
   skin, eyes, eyebrows and hairstyles. Drag a face to turn it, roll again for
-  another child, and choose a girl or a boy and a hairstyle. The game picks at
+  another child, and choose a girl or a boy and a hairstyle. The two parents'
+  own faces show below, and 📷 saves all the faces as one picture. The game picks at
   random when the baby is born, so it shows what the child could look like, not
   a promise. The first time, the tracker takes about a minute to read the
   game's 3D files; it only reads them and never changes them.

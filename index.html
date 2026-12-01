@@ -753,6 +753,11 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .space-list .tidy { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .elsewhere { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 20px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
 .elsewhere small { color: var(--muted); }
+.story-faces { display: flex; flex-wrap: wrap; gap: 10px; }
+.story-faces figure { margin: 0; text-align: center; }
+.story-faces img { width: 84px; height: 105px; object-fit: cover; border-radius: 8px; }
+.story-faces figcaption, .story-miles span { font-size: 12px; color: var(--muted); }
+.story-fam, .story-miles { padding-left: 1.2em; margin: 6px 0; display: grid; gap: 3px; }
 </style>
 </head>
 <body>
@@ -1786,7 +1791,7 @@ function renderSimPanel() {
   $("#dActions").innerHTML = `<button class="btn small" data-act="tree">🌳 Family tree</button>`
     + (canDate(s) && !isTaken(s) ? `<button class="btn small" data-match="${s.guid}">💍 Find a Partner</button>` : "")
     + (fam && fam.household ? `<button class="btn small" data-act="family" data-id="${fam.id}">🏠 ${esc(fam.name)} household</button>` : "");
-  setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["goal", "Custom Goal"], ["history", "History"]]);
+  setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["goal", "Custom Goal"], ["story", "Story"], ["history", "History"]]);
   const body = $("#dBody");
   if (panel.tab === "overview") {
     const career = s.career ? `${s.career}${s.level !== "" ? " · level " + s.level : ""}` : "";
@@ -1831,9 +1836,64 @@ function renderSimPanel() {
   } else if (panel.tab === "goal") {
     body.innerHTML = goalHtml(s);
     wireGoal(s);
+  } else if (panel.tab === "story") {
+    loadStory(s);
   } else {
     loadHistory(s.guid, () => panel?.guid === s.guid && panel.tab === "history");
   }
+}
+/* A Sim's story: every life-stage portrait, their family, and the milestones the tracker has seen. */
+const STORY_FIELDS = new Set(["new", "age", "level", "career", "partner", "dead", "gone", "household", "aspiration", "ltw", "grade", "college", "badges", "goal"]);
+async function loadStory(s) {
+  const body = $("#dBody");
+  body.innerHTML = `<p class="hint">Loading…</p>`;
+  let changes = [];
+  try { changes = (await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(s.guid)}&limit=2000`)).changes; }
+  catch (e) { body.innerHTML = `<p class="hint">Couldn't load the story: ${esc(e.message)}</p>`; return; }
+  if (panel?.guid !== s.guid || panel.tab !== "story") return;
+  const sims = simsByGuid(), nm = g => sims.get(g) ? fullName(sims.get(g)) : null;
+  const have = new Set(data.face_stages?.[s.guid] || []);
+  const stages = STAGES.filter(st => have.has(st));
+  const t = s.tree || {};
+  const fam = [["Parents", t.parents], ["Partner", t.spouses], ["Brothers and sisters", t.siblings], ["Children", t.children]]
+    .map(([k, gs]) => [k, (gs || []).map(nm).filter(Boolean)]).filter(([, n]) => n.length);
+  if (s.partner && !fam.some(([k]) => k === "Partner")) fam.splice(1, 0, ["Partner", [s.partner]]);
+  const miles = changes.filter(c => STORY_FIELDS.has(c.field)).sort((a, b) => a.stamp - b.stamp);
+  const tmp = document.createElement("div");
+  const line = c => { tmp.innerHTML = describe(c); return tmp.textContent.trim(); };
+  panel.story = {s, stages, fam, miles: miles.map(c => [dayName(c.stamp), line(c)])};
+  body.innerHTML = `<div class="story">`
+    + (stages.length ? `<div class="story-faces">${stages.map(st => `<figure><img src="/api/face/${encodeURIComponent(current)}/${esc(s.guid)}/${encodeURIComponent(st)}.jpg?v=${data.stamp}" alt="${esc(fullName(s))} as ${esc(st.toLowerCase())}" crossorigin="anonymous"><figcaption>${esc(st)}</figcaption></figure>`).join("")}</div>` : "")
+    + `<p>${esc([s.age, s.zodiac, s.aspiration && s.aspiration + " aspiration", s.career && (s.job || s.career)].filter(Boolean).join(" · "))}</p>`
+    + (fam.length ? `<h3 class="sec">Family</h3><ul class="story-fam">${fam.map(([k, n]) => `<li><b>${k}:</b> ${esc(n.join(", "))}</li>`).join("")}</ul>` : "")
+    + `<h3 class="sec">Milestones</h3>` + (miles.length ? `<ol class="story-miles">${panel.story.miles.map(([d, l]) => `<li><span>${esc(d)}</span> ${esc(l)}</li>`).join("")}</ol>`
+      : `<p class="hint">Milestones appear here as you play: birthdays, promotions, partners and more, from each save the tracker sees.</p>`)
+    + `<p><button class="btn small" id="storySave" type="button">📷 Save as a picture</button></p></div>`;
+  $("#storySave").onclick = () => storySave(panel.story);
+}
+function storySave(st) {
+  const {s, stages, fam, miles} = st, W = 900, pad = 24;
+  const cv = document.createElement("canvas"), c = cv.getContext("2d");
+  const lines = fam.map(([k, n]) => `${k}: ${n.join(", ")}`).concat([""], miles.slice(-28).map(([d, l]) => `${d}   ${l}`));
+  cv.width = W; cv.height = 120 + (stages.length ? 170 : 0) + lines.length * 22 + pad;
+  c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height);
+  c.fillStyle = "#1c2620"; c.font = "700 26px Segoe UI, system-ui, sans-serif"; c.fillText(fullName(s), pad, 44);
+  c.font = "15px Segoe UI, system-ui, sans-serif"; c.fillStyle = "#56645b";
+  c.fillText([s.age, s.zodiac, s.aspiration && s.aspiration + " aspiration", data.name].filter(Boolean).join(" · "), pad, 70);
+  let y = 92;
+  const imgs = [...$("#dBody").querySelectorAll(".story-faces img")];
+  imgs.forEach((im, i) => { try { c.drawImage(im, pad + i * 124, y, 112, 140); } catch {} c.fillStyle = "#56645b"; c.font = "12px Segoe UI, system-ui, sans-serif"; c.fillText(stages[i], pad + i * 124, y + 156); });
+  if (imgs.length) y += 176;
+  c.fillStyle = "#1c2620"; c.font = "14px Segoe UI, system-ui, sans-serif";
+  lines.forEach(l => { c.fillText(l, pad, y); y += 22; });
+  cv.toBlob(blob => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${fullName(s)} story.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("📷 Saved to your Downloads folder");
+  });
 }
 
 function renderFamilyPanel() {
@@ -2206,14 +2266,46 @@ function f3dShow(d, A, B) {
   const reg = Object.entries(d.regions).map(([r, w]) => `${esc(r)} from ${w === "both" ? "both" : esc(who[w])}`).join(", ");
   out.innerHTML = `<div class="f3d-row" role="list">` + d.stages.map((s, i) =>
       `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="${d.sex === "f" ? "Girl" : "Boy"} as ${s.age === "Elder" ? "an elder" : "a " + esc(s.age.toLowerCase())}"></canvas><figcaption>${esc(s.age)}</figcaption></figure>`).join("")
-    + `</div><p class="f3d-desc"><b>${d.sex === "f" ? "Girl" : "Boy"}</b> · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · skin tone ${esc(d.skin)} of 5<br><small class="hint">${reg}. An estimate: the game picks at random when the baby is born.</small></p>`;
-  const views = [...out.querySelectorAll("canvas[data-f3d]")].map((c, i) => f3dView(c, d.stages[i]));
+    + `</div>` + ((d.parents || []).some(Boolean) ? `<div class="f3d-row f3d-parents" role="list" aria-label="The parents">` + [A, B].map((p, i) => d.parents[i]
+        ? `<figure role="listitem"><canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(p.first)}, from their saved face"></canvas><figcaption>${esc(p.first)}</figcaption></figure>` : "").join("") + `</div>` : "")
+    + `<p class="f3d-desc"><button class="btn small" id="f3dSave" type="button">📷 Save as a picture</button> <b>${d.sex === "f" ? "Girl" : "Boy"}</b> · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · skin tone ${esc(d.skin)} of 5<br><small class="hint">${reg}. An estimate: the game picks at random when the baby is born.</small></p>`;
+  const views = [...out.querySelectorAll("canvas[data-f3d]")].map((c, i) => f3dView(c, d.stages[i]))
+    .concat([...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp])));
+  $("#f3dSave").onclick = () => f3dSave(out, d, A, B);
   let yaw = 0, drag = null;
   const redraw = () => views.forEach(v => v && v.draw(yaw));
   out.querySelectorAll("canvas").forEach(c => {
     c.onpointerdown = e => { drag = e.clientX; c.setPointerCapture(e.pointerId); };
     c.onpointermove = e => { if (drag === null) return; yaw += (e.clientX - drag) * 0.012; drag = e.clientX; yaw = Math.max(-1.4, Math.min(1.4, yaw)); redraw(); };
     c.onpointerup = c.onpointercancel = () => { drag = null; };
+  });
+}
+/* All the faces on one picture, with names and ages, saved to the Downloads folder. */
+function f3dSave(out, d, A, B) {
+  const kids = [...out.querySelectorAll("canvas[data-f3d]")], pars = [...out.querySelectorAll("canvas[data-f3dp]")];
+  const w = 264, h = 320, pad = 16, cols = Math.max(kids.length, 1), rows = pars.length ? 2 : 1;
+  const cv = document.createElement("canvas");
+  cv.width = pad + cols * (w + pad); cv.height = 70 + rows * (h + 40);
+  const c = cv.getContext("2d");
+  c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height);
+  c.fillStyle = "#1c2620"; c.font = "700 22px Segoe UI, system-ui, sans-serif";
+  c.fillText(`${A.first} and ${B.first}: a possible ${d.sex === "f" ? "daughter" : "son"} (roll ${d.seed})`, pad, 36);
+  c.font = "14px Segoe UI, system-ui, sans-serif"; c.fillStyle = "#56645b";
+  c.fillText(`${d.hair.toLowerCase()} hair · ${f3dEye(d.eyes)} eyes · skin tone ${d.skin} of 5 · made with Sims 2 Tracker`, pad, 58);
+  const put = (canvas, i, row, label) => {
+    const x = pad + i * (w + pad), y = 70 + row * (h + 40);
+    c.drawImage(canvas, x, y, w, h);
+    c.fillStyle = "#1c2620"; c.font = "600 15px Segoe UI, system-ui, sans-serif"; c.fillText(label, x + 4, y + h + 22);
+  };
+  kids.forEach((k, i) => put(k, i, 0, d.stages[i].age));
+  pars.forEach((p, i) => put(p, i, 1, [A, B][+p.dataset.f3dp].first));
+  cv.toBlob(blob => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${A.first} and ${B.first} 3D child ${d.seed}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("📷 Saved to your Downloads folder");
   });
 }
 function f3dEye(t) { return {dkbrown: "dark brown", dkblue: "dark blue", ltblue: "light blue", gray: "grey", green: "green", alien: "alien"}[t] || t; }
@@ -2240,7 +2332,7 @@ void main() {
   gl_FragColor = vec4(pow(min(col, vec3(1.0)), vec3(1.0 / 1.1)), 1.0);
 }`;
 function f3dView(canvas, stage) {
-  const gl = canvas.getContext("webgl", {antialias: true, premultipliedAlpha: false});
+  const gl = canvas.getContext("webgl", {antialias: true, premultipliedAlpha: false, preserveDrawingBuffer: true});   // so "Save as picture" can copy it
   if (!gl) { canvas.replaceWith(Object.assign(document.createElement("p"), {className: "hint", textContent: "3D isn't available in this window."})); return null; }
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = gl.createProgram();

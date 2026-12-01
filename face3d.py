@@ -933,11 +933,36 @@ class Planner:
                         stage["hair"] = {"mesh": mesh_json(hm.v, hm.uv, hm.t), "tex": htid, "style": part}
                         break
             stages.append(stage)
+        self.job = {"pct": 95, "text": "Adding the parents"}
+        parents = [self._parent_face(P, genes, seed) for P, genes in ((A, genes_a), (B, genes_b))]
         who = {1.0: "A", 0.0: "B"}
         return {"seed": seed, "sex": sex, "hair": hair_c, "eyes": eye.split("-")[-1], "skin": skin,
                 "style": db["label"].get(prefer) if style else None,
                 "regions": {r.lower(): who.get(v, "both") for r, v in choice.items()},
-                "styles": self.styles(sex), "stages": stages}
+                "styles": self.styles(sex), "stages": stages, "parents": parents}
+
+    def _parent_face(self, P, genes, seed):
+        """A parent's own adult face (from their face settings as the game stored them), skin, eyes,
+        brows and hairstyle, to show beside the children. None if it can't be made."""
+        try:
+            sex = P["sex"]
+            href = self.model.head(3, sex)
+            off = self.model.project(P["w"], 3, sex)
+            V = [[h[i] + o[i] for i in range(3)] for h, o in zip(href.v, off)]
+            names = list(P["tex"] or ["a%sface-s3" % sex, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
+            ptid = "f-" + "-".join(names)
+            self._png(ptid, lambda: self.tex.face(names))
+            entry = {"age": "Parent", "face": mesh_json(V, href.uv, href.t), "tex": ptid, "hair": None}
+            colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
+            for part in self.hair_plan(sex, colour, P["style"], random.Random(seed)).get(3, [])[:12]:
+                mname, tname = self._hair_parts(self.hair_names()[part])
+                hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+                if hm and hm.v and hm.uv and tname and self._png("h-" + tname, lambda: self.tex.rgba(tname)):
+                    entry["hair"] = {"mesh": mesh_json(hm.v, hm.uv, hm.t), "tex": "h-" + tname, "style": part}
+                    break
+            return entry
+        except Exception:  # noqa: BLE001 - the children still show without their parents
+            return None
 
 
 def character_file(hood_dir, guid):
