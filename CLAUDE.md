@@ -1,0 +1,38 @@
+# Working on Sims 2 Tracker
+
+The owner plays The Sims 2 and isn't a programmer: explain things in plain English, and ask before anything that
+touches their real game or their own copy of the tracker.
+
+## Safety
+
+- Never write to game files. The only exception is Versions & Backups moving whole neighborhood folders when the
+  owner clicks. Test on copies of saves (a scratch folder with its own `--data` folder and a port other than
+  8722/8723), never the real `Neighborhoods` folder.
+- Never launch The Sims 2 without asking first.
+- The owner's own tracker runs from their Downloads folder and updates itself from GitHub releases: don't quit it.
+  `dist\` is only the build output.
+- The tests never touch real saves, the network or other windows: keep it that way (stub `os.startfile`,
+  `webbrowser.open`, `server.show_in_explorer`; the phone view binds `127.0.0.1` in tests, so Windows never asks
+  about its firewall).
+
+## Checks
+
+- While working, run the test files for what you touched: `py -B -m unittest test_x` in `tests\` (the page test,
+  `test_page`, takes about 20 s on its own; run it when `index.html` changed).
+- Don't run the whole suite separately before building: the build runs it (source checks, then every test in five
+  processes, about 9 s) and stops on any failure.
+
+## Releasing (one release per request, or per item if the owner asks)
+
+1. Raise `VERSION` in `server.py`; update `README.md` for anything a player would notice.
+2. Commit as `git -c user.email=358524009+Albinoboy64@users.noreply.github.com -c user.name=Albinoboy64 commit`,
+   the message ending with the `Co-Authored-By` line. Never put the owner's real email anywhere.
+3. `py tools\release.py --notes "What's new, in plain words."` pushes, builds, checks the zip and publishes,
+   then checks GitHub's copy matches the zip built here.
+
+## Know-how
+
+- How the save files are read (offsets, formats, what was checked in game) is in the README's "For the
+  technically curious" section and in comments next to the code. Add new findings there.
+- Windows paths in Python strings: use raw strings or `os.path.join`; the build refuses SyntaxWarnings and tab or
+  control characters in source files.

@@ -158,10 +158,23 @@ class PageTests(TempCase):
             time.sleep(0.25)
         super().tearDown()
 
-    def test_page(self):
+    # The checks come in PARTS parts, each its own Edge window and test, so the build can run them at the same time
+    # (in separate processes); run one after another, they still cover everything.
+    PARTS = 3
+
+    def test_part_1(self):
+        self.run_part(1)
+
+    def test_part_2(self):
+        self.run_part(2)
+
+    def test_part_3(self):
+        self.run_part(3)
+
+    def run_part(self, part):
         edge = subprocess.Popen([EDGE, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
                                  "--disable-extensions", "--disable-sync", "--window-size=1400,900", "--lang=en-GB",
-                                 f"--user-data-dir={self.profile}", f"http://127.0.0.1:{self.port}/"],
+                                 f"--user-data-dir={self.profile}", f"http://127.0.0.1:{self.port}/#part={part}/{self.PARTS}"],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             finished = self.got.wait(120)
@@ -173,7 +186,7 @@ class PageTests(TempCase):
                 edge.kill()
         self.assertTrue(finished, "the page checks didn't finish within 2 minutes")
         r = self.results
-        self.assertGreater(len(r.get("checks", [])), 20, "too few page checks ran")
+        self.assertGreater(len(r.get("checks", [])), 10, "too few page checks ran")
         def plain(t):   # with index.html's (or page_checks.js's) line numbers, in text any console can show
             def fix(m):
                 n = int(m.group(1) or m.group(2))
@@ -187,7 +200,8 @@ class PageTests(TempCase):
                 self.assertTrue(c["ok"], plain(c.get("why", "")))
         self.assertEqual([plain(e) for e in r.get("errors", [])], [], "script errors on the page")
         self.assertEqual(self.blocked, [], "the page asked for something the tests don't allow")
-        self.assertEqual(self.shown, [os.path.realpath(os.path.join(self.game, "Downloads", "zz_mine", "school tuning.package"))])
+        cc_check = any(c["name"].startswith("the custom content check") for c in r["checks"])
+        self.assertEqual(self.shown, [os.path.realpath(os.path.join(self.game, "Downloads", "zz_mine", "school tuning.package"))] if cc_check else [])
 
 
 if __name__ == "__main__":

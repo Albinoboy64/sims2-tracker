@@ -1,0 +1,86 @@
+"""Release the committed version in one step:  py tools\\release.py --notes "What's new, in plain words."
+
+1. Checks nothing is left uncommitted, the branch is main, and vVERSION (from server.py) isn't released yet.
+2. Pushes main to GitHub.
+3. Builds (tools\\build_portable.py: source checks, every test, the app and its zip).
+4. Checks the zip: every app file is in it, no tests or data, and its server.py says the same version.
+5. Publishes the GitHub release with the zip, then checks GitHub's copy is byte-for-byte the one built here
+   (the SHA-256 GitHub reports, which is also what the tracker's updater checks before installing).
+
+It stops at the first problem, before anything is published. Commit first (with the usual name and email)."""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ZIP = os.path.join(ROOT, "dist", "Sims 2 Tracker.zip")
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import build_portable  # noqa: E402
+
+
+def run(*cmd, check=True):
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if check and r.returncode:
+        sys.exit(f"{' '.join(cmd[:3])} failed:\n{(r.stderr or r.stdout).strip()}")
+    return r
+
+
+def version():
+    with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as f:
+        return re.search(r'^VERSION = "([^"]+)"', f.read(), re.M).group(1)
+
+
+def check_zip(ver):
+    with zipfile.ZipFile(ZIP) as z:
+        names = z.namelist()
+        top = "Sims 2 Tracker/"
+        missing = [f for f in build_portable.APP_FILES if top + "app/" + f not in names]
+        stray = [n for n in names if n.startswith(top + "data/") or "/tests/" in n or "__pycache__" in n or n.endswith(".pyc") and "/app/" in n]
+        for needed in ("Sims 2 Tracker.exe", "Read me.txt"):
+            if top + needed not in names:
+                missing.append(needed)
+        inside = re.search(rb'^VERSION = "([^"]+)"', z.read(top + "app/server.py"), re.M).group(1).decode()
+    if missing or stray or inside != ver:
+        sys.exit(f"The zip isn't right: missing {missing}, shouldn't have {stray[:5]}, version {inside} (wanted {ver}).")
+    print(f"zip: ok ({len(names)} files, version {ver})")
+
+
+def main():
+    if "--notes" not in sys.argv or sys.argv.index("--notes") + 1 >= len(sys.argv):
+        sys.exit(__doc__)
+    notes = sys.argv[sys.argv.index("--notes") + 1].strip()
+    ver = version()
+    tag = f"v{ver}"
+    if run("git", "status", "--porcelain").stdout.strip():
+        sys.exit("Commit (or put aside) your changes first: the release must match a commit.")
+    if run("git", "branch", "--show-current").stdout.strip() != "main":
+        sys.exit("Release from main.")
+    if run("gh", "release", "view", tag, check=False).returncode == 0:
+        sys.exit(f"{tag} is already released: raise VERSION in server.py.")
+    run("git", "push", "-q", "origin", "main")
+    print("pushed main")
+    sys.argv = [sys.argv[0]]
+    build_portable.main()
+    check_zip(ver)
+    with open(ZIP, "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    url = run("gh", "release", "create", tag, f"{ZIP}#Sims-2-Tracker.zip", "--notes", notes).stdout.strip()
+    for _ in range(10):   # GitHub works the digest out a moment after the upload
+        rel = json.loads(run("gh", "api", f"repos/{{owner}}/{{repo}}/releases/tags/{tag}").stdout)
+        got = next((a.get("digest") or "" for a in rel.get("assets", []) if a["name"].endswith(".zip")), "")
+        if got:
+            break
+        time.sleep(2)
+    if got != "sha256:" + digest:
+        sys.exit(f"Released at {url}, but GitHub's copy doesn't match the zip built here ({got} vs sha256:{digest}). "
+                 f"Delete the release (gh release delete {tag}) and run this again.")
+    print(f"released {tag}: {url} (GitHub's copy matches, sha256:{digest[:16]}...)")
+
+
+if __name__ == "__main__":
+    main()

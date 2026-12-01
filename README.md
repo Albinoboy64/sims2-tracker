@@ -334,7 +334,7 @@ internet is the update check on this GitHub page (you can turn it off in
   includes it). If `dist\_runtime` holds Python's official Windows embeddable zip
   (for example `python-3.14.10-embed-amd64.zip` from python.org), the app's private
   Python is made from it; otherwise from the Python installed on the PC. The build runs the tests in `tests\` first and stops if any
-  fail; run them yourself with `py -m unittest discover -s tests`. They use
+  fail (it first checks the source files, then runs the tests in five processes at once, about 9 seconds); run them yourself with `py -m unittest discover -s tests`. `py tools\release.py --notes "..."` releases the committed version: it pushes, builds, checks the zip and publishes it, then checks GitHub's copy matches. They use
   temporary fake neighborhoods, never real saves. `tests\test_page.py` also
   checks the page itself: it opens it in an invisible Microsoft Edge window with a
   made-up neighborhood, and `tests\page_checks.js` clicks every button, panel and

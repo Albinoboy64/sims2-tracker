@@ -26,7 +26,12 @@
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
   }
   function ok(v, what) { if (!v) throw new Error(what); }
+  // "#part=2/3" in the address: this window runs every third check (from the second), so three windows can share
+  // the work at the same time. The first two checks set the page up, so every part runs them.
+  const [PART, PARTS] = (location.hash.match(/part=(\d+)\/(\d+)/) || [0, 1, 1]).slice(1).map(Number);
+  let numbered = 0;
   async function check(name, fn) {
+    if (numbered++ >= 2 && (numbered - 3) % PARTS !== PART - 1) return;
     const before = errors.length, t0 = Date.now();
     let why = "";
     try { await fn(); await sleep(60); } catch (e) { why = String((e && e.message) || e); }

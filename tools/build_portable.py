@@ -489,19 +489,71 @@ def copy_runtime_from_embed(zpath, dest):
     return total
 
 
+TEXT_FILES = (".py", ".html", ".js", ".md", ".json", ".bat", ".txt")
+
+
+def check_sources():
+    """Mistakes the tests can miss, found in a second: Python files that don't compile cleanly (a Windows path
+    written with single backslashes, like "C:\\new", is a SyntaxWarning, made an error here), and text files with
+    tabs, NUL or other control characters in them (a "\\t" in a path that turned into a real tab, say)."""
+    import warnings
+    bad = []
+    for dirpath, dirnames, filenames in os.walk(ROOT):
+        dirnames[:] = [d for d in dirnames if d not in ("dist", ".git", "__pycache__")]
+        for fn in filenames:
+            if not fn.endswith(TEXT_FILES):
+                continue
+            path = os.path.join(dirpath, fn)
+            rel = os.path.relpath(path, ROOT)
+            with open(path, "rb") as f:
+                raw = f.read()
+            ctrl = sorted(c for c in set(raw) if c < 32 and c not in (10, 13))
+            if ctrl:
+                bad.append(f"{rel}: control characters {ctrl}")
+            if raw.count(b"\r") != raw.count(b"\r\n"):   # a "\r" in a path ("tools\release.py") that became one
+                bad.append(f"{rel}: a carriage return that doesn't end a line")
+            if fn.endswith(".py"):
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", SyntaxWarning)
+                    try:
+                        compile(raw, rel, "exec")
+                    except (SyntaxError, SyntaxWarning, ValueError) as e:
+                        bad.append(f"{rel}: {e}")
+    if bad:
+        print("\n".join(bad))
+        sys.exit("Some source files have mistakes, so nothing was built.")
+    print("source files: ok")
+
+
 def run_tests():
-    """Every build runs the tests in tests\\ first; a failing test stops the build."""
+    """Every build runs the tests in tests\\ first; a failing test stops the build. They run in five processes at
+    once: the page test's three parts (each mostly waiting on its own invisible Edge window) and the rest in two
+    halves, the slowest files dealt out first. No __pycache__ folders are left behind."""
     print("running tests...")
-    res = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", os.path.join(ROOT, "tests"), "-t", os.path.join(ROOT, "tests")],
-                         cwd=os.path.join(ROOT, "tests"), capture_output=True, text=True)
-    tail = (res.stderr or res.stdout).strip().splitlines()
-    if res.returncode:
-        print("\n".join(tail[-40:]))
+    tests = os.path.join(ROOT, "tests")
+    slow = ["test_phone", "test_server", "test_tidy", "test_ccscan", "test_map"]   # a second or more each
+    others = sorted(f[:-3] for f in os.listdir(tests) if f.startswith("test_") and f.endswith(".py") and f != "test_page.py")
+    others = [m for m in slow if m in others] + [m for m in others if m not in slow]
+    groups = [[f"test_page.PageTests.test_part_{k}"] for k in (1, 2, 3)] + [others[0::2], others[1::2]]
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    runs = [subprocess.Popen([sys.executable, "-B", "-m", "unittest", *mods], cwd=tests, env=env, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+            for mods in groups if mods]
+    ran, failed = 0, False
+    for r in runs:
+        out = r.communicate()[0]
+        lines = [line for line in out.strip().splitlines() if not line.startswith("Map: couldn't read")]
+        ran += sum(int(line.split()[1]) for line in lines if line.startswith("Ran "))
+        if r.returncode:
+            failed = True
+            print("\n".join(lines[-40:]))
+    if failed:
         sys.exit("Some tests failed, so nothing was built.")
-    print("tests: " + (tail[-1] if tail else "ok") + " - " + next((l for l in tail if l.startswith("Ran ")), ""))
+    print(f"tests: OK - {ran} tests")
 
 
 def main():
+    check_sources()
     if "--skip-tests" not in sys.argv:
         run_tests()
     # The tracker must be closed: its window and database files are locked while it runs.
@@ -582,6 +634,7 @@ def main():
                 full = os.path.join(dirpath, fn)
                 z.write(full, os.path.relpath(full, DIST))
     folder_size = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(OUT) for f in fs)
+    shutil.rmtree(build, ignore_errors=True)   # the launcher's source and icon, only needed while building
     print(f"done: {OUT} ({folder_size / 1e6:.0f} MB), zip {os.path.getsize(zpath) / 1e6:.0f} MB")
 
 
