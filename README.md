@@ -32,9 +32,10 @@ Click **More info → Run anyway**.
 - **Text size:** hold **Ctrl** and press **+** or **−**.
 - **Keyboard:** **/** searches, and single letters open each tool (**R** Rotation,
   **B** Baby Planner, **T** Family Tree…); **? Help** lists them all.
-- **Updates:** the tracker checks for a new version once a day. When there is
-  one, a green bar appears. Click **Update Now**: it updates itself and keeps
-  all your notes and history.
+- **Updates:** the tracker checks for a new version each time it starts (and
+  once a day while it runs). When there is one, a window pops up with what's new:
+  click **Update Now** and it updates itself, keeping all your notes and history.
+  Not now? **✨ Update ready** stays in the top-right corner until you update.
 
 ## Finding your games
 
@@ -81,8 +82,25 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   Planner, stats), but they do count toward a household's 8 places.
 - **Click a face** to see that Sim at every life stage.
 - **☰ Sims & Columns** chooses which Sims are listed (Family Bin households,
-  townies, Sims who died, Sims who left the save) and which extra columns show
-  (faces, Aspiration Reward Points, skills, personality).
+  townies, Sims who died, Sims who left the save, and whether to hide townies you
+  rated ugly) and which extra columns show (faces, Aspiration Reward Points,
+  skills, personality).
+- **Columns:** the usual order is name, your Looks rating, life stage, next
+  birthday and partner, then aspiration, Lifetime Want and your goal, then work,
+  hobby, zodiac and money. **Drag a column's heading** to move it (or select it
+  and press Alt + arrow keys); **☰ Sims & Columns → Put the columns back in the
+  usual order** undoes it.
+- **💖 Looks:** rate any Sim 💖 pretty or 👎 ugly with one click in the Looks
+  column or on their page (click again to clear), handy for going through townies
+  to find ones to play with. On a Sim's page, **👯 Similar faces** lists everyone
+  whose face shape is like theirs, worked out from the 3D faces in your save (not
+  skin, hair or make-up; most townies share one of the game's ready-made face
+  shapes), so you can rate them all at once. A rating you give a Sim yourself is
+  never changed by that. Townies you rated pretty are listed first and ugly ones
+  last. Ratings are kept in the tracker only; the game never sees them. The first
+  time, comparing faces takes about 15 seconds for 350 Sims; after that only new
+  or changed Sims are worked out again (kept in `face_shapes.json` in the data
+  folder).
 - **Search** finds Sims by name, job, Lifetime Want, turn-on, talent badge or note.
   Sims with that name in your other neighborhoods show just above the table: click one
   to jump there.
@@ -138,8 +156,10 @@ Fears.
   shows one possible child as a toddler, child, teen, adult and elder, built
   from the two parents' faces the way the game mixes them, with the game's own
   skin, eyes, eyebrows and hairstyles. Drag a face to turn it, roll again for
-  another child, and choose a girl or a boy and a hairstyle. The two parents'
-  own faces show below, and 📷 saves all the faces as one picture. The game picks at
+  another child, and choose a girl or a boy and a hairstyle. It's laid out like
+  a family tree: the two parents on top, joined by a line to their child at every
+  age in one row, with which parts of the face come from whom underneath. 📷 saves
+  them all as one picture, laid out the same way. The game picks at
   random when the baby is born, so it shows what the child could look like, not
   a promise. The first time, the tracker takes about a minute to read the
   game's 3D files; it only reads them and never changes them. After that the

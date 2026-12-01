@@ -125,6 +125,35 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class LookalikeTests(unittest.TestCase):
+    """v6.43: how alike two faces are, in the face's own units (whatever mix of templates and sliders)."""
+
+    def test_shapes_measure_the_face_itself(self):
+        import math
+        cols = [[1.0, 0.0, 0.0, 2.0], [0.5, 1.0, 0.0, 0.0], [0.0, 0.0, 3.0, 1.0]]
+        gram = [[math.sumprod(a, b) for b in cols] for a in cols]
+
+        class Model:
+            ins = type("I", (), {"idx": {"sig": "x"}})()
+
+            def basis(self, age, sex):
+                return ["Ccel", "Cmed", "uumodnose"], cols, gram
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            L = face3d.Lookalikes(Model(), d)
+            wa, wb = {"Ccel": 1.0, "uumodnose": 0.2}, {"Cmed": 0.7}
+            face = lambda w: [sum(w.get(n, 0) * c[r] for n, c in zip(["Ccel", "Cmed", "uumodnose"], cols)) for r in range(4)]
+            self.assertAlmostEqual(math.dist(L.shape(wa), L.shape(wb)) / 1000, math.dist(face(wa), face(wb)), places=4)
+
+    def test_nearest_first_and_levels(self):
+        shapes = {"a": [0.0, 0.0], "b": [0.0, 0.0], "c": [3.0, 4.0], "d": [30.0, 40.0]}
+        near, levels = face3d.nearest(shapes, "a")
+        self.assertEqual([g for g, _ in near], ["b", "c", "d"])
+        self.assertEqual(near[1][1], 5.0)
+        self.assertLessEqual(levels["very"], levels["alike"])
+        self.assertEqual(face3d.nearest(shapes, "zz"), (None, None))
+
+
 class SavedBasesTests(unittest.TestCase):
     """v6.37: the face bases are kept in a file and made again only when the game's 3D files change."""
     def setUp(self):

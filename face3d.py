@@ -712,6 +712,13 @@ class Planner:
         self.pngs = {}
         self._hair_names = None
         self.job = None           # {"pct": 0-100, "text": ...} while a child is being made
+        self._lookalikes = None
+        self._lookalikes_dir = data_dir
+
+    def lookalikes(self):
+        if self._lookalikes is None:
+            self._lookalikes = Lookalikes(self.model, self._lookalikes_dir)
+        return self._lookalikes
 
     def status(self):
         if self.install.idx is not None:
@@ -989,6 +996,135 @@ class Planner:
             return entry
         except Exception:  # noqa: BLE001 - the children still show without their parents
             return None
+
+
+def hood_characters(hood_dir):
+    """{guid (8 hex digits): character file} for every Sim in a neighborhood."""
+    out = {}
+    for f in glob.glob(os.path.join(hood_dir, "Characters", "*.package")):
+        try:
+            for t, g, i, i2, off, size, comp in _package_index(f):
+                if t == T_OBJD:
+                    d = read_res(f, off, size, comp, limit=0x80)
+                    if len(d) >= 0x60:
+                        out["%08x" % struct.unpack_from("<I", d, 0x5C)[0]] = f
+                    break
+        except (OSError, ValueError, struct.error):
+            continue
+    return out
+
+
+def character_sex(charfile):
+    for t, g, i, i2, off, size, comp in _package_index(charfile):
+        if t == T_AGED:
+            d = read_res(charfile, off, size, comp); k = d.find(b"gender")
+            if k >= 0:
+                return "f" if struct.unpack_from("<I", d, k + 6)[0] == 1 else "m"
+    return "m"
+
+
+class Lookalikes:
+    """How alike Sims' faces are (for rating similar faces at once).
+
+    Each Sim's stored adult face is fitted as a mix of the game's 27 face templates and 59 sliders, as for
+    the Baby Planner's parents, then turned into a "shape": numbers whose distance apart is how far apart
+    the two faces are in 3D (the root of the summed squared vertex differences, on one head for everyone,
+    so men's and women's faces compare too). Shapes are kept per character file (path, time, size) in
+    the tracker's data folder, so only new or changed Sims are worked out again."""
+    VERSION = 2
+
+    def __init__(self, model, data_dir):
+        self.model = model
+        self.path = os.path.join(data_dir, "face_shapes.json")
+        self.lock = threading.Lock()
+        self._cache = None
+        self._rows = None
+
+    def _sig(self):
+        return [self.VERSION, BASES_VERSION, INDEX_VERSION, self.model.ins.idx.get("sig")]
+
+    def _load(self):
+        try:
+            with open(self.path, encoding="utf-8") as f:
+                d = json.load(f)
+            self._cache = d["files"] if d.get("sig") == self._sig() else {}
+        except (OSError, ValueError, KeyError, TypeError):
+            self._cache = {}
+
+    def _save(self):
+        keep = {k: v for k, v in self._cache.items() if os.path.exists(k.split("|")[0])}
+        self._cache = keep
+        safefile.write_json(self.path, {"sig": self._sig(), "files": keep})
+
+    def _lower(self):
+        """Rows of L transposed, where the face basis' Gram matrix G = L L^T (Cholesky)."""
+        if self._rows is None:
+            names, cols, G = self.model.basis(3, "f")
+            n = len(G); t = sum(G[i][i] for i in range(n)) / n
+            A = [[G[i][j] + (1e-6 * t if i == j else 0.0) for j in range(n)] for i in range(n)]
+            L = [[0.0] * n for _ in range(n)]
+            for j in range(n):
+                s = A[j][j] - sum(L[j][k] ** 2 for k in range(j))
+                L[j][j] = math.sqrt(max(s, 1e-12))
+                for i in range(j + 1, n):
+                    L[i][j] = (A[i][j] - sum(L[i][k] * L[j][k] for k in range(j))) / L[j][j]
+            self._rows = (names, [[L[k][i] for k in range(n)] for i in range(n)])
+        return self._rows
+
+    def shape(self, w):
+        names, rows = self._lower()
+        x = [w.get(nm, 0.0) for nm in names]
+        return [round(1000 * math.sumprod(r, x), 3) for r in rows]   # in thousandths, so rounding keeps the detail
+
+    def _one(self, charfile):
+        try:
+            sex = character_sex(charfile)
+            faces = self.model.baked(charfile, sex)
+            age = 3 if 3 in faces else 7 if 7 in faces else 4 if 4 in faces else None
+            if age is None:
+                return None
+            return self.shape(self.model.settings(sex, faces[age], 3))
+        except Exception:  # noqa: BLE001 - one odd character file shouldn't stop the rest
+            return None
+
+    def shapes(self, hood_dir, progress=None):
+        """{guid: shape} for every Sim in the neighborhood with a stored adult face."""
+        with self.lock:
+            if self._cache is None:
+                self._load()
+            files = hood_characters(hood_dir)
+            out, dirty = {}, 0
+            for k, (guid, f) in enumerate(sorted(files.items())):
+                try:
+                    st = os.stat(f)
+                except OSError:
+                    continue
+                key = f"{f}|{st.st_mtime_ns}|{st.st_size}"
+                if key not in self._cache:
+                    self._cache[key] = self._one(f)
+                    dirty += 1
+                if self._cache[key]:
+                    out[guid] = self._cache[key]
+                if progress and k % 8 == 0:
+                    progress(k / max(len(files), 1))
+                if dirty >= 40:
+                    self._save(); dirty = 0
+            if dirty:
+                self._save()
+            return out
+
+
+def nearest(shapes, guid, limit=60):
+    """[[guid, distance]] of the faces nearest this Sim's, nearest first, and the distances that count as
+    very alike / alike / a bit alike in this neighborhood (the closest 2%, 6% and 15% of all pairs)."""
+    me = shapes.get(guid)
+    if me is None:
+        return None, None
+    near = sorted((math.dist(me, v), g) for g, v in shapes.items() if g != guid)[:limit]
+    vals = list(shapes.values())
+    pairs = sorted(math.dist(vals[i], vals[j]) for i in range(len(vals)) for j in range(i + 1, len(vals)))
+    pick = lambda q: pairs[min(len(pairs) - 1, int(q * len(pairs)))] if pairs else 0.0
+    return [[g, round(d, 4)] for d, g in near], {"very": round(pick(0.02), 4), "alike": round(pick(0.06), 4), "bit": round(pick(0.15), 4)}
 
 
 def character_file(hood_dir, guid):

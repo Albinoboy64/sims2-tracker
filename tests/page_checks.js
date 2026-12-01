@@ -232,6 +232,61 @@
       await closeAll();
     });
 
+    await check("columns can be moved, and put back in the usual order", async () => {
+      const heads = () => qa("#grid thead th").map(th => th.dataset.col);
+      const before = heads();
+      ok(before[0] === "first" || before[1] === "first", "First Name isn't at the front");
+      ok(before.includes("looks"), "there's no Looks column");
+      moveCol("notes", 0);
+      await settle();
+      eq(heads()[0], "notes", "Notes didn't move to the front");
+      ok(!q("#colReset").hidden && !q("#showDot").hidden, "nothing says the columns were moved");
+      ok(qa("#grid tr.hh").every(tr => [...tr.cells].reduce((n, td) => n + td.colSpan, 0) === before.length), "a household row doesn't span the table");
+      moveCol("funds", 0);
+      await settle();
+      ok(qa("#grid tr.hh").every(tr => [...tr.cells].reduce((n, td) => n + td.colSpan, 0) === before.length), "with Family Funds first, a household row doesn't span the table");
+      q("#colReset").click();
+      await settle();
+      eq(heads(), before, "the usual order");
+      ok(q("#colReset").hidden, "the reset button stays");
+    });
+
+    await check("Looks: a click rates a Sim, the townie list puts them in order, and ugly ones can be hidden", async () => {
+      const t = q("#showTownies"); t.checked = true; t.dispatchEvent(new Event("change"));
+      await settle();
+      q('#grid [data-look="0000e003"][data-v="ugly"]').click();
+      await until(() => mine(simsByGuid().get("0000e003"), "looks") === "ugly", "Goopy rated ugly");
+      ok(q('#grid [data-look="0000e003"][data-v="ugly"]').classList.contains("on"), "the rating isn't shown");
+      const h = q("#hideUgly"); h.checked = true; h.dispatchEvent(new Event("change"));
+      await settle();
+      ok(!q('#grid [data-sim="0000e003"]'), "a townie rated ugly is still listed");
+      h.checked = false; h.dispatchEvent(new Event("change"));
+      await settle();
+      q('#grid [data-look="0000e003"][data-v="ugly"]').click();
+      await until(() => !mine(simsByGuid().get("0000e003"), "looks"), "the rating cleared");
+      t.checked = false; t.dispatchEvent(new Event("change"));
+      await settle();
+    });
+
+    await check("a new version pops up once, and the corner button brings it back", async () => {
+      UPD = {available: true, latest: "99.1", version: "6.43", portable: true, notes: "Lots of new things."};
+      updPopped = false;
+      renderUpdBanner();
+      await until(() => q("#ask").open, "the pop-up");
+      ok(/99\.1/.test(q("#ask").textContent) && /Lots of new things/.test(q("#ask").textContent), "the pop-up doesn't say what's new");
+      q("#askNo").click();
+      await until(() => !q("#ask").open, "Not Now closes it");
+      ok(!q("#updChip").hidden, "the corner button isn't shown");
+      renderUpdBanner();
+      await settle();
+      ok(!q("#ask").open, "it popped up twice");
+      q("#updChip").click();
+      await until(() => q("#ask").open, "the corner button's pop-up");
+      q("#askNo").click();
+      UPD = {available: false}; renderUpdBanner();
+      ok(q("#updChip").hidden, "the corner button stays after an update");
+    });
+
     await check("Local stars lists the richest households richest first, three at most", async () => {
       openPanel({kind: "famous", tab: "stars"});
       await settle();

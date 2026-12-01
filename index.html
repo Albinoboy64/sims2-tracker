@@ -168,6 +168,29 @@ button.tag { cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; 
 .tlabel { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-right: 2px; }
 .tools .search { margin-right: 4px; }
 .corner { display: flex; gap: 6px; }
+.upd-chip { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.upd-chip:hover { background: var(--accent-strong); }
+/* Looks: your own pretty / ugly rating */
+td.looks { white-space: nowrap; }
+.lk { background: none; border: 0; padding: 1px 3px; border-radius: 6px; font-size: 15px; line-height: 1; opacity: .18; cursor: pointer; filter: grayscale(1); }
+tr:hover .lk, .lk:focus-visible { opacity: .55; }
+.lk.on { opacity: 1; filter: none; }
+.lk.on.like { opacity: .6; }
+.lk:hover { background: var(--accent-soft); opacity: 1; }
+.lk-bar { display: inline-flex; gap: 4px; align-items: center; }
+.lk-bar .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
+.lookalike { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 4px 0 12px; background: var(--panel-2); }
+.lookalike h3 { margin: 0 0 4px; font-size: 14.5px; }
+.lk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 8px 0; max-height: 320px; overflow: auto; }
+.lk-item { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-size: 12.5px; }
+.lk-item small { display: block; color: var(--muted); font-size: 12px; }
+.lk-item:has(input:checked) { border-color: var(--accent); }
+.lk-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+/* columns you can drag */
+#grid thead th[draggable="true"] { cursor: grab; }
+#grid thead th.dragging { opacity: .45; }
+#grid thead th.drop-l { box-shadow: inset 3px 0 0 var(--accent), 0 1px 0 var(--line); }
+#grid thead th.drop-r { box-shadow: inset -3px 0 0 var(--accent), 0 1px 0 var(--line); }
 .search { flex: 0 1 230px !important; min-width: 150px !important; }
 .nextchip { font-weight: 600; color: var(--accent-strong); max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .nextchip:empty { display: none; }
@@ -606,12 +629,26 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-prog small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .f3d-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0 8px; }
 .f3d-bar select { max-width: 210px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; }
-.f3d-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-.f3d-row figure { margin: 0; text-align: center; }
-.f3d-row canvas { width: 100%; aspect-ratio: 264 / 320; height: auto; border-radius: 12px; background: #ece8e2; display: block; cursor: grab; touch-action: none; }
-.f3d-row canvas:active { cursor: grabbing; }
-.f3d-row figcaption { font-size: 12px; color: var(--muted); margin-top: 3px; }
-.f3d-desc { font-size: 12.5px; margin: 6px 0 0; }
+.f3d-tree { --line3d: color-mix(in srgb, var(--accent) 55%, var(--line)); margin: 4px 0 0; }
+.f3d-tree figure { margin: 0; text-align: center; position: relative; }
+.f3d-tree canvas { width: 100%; aspect-ratio: 264 / 320; height: auto; border-radius: 12px; background: #ece8e2; display: block; cursor: grab; touch-action: none; }
+.f3d-tree canvas:active { cursor: grabbing; }
+.f3d-tree .face.big { width: 100%; height: auto; aspect-ratio: 264 / 320; border-radius: 12px; font-size: 26px; display: flex; align-items: center; justify-content: center; }
+.f3d-tree figcaption { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.25; }
+.f3d-tree figcaption b { color: var(--ink); font-size: 12.5px; }
+.f3d-par { display: grid; grid-template-columns: minmax(0, 118px) 34px minmax(0, 118px); justify-content: center; align-items: center; }
+.f3d-par .wed { text-align: center; font-size: 17px; color: var(--accent); position: relative; align-self: stretch; display: flex; align-items: center; justify-content: center; }
+.f3d-par .wed::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--line3d); z-index: 0; }
+.f3d-par .wed::after { content: ""; position: absolute; left: calc(50% - 1px); top: 50%; bottom: 0; border-left: 2px solid var(--line3d); }
+.f3d-par .wed span { position: relative; z-index: 1; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); padding: 0 2px; }
+.f3d-down { height: 10px; width: 0; margin: 0 auto; border-left: 2px solid var(--line3d); }
+.f3d-kids { --n: 5; --gap: 6px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--gap); position: relative; padding-top: 14px; }
+.f3d-kids::before { content: ""; position: absolute; top: 0; border-top: 2px solid var(--line3d);
+  left: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); right: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); }
+.f3d-kids figure::before { content: ""; position: absolute; top: -14px; left: 50%; height: 14px; border-left: 2px solid var(--line3d); }
+.f3d-desc { font-size: 12.5px; margin: 10px 0 0; display: grid; gap: 4px; }
+.f3d-desc .looks { font-weight: 600; }
+.f3d-desc .from b { font-weight: 700; }
 .odds > b { display: block; margin-bottom: 4px; }
 .odd { display: grid; grid-template-columns: 14px 90px 1fr 42px; gap: 8px; align-items: center; font-size: 13px; margin: 3px 0; }
 .odd .sw { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); }
@@ -904,7 +941,8 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
     <div class="ctx" id="hoodMenu" role="menu" hidden></div>
     <div class="ctx hood-card" id="hoodCard" hidden></div>
     <div class="status" role="status"><span class="dot idle" id="dot"></span><span id="status">Starting…</span></div>
-    <div class="corner"><a class="btn small" id="exportBtn" href="#" title="Download this neighborhood as an Excel spreadsheet">⬇ Export</a>
+    <div class="corner"><button class="btn small upd-chip" id="updChip" type="button" hidden title="A new version of the tracker is ready. Click for what's new and to update.">✨ Update ready</button>
+      <a class="btn small" id="exportBtn" href="#" title="Download this neighborhood as an Excel spreadsheet">⬇ Export</a>
       <button class="btn small" id="settingsBtn" title="Settings: game folders, your data, and closing the tracker">⚙ Settings</button>
       <button class="btn small" id="helpBtn" title="How the tracker works">? Help</button></div>
   </div>
@@ -923,6 +961,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
         <label><input type="checkbox" id="showTownies"><span>Townies &amp; other Sims<small>Everyone who doesn't live in one of your households: townies, service Sims and so on.</small></span></label>
         <label><input type="checkbox" id="showDead"><span>Sims who have died</span></label>
         <label><input type="checkbox" id="showGone"><span>Sims who left the save<small>Moved away, deleted or merged. The tracker still remembers them.</small></span></label>
+        <label><input type="checkbox" id="hideUgly"><span>Hide townies you rated 👎 ugly<small>Rate looks in the Looks column or on a Sim's page. Townies you rated 💖 pretty are listed first.</small></span></label>
         <div id="whereBox" hidden>
           <div class="menu-head">Where they live</div>
           <label class="where-pick"><span>Households living<small>Areas attached to the neighborhood, like a University or Downtown.</small></span>
@@ -937,7 +976,9 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
         <label><input type="checkbox" id="showSkills"><span>Skills (7 columns)<small>Cooking, Mechanical, Charisma, Body, Logic, Creativity, Cleaning, from 0 to 10.</small></span></label>
         <label><input type="checkbox" id="showPers"><span>Personality (5 columns)<small>Neat, Outgoing, Active, Playful, Nice, from 0 to 10.</small></span></label>
         <label><input type="checkbox" id="showMore"><span>School, work &amp; love (5 columns)<small>School grade, college major, job performance, who they're attracted to, and their favourite topics.</small></span></label>
-        <div class="menu-foot"><button class="btn link small" id="showReset" type="button">Back to the usual view</button></div>
+        <p class="menu-note">Drag a column's heading to move it.</p>
+        <div class="menu-foot"><button class="btn link small" id="colReset" type="button" hidden>Put the columns back in the usual order</button>
+          <button class="btn link small" id="showReset" type="button">Back to the usual view</button></div>
       </div>
     </details>
     <div class="tgroup" role="group" aria-label="Playing"><span class="tlabel">Playing</span>
@@ -1158,16 +1199,21 @@ const famById = id => data.families.find(f => f.id === id);
 const notesFor = subject => data.journal?.[subject] || [];
 const mine = (s, f) => data.notes?.[s.guid]?.[f] ?? "";
 
-for (const id of ["showFaces", "showBin", "showTownies", "showDead", "showGone", "showAsp", "showSkills", "showPers", "showMore"]) {
+for (const id of ["showFaces", "showBin", "showTownies", "showDead", "showGone", "hideUgly", "showAsp", "showSkills", "showPers", "showMore"]) {
   const el = $("#" + id);
   el.checked = store.get(id, el.checked);
   el.addEventListener("change", () => { store.set(id, el.checked); render(); });
 }
 /* A small dot on "Sims & Columns" when anything other than the usual view is switched on. */
-const SHOW_DEFAULTS = {showFaces: true, showBin: true, showTownies: false, showDead: false, showGone: false, showAsp: true, showSkills: false, showPers: false, showMore: false};
-function showDot() { $("#showDot").hidden = Object.entries(SHOW_DEFAULTS).every(([id, v]) => $("#" + id).checked === v) && ($("#whereBox").hidden || $("#whereShow").value === "all"); }
+const SHOW_DEFAULTS = {showFaces: true, showBin: true, showTownies: false, showDead: false, showGone: false, hideUgly: false, showAsp: true, showSkills: false, showPers: false, showMore: false};
+const colsMoved = () => (store.get("colOrder", null) || []).length > 0;
+function showDot() {
+  $("#colReset").hidden = !colsMoved();
+  $("#showDot").hidden = Object.entries(SHOW_DEFAULTS).every(([id, v]) => $("#" + id).checked === v) && ($("#whereBox").hidden || $("#whereShow").value === "all") && !colsMoved();
+}
 for (const id of Object.keys(SHOW_DEFAULTS)) $("#" + id).addEventListener("change", showDot);
-$("#showReset").onclick = () => { for (const [id, v] of Object.entries(SHOW_DEFAULTS)) { $("#" + id).checked = v; store.set(id, v); } $("#whereShow").value = "all"; store.set("whereShow", "all"); showDot(); render(); };
+$("#showReset").onclick = () => { for (const [id, v] of Object.entries(SHOW_DEFAULTS)) { $("#" + id).checked = v; store.set(id, v); } $("#whereShow").value = "all"; store.set("whereShow", "all"); store.set("colOrder", null); showDot(); render(); };
+$("#colReset").onclick = () => { store.set("colOrder", null); showDot(); render(); toast("Columns back in the usual order"); };
 $("#whereShow").value = store.get("whereShow", "all");
 $("#whereShow").addEventListener("change", e => { store.set("whereShow", e.target.value); showDot(); render(); });
 /* Where a household lives: "" for the home neighborhood, else the attached area its lot is in. */
@@ -1666,14 +1712,19 @@ function setStatus() {
 }
 
 /* ================= the table ================= */
+/* The usual order (v6.43): who they are first (name, legacy place, your Looks rating), then where they are
+   in life (stage, next birthday, partner), what they want (aspiration, Lifetime Want, your goal), work, and
+   the rest. Drag a heading to move a column; "Sims & Columns" puts them back. */
 const COLS = [
   ["household", "Household", "", "The household this Sim lives in."],
-  ["last", "Last Name", "", ""],
   ["first", "First Name", "", "Select a name to see everything about this Sim."],
+  ["last", "Last Name", "", ""],
   ["role", "Role", "", "Founder, Heir, Spouse or Spare in your legacy family. Shown once you choose a founder in Family Tree → Legacy."],
+  ["generation", "Generation", "", "Generation in your legacy family (founder = 1). Shown once you choose a founder in Family Tree → Legacy."],
+  ["looks", "Looks", "", "Your own rating of this Sim's looks (tracker only): 💖 pretty or 👎 ugly. Click to rate; click again to clear. On a Sim's page, 👯 Similar faces rates everyone with a face like theirs at once."],
   ["age", "Life Stage", "", "From your saved game."],
   ["bday", "Grows Up In", "", "Sim days until this Sim's next birthday, from their age bar. Sims only age while their household is being played."],
-  ["zodiac", "Zodiac", "", "Star sign, from your saved game."],
+  ["partner", "Partner", "", "Spouse, fiancé(e) or steady partner, from your saved game."],
   ["aspiration", "Aspiration", "", "From your saved game."],
   ["asp2", "2nd Aspiration", "", "Secondary aspiration (Free Time), from your saved game. Shown when a Sim in this neighborhood has one."],
   ["ltw", "Lifetime Want", "", "From your saved game."],
@@ -1682,9 +1733,8 @@ const COLS = [
   ["level", "Level", "", "Career level."],
   ["job", "Job", "", "Job title, or Retired."],
   ["hobby", "Hobby", "", "The hobby this Sim was born to love (Free Time)."],
+  ["zodiac", "Zodiac", "", "Star sign, from your saved game."],
   ["funds", "Family Funds", "", "From your saved game."],
-  ["generation", "Generation", "", "Generation in your legacy family (founder = 1). Shown once you choose a founder in Family Tree → Legacy."],
-  ["partner", "Partner", "", "Spouse, fiancé(e) or steady partner, from your saved game."],
   ["notes", "Notes", "", "Your notes about this Sim. Select to read or add one."],
 ];
 const SKILLS = [["cooking", "Cooking"], ["mechanical", "Mechanical"], ["charisma", "Charisma"], ["body", "Body"], ["logic", "Logic"], ["creativity", "Creativity"], ["cleaning", "Cleaning"]];
@@ -1703,8 +1753,57 @@ function cols() {
   if ($("#showSkills").checked) out.push(...SKILLS.map(([k, n]) => ["sk_" + k, n.slice(0, 4), "sk", `${n} skill (0–10), from your save.`]));
   if ($("#showPers").checked) out.push(...TRAITS.map(([k, n, o]) => ["pe_" + k, n.slice(0, 4), "sk", `${n} personality points (0 = ${o}, 10 = ${n}).`]));
   if ($("#showMore").checked) out.push(...MORE_COLS.filter(([k]) => data?.sims?.some(x => moreValue(x, k))));
-  return out.concat([COLS[COLS.length - 1]]);
+  return orderCols(out.concat([COLS[COLS.length - 1]]));
 }
+/* Your own column order (dragged headings), kept in this browser. Columns it doesn't mention (switched
+   on later) stay next to the column they usually follow. */
+function orderCols(list) {
+  const saved = store.get("colOrder", null);
+  if (!Array.isArray(saved) || !saved.length) return list;
+  const pos = new Map(saved.map((k, i) => [k, i]));
+  let last = -1;
+  return list.map((c, i) => [pos.has(c[0]) ? (last = pos.get(c[0])) : last + 0.001 * (i + 1), i, c])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+}
+function moveCol(key, index) {   // index: where it goes among the other columns shown now
+  const keys = cols().map(c => c[0]).filter(k => k !== key);
+  keys.splice(Math.max(0, Math.min(index, keys.length)), 0, key);
+  const old = store.get("colOrder", null) || [];
+  store.set("colOrder", keys.concat(old.filter(k => !keys.includes(k))));
+  showDot(); render();
+}
+let dragCol = null;
+const colTh = e => e.target.closest?.("#grid thead th[data-col]");
+const clearDrop = () => document.querySelectorAll("#grid thead th").forEach(x => x.classList.remove("drop-l", "drop-r", "dragging"));
+document.addEventListener("dragstart", e => {
+  const th = colTh(e); if (!th) return;
+  dragCol = th.dataset.col; th.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragCol);
+});
+document.addEventListener("dragover", e => {
+  const th = colTh(e); if (!th || !dragCol) return;
+  e.preventDefault();
+  const r = th.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+  document.querySelectorAll("#grid thead th").forEach(x => x !== th && x.classList.remove("drop-l", "drop-r"));
+  th.classList.toggle("drop-r", after); th.classList.toggle("drop-l", !after);
+});
+document.addEventListener("drop", e => {
+  const th = colTh(e); if (!th || !dragCol) return;
+  e.preventDefault();
+  const others = cols().map(c => c[0]).filter(k => k !== dragCol);
+  const at = others.indexOf(th.dataset.col);
+  const key = dragCol; dragCol = null; clearDrop();
+  if (th.dataset.col !== key && at >= 0) moveCol(key, at + (th.classList.contains("drop-r") || e.clientX > th.getBoundingClientRect().left + th.getBoundingClientRect().width / 2 ? 1 : 0));
+});
+document.addEventListener("dragend", () => { dragCol = null; clearDrop(); });
+document.addEventListener("keydown", e => {   // Alt + arrow keys move the focused heading's column
+  const th = e.target.closest?.("#grid thead th[data-col]");
+  if (!th || !e.altKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+  e.preventDefault();
+  const keys = cols().map(c => c[0]), i = keys.indexOf(th.dataset.col);
+  moveCol(th.dataset.col, i + (e.key === "ArrowLeft" ? -1 : 1));
+  document.querySelector(`#grid thead th[data-col="${th.dataset.col}"]`)?.focus();
+});
 const skillPts = v => Math.floor((v || 0) + 1e-6);
 /* The "School, work & love" columns (each only when a Sim in this neighborhood has one). */
 const MORE_COLS = [["x_grade", "Grade", "", "School grade, from your save (children and teens)."],
@@ -1749,9 +1848,11 @@ function groupsToShow() {
     if (where !== "all" && (where === "hidden" ? !["secret", "magic", "other"].includes(area) : area !== where)) continue;
     groups.push({fam, members: fam.members.map(g => sims.get(g)).filter(keep)});
   }
-  if (on("showTownies"))
-    groups.push({fam: {id: -1, name: "Townies & other Sims"}, members: data.sims.filter(s => !s.playable && keep(s) && (s.first || s.last))
-      .sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first))});
+  if (on("showTownies")) {   // the ones you rated pretty first, ugly last (or not at all)
+    const rank = s => ({pretty: 0, "pretty-like": 1, "ugly-like": 3, ugly: 4})[mine(s, "looks")] ?? 2;
+    groups.push({fam: {id: -1, name: "Townies & other Sims"}, members: data.sims.filter(s => !s.playable && keep(s) && (s.first || s.last) && !(on("hideUgly") && rank(s) > 2))
+      .sort((a, b) => rank(a) - rank(b) || (a.last + a.first).localeCompare(b.last + b.first))});
+  }
   if (on("showGone"))
     groups.push({fam: {id: -2, name: "Left the save"}, members: data.sims.filter(s => s.gone && (s.first || s.last)).sort((a, b) => b.last_seen - a.last_seen)});
   return groups;
@@ -1791,7 +1892,7 @@ function render(flashChanges) {
   const q = $("#q").value.trim().toLowerCase();
   const faces = $("#showFaces").checked;
   const C = cols(), fundsAt = C.findIndex(c => c[0] === "funds");
-  $("#grid thead").innerHTML = "<tr>" + C.map(c => `<th class="${c[2]}${c[0] === "first" ? " stick" : ""}" title="${esc(c[3])}">${c[1]}</th>`).join("") + "</tr>";
+  $("#grid thead").innerHTML = "<tr>" + C.map(c => `<th class="${c[2]}${c[0] === "first" ? " stick" : ""}" data-col="${c[0]}" draggable="true" tabindex="0" title="${esc(c[3] ? c[3] + " " : "")}Drag to move this column (or Alt + arrow keys).">${c[1]}</th>`).join("") + "</tr>";
   const next = new Map();
   let html = "";
   for (const {fam, members} of groupsToShow()) {
@@ -1802,7 +1903,7 @@ function render(flashChanges) {
     next.set(fkey, String(fam.funds));
     const fundsFlash = flashChanges && prevVals.has(fkey) && prevVals.get(fkey) !== String(fam.funds) ? " flash" : "";
     const pos = real ? (rot().order || []).indexOf(fam.id) + 1 : 0;
-    html += `<tr class="hh"><td colspan="${fundsAt}"><span class="hh-lead">`
+    html += `<tr class="hh"><td colspan="${fundsAt >= 1 ? fundsAt : C.length}"><span class="hh-lead">`
       + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open title="Number ${pos} in your rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn finished this round" : ""}. Click to change the order: drag households in Rotation.">${pos}</button>` : "")
       + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name.toUpperCase())}</button>`
                                      : `<span class="hh-name">${esc(fam.name.toUpperCase())}</span>`) + `</span>`
@@ -1814,12 +1915,14 @@ function render(flashChanges) {
       + `<span class="hh-meta">${shown.length} Sim${shown.length === 1 ? "" : "s"}${real && fam.household && lastPlayed(fam) ? ` · played ${ago(lastPlayed(fam).at)}${lastPlayed(fam).secs ? ` for ${dur(lastPlayed(fam).secs).replace("about ", "")}` : ""}` : ""}${real && rot().up_next === fam.id ? ` · <b>▶ up next</b>` : ""}</span>`
       + (fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="Household notes">📝 <span class="count">${fnotes}</span></button>`
                 : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes">＋ Household Note</button>` : "")
-      + `</td><td class="num${fundsFlash}">${real ? money(fam.funds) : ""}</td><td colspan="${C.length - fundsAt - 1}"></td></tr>`;
+      + (fundsAt >= 1 ? `</td><td class="num${fundsFlash}">${real ? money(fam.funds) : ""}</td>` + (C.length - fundsAt - 1 > 0 ? `<td colspan="${C.length - fundsAt - 1}"></td>` : "")
+                      : `${real ? ` <span class="hh-meta">· ${money(fam.funds)}</span>` : ""}</td>`) + `</tr>`;
     for (const s of shown) {
       html += `<tr class="${s.dead || s.gone ? "dim" : ""}">` + C.map(([key, , kind]) => {
         if (key.startsWith("sk_")) { const v = s.skills?.[key.slice(3)]; if (v == null) return `<td class="sk"></td>`;
           const p = skillPts(v); return `<td class="sk${p >= 10 ? " max" : p ? " some" : ""}" title="${esc(v)}">${p}</td>`; }
         if (key === "asp_points") return `<td class="num">${s.asp_points ? s.asp_points.toLocaleString() : ""}</td>`;
+        if (key === "looks") return `<td class="looks">${looksButtons(s, false)}</td>`;
         if (key.startsWith("x_")) return cell(s, key, moreValue(s, key), flashChanges, next);
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${esc(v ?? "")}</td>`; }
         if (key === "funds") return "<td></td>";
@@ -1961,7 +2064,9 @@ function renderSimPanel() {
   const fam = s.family_id != null ? famById(s.family_id) : null;
   const sub = [s.age, s.zodiac, whereText(s)].filter(Boolean).join(" · ");
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}</h2><p>${esc(sub)}</p></div>` + closeBtn;
-  $("#dActions").innerHTML = `<button class="btn small" data-act="tree">🌳 Family tree</button>`
+  $("#dActions").innerHTML = `<span class="lk-bar" role="group" aria-label="Your rating of their looks">${looksButtons(s, true)}</span>`
+    + `<button class="btn small" data-lookalikes="${s.guid}" title="Find Sims with a face like ${esc(s.first)}'s, to rate them all at once">👯 Similar faces</button>`
+    + `<button class="btn small" data-act="tree">🌳 Family tree</button>`
     + (canDate(s) && !isTaken(s) ? `<button class="btn small" data-match="${s.guid}">💍 Find a Partner</button>` : "")
     + (fam && fam.household ? `<button class="btn small" data-act="family" data-id="${fam.id}">🏠 ${esc(fam.name)} household</button>` : "");
   setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["goal", "Custom Goal"], ["story", "Story"], ["history", "History"]]);
@@ -1972,7 +2077,7 @@ function renderSimPanel() {
     const ns = notesFor(s.guid);
     const partner = !s.dead ? partnerOf(s) : null;
     const group = (title, inner) => inner ? `<h3 class="sec">${title}</h3><div class="facts">${inner}</div>` : "";
-    body.innerHTML = `<div class="facts">`
+    body.innerHTML = lookalikeHtml(s) + `<div class="facts">`
       + iconicFact(s)
       + (bday(s) ? fact("Next birthday", `🎂 Becomes ${an(bday(s).next)} in ${bday(s).days} Sim day${bday(s).days === 1 ? "" : "s"}`, true) : "")
       + (s.age === "Elder" && s.age_days_left && !s.dead ? fact("Age bar", `${s.age_days_left} Sim day${s.age_days_left === 1 ? "" : "s"} left on their elder age bar`, true) : "")
@@ -2043,6 +2148,89 @@ function renderLotsPanel() {
       + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + (l.type !== 9 ? ` <button class="simlink" data-map-lot="${l.id}">📍 On the map</button>` : "") + `</li>`).join("") + `</ul>` : "";
   }).join("") + `<p class="hint">Read from your save (lot names, types and descriptions). Lot values aren't stored in the save, so they can't be shown.</p>`;
 }
+/* ================= Looks: your own pretty / ugly rating ================= */
+/* Kept in the tracker only (never in the game). "pretty-like" / "ugly-like" were rated along with a Sim
+   whose face shape is like theirs (👯 Similar faces); a rating you give a Sim yourself always wins. */
+const LOOK = {pretty: ["💖", "Pretty"], ugly: ["👎", "Ugly"]};
+function looksButtons(s, big) {
+  const v = mine(s, "looks"), base = v.replace("-like", ""), like = v.endsWith("-like");
+  return Object.entries(LOOK).map(([k, [icon, word]]) => {
+    const on = base === k, tip = on ? `Rated ${word.toLowerCase()}${like ? " along with a Sim with a similar face" : ""}. Click to clear.` : `Rate ${s.first || "this Sim"} ${word.toLowerCase()}`;
+    return big ? `<button class="btn small" data-look="${s.guid}" data-v="${k}" aria-pressed="${on}" title="${esc(tip)}">${icon} ${word}${on && like ? " (similar face)" : ""}</button>`
+               : `<button class="lk${on ? " on" : ""}${on && like ? " like" : ""}" data-look="${s.guid}" data-v="${k}" aria-pressed="${on}" aria-label="${esc(tip)}" title="${esc(tip)}">${icon}</button>`;
+  }).join("");
+}
+async function setLooks(guids, value) {
+  try {
+    if (guids.length === 1 && !value.endsWith("-like")) await api(`/api/notes/${encodeURIComponent(current)}`, {key: guids[0], field: "looks", value});
+    else await api(`/api/looks/${encodeURIComponent(current)}`, {keys: guids, value});
+    for (const g of guids) {
+      const n = data.notes[g] = data.notes[g] || {};
+      if (value.endsWith("-like") && ["pretty", "ugly"].includes(n.looks)) continue;   // the server keeps your own ratings too
+      n.looks = value;
+    }
+    render();
+    if (panel?.kind === "sim") renderPanel();
+  } catch (e) { toast("Couldn't save: " + e.message, true); }
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-look]");
+  if (!b) return;
+  const s = simsByGuid().get(b.dataset.look);
+  if (!s) return;
+  const now = mine(s, "looks").replace("-like", "");
+  const v = now === b.dataset.v && !mine(s, "looks").endsWith("-like") ? "" : b.dataset.v;
+  setLooks([s.guid], v);
+  toast(v ? `${LOOK[v][0]} ${s.first} rated ${LOOK[v][1].toLowerCase()}` : `Rating cleared for ${s.first}`);
+});
+/* 👯 Similar faces: Sims whose face shape (from the save's own 3D faces) is like this Sim's. */
+async function openLookalikes(guid) {
+  panel.tab = "overview";
+  const st = panel.look = {guid, busy: true, pct: 0, text: "Comparing faces…"};
+  renderPanel();
+  try {
+    for (let i = 0; i < 400; i++) {
+      const r = await api(`/api/lookalikes/${encodeURIComponent(current)}/${guid}.json`);
+      if (panel?.look !== st) return;
+      if (r.state === "working") { st.pct = r.pct; st.text = r.text; renderPanel(); await new Promise(x => setTimeout(x, 1200)); continue; }
+      Object.assign(st, {busy: false, res: r});
+      break;
+    }
+  } catch (e) { Object.assign(st, {busy: false, res: {state: "error", error: e.message}}); }
+  if (panel?.look === st) renderPanel();
+}
+function lookalikeHtml(s) {
+  const st = panel.look;
+  if (!st || st.guid !== s.guid) return "";
+  const head = `<section class="lookalike" aria-label="Sims with a similar face"><h3>👯 Sims with a face like ${esc(s.first)}'s</h3>`;
+  if (st.busy) return head + `<div class="f3d-prog" role="progressbar" aria-valuenow="${st.pct || 0}" aria-valuemin="0" aria-valuemax="100"><div class="track"><div class="fill" style="width:${st.pct || 0}%"></div></div><small>${esc(st.text || "")}</small></div></section>`;
+  const r = st.res || {};
+  const close = `<button class="btn small link" data-lk-close>Close</button>`;
+  if (r.state === "error") return head + `<p class="hint">${esc(r.error || "Couldn't compare the faces.")}</p>${close}</section>`;
+  if (r.missing) return head + `<p class="hint">The game hasn't saved a grown-up 3D face for ${esc(s.first)} yet, so there's nothing to compare. Toddlers and children get one when they grow up.</p>${close}</section>`;
+  const sims = simsByGuid(), L = r.levels;
+  const word = d => d < 0.5 ? "same face shape" : d <= L.very ? "very alike" : d <= L.alike ? "alike" : "a bit alike";
+  const list = r.similar.filter(([g, d]) => d <= L.bit && sims.get(g) && !sims.get(g).dead && !sims.get(g).gone && (sims.get(g).first || sims.get(g).last)).slice(0, 48);
+  if (!list.length) return head + `<p class="hint">Nobody in this neighborhood has a face much like ${esc(s.first)}'s.</p>${close}</section>`;
+  const mark = x => { const v = mine(x, "looks"); return v ? ` ${LOOK[v.replace("-like", "")][0]}` : ""; };
+  return head + `<p class="hint" style="margin:0">Compared by the shape of their face, from the 3D faces in your save (not skin, hair or make-up): many townies share one of the game's ready-made face shapes. Tick who to rate; the closest are ticked already.</p>`
+    + `<div class="lk-list">${list.map(([g, d]) => { const x = sims.get(g); return `<label class="lk-item"><input type="checkbox" data-lk-pick="${g}"${d <= L.very ? " checked" : ""}>${faceHtml(x, "", true)}<span><b>${esc(fullName(x))}</b>${mark(x)}<small>${word(d)}${x.playable ? "" : " · townie"}</small></span></label>`; }).join("")}</div>`
+    + `<div class="lk-actions"><button class="btn small primary" data-lk-rate="pretty-like">💖 Rate the ticked ones pretty</button><button class="btn small" data-lk-rate="ugly-like">👎 Rate the ticked ones ugly</button>`
+    + `<button class="btn small link" data-lk-rate="">Clear their ratings</button>${close}</div>`
+    + `<p class="hint" style="margin:6px 0 0">A rating you gave a Sim yourself is never changed here.</p></section>`;
+}
+document.addEventListener("click", e => {
+  const o = e.target.closest("[data-lookalikes]");
+  if (o) return openLookalikes(o.dataset.lookalikes);
+  if (e.target.closest("[data-lk-close]")) { panel.look = null; return renderPanel(); }
+  const r = e.target.closest("[data-lk-rate]");
+  if (!r) return;
+  const picked = [...document.querySelectorAll("[data-lk-pick]:checked")].map(c => c.dataset.lkPick);
+  if (!picked.length) return toast("Tick at least one Sim first", true);
+  const v = r.dataset.lkRate;
+  setLooks(picked, v).then(() => toast(v ? `${LOOK[v.replace("-like", "")][0]} ${picked.length} Sim${picked.length === 1 ? "" : "s"} rated ${v.startsWith("pretty") ? "pretty" : "ugly"}` : `Cleared ${picked.length} rating${picked.length === 1 ? "" : "s"}`));
+});
+
 /* ================= iconic Sims ================= */
 /* The fan favourites (the owner's list): each with a short bio (the game's own story in our own words where
    it has one, otherwise what fans make of them) and the fan memes about them. Checked against The Sims Wiki,
@@ -3530,11 +3718,13 @@ function f3dHtml(A, B) {
   const sexSel = `<select id="f3dSex" aria-label="Girl or boy"><option value="">Girl or boy</option><option value="f"${st?.sex === "f" ? " selected" : ""}>Girl</option><option value="m"${st?.sex === "m" ? " selected" : ""}>Boy</option></select>`;
   return `<section class="f3d-hero" aria-label="3D faces">`
     + `<h3>👶 See their children in 3D</h3>`
-    + `<p class="lead">One possible child as a toddler, child, teen, adult and elder, made from ${esc(A.first)}'s and ${esc(B.first)}'s faces the way the game mixes them, with the game's own skin, eyes and hairstyles. Roll again for another child; drag a face to turn it.</p>`
+    + (st?.data ? `<p class="lead">${esc(A.first)} and ${esc(B.first)} on top, one of their possible children below at every age. Drag any face to turn them all.</p>`
+      : `<p class="lead">One possible child as a toddler, child, teen, adult and elder, made from ${esc(A.first)}'s and ${esc(B.first)}'s faces the way the game mixes them, with the game's own skin, eyes and hairstyles.</p>`)
     + `<div class="f3d-bar">`
-    + (st?.data ? `<button class="btn primary" id="f3dRoll">🎲 Roll again</button>` : `<button class="btn primary big" id="f3dGo">Show 3D faces</button>`)
+    + (st?.data ? `<button class="btn primary" id="f3dRoll" title="Another possible child of the same parents">🎲 Another child</button>` : `<button class="btn primary big" id="f3dGo">Show 3D faces</button>`)
     + sexSel
-    + (st?.data ? `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>` : "")
+    + (st?.data ? `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>`
+      + `<button class="btn small" id="f3dSave" type="button" title="Save all these faces as one picture in your Downloads folder">📷 Save picture</button>` : "")
     + `</div><div id="f3dProg"></div><div id="f3dOut">${st?.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`;
 }
 function f3dWire(A, B) {
@@ -3593,12 +3783,20 @@ async function f3dLoad(A, B) {
 }
 function f3dShow(d, A, B) {
   const out = $("#f3dOut"), who = {A: A.first, B: B.first, both: "both"};
-  const reg = Object.entries(d.regions).map(([r, w]) => `${esc(r)} from ${w === "both" ? "both" : esc(who[w])}`).join(", ");
-  out.innerHTML = `<div class="f3d-row" role="list">` + d.stages.map((s, i) =>
-      `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="${d.sex === "f" ? "Girl" : "Boy"} as ${s.age === "Elder" ? "an elder" : "a " + esc(s.age.toLowerCase())}"></canvas><figcaption>${esc(s.age)}</figcaption></figure>`).join("")
-    + `</div>` + ((d.parents || []).some(Boolean) ? `<div class="f3d-row f3d-parents" role="list" aria-label="The parents">` + [A, B].map((p, i) => d.parents[i]
-        ? `<figure role="listitem"><canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(p.first)}, from their saved face"></canvas><figcaption>${esc(p.first)}</figcaption></figure>` : "").join("") + `</div>` : "")
-    + `<p class="f3d-desc"><button class="btn small" id="f3dSave" type="button">📷 Save as a picture</button> <b>${d.sex === "f" ? "Girl" : "Boy"}</b> · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · skin tone ${esc(d.skin)} of 5<br><small class="hint">${reg}. An estimate: the game picks at random when the baby is born.</small></p>`;
+  const by = {};
+  for (const [r, w] of Object.entries(d.regions)) (by[w] ||= []).push(r);
+  const reg = ["A", "B", "both"].filter(w => by[w]).map(w => `<div class="from"><b>${w === "both" ? "A mix of both" : "From " + esc(who[w])}:</b> ${esc(by[w].join(", "))}</div>`).join("");
+  const parent = (p, i) => `<figure>${d.parents?.[i] ? `<canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(p.first)}, from their saved face"></canvas>`
+      : faceHtml(p, "big", true)}<figcaption><b>${esc(p.first)}</b><br>${i ? "Parent 2" : "Parent 1"}</figcaption></figure>`;
+  const kid = d.sex === "f" ? "daughter" : "son";
+  out.innerHTML = `<div class="f3d-tree">`
+    + `<div class="f3d-par" role="group" aria-label="The parents">${parent(A, 0)}<div class="wed" aria-hidden="true"><span>♥</span></div>${parent(B, 1)}</div>`
+    + `<div class="f3d-down" aria-hidden="true"></div>`
+    + `<div class="f3d-kids" role="list" style="--n:${d.stages.length}">` + d.stages.map((s, i) =>
+      `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="Their ${kid} as ${s.age === "Elder" ? "an elder" : "a " + esc(s.age.toLowerCase())}"></canvas><figcaption>${esc(s.age)}</figcaption></figure>`).join("")
+    + `</div></div>`
+    + `<div class="f3d-desc"><div class="looks">${d.sex === "f" ? "👧 Their daughter" : "👦 Their son"}, at every age · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · skin tone ${esc(d.skin)} of 5</div>${reg}`
+    + `<small class="hint">An estimate: the game picks at random when the baby is born.</small></div>`;
   const views = [...out.querySelectorAll("canvas[data-f3d]")].map((c, i) => f3dView(c, d.stages[i]))
     .concat([...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp])));
   $("#f3dSave").onclick = () => f3dSave(out, d, A, B);
@@ -3616,19 +3814,20 @@ function f3dSave(out, d, A, B) {
   const w = 396, h = 480, pad = 16, cols = Math.max(kids.length, 1), rows = pars.length ? 2 : 1;   // 1.5 times the old size
   const cv = document.createElement("canvas");
   cv.width = pad + cols * (w + pad); cv.height = 70 + rows * (h + 40);
+  const parentX = i => cv.width / 2 + (i ? pad / 2 + 24 : -pad / 2 - 24 - w);   // the two parents side by side, centred
   const c = cv.getContext("2d");
   c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height);
   c.fillStyle = "#1c2620"; c.font = "700 22px Segoe UI, system-ui, sans-serif";
   c.fillText(`${A.first} and ${B.first}: a possible ${d.sex === "f" ? "daughter" : "son"} (roll ${d.seed})`, pad, 36);
   c.font = "14px Segoe UI, system-ui, sans-serif"; c.fillStyle = "#56645b";
   c.fillText(`${d.hair.toLowerCase()} hair · ${f3dEye(d.eyes)} eyes · skin tone ${d.skin} of 5 · made with Sims 2 Tracker`, pad, 58);
-  const put = (canvas, i, row, label) => {
-    const x = pad + i * (w + pad), y = 70 + row * (h + 40);
+  const put = (canvas, i, row, label, px) => {
+    const x = px ?? pad + i * (w + pad), y = 70 + row * (h + 40);
     c.drawImage(canvas, x, y, w, h);
     c.fillStyle = "#1c2620"; c.font = "600 15px Segoe UI, system-ui, sans-serif"; c.fillText(label, x + 4, y + h + 22);
   };
-  kids.forEach((k, i) => put(k, i, 0, d.stages[i].age));
-  pars.forEach((p, i) => put(p, i, 1, [A, B][+p.dataset.f3dp].first));
+  pars.forEach(p => put(p, 0, 0, [A, B][+p.dataset.f3dp].first, parentX(+p.dataset.f3dp)));
+  kids.forEach((k, i) => put(k, i, pars.length ? 1 : 0, d.stages[i].age));
   cv.toBlob(blob => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -4942,6 +5141,10 @@ function renderHelpPanel() {
     <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>M</b> Map · <b>I</b> Iconic · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
     <h3>🗺 Neighborhood map</h3>
     <p><b>🗺 Map</b> draws the neighborhood from your save: its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Drag to move around, scroll or use <b>+</b> and <b>−</b> to zoom. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did. The <b>time slider</b> goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; earlier lot pictures come from your backups. <b>▶ Play</b> runs through it like a film.</p>
+    <h3>💖 Looks: rating Sims pretty or ugly</h3>
+    <p>The <b>Looks</b> column lets you rate any Sim <b>💖 pretty</b> or <b>👎 ugly</b> with one click (click again to clear), handy for going through townies to find ones you'd like to play with. On a Sim's page, <b>👯 Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save (not skin, hair or make-up: many townies share one of the game's ready-made face shapes), so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>☰ Sims &amp; Columns</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>
+    <h3>Moving columns</h3>
+    <p>Drag a column's heading to put it where you like (or select a heading and use <b>Alt</b> + the arrow keys). <b>☰ Sims &amp; Columns → Put the columns back in the usual order</b> undoes it.</p>
     <h3>✨ Iconic Sims</h3>
     <p><b>✨ Iconic</b> lists the fan favourites by town: Bella Goth and the Pleasantview gang, Strangetown's oddballs, Tybalt and Mercutio, Natasha Una, Stella Terrano, and the townies fans love (Goopy GilsCarbo, Meadow Thayer, Mrs. CrumpleBottom, the Tricou family and more). Each has a short bio (the game's own story, or what fans make of them where the game gives none) and the fan memes about them. Any who live in this neighborhood can be clicked, and their own page says so too. <b>Local stars</b> works out this neighborhood's own celebrities from your save: most friends, richest households, Sims at the top of their career, the founders of the biggest families and the most aspiration points.</p>
     <h3>Sims and households</h3>
@@ -5015,7 +5218,7 @@ function renderHelpPanel() {
     <h3>Excel</h3>
     <p>⬇ <b>Export</b> downloads the neighborhood in the same layout as the original tracking spreadsheet, notes included. You don't need it, because everything is kept here.</p>
     <h3>Updates</h3>
-    <p>The tracker checks once a day for a new version on its GitHub page. When there is one, a green bar appears at the top: click <b>Update Now</b> and it updates itself, keeping all your notes and history. You can also check by hand in <b>⚙ Settings → Updates</b>.</p>
+    <p>The tracker looks for a new version on its GitHub page each time it starts, and once a day while it runs. When there is one, a window pops up with what's new: click <b>Update Now</b> and it updates itself, keeping all your notes and history. Not now? <b>✨ Update ready</b> stays in the top-right corner until you update. You can also check by hand in <b>⚙ Settings → Updates</b>.</p>
     <h3>Where is my data?</h3>
     <p>In the tracker's <b>data</b> folder, next to Sims 2 Tracker.exe (⚙ Settings shows exactly where), with your neighborhood backups and stored versions. A backup copy is made every day. To move the tracker to another PC, copy the whole Sims 2 Tracker folder. Your data comes with it.</p>
     <h3>Desktop shortcuts</h3>
@@ -6074,14 +6277,25 @@ async function loadUpdate() {
   renderUpdBanner();
   if (panel?.kind === "settings") renderUpdBox();
 }
+/* A new version: a pop-up once each time the tracker starts (or when one turns up while it runs), and
+   "✨ Update ready" in the top-right corner for as long as it's waiting. */
+let updPopped = false;
 function renderUpdBanner() {
-  const b = $("#updBanner");
-  if (!UPD?.available || store.get("updDismissed") === UPD.latest) { b.innerHTML = ""; return; }
-  b.innerHTML = `<div class="banner upd" role="status">✨ <div><b>A new version of the tracker is ready: ${esc(UPD.latest)}</b> (you have ${esc(UPD.version)}).</div><span class="spacer"></span>`
-    + `<button class="btn small" data-upd="notes">What's New</button>`
-    + (UPD.portable ? `<button class="btn small primary" data-upd="install">Update Now</button>` : `<button class="btn small primary" data-upd="page">Download</button>`)
-    + `<button class="btn small link" data-upd="later" title="Hide until the next version">Not Now</button></div>`;
+  const chip = $("#updChip");
+  chip.hidden = !UPD?.available;
+  if (UPD?.available) chip.title = `Version ${UPD.latest} is ready (you have ${UPD.version}). Click for what's new and to update.`;
+  if (UPD?.available && !updPopped && !$("#ask").open) { updPopped = true; showUpdPopup(); }
 }
+async function showUpdPopup() {
+  if (!UPD?.available || $("#ask").open) return;
+  const yes = await ask({title: `✨ Version ${UPD.latest} of the tracker is ready`,
+    html: `<p>You have version ${esc(UPD.version)}.${UPD.portable ? " Updating takes a moment: the tracker downloads the new version from GitHub, then closes so it can start fresh. Your notes and history are kept." : ""}</p>`
+      + (UPD.notes ? `<div class="relnotes">${esc(UPD.notes)}</div>` : "")
+      + `<p class="hint">Not now? The ✨ Update ready button in the top-right corner brings this back.</p>`,
+    ok: UPD.portable ? "Update Now" : "Download", no: "Not Now"});
+  if (yes) updAction(UPD.portable ? "install-now" : "page");
+}
+$("#updChip").onclick = () => showUpdPopup();
 function renderUpdBox() {
   const box = $("#updBox");
   if (!box || !UPD) return;
@@ -6094,17 +6308,17 @@ function renderUpdBox() {
     + `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">`
     + (UPD.available ? (UPD.portable ? `<button class="btn primary" data-upd="install">Update Now</button>` : `<button class="btn primary" data-upd="page">Download from GitHub</button>`) : "")
     + `<button class="btn" data-upd="check">Check for Updates</button><button class="btn link" data-upd="repo">Visit the Tracker's Website</button></div>`
-    + `<label class="switch" style="margin-top:10px"><input type="checkbox" data-upd-auto ${UPD.auto ? "checked" : ""}> Check for new versions once a day</label>`
+    + `<label class="switch" style="margin-top:10px"><input type="checkbox" data-upd-auto ${UPD.auto ? "checked" : ""}> Check for new versions when the tracker starts and once a day</label>`
     + `<p class="hint">Updating only replaces the tracker's program files. Your notes, history and photos stay exactly as they are.</p>`;
 }
 async function updAction(what) {
   try {
-    if (what === "later") { store.set("updDismissed", UPD.latest); renderUpdBanner(); return; }
+    if (what === "later") { renderUpdBanner(); return; }
     if (what === "notes") { openPanel({kind: "settings"}); return; }
     if (what === "page" || what === "repo") { await api("/api/update", {action: "open", what: what === "page" ? "release" : "repo"}); toast("Opening GitHub in your browser…"); return; }
     if (what === "check") { toast("Checking for updates…"); await api("/api/update", {action: "check"}); await loadUpdate(); toast(UPD.available ? `✨ Version ${UPD.latest} is available` : UPD.error ? UPD.error : "You have the latest version ✓", !!UPD.error); return; }
-    if (what === "install") {
-      if (!confirm(`Update the tracker to version ${UPD.latest}? It downloads the new version from GitHub, then closes so it can start fresh. Your notes and history are kept.`)) return;
+    if (what === "install" || what === "install-now") {
+      if (what === "install" && !confirm(`Update the tracker to version ${UPD.latest}? It downloads the new version from GitHub, then closes so it can start fresh. Your notes and history are kept.`)) return;
       toast("Downloading the update… this takes a moment");
       const r = await api("/api/update", {action: "install"});
       if (!r.ok) return toast(r.message, true);
@@ -6116,6 +6330,8 @@ async function updAction(what) {
 document.addEventListener("click", e => { const b = e.target.closest("[data-upd]"); if (b) updAction(b.dataset.upd); });
 document.addEventListener("change", e => { const c = e.target.closest?.("[data-upd-auto]"); if (c) api("/api/update", {action: "auto", value: c.checked}).then(() => { UPD.auto = c.checked; toast(c.checked ? "Will check for updates daily" : "Won't check for updates automatically"); }).catch(err => toast(err.message, true)); });
 setTimeout(loadUpdate, 1500);
+setTimeout(loadUpdate, 30 * 1000);   // the tracker looks for a new version about 20 seconds after it starts
+setTimeout(loadUpdate, 75 * 1000);
 setInterval(() => { if (!trackerClosed) loadUpdate(); }, 10 * 60 * 1000);
 
 /* ================= keyboard ================= */

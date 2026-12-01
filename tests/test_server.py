@@ -54,6 +54,25 @@ class ServerTests(TempCase):
         self.assertIn("doesn't match", body["error"])
         self.assertIsNotNone(self.store.version(vid))
 
+    def test_looks_ratings(self):
+        """v6.43: pretty / ugly, one Sim or several; a rating given along with a similar face never
+        replaces one you gave that Sim yourself."""
+        import time
+        self.store.ingest({"id": self.home, "stamp": time.time(), "name": "Test Valley", "families": [], "sims": [], "rels": []})
+        hood = self.home.replace("~", "%7E")
+        self.assertEqual(self.req("POST", f"/api/notes/{hood}", {"key": "0000a001", "field": "looks", "value": "pretty"})[0], 200)
+        code, body = self.req("POST", f"/api/looks/{hood}", {"keys": ["0000a001", "0000a002"], "value": "ugly-like"})
+        self.assertEqual((code, body["set"]), (200, 1))
+        notes = self.store.notes(self.home)
+        self.assertEqual((notes["0000a001"]["looks"], notes["0000a002"]["looks"]), ("pretty", "ugly-like"))
+        self.assertEqual(self.req("POST", f"/api/looks/{hood}", {"keys": ["0000a002"], "value": ""})[0], 200)
+        self.assertNotIn("looks", self.store.notes(self.home).get("0000a002", {}))
+        for path, body in [(f"/api/notes/{hood}", {"key": "0000a001", "field": "looks", "value": "gorgeous"}),
+                           (f"/api/looks/{hood}", {"keys": ["../x"], "value": "ugly"}),
+                           (f"/api/looks/{hood}", {"keys": "0000a001", "value": "ugly"}),
+                           (f"/api/looks/{hood}", {"keys": ["0000a001"], "value": "meh"})]:
+            self.assertEqual(self.req("POST", path, body)[0], 400, body)
+
     def test_deleting_a_backup_that_isnt_there(self):
         code, _ = self.req("POST", "/api/versions", {"action": "delete_backup", "key": self.home, "backup": "nope.zip"})
         self.assertEqual(code, 404)

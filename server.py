@@ -47,9 +47,10 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.42"
+VERSION = "6.43"
 HERE = os.path.dirname(os.path.abspath(__file__))
-MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
+MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
+LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
 POLL_SECONDS = 2.0
 SETTLE_SECONDS = 1.5          # wait until the game has finished writing a save
@@ -186,6 +187,7 @@ class Watcher(threading.Thread):
         self.compare_lock = threading.Lock()   # one backup check at a time (they share a folder)
         self._auto_failed = {}     # hood key -> (save stamp, when) of the last failed automatic backup
         self.started = time.time()
+        self._update_checked_this_run = False   # one update check at every start, so the page can tell the player
         self.resting = False       # in Windows' background mode because the game is running
         self._deferred = {}        # hood key -> (path, name, stamp): pictures and health check after the game closes
         self._read_failed = {}     # hood key -> (save stamp, when) of a save that couldn't be read
@@ -510,7 +512,9 @@ class Watcher(threading.Thread):
     def _housekeeping(self):
         now = time.time()
         last = self.store.setting("update_checked", 0) or 0
-        if self.store.setting("update_auto", True) and now - last > UPDATE_EVERY and now - self.started > 20:
+        if self.store.setting("update_auto", True) and now - self.started > 20 \
+                and (now - last > UPDATE_EVERY or not self._update_checked_this_run):
+            self._update_checked_this_run = True
             self.store.set_setting("update_checked", now)
             threading.Thread(target=UPDATER.check, daemon=True, name="update-check").start()
         if now - self._last_game_check > 10:   # is the game open? (to time play sessions)
@@ -536,7 +540,8 @@ class Watcher(threading.Thread):
                     log.exception("Couldn't compact the tracker's data")
         app = getattr(self, "app", None)
         planner = app.planner if app else None   # 3D faces: let their memory go after 10 minutes without use
-        if planner is not None and now - app.planner_used > 600 and not planner.install.building and not planner.job:
+        if planner is not None and now - app.planner_used > 600 and not planner.install.building and not planner.job \
+                and not any(j.get("state") == "running" for j in app.look_jobs.values()):
             with app.planner_lock:
                 app.planner = None
             log.info("3D faces not used for 10 minutes: memory released.")
@@ -827,6 +832,7 @@ class App:
     def __init__(self, store, watcher, phone=None, server=None):
         self.store, self.watcher, self.phone, self.server = store, watcher, phone, server
         self.planner, self.planner_lock, self.planner_used = None, threading.Lock(), 0.0   # Baby Planner 3D faces
+        self.look_jobs = {}   # hood -> working out how alike its Sims' faces are (face3d.Lookalikes)
         self.parts, self.cc_lock = None, threading.Lock()   # the game's hair and clothes, for the custom content check
         self.ccjobs, self.ccjob_lock = {}, threading.Lock()   # game folder (instance id) -> its latest full check
         self.map_jobs, self.map_lock = set(), threading.Lock()   # neighborhoods whose backups are being read for the map
@@ -1002,16 +1008,7 @@ class Handler(BaseHTTPRequestHandler):
     def _face3d(self, path, qs):
         planner = self._get_planner()
         if path == "/api/face3d/status":
-            state = planner.status()
-            if state == "cold" and planner.install.error and "retry" in qs:
-                planner.install.error = None   # "Show 3D faces" pressed again after a failure: try again
-            if state == "cold" and not planner.install.error:   # read (or the first time, build) the install index
-                with self.app.planner_lock:
-                    if planner.status() == "cold" and not planner.install.building:
-                        planner.install.building = True   # marked now, so the next poll doesn't start a second reader
-                        threading.Thread(target=self._face3d_warm, args=(planner,), daemon=True).start()
-                state = "building"
-            return self._send(200, {"state": state, "error": planner.install.error, "progress": planner.progress()})
+            return self._send(200, self._planner_start(planner, "retry" in qs))
         m = re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.png", path)
         if m:
             img = planner.texture_png(m.group(1))
@@ -1047,6 +1044,61 @@ class Handler(BaseHTTPRequestHandler):
             log.warning("3D faces for %s + %s failed: %s", a.get("first"), b.get("first"), e)
             return self._send(200, {"error": "The tracker couldn't build 3D faces for these two Sims."})
         return self._send(200, out)
+
+    def _planner_start(self, planner, retry=False):
+        """Read (or the first time, build) the index of the game's 3D files, in the background."""
+        state = planner.status()
+        if state == "cold" and planner.install.error and retry:
+            planner.install.error = None   # asked again after a failure: try again
+        if state == "cold" and not planner.install.error:
+            with self.app.planner_lock:
+                if planner.status() == "cold" and not planner.install.building:
+                    planner.install.building = True   # marked now, so the next poll doesn't start a second reader
+                    threading.Thread(target=self._face3d_warm, args=(planner,), daemon=True).start()
+            state = "building"
+        return {"state": state, "error": planner.install.error, "progress": planner.progress()}
+
+    def _lookalikes(self, path):
+        """Sims whose faces look like this Sim's (read-only). Works out every face in the neighborhood the
+        first time (about 15 seconds for 350 Sims), then only new or changed ones."""
+        m = re.fullmatch(r"/api/lookalikes/([^/]+)/([0-9a-f]{8})\.json", path)
+        hood = self._hood(m.group(1)) if m else None
+        if not hood:
+            return self._send(404, {"error": "not found"})
+        hood_dir = self.watcher.hood_path(hood)
+        if not hood_dir:
+            return self._send(404, {"error": "This neighborhood isn't in your game folder right now."})
+        planner = self._get_planner()
+        st = self._planner_start(planner, True)
+        if st["error"]:
+            return self._send(200, {"state": "error", "error": "The tracker couldn't read the game's 3D files, so it can't compare faces."})
+        if st["state"] != "ready":
+            p = st["progress"] or {}
+            return self._send(200, {"state": "working", "pct": round((p.get("pct") or 0) * 0.5), "text": p.get("text") or "Reading the game's 3D files"})
+        jobs = self.app.look_jobs
+        job = jobs.get(hood)
+        if not job or (job["state"] != "running" and time.time() - job["at"] > 60):   # a minute old: look for new or changed Sims
+            fresh = {"state": "running", "pct": 50, "at": time.time(), "shapes": (job or {}).get("shapes")}
+            jobs[hood] = fresh
+
+            def run():
+                try:
+                    shapes = planner.lookalikes().shapes(hood_dir, lambda f: fresh.update(pct=50 + round(49 * f)))
+                    fresh.update(state="ready", shapes=shapes, at=time.time())
+                except Exception as e:  # noqa: BLE001
+                    log.warning("Comparing faces failed: %s", e)
+                    fresh.update(state="error", at=time.time())
+            threading.Thread(target=run, daemon=True, name="lookalikes").start()
+            job = fresh
+        shapes = job.get("shapes")
+        if shapes is None:
+            if job["state"] == "error":
+                return self._send(200, {"state": "error", "error": "The tracker couldn't compare the faces in this neighborhood."})
+            return self._send(200, {"state": "working", "pct": job["pct"], "text": "Comparing everyone's faces (only slow the first time)"})
+        near, levels = face3d.nearest(shapes, m.group(2))
+        if near is None:
+            return self._send(200, {"state": "ready", "missing": True})
+        return self._send(200, {"state": "ready", "similar": near, "levels": levels})
 
     @staticmethod
     def _face3d_warm(planner):
@@ -1675,6 +1727,8 @@ class Handler(BaseHTTPRequestHandler):
                                         "auto": self.store.setting("update_auto", True), "repo": updater.REPO_URL})
             if path.startswith("/api/face3d/"):
                 return self._face3d(path, qs)
+            if path.startswith("/api/lookalikes/"):
+                return self._lookalikes(path)
             m = re.fullmatch(r"/api/face/([^/]+)/([0-9a-f]{8})(?:/([A-Za-z%20 ]+))?\.jpg", path)
             if m:
                 hood = self._hood(m.group(1))
@@ -2168,7 +2222,7 @@ class Handler(BaseHTTPRequestHandler):
                 if "copy_dir" in body and not body["copy_dir"]:
                     self.store.set_setting("backup_copy_dir", None)
                 return self._send(200, {"ok": True})
-            m = re.fullmatch(r"/api/(notes|goal|journal|prefs|rotation|backup)/([^/]+)", path)
+            m = re.fullmatch(r"/api/(notes|looks|goal|journal|prefs|rotation|backup)/([^/]+)", path)
             if not m:
                 return self._send(404, {"error": "not found"})
             action, hood = m.group(1), self._hood(m.group(2))
@@ -2207,12 +2261,25 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(413, {"error": "too large"})
                 self.store.set_hood_pref(hood, str(body.get("key")), value)
                 return self._send(200, {"ok": True})
+            if action == "looks":   # rate several Sims at once (those with a face like one you rated)
+                keys, value = body.get("keys"), str(body.get("value") or "")
+                if not isinstance(keys, list) or len(keys) > 500 or value not in LOOKS + ("",) \
+                        or not all(isinstance(k, str) and re.fullmatch(r"[0-9a-f]{8}", k) for k in keys):
+                    return self._send(400, {"error": "bad request"})
+                notes = self.store.notes(hood)
+                done = 0
+                for k in keys:   # never over a rating you gave that Sim yourself
+                    if notes.get(k, {}).get("looks") in ("pretty", "ugly") and value.endswith("-like"):
+                        continue
+                    self.store.set_note(hood, k, "looks", value)
+                    done += 1
+                return self._send(200, {"ok": True, "set": done})
             key = str(body.get("key") or body.get("subject") or body.get("guid") or "")
             if not SUBJECT_RE.fullmatch(key):
                 return self._send(400, {"error": "bad subject"})
             if action == "notes":
                 field, value = str(body.get("field")), str(body.get("value") or "").strip()[:2000]
-                if field not in MANUAL_FIELDS:
+                if field not in MANUAL_FIELDS or (field == "looks" and value and value not in LOOKS):
                     return self._send(400, {"error": "bad field"})
                 self.store.set_note(hood, key, field, value)
                 return self._send(200, {"ok": True})
