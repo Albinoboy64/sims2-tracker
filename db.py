@@ -91,6 +91,8 @@ CREATE TABLE IF NOT EXISTS game_runs (
 CREATE TABLE IF NOT EXISTS goals (
   hood TEXT, guid TEXT, title TEXT, rule TEXT, created REAL, achieved_at REAL,
   PRIMARY KEY (hood, guid));
+CREATE TABLE IF NOT EXISTS map_states (
+  hood TEXT, stamp REAL, data TEXT, source TEXT, PRIMARY KEY (hood, stamp));
 CREATE TABLE IF NOT EXISTS versions (
   id TEXT PRIMARY KEY, home TEXT, name TEXT, created REAL, made_from TEXT, state TEXT, size INTEGER);
 """
@@ -98,8 +100,8 @@ CREATE TABLE IF NOT EXISTS versions (
 # Every table that holds one neighborhood's tracker data (column "hood"). A stored neighborhood
 # version keeps its data under the key "shelf~<version id>", so notes and history go with it.
 VERSIONED_TABLES = ("families", "sims", "changes", "notes", "journal", "hood_images", "faces", "face_stages",
-                    "rels", "stats", "pictures", "plays", "goals", "health", "lots")
-TIMED = {"changes": "stamp", "stats": "stamp", "plays": "stamp", "journal": "created"}
+                    "rels", "stats", "pictures", "plays", "goals", "health", "lots", "map_states")
+TIMED = {"changes": "stamp", "stats": "stamp", "plays": "stamp", "journal": "created", "map_states": "stamp"}
 
 # ---------- custom lifetime wants (tracker goals) ----------
 AGE_ORDER = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
@@ -532,6 +534,8 @@ class Store:
                 c.execute("INSERT OR REPLACE INTO rels VALUES (?,?)", (hood, json.dumps(rels, separators=(",", ":"))))
             if data.get("lots") is not None:
                 c.execute("INSERT OR REPLACE INTO lots VALUES (?,?)", (hood, json.dumps(data["lots"], separators=(",", ":"))))
+                import hoodmap
+                self._add_map_state(c, hood, stamp, hoodmap.state_from_data(data), "save")
             c.execute("INSERT OR REPLACE INTO stats VALUES (?,?,?)", (hood, stamp, json.dumps(_stats_row(data))))
 
             c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new) VALUES (?,?,?,?,?,?)",
@@ -653,6 +657,47 @@ class Store:
                 self.conn.execute("INSERT OR REPLACE INTO hoods (id, name, stamp, ingested_at, decoder) VALUES (?,?,?,?,?)",
                                   (dst, h["name"], 0, h["ingested_at"], 0))
             self._settings_move(src, dst, copy=True)
+
+    # ---------- who lived where, for the neighborhood map's time slider ----------
+    @staticmethod
+    def _add_map_state(c, hood, stamp, state, source):
+        """Keep a state only when it differs from the one before it (most saves don't move anyone)."""
+        text = json.dumps(state, separators=(",", ":"), sort_keys=True)
+        prev = c.execute("SELECT data FROM map_states WHERE hood=? AND stamp<=? ORDER BY stamp DESC LIMIT 1", (hood, stamp)).fetchone()
+        if prev and prev["data"] == text:
+            return False
+        c.execute("INSERT OR REPLACE INTO map_states VALUES (?,?,?,?)", (hood, stamp, text, source))
+        return True
+
+    def add_map_state(self, hood, stamp, state, source):
+        with self.lock, self.conn:
+            return self._add_map_state(self.conn, hood, stamp, state, source)
+
+    def map_states(self, hood):
+        """[{stamp, source, lots, homes}] oldest first."""
+        with self.lock:
+            return [{"stamp": r["stamp"], "source": r["source"], **json.loads(r["data"])}
+                    for r in self.conn.execute("SELECT * FROM map_states WHERE hood=? ORDER BY stamp", (hood,))]
+
+    def map_sources(self, hood):
+        with self.lock:
+            return {r["source"] for r in self.conn.execute("SELECT source FROM map_states WHERE hood=?", (hood,))}
+
+    def changes_for(self, hood, subjects, fields):
+        """History rows for some Sims and fields, oldest first (for a lot's story)."""
+        if not subjects:
+            return []
+        out = []
+        subjects = list(subjects)
+        with self.lock:
+            for k in range(0, len(subjects), 400):
+                part = subjects[k:k + 400]
+                marks = ",".join("?" * len(part))
+                fmarks = ",".join("?" * len(fields))
+                out += [dict(r) for r in self.conn.execute(
+                    f"SELECT subject, stamp, field, old, new FROM changes WHERE hood=? AND subject IN ({marks}) "
+                    f"AND field IN ({fmarks}) ORDER BY stamp", (hood, *part, *fields))]
+        return sorted(out, key=lambda r: r["stamp"])
 
     def delete_hood_data(self, key):
         with self.lock, self.conn:

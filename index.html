@@ -710,6 +710,63 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .legend2 span { display: inline-flex; align-items: center; gap: 6px; }
 .legend2 i { width: 12px; height: 4px; border-radius: 2px; display: inline-block; }
 .legend2 i.sq { height: 12px; width: 12px; border-radius: 3px; }
+/* ---------- neighborhood map ---------- */
+.mapview .tv-bar h2 { flex: 0 1 auto; }
+.map-areas { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.map-areas .tab { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 5px 12px; cursor: pointer; font: inherit; color: var(--ink); }
+.map-areas .tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.map-main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; min-height: 0; }
+.map-stage { position: relative; overflow: hidden; background: color-mix(in srgb, var(--ink) 8%, var(--bg)); cursor: grab; touch-action: none; outline-offset: -3px; }
+.map-stage.dragging { cursor: grabbing; }
+.map-inner { position: absolute; left: 0; top: 0; width: 1024px; height: 1024px; transform-origin: 0 0; }
+.map-inner canvas, .map-inner svg { position: absolute; inset: 0; width: 1024px; height: 1024px; }
+.map-inner canvas { border-radius: 6px; box-shadow: var(--shadow); }
+.map-inner .lot { cursor: pointer; }
+.map-inner .lot rect { stroke-width: 1.6; transition: fill-opacity .2s; }
+.map-inner .lot:hover rect, .map-inner .lot:focus rect { fill-opacity: 1; }
+.map-inner .lot:focus { outline: none; }
+.map-inner .lot:focus .ring, .map-inner .lot.sel .ring { stroke: var(--accent); stroke-width: 4; fill: none; }
+.map-inner .lot.sel .ring { stroke: #ffffff; stroke-width: 5; filter: drop-shadow(0 0 4px rgba(0,0,0,.6)); }
+.map-inner .lot.future rect { fill-opacity: .22; stroke-dasharray: 4 3; }
+.map-inner .lot.hidden rect { stroke-dasharray: 3 3; }
+.map-inner .lot.changed .pulse { fill: none; stroke: #ffd43b; stroke-width: 3; animation: lotpulse 1.4s ease-out 3; }
+@keyframes lotpulse { 0% { stroke-opacity: 1; } 100% { stroke-opacity: 0; } }
+.map-inner .lbl { font-weight: 700; font-family: "Segoe UI", system-ui, sans-serif; fill: #1b1b1b; paint-order: stroke; stroke: rgba(255,255,255,.9); stroke-width: .25em; pointer-events: none; display: none; }
+.map-stage.near .lbl { display: block; }
+.map-tools { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.map-tools button { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 700 18px/1 "Segoe UI", sans-serif; cursor: pointer; box-shadow: var(--shadow); }
+.map-legend { position: absolute; left: 12px; bottom: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; display: grid; grid-template-columns: auto auto; gap: 3px 12px; box-shadow: var(--shadow); max-width: calc(100% - 80px); }
+.map-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.map-legend i { width: 14px; height: 10px; border-radius: 3px; border: 1.5px solid; display: inline-block; }
+.map-side { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 16px 18px 40px; }
+.map-side h3 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.map-side h2 { margin: 0 0 2px; font-size: 18px; }
+.map-side .lotpic { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: var(--hh); display: block; }
+.map-side .cap { font-size: 12px; color: var(--muted); margin: 4px 0 10px; }
+.map-side .who { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.map-side .who:hover, .map-side .who:focus-visible { background: var(--hh); border-color: var(--line); }
+.map-side .who .face { width: 34px; height: 34px; flex: none; }
+.map-side .who small { display: block; color: var(--muted); }
+.map-side .pick { display: block; width: 100%; text-align: left; padding: 6px 8px; border-radius: 8px; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.map-side .pick:hover, .map-side .pick:focus-visible { background: var(--hh); }
+.map-side .pick small { color: var(--muted); }
+.map-side .period { border-left: 3px solid var(--accent); padding: 2px 0 8px 10px; margin: 0 0 6px; }
+.map-side .period b { display: block; }
+.map-side .ev { font-size: 13px; padding: 2px 0; }
+.map-side .ev time { color: var(--muted); font-size: 12px; margin-right: 6px; }
+.map-side .strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.map-side .strip button { flex: none; border: 2px solid transparent; border-radius: 8px; padding: 0; background: none; cursor: pointer; }
+.map-side .strip button[aria-pressed="true"] { border-color: var(--accent); }
+.map-side .strip img { width: 74px; height: 74px; border-radius: 6px; display: block; object-fit: cover; }
+.map-side .strip small { display: block; font-size: 12px; color: var(--muted); text-align: center; }
+.map-time { display: flex; align-items: center; gap: 10px; padding: 10px 20px; background: var(--panel); border-top: 1px solid var(--line); flex-wrap: wrap; }
+.map-time input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+.map-time .when { min-width: 230px; font-weight: 600; }
+.map-time .when small { display: block; font-weight: 400; color: var(--muted); }
+@media (max-width: 900px) {
+  .map-main { grid-template-columns: 1fr; grid-template-rows: minmax(300px, 1fr) auto; }
+  .map-side { border-left: 0; border-top: 1px solid var(--line); max-height: 45vh; }
+}
 .tip2 { position: fixed; z-index: 15; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
   box-shadow: var(--shadow); font-size: 12.5px; display: none; max-width: 260px; }
 .tip2.show { display: block; }
@@ -829,6 +886,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
       <button class="btn" id="statsBtn" title="Charts and records: money, population, life events and more">📈 Stats</button>
       <button class="btn" id="guidesBtn" title="Graveyard, careers and checklists">📚 Guides</button>
       <button class="btn" id="lotsBtn" title="Every lot: who lives where, community lots, apartments and more">🏘 Lots</button>
+      <button class="btn" id="mapBtn" title="A map of the neighborhood drawn from your save, with who lived where over time">🗺 Map</button>
       <button class="btn" id="healthBtn" title="Checks this neighborhood's save for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button></div>
   </div>
   <div class="legend">
@@ -875,6 +933,29 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 <section class="fullview" id="statsview" aria-label="Stats">
   <div class="tv-bar"><h2 id="statsTitle">📈 Stats</h2><button class="btn primary" id="statsClose">Close</button></div>
   <div class="fv-body" id="statsBody"></div>
+</section>
+<section class="fullview mapview" id="mapview" aria-label="Neighborhood map">
+  <div class="tv-bar">
+    <h2 id="mapTitle">🗺 Map</h2>
+    <div class="map-areas" id="mapAreas" role="tablist" aria-label="Areas"></div>
+    <button class="btn" id="mapPng" title="Save this map as a picture in your Downloads folder">🖼 Save as Picture</button>
+    <button class="btn primary" id="mapClose">Close</button>
+  </div>
+  <div class="map-main">
+    <div class="map-stage" id="mapStage" tabindex="0" aria-label="Map. Drag or use the arrow keys to move, + and − to zoom, Tab to go from lot to lot.">
+      <div class="map-inner" id="mapInner"><canvas id="mapCanvas" width="1024" height="1024"></canvas><svg id="mapSvg" viewBox="0 0 1024 1024"></svg></div>
+      <div class="map-tools"><button id="mapIn" aria-label="Zoom in" title="Zoom in (+)">+</button><button id="mapOut" aria-label="Zoom out" title="Zoom out (−)">−</button><button id="mapFit" aria-label="Show the whole map" title="Whole map (0)">⤢</button></div>
+      <div class="map-legend" id="mapLegend"></div>
+    </div>
+    <aside class="map-side" id="mapSide" aria-live="polite"></aside>
+  </div>
+  <div class="map-time" id="mapTime">
+    <button class="btn small" id="mapPrev" aria-label="Go back one step">◀</button>
+    <button class="btn small" id="mapPlay" aria-label="Play through the history">▶ Play</button>
+    <input type="range" id="mapSlider" min="0" max="0" value="0" step="1" aria-label="Point in time">
+    <button class="btn small" id="mapNext" aria-label="Go forward one step">▶</button>
+    <div class="when" id="mapWhen"></div>
+  </div>
 </section>
 <div class="tip2" id="tip2" role="tooltip"></div>
 <div class="hovercard" id="hovercard" role="tooltip"></div>
@@ -1059,9 +1140,9 @@ document.addEventListener("keydown", e => {
 document.addEventListener("click", e => { const m = $("#showMenu"); if (m.open && !m.contains(e.target)) m.open = false; });
 
 /* ================= faces & life stages ================= */
-function faceHtml(s, cls = "") {
+function faceHtml(s, cls = "", plain = false) {
   const stages = data.face_stages?.[s.guid];
-  const click = stages && stages.length ? ` data-faces="${s.guid}" role="button" tabindex="0" title="See ${esc(s.first)} at every life stage" aria-label="See ${esc(fullName(s))} at every life stage"` : "";
+  const click = !plain && stages && stages.length ? ` data-faces="${s.guid}" role="button" tabindex="0" title="See ${esc(s.first)} at every life stage" aria-label="See ${esc(fullName(s))} at every life stage"` : "";
   if (data.faces?.includes(s.guid))
     return `<img class="face ${esc(s.gender || "")} ${cls}" src="/api/face/${encodeURIComponent(current)}/${s.guid}.jpg?v=${data.stamp}" alt="" loading="lazy"${click}>`;
   const ini = ((s.first || "?")[0] + ((s.last || " ")[0])).trim().toUpperCase();
@@ -1865,7 +1946,8 @@ function renderSimPanel() {
 $("#lotsBtn").onclick = () => data && openPanel({kind: "lots"});
 function renderLotsPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏘</span><div class="d-title"><h2 id="dName">Lots</h2><p>Every lot in ${esc(data.name)}, and who lives where</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([]);
+  $("#dActions").innerHTML = `<button class="btn small" id="lotsMap">🗺 Open the map</button>`; setTabs([]);
+  $("#lotsMap").onclick = () => openMap();
   const lots = data.lots || [];
   if (!lots.length) { $("#dBody").innerHTML = `<div class="empty"><h2>No lots yet</h2>Save in the game and the tracker reads every lot.</div>`; return; }
   const here = (l, f) => f.lot === l.id && (f.area || "") === (l.area || "") && f.household;
@@ -1883,9 +1965,479 @@ function renderLotsPanel() {
     return list.length ? `<h3 class="sec">${title} <span class="count">${list.length}</span></h3><ul class="lot-list">` + list.map(l => `<li><b>${esc(l.name || "A lot")}</b>`
       + ` <small>${esc([l.kind, areaName(l.area)].filter(Boolean).join(" · "))}</small>`
       + (who(l).length ? `<div>${who(l).map(f => `<button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button>`).join(", ")}</div>` : "")
-      + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + `</li>`).join("") + `</ul>` : "";
+      + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + (l.type !== 9 ? ` <button class="simlink" data-map-lot="${l.id}">📍 On the map</button>` : "") + `</li>`).join("") + `</ul>` : "";
   }).join("") + `<p class="hint">Read from your save (lot names, types and descriptions). Lot values aren't stored in the save, so they can't be shown.</p>`;
 }
+/* ================= neighborhood map ================= */
+/* Drawn from the save itself (land, water, roads, bridges, trees and lots; see hoodmap.py), for the
+   neighborhood and each area attached to it, with a time slider over every change of who lived where
+   (each save that moved someone, plus the tracker's backups). */
+const MAP = {hood: null, areas: [], area: "main", states: [], idx: 0, geo: {}, base: {}, z: 1, tx: 0, ty: 0, sel: null,
+             story: {}, pics: {}, play: null, poll: null, pic: null};
+const MPX = 8, MSIZE = 128 * MPX;   // map pixels per neighborhood tile; the whole map
+const LOT_COLORS = {home: ["#f0a64a", "#8a4f0e"], empty: ["#f7e8cc", "#9c7a48"], apartments: ["#b48ddc", "#5e3496"],
+  community: ["#5aa7e6", "#1b5a93"], college: ["#ec8e6c", "#97391a"], special: ["#59c3ad", "#1c7262"]};
+const LOT_WHAT = {home: "Home", empty: "Empty home", apartments: "Apartment building", community: "Community lot",
+  college: "Dorm, Greek house or secret society", special: "Hobby, holiday or magic lot"};
+const TERRAIN_RAMP = {
+  Temperate: [[0, [156, 199, 119]], [.22, [125, 179, 94]], [.5, [95, 148, 71]], [.78, [134, 131, 106]], [1, [180, 174, 156]]],
+  Desert: [[0, [226, 207, 154]], [.4, [212, 180, 122]], [.75, [185, 140, 90]], [1, [160, 120, 90]]],
+  Concrete: [[0, [194, 196, 189]], [.5, [169, 171, 163]], [1, [141, 143, 136]]],
+  Dirt: [[0, [184, 156, 110]], [.5, [156, 127, 85]], [1, [127, 102, 70]]]};
+let mapReturn = null;
+const mapOpen = () => $("#mapview").classList.contains("show");
+const mapKey = () => encodeURIComponent(MAP.hood);
+function lotCat(l, homes) {
+  if (l.type === 1) return "community";
+  if (l.type === 8) return "apartments";
+  if ([2, 3, 4].includes(l.type)) return "college";
+  if ([5, 6, 7, 10].includes(l.type)) return "special";
+  return homes.length ? "home" : "empty";
+}
+const curState = () => MAP.states[MAP.idx] || {lots: {}, homes: {}};
+const atLatest = () => MAP.idx >= MAP.states.length - 1;
+/* Households on a lot at a state; an apartment building gathers those in its apartments. */
+function homesOn(l, st, g) {
+  const ids = [l.id, ...(l.type === 8 ? g.lots.filter(u => u.base === l.id).map(u => u.id) : [])];
+  return ids.map(i => st.homes[i]).filter(Boolean);
+}
+async function openMap(lotId) {
+  if (!data) return;
+  closeTree(); closePanel(true); closeStats();
+  if (!mapOpen()) mapReturn = document.activeElement;
+  $("#mapview").classList.add("show");
+  $("#mapClose").focus();
+  if (MAP.hood !== current) Object.assign(MAP, {geo: {}, base: {}, story: {}, pics: {}});
+  MAP.hood = current; MAP.sel = lotId ?? null;
+  $("#mapTitle").textContent = `🗺 ${data.name}`;
+  $("#mapSide").innerHTML = `<p class="hint">Reading the map from your save…</p>`;
+  await loadMapSummary(true);
+  let area = "main";
+  if (lotId != null) {
+    const lot = (data.lots || []).find(l => l.id === lotId);
+    const want = lot?.area ? MAP.areas.find(a => a.kind === lot.area) : null;
+    if (want) area = want.key;
+  }
+  await showArea(area);
+}
+async function loadMapSummary(first) {
+  let sum;
+  try { sum = await api(`/api/hood/${mapKey()}/map`); }
+  catch (e) { $("#mapSide").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  const wasLatest = atLatest();
+  MAP.areas = sum.areas; MAP.states = sum.states;
+  if (first || wasLatest) MAP.idx = Math.max(0, MAP.states.length - 1);
+  MAP.idx = Math.min(MAP.idx, Math.max(0, MAP.states.length - 1));
+  renderAreaTabs(); setupTime();
+  clearTimeout(MAP.poll);
+  if (sum.importing) MAP.poll = setTimeout(() => mapOpen() && loadMapSummary(false).then(() => { drawLots(); renderMapSide(); }), 2500);
+}
+function renderAreaTabs() {
+  const tabs = $("#mapAreas");
+  tabs.innerHTML = MAP.areas.length > 1 ? MAP.areas.map(a => `<button class="tab" role="tab" data-area="${esc(a.key)}" aria-selected="${a.key === MAP.area}">`
+    + `${a.kind === "main" ? "🏘" : (AREA_TAG[a.kind]?.[0] || "📍")} ${esc(a.name)}</button>`).join("") : "";
+}
+$("#mapAreas").addEventListener("click", e => { const b = e.target.closest("[data-area]"); if (b) { MAP.sel = null; showArea(b.dataset.area); } });
+async function showArea(key) {
+  MAP.area = MAP.areas.some(a => a.key === key) ? key : "main";
+  renderAreaTabs();
+  let g = MAP.geo[MAP.area];
+  if (!g) {
+    $("#mapSide").innerHTML = `<p class="hint">Drawing the map…</p>`;
+    try { g = MAP.geo[MAP.area] = await api(`/api/hood/${mapKey()}/map/${encodeURIComponent(MAP.area)}.json`); }
+    catch (e) { $("#mapSide").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  }
+  const cv = $("#mapCanvas"), c = cv.getContext("2d");
+  if (!MAP.base[MAP.area]) MAP.base[MAP.area] = drawMapBase(g);
+  c.clearRect(0, 0, MSIZE, MSIZE); c.drawImage(MAP.base[MAP.area], 0, 0);
+  $("#mapLegend").innerHTML = Object.entries(LOT_WHAT).filter(([k]) => g.lots.some(l => l.type !== 9 && lotCat(l, homesOn(l, curState(), g)) === k))
+    .map(([k, t]) => `<span><i style="background:${LOT_COLORS[k][0]};border-color:${LOT_COLORS[k][1]}"></i>${t}</span>`).join("");
+  drawLots(); fitMap(); renderMapSide();
+}
+/* The land: heights shaded as if lit from the top left, water by depth, a beach along the shore,
+   then roads, bridges, trees and the neighborhood's decorations. Drawn once per area. */
+function drawMapBase(g) {
+  const cv = document.createElement("canvas"); cv.width = cv.height = MSIZE;
+  const c = cv.getContext("2d"), t = g.terrain;
+  if (t) {
+    const [n, m] = t.size, raw = atob(t.h), hv = new Float32Array(n * m);
+    let top = -1e9;
+    for (let i = 0; i < n * m; i++) { hv[i] = t.lo + (raw.charCodeAt(2 * i) | (raw.charCodeAt(2 * i + 1) << 8)) * t.step; top = Math.max(top, hv[i]); }
+    const W = MSIZE, sx = (n - 1) / W, sy = (m - 1) / W, H = new Float32Array(W * W);
+    for (let y = 0; y < W; y++) {
+      const fy0 = y * sy, y0 = Math.min(m - 2, Math.floor(fy0)), fy = fy0 - y0;
+      for (let x = 0; x < W; x++) {
+        const fx0 = x * sx, x0 = Math.min(n - 2, Math.floor(fx0)), fx = fx0 - x0, i = y0 * n + x0;
+        const a = hv[i], b = hv[i + 1], d = hv[i + n], e = hv[i + n + 1];
+        H[y * W + x] = a + (b - a) * fx + (d - a) * fy + (a - b - d + e) * fx * fy;
+      }
+    }
+    const img = c.createImageData(W, W), px = img.data, ramp = TERRAIN_RAMP[t.kind] || TERRAIN_RAMP.Temperate;
+    const span = Math.max(20, top - t.water), cell = 1280 / (n - 1);   // world units between grid points
+    const L = [-0.55, -0.55, 0.63], lightG = new Float32Array(n * m);
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {   // light on the grid, then blended between points (no blocky hills)
+      const dx = (hv[j * n + Math.min(n - 1, i + 1)] - hv[j * n + Math.max(0, i - 1)]) / (2 * cell);
+      const dy = (hv[Math.min(m - 1, j + 1) * n + i] - hv[Math.max(0, j - 1) * n + i]) / (2 * cell);
+      lightG[j * n + i] = Math.max(0, (-dx * L[0] - dy * L[1] + L[2]) / Math.hypot(dx, dy, 1));
+    }
+    for (let pass = 0; pass < 2; pass++) {   // a light blur, so the grid's squares don't show
+      const src = lightG.slice();
+      for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+        let sum = 0, cnt = 0;
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+          const ii = i + a, jj = j + b;
+          if (ii >= 0 && jj >= 0 && ii < n && jj < m) { sum += src[jj * n + ii] * (a || b ? 1 : 2); cnt += a || b ? 1 : 2; }
+        }
+        lightG[j * n + i] = sum / cnt;
+      }
+    }
+    const LIT = new Float32Array(W * W);
+    for (let y = 0; y < W; y++) {
+      const fy0 = y * sy, y0 = Math.min(m - 2, Math.floor(fy0)), fy = fy0 - y0;
+      for (let x = 0; x < W; x++) {
+        const fx0 = x * sx, x0 = Math.min(n - 2, Math.floor(fx0)), fx = fx0 - x0, i = y0 * n + x0;
+        const a = lightG[i], b = lightG[i + 1], d = lightG[i + n], e = lightG[i + n + 1];
+        LIT[y * W + x] = a + (b - a) * fx + (d - a) * fy + (a - b - d + e) * fx * fy;
+      }
+    }
+    const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    const rampAt = v => { for (let k = 1; k < ramp.length; k++) if (v <= ramp[k][0]) return mix(ramp[k - 1][1], ramp[k][1], (v - ramp[k - 1][0]) / (ramp[k][0] - ramp[k - 1][0])); return ramp[ramp.length - 1][1]; };
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, h = H[i], lit = LIT[i];
+      let col;
+      if (h < t.water) {
+        const depth = t.water - h, k = Math.min(1, depth / 14);
+        col = mix([132, 200, 222], [38, 104, 152], Math.sqrt(k));
+        if (depth < 0.7) col = mix([214, 236, 236], col, depth / 0.7);
+      } else {
+        const up = h - t.water;
+        col = up < 1.4 && t.kind !== "Concrete" ? [228, 214, 166] : rampAt(Math.min(1, up / span));
+        const shade = 0.5 + 0.72 * lit;
+        col = [col[0] * shade, col[1] * shade, col[2] * shade];
+      }
+      px[4 * i] = col[0]; px[4 * i + 1] = col[1]; px[4 * i + 2] = col[2]; px[4 * i + 3] = 255;
+    }
+    c.putImageData(img, 0, 0);
+  } else { c.fillStyle = "#9cc777"; c.fillRect(0, 0, MSIZE, MSIZE); }
+  const s = MPX / 10, r = v => v * s;
+  c.fillStyle = "#cfccc2";   // pavements
+  for (const b of [...g.roads, ...g.bridges]) c.fillRect(r(b[0]) - 1, r(b[1]) - 1, r(b[2] - b[0]) + 2, r(b[3] - b[1]) + 2);
+  c.fillStyle = "#7d7467";
+  for (const b of g.bridges) c.fillRect(r(b[0]) - 2, r(b[1]) - 2, r(b[2] - b[0]) + 4, r(b[3] - b[1]) + 4);
+  c.fillStyle = "#575b60";
+  for (const b of [...g.roads, ...g.bridges]) c.fillRect(r(b[0]), r(b[1]), r(b[2] - b[0]), r(b[3] - b[1]));
+  for (const b of g.things) {   // the neighborhood's decorations: small, quiet shapes, so lots stand out
+    const w = r(b[2] - b[0]), h = r(b[3] - b[1]);
+    c.fillStyle = "rgba(92,84,70,.42)";
+    if (w < 3 && h < 3) { c.beginPath(); c.arc(r(b[0]) + w / 2, r(b[1]) + h / 2, 1.2, 0, 7); c.fill(); continue; }
+    c.beginPath(); c.roundRect ? c.roundRect(r(b[0]) + w * .2, r(b[1]) + h * .2, w * .6, h * .6, 3) : c.rect(r(b[0]) + w * .2, r(b[1]) + h * .2, w * .6, h * .6); c.fill();
+  }
+  /* Trees: a big plant record is a clump of trees, drawn as several crowns around its centre. */
+  const greens = ["#3e7d39", "#4a8a3f", "#336f35", "#5b9445", "#2f6531"], crowns = [];
+  g.trees.forEach(([x, y, size], k) => {
+    if (size <= 22) { crowns.push([r(x), r(y), Math.max(1.4, r(size) * 0.45), k]); return; }
+    const n = Math.min(14, Math.round(size / 7)), spread = r(size) * 0.38;
+    for (let j = 0; j < n; j++) {
+      const a = (j * 2.39996) + k, d = spread * Math.sqrt((j + 0.5) / n);
+      crowns.push([r(x) + Math.cos(a) * d, r(y) + Math.sin(a) * d, Math.max(1.6, r(size) * 0.16), k + j]);
+    }
+  });
+  c.fillStyle = "rgba(20,40,20,.28)";   // shadows first, so no tree is darkened by its neighbour's shadow
+  for (const [x, y, rad] of crowns) { c.beginPath(); c.arc(x + 1.6, y + 1.6, rad, 0, 7); c.fill(); }
+  for (const [x, y, rad, k] of crowns) {
+    c.fillStyle = greens[(k * 7 + Math.round(x)) % greens.length]; c.beginPath(); c.arc(x, y, rad, 0, 7); c.fill();
+    if (rad > 2.5) { c.fillStyle = "rgba(255,255,220,.16)"; c.beginPath(); c.arc(x - rad * .3, y - rad * .3, rad * .5, 0, 7); c.fill(); }
+  }
+  return cv;
+}
+function drawLots() {
+  const g = MAP.geo[MAP.area];
+  if (!g) return;
+  const st = curState(), prev = MAP.states[MAP.idx - 1];
+  const svg = $("#mapSvg"), sig = h => h ? h[0] + ":" + [...h[2]].sort().join(",") : "";
+  svg.innerHTML = g.lots.filter(l => l.type !== 9).map(l => {
+    const homes = homesOn(l, st, g), cat = lotCat(l, homes), [fill, line] = LOT_COLORS[cat];
+    const then = st.lots[l.id], name = (then?.[0] || l.name || "A lot");
+    const future = MAP.states.length && !then;   // built after this point in time
+    const changed = prev && homesOn(l, prev, g).map(sig).join("|") !== homes.map(sig).join("|");
+    const x = l.x * MPX, y = l.y * MPX, w = l.w * MPX, h = l.h * MPX;
+    const who = homes.map(h => h[1]).filter(Boolean);
+    const label = `${name}, ${LOT_WHAT[cat]}${who.length ? ", " + who.join(" and ") : ""}${future ? ", not there yet at this time" : ""}`;
+    return `<g class="lot${MAP.sel === l.id ? " sel" : ""}${future ? " future" : ""}${changed ? " changed" : ""}${l.hidden ? " hidden" : ""}" data-lot="${l.id}" tabindex="0" role="button" aria-label="${esc(label)}">`
+      + `<title>${esc(label)}</title><rect x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" rx="3" fill="${fill}" fill-opacity=".86" stroke="${line}"/>`
+      + `<rect class="ring" x="${x - 1}" y="${y - 1}" width="${w + 2}" height="${h + 2}" rx="4" fill="none" stroke="none"/>`
+      + (changed ? `<rect class="pulse" x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="5"/>` : "")
+      + `<text class="lbl" x="${x + w / 2}" y="${y + h / 2}" dominant-baseline="middle" text-anchor="middle" data-full="${esc(who[0] || name)}" data-w="${w}"></text></g>`;
+  }).join("");
+  fitLabels();
+}
+/* Lot names stay the same size on screen at any zoom, shortened to fit their lot. */
+function fitLabels() {
+  const px = 12 / MAP.z;
+  $("#mapSvg").style.fontSize = px + "px";
+  for (const t of $("#mapSvg").querySelectorAll(".lbl")) {
+    const full = t.dataset.full, room = Math.floor(+t.dataset.w * MAP.z / 7);
+    t.textContent = room < 3 ? "" : full.length > room ? full.slice(0, room - 1) + "…" : full;
+  }
+}
+/* Zoom and pan: the map is 1024 px square, moved and scaled as one piece. */
+function setView(z, tx, ty) {
+  const st = $("#mapStage"), W = st.clientWidth, H = st.clientHeight;
+  MAP.z = Math.max(0.25, Math.min(6, z));
+  const m = 60, w = MSIZE * MAP.z, h = MSIZE * MAP.z;   // keep some of the map in view
+  MAP.tx = Math.min(W - m, Math.max(m - w, tx)); MAP.ty = Math.min(H - m, Math.max(m - h, ty));
+  $("#mapInner").style.transform = `translate(${MAP.tx}px, ${MAP.ty}px) scale(${MAP.z})`;
+  st.classList.toggle("near", MAP.z >= 1.5);
+  if (MAP.lz !== MAP.z) { MAP.lz = MAP.z; fitLabels(); }
+}
+function fitMap() {
+  const st = $("#mapStage"), W = st.clientWidth, H = st.clientHeight, z = Math.min(W, H) / MSIZE * 0.96;
+  setView(z, (W - MSIZE * z) / 2, (H - MSIZE * z) / 2);
+}
+function zoomAt(f, cx, cy) {
+  const st = $("#mapStage"), r = st.getBoundingClientRect();
+  cx ??= r.width / 2; cy ??= r.height / 2;
+  const z = Math.max(0.25, Math.min(6, MAP.z * f)), k = z / MAP.z;
+  setView(z, cx - (cx - MAP.tx) * k, cy - (cy - MAP.ty) * k);
+}
+$("#mapStage").addEventListener("wheel", e => { e.preventDefault(); const r = $("#mapStage").getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX - r.left, e.clientY - r.top); }, {passive: false});
+let mapDrag = null;
+$("#mapStage").addEventListener("pointerdown", e => {
+  if (e.button !== 0 || e.target.closest(".map-tools, .map-legend")) return;
+  mapDrag = {x: e.clientX, y: e.clientY, tx: MAP.tx, ty: MAP.ty, moved: false, id: e.pointerId};
+});
+window.addEventListener("pointermove", e => {
+  if (!mapDrag) return;
+  const dx = e.clientX - mapDrag.x, dy = e.clientY - mapDrag.y;
+  if (!mapDrag.moved && Math.hypot(dx, dy) < 4) return;
+  if (!mapDrag.moved) { mapDrag.moved = true; $("#mapStage").classList.add("dragging"); }
+  setView(MAP.z, mapDrag.tx + dx, mapDrag.ty + dy);
+});
+window.addEventListener("pointerup", e => {
+  if (!mapDrag) return;
+  const d = mapDrag; mapDrag = null; $("#mapStage").classList.remove("dragging");
+  if (d.moved) return;
+  const lot = e.target.closest?.("[data-lot]");
+  if (lot && $("#mapStage").contains(lot)) selectLot(+lot.dataset.lot);
+});
+$("#mapStage").addEventListener("keydown", e => {
+  const lot = e.target.closest("[data-lot]");
+  if (lot && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); return selectLot(+lot.dataset.lot); }
+  const step = 60, moves = {ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step]};
+  if (moves[e.key] && !lot) { e.preventDefault(); setView(MAP.z, MAP.tx + moves[e.key][0], MAP.ty + moves[e.key][1]); }
+  else if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomAt(1.3); }
+  else if (e.key === "-" || e.key === "_") { e.preventDefault(); zoomAt(1 / 1.3); }
+  else if (e.key === "0") { e.preventDefault(); fitMap(); }
+});
+$("#mapIn").onclick = () => zoomAt(1.3);
+$("#mapOut").onclick = () => zoomAt(1 / 1.3);
+$("#mapFit").onclick = fitMap;
+window.addEventListener("resize", () => { if (mapOpen()) fitMap(); });
+function selectLot(id) {
+  MAP.sel = MAP.sel === id ? null : id;
+  drawLots(); renderMapSide();
+  if (MAP.sel != null) $(`#mapSvg [data-lot="${id}"]`)?.focus();
+}
+/* The time slider: one step per change of who lived where. */
+function setupTime() {
+  const n = MAP.states.length, sl = $("#mapSlider");
+  sl.max = Math.max(0, n - 1); sl.value = MAP.idx; sl.disabled = n < 2;
+  ["#mapPrev", "#mapNext", "#mapPlay"].forEach(id => { $(id).disabled = n < 2; });
+  showWhen();
+}
+function showWhen() {
+  const st = MAP.states[MAP.idx], n = MAP.states.length;
+  if (!st) { $("#mapWhen").innerHTML = `Now<small>History starts with your next save</small>`; return; }
+  const src = st.source?.startsWith("backup:") ? "from your backup" : "from a save";
+  $("#mapWhen").innerHTML = `${esc(when(st.stamp))}${atLatest() ? " · now" : ""}<small>Step ${MAP.idx + 1} of ${n}, ${src}`
+    + (n < 2 ? ". Each save that moves someone in or out adds a step" : "") + `</small>`;
+  $("#mapSlider").setAttribute("aria-valuetext", when(st.stamp));
+}
+function goTime(i) {
+  MAP.idx = Math.max(0, Math.min(MAP.states.length - 1, i));
+  $("#mapSlider").value = MAP.idx; showWhen(); drawLots(); renderMapSide();
+}
+$("#mapSlider").addEventListener("input", e => goTime(+e.target.value));
+$("#mapPrev").onclick = () => goTime(MAP.idx - 1);
+$("#mapNext").onclick = () => goTime(MAP.idx + 1);
+function stopPlay() { clearInterval(MAP.play); MAP.play = null; $("#mapPlay").textContent = "▶ Play"; }
+$("#mapPlay").onclick = () => {
+  if (MAP.play) return stopPlay();
+  if (atLatest()) goTime(0);
+  $("#mapPlay").textContent = "⏸ Pause";
+  MAP.play = setInterval(() => { if (!mapOpen() || atLatest()) return stopPlay(); goTime(MAP.idx + 1); }, reduceMotion() ? 2500 : 1300);
+};
+function reduceMotion() { return matchMedia("(prefers-reduced-motion: reduce)").matches; }
+/* The side panel: what changed at this step, or the chosen lot then (and its whole story at the latest step). */
+const simOf = g => simsByGuid().get(g);
+function whoButton(g, t, ages) {
+  const s = simOf(g);
+  if (!s) return `<div class="who"><span class="face" aria-hidden="true">?</span><span>A Sim who's gone from the save</span></div>`;
+  const age = t == null ? s.age : ageThen(g, t, ages, s.age);
+  return `<button class="who" data-map-sim="${esc(g)}">${faceHtml(s, "", true)}<span><b>${esc(fullName(s))}</b><small>${esc([age, s.dead ? "died" : "", s.gone ? "left the save" : ""].filter(Boolean).join(" · "))}</small></span></button>`;
+}
+function ageThen(g, t, ages, now) {
+  const rows = ages?.[g] || [];
+  const before = rows.filter(r => r[0] <= t);
+  if (before.length) return before[before.length - 1][2] || now;
+  return rows.length ? rows[0][1] || now : now;
+}
+function changesHtml(g) {
+  const st0 = curState(), prev0 = MAP.states[MAP.idx - 1];
+  if (!prev0) return "";
+  const here = new Set(g.lots.map(l => String(l.id)));   // this area's lots (and its apartments)
+  const only = o => Object.fromEntries(Object.entries(o).filter(([k]) => here.has(k)));
+  const st = {lots: only(st0.lots), homes: only(st0.homes)}, prev = {lots: only(prev0.lots), homes: only(prev0.homes)};
+  const lotName = id => st.lots[id]?.[0] || prev.lots[id]?.[0] || "a lot";
+  const out = [];
+  for (const [id, h] of Object.entries(st.homes)) {
+    const was = prev.homes[id];
+    if (!was || was[0] !== h[0]) out.push(`🏠 The ${esc(h[1] || "")} household moved in to ${esc(lotName(id))}`);
+    else if ([...was[2]].sort().join() !== [...h[2]].sort().join()) out.push(`👪 The ${esc(h[1] || "")} household changed (${h[2].length} living there)`);
+  }
+  for (const [id, h] of Object.entries(prev.homes)) if (!st.homes[id] || st.homes[id][0] !== h[0]) out.push(`📦 The ${esc(h[1] || "")} household left ${esc(lotName(id))}`);
+  for (const id of Object.keys(st.lots)) if (!prev.lots[id]) out.push(`🆕 ${esc(st.lots[id][0] || "A lot")} appeared`);
+  for (const id of Object.keys(prev.lots)) if (!st.lots[id]) out.push(`🗑 ${esc(prev.lots[id][0] || "A lot")} went`);
+  for (const [id, l] of Object.entries(st.lots)) if (prev.lots[id] && prev.lots[id][0] !== l[0]) out.push(`✏️ ${esc(prev.lots[id][0] || "A lot")} was renamed ${esc(l[0])}`);
+  return `<h3>Since the step before</h3>` + (out.length ? out.map(x => `<div class="ev">${x}</div>`).join("") : `<p class="hint">Nothing moved on the map.</p>`);
+}
+function renderMapSide() {
+  const g = MAP.geo[MAP.area], side = $("#mapSide");
+  if (!g) return;
+  const st = curState();
+  if (MAP.sel == null) {
+    const lots = g.lots.filter(l => l.type !== 9);
+    const lived = lots.map(l => [l, homesOn(l, st, g)]).filter(([, h]) => h.length);
+    const cats = {}; lots.forEach(l => { const c = lotCat(l, homesOn(l, st, g)); cats[c] = (cats[c] || 0) + 1; });
+    const NOUN = {home: ["home lived in", "homes lived in"], empty: ["empty home", "empty homes"], apartments: ["apartment building", "apartment buildings"],
+                  community: ["community lot", "community lots"], college: ["dorm or society lot", "dorm or society lots"], special: ["hobby, holiday or magic lot", "hobby, holiday or magic lots"]};
+    const counts = Object.keys(NOUN).filter(k => cats[k]).map(k => `${cats[k]} ${NOUN[k][cats[k] === 1 ? 0 : 1]}`);
+    side.innerHTML = `<h2>${esc(MAP.areas.find(a => a.key === MAP.area)?.name || data.name)}</h2>`
+      + `<p class="hint" style="margin-top:4px">${counts.length ? counts.join(", ") : "No lots"}${atLatest() ? "" : " at this time"}. Click a lot to see who lived there.</p>`
+      + changesHtml(g)
+      + (lived.length ? `<h3>Who lives where${atLatest() ? "" : " then"}</h3>` + lived.sort((a, b) => (a[1][0][1] || "").localeCompare(b[1][0][1] || ""))
+          .map(([l, hs]) => `<button class="pick" data-pick="${l.id}"><b>${esc(hs.map(h => h[1]).join(", "))}</b> <small>${esc(st.lots[l.id]?.[0] || l.name)}</small></button>`).join("") : "")
+      + `<h3>Other lots</h3>` + lots.filter(l => !homesOn(l, st, g).length).sort((a, b) => a.name.localeCompare(b.name))
+          .map(l => `<button class="pick" data-pick="${l.id}">${esc(st.lots[l.id]?.[0] || l.name || "A lot")} <small>${esc(LOT_WHAT[lotCat(l, [])])}</small></button>`).join("")
+      + `<p class="hint">Drawn from your save: the land, water, roads, trees and every lot, as the game's camera sees it.</p>`;
+    return;
+  }
+  const l = g.lots.find(x => x.id === MAP.sel);
+  if (!l) { MAP.sel = null; return renderMapSide(); }
+  const homes = homesOn(l, st, g), cat = lotCat(l, homes), name = st.lots[l.id]?.[0] || l.name || "A lot";
+  const story = MAP.story[l.id];
+  side.innerHTML = `<button class="btn small" data-map-back>‹ All lots</button>`
+    + `<div style="margin-top:10px"><img class="lotpic" id="mapLotPic" alt="The game's picture of ${esc(name)}"><div class="cap" id="mapLotCap">Loading the picture…</div></div>`
+    + `<h2>${esc(name)}</h2><p class="hint" style="margin:2px 0 0">${esc([LOT_WHAT[cat], l.size + " lot", l.hidden ? "hidden" : ""].filter(Boolean).join(" · "))}</p>`
+    + (st.lots[l.id] ? "" : `<p class="hint">This lot wasn't in the neighborhood yet at this time.</p>`)
+    + `<h3>${atLatest() ? "Living here now" : "Living here then"}</h3>`
+    + (homes.length ? homes.map(h => `<button class="pick" data-family="${h[0]}"><b>The ${esc(h[1] || "")} household</b></button>`
+        + h[2].map(gd => whoButton(gd, atLatest() ? null : st.stamp, story?.ages)).join("")).join("") : `<p class="hint">Nobody${atLatest() ? "" : " lived here then"}.</p>`)
+    + `<div id="mapStory">${atLatest() ? `<p class="hint">Loading the lot's history…</p>` : `<p class="hint">Move the slider to the latest step to see this lot's whole history.</p><button class="btn small" data-map-now>Go to now</button>`}</div>`;
+  lotPicture(l.id, st.stamp);
+  if (atLatest() || !story) loadLotStory(l.id);
+}
+async function loadLotStory(id) {
+  let s = MAP.story[id];
+  if (!s) {
+    try { s = MAP.story[id] = await api(`/api/hood/${mapKey()}/lot/${id}/story`); }
+    catch (e) { const el = $("#mapStory"); if (el && atLatest()) el.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    if (MAP.sel === id && !atLatest()) renderMapSide();   // ages "then" need the story
+  }
+  const el = $("#mapStory");
+  if (!el || MAP.sel !== id || !atLatest()) return;
+  const lotNm = n => n.name || "an unnamed lot";
+  el.innerHTML = `<h3>History of this lot</h3>`
+    + (s.periods.length ? s.periods.slice().reverse().map(p => `<div class="period"><b>The ${esc(p.name || "")} household</b>`
+        + `<small class="hint">${esc(when(p.from))} – ${p.to ? esc(when(p.to)) : "now"}</small>`
+        + `<div>${p.members.map(g => simOf(g) ? `<button class="simlink" data-map-sim="${esc(g)}">${esc(simOf(g).first)}</button>` : "").filter(Boolean).join(", ")}</div></div>`).join("")
+      : `<p class="hint">Nobody has lived here since the tracker started watching.</p>`)
+    + (s.names.length > 1 ? `<h3>Names</h3>` + s.names.map(n => `<div class="ev"><time>${esc(when(n.at))}</time>${n.name == null ? "Gone from the neighborhood" : esc(lotNm(n))}</div>`).join("") : "")
+    + (s.events.length ? `<h3>What happened here</h3>` + s.events.slice().reverse().map(e => `<div class="ev"><time>${esc(when(e.at))}</time>${esc(e.text)}</div>`).join("") : "")
+    + `<div id="mapStrip"></div>`
+    + `<p class="hint">Since ${s.since ? esc(when(s.since)) : "the tracker started"}: the tracker remembers each save that moves someone, and reads your backups for earlier ones.</p>`;
+  lotStrip(id);
+}
+async function lotPics(id) {
+  if (!MAP.pics[id]) {
+    try { MAP.pics[id] = (await api(`/api/hood/${mapKey()}/lot/${id}/pictures`)).pictures; } catch { MAP.pics[id] = []; }
+  }
+  return MAP.pics[id];
+}
+const lotPicUrl = (id, from) => `/api/hood/${mapKey()}/lot/${id}.jpg?from=${encodeURIComponent(from)}`;
+/* The game's own picture of the lot nearest the time shown: from a backup for earlier steps. */
+async function lotPicture(id, t) {
+  const pics = await lotPics(id), img = $("#mapLotPic"), cap = $("#mapLotCap");
+  if (!img || MAP.sel !== id) return;
+  let pick = pics[0];
+  if (!atLatest()) pick = pics.filter(p => p.from !== "now" && p.at <= t + 60).sort((a, b) => b.at - a.at)[0] || pics.find(p => p.from !== "now") || pics[0];
+  if (!pick) { img.remove(); cap.textContent = "The game hasn't saved a picture of this lot."; return; }
+  img.src = lotPicUrl(id, pick.from);
+  cap.textContent = pick.from === "now" ? "The game's picture of the lot now"
+    : !atLatest() && pick.at > t + 60 ? `No picture from then; the earliest is from your backup of ${when(pick.at)}` : `As it was in your backup of ${when(pick.at)}`;
+  img.onerror = () => { img.remove(); cap.textContent = "The game hasn't saved a picture of this lot."; };
+}
+async function lotStrip(id) {
+  const pics = (await lotPics(id)).slice().reverse(), el = $("#mapStrip");
+  if (!el || MAP.sel !== id || pics.length < 2) return;
+  el.innerHTML = `<h3>How it changed</h3><div class="strip">` + pics.map(p => `<button data-strip="${esc(p.from)}" aria-pressed="${p.from === "now"}" title="${esc(p.from === "now" ? "Now" : when(p.at))}">`
+    + `<img src="${lotPicUrl(id, p.from)}" alt="" loading="lazy"><small>${esc(p.from === "now" ? "Now" : new Date(p.at * 1000).toLocaleDateString([], {day: "numeric", month: "short"}))}</small></button>`).join("") + `</div>`;
+}
+$("#mapSide").addEventListener("click", e => {
+  const t = e.target;
+  const sim = t.closest("[data-map-sim]"); if (sim) return openPanel({kind: "sim", guid: sim.dataset.mapSim, tab: "overview"});
+  const fam = t.closest("[data-family]"); if (fam) return openPanel({kind: "family", id: +fam.dataset.family, tab: "members"});
+  const pick = t.closest("[data-pick]"); if (pick) return selectLot(+pick.dataset.pick);
+  if (t.closest("[data-map-back]")) { MAP.sel = null; drawLots(); return renderMapSide(); }
+  if (t.closest("[data-map-now]")) return goTime(MAP.states.length - 1);
+  const sb = t.closest("[data-strip]");
+  if (sb) {
+    const img = $("#mapLotPic"), p = (MAP.pics[MAP.sel] || []).find(x => x.from === sb.dataset.strip);
+    if (img && p) { img.src = lotPicUrl(MAP.sel, p.from); $("#mapLotCap").textContent = p.from === "now" ? "The game's picture of the lot now" : `As it was in your backup of ${when(p.at)}`; }
+    $("#mapStrip").querySelectorAll("[data-strip]").forEach(b => b.setAttribute("aria-pressed", b === sb));
+  }
+});
+function closeMap() {
+  if (!mapOpen()) return;
+  stopPlay(); clearTimeout(MAP.poll);
+  $("#mapview").classList.remove("show");
+  if (mapReturn?.isConnected) mapReturn.focus();
+  mapReturn = null;
+}
+$("#mapClose").onclick = closeMap;
+$("#mapBtn").onclick = () => openMap();
+/* Save the map (land, lots and their names) as a picture. */
+function mapPng() {
+  const g = MAP.geo[MAP.area], base = MAP.base[MAP.area];
+  if (!g || !base) return;
+  const head = 56, cv = document.createElement("canvas"); cv.width = MSIZE; cv.height = MSIZE + head;
+  const c = cv.getContext("2d"), st = curState();
+  c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height);
+  c.fillStyle = "#1c2620"; c.font = "700 22px Segoe UI, sans-serif"; c.fillText(MAP.areas.find(a => a.key === MAP.area)?.name || data.name, 16, 30);
+  c.fillStyle = "#56645b"; c.font = "14px Segoe UI, sans-serif"; c.fillText(MAP.states[MAP.idx] ? when(st.stamp) : "", 16, 48);
+  c.drawImage(base, 0, head);
+  for (const l of g.lots.filter(x => x.type !== 9)) {
+    const homes = homesOn(l, st, g), [fill, line] = LOT_COLORS[lotCat(l, homes)];
+    const x = l.x * MPX, y = l.y * MPX + head, w = l.w * MPX, h = l.h * MPX;
+    c.globalAlpha = st.lots[l.id] || !MAP.states.length ? 0.88 : 0.25;
+    c.fillStyle = fill; c.strokeStyle = line; c.lineWidth = 1.6; c.fillRect(x + 1, y + 1, w - 2, h - 2); c.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    c.globalAlpha = 1;
+    const txt = (homes[0]?.[1] || st.lots[l.id]?.[0] || l.name || "").slice(0, 16);
+    c.font = "700 10px Segoe UI, sans-serif"; c.textAlign = "center"; c.lineWidth = 3; c.strokeStyle = "rgba(255,255,255,.9)";
+    c.strokeText(txt, x + w / 2, y + h / 2 + 3); c.fillStyle = "#1b1b1b"; c.fillText(txt, x + w / 2, y + h / 2 + 3); c.textAlign = "start";
+  }
+  cv.toBlob(blob => {
+    if (!blob) return toast("Couldn't make the picture", true);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(MAP.areas.find(x => x.key === MAP.area)?.name || data.name).replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Neighborhood"} map.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast("🖼 Saved to your Downloads folder");
+  }, "image/png");
+}
+$("#mapPng").onclick = mapPng;
+document.addEventListener("click", e => { const b = e.target.closest("[data-map-lot]"); if (b) openMap(+b.dataset.mapLot); });
 /* A Sim's story: every life-stage portrait, their family, and the milestones the tracker has seen. */
 const STORY_FIELDS = new Set(["new", "age", "level", "career", "partner", "dead", "gone", "household", "aspiration", "ltw", "grade", "college", "badges", "goal"]);
 async function loadStory(s) {
@@ -3590,7 +4142,9 @@ function renderHelpPanel() {
     <p>Saves somewhere unusual? Use <b>🎮 ▾ → Add a Sims 2 folder…</b> and pick the folder that has a <i>Neighborhoods</i> folder inside.</p>
     <p><button class="btn small" id="tourAgain" type="button">Show the 3-step tour again</button></p>
     <h3>Keyboard shortcuts</h3>
-    <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
+    <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>M</b> Map · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
+    <h3>🗺 Neighborhood map</h3>
+    <p><b>🗺 Map</b> draws the neighborhood from your save: its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Drag to move around, scroll or use <b>+</b> and <b>−</b> to zoom. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did. The <b>time slider</b> goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; earlier lot pictures come from your backups. <b>▶ Play</b> runs through it like a film.</p>
     <h3>Sims and households</h3>
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
@@ -3684,6 +4238,7 @@ function openTree(guid, push = true) {
   if (!data || !simsByGuid().get(guid)) return;
   if (push && treeFocus && treeFocus !== guid) treeHistory.push(treeFocus);
   treeFocus = guid;
+  closeMap();
   const opening = !$("#treeview").classList.contains("show");
   if (opening) treeReturn = document.activeElement;
   $("#treeview").classList.add("show");
@@ -4607,7 +5162,7 @@ function populationCard() {
 }
 async function openStats() {
   if (!data) return;
-  closeTree(); closePanel(true);
+  closeTree(); closePanel(true); closeMap();
   if (!$("#statsview").classList.contains("show")) statsReturn = document.activeElement;
   $("#statsview").classList.add("show");
   $("#statsClose").focus();
@@ -4774,12 +5329,14 @@ document.addEventListener("keydown", e => {
   if ($("#showMenu").open) return closeMenus();
   if ($("#locMenu").open) { $("#locMenu").open = false; return; }
   if (panel) return closePanel();
+  if (mapOpen()) return closeMap();
   if ($("#statsview").classList.contains("show")) return closeStats();
   if (treeFocus) return closeTree();
 }, true);
 function topLayer() {
   if ($("#lightbox").classList.contains("show")) return $("#lightbox");
   if (panel) return $("#drawer");
+  if (mapOpen()) return $("#mapview");
   if ($("#statsview").classList.contains("show")) return $("#statsview");
   if ($("#treeview").classList.contains("show")) return $("#treeview");
   return null;
@@ -4801,7 +5358,7 @@ window.addEventListener("beforeunload", e => { if (panelDirty) { e.preventDefaul
 /* ================= start ================= */
 /* Keyboard shortcuts (not while typing): / search, ? help, and a letter for each tool. */
 $("#main").tabIndex = -1;   // so "Skip to the table" moves the keyboard there
-const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", "?": "helpBtn"};
+const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", m: "mapBtn", "?": "helpBtn"};
 document.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
   if (e.key === "/") { e.preventDefault(); $("#q")?.focus(); return; }

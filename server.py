@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import socket
+import struct
 import sys
 import threading
 import time
@@ -31,6 +32,7 @@ import discovery
 import cc
 import face3d
 import health
+import hoodmap
 import hoodversions
 import safefile
 import savebackup
@@ -39,7 +41,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.28"
+VERSION = "6.29"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -969,6 +971,103 @@ class Handler(BaseHTTPRequestHandler):
             planner.install.error = str(e)
             log.warning("3D faces: reading the game's install failed: %s", e)
 
+    # ---------- neighborhood map (read-only; see hoodmap.py) ----------
+    _map_jobs = set()              # neighborhoods whose backups are being read for the time slider
+    _map_lock = threading.Lock()
+    AREA_LABEL = {"university": "University", "downtown": "Downtown", "vacation": "Vacation spot", "shopping": "Shopping district",
+                  "secret": "Secret society", "magic": "Magic realm"}
+
+    def _map_folder(self, hood):
+        """(folder, file prefix) of a neighborhood in the game, or of a stored version."""
+        if hood.startswith("shelf~"):
+            try:
+                folder = self.watcher.versions.owner(hood)[0]
+            except (ValueError, AttributeError):
+                return None, None
+        else:
+            folder = self.watcher.hood_path(hood)
+        return (folder, os.path.basename(folder)) if folder else (None, None)
+
+    def _map_areas(self, hood, folder, prefix):
+        names = {a["file"]: a for a in sims2data.attached_areas(folder, prefix) if a.get("file")}
+        out = []
+        for key, fname in hoodmap.area_files(folder, prefix):
+            a = names.get(fname)
+            if a:   # the game's own name for University, Downtown...; its internal one ("Hobbies", "Magic") for the rest
+                label = self.AREA_LABEL[a["kind"]] if a["kind"] in ("secret", "magic") or not a["name"] else a["name"]
+            else:
+                label = (self.store.hood_summary(hood) or {}).get("name") or prefix
+            out.append({"key": key, "file": fname, "name": label, "kind": a["kind"] if a else "main"})
+        return out
+
+    def _map_import(self, hood, backups):
+        """Read who lived where from backups the time slider hasn't seen yet (in the background)."""
+        try:
+            for b in backups:
+                try:
+                    st = hoodmap.state_from_backup(os.path.join(savebackup.folder_for(self.watcher.data_dir, hood), b["name"]))
+                except Exception as e:  # noqa: BLE001 - a damaged backup is left out
+                    log.warning("Map: couldn't read backup %s: %s", b["name"], e)
+                    st = None
+                if st:
+                    self.store.add_map_state(hood, b["order"], st, "backup:" + b["name"])
+        finally:
+            with Handler._map_lock:
+                Handler._map_jobs.discard(hood)
+
+    def _map_summary(self, hood):
+        folder, prefix = self._map_folder(hood)
+        if not folder:
+            return 404, {"error": "That neighborhood's folder can't be found right now."}
+        states = self.store.map_states(hood)
+        if not states:   # tracked before the map existed: start from what the tracker knows now
+            data = self.store.hood(hood)
+            if data and data.get("lots"):
+                self.store.add_map_state(hood, data["stamp"] or time.time(), hoodmap.state_from_data(data), "save")
+                states = self.store.map_states(hood)
+        done = self.store.map_sources(hood)
+        todo = [b for b in savebackup.list_backups(self.watcher.data_dir, hood) if "backup:" + b["name"] not in done]
+        with Handler._map_lock:
+            importing = hood in Handler._map_jobs
+            if todo and not importing:
+                Handler._map_jobs.add(hood)
+                threading.Thread(target=self._map_import, args=(hood, todo), daemon=True, name="map-backups").start()
+                importing = True
+        return 200, {"areas": self._map_areas(hood, folder, prefix), "states": states, "importing": importing,
+                     "game": self.watcher.game_running}
+
+    def _lot_pictures(self, hood, lot):
+        """[{"from": "now" or a backup's name, "at": time}] for one lot, newest first."""
+        folder, prefix = self._map_folder(hood)
+        out = []
+        now = os.path.join(folder or "", "Lots", f"{prefix}_Lot{lot}.package")
+        if folder and os.path.isfile(now):
+            out.append({"from": "now", "at": os.path.getmtime(now)})
+        for b in savebackup.list_backups(self.watcher.data_dir, hood):
+            try:
+                with zipfile.ZipFile(os.path.join(savebackup.folder_for(self.watcher.data_dir, hood), b["name"])) as z:
+                    if any(n.lower().endswith(f"/lots/{prefix.lower()}_lot{lot}.package") for n in z.namelist()):
+                        out.append({"from": b["name"], "at": b["order"]})
+            except (OSError, zipfile.BadZipFile):
+                continue
+        return out
+
+    def _lot_story(self, hood, lot):
+        states = self.store.map_states(hood)
+        data = self.store.hood(hood) or {}
+        sims = {s["guid"]: s for s in data.get("sims", [])}
+        who = set()
+        for p in hoodmap.periods(states, lot):
+            who.update(p["members"])
+        rows = self.store.changes_for(hood, who, hoodmap.STORY_FIELDS)
+        story = hoodmap.lot_story(states, lot, rows, sims)
+        info = next((x for x in data.get("lots", []) if x.get("id") == lot), None)
+        ages = {}
+        for r in rows:   # each resident's life stages over time, so the page can show their age then
+            if r["field"] == "age":
+                ages.setdefault(r["subject"], []).append([r["stamp"], r["old"], r["new"]])
+        return {**story, "lot": info, "ages": ages}
+
     def _image(self, img):
         if not img:
             return self._send(404, {"error": "no picture"})
@@ -1102,6 +1201,45 @@ class Handler(BaseHTTPRequestHandler):
                                         "auto": self.store.setting("backup_auto", True), "keep": self.store.setting("backup_keep", 1),
                                         "game": self.watcher.game_running, "last": self.watcher.backup_result.get(hood),
                                         "copy_dir": self.store.setting("backup_copy_dir")})
+            m = re.fullmatch(r"/api/hood/([^/]+)/map(?:/([A-Za-z0-9]{1,24})\.json)?", path)
+            if m:   # the neighborhood map: areas and who lived where over time, or one area's land and lots
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighborhood"})
+                if not m.group(2):
+                    code, body = self._map_summary(hood)
+                    return self._send(code, body)
+                folder, prefix = self._map_folder(hood)
+                area = next((a for a in self._map_areas(hood, folder, prefix) if a["key"] == m.group(2)), None) if folder else None
+                if not area:
+                    return self._send(404, {"error": "That area can't be found."})
+                try:
+                    return self._send(200, {**area, **hoodmap.read_map(os.path.join(folder, area["file"]))})
+                except (OSError, ValueError, struct.error) as e:
+                    log.warning("Map: couldn't read %s: %s", area["file"], e)
+                    return self._send(500, {"error": "The tracker couldn't read that area's map from the save."})
+            m = re.fullmatch(r"/api/hood/([^/]+)/lot/(\d{1,6})(?:/(pictures|story)|\.jpg)", path)
+            if m:
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighborhood"})
+                lot = int(m.group(2))
+                if m.group(3) == "pictures":
+                    return self._send(200, {"pictures": self._lot_pictures(hood, lot)})
+                if m.group(3) == "story":
+                    return self._send(200, self._lot_story(hood, lot))
+                src = qs.get("from", ["now"])[0]
+                folder, prefix = self._map_folder(hood)
+                try:
+                    if src == "now":
+                        img = hoodmap.lot_picture(sims2data.Package(os.path.join(folder or "", "Lots", f"{prefix}_Lot{lot}.package")))
+                    elif src in {b["name"] for b in savebackup.list_backups(self.watcher.data_dir, hood)}:
+                        img = hoodmap.picture_from_backup(os.path.join(savebackup.folder_for(self.watcher.data_dir, hood), src), lot)
+                    else:
+                        img = None
+                except (OSError, ValueError, zipfile.BadZipFile, struct.error):
+                    img = None
+                return self._image(img)
             m = re.fullmatch(r"/api/hood/([^/]+)(?:/(stamp|history|image\.png|health|stats))?", path)
             if m:
                 hood = self._hood(m.group(1))

@@ -69,9 +69,12 @@ def qfs_decompress(data, limit=None):
 
 
 class Package:
-    def __init__(self, path):
-        with open(path, "rb") as f:
-            self.raw = f.read()
+    def __init__(self, path, raw=None):
+        """A package read from a file, or from bytes already in memory (`raw`, e.g. out of a backup zip)."""
+        if raw is None:
+            with open(path, "rb") as f:
+                raw = f.read()
+        self.raw = raw
         self._unpacked = {}   # offset -> decompressed resource (each is unpacked only once)
         raw = self.raw
         if raw[:4] != b"DBPF":

@@ -336,7 +336,7 @@ def attached_areas(hood_dir, prefix):
             if not lots:
                 continue   # a background pool of Sims, not a place you can visit
             kind = SUBURB_NAMED.get(title.strip().lower(), "shopping")
-        out.append({"kind": kind, "name": title, "lots": sorted(lots), "lot_info": info})
+        out.append({"kind": kind, "name": title, "lots": sorted(lots), "lot_info": info, "file": name})
     return out
 
 

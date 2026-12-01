@@ -182,6 +182,16 @@ Fears.
   marked as confirmed, reported or a myth.
 - **🏘 Lots:** every lot in the neighborhood and its areas (homes, apartments,
   community and hobby lots), who lives where, and each lot's description.
+- **🗺 Map:** the whole neighborhood drawn from your save (land, water, roads,
+  bridges, trees and every lot, the way the game's camera sees it), with a tab for
+  each area attached to it (University, Downtown, shopping districts, holiday
+  spots, the secret society, the magic realm). It works for custom neighborhoods
+  too. Click a lot for the game's own picture of it, who lives there, and its
+  history: every household that lived there and what happened while they did. The
+  **time slider** steps back through each save that moved someone in or out (and
+  your backups, for earlier times), showing who lived where then, with the lot's
+  picture from your backups. **▶ Play** runs through it. **🖼 Save as Picture**
+  saves the map.
 - **🩺 Health Check:** looks for the usual signs of a damaged neighborhood
   (missing or duplicate Sims, broken family trees and more) every time you save.
   It only looks and never changes anything. **🧵 Custom content** (in the Health
@@ -300,10 +310,18 @@ internet is the update check on this GitHub page (you can turn it off in
   from the installed game), `updater.py`, `xlsx.py` (Excel export) and
   `hoodversions.py` (neighborhood versions: the only code that changes the game's
   Neighborhoods folder, by moving whole neighborhood folders when you ask),
-  `discovery.py` (finds the game's installs and save folders), `cc.py` (custom content check), `safefile.py`
+  `discovery.py` (finds the game's installs and save folders), `cc.py` (custom content check), `hoodmap.py`
+  (the neighborhood map: land, water, roads, trees and lots read from the save, and who lived where), `safefile.py`
   (safe writes of the tracker's own files, and tidying up after a crash), `face3d.py` (the
   Baby Planner's 3D faces, read from the game's own 3D files) and `index.html`
   (the page).
+- How the map is read (worked out on three saves and the game's 13 neighborhood
+  templates, every one read to its last byte): the land is resource `0xABCB5DA4`
+  (water level, terrain type, then 129 × 129 heights 10 units apart); trees,
+  decorations, road tiles (124 bytes each) and bridges (165 bytes) are sections of
+  `0xABD0DC63`; each lot record (`0x0BF999E7`, SimPE's LTXT layout) gives a corner
+  in 10-unit tiles and the side its road is on, which places 299 of 306 lots beside
+  their road. The map is the file's x axis reversed, as the game's camera shows it.
 - How the save is read: aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come
