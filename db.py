@@ -169,6 +169,27 @@ def _rel_changes(old, new, sims):
 AGE_KEYS = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
 
 
+def keep_copies(names, keep="auto"):
+    """Which daily copies of tracker.db to keep (names "tracker-YYYY-MM-DD.db").
+    "auto": the newest 3 (damage shows at the next start, so recent days matter most) and the newest copy in
+    each of the 4 weeks before those (a mistake, such as a deleted note, may only be noticed weeks later):
+    at most 7 copies, covering about a month. A number: that many of the newest."""
+    import datetime
+    names = sorted(names)
+    if keep != "auto":
+        return names[-max(1, int(keep)):]
+    day = lambda n: datetime.date.fromisoformat(n[8:18])
+    out = set(names[-3:])
+    if names:
+        newest, weeks = day(names[-1]), {}
+        for n in reversed(names[:-3]):
+            age = (newest - day(n)).days
+            if age <= 35:
+                weeks.setdefault(max(1, age // 7), n)
+        out |= set(list(weeks.values())[:4])
+    return sorted(out)
+
+
 def diff_snapshots(a, b):
     """What changed between two readings of a neighborhood ({"sims", "families", "rels"}), as ingest logs it:
     [(subject, field, old, new)]. Used for old copies of a neighborhood (see oldcopies.py)."""
@@ -307,8 +328,9 @@ class Store:
         with self.lock, self.conn:
             self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(value)))
 
-    def backup(self, folder, keep=7):
-        """Daily copy of tracker.db (safe while running, via SQLite's backup API)."""
+    def backup(self, folder, keep="auto"):
+        """Daily copy of tracker.db (safe while running, via SQLite's backup API). `keep`: "auto" (the last 3
+        days and one a week for the month before: see keep_copies) or a number of days."""
         os.makedirs(folder, exist_ok=True)
         name = time.strftime("tracker-%Y-%m-%d.db")
         dest = os.path.join(folder, name)
@@ -338,8 +360,8 @@ class Store:
             except OSError:
                 pass
             return None
-        olds = sorted(f for f in os.listdir(folder) if f.startswith("tracker-") and f.endswith(".db"))
-        for f in olds[:-keep]:
+        olds = sorted(f for f in os.listdir(folder) if re.fullmatch(r"tracker-\d{4}-\d{2}-\d{2}\.db", f))
+        for f in set(olds) - set(keep_copies(olds, keep)):
             try:
                 os.remove(os.path.join(folder, f))
             except OSError:

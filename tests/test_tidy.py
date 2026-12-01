@@ -46,19 +46,16 @@ class LeftoverTests(TempCase):
 
     def test_crash_leftovers_go_and_real_files_stay(self):
         app = os.path.join(self.tmp, "app")
-        left = [self.touch(self.data, "face3d_index.json.tmp"), self.touch(self.data, "parts_index.json" + safefile.TEMP),
-                self.touch(self.data, "_checking-backup", "N001", "N001_Neighborhood.package"),
-                self.touch(self.data, "backups", "tracker-2026-01-01.db.part"),
+        left = [self.touch(self.data, "parts_index.json" + safefile.TEMP),
                 self.touch(self.data, "backups", "tracker-2026-01-02.db" + safefile.TEMP),
-                self.touch(app, "careers.json.part"),
-                self.touch(self.data, "Neighborhood Versions", "abc123", "N001" + safefile.TEMP, "N001_Neighborhood.package"),
-                self.touch(self.data, "Neighborhood Versions", "def456", "N002.part", "N002_Neighborhood.package")]
+                self.touch(app, "careers.json" + safefile.TEMP),
+                self.touch(self.data, "Neighborhood Versions", "abc123", "N001" + safefile.TEMP, "N001_Neighborhood.package")]
         keep = [self.touch(self.data, "face3d_index.json"), self.touch(self.data, "backups", "tracker-2026-01-03.db"),
                 self.touch(app, "careers.json"),
                 self.touch(self.data, "Neighborhood Versions", "ghi789", "N001", "N001_Neighborhood.package"),
                 self.touch(self.data, "Neighborhood Versions", "_in-progress.json")]
         gone = safefile.tidy_leftovers(self.data, app)
-        self.assertEqual(len(gone), 8)
+        self.assertEqual(len(gone), 4)
         for p in left:
             self.assertFalse(os.path.exists(p), p)
         for p in keep:

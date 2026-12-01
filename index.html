@@ -30,7 +30,7 @@ html, body { height: 100%; }
    so its scrollbars and column names are always on screen whatever the window size. */
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
   display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
-#updBanner, #banner { flex: none; }
+#banner { flex: none; }
 .tablebox { position: relative; flex: 1; min-height: 0; display: flex; }
 .edge { position: absolute; top: 0; width: 40px; pointer-events: none; z-index: 3; opacity: 0; transition: opacity .15s; }
 .edge.r { background: linear-gradient(to right, transparent, color-mix(in srgb, var(--ink) 14%, transparent)); }
@@ -70,8 +70,6 @@ small { font-size: max(12px, .85em); }   /* never smaller than 12px */
 .hood.on .hood-sub { color: inherit; opacity: .85; }
 .hood.stored-only { border-style: dashed; background: transparent; color: var(--muted); }
 .hood.stored-only .ph { display: inline-flex; align-items: center; justify-content: center; font-size: 15px; background: transparent; }
-.space-bar { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
-.space-bar b { color: var(--ink); }
 .ver-open-btn { white-space: nowrap; flex: none; }
 .ctx { position: fixed; z-index: 60; width: 320px; max-width: calc(100vw - 16px); max-height: min(70vh, 560px); overflow: auto; background: var(--panel);
   border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 6px; }
@@ -1037,7 +1035,6 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
   </div>
 </header>
 
-<div id="updBanner"></div>
 <div id="spaceBanner"></div>
 <div id="tipBanner"></div>
 <div id="banner"></div>
@@ -1218,6 +1215,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.47", ["Daily copies of the tracker's own data now cover a month: the last 3 days and one a week before that (at most 7 copies). Change it in 🗂 Versions & Backups → Backup settings.",
+            "Tidied up: old code and clean-ups for versions from before v6.28 removed."], []],
   ["6.46", ["Final polish: the map no longer re-reads the same backup over and over when nobody had moved (its progress bar now finishes).",
             "Family Tree names are shown in full (on two lines when long).",
             "Choose how many daily copies of the tracker's own data to keep (🗂 Versions & Backups → Backup settings).",
@@ -4997,7 +4996,7 @@ async function renderSettingsPanel() {
     <h3 class="sec">Your data</h3>
     <p style="margin:0">Your notes, heirs, custom goals, history and photos are kept in:</p>
     <p class="hint" style="overflow-wrap:anywhere;margin-top:4px">${esc(st.data)}</p>
-    <p class="hint">A copy of the tracker's own data is made every day (the last 7 are kept) in the <b>backups</b> folder next to it.</p>
+    <p class="hint">A copy of the tracker's own data is made every day in the <b>backups</b> folder next to it: the last 3 days and one a week for the month before (at most 7 copies; change it in 🗂 Versions &amp; Backups → Backup settings).</p>
     <h3 class="sec">Close the tracker</h3>
     <p style="margin:0 0 8px">The tracker uses very little power, but you can close it when you're done playing.</p>
     <button class="btn danger" data-act2="quit">⏻ Close the tracker</button>
@@ -5243,8 +5242,8 @@ function verSettingsHtml(r) {
     <p class="hint" style="margin:2px 0 10px 26px">Once the game is closed, for every neighborhood you saved.</p>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Keep the newest <select id="bkKeep" class="bk-keep">${[1, 2, 3, 5, 10].map(n => `<option ${n === r.keep ? "selected" : ""}>${n}</option>`).join("")}</select> backup${r.keep === 1 ? "" : "s"} of each version</label>
     <p class="hint" style="margin:-6px 0 10px">1 saves disk space. Keeping 2 or 3 means you can go further back if a problem isn't spotted straight away.</p>
-    <label style="display:flex;gap:8px;align-items:center;margin-bottom:4px">Keep <select id="dataCopies" class="bk-keep">${[3, 7, 14, 30].map(n => `<option ${n === (r.data_copies || 7) ? "selected" : ""}>${n}</option>`).join("")}</select> daily copies of the tracker's own data</label>
-    <p class="hint" style="margin:0 0 10px">Your notes, goals and history, copied once a day into the tracker's <code>backups</code> folder in case its data is ever damaged. Each copy is about the size of the tracker's data (often 20 to 50 MB).</p>
+    <label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px">Copies of the tracker's own data: <select id="dataCopies" class="bk-keep">${[["auto", "the last 3 days, and one a week for a month (recommended)"], [3, "the last 3 days"], [7, "the last 7 days"], [14, "the last 14 days"]].map(([v, t]) => `<option value="${v}" ${String(v) === String(r.data_copies || "auto") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <p class="hint" style="margin:0 0 10px">Your notes, goals and history are copied once a day into the tracker's <code>backups</code> folder, in case its data is ever damaged or you delete something by mistake. Damage shows at the next start, but a mistake may only be noticed weeks later, so the recommended choice keeps a month with at most 7 copies. Each copy is about the size of the tracker's data (often 20 to 50 MB).</p>
     <div class="bk-copy"><span>📁 Second copy: <b>${r.copy_dir ? "on" : "off"}</b></span>
     <button class="btn small" id="bkCopyPick">${r.copy_dir ? "Change Folder…" : "Choose a Folder…"}</button>${r.copy_dir ? `<button class="btn link small danger" id="bkCopyOff">Stop Copying</button>` : ""}</div>
     ${r.copy_dir ? `<p class="hint" style="margin:2px 0 0;overflow-wrap:anywhere">${esc(r.copy_dir)}</p>` : ""}
@@ -5430,7 +5429,7 @@ $("#dBody").addEventListener("change", async e => {
   } else if (t.id === "bkAuto") {
     api("/api/backup-settings", {auto: t.checked}).then(() => toast(t.checked ? "Automatic backups on" : "Automatic backups off")).catch(err => toast(err.message, true));
   } else if (t.id === "dataCopies") {
-    api("/api/backup-settings", {data_copies: +t.value}).then(() => toast("Saved ✓ (older copies go at the next daily copy)")).catch(err => toast(err.message, true));
+    api("/api/backup-settings", {data_copies: t.value === "auto" ? "auto" : +t.value}).then(() => toast("Saved ✓ (older copies go at the next daily copy)")).catch(err => toast(err.message, true));
   } else if (t.id === "bkKeep") {
     api("/api/backup-settings", {keep: +t.value}).then(() => { toast("Saved ✓"); renderVersionsPanel(); }).catch(err => toast(err.message, true));
   }

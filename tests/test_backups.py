@@ -96,3 +96,22 @@ class BackupTests(TempCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DataCopiesTests(unittest.TestCase):
+    """v6.47: the daily copies of the tracker's own data: recent days, then one a week for a month."""
+
+    def test_recent_days_then_weekly(self):
+        import db
+        names = ["tracker-2026-%02d-%02d.db" % (m, d) for m in (10, 11) for d in range(1, 31)] + ["tracker-2026-12-01.db"]
+        got = db.keep_copies(names)
+        self.assertEqual(got[-3:], ["tracker-2026-11-29.db", "tracker-2026-11-30.db", "tracker-2026-12-01.db"])
+        self.assertLessEqual(len(got), 7)
+        self.assertEqual(got[0], "tracker-2026-11-03.db", "about a month back")
+        self.assertEqual(db.keep_copies(names, 3), got[-3:])
+        self.assertEqual(db.keep_copies(["tracker-2026-12-01.db"]), ["tracker-2026-12-01.db"])
+
+    def test_gaps_when_not_played_every_day(self):
+        import db
+        names = ["tracker-2026-09-01.db", "tracker-2026-11-01.db", "tracker-2026-11-20.db", "tracker-2026-12-01.db"]
+        self.assertEqual(db.keep_copies(names), ["tracker-2026-11-01.db", "tracker-2026-11-20.db", "tracker-2026-12-01.db"])

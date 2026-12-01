@@ -221,8 +221,7 @@ def recover(journal):
                     recycle(aside)   # the copy finished; only the old copy's removal was cut short
                     done.append(f"tidied {aside}")
                 elif os.path.isdir(aside) and not os.path.exists(src):
-                    for half in (dst + safefile.TEMP, dst + ".part"):   # ".part" before v6.28
-                        shutil.rmtree(half, ignore_errors=True)
+                    shutil.rmtree(dst + safefile.TEMP, ignore_errors=True)
                     os.rename(aside, src)
                     done.append(f"put back {src}")
             elif item.get("kind") == "restore":

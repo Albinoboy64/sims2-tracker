@@ -5,6 +5,8 @@ import time
 import unittest
 import zipfile
 
+import safefile
+
 from helpers import TempCase, make_hood, read_marker
 
 import hoodversions
@@ -45,11 +47,11 @@ class CrashRecoveryTests(TempCase):
         aside = folder + ".moving"
         os.rename(folder, aside)
         dst = os.path.join(self.data, "elsewhere", self.CODE)
-        os.makedirs(dst + ".part")   # a half copy
+        os.makedirs(dst + safefile.TEMP)   # a half copy
         m.journal(add={"kind": "move", "src": folder, "aside": aside, "dst": dst})
         m.recover()
         self.assertEqual(read_marker(folder, self.CODE), "mine")
-        self.assertFalse(os.path.exists(dst + ".part"))
+        self.assertFalse(os.path.exists(dst + safefile.TEMP))
 
     def test_restore_still_works_and_leaves_nothing_behind(self):
         m = self.manager()

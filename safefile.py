@@ -45,16 +45,13 @@ def tidy_leftovers(data_dir, app_dir):
     """Remove half-written files and work folders a crash or power cut left in the tracker's own folders
     (call at start, before anything else runs). Returns what was removed, for the log."""
     gone = []
-    old_names = {"face3d_index.json.tmp", "parts_index.json.tmp", "_checking-backup"}   # from before v6.28
-    for folder, extra in ((data_dir, old_names),
-                          (os.path.join(data_dir, "backups"), set()),                        # daily copies of tracker.db
-                          (app_dir, {"careers.json.part", "wants.json.part"})):
+    for folder in (data_dir, os.path.join(data_dir, "backups"), app_dir):   # the data folder, daily copies of tracker.db, the app
         try:
             names = os.listdir(folder)
         except OSError:
             continue
         for n in names:
-            if n.endswith(TEMP) or n in extra or (folder.endswith("backups") and n.endswith(".db.part")):
+            if n.endswith(TEMP):
                 _drop(os.path.join(folder, n), gone)
     # Updates being got ready (downloaded and unpacked) are only ever needed while the tracker runs.
     _drop(os.path.join(data_dir, "Custom Content Changes", "_incoming"), gone)
@@ -71,7 +68,7 @@ def tidy_leftovers(data_dir, app_dir):
             if n.endswith(TEMP):
                 _drop(os.path.join(dp, n), gone)
         dirs[:] = [d for d in dirs if not d.endswith(TEMP)]
-    # Stored neighborhood versions: a copy cut short is a "<folder>.tracker-part" (".part" before v6.28)
+    # Stored neighborhood versions: a copy cut short is a "<folder>.tracker-part"
     # in the version's own folder, which then has nothing else in it.
     shelves = os.path.join(data_dir, "Neighborhood Versions")
     try:
@@ -84,7 +81,7 @@ def tidy_leftovers(data_dir, app_dir):
         except OSError:
             continue
         for n in inside:
-            if n.endswith(TEMP) or n.endswith(".part"):
+            if n.endswith(TEMP):
                 _drop(os.path.join(v.path, n), gone)
         try:
             if not os.listdir(v.path):

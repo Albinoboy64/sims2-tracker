@@ -48,7 +48,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.46"
+VERSION = "6.47"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -553,7 +553,7 @@ class Watcher(threading.Thread):
         if now - self._last_backup_check > 3600:
             self._last_backup_check = now
             try:
-                made = self.store.backup(os.path.join(self.data_dir, "backups"), keep=self.store.setting("data_copies", 7))
+                made = self.store.backup(os.path.join(self.data_dir, "backups"), keep=self.store.setting("data_copies", "auto"))
                 if made:
                     log.info("Daily backup: %s", made)
             except Exception:  # noqa: BLE001
@@ -1828,7 +1828,7 @@ class Handler(BaseHTTPRequestHandler):
                                         "game_folder": game_dir, "backups_folder": os.path.join(self.watcher.data_dir, savebackup.ROOT_NAME),
                                         "space": self._space(),
                                         "keep": self.store.setting("backup_keep", 1), "auto": self.store.setting("backup_auto", True),
-                                        "data_copies": self.store.setting("data_copies", 7),
+                                        "data_copies": self.store.setting("data_copies", "auto"),
                                         "copy_dir": self.store.setting("backup_copy_dir"),
                                         "last": dict(self.watcher.backup_result), "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
             m = re.fullmatch(r"/api/hood/([^/]+)/backups", path)
@@ -2293,7 +2293,7 @@ class Handler(BaseHTTPRequestHandler):
                 if "keep" in body:
                     self.store.set_setting("backup_keep", max(1, min(int(body["keep"]), 20)))
                 if "data_copies" in body:   # daily copies of the tracker's own data (notes, history)
-                    if body["data_copies"] not in (3, 7, 14, 30):
+                    if body["data_copies"] not in ("auto", 3, 7, 14):
                         return self._send(400, {"error": "bad request"})
                     self.store.set_setting("data_copies", body["data_copies"])
                 if body.get("copy_dir") == "pick":
