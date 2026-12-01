@@ -33,7 +33,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "5.5"
+VERSION = "5.6"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -718,7 +718,7 @@ class Handler(BaseHTTPRequestHandler):
                         continue
                     row = self.store.live_version(h["id"])
                     hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing"), "version": row["name"] if row else None,
-                                  "stored": stored.get(h["id"], 0),
+                                  "stored": stored.get(h["id"], 0), "maxis": h["folder"].upper() in hoodversions.maxis_originals(),
                                   "backups": len(savebackup.list_backups(self.watcher.data_dir, h["id"]))})
                 return self._send(200, {"hoods": hoods, "instances": list(insts.values()), "progress": self.watcher.progress})
             if path == "/api/health":
@@ -870,11 +870,11 @@ class Handler(BaseHTTPRequestHandler):
             elif action == "switch":
                 vm.start("Put a version in the game", vm.switch, vid, store_as)
             elif action == "maxis":
-                vm.start("Restore the Maxis original", vm.maxis, home, store_as)
+                vm.start("Fresh Maxis start", vm.maxis, home, store_as)
             elif action == "copy":
-                vm.start("Store a copy", vm.copy_live, home, hoodversions.clean_name(body.get("name")))
+                vm.start("Making a new version", vm.copy_live, home, hoodversions.clean_name(body.get("name")))
             elif action == "from_backup":
-                vm.start("Save a backup as a new version", vm.from_backup, key, backup, hoodversions.clean_name(body.get("name")))
+                vm.start("Making a new version from a backup", vm.from_backup, key, backup, hoodversions.clean_name(body.get("name")))
             elif action == "restore":
                 vm.start("Restore a backup", vm.restore, key, backup)
             elif action == "backup":

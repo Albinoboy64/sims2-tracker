@@ -93,7 +93,29 @@ button:disabled { cursor: default; opacity: .5; }
 .bk-list li.flash { animation: verflash 1.6s ease-out; border-radius: 8px; }
 @keyframes verflash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .ver-stored-note { margin: -4px 0 8px; }
-.hood-card { width: 290px; padding: 4px; }
+.hood-card { width: 330px; padding: 4px; }
+.kind { display: flex; gap: 8px; align-items: flex-start; text-align: left; }
+.kind .ki { font-size: 18px; width: 24px; flex: none; text-align: center; line-height: 1.25; }
+.kind b { font-weight: 700; }
+.kind small { display: block; color: var(--muted); font-weight: 400; }
+.effect { display: inline-block; margin-top: 3px; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 6px; }
+.effect.ok { background: var(--accent-soft); color: var(--accent-strong); }
+.effect.swap { background: var(--warn-soft); color: var(--ink); }
+.effect.no { background: var(--line); color: var(--muted); }
+.kind-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 2px 0 4px; }
+.kind-grid .kind { border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.kind-grid .kind:hover:not(:disabled), .kind-grid .kind:focus-visible { border-color: var(--accent); outline: none; }
+.kind:disabled { opacity: .6; cursor: default; }
+.kind-q { font-size: 12px; font-weight: 700; color: var(--muted); margin: 4px 0 4px; }
+.ask-label { font-weight: 700; margin: 10px 0 6px; }
+.ask-opt { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; cursor: pointer; }
+.ask-opt small { display: block; color: var(--muted); }
+.ask-opt input { margin-top: 3px; accent-color: var(--accent); }
+.ask-opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.ask-list { max-height: 210px; overflow: auto; }
+.ver-how dt { font-weight: 700; margin-top: 6px; }
+.ver-how dt:first-child { margin-top: 0; }
+.ver-how dd { margin: 1px 0 0 28px; }
 .hood-card .ctx-head { padding: 6px 8px; }
 .hood-card button b { font-weight: 600; }
 .hood-card .go { margin-left: auto; color: var(--accent); align-self: center; }
@@ -643,7 +665,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
       <summary class="btn loc-btn" title="Switch between your Sims 2 games and save folders">🎮 <span id="locName">Game</span> ▾</summary>
       <div class="menu-panel loc-panel" id="locPanel"></div>
     </details>
-    <button class="btn ver-open-btn" id="verBtn" title="Versions &amp; Backups: every copy of your neighborhoods and their backups. Store a copy, swap one into the game, put a backup back or restore the Maxis original. Tip: you can also right-click a neighborhood.">🗂 Versions &amp; Backups</button>
+    <button class="btn ver-open-btn" id="verBtn" title="Versions &amp; Backups: back up a neighborhood, make a new version to swap in, put a backup back, or start fresh with the Maxis original. Tip: point at a neighborhood for the same choices.">🗂 Versions &amp; Backups</button>
     <nav class="hoods" id="hoods" aria-label="Neighborhoods"></nav>
     <div class="ctx" id="hoodMenu" role="menu" hidden></div>
     <div class="ctx hood-card" id="hoodCard" hidden></div>
@@ -952,9 +974,11 @@ async function openHoodMenu(id, x, y) {
   const vh = r.hoods.find(x => x.home === id), live = vh?.live, locked = r.job?.running || r.game;
   let html = head + top;
   if (live) {
-    html += `<button role="menuitem" data-hm="backup"${live.busy || r.job?.running ? " disabled" : ""}><span>💾</span><span>${live.busy ? "Backing up…" : "Back Up Now"}</span></button>`
-      + `<button role="menuitem" data-hm="act" data-act="copy" data-key="${esc(live.key)}"${locked ? " disabled" : ""}><span>📋</span><span>Store a Copy…<small>Adds a new version. The one in your game isn't changed.</small></span></button>`;
-    html += `<div class="menu-head">💾 Backups · ${live.backups.length}</div>` + (live.backups.length ? `<p class="menu-note">Of the version in your game. Pick one to restore it or save it as a new version.</p>` : "");
+    html += `<div class="menu-head">What would you like to do?</div>`
+      + ["backup", "version", "maxis"].map(k => kindHtml(k, `data-hm="do" data-kind="${k}"`, {role: "menuitem",
+          name: k === "backup" && live.busy ? "Backing up…" : null,
+          why: k === "backup" && live.busy ? "A backup is being made" : kindWhy(k, {live: true, maxis: vh.maxis, busy: k !== "backup" && locked && !r.game})})).join("");
+    html += `<div class="menu-head">💾 Backups · ${live.backups.length}</div>` + (live.backups.length ? `<p class="menu-note">Of the version in your game. Pick one to restore it, or to make a new version from it.</p>` : "");
     html += live.backups.length ? live.backups.slice(0, 6).map(b => `<button role="menuitem" data-hm="bk" data-key="${esc(live.key)}" data-backup="${esc(b.name)}"><span>🕘</span><span>${esc(when(b.made))}<small>${vSize(b.size)}${/\(before restoring\)/.test(b.name) ? " · made before a restore" : ""}</small></span></button>`).join("")
         + (live.backups.length > 6 ? `<button role="menuitem" data-hm="bk" data-key="${esc(live.key)}"><span></span><span>See all ${live.backups.length} backups…</span></button>` : "")
       : `<p class="hint" style="margin:2px 8px 4px">None yet.</p>`;
@@ -962,13 +986,41 @@ async function openHoodMenu(id, x, y) {
   const stored = vh?.stored || [];
   html += `<div class="menu-head">📦 Other versions · ${stored.length}</div>` + (stored.length ? `<p class="menu-note">Stored safely in the tracker. Pick one to see it or put it in your game.</p>` : "");
   html += stored.length ? stored.map(v => `<button role="menuitem" data-hm="ver" data-key="${esc(v.key)}"><span>📦</span><span>${esc(v.name)}<small>${esc([verMeta(v.summary, false), v.backups.length ? `${v.backups.length} backup${v.backups.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") || v.made_from || "")}</small></span></button>`).join("")
-    : `<p class="hint" style="margin:2px 8px 4px">None yet. Store a copy, or save a backup as a new version, to make one.</p>`;
+    : `<p class="hint" style="margin:2px 8px 4px">None yet. Choose 📦 New Version above to make one.</p>`;
   if (r.game) html += `<p class="ctx-note">🎮 The Sims 2 is open, so versions can't be swapped right now.</p>`;
   else html += `<p class="ctx-note">Making a new version never deletes or changes the old one.</p>`;
   m.innerHTML = html;
   placeHoodMenu(parseFloat(m.style.left), parseFloat(m.style.top));
   if (m.contains(document.activeElement) || document.activeElement === document.body) m.querySelector("button")?.focus();
 }
+/* The three things that are easy to mix up, named and explained the same way in every menu, button
+   and pop-up: what each one makes, and what it does to the neighborhood in your game. */
+const KINDS = {
+  backup: {icon: "💾", name: "Back Up", what: "A safety snapshot of how it is now, to go back to if something goes wrong.", game: "Your game isn't changed", fx: "ok"},
+  version: {icon: "📦", name: "New Version", what: "A second, separate copy you can swap in and play, made from now or from a backup.", game: "Your game isn't changed", fx: "ok"},
+  maxis: {icon: "🏭", name: "Fresh Maxis Start", what: "A brand-new copy, as it came with the game. Yours is stored as a version first.", game: "Swaps the one in your game", fx: "swap"},
+};
+const effectHtml = (k, why) => why ? `<span class="effect no">${esc(why)}</span>` : `<span class="effect ${KINDS[k].fx}">${KINDS[k].fx === "ok" ? "✓" : "⇄"} ${KINDS[k].game}</span>`;
+function kindHtml(k, attrs, {why, name, role} = {}) {
+  const d = KINDS[k];
+  return `<button class="kind"${role ? ` role="${role}"` : ""} ${attrs}${why ? " disabled" : ""}><span class="ki" aria-hidden="true">${d.icon}</span>`
+    + `<span><b>${esc(name || d.name)}</b><small>${esc(d.what)}</small>${effectHtml(k, why)}</span></button>`;
+}
+/* Why one of the three can't be used right now (or nothing, if it can). */
+function kindWhy(k, {live, maxis, busy}) {
+  if (!live) return "Not in your game right now";
+  if (k === "maxis" && !maxis) return "Only for neighborhoods that came with the game";
+  if (busy) return "Another change is running";
+  if (k !== "backup" && gameOpen) return "Close The Sims 2 first";
+  return "";
+}
+/* Do one of the three for a neighborhood from the strip (hover card or right-click menu). */
+async function hoodDo(id, k) {
+  const h = hoods.find(x => x.id === id); if (!h) return;
+  try { verData = await api(`/api/versions?inst=${h.instance}`); } catch (e) { return toast(e.message, true); }
+  verAction({dataset: {verAct: {backup: "backup-live", version: "newver", maxis: "maxis"}[k], key: id}});
+}
+
 /* Pointing at a neighborhood shows a small card with its backups and other versions. It waits a
    moment, so it doesn't pop up while the mouse is just passing over the strip. */
 let hoodCardTimer = null, hoodCardFor = null;
@@ -980,7 +1032,8 @@ function showHoodCard(pill) {
   c.innerHTML = `<div class="ctx-head"><div><b>${esc(hoodLabel(h))}</b><small>${h.status === "missing" ? "Not in your game's save folder right now. Showing what the tracker remembers." : (id === current ? "Showing now" : "Click to show it") + ` · folder ${esc(h.folder)}`}</small>${h.version && h.version !== h.name ? `<small>Version in your game: <b>${esc(h.version)}</b></small>` : ""}</div></div>`
     + `<button data-hc="bk"><span>💾</span><span>${b ? `<b>${b} backup${b === 1 ? "" : "s"}</b> of this version` : `<span class="none">No backups of this version yet</span>`}</span><span class="go">›</span></button>`
     + `<button data-hc="ver"><span>📦</span><span>${v ? `<b>${v} other version${v === 1 ? "" : "s"}</b> stored in the tracker` : `<span class="none">No other versions</span>`}</span><span class="go">›</span></button>`
-    + `<p class="ctx-note">Right-click for quick actions.</p>`;
+    + `<div class="menu-head">What would you like to do?</div>`
+    + ["backup", "version", "maxis"].map(k => kindHtml(k, `data-hc-do="${k}"`, {why: kindWhy(k, {live: h.status === "live", maxis: h.maxis})})).join("");
   c.hidden = false;
   const r = pill.getBoundingClientRect();
   c.style.left = Math.max(8, Math.min(r.left, innerWidth - c.offsetWidth - 8)) + "px";
@@ -1000,6 +1053,8 @@ $("#hoods").addEventListener("mouseout", hoodCardLeave);
 $("#hoodCard").addEventListener("mouseout", hoodCardLeave);
 $("#hoodCard").addEventListener("mouseover", () => clearTimeout(hoodCardTimer));
 $("#hoodCard").addEventListener("click", e => {
+  const doIt = e.target.closest("[data-hc-do]");
+  if (doIt && !doIt.disabled && hoodCardFor) { const id = hoodCardFor; hideHoodCard(); return hoodDo(id, doIt.dataset.hcDo); }
   const b = e.target.closest("[data-hc]"), id = hoodCardFor; if (!b || !id) return;
   hideHoodCard();
   openPanel(b.dataset.hc === "bk" ? {kind: "versions", home: id, openBk: id, focus: id} : {kind: "versions", home: id});
@@ -1013,7 +1068,7 @@ $("#hoodMenu").addEventListener("click", e => {
   closeHoodMenu();
   if (kind === "show") return select(id);
   if (kind === "panel") return openPanel({kind: "versions", home: id});
-  if (kind === "backup") return verAction({dataset: {verAct: "backup-live", key: id}});
+  if (kind === "do") return hoodDo(id, b.dataset.kind);
   if (kind === "act") return openPanel({kind: "versions", home: id, then: {verAct: b.dataset.act, key: b.dataset.key}});
   if (kind === "bk") return openPanel({kind: "versions", home: id, openBk: b.dataset.key, focus: b.dataset.key, focusBk: b.dataset.backup});
   if (kind === "ver") return openPanel({kind: "versions", home: id, openBk: b.dataset.key, focus: b.dataset.key});
@@ -2384,14 +2439,14 @@ function verListHtml(r) {
       return `<button class="pick-row" data-ver-home="${esc(h.home)}">${pic}<span><b>${esc(h.hood)}</b><small>${esc(bits.join(" · "))}</small>${names}</span><span class="go">Open ›</span></button>`;
     }).join("");
 }
-/* The few rules worth knowing, in plain words. */
+/* The difference between the three, in plain words. */
 function verHowHtml(h) {
   const nm = h ? esc(h.hood) : "a neighborhood";
-  return `<ul class="ver-how">
-    <li><span>🎮</span><span>Your game holds <b>one version of ${nm}</b> at a time. Each version keeps its own notes, history and backups.</span></li>
-    <li><span>📦</span><span>Any <b>other versions wait in the tracker</b> until you swap one in. The one leaving your game is always stored first.</span></li>
-    <li><span>✅</span><span><b>Making a new version never deletes or changes the old one</b>, whether it's a copy, a backup saved as a version, or the Maxis original.</span></li>
-    <li><span>🗑</span><span>A version is only ever deleted if you choose <b>Delete</b> and type its name. It goes to the Recycle Bin.</span></li></ul>`;
+  return `<dl class="ver-how">
+    <dt>💾 Backup</dt><dd>A safety snapshot. You can't play it directly: you <b>restore</b> it to go back in time, or make a new version from it.</dd>
+    <dt>📦 Version</dt><dd>A whole, separate copy of ${nm}, with its own Sims, notes, history and backups. Your game holds one version at a time; the others wait here until you swap one in.</dd>
+    <dt>🏭 Fresh Maxis start</dt><dd>A brand-new copy of ${nm}, as it came with the game. The version you're playing is stored as a version first.</dd>
+    <dt>🛟 Nothing is lost</dt><dd>Making a backup or a version never changes or deletes anything. A version is only deleted if you choose Delete and type its name.</dd></dl>`;
 }
 /* Where everything is kept on this PC, with buttons to look. */
 function verWhereHtml(r, h) {
@@ -2416,28 +2471,30 @@ function verHoodHtml(h, r) {
         : "Put a stored version back below to play it again."}</p></div>`;
   html += `<h3 class="sec">📦 Stored in the tracker <span class="count">${h.stored.length}</span></h3>`;
   html += h.stored.length ? `<p class="hint ver-stored-note">Waiting safely in the tracker. Choose <b>▶ Put in My Game…</b> to play one; the version in your game is stored in its place.</p>` + h.stored.map(v => verCard(h, v, false, locked)).join("")
-    : `<p class="hint" style="margin-top:0">None yet. Use <b>📋 Store a Copy…</b>${h.maxis ? " or <b>🏭 Restore Maxis Original…</b>" : ""} above, or <b>Save as New Version…</b> on a backup, to make one.</p>`;
+    : `<p class="hint" style="margin-top:0">None yet. Choose <b>📦 New Version</b> above to make one${h.maxis ? `. <b>🏭 Fresh Maxis Start</b> also stores the one you're playing here` : ""}.</p>`;
   return html;
 }
 function verCard(h, v, live, locked) {
   const dis = locked ? " disabled" : "";
   const meta = live ? verMeta(v.summary) : [verMeta(v.summary, false), vSize(v.size)].filter(Boolean).join(" · ");
   const canCheck = live && h.home === current;
+  const why = k => k === "backup" ? (v.busy ? "A backup is being made" : r_jobRunning() ? "Another change is running" : "")
+    : kindWhy(k, {live: true, maxis: h.maxis, busy: r_jobRunning()}) || (verData?.game ? "Close The Sims 2 first" : "");
   const btns = live
-    ? `<button class="btn small primary" data-ver-act="backup-live" data-key="${esc(v.key)}"${v.busy || r_jobRunning() ? " disabled" : ""}>${v.busy ? `<span class="spinner"></span> Backing up…` : "💾 Back Up Now"}</button>`
-      + `<button class="btn small" data-ver-act="copy" data-key="${esc(v.key)}"${dis} title="Adds a new stored version that's a copy of this one. The one in your game carries on as it is.">📋 Store a Copy…</button>`
-      + (h.maxis ? `<button class="btn small" data-ver-act="maxis" data-key="${esc(v.key)}"${dis} title="Store this version, then let the game build a fresh copy of the neighborhood just as it came">🏭 Restore Maxis Original…</button>` : "")
+    ? `<div class="kind-q" style="flex-basis:100%">What would you like to do with it?</div><div class="kind-grid" style="flex-basis:100%">`
+      + ["backup", "version", "maxis"].map(k => kindHtml(k, `data-ver-act="${{backup: "backup-live", version: "newver", maxis: "maxis"}[k]}" data-key="${esc(v.key)}"`,
+          {why: why(k), name: k === "backup" && v.busy ? "Backing up…" : null})).join("") + `</div>`
     : `<button class="btn small primary" data-ver-act="switch" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="Swap this version into your game. The one there now is stored first.">▶ Put in My Game…</button>`
-      + `<button class="btn small" data-ver-act="backup-stored" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")}>💾 Back Up</button>`
+      + `<button class="btn small" data-ver-act="backup-stored" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="A safety snapshot of this stored version. Nothing is changed.">💾 Back Up</button>`
       + `<span class="spacer" style="flex:1"></span><button class="btn small link danger" data-ver-act="delete" data-key="${esc(v.key)}"${r_jobRunning() ? " disabled" : ""} title="Delete this stored version (you'll be asked to type its name)">🗑 Delete…</button>`;
   const bk = v.backups.length
     ? `<ul class="bk-list">${v.backups.map(b => `<li data-bk-row="${esc(b.name)}"><div class="bk-top"><b>${esc(when(b.made))}</b>${/\(before restoring\)/.test(b.name) ? ` <span class="tag grey" title="Made automatically just before a backup was put back">before a restore</span>` : ""}`
         + `<span class="hint" style="margin:0 0 0 auto">${vSize(b.size)}</span></div><div class="bk-acts">`
         + (canCheck ? `<button class="btn link small" data-ver-check="${esc(b.name)}" title="See whether any Sims, households or family links in this backup are missing now">Check</button>` : "")
-        + `<button class="btn link small" data-ver-act="frombk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""} title="Adds this backup as a separate stored version. ${esc(v.name)} stays exactly as it is.">📦 Save as New Version…</button>`
-        + `<button class="btn link small" data-ver-act="restore" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${dis} title="Turns ${esc(v.name)} back into this backup (a backup of how it is now is made first)">↩ Restore…</button></div></li>`).join("")}</ul>`
+        + `<button class="btn link small" data-ver-act="frombk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""} title="Makes a separate version from this backup. ${esc(v.name)} isn't changed.">📦 New Version from This…</button>`
+        + `<button class="btn link small" data-ver-act="restore" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${dis} title="Turns ${esc(v.name)} back to how it was then (a backup of how it is now is made first)">↩ Restore…</button></div></li>`).join("")}</ul>`
       + (canCheck ? `<div id="bkCheck"></div>` : "")
-    : `<p class="hint" style="margin:4px 0 0">No backups of this version yet.${live ? " Use 💾 Back Up Now, or turn on automatic backups in Backup settings below." : ""}</p>`;
+    : `<p class="hint" style="margin:4px 0 0">No backups of this version yet.${live ? " Choose 💾 Back Up above, or turn on automatic backups in Backup settings below." : ""}</p>`;
   return `<div class="ver-card${live ? " live" : ""}" data-ver-card="${esc(v.key)}">
     <div class="ver-head"><span class="ver-badge">${live ? "▶ In your game" : "📦 Stored"}</span>
       <label class="sr" for="vn-${esc(v.key)}">Name of this version</label><input class="vname" id="vn-${esc(v.key)}" value="${esc(v.name)}" maxlength="80" data-ver-rename="${esc(v.key)}" title="Click to rename this version"></div>
@@ -2467,7 +2524,7 @@ function verSettingsHtml(r) {
 async function verRun(body) {
   try {
     const r = await api("/api/versions", body);
-    if (r.started) { verResult = null; verReopen = {kind: "versions", home: panel?.home ?? null}; watchVersionJob(); }
+    if (r.started) { verResult = null; verReopen = {kind: "versions", home: panel?.home ?? (body.home || verFind(body.key || "").h?.home || null)}; watchVersionJob(); }
     return r;
   } catch (e) { toast(e.message, true); return null; }
 }
@@ -2502,25 +2559,40 @@ async function verAction(btn) {
       let r = await api(`/api/backup/${encodeURIComponent(key)}`, {});
       if (r.game && confirm("The Sims 2 is open. A backup is safest with the game closed, or at least not while it's saving. Back up anyway?"))
         r = await api(`/api/backup/${encodeURIComponent(key)}`, {anyway: true});
-      if (r.started) toast("💾 Backing up… you can keep using the tracker");
+      if (r.started) toast("💾 Backing up… Your game isn't changed, and you can keep using the tracker");
       if (r.busy) toast("A backup is already being made");
       if (panel?.kind === "versions") renderVersionsPanel();
     } catch (e) { toast(e.message, true); }
     return;
   }
   if (act === "backup-stored") return verRun({action: "backup", key});
-  if (act === "copy") {
-    const name = await ask({title: "Store a copy", ok: "Store the Copy",
-      html: `<p>The tracker adds a new stored version of ${hoodName}: a copy of <b>${esc(v.name)}</b>, with its notes and history.</p>
-             <p class="safe-note">✅ <b>${esc(v.name)}</b> isn't changed or deleted. It stays in your game and carries on just as it is.</p>`,
-      input: {label: "Name for the copy", value: `${v.name} (copy ${today})`}});
-    if (name) verRun({action: "copy", home: key, name});
+  if (act === "newver") {
+    const safety = n => /\(before restoring\)/.test(n) ? " · made before a restore" : "";
+    const opt = (val, title, sub, on) => `<label class="ask-opt"><input type="radio" name="nvFrom" value="${esc(val)}"${on ? " checked" : ""}><span><b>${esc(title)}</b><small>${esc(sub)}</small></span></label>`;
+    const done = ask({title: `📦 New version of ${h.hood}`, ok: "Make the New Version",
+      html: `<p>A second, separate copy of ${hoodName} that you can swap into your game and play whenever you like. It gets its own notes, history and backups.</p>
+             <p class="safe-note">✓ <b>${esc(v.name)}</b> isn't changed or deleted, and stays in your game. Nothing is swapped.</p>
+             <div class="ask-label">Make it from:</div><div class="ask-list">`
+        + opt("", "Your game, as it is now", `${v.name}${verMeta(v.summary) ? " · " + verMeta(v.summary) : ""}`, true)
+        + v.backups.map(b => opt(b.name, `The backup from ${when(b.made)}`, `💾 ${vSize(b.size)}${safety(b.name)}`)).join("") + `</div>`,
+      input: {label: "Name for the new version", value: `${h.hood} (${today})`}});
+    $("#ask").querySelectorAll('input[name="nvFrom"]').forEach(r => r.onchange = () => {
+      const b = v.backups.find(x => x.name === r.value);
+      $("#askIn").value = b ? `${h.hood} (backup ${vDate(b.made)})` : `${h.hood} (${today})`;
+    });
+    const name = await done;
+    if (!name) return;
+    const from = $("#ask").querySelector('input[name="nvFrom"]:checked')?.value || "";
+    verRun(from ? {action: "from_backup", key, backup: from, name} : {action: "copy", home: key, name});
     return;
   }
   if (act === "maxis") {
-    const name = await ask({title: `Restore the Maxis original of ${h.hood}`, ok: "Store It and Restore the Original",
-      html: `<p class="safe-note">✅ <b>${esc(v.name)}</b> isn't deleted. It's moved out of your game and stored in the tracker, with its notes, history and backups. You can swap it back any time.</p>
-             <p>Next time you start The Sims 2, the game builds a fresh copy of ${hoodName} just as it came, as if you'd moved its folder out of your Documents by hand.</p>`,
+    const name = await ask({title: `🏭 Fresh Maxis start for ${h.hood}`, ok: "Store Mine and Start Fresh",
+      html: `<p>This gives you a brand-new ${hoodName}, exactly as it came with the game. What happens:</p>
+             <ol style="margin:0 0 10px;padding-left:20px"><li><b>${esc(v.name)}</b> is taken out of your game and stored here as a version, with its notes, history and backups. <b>It isn't deleted.</b></li>
+             <li>Next time you start The Sims 2, the game builds the fresh copy by itself.</li>
+             <li>To go back, choose <b>▶ Put in My Game</b> on the stored version.</li></ol>
+             <p class="warnbox" style="margin-bottom:0">⇄ This swaps the neighborhood in your game. If you only want a safety copy, cancel and choose 💾 Back Up; to keep a copy alongside, choose 📦 New Version.</p>`,
       input: {label: "Name for the version being stored", value: v.name === h.hood ? `${v.name} (my game, ${today})` : v.name}});
     if (name) verRun({action: "maxis", home: key, store_as: name});
     return;
@@ -2547,14 +2619,14 @@ async function verAction(btn) {
   if (act === "restore") {
     const ok = await ask({title: "Restore this backup?", ok: "Restore the Backup", danger: true,
       html: `<p class="warnbox">⚠ This replaces <b>${esc(v.name)}</b>${live ? " in your game" : ""} with the backup from <b>${esc(when(b.made))}</b>. Anything played in this version since then will be gone from it.</p>
-             <p>To be safe, the tracker first makes a backup of how it is now, so you can change your mind. If you'd rather keep both, cancel and choose <b>📦 Save as New Version…</b> instead.</p>`});
+             <p>To be safe, the tracker first makes a backup of how it is now, so you can change your mind. If you'd rather keep both, cancel and choose <b>📦 New Version from This…</b> instead.</p>`});
     if (ok) verRun({action: "restore", key, backup: b.name});
     return;
   }
   if (act === "frombk") {
-    const name = await ask({title: "Save the backup as a new version", ok: "Save as New Version",
-      html: `<p>The backup from <b>${esc(when(b.made))}</b> becomes a new stored version of ${hoodName}, with the notes and history from up to then.</p>
-             <p class="safe-note">✅ <b>${esc(v.name)}</b> isn't changed or deleted${live ? ", and stays in your game" : ""}. The backup is kept too.</p>`,
+    const name = await ask({title: "📦 New version from this backup", ok: "Make the New Version",
+      html: `<p>The backup from <b>${esc(when(b.made))}</b> becomes a second, separate version of ${hoodName} that you can swap in and play, with the notes and history from up to then.</p>
+             <p class="safe-note">✓ <b>${esc(v.name)}</b> isn't changed or deleted${live ? ", and stays in your game" : ""}. The backup is kept too.</p>`,
       input: {label: "Name for the new version", value: `${h.hood} (backup ${vDate(b.made)})`}});
     if (name) verRun({action: "from_backup", key, backup: b.name, name});
   }
@@ -2616,7 +2688,7 @@ function backupCheckHtml(r, made) {
   const bad = r.missing.length + r.lost_households.length + links.length;
   const li = arr => `<ul class="bk-found">${arr.map(x => `<li>${x}</li>`).join("")}</ul>`;
   return `<div class="bk-result"><h4>Backup from ${esc(when(made))} compared with now</h4>`
-    + (bad ? `<div class="banner" role="status">⚠ <div><b>Some things in this backup are missing now.</b> If that's not what you expected, this backup still has them: use <b>Restore…</b> to put it back, or <b>Save as New Version…</b> to keep it alongside.</div></div>`
+    + (bad ? `<div class="banner" role="status">⚠ <div><b>Some things in this backup are missing now.</b> If that's not what you expected, this backup still has them: use <b>↩ Restore…</b> to put it back, or <b>📦 New Version from This…</b> to keep it alongside.</div></div>`
            : `<div class="banner good">✅ <div><b>Nothing missing.</b> Every Sim and household in this backup is still in your neighborhood, and their family links match.</div></div>`)
     + `<p class="hint">In the backup: ${r.then.sims} Sims in ${r.then.households} households. Now: ${r.now.sims} Sims in ${r.now.households} households${r.new ? ` (${r.new} new since)` : ""}.</p>`
     + (r.missing.length ? `<h4>Sims missing now</h4>` + li(r.missing.map(x => `<b>${esc(x.name)}</b> <span class="hint">${esc([x.age, x.household && x.household + " household"].filter(Boolean).join(" · "))}</span>`)) : "")
@@ -2727,15 +2799,16 @@ function renderHelpPanel() {
     <h2 class="help-group" id="hg4">Backups, data &amp; settings</h2>
     <h3>💾 Backups</h3>
     <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the newest one of each, in its own folder; you can keep more in Backup settings. You can also click <b>💾 Back Up Now</b> in <b>🗂 Versions &amp; Backups</b> before trying something risky.</p>
-    <p>Open a backup's list (under any version) to <b>Restore…</b> it, which puts that backup back in place of the version (the tracker backs up what's there first, just in case), or <b>Save as New Version…</b>, which keeps it as a separate version and leaves the one you're playing alone.</p>
+    <p>Open a backup's list (under any version) to <b>↩ Restore…</b> it, which turns the version back to how it was then (the tracker backs up what's there first, just in case), or <b>📦 New Version from This…</b>, which keeps it as a separate version and leaves the one you're playing alone.</p>
     <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighborhood now. It's a quick way to spot damage and to know which backup to put back. The backup settings are at the bottom of the 🗂 Versions &amp; Backups screen.</p>
     <h3>🗂 Neighborhood versions</h3>
     <p>A version is a whole, separate copy of a neighborhood. One version of each neighborhood is in your game; any others are kept safely in the tracker's <b>Neighborhood Versions</b> folder (next to its backups) until you want them. Each version keeps its own notes, history and backups, and you can give each one a name, like “Legacy challenge” or “Fresh start”, by clicking its name.</p>
     <p>Open it with the <b>🗂 Versions &amp; Backups</b> button next to your neighborhoods. <b>Point at any neighborhood</b> to see how many backups and other versions it has, or right-click it for quick actions. The small text under each neighborhood's name shows how many backups and other versions it has. Making a new version never deletes or changes the old one.</p>
     <ul>
       <li><b>▶ Put in My Game…</b> swaps a stored version into the game. The version that was there is stored first, so nothing is lost.</li>
-      <li><b>📋 Store a Copy…</b> keeps a copy of the version you're playing, which carries on as it is.</li>
-      <li><b>🏭 Restore Maxis Original…</b> (for neighborhoods that came with the game, like Pleasantview) stores the version you're playing and takes it out of the game. Next time you start The Sims 2, it builds a fresh copy just as it came, the same as moving the folder out of your Documents by hand.</li>
+      <li><b>💾 Back Up</b> makes a safety snapshot. Your game isn't changed. A backup isn't playable by itself: you restore it, or make a new version from it.</li>
+      <li><b>📦 New Version</b> makes a second, separate copy you can swap in and play, from your game as it is now or from any backup. Your game isn't changed.</li>
+      <li><b>🏭 Fresh Maxis Start</b> (for neighborhoods that came with the game, like Pleasantview) stores the version you're playing as a version and takes it out of the game. Next time you start The Sims 2, it builds a fresh copy just as it came, the same as moving the folder out of your Documents by hand.</li>
       <li><b>🗑 Delete…</b> is only for stored versions, and only after you type the version's name. It goes to the Recycle Bin with its backups.</li>
     </ul>
     <p>Swapping, restoring and putting back only work while The Sims 2 is closed.</p>

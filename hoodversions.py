@@ -407,8 +407,8 @@ class Manager:
         if folder.upper() not in maxis_originals():
             raise ValueError("The game has no original copy of this neighborhood to rebuild from.")
         vid = self._store_live(home, store_as)
-        return (f"“{self.store.version(vid)['name']}” is stored safely. Start The Sims 2 and it will build a fresh, "
-                f"original copy of the neighborhood.")
+        return (f"“{self.store.version(vid)['name']}” is stored safely as a version. Start The Sims 2 and it will build "
+                f"a brand-new copy of the neighborhood, as it came with the game.")
 
     def copy_live(self, home, name):
         path = self.live_path(home)
@@ -421,7 +421,7 @@ class Manager:
         self.store.add_version(vid, home, name, f"Copy of the version in your game, {time.strftime('%d %b %Y, %H:%M')}", size=folder_size(dst)[0])
         self.store.copy_hood_data(home, shelf_key(vid))
         self._write_about(vid)
-        return f"Stored a copy called “{name}”."
+        return f"Made a new version, “{name}”. Your game wasn't changed."
 
     def from_backup(self, key, backup, name):
         _, _, home = self.owner(key)
@@ -440,7 +440,7 @@ class Manager:
                                size=folder_size(dst)[0])
         self.store.copy_hood_data(key, shelf_key(vid), until=made)
         self._write_about(vid)
-        return f"Stored the backup as a new version, “{name}”."
+        return f"Made a new version, “{name}”, from the backup. Your game wasn't changed."
 
     def restore(self, key, backup):
         path, v, home = self.owner(key)

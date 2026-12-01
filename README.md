@@ -142,8 +142,13 @@ each version and backup is kept.
   backups.
   - **▶ Put in My Game…** swaps a stored version in. The one that was there is
     stored first, so nothing is lost.
-  - **📋 Store a Copy…** keeps a copy of the version you're playing.
-  - **🏭 Restore Maxis Original…** (for neighborhoods that came with the game)
+  - The three choices are named the same everywhere, each with what it does
+    to your game:
+    - **💾 Back Up:** a safety snapshot. Your game isn't changed.
+    - **📦 New Version:** a second, separate copy you can swap in and play,
+      made from now or from a backup. Your game isn't changed.
+    - **🏭 Fresh Maxis Start:** swaps the one in your game for a brand-new copy.
+  - **🏭 Fresh Maxis Start** (for neighborhoods that came with the game)
     stores the version you're playing and takes it out of the game. The next
     time you start The Sims 2, it builds a fresh copy just as it came, the same
     as moving the folder out of your Documents by hand.
@@ -154,7 +159,7 @@ each version and backup is kept.
   version's backups to:
   - **Restore…** a backup in place of that version. The tracker backs up what's
     there first, just in case.
-  - **Save as New Version…**, which keeps the backup as a separate version.
+  - **📦 New Version from This…**, which keeps the backup as a separate version.
   - **Check** whether anything in it is missing now.
   - Use **Back Up Now** before anything risky.
 
