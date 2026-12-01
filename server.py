@@ -48,7 +48,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.45"
+VERSION = "6.46"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -553,7 +553,7 @@ class Watcher(threading.Thread):
         if now - self._last_backup_check > 3600:
             self._last_backup_check = now
             try:
-                made = self.store.backup(os.path.join(self.data_dir, "backups"))
+                made = self.store.backup(os.path.join(self.data_dir, "backups"), keep=self.store.setting("data_copies", 7))
                 if made:
                     log.info("Daily backup: %s", made)
             except Exception:  # noqa: BLE001
@@ -1559,6 +1559,9 @@ class Handler(BaseHTTPRequestHandler):
                     st = None
                 if st:
                     self.store.add_map_state(hood, b["order"], st, "backup:" + b["name"])
+                # remembered even when nobody moved (no new step) or it couldn't be read, so it's read only once
+                read = self.store.setting(f"map_read:{hood}", []) or []
+                self.store.set_setting(f"map_read:{hood}", (read + [b["name"]])[-500:])
         finally:
             with self.app.map_lock:
                 self.app.map_jobs.pop(hood, None)
@@ -1573,7 +1576,7 @@ class Handler(BaseHTTPRequestHandler):
             if data and data.get("lots"):
                 self.store.add_map_state(hood, data["stamp"] or time.time(), hoodmap.state_from_data(data), "save")
                 states = self.store.map_states(hood)
-        done = self.store.map_sources(hood)
+        done = self.store.map_sources(hood) | {"backup:" + n for n in self.store.setting(f"map_read:{hood}", []) or []}
         todo = [b for b in savebackup.list_backups(self.watcher.data_dir, hood) if "backup:" + b["name"] not in done]
         with self.app.map_lock:
             importing = self.app.map_jobs.get(hood)
@@ -1825,6 +1828,7 @@ class Handler(BaseHTTPRequestHandler):
                                         "game_folder": game_dir, "backups_folder": os.path.join(self.watcher.data_dir, savebackup.ROOT_NAME),
                                         "space": self._space(),
                                         "keep": self.store.setting("backup_keep", 1), "auto": self.store.setting("backup_auto", True),
+                                        "data_copies": self.store.setting("data_copies", 7),
                                         "copy_dir": self.store.setting("backup_copy_dir"),
                                         "last": dict(self.watcher.backup_result), "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
             m = re.fullmatch(r"/api/hood/([^/]+)/backups", path)
@@ -2288,6 +2292,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.store.set_setting("backup_auto", bool(body["auto"]))
                 if "keep" in body:
                     self.store.set_setting("backup_keep", max(1, min(int(body["keep"]), 20)))
+                if "data_copies" in body:   # daily copies of the tracker's own data (notes, history)
+                    if body["data_copies"] not in (3, 7, 14, 30):
+                        return self._send(400, {"error": "bad request"})
+                    self.store.set_setting("data_copies", body["data_copies"])
                 if body.get("copy_dir") == "pick":
                     chosen = pick_folder("Choose a second place for neighborhood backups, such as another drive, "
                                          "a USB stick or your OneDrive folder.", new_folder=True)

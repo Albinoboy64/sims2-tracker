@@ -453,7 +453,7 @@ h3.sec { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; colo
 .node .face { width: 46px; height: 46px; font-size: 14px; }
 .node.nofaces { width: 165px; }
 .node .txt { min-width: 0; flex: 1; }
-.node .nm { font-weight: 700; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node .nm { font-weight: 700; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
 .node .sub { font-size: 12px; color: var(--muted); display: block; }
 .node .rel { font-size: 12px; color: var(--accent-strong); font-weight: 700; display: block; }
 .node .center { position: absolute; top: 3px; right: 4px; font-size: 14px; color: var(--muted); padding: 2px 5px; border-radius: 5px; }
@@ -1218,6 +1218,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.46", ["Final polish: the map no longer re-reads the same backup over and over when nobody had moved (its progress bar now finishes).",
+            "Family Tree names are shown in full (on two lines when long).",
+            "Choose how many daily copies of the tracker's own data to keep (🗂 Versions & Backups → Backup settings).",
+            "Empty Stats charts offer to fill in from old copies of the neighborhood."], []],
   ["6.45", ["History from before the tracker: each Sim's life so far, told from the memories the game keeps, in their History tab.",
             "📥 Add history from old copies: copies of a neighborhood you kept (folders or zips) fill in History with real dates, earlier Stats and earlier map steps.",
             "Album pictures appear in What's New and each household's History on the day they were taken."],
@@ -4627,12 +4631,13 @@ async function oldCopies() {
       if (r.message) return toast(r.message, true);
       toast(`📥 ${r.copies} cop${r.copies === 1 ? "y" : "ies"} read (${fmt(r.from)} to ${fmt(r.to)}): ${r.added.toLocaleString()} changes added to History`);
       if (panel) renderPanel();
+      if ($("#statsview").classList.contains("show")) openStats();
     } catch (e) { d.close(); toast(e.message, true); }
   };
   $("#copiesFolder").onclick = () => run("folder");
   $("#copiesZip").onclick = () => run("zip");
   $("#copiesForget") && ($("#copiesForget").onclick = async () => {
-    try { const r = await api("/api/oldcopies", {hood: current, action: "forget"}); d.close(); toast(`History from ${r.removed} old cop${r.removed === 1 ? "y" : "ies"} taken out`); if (panel) renderPanel(); }
+    try { const r = await api("/api/oldcopies", {hood: current, action: "forget"}); d.close(); toast(`History from ${r.removed} old cop${r.removed === 1 ? "y" : "ies"} taken out`); if (panel) renderPanel(); if ($("#statsview").classList.contains("show")) openStats(); }
     catch (e) { toast(e.message, true); }
   });
   d.showModal();
@@ -5238,6 +5243,8 @@ function verSettingsHtml(r) {
     <p class="hint" style="margin:2px 0 10px 26px">Once the game is closed, for every neighborhood you saved.</p>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Keep the newest <select id="bkKeep" class="bk-keep">${[1, 2, 3, 5, 10].map(n => `<option ${n === r.keep ? "selected" : ""}>${n}</option>`).join("")}</select> backup${r.keep === 1 ? "" : "s"} of each version</label>
     <p class="hint" style="margin:-6px 0 10px">1 saves disk space. Keeping 2 or 3 means you can go further back if a problem isn't spotted straight away.</p>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:4px">Keep <select id="dataCopies" class="bk-keep">${[3, 7, 14, 30].map(n => `<option ${n === (r.data_copies || 7) ? "selected" : ""}>${n}</option>`).join("")}</select> daily copies of the tracker's own data</label>
+    <p class="hint" style="margin:0 0 10px">Your notes, goals and history, copied once a day into the tracker's <code>backups</code> folder in case its data is ever damaged. Each copy is about the size of the tracker's data (often 20 to 50 MB).</p>
     <div class="bk-copy"><span>📁 Second copy: <b>${r.copy_dir ? "on" : "off"}</b></span>
     <button class="btn small" id="bkCopyPick">${r.copy_dir ? "Change Folder…" : "Choose a Folder…"}</button>${r.copy_dir ? `<button class="btn link small danger" id="bkCopyOff">Stop Copying</button>` : ""}</div>
     ${r.copy_dir ? `<p class="hint" style="margin:2px 0 0;overflow-wrap:anywhere">${esc(r.copy_dir)}</p>` : ""}
@@ -5422,6 +5429,8 @@ $("#dBody").addEventListener("change", async e => {
     catch (err) { toast(err.message, true); }
   } else if (t.id === "bkAuto") {
     api("/api/backup-settings", {auto: t.checked}).then(() => toast(t.checked ? "Automatic backups on" : "Automatic backups off")).catch(err => toast(err.message, true));
+  } else if (t.id === "dataCopies") {
+    api("/api/backup-settings", {data_copies: +t.value}).then(() => toast("Saved ✓ (older copies go at the next daily copy)")).catch(err => toast(err.message, true));
   } else if (t.id === "bkKeep") {
     api("/api/backup-settings", {keep: +t.value}).then(() => { toast("Saved ✓"); renderVersionsPanel(); }).catch(err => toast(err.message, true));
   }
@@ -6484,7 +6493,7 @@ const compact = v => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, "
 function lineChart(series, yfmt = compact, unit = "") {
   const W = 600, H = 230, L = 48, R = series.length <= 4 && series.length > 1 ? 92 : 14, T = 10, B = 26;
   const pts = series.flatMap(s => s.points);
-  if (new Set(pts.map(p => Math.round(p[0]))).size < 2) return `<p class="hint">Not enough saves yet. This chart fills in as you play and save.</p>`;
+  if (new Set(pts.map(p => Math.round(p[0]))).size < 2) return `<p class="hint">Not enough saves yet. This chart fills in as you play and save, or right away from <button class="btn link small" data-old-copies type="button">📥 old copies of this neighborhood</button> if you kept any.</p>`;
   let t0 = Math.min(...pts.map(p => p[0])), t1 = Math.max(...pts.map(p => p[0]));
   if (t1 === t0) t1 = t0 + 86400;
   const ymax = niceMax(Math.max(...pts.map(p => p[1]))), ymin = Math.min(0, ...pts.map(p => p[1]));

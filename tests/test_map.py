@@ -213,6 +213,25 @@ class MapRouteTests(TempCase):
         code, area = self.req("GET", f"/api/hood/{self.home}/map/main.json")
         self.assertEqual((code, [l["name"] for l in area["lots"]], len(area["roads"])), (200, ["12 Sim Lane"], 1))
 
+    def test_a_backup_where_nobody_moved_is_read_only_once(self):
+        """v6.46: a backup that adds no step to the time slider used to be read again on every refresh."""
+        import savebackup
+        folder = savebackup.folder_for(self.data, self.home)
+        os.makedirs(folder, exist_ok=True)
+        with zipfile.ZipFile(os.path.join(folder, "Test Valley 2026-01-01 10.00.zip"), "w") as z:
+            z.write(os.path.join(self.hoods_dir, self.CODE, f"{self.CODE}_Neighborhood.package"), f"{self.CODE}/{self.CODE}_Neighborhood.package")
+        same = hoodmap.state_from_backup(os.path.join(folder, "Test Valley 2026-01-01 10.00.zip"))
+        self.store.add_map_state(self.home, time.mktime((2025, 6, 1, 0, 0, 0, 0, 0, -1)), same, "save")   # nobody moved since
+        before = len(self.store.map_states(self.home))
+        self.assertTrue(self.req("GET", f"/api/hood/{self.home}/map")[1]["importing"])
+        for _ in range(100):
+            if not self.httpd.app.map_jobs:
+                break
+            time.sleep(0.05)
+        body = self.req("GET", f"/api/hood/{self.home}/map")[1]
+        self.assertFalse(body["importing"], "the same backup was read again")
+        self.assertEqual(len(self.store.map_states(self.home)), before, "nobody moved, so no new step: the case that used to loop")
+
     def test_bad_map_requests(self):
         self.assertEqual(self.req("GET", f"/api/hood/{self.home}/map/nope.json")[0], 404)
         self.assertEqual(self.req("GET", f"/api/hood/{self.home}/map/..%2Fx.json")[0], 404)
