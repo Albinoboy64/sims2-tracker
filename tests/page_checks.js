@@ -116,7 +116,7 @@
     const tools = ["rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn",
                    "guidesBtn", "lotsBtn", "mapBtn", "famousBtn", "ccBtn", "healthBtn", "verBtn", "settingsBtn", "helpBtn"];
     for (const id of tools) {
-      await check(`${q("#" + id).childNodes[0].textContent.replace(/[^ -~]/g, "").trim()} opens, shows every tab and closes`, async () => {
+      await check(`${(q("#" + id).getAttribute("aria-label") || q("#" + id).childNodes[0].textContent).replace(/[^ -~]/g, "").trim()} opens, shows every tab and closes`, async () => {
         q("#" + id).click();
         await until(overlayOpen, "it to open");
         await settle();

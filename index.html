@@ -175,6 +175,31 @@ button.tag { cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; 
 .tlabel { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-right: 2px; }
 .tools .search { margin-right: 4px; }
 .corner { display: flex; gap: 6px; }
+.corner .btn { display: inline-flex; align-items: center; gap: 5px; }
+/* Smaller or scaled screens (a 1920-wide screen at 125-150% is 1280-1536 wide here): the header keeps the
+   table in view. Group names and corner words step back first (dividers and tooltips stay), then spacing. */
+@media (max-width: 1700px) {
+  .corner .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .corner .btn.small { padding: 5px 9px; font-size: 15px; min-width: 34px; justify-content: center; }
+  .tlabel { display: none; }
+  .tgroup { padding-left: 6px; margin-left: 2px; }
+}
+@media (max-width: 1150px) {   /* a small laptop, or a big screen at 150% */
+  .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hoods { min-width: 200px; }
+  .tools > .btn, .tools > details > summary.btn, .tgroup > .btn { padding: 4px 6px !important; font-size: 12px !important; }
+  .tools .search { flex-basis: 150px !important; min-width: 120px !important; }
+  .tgroup { gap: 4px; }
+}
+@media (max-width: 1440px) {
+  .st-more { display: none; }
+  .brand-row { padding: 8px 16px 6px; gap: 8px 14px; }
+  .brand { font-size: 17px; }
+  .tools { padding: 0 16px 8px; gap: 5px 4px; }
+  .tools > .btn, .tools > details > summary.btn, .tgroup > .btn { padding: 5px 8px; font-size: 12.5px; }
+  .tools .search { flex-basis: 190px !important; }
+  .legend { padding: 0 16px 8px; }
+}
 .feed-pic { max-width: 140px; width: 100%; border-radius: 8px; margin-top: 4px; cursor: zoom-in; display: block; }
 .feed li.past .when { display: none; }
 /* guided tours */
@@ -708,6 +733,8 @@ details.bfold > div { padding: 0 2px 10px; }
 .pick-row b { margin-right: 2px; }
 .goal-sel { width: 210px; text-overflow: ellipsis; background: transparent; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; padding: 3px 4px; font: inherit; font-size: 12.5px; cursor: pointer; }
 .goal-sel.set { color: var(--ink); border-style: solid; background: var(--panel); }
+.goal-sel:not(.set) { opacity: 0; }   /* like "+ Add Note": shown when you point at the row or tab to it */
+tr:hover .goal-sel:not(.set), .goal-sel:not(.set):focus { opacity: 1; }
 .goal-sel.done { border-color: var(--accent); }
 .goal-sel option { color: var(--ink); background: var(--panel); }
 dialog.ask { border: 1px solid var(--line); border-radius: 14px; padding: 0; width: min(480px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
@@ -956,7 +983,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 <a class="skip" href="#main">Skip to the table</a>
 <header class="top" id="top">
   <div class="brand-row">
-    <h1 class="brand"><span class="plumbob" aria-hidden="true"></span>Sims 2 Tracker</h1>
+    <h1 class="brand" title="Sims 2 Tracker"><span class="plumbob" aria-hidden="true"></span><span class="brand-name">Sims 2 Tracker</span></h1>
     <details class="menu" id="locMenu" hidden>
       <summary class="btn loc-btn" title="Switch between your Sims 2 games and save folders">🎮 <span id="locName">Game</span> ▾</summary>
       <div class="menu-panel loc-panel" id="locPanel"></div>
@@ -967,10 +994,10 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
     <div class="ctx hood-card" id="hoodCard" hidden></div>
     <div class="status" role="status"><span class="dot idle" id="dot"></span><span id="status">Starting…</span></div>
     <div class="corner"><button class="btn small upd-chip" id="updChip" type="button" hidden title="A new version of the tracker is ready. Click for what's new and to update.">✨ Update ready</button>
-      <a class="btn small" id="exportBtn" href="#" title="Download this neighborhood as an Excel spreadsheet">⬇ Export</a>
-      <button class="btn small" id="settingsBtn" title="Settings: game folders, your data, and closing the tracker">⚙ Settings</button>
-      <button class="btn small" id="toursBtn" type="button" title="Guided tours of every part of the tracker">🎓 Tours</button>
-      <button class="btn small" id="helpBtn" title="How the tracker works">? Help</button></div>
+      <a class="btn small" id="exportBtn" href="#" title="Export: download this neighborhood as an Excel spreadsheet" aria-label="Export"><span aria-hidden="true">⬇</span><span class="lbl">Export</span></a>
+      <button class="btn small" id="settingsBtn" title="Settings: game folders, your data, and closing the tracker" aria-label="Settings"><span aria-hidden="true">⚙</span><span class="lbl">Settings</span></button>
+      <button class="btn small" id="toursBtn" type="button" title="Tours: guided tours of every part of the tracker" aria-label="Tours"><span aria-hidden="true">🎓</span><span class="lbl">Tours</span></button>
+      <button class="btn small" id="helpBtn" title="Help: how the tracker works" aria-label="Help"><span aria-hidden="true">?</span><span class="lbl">Help</span></button></div>
   </div>
   <div class="tools">
     <div class="search">
@@ -1215,6 +1242,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.49", ["A tidier screen: the header takes far less room on laptops and scaled screens (half as much on a small laptop), so you see more of the table.",
+            "The top-right buttons are now compact icons (point at one to see what it is), and the tips under the toolbar hide once you've had the tour.",
+            "The Custom Goal column only shows its picker when you point at a row, like Add Note."], []],
   ["6.48", ["Safer custom content: updating the same mod twice before saying it works no longer loses the original, and Undo always brings back what you had.",
             "Downloads and unpacking are checked more strictly (https only, and .rar/.7z archives are checked before anything is unpacked); old copies and backups of mods leave the space the game needs.",
             "Storing or swapping a neighborhood now always puts everything back if a step fails, and each neighborhood keeps its own life stories.",
@@ -1394,7 +1424,7 @@ async function whatsNewCheck(version) {
   if (vCmp(seen, version) < 0) whatsNew(seen, version, false);
 }
 $("#toursBtn").onclick = () => tourMenu();
-$(".legend").classList.toggle("off", !!store.get("tipsOff", false));
+$(".legend").classList.toggle("off", !!store.get("tipsOff", store.get("toured", false)));   // the tour teaches the same
 $("#tipsHide").onclick = () => { store.set("tipsOff", true); $(".legend").classList.add("off"); toast("Tips hidden. 🎓 Tours explains everything; ⚙ Settings brings them back"); };
 
 /* A few seconds after each save: what changed, in one line (the full list is in What's New). */
@@ -1987,7 +2017,8 @@ function setStatus() {
   }
   $("#dot").className = "dot" + (live ? "" : " idle");
   const saved = new Date(data.stamp * 1000).toDateString() === new Date().toDateString() ? clock(data.stamp) : when(data.stamp);
-  $("#status").textContent = live ? `${gameOpen ? "🎮 Game running · tracker resting" : "Up to date"} · last save ${saved}` : `Not in your game folder · copy from ${when(data.stamp)}`;
+  $("#status").innerHTML = live ? `${gameOpen ? "🎮 Game running<span class=\"st-more\"> · tracker resting</span>" : "Up to date"}<span class="st-more"> · last save ${esc(saved)}</span>`
+    : `Not in your game folder<span class="st-more"> · copy from ${esc(when(data.stamp))}</span>`;   // the rest is in the tooltip on narrow windows
   $("#status").title = !live ? "This neighborhood isn't in your game's save folder right now, so you're seeing what the tracker remembers."
     : gameOpen ? `The Sims 2 is open, so the tracker runs at low priority and keeps out of the game's way. Saves still show here within a few seconds; the health check and new album pictures wait until you close the game. Last save ${when(data.stamp)}.`
     : `Watching your game. Last save ${when(data.stamp)}. Save in The Sims 2 and this page updates within a few seconds.`;
@@ -2011,7 +2042,7 @@ const COLS = [
   ["aspiration", "Aspiration", "", "From your saved game."],
   ["asp2", "2nd Aspiration", "", "Secondary aspiration (Free Time), from your saved game. Shown when a Sim in this neighborhood has one."],
   ["ltw", "Lifetime Want", "", "From your saved game."],
-  ["goal", "Custom Goal (tracker only)", "", "Your own goal for this Sim, picked from the list or written yourself. It's kept in the tracker only and doesn't appear in The Sims 2. The tracker ticks it off ✓ when it comes true in your game."],
+  ["goal", "Custom Goal", "", "Your own goal for this Sim (tracker only), picked from the list or written yourself. It's kept in the tracker only and doesn't appear in The Sims 2. The tracker ticks it off ✓ when it comes true in your game."],
   ["career", "Career", "", "From your saved game."],
   ["level", "Level", "", "Career level."],
   ["job", "Job", "", "Job title, or Retired."],
@@ -4486,7 +4517,7 @@ function goalSelect(s) {
   const cur = g ? presets.findIndex(([t]) => t === g.title) : -1;
   const label = g ? `${g.achieved_at ? "✓ " : ""}${g.title}` : "";
   return `<select class="goal-sel${g ? " set" : ""}${g?.achieved_at ? " done" : ""}" data-goal="${s.guid}" aria-label="Custom goal for ${esc(fullName(s))}" title="${g ? esc(label) : "Pick a goal for this Sim (tracker only, not in the game)"}">`
-    + opt("", "— No goal —", !g)
+    + opt("", "＋ Set a goal", !g)
     + (g && cur < 0 ? opt("keep", label, true) : "")
     + presets.map(([t], i) => opt(String(i), (i === cur && g?.achieved_at ? "✓ " : "") + t, i === cur)).join("")
     + opt("write", "✏ Write my own…", false) + `</select>`;
@@ -4988,7 +5019,7 @@ async function renderSettingsPanel() {
     <h3 class="sec">Updates</h3>
     <div id="updBox"><p class="hint" style="margin-top:0">Checking…</p></div>
     <h3 class="sec">Reminders</h3>
-    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="tipsChk" ${store.get("tipsOff", false) ? "" : "checked"}> 💡 Show the tips under the toolbar</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="tipsChk" ${store.get("tipsOff", store.get("toured", false)) ? "" : "checked"}> 💡 Show the tips under the toolbar</label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pacifierChk" ${store.get("pacifierOff", false) ? "" : "checked"}> 🍼 Remind me to roll the pacifier when the game opens</label>
     <p class="hint" style="margin:2px 0 0 26px">Helps new babies get their own looks instead of copying an older sibling.</p>
     <h3 class="sec">📱 Phone view</h3>

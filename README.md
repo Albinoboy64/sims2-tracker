@@ -33,8 +33,12 @@ Click **More info → Run anyway**.
 - **Progress bars:** anything that takes more than a moment shows a bar with what
   it's doing, and a percentage whenever the tracker can tell how far it has got
   (otherwise a moving stripe that says it's still working).
-- **Tips:** the tips under the toolbar can be hidden (✕ Hide tips); **⚙ Settings**
-  brings them back.
+- **Tips:** the tips under the toolbar hide by themselves once you've had the
+  basics tour (or with ✕ Hide tips); **⚙ Settings** brings them back.
+- **Any screen size:** the header makes room for the table on smaller or scaled
+  screens (a laptop, or a big screen at 125-150%): toolbar group names and the
+  words on the top-right buttons step back first (pointing at a button still
+  says what it is).
 - **Shortcuts:** **⚙ Settings → Shortcuts** adds it to your desktop and Start menu.
 - **While you play:** keep it open. Each time you save in the game, it updates.
   While The Sims 2 is open the tracker rests: it drops to low priority, its window
