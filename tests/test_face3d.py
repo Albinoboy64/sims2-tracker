@@ -1,0 +1,88 @@
+"""Baby Planner 3D faces: the parts that don't need the game installed (decoders, mixing, rolls,
+mesh reading) and the server's input checks."""
+import struct
+import unittest
+import zlib
+
+import helpers  # noqa: F401 (puts the app folder on the import path)
+import face3d
+
+
+def gmdc_bytes(verts, uvs, faces, name="face"):
+    """A tiny GMDC like the game's: one linkage with positions and UVs, one group."""
+    def s7(t):
+        return bytes([len(t)]) + t
+    out = struct.pack("<HHII", 1, 0xFFFF, 0, 1) + struct.pack("<I", face3d.T_GMDC) + s7(b"cGeometryDataContainer")
+    out += struct.pack("<II", face3d.T_GMDC, 4) + s7(b"cSGResource") + struct.pack("<II", 0, 2) + s7(b"test_tslocator_gmdc")
+    pos = b"".join(struct.pack("<3f", *v) for v in verts)
+    uv = b"".join(struct.pack("<2f", *t) for t in uvs)
+    out += struct.pack("<I", 2)
+    for ident, fmt, data in ((face3d.E_POS, 2, pos), (face3d.E_UV, 1, uv)):
+        out += struct.pack("<6I", len(verts), ident, 0, fmt, 0, len(data)) + data + struct.pack("<I", 0)
+    out += struct.pack("<I", 1) + struct.pack("<I", 2) + struct.pack("<2H", 0, 1) + struct.pack("<II", len(verts), 2)
+    out += struct.pack("<3I", 0, 0, 0)
+    out += struct.pack("<I", 1) + struct.pack("<II", 2, 0) + s7(name.encode()) + struct.pack("<I", len(faces))
+    out += struct.pack("<%dH" % len(faces), *faces) + struct.pack("<II", 0xFFFFFFFF, 0)
+    return out
+
+
+class Face3dTests(unittest.TestCase):
+    def test_reads_a_mesh(self):
+        m = face3d.Mesh(gmdc_bytes([(0, 0, 0), (1, 0, 0), (0, 0, 1)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]))
+        self.assertEqual(m.v, [(0, 0, 0), (1, 0, 0), (0, 0, 1)])
+        self.assertEqual(m.uv, [(0, 0), (1, 0), (0, 1)])
+        self.assertEqual(m.t, [(0, 1, 2)])
+        self.assertEqual(m.groups, ["face"])
+
+    def test_dxt1_block(self):
+        # colour 0 = pure red, colour 1 = pure blue, every pixel uses colour 1
+        block = struct.pack("<HHI", 0xF800, 0x001F, 0x55555555)
+        rgba = face3d.dxt_decode(block, 4, 4, 4)
+        self.assertEqual(rgba[:4], bytes((0, 0, 255, 255)))
+        self.assertEqual(len(rgba), 64)
+
+    def test_dxt3_alpha(self):
+        alpha = (0xF0F0F0F0F0F0F0F0).to_bytes(8, "little")   # alternating 0 and 15 (-> 0 and 255)
+        block = alpha + struct.pack("<HHI", 0xFFFF, 0, 0)
+        rgba = face3d.dxt_decode(block, 4, 4, 5)
+        self.assertEqual([rgba[4 * k + 3] for k in range(4)], [0, 255, 0, 255])
+
+    def test_png_is_valid(self):
+        data = face3d.png(2, 1, bytes((255, 0, 0, 255, 0, 255, 0, 128)))
+        self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+        w, h = struct.unpack(">II", data[16:24])
+        self.assertEqual((w, h), (2, 1))
+        idat = data[data.index(b"IDAT") + 4:data.index(b"IEND") - 8]
+        self.assertEqual(zlib.decompress(idat), b"\x00" + bytes((255, 0, 0, 255, 0, 255, 0, 128)))
+
+    def test_qfs_literals(self):
+        # header (compressed size, magic, 24-bit size) then one literal run of 4 bytes and a stop code
+        stream = struct.pack("<I", 0) + b"\x10\xfb" + (4).to_bytes(3, "big") + bytes([0xE0]) + b"abcd" + bytes([0xFC])
+        self.assertEqual(face3d._qfs(stream), b"abcd")
+
+    def test_rolls(self):
+        rolls = [face3d.roll(s) for s in range(400)]
+        for r in rolls:
+            self.assertEqual(set(r), set(face3d.REGIONS))
+            self.assertTrue(all(0.0 <= v <= 1.0 for v in r.values()))
+        whole = sum(1 for r in rolls if len(set(r.values())) == 1)
+        self.assertTrue(100 < whole < 220, whole)       # about 40% copy one parent's whole face
+        self.assertEqual(face3d.roll(7), face3d.roll(7), "the same seed gives the same child")
+
+    def test_mix_follows_regions(self):
+        pa, pb = [[1.0, 0, 0], [1.0, 0, 0], [1.0, 0, 0]], [[0, 0, 0]] * 3
+        rw = [{"Nose": 1.0}, {"Eyes": 1.0}, {}]
+        out = face3d.mix(pa, pb, {"Nose": 1.0, "Eyes": 0.0}, rw)
+        self.assertEqual([round(p[0], 3) for p in out], [1.0, 0.0, 0.5])
+
+    def test_server_rejects_bad_input(self):
+        import server
+        self.assertTrue(server.Handler._face3d)
+        for bad in ("/api/face3d/1~E001/zz/00000000.json", "/api/face3d/tex/../../x.png"):
+            import re
+            self.assertIsNone(re.fullmatch(r"/api/face3d/([^/]+)/([0-9a-f]{8})/([0-9a-f]{8})\.json", bad) if "tex" not in bad
+                              else re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.png", bad))
+
+
+if __name__ == "__main__":
+    unittest.main()

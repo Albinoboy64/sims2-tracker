@@ -597,6 +597,14 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .life-strip img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: var(--hh); display: block; }
 .life-strip .none { width: 72px; height: 72px; border-radius: 10px; border: 1px dashed var(--line); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px; }
 .life-strip figcaption { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+.f3d-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0 8px; }
+.f3d-bar select { max-width: 210px; }
+.f3d-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.f3d-row figure { margin: 0; text-align: center; }
+.f3d-row canvas { width: 100%; aspect-ratio: 264 / 320; height: auto; border-radius: 12px; background: #ece8e2; display: block; cursor: grab; touch-action: none; }
+.f3d-row canvas:active { cursor: grabbing; }
+.f3d-row figcaption { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.f3d-desc { font-size: 12.5px; margin: 6px 0 0; }
 .odds > b { display: block; margin-bottom: 4px; }
 .odd { display: grid; grid-template-columns: 14px 90px 1fr 42px; gap: 8px; align-items: center; font-size: 13px; margin: 3px 0; }
 .odd .sw { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); }
@@ -1972,7 +1980,7 @@ function renderBabyPanel() {
       + `<h3 class="sec">Their children could have</h3>`
       + bars("Hair", odds(A, B, "hair", HAIR_RANK)) + bars("Eyes", odds(A, B, "eyes", EYE_RANK))
       + (skins.length === 2 ? `<p class="skin-line"><b>Skin:</b> ${skins[0] === skins[1] ? esc(skins[0].toLowerCase()) : `somewhere between ${esc(skins[0].toLowerCase())} and ${esc(skins[1].toLowerCase())}`}</p>` : "")
-      + lookalikesHtml(A, B) + carriesHtml(A, B) + babyFactsHtml(A, B)
+      + lookalikesHtml(A, B) + f3dHtml(A, B) + carriesHtml(A, B) + babyFactsHtml(A, B)
       + `</div>`;
   } else result = `<p class="hint">Choose two different Sims.</p>`;
   $("#dBody").innerHTML = `<div class="baby-pick"><label>Parent 1 ${pick("babyA", panel.a)}</label><label>Parent 2 ${pick("babyB", panel.b)}</label></div>`
@@ -1984,6 +1992,151 @@ function renderBabyPanel() {
   $("#babyA").onchange = e => { panel.a = e.target.value; renderPanel(); };
   $("#babyB").onchange = e => { panel.b = e.target.value; renderPanel(); };
   $("#dBody").querySelectorAll("[data-baby]").forEach(b => b.onclick = () => { [panel.a, panel.b] = b.dataset.baby.split(","); renderPanel(); });
+  if (A && B && A.guid !== B.guid) f3dWire(A, B);
+}
+/* ---- 3D faces: possible children at every life stage, built from the game's own face data ----
+   The server (face3d.py) reads the parents' stored 3D faces and the game's heads, templates, skin,
+   eyes and hair, and sends a mesh + textures per stage; this draws them with plain WebGL. */
+function f3dHtml(A, B) {
+  const st = panel.f3d && panel.f3d.pair === A.guid + B.guid ? panel.f3d : null;
+  const opts = (st?.data?.styles || []).map(s => `<option value="${esc(s)}"${st.style === s ? " selected" : ""}>${esc(s.replace(/([a-z])([A-Z])/g, "$1 $2"))}</option>`).join("");
+  return `<h3 class="sec">3D faces</h3>`
+    + `<p class="hint" style="margin-top:0">One possible child, as a toddler, child, teen, adult and elder, made from ${esc(A.first)}'s and ${esc(B.first)}'s faces the way the game mixes them. Roll again for another child. Drag a face to turn it.</p>`
+    + `<div class="f3d-bar">`
+    + (st?.data ? `<button class="btn small primary" id="f3dRoll">🎲 Roll again</button>` : `<button class="btn small primary" id="f3dGo">Show 3D faces</button>`)
+    + `<select id="f3dSex" aria-label="Girl or boy"><option value="">Girl or boy</option><option value="f"${st?.sex === "f" ? " selected" : ""}>Girl</option><option value="m"${st?.sex === "m" ? " selected" : ""}>Boy</option></select>`
+    + (st?.data ? `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>` : "")
+    + `</div><div id="f3dOut">${st?.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div>`;
+}
+function f3dWire(A, B) {
+  const pair = A.guid + B.guid;
+  if (!panel.f3d || panel.f3d.pair !== pair) panel.f3d = {pair, seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: ""};
+  const st = panel.f3d;
+  const go = () => f3dLoad(A, B);
+  $("#f3dGo") && ($("#f3dGo").onclick = go);
+  $("#f3dRoll") && ($("#f3dRoll").onclick = () => { st.seed = 1 + Math.floor(Math.random() * 1e9); st.style = ""; go(); });
+  $("#f3dSex").onchange = e => { st.sex = e.target.value; st.style = ""; if (st.data) go(); };
+  $("#f3dStyle") && ($("#f3dStyle").onchange = e => { st.style = e.target.value; go(); });
+  if (st.data) f3dShow(st.data, A, B);
+}
+async function f3dLoad(A, B) {
+  const st = panel.f3d, pair = st.pair, out = $("#f3dOut");
+  const say = m => { st.msg = m; if (out.isConnected) out.innerHTML = `<p class="hint">${esc(m)}</p>`; };
+  try {
+    say("Getting the game's 3D files ready…");
+    for (let i = 0; i < 120; i++) {   // the first time ever, the tracker indexes the game's packs (about a minute)
+      const s = await api("/api/face3d/status");
+      if (s.error) throw new Error(s.error);
+      if (s.state === "ready") break;
+      say("Reading the game's 3D files (only the first time, about a minute)…");
+      await new Promise(r => setTimeout(r, 2000));
+    }
+    say("Making the faces…");
+    const q = new URLSearchParams({seed: st.seed, sex: st.sex, style: st.style});
+    const d = await api(`/api/face3d/${encodeURIComponent(current)}/${A.guid}/${B.guid}.json?${q}`);
+    if (!panel || !panel.f3d || panel.f3d.pair !== pair) return;
+    if (d.error) throw new Error(d.error);
+    st.data = d; st.msg = ""; st.style = st.style || "";
+    renderPanel();
+  } catch (e) { say(e.message || "Couldn't make the 3D faces."); }
+}
+function f3dShow(d, A, B) {
+  const out = $("#f3dOut"), who = {A: A.first, B: B.first, both: "both"};
+  const reg = Object.entries(d.regions).map(([r, w]) => `${r} from ${w === "both" ? "both" : esc(who[w])}`).join(", ");
+  out.innerHTML = `<div class="f3d-row" role="list">` + d.stages.map((s, i) =>
+      `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="${d.sex === "f" ? "Girl" : "Boy"} as ${s.age === "Elder" ? "an elder" : "a " + s.age.toLowerCase()}"></canvas><figcaption>${s.age}</figcaption></figure>`).join("")
+    + `</div><p class="f3d-desc"><b>${d.sex === "f" ? "Girl" : "Boy"}</b> · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · skin tone ${d.skin} of 5<br><small class="hint">${reg}. An estimate: the game picks at random when the baby is born.</small></p>`;
+  const views = [...out.querySelectorAll("canvas[data-f3d]")].map((c, i) => f3dView(c, d.stages[i]));
+  let yaw = 0, drag = null;
+  const redraw = () => views.forEach(v => v && v.draw(yaw));
+  out.querySelectorAll("canvas").forEach(c => {
+    c.onpointerdown = e => { drag = e.clientX; c.setPointerCapture(e.pointerId); };
+    c.onpointermove = e => { if (drag === null) return; yaw += (e.clientX - drag) * 0.012; drag = e.clientX; yaw = Math.max(-1.4, Math.min(1.4, yaw)); redraw(); };
+    c.onpointerup = c.onpointercancel = () => { drag = null; };
+  });
+}
+function f3dEye(t) { return {dkbrown: "dark brown", dkblue: "dark blue", ltblue: "light blue", gray: "grey", green: "green", alien: "alien"}[t] || t; }
+const F3D_VS = `attribute vec3 p; attribute vec2 t; attribute vec3 n; uniform vec4 frame; uniform vec2 rot;
+varying vec2 vt; varying vec3 vn;
+void main() {
+  float x = p.x * rot.x - p.y * rot.y, y = p.x * rot.y + p.y * rot.x;
+  vn = vec3(n.x * rot.x - n.y * rot.y, n.x * rot.y + n.y * rot.x, n.z); vt = t;
+  gl_Position = vec4(-(x - frame.x) * frame.z, (p.z - frame.y) * frame.w, -y * 2.0, 1.0);
+}`;
+const F3D_FS = `precision mediump float; uniform sampler2D tex; uniform float cut; varying vec2 vt; varying vec3 vn;
+void main() {
+  vec4 c = texture2D(tex, vt);
+  if (c.a < cut) discard;
+  vec3 n = normalize(vn);
+  if (cut > 0.0 && n.y < -0.2) n = -n;
+  vec3 v = vec3(0.0, 1.0, 0.0), col = 0.30 * c.rgb;
+  vec3 L[3]; L[0] = normalize(vec3(-0.5, 0.8, 0.6)); L[1] = normalize(vec3(0.7, 0.6, 0.1)); L[2] = normalize(vec3(0.0, -0.8, 0.6));
+  vec3 K[3]; K[0] = vec3(0.80, 0.76, 0.70); K[1] = vec3(0.26, 0.29, 0.35); K[2] = vec3(0.40);
+  for (int i = 0; i < 3; i++) {
+    float d = max(dot(n, L[i]), 0.0), s = pow(max(dot(n, normalize(L[i] + v)), 0.0), 24.0);
+    col += K[i] * (d * c.rgb + (cut > 0.0 ? 0.25 : 0.12) * s);
+  }
+  gl_FragColor = vec4(pow(min(col, vec3(1.0)), vec3(1.0 / 1.1)), 1.0);
+}`;
+function f3dView(canvas, stage) {
+  const gl = canvas.getContext("webgl", {antialias: true, premultipliedAlpha: false});
+  if (!gl) { canvas.replaceWith(Object.assign(document.createElement("p"), {className: "hint", textContent: "3D isn't available in this window."})); return null; }
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, F3D_VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, F3D_FS)); gl.linkProgram(prog);
+  gl.useProgram(prog);
+  const loc = {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
+               frame: gl.getUniformLocation(prog, "frame"), rot: gl.getUniformLocation(prog, "rot"), cut: gl.getUniformLocation(prog, "cut")};
+  const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+  const build = m => {
+    const pos = new Float32Array(bytes(m.pos)), uv = new Float32Array(bytes(m.uv)), tri = new Uint16Array(bytes(m.tri));
+    const nor = new Float32Array(pos.length);
+    for (let i = 0; i < tri.length; i += 3) {
+      const [a, b, c] = [tri[i] * 3, tri[i + 1] * 3, tri[i + 2] * 3];
+      const e1 = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]], e2 = [pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]];
+      const nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
+      for (const k of [a, b, c]) { nor[k] += nx; nor[k + 1] += ny; nor[k + 2] += nz; }
+    }
+    const buf = data => { const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return bb; };
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tri, gl.STATIC_DRAW);
+    return {pos, p: buf(pos), t: buf(uv), n: buf(nor), i: ib, count: tri.length, tex: null};
+  };
+  const parts = [build(stage.face)];
+  if (stage.hair) parts.push(build(stage.hair.mesh));
+  // frame the picture on the face: centre a little above the middle, leaving room for hair
+  const fp = parts[0].pos; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let i = 0; i < fp.length; i += 3) { x0 = Math.min(x0, fp[i]); x1 = Math.max(x1, fp[i]); z0 = Math.min(z0, fp[i + 2]); z1 = Math.max(z1, fp[i + 2]); }
+  const s = 2 * 0.70 / Math.max(x1 - x0, (z1 - z0) * canvas.width / canvas.height);
+  const frame = [(x0 + x1) / 2, (z0 + z1) / 2 + 0.12 * (z1 - z0), s, s * canvas.width / canvas.height];
+  const texFor = (part, id) => {
+    const img = new Image();
+    img.onload = () => {
+      part.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      view.draw(view.yaw);
+    };
+    img.src = `/api/face3d/tex/${encodeURIComponent(id)}.png`;
+  };
+  const view = {yaw: 0, draw(yaw) {
+    view.yaw = yaw;
+    gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.925, 0.91, 0.886, 1);
+    gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniform4fv(loc.frame, frame); gl.uniform2f(loc.rot, Math.cos(yaw), Math.sin(yaw));
+    parts.forEach((pt, k) => {
+      if (!pt.tex) return;
+      gl.uniform1f(loc.cut, k ? 0.43 : -1.0);
+      gl.bindTexture(gl.TEXTURE_2D, pt.tex);
+      for (const [a, b, size] of [[loc.p, pt.p, 3], [loc.t, pt.t, 2], [loc.n, pt.n, 3]]) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
+      }
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i); gl.drawElements(gl.TRIANGLES, pt.count, gl.UNSIGNED_SHORT, 0);
+    });
+  }};
+  texFor(parts[0], stage.tex);
+  if (stage.hair) texFor(parts[1], stage.hair.tex);
+  return view;
 }
 /* "Who they might take after": for each likely look (hair + eyes, with its chance), the relatives who
    share that look, nearest family first, shown at every life stage the tracker has a picture of.

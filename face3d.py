@@ -1,0 +1,847 @@
+"""3D faces for the Baby Planner: a couple's possible children at every life stage.
+
+Read-only: reads the game's install (head meshes, face templates, sliders, skin, eye, brow and hair
+textures) and the parents' character files. Never writes to game files; the only file it writes is
+its own index of the install, in the tracker's data folder.
+
+How it works (checked against the game, 2026-12-01):
+- Each Sim's character file holds the game's own 3D face for their current and later ages
+  ("!age<N>_0_gmdc": 0 toddler, 1 child, 2 teen, 3 adult, 4 elder, 7 young adult).
+- A face is very nearly the age's plain head plus a mix of the game's 27 face templates (CASFace
+  "<age><sex>Arch<name>") and its 59 face sliders ("uuMod..."). Fitting that mix on a parent's adult
+  face and applying it to another age's head gives the game's own face for that age within ~1 mm.
+- Children take each face region (brow, cheeks, cheekbones, ears, eyes, jaw, mouth, nose, as the
+  game's "uuMask" meshes outline them) from one parent or a blend; Make a Child often copies one
+  parent's whole face. Skin is either parent's tone or between; eyes are one parent's colour.
+- Elders keep the adult face shape; aging is in the skin texture and grey hair.
+"""
+import base64
+import glob
+import json
+import logging
+import math
+import os
+import random
+import re
+import struct
+import threading
+import zlib
+
+import discovery
+
+log = logging.getLogger("tracker")
+
+T_GMDC, T_TXTR, T_LIFO, T_GZPS = 0xAC4F8687, 0x1C4A276C, 0xED534136, 0xEBCF3E27
+T_SHPE, T_TXMT, T_3IDR, T_DIR, T_MATD = 0xFC6EB1F7, 0x49596978, 0xAC506764, 0xE86B1EEF, 0x49596978
+T_AGED, T_OBJD = 0xAC598EAC, 0x4F424A44
+E_POS, E_NORM, E_UV = 0x5B830781, 0x3B83078B, 0xBB8307AB
+ARCH = ["Alien", "Heart", "Cara", "Caus", "Cban", "Ccel", "Ceth", "Cind", "Cino", "Cmas", "Cmay", "Cmed", "Cper",
+        "Cpla", "Cpol", "Csla", "Cteu", "Eafr", "Easi", "Ecer", "Eeas", "Eelf", "Eeng", "Emed", "Erus", "Este", "Etge"]
+REGIONS = ["Brow", "Cheekbones", "Cheeks", "Ears", "Eyes", "Jaw", "Mouth", "Nose"]
+STAGES = [(0, "Toddler"), (1, "Child"), (2, "Teen"), (3, "Adult"), (4, "Elder")]
+HEAD_PFX = {0: "pu", 1: "cu", 2: "t", 3: "a", 7: "a", 4: "e"}
+HAIR_PFX = {0: "p", 1: "c", 2: "t", 3: "a", 4: "e"}
+HAIR_RANK = {"Black": 3, "Brown": 3, "Blond": 2, "Red": 1}
+INDEX_VERSION = 3
+
+
+# ---------------------------------------------------------------- DBPF reading (by seek, no whole-file reads)
+
+def _qfs(data, limit=None):
+    """QFS (RefPack) decompression; with `limit`, stop once that many bytes are out."""
+    if len(data) < 9 or data[4] != 0x10 or data[5] != 0xFB:
+        raise ValueError("not QFS")
+    out_len = (data[6] << 16) | (data[7] << 8) | data[8]
+    if limit:
+        out_len = min(out_len, limit + 1024)
+    out = bytearray()
+    i, n = 9, len(data)
+    while i < n and len(out) < out_len:
+        c0 = data[i]
+        if c0 < 0x80:
+            c1 = data[i + 1]; plain = c0 & 3; copy = ((c0 & 0x1C) >> 2) + 3; off = ((c0 & 0x60) << 3) + c1 + 1; i += 2
+        elif c0 < 0xC0:
+            c1, c2 = data[i + 1], data[i + 2]; plain = (c1 >> 6) & 3; copy = (c0 & 0x3F) + 4; off = ((c1 & 0x3F) << 8) + c2 + 1; i += 3
+        elif c0 < 0xE0:
+            c1, c2, c3 = data[i + 1], data[i + 2], data[i + 3]
+            plain = c0 & 3; copy = ((c0 & 0x0C) << 6) + c3 + 5; off = ((c0 & 0x10) << 12) + (c1 << 8) + c2 + 1; i += 4
+        elif c0 < 0xFC:
+            plain = ((c0 & 0x1F) << 2) + 4; copy = 0; off = 0; i += 1
+        else:
+            plain = c0 & 3; copy = 0; off = 0; i += 1
+        if plain:
+            out += data[i:i + plain]; i += plain
+        if copy:
+            src = len(out) - off
+            for k in range(copy):
+                out.append(out[src + k])
+        if c0 >= 0xFC:
+            break
+    return bytes(out)
+
+
+def _package_index(path):
+    """[(type, group, inst, inst2, offset, size, compressed)] read from the package's index only."""
+    with open(path, "rb") as f:
+        h = f.read(96)
+        if h[:4] != b"DBPF":
+            return []
+        cnt, off = struct.unpack_from("<2I", h, 0x24)
+        minor = struct.unpack_from("<I", h, 0x3C)[0]
+        esz = 24 if minor >= 2 else 20
+        f.seek(off)
+        raw = f.read(cnt * esz)
+        entries = []
+        for k in range(cnt):
+            if esz == 24:
+                t, g, i, i2, o, s = struct.unpack_from("<6I", raw, k * esz)
+            else:
+                t, g, i, o, s = struct.unpack_from("<5I", raw, k * esz); i2 = 0
+            entries.append([t, g, i, i2, o, s, False])
+        comp = set()
+        for e in entries:
+            if e[0] == T_DIR:
+                f.seek(e[4]); d = f.read(e[5]); rs = 20 if esz == 24 else 16
+                for q in range(0, len(d) - rs + 1, rs):
+                    if esz == 24:
+                        comp.add(struct.unpack_from("<4I", d, q))
+                    else:
+                        t, g, i = struct.unpack_from("<3I", d, q); comp.add((t, g, i, 0))
+        for e in entries:
+            e[6] = (e[0], e[1], e[2], e[3]) in comp
+        return entries
+
+
+def read_res(path, off, size, comp, limit=None):
+    """One resource's bytes, decompressed; with `limit`, only about the first `limit` bytes."""
+    with open(path, "rb") as f:
+        f.seek(off)
+        d = f.read(size if not limit else min(size, limit * 4 + 64))
+    if comp:
+        return _qfs(d, limit)
+    return d[:limit] if limit else d
+
+
+def _sgname(d):
+    k = d.find(b"cSGResource")
+    if k < 0 or k + 20 > len(d):
+        return None
+    k += 19; n = d[k]
+    return d[k + 1:k + 1 + n].decode("latin1").lower()
+
+
+# ---------------------------------------------------------------- GMDC meshes
+
+def parse_gmdc(d):
+    o = [0]
+
+    def u32():
+        v = struct.unpack_from("<I", d, o[0])[0]; o[0] += 4; return v
+
+    def u16():
+        v = struct.unpack_from("<H", d, o[0])[0]; o[0] += 2; return v
+
+    def s7():
+        n = d[o[0]]; o[0] += 1 + n
+
+    o[0] = 12; u32(); s7(); u32(); ver = u32(); s7(); u32(); u32(); s7()
+    els = []
+    for _ in range(u32()):
+        u32(); ident = u32(); rep = u32(); u32(); u32(); bs = u32()
+        data = d[o[0]:o[0] + bs]; o[0] += bs
+        ic = u32(); o[0] += ic * (2 if ver == 4 else 4)
+        els.append((ident, rep, data))
+    links = []
+    for _ in range(u32()):
+        ic = u32(); idx = [u16() for _ in range(ic)]; refsz = u32(); u32()
+        for _ in range(3):
+            ac = u32(); o[0] += 2 * ac
+        links.append((idx, refsz))
+    groups = []
+    for _ in range(u32()):
+        u32(); li = u32(); n = d[o[0]]; name = d[o[0] + 1:o[0] + 1 + n].decode("latin1"); o[0] += 1 + n
+        fc = u32(); faces = list(struct.unpack_from("<%dH" % fc, d, o[0])); o[0] += 2 * fc
+        u32(); sc = u32(); o[0] += 2 * sc
+        groups.append((li, name, faces))
+    return {"els": els, "links": links, "groups": groups}
+
+
+def element(g, ident, fmt="<3f", rep=0):
+    """An element's values joined over every linkage the mesh's groups use (meshes can come in pieces)."""
+    out, seen = [], []
+    for li, _, _ in g["groups"]:
+        if li in seen or li >= len(g["links"]):
+            continue
+        seen.append(li)
+        for k in g["links"][li][0]:
+            e = g["els"][k]
+            if e[0] == ident and e[1] == rep and e[2]:
+                out += list(struct.iter_unpack(fmt, e[2]))
+                break
+    return out
+
+
+def triangles(g):
+    out, base, seen = [], 0, {}
+    for li, _, f in g["groups"]:
+        if li not in seen:
+            seen[li] = base; base += g["links"][li][1]
+        o = seen[li]
+        out += [(f[k] + o, f[k + 1] + o, f[k + 2] + o) for k in range(0, len(f) - 2, 3)]
+    return out
+
+
+class Mesh:
+    def __init__(self, data):
+        g = parse_gmdc(data)
+        self.v = element(g, E_POS)
+        self.uv = element(g, E_UV, "<2f")
+        self.t = triangles(g)
+        self.groups = [name for _, name, _ in g["groups"]]
+
+
+# ---------------------------------------------------------------- the install index
+
+class Install:
+    """Where each head, template, slider, texture and catalog hair part lives in the game's install."""
+
+    def __init__(self, data_dir):
+        self.cache = os.path.join(data_dir, "face3d_index.json")
+        self.idx = None
+        self.error = None
+        self.building = False
+        self._lock = threading.Lock()
+
+    def _packages(self):
+        out = []
+        for root in discovery.game_installs():
+            for dp, dn, fn in os.walk(root):
+                parts = set(dp.lower().split(os.sep))
+                if "tsdata" not in parts or "locale" in parts or not (parts & {"3d", "sims3d", "skins"}):
+                    continue
+                out += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
+        return sorted(out)
+
+    @staticmethod
+    def _sig(pkgs):
+        sig = []
+        for p in pkgs:
+            try:
+                st = os.stat(p); sig.append([p, st.st_size, int(st.st_mtime)])
+            except OSError:
+                pass
+        return sig
+
+    def ready(self):
+        """The index, loading or building it if needed (call from a worker thread)."""
+        with self._lock:
+            if self.idx is not None:
+                return self.idx
+            self.building = True
+            try:
+                pkgs = self._packages()
+                sig = self._sig(pkgs)
+                try:
+                    with open(self.cache, encoding="utf-8") as f:
+                        cached = json.load(f)
+                    if cached.get("version") == INDEX_VERSION and cached.get("sig") == sig:
+                        self.idx = cached
+                        return self.idx
+                except (OSError, ValueError):
+                    pass
+                if not pkgs:
+                    raise RuntimeError("The tracker couldn't find The Sims 2's install folder.")
+                self.idx = self._build(pkgs, sig)
+                tmp = self.cache + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(self.idx, f)
+                os.replace(tmp, self.cache)
+                return self.idx
+            finally:
+                self.building = False
+
+    @staticmethod
+    def _build(pkgs, sig):
+        gmdc, tex, gzps, tgi, idr = {}, {}, {}, {}, {}
+        keep_mesh = re.compile(r"(face|hair|arch|mask|mod)")
+        keep_tex = re.compile(r"(face|hair|eye|brow)")
+        for pi, path in enumerate(pkgs):
+            try:
+                entries = _package_index(path)
+            except (OSError, struct.error):
+                continue
+            for t, g, i, i2, off, size, comp in entries:
+                if t not in (T_GMDC, T_TXTR, T_LIFO, T_GZPS, T_SHPE, T_TXMT, T_3IDR):
+                    continue
+                loc = [pi, off, size, comp]
+                if t == T_3IDR:
+                    idr["%d:%08x:%08x" % (pi, g, i)] = loc
+                    continue
+                try:
+                    head = read_res(path, off, size, comp, limit=3000 if t == T_GZPS else 400)
+                except (ValueError, IndexError, OSError):
+                    continue
+                if t == T_GZPS:
+                    s = [x.decode("latin1") for x in re.findall(rb"[ -~]{2,}", head)]
+                    if "hair" in s and "name" in s and s.index("name") + 1 < len(s):
+                        gzps["%08x:%08x" % (g, i)] = [s[s.index("name") + 1].lower(), pi]
+                    continue
+                name = _sgname(head)
+                if not name:
+                    continue
+                if t == T_GMDC and keep_mesh.search(name):
+                    gmdc.setdefault(name, loc)
+                elif t in (T_TXTR, T_LIFO) and keep_tex.search(name):
+                    tex.setdefault(name, loc)
+                elif t in (T_SHPE, T_TXMT) and "hair" in name:
+                    tgi["%08x:%08x:%08x" % (t, g, i)] = loc
+        return {"version": INDEX_VERSION, "sig": sig, "pkgs": pkgs, "gmdc": gmdc, "tex": tex,
+                "gzps": gzps, "tgi": tgi, "idr": idr}
+
+    def get(self, kind, key, limit=None):
+        loc = self.idx[kind].get(key)
+        if not loc:
+            return None
+        pi, off, size, comp = loc
+        return read_res(self.idx["pkgs"][pi], off, size, comp, limit)
+
+
+# ---------------------------------------------------------------- textures
+
+def _c565(c):
+    return ((c >> 11 & 31) * 255 // 31, (c >> 5 & 63) * 255 // 63, (c & 31) * 255 // 31)
+
+
+def dxt_decode(data, w, h, fmt):
+    """DXT1 (fmt 4), DXT3 (5) or DXT5 (8) -> RGBA bytes."""
+    out = bytearray(w * h * 4); bs = 8 if fmt == 4 else 16; o = 0
+    for by in range(0, h, 4):
+        for bx in range(0, w, 4):
+            co = o if fmt == 4 else o + 8
+            c0, c1, bits = struct.unpack_from("<HHI", data, co); a, b = _c565(c0), _c565(c1)
+            if c0 > c1 or fmt != 4:
+                pal = [a, b, tuple((2 * x + y) // 3 for x, y in zip(a, b)), tuple((x + 2 * y) // 3 for x, y in zip(a, b))]; tr = -1
+            else:
+                pal = [a, b, tuple((x + y) // 2 for x, y in zip(a, b)), (0, 0, 0)]; tr = 3
+            if fmt == 5:
+                a64 = int.from_bytes(data[o:o + 8], "little"); alpha = [((a64 >> 4 * k) & 15) * 17 for k in range(16)]
+            elif fmt == 8:
+                a0, a1 = data[o], data[o + 1]; ab = int.from_bytes(data[o + 2:o + 8], "little")
+                ap = [a0, a1] + ([((6 - k) * a0 + (k + 1) * a1) // 7 for k in range(6)] if a0 > a1
+                                 else [((4 - k) * a0 + (k + 1) * a1) // 5 for k in range(4)] + [0, 255])
+                alpha = [ap[(ab >> 3 * k) & 7] for k in range(16)]
+            else:
+                alpha = [0 if (bits >> 2 * k) & 3 == tr else 255 for k in range(16)]
+            for k in range(16):
+                x, y = bx + (k & 3), by + (k >> 2)
+                if x < w and y < h:
+                    c = pal[(bits >> 2 * k) & 3]; q = 4 * (y * w + x)
+                    out[q:q + 4] = bytes((c[0], c[1], c[2], alpha[k]))
+            o += bs
+    return bytes(out)
+
+
+def png(w, h, rgba):
+    raw = b"".join(b"\x00" + bytes(rgba[y * w * 4:(y + 1) * w * 4]) for y in range(h))
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+class Textures:
+    def __init__(self, install):
+        self.ins = install
+        self.cache = {}
+
+    def rgba(self, name, want=256):
+        """(w, h, RGBA bytes) of a game texture, nearest mip level no wider than `want`."""
+        key = (name, want)
+        if key in self.cache:
+            return self.cache[key]
+        r = self._load(name, want)
+        if len(self.cache) > 200:
+            self.cache.clear()
+        self.cache[key] = r
+        return r
+
+    def _load(self, name, want):
+        tag = (name + "_txtr").encode()
+        d = self.ins.get("tex", name + "_txtr")
+        if not d:
+            return None
+        i = d.find(tag) + len(tag)
+        w, h, fmt, _ = struct.unpack_from("<4I", d, i); i += 16
+        i += 12; n = d[i]; i += 1 + n
+        cnt = struct.unpack_from("<I", d, i)[0]; i += 4
+        levels = []
+        for _ in range(cnt):
+            typ = d[i]; i += 1
+            if typ == 0:
+                sz = struct.unpack_from("<I", d, i)[0]; i += 4; levels.append(d[i:i + sz]); i += sz
+            else:
+                n = d[i]; i += 1; levels.append(d[i:i + n].decode("latin1")); i += n
+        for k in range(cnt - 1, -1, -1):
+            lw, lh = max(1, w >> (cnt - 1 - k)), max(1, h >> (cnt - 1 - k))
+            if lw > want and k != 0:
+                continue
+            data = levels[k]
+            if isinstance(data, str):
+                dd = self.ins.get("tex", data.lower())
+                if not dd:
+                    continue
+                j = dd.find(data.encode()) + len(data)
+                lw, lh = struct.unpack_from("<2I", dd, j); sz = struct.unpack_from("<I", dd, j + 12)[0]
+                data = dd[j + 16:j + 16 + sz]
+            if fmt in (4, 5, 8):
+                return lw, lh, dxt_decode(data, lw, lh, fmt)
+            bpp = len(data) // (lw * lh)
+            if bpp not in (3, 4):
+                return None
+            out = bytearray(lw * lh * 4)
+            for p in range(lw * lh):
+                q = p * bpp
+                out[p * 4] = data[q + 2]; out[p * 4 + 1] = data[q + 1]; out[p * 4 + 2] = data[q]
+                out[p * 4 + 3] = data[q + 3] if bpp == 4 else 255
+            return lw, lh, bytes(out)
+        return None
+
+    def face(self, names):
+        """Skin texture with eye and brow overlays painted on -> (w, h, RGBA)."""
+        base = self.rgba(names[0])
+        if not base:
+            return None
+        w, h, b = base; out = bytearray(b)
+        for name in names[1:]:
+            o = self.rgba(name, w)
+            if not o:
+                continue
+            ow, oh, ob = o
+            for y in range(h):
+                row = (y * oh // h) * ow
+                for x in range(w):
+                    q = 4 * (row + x * ow // w); a = ob[q + 3]
+                    if a:
+                        p = 4 * (y * w + x)
+                        for k in range(3):
+                            out[p + k] = (out[p + k] * (255 - a) + ob[q + k] * a) // 255
+        return w, h, bytes(out)
+
+
+# ---------------------------------------------------------------- the face model
+
+def _key(a, b):
+    return (round(a, 4), round(b, 4))
+
+
+class FaceModel:
+    """Heads, templates and sliders from the install, and the per-age bases built from them."""
+
+    def __init__(self, install):
+        self.ins = install
+        self.meshes = {}
+        self.bases = {}
+        self.regions = {}
+        self._lock = threading.Lock()
+
+    def mesh(self, name):
+        if name not in self.meshes:
+            d = self.ins.get("gmdc", name.lower() + "_tslocator_gmdc")
+            self.meshes[name] = Mesh(d) if d else None
+        return self.meshes[name]
+
+    def head(self, age, sex):
+        p = HEAD_PFX[age]
+        return self.mesh((p if len(p) == 2 else p + sex) + "Face")
+
+    def _to_order(self, src, ref):
+        """src's vertices in ref's vertex order (same UV, nearest position); None where unmatched."""
+        key = {}
+        for j, (a, b) in enumerate(src.uv):
+            key.setdefault(_key(a, b), []).append(j)
+        out = []
+        for (a, b), r in zip(ref.uv, ref.v):
+            c = key.get(_key(a, b))
+            out.append(src.v[min(c, key=lambda j: math.dist(src.v[j], r))] if c else None)
+        return out
+
+    @staticmethod
+    def _to_order_idx(src, ref):
+        key = {}
+        for j, (a, b) in enumerate(src.uv):
+            key.setdefault(_key(a, b), []).append(j)
+        cs = [max(c) - min(c) for c in zip(*src.v)]; cr = [max(c) - min(c) for c in zip(*ref.v)]
+        ms = [sum(c) / len(c) for c in zip(*src.v)]; mr = [sum(c) / len(c) for c in zip(*ref.v)]
+        out = []
+        for (a, b), r in zip(ref.uv, ref.v):
+            c = key.get(_key(a, b))
+            rn = [(r[i] - mr[i]) / cr[i] for i in range(3)]
+            out.append(min(c, key=lambda j: math.dist([(src.v[j][i] - ms[i]) / cs[i] for i in range(3)], rn)) if c else None)
+        return out
+
+    @staticmethod
+    def _fill(cols, ref):
+        V = len(ref.v)
+        has = [any(abs(c[3 * v + i]) > 0 for c in cols for i in range(3)) for v in range(V)]
+        moved = [u for u in range(V) if has[u]]
+        src = [v if has[v] else min(moved, key=lambda u: math.dist(ref.v[u], ref.v[v])) for v in range(V)]
+        return [[c[3 * src[v] + i] for v in range(V) for i in range(3)] for c in cols]
+
+    def basis(self, age, sex):
+        """(names, columns, gram) for an age: template deltas plus size-scaled slider deltas."""
+        age = 3 if age in (4, 7) else age
+        with self._lock:
+            if (age, sex) in self.bases:
+                return self.bases[(age, sex)]
+            href = self.head(age, sex)
+            p = {0: "pu", 1: "cu", 2: "t" + sex, 3: "a" + sex}[age]
+            names, cols = [], []
+            base = self._to_order(self.mesh(p + "ArchBase"), href)
+            for a in ARCH:
+                m = self.mesh(p + "Arch" + a)
+                if not m:
+                    continue
+                v = self._to_order(m, href)
+                cols.append([(x[i] - y[i]) if x and y else 0.0 for x, y in zip(v, base) for i in range(3)]); names.append(a)
+            af = self.head(3, "f")
+            tmap = self._to_order_idx(af, href)
+            size = lambda m: [max(c) - min(c) for c in zip(*m.v)]
+            k = [s / r for s, r in zip(size(href), size(af))]
+            for n in sorted(x[:-len("_tslocator_gmdc")] for x in self.ins.idx["gmdc"]
+                            if x.startswith("uumod") and "lod" not in x and x.endswith("_tslocator_gmdc")):
+                m = self.mesh(n)
+                if not m:
+                    continue
+                v = self._to_order(m, af)
+                dl = [[(x[i] - h[i]) if x else 0.0 for i in range(3)] for x, h in zip(v, af.v)]
+                cols.append([dl[j][i] * k[i] if j is not None else 0.0 for j in tmap for i in range(3)]); names.append(n)
+            cols = self._fill(cols, href)
+            gram = [[sum(map(float.__mul__, ci, cj)) for cj in cols] for ci in cols]
+            self.bases[(age, sex)] = (names, cols, gram)
+            return self.bases[(age, sex)]
+
+    def settings(self, sex, offsets, age=3):
+        """Fit a face's offsets from its plain head as a mix of templates and sliders (ridge)."""
+        names, cols, G = self.basis(age, sex)
+        y = [c for v in offsets for c in v]
+        n = len(cols); A = [row[:] for row in G]; t = sum(A[i][i] for i in range(n)) / n
+        for i in range(n):
+            A[i][i] += 1e-3 * t
+        b = [sum(map(float.__mul__, col, y)) for col in cols]
+        for i in range(n):
+            p = max(range(i, n), key=lambda r: abs(A[r][i])); A[i], A[p] = A[p], A[i]; b[i], b[p] = b[p], b[i]
+            for r in range(i + 1, n):
+                f = A[r][i] / A[i][i]
+                if f:
+                    for c in range(i, n):
+                        A[r][c] -= f * A[i][c]
+                    b[r] -= f * b[i]
+        x = [0.0] * n
+        for i in reversed(range(n)):
+            x[i] = (b[i] - sum(A[i][c] * x[c] for c in range(i + 1, n))) / A[i][i]
+        return dict(zip(names, x))
+
+    def project(self, w, age, sex):
+        names, cols, _ = self.basis(age, sex)
+        p = [0.0] * len(cols[0])
+        for n, c in zip(names, cols):
+            wi = w.get(n, 0.0)
+            if wi:
+                for r, x in enumerate(c):
+                    p[r] += wi * x
+        return [p[i:i + 3] for i in range(0, len(p), 3)]
+
+    def region_weights(self, age, sex):
+        age = 3 if age in (4, 7) else age
+        with self._lock:
+            if (age, sex) in self.regions:
+                return self.regions[(age, sex)]
+            af = self.head(3, "f"); key = {}
+            for j, (a, b) in enumerate(af.uv):
+                key.setdefault(_key(a, b), []).append(j)
+            member = [dict() for _ in af.uv]
+            for r in REGIONS:
+                m = self.mesh("uuMask" + r)
+                for a, b in (m.uv if m else []):
+                    for j in key.get(_key(a, b), []):
+                        member[j][r] = 1.0
+
+            def norm(vs):
+                lo = [min(c) for c in zip(*vs)]; hi = [max(c) for c in zip(*vs)]
+                return [[(p[i] - lo[i]) / ((hi[i] - lo[i]) or 1) for i in range(3)] for p in vs]
+            A = norm(af.v); out = []
+            for p in norm(self.head(age, sex).v):
+                j = min(range(len(A)), key=lambda q: math.dist(A[q], p))
+                m = member[j]; s = sum(m.values())
+                out.append({r: v / s for r, v in m.items()} if s else {})
+            self.regions[(age, sex)] = out
+            return out
+
+    def baked(self, charfile, sex):
+        """{age: offsets from the plain head} for the faces the game stored in a character file."""
+        out = {}
+        for t, g, i, i2, off, size, comp in _package_index(charfile):
+            if t != T_GMDC:
+                continue
+            d = read_res(charfile, off, size, comp)
+            m = re.search(rb"!age(\d+)_0_gmdc", d[:200])
+            if not m or int(m.group(1)) not in HEAD_PFX:
+                continue
+            age = int(m.group(1)); href = self.head(age, sex); mesh = Mesh(d)
+            v = self._to_order(mesh, href)
+            if None not in v:
+                out[age] = [[p[k] - h[k] for k in range(3)] for p, h in zip(v, href.v)]
+        return out
+
+
+# ---------------------------------------------------------------- parents and children
+
+def character_info(charfile):
+    """Sex, face textures per age and hair parts from a character file."""
+    info = {"sex": None, "faces": {}, "hair": []}
+    for t, g, i, i2, off, size, comp in _package_index(charfile):
+        if t == T_AGED:
+            d = read_res(charfile, off, size, comp); k = d.find(b"gender")
+            if k >= 0:
+                info["sex"] = "f" if struct.unpack_from("<I", d, k + 6)[0] == 1 else "m"
+        elif t == T_MATD:
+            d = read_res(charfile, off, size, comp)
+            m = re.search(rb"compositeBaseTextureName.?_((?:[a-z]{2}face_s\d)[a-z0-9_]*)-diffuse", d)
+            if m:
+                parts = re.findall(rb"[a-z]{2}face-s\d|uuface-eye-[a-z]+|uuface-brow[a-z]+-[a-z]+", d[:m.start()])
+                names = list(dict.fromkeys(x.decode() for x in parts))
+                skin = next((n for n in names if "face-s" in n), None)
+                if skin:
+                    age = {"pu": 0, "cu": 1, "tm": 2, "tf": 2, "am": 3, "af": 3, "em": 4, "ef": 4}.get(skin[:2])
+                    if age is not None and len(names) >= 2:
+                        info["faces"][age] = names
+        elif t == T_3IDR:
+            d = read_res(charfile, off, size, comp)
+            if len(d) < 12:
+                continue
+            cnt = struct.unpack_from("<I", d, 8)[0]
+            for k in range(cnt):
+                if 12 + 16 * k + 16 > len(d):
+                    break
+                tt, gg, ii, _ = struct.unpack_from("<4I", d, 12 + 16 * k)
+                if tt == T_GZPS:
+                    info["hair"].append("%08x:%08x" % (gg, ii))
+    return info
+
+
+def roll(seed):
+    """Face region -> share from parent A (1 all A, 0 all B, between = a blend)."""
+    rnd = random.Random(seed)
+    x = rnd.random()
+    if x < 0.4:   # Make a Child copied one parent's whole face for 3 of 6 children (in game, 2026-12-01)
+        return {r: 1.0 if x < 0.2 else 0.0 for r in REGIONS}
+    out = {}
+    for r in REGIONS:   # born children: one parent ~half the time per region, a blend ~a quarter
+        y = rnd.random()
+        out[r] = 1.0 if y < 0.37 else 0.0 if y < 0.74 else rnd.uniform(0.3, 0.7)
+    return out
+
+
+def mix(pa, pb, choice, rw):
+    out = []
+    for a, b, m in zip(pa, pb, rw):
+        t = sum(share * choice[r] for r, share in m.items()) if m else 0.5
+        out.append([t * a[i] + (1 - t) * b[i] for i in range(3)])
+    return out
+
+
+def _b64(fmt, values):
+    return base64.b64encode(struct.pack("<%d%s" % (len(values), fmt), *values)).decode()
+
+
+def mesh_json(V, uv, tris):
+    return {"pos": _b64("f", [c for p in V for c in p]), "uv": _b64("f", [c for p in uv for c in p]),
+            "tri": _b64("H", [i for t in tris for i in t]), "n": len(V)}
+
+
+class Planner:
+    """The Baby Planner's 3D faces: everything above, with caches, for the server."""
+
+    def __init__(self, data_dir):
+        self.install = Install(data_dir)
+        self.model = FaceModel(self.install)
+        self.tex = Textures(self.install)
+        self.parents = {}
+        self.pngs = {}
+        self._hair_names = None
+
+    def status(self):
+        if self.install.idx is not None:
+            return "ready"
+        return "building" if self.install.building else "cold"
+
+    # -- hair
+    def hair_names(self):
+        if self._hair_names is None:
+            self._hair_names = {}
+            for k, (name, pi) in self.install.idx["gzps"].items():
+                self._hair_names.setdefault(name, k)
+        return self._hair_names
+
+    def _hair_parts(self, key):
+        """(mesh name, texture name) for a catalog hair part, from its shape and material records."""
+        name, pi = self.install.idx["gzps"][key]
+        g, i = key.split(":")
+        refs = []
+        d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
+        if d and len(d) >= 12:
+            cnt = struct.unpack_from("<I", d, 8)[0]
+            refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(cnt) if 12 + 16 * k + 16 <= len(d)]
+        gm, tx = [], []
+        for t, gg, ii, _ in refs:
+            if t not in (T_SHPE, T_TXMT):
+                continue
+            r = self.install.get("tgi", "%08x:%08x:%08x" % (t, gg, ii))
+            if not r:
+                continue
+            if t == T_SHPE:
+                gm += [m.decode("latin1").lower().replace("_gmnd", "_gmdc") for m in re.findall(rb"([A-Za-z0-9_]+_tslocator_gmnd)", r)]
+            else:
+                k = r.find(b"stdMatBaseTextureName")
+                if k >= 0:
+                    k += 21; n = r[k]; tx.append(r[k + 1:k + 1 + n].decode("latin1").lower())
+        m = re.match(r"^(?:casie_)?([a-z]{2}hair[a-z]+?)(?:_ep\d+)?_([a-z]+)", name)
+        colour = m.group(2) if m else ""
+        if tx and colour and colour not in tx[0]:
+            tx = []    # material points at another colour: use the naming convention
+        if m and not gm:
+            gm = [m.group(1) + "_tslocator_gmdc"]
+        if m and not tx:
+            suffix = m.group(1)[2:] + "-" + colour + "_txtr"
+            tx = sorted((k[:-5] for k in self.install.idx["tex"] if k.endswith(suffix)), key=lambda k: (k[:2] != m.group(1)[:2], k))[:1]
+        if m and not tx:   # looser: any texture of this style in this colour ("...hairdreadsband-dark-grey")
+            stem = re.sub(r"(dark|light|long|short)$", "", m.group(1)[2:])
+            tx = sorted(k[:-5] for k in self.install.idx["tex"]
+                        if k.endswith("-" + colour + "_txtr") and k[2:].startswith(stem))[:1]
+        return (gm[0] if gm else None), (tx[0] if tx else None)
+
+    def find_hair(self, age, sex, style, colour, rnd):
+        names = self.hair_names()
+        p = HAIR_PFX[age]
+        pfx = [p + sex, p + "u", "u" + sex] + (["a" + sex] if age == 4 else []) if age else ["p" + sex, "pu"]
+        if style:
+            for q in pfx:
+                pat = re.compile(r"^%shair%s(_ep\d+)?_%s(_clone)?$" % (q, re.escape(style), colour))
+                hit = next((n for n in names if pat.match(n)), None)
+                if hit:
+                    return hit
+        bad = ("hat", "bald", "cap", "helmet", "hood", "bandana", "scarf", "costume", "kimono", "rave", "clone", "_ep")
+        for q in pfx:
+            c = sorted(n for n in names if re.match(r"^%shair[a-z]+_%s$" % (q, colour), n) and not any(w in n for w in bad))
+            if c:
+                return c[rnd.randrange(len(c))]
+        return None
+
+    def styles(self, sex):
+        """Hairstyles a child of this sex can have (with a child version), for the picker."""
+        out = set()
+        for n in self.hair_names():
+            m = re.match(r"^c[%su]hair([a-z]+?)(?:_ep\d+)?_(black|brown|blond|red)$" % sex, n)
+            if m and not any(w in m.group(1) for w in ("hat", "bald", "cap", "helmet", "hood", "costume")):
+                out.add(m.group(1))
+        return sorted(out)
+
+    # -- parents
+    def parent(self, charfile):
+        st = os.stat(charfile); key = (charfile, st.st_mtime_ns, st.st_size)
+        if key in self.parents:
+            return self.parents[key]
+        info = character_info(charfile)
+        sex = info["sex"] or "m"
+        faces = self.model.baked(charfile, sex)
+        age = 3 if 3 in faces else 7 if 7 in faces else 4 if 4 in faces else None
+        if age is None:
+            raise ValueError("no stored adult face")
+        p = {"sex": sex, "w": self.model.settings(sex, faces[age], 3), "tex": info["faces"].get(3) or info["faces"].get(4)
+             or next(iter(info["faces"].values()), None), "style": None}
+        for key2 in info["hair"]:
+            hit = self.install.idx["gzps"].get(key2)
+            if hit and "bald" not in hit[0]:
+                m = re.match(r"^(?:casie_)?[a-z]{2}hair([a-z]+?)(?:_ep\d+)?_", hit[0])
+                if m:
+                    p["style"] = m.group(1); break
+        if len(self.parents) > 40:
+            self.parents.clear()
+        self.parents[key] = p
+        return p
+
+    def _png(self, key, maker):
+        if key not in self.pngs:
+            r = maker()
+            if len(self.pngs) > 120:
+                self.pngs.clear()
+            self.pngs[key] = png(*r) if r else None
+        return self.pngs[key]
+
+    def texture_png(self, tid):
+        return self.pngs.get(tid)
+
+    # -- children
+    def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None):
+        self.install.ready()
+        A, B = self.parent(file_a), self.parent(file_b)
+        rnd = random.Random(seed)
+        sex = sex if sex in ("m", "f") else rnd.choice("mf")
+        choice = roll(seed)
+        pick = lambda pa, pb: (rnd.choice(pa or ["Brown"]), rnd.choice(pb or ["Brown"]))
+        ha, hb = pick(genes_a.get("hair"), genes_b.get("hair"))
+        hair_c = max((ha, hb), key=lambda x: (HAIR_RANK.get(x, 0), rnd.random()))
+        colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get(hair_c, "brown")
+        ta, tb = A["tex"], B["tex"]
+        tone = lambda names: int(names[0].split("-s")[1][0])
+        tones = sorted((tone(ta), tone(tb))) if ta and tb else [3, 3]
+        skin = rnd.choice([tones[0], tones[1], (tones[0] + tones[1] + 1) // 2])
+        eyes = [n for n in ((ta or []) + (tb or [])) if "eye" in n] or ["uuface-eye-dkbrown"]
+        eye = rnd.choice(eyes)
+        style = style or (A["style"] if A["sex"] == sex else B["style"] if B["sex"] == sex else None)
+        stages = []
+        for age, label in STAGES:
+            href = self.model.head(3 if age == 4 else age, sex)
+            pa = self.model.project(A["w"], age, sex); pb = self.model.project(B["w"], age, sex)
+            off = mix(pa, pb, choice, self.model.region_weights(age, sex))
+            V = [[h[i] + o[i] for i in range(3)] for h, o in zip(href.v, off)]
+            fp = HEAD_PFX[age] if age < 2 else HEAD_PFX[age] + sex
+            fp = "af" if fp == "tf" else fp       # the game has no teen-girl skin; it uses the adult one
+            hcol = "grey" if age == 4 else colour
+            names = ["%sface-s%d" % (fp, skin), eye, "uuface-browcombed-" + hcol]
+            ftid = "f-" + "-".join(names)
+            self._png(ftid, lambda: self.tex.face(names))
+            stage = {"age": label, "face": mesh_json(V, href.uv, href.t), "tex": ftid, "hair": None}
+            for want in ((style, None) if style else (None,)):   # the chosen style, else one of the game's usual ones
+                part = self.find_hair(age, sex, want, hcol, rnd)
+                if not part:
+                    continue
+                mname, tname = self._hair_parts(self.hair_names()[part])
+                hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+                if hm and hm.v and hm.uv and tname:
+                    htid = "h-" + tname
+                    if self._png(htid, lambda: self.tex.rgba(tname)):
+                        stage["hair"] = {"mesh": mesh_json(hm.v, hm.uv, hm.t), "tex": htid, "style": part}
+                        break
+            stages.append(stage)
+        who = {1.0: "A", 0.0: "B"}
+        return {"seed": seed, "sex": sex, "hair": hair_c, "eyes": eye.split("-")[-1], "skin": skin, "style": style,
+                "regions": {r.lower(): who.get(v, "both") for r, v in choice.items()},
+                "styles": self.styles(sex), "stages": stages}
+
+
+def character_file(hood_dir, guid):
+    """The character file of the Sim with this GUID (8 hex digits), or None."""
+    want = int(guid, 16)
+    for f in glob.glob(os.path.join(hood_dir, "Characters", "*.package")):
+        try:
+            for t, g, i, i2, off, size, comp in _package_index(f):
+                if t == T_OBJD:
+                    d = read_res(f, off, size, comp, limit=0x80)
+                    if len(d) >= 0x60 and struct.unpack_from("<I", d, 0x5C)[0] == want:
+                        return f
+                    break
+        except (OSError, ValueError, struct.error):
+            continue
+    return None

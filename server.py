@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 import discovery
+import face3d
 import health
 import hoodversions
 import savebackup
@@ -34,7 +35,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.8"
+VERSION = "6.9"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -749,6 +750,68 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return key
 
+    # ---------- Baby Planner 3D faces (read-only; see face3d.py) ----------
+    _planner = None
+    _planner_lock = threading.Lock()
+
+    def _get_planner(self):
+        with Handler._planner_lock:
+            if Handler._planner is None:
+                Handler._planner = face3d.Planner(self.watcher.data_dir)
+            return Handler._planner
+
+    def _face3d(self, path, qs):
+        planner = self._get_planner()
+        if path == "/api/face3d/status":
+            state = planner.status()
+            if state == "cold":   # read (or the first time, build) the install index in the background
+                threading.Thread(target=self._face3d_warm, args=(planner,), daemon=True).start()
+                state = "building"
+            return self._send(200, {"state": state, "error": planner.install.error})
+        m = re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.png", path)
+        if m:
+            img = planner.texture_png(m.group(1))
+            if not img:
+                return self._send(404, {"error": "no picture"})
+            return self._send(200, img, "image/png", {"Cache-Control": "private, max-age=86400"})
+        m = re.fullmatch(r"/api/face3d/([^/]+)/([0-9a-f]{8})/([0-9a-f]{8})\.json", path)
+        if not m:
+            return self._send(404, {"error": "not found"})
+        hood = self._hood(m.group(1))
+        if not hood:
+            return self._send(404, {"error": "no such neighborhood"})
+        try:
+            seed = int(qs.get("seed", ["1"])[0]) % 2_000_000_000
+        except ValueError:
+            return self._send(400, {"error": "bad request"})
+        sex = qs.get("sex", [""])[0]
+        style = qs.get("style", [""])[0]
+        if sex not in ("", "m", "f") or not re.fullmatch(r"[a-z]{0,40}", style):
+            return self._send(400, {"error": "bad request"})
+        hood_dir = self.watcher.hood_path(hood)
+        h = self.store.hood(hood)
+        sims = {s["guid"]: s for s in (h or {}).get("sims", [])}
+        a, b = sims.get(m.group(2)), sims.get(m.group(3))
+        if not hood_dir or not a or not b:
+            return self._send(404, {"error": "Those Sims aren't in this neighborhood any more."})
+        try:
+            fa, fb = face3d.character_file(hood_dir, a["guid"]), face3d.character_file(hood_dir, b["guid"])
+            if not fa or not fb:
+                return self._send(200, {"error": "The game hasn't saved a 3D face for one of these Sims yet."})
+            out = planner.children(fa, fb, a.get("genes") or {}, b.get("genes") or {}, seed, sex or None, style or None)
+        except Exception as e:   # one odd save or pack file shouldn't break the panel
+            log.warning("3D faces for %s + %s failed: %s", a.get("first"), b.get("first"), e)
+            return self._send(200, {"error": "The tracker couldn't build 3D faces for these two Sims."})
+        return self._send(200, out)
+
+    @staticmethod
+    def _face3d_warm(planner):
+        try:
+            planner.install.ready()
+        except Exception as e:
+            planner.install.error = str(e)
+            log.warning("3D faces: reading the game's install failed: %s", e)
+
     def _image(self, img):
         if not img:
             return self._send(404, {"error": "no picture"})
@@ -818,6 +881,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/update":
                 return self._send(200, {**UPDATER.state, "version": VERSION, "portable": PORTABLE,
                                         "auto": self.store.setting("update_auto", True), "repo": updater.REPO_URL})
+            if path.startswith("/api/face3d/"):
+                return self._face3d(path, qs)
             m = re.fullmatch(r"/api/face/([^/]+)/([0-9a-f]{8})(?:/([A-Za-z%20 ]+))?\.jpg", path)
             if m:
                 hood = self._hood(m.group(1))

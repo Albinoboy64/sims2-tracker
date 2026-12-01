@@ -123,9 +123,14 @@ Fears.
   they already have together, how they get on and how much room their household
   has. **Who they might take after** shows, for each likely look, the relatives
   who share it (the parents, their own children, grandparents, aunts and
-  uncles), with every life-stage picture the tracker has of them. The game
-  shapes the baby's face itself, so this is a family resemblance, not a photo
-  of the baby.
+  uncles), with every life-stage picture the tracker has of them. **3D faces**
+  shows one possible child as a toddler, child, teen, adult and elder, built
+  from the two parents' faces the way the game mixes them, with the game's own
+  skin, eyes, eyebrows and hairstyles. Drag a face to turn it, roll again for
+  another child, and choose a girl or a boy and a hairstyle. The game picks at
+  random when the baby is born, so it shows what the child could look like, not
+  a promise. The first time, the tracker takes about a minute to read the
+  game's 3D files; it only reads them and never changes them.
 - **💍 Find a Partner:** choose any single Sim (from your households, the
   Family Bin or a townie) to see everyone the right age they could date or marry,
   with close family left out. Tags show where each Sim lives: 🏠 household,
