@@ -341,11 +341,3 @@ def _dedupe_dirs(paths):
             seen.add(k)
             out.append(os.path.abspath(p))
     return out
-
-
-if __name__ == "__main__":
-    t = time.time()
-    print("quick:", quick_scan(), f"{time.time() - t:.2f}s")
-    t = time.time()
-    locs, done = deep_scan(30)
-    print("deep:", locs, "finished" if done else "time budget reached", f"{time.time() - t:.1f}s")

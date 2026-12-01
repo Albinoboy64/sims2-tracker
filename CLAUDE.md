@@ -24,6 +24,9 @@ touches their real game or their own copy of the tracker.
   `test_page`, takes about 20 s on its own; run it when `index.html` changed).
 - Don't run the whole suite separately before building: the build runs it (source checks, then every test in five
   processes, about 9 s) and stops on any failure.
+- To try a change by hand on real-looking data: `py tools\scratch_server.py <scratch folder> --copy-saves` (copies
+  the saves once, then runs the tracker on the copy at http://127.0.0.1:8801/ with its own data folder, no update
+  check). Delete the scratch folder afterwards.
 
 ## Releasing (one release per request, or per item if the owner asks)
 
