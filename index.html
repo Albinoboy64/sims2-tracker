@@ -484,6 +484,9 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .odd .bar i { display: block; height: 100%; background: var(--accent); }
 .odd .pc { text-align: right; font-variant-numeric: tabular-nums; }
 .skin-line { margin: 4px 0 0; font-size: 13px; }
+.help-toc { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.help-group { font-size: 15px; margin: 22px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--accent); }
+.help-group:first-of-type { border-top: 0; }
 .draghint { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 10px; border-radius: 10px;
   background: var(--hh); font-size: 13px; }
 .rot.next { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
@@ -871,6 +874,9 @@ async function refresh(force) {
   try {
     const s = await api(`/api/hood/${encodeURIComponent(current)}/stamp`);
     const wasBusy = !!(progress && progress.busy);
+    // The tracker was updated while this window was open: load the new version of the page.
+    if (s.version && pageVersion && s.version !== pageVersion && !panelDirty) { location.reload(); return; }
+    pageVersion = pageVersion || s.version;
     const wasGame = gameOpen;
     progress = s.progress; gameOpen = !!s.game;
     if (gameOpen && !wasGame) showPacifierTip();
@@ -896,7 +902,7 @@ async function refresh(force) {
     $("#banner").innerHTML = `<div class="banner" role="alert">⚠ <div><b>The tracker has stopped.</b> Open <b>Sims 2 Tracker</b> again to continue. This page reconnects by itself.</div></div>`;
   }
 }
-let progress = null, trackerClosed = false, gameOpen = false;
+let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null;
 /* A reminder when the game opens: babies born early in a session can copy an older sibling's
    looks ("first-born syndrome"), so roll the pacifier in Create-a-Sim first. Once per 6 hours. */
 function showPacifierTip() {
@@ -2054,9 +2060,11 @@ async function quitTracker() {
 
 /* ---------- help ---------- */
 function renderHelpPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">💡</span><div class="d-title"><h2 id="dName">How the Tracker Works</h2><p>A quick guide</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">💡</span><div class="d-title"><h2 id="dName">How the Tracker Works</h2><p>A quick guide to every part, in the same groups as the toolbar</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   $("#dBody").innerHTML = `<div class="help">
+    <nav class="help-toc" aria-label="Help topics"><button class="chip-btn" data-help-jump="hg0">Getting started</button><button class="chip-btn" data-help-jump="hg1">Playing</button><button class="chip-btn" data-help-jump="hg2">Family &amp; love</button><button class="chip-btn" data-help-jump="hg3">Neighborhood</button><button class="chip-btn" data-help-jump="hg4">Backups, data &amp; settings</button></nav>
+    <h2 class="help-group" id="hg0">Getting started</h2>
     <h3>It updates by itself</h3>
     <p>Keep the tracker window open while you play. Every time you <b>save in The Sims 2</b>, this page updates within a few seconds. Anything that changed glows yellow for a moment.</p>
     <p>The tracker only <b>looks at</b> your game. It never changes your saves, so it's safe with any neighborhood.</p>
@@ -2067,6 +2075,8 @@ function renderHelpPanel() {
     <h3>Sims and households</h3>
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
+    <h3>Search and ☰ Sims &amp; Columns</h3>
+    <p>Type in the search box to find Sims by name, job, Lifetime Want, turn-on, talent badge, notes and more. <b>☰ Sims &amp; Columns</b> chooses which Sims are listed (Family Bin households, townies, Sims who died, Sims who left the save) and which extra columns show (faces, Aspiration Reward Points, skills, personality). <b>Back to the usual view</b> resets it.</p>
     <h3>Your own info</h3>
     <p>Everything in the table comes from your saved game. <b>Role</b> and <b>Generation</b> appear once you choose a legacy founder in 🌳 Family Tree → 👑 Legacy, and follow the heirs you mark there.</p>
     <h3>Notes</h3>
@@ -2075,56 +2085,59 @@ function renderHelpPanel() {
     <p>Make up your own lifetime goals, like “Reach level 10 in Science” or “Have §100,000”. The tracker ticks them off ✓ when they happen in your game.</p>
     <h3>Skills, personality and promotions</h3>
     <p>A Sim's <span class="chip">Overview</span> shows their skills, personality, current wants and fears, and exactly what they still need for their <b>next promotion</b> (skills and family friends, straight from the game's career rules). Turn on skill or personality columns for the whole table under <b>☰ Sims &amp; Columns</b>.</p>
-    <h3>Family tree and legacy</h3>
-    <p>🌳 <b>Family Tree</b> shows grandparents down to grandchildren. Point at anyone for a quick summary, click them for their details, or click ⤢ to see their own tree.</p>
-    <p>Switch to <b>👑 Legacy</b> and pick a founder to see every generation of their descendants. Select 👑 on a card to mark each generation's heir. Generation and Role then fill themselves in for the whole family. <b>🖼 Save as Picture</b> saves the tree you're looking at to your Downloads folder.</p>
-    <h3>Relationships</h3>
-    <p>💞 <b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
-    <h3>Backups</h3>
-    <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the last 3 of each, in its own folder. You can also click <b>💾 Back Up Now</b> in ⚙ Settings before trying something risky. The tracker only reads your game's files to do this, and never changes them. Settings also explains how to put a backup back.</p>
-    <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighborhood now. It's a quick way to spot damage and to know which backup to put back.</p>
-    <h3>Finding a partner</h3>
-    <p>Click <b>💍 Find a Partner</b> in the toolbar and choose a single Sim (or use the button on any Sim's panel). You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first.</p>
-    <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a Partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
-    <h3>Baby Planner</h3>
-    <p>Click <b>👶 Baby Planner</b> in the toolbar, pick any two Sims (or one of your couples) and see the chances for their children's hair and eye colours, with each parent's genes. It's an estimate based on the genes in your save.</p>
-    <h3>Rotation</h3>
+    <h2 class="help-group" id="hg1">Playing</h2>
+    <h3>🔄 Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
     <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Use <b>Leave Out</b> for a household you're not playing for now. Family-bin households are left out until they move in.</p>
     <p><b>Age Balance:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play Log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households. <b>Last turn</b> above it recaps what happened the last time you played them, so you can pick up the story.</p>
     <p><b>Turn length:</b> choose how many Sim days each household plays per round (⏱ at the top of This Round), and change it for any one household in its row. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done. A ring round the number in the main table means that household's turn is finished.</p>
-    <h3>Guides</h3>
+    <h3>🕘 What's New</h3>
+    <p>🕘 <b>What's New</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money, with the date and time.</p>
+    <h3>🎂 Birthdays</h3>
+    <p>The <b>Ages Up In</b> column shows how many Sim days are left on each Sim's age bar. 🎂 <b>Birthdays</b> lists who grows up next, and the badge counts birthdays in the next 2 days. Sims only age while their household is being played.</p>
+    <h2 class="help-group" id="hg2">Family &amp; love</h2>
+    <h3>🌳 Family Tree and legacy</h3>
+    <p>🌳 <b>Family Tree</b> shows grandparents down to grandchildren. Point at anyone for a quick summary, click them for their details, or click ⤢ to see their own tree.</p>
+    <p>Switch to <b>👑 Legacy</b> and pick a founder to see every generation of their descendants. Select 👑 on a card to mark each generation's heir. Generation and Role then fill themselves in for the whole family. <b>🖼 Save as Picture</b> saves the tree you're looking at to your Downloads folder.</p>
+    <h3>💞 Relationships</h3>
+    <p>💞 <b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
+    <h3>💍 Find a Partner</h3>
+    <p>Click <b>💍 Find a Partner</b> in the toolbar and choose a single Sim (or use the button on any Sim's panel). You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first.</p>
+    <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a Partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
+    <h3>👶 Baby Planner</h3>
+    <p>Click <b>👶 Baby Planner</b> in the toolbar, pick any two Sims (or one of your couples) and see the chances for their children's hair and eye colours, with each parent's genes. It's an estimate based on the genes in your save.</p>
+    <h2 class="help-group" id="hg3">Neighborhood</h2>
+    <h3>📷 Album</h3>
+    <p>📷 <b>Album</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, select <b>📷 Add Photos</b> to put them in a note. The tracker keeps its own copy of every photo.</p>
+    <h3>📈 Stats</h3>
+    <p>📈 <b>Statistics</b> shows how your neighborhood changes over time: household wealth, life events each week, the number of Sims, and neighborhood records like the richest household and the most skilled Sim. <b>Population</b> counts everyone by life stage, how many singles there are to marry, and which elders are near the end of their age bar. It fills in more each time you save.</p>
+    <h3>📚 Guides</h3>
     <p>📚 <b>Guides</b> has three tabs. <b>Graveyard</b> lists every Sim who has died, with their parents, partners, children and legacy generation, so nobody's forgotten across rotations. <b>Careers</b> shows every career in your game, level by level: pay, hours, days a week, and the skills and family friends needed, with your Sims marked on their level. <b>Checklists</b> are tick-off cards for things like getting into private school, each line marked as confirmed, reported or a myth.</p>
     <p>When the game opens, a 🍼 reminder suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks. Turn it off in ⚙ Settings.</p>
-    <h3>Album</h3>
-    <p>📷 <b>Album</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, select <b>📷 Add Photos</b> to put them in a note. The tracker keeps its own copy of every photo.</p>
-    <h3>Stats</h3>
-    <p>📈 <b>Statistics</b> shows how your neighborhood changes over time: household wealth, life events each week, the number of Sims, and neighborhood records like the richest household and the most skilled Sim. <b>Population</b> counts everyone by life stage, how many singles there are to marry, and which elders are near the end of their age bar. It fills in more each time you save.</p>
-    <h3>Birthdays</h3>
-    <p>The <b>Ages Up In</b> column shows how many Sim days are left on each Sim's age bar. 🎂 <b>Birthdays</b> lists who grows up next, and the badge counts birthdays in the next 2 days. Sims only age while their household is being played.</p>
-    <h3>Health check</h3>
+    <h3>🩺 Health Check</h3>
     <p>🩺 <b>Health Check</b> looks for the usual signs of a damaged neighborhood, like missing or duplicate Sims, broken family trees and empty neighborhood folders. It runs every time you save. A small orange dot on a neighborhood button means something is worth a look. It only reads your files, and things that came with EA's own neighborhoods are marked as harmless.</p>
-    <h3>What's new</h3>
-    <p>🕘 <b>What's New</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money, with the date and time.</p>
-    <h3>Search and Show</h3>
-    <p>Type in the search box to find Sims by name, job, Lifetime Want, notes and more. <b>☰ Sims &amp; Columns</b> turns faces, family-bin households, townies, Sims who died and Sims who left the save on or off.</p>
+    <h2 class="help-group" id="hg4">Backups, data &amp; settings</h2>
+    <h3>💾 Backups</h3>
+    <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the last 3 of each, in its own folder. You can also click <b>💾 Back Up Now</b> in ⚙ Settings before trying something risky. The tracker only reads your game's files to do this, and never changes them. Settings also explains how to put a backup back.</p>
+    <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighborhood now. It's a quick way to spot damage and to know which backup to put back.</p>
     <h3>Excel</h3>
     <p>⬇ <b>Export</b> downloads the neighborhood in the same layout as the original tracking spreadsheet, notes included. You don't need it, because everything is kept here.</p>
     <h3>Updates</h3>
     <p>The tracker checks once a day for a new version on its GitHub page. When there is one, a green bar appears at the top: click <b>Update Now</b> and it updates itself, keeping all your notes and history. You can also check by hand in <b>⚙ Settings → Updates</b>.</p>
-    <h3>Shortcuts</h3>
-    <p>In <b>⚙ Settings → Shortcuts</b>, one click adds Sims 2 Tracker to your desktop and Start menu.</p>
     <h3>Where is my data?</h3>
-    <p>In a file called <b>tracker.db</b>, in the tracker's <b>data</b> folder (⚙ Settings shows exactly where). A backup copy is made every day. To move the tracker to another PC, copy the whole Sims 2 Tracker folder. Your data comes with it.</p>
+    <p>In the tracker's <b>data</b> folder, next to Sims 2 Tracker.exe (⚙ Settings shows exactly where). A backup copy is made every day. To move the tracker to another PC, copy the whole Sims 2 Tracker folder. Your data comes with it.</p>
+    <h3>Desktop shortcuts</h3>
+    <p>In <b>⚙ Settings → Shortcuts</b>, one click adds Sims 2 Tracker to your desktop and Start menu.</p>
     <h3>Closing the tracker</h3>
     <p>Just close the tracker window. It stops by itself shortly after. You can also use <b>⚙ Settings → Close the tracker</b>.</p>
-    <h3>Shortcuts</h3>
+    <h3>Keys and scrolling</h3>
     <p>If the window is too narrow for every column, a <b>More Columns ›</b> button appears at the bottom right. You can also hold <span class="chip">Shift</span> and use your mouse wheel to scroll sideways. Text too small or too large? Hold <span class="chip">Ctrl</span> and press <span class="chip">+</span> or <span class="chip">−</span> (<span class="chip">Ctrl</span> + <span class="chip">0</span> resets it).</p>
     <p><span class="chip">/</span> jumps to search · <span class="chip">Esc</span> closes whatever is open · <span class="chip">Ctrl + Enter</span> adds a note</p>
   </div>`;
 }
 $("#helpBtn").onclick = () => openPanel({kind: "help"});
+$("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-help-jump]"); if (j) document.getElementById(j.dataset.helpJump)?.scrollIntoView({behavior: "smooth", block: "start"}); });
 
 /* ================= family tree ================= */
 let treeFocus = null, treeHistory = [];

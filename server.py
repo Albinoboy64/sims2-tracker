@@ -31,7 +31,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "5.0"
+VERSION = "5.0.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -757,7 +757,7 @@ class Handler(BaseHTTPRequestHandler):
                 part = m.group(2)
                 if part == "stamp":
                     return self._send(200, {"stamp": self.store.stamp(hood), "progress": self.watcher.progress,
-                                        "game": self.watcher.game_running})
+                                        "game": self.watcher.game_running, "version": VERSION})
                 if part == "health":
                     return self._send(200, self.store.health(hood) or {"findings": None})
                 if part == "stats":
