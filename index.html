@@ -487,6 +487,15 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .help-toc { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .help-group { font-size: 15px; margin: 22px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--accent); }
 .help-group:first-of-type { border-top: 0; }
+.where { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 2px; vertical-align: 1px; white-space: nowrap; }
+.where.hh { background: var(--accent-soft); color: var(--ink); }
+.where.bin { background: var(--warn-soft); color: var(--ink); }
+.where.town { background: var(--hh); color: var(--muted); border: 1px solid var(--line); }
+.pick-row b { margin-right: 2px; }
+.goal-sel { width: 210px; text-overflow: ellipsis; background: transparent; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; padding: 3px 4px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.goal-sel.set { color: var(--ink); border-style: solid; background: var(--panel); }
+.goal-sel.done { border-color: var(--accent); }
+.goal-sel option { color: var(--ink); background: var(--panel); }
 .draghint { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 10px; border-radius: 10px;
   background: var(--hh); font-size: 13px; }
 .rot.next { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
@@ -941,7 +950,7 @@ const COLS = [
   ["aspiration", "Aspiration", "", "From your saved game."],
   ["asp2", "2nd Aspiration", "", "Secondary aspiration (Free Time), from your saved game. Shown when a Sim in this neighborhood has one."],
   ["ltw", "Lifetime Want", "", "From your saved game."],
-  ["goal", "Custom Goal", "", "A goal you set for this Sim yourself. The tracker ticks it off when it happens in your game."],
+  ["goal", "Custom Goal (tracker only)", "", "Your own goal for this Sim, picked from the list or written yourself. It's kept in the tracker only and doesn't appear in The Sims 2. The tracker ticks it off ✓ when it comes true in your game."],
   ["career", "Career", "", "From your saved game."],
   ["level", "Level", "", "Career level."],
   ["job", "Job", "", "Job title, or Retired."],
@@ -1063,8 +1072,8 @@ function render(flashChanges) {
         if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}</button>${isHeir(s) ? '<span class="heir" title="Heir">👑</span>' : ""}`
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
         if (key === "goal") {
-          const g = data.goals?.[s.guid];
-          return `<td class="wrapcell">${g ? `${g.achieved_at ? '<span class="ach" title="Achieved">✓ </span>' : ""}${esc(g.title)}` : ""}</td>`;
+          if (s.dead || s.gone) { const g = data.goals?.[s.guid]; return `<td class="wrapcell">${g ? esc(g.title) : ""}</td>`; }
+          return `<td>${goalSelect(s)}</td>`;
         }
         if (key === "notes") {
           const ns = notesFor(s.guid);
@@ -1172,7 +1181,7 @@ function renderSimPanel() {
   const s = simsByGuid().get(panel.guid);
   if (!s) return closePanel(true);
   const fam = s.family_id != null ? famById(s.family_id) : null;
-  const sub = [s.age, s.zodiac, s.household ? s.household + " household" : (s.playable ? "" : "Townie")].filter(Boolean).join(" · ");
+  const sub = [s.age, s.zodiac, whereText(s)].filter(Boolean).join(" · ");
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}</h2><p>${esc(sub)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" data-act="tree">🌳 Family tree</button>`
     + (canDate(s) && !isTaken(s) ? `<button class="btn small" data-match="${s.guid}">💍 Find a Partner</button>` : "")
@@ -1193,7 +1202,7 @@ function renderSimPanel() {
       + group("Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Secondary Aspiration", s.asp2)
           + fact("Aspiration Reward Points", s.asp_points ? s.asp_points.toLocaleString() + " to spend in the Rewards catalog" : "")
           + fact("Zodiac", s.zodiac) + fact("Hobby", s.hobby) + fact("Lifetime Want", s.ltw, true)
-          + (g ? fact("Custom goal", (g.achieved_at ? "✓ " : "") + g.title, true) : ""))
+          + (g ? fact("Custom goal (tracker only)", (g.achieved_at ? "✓ " : "") + g.title, true) : ""))
       + group("Work &amp; money", fact("Career", career) + fact("Job", s.job) + fact("Family Funds", money(s.funds))
           + fact("Talent Badges", Object.entries(s.badges || {}).sort((a, b) => BADGE_RANK[b[1]] - BADGE_RANK[a[1]] || a[0].localeCompare(b[0]))
             .map(([k, v]) => `${BADGE_ICON[v]} ${k} (${v.toLowerCase()})`).join(" · "), true))
@@ -1372,6 +1381,17 @@ function partnerOf(s) {
   }
   return best;
 }
+/* Where a Sim lives, as a small coloured tag: a household on a lot, the Family Bin, or a townie. */
+function whereKind(x) { return !x.playable ? "town" : x.family_bin ? "bin" : "hh"; }
+function whereText(x) {
+  const k = whereKind(x);
+  return k === "hh" ? `${x.household} household` : k === "bin" ? `${x.household} household · Family Bin` : "Townie";
+}
+function whereTag(x) {
+  const k = whereKind(x), icon = {hh: "🏠", bin: "📦", town: "🚶"}[k];
+  const tip = {hh: "Lives in one of your households, on a lot", bin: "In a household waiting in the Family Bin", town: "A townie or other Sim who isn't in one of your households"}[k];
+  return `<span class="where ${k}" title="${tip}">${icon} ${esc(whereText(x))}</span>`;
+}
 /* Plain text: "hair Black 50%, Brown 50% · eyes Grey 100% · skin medium" (or "" if genes are missing). */
 function babyLine(a, b) {
   const hair = forecast(a, b, "hair", HAIR_RANK), eyes = forecast(a, b, "eyes", EYE_RANK);
@@ -1387,8 +1407,55 @@ function odds(a, b, key, rank) {
 }
 const COLOR_SWATCH = {Black: "#1b1b1b", Brown: "#6b4226", Blond: "#e2c36b", Red: "#c4502b", Grey: "#a5a5a5",
   "Dark Brown": "#5a3a1e", "Dark Blue": "#1f4fa3", "Light Blue": "#7fb6e6", Green: "#3f9b4a"};
+/* The gene pairs a child could get: what shows and what it carries hidden (for later generations). */
+function carriesHtml(a, b) {
+  const row = (key, rank, word) => {
+    const pa = a.genes?.[key], pb = b.genes?.[key];
+    if (!pa || !pb) return "";
+    const tally = {};
+    for (const x of pa) for (const y of pb) {
+      const rx = rank[x] || 1, ry = rank[y] || 1;
+      const shows = x === y ? [x] : rx > ry ? [x] : ry > rx ? [y] : [x, y];
+      for (const sh of shows) {
+        const hidden = sh === x ? y : x;
+        const label = hidden === sh ? `${sh} only` : `${sh}, carries ${hidden.toLowerCase()}`;
+        tally[label] = (tally[label] || 0) + 25 / shows.length;
+      }
+    }
+    return `<li><b>${word}:</b> ${Object.entries(tally).sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0])).map(([l, n]) => `${esc(l)} ${Math.round(n)}%`).join(" · ")}</li>`;
+  };
+  const rows = row("hair", HAIR_RANK, "Hair") + row("eyes", EYE_RANK, "Eyes");
+  return rows ? `<h3 class="sec">Hidden genes they could carry</h3><p class="hint" style="margin-top:0">A child shows one colour but can carry another, which may show up in their own children.</p><ul class="babies">${rows}</ul>` : "";
+}
+/* Can these two have a baby by the game's rules, children they already have, their relationship and household room. */
+function babyFactsHtml(a, b) {
+  const sims = simsByGuid(), facts = [];
+  const female = [a, b].find(x => x.gender === "Female"), male = [a, b].find(x => x.gender === "Male");
+  let can;
+  if (!female || !male) can = "Two women or two men can't try for a baby in the game, but they can adopt (call the adoption service).";
+  else if ([a, b].some(x => ["Baby", "Toddler", "Child"].includes(x.age))) can = "Not yet: they're too young.";
+  else if ([a, b].some(x => x.age === "Teen")) can = "Not yet: teens can't try for a baby.";
+  else if (female.age === "Young Adult" || male.age === "Young Adult") can = "Not yet: young adults at university can't try for a baby. They can once they're adults.";
+  else if (female.age === "Elder") can = `No: ${esc(female.first)} is an elder, and elder women can't have babies.`;
+  else can = `Yes: ${esc(female.first)} could have a baby with ${esc(male.first)} (“Try for Baby”).`;
+  facts.push(`<li><b>Can they have a baby?</b> ${can}</li>`);
+  const r = relOf(a.guid, b.guid), back = relOf(b.guid, a.guid);
+  const tags = r || back ? relTags(r, back, a, b) : [];
+  facts.push(`<li><b>Together:</b> ${tags.length ? tags.join(" · ") : r ? "they know each other" : "they haven't met yet"}${r ? ` (Daily ${r[2]}, Lifetime ${r[3]})` : ""}</li>`);
+  const kids = (a.tree?.children || []).filter(g => (b.tree?.children || []).includes(g)).map(g => sims.get(g)).filter(Boolean);
+  if (kids.length) facts.push(`<li><b>Children together:</b> ${kids.map(k => `<button class="simlink" data-open-sim="${k.guid}">${esc(k.first)}</button>${k.genes?.hair ? ` <span class="hint">(${esc(k.genes.hair[0].toLowerCase())} hair, ${esc((k.genes.eyes?.[0] || "?").toLowerCase())} eyes)</span>` : ""}`).join(", ")}</li>`);
+  for (const x of [a, b].filter(x => x.playable && x.family_id != null)) {
+    if (facts.some(f => f.includes(`data-fam-room="${x.family_id}"`))) continue;
+    const f = famById(x.family_id);
+    if (!f) continue;
+    const n = f.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length;
+    facts.push(`<li data-fam-room="${x.family_id}"><b>Room in the ${esc(f.name)} household:</b> ${n} of 8 Sims${n >= 8 ? " — it's full, so a baby or adoption isn't possible until someone moves out" : ` — room for ${8 - n} more`}</li>`);
+  }
+  return `<h3 class="sec">Good to know</h3><ul class="babies">${facts.join("")}</ul>`
+    + `<p class="hint">Tip: eating cheesecake once pregnant is widely reported to give twins (Open for Business). See 📚 Guides → Checklists.</p>`;
+}
 function renderBabyPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">👶</span><div class="d-title"><h2 id="dName">Baby Planner</h2><p>What two Sims' children could look like</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">👶</span><div class="d-title"><h2 id="dName">Baby Planner</h2><p>What two Sims' children could look like: any Sims, townies included</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   const sims = simsByGuid();
   const able = data.sims.filter(x => !x.dead && !x.gone && x.genes?.hair && (x.first || x.last))
@@ -1402,10 +1469,13 @@ function renderBabyPanel() {
   }
   if (!panel.a || !sims.get(panel.a)) [panel.a, panel.b] = couples[0] ? [couples[0][0].guid, couples[0][1].guid] : [able[0].guid, able[1].guid];
   const A = sims.get(panel.a), B = sims.get(panel.b);
-  const pick = (id, sel) => `<select id="${id}">${able.map(x => opt(x.guid, `${fullName(x)}${x.playable ? "" : " (townie)"} · ${x.age}`, x.guid === sel)).join("")}</select>`;
+  const optsIn = list => list.map(x => opt(x.guid, `${fullName(x)} · ${x.age}${x.family_bin ? " · Family Bin" : ""}`, false)).join("");
+  const pick = (id, sel) => `<select id="${id}">`
+    + `<optgroup label="🏠 In your households">${optsIn(able.filter(x => x.playable))}</optgroup>`
+    + `<optgroup label="🚶 Townies &amp; other Sims">${optsIn(able.filter(x => !x.playable))}</optgroup></select>`;
   const bars = (title, list) => list.length ? `<div class="odds"><b>${title}</b>` + list.map(([c, n]) =>
       `<div class="odd"><span class="sw" style="background:${COLOR_SWATCH[c] || "var(--line)"}"></span><span class="nm">${esc(c)}</span><span class="bar"><i style="width:${n}%"></i></span><span class="pc">${n}%</span></div>`).join("") + `</div>` : "";
-  const parent = x => `<div class="parent">${faceHtml(x)}<div><button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button><small>${esc(genesText(x) || "Genes not known")}</small></div></div>`;
+  const parent = x => `<div class="parent">${faceHtml(x)}<div><button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button> ${whereTag(x)}<small>${esc(genesText(x) || "Genes not known")}</small></div></div>`;
   let result = "";
   if (A && B && A.guid !== B.guid) {
     const kin = closeFamily(A.guid).has(B.guid);
@@ -1415,13 +1485,15 @@ function renderBabyPanel() {
       + `<h3 class="sec">Their children could have</h3>`
       + bars("Hair", odds(A, B, "hair", HAIR_RANK)) + bars("Eyes", odds(A, B, "eyes", EYE_RANK))
       + (skins.length === 2 ? `<p class="skin-line"><b>Skin:</b> ${skins[0] === skins[1] ? esc(skins[0].toLowerCase()) : `somewhere between ${esc(skins[0].toLowerCase())} and ${esc(skins[1].toLowerCase())}`}</p>` : "")
+      + carriesHtml(A, B) + babyFactsHtml(A, B)
       + `</div>`;
   } else result = `<p class="hint">Choose two different Sims.</p>`;
   $("#dBody").innerHTML = `<div class="baby-pick"><label>Parent 1 ${pick("babyA", panel.a)}</label><label>Parent 2 ${pick("babyB", panel.b)}</label></div>`
     + (couples.length ? `<p class="hint" style="margin:0 0 4px">Couples in your households:</p><div class="chips">${couples.slice(0, 12).map(([x, y]) =>
         `<button class="chip-btn${x.guid === panel.a && y.guid === panel.b ? " on" : ""}" data-baby="${x.guid},${y.guid}">${esc(x.first)} &amp; ${esc(y.first)}</button>`).join("")}</div>` : "")
     + result
-    + `<p class="hint">An estimate: each parent passes on one of their two genes for hair and eyes, chosen at random. Which colour shows follows how colours have passed down in your neighborhoods: black and brown hair beat blond, blond beats red, and dark brown eyes usually win. Dyed hair doesn't count, and elders' grey hair isn't passed on. For more variety between brothers and sisters, roll the pacifier in Create-a-Sim before the birth.</p>`;
+    + `<p class="hint">An estimate: each parent passes on one of their two genes for hair and eyes, chosen at random. Which colour shows follows how colours have passed down in your neighborhoods: black and brown hair beat blond, blond beats red, and dark brown eyes usually win. Dyed hair doesn't count, and elders' grey hair isn't passed on. EA's premade families don't always follow these rules. For more variety between brothers and sisters, roll the pacifier in Create-a-Sim before the birth.</p>`;
+  $("#babyA").value = panel.a; $("#babyB").value = panel.b;
   $("#babyA").onchange = e => { panel.a = e.target.value; renderPanel(); };
   $("#babyB").onchange = e => { panel.b = e.target.value; renderPanel(); };
   $("#dBody").querySelectorAll("[data-baby]").forEach(b => b.onclick = () => { [panel.a, panel.b] = b.dataset.baby.split(","); renderPanel(); });
@@ -1430,23 +1502,41 @@ function babyHtml(a, b) {
   const line = babyLine(a, b);
   return line ? `<div class="baby">👶 <b>Their children (estimate):</b> ${esc(line)} <button class="btn link small" data-baby-open="${a.guid},${b.guid}" style="padding:0">Baby Planner ›</button></div>` : "";
 }
+let pickQ = "";
 function renderMatchPicker() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">💍</span><div class="d-title"><h2 id="dName">Find a Partner</h2><p>Choose who needs a partner</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
-  const singles = data.sims.filter(x => x.playable && canDate(x) && !isTaken(x));
-  const byFam = new Map();
-  for (const x of singles) { const k = x.household || "Other"; if (!byFam.has(k)) byFam.set(k, []); byFam.get(k).push(x); }
+  const singles = data.sims.filter(x => canDate(x) && !isTaken(x) && (x.first || x.last));
+  const row = x => `<button class="pick-row" data-match="${x.guid}" data-name="${esc(fullName(x).toLowerCase())}">${faceHtml(x)}<span><b>${esc(fullName(x))}</b> ${whereTag(x)}<small>${esc([x.age, isHeir(x) ? "👑 heir" : "", x.turn_ons?.length ? "turn-ons: " + x.turn_ons.join(", ") : ""].filter(Boolean).join(" · "))}</small></span><span class="go">Find ›</span></button>`;
+  const groups = new Map();
+  for (const x of singles) {
+    const k = whereKind(x) === "town" ? "~town" : (x.family_bin ? "~bin " : "") + x.household;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(x);
+  }
+  const rank = k => k === "~town" ? 2 : k.startsWith("~bin ") ? 1 : 0;
+  const keys = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const title = k => k === "~town" ? "🚶 Townies &amp; other Sims" : k.startsWith("~bin ") ? `📦 ${esc(k.slice(5))} household (Family Bin)` : `🏠 ${esc(k)} household`;
   $("#dBody").innerHTML = singles.length
-    ? `<p class="hint" style="margin-top:0">Single teens and older in your households. Choose one to see everyone they could date or marry, the turn-ons they share, and what their children could look like.</p>`
-      + [...byFam.keys()].sort((a, b) => a.localeCompare(b)).map(k => `<h3 class="sec">${esc(k)} household</h3>`
-        + byFam.get(k).map(x => `<button class="pick-row" data-match="${x.guid}">${faceHtml(x)}<span><b>${esc(fullName(x))}</b><small>${esc([x.age, isHeir(x) ? "👑 heir" : "", x.turn_ons?.length ? "turn-ons: " + x.turn_ons.join(", ") : ""].filter(Boolean).join(" · "))}</small></span><span class="go">Find ›</span></button>`).join("")).join("")
-    : `<div class="empty"><h2>Everyone's taken</h2>Every teen and adult in your households already has a partner.</div>`;
+    ? `<p class="hint" style="margin-top:0">Every single teen and older Sim in the neighborhood: your households first, then the Family Bin, then townies. Choose one to see everyone they could date or marry, the turn-ons they share, and what their children could look like.</p>`
+      + `<div class="search" style="margin-bottom:8px"><label class="sr" for="pickQ">Find a Sim</label><input type="search" id="pickQ" placeholder="Type a name…" value="${esc(pickQ)}"></div>`
+      + keys.map(k => `<div class="pick-group"><h3 class="sec">${title(k)} <span class="count">${groups.get(k).length}</span></h3>${groups.get(k).sort((a, b) => fullName(a).localeCompare(fullName(b))).map(row).join("")}</div>`).join("")
+    : `<div class="empty"><h2>Everyone's taken</h2>Every teen and adult in this neighborhood already has a partner.</div>`;
+  const filter = () => {
+    const q = pickQ.trim().toLowerCase();
+    $("#dBody").querySelectorAll(".pick-group").forEach(g => {
+      let n = 0;
+      g.querySelectorAll(".pick-row").forEach(r => { const on = !q || r.dataset.name.includes(q); r.hidden = !on; n += on; });
+      g.hidden = !n;
+    });
+  };
+  if ($("#pickQ")) { $("#pickQ").oninput = e => { pickQ = e.target.value; filter(); }; filter(); }
 }
 function renderMatchPanel() {
   if (!panel.guid) return renderMatchPicker();
   const s = simsByGuid().get(panel.guid);
   if (!s) return closePanel(true);
-  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">💍 A partner for ${esc(s.first || fullName(s))}</h2><p>Single Sims ${esc(s.first)} could date or marry</p></div>` + closeBtn;
+  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">💍 A partner for ${esc(s.first || fullName(s))}</h2><p>${esc(whereText(s))} · single Sims ${esc(s.first)} could date or marry</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" data-open-sim="${s.guid}">${esc(s.first || "This Sim")}'s details</button><button class="btn small" data-match-pick>Choose someone else</button>`;
   setTabs([]);
   if (!canDate(s)) { $("#dBody").innerHTML = `<div class="empty"><h2>Not old enough yet</h2>Teens can date teens, and young adults and older can date each other.</div>`; return; }
@@ -1470,13 +1560,13 @@ function renderMatchPanel() {
   const sel = (id, val, opts) => `<select id="${id}">${opts.map(([v, l]) => opt(v, l, v === val)).join("")}</select>`;
   $("#dBody").innerHTML = `<div class="match-filters">`
     + `<label>Show ${sel("mGender", matchPrefs.gender, [["any", "everyone"], ["Female", "women"], ["Male", "men"]])}</label>`
-    + `<label>from ${sel("mWhere", matchPrefs.where, [["all", "the whole neighborhood"], ["hh", "households only"], ["town", "townies only"]])}</label></div>`
+    + `<label>from ${sel("mWhere", matchPrefs.where, [["all", "everywhere (households and townies)"], ["hh", "your households only"], ["town", "townies only"]])}</label></div>`
     + `<p class="hint" style="margin-top:0">${shown.length} single ${shown.length === 1 ? "Sim" : "Sims"}${kinCount ? ` · ${kinCount} close relative${kinCount === 1 ? "" : "s"} left out (up to cousins)` : ""}. Sims ${esc(s.first)} already likes${s.turn_ons?.length ? " or who match" : ""} come first.</p>`
     + (s.turn_ons?.length ? `<p class="hint" style="margin-top:0">⚡ ${esc(s.first)}'s turn-ons: <b>${esc(s.turn_ons.join(", "))}</b>${s.turn_offs?.length ? ` · turn-off: <b>${esc(s.turn_offs.join(", "))}</b>` : ""}.</p>` : "")
     + (scored.length ? scored.slice(0, LIMIT).map(({o, r, back, hits, offs, theirs}) => {
         const tags = relTags(r, back, s, o);
-        const about = [o.age, o.playable ? o.household + " household" : "Townie", o.aspiration && o.aspiration + " aspiration", o.zodiac, o.job && o.job !== "Retired" ? o.job : ""].filter(Boolean);
-        return `<div class="rel-row">${faceHtml(o)}<div class="who2"><button class="simlink" data-open-sim="${o.guid}">${esc(fullName(o))}</button>`
+        const about = [o.age, o.aspiration && o.aspiration + " aspiration", o.zodiac, o.job && o.job !== "Retired" ? o.job : ""].filter(Boolean);
+        return `<div class="rel-row">${faceHtml(o)}<div class="who2"><button class="simlink" data-open-sim="${o.guid}">${esc(fullName(o))}</button> ${whereTag(o)}`
           + (o.partner ? ` <span class="tag grey">going steady</span>` : "")
           + `<small>${esc(about.join(" · "))}${tags.length ? "<br>" + tags.join(" · ") : ""}</small>`
           + (hits.length || offs.length || theirs.length ? `<small class="chem">${hits.length ? `⚡ Has ${esc(s.first)}'s turn-ons: ${esc(hits.join(", "))}` : ""}${theirs.length ? `${hits.length ? " · " : ""}⚡ ${esc(s.first)} has their turn-ons: ${esc(theirs.join(", "))}` : ""}${offs.length ? `${hits.length || theirs.length ? " · " : ""}<span class="off">✗ Has ${esc(s.first)}'s turn-off: ${esc(offs.join(", "))}</span>` : ""}</small>` : "")
@@ -1579,6 +1669,46 @@ function wireNotes(subject, famId) {
 }
 
 /* ---------- custom LTW ---------- */
+/* Ready-made custom goals for a Sim, to pick from the table's drop-down. Each one is checked against
+   the save just like a goal written in the Sim's Custom Goal tab. */
+function goalPresets(s) {
+  const out = [], c = careerInfo(s), lvl = +s.level || 0;
+  if (c && s.job !== "Retired") {
+    if (lvl < c.levels) out.push([`Reach the top of the ${s.career} career`, {kind: "career_level", career: s.career, level: c.levels}]);
+    if (lvl + 1 < c.levels) out.push([`Get promoted to level ${lvl + 1} (${c.titles[lvl] || s.career})`, {kind: "career_level", career: s.career, level: lvl + 1}]);
+  }
+  if (!s.partner || s.partner.includes("(")) out.push(["Get married", {kind: "married"}]);
+  const ages = ["Teen", "Young Adult", "Adult", "Elder"].filter(a => AGE_ORDER_JS.indexOf(a) > AGE_ORDER_JS.indexOf(s.age));
+  for (const a of ages.slice(0, 2)) out.push([`Grow up to ${a === "Elder" ? "an elder" : a === "Adult" ? "an adult" : a === "Young Adult" ? "a young adult" : "a teen"}`, {kind: "age", age: a}]);
+  for (const amt of [100000, 500000, 1000000]) if (!(s.funds >= amt)) out.push([`Family Funds of ${money(amt)}`, {kind: "funds", amount: amt}]);
+  return out;
+}
+const AGE_ORDER_JS = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"];
+function goalSelect(s) {
+  const g = data.goals?.[s.guid], presets = goalPresets(s);
+  const cur = g ? presets.findIndex(([t]) => t === g.title) : -1;
+  const label = g ? `${g.achieved_at ? "✓ " : ""}${g.title}` : "";
+  return `<select class="goal-sel${g ? " set" : ""}${g?.achieved_at ? " done" : ""}" data-goal="${s.guid}" aria-label="Custom goal for ${esc(fullName(s))}" title="${g ? esc(label) : "Pick a goal for this Sim (tracker only, not in the game)"}">`
+    + opt("", "— No goal —", !g)
+    + (g && cur < 0 ? opt("keep", label, true) : "")
+    + presets.map(([t], i) => opt(String(i), (i === cur && g?.achieved_at ? "✓ " : "") + t, i === cur)).join("")
+    + opt("write", "✏ Write my own…", false) + `</select>`;
+}
+$("#main").addEventListener("change", async e => {
+  const sel = e.target.closest("select[data-goal]");
+  if (!sel) return;
+  const s = simsByGuid().get(sel.dataset.goal);
+  if (!s) return;
+  const v = sel.value;
+  if (v === "keep") return;
+  if (v === "write") { sel.value = data.goals?.[s.guid] ? (sel.querySelector('option[value="keep"]') ? "keep" : sel.value) : ""; return openPanel({kind: "sim", guid: s.guid, tab: "goal"}); }
+  const preset = v === "" ? null : goalPresets(s)[+v];
+  try {
+    await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: preset ? preset[0] : "", rule: preset ? preset[1] : null});
+    toast(preset ? `🎯 Goal set for ${s.first}: ${preset[0]}` : `Goal removed for ${s.first}`);
+    await refresh(true);
+  } catch (err) { toast("Couldn't save: " + err.message, true); }
+});
 function goalHtml(s) {
   if (!OPTS) return `<p class="hint">Loading…</p>`;
   const g = data.goals?.[s.guid];
@@ -1586,6 +1716,7 @@ function goalHtml(s) {
   const status = g ? (g.achieved_at ? `<div class="banner good">🏆 <div><b>Achieved!</b> ${when(g.achieved_at)}</div></div>`
                                     : `<p class="hint" style="margin-top:0">Not achieved yet. The tracker checks every time you save.</p>`) : "";
   return status + `<p style="margin-top:0">Give ${esc(s.first || "this Sim")} a goal of your own. The tracker ticks it off when it comes true in your game.</p>`
+    + `<p class="hint" style="margin-top:0">🔒 Custom goals are kept in the tracker only. They don't appear in The Sims 2 and don't change the Sim's Lifetime Want. You can also pick a ready-made goal from the drop-down in the table.</p>`
     + `<div class="form">`
     + `<label for="gTitle">Goal</label><input id="gTitle" maxlength="200" placeholder="e.g. Become a science legend" value="${esc(g?.title || "")}">`
     + `<label for="gKind">Done when</label><select id="gKind">${Object.entries(OPTS.rules).map(([k, v]) => opt(k, v, k === rule.kind)).join("")}</select>`
@@ -2082,7 +2213,7 @@ function renderHelpPanel() {
     <h3>Notes</h3>
     <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add Note</b> (it appears when you point at a row), or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
     <h3>Custom goals</h3>
-    <p>Make up your own lifetime goals, like “Reach level 10 in Science” or “Have §100,000”. The tracker ticks them off ✓ when they happen in your game.</p>
+    <p>Pick a goal for any Sim from the drop-down in the <b>Custom Goal (tracker only)</b> column, like “Reach the top of the Science career” or “Family Funds of §100,000”, or choose <b>✏ Write my own…</b>. The tracker ticks it off ✓ when it happens in your game. Custom goals are kept in the tracker only: they don't appear in The Sims 2 and don't change the Sim's Lifetime Want.</p>
     <h3>Skills, personality and promotions</h3>
     <p>A Sim's <span class="chip">Overview</span> shows their skills, personality, current wants and fears, and exactly what they still need for their <b>next promotion</b> (skills and family friends, straight from the game's career rules). Turn on skill or personality columns for the whole table under <b>☰ Sims &amp; Columns</b>.</p>
     <h2 class="help-group" id="hg1">Playing</h2>
@@ -2103,10 +2234,10 @@ function renderHelpPanel() {
     <h3>💞 Relationships</h3>
     <p>💞 <b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
     <h3>💍 Find a Partner</h3>
-    <p>Click <b>💍 Find a Partner</b> in the toolbar and choose a single Sim (or use the button on any Sim's panel). You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first.</p>
+    <p>Click <b>💍 Find a Partner</b> in the toolbar and choose any single Sim, from your households or a townie (or use the button on any Sim's panel). Tags show where each Sim lives: 🏠 one of your households, 📦 the Family Bin, 🚶 a townie. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first.</p>
     <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a Partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
     <h3>👶 Baby Planner</h3>
-    <p>Click <b>👶 Baby Planner</b> in the toolbar, pick any two Sims (or one of your couples) and see the chances for their children's hair and eye colours, with each parent's genes. It's an estimate based on the genes in your save.</p>
+    <p>Click <b>👶 Baby Planner</b> in the toolbar, pick any two Sims, townies included (or one of your couples), and see the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). Colour chances are an estimate based on the genes in your save.</p>
     <h2 class="help-group" id="hg3">Neighborhood</h2>
     <h3>📷 Album</h3>
     <p>📷 <b>Album</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, select <b>📷 Add Photos</b> to put them in a note. The tracker keeps its own copy of every photo.</p>

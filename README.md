@@ -50,6 +50,10 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 
 - **Click a Sim's name** for everything about them, in tabs: *Overview*,
   *Relationships*, *Notes*, *Custom Goal* and *History*.
+- **Custom Goal (tracker only):** pick a goal for any Sim from the drop-down in
+  the table (top of their career, next promotion, get married, grow up, Family
+  Funds of §100,000…) or write your own. The tracker ticks it off when it
+  happens. Custom goals stay in the tracker: they don't appear in the game.
 - **Click a household name** (in capitals) for its members, couples, album,
   notes and history.
 - **Click a face** to see that Sim at every life stage.
@@ -89,10 +93,15 @@ Fears.
   heir, and save the tree as a picture.
 - **💞 Relationships:** couples, crushes, love triangles, best friends, enemies
   and Sims without friends.
-- **👶 Baby Planner:** pick any two Sims and see the chances for their
-  children's hair and eye colours, and their skin, from the genes in your save.
-- **💍 Find a Partner:** choose a single Sim to see everyone the right age they
-  could date or marry (townies too), with close family left out. ⚡ shows the
+- **👶 Baby Planner:** pick any two Sims, townies included, and see the chances
+  for their children's hair and eye colours and skin, the hidden colours they
+  could carry, whether the two can try for a baby by the game's rules, children
+  they already have together, how they get on and how much room their household
+  has.
+- **💍 Find a Partner:** choose any single Sim (from your households, the
+  Family Bin or a townie) to see everyone the right age they could date or marry,
+  with close family left out. Tags show where each Sim lives: 🏠 household,
+  📦 Family Bin, 🚶 townie. ⚡ shows the
   turn-ons they share, and 👶 what their children could look like.
 
 ### Neighborhood
