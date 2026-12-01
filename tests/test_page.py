@@ -17,8 +17,11 @@ import time
 import unittest
 from urllib.parse import urlparse
 
-from helpers import TempCase, make_hood
+from helpers import TempCase, make_hood, package
+from test_ccscan import T, bhav
 from test_history import sim
+
+import cc
 
 import hoodversions
 import server
@@ -92,6 +95,10 @@ class PageTests(TempCase):
     def setUp(self):
         super().setUp()
         make_hood(self.hoods_dir, self.CODE)
+        for name, value in ((os.path.join("Hacks", "school tuning.package"), b"\x48"), (os.path.join("zz_mine", "school tuning.package"), b"\x24")):   # two mods that clash
+            package(os.path.join(self.game, "Downloads", name), [(T["BCON"], 0x7F17E3A4, 0x2002, bhav("Tuning", value), False)])
+        self._packages = cc.GameParts._packages
+        cc.GameParts._packages = staticmethod(lambda: [])          # never read the real install in tests
         t = time.time() - 3600
         for i, later in enumerate((False, True)):
             d = fixture(t + i * 600, later)
@@ -127,6 +134,8 @@ class PageTests(TempCase):
         # Line numbers in errors are the test page's; these turn them back into index.html's.
         self.first_line, self.added = body[:at].count(b"\n") + 1, checks.count(b"\n") + 1
         self._page, self._startfile, self._webopen = server.page, getattr(server.os, "startfile", None), server.webbrowser.open
+        self._explorer, self.shown = server.show_in_explorer, []
+        server.show_in_explorer = self.shown.append
         server.page = lambda: (body, server.csp_for(body))
         server.os.startfile = lambda p, *a: self.blocked.append("startfile " + str(p))
         server.webbrowser.open = lambda u, *a, **k: self.blocked.append("browser " + str(u))
@@ -136,7 +145,8 @@ class PageTests(TempCase):
         self.profile = tempfile.mkdtemp(prefix="s2t-edge-")
 
     def tearDown(self):
-        server.page, server.webbrowser.open = self._page, self._webopen
+        server.page, server.webbrowser.open, server.show_in_explorer = self._page, self._webopen, self._explorer
+        cc.GameParts._packages = self._packages
         if self._startfile:
             server.os.startfile = self._startfile
         self.httpd.shutdown()
@@ -177,6 +187,7 @@ class PageTests(TempCase):
                 self.assertTrue(c["ok"], plain(c.get("why", "")))
         self.assertEqual([plain(e) for e in r.get("errors", [])], [], "script errors on the page")
         self.assertEqual(self.blocked, [], "the page asked for something the tests don't allow")
+        self.assertEqual(self.shown, [os.path.realpath(os.path.join(self.game, "Downloads", "zz_mine", "school tuning.package"))])
 
 
 if __name__ == "__main__":

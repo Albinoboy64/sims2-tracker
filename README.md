@@ -213,11 +213,13 @@ Fears.
   you pick and explains, item by item: damaged files and packages for The Sims 3
   or 4; .sims2pack files never installed, archives never unpacked and program
   files in the wrong place; mods that change the same game behaviour in different
-  ways (and which one probably wins, by load order); objects sharing an ID;
-  recolours whose mesh is missing and materials whose texture is missing (checked
-  against Downloads and the game's own files); exact copies and items loaded
-  twice; very large (2048 px and up) textures and very detailed meshes; and which
-  mods change or replace the game itself. It only reads files.
+  ways (listed in the order the game reads them, with which one probably wins
+  and why); objects sharing an ID; recolours whose mesh is missing, and shapes
+  and materials whose material or texture is missing (checked against Downloads
+  and the game's own files); exact copies and items loaded twice; very large
+  (2048 px and up) textures and very detailed meshes; and which mods change or
+  replace the game itself. **📂 Show in File Explorer** opens the folder with
+  that file picked out. It only reads files.
 
 ### Versions & Backups
 
@@ -355,8 +357,11 @@ internet is the update check on this GitHub page (you can turn it off in
   file). Names become resource IDs the game's way: instance = CRC-24 (OpenPGP) of
   the lower-case name OR 0xFF000000, second instance = CRC-32/MPEG-2 (checked on
   custom content from ModTheSims), so materials can be followed to textures and
-  recolours to meshes. The game's own files list a few links to nothing, so a
-  missing texture is only "worth a look"; a missing mesh is a problem.
+  recolours to meshes. Shapes (`SHPE`) name a material for each of their parts
+  (read to the last byte on all 22,186 of the game's own shapes, versions 6 to 8).
+  The game's own files list a few links to nothing (and makes some materials,
+  like lot walls and roofs, as it runs), so a missing texture or material is only
+  "worth a look"; a missing mesh is a problem.
 - How the save is read: aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come

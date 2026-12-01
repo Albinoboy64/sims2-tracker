@@ -733,6 +733,9 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .cc-item.info { border-left-color: var(--accent); }
 .cc-item .files { font: 12.5px/1.5 Consolas, "Cascadia Mono", monospace; overflow-wrap: anywhere; }
 .cc-item .files div + div { margin-top: 2px; }
+.cc-item .cc-file small, .cc-item .cc-file .btn { font-family: system-ui, "Segoe UI", sans-serif; }
+.cc-item .cc-file .btn { padding: 0 4px; margin-left: 4px; }
+.cc-why p { color: var(--muted); }
 .cc-item p { margin: 6px 0 0; }
 .cc-item .what { color: var(--muted); }
 .cc-item details { margin-top: 6px; }
@@ -2254,6 +2257,16 @@ async function ccRefresh(autoStart) {
   if (st.state === "stopped") { $("#ccBody").innerHTML = `<p class="hint">The check was stopped.</p><button class="btn small" data-cc="start">Check again</button>`; return; }
   ccLast = st; renderCc();
 }
+/* A finding's files, each with a button to see it in File Explorer. Files that clash are listed in the
+   order the game reads them, the last one marked as the one that probably wins. */
+function ccFilesHtml(f) {
+  const files = f.order || f.files;
+  if (!files.length) return "";
+  const nth = n => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th");
+  return `<div class="files">` + files.map((x, k) => `<div class="cc-file">📄 <span>${esc(x)}</span>`
+      + (f.order ? ` <small class="hint">${k === files.length - 1 ? "read last · probably wins" : `read ${nth(k + 1)}`}</small>` : "")
+      + ` <button class="btn link small" data-cc-show="${esc(x)}" title="Open the folder with this file picked out">📂 Show in File Explorer</button></div>`).join("") + `</div>`;
+}
 function ccEmpty(st) {
   return `<div class="banner good">✅ <div><b>No custom content in this game.</b> There's no Downloads folder in ${esc(st.game)}, so nothing to check.</div></div>`
     + `<p class="hint">Custom content goes in <code>${esc(st.folder)}</code>.</p>`;
@@ -2285,8 +2298,10 @@ function renderCc() {
     const list = groups[k];
     return `<section class="cc-group"><h3>${icon} ${title} <span class="count">${list.length}</span> <span class="lvl ${list[0].level}">${CC_LEVEL[list[0].level]}</span></h3>${about ? `<p>${about}</p>` : ""}`
       + list.slice(0, 200).map(f => `<div class="cc-item ${f.level}">`
-        + (f.files.length ? `<div class="files">${f.files.map(x => `<div>📄 ${esc(x)}</div>`).join("")}</div>` : "")
-        + `<p>${esc(f.detail)}</p><p class="what">👉 ${esc(f.what)}</p>`
+        + ccFilesHtml(f)
+        + `<p>${esc(f.detail)}</p>`
+        + (f.why ? `<details class="cc-why"><summary>🏁 Why that one probably wins</summary><p>${esc(f.why)}</p><p>${esc(f.how)}</p></details>` : "")
+        + `<p class="what">👉 ${esc(f.what)}</p>`
         + (f.items?.length ? `<details><summary>What exactly (${f.items.length})</summary><ul>${f.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "")
         + `</div>`).join("")
       + (list.length > 200 ? `<p class="hint">…and ${list.length - 200} more. Use the search box to find one.</p>` : "") + `</section>`;
@@ -2300,6 +2315,8 @@ function renderCc() {
 }
 $("#ccBody").addEventListener("click", async e => {
   const f = e.target.closest("[data-ccf]"); if (f) { ccFilter = f.dataset.ccf; return renderCc(); }
+  const sh = e.target.closest("[data-cc-show]");
+  if (sh) { try { await api("/api/ccscan", {instance: ccInst, action: "show", file: sh.dataset.ccShow}); } catch (err) { toast(err.message, true); } return; }
   const b = e.target.closest("[data-cc]"); if (!b) return;
   try { await api("/api/ccscan", {instance: ccInst, action: b.dataset.cc}); } catch (err) { return toast(err.message, true); }
   ccRefresh(false);

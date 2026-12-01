@@ -42,7 +42,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.33"
+VERSION = "6.34"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -809,6 +809,12 @@ SECURITY_HEADERS = {
 MAX_BODY = 200_000
 SCRIPT_RE = re.compile(rb"<script>(.*?)</script>", re.S)
 _page_cache = {"key": None, "body": b"", "csp": ""}
+
+
+def show_in_explorer(path):
+    """Open File Explorer with this file picked out."""
+    import subprocess
+    subprocess.Popen(["explorer.exe", "/select,", os.path.normpath(path)])
 
 
 def csp_for(body):
@@ -1620,11 +1626,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._versions_action(body)
             if path == "/api/ccscan":   # start (or stop) a custom content check: it only reads files
                 inst_id = body.get("instance")
-                if not isinstance(inst_id, int) or body.get("action", "start") not in ("start", "stop"):
+                if not isinstance(inst_id, int) or body.get("action", "start") not in ("start", "stop", "show"):
                     return self._send(400, {"error": "bad request"})
                 inst, folder = self._cc_folder(inst_id)
                 if not inst:
                     return self._send(404, {"error": "That game folder isn't known to the tracker."})
+                if body.get("action") == "show":   # File Explorer, with that file picked out (only files in Downloads)
+                    full = ccscan.file_in(folder, body.get("file"))
+                    if not full:
+                        return self._send(400, {"error": "That file isn't in the Downloads folder any more."})
+                    show_in_explorer(full)
+                    return self._send(200, {"ok": True})
                 with Handler._ccjob_lock:
                     job = Handler._ccjobs.get(inst_id)
                     if body.get("action") == "stop":

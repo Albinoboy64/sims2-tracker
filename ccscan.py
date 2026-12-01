@@ -156,6 +156,62 @@ def material_textures(d):
     return out
 
 
+# Material names the game makes while it runs (lot walls, roofs and terrain, "n004_lot2!roofmaterial") or that
+# its own shapes name without having (bounding boxes, "file1material"): 2,184 of the 45,406 material names in
+# the game's own shapes aren't in its files, and nearly all are these. Not worth reporting in custom content.
+RUNTIME_MATERIAL = re.compile(r"^(?!##)[^!]*!|boundingbox|^file\d+material$", re.I)
+
+
+def shape_materials(d):
+    """Material names a shape (SHPE) gives its parts. Read to the last byte on all 22,186 of the game's own
+    shapes (versions 6, 7 and 8; 6 has no level-of-detail list, and only 8 names a mesh for each item)."""
+    _, o = rcol_links(d)
+    nblocks = struct.unpack_from("<I", d, o)[0]
+    o += 4 + 4 * nblocks
+    _, o = _s7(d, o)            # "cShape"
+    o += 4
+    ver = struct.unpack_from("<I", d, o)[0]
+    o += 4
+    _, o = _s7(d, o)            # "cSGResource"
+    o += 8
+    _, o = _s7(d, o)            # its own name
+    _, o = _s7(d, o)            # "cReferentNode"
+    o += 8
+    _, o = _s7(d, o)            # "cObjectGraphNode"
+    o += 4
+    graph_ver = struct.unpack_from("<I", d, o)[0]
+    n = struct.unpack_from("<I", d, o + 4)[0]
+    o += 8 + 6 * n              # extensions: enabled, depends, index
+    if graph_ver > 3:
+        _, o = _s7(d, o)
+    if ver != 6:
+        n = struct.unpack_from("<I", d, o)[0]
+        o += 4 + 4 * n          # levels of detail
+    n = struct.unpack_from("<I", d, o)[0]
+    o += 4
+    if n > 100:
+        raise ValueError("not a shape")
+    for _ in range(n):          # items: which mesh at which level of detail
+        if ver >= 8:
+            _, o = _s7(d, o + 5)
+        else:
+            o += 10
+    n = struct.unpack_from("<I", d, o)[0]
+    o += 4
+    if n > 500:
+        raise ValueError("not a shape")
+    out = []
+    for _ in range(n):          # parts: the mesh group's name, its material's name, 9 more bytes
+        _, o = _s7(d, o)
+        m, o = _s7(d, o)
+        o += 9
+        if m:
+            out.append(m)
+    if o > len(d):
+        raise ValueError("cut short")
+    return out
+
+
 def texture_size(d):
     """(width, height) of a texture (TXTR), from the start of its image block."""
     k = d.find(b"cSGResource")
@@ -387,6 +443,17 @@ def scan(folder, game, progress=None, stop=None):
             for f in files:
                 twin[f] = k
 
+    def winner(files):
+        """Why the last of these files (in load order) probably wins, in words."""
+        files = sorted(files, key=lambda f: order.get(f, 0))
+        last, before = files[-1], files[-2]
+        folders = len({os.path.dirname(f).lower() for f in files}) > 1
+        why = ("The game reads your Downloads folder in alphabetical order" + (", folder names included" if folders else "")
+               + f", and when two files change the same thing, the one it reads last is the one you get. {last} comes after {before}.")
+        how = ("To let another one win instead, rename it so it comes later, for example by putting zz_ in front of its name "
+               "(with the game closed). Two mods that change the same thing usually can't both work, so this only swaps which one you get.")
+        return {"order": files, "why": why, "how": how}
+
     def copies_only(files):
         return len(files) > 1 and len({twin.get(f, ("own", f)) for f in files}) == 1
     # ---- mods changing the same game behaviour
@@ -406,9 +473,9 @@ def scan(folder, game, progress=None, stop=None):
         if n:
             also = f" ({len(e['same'])} more part{'s are' if len(e['same']) > 1 else ' is'} changed the same way in both.)" if e["same"] else ""
             add("conflict", "problem", list(files), f"These mods change the same {n} part{'s' if n > 1 else ''} of the game in different ways, so only one of them works: "
-                f"probably {files[-1]}, which loads last (files load in alphabetical order).{also}",
+                f"probably {files[-1]}.{also}",
                 "Keep the one you want and remove the other, or look for a version made to work with both (the mods' pages often list conflicts).",
-                items=e["differ"][:12])
+                items=e["differ"][:12], **winner(files))
         else:
             add("same_change", "note", list(files), f"These files make exactly the same change to {len(e['same'])} part{'s' if len(e['same']) > 1 else ''} of the game, so one of them is enough.",
                 "Keep one of them.", items=e["same"][:12])
@@ -427,14 +494,14 @@ def scan(folder, game, progress=None, stop=None):
             continue
         kinds = sorted({WHAT.get(k[0], NAMES.get(k[0], "item")) for k in keys})
         if in_game and not same:
-            add("replace_conflict", "problem", list(files), f"These files each replace the same {', '.join(kinds)} of the game, so only one shows: probably {files[-1]} (it loads last).",
-                "Keep the one you like best and remove the other.")
+            add("replace_conflict", "problem", list(files), f"These files each replace the same {', '.join(kinds)} of the game, so only one shows: probably {files[-1]}.",
+                "Keep the one you like best and remove the other.", **winner(files))
         elif same:
             add("same_item", "note", list(files), f"The same {', '.join(kinds)} ({len(keys)}) is in each of these files, so it's loaded more than once.",
                 "Usually harmless, but often one file is an older copy of the other. Keep the newest.")
         else:
             add("two_versions", "note", list(files), f"These files hold different versions of the same {', '.join(kinds)} ({len(keys)}): only one is used, probably from {files[-1]}.",
-                "Keep the one you want. If something looks wrong in game, this is a good place to start.")
+                "Keep the one you want. If something looks wrong in game, this is a good place to start.", **winner(files))
     for rel, keys in replaced.items():
         kinds = sorted({WHAT.get(k[0], "item") for k in keys})
         add("replaces_game", "info", [rel], f"Replaces {len(keys)} of the game's own {', '.join(kinds)} items (a default replacement).",
@@ -494,6 +561,19 @@ def scan(folder, game, progress=None, stop=None):
     find.sort(key=lambda x: (rank[x["level"]], x["kind"], x["files"][0].lower() if x["files"] else ""))
     rep["counts"] = {lv: sum(1 for x in find if x["level"] == lv) for lv in rank}
     return rep
+
+
+def file_in(folder, rel):
+    """The full path of `rel` if it's a file inside `folder` (for "Show in File Explorer"), else None."""
+    if not isinstance(rel, str) or not rel or "\0" in rel:
+        return None
+    root = os.path.realpath(folder)
+    full = os.path.realpath(os.path.join(root, rel))
+    try:
+        inside = os.path.commonpath([root, full]) == root and full != root
+    except ValueError:                       # another drive
+        return None
+    return full if inside and os.path.isfile(full) else None
 
 
 def _entries(raw):
@@ -559,6 +639,11 @@ def _inspect(t, g, i, i2, stored, comp, rel, guids, needs, big_tex, big_mesh):
             for name in material_textures(d):
                 grp, ii, ii2 = name_key(name, T["TXTR"])
                 needs.append((rel, T["TXTR"], grp, ii, ii2, f"texture “{name.split('!')[-1]}”"))
+        elif t == T["SHPE"]:
+            for name in dict.fromkeys(shape_materials(d)):
+                if not RUNTIME_MATERIAL.search(name):
+                    grp, ii, ii2 = name_key(name, T["TXMT"])
+                    needs.append((rel, T["TXMT"], grp, ii, ii2, f"material “{name.split('!')[-1]}” for shape “{face3d._sgname(d) or '?'}”"))
     elif t == T["3IDR"]:
         for lt, lg, li, li2 in idr_refs(data()):
             if lt in (T["CRES"], T["SHPE"], T["TXMT"], T["TXTR"], T["GMND"], T["GMDC"]):

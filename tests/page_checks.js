@@ -233,6 +233,17 @@
       await closeAll();
     });
 
+    await check("the custom content check lists clashing mods in load order and can show a file", async () => {
+      openCc(instances[0].id);
+      await until(() => q("#ccBody .cc-file"), "the report", 15000);
+      const files = qa("#ccBody .cc-file").map(d => d.textContent);
+      ok(/^.*Hacks.*read 1st/.test(files[0]) && /zz_mine.*read last · probably wins/.test(files[1]), "load order: " + files.join(" / "));
+      ok(/folder names included/.test(q("#ccBody .cc-why").textContent), "no reason given");
+      qa("#ccBody [data-cc-show]")[1].click();
+      await sleep(300);
+      await closeAll();
+    });
+
     await check("nothing on the page ran from a name", async () => {
       ok(!q("img[src='x']") && !window.__pwned, "a name ran as HTML somewhere");
     });

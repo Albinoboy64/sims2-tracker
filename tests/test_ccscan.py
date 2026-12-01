@@ -36,6 +36,18 @@ def txtr(name, w, h):
             + s7("cSGResource") + struct.pack("<II", 0, 2) + s7(name) + struct.pack("<iiII", w, h, 1, 1) + bytes(32))
 
 
+def shpe(name, parts, ver=8):
+    """A shape (RCOL with one cShape block) laid out like the game's own: each part names its material."""
+    body = s7("cShape") + struct.pack("<II", 0xFC6EB1F7, ver) + s7("cSGResource") + struct.pack("<II", 0, 2) + s7(name)
+    body += s7("cReferentNode") + struct.pack("<II", 0, 1) + s7("cObjectGraphNode") + struct.pack("<II", 0, 4)
+    body += struct.pack("<I", 1) + b"\x01\x00" + struct.pack("<I", 0) + s7("")          # one extension, no file name
+    if ver != 6:
+        body += struct.pack("<II", 1, 0)                                                    # one level of detail
+    body += struct.pack("<I", 1) + (struct.pack("<IB", 0, 1) + s7(name + "_gmnd") if ver >= 8 else bytes(10))
+    body += struct.pack("<I", len(parts)) + b"".join(s7(sub) + s7(mat) + bytes(9) for sub, mat in parts)
+    return struct.pack("<I", 0) + struct.pack("<II", 1, 0xFC6EB1F7) + body
+
+
 def cpf(fields):
     d = bytearray(b"\xe0\x50\xe7\xcb") + struct.pack("<HI", 2, len(fields))
     for k, v in fields.items():
@@ -74,6 +86,18 @@ class HashTests(unittest.TestCase):
         g, i, i2 = ccscan.name_key("##0x1C050000!" + name, T["TXTR"])
         self.assertEqual((g, i, i2), (0x1C050000, 0xFFE8C672, 0x304EE689))
         self.assertEqual(ccscan.name_key(name + "_txtr", T["TXTR"])[1:], (0xFFE8C672, 0x304EE689))   # suffix already there
+
+    def test_shape_materials(self):
+        for ver in (6, 7, 8):
+            d = shpe("hair_shpe", [("hair", "##0x1c050000!afhairbob_brown"), ("alpha", "afhairbob_alpha")], ver)
+            self.assertEqual(ccscan.shape_materials(d), ["##0x1c050000!afhairbob_brown", "afhairbob_alpha"], ver)
+        with self.assertRaises((ValueError, IndexError, struct.error)):
+            ccscan.shape_materials(shpe("x", [("a", "b")])[:-12])                           # cut short
+
+    def test_materials_the_game_makes_itself_arent_counted(self):
+        r = ccscan.RUNTIME_MATERIAL.search
+        self.assertTrue(r("n004_lot2!roofmaterial") and r("mirrorboundingboxmaterial") and r("file19material"))
+        self.assertFalse(r("##0x1c050000!afhairbob_brown") or r("afhairbob_alpha"))
 
     def test_readers(self):
         self.assertEqual(ccscan.material_textures(txmt("red_sofa_txmt", "##0x1c050000!red_sofa-base")), ["##0x1c050000!red_sofa-base"])
@@ -176,6 +200,28 @@ class ScanTests(TempCase):
         rep = ccscan.scan(self.dl, FakeGame(have=[(T["CRES"], si)]))
         self.assertNotIn("missing_mesh", {f["kind"] for f in rep["findings"]})
 
+    def test_a_shape_whose_material_is_missing(self):
+        _, mi, mi2 = ccscan.name_key("##0x1c050000!dress_red", T["TXMT"])
+        self.put("dress.package", [(T["SHPE"], 0x1C050000, 0xFF000020, shpe("dress_shpe", [("body", "##0x1c050000!dress_red"),
+                                                                                             ("trim", "##0x1c050000!dress_trim"),
+                                                                                             ("roof", "n001_lot3!roofmaterial")]), True),
+                                   (T["TXMT"], 0x1C050000, mi, txmt("dress_red_txmt", "dress_red"), False)])
+        _, ti, _ = ccscan.name_key("dress_red", T["TXTR"])
+        rep = ccscan.scan(self.dl, FakeGame(have=[(T["TXTR"], ti)]))
+        miss = [f for f in rep["findings"] if f["kind"] == "missing_texture"]
+        self.assertEqual(miss[0]["items"], ["material “dress_trim” for shape “dress_shpe”"])   # dress_red is in the file; the roof is the game's own
+        self.assertEqual(miss[0]["level"], "note")
+
+    def test_why_one_clashing_mod_wins(self):
+        self.put("zz_mine\\tuning.package", [(T["BCON"], 0x7F17E3A4, 0x2002, bhav("Tuning", b"\x24"), False)])
+        self.put("Hacks\\tuning.package", [(T["BCON"], 0x7F17E3A4, 0x2002, bhav("Tuning", b"\x48"), False)])
+        rep = ccscan.scan(self.dl, FakeGame())
+        c = [f for f in rep["findings"] if f["kind"] == "conflict"][0]
+        self.assertEqual(c["order"], ["Hacks\\tuning.package", "zz_mine\\tuning.package"])
+        self.assertIn("folder names included", c["why"])
+        self.assertIn("zz_mine\\tuning.package comes after Hacks\\tuning.package", c["why"])
+        self.assertIn("zz_", c["how"])
+
     def test_replacements_of_the_game(self):
         self.put("blue sky.package", [(T["TXTR"], 0x1C050000, 0xFF0000AA, txtr("sky_txtr", 256, 256), False)])
         rep = ccscan.scan(self.dl, FakeGame(have=[(T["TXTR"], 0xFF0000AA)]))
@@ -232,6 +278,17 @@ class CheckRouteTests(TempCase):
             time.sleep(0.05)
         self.assertEqual(st["state"], "done")
         self.assertEqual([f["kind"] for f in st["report"]["findings"]], ["conflict"])
+
+    def test_show_a_file_in_file_explorer(self):
+        shown = []
+        real, server.show_in_explorer = server.show_in_explorer, shown.append
+        try:
+            self.assertEqual(self.req("POST", "/api/ccscan", {"instance": self.inst, "action": "show", "file": "x.package"})[0], 200)
+            for bad in ("..\\..\\data\\tracker.db", "missing.package", "", None, "C:\\Windows\\notepad.exe", ".", "x.package\0"):
+                self.assertEqual(self.req("POST", "/api/ccscan", {"instance": self.inst, "action": "show", "file": bad})[0], 400, bad)
+        finally:
+            server.show_in_explorer = real
+        self.assertEqual(shown, [os.path.realpath(os.path.join(self.game, "Downloads", "x.package"))])
 
     def test_bad_requests(self):
         self.assertEqual(self.req("GET", "/api/ccscan?instance=x")[0], 400)
