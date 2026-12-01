@@ -150,6 +150,9 @@ Fears.
   turn-ons they share, 💬 topics they both like talking about, and 👶 what their
   children could look like. Sims who wouldn't be attracted to each other (from the
   game's attraction scores in your save) are moved down the list.
+- **Life states:** 🧙 witches, 🌱 PlantSims, 🐺 werewolves, 🧛 vampires and 🧟 zombies show next to
+  their name and in their panel, and you can search for them. Witches and PlantSims were checked
+  against real Sims in the saves; the others use the same field as documented by SimPE's community.
 - **Sim panel extras** (all read from your save and checked in the game): who a
   teen or older Sim is attracted to, school grade (A to F), job performance,
   family friends, all 18 interests, and for college students their major and

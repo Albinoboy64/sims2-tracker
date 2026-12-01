@@ -157,6 +157,19 @@ O_TURN_ON, O_TURN_OFF = 0x178, 0x17C
 # (2026-12-01): all 60 pets for sale, up for adoption or stray hold 1-3 and other Sims 0; a pet's own
 # character file confirms 2 = small dog ("smalldogtemplate") and 3 = cat (an Ocicat), so 1 = large dog.
 O_SPECIES = 0x180
+# Life states: flags at 0xB4 (SimPE's "PersonData Flags 1"; the game's own label list still calls the
+# slot an unused life score). Checked on save copies (2026-12-01): 0x400 on exactly the 20 Sims with the
+# game's witch token, 0x100 on Rose and Daisy Greenman, whose faces use the PlantSim skin. Vampire 0xC,
+# zombie 0x1 and werewolf 0x20 are from the same ModTheSims SimPE guide (modthesims.info/t/230731) that
+# gave the PlantSim value; no such Sim was in the saves, and no other Sim had those bits.
+O_LIFE = 0xB4
+LIFE_FLAGS = ((0x400, "Witch"), (0x100, "PlantSim"), (0x20, "Werewolf"), (0x0C, "Vampire"), (0x01, "Zombie"))
+
+
+def life_states(d):
+    """The Sim's life states (a Sim can have more than one, e.g. a zombie werewolf)."""
+    v = _u16(d, O_LIFE)
+    return [name for bit, name in LIFE_FLAGS if v & bit]
 SPECIES = {1: "Large dog", 2: "Small dog", 3: "Cat"}
 PET_GROUPS = {"Stray pet", "Pet up for adoption", "Pet for sale"}
 
@@ -870,6 +883,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             "turn_ons": _turns(d, ver, O_TURN_ON),
             "turn_offs": _turns(d, ver, O_TURN_OFF),
             "species": species(d, ver),
+            "life": " and ".join(life_states(d)),
             "wants": [],
             "fears": [],
             **_safe_extra_fields(d, ver, career_guid, fam),
@@ -915,8 +929,8 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                 mems = []
                 for tg, vals in tokens:
                     n = TOKEN_NAMES.get(tg, "")
-                    if n == "Token - Witch Token":
-                        sims[g]["life"] = "Witch"
+                    if n == "Token - Witch Token" and "Witch" not in sims[g]["life"]:
+                        sims[g]["life"] = " and ".join(x for x in (sims[g]["life"], "Witch") if x)
                     elif n.startswith("Memory - "):
                         other = (vals[6] << 16) | vals[5] if len(vals) > 6 else 0
                         mems.append([n[9:], "%08x" % other if other else ""])

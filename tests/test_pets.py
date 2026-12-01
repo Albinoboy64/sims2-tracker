@@ -28,6 +28,20 @@ class SpeciesTests(unittest.TestCase):
         self.assertEqual(sims2data.species(record(0x36, 9), 0x36), "")
 
 
+class LifeStateTests(unittest.TestCase):
+    def test_life_state_flags(self):
+        def rec(v):
+            d = bytearray(0x200)
+            struct.pack_into("<H", d, sims2data.O_LIFE, v)
+            return bytes(d)
+        self.assertEqual(sims2data.life_states(rec(0)), [])
+        self.assertEqual(sims2data.life_states(rec(0x400)), ["Witch"])          # 20 witches in save copies
+        self.assertEqual(sims2data.life_states(rec(0x100)), ["PlantSim"])       # Rose and Daisy Greenman
+        self.assertEqual(sims2data.life_states(rec(0x0C)), ["Vampire"])
+        self.assertEqual(sims2data.life_states(rec(0x21)), ["Werewolf", "Zombie"])
+        self.assertEqual(sims2data.life_states(rec(0x10)), [], "0x10 is on hundreds of ordinary townies: not a life state")
+
+
 class PetHistoryTests(TempCase):
     def save(self, sims, when, members):
         fams = [{"id": 1, "name": "Roseland", "lot": 11, "funds": 100, "household": True, "members": members,

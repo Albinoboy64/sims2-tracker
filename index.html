@@ -888,6 +888,8 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 const $ = s => document.querySelector(s);
 /* Pets are stored in the save like Sims. They're shown with their household, never as Sims. */
 function splitPets(d) { const all = d.sims || []; d.pets = all.filter(s => s.species); d.sims = all.filter(s => !s.species); return d; }
+const LIFE_ICON = {Witch: "🧙", PlantSim: "🌱", Werewolf: "🐺", Vampire: "🧛", Zombie: "🧟"};
+const lifeText = life => (life || "").split(" and ").filter(Boolean).map(x => `${LIFE_ICON[x] || ""} ${x}`.trim()).join(" and ");
 const PET_ICON = {"Large dog": "🐕", "Small dog": "🐶", "Cat": "🐈", "Pet": "🐾"};
 const petsOf = f => (data?.pets || []).filter(p => f.members.includes(p.guid) && !p.dead && !p.gone);
 const petAge = p => ["Baby", "Toddler", "Child", "Teen"].includes(p.age) ? (p.species === "Cat" ? "kitten" : p.species === "Pet" ? "young" : "puppy") : (p.age || "").toLowerCase();
@@ -1654,7 +1656,7 @@ function render(flashChanges) {
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${esc(v ?? "")}</td>`; }
         if (key === "funds") return "<td></td>";
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : ""}</td>`;
-        if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}</button>${isHeir(s) ? '<span class="heir" title="Heir">👑</span>' : ""}`
+        if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}</button>${isHeir(s) ? '<span class="heir" title="Heir">👑</span>' : ""}${s.life ? `<span class="heir" title="${esc(s.life)}">${(s.life || "").split(" and ").map(x => LIFE_ICON[x] || "").join("")}</span>` : ""}`
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
         if (key === "goal") {
           if (s.dead || s.gone) { const g = data.goals?.[s.guid]; return `<td class="wrapcell">${g ? esc(g.title) : ""}</td>`; }
@@ -1820,7 +1822,7 @@ function renderSimPanel() {
             .map(([k, v]) => `${BADGE_ICON[v]} ${k} (${v.toLowerCase()})`).join(" · "), true))
       + group("Love &amp; family", fact("Partner", s.partner) + fact("Attracted to", attractText(s))
           + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "")
-          + fact("Life state", s.life === "Witch" ? "🧙 Witch" : s.life || "")
+          + fact("Life state", lifeText(s.life))
           + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
           + (partner && babyLine(s, partner) ? fact(`👶 Children with ${esc(partner.first)} (estimate)`, babyLine(s, partner), true) : "")
           + fact("Genes", genesText(s), true))
