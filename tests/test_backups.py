@@ -61,12 +61,13 @@ class BackupTests(TempCase):
         self.assertEqual(self.names(), sorted([kept, third]))
 
     def test_a_check_that_fails_never_stops_the_backup(self):
-        self.backup()
+        first = self.backup()
 
         def broken(prev):
             raise RuntimeError("could not read it")
         newest = self.backup(check=broken)
-        self.assertEqual(self.names(), [newest])
+        # v6.15: a check that can't run keeps the older backup too, just in case
+        self.assertEqual(self.names(), sorted([first[:-4] + savebackup.KEPT_MARK + ".zip", newest]))
 
     def test_check_only_asked_when_something_would_be_cleared(self):
         calls = []

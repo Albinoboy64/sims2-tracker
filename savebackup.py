@@ -72,6 +72,20 @@ def is_kept(name):
     return name.endswith(KEPT_MARK + ".zip")
 
 
+NAME_TIME_RE = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}\.\d{2})(?: \((\d+)\))?")
+
+
+def _made(name, mtime):
+    """When a backup was made: the time in its name (a copied-in file keeps it), else the file time."""
+    m = NAME_TIME_RE.search(name)
+    if m:
+        try:
+            return time.mktime(time.strptime(m.group(1), "%Y-%m-%d %H.%M")) + int(m.group(2) or 1) - 1
+        except (ValueError, OverflowError):
+            pass
+    return mtime
+
+
 def list_backups(data_dir, key):
     folder = folder_for(data_dir, key)
     out = []
@@ -79,10 +93,31 @@ def list_backups(data_dir, key):
         for e in os.scandir(folder):
             if e.is_file() and e.name.endswith(".zip"):
                 st = e.stat()
-                out.append({"name": e.name, "size": st.st_size, "made": st.st_mtime})
+                out.append({"name": e.name, "size": st.st_size, "made": st.st_mtime, "order": _made(e.name, st.st_mtime)})
     except OSError:
         pass
-    return sorted(out, key=lambda b: b["made"], reverse=True)
+    return sorted(out, key=lambda b: b["order"], reverse=True)
+
+
+def _fsync(path):
+    """Make sure a file is really on the disk before it replaces anything (power cuts)."""
+    with open(path, "rb+") as f:
+        os.fsync(f.fileno())
+
+
+SAFETY_KEEP = 3   # "kept" and "before restoring" backups: the newest 3 of each stay, older ones go to the Recycle Bin
+
+
+def _trim_safety(data_dir, key):
+    from hoodversions import recycle
+    dest = folder_for(data_dir, key)
+    for kind in (is_kept, lambda n: "(before restoring)" in n):
+        extra = [b for b in list_backups(data_dir, key) if kind(b["name"])][SAFETY_KEEP:]
+        for b in extra:
+            try:
+                recycle(os.path.join(dest, b["name"]))
+            except Exception:  # noqa: BLE001 - tidying never stops a backup
+                pass
 
 
 def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progress=None, should_stop=None):
@@ -105,29 +140,36 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progres
                 pass
     check_space(dest, size, "a backup")
     safe = re.sub(r'[<>:"/\\|?*]', "", hood_name).strip() or "Neighborhood"
-    name = f"{safe} {time.strftime('%Y-%m-%d %H.%M')}.zip"
-    n = 2
-    while os.path.exists(os.path.join(dest, name)):   # two backups in the same minute
-        name = f"{safe} {time.strftime('%Y-%m-%d %H.%M')} ({n}).zip"
-        n += 1
+    stem = f"{safe} {time.strftime('%Y-%m-%d %H.%M')}"
+    # Two backups in the same minute: number them so each new one sorts after every earlier one,
+    # including any renamed "(kept)" or "(before restoring)".
+    same = [f[len(stem):] for f in os.listdir(dest) if f.startswith(stem) and f.endswith(".zip")]
+    if same:
+        n = 1 + max(int(m.group(1)) if (m := re.match(r" \((\d+)\)", x)) else 1 for x in same)
+        name = f"{stem} ({n}).zip"
+    else:
+        name = stem + ".zip"
     final, tmp = os.path.join(dest, name), os.path.join(dest, name + ".part")
     top = os.path.basename(os.path.normpath(hood_path))
     try:
         done = 0
         # Level 1: about 2.5x quicker than level 6 for ~12% more space (game files are partly compressed already).
-        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
-            for dirpath, _, files in os.walk(hood_path):
-                for f in files:
-                    full = os.path.join(dirpath, f)
-                    try:
-                        z.write(full, os.path.join(top, os.path.relpath(full, hood_path)))
-                        done += os.path.getsize(full)
-                    except FileNotFoundError:
-                        raise ValueError("The game changed its files while the backup was being made. It will try again.") from None
-                    if progress:
-                        progress(done, size)
-                    if should_stop and should_stop():
-                        raise ValueError("The Sims 2 started, so the backup stopped. It will be made after you play.")
+        with open(tmp, "wb") as fh:
+            with zipfile.ZipFile(fh, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
+                for dirpath, _, files in os.walk(hood_path):
+                    for f in files:
+                        full = os.path.join(dirpath, f)
+                        try:
+                            z.write(full, os.path.join(top, os.path.relpath(full, hood_path)))
+                            done += os.path.getsize(full)
+                        except FileNotFoundError:
+                            raise ValueError("The game changed its files while the backup was being made. It will try again.") from None
+                        if progress:
+                            progress(done, size)
+                        if should_stop and should_stop():
+                            raise ValueError("The Sims 2 started, so the backup stopped. It will be made after you play.")
+            fh.flush()
+            os.fsync(fh.fileno())   # on the disk before it replaces or clears out anything
         after, _, _ = _newest_change(hood_path)
         if after != before:
             raise ValueError("The game saved while the backup was being made. It will try again.")
@@ -141,14 +183,16 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progres
             os.remove(tmp)
     # Only the usual backups are cleared out; one made just before a restore stays until you delete it.
     usual = [b for b in list_backups(data_dir, key) if not is_safety(b["name"])]
-    doomed = usual[max(1, keep):]
+    doomed = [b for b in usual[max(1, keep):] if b["name"] != name]   # never the one just made
     if doomed and check and len(usual) > 1 and usual[0]["name"] == name:
         prev = usual[1]
         reason = None
         try:
             reason = check(os.path.join(dest, prev["name"]))
-        except Exception:  # noqa: BLE001 - a check that can't run never stops the backup
-            reason = None
+        except Exception as e:  # noqa: BLE001 - a check that can't run never stops the backup...
+            reason = "a comparison that couldn't be made"   # ...but then the older backup is kept, just in case
+            import logging
+            logging.getLogger("tracker").warning("Backup check for %s couldn't run (%s); kept the older backup", key, e)
         if reason:
             stem = prev["name"][:-4]
             try:
@@ -161,6 +205,7 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progres
             os.remove(os.path.join(dest, old["name"]))
         except OSError:
             pass
+    _trim_safety(data_dir, key)
     return name
 
 
@@ -184,6 +229,7 @@ def copy_out(zip_path, copy_root, key, keep=1):
     tmp = final + ".part"
     try:
         shutil.copyfile(zip_path, tmp)
+        _fsync(tmp)
         os.replace(tmp, final)
     finally:
         if os.path.exists(tmp):

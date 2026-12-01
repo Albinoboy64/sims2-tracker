@@ -216,8 +216,12 @@ each version and backup is kept.
   Before an old backup is cleared out, the tracker compares it with the new
   one. If Sims or households have disappeared since, the older backup is kept
   (marked **🛡 kept**) and you're told, so a save that went wrong can never push
-  out your last good copy. Backups made before a restore are never cleared out
-  either. The screen shows how much space backups and versions use.
+  out your last good copy (if the comparison can't be made, the older one is kept
+  too). Backups made before a restore aren't cleared out by the usual rule either;
+  the newest 3 kept and 3 before-restore backups stay, and older ones go to the
+  Recycle Bin. If the tracker or the PC stops halfway through moving or restoring
+  a neighborhood, it finishes or undoes that the next time it starts (with the
+  game closed). The screen shows how much space backups and versions use.
 
   The backup settings (automatic backups, how many to keep, a second copy on
   another drive or OneDrive) are at the bottom of the screen.

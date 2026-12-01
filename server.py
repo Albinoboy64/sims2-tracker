@@ -37,7 +37,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.14"
+VERSION = "6.15"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -502,6 +502,15 @@ class Watcher(threading.Thread):
             self._set_resting(self.game_running)
             if not self.game_running and self._deferred:
                 self._run_deferred()
+            versions = getattr(self, "versions", None)
+            if not self.game_running and versions and versions.needs_recovery():
+                versions.recover()   # a move or restore a crash left halfway
+            if not self.game_running and now - (self.store.setting("vacuum_last", 0) or 0) > 7 * 86400                     and now - self.started > 120 and not self.backing_up:
+                self.store.set_setting("vacuum_last", now)
+                try:
+                    self.store.compact()   # weekly: give back the space of deleted rows
+                except Exception:  # noqa: BLE001
+                    log.exception("Couldn't compact the tracker's data")
         planner = Handler._planner   # 3D faces: let their memory go after 10 minutes without use
         if planner is not None and now - Handler._planner_used > 600 and not planner.install.building and not planner.job:
             with Handler._planner_lock:
@@ -527,9 +536,27 @@ class Watcher(threading.Thread):
 SERVER = None
 
 
+def busy_with():
+    """What would be cut short by closing right now (a folder move, a backup), or None."""
+    w = Handler.watcher
+    if w is None:
+        return None
+    if (getattr(w, "versions", None) and w.versions.job.get("running")):
+        return "a version change"
+    if w.backing_up:
+        return "a backup"
+    return None
+
+
 def request_quit():
     def _stop():
         time.sleep(0.3)
+        waited = 0
+        while busy_with() and waited < 600:   # never stop halfway through moving a neighborhood or a backup
+            if waited == 0:
+                log.info("Closing after %s finishes.", busy_with())
+            time.sleep(1)
+            waited += 1
         if SERVER:
             SERVER.shutdown()
     threading.Thread(target=_stop, daemon=True).start()
@@ -1018,7 +1045,7 @@ class Handler(BaseHTTPRequestHandler):
                                         "space": self._space(),
                                         "keep": self.store.setting("backup_keep", 1), "auto": self.store.setting("backup_auto", True),
                                         "copy_dir": self.store.setting("backup_copy_dir"),
-                                        "last": self.watcher.backup_result, "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
+                                        "last": dict(self.watcher.backup_result), "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
             m = re.fullmatch(r"/api/hood/([^/]+)/backups", path)
             if m:
                 hood = self._hood(m.group(1))

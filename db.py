@@ -211,6 +211,17 @@ class Store:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
                 self.conn.commit()
         self._migrate_notes_column()
+        if not self.setting("faces_from_stages"):   # v6.15: current portraits came from face_stages, so drop the copies
+            with self.lock, self.conn:
+                self.conn.execute("DELETE FROM faces WHERE EXISTS (SELECT 1 FROM face_stages s WHERE s.hood=faces.hood AND s.guid=faces.guid)")
+            self.set_setting("faces_from_stages", True)
+
+    def compact(self):
+        """Give back the space of deleted rows and empty the write-ahead log (weekly, game closed)."""
+        with self.lock:
+            self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            self.conn.execute("VACUUM")
+            self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     # ---------- Sims 2 locations ----------
     def _ensure_instance(self, path, source):
@@ -401,10 +412,24 @@ class Store:
             r = self.conn.execute("SELECT decoder FROM hoods WHERE id=?", (hood,)).fetchone()
         return bool(r) and (r["decoder"] or 0) < DECODER_VERSION
 
+    STAGE_ORDER = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
+
     def face(self, hood, guid):
+        """A Sim's current portrait: picked from their life-stage portraits by their age (the same rule
+        the save reader uses), or, for Sims stored by older trackers, the separate copy."""
         with self.lock:
-            r = self.conn.execute("SELECT img FROM faces WHERE hood=? AND guid=?", (hood, guid)).fetchone()
-        return bytes(r["img"]) if r else None
+            stages = {r["stage"]: r["img"] for r in self.conn.execute(
+                "SELECT stage, img FROM face_stages WHERE hood=? AND guid=?", (hood, guid))}
+            if not stages:
+                r = self.conn.execute("SELECT img FROM faces WHERE hood=? AND guid=?", (hood, guid)).fetchone()
+                return bytes(r["img"]) if r else None
+            r = self.conn.execute("SELECT data FROM sims WHERE hood=? AND guid=?", (hood, guid)).fetchone()
+        age = (json.loads(r["data"]).get("age") or "") if r else ""
+        if age in stages:
+            return bytes(stages[age])
+        if age == "Young Adult" and "Adult" in stages:
+            return bytes(stages["Adult"])
+        return bytes(next(stages[s] for s in reversed(self.STAGE_ORDER + sorted(set(stages) - set(self.STAGE_ORDER))) if s in stages))
 
     def face_stage(self, hood, guid, stage):
         with self.lock:
@@ -421,7 +446,8 @@ class Store:
 
     def face_ids(self, hood):
         with self.lock:
-            return [r["guid"] for r in self.conn.execute("SELECT guid FROM faces WHERE hood=?", (hood,))]
+            return [r["guid"] for r in self.conn.execute(
+                "SELECT guid FROM face_stages WHERE hood=? UNION SELECT guid FROM faces WHERE hood=?", (hood, hood))]
 
     def stamp(self, hood):
         with self.lock:
@@ -506,9 +532,7 @@ class Store:
 
             c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new) VALUES (?,?,?,?,?,?)",
                           [(hood, subj, stamp, field, _fmt(a), _fmt(b)) for subj, field, a, b in log])
-            # Portraits: keep the newest; Sims who leave the save keep their last one.
-            c.executemany("INSERT OR REPLACE INTO faces VALUES (?,?,?)",
-                          [(hood, g, sqlite3.Binary(f["current"])) for g, f in faces.items() if f.get("current")])
+            # The current portrait is picked from the life-stage ones when asked (see face()), so it isn't stored twice.
             # Every life-stage portrait ever seen is kept, even if the game later drops it.
             c.executemany("INSERT OR REPLACE INTO face_stages VALUES (?,?,?,?,?)",
                           [(hood, g, st, sqlite3.Binary(img), stamp)

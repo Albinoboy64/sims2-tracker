@@ -1,0 +1,133 @@
+"""v6.15: backups and restores that survive crashes, power cuts and odd file times."""
+import os
+import shutil
+import time
+import unittest
+import zipfile
+
+from helpers import TempCase, make_hood, read_marker
+
+import hoodversions
+import savebackup
+import server
+
+
+class CrashRecoveryTests(TempCase):
+    def manager(self):
+        w = server.Watcher(self.store, self.data, [])
+        return hoodversions.Manager(self.store, self.data, w, lambda: False)
+
+    def test_a_restore_cut_short_puts_the_neighborhood_back(self):
+        m = self.manager()
+        folder = make_hood(self.hoods_dir, self.CODE, "mine")
+        work = os.path.join(self.data, hoodversions.ROOT_NAME, "_restoring-x")
+        os.makedirs(os.path.join(work, "_replaced"))
+        shutil.move(folder, os.path.join(work, "_replaced", self.CODE))   # the crash happened here
+        hoodversions._journal(add={"kind": "restore", "path": folder, "work": work})
+        self.assertTrue(m.needs_recovery())
+        m.recover()
+        self.assertEqual(read_marker(folder, self.CODE), "mine")
+        self.assertFalse(os.path.exists(work))
+        self.assertFalse(m.needs_recovery())
+
+    def test_a_finished_restore_only_tidies_up(self):
+        m = self.manager()
+        folder = make_hood(self.hoods_dir, self.CODE, "restored")
+        work = os.path.join(self.data, hoodversions.ROOT_NAME, "_restoring-y")
+        make_hood(os.path.join(work, "_replaced"), self.CODE, "old")
+        hoodversions._journal(add={"kind": "restore", "path": folder, "work": work})
+        m.recover()
+        self.assertEqual(read_marker(folder, self.CODE), "restored")
+        self.assertFalse(os.path.exists(work))
+
+    def test_a_move_to_another_drive_cut_short_is_undone(self):
+        m = self.manager()
+        folder = make_hood(self.hoods_dir, self.CODE, "mine")
+        aside = folder + ".moving"
+        os.rename(folder, aside)
+        dst = os.path.join(self.data, "elsewhere", self.CODE)
+        os.makedirs(dst + ".part")   # a half copy
+        hoodversions._journal(add={"kind": "move", "src": folder, "aside": aside, "dst": dst})
+        m.recover()
+        self.assertEqual(read_marker(folder, self.CODE), "mine")
+        self.assertFalse(os.path.exists(dst + ".part"))
+
+    def test_restore_still_works_and_leaves_nothing_behind(self):
+        m = self.manager()
+        folder = make_hood(self.hoods_dir, self.CODE, "v1")
+        name = savebackup.make_backup(folder, self.data, self.home, "Test")
+        with open(os.path.join(folder, f"{self.CODE}_Neighborhood.package"), "w") as f:
+            f.write("pretend neighborhood v2")
+        m.restore(self.home, name)
+        self.assertEqual(read_marker(folder, self.CODE), "v1")
+        root = os.path.join(self.data, hoodversions.ROOT_NAME)
+        self.assertEqual([d for d in os.listdir(root) if d.startswith("_restoring")] if os.path.isdir(root) else [], [])
+        self.assertFalse(m.needs_recovery())
+
+
+class BackupOrderTests(TempCase):
+    def test_a_copied_in_zip_with_a_newer_file_time_never_pushes_out_the_new_backup(self):
+        folder = make_hood(self.hoods_dir, self.CODE)
+        dest = savebackup.folder_for(self.data, self.home)
+        os.makedirs(dest)
+        old = os.path.join(dest, "Test 2020-01-01 10.00.zip")
+        with zipfile.ZipFile(old, "w") as z:
+            z.writestr(f"{self.CODE}/{self.CODE}_Neighborhood.package", "old")
+        future = time.time() + 86400
+        os.utime(old, (future, future))
+        made = savebackup.make_backup(folder, self.data, self.home, "Test", keep=1)
+        self.assertEqual([b["name"] for b in savebackup.list_backups(self.data, self.home)], [made])
+
+    def test_a_check_that_cant_run_keeps_the_older_backup(self):
+        folder = make_hood(self.hoods_dir, self.CODE)
+        first = savebackup.make_backup(folder, self.data, self.home, "Test", keep=1)
+        time.sleep(0.01)
+
+        def broken(_):
+            raise RuntimeError("can't compare")
+        savebackup.make_backup(folder, self.data, self.home, "Test", keep=1, check=broken)
+        names = [b["name"] for b in savebackup.list_backups(self.data, self.home)]
+        self.assertEqual(len(names), 2)
+        self.assertTrue(any(savebackup.is_kept(n) for n in names), names)
+        self.assertNotIn(first, names)   # renamed "(kept)", not cleared
+
+    def test_only_the_newest_three_kept_backups_stay(self):
+        folder = make_hood(self.hoods_dir, self.CODE)
+        dest = savebackup.folder_for(self.data, self.home)
+        os.makedirs(dest)
+        for day in range(1, 6):
+            with zipfile.ZipFile(os.path.join(dest, f"Test 2026-01-0{day} 10.00 (kept).zip"), "w") as z:
+                z.writestr("x", "y")
+        savebackup.make_backup(folder, self.data, self.home, "Test", keep=1)
+        kept = sorted(b["name"] for b in savebackup.list_backups(self.data, self.home) if savebackup.is_kept(b["name"]))
+        self.assertEqual(kept, [f"Test 2026-01-0{d} 10.00 (kept).zip" for d in (3, 4, 5)])
+
+
+class QuitTests(TempCase):
+    def test_closing_waits_for_a_backup(self):
+        w = server.Watcher(self.store, self.data, [])
+        w.versions = hoodversions.Manager(self.store, self.data, w, lambda: False)
+        server.Handler.watcher = w
+        self.assertIsNone(server.busy_with())
+        w.backing_up = self.home
+        self.assertEqual(server.busy_with(), "a backup")
+        w.backing_up = None
+        w.versions.job = {"running": True}
+        self.assertEqual(server.busy_with(), "a version change")
+
+
+class PortraitTests(TempCase):
+    def test_current_portrait_comes_from_the_life_stages(self):
+        from test_history import sim
+        fams = [{"id": 1, "name": "Contrary", "lot": 11, "funds": 100, "household": True, "members": ["00000abc"],
+                 "lot_saved": None, "area": ""}]
+        faces = {"00000abc": {"current": b"\xff\xd8\xffteen", "stages": {"Child": b"\xff\xd8\xffchild", "Teen": b"\xff\xd8\xffteen"}}}
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "T", "families": fams, "sims": [sim()], "rels": [], "faces": faces})
+        self.assertEqual(self.store.face(self.home, "00000abc"), b"\xff\xd8\xffteen")
+        self.assertEqual(self.store.conn.execute("SELECT COUNT(*) FROM faces").fetchone()[0], 0, "no second copy is stored")
+        self.assertEqual(self.store.face_ids(self.home), ["00000abc"])
+        self.store.compact()
+
+
+if __name__ == "__main__":
+    unittest.main()

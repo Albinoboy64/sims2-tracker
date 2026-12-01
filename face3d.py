@@ -370,8 +370,8 @@ class Textures:
         if key in self.cache:
             return self.cache[key]
         r = self._load(name, want)
-        if len(self.cache) > 200:
-            self.cache.clear()
+        while len(self.cache) > 200:   # drop the oldest, never what was just made
+            self.cache.pop(next(iter(self.cache)), None)
         self.cache[key] = r
         return r
 
@@ -858,16 +858,16 @@ class Planner:
             hit = db["by_key"].get(key2)
             if hit:
                 p["style"] = hit["group"]; break
-        if len(self.parents) > 40:
-            self.parents.clear()
+        while len(self.parents) > 40:
+            self.parents.pop(next(iter(self.parents)), None)
         self.parents[key] = p
         return p
 
     def _png(self, key, maker):
         if key not in self.pngs:
             r = maker()
-            if len(self.pngs) > 120:
-                self.pngs.clear()
+            while len(self.pngs) > 120:   # oldest first: textures a reply just pointed to stay available
+                self.pngs.pop(next(iter(self.pngs)), None)
             self.pngs[key] = png(*r) if r else None
         return self.pngs[key]
 

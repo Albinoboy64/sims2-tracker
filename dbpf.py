@@ -114,6 +114,7 @@ class Package:
 
 
 _open = {}   # path -> ((mtime_ns, size), Package): the last few packages read
+_open_lock = __import__("threading").Lock()
 
 
 def open_cached(path, keep=2):
@@ -122,12 +123,14 @@ def open_cached(path, keep=2):
     import os
     st = os.stat(path)
     key = (st.st_mtime_ns, st.st_size)
-    hit = _open.get(path)
+    with _open_lock:
+        hit = _open.get(path)
     if hit and hit[0] == key:
         return hit[1]
     pkg = Package(path)
-    _open.pop(path, None)
-    _open[path] = (key, pkg)
-    while len(_open) > keep:
-        _open.pop(next(iter(_open)))
+    with _open_lock:   # the watcher and page requests use this from different threads
+        _open.pop(path, None)
+        _open[path] = (key, pkg)
+        while len(_open) > keep:
+            _open.pop(next(iter(_open)))
     return pkg

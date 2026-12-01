@@ -63,6 +63,7 @@ def is_hood_folder(path):
 
 
 _maxis = None
+_maxis_lock = threading.Lock()
 
 
 def maxis_originals():
@@ -70,26 +71,27 @@ def maxis_originals():
     pack's TSData/Res/UserData/Neighborhoods, e.g. N001 Pleasantview). The game only copies these into
     your saves when the whole Neighborhoods folder is new, so a Fresh Maxis Start copies one itself."""
     global _maxis
-    if _maxis is None:
-        import discovery
-        found = {}
-        for root in discovery.game_installs():
-            # Only UserData/Neighborhoods: "NeighborhoodTemplate" folders hold sub-neighborhoods
-            # (downtowns, vacation spots), which are never whole neighborhoods of their own.
-            for pattern in (("UserData", "Neighborhoods"),):
-                for pkg in glob.glob(os.path.join(root, "**", *pattern, "*", "*_Neighborhood.package"), recursive=True):
-                    folder = os.path.dirname(pkg)
-                    code = os.path.basename(folder)
-                    if os.path.basename(pkg).upper() != f"{code}_NEIGHBORHOOD.PACKAGE".upper():
-                        continue
-                    # Some editions keep a copy in more than one pack folder: use the newest.
-                    try:
-                        newer = code.upper() not in found or os.path.getmtime(pkg) > found[code.upper()][1]
-                    except OSError:
-                        continue
-                    if newer:
-                        found[code.upper()] = (folder, os.path.getmtime(pkg))
-        _maxis = {k: v[0] for k, v in found.items()}
+    with _maxis_lock:   # several requests can ask at once on the first neighborhood-list refresh
+        if _maxis is None:
+            import discovery
+            found = {}
+            for root in discovery.game_installs():
+                # Only UserData/Neighborhoods: "NeighborhoodTemplate" folders hold sub-neighborhoods
+                # (downtowns, vacation spots), which are never whole neighborhoods of their own.
+                for pattern in (("UserData", "Neighborhoods"),):
+                    for pkg in glob.glob(os.path.join(root, "**", *pattern, "*", "*_Neighborhood.package"), recursive=True):
+                        folder = os.path.dirname(pkg)
+                        code = os.path.basename(folder)
+                        if os.path.basename(pkg).upper() != f"{code}_NEIGHBORHOOD.PACKAGE".upper():
+                            continue
+                        # Some editions keep a copy in more than one pack folder: use the newest.
+                        try:
+                            newer = code.upper() not in found or os.path.getmtime(pkg) > found[code.upper()][1]
+                        except OSError:
+                            continue
+                        if newer:
+                            found[code.upper()] = (folder, os.path.getmtime(pkg))
+            _maxis = {k: v[0] for k, v in found.items()}
     return _maxis
 
 
@@ -140,6 +142,42 @@ def _make_writable(path):
                 pass
 
 
+# A small list of folder moves in progress, so a crash or power cut halfway never strands a
+# neighborhood: the next start (with the game closed) finishes or undoes each one.
+JOURNAL = None   # set by Manager: <data>/Neighborhood Versions/_in-progress.json
+_journal_lock = threading.Lock()
+
+
+def _journal(add=None, remove=None):
+    if not JOURNAL:
+        return []
+    with _journal_lock:
+        try:
+            with open(JOURNAL, encoding="utf-8") as f:
+                items = json.load(f)
+        except (OSError, ValueError):
+            items = []
+        if add is not None:
+            items.append(add)
+        if remove is not None:
+            items = [i for i in items if i != remove]
+        if add is not None or remove is not None:
+            if items:
+                os.makedirs(os.path.dirname(JOURNAL), exist_ok=True)
+                tmp = JOURNAL + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(items, f)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, JOURNAL)
+            else:
+                try:
+                    os.remove(JOURNAL)
+                except OSError:
+                    pass
+        return items
+
+
 def move_tree(src, dst, progress=None):
     """Move a neighborhood folder. On the same drive it's a rename, which either works completely or not
     at all. To another drive: rename it aside first (which fails if anything still has a file open),
@@ -155,17 +193,51 @@ def move_tree(src, dst, progress=None):
             raise ValueError("Windows wouldn't let the tracker move the neighborhood's folder. Close The Sims 2 and "
                              "anything else that might be using it (SimPE, File Explorer windows), then try again.") from e
     aside = src.rstrip("\\/") + ".moving"
+    entry = {"kind": "move", "src": src, "aside": aside, "dst": dst}
+    _journal(add=entry)
     try:
         os.rename(src, aside)
     except OSError as e:
+        _journal(remove=entry)
         raise ValueError("Windows wouldn't let the tracker move the neighborhood's folder. Close The Sims 2 and "
                          "anything else that might be using it, then try again.") from e
     try:
         copy_tree(aside, dst, progress)
     except BaseException:
         os.rename(aside, src)
+        _journal(remove=entry)
         raise
     shutil.rmtree(aside, ignore_errors=True)
+    _journal(remove=entry)
+
+
+def recover():
+    """Finish or undo folder moves a crash or power cut left halfway (call only with the game closed).
+    Returns what was done, for the log."""
+    done = []
+    for item in _journal():
+        try:
+            if item.get("kind") == "move":
+                src, aside, dst = item["src"], item["aside"], item["dst"]
+                if is_hood_folder(dst) and os.path.isdir(aside):
+                    recycle(aside)   # the copy finished; only the old copy's removal was cut short
+                    done.append(f"tidied {aside}")
+                elif os.path.isdir(aside) and not os.path.exists(src):
+                    shutil.rmtree(dst + ".part", ignore_errors=True)
+                    os.rename(aside, src)
+                    done.append(f"put back {src}")
+            elif item.get("kind") == "restore":
+                path, work = item["path"], item["work"]
+                replaced = os.path.join(work, "_replaced", os.path.basename(path))
+                if not os.path.isdir(path) and os.path.isdir(replaced):
+                    move_tree(replaced, path)
+                    done.append(f"put back {path} (a restore was cut short)")
+                if os.path.isdir(path):
+                    shutil.rmtree(work, ignore_errors=True)
+            _journal(remove=item)
+        except Exception:  # noqa: BLE001 - keep it for next time, and tell the log
+            log.exception("Couldn't finish an interrupted folder move: %s", item)
+    return done
 
 
 def _safe_names(z):
@@ -240,6 +312,21 @@ class Manager:
         self.store, self.data_dir, self.w, self.game_open = store, data_dir, watcher, game_open
         self.job = {"running": False}
         self._lock = threading.Lock()
+        global JOURNAL
+        JOURNAL = os.path.join(data_dir, ROOT_NAME, "_in-progress.json")
+
+    def needs_recovery(self):
+        return bool(JOURNAL) and os.path.exists(JOURNAL)
+
+    def recover(self):
+        """At start (with the game closed): finish anything a crash left halfway."""
+        if self.game_open() or not self._lock.acquire(blocking=False):
+            return
+        try:
+            for what in recover():
+                log.warning("Versions: %s", what)
+        finally:
+            self._lock.release()
 
     # ---------- where things are ----------
     def _instance(self, home):
@@ -528,9 +615,12 @@ class Manager:
         self._step("Backing up what's there now, just in case…")
         safety = savebackup.make_backup(path, self.data_dir, key, f"{label} (before restoring)", keep=10 ** 6, progress=self._progress)
         self._step(f"Putting back the backup from {made}…")
-        work = os.path.join(self.data_dir, ROOT_NAME, "_restoring")
-        shutil.rmtree(work, ignore_errors=True)
+        # Each restore has its own work folder, listed in the journal until it's finished, so a crash
+        # halfway is put right at the next start and never touched by another restore.
+        work = os.path.join(self.data_dir, ROOT_NAME, "_restoring-" + new_id())
         os.makedirs(work)
+        entry = {"kind": "restore", "path": path, "work": work}
+        _journal(add=entry)
         try:
             fresh = os.path.join(work, os.path.basename(path))
             extract_backup(zip_path, fresh, self._progress)
@@ -544,7 +634,11 @@ class Manager:
                 move_tree(old, path)
                 raise
         finally:
-            shutil.rmtree(work, ignore_errors=True)
+            if os.path.isdir(path):   # never delete the work folder while it may hold your neighborhood
+                shutil.rmtree(work, ignore_errors=True)
+                _journal(remove=entry)
+            else:
+                log.error("Restore of %s stopped halfway; your neighborhood is safe in %s", path, work)
         if v and v["state"] == "stored":
             self.store.update_version(v["id"], size=folder_size(path)[0])
         self.store.log(key, "hood", "version", "", f"Put back the backup from {made}")

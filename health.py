@@ -230,14 +230,20 @@ def _install_roots():
     import discovery
     return discovery.game_installs()
 _templates = None
+_templates_lock = __import__("threading").Lock()
 _baseline_cache = {}
 
 
 def _template_index():
     """The game's original copies of its premade neighborhoods: {folder: path, name: path}."""
     global _templates
-    if _templates is not None:
-        return _templates
+    with _templates_lock:
+        if _templates is None:
+            _templates = _find_templates()
+    return _templates
+
+
+def _find_templates():
     _templates = {}
     for root in _install_roots():
         for pattern in ("**/UserData/Neighborhoods/*/*_Neighborhood.package", "**/NeighborhoodTemplate/*/*_Neighborhood.package"):
