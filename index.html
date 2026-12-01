@@ -774,6 +774,8 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .map-tools button { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 700 18px/1 "Segoe UI", sans-serif; cursor: pointer; box-shadow: var(--shadow); }
 .map-legend { position: absolute; left: 12px; bottom: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; display: grid; grid-template-columns: auto auto; gap: 3px 12px; box-shadow: var(--shadow); max-width: calc(100% - 80px); }
 .map-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.phone-link { margin: 2px 0; overflow-wrap: anywhere; }
+.phone-link code { font-size: 14px; user-select: all; }
 .map-legend .map-above { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin-top: 3px; cursor: pointer; }
 .map-inner .lot image { pointer-events: none; image-rendering: auto; }
 .map-legend i { width: 14px; height: 10px; border-radius: 3px; border: 1.5px solid; display: inline-block; }
@@ -4033,6 +4035,8 @@ async function renderSettingsPanel() {
     <h3 class="sec">Reminders</h3>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pacifierChk" ${store.get("pacifierOff", false) ? "" : "checked"}> 🍼 Remind me to roll the pacifier when the game opens</label>
     <p class="hint" style="margin:2px 0 0 26px">Helps new babies get their own looks instead of copying an older sibling.</p>
+    <h3 class="sec">📱 Phone view</h3>
+    <div id="phoneBox"><p class="hint" style="margin-top:0">Checking…</p></div>
     ${st.portable ? `<h3 class="sec">Shortcuts</h3>
     <p style="margin:0 0 8px">Start the tracker from your desktop or the Start menu, without opening its folder.</p>
     <button class="btn" data-act2="shortcuts">🖥 Add Desktop &amp; Start Menu Shortcuts</button>` : ""}`
@@ -4046,8 +4050,37 @@ async function renderSettingsPanel() {
     <button class="btn danger" data-act2="quit">⏻ Close the tracker</button>
     <p class="hint">Sims 2 Tracker ${esc(st.version)}</p>`;
   renderUpdBox();
+  renderPhoneBox();
   $("#pacifierChk").onchange = e => { store.set("pacifierOff", !e.target.checked); toast(e.target.checked ? "Pacifier reminder on" : "Pacifier reminder off"); };
 }
+/* The phone view: a read-only copy of the tracker for a phone or tablet on the same home network (phone.py). */
+async function renderPhoneBox(r) {
+  const box = $("#phoneBox");
+  if (!box) return;
+  try { r = r || await api("/api/phone"); } catch (e) { box.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  box.innerHTML = `<p style="margin:0 0 8px">See your households, birthdays and what's new on your phone or tablet while you play. It only shows things: nothing can be changed from the phone.</p>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="phoneOn" ${r.on ? "checked" : ""}> Turn on the phone view</label>`
+    + (r.on ? (r.links.length
+        ? `<p style="margin:10px 0 4px">On your phone, connected to the same Wi-Fi as this PC, open:</p>`
+          + r.links.map(u => `<p class="phone-link"><code>${esc(u)}</code> <button class="btn link small" data-phone-copy="${esc(u)}">Copy</button></p>`).join("")
+          + `<p class="hint">Keep this address to yourself: anyone with it on your home network can see your neighborhoods. <button class="btn link small" data-phone-key>Make a new address</button> stops the old one working.</p>
+             <p class="hint">If the phone can't open it, Windows Firewall may be asking on this PC whether to allow Python: choose <b>Private networks</b>. The tracker must be running on the PC.</p>`
+        : `<p class="hint">This PC doesn't seem to be on a home network right now (no Wi-Fi or network cable), so the phone has no way to reach it.</p>`)
+      : `<p class="hint">Off. When it's on, it only answers phones and tablets on your own home network, never the internet, and only with a secret address.</p>`)
+    + (r.error ? `<p class="hint" style="color:var(--danger)">${esc(r.error)}</p>` : "");
+}
+document.addEventListener("change", async e => {
+  if (e.target.id !== "phoneOn") return;
+  try { renderPhoneBox(await api("/api/phone", {on: e.target.checked})); toast(e.target.checked ? "📱 Phone view on" : "Phone view off"); }
+  catch (err) { toast(err.message, true); e.target.checked = !e.target.checked; }
+});
+document.addEventListener("click", async e => {
+  const c = e.target.closest("[data-phone-copy]");
+  if (c) { try { await navigator.clipboard.writeText(c.dataset.phoneCopy); toast("Copied"); } catch { toast("Couldn't copy: select the address instead", true); } return; }
+  if (!e.target.closest("[data-phone-key]")) return;
+  if (!await ask({title: "Make a new phone address?", html: "<p>The old address stops working straight away. Open the new one on your phone.</p>", ok: "Make a New Address"})) return;
+  try { renderPhoneBox(await api("/api/phone", {new_key: true})); toast("New address made"); } catch (err) { toast(err.message, true); }
+});
 /* ---------- neighborhood versions & backups ---------- */
 /* A question in a pop-up box. Resolves to the typed text (or true when there's nothing to type), or null if cancelled.
    mustType: the OK button only works once that exact text (any capitals) is typed. */

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Sims 2 Tracker</title>
+<style>
+:root { --bg: #f4f7f4; --panel: #ffffff; --ink: #1c2620; --muted: #5b6a60; --line: #dbe3dc; --accent: #2f9e44; --warn: #b7791f; }
+@media (prefers-color-scheme: dark) { :root { --bg: #121815; --panel: #1b231e; --ink: #e8efe9; --muted: #9aab9f; --line: #2c3830; --accent: #51cf66; --warn: #f0b34a; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
+header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px 0; }
+h1 { font-size: 17px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+h1 i { width: 12px; height: 18px; background: var(--accent); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+select { width: 100%; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+nav { display: flex; gap: 4px; margin-top: 8px; }
+nav button { flex: 1; font: inherit; font-size: 14px; padding: 9px 4px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); }
+nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+main { padding: 12px 16px 40px; max-width: 720px; margin: 0 auto; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 0 0 12px; }
+.card h2 { font-size: 15px; margin: 0 0 6px; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.card h2 small, .muted { color: var(--muted); font-weight: 400; font-size: 13px; }
+.next { color: var(--accent); font-size: 12px; font-weight: 700; margin-left: 6px; }
+.sim { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+.sim:first-of-type { border-top: 0; }
+.face { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--line); flex: none; }
+.sim b { font-weight: 600; }
+.sim .muted { display: block; }
+.soon { color: var(--warn); font-weight: 600; }
+.row { padding: 8px 0; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+footer { text-align: center; color: var(--muted); font-size: 12px; padding: 0 16px 24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><i aria-hidden="true"></i>Sims 2 Tracker</h1>
+  <label for="hood" style="position:absolute;left:-9999px">Neighborhood</label>
+  <select id="hood"></select>
+  <nav role="tablist"><button role="tab" data-tab="homes" aria-selected="true">Households</button><button role="tab" data-tab="bdays" aria-selected="false">Birthdays</button><button role="tab" data-tab="news" aria-selected="false">What's New</button></nav>
+</header>
+<main id="main"><div class="empty">Loading…</div></main>
+<footer id="foot">Read-only: change things on your PC. This page updates by itself after each save.</footer>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const money = n => n == null ? "" : "§" + Number(n).toLocaleString();
+const when = t => new Date(t * 1000).toLocaleString([], {weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit"});
+const NEXT = {Baby: "Toddler", Toddler: "Child", Child: "Teen", Teen: "Adult", Adult: "Elder"};
+const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };   // remembered on this phone only
+const recall = k => { try { return localStorage.getItem(k); } catch { return null; } };
+let hoods = [], data = null, tab = recall("s2t.phone.tab") || "homes", stamp = null;
+async function get(path) {
+  const r = await fetch(path, {cache: "no-store"});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "The tracker isn't answering.");
+  return j;
+}
+function people(f) { return f.members.filter(s => !s.species && !s.dead && !s.gone); }
+function simHtml(s, hood) {
+  const job = s.job || s.career;
+  const bits = [s.age, s.aspiration, job ? `${job}${s.level ? ` (level ${s.level})` : ""}` : "", s.grade ? `grade ${s.grade}` : "", s.major || ""].filter(Boolean);
+  const grow = NEXT[s.age] && s.age_days_left ? `<span class="${s.age_days_left <= 2 ? "soon" : ""}">🎂 ${s.age_days_left} day${s.age_days_left === 1 ? "" : "s"}</span>` : "";
+  return `<div class="sim">${s.face ? `<img class="face" alt="" src="face/${encodeURIComponent(hood)}/${esc(s.guid)}.jpg">` : `<span class="face" aria-hidden="true"></span>`}`
+    + `<div><b>${esc(`${s.first} ${s.last}`.trim())}</b><span class="muted">${esc(bits.join(" · "))}</span>`
+    + `<span class="muted">${s.ltw ? `🌟 ${esc(s.ltw)}` : ""}${s.ltw && grow ? " · " : ""}${grow}</span></div></div>`;
+}
+function render() {
+  const m = $("#main");
+  if (!data) return;
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+  if (tab === "homes") {
+    const order = data.order || [];
+    const fams = [...data.families].sort((a, b) => (a.bin - b.bin) || ((order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999)) || a.name.localeCompare(b.name));
+    m.innerHTML = fams.filter(f => people(f).length).map(f => `<section class="card"><h2><span>${esc(f.name)}${f.id === data.up_next ? `<span class="next">▶ UP NEXT</span>` : ""}</span>`
+      + `<small>${f.bin ? "Family Bin" : money(f.funds)}</small></h2>${people(f).map(s => simHtml(s, data.id)).join("")}</section>`).join("")
+      || `<div class="empty">No households yet.</div>`;
+  } else if (tab === "bdays") {
+    const all = data.families.flatMap(f => people(f).map(s => ({...s, fam: f.name}))).filter(s => NEXT[s.age] && s.age_days_left)
+      .sort((a, b) => a.age_days_left - b.age_days_left);
+    m.innerHTML = all.length ? `<section class="card">${all.map(s => `<div class="row"><b>${esc(`${s.first} ${s.last}`.trim())}</b> becomes ${/^[AEIOU]/.test(NEXT[s.age]) ? "an" : "a"} ${esc(NEXT[s.age])}`
+      + ` in <span class="${s.age_days_left <= 2 ? "soon" : ""}">${s.age_days_left} Sim day${s.age_days_left === 1 ? "" : "s"}</span><span class="muted"> · ${esc(s.fam)} household</span></div>`).join("")}</section>`
+      : `<div class="empty">No birthdays coming up.</div>`;
+  } else {
+    m.innerHTML = data.changes.length ? `<section class="card">${data.changes.map(c => `<div class="row"><b>${esc(c.who)}</b>: ${esc(c.what)}`
+      + `${c.old || c.new ? ` ${c.old ? esc(c.old) + " → " : ""}${esc(c.new)}` : ""}<span class="muted">${esc(when(c.at))}</span></div>`).join("")}</section>`
+      : `<div class="empty">Nothing has changed yet.</div>`;
+  }
+}
+async function load(force) {
+  const id = $("#hood").value;
+  try {
+    const d = await get(`api/hood/${encodeURIComponent(id)}`);
+    if (!force && data && d.stamp === stamp && d.id === data.id) return;
+    data = d; stamp = d.stamp; render();
+    $("#foot").textContent = `Last save ${when(d.stamp)}. Read-only: change things on your PC. This page updates by itself.`;
+  } catch (e) { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+async function start() {
+  try { hoods = (await get("api/hoods")).hoods; } catch (e) { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!hoods.length) { $("#main").innerHTML = `<div class="empty">No neighborhoods yet. Save in the game, then look again.</div>`; return; }
+  const last = recall("s2t.phone.hood");
+  $("#hood").innerHTML = hoods.map(h => `<option value="${esc(h.id)}"${h.id === last ? " selected" : ""}>${esc(h.name)}</option>`).join("");
+  load(true);
+}
+$("#hood").addEventListener("change", e => { keep("s2t.phone.hood", e.target.value); data = null; load(true); });
+document.querySelector("nav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; keep("s2t.phone.tab", tab); render(); scrollTo(0, 0); } });
+setInterval(() => { if (!document.hidden && data) load(false); }, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && data) load(false); });
+start();
+</script>
+</body>
+</html>

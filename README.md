@@ -286,6 +286,15 @@ each version and backup is kept.
 
 ### Export and more
 
+- **📱 Phone view** (in ⚙ Settings, off until you turn it on): your households
+  (in rotation order, with who's up next), birthdays and what's new, on a phone or
+  tablet on the same Wi-Fi as your PC, at the address Settings shows. It only
+  shows things (nothing can be changed from the phone, and notes stay on the PC),
+  only answers devices on your own home network, never the internet, and only
+  with the secret key in its address (**Make a new address** stops the old one).
+  The first time, Windows may ask whether to let Python through its firewall:
+  choose **Private networks**.
+
 - **⬇ Export** downloads the neighborhood as an Excel spreadsheet, in the
   classic tracking-spreadsheet layout.
 - A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
@@ -299,7 +308,8 @@ stored versions, so copying that folder copies everything. The tracker also make
 are kept in `data\backups`). Sims who move away or are deleted from the game
 stay in the tracker.
 
-The tracker never sends your data anywhere. The only thing it fetches from the
+The tracker never sends your data anywhere (the phone view, if you turn it on,
+only answers your own devices at home). The only thing it fetches from the
 internet is the update check on this GitHub page (you can turn it off in
 ⚙ Settings).
 
@@ -334,7 +344,10 @@ internet is the update check on this GitHub page (you can turn it off in
 - The page is served at http://127.0.0.1:8722 (or the next free port, if another
   program already uses that one) and only answers requests from its own page on
   this computer.
-- Files: `server.py` (web page and save watcher), `db.py` (the tracker's
+- Files: `server.py` (web page and save watcher), `phone.py` and `phone.html`
+  (the phone view: a separate, read-only server on port 8780 or the next free one,
+  answering only home-network addresses, asked for by IP, with its key in the
+  path; the tests keep it on 127.0.0.1), `db.py` (the tracker's
   database), `sims2data.py` (reads Sims, families, relationships, wants,
   portraits, family trees, turn-ons, genes and badges from the save), `dbpf.py`
   (reads `.package` files), `health.py` (health check), `savebackup.py`

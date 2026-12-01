@@ -29,7 +29,7 @@ import server
 HERE = os.path.dirname(os.path.abspath(__file__))
 EDGE = next((p for p in (os.path.join(os.environ.get(v, ""), "Microsoft", "Edge", "Application", "msedge.exe")
                          for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")) if os.path.isfile(p)), None)
-NOT_IN_TESTS = {"/api/quit", "/api/shortcuts", "/api/locations/add", "/api/update", "/api/rescan"}
+NOT_IN_TESTS = {"/api/quit", "/api/shortcuts", "/api/locations/add", "/api/update", "/api/rescan", "/api/phone"}
 
 
 def fixture(stamp, later=False):

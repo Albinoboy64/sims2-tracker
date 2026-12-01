@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import discovery
 import cc
 import ccscan
+import phone
 import face3d
 import health
 import hoodmap
@@ -42,7 +43,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.35"
+VERSION = "6.36"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -828,6 +829,22 @@ def csp_for(body):
             "form-action 'none'; object-src 'none'")
 
 
+_phone_cache = {"key": None, "body": b"", "csp": ""}
+PHONE = None   # the phone view (phone.py), made in main()
+
+
+def phone_page():
+    """phone.html and its script policy (the same rule as the PC page)."""
+    path = os.path.join(HERE, "phone.html")
+    st = os.stat(path)
+    key = (st.st_mtime_ns, st.st_size)
+    if _phone_cache["key"] != key:
+        with open(path, "rb") as f:
+            body = f.read()
+        _phone_cache.update(key=key, body=body, csp=csp_for(body))
+    return _phone_cache["body"], _phone_cache["csp"]
+
+
 def page():
     """index.html and its Content-Security-Policy, so text from a save file can never run as
     script, even if a name slipped through unescaped somewhere."""
@@ -1204,6 +1221,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, cc.check(folder, location, Handler._parts.ready(), names))
                 finally:
                     Handler._cc_lock.release()
+            if path == "/api/phone":   # the phone view: on or off, and its links
+                return self._send(200, PHONE.status() if PHONE else {"on": False, "links": [], "error": "unavailable"})
             if path == "/api/ccscan":   # the custom content checker's progress and report for one game folder
                 try:
                     inst_id = int(qs.get("instance", [""])[0])
@@ -1651,6 +1670,18 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/versions":
                 return self._versions_action(body)
+            if path == "/api/phone":   # switch the phone view on or off, or make a new key (old links stop working)
+                if not PHONE or not isinstance(body.get("on", False), bool):
+                    return self._send(400, {"error": "bad request"})
+                if body.get("new_key"):
+                    PHONE.new_key()
+                if "on" in body:
+                    self.store.set_setting("phone_on", body["on"])
+                    if body["on"]:
+                        PHONE.start()
+                    else:
+                        PHONE.stop()
+                return self._send(200, PHONE.status())
             if path == "/api/ccscan":   # start (or stop) a custom content check: it only reads files
                 inst_id = body.get("instance")
                 if not isinstance(inst_id, int) or body.get("action", "start") not in ("start", "stop", "show"):
@@ -1848,6 +1879,10 @@ def main():
     watcher.idle_limit = args.exit_when_idle or None
     Handler.store, Handler.watcher = store, watcher
     watcher.start()
+    global PHONE
+    PHONE = phone.Phone(store, contact=lambda: setattr(watcher, "last_contact", time.time()), page=phone_page)
+    if store.setting("phone_on", False):
+        PHONE.start()
 
     log.info("Sims 2 Tracker %s  |  data: %s  |  %s", VERSION, data_dir, url)
     if not HEADLESS:
