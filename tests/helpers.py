@@ -49,8 +49,20 @@ class TempCase(unittest.TestCase):
         hoodversions._maxis = {}          # don't search the PC for the game's original neighborhoods
         self._recycle = hoodversions.recycle
         hoodversions.recycle = lambda p: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        # Nothing a test does may open a window on the screen (a folder picker, File Explorer, a web page) or
+        # make desktop shortcuts: those are swapped for stand-ins that note the attempt, and the test fails.
+        import server
+        import webbrowser
+        self.opened = []
+        self._real_openers = [(server, "pick_folder"), (server, "make_shortcuts"), (server, "show_in_explorer"),
+                              (webbrowser, "open")] + ([(os, "startfile")] if hasattr(os, "startfile") else [])
+        self._real_openers = [(mod, name, getattr(mod, name)) for mod, name in self._real_openers]
+        for mod, name, _ in self._real_openers:
+            setattr(mod, name, lambda *a, _name=name, **k: self.opened.append(_name))
 
     def tearDown(self):
+        for mod, name, real in self._real_openers:
+            setattr(mod, name, real)
         hoodversions.recycle = self._recycle
         hoodversions._maxis = None
         try:
@@ -58,6 +70,7 @@ class TempCase(unittest.TestCase):
         except Exception:  # noqa: BLE001
             pass
         shutil.rmtree(self.tmp, ignore_errors=True)
+        self.assertEqual(self.opened, [], "a test tried to open a window on the screen")
 
     def add_family(self, hood, fam_id, name, members, lot=1):
         with self.store.lock, self.store.conn:
