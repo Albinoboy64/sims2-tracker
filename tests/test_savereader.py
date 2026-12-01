@@ -53,6 +53,17 @@ class SaveReaderTests(unittest.TestCase):
         self.assertEqual(S._turns(self.turn_record(0x33, length=0x170), 0x33, S.O_TURN_OFF), [])
         self.assertEqual(S.hobby_levels(b"\0" * 0x100, 0x33), {})
 
+    def test_college_students_are_young_adults(self):
+        d = bytearray(0x1E0)
+        struct.pack_into("<I", d, 4, 0x36)
+        struct.pack_into("<H", d, S.O_AGE, 0x13)                 # the game's Adult code
+        self.assertEqual(S.life_stage(bytes(d), 0x36), "Adult")
+        struct.pack_into("<H", d, S.O_AT_COLLEGE, 1)              # lives at college (Rick Contrary, checked in game)
+        self.assertEqual(S.life_stage(bytes(d), 0x36), "Young Adult")
+        self.assertEqual(S.life_stage(bytes(d), 0x20), "Adult", "no University data before University")
+        struct.pack_into("<H", d, S.O_AGE, 0x33)                  # an elder is never a student
+        self.assertEqual(S.life_stage(bytes(d), 0x36), "Elder")
+
     def test_stored_chemistry(self):
         self.assertEqual(S.chemistry_value([98, 49211, 96, 9, 0, 0, 0, 0, 25, 0]), 25)     # Victor -> Elizabeth
         self.assertEqual(S.chemistry_value([60, 49200, 58, 0, 0, 0, 0, 0, -29, 0]), -29)   # Luis -> Elizabeth

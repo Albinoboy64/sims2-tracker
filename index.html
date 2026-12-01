@@ -1443,6 +1443,8 @@ function render(flashChanges) {
       + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name.toUpperCase())}</button>`
                                      : `<span class="hh-name">${esc(fam.name.toUpperCase())}</span>`) + `</span>`
       + (real && !fam.lot ? `<span class="tag">Family bin</span>` : "")
+      + (real && fam.lot && members.some(m => !m.dead && !m.gone) && members.filter(m => !m.dead && !m.gone).every(m => m.age === "Young Adult")
+        ? `<span class="tag" title="Young Adults living at college. Lots at a University are saved with the rest of the neighborhood, so the tracker follows them as usual.">🎓 At university</span>` : "")
       + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open title="You played another household while this one was up next. Click to choose what to do.">⏭ Skipped · choose…</button>` : "")
       + (real && rot().skipped?.includes(fam.id) ? `<button class="tag grey" data-rot-open title="Sitting out this round. Click to undo it in Rotation.">⏭ Sitting out this round</button>` : "")
       + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open title="Not in the rotation until you add them back. Click to open Rotation.">🚫 Left out of the rotation</button>` : "")

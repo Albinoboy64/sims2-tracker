@@ -43,6 +43,18 @@ O_HOBBY = 0x1BA         # Free Time and later (version >= 0x33)
 # born-to-love hobby. Checked in game (2026-12-01, Desiderata Valley): Victor Aspir Nature 200 = 2 bars,
 # Luis Aspir Tinkering 600 = 6 bars, Elizabeth Aspir Arts & Crafts 400 = 4 bars.
 O_HOBBY_ENTHUSIASM = 0x1A4
+# Lives at college (University, version >= 0x22): 1 for a Young Adult student. The game keeps
+# students' age code as Adult (0x13), so this is how a Young Adult is told apart. Checked in game
+# (2026-12-01): Rick Contrary sent to Sim State University has 1 here; so do the University template's
+# 74 students, and no Sim in a neighborhood without a University.
+O_AT_COLLEGE = 0x16A
+
+
+def life_stage(d, ver):
+    age = AGES.get(_u16(d, O_AGE), "")
+    if age == "Adult" and ver >= 0x22 and _u16(d, O_AT_COLLEGE) == 1:
+        return "Young Adult"
+    return age
 # Days left in the current life stage (the age bar). Fresh Sims start one below the
 # game's stage lengths (toddler 3, child 7, teen 14, adult 28); elders' is randomised.
 # 0 means unknown (e.g. aging off for that Sim), not "today".
@@ -586,7 +598,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             "instance": e[2],
             "first": first,
             "last": last,
-            "age": AGES.get(_u16(d, O_AGE), ""),
+            "age": life_stage(d, ver),
             "zodiac": ZODIAC[_u16(d, O_ZODIAC)] if _u16(d, O_ZODIAC) < 13 else "",
             "aspiration": ASPIRATIONS.get(_u16(d, O_ASP), ""),
             "ltw": "",
@@ -605,8 +617,9 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             "partner": "",
             "version": ver,
             "gender": "Female" if _u16(d, O_GENDER) == 1 else "Male",
+            # Young Adults don't age by days (they graduate after their semesters), so no age bar for them.
             "age_days_left": (_u16(d, O_AGE_DAYS_LEFT) or None)
-                             if AGES.get(_u16(d, O_AGE)) in ("Baby", "Toddler", "Child", "Teen", "Adult", "Elder") else None,
+                             if life_stage(d, ver) in ("Baby", "Toddler", "Child", "Teen", "Adult", "Elder") else None,
             "tree": {"parents": [], "spouses": [], "siblings": [], "children": []},
             "skills": {k: round(_u16(d, o) / 100, 2) for k, o in SKILLS},
             "personality": {k: _u16(d, o) // 100 for k, o in PERSONALITY},
