@@ -207,7 +207,7 @@ def _parse_7z(text):
     if "\n----------\n" not in "\n" + text:
         return None
     out = []
-    for block in text.split("----------", 1)[1].split("\n\n"):
+    for block in ("\n" + text).split("\n----------\n", 1)[1].split("\n\n"):   # at the separator line itself, as checked above
         lines = [line for line in block.strip().splitlines() if line.strip()]
         if not lines:
             continue

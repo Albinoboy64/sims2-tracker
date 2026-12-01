@@ -184,21 +184,21 @@ button.tag { cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; 
   .tlabel { display: none; }
   .tgroup { padding-left: 6px; margin-left: 2px; }
 }
-@media (max-width: 1150px) {   /* a small laptop, or a big screen at 150% */
-  .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .hoods { min-width: 200px; }
-  .tools > .btn, .tools > details > summary.btn, .tgroup > .btn { padding: 4px 6px !important; font-size: 12px !important; }
-  .tools .search { flex-basis: 150px !important; min-width: 120px !important; }
-  .tgroup { gap: 4px; }
-}
 @media (max-width: 1440px) {
   .st-more { display: none; }
   .brand-row { padding: 8px 16px 6px; gap: 8px 14px; }
   .brand { font-size: 17px; }
   .tools { padding: 0 16px 8px; gap: 5px 4px; }
   .tools > .btn, .tools > details > summary.btn, .tgroup > .btn { padding: 5px 8px; font-size: 12.5px; }
-  .tools .search { flex-basis: 190px !important; }
+  .tools .search { flex-basis: 190px; }
   .legend { padding: 0 16px 8px; }
+}
+@media (max-width: 1150px) {   /* a small laptop, or a big screen at 150%: after the 1440 rules, so these win */
+  .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hoods { min-width: 200px; }
+  .tools > .btn, .tools > details > summary.btn, .tgroup > .btn { padding: 4px 6px; font-size: 12px; }
+  .tools .search { flex-basis: 150px; min-width: 120px; }
+  .tgroup { gap: 4px; }
 }
 .feed-pic { max-width: 140px; width: 100%; border-radius: 8px; margin-top: 4px; cursor: zoom-in; display: block; }
 .feed li.past .when { display: none; }
@@ -246,10 +246,9 @@ tr:hover .lk, .lk:focus-visible { opacity: .55; }
 #grid thead th.dragging { opacity: .45; }
 #grid thead th.drop-l { box-shadow: inset 3px 0 0 var(--accent), 0 1px 0 var(--line); }
 #grid thead th.drop-r { box-shadow: inset -3px 0 0 var(--accent), 0 1px 0 var(--line); }
-.search { flex: 0 1 230px !important; min-width: 150px !important; }
 .nextchip { font-weight: 600; color: var(--accent-strong); max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .nextchip:empty { display: none; }
-.search { position: relative; flex: 0 1 320px; min-width: 200px; }
+.search { position: relative; flex: 0 1 230px; min-width: 150px; }
 .search input { width: 100%; padding: 8px 12px 8px 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .search input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
@@ -1242,6 +1241,7 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.51", ["Small fixes: on small screens the search box now shrinks as intended, and 7-Zip archives whose own name contains a row of dashes are no longer refused by mistake."], []],
   ["6.50", ["Safer custom content: .rar and .7z archives are now fully checked before unpacking when 7-Zip is used too, and an archive whose listing can't be read with confidence isn't unpacked at all.",
             "Small tidy-ups: a refused mod backup leaves nothing half-made behind, and the phone view's lockout is reset safely."], []],
   ["6.49", ["A tidier screen: the header takes far less room on laptops and scaled screens (half as much on a small laptop), so you see more of the table.",

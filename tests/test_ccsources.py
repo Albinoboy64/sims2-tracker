@@ -132,6 +132,8 @@ class UnpackTests(TempCase):
             with self.assertRaises(ValueError, msg=bad):
                 ccsources._safe_listing(norm(head + bad + good), ccsources._parse_7z)
         self.assertFalse(ccsources._safe_listing(norm(good), ccsources._parse_7z), "no ---------- line: not a listing")
+        dashes = block("Path = C:\\mods\\old----------new.7z", "Type = 7z") + "----------\r\n"   # dashes in the archive's own name
+        self.assertTrue(ccsources._safe_listing(norm(dashes + good), ccsources._parse_7z), "split at the separator line, not inside the header")
         self.assertFalse(ccsources._safe_listing(None, ccsources._parse_tar), "couldn't list: try the other tool")
 
     def test_real_listings_of_a_crafted_archive(self):
