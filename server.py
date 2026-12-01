@@ -33,7 +33,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "5.3"
+VERSION = "5.4"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -708,13 +708,18 @@ class Handler(BaseHTTPRequestHandler):
                                         "data": os.path.abspath(self.store.path), "instances": self.store.instances()})
             if path == "/api/hoods":
                 insts = {i["id"]: i for i in self.store.instances()}
-                hoods = []
+                hoods, stored = [], {}
+                for v in self.store.versions():
+                    if v["state"] == "stored":
+                        stored[v["home"]] = stored.get(v["home"], 0) + 1
                 for h in self.store.hoods():
                     inst = insts.get(h["instance"])
                     if not inst or inst["hidden"]:
                         continue
                     row = self.store.live_version(h["id"])
-                    hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing"), "version": row["name"] if row else None})
+                    hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing"), "version": row["name"] if row else None,
+                                  "stored": stored.get(h["id"], 0),
+                                  "backups": len(savebackup.list_backups(self.watcher.data_dir, h["id"]))})
                 return self._send(200, {"hoods": hoods, "instances": list(insts.values()), "progress": self.watcher.progress})
             if path == "/api/health":
                 summary = {k: {"warn": sum(f["level"] == "warn" for f in v["findings"]),
@@ -749,7 +754,9 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     return self._send(400, {"error": "bad request"})
                 vm = self.watcher.versions
+                game_dir = next((os.path.join(i["path"], "Neighborhoods") for i in self.store.instances() if i["id"] == inst), None)
                 return self._send(200, {"hoods": vm.listing(inst), "job": vm.job, "game": self.watcher.game_running,
+                                        "game_folder": game_dir, "backups_folder": os.path.join(self.watcher.data_dir, savebackup.ROOT_NAME),
                                         "keep": self.store.setting("backup_keep", 3), "auto": self.store.setting("backup_auto", True),
                                         "copy_dir": self.store.setting("backup_copy_dir"),
                                         "last": self.watcher.backup_result, "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
@@ -817,10 +824,32 @@ class Handler(BaseHTTPRequestHandler):
         good_key = HOOD_KEY_RE.fullmatch(key) or (key.startswith("shelf~") and VERSION_ID_RE.fullmatch(key[6:]))
         need = {"rename": "key", "switch": "id", "maxis": "home", "copy": "home", "from_backup": "key",
                 "restore": "key", "backup": "key", "delete": "id"}.get(action)
-        if action == "open":
-            folder = os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)
-            os.makedirs(folder, exist_ok=True)
-            os.startfile(folder)  # opens the tracker's Neighborhood Versions folder in File Explorer
+        if action == "open":   # show one of the tracker's (or the game's) folders in File Explorer
+            what = body.get("what") or "versions"
+            folder = None
+            if what == "versions":
+                folder = os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)
+            elif what == "backups" and not key:
+                folder = os.path.join(self.watcher.data_dir, savebackup.ROOT_NAME)
+            elif what == "backups" and good_key:
+                folder = savebackup.folder_for(self.watcher.data_dir, key)
+            elif what == "version" and good_key:
+                try:
+                    folder = vm.owner(key)[0]
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            elif what == "game" and HOOD_KEY_RE.fullmatch(home):
+                try:
+                    folder = os.path.dirname(vm.game_folder(home))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+            if not folder:
+                return self._send(400, {"error": "bad request"})
+            if what in ("versions", "backups"):
+                os.makedirs(folder, exist_ok=True)
+            if not os.path.isdir(folder):
+                return self._send(400, {"error": "That folder isn't there right now."})
+            os.startfile(folder)
             return self._send(200, {"ok": True})
         if not need or (need == "key" and not good_key) or (need == "id" and not VERSION_ID_RE.fullmatch(vid)) \
                 or (need == "home" and not HOOD_KEY_RE.fullmatch(home)):

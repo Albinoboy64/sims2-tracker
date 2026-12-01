@@ -285,14 +285,14 @@ class Manager:
                 key = shelf_key(v["id"])
                 stored.append({"id": v["id"], "key": key, "name": v["name"], "created": v["created"],
                                "made_from": v["made_from"], "size": v["size"], "summary": self.store.hood_summary(key),
-                               "present": is_hood_folder(self.stored_path(v)),
+                               "present": is_hood_folder(self.stored_path(v)), "path": self.stored_path(v),
                                "backups": savebackup.list_backups(self.data_dir, key)})
             hood_name = summary["name"] or next((s["summary"]["name"] for s in stored if s["summary"]["name"]), None) or folder
             live = None
             if live_path:
                 live = {"key": home, "id": row["id"] if row else None, "name": row["name"] if row else hood_name,
                         "summary": summary, "backups": savebackup.list_backups(self.data_dir, home),
-                        "busy": self.w.backing_up == home}
+                        "busy": self.w.backing_up == home, "path": live_path}
             out.append({"home": home, "folder": folder, "hood": hood_name, "maxis": folder.upper() in maxis,
                         "live": live, "stored": sorted(stored, key=lambda s: -s["created"])})
         out.sort(key=lambda h: (h["live"] is None and not h["stored"], h["hood"].lower()))

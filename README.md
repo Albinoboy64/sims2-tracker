@@ -122,8 +122,12 @@ Fears.
 
 ### Versions & Backups
 
-**🗂 Versions & Backups** (in the toolbar) keeps every copy of your
-neighborhoods in one place.
+**🗂 Versions & Backups** (the button just left of your neighborhoods) keeps
+every copy of your neighborhoods in one place. You can also **right-click any
+neighborhood** to jump to its backups and other versions; the small text under
+each neighborhood's name shows how many it has. Making a new version never
+deletes or changes the old one, and the screen shows exactly where on your PC
+each version and backup is kept.
 
 - **Versions:** a version is a whole, separate copy of a neighborhood. One is in
   your game. Others wait in the tracker's `Neighborhood Versions` folder, next to
