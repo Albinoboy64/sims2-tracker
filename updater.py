@@ -122,6 +122,9 @@ class Updater:
                 files[rel] = z.read(name)
             if "server.py" not in files or "index.html" not in files:
                 return False, "The download didn't look right, so it wasn't installed."
+            free = shutil.disk_usage(os.path.dirname(self.app_dir)).free
+            if free < 3 * sum(len(v) for v in files.values()) + 1_000_000_000:
+                return False, "There isn't enough free disk space to install the update. Free up some space and try again."
             # Write everything to a staging folder first, keep a copy of the current files,
             # then swap them in. If anything goes wrong, the old files are put back.
             stage = tempfile.mkdtemp(prefix="update-", dir=os.path.dirname(self.app_dir))

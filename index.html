@@ -97,6 +97,8 @@ button:disabled { cursor: default; opacity: .5; }
 .bk-list li.flash { animation: verflash 1.6s ease-out; border-radius: 8px; }
 @keyframes verflash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .ver-stored-note { margin: -4px 0 8px; }
+.space-need { font-size: 12.5px; color: var(--muted); margin: 8px 0 0; }
+.space-need.bad { color: var(--danger); font-weight: 600; }
 .pbar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 6px 0 2px; max-width: 320px; }
 .pbar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .4s; }
 .ver-hist { list-style: none; margin: 6px 0 0; padding: 0 0 0 4px; border-left: 2px solid var(--line); }
@@ -752,6 +754,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 </header>
 
 <div id="updBanner"></div>
+<div id="spaceBanner"></div>
 <div id="tipBanner"></div>
 <div id="banner"></div>
 <div class="tablebox" id="tablebox">
@@ -831,7 +834,23 @@ function toast(msg, bad) {
 const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
 
 /* ================= state ================= */
-let storedOnly = [];   // neighborhoods that are only stored in the tracker right now (none in the game)
+let storedOnly = [], diskSpace = null;
+const gbTxt = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
+/* A warning on the main screen when a drive with saves or the tracker's data is nearly full. */
+function showSpace(sp) {
+  diskSpace = sp || diskSpace;
+  const el = $("#spaceBanner");
+  if (!el) return;
+  const low = (diskSpace?.drives || []).filter(d => d.free < 3e9).sort((a, b) => a.free - b.free)[0];
+  if (!low) { el.innerHTML = ""; return; }
+  const k = low.kinds || [low.kind];
+  const what = k.includes("game") && k.includes("tracker") ? "the drive with your Sims 2 saves and the tracker's data"
+    : k.includes("game") ? "the drive with your Sims 2 saves" : "the drive with the tracker's data";
+  const critical = low.free < (diskSpace.reserve || 1e9) * 1.5;
+  el.innerHTML = `<div class="banner" role="alert" style="margin:10px 20px 0">${critical ? "⛔" : "⚠"} <div><b>${esc(low.drive)} is nearly full</b>: ${gbTxt(low.free)} free on ${what}.`
+    + (critical ? " Automatic backups and version changes are paused, so there's room for The Sims 2 to save. Please free up some space." : " Backups and version changes will stop when it gets very low, so The Sims 2 always has room to save.")
+    + ` <button class="btn link small" data-open-versions style="padding:0">See what the tracker uses</button></div></div>`;
+}   // neighborhoods that are only stored in the tracker right now (none in the game)
 let hoods = [], instances = [], current = store.get("hood", null), curLoc = store.get("loc", null), data = null, stamp = null, OPTS = null;
 let prevVals = new Map(), panel = null, panelDirty = false;
 /* Lookups built once per neighborhood load (data is replaced on every save, which resets them). */
@@ -919,6 +938,7 @@ const newestIn = loc => {
 async function loadHoods() {
   const res = await api("/api/hoods");
   hoods = res.hoods; storedOnly = res.stored_only || []; instances = res.instances.filter(i => !i.hidden);
+  showSpace(res.space);
   if (!hoods.length) return showWelcome(res.progress);
   const cur = hoods.find(h => h.id === current);
   if (cur) curLoc = cur.instance;
@@ -1509,6 +1529,7 @@ $("#dTabs").onclick = e => {
   panelDirty = false; panel.tab = t.dataset.tab; renderPanel();
 };
 const closeBtn = `<button class="x" data-close aria-label="Close">×</button>`;
+$("#spaceBanner").addEventListener("click", e => { if (e.target.closest("[data-open-versions]")) openPanel({kind: "versions", home: current}); });
 $("#drawer").addEventListener("click", e => {
   if (e.target.closest("[data-close]")) return closePanel();
   const s = e.target.closest("[data-open-sim]");
@@ -2512,7 +2533,7 @@ async function renderSettingsPanel() {
 /* ---------- neighborhood versions & backups ---------- */
 /* A question in a pop-up box. Resolves to the typed text (or true when there's nothing to type), or null if cancelled.
    mustType: the OK button only works once that exact text (any capitals) is typed. */
-function ask({title, html, ok, danger, input, mustType}) {
+function ask({title, html, ok, danger, input, mustType, blocked}) {
   return new Promise(resolve => {
     const d = $("#ask");
     d.innerHTML = `<form><h2 id="askTitle">${esc(title)}</h2><div class="ask-body">${html || ""}</div>`
@@ -2520,8 +2541,9 @@ function ask({title, html, ok, danger, input, mustType}) {
       + `<div class="ask-btns"><button type="button" class="btn" id="askNo">Cancel</button><button type="submit" class="btn ${danger ? "danger-fill" : "primary"}" id="askOk">${esc(ok)}</button></div></form>`;
     const inp = $("#askIn"), okb = $("#askOk");
     const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-    const check = () => { okb.disabled = mustType != null ? !same(inp.value, mustType) : !!inp && !inp.value.trim(); };
-    if (inp) { inp.oninput = check; check(); }
+    const check = () => { okb.disabled = !!blocked || (mustType != null ? !same(inp.value, mustType) : !!inp && !inp.value.trim()); };
+    if (inp) inp.oninput = check;
+    check();
     let done = false;
     const finish = v => { if (done) return; done = true; d.close(); resolve(v); };
     $("#askNo").onclick = () => finish(null);
@@ -2728,6 +2750,16 @@ async function watchVersionJob() {
   verReopen = null;
 }
 
+/* "Needs about 210 MB · 419.5 GB free". `need` is a rough size in bytes. Returns {html, blocked}. */
+function spaceCheck(need) {
+  const free = verData?.space?.free, reserve = diskSpace?.reserve || 1e9;
+  if (free == null || !need) return {html: "", blocked: ""};
+  const blocked = free - need * 1.1 < reserve
+    ? `There isn't enough free space: this needs about ${gbTxt(need)} and the drive has ${gbTxt(free)} free. The tracker always leaves at least ${gbTxt(reserve)} free so The Sims 2 can save safely.` : "";
+  const tight = !blocked && free - need < 3e9;
+  return {blocked, html: `<p class="space-need${blocked || tight ? " bad" : ""}">💽 Needs about ${gbTxt(need)} · ${gbTxt(free)} free on this drive${tight ? ". That will leave the drive nearly full." : "."}</p>`
+    + (blocked ? `<p class="warnbox">⛔ ${blocked}</p>` : "")};
+}
 async function refreshHoodCounts() {
   try { const res = await api("/api/hoods"); hoods = res.hoods; storedOnly = res.stored_only || []; renderHoods(); } catch { /* the next poll catches up */ }
 }
@@ -2752,12 +2784,13 @@ async function verAction(btn) {
   if (act === "newver") {
     const safety = n => /\(before restoring\)/.test(n) ? " · made before a restore" : "";
     const opt = (val, title, sub, on) => `<label class="ask-opt"><input type="radio" name="nvFrom" value="${esc(val)}"${on ? " checked" : ""}><span><b>${esc(title)}</b><small>${esc(sub)}</small></span></label>`;
-    const done = ask({title: `📦 New version of ${h.hood}`, ok: "Make the New Version",
+    const sp = spaceCheck(v.size || 0);
+    const done = ask({title: `📦 New version of ${h.hood}`, ok: "Make the New Version", blocked: sp.blocked,
       html: `<p>A second, separate copy of ${hoodName} that you can swap into your game and play whenever you like. It gets its own notes, history and backups.</p>
              <p class="safe-note">✓ <b>${esc(v.name)}</b> isn't changed or deleted, and stays in your game. Nothing is swapped.</p>
              <div class="ask-label">Make it from:</div><div class="ask-list">`
         + opt("", "Your game, as it is now", `${v.name}${verMeta(v.summary) ? " · " + verMeta(v.summary) : ""}`, true)
-        + v.backups.map(b => opt(b.name, `The backup from ${when(b.made)}`, `💾 ${vSize(b.size)}${safety(b.name)}`)).join("") + `</div>`,
+        + v.backups.map(b => opt(b.name, `The backup from ${when(b.made)}`, `💾 ${vSize(b.size)}${safety(b.name)}`)).join("") + `</div>` + sp.html,
       input: {label: "Name for the new version", value: `${h.hood} (${today})`}});
     $("#ask").querySelectorAll('input[name="nvFrom"]').forEach(r => r.onchange = () => {
       const b = v.backups.find(x => x.name === r.value);
@@ -2800,9 +2833,10 @@ async function verAction(btn) {
   const b = v.backups.find(x => x.name === btn.dataset.backup);
   if (!b) return;
   if (act === "restore") {
-    const ok = await ask({title: "Restore this backup?", ok: "Restore the Backup", danger: true,
+    const sp = spaceCheck((v.size || 0) * 0.7 + b.size * 2.5);
+    const ok = await ask({title: "Restore this backup?", ok: "Restore the Backup", danger: true, blocked: sp.blocked,
       html: `<p class="warnbox">⚠ This replaces <b>${esc(v.name)}</b>${live ? " in your game" : ""} with the backup from <b>${esc(when(b.made))}</b>. Anything played in this version since then will be gone from it.</p>
-             <p>To be safe, the tracker first makes a backup of how it is now, so you can change your mind. If you'd rather keep both, cancel and choose <b>📦 New Version from This…</b> instead.</p>`});
+             <p>To be safe, the tracker first makes a backup of how it is now, so you can change your mind. If you'd rather keep both, cancel and choose <b>📦 New Version from This…</b> instead.</p>` + sp.html});
     if (ok) verRun({action: "restore", key, backup: b.name});
     return;
   }
@@ -2817,9 +2851,10 @@ async function verAction(btn) {
     return;
   }
   if (act === "frombk") {
-    const name = await ask({title: "📦 New version from this backup", ok: "Make the New Version",
+    const sp = spaceCheck(b.size * 2.5);
+    const name = await ask({title: "📦 New version from this backup", ok: "Make the New Version", blocked: sp.blocked,
       html: `<p>The backup from <b>${esc(when(b.made))}</b> becomes a second, separate version of ${hoodName} that you can swap in and play, with the notes and history from up to then.</p>
-             <p class="safe-note">✓ <b>${esc(v.name)}</b> isn't changed or deleted${live ? ", and stays in your game" : ""}. The backup is kept too.</p>`,
+             <p class="safe-note">✓ <b>${esc(v.name)}</b> isn't changed or deleted${live ? ", and stays in your game" : ""}. The backup is kept too.</p>` + spaceCheck(b.size * 2.5).html,
       input: {label: "Name for the new version", value: `${h.hood} (backup ${vDate(b.made)})`}});
     if (name) verRun({action: "from_backup", key, backup: b.name, name});
   }
@@ -4015,6 +4050,7 @@ setInterval(async () => {   // pick up neighborhoods and game folders that appea
   if (trackerClosed) return;
   try {
     const res = await api("/api/hoods");
+    showSpace(res.space);
     if (!hoods.length) return res.hoods.length ? loadHoods() : showWelcome(res.progress);
     const sig = (h, i, so) => h.map(x => x.id + x.status + x.name + x.has_image + x.version + "/" + x.backups + "/" + x.stored).join("|") + i.map(x => x.id + x.label + x.enabled + x.hidden + x.available).join("|")
       + (so || []).map(x => x.home + x.versions + x.name).join("|");

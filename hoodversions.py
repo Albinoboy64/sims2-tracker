@@ -99,8 +99,7 @@ def _same_drive(a, b):
 
 def _need_space(where, size):
     os.makedirs(where, exist_ok=True)
-    if shutil.disk_usage(where).free < size * 1.1 + 200_000_000:
-        raise ValueError("There isn't enough free disk space for that.")
+    savebackup.check_space(where, size)
 
 
 def copy_tree(src, dst, progress=None):
@@ -251,7 +250,11 @@ class Manager:
         inst = self._instance(home)
         if not inst or not inst["available"]:
             raise ValueError("That game's save folder can't be found right now.")
-        return os.path.join(inst["path"], "Neighborhoods", home.split("~", 1)[1])
+        base = os.path.normpath(os.path.join(inst["path"], "Neighborhoods"))
+        path = os.path.normpath(os.path.join(base, home.split("~", 1)[1]))
+        if os.path.dirname(path) != base:
+            raise ValueError("That isn't a neighborhood folder.")
+        return path
 
     def live_path(self, home):
         try:
@@ -334,7 +337,7 @@ class Manager:
             if live_path:
                 live = {"key": home, "id": row["id"] if row else None, "name": row["name"] if row else hood_name,
                         "summary": summary, "backups": savebackup.list_backups(self.data_dir, home),
-                        "busy": self.w.backing_up == home, "path": live_path,
+                        "busy": self.w.backing_up == home, "path": live_path, "size": folder_size(live_path)[0],
                         "history": self.store.version_history(home)}
             out.append({"home": home, "folder": folder, "hood": hood_name, "maxis": folder.upper() in maxis,
                         "live": live, "stored": sorted(stored, key=lambda s: -s["created"])})

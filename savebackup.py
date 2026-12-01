@@ -33,6 +33,35 @@ def folder_for(data_dir, key):
 KEPT_MARK = " (kept)"
 
 
+# The tracker never fills a drive: anything it writes must leave at least this much free, so
+# The Sims 2 can always save (a save that runs out of room can be damaged) and Windows keeps working.
+RESERVE = 1_000_000_000
+
+
+def free_space(path):
+    """Free bytes on the drive holding `path` (or its nearest existing parent); None if unknown."""
+    p = os.path.abspath(path)
+    while p and not os.path.exists(p):
+        parent = os.path.dirname(p)
+        if parent == p:
+            break
+        p = parent
+    try:
+        return shutil.disk_usage(p).free
+    except OSError:
+        return None
+
+
+def check_space(path, size, what="that", reserve=RESERVE):
+    """Raise ValueError (a friendly message) unless writing `size` bytes at `path` still leaves `reserve` free."""
+    free = free_space(path)
+    if free is not None and free < size * 1.1 + reserve:
+        gb = lambda n: f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{max(1, round(n / 1e6))} MB"
+        raise ValueError(f"There isn't enough free disk space for {what}: it needs about {gb(size)} and the drive has "
+                         f"{gb(free)} free. The tracker always leaves at least {gb(reserve)} free so The Sims 2 can save "
+                         "safely. Free up some space, or delete backups or stored versions you don't need.")
+
+
 def is_safety(name):
     """A backup that's never cleared out by itself: one made just before another was put back, or
     one kept because something was missing from the backup after it."""
@@ -74,8 +103,7 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progres
                 os.remove(e.path)
             except OSError:
                 pass
-    if shutil.disk_usage(dest).free < size * 1.2 + 200_000_000:
-        raise ValueError("There isn't enough free disk space for a backup.")
+    check_space(dest, size, "a backup")
     safe = re.sub(r'[<>:"/\\|?*]', "", hood_name).strip() or "Neighborhood"
     name = f"{safe} {time.strftime('%Y-%m-%d %H.%M')}.zip"
     n = 2
@@ -145,6 +173,10 @@ def copy_out(zip_path, copy_root, key, keep=1):
     """Copy a finished backup into the second folder and keep only the newest `keep` there."""
     dest = copy_folder_for(copy_root, key)
     os.makedirs(dest, exist_ok=True)
+    # Their other drive (USB stick, OneDrive...) gets a smaller margin, but is never filled up.
+    free = free_space(dest)
+    if free is not None and free < os.path.getsize(zip_path) + 300_000_000:
+        raise OSError("not enough free space on that drive")
     final = os.path.join(dest, os.path.basename(zip_path))
     tmp = final + ".part"
     try:

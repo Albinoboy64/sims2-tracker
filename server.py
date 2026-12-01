@@ -34,7 +34,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.2"
+VERSION = "6.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -42,7 +42,7 @@ POLL_SECONDS = 2.0
 SETTLE_SECONDS = 1.5          # wait until the game has finished writing a save
 DEEP_SCAN_EVERY = 7 * 86400   # search the whole PC again weekly
 SUBJECT_RE = re.compile(r"(family:\d+|[0-9a-f]{8})")
-HOOD_KEY_RE = re.compile(r"\d+~[^/\\:*?\"<>|]{1,80}")
+HOOD_KEY_RE = re.compile(r"\d+~(?![. ])[^/\\:*?\"<>|]{1,80}(?<![. ])")
 VERSION_ID_RE = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}")
 log = logging.getLogger("tracker")
 HEADLESS = sys.stdout is None  # started with pythonw (the portable app): no console window
@@ -771,7 +771,7 @@ class Handler(BaseHTTPRequestHandler):
                     stored_only.append({"home": home, "instance": inst["id"], "folder": home.split("~", 1)[1], "name": name,
                                         "versions": n, "maxis": home.split("~", 1)[1].upper() in hoodversions.maxis_originals()})
                 return self._send(200, {"hoods": hoods, "stored_only": stored_only, "instances": list(insts.values()),
-                                        "progress": self.watcher.progress})
+                                        "progress": self.watcher.progress, "space": self._drives(insts)})
             if path == "/api/health":
                 summary = {k: {"warn": sum(f["level"] == "warn" for f in v["findings"]),
                                "info": sum(f["level"] == "info" for f in v["findings"])} for k, v in self.store.health().items()}
@@ -866,6 +866,22 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001
             log.exception("GET %s failed", path)
             return self._send(500, {"error": "Something went wrong. Details are in tracker.log."})
+
+    def _drives(self, insts):
+        """Free space on the drive with the tracker's data and each drive with game saves."""
+        drives = {}
+        places = [("tracker", self.watcher.data_dir)] + [("game", i["path"]) for i in insts.values()
+                                                         if i["available"] and not i["hidden"] and i["enabled"]]
+        for kind, path in places:
+            drive = os.path.splitdrive(os.path.abspath(path))[0].upper() or path
+            if drive in drives:
+                if kind not in drives[drive]["kinds"]:
+                    drives[drive]["kinds"].append(kind)
+                continue
+            free = savebackup.free_space(path)
+            if free is not None:
+                drives[drive] = {"drive": drive, "free": free, "kinds": [kind]}
+        return {"drives": list(drives.values()), "reserve": savebackup.RESERVE}
 
     def _space(self):
         """How much room backups and stored versions take, and how much is free on that drive."""

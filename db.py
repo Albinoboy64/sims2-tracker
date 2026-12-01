@@ -261,13 +261,29 @@ class Store:
         if os.path.exists(dest):
             return None
         tmp = dest + ".part"
-        with self.lock:
-            out = sqlite3.connect(tmp)
+        import logging
+        import savebackup
+        log = logging.getLogger("tracker")
+        try:
+            savebackup.check_space(folder, os.path.getsize(self.path), "the daily copy of the tracker's data")
+        except (ValueError, OSError) as e:
+            log.warning("Daily data copy skipped: %s", e)
+            return None
+        try:
+            with self.lock:
+                out = sqlite3.connect(tmp)
+                try:
+                    self.conn.backup(out)
+                finally:
+                    out.close()
+            os.replace(tmp, dest)
+        except (sqlite3.Error, OSError) as e:
+            log.warning("Daily data copy failed: %s", e)
             try:
-                self.conn.backup(out)
-            finally:
-                out.close()
-        os.replace(tmp, dest)
+                os.remove(tmp)
+            except OSError:
+                pass
+            return None
         olds = sorted(f for f in os.listdir(folder) if f.startswith("tracker-") and f.endswith(".db"))
         for f in olds[:-keep]:
             try:
