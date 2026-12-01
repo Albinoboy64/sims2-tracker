@@ -230,6 +230,24 @@ AREA_KINDS = (("University", "university"), ("Downtown", "downtown"), ("Vacation
 SUBURB_NAMED = {"hobbies": "secret", "magic": "magic"}
 
 
+_AREA_CACHE = {}   # area file path -> ((mtime_ns, size), lots, title)
+
+
+def _area_info(path):
+    """(lot ids, name) of an area file, read again only when the game has changed the file.
+    The neighborhood list asks every few seconds, so this must not re-read the files each time."""
+    st = os.stat(path)
+    key = (st.st_mtime_ns, st.st_size)
+    hit = _AREA_CACHE.get(path)
+    if hit and hit[0] == key:
+        return hit[1], hit[2]
+    p = Package(path)   # not open_cached: that small cache is kept for the main neighborhood file
+    lots = {e[2] for e in p.of_type(T_LOT_INFO)}
+    title = neighborhood_name(p) or ""
+    _AREA_CACHE[path] = (key, lots, title)
+    return lots, title
+
+
 def attached_areas(hood_dir, prefix):
     """[{kind, name, lots}] for each area attached to a neighborhood (background pools left out)."""
     out = []
@@ -245,9 +263,7 @@ def attached_areas(hood_dir, prefix):
         if not kind:
             continue
         try:
-            p = open_cached(os.path.join(hood_dir, name))
-            lots = {e[2] for e in p.of_type(T_LOT_INFO)}
-            title = neighborhood_name(p) or ""
+            lots, title = _area_info(os.path.join(hood_dir, name))
         except Exception:  # noqa: BLE001 - an unreadable area file never breaks the neighborhood
             continue
         if kind == "suburb":
@@ -365,19 +381,27 @@ def _character_names(hood_dir, faces=None, faces_since=0.0):
         except OSError:
             continue
         key = (st.st_mtime_ns, st.st_size)
+        want_faces = faces is not None and st.st_mtime > faces_since
         hit = _CHAR_CACHE.get(f)
-        if not hit or hit[0] != key:
+        if not hit or hit[0] != key or (want_faces and hit[3] is None):
             hit = (key,) + _read_character(f)
-            _CHAR_CACHE[f] = hit
         _, guid, nm, stages = hit
+        # Portraits go into the tracker's database; the cache only remembers who each file is.
+        _CHAR_CACHE[f] = (key, guid, nm, None)
         if guid is not None and nm:
             names[guid] = nm
-        if faces is not None and guid is not None and stages and st.st_mtime > faces_since:
+        if want_faces and guid is not None and stages:
             faces[guid] = stages
     return names
 
 
-_CHAR_CACHE = {}  # character file path -> ((mtime_ns, size), guid, (first, last), {stage: jpeg})
+_CHAR_CACHE = {}  # character file path -> ((mtime_ns, size), guid, (first, last), None)
+
+
+def forget_characters(prefix):
+    """Drop cached character files under a folder (e.g. a backup unpacked for checking)."""
+    for k in [k for k in list(_CHAR_CACHE) if k.startswith(prefix)]:
+        _CHAR_CACHE.pop(k, None)
 
 
 def _read_character(path):

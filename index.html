@@ -862,6 +862,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 "use strict";
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
+const setHtml = (el, html) => { if (el && el._html !== html) { el.innerHTML = html; el._html = html; } };   // only when it changed
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const money = n => n == null || n === "" ? "" : "§" + Number(n).toLocaleString();
 const when = t => new Date(t * 1000).toLocaleString([], {weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit"});
@@ -916,14 +917,14 @@ function showSpace(sp) {
   const el = $("#spaceBanner");
   if (!el) return;
   const low = (diskSpace?.drives || []).filter(d => d.free < 3e9).sort((a, b) => a.free - b.free)[0];
-  if (!low) { el.innerHTML = ""; return; }
+  if (!low) { setHtml(el, ""); return; }
   const k = low.kinds || [low.kind];
   const what = k.includes("game") && k.includes("tracker") ? "the drive with your Sims 2 saves and the tracker's data"
     : k.includes("game") ? "the drive with your Sims 2 saves" : "the drive with the tracker's data";
   const critical = low.free < (diskSpace.reserve || 1e9) * 1.5;
-  el.innerHTML = `<div class="banner" role="alert" style="margin:10px 20px 0">${critical ? "⛔" : "⚠"} <div><b>${esc(low.drive)} is nearly full</b>: ${gbTxt(low.free)} free on ${what}.`
+  setHtml(el, `<div class="banner" role="alert" style="margin:10px 20px 0">${critical ? "⛔" : "⚠"} <div><b>${esc(low.drive)} is nearly full</b>: ${gbTxt(low.free)} free on ${what}.`
     + (critical ? " Automatic backups and version changes are paused, so there's room for The Sims 2 to save. Please free up some space." : " Backups and version changes will stop when it gets very low, so The Sims 2 always has room to save.")
-    + ` <button class="btn link small" data-open-versions style="padding:0">See what the tracker uses</button></div></div>`;
+    + ` <button class="btn link small" data-open-versions style="padding:0">See what the tracker uses</button></div></div>`);
 }   // neighborhoods that are only stored in the tracker right now (none in the game)
 let hoods = [], instances = [], current = store.get("hood", null), curLoc = store.get("loc", null), data = null, stamp = null, OPTS = null;
 let prevVals = new Map(), panel = null, panelDirty = false;
@@ -1359,7 +1360,7 @@ async function refresh(force) {
     const wasGame = gameOpen;
     progress = s.progress; gameOpen = !!s.game;
     if (gameOpen && !wasGame) showPacifierTip();
-    if (wasBusy !== !!(progress && progress.busy)) setStatus();
+    if (wasBusy !== !!(progress && progress.busy) || wasGame !== gameOpen) setStatus();
     if (offline) { offline = false; force = true; }
     if (!force && s.stamp === stamp) return;
     const d = await api(`/api/hood/${encodeURIComponent(current)}`);
@@ -1382,7 +1383,7 @@ async function refresh(force) {
     offline = true;
     $("#dot").className = "dot off";
     $("#status").textContent = "Tracker has stopped";
-    $("#banner").innerHTML = `<div class="banner" role="alert">⚠ <div><b>The tracker has stopped.</b> Open <b>Sims 2 Tracker</b> again to continue. This page reconnects by itself.</div></div>`;
+    setHtml($("#banner"), `<div class="banner" role="alert">⚠ <div><b>The tracker has stopped.</b> Open <b>Sims 2 Tracker</b> again to continue. This page reconnects by itself.</div></div>`);
   }
 }
 let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null;
@@ -1406,10 +1407,11 @@ function setStatus() {
   }
   $("#dot").className = "dot" + (live ? "" : " idle");
   const saved = new Date(data.stamp * 1000).toDateString() === new Date().toDateString() ? clock(data.stamp) : when(data.stamp);
-  $("#status").textContent = live ? `${gameOpen ? "Game is open" : "Up to date"} · last save ${saved}` : `Not in your game folder · copy from ${when(data.stamp)}`;
-  $("#status").title = live ? `Watching your game. Last save ${when(data.stamp)}. Save in The Sims 2 and this page updates within a few seconds.`
-                            : "This neighborhood isn't in your game's save folder right now, so you're seeing what the tracker remembers.";
-  $("#banner").innerHTML = data.warning ? `<div class="banner" role="alert">⚠ <div>${esc(data.warning)}</div></div>` : "";
+  $("#status").textContent = live ? `${gameOpen ? "🎮 Game running · tracker resting" : "Up to date"} · last save ${saved}` : `Not in your game folder · copy from ${when(data.stamp)}`;
+  $("#status").title = !live ? "This neighborhood isn't in your game's save folder right now, so you're seeing what the tracker remembers."
+    : gameOpen ? `The Sims 2 is open, so the tracker runs at low priority and keeps out of the game's way. Saves still show here within a few seconds; the health check and new album pictures wait until you close the game. Last save ${when(data.stamp)}.`
+    : `Watching your game. Last save ${when(data.stamp)}. Save in The Sims 2 and this page updates within a few seconds.`;
+  setHtml($("#banner"), data.warning ? `<div class="banner" role="alert">⚠ <div>${esc(data.warning)}</div></div>` : "");
 }
 
 /* ================= the table ================= */
@@ -4430,13 +4432,24 @@ loadHoods().catch(() => {
   $("#dot").className = "dot off"; $("#status").textContent = "Tracker not running";
   $("#main").innerHTML = `<div class="welcome"><h2>The tracker isn't running</h2><p>Open <b>Sims 2 Tracker</b> again, then refresh this page.</p></div>`;
 });
-setInterval(() => {
-  if (trackerClosed) return;
-  if (current && data) return refresh(false);
-  if (offline) loadHoods().then(() => { offline = false; $("#banner").innerHTML = ""; }).catch(() => {});  // keep trying until the tracker is back
-}, 2500);
-setInterval(async () => {   // pick up neighborhoods and game folders that appear or go missing
-  if (trackerClosed) return;
+/* While the window is minimised or hidden the page only checks in once a minute (so the tracker
+   knows the window is still open), and catches up the moment it's shown again. */
+let lastPoll = 0, polling = false, hoodsPolling = false;
+async function poll() {
+  if (trackerClosed || polling) return;
+  if (document.hidden && Date.now() - lastPoll < 60e3) return;
+  polling = true; lastPoll = Date.now();
+  try {
+    if (current && data) await refresh(false);
+    else if (offline) await loadHoods().then(() => { offline = false; setHtml($("#banner"), ""); }).catch(() => {});  // keep trying until the tracker is back
+  } finally { polling = false; }
+}
+setInterval(poll, 2500);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { lastPoll = 0; poll(); pollHoods(); } });
+setInterval(() => pollHoods(), 5000);
+async function pollHoods() {   // pick up neighborhoods and game folders that appear or go missing
+  if (trackerClosed || document.hidden || hoodsPolling) return;
+  hoodsPolling = true;
   try {
     const res = await api("/api/hoods");
     showSpace(res.space); packsInstalled = res.packs || packsInstalled;
@@ -4449,8 +4462,8 @@ setInterval(async () => {   // pick up neighborhoods and game folders that appea
     if (!hoodsIn(curLoc).length) return loadHoods();
     renderHoods();
     if (panel?.kind === "settings" && !$("#drawer").contains(document.activeElement)) renderPanel();
-  } catch {}
-}, 5000);
+  } catch {} finally { hoodsPolling = false; }
+}
 </script>
 </body>
 </html>

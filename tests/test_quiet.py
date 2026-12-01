@@ -1,0 +1,124 @@
+"""v6.13: keeping quiet while you play (fewer reads, deferred extras, backups that give way to the game)."""
+import os
+import struct
+import time
+import unittest
+
+from helpers import TempCase, make_hood
+from test_history import sim
+
+import savebackup
+import server
+import sims2data
+
+
+def empty_package(path):
+    """A valid package with no resources (enough for the area reader)."""
+    head = bytearray(96)
+    head[:4] = b"DBPF"
+    struct.pack_into("<2I", head, 0x24, 0, 96)
+    with open(path, "wb") as f:
+        f.write(bytes(head))
+
+
+class AreaCacheTests(TempCase):
+    def test_area_files_are_read_once_until_the_game_changes_them(self):
+        folder = make_hood(self.hoods_dir, self.CODE)
+        area = os.path.join(folder, f"{self.CODE}_University001.package")
+        empty_package(area)
+        reads = []
+        real = sims2data.Package
+        sims2data.Package = lambda p: reads.append(p) or real(p)
+        try:
+            for _ in range(5):   # the neighborhood list asks every few seconds
+                got = sims2data.attached_areas(folder, self.CODE)
+            self.assertEqual([a["kind"] for a in got], ["university"])
+            self.assertEqual(len(reads), 1)
+            later = time.time() + 5
+            os.utime(area, (later, later))   # the game saved the area
+            sims2data.attached_areas(folder, self.CODE)
+            self.assertEqual(len(reads), 2)
+        finally:
+            sims2data.Package = real
+
+
+class PortraitCacheTests(TempCase):
+    def test_portraits_are_handed_over_not_kept(self):
+        folder = make_hood(self.hoods_dir, self.CODE)
+        f = os.path.join(folder, "Characters", f"{self.CODE}_User00000.package")
+        calls = []
+        real = sims2data._read_character
+        sims2data._read_character = lambda p: calls.append(p) or (0xABC, ("Rick", "Contrary"), {"Teen": b"\xff\xd8\xffjpeg"})
+        try:
+            faces = {}
+            sims2data._character_names(folder, faces, 0.0)
+            self.assertEqual(faces, {0xABC: {"Teen": b"\xff\xd8\xffjpeg"}})
+            self.assertIsNone(sims2data._CHAR_CACHE[f][3], "the cache keeps no picture bytes")
+            sims2data._character_names(folder)   # names only: no re-read
+            self.assertEqual(len(calls), 1)
+            faces = {}
+            sims2data._character_names(folder, faces, 0.0)   # all faces wanted again (e.g. a full re-read)
+            self.assertEqual(len(calls), 2)
+            self.assertIn(0xABC, faces)
+        finally:
+            sims2data._read_character = real
+            sims2data.forget_characters(self.tmp)
+
+
+class BackupGivesWayTests(TempCase):
+    def test_an_automatic_backup_stops_when_the_game_starts(self):
+        folder = make_hood(self.hoods_dir, self.CODE)
+        with self.assertRaises(ValueError) as e:
+            savebackup.make_backup(folder, self.data, self.home, "Test", should_stop=lambda: True)
+        self.assertIn("after you play", str(e.exception))
+        dest = savebackup.folder_for(self.data, self.home)
+        self.assertEqual([f for f in os.listdir(dest)], [], "no half-made zip is left behind")
+
+    def test_backups_still_work_otherwise(self):
+        folder = make_hood(self.hoods_dir, self.CODE)
+        name = savebackup.make_backup(folder, self.data, self.home, "Test", should_stop=lambda: False)
+        self.assertTrue(os.path.isfile(os.path.join(savebackup.folder_for(self.data, self.home), name)))
+
+
+class DeferredWorkTests(TempCase):
+    def test_extras_wait_until_the_game_closes(self):
+        w = server.Watcher(self.store, self.data, [])
+        done = []
+        w._after_save = lambda key, path, name, stamp: done.append(key)
+        w._deferred[self.home] = (self.hoods_dir, "Test", 1.0)
+        w.game_running = True
+        w._run_deferred()
+        self.assertEqual(done, [])
+        w.game_running = False
+        w._run_deferred()
+        self.assertEqual(done, [self.home])
+        self.assertEqual(w._deferred, {})
+
+
+class QuietSaveTests(TempCase):
+    def save(self, sims, when):
+        fams = [{"id": 1, "name": "Contrary", "lot": 11, "funds": 100, "household": True,
+                 "members": [s["guid"] for s in sims], "lot_saved": None, "area": ""}]
+        self.store.ingest({"id": self.home, "stamp": when, "name": "Test Valley", "families": fams, "sims": sims, "rels": []})
+
+    def test_departed_sims_keep_the_last_time_they_were_seen(self):
+        t = time.time()
+        self.save([sim(), sim(guid="00000def", first="Ripp")], t)
+        self.save([sim()], t + 100)
+        rows = {r["guid"]: r for r in self.store.conn.execute("SELECT guid, last_seen, gone FROM sims")}
+        self.assertEqual((rows["00000def"]["gone"], rows["00000def"]["last_seen"]), (1, t))
+        self.assertEqual(rows["00000abc"]["last_seen"], t + 100)
+
+    def test_picture_details_update_in_one_go(self):
+        pic = os.path.join(self.tmp, "snapshot_00000001_00000002.jpg")
+        with open(pic, "wb") as f:
+            f.write(b"\xff\xd8\xff photo")
+        p = {"family": 1, "album": "A", "lot": "", "caption": "", "taken": 5.0, "path": pic, "thumb": None}
+        self.assertEqual(self.store.add_pictures(self.home, {"snapshot_00000001_00000002.jpg": p}), 1)
+        self.assertEqual(self.store.add_pictures(self.home, {"snapshot_00000001_00000002.jpg": {**p, "caption": "Hi"}}), 0)
+        r = self.store.conn.execute("SELECT caption FROM pictures").fetchone()
+        self.assertEqual(r["caption"], "Hi")
+
+
+if __name__ == "__main__":
+    unittest.main()

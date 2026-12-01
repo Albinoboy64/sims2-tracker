@@ -37,7 +37,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.12"
+VERSION = "6.13"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -173,6 +173,9 @@ class Watcher(threading.Thread):
         self.compare_lock = threading.Lock()   # one backup check at a time (they share a folder)
         self._auto_failed = {}     # hood key -> (save stamp, when) of the last failed automatic backup
         self.started = time.time()
+        self.resting = False       # in Windows' background mode because the game is running
+        self._deferred = {}        # hood key -> (path, name, stamp): pictures and health check after the game closes
+        self._last_quick_check = 0
 
     # ---------- locations ----------
     def find_locations(self):
@@ -214,7 +217,7 @@ class Watcher(threading.Thread):
     def hood_path(self, key):
         return next((path for k, _, path in self._hood_dirs() if k == key), None)
 
-    def backup_hood(self, key, path=None):
+    def backup_hood(self, key, path=None, auto=False):
         """Back up one neighborhood now (waits for it). Returns (ok, message)."""
         path = path or self.hood_path(key)
         if not path:
@@ -222,7 +225,7 @@ class Watcher(threading.Thread):
         if not self._backup_lock.acquire(blocking=False):
             return False, "A backup is already being made."
         self.backing_up = key
-        return self._backup_locked(key, path)
+        return self._backup_locked(key, path, auto)
 
     def start_backup(self, key):
         """Start a backup in the background. Marked busy straight away, so the page shows it.
@@ -236,7 +239,7 @@ class Watcher(threading.Thread):
         threading.Thread(target=self._backup_locked, args=(key, path), daemon=True, name="backup").start()
         return None
 
-    def _backup_locked(self, key, path):
+    def _backup_locked(self, key, path, auto=False):
         """The backup itself; the caller holds _backup_lock, which is released here."""
         try:
             stamp = self.store.stamp(key)
@@ -260,7 +263,9 @@ class Watcher(threading.Thread):
                 kept.append(" and ".join(b for b in bits if b))
                 log.warning("Backup of %s: kept the older backup (%s missing now)", key, kept[-1])
                 return kept[-1]
-            made = savebackup.make_backup(path, self.data_dir, key, name, keep=keep, check=check)
+            # An automatic backup stops if the game starts meanwhile (it's made again after you play).
+            made = savebackup.make_backup(path, self.data_dir, key, name, keep=keep, check=check,
+                                          should_stop=self.game_started if auto else None)
             self.store.set_setting("backup_stamp:" + key, stamp)
             log.info("Neighborhood backup made: %s", made)
             result = {"ok": True, "message": made, "at": time.time()}
@@ -313,9 +318,11 @@ class Watcher(threading.Thread):
                 continue   # it didn't work a moment ago; try again in half an hour (or after the next save)
             if self.game_running or self.stop_event.is_set():
                 return
-            ok, msg = self.backup_hood(key, path)
+            ok, msg = self.backup_hood(key, path, auto=True)
             if ok:
                 self._auto_failed.pop(key, None)
+            elif self.game_running:
+                return   # stopped because the game opened: try again after you play, no penalty
             else:
                 self._auto_failed[key] = (stamp, time.time())
                 log.info("Automatic backup of %s skipped: %s", key, msg)
@@ -369,16 +376,10 @@ class Watcher(threading.Thread):
                 data["id"], data["stamp"] = key, after
                 changes = self.store.ingest(data)
                 self.errors.pop(key, None)
-                try:  # copy new Storytelling pictures into the tracker
-                    added = self.store.add_pictures(key, sims2data.storytelling(path))
-                    if added:
-                        log.info("%s: %d new picture%s from Storytelling", data["name"], added, "" if added == 1 else "s")
-                except Exception:  # noqa: BLE001
-                    log.exception("Couldn't read Storytelling pictures in %s", path)
-                try:  # read-only health check, compared with the game's original copy
-                    self.store.set_health(key, after, health.check_with_baseline(path, data["name"]))
-                except Exception:  # noqa: BLE001
-                    log.exception("Health check failed for %s", path)
+                if self.game_running:   # the heavier extras wait until you close the game
+                    self._deferred[key] = (path, data["name"], after)
+                else:
+                    self._after_save(key, path, data["name"], after)
                 log.info("%s (%s): save recorded, %d change%s", data["name"], key, changes, "" if changes == 1 else "s")
             except Exception as e:  # noqa: BLE001
                 self.errors[key] = "The tracker couldn't read the latest save yet. It will keep trying."
@@ -386,6 +387,55 @@ class Watcher(threading.Thread):
         for h in self.store.hoods():
             self.status[h["id"]] = "live" if h["id"] in live else "missing"
         self.progress = {"busy": False, "message": ""}
+
+    def _after_save(self, key, path, name, stamp):
+        """Storytelling pictures and the health check for a save just recorded."""
+        try:  # copy new Storytelling pictures into the tracker
+            added = self.store.add_pictures(key, sims2data.storytelling(path))
+            if added:
+                log.info("%s: %d new picture%s from Storytelling", name, added, "" if added == 1 else "s")
+        except Exception:  # noqa: BLE001
+            log.exception("Couldn't read Storytelling pictures in %s", path)
+        try:  # read-only health check, compared with the game's original copy
+            self.store.set_health(key, stamp, health.check_with_baseline(path, name))
+        except Exception:  # noqa: BLE001
+            log.exception("Health check failed for %s", path)
+
+    def _run_deferred(self):
+        """After you close the game: the pictures and health checks that waited."""
+        while self._deferred and not self.game_running and not self.stop_event.is_set():
+            key, (path, name, stamp) = self._deferred.popitem()
+            if os.path.isdir(path):
+                with self.scan_lock:
+                    self._after_save(key, path, name, stamp)
+
+    def _set_resting(self, on):
+        """While The Sims 2 runs, the whole tracker drops to Windows' background mode: lower CPU,
+        disk and memory priority, so the game always comes first."""
+        if on == self.resting or os.name != "nt":
+            return
+        try:
+            import ctypes
+            k32 = ctypes.WinDLL("kernel32")
+            k32.GetCurrentProcess.restype = ctypes.c_void_p
+            k32.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
+            if k32.SetPriorityClass(k32.GetCurrentProcess(), 0x00100000 if on else 0x00200000):
+                self.resting = on
+                log.info("The Sims 2 is %s: the tracker is %s.", "running" if on else "closed",
+                         "resting (background priority)" if on else "back to normal priority")
+        except Exception:  # noqa: BLE001
+            log.exception("Couldn't change the tracker's priority")
+
+    def game_started(self):
+        """Is the game running right now? Checked at most every 2 s (used to stop a backup as the game opens)."""
+        now = time.time()
+        if now - self._last_quick_check >= 2:
+            self._last_quick_check = now
+            try:
+                self.game_running = game_start_time() is not None
+            except Exception:  # noqa: BLE001
+                pass
+        return self.game_running
 
     # ---------- housekeeping ----------
     @staticmethod
@@ -449,6 +499,14 @@ class Watcher(threading.Thread):
                     self.store.game_seen(start)
             except Exception:  # noqa: BLE001
                 log.exception("Couldn't check whether the game is running")
+            self._set_resting(self.game_running)
+            if not self.game_running and self._deferred:
+                self._run_deferred()
+        planner = Handler._planner   # 3D faces: let their memory go after 10 minutes without use
+        if planner is not None and now - Handler._planner_used > 600 and not planner.install.building and not planner.job:
+            with Handler._planner_lock:
+                Handler._planner = None
+            log.info("3D faces not used for 10 minutes: memory released.")
         if now - self._last_save_backup > 60 and not self.game_running and not self.backing_up \
                 and self.store.setting("backup_auto", True) and now - self.started > 30:
             self._last_save_backup = now
@@ -690,6 +748,12 @@ class Server(ThreadingHTTPServer):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
+    def handle_error(self, request, client_address):
+        """A window that closed mid-request is normal; anything else goes to tracker.log."""
+        if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError, socket.timeout)):
+            return
+        log.exception("Request from %s failed", client_address)
+
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -795,9 +859,11 @@ class Handler(BaseHTTPRequestHandler):
     # ---------- Baby Planner 3D faces (read-only; see face3d.py) ----------
     _planner = None
     _planner_lock = threading.Lock()
+    _planner_used = 0.0
 
     def _get_planner(self):
         with Handler._planner_lock:
+            Handler._planner_used = time.time()
             if Handler._planner is None:
                 Handler._planner = face3d.Planner(self.watcher.data_dir)
             return Handler._planner
@@ -886,6 +952,7 @@ class Handler(BaseHTTPRequestHandler):
                 for v in self.store.versions():
                     if v["state"] == "stored":
                         stored[v["home"]] = stored.get(v["home"], 0) + 1
+                paths = {k: p for k, _, p in self.watcher._hood_dirs()}   # one folder scan per request, not one per hood
                 for h in self.store.hoods():
                     inst = insts.get(h["instance"])
                     if not inst or inst["hidden"]:
@@ -894,7 +961,7 @@ class Handler(BaseHTTPRequestHandler):
                     hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing"), "version": row["name"] if row else None,
                                   "stored": stored.get(h["id"], 0), "maxis": h["folder"].upper() in hoodversions.maxis_originals(),
                                   "backups": len(savebackup.list_backups(self.watcher.data_dir, h["id"])),
-                                  "areas": self._areas(h)})
+                                  "areas": self._areas(h, paths.get(h["id"]))})
                 # Neighborhoods that are only stored in the tracker right now (none of them in the game),
                 # e.g. just after a Fresh Maxis Start, before the game has built the new copy.
                 live_ids = {h["id"] for h in self.store.hoods()}
@@ -1016,9 +1083,8 @@ class Handler(BaseHTTPRequestHandler):
             Handler._packs_cache = (time.time(), val)
         return val
 
-    def _areas(self, h):
+    def _areas(self, h, folder):
         """Areas attached to a neighborhood (University, Downtown...), from the files next to its main file."""
-        folder = self.watcher.hood_path(h["id"])
         if not folder:
             return None
         return [{"kind": a["kind"], "name": a["name"]} for a in sims2data.attached_areas(folder, h["folder"])]

@@ -482,12 +482,14 @@ class Store:
                         log.append((g, field, a, b))
                 if prev["gone"]:
                     log.append((g, "gone", "Yes", ""))
-                c.execute("UPDATE sims SET data=?, last_seen=?, gone=0 WHERE hood=? AND guid=?",
-                          (json.dumps(s), stamp, hood, g))
+                new = json.dumps(s)
+                if new != prev["data"] or prev["gone"]:   # unchanged Sims aren't rewritten (only last_seen, below)
+                    c.execute("UPDATE sims SET data=?, last_seen=?, gone=0 WHERE hood=? AND guid=?", (new, stamp, hood, g))
             for g, prev in old_sims.items():
                 if g not in seen and not prev["gone"]:
                     c.execute("UPDATE sims SET gone=1 WHERE hood=? AND guid=?", (hood, g))
                     log.append((g, "gone", "", "Yes"))
+            c.execute("UPDATE sims SET last_seen=? WHERE hood=? AND gone=0", (stamp, hood))   # everyone in this save
 
             # Relationships: log new/ended crushes, love, best friends and enemies for household Sims
             rels = data.get("rels")
@@ -756,14 +758,16 @@ class Store:
     def add_pictures(self, hood, pics, max_bytes=8_000_000):
         """Copy new Storytelling pictures into the tracker (so they survive if the game
         later drops them) and refresh album details for ones it already has."""
-        known = self.picture_names(hood)
+        with self.lock:
+            known = {r["name"]: (r["family"], r["album"], r["lot"], r["caption"], r["taken"]) for r in self.conn.execute(
+                "SELECT name, family, album, lot, caption, taken FROM pictures WHERE hood=?", (hood,))}
         added = 0
+        changed = []
         for name, p in pics.items():
             meta = (p["family"], p["album"], p["lot"], p["caption"], p["taken"])
             if name in known:
-                with self.lock, self.conn:
-                    self.conn.execute("UPDATE pictures SET family=?, album=?, lot=?, caption=?, taken=? WHERE hood=? AND name=?",
-                                      (*meta, hood, name))
+                if known[name] != meta:
+                    changed.append((*meta, hood, name))
                 continue
             try:
                 if os.path.getsize(p["path"]) > max_bytes:
@@ -783,6 +787,9 @@ class Store:
                                   (hood, name, *meta, time.time(), sqlite3.Binary(img),
                                    sqlite3.Binary(thumb) if thumb and thumb[:3] == b"\xff\xd8\xff" else None))
             added += 1
+        if changed:   # album details that changed, in one go (not one write per picture per save)
+            with self.lock, self.conn:
+                self.conn.executemany("UPDATE pictures SET family=?, album=?, lot=?, caption=?, taken=? WHERE hood=? AND name=?", changed)
         return added
 
     def picture(self, hood, name, thumb=False):

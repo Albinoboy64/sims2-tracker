@@ -26,6 +26,9 @@ Click **More info → Run anyway**.
   a minute). Close the window and the tracker stops.
 - **Shortcuts:** **⚙ Settings → Shortcuts** adds it to your desktop and Start menu.
 - **While you play:** keep it open. Each time you save in the game, it updates.
+  While The Sims 2 is open the tracker rests: it drops to low priority, its window
+  stops checking for changes while minimised, and the health check, new album
+  pictures and automatic backups wait until you close the game.
 - **Text size:** hold **Ctrl** and press **+** or **−**.
 - **Updates:** the tracker checks for a new version once a day. When there is
   one, a green bar appears. Click **Update Now**: it updates itself and keeps
