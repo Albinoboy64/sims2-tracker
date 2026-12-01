@@ -112,7 +112,7 @@
     });
 
     const tools = ["rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn",
-                   "guidesBtn", "lotsBtn", "mapBtn", "famousBtn", "healthBtn", "verBtn", "settingsBtn", "helpBtn"];
+                   "guidesBtn", "lotsBtn", "mapBtn", "famousBtn", "ccBtn", "healthBtn", "verBtn", "settingsBtn", "helpBtn"];
     for (const id of tools) {
       await check(`${q("#" + id).childNodes[0].textContent.replace(/[^ -~]/g, "").trim()} opens, shows every tab and closes`, async () => {
         q("#" + id).click();
@@ -246,6 +246,9 @@
       ok(/folder names included/.test(q("#ccBody .cc-why").textContent), "no reason given");
       qa("#ccBody [data-cc-show]")[1].click();
       await sleep(300);
+      qa("#ccBody [data-cc-what]")[1].click();
+      await until(() => /Changes how the game behaves/.test(q("#ccBody .cc-what:not([hidden])")?.textContent || ""), "What is it?");
+      ok(/Tuning/.test(q("#ccBody .cc-what:not([hidden])").textContent), "it doesn't say what the mod changes");
       await closeAll();
     });
 

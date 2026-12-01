@@ -66,9 +66,13 @@ def objd(name, guid):
 
 class FakeGame:
     """The game's own resources, without reading an install."""
-    def __init__(self, have=(), behaviour=()):
-        self.loose2 = {(t << 32) | i for t, i in have}
+    def __init__(self, have=(), behaviour=(), scene=()):
+        self.loose2 = {(t << 32) | i for t, i in have} | {(t << 32) | i for t, g, i in scene}
         self.behaviour = {(t << 64) | (g << 32) | i for t, g, i in behaviour}
+        self.scene = {(t << 64) | (g << 32) | i for t, g, i in scene}
+
+    def replaces(self, t, g, i):
+        return ((t << 64) | (g << 32) | i) in self.scene
 
     def has(self, t, i):
         return ((t << 32) | i) in self.loose2
@@ -222,11 +226,36 @@ class ScanTests(TempCase):
 
     def test_replacements_of_the_game(self):
         self.put("blue sky.package", [(T["TXTR"], 0x1C050000, 0xFF0000AA, txtr("sky_txtr", 256, 256), False)])
-        rep = ccscan.scan(self.dl, FakeGame(have=[(T["TXTR"], 0xFF0000AA)]))
+        game = FakeGame(scene=[(T["TXTR"], 0x1C050000, 0xFF0000AA)])
+        rep = ccscan.scan(self.dl, game)
         self.assertEqual(self.kinds(rep), [("replaces_game", ("blue sky.package",))])
         self.put("pink sky.package", [(T["TXTR"], 0x1C050000, 0xFF0000AA, txtr("sky_txtr", 512, 512), False)])
-        rep = ccscan.scan(self.dl, FakeGame(have=[(T["TXTR"], 0xFF0000AA)]))
+        rep = ccscan.scan(self.dl, game)
         self.assertIn(("replace_conflict", ("blue sky.package", "pink sky.package")), self.kinds(rep))
+
+    def test_a_set_installed_twice_is_one_finding(self):
+        for name in ("Black", "Brown", "Red"):
+            data = [(T["BHAV"], 0x7FD46CD0, 0x10, bhav(name), False)]
+            self.put(os.path.join("Hair", "Set", f"{name}.package"), data)
+            self.put(os.path.join("Hair", "Set again", f"{name}.package"), data)
+        rep = ccscan.scan(self.dl, FakeGame())
+        same = [f for f in rep["findings"] if f["kind"] == "same_file"]
+        self.assertEqual(len(same), 1)
+        self.assertEqual(len(same[0]["files"]), 6)
+        self.assertIn("installed twice", same[0]["detail"])
+
+    def test_recolours_of_one_missing_mesh_are_one_finding(self):
+        for colour in ("red", "blue"):
+            self.put(f"sofa {colour}.package", [(T["MMAT"], 0x1C050000, 0x5001, cpf({"modelName": "##0x1c050000!sofa_by_someone", "name": "sofa_" + colour}), False)])
+        rep = ccscan.scan(self.dl, FakeGame())
+        miss = [f for f in rep["findings"] if f["kind"] == "missing_mesh"]
+        self.assertEqual((len(miss), sorted(miss[0]["files"])), (1, ["sofa blue.package", "sofa red.package"]))
+
+    def test_an_item_in_its_creators_own_group_replaces_nothing(self):
+        # a real recolour (MTS 313885): its texture has a game texture's instance, but the creator's group
+        self.put("recolour.package", [(T["TXTR"], 0x5F8BA5E6, 0xFF9A85EA, txtr("recolour_txtr", 256, 256), False)])
+        rep = ccscan.scan(self.dl, FakeGame(scene=[(T["TXTR"], 0x1C0532FA, 0xFF9A85EA)]))
+        self.assertEqual(self.kinds(rep), [])
 
     def test_stop(self):
         self.put("a.package", [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("A"), False)])

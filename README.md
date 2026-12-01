@@ -218,8 +218,10 @@ Fears.
   It only looks and never changes anything. **🧵 Custom content** (in the Health
   Check) lists Sims whose hair, clothes or accessories come from custom content
   missing from your Downloads folder, plus duplicate or unreadable files there.
-  **🧵 Check all my custom content** reads the whole Downloads folder of the game
-  you pick and explains, item by item: damaged files and packages for The Sims 3
+  **🧵 Custom Content** (on the toolbar, key C, and at the bottom of the Health
+  Check) reads the whole Downloads folder of the game you pick and explains,
+  item by item (a set installed twice, or several recolours missing the same
+  mesh, is one item): damaged files and packages for The Sims 3
   or 4; .sims2pack files never installed, archives never unpacked and program
   files in the wrong place; mods that change the same game behaviour in different
   ways (listed in the order the game reads them, with which one probably wins
@@ -227,8 +229,12 @@ Fears.
   and materials whose material or texture is missing (checked against Downloads
   and the game's own files); exact copies and items loaded twice; very large
   (2048 px and up) textures and very detailed meshes; and which mods change or
-  replace the game itself. **📂 Show in File Explorer** opens the folder with
-  that file picked out. It only reads files.
+  replace the game itself. **👁 What is it?** shows a file's own texture and what
+  kind of item it is (hair or clothing with its ages and gender, an object, a
+  recolour, a mod and what it changes, a mesh). Files your neighborhoods use say
+  so (**worn by** Sims, **on** lots now or before), with a warning before you take
+  them out. **📂 Show in File Explorer** opens the folder with that file picked
+  out. It only reads files.
 
 ### Versions & Backups
 
@@ -389,7 +395,13 @@ internet is the update check on this GitHub page (you can turn it off in
   (read to the last byte on all 22,186 of the game's own shapes, versions 6 to 8).
   The game's own files list a few links to nothing (and makes some materials,
   like lot walls and roofs, as it runs), so a missing texture or material is only
-  "worth a look"; a missing mesh is a problem.
+  "worth a look"; a missing mesh is a problem. Only an item with the same type,
+  group and instance as one of the game's replaces it (a recolour's texture in its
+  creator's own group doesn't, whatever its instance; checked on mods from
+  ModTheSims). Who uses a file (`ccdeps.py`): a Sim's character file lists the
+  parts it wears (3IDR, by group and instance); a lot's object table (`objt`)
+  lists each kind of object the lot has loaded, ID, name, ID, so a custom object
+  found there is on that lot now or was before.
 - How the save is read: aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come

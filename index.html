@@ -735,6 +735,12 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .cc-item .files div + div { margin-top: 2px; }
 .cc-item .cc-file small, .cc-item .cc-file .btn { font-family: system-ui, "Segoe UI", sans-serif; }
 .cc-item .cc-file .btn { padding: 0 4px; margin-left: 4px; }
+.cc-item .cc-used { font-family: system-ui, "Segoe UI", sans-serif; color: var(--accent-strong); margin-left: 6px; }
+.cc-what { display: flex; gap: 12px; align-items: flex-start; margin: 6px 0 8px 22px; font-family: system-ui, "Segoe UI", sans-serif; }
+.cc-what img { border-radius: 8px; background: repeating-conic-gradient(#d9d9d9 0 25%, #f4f4f4 0 50%) 0 / 16px 16px; flex: none; }
+.cc-nopic { width: 96px; height: 96px; display: grid; place-items: center; font-size: 34px; background: var(--panel-2); border-radius: 8px; flex: none; }
+.cc-affects { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.cc-affects ul { margin: 4px 0 0; padding-left: 18px; }
 .cc-why p { color: var(--muted); }
 .cc-item p { margin: 6px 0 0; }
 .cc-item .what { color: var(--muted); }
@@ -929,6 +935,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
       <button class="btn" id="lotsBtn" title="Every lot: who lives where, community lots, apartments and more">🏘 Lots</button>
       <button class="btn" id="mapBtn" title="A map of the neighborhood drawn from your save, with who lived where over time">🗺 Map</button>
       <button class="btn" id="famousBtn" title="Famous Sims: the Sims 2 legends and their stories, the families and characters in this neighborhood, and its own stars">⭐ Famous</button>
+      <button class="btn" id="ccBtn" title="Custom content: check everything in your game's Downloads folder (key C). It only reads the files.">🧵 Custom Content</button>
       <button class="btn" id="healthBtn" title="Checks this neighborhood's save for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button></div>
   </div>
   <div class="legend">
@@ -2236,6 +2243,7 @@ async function openCc(inst) {
   $("#ccBody").innerHTML = `<p class="hint">Loading…</p>`;
   await ccRefresh(true);
 }
+$("#ccBtn").onclick = () => openCc();
 $("#ccGame").addEventListener("change", e => { ccInst = +e.target.value; ccRefresh(true); });
 async function ccRefresh(autoStart) {
   clearTimeout(ccTimer);
@@ -2269,7 +2277,27 @@ function ccFilesHtml(f) {
   const nth = n => n + (["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th");
   return `<div class="files">` + files.map((x, k) => `<div class="cc-file">📄 <span>${esc(x)}</span>`
       + (f.order ? ` <small class="hint">${k === files.length - 1 ? "read last · probably wins" : `read ${nth(k + 1)}`}</small>` : "")
-      + ` <button class="btn link small" data-cc-show="${esc(x)}" title="Open the folder with this file picked out">📂 Show in File Explorer</button></div>`).join("") + `</div>`;
+      + ccUsedChip(x)
+      + ` <button class="btn link small" data-cc-what="${esc(x)}" aria-expanded="false" title="A picture from the file's own texture, and what kind of item it is">👁 What is it?</button>`
+      + ` <button class="btn link small" data-cc-show="${esc(x)}" title="Open the folder with this file picked out">📂 Show in File Explorer</button>`
+      + `<div class="cc-what" hidden></div></div>`).join("") + `</div>` + ccAffectsHtml(files);
+}
+/* Who'd notice if a file went: Sims wearing its hair or clothes, lots with its objects (see ccdeps.py). */
+const ccUsed = x => ccLast?.report?.used_by?.[x];
+function ccUsedChip(x) {
+  const u = ccUsed(x);
+  if (!u) return "";
+  const bits = [u.sims.length ? `👥 worn by ${u.sims.length} Sim${u.sims.length === 1 ? "" : "s"}` : "", u.lots.length ? `🏠 on ${u.lots.length} lot${u.lots.length === 1 ? "" : "s"} (or was)` : ""].filter(Boolean);
+  const tip = u.sims.map(([h, n]) => `${n} (${h})`).concat(u.lots.map(([h, l, o]) => `${o} on ${l}, or was (${h})`)).slice(0, 30).join(", ");
+  return ` <small class="cc-used" title="${esc(tip)}">${bits.join(" · ")}</small>`;
+}
+function ccAffectsHtml(files) {
+  const used = files.filter(ccUsed);
+  if (!used.length) return "";
+  const lines = used.map(x => { const u = ccUsed(x);
+    return `<li><b>${esc(x)}</b>: ${esc(u.sims.slice(0, 8).map(([h, n]) => `${n} (${h})`).concat(u.lots.slice(0, 8).map(([h, l, o]) => `${o} on ${l} (${h})`)).join(", "))}`
+      + (u.sims.length + u.lots.length > 16 ? " and more" : "") + `</li>`; }).join("");
+  return `<div class="cc-affects" role="note">⚠ <b>Your neighborhoods use ${used.length === 1 ? "this file" : "some of these files"}.</b> Taking ${used.length === 1 ? "it" : "them"} out changes them in game: Sims lose that hair or clothing (the game picks something else), and its objects vanish from any lot they’re still on (the tracker can see a lot has had one, not always whether it still does). Keep ${used.length === 1 ? "it" : "them"} unless you're sure.<ul>${lines}</ul></div>`;
 }
 function ccEmpty(st) {
   return `<div class="banner good">✅ <div><b>No custom content in this game.</b> There's no Downloads folder in ${esc(st.game)}, so nothing to check.</div></div>`
@@ -2319,6 +2347,23 @@ function renderCc() {
 }
 $("#ccBody").addEventListener("click", async e => {
   const f = e.target.closest("[data-ccf]"); if (f) { ccFilter = f.dataset.ccf; return renderCc(); }
+  const what = e.target.closest("[data-cc-what]");
+  if (what) {
+    const box = what.parentElement.querySelector(".cc-what");
+    const open = box.hidden;
+    box.hidden = !open; what.setAttribute("aria-expanded", String(open));
+    if (open && !box.dataset.loaded) {
+      box.innerHTML = `<p class="hint">Reading the file…</p>`;
+      try {
+        const d = await api(`/api/ccscan/item?instance=${ccInst}&file=${encodeURIComponent(what.dataset.ccWhat)}`);
+        box.dataset.loaded = "1";
+        box.innerHTML = (d.picture ? `<img src="${esc(d.picture)}" alt="The file's own texture" width="96" height="96">` : `<div class="cc-nopic" aria-hidden="true">🧵</div>`)
+          + `<div><b>${esc(d.kind)}</b>${d.details.map(x => `<br><span>${esc(x)}</span>`).join("")}`
+          + (d.names.length ? `<br><small class="hint">${d.kind === "Mod" ? "Changes: " : ""}${esc(d.names.join(", "))}</small>` : "") + `</div>`;
+      } catch (err) { box.innerHTML = `<p class="hint">${esc(err.message)}</p>`; }
+    }
+    return;
+  }
   const sh = e.target.closest("[data-cc-show]");
   if (sh) { try { await api("/api/ccscan", {instance: ccInst, action: "show", file: sh.dataset.ccShow}); } catch (err) { toast(err.message, true); } return; }
   const b = e.target.closest("[data-cc]"); if (!b) return;
@@ -4631,7 +4676,7 @@ function renderHelpPanel() {
     <p>When the game opens, a 🍼 reminder suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks. Turn it off in ⚙ Settings.</p>
     <h3>🩺 Health Check</h3>
     <p>🩺 <b>Health Check</b> looks for the usual signs of a damaged neighborhood, like missing or duplicate Sims, broken family trees and empty neighborhood folders. It runs every time you save. A small orange dot on a neighborhood button means something is worth a look. It only reads your files, and things that came with EA's own neighborhoods are marked as harmless.</p>
-    <p><b>🧵 Check all my custom content</b> (at the bottom of the Health Check) reads everything in your game's Downloads folder and lists, in plain words: damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only one can work, usually the one whose name comes last alphabetically); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies and items loaded twice; very large textures and very detailed meshes; and, for your information, which mods change the game itself. Each comes with what to do about it. If you have more than one game, pick which one at the top. It never moves or deletes anything: close the game before you take files out, and keep a copy of what you remove.</p>
+    <p><b>🧵 Custom Content</b> (on the toolbar, key C, and at the bottom of the Health Check) reads everything in your game's Downloads folder and lists, in plain words: damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only one can work, usually the one whose name comes last alphabetically); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies and items loaded twice; very large textures and very detailed meshes; and, for your information, which mods change the game itself. Each comes with what to do about it. If you have more than one game, pick which one at the top. It never moves or deletes anything: close the game before you take files out, and keep a copy of what you remove.</p>
     <h2 class="help-group" id="hg4">Backups, data &amp; settings</h2>
     <h3>💾 Backups</h3>
     <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the newest one of each, in its own folder; you can keep more in Backup settings. You can also click <b>💾 Back Up Now</b> in <b>🗂 Versions &amp; Backups</b> before trying something risky.</p>
@@ -5797,7 +5842,7 @@ window.addEventListener("beforeunload", e => { if (panelDirty) { e.preventDefaul
 /* ================= start ================= */
 /* Keyboard shortcuts (not while typing): / search, ? help, and a letter for each tool. */
 $("#main").tabIndex = -1;   // so "Skip to the table" moves the keyboard there
-const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", m: "mapBtn", f: "famousBtn", "?": "helpBtn"};
+const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", m: "mapBtn", f: "famousBtn", c: "ccBtn", "?": "helpBtn"};
 document.addEventListener("keydown", e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
   if (e.key === "/") { e.preventDefault(); $("#q")?.focus(); return; }

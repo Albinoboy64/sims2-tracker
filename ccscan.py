@@ -271,20 +271,144 @@ def _resource_name(d):
     return n.decode("latin1", "replace").strip()
 
 
+# ---------------------------------------------------------------- what a file is
+
+AGES = [(0x20, "baby"), (0x01, "toddler"), (0x02, "child"), (0x04, "teen"), (0x40, "young adult"), (0x08, "adult"), (0x10, "elder")]
+GENDER = {1: "female", 2: "male", 3: "female and male"}
+OUTFIT = {1: "Hair", 2: "Face", 4: "Top", 8: "Outfit", 16: "Bottom", 32: "Accessory", 64: "Shoes"}
+
+
+def texture_picture(d, want=128):
+    """PNG of a texture (TXTR) at the largest stored size no wider than `want`, or None (a texture kept in
+    another file, or a format the tracker doesn't read)."""
+    import face3d
+    k = d.find(b"cSGResource")
+    if k < 0:
+        return None
+    _, o = _s7(d, k + 11 + 8)
+    w, h, fmt, mips = struct.unpack_from("<4I", d, o)
+    o += 28
+    _, o = _s7(d, o)
+    count = struct.unpack_from("<I", d, o)[0]
+    o += 4
+    levels = []
+    for _ in range(min(count, 16)):
+        if d[o] != 0:
+            return None           # the picture is in a separate file (LIFO)
+        size = struct.unpack_from("<I", d, o + 1)[0]
+        levels.append(d[o + 5:o + 5 + size])
+        o += 5 + size
+    for n in range(len(levels) - 1, -1, -1):   # the last level is the full-size picture
+        lw, lh = max(1, w >> (len(levels) - 1 - n)), max(1, h >> (len(levels) - 1 - n))
+        if (lw > want or lh > want) and n:
+            continue
+        data = levels[n]
+        if fmt in (4, 5, 8):
+            rgba = face3d.dxt_decode(data, lw, lh, fmt)
+        else:
+            bpp = len(data) // max(1, lw * lh)
+            if bpp not in (3, 4):
+                return None
+            out = bytearray(lw * lh * 4)
+            for q in range(lw * lh):
+                b = q * bpp
+                out[4 * q:4 * q + 4] = bytes((data[b + 2], data[b + 1], data[b], data[b + 3] if bpp == 4 else 255))
+            rgba = bytes(out)
+        step = max(1, -(-max(lw, lh) // want))   # only one size stored: shrink it (nearest pixel)
+        if step > 1:
+            sw, sh = lw // step, lh // step
+            rgba = b"".join(rgba[4 * ((y * step) * lw + x * step):4 * ((y * step) * lw + x * step) + 4] for y in range(sh) for x in range(sw))
+            lw, lh = sw, sh
+        return face3d.png(lw, lh, rgba)
+    return None
+
+
+def describe(path):
+    """What a package is, in words, with a picture from its own biggest texture:
+    {"kind", "title", "details": [...], "names": [...], "picture": PNG bytes or None}."""
+    import face3d
+    entries = face3d._package_index(path)
+    types = {e[0] for e in entries}
+    kind, details, names, ages, genders, outfits = "", [], [], 0, set(), set()
+    picture, biggest = None, None
+    with open(path, "rb", buffering=0) as fh:
+        def read(e, limit=None):
+            fh.seek(e[4])
+            raw = fh.read(e[5])
+            return qfs_decompress(raw, limit) if e[6] else (raw[:limit] if limit else raw)
+        for e in entries:
+            t = e[0]
+            try:
+                if t == T["GZPS"]:
+                    pr = property_set(read(e))
+                    ages |= pr.get("age", 0) if isinstance(pr.get("age"), int) else 0
+                    if isinstance(pr.get("gender"), int):
+                        genders.add(pr["gender"])
+                    if isinstance(pr.get("outfit"), int):
+                        outfits.add(pr["outfit"])   # (its "name" is usually a copy of a Maxis one: not shown)
+                elif t == T["OBJD"]:
+                    n = _resource_name(read(e, 0x80))
+                    if n:
+                        names.append(n)
+                elif t in (T["BHAV"], T["BCON"]) and e[1] != LOCAL and len(names) < 8:
+                    n = _resource_name(read(e, 64))   # what a mod changes, e.g. "Tuning - Class Generals"
+                    if n:
+                        names.append(n)
+                elif t == T["TXTR"] and (biggest is None or e[5] > biggest[5]):
+                    biggest = e
+            except (ValueError, IndexError, struct.error):
+                continue
+        if biggest is not None:
+            try:
+                picture = texture_picture(read(biggest))
+            except (ValueError, IndexError, struct.error):
+                picture = None
+    if T["GZPS"] in types:
+        parts = [OUTFIT.get(o, "Clothing") for o in sorted(outfits)] or ["Clothing"]
+        kind = "Hair" if parts == ["Hair"] else " and ".join(dict.fromkeys(parts))
+        who = [label for bit, label in AGES if ages & bit]
+        g = 3 if genders >= {1, 2} or 3 in genders else (genders.pop() if len(genders) == 1 else 0)
+        if who:
+            details.append("For " + (", ".join(who[:-1]) + " and " + who[-1] if len(who) > 1 else who[0]) + " Sims")
+        if GENDER.get(g):
+            details.append(GENDER[g].capitalize())
+        details.append("Create-a-Sim item" + (" (a recolour)" if T["GMDC"] not in types and T["CRES"] not in types else " with its own mesh"))
+    elif T["OBJD"] in types:
+        kind = "Object"
+        details.append("A new object for Buy or Build mode" if T["GMDC"] in types or T["CRES"] in types else "An object (uses another object's look)")
+    elif T["MMAT"] in types:
+        kind = "Recolour"
+        details.append("A new colour or pattern for an object")
+    elif types & {T["BHAV"], T["BCON"], T["TTAB"], T["TRCN"]}:
+        kind = "Mod"
+        details.append("Changes how the game behaves (a hack or global mod)")
+    elif types & {T["GMDC"], T["CRES"]}:
+        kind = "Mesh"
+        details.append("A 3D shape that recolours use")
+    elif T["TXTR"] in types:
+        kind = "Texture"
+        details.append("Pictures used by other items (or a replacement for the game's own)")
+    else:
+        kind = "Other"
+    return {"kind": kind, "details": details, "names": list(dict.fromkeys(names))[:8], "picture": picture}
+
+
 # ---------------------------------------------------------------- the game's own resources
 
 class GameIndex:
     """Every behaviour and scene-graph resource the installed game has, as packed numbers (it's built
     for one check and then let go: about 30 MB while it's in use). Names only give a resource's
-    instance numbers, so scene-graph parts are looked up by type and instance."""
+    instance numbers, so scene-graph parts are looked up by type and instance to find what's missing; but
+    only an item with the same type, group and instance replaces one of the game's (`replaces`): a recolour's
+    texture in its creator's own group never does, whatever its instance."""
 
     def __init__(self, packages_fn):
         self.packages_fn = packages_fn
-        self.loose2 = self.behaviour = None
+        self.loose2 = self.behaviour = self.scene = None
 
     def ready(self, progress=None):
         pkgs = self.packages_fn()
-        loose2, beh = set(), set()
+        loose2, beh, scene = set(), set(), set()
         for k, p in enumerate(pkgs):
             if progress and k % 50 == 0:
                 progress(k / max(1, len(pkgs)))
@@ -294,10 +418,16 @@ class GameIndex:
                         loose2.add((t << 32) | i)
                         if t in BEHAVIOUR:
                             beh.add((t << 64) | (g << 32) | i)
+                        else:
+                            scene.add((t << 64) | (g << 32) | i)
             except (OSError, ValueError, IndexError, struct.error):
                 continue
-        self.loose2, self.behaviour = loose2, beh
+        self.loose2, self.behaviour, self.scene = loose2, beh, scene
         return self
+
+    def replaces(self, t, g, i):
+        """True if the game has a scene-graph item with exactly this type, group and instance."""
+        return ((t << 64) | (g << 32) | i) in self.scene
 
     def has(self, t, i):
         return ((t << 32) | i) in self.loose2
@@ -437,11 +567,21 @@ def scan(folder, game, progress=None, stop=None):
         add("wrong_game", "problem", [rel], "This package was made for The Sims 3 or The Sims 4, so The Sims 2 can't use it.", "Remove it.")
     # ---- the same file twice (anything else these copies share follows from that, so it isn't listed again)
     twin = {}
+    by_folders = {}   # copies spread over the same folders (a set installed twice) make one finding
     for k, files in enumerate(digests.values()):
         if len(files) > 1:
-            add("same_file", "note", files, f"These {len(files)} files are exactly the same.", "Keep one and remove the others: the extra copies only slow loading.")
+            by_folders.setdefault(tuple(sorted({os.path.dirname(f) for f in files})), []).append(files)
             for f in files:
                 twin[f] = k
+    for folders, sets in by_folders.items():
+        files = [f for group in sets for f in group]
+        if len(sets) == 1:
+            add("same_file", "note", files, f"These {len(files)} files are exactly the same.", "Keep one and remove the others: the extra copies only slow loading.")
+        else:
+            where = " and ".join(f"“{d or 'Downloads'}”" for d in folders)
+            add("same_file", "note", files, f"{len(sets)} files are in {where} more than once, exactly the same: it looks like the same set was installed twice.",
+                "Keep one copy of the set and remove the others: the extra copies only slow loading.",
+                items=sorted({os.path.basename(group[0]) for group in sets})[:12])
 
     def winner(files):
         """Why the last of these files (in load order) probably wins, in words."""
@@ -471,7 +611,8 @@ def scan(folder, game, progress=None, stop=None):
             continue
         n = len(e["differ"])
         if n:
-            also = f" ({len(e['same'])} more part{'s are' if len(e['same']) > 1 else ' is'} changed the same way in both.)" if e["same"] else ""
+            also = (f" ({len(e['same'])} more part{'s are' if len(e['same']) > 1 else ' is'} changed the same way in "
+                    f"{'both' if len(files) == 2 else 'all of them'}.)") if e["same"] else ""
             add("conflict", "problem", list(files), f"These mods change the same {n} part{'s' if n > 1 else ''} of the game in different ways, so only one of them works: "
                 f"probably {files[-1]}.{also}",
                 "Keep the one you want and remove the other, or look for a version made to work with both (the mods' pages often list conflicts).",
@@ -483,7 +624,7 @@ def scan(folder, game, progress=None, stop=None):
     pairs, replaced = {}, {}
     for key, owners in scene.items():
         files = list(dict.fromkeys(o[0] for o in owners))
-        in_game = game is not None and key[1] != LOCAL and game.has(key[0], key[2])
+        in_game = game is not None and key[1] != LOCAL and game.replaces(key[0], key[1], key[2])
         if len(files) > 1:
             same = len({o[1] for o in owners}) == 1
             pairs.setdefault((tuple(files), same, in_game), []).append(key)
@@ -536,13 +677,25 @@ def scan(folder, game, progress=None, stop=None):
             if (t, i) in keys_loose2 or game.has(t, i):   # by instance alone: the game's own files often give a different second number
                 continue
             missing.setdefault((rel, t in MESHES), []).append(label)
+        same_need = {}   # recolours of one mesh you don't have (a set of colours) make one finding
+        for (rel, mesh), labels in missing.items():
+            labels = list(dict.fromkeys(labels))
+            if mesh:
+                same_need.setdefault(tuple(labels), []).append(rel)
+        for labels, rels in same_need.items():
+            many = len(labels) > 1
+            add("missing_mesh", "problem", rels, (f"These {len(rels)} files each need" if len(rels) > 1 else "Needs")
+                + " a mesh that isn't in your Downloads folder or the game"
+                + (f" ({len(labels)} of its parts are missing): " if many else ": ")
+                + ("they're recolours (or parts) of something you don't have." if len(rels) > 1 else "it's a recolour (or part) of something you don't have."),
+                "Download the mesh they need (the item's page usually links it). Until then they show invisible or don't show at all."
+                if len(rels) > 1 else "Download the mesh it needs (the item's page usually links it). Until then it shows invisible or doesn't show at all.",
+                items=list(labels)[:12])
         for (rel, mesh), labels in missing.items():
             labels = list(dict.fromkeys(labels))
             many = len(labels) > 1
             if mesh:
-                add("missing_mesh", "problem", [rel], f"Needs {len(labels)} mesh{'es' if many else ''} that {'aren' if many else 'isn'}'t in your Downloads folder or the game: "
-                    "it's a recolour (or part) of something you don't have.",
-                    "Download the mesh it needs (the item's page usually links it). Until then it shows invisible or doesn't show at all.", items=labels[:12])
+                continue
             else:
                 add("missing_texture", "note", [rel], f"Probably needs {len(labels)} texture{'s' if many else ''} or material{'s' if many else ''} that {'aren' if many else 'isn'}'t in your Downloads folder or the game.",
                     "If it looks blank, flashes or shows the wrong colour in game, download it again from where you got it (some files come with a separate texture or mesh file).",

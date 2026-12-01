@@ -30,6 +30,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import discovery
 import cc
+import ccdeps
 import ccscan
 import phone
 import face3d
@@ -43,7 +44,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.37"
+VERSION = "6.38"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -1026,7 +1027,18 @@ class Handler(BaseHTTPRequestHandler):
         try:
             prog(0.01)
             game = ccscan.GameIndex(cc.GameParts._packages).ready(lambda p: prog(0.15 * p))
-            job["report"] = ccscan.scan(folder, game, prog, stop=lambda: job.get("stop"))
+            rep = ccscan.scan(folder, game, prog, stop=lambda: job.get("stop"))
+            if rep.get("exists"):   # who'd notice if a file went: Sims wearing its parts, lots with its objects
+                prog(0.95)
+                location = os.path.dirname(folder)
+                names = {h["folder"]: h["name"] for h in self.store.hoods() if h["instance"] == inst_id}
+                try:
+                    used = ccdeps.dependents(location, ccdeps.downloads_index(folder), names)
+                except Exception:  # noqa: BLE001 - the check itself still stands
+                    log.exception("Couldn't work out who uses each custom content file")
+                    used = {}
+                rep["used_by"] = used
+            job["report"] = rep
             job["state"] = "done"
         except InterruptedError:
             job["state"] = "stopped"
@@ -1233,6 +1245,22 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/phone":   # the phone view: on or off, and its links
                 ph = self.app.phone
                 return self._send(200, ph.status() if ph else {"on": False, "links": [], "error": "unavailable"})
+            if path == "/api/ccscan/item":   # what one Downloads file is, with a picture from its own texture
+                try:
+                    inst_id = int(qs.get("instance", [""])[0])
+                except ValueError:
+                    return self._send(400, {"error": "bad request"})
+                inst, folder = self._cc_folder(inst_id)
+                full = ccscan.file_in(folder, qs.get("file", [""])[0]) if inst else None
+                if not full:
+                    return self._send(404, {"error": "That file isn't in the Downloads folder any more."})
+                try:
+                    d = ccscan.describe(full)
+                except (OSError, ValueError, IndexError, struct.error):
+                    return self._send(200, {"kind": "Unreadable", "details": ["The tracker couldn't read this file."], "names": [], "picture": None})
+                pic = d.pop("picture")
+                d["picture"] = "data:image/png;base64," + base64.b64encode(pic).decode() if pic else None
+                return self._send(200, d)
             if path == "/api/ccscan":   # the custom content checker's progress and report for one game folder
                 try:
                     inst_id = int(qs.get("instance", [""])[0])
