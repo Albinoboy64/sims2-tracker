@@ -123,6 +123,7 @@ def _extra_fields(d, ver, career_guid, fam):
         major = MAJORS.get("%08x" % _u32(d, O_MAJOR), "")
         sem = _u16(d, O_SEMESTER)
         out["college"] = {"major": major, "semester": sem if 1 <= sem <= 8 else 0}
+        out["major"] = major
     if fam:
         if fam["household"]:
             out["family_friends"] = fam["friends"]

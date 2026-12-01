@@ -755,6 +755,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
         <label><input type="checkbox" id="showAsp" checked><span>Aspiration Reward Points<small>Points each Sim can spend in the Rewards catalog.</small></span></label>
         <label><input type="checkbox" id="showSkills"><span>Skills (7 columns)<small>Cooking, Mechanical, Charisma, Body, Logic, Creativity, Cleaning, from 0 to 10.</small></span></label>
         <label><input type="checkbox" id="showPers"><span>Personality (5 columns)<small>Neat, Outgoing, Active, Playful, Nice, from 0 to 10.</small></span></label>
+        <label><input type="checkbox" id="showMore"><span>School, work &amp; love (5 columns)<small>School grade, college major, job performance, who they're attracted to, and their favourite topics.</small></span></label>
         <div class="menu-foot"><button class="btn link small" id="showReset" type="button">Back to the usual view</button></div>
       </div>
     </details>
@@ -908,13 +909,13 @@ const famById = id => data.families.find(f => f.id === id);
 const notesFor = subject => data.journal?.[subject] || [];
 const mine = (s, f) => data.notes?.[s.guid]?.[f] ?? "";
 
-for (const id of ["showFaces", "showBin", "showTownies", "showDead", "showGone", "showAsp", "showSkills", "showPers"]) {
+for (const id of ["showFaces", "showBin", "showTownies", "showDead", "showGone", "showAsp", "showSkills", "showPers", "showMore"]) {
   const el = $("#" + id);
   el.checked = store.get(id, el.checked);
   el.addEventListener("change", () => { store.set(id, el.checked); render(); });
 }
 /* A small dot on "Sims & Columns" when anything other than the usual view is switched on. */
-const SHOW_DEFAULTS = {showFaces: true, showBin: true, showTownies: false, showDead: false, showGone: false, showAsp: true, showSkills: false, showPers: false};
+const SHOW_DEFAULTS = {showFaces: true, showBin: true, showTownies: false, showDead: false, showGone: false, showAsp: true, showSkills: false, showPers: false, showMore: false};
 function showDot() { $("#showDot").hidden = Object.entries(SHOW_DEFAULTS).every(([id, v]) => $("#" + id).checked === v) && ($("#whereBox").hidden || $("#whereShow").value === "all"); }
 for (const id of Object.keys(SHOW_DEFAULTS)) $("#" + id).addEventListener("change", showDot);
 $("#showReset").onclick = () => { for (const [id, v] of Object.entries(SHOW_DEFAULTS)) { $("#" + id).checked = v; store.set(id, v); } $("#whereShow").value = "all"; store.set("whereShow", "all"); showDot(); render(); };
@@ -1417,9 +1418,24 @@ function cols() {
   if ($("#showAsp").checked) out.splice(out.findIndex(c => c[0] === "aspiration") + 1, 0, ["asp_points", "Asp. Points", "", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]);
   if ($("#showSkills").checked) out.push(...SKILLS.map(([k, n]) => ["sk_" + k, n.slice(0, 4), "sk", `${n} skill (0–10), from your save.`]));
   if ($("#showPers").checked) out.push(...TRAITS.map(([k, n, o]) => ["pe_" + k, n.slice(0, 4), "sk", `${n} personality points (0 = ${o}, 10 = ${n}).`]));
+  if ($("#showMore").checked) out.push(...MORE_COLS.filter(([k]) => data?.sims?.some(x => moreValue(x, k))));
   return out.concat([COLS[COLS.length - 1]]);
 }
 const skillPts = v => Math.floor((v || 0) + 1e-6);
+/* The "School, work & love" columns (each only when a Sim in this neighborhood has one). */
+const MORE_COLS = [["x_grade", "Grade", "", "School grade, from your save (children and teens)."],
+  ["x_major", "College Major", "", "Major at college, from your save (Young Adults at college)."],
+  ["x_perf", "Job Perf.", "", "Job performance, from your save: how close they are to a promotion or demotion."],
+  ["x_attract", "Attracted To", "", "Who this Sim is attracted to, from the game's attraction scores in your save."],
+  ["x_topics", "Favourite Topics", "", "Their strongest interests (7 or more out of 10): what they like to talk about."]];
+function moreValue(s, k) {
+  if (k === "x_grade") return s.grade || "";
+  if (k === "x_major") return s.college?.major || "";
+  if (k === "x_perf") return s.performance != null && s.career ? perfWord(s.performance) : "";
+  if (k === "x_attract") return s.attracted_to || "";
+  if (k === "x_topics") return (s.interests || []).map((v, i) => [v, INTERESTS[i]]).filter(([v]) => v >= 7).sort((a, b) => b[0] - a[0]).slice(0, 3).map(x => x[1]).join(", ");
+  return "";
+}
 const isHeir = s => mine(s, "heir") === "Yes";
 const NEXT_STAGE = {Baby: "Toddler", Toddler: "Child", Child: "Teen", Teen: "Adult", Adult: "Elder"};
 function bday(s) {
@@ -1520,6 +1536,7 @@ function render(flashChanges) {
         if (key.startsWith("sk_")) { const v = s.skills?.[key.slice(3)]; if (v == null) return `<td class="sk"></td>`;
           const p = skillPts(v); return `<td class="sk${p >= 10 ? " max" : p ? " some" : ""}" title="${esc(v)}">${p}</td>`; }
         if (key === "asp_points") return `<td class="num">${s.asp_points ? s.asp_points.toLocaleString() : ""}</td>`;
+        if (key.startsWith("x_")) return cell(s, key, moreValue(s, key), flashChanges, next);
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v ?? ""}</td>`; }
         if (key === "funds") return "<td></td>";
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : ""}</td>`;
@@ -3346,10 +3363,11 @@ function likesGender(a, b) {
 }
 const GRADE_WORD = {"A+": "top of the class", A: "excellent", B: "good", C: "average", D: "struggling", F: "failing"};
 const YEARS = ["Freshman", "Sophomore", "Junior", "Senior"];
+const perfWord = v => v >= 60 ? "Doing great" : v >= 20 ? "Doing well" : v > -20 ? "About average" : v > -60 ? "Slipping" : "At risk of demotion";
 function perfHtml(s) {
   if (s.performance == null || !s.career) return "";
   const v = s.performance, pct = Math.round((v + 100) / 2);
-  const word = v >= 60 ? "doing great, close to a promotion" : v >= 20 ? "doing well" : v > -20 ? "about average" : v > -60 ? "slipping" : "at risk of demotion";
+  const word = perfWord(v).toLowerCase() + (v >= 60 ? ", close to a promotion" : "");
   return `<div class="fact"><b>Job performance</b><span title="${v} on the game's scale from -100 to 100"><span class="perf-bar"><i style="width:${pct}%"></i></span> ${word}</span></div>`;
 }
 function wantsHtml(s) {

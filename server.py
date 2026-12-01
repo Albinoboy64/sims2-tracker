@@ -34,7 +34,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.7"
+VERSION = "6.8"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -475,9 +475,35 @@ def request_quit():
 # ---------------------------------------------------------------- export
 HEADERS = ["Rotation", "Household", "Last Name", "First Name", "Role", "Age", "Zodiac", "Aspiration",
            "2nd Asp", "LTW", "Career", "Level", "Job", "Hobby", "Bank Acct", "Generation",
-           "Partner", "Notes", "Custom LTW", "Asp Points", "Last Played", "Turn-ons", "Turn-off", "Badges"]
-OPTIONAL_COLS = {"Role", "2nd Asp", "Generation", "Turn-ons", "Turn-off", "Badges"}   # left out when nobody has one
-WIDTHS = [9, 14, 13, 13, 11, 9, 12, 12, 10, 30, 15, 6, 24, 16, 11, 10, 22, 40, 30, 11, 18, 26, 16, 30]
+           "Partner", "Notes", "Custom LTW", "Asp Points", "Last Played", "Turn-ons", "Turn-off", "Badges",
+           "School Grade", "College", "Job Performance", "Family Friends", "Attracted To", "Top Interests"]
+OPTIONAL_COLS = {"Role", "2nd Asp", "Generation", "Turn-ons", "Turn-off", "Badges",
+                 "School Grade", "College", "Job Performance", "Family Friends", "Attracted To", "Top Interests"}   # left out when nobody has one
+WIDTHS = [9, 14, 13, 13, 11, 9, 12, 12, 10, 30, 15, 6, 24, 16, 11, 10, 22, 40, 30, 11, 18, 26, 16, 30,
+          8, 24, 16, 9, 14, 30]
+INTEREST_NAMES = sims2data.INTERESTS
+
+
+def perf_word(v):
+    """Job performance in words, the same as the tracker's page."""
+    if v is None:
+        return ""
+    return ("Doing great" if v >= 60 else "Doing well" if v >= 20 else "About average" if v > -20
+            else "Slipping" if v > -60 else "At risk of demotion")
+
+
+def top_interests(s):
+    vals = s.get("interests") or []
+    best = sorted(((v, n) for n, v in zip(INTEREST_NAMES, vals) if v >= 7), reverse=True)[:3]
+    return ", ".join(n for _, n in best)
+
+
+def college_text(s):
+    c = s.get("college")
+    if not c:
+        return ""
+    return ", ".join(x for x in (c.get("major") and c["major"] + " major",
+                                  c.get("semester") and "semester %d of 8" % c["semester"]) if x)
 
 
 def legacy_roles(sims, founder, notes):
@@ -545,6 +571,8 @@ def export_rows(data):
                 if k == 0 and (played.get(str(fam["id"])) or {}).get("last") else "",
                 ", ".join(s.get("turn_ons") or []), ", ".join(s.get("turn_offs") or []),
                 ", ".join(f"{b} ({lvl.lower()})" for b, lvl in sorted((s.get("badges") or {}).items())),
+                s.get("grade") or "", college_text(s), perf_word(s.get("performance")) if s.get("career") else "",
+                (s.get("family_friends", "") if k == 0 else ""), s.get("attracted_to") or "", top_interests(s),
             ])
         rows.append([])
     # leave out columns nobody has (Role and Generation need a legacy founder; 2nd Asp, turn-ons and badges need packs)

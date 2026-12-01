@@ -25,7 +25,11 @@ DECODER_VERSION = 14  # 14 = attraction, grades, job performance, interests, col
 
 # Fields whose changes are written to the history log.
 TRACKED = ["first", "last", "age", "aspiration", "asp2", "ltw", "career", "level", "job",
-           "hobby", "partner", "household", "dead"]
+           "hobby", "partner", "household", "dead", "grade", "major", "attracted_to"]
+# Details read since tracker 6.7. They're only logged as a change when the old record has them too
+# (so the first save after updating doesn't log a "change" for every Sim), and a grade or major only
+# while the Sim still has one (growing up out of school isn't a grade change).
+SOFT_TRACKED = {"grade", "major", "attracted_to"}
 LABELS = {"first": "First name", "last": "Last name", "age": "Life stage", "aspiration": "Aspiration",
           "asp2": "Secondary Aspiration", "ltw": "Lifetime Want", "career": "Career", "level": "Level", "job": "Job",
           "hobby": "Hobby", "partner": "Partner", "household": "Household", "dead": "Died",
@@ -35,7 +39,7 @@ LABELS = {"first": "First name", "last": "Last name", "age": "Life stage", "aspi
           "goal": "Achieved custom goal", "edit": "Save edited (older tracker)",
           "undo": "Save restored from backup (older tracker)",
           "note_added": "Note added", "note_edited": "Note edited", "note_deleted": "Note deleted",
-          "heir": "Heir", "rotation_order": "Rotation order", "best": "Best friends", "crush": "Crush", "love": "In love", "enemy": "Enemies"}
+          "heir": "Heir", "grade": "School grade", "major": "College major", "attracted_to": "Attracted to", "rotation_order": "Rotation order", "best": "Best friends", "crush": "Crush", "love": "In love", "enemy": "Enemies"}
 
 # Relationship states logged in the history (bit in the game's relationship flags -> field)
 REL_EVENTS = {"crush": 1 << 0, "love": 1 << 1, "best": 1 << 5, "enemy": 1 << 7}
@@ -471,6 +475,9 @@ class Store:
                 before = json.loads(prev["data"])
                 for field in TRACKED:
                     a, b = before.get(field), s.get(field)
+                    if field in SOFT_TRACKED and (field not in before or field not in s
+                                                  or (field != "attracted_to" and not (a and b))):
+                        continue
                     if _fmt(a) != _fmt(b):
                         log.append((g, field, a, b))
                 if prev["gone"]:
