@@ -105,16 +105,22 @@ def _answering(port, body):
 
 class PortTests(unittest.TestCase):
     def test_another_program_on_the_port_means_the_next_one(self):
-        base = _free_ports(2)
-        other = _answering(base, b"<html>some other program</html>")
-        try:
-            srv, url = server.claim_port(first=base, tries=2)
-            self.assertIsNotNone(srv)
-            self.assertEqual(url, f"http://127.0.0.1:{base + 1}/")
-            srv.server_close()
-        finally:
-            other.shutdown()
-            other.server_close()
+        # The tests run in several processes at once, so another test's server can take the next port between
+        # finding it free and the tracker claiming it: then try again with other ports.
+        for _ in range(5):
+            base = _free_ports(2)
+            other = _answering(base, b"<html>some other program</html>")
+            try:
+                srv, url = server.claim_port(first=base, tries=2)
+                if srv is None:
+                    continue
+                self.assertEqual(url, f"http://127.0.0.1:{base + 1}/")
+                srv.server_close()
+                return
+            finally:
+                other.shutdown()
+                other.server_close()
+        self.fail("the next port was never claimed")
 
     def test_the_tracker_already_running_is_opened(self):
         base = _free_ports(2)
