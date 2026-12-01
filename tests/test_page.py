@@ -65,7 +65,8 @@ def fixture(stamp, later=False):
                  playable=False, group="Townies", attracted_to="Men", turn_ons=["Glasses"])
     reaper = sim(guid="0000e002", first="Grim", last="Reaper", age="Adult", household="", family_id=0, playable=False,
                  group="Grim Reaper")
-    sims = [arthur, beatrice, clara, dog, rick, bin_sim, trapper, grandpa, townie, reaper]
+    goopy = sim(guid="0000e003", first="Goopy", last="GilsCarbo", age="Adult", household="", family_id=0, playable=False, group="Townies")
+    sims = [arthur, beatrice, clara, dog, rick, bin_sim, trapper, grandpa, townie, reaper, goopy]
     roseland = ["0000a001", "0000a002", "0000a003", "0000a004"]
     if later:
         sims.append(sim(guid="0000a005", first="Baby", last="Roseland", age="Baby", household="Roseland", family_id=1,
@@ -76,7 +77,7 @@ def fixture(stamp, later=False):
             {"id": 2, "name": "Contrary", "lot": 40, "funds": 900, "household": True, "members": ["0000b001"], "lot_saved": None,
              "area": "university"},
             {"id": 3, "name": "Binns", "lot": 0, "funds": 5000, "household": True, "members": ["0000c001"], "lot_saved": None, "area": ""},
-            {"id": 4, "name": "<b>Bold</b>", "lot": 12, "funds": 100, "household": True, "members": ["0000d001"], "lot_saved": None, "area": ""}]
+            {"id": 4, "name": "<b>Bold</b>", "lot": 12, "funds": 30000, "household": True, "members": ["0000d001"], "lot_saved": None, "area": ""}]
     rels = [["0000a001", "0000a002", 90, 95, 8 | 2 | 16 | 32, 40], ["0000a002", "0000a001", 88, 96, 8 | 2 | 16 | 32, 35],
             ["0000a001", "0000e001", 30, 10, 1, -30], ["0000a003", "0000d001", -60, -40, 128, 0]]
     lots = [{"id": 11, "type": 0, "kind": "House", "name": "1 Rose Lane", "desc": "", "area": ""},

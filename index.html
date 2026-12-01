@@ -921,7 +921,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
       <button class="btn" id="guidesBtn" title="Graveyard, careers and checklists">📚 Guides</button>
       <button class="btn" id="lotsBtn" title="Every lot: who lives where, community lots, apartments and more">🏘 Lots</button>
       <button class="btn" id="mapBtn" title="A map of the neighborhood drawn from your save, with who lived where over time">🗺 Map</button>
-      <button class="btn" id="famousBtn" title="Famous Sims and townies: the game's best-known families and characters, and this neighborhood's own stars">⭐ Famous</button>
+      <button class="btn" id="famousBtn" title="Famous Sims: the Sims 2 legends and their stories, the families and characters in this neighborhood, and its own stars">⭐ Famous</button>
       <button class="btn" id="healthBtn" title="Checks this neighborhood's save for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button></div>
   </div>
   <div class="legend">
@@ -2074,6 +2074,31 @@ const FAMOUS_ROLES = {   // the game's special characters, by their job in the s
   "Breakdancer": "A street performer.", "Human Statue": "A street performer who stands very, very still.",
   "Hot Dog Chef": "Runs a hot dog stand.", "Food Judge": "Judges cooking.", "Headmaster": "Decides whether children get into private school.",
   "Witch": "One of the neighborhood's witches (Apartment Life)."};
+/* Sims 2 legends: the characters players know best, with their story (checked against The Sims Wiki and
+   other fan sources, in our own words; fan theories are called theories). Shown whether or not they live here. */
+const LEGENDS = [   // [town, title, names (as in the save), story]
+  ["Pleasantview", "Bella Goth", ["Bella Goth"], "The series' great mystery. Bella vanished just before The Sims 2 begins (the game blames aliens), leaving Mortimer, Cassandra and little Alexander. A Bella with no memory of her family turns up as a townie in Strangetown, and players still argue whether it's really her."],
+  ["Pleasantview", "Mortimer Goth", ["Mortimer Goth"], "Bella's husband, now an elder, left to raise the children alone. Dina Caliente has her eye on him, and on his fortune."],
+  ["Pleasantview", "Cassandra Goth", ["Cassandra Goth"], "Bella and Mortimer's daughter, grown up and engaged to Don Lothario, a match her father doesn't like."],
+  ["Pleasantview", "Alexander Goth", ["Alexander Goth"], "The Goths' young son, born between the first game and the second."],
+  ["Pleasantview", "Don Lothario", ["Don Lothario"], "Pleasantview's charmer: engaged to Cassandra Goth while seeing both Caliente sisters and the Pleasants' maid. Bella turned him down not long before she disappeared, and some fans suspect him."],
+  ["Pleasantview", "Nina Caliente", ["Nina Caliente"], "The romantic Caliente twin, seeing Don Lothario, who is secretly seeing her sister too."],
+  ["Pleasantview", "Dina Caliente", ["Dina Caliente"], "The scheming Caliente twin. The sisters moved to town the night Bella vanished, and Dina is after Mortimer Goth's money."],
+  ["Pleasantview", "Daniel Pleasant", ["Daniel Pleasant"], "Married to Mary-Sue, father of the twins Angela and Lilith, and secretly in a romance with the family's maid, Kaylynn Langerak."],
+  ["Pleasantview", "Kaylynn Langerak", ["Kaylynn Langerak"], "The Pleasants' maid, in a secret romance with Daniel Pleasant (and with Don Lothario too)."],
+  ["Every neighborhood", "Goopy GilsCarbo", ["Goopy GilsCarbo"], "A townie from the first game's neighborhood, loved for his goofy face and his unshakeable self-esteem. The Sims 2 copies Pleasantview's townies into new neighborhoods, so he can turn up almost anywhere."],
+  ["Strangetown", "Pollination Technician #9", ["Pollination Technician #9 Smith", "Pollination Tech#9 Smith", "Pollination Technician #9"], "The alien who settled down in Strangetown with his human wife Jenny; their children are Johnny and Jill Smith. His name is his old job."],
+  ["Strangetown", "The Curious brothers", ["Vidcund Curious", "Pascal Curious", "Lazlo Curious"], "Three scientist brothers. Pascal starts the game expecting an alien's baby, and Vidcund, who longs to explore the stars, is next in line to be taken."],
+  ["Strangetown", "Olive Specter", ["Olive Specter"], "Lives among the gravestones at 13 Dead End Lane with her niece Ophelia. Her son is Nervous Subject; fans say his father is the Grim Reaper."],
+  ["Strangetown", "Ophelia Nigmos", ["Ophelia Nigmos"], "Olive Specter's niece, in her care since her parents drowned."],
+  ["Strangetown", "Nervous Subject", ["Nervous Subject"], "Olive Specter's son, adopted by the scientists Loki and Circe Beaker, who use him in their strange experiments."],
+  ["Strangetown", "Loki and Circe Beaker", ["Loki Beaker", "Circe Beaker"], "Strangetown's mad-scientist couple, experimenting on their adopted son Nervous Subject."],
+  ["Strangetown", "Buzz and Tank Grunt", ["Buzz Grunt", "Tank Grunt"], "General Buzz Grunt raises his sons Tank, Ripp and Buck army-style, and distrusts the Curious brothers and the alien Smiths."],
+  ["Veronaville", "Romeo Monty and Juliette Capp", ["Romeo Monty", "Juliette Capp"], "Secretly in love, though their families' feud has already cost lives on both sides: the game's Romeo and Juliet."],
+  ["Nightlife", "Mrs. CrumpleBottom", ["Agnes Crumplebottom", "Mrs. CrumpleBottom"], "The grumpy old lady who swings her handbag at Sims being romantic in public, spoiling their dates."]];
+const legendKey = s => `${s.first || ""} ${s.last || ""}`.trim().replace(/\s+/g, " ").toLowerCase();
+const legendOf = s => cached("legends", () => new Map(LEGENDS.flatMap(L => L[2].map(n => [n.toLowerCase(), L]))))
+  .get(legendKey(s)) || (s.group === "Mrs. CrumpleBottom" ? LEGENDS.find(L => L[2].includes("Mrs. CrumpleBottom")) : null);
 const famousFamilyOf = s => {
   const f = FAMOUS_FAMILIES[s.household] || FAMOUS_FAMILIES[s.last];
   if (!f) return null;
@@ -2081,11 +2106,13 @@ const famousFamilyOf = s => {
   return f[1].some(n => (s.first || "").toLowerCase() === n.toLowerCase()) || (s.household === name && !s.species) ? [name, ...f] : null;
 };
 function famousNote(s) {
+  const L = legendOf(s);
+  if (L) return `A Sims 2 legend (${L[0]}): ${L[3]}`;
   const f = famousFamilyOf(s);
   if (f) return `${f[0] === s.household ? "The " + f[0] + " household" : "One of the " + f[0] + "s"}, from ${f[1]}: ${f[3]}`;
   return FAMOUS_ROLES[s.group] ? `${s.group}: ${FAMOUS_ROLES[s.group]}` : "";
 }
-$("#famousBtn").onclick = () => data && openPanel({kind: "famous", tab: "faces"});
+$("#famousBtn").onclick = () => data && openPanel({kind: "famous", tab: "legends"});
 function famousChip(s, extra) {
   const nm = s.first || s.last ? fullName(s) : (s.group || "Unnamed Sim");   // the Grim Reaper has no name of his own
   return `<button class="who-chip" data-open-sim="${esc(s.guid)}">${faceHtml(s, "", true)}<span><b>${esc(nm)}</b>`
@@ -2094,9 +2121,10 @@ function famousChip(s, extra) {
 function renderFamousPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">⭐</span><div class="d-title"><h2 id="dName">Famous Sims</h2><p>Who's who in ${esc(data.name)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = "";
-  setTabs([["faces", "Famous faces"], ["stars", "Local stars"]]);
+  setTabs([["legends", "Sims 2 legends"], ["faces", "In this neighborhood"], ["stars", "Local stars"]]);
   const body = $("#dBody");
   if (panel.tab === "stars") return renderLocalStars(body, data.sims.filter(s => !s.species));
+  if (panel.tab === "legends") return renderLegends(body);
   const sims = data.sims.filter(s => !s.species || s.household);   // household pets count (Porthos!), strays and pets for sale don't
   const fams = {}, roles = {};
   for (const s of sims) {
@@ -2111,13 +2139,28 @@ function renderFamousPanel() {
   const classic = keys.filter(k => /The Sims 2\)$/.test(fams[k].info[1]));
   const bin = keys.filter(k => fams[k].info[1].startsWith("every neighborhood"));
   const own = keys.filter(k => !classic.includes(k) && !bin.includes(k));
-  body.innerHTML = section("🌟 The series' best-known Sims", classic, "Characters from the original neighborhoods that players know best.")
+  body.innerHTML = section("🌟 Families from the original neighborhoods", classic, "Their best-known Sims are in Sims 2 legends too.")
     + section(`🏡 ${esc(data.name)}${/s$/i.test(data.name) ? "’" : "’s"} own families`, own, "The households this neighborhood came with, and the story the game gives each one.")
     + section("🧳 Families every neighborhood gets", bin, "Expansion packs add these households to the Family Bin of every neighborhood.")
     + (Object.keys(roles).length ? `<h3 class="sec">✨ The game's special characters</h3><p class="hint" style="margin-top:0">Characters with a job of their own in the game.</p>`
       + Object.keys(roles).sort().map(r => `<div class="famous-card"><b>${esc(r)}</b><p>${esc(FAMOUS_ROLES[r])}</p><div class="chips">${roles[r].sort((a, b) => fullName(a).localeCompare(fullName(b))).map(s => famousChip(s, s.age)).join("")}</div></div>`).join("") : "")
     + (keys.length || Object.keys(roles).length ? "" : `<div class="empty"><h2>No famous faces here yet</h2>The tracker knows the families that come with the game and its special characters; none are in this neighborhood.</div>`)
     + `<p class="hint">Family stories are from The Sims Wiki, in our own words. Click anyone to see their page.</p>`;
+}
+/* The legends, by town; anyone who lives in this neighborhood can be clicked. */
+function renderLegends(body) {
+  const here = new Map();
+  for (const s of data.sims) { const L = legendOf(s); if (L) (here.get(L) || here.set(L, []).get(L)).push(s); }
+  const towns = [...new Set(LEGENDS.map(L => L[0]))];
+  body.innerHTML = `<p class="hint" style="margin-top:0">The characters Sims 2 players know best, and their stories. ${here.size
+      ? `${here.size === 1 ? "One lives" : `${here.size} live`} in ${esc(data.name)}: click them to see their page.`
+      : `None of them live in ${esc(data.name)}; they come with the game's original neighborhoods.`}</p>`
+    + towns.map(t => `<h3 class="sec">${{Pleasantview: "🏡", Strangetown: "👽", Veronaville: "🎭", Nightlife: "🌙"}[t] || "🚶"} ${esc(t)}</h3>`
+      + LEGENDS.filter(L => L[0] === t).map(L => `<div class="famous-card"><b>${esc(L[1])}</b>`
+        + `<p>${esc(L[3])}</p>`
+        + (here.get(L) ? `<div class="chips">${here.get(L).map(s => famousChip(s, s.household ? s.household + " household" : s.group || s.age)).join("")}</div>`
+                       : here.size ? `<small class="hint">Not in this neighborhood</small>` : "") + `</div>`).join("")).join("")
+    + `<p class="hint">From The Sims Wiki and other fan sources, in our own words. What fans only suspect is called a theory.</p>`;
 }
 /* This neighborhood's own stars, worked out from the save. */
 function renderLocalStars(body, sims) {
@@ -2134,7 +2177,8 @@ function renderLocalStars(body, sims) {
   const top = (list, val, n = 5) => list.map(s => [s, val(s)]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, n);
   const block = (title, rows, fmt, hint) => rows.length ? `<h3 class="sec">${title}</h3>${hint ? `<p class="hint" style="margin-top:0">${hint}</p>` : ""}<div class="chips">`
     + rows.map(([s, v]) => famousChip(s, fmt(v, s))).join("") + `</div>` : "";
-  const rich = data.families.filter(f => f.household && f.lot && f.funds > 0)   // living on a lot, not waiting in the Family Bin.sort((a, b) => b.funds - a.funds).slice(0, 3);
+  // households living on a lot (not waiting in the Family Bin), richest first
+  const rich = data.families.filter(f => f.household && f.lot && f.funds > 0).sort((a, b) => b.funds - a.funds).slice(0, 3);
   body.innerHTML = block("👥 Most friends", top(live, s => friends.get(s.guid) || 0), v => `${v} friend${v === 1 ? "" : "s"}`, "Sims who count the most others as friends.")
     + (rich.length ? `<h3 class="sec">💰 Richest households</h3><div class="chips">` + rich.map(f => `<button class="who-chip" data-family="${f.id}"><span class="face icon" aria-hidden="true">🏠</span><span><b>The ${esc(f.name)} household</b><small>§${f.funds.toLocaleString()}</small></span></button>`).join("") + `</div>` : "")
     + block("🏆 At the top of their career", live.filter(s => +s.level >= 10 && !/retire/i.test(`${s.career} ${s.job}`)).map(s => [s, 1]).slice(0, 12), (v, s) => s.job || s.career || "Top of their career")

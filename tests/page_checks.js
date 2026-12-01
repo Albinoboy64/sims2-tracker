@@ -211,6 +211,28 @@
       eq(chemOf("0000a001", "0000a002")?.kind, "pos", "Arthur and Beatrice's chemistry");
     });
 
+    await check("Famous opens on the Sims 2 legends, and a legend who lives here can be clicked", async () => {
+      key("f");
+      await until(() => panel?.kind === "famous" && panel.tab === "legends", "the legends tab");
+      const body = q("#dBody").textContent;
+      ok(/Bella Goth/.test(body) && /Strangetown/.test(body), "the legends aren't listed");
+      ok(/One lives in Test Valley/.test(body), "it doesn't say one legend lives here");
+      const chip = q('#dBody [data-open-sim="0000e003"]');
+      ok(chip, "Goopy GilsCarbo isn't clickable");
+      chip.click();
+      await until(() => panel?.kind === "sim" && panel.guid === "0000e003", "Goopy's page");
+      ok(/A Sims 2 legend/.test(q("#dBody").textContent), "Goopy's page doesn't say he's a legend");
+      await closeAll();
+    });
+
+    await check("Local stars lists the richest households richest first, three at most", async () => {
+      openPanel({kind: "famous", tab: "stars"});
+      await settle();
+      const got = qa('#dBody [data-family]').map(b => b.textContent.match(/§([\d,]+)/)?.[1]).filter(Boolean).map(v => +v.replace(/,/g, ""));
+      eq(got, [30000, 20500, 900], "funds of the households on a lot (the Family Bin one left out)");
+      await closeAll();
+    });
+
     await check("nothing on the page ran from a name", async () => {
       ok(!q("img[src='x']") && !window.__pwned, "a name ran as HTML somewhere");
     });
