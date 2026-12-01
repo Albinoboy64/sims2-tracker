@@ -15,6 +15,7 @@ import logging
 import logging.handlers
 import os
 import re
+import shutil
 import socket
 import sys
 import threading
@@ -33,7 +34,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "5.6"
+VERSION = "5.7"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -219,10 +220,32 @@ class Watcher(threading.Thread):
             stamp = self.store.stamp(key)
             name = (next((h["name"] for h in self.store.hoods() if h["id"] == key), None)) or os.path.basename(path)
             keep = int(self.store.setting("backup_keep", 1))
-            made = savebackup.make_backup(path, self.data_dir, key, name, keep=keep)
+            kept = []
+
+            def check(prev_zip):
+                # Compare the backup about to be cleared out with the neighborhood as it is now
+                # (what was just backed up). Sims or households gone = keep the older one.
+                with self.compare_lock:
+                    old = savebackup.read_backup(prev_zip, self.data_dir)
+                now = self.store.hood(key)
+                diff = savebackup.compare(old, now["sims"], now["families"])
+                lost = len(diff["missing"]) + len(diff["lost_households"]) + sum(1 for x in diff["links"] if x["kind"] != "spouse")
+                if not lost:
+                    return None
+                bits = [f"{len(diff['missing'])} Sim{'s' if len(diff['missing']) != 1 else ''}" if diff["missing"] else "",
+                        f"{len(diff['lost_households'])} household{'s' if len(diff['lost_households']) != 1 else ''}" if diff["lost_households"] else "",
+                        "some family links" if any(x["kind"] != "spouse" for x in diff["links"]) else ""]
+                kept.append(" and ".join(b for b in bits if b))
+                log.warning("Backup of %s: kept the older backup (%s missing now)", key, kept[-1])
+                return kept[-1]
+            made = savebackup.make_backup(path, self.data_dir, key, name, keep=keep, check=check)
             self.store.set_setting("backup_stamp:" + key, stamp)
             log.info("Neighborhood backup made: %s", made)
             result = {"ok": True, "message": made, "at": time.time()}
+            if kept:
+                result["kept"] = (f"{name}: {kept[0]} from your previous backup aren't there any more, so that backup "
+                                  "has been kept as well, just in case. If you moved them out or deleted them on purpose, "
+                                  "you can delete the kept backup.")
             copy_root = self.store.setting("backup_copy_dir")
             if copy_root:
                 try:
@@ -720,7 +743,20 @@ class Handler(BaseHTTPRequestHandler):
                     hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing"), "version": row["name"] if row else None,
                                   "stored": stored.get(h["id"], 0), "maxis": h["folder"].upper() in hoodversions.maxis_originals(),
                                   "backups": len(savebackup.list_backups(self.watcher.data_dir, h["id"]))})
-                return self._send(200, {"hoods": hoods, "instances": list(insts.values()), "progress": self.watcher.progress})
+                # Neighborhoods that are only stored in the tracker right now (none of them in the game),
+                # e.g. just after a Fresh Maxis Start, before the game has built the new copy.
+                live_ids = {h["id"] for h in self.store.hoods()}
+                stored_only = []
+                for home, n in sorted(stored.items()):
+                    inst = insts.get(int(home.split("~", 1)[0]))
+                    if home in live_ids or not inst or inst["hidden"]:
+                        continue
+                    newest = max((v for v in self.store.versions(home) if v["state"] == "stored"), key=lambda v: v["created"])
+                    name = self.store.hood_summary(hoodversions.shelf_key(newest["id"]))["name"] or home.split("~", 1)[1]
+                    stored_only.append({"home": home, "instance": inst["id"], "folder": home.split("~", 1)[1], "name": name,
+                                        "versions": n, "maxis": home.split("~", 1)[1].upper() in hoodversions.maxis_originals()})
+                return self._send(200, {"hoods": hoods, "stored_only": stored_only, "instances": list(insts.values()),
+                                        "progress": self.watcher.progress})
             if path == "/api/health":
                 summary = {k: {"warn": sum(f["level"] == "warn" for f in v["findings"]),
                                "info": sum(f["level"] == "info" for f in v["findings"])} for k, v in self.store.health().items()}
@@ -757,6 +793,7 @@ class Handler(BaseHTTPRequestHandler):
                 game_dir = next((os.path.join(i["path"], "Neighborhoods") for i in self.store.instances() if i["id"] == inst), None)
                 return self._send(200, {"hoods": vm.listing(inst), "job": vm.job, "game": self.watcher.game_running,
                                         "game_folder": game_dir, "backups_folder": os.path.join(self.watcher.data_dir, savebackup.ROOT_NAME),
+                                        "space": self._space(),
                                         "keep": self.store.setting("backup_keep", 1), "auto": self.store.setting("backup_auto", True),
                                         "copy_dir": self.store.setting("backup_copy_dir"),
                                         "last": self.watcher.backup_result, "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
@@ -815,6 +852,23 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("GET %s failed", path)
             return self._send(500, {"error": "Something went wrong. Details are in tracker.log."})
 
+    def _space(self):
+        """How much room backups and stored versions take, and how much is free on that drive."""
+        d = self.watcher.data_dir
+        backups = 0
+        for dirpath, _, files in os.walk(os.path.join(d, savebackup.ROOT_NAME)):
+            for f in files:
+                try:
+                    backups += os.path.getsize(os.path.join(dirpath, f))
+                except OSError:
+                    pass
+        versions = sum(v["size"] or 0 for v in self.store.versions() if v["state"] == "stored")
+        try:
+            free = shutil.disk_usage(d).free
+        except OSError:
+            free = None
+        return {"backups": backups, "versions": versions, "free": free}
+
     def _versions_action(self, body):
         """Neighborhood versions: rename, swap into the game, Maxis original, copies, backups, delete."""
         vm, action = self.watcher.versions, body.get("action")
@@ -823,7 +877,7 @@ class Handler(BaseHTTPRequestHandler):
         home = str(body.get("home") or "")
         good_key = HOOD_KEY_RE.fullmatch(key) or (key.startswith("shelf~") and VERSION_ID_RE.fullmatch(key[6:]))
         need = {"rename": "key", "switch": "id", "maxis": "home", "copy": "home", "from_backup": "key",
-                "restore": "key", "backup": "key", "delete": "id"}.get(action)
+                "restore": "key", "backup": "key", "delete": "id", "delete_backup": "key"}.get(action)
         if action == "open":   # show one of the tracker's (or the game's) folders in File Explorer
             what = body.get("what") or "versions"
             folder = None
@@ -877,6 +931,16 @@ class Handler(BaseHTTPRequestHandler):
                 vm.start("Making a new version from a backup", vm.from_backup, key, backup, hoodversions.clean_name(body.get("name")))
             elif action == "restore":
                 vm.start("Restore a backup", vm.restore, key, backup)
+            elif action == "delete_backup":
+                if backup not in {b["name"] for b in savebackup.list_backups(self.watcher.data_dir, key)}:
+                    return self._send(404, {"error": "That backup isn't there any more."})
+                if vm.job.get("running") or self.watcher.backing_up == key:
+                    return self._send(409, {"error": "Please wait until the change that's running has finished."})
+                hoodversions.recycle(os.path.join(savebackup.folder_for(self.watcher.data_dir, key), backup))
+                last = self.watcher.backup_result.get(key)
+                if savebackup.is_kept(backup) and last and last.get("kept"):
+                    last.pop("kept")   # the notice about the kept backup goes with it
+                return self._send(200, {"ok": True})
             elif action == "backup":
                 if not key.startswith("shelf~"):
                     return self._send(400, {"error": "bad request"})

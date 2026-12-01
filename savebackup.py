@@ -30,9 +30,17 @@ def folder_for(data_dir, key):
     return os.path.join(data_dir, ROOT_NAME, re.sub(r"[^A-Za-z0-9_-]", "-", key))
 
 
+KEPT_MARK = " (kept)"
+
+
 def is_safety(name):
-    """A backup made automatically just before another one was put back."""
-    return "(before restoring)" in name
+    """A backup that's never cleared out by itself: one made just before another was put back, or
+    one kept because something was missing from the backup after it."""
+    return "(before restoring)" in name or name.endswith(KEPT_MARK + ".zip")
+
+
+def is_kept(name):
+    return name.endswith(KEPT_MARK + ".zip")
 
 
 def list_backups(data_dir, key):
@@ -48,9 +56,13 @@ def list_backups(data_dir, key):
     return sorted(out, key=lambda b: b["made"], reverse=True)
 
 
-def make_backup(hood_path, data_dir, key, hood_name, keep=1):
+def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None):
     """Zip the neighborhood folder. Returns the backup's file name. Raises ValueError with a
-    friendly message if it can't be done (e.g. the game saved while copying)."""
+    friendly message if it can't be done (e.g. the game saved while copying).
+
+    check(previous_zip_path) -> a reason, or None: asked before older backups are cleared out.
+    If the new backup has lost something the one before it had (Sims, households), that one is
+    kept, renamed with "(kept)", so a save that went wrong can't push out the last good copy."""
     before, count, size = _newest_change(hood_path)
     if not count:
         raise ValueError("That neighborhood folder is empty.")
@@ -93,7 +105,23 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=1):
         if os.path.exists(tmp):
             os.remove(tmp)
     # Only the usual backups are cleared out; one made just before a restore stays until you delete it.
-    for old in [b for b in list_backups(data_dir, key) if not is_safety(b["name"])][max(1, keep):]:
+    usual = [b for b in list_backups(data_dir, key) if not is_safety(b["name"])]
+    doomed = usual[max(1, keep):]
+    if doomed and check and len(usual) > 1 and usual[0]["name"] == name:
+        prev = usual[1]
+        reason = None
+        try:
+            reason = check(os.path.join(dest, prev["name"]))
+        except Exception:  # noqa: BLE001 - a check that can't run never stops the backup
+            reason = None
+        if reason:
+            stem = prev["name"][:-4]
+            try:
+                os.replace(os.path.join(dest, prev["name"]), os.path.join(dest, stem + KEPT_MARK + ".zip"))
+                doomed = [b for b in doomed if b["name"] != prev["name"]]
+            except OSError:
+                doomed = []   # couldn't mark it: clear nothing this time
+    for old in doomed:
         try:
             os.remove(os.path.join(dest, old["name"]))
         except OSError:

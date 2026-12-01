@@ -180,6 +180,21 @@ static class Program
         catch { return false; }
     }
 
+    // The tracker's window only shows the tracker, but Edge fills its folder with downloads it never
+    // needs here (shopping, wallet and other add-ons, plus caches): hundreds of MB. They're cleared
+    // while no tracker window is open, and --disable-component-update stops them coming back.
+    static void TrimProfile(string profile)
+    {
+        if (!Directory.Exists(profile) || ProfileInUse(profile)) return;
+        foreach (var d in new[] { "component_crx_cache", "extensions_crx_cache", "ProvenanceData", "ProvenanceDataTensors",
+                                  "Edge Entity Extraction", "Edge Wallet", "Edge Shopping", "GPUPersistentCache", "ShaderCache",
+                                  "GrShaderCache", "BrowserMetrics", @"Crashpad\reports", @"Default\Cache", @"Default\Code Cache",
+                                  @"Default\GPUCache", @"Default\Service Worker\CacheStorage" })
+        {
+            try { string p = Path.Combine(profile, d); if (Directory.Exists(p)) Directory.Delete(p, true); } catch { }
+        }
+    }
+
     static void Fail(string msg)
     {
         MessageBox.Show(msg, "Sims 2 Tracker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -276,9 +291,10 @@ static class Program
         if (browser != null)
         {
             string profile = Path.Combine(data, "window");
+            TrimProfile(profile);
             string args = "--app=" + url + " --user-data-dir=" + Q(profile) + WindowSize() + " --no-first-run " +
                           "--no-default-browser-check --disable-background-timer-throttling --disable-renderer-backgrounding " +
-                          "--disable-features=msEdgeStartupBoost,Translate --disable-sync";
+                          "--disable-features=msEdgeStartupBoost,Translate --disable-sync --disable-component-update";
             try { return Process.Start(new ProcessStartInfo(browser, args) { UseShellExecute = false }); }
             catch { }
         }
@@ -371,7 +387,21 @@ def copy_runtime(dest):
     return total
 
 
+def run_tests():
+    """Every build runs the tests in tests\\ first; a failing test stops the build."""
+    print("running tests...")
+    res = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", os.path.join(ROOT, "tests"), "-t", os.path.join(ROOT, "tests")],
+                         cwd=os.path.join(ROOT, "tests"), capture_output=True, text=True)
+    tail = (res.stderr or res.stdout).strip().splitlines()
+    if res.returncode:
+        print("\n".join(tail[-40:]))
+        sys.exit("Some tests failed, so nothing was built.")
+    print("tests: " + (tail[-1] if tail else "ok") + " - " + next((l for l in tail if l.startswith("Ran ")), ""))
+
+
 def main():
+    if "--skip-tests" not in sys.argv:
+        run_tests()
     # The tracker must be closed: its window and database files are locked while it runs.
     port_file = os.path.join(OUT, "data", "port.txt")
     if os.path.exists(port_file):

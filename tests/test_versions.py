@@ -1,0 +1,123 @@
+"""Neighborhood versions: new versions, swapping, restoring, Fresh Maxis Start and deleting.
+All on fake neighborhood folders in a temporary game folder."""
+import os
+import time
+import unittest
+
+from helpers import TempCase, make_hood, read_marker
+
+import hoodversions
+import savebackup
+
+
+class VersionTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.live = make_hood(self.hoods_dir, self.CODE, "original")
+        self.vm = hoodversions.Manager(self.store, self.data, watcher=None, game_open=lambda: False)
+        self.add_family(self.home, 1, "Goth", [101])
+
+    def stored(self):
+        return [v for v in self.store.versions(self.home) if v["state"] == "stored"]
+
+    def families(self, key):
+        with self.store.lock:
+            return [r[0] for r in self.store.conn.execute("SELECT name FROM families WHERE hood=?", (key,))]
+
+    def backup_live(self):
+        name = savebackup.make_backup(self.live, self.data, self.home, "Pleasantview", keep=10)
+        return name
+
+    def test_new_version_leaves_the_game_alone(self):
+        self.vm.copy_live(self.home, "Copy A")
+        [v] = self.stored()
+        self.assertEqual(v["name"], "Copy A")
+        self.assertEqual(read_marker(self.live, self.CODE), "original")
+        copy = self.vm.stored_path(v)
+        self.assertEqual(read_marker(copy, self.CODE), "original")
+        self.assertTrue(os.path.isfile(os.path.join(self.vm.shelf(v["id"]), "version.json")))
+        self.assertEqual(self.families(hoodversions.shelf_key(v["id"])), ["Goth"], "its tracker data is copied too")
+        self.assertEqual(self.families(self.home), ["Goth"])
+
+    def test_swap_stores_the_one_in_the_game_first(self):
+        self.vm.copy_live(self.home, "Copy A")
+        [a] = self.stored()
+        make_hood(self.vm.stored_path(a).rsplit(os.sep, 1)[0], self.CODE, "copyA")   # make the copy different
+        bk = self.backup_live()
+        self.vm.switch(a["id"], store_as="Main")
+        self.assertEqual(read_marker(self.live, self.CODE), "copyA")
+        [main] = self.stored()
+        self.assertEqual(main["name"], "Main")
+        self.assertEqual(read_marker(self.vm.stored_path(main), self.CODE), "original")
+        main_key = hoodversions.shelf_key(main["id"])
+        self.assertEqual([b["name"] for b in savebackup.list_backups(self.data, main_key)], [bk], "backups follow their version")
+        self.assertEqual(savebackup.list_backups(self.data, self.home), [])
+        self.assertEqual(self.families(main_key), ["Goth"], "notes and history follow their version")
+        # and back again
+        self.vm.switch(main["id"])
+        self.assertEqual(read_marker(self.live, self.CODE), "original")
+
+    def test_restore_makes_a_safety_backup_first(self):
+        bk = self.backup_live()
+        make_hood(self.hoods_dir, self.CODE, "played-on")
+        self.vm.restore(self.home, bk)
+        self.assertEqual(read_marker(self.live, self.CODE), "original")
+        names = [b["name"] for b in savebackup.list_backups(self.data, self.home)]
+        self.assertTrue(any("(before restoring)" in n for n in names), names)
+        self.assertFalse(os.path.exists(os.path.join(self.data, hoodversions.ROOT_NAME, "_restoring")))
+
+    def test_new_version_from_a_backup(self):
+        bk = self.backup_live()
+        make_hood(self.hoods_dir, self.CODE, "played-on")
+        self.vm.from_backup(self.home, bk, "From backup")
+        [v] = self.stored()
+        self.assertEqual(read_marker(self.vm.stored_path(v), self.CODE), "original")
+        self.assertEqual(read_marker(self.live, self.CODE), "played-on", "the game isn't changed")
+
+    def test_fresh_maxis_start(self):
+        hoodversions._maxis = {self.CODE: "somewhere"}
+        self.vm.maxis(self.home, store_as="My Pleasantview")
+        self.assertFalse(os.path.exists(self.live), "the game rebuilds it from its original")
+        [v] = self.stored()
+        self.assertEqual(v["name"], "My Pleasantview")
+        self.assertEqual(read_marker(self.vm.stored_path(v), self.CODE), "original")
+
+    def test_fresh_maxis_start_only_for_neighborhoods_from_the_game(self):
+        with self.assertRaises(ValueError):
+            self.vm.maxis(self.home)
+        self.assertTrue(os.path.isdir(self.live))
+
+    def test_delete_removes_the_version_and_its_data(self):
+        self.vm.copy_live(self.home, "Copy A")
+        [v] = self.stored()
+        key = hoodversions.shelf_key(v["id"])
+        self.vm.delete(v["id"])
+        self.assertEqual(self.stored(), [])
+        self.assertFalse(os.path.exists(self.vm.shelf(v["id"])))
+        self.assertEqual(self.families(key), [])
+        self.assertEqual(read_marker(self.live, self.CODE), "original")
+
+    def test_rename_and_bad_names(self):
+        self.vm.copy_live(self.home, "Copy A")
+        [v] = self.stored()
+        self.vm.rename(hoodversions.shelf_key(v["id"]), "  Legacy   run ")
+        self.assertEqual(self.store.version(v["id"])["name"], "Legacy run")
+        with self.assertRaises(ValueError):
+            self.vm.rename(hoodversions.shelf_key(v["id"]), "   ")
+
+    def test_backup_with_unsafe_paths_is_refused(self):
+        import zipfile
+        bad = os.path.join(savebackup.folder_for(self.data, self.home), "evil.zip")
+        os.makedirs(os.path.dirname(bad), exist_ok=True)
+        with zipfile.ZipFile(bad, "w") as z:
+            z.writestr(f"{self.CODE}/../../escaped.txt", "x")
+            z.writestr(f"{self.CODE}/{self.CODE}_Neighborhood.package", "x")
+        os.utime(bad, (time.time(), time.time()))
+        with self.assertRaises(ValueError):
+            self.vm.from_backup(self.home, "evil.zip", "Evil")
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "escaped.txt")))
+        self.assertEqual(self.stored(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

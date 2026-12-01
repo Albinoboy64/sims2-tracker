@@ -161,11 +161,21 @@ each version and backup is kept.
     there first, just in case.
   - **📦 New Version from This…**, which keeps the backup as a separate version.
   - **Check** whether anything in it is missing now.
+  - **🗑** delete it (it goes to the Recycle Bin).
   - Use **Back Up Now** before anything risky.
+
+  Before an old backup is cleared out, the tracker compares it with the new
+  one. If Sims or households have disappeared since, the older backup is kept
+  (marked **🛡 kept**) and you're told, so a save that went wrong can never push
+  out your last good copy. Backups made before a restore are never cleared out
+  either. The screen shows how much space backups and versions use.
 
   The backup settings (automatic backups, how many to keep, a second copy on
   another drive or OneDrive) are at the bottom of the screen.
 - Swapping, restoring and storing only work while The Sims 2 is closed.
+- A neighborhood that's only stored in the tracker (for example right after a
+  Fresh Maxis Start) shows as a dashed **📦 only stored** button next to the
+  others.
 
 ### Export and more
 
@@ -204,7 +214,9 @@ internet is the update check on this GitHub page (you can turn it off in
 - **From the source files:** double-click **Start Tracker.bat** (needs Python 3,
   standard library only). To build the portable app: `py tools\build_portable.py`
   (it keeps an existing `dist\Sims 2 Tracker\data` folder, and the zip never
-  includes it).
+  includes it). The build runs the tests in `tests\` first and stops if any
+  fail; run them yourself with `py -m unittest discover -s tests`. They use
+  temporary fake neighborhoods, never real saves.
 - The page is served at http://127.0.0.1:8722 and only answers requests from its
   own page on this computer.
 - Files: `server.py` (web page and save watcher), `db.py` (the tracker's
