@@ -35,6 +35,7 @@ import ccscan
 import ccsources
 import modarchive
 import oldcopies
+import qr
 import modchanges
 import phone
 import face3d
@@ -48,7 +49,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.52"
+VERSION = "6.53"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -1723,6 +1724,14 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/phone":   # the phone view: on or off, and its links
                 ph = self.app.phone
                 return self._send(200, ph.status() if ph else {"on": False, "links": [], "error": "unavailable"})
+            if path == "/api/phone/qr.svg":   # a QR code of one of those links, made here (it holds the private key)
+                ph = self.app.phone
+                links = ph.status()["links"] if ph else []
+                try:
+                    link = links[int(qs.get("i", ["0"])[0])]
+                except (ValueError, IndexError):
+                    return self._send(404, {"error": "The phone view is off."})
+                return self._send(200, qr.svg(link).encode(), "image/svg+xml", {"Cache-Control": "no-store"})
             if path == "/api/ccscan/item":   # what one Downloads file is, with a picture from its own texture
                 try:
                     inst_id = int(qs.get("instance", [""])[0])

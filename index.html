@@ -891,6 +891,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .map-legend { position: absolute; left: 12px; bottom: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; display: grid; grid-template-columns: auto auto; gap: 3px 12px; box-shadow: var(--shadow); max-width: calc(100% - 80px); }
 .map-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .phone-link { margin: 2px 0; overflow-wrap: anywhere; }
+.phone-qr { display: block; width: 180px; height: 180px; margin: 6px 0 8px; border-radius: 8px; background: #fff; image-rendering: pixelated; }
 .phone-link code { font-size: 14px; user-select: all; }
 .map-legend .map-above { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin-top: 3px; cursor: pointer; }
 .map-inner .lot image { pointer-events: none; image-rendering: auto; }
@@ -1050,7 +1051,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
       <button class="btn" id="lotsBtn" title="Every lot: who lives where, community lots, apartments and more">🏘 Lots</button>
       <button class="btn" id="mapBtn" title="A map of the neighborhood drawn from your save, with who lived where over time">🗺 Map</button>
       <button class="btn" id="famousBtn" title="Iconic Sims: the fan favourites, their stories and the fan memes about them, and this neighborhood's own stars (I)">✨ Iconic</button>
-      <button class="btn" id="ccBtn" title="Custom content: check everything in your game's Downloads folder (key C). It only reads the files.">🧵 Custom Content</button>
+      <button class="btn" id="ccBtn" title="Custom content (key C): check everything in your game's Downloads folder, tidy it and update mods. Checking only reads the files; changes happen only when you click, with the game closed, and can be undone.">🧵 Custom Content</button>
       <button class="btn" id="healthBtn" title="Checks this neighborhood's save for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button></div>
   </div>
   <div class="legend">
@@ -1236,12 +1237,15 @@ const TOURS = {
     {at: "#ccview", title: "Links and updates", text: "Link a mod to its Mod The Sims page and <b>🔄 Check for updates</b> (only when you press it). Updates are downloaded, unpacked and checked before anything changes. Mods that can't be downloaded again are kept for good in the <b>Mod Archive</b>, and mod-list backups keep a copy of your whole list."}]},
   extras: {icon: "⚙", title: "Settings, phone & export", about: "Backups settings, the phone view, updates and Excel", steps: [
     {at: "#exportBtn", title: "⬇ Export", text: "This neighborhood as an Excel spreadsheet."},
-    {go: tourPanel({kind: "settings"}), at: "#phoneBox", title: "📱 Phone view", text: "See your neighborhood on your phone over your home Wi-Fi (read-only, with a private link)."},
+    {go: tourPanel({kind: "settings"}), at: "#phoneBox", title: "📱 Phone view", text: "See your neighborhood on your phone over your home Wi-Fi (read-only, with a private link): turn it on, then point your phone's camera at the QR code."},
     {at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. When there is one, a window shows what's new and <b>✨ Update ready</b> stays in the top-right corner until you update. Your notes and history are always kept."},
     {at: "#dBody", title: "Your Sims 2 folders and data", text: "Which game folders to watch, where backups go, reminders, and closing the tracker."}]}};
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.53", ["📱 Phone view: a QR code in Settings, so your phone's camera opens it in one go (made by the tracker itself; the private address never goes to any website).",
+            "Tidier wording: the README and the Custom Content button now say exactly when the tracker changes anything in your game, and the phone view's \"Up next\" label is easier to read in light mode."],
+    [{go: tourPanel({kind: "settings"}), at: "#phoneBox", title: "📱 Scan to open", text: "Turn the phone view on, then point your phone's camera at the QR code here to open it."}]],
   ["6.52", ["This window now lists every version you skipped, however many, instead of only the latest six.",
             "Help and the README describe the Custom Goal column as it now works (point at a row, then ＋ Set a goal)."], []],
   ["6.51", ["Small fixes: on small screens the search box now shrinks as intended, and 7-Zip archives whose own name contains a row of dashes are no longer refused by mistake."], []],
@@ -5055,8 +5059,11 @@ async function renderPhoneBox(r) {
   box.innerHTML = `<p style="margin:0 0 8px">See your households, birthdays and what's new on your phone or tablet while you play. It only shows things: nothing can be changed from the phone.</p>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="phoneOn" ${r.on ? "checked" : ""}> Turn on the phone view</label>`
     + (r.on ? (r.links.length
-        ? `<p style="margin:10px 0 4px">On your phone, connected to the same Wi-Fi as this PC, open:</p>`
-          + r.links.map(u => `<p class="phone-link"><code>${esc(u)}</code> <button class="btn link small" data-phone-copy="${esc(u)}">Copy</button></p>`).join("")
+        ? `<p style="margin:10px 0 4px">On your phone, connected to the same Wi-Fi as this PC, point the camera at this code, or open the address below:</p>`
+          + `<img class="phone-qr" id="phoneQr" src="/api/phone/qr.svg?i=0&t=${Date.now()}" alt="QR code of the phone view's address" width="180" height="180">`
+          + r.links.map((u, i) => `<p class="phone-link"><code>${esc(u)}</code> <button class="btn link small" data-phone-copy="${esc(u)}">Copy</button>`
+            + (r.links.length > 1 ? ` <button class="btn link small" data-phone-qr="${i}" aria-pressed="${i === 0}">QR code</button>` : "") + `</p>`).join("")
+          + (r.links.length > 1 ? `<p class="hint" style="margin-top:2px">This PC has more than one network address; the first usually works. If it doesn't, try another one's QR code.</p>` : "")
           + `<p class="hint">Keep this address to yourself: anyone with it on your home network can see your neighborhoods. <button class="btn link small" data-phone-key>Make a new address</button> stops the old one working.</p>
              <p class="hint">If the phone can't open it, Windows Firewall may be asking on this PC whether to allow Python: choose <b>Private networks</b>. The tracker must be running on the PC.</p>`
         : `<p class="hint">This PC doesn't seem to be on a home network right now (no Wi-Fi or network cable), so the phone has no way to reach it.</p>`)
@@ -5069,6 +5076,12 @@ document.addEventListener("change", async e => {
   catch (err) { toast(err.message, true); e.target.checked = !e.target.checked; }
 });
 document.addEventListener("click", async e => {
+  const qb = e.target.closest("[data-phone-qr]");
+  if (qb) {   // the QR code of another of this PC's addresses
+    $("#phoneQr").src = `/api/phone/qr.svg?i=${+qb.dataset.phoneQr}&t=${Date.now()}`;
+    document.querySelectorAll("[data-phone-qr]").forEach(b => b.setAttribute("aria-pressed", b === qb));
+    return;
+  }
   const c = e.target.closest("[data-phone-copy]");
   if (c) { try { await navigator.clipboard.writeText(c.dataset.phoneCopy); toast("Copied"); } catch { toast("Couldn't copy: select the address instead", true); } return; }
   if (!e.target.closest("[data-phone-key]")) return;

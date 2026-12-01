@@ -5,9 +5,11 @@ running while you play The Sims 2, and every time you **save in the game** it
 updates within a few seconds: households, Sims, careers, relationships,
 birthdays, your rotation and more.
 
-The tracker only **looks at** your game. The one exception is **🗂 Versions &
-Backups**, which swaps neighborhood folders in and out of the game, and only
-when you ask, with the game closed.
+The tracker only **looks at** your game. There are two exceptions, both only
+when you click, with the game closed, and always undoable: **🗂 Versions &
+Backups**, which swaps neighborhood folders in and out of the game, and **🧵
+Custom Content**, which can put mods aside (never deleting them) and install
+updates in your Downloads folder.
 
 ## Download
 
@@ -392,7 +394,9 @@ each version and backup is kept.
 
 - **📱 Phone view** (in ⚙ Settings, off until you turn it on): your households
   (in rotation order, with who's up next), birthdays and what's new, on a phone or
-  tablet on the same Wi-Fi as your PC, at the address Settings shows. It only
+  tablet on the same Wi-Fi as your PC: point the phone's camera at the QR code in
+  Settings, or type the address shown under it. The QR code is made by the
+  tracker itself, so the private address never goes to any website. It only
   shows things (nothing can be changed from the phone, and notes stay on the PC),
   only answers devices on your own home network, never the internet, and only
   with the secret key in its address (**Make a new address** stops the old one).
@@ -406,13 +410,16 @@ each version and backup is kept.
 
 ## Your data
 
-Your notes, heirs, rotation order, custom goals, history and pictures live in the
-`data` folder next to **Sims 2 Tracker.exe**, along with neighborhood backups and
-stored versions, so copying that folder copies everything. The tracker also makes a copy of its own data every day in `data\backups`,
+Your notes, heirs, rotation order, custom goals, ratings, history and pictures
+live in the `data` folder next to **Sims 2 Tracker.exe**, along with neighborhood
+backups and stored versions, mods you've put aside (until you confirm everything
+works), the Mod Archive and mod-list backups, so copying that folder copies
+everything. Sims who move away or are deleted from the game stay in the tracker.
+
+The tracker also makes a copy of its own data every day in `data\backups`,
 keeping the last 3 days and one a week for the month before (at most 7 copies,
 in case something is only noticed weeks later); **🗂 Versions & Backups → Backup
-settings** can keep the last 3, 7 or 14 days instead. Sims who move away or are deleted from the game
-stay in the tracker.
+settings** can keep the last 3, 7 or 14 days instead.
 
 The tracker never sends your data anywhere (the phone view, if you turn it on,
 only answers your own devices at home). By itself it only fetches the update

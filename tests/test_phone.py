@@ -135,6 +135,28 @@ class SettingsRouteTests(TempCase):
         self.assertFalse(self.req("POST", {"on": False})[1]["on"])
         self.assertEqual(self.req("POST", {"on": "yes"})[0], 400)
 
+    def test_a_qr_code_of_the_link_only_while_on(self):
+        """v6.53: the QR code is made here (the link holds the private key), and only while the phone view is on."""
+        import qr
+
+        def get():
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            c.request("GET", "/api/phone/qr.svg?i=0", headers={"Host": f"127.0.0.1:{self.port}"})
+            r = c.getresponse()
+            body = r.read()
+            c.close()
+            return r.status, r.getheader("Content-Type"), body
+        real, phone.pc_addresses = phone.pc_addresses, lambda: ["192.168.1.23"]
+        try:
+            self.assertEqual(get()[0], 404, "off: no code")
+            self.req("POST", {"on": True})
+            code, kind, body = get()
+            self.assertEqual((code, kind), (200, "image/svg+xml"))
+            self.assertEqual(body.decode(), qr.svg(self.phone.status()["links"][0]))
+            self.assertIn(self.phone.key, self.phone.status()["links"][0])
+        finally:
+            phone.pc_addresses = real
+
 
 if __name__ == "__main__":
     unittest.main()
