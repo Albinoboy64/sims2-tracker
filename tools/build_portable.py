@@ -439,6 +439,55 @@ def copy_runtime(dest):
     return total
 
 
+def newest_embed():
+    """The newest official Windows "embeddable" Python zip in dist/_runtime (python-3.14.10-embed-amd64.zip,
+    from python.org), if there is one. Building from it ships that exact Python, whatever is installed here."""
+    import glob
+    import re
+    found = glob.glob(os.path.join(DIST, "_runtime", "python-*-embed-amd64.zip"))
+    if not found and "--out" in sys.argv:
+        found = glob.glob(os.path.join(ROOT, "dist", "_runtime", "python-*-embed-amd64.zip"))
+    ver = lambda p: tuple(int(x) for x in re.findall(r"\d+", os.path.basename(p))[:3])
+    return max(found, key=ver) if found else None
+
+
+def copy_runtime_from_embed(zpath, dest):
+    """The runtime from Python's own embeddable zip: its program, DLLs and compiled modules (the ones
+    the tracker never uses left out), and its pre-compiled standard library trimmed the same way."""
+    import io
+    import re
+    os.makedirs(os.path.join(dest, "DLLs"), exist_ok=True)
+    total = 0
+
+    def keep(name):
+        return name not in SKIP_FILES and os.path.splitext(name)[1] not in SKIP_EXT and not name.startswith(SKIP_PREFIX)
+    with zipfile.ZipFile(zpath) as src:
+        lib_name = next(n for n in src.namelist() if re.fullmatch(r"python3\d+\.zip", n))
+        ver = lib_name[6:-4]
+        for info in src.infolist():
+            base = info.filename
+            if "/" in base or base in (lib_name, "python.cat") or base.endswith("._pth") or not keep(base):
+                continue
+            in_dlls = base.endswith(".pyd") or (base.endswith(".dll") and not base.startswith(("python", "vcruntime")))
+            target = os.path.join(dest, "DLLs" if in_dlls else "", base)
+            with open(target, "wb") as f:
+                f.write(src.read(info))
+            total += info.file_size
+        with zipfile.ZipFile(io.BytesIO(src.read(lib_name))) as lib, \
+                zipfile.ZipFile(os.path.join(dest, lib_name), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as out:
+            for info in lib.infolist():
+                parts = info.filename.split("/")
+                if parts[0] in SKIP_DIRS or any(p in SKIP_DIRS for p in parts[:-1]):
+                    continue
+                if info.filename.endswith(".pyc") and not keep(parts[-1][:-1]):
+                    continue
+                out.writestr(info, lib.read(info))
+        total += os.path.getsize(os.path.join(dest, lib_name))
+    with open(os.path.join(dest, f"python{ver}._pth"), "w", encoding="ascii") as f:
+        f.write(f"python{ver}.zip\nDLLs\n..\\app\n")
+    return total
+
+
 def run_tests():
     """Every build runs the tests in tests\\ first; a failing test stops the build."""
     print("running tests...")
@@ -488,8 +537,13 @@ def main():
     for f in APP_FILES:
         shutil.copy2(os.path.join(ROOT, f), os.path.join(OUT, "app", f))
     print("app copied")
-    size = copy_runtime(os.path.join(OUT, "runtime"))
-    print(f"runtime copied ({size / 1e6:.0f} MB)")
+    embed = newest_embed()
+    if embed:
+        size = copy_runtime_from_embed(embed, os.path.join(OUT, "runtime"))
+        print(f"runtime from {os.path.basename(embed)} ({size / 1e6:.0f} MB)")
+    else:
+        size = copy_runtime(os.path.join(OUT, "runtime"))
+        print(f"runtime copied from this PC's Python ({size / 1e6:.0f} MB)")
 
     build = os.path.join(DIST, "_build")
     os.makedirs(build, exist_ok=True)

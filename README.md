@@ -269,7 +269,9 @@ internet is the update check on this GitHub page (you can turn it off in
 - **From the source files:** double-click **Start Tracker.bat** (needs Python 3,
   standard library only). To build the portable app: `py tools\build_portable.py`
   (it keeps an existing `dist\Sims 2 Tracker\data` folder, and the zip never
-  includes it). The build runs the tests in `tests\` first and stops if any
+  includes it). If `dist\_runtime` holds Python's official Windows embeddable zip
+  (for example `python-3.14.10-embed-amd64.zip` from python.org), the app's private
+  Python is made from it; otherwise from the Python installed on the PC. The build runs the tests in `tests\` first and stops if any
   fail; run them yourself with `py -m unittest discover -s tests`. They use
   temporary fake neighborhoods, never real saves.
 - The page is served at http://127.0.0.1:8722 and only answers requests from its
