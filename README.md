@@ -101,7 +101,8 @@ Fears.
 
 - **🔄 Rotation:** works by itself. A household counts as played when the game
   saves its lot. Households are numbered in the order you play them (or drag
-  them into your own order). **Up next** shows who's due. Choose how many Sim
+  them into your own order). **Up next** shows who's due, with a **📝 Plan for the next
+    session** (birthdays due, promotions, goals, wants) you can save as a picture. Choose how many Sim
   days each household plays per turn, for everyone or one household. **Age
   Balance** shows when a household drifts ahead or behind in age, and the **Play
   Log** lists every session with its real time and Sim days.

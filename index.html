@@ -3746,6 +3746,58 @@ function promoHtml(s) {
     + (rows.length ? `<ul>${rows.map(r => `<li>${r.ok ? '<span class="ok">✓</span> ' : ""}${r.html}</li>`).join("")}</ul>` : "")
     + `<div class="hint" style="margin-top:6px">${missing.length ? `Still needs ${missing.length} thing${missing.length > 1 ? "s" : ""} above.` : `<span class="ok">✓ Has everything needed.</span>`} Promotions also need a good mood and job performance.</div></div>`;
 }
+/* Everything worth knowing before you play the household that's up next. */
+function planItems(f) {
+  const sims = simsByGuid(), out = [];
+  for (const s of f.members.map(g => sims.get(g)).filter(s => s && !s.dead && !s.gone)) {
+    const bits = [];
+    if (s.age_days_left != null && s.age_days_left <= 3) bits.push(`🎂 grows up in ${s.age_days_left} day${s.age_days_left === 1 ? "" : "s"}`);
+    const n = nextReq(s);
+    if (n && !n.top) {
+      const miss = Object.entries(n.req).filter(([k, need]) => (k === "friends" ? famFriends(f) : skillPts(s.skills?.[k])) < need)
+        .map(([k, need]) => k === "friends" ? `${need} family friends` : `${SKILLS.find(x => x[0] === k)?.[1]} ${need}`);
+      bits.push(miss.length ? `💼 promotion needs ${miss.join(", ")}` : "💼 ready for a promotion");
+    }
+    const g = data.goals?.[s.guid];
+    if (g && !g.achieved_at) bits.push(`🎯 goal: ${g.title}`);
+    if (s.grade && /[DF]/.test(s.grade)) bits.push(`📚 school grade ${s.grade}`);
+    if (s.wants?.length) bits.push(`⭐ wants: ${s.wants.slice(0, 2).join(", ")}`);
+    if (bits.length) out.push([fullName(s), bits]);
+  }
+  return out;
+}
+function sessionPlanHtml(f) {
+  const items = planItems(f);
+  return `<div class="promo plan" style="margin-bottom:14px"><b>📝 Plan for the next session</b>`
+    + (items.length ? `<ul>${items.map(([n, b]) => `<li><b>${esc(n)}</b>: ${esc(b.join(" · "))}</li>`).join("")}</ul>`
+      : `<p class="hint" style="margin:4px 0">Nothing urgent for the ${esc(f.name)}s: no birthdays due, promotions or goals close.</p>`)
+    + `<button class="btn small" id="planSave" type="button">📷 Save as a picture</button></div>`;
+}
+function planSave(f) {
+  const items = planItems(f), W = 860, pad = 24, lines = [];
+  const c0 = document.createElement("canvas").getContext("2d");
+  c0.font = "15px Segoe UI, system-ui, sans-serif";
+  const wrap = text => { const words = text.split(" "), out = []; let l = "";
+    for (const w of words) { if (c0.measureText(l + " " + w).width > W - pad * 3 && l) { out.push(l); l = w; } else l = l ? l + " " + w : w; }
+    if (l) out.push(l); return out; };
+  items.forEach(([n, b]) => { lines.push(["b", n]); b.forEach(x => wrap(x).forEach((l, i) => lines.push(["", (i ? "    " : "• ") + l]))); });
+  const cv = document.createElement("canvas"), c = cv.getContext("2d");
+  cv.width = W; cv.height = 90 + Math.max(1, lines.length) * 24 + pad;
+  c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height);
+  c.fillStyle = "#1c2620"; c.font = "700 24px Segoe UI, system-ui, sans-serif"; c.fillText(`Next session: the ${f.name} household`, pad, 42);
+  c.font = "14px Segoe UI, system-ui, sans-serif"; c.fillStyle = "#56645b"; c.fillText(`${data.name} · ${new Date().toLocaleDateString()}`, pad, 66);
+  let y = 100;
+  if (!lines.length) { c.fillStyle = "#1c2620"; c.fillText("Nothing urgent: no birthdays due, promotions or goals close.", pad, y); }
+  for (const [kind, text] of lines) { c.fillStyle = "#1c2620"; c.font = (kind ? "600 " : "") + "15px Segoe UI, system-ui, sans-serif"; c.fillText(text, pad + (kind ? 0 : 12), y); y += 24; }
+  cv.toBlob(blob => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `Next session ${f.name}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("📷 Saved to your Downloads folder");
+  });
+}
 function familyPromoHtml(f) {
   const sims = simsByGuid();
   const items = f.members.map(g => sims.get(g)).filter(s => s && !s.dead && nextReq(s) && !nextReq(s).top).map(s => {
@@ -4174,6 +4226,7 @@ function renderRotationPanel() {
         + `<div class="hint" style="margin-top:4px">${lastPlayedText(next, true)}`
         + (nextInfo.target ? ` · play <b>${daysTxt(Math.max(1, nextInfo.target - (nextInfo.round_days || 0)))}</b>${nextInfo.round_days ? " more" : ""} this turn`
            : rd.typical_days ? ` · play about <b>${daysTxt(Math.max(1, rd.typical_days - (nextInfo.drift || 0)))}</b> to keep in step` : driftTxt(nextInfo.drift)) + `</div></div>` : "")
+      + (next ? sessionPlanHtml(next) : "")
       + turnBoxHtml() + awayChoiceHtml(r)
       + (order.length > 1 ? `<div class="draghint">✋ <span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
         + (r.fixed?.length ? ` You're using your own order. <button class="btn link small" id="rotAuto" style="padding:0">Use Automatic Order</button>` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
@@ -4185,6 +4238,7 @@ function renderRotationPanel() {
       + `If you play someone else while a household is up next, the tracker notices and asks what to do. Drag a household by the ⠿ grip to change the order.</p>`
       + (r.tracked ? `<p class="hint"><button class="btn link small" id="rotBreak" style="padding:0">Start a New Round</button> (if you want to begin again before everyone has had a turn)</p>` : "");
     wireRotationDrag($("#rotList"));
+    $("#planSave")?.addEventListener("click", () => planSave(next));
     $("#awayMode")?.addEventListener("change", async e => {
       const v = e.target.value;
       try { await setPref("rotation_away", v === "together" ? null : v); await refresh(true); renderPanel();
