@@ -243,6 +243,10 @@ class ScanTests(TempCase):
         self.assertEqual(len(same), 1)
         self.assertEqual(len(same[0]["files"]), 6)
         self.assertIn("installed twice", same[0]["detail"])
+        self.put(os.path.join("Hair", "Set", "Blue.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("Blue"), False)])
+        same = [f for f in ccscan.scan(self.dl, FakeGame())["findings"] if f["kind"] == "same_file"][0]
+        self.assertEqual(sorted(same["extra"]), [os.path.join("Hair", "Set again", n) for n in ("Black.package", "Brown.package", "Red.package")],
+                         "the copies in the folder that's only a repeat are the extra ones, whatever sorts first")
 
     def test_recolours_of_one_missing_mesh_are_one_finding(self):
         for colour in ("red", "blue"):

@@ -739,6 +739,10 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .cc-what { display: flex; gap: 12px; align-items: flex-start; margin: 6px 0 8px 22px; font-family: system-ui, "Segoe UI", sans-serif; }
 .cc-what img { border-radius: 8px; background: repeating-conic-gradient(#d9d9d9 0 25%, #f4f4f4 0 50%) 0 / 16px 16px; flex: none; }
 .cc-nopic { width: 96px; height: 96px; display: grid; place-items: center; font-size: 34px; background: var(--panel-2); border-radius: 8px; flex: none; }
+.cc-fix { margin: 8px 0 0; }
+.cc-changes code { overflow-wrap: anywhere; }
+.cc-change-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.ask-list { margin: 0 0 8px; padding-left: 20px; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
 .cc-affects { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); }
 .cc-affects ul { margin: 4px 0 0; padding-left: 18px; }
 .cc-why p { color: var(--muted); }
@@ -2267,7 +2271,9 @@ async function ccRefresh(autoStart) {
   }
   if (st.state === "error") { $("#ccBody").innerHTML = `<p class="hint">${esc(st.error || "The check didn't finish.")}</p><button class="btn small" data-cc="start">Try again</button>`; return; }
   if (st.state === "stopped") { $("#ccBody").innerHTML = `<p class="hint">The check was stopped.</p><button class="btn small" data-cc="start">Check again</button>`; return; }
-  ccLast = st; renderCc();
+  ccLast = st;
+  try { ccMods = await api(`/api/mods?instance=${ccInst}`); } catch { ccMods = null; }
+  renderCc();
 }
 /* A finding's files, each with a button to see it in File Explorer. Files that clash are listed in the
    order the game reads them, the last one marked as the one that probably wins. */
@@ -2280,8 +2286,91 @@ function ccFilesHtml(f) {
       + ccUsedChip(x)
       + ` <button class="btn link small" data-cc-what="${esc(x)}" aria-expanded="false" title="A picture from the file's own texture, and what kind of item it is">👁 What is it?</button>`
       + ` <button class="btn link small" data-cc-show="${esc(x)}" title="Open the folder with this file picked out">📂 Show in File Explorer</button>`
-      + `<div class="cc-what" hidden></div></div>`).join("") + `</div>` + ccAffectsHtml(files);
+      + ` <button class="btn link small" data-cc-aside="${esc(x)}" title="Move it out of Downloads into the tracker's backup folder (Undo puts it back)">📦 Put aside</button>`
+      + (f.order && files.length > 1 ? ` <button class="btn link small" data-cc-keep="${esc(x)}" title="Put aside the other files here, keep this one">✔ Keep only this one</button>` : "")
+      + `<div class="cc-what" hidden></div></div>`).join("") + `</div>` + ccAffectsHtml(files) + ccFixHtml(f);
 }
+/* A one-click fix for the findings that have an obvious one (it only ever puts files aside; Undo puts them back). */
+function ccFixHtml(f) {
+  if (f.extra?.length) return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.extra))}" data-cc-why="extra copies">📦 Put aside the ${f.extra.length} extra cop${f.extra.length === 1 ? "y" : "ies"}</button></p>`;
+  if (["broken", "wrong_game", "sims2pack", "archive", "program", "missing_mesh"].includes(f.kind) && f.files.length)
+    return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.files))}" data-cc-why="${esc(CC_KIND[f.kind]?.[1] || f.kind)}">📦 Put ${f.files.length === 1 ? "it" : `all ${f.files.length}`} aside</button></p>`;
+  return "";
+}
+/* Put files aside: only on a click, only with the game closed; a file a neighborhood uses needs a second, clear yes. */
+async function ccAside(files, why) {
+  const list = files.slice(0, 12).map(x => `<li>${esc(x)}</li>`).join("") + (files.length > 12 ? `<li>…and ${files.length - 12} more</li>` : "");
+  if (!await ask({title: `Put aside ${files.length === 1 ? "this file" : `${files.length} files`}?`,
+      html: `<ul class="ask-list">${list}</ul><p>${files.length === 1 ? "It moves" : "They move"} out of your Downloads folder into the tracker's backup folder: nothing is deleted. Before the first change the tracker records every file in Downloads, so <b>↩ Undo</b> puts everything back exactly. The game must be closed.</p>`,
+      ok: "📦 Put Aside"})) return;
+  let r = await fetch("/api/mods", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({instance: ccInst, action: "aside", files, reason: why || ""})});
+  let j = await r.json().catch(() => ({}));
+  if (r.status === 409 && j.used) {
+    const who = Object.entries(j.used).map(([file, u]) => `<li><b>${esc(file)}</b>: ${esc(u.sims.slice(0, 10).map(([h, n]) => `${n} (${h})`).concat(u.lots.slice(0, 10).map(([h, l, o]) => `${o} on ${l}, or was (${h})`)).join(", "))}</li>`).join("");
+    if (!await ask({title: "Your neighborhoods use these files", danger: true, ok: "Put Aside Anyway",
+        html: `<ul class="ask-list">${who}</ul><p>Without them, those Sims lose that hair or clothing in game (the game picks something else) and the objects vanish from their lots. <b>↩ Undo</b> brings the files back, but if you play and save in between, the game may already have changed those Sims and lots.</p>`})) return;
+    r = await fetch("/api/mods", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({instance: ccInst, action: "aside", files, reason: why || "", confirm_used: true})});
+    j = await r.json().catch(() => ({}));
+  }
+  if (!r.ok) return toast(j.error || "That didn't work.", true);
+  toast(`📦 Put aside ${j.moved} file${j.moved === 1 ? "" : "s"}. ↩ Undo is at the top.`);
+  try { await api("/api/ccscan", {instance: ccInst}); } catch {}
+  ccRefresh(false);
+}
+/* The open change set, at the top of the report: what was put aside, Undo, and "It works". */
+let ccMods = null;
+function ccModsHtml() {
+  const o = ccMods?.open;
+  if (!o) return "";
+  const n = o.actions.length;
+  return `<div class="banner cc-changes" role="status">🗂 <div><b>You put aside ${n} file${n === 1 ? "" : "s"} on ${esc(when(o.made))}.</b> ${n === 1 ? "It's" : "They're"} kept in <code>${esc(o.folder)}</code>, so nothing is lost.`
+    + ` ${ccMods.played ? "You've played since: if everything looked right, clear the backups." : "Play a little to check everything looks right, then come back here (the tracker asks when the game closes)."}`
+    + `<div class="cc-change-btns"><button class="btn small" data-cc-undo>↩ Undo: put everything back</button><button class="btn small primary" data-cc-works>✅ Everything works: clear the backups</button></div></div></div>`;
+}
+async function ccUndo() {
+  if (!await ask({title: "Put everything back?", ok: "↩ Undo", html: "<p>Every file this change put aside goes back into Downloads, exactly as it was. The game must be closed.</p>"})) return;
+  let r;
+  try { r = await api("/api/mods", {instance: ccInst, action: "undo"}); } catch (e) { return toast(e.message, true); }
+  toast(`↩ Put back ${r.restored} file${r.restored === 1 ? "" : "s"}` + (r.differences.length ? `. ${r.differences.join(" · ")}` : ". Downloads is exactly as it was."), r.differences.some(x => /missing|changed/.test(x)), 9000);
+  try { await api("/api/ccscan", {instance: ccInst}); } catch {}
+  ccRefresh(false);
+}
+async function ccWorks() {
+  if (!await ask({title: "Clear the backups?", ok: "✅ Clear Them", html: "<p>The files you put aside go to the Recycle Bin (you can still get them back from there), and this change can no longer be undone.</p>"})) return;
+  try { await api("/api/mods", {instance: ccInst, action: "confirm"}); } catch (e) { return toast(e.message, true); }
+  toast("✅ Backups cleared (to the Recycle Bin)");
+  ccRefresh(false);
+}
+/* When the game closes after a change, ask once whether everything worked (any game folder). */
+let modsAsking = false;
+async function askAfterPlay() {
+  if (modsAsking || trackerClosed || document.hidden || $("#ask").open) return;
+  let res;
+  try { res = await api("/api/mods/pending"); } catch { return; }
+  const p = res.pending?.[0];
+  if (!p) return;
+  modsAsking = true;
+  try {
+    const n = p.open.actions.length;
+    const works = await ask({title: "Did everything work in the game?", ok: "✅ Yes, Clear the Backups", no: "No, or not sure…",
+      html: `<p>On ${esc(when(p.open.made))} you put aside ${n} custom content file${n === 1 ? "" : "s"}${instances.length > 1 ? ` in ${esc(p.game)}` : ""}, and you've played since.</p><p>If everything looked right, the tracker can send the backups to the Recycle Bin.</p>`});
+    if (works) {
+      await api("/api/mods", {instance: p.instance, action: "confirm"});
+      toast("✅ Backups cleared (to the Recycle Bin)");
+      return;
+    }
+    const back = await ask({title: "Put everything back?", ok: "↩ Put Everything Back", no: "Ask Me After Next Time",
+      html: "<p>Every file you put aside goes back into Downloads, exactly as it was.</p>"});
+    if (back) {
+      const r = await api("/api/mods", {instance: p.instance, action: "undo"});
+      toast(`↩ Put back ${r.restored} file${r.restored === 1 ? "" : "s"}.`, false, 6000);
+    } else {
+      await api("/api/mods", {instance: p.instance, action: "later"});
+    }
+  } catch (e) { toast(e.message, true); } finally { modsAsking = false; }
+}
+setTimeout(askAfterPlay, 4000);
+setInterval(askAfterPlay, 60e3);
 /* Who'd notice if a file went: Sims wearing its hair or clothes, lots with its objects (see ccdeps.py). */
 const ccUsed = x => ccLast?.report?.used_by?.[x];
 function ccUsedChip(x) {
@@ -2313,7 +2402,7 @@ function renderCc() {
     && (!q || [f.detail, ...f.files, ...(f.items || [])].some(x => String(x).toLowerCase().includes(q))));
   const groups = {};
   shown.forEach(f => (groups[f.kind] ||= []).push(f));
-  let html = `<div class="tiles">`
+  let html = ccModsHtml() + `<div class="tiles">`
     + `<div class="tile"><b>Files in Downloads</b><span>${r.packages.toLocaleString()}</span><small>packages · ${size(r.size)}${r.files > r.packages ? ` · ${r.files - r.packages} other files` : ""}</small></div>`
     + `<div class="tile"><b>Problems</b><span>${c.problem || 0}</span><small>stop things working</small></div>`
     + `<div class="tile"><b>Worth a look</b><span>${c.note || 0}</span><small>may slow the game or look odd</small></div>`
@@ -2347,6 +2436,17 @@ function renderCc() {
 }
 $("#ccBody").addEventListener("click", async e => {
   const f = e.target.closest("[data-ccf]"); if (f) { ccFilter = f.dataset.ccf; return renderCc(); }
+  const aside = e.target.closest("[data-cc-aside]");
+  if (aside) return ccAside([aside.dataset.ccAside], "");
+  const keep = e.target.closest("[data-cc-keep]");
+  if (keep) {
+    const item = keep.closest(".cc-item"), others = [...item.querySelectorAll("[data-cc-keep]")].map(b => b.dataset.ccKeep).filter(x => x !== keep.dataset.ccKeep);
+    return ccAside(others, "kept " + keep.dataset.ccKeep);
+  }
+  const fix = e.target.closest("[data-cc-fix]");
+  if (fix) return ccAside(JSON.parse(fix.dataset.ccFix), fix.dataset.ccWhy);
+  if (e.target.closest("[data-cc-undo]")) return ccUndo();
+  if (e.target.closest("[data-cc-works]")) return ccWorks();
   const what = e.target.closest("[data-cc-what]");
   if (what) {
     const box = what.parentElement.querySelector(".cc-what");
@@ -4147,12 +4247,12 @@ document.addEventListener("click", async e => {
 /* ---------- neighborhood versions & backups ---------- */
 /* A question in a pop-up box. Resolves to the typed text (or true when there's nothing to type), or null if cancelled.
    mustType: the OK button only works once that exact text (any capitals) is typed. */
-function ask({title, html, ok, danger, input, mustType, blocked}) {
+function ask({title, html, ok, no, danger, input, mustType, blocked}) {
   return new Promise(resolve => {
     const d = $("#ask");
     d.innerHTML = `<form><h2 id="askTitle">${esc(title)}</h2><div class="ask-body">${html || ""}</div>`
       + (input ? `<label class="ask-field">${esc(input.label)}<input id="askIn" maxlength="80" autocomplete="off" spellcheck="false" value="${esc(input.value || "")}" placeholder="${esc(input.placeholder || "")}"></label>` : "")
-      + `<div class="ask-btns"><button type="button" class="btn" id="askNo">Cancel</button><button type="submit" class="btn ${danger ? "danger-fill" : "primary"}" id="askOk">${esc(ok)}</button></div></form>`;
+      + `<div class="ask-btns"><button type="button" class="btn" id="askNo">${esc(no || "Cancel")}</button><button type="submit" class="btn ${danger ? "danger-fill" : "primary"}" id="askOk">${esc(ok)}</button></div></form>`;
     const inp = $("#askIn"), okb = $("#askOk");
     const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
     const check = () => { okb.disabled = !!blocked || (mustType != null ? !same(inp.value, mustType) : !!inp && !inp.value.trim()); };

@@ -918,6 +918,11 @@ class Store:
             self.conn.execute("INSERT OR IGNORE INTO game_runs VALUES (?,?)", (start, now))
             self.conn.execute("UPDATE game_runs SET seen=? WHERE start=?", (now, start))
 
+    def game_runs_since(self, t):
+        """Start times of the game runs that began after `t` (oldest first)."""
+        with self.lock:
+            return [r["start"] for r in self.conn.execute("SELECT start FROM game_runs WHERE start > ? ORDER BY start", (t,))]
+
     def sessions(self):
         """Play sessions worked out from lot saves: [{hood, fam, start, end}].
 

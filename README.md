@@ -234,7 +234,17 @@ Fears.
   recolour, a mod and what it changes, a mesh). Files your neighborhoods use say
   so (**worn by** Sims, **on** lots now or before), with a warning before you take
   them out. **📂 Show in File Explorer** opens the folder with that file picked
-  out. It only reads files.
+  out.
+  **📦 Put aside** (on any file, or one click for the obvious fixes: extra
+  copies, damaged files, files for another game, recolours missing their mesh,
+  or **✔ Keep only this one** where mods clash) moves files out of Downloads into
+  the tracker's own backup folder, only when you click and only with the game
+  closed. Nothing is deleted. Before the first change the tracker records every
+  file in Downloads (and so its load order); **↩ Undo** puts everything back
+  exactly as it was and checks it. Files your neighborhoods use need a second,
+  clear yes. When you close the game after a change, the tracker asks whether
+  everything worked: yes sends the backups to the Recycle Bin, no puts
+  everything back (or it asks again next time).
 
 ### Versions & Backups
 
@@ -365,7 +375,7 @@ internet is the update check on this GitHub page (you can turn it off in
   (neighborhood backups), `build_tables.py` (career and want names, pay and hours
   from the installed game), `updater.py`, `xlsx.py` (Excel export) and
   `hoodversions.py` (neighborhood versions: the only code that changes the game's
-  Neighborhoods folder, by moving whole neighborhood folders when you ask),
+  Neighborhoods folder, by moving whole neighborhood folders when you ask), `modchanges.py` (the only code that changes a Downloads folder: custom content put aside, put back or cleared when you click), `ccdeps.py` (who uses each custom content file),
   `discovery.py` (finds the game's installs and save folders), `cc.py` (custom content a neighborhood's Sims use),
   `ccscan.py` (the full custom content checker for a Downloads folder), `hoodmap.py`
   (the neighborhood map: land, water, roads, trees and lots read from the save, and who lived where), `safefile.py`
@@ -401,7 +411,12 @@ internet is the update check on this GitHub page (you can turn it off in
   ModTheSims). Who uses a file (`ccdeps.py`): a Sim's character file lists the
   parts it wears (3IDR, by group and instance); a lot's object table (`objt`)
   lists each kind of object the lot has loaded, ID, name, ID, so a custom object
-  found there is on that lot now or was before.
+  found there is on that lot now or was before. Changes to Downloads
+  (`modchanges.py`) are the only place the tracker writes there: each change set
+  keeps its record of Downloads and the put-aside files under
+  `data\Custom Content Changes`, writes each step down before doing it (so a
+  crash halfway is finished at the next start), and copies and checks a file
+  before the original goes when it moves between drives.
 - How the save is read: aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come

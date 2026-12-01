@@ -56,6 +56,12 @@ def tidy_leftovers(data_dir, app_dir):
         for n in names:
             if n.endswith(TEMP) or n in extra or (folder.endswith("backups") and n.endswith(".db.part")):
                 _drop(os.path.join(folder, n), gone)
+    # Custom content change sets: a set being made, or a file being copied in, ends in TEMP.
+    for dp, dirs, files in os.walk(os.path.join(data_dir, "Custom Content Changes"), topdown=True):
+        for n in dirs + files:
+            if n.endswith(TEMP):
+                _drop(os.path.join(dp, n), gone)
+        dirs[:] = [d for d in dirs if not d.endswith(TEMP)]
     # Stored neighborhood versions: a copy cut short is a "<folder>.tracker-part" (".part" before v6.28)
     # in the version's own folder, which then has nothing else in it.
     shelves = os.path.join(data_dir, "Neighborhood Versions")

@@ -32,6 +32,7 @@ import discovery
 import cc
 import ccdeps
 import ccscan
+import modchanges
 import phone
 import face3d
 import health
@@ -44,7 +45,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.38"
+VERSION = "6.39"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -798,6 +799,8 @@ class App:
         self.ccjobs, self.ccjob_lock = {}, threading.Lock()   # game folder (instance id) -> its latest full check
         self.map_jobs, self.map_lock = set(), threading.Lock()   # neighborhoods whose backups are being read for the map
         self.packs_cache, self.space_cache = (0, None), (0.0, None)
+        # changes to each game's Downloads folder, only on the player's click (see modchanges.py)
+        self.changes = modchanges.Changes(watcher.data_dir) if watcher is not None else None
 
 
 class Server(ThreadingHTTPServer):
@@ -1048,6 +1051,59 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             job["progress"], job["finished"] = 1.0, time.time()
 
+    def _mods_status(self, inst_id):
+        st = self.app.changes.status(inst_id) if self.app.changes else None
+        if not st:
+            return {"open": None, "ask": False, "game": self.watcher.game_running}
+        runs = self.store.game_runs_since(st["made"])
+        played = bool(runs) and not self.watcher.game_running
+        return {"open": {k: st[k] for k in ("made", "actions", "folder")}, "played": played,
+                "ask": played and runs[-1] != st.get("asked_after"), "last_run": runs[-1] if runs else None,
+                "game": self.watcher.game_running}
+
+    def _mods_action(self, body):
+        inst_id, action = body.get("instance"), body.get("action")
+        if not isinstance(inst_id, int) or action not in ("aside", "undo", "confirm", "later") or not self.app.changes:
+            return self._send(400, {"error": "bad request"})
+        inst, folder = self._cc_folder(inst_id)
+        if not inst:
+            return self._send(404, {"error": "That game folder isn't known to the tracker."})
+        if action == "later":
+            st = self._mods_status(inst_id)
+            self.app.changes.mark_asked(inst_id, st.get("last_run"))
+            return self._send(200, {"ok": True})
+        if action == "confirm":
+            return self._send(200, {"ok": self.app.changes.confirm(inst_id)})
+        if self.watcher.game_running or game_start_time() is not None:
+            return self._send(409, {"error": "Close The Sims 2 first: the game reads these files while it runs."})
+        if action == "undo":
+            try:
+                return self._send(200, self.app.changes.undo(inst_id))
+            except OSError as e:
+                log.exception("Undo of custom content changes failed")
+                return self._send(500, {"error": f"Windows wouldn't let the tracker move a file back ({e.strerror or e}). Nothing else was changed."})
+        files = body.get("files")
+        if not isinstance(files, list) or not files or len(files) > 500 or not all(isinstance(f, str) for f in files):
+            return self._send(400, {"error": "bad request"})
+        if any(not ccscan.file_in(folder, f) for f in files):
+            return self._send(400, {"error": "Some of those files aren't in the Downloads folder any more. Check again first."})
+        if body.get("confirm_used") is not True:   # never move what a neighborhood uses without a clear yes
+            names = {h["folder"]: h["name"] for h in self.store.hoods() if h["instance"] == inst_id}
+            index = ccdeps.downloads_index(folder)
+            wanted = {os.path.normcase(f) for f in files}
+            index = {"parts": {k: [r for r in v if os.path.normcase(r) in wanted] for k, v in index["parts"].items()},
+                     "objects": {k: [o for o in v if os.path.normcase(o[0]) in wanted] for k, v in index["objects"].items()}}
+            index = {"parts": {k: v for k, v in index["parts"].items() if v}, "objects": {k: v for k, v in index["objects"].items() if v}}
+            used = ccdeps.dependents(os.path.dirname(folder), index, names) if index["parts"] or index["objects"] else {}
+            if used:
+                return self._send(409, {"error": "Your neighborhoods use some of these files.", "used": used})
+        try:
+            moved = self.app.changes.put_aside(inst_id, folder, files, str(body.get("reason") or "")[:200])
+        except OSError as e:
+            log.exception("Putting custom content aside failed")
+            return self._send(500, {"error": f"Windows wouldn't let the tracker move a file ({e.strerror or e}). Close anything using it and try again."})
+        return self._send(200, {"moved": moved, **self._mods_status(inst_id)})
+
     def _cc_status(self, inst_id):
         inst, folder = self._cc_folder(inst_id)
         if not inst:
@@ -1261,6 +1317,19 @@ class Handler(BaseHTTPRequestHandler):
                 pic = d.pop("picture")
                 d["picture"] = "data:image/png;base64," + base64.b64encode(pic).decode() if pic else None
                 return self._send(200, d)
+            if path == "/api/mods":   # the open custom content change set of one game folder, if any
+                try:
+                    inst_id = int(qs.get("instance", [""])[0])
+                except ValueError:
+                    return self._send(400, {"error": "bad request"})
+                return self._send(200, self._mods_status(inst_id))
+            if path == "/api/mods/pending":   # change sets the game has been played with since (ask if it all works)
+                out = []
+                for inst in self.store.instances():
+                    st = self._mods_status(inst["id"])
+                    if st.get("ask"):
+                        out.append({"instance": inst["id"], "game": inst.get("label") or os.path.basename(inst["path"]), **st})
+                return self._send(200, {"pending": out})
             if path == "/api/ccscan":   # the custom content checker's progress and report for one game folder
                 try:
                     inst_id = int(qs.get("instance", [""])[0])
@@ -1717,6 +1786,8 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         ph.stop()
                 return self._send(200, ph.status())
+            if path == "/api/mods":   # put files aside, undo, or confirm it all works (only on a click, game closed)
+                return self._mods_action(body)
             if path == "/api/ccscan":   # start (or stop) a custom content check: it only reads files
                 inst_id = body.get("instance")
                 if not isinstance(inst_id, int) or body.get("action", "start") not in ("start", "stop", "show"):
@@ -1913,6 +1984,14 @@ def main():
     watcher.idle_limit = args.exit_when_idle or None
     ph = phone.Phone(store, contact=lambda: setattr(watcher, "last_contact", time.time()), page=phone_page)
     srv.app = watcher.app = App(store, watcher, ph, srv)
+    if game_start_time() is None:   # a custom content move a crash cut short is finished first
+        for inst in store.instances():
+            try:
+                done = srv.app.changes.recover(inst["id"])
+                if done:
+                    log.warning("Custom content: finished putting aside %s after a crash", done)
+            except (OSError, ValueError):
+                log.exception("Couldn't finish an interrupted custom content change")
     watcher.start()
     if store.setting("phone_on", False):
         ph.start()

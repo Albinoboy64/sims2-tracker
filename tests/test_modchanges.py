@@ -1,0 +1,158 @@
+"""v6.39: changes to Downloads (custom content), only on a click, with the game closed, always reversible:
+a record of Downloads first, files put aside (never deleted), Undo back to exactly the record, a crash
+halfway finished at the next start, and files the neighborhoods use only moved after a clear yes."""
+import http.client
+import json
+import os
+import time
+import unittest
+
+from helpers import TempCase, package
+from test_ccdeps import gzps, idr
+from test_ccscan import T, bhav
+
+import modchanges
+import safefile
+import server
+
+
+class ChangeSetTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.dl = os.path.join(self.game, "Downloads")
+        for name in ("a.package", os.path.join("Hair", "b.package"), os.path.join("Hair", "c.package")):
+            package(os.path.join(self.dl, name), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav(name), False)])
+        self.changes = modchanges.Changes(self.data)
+
+    def files(self):
+        return sorted(r[0] for r in modchanges.snapshot(self.dl))
+
+    def test_put_aside_then_undo_is_exactly_as_before(self):
+        before = modchanges.snapshot(self.dl)
+        self.assertEqual(self.changes.put_aside(self.inst, self.dl, ["a.package", os.path.join("Hair", "c.package")], "test"), 2)
+        self.assertEqual(self.files(), [os.path.join("Hair", "b.package")])
+        st = self.changes.status(self.inst)
+        self.assertEqual(len(st["actions"]), 2)
+        self.assertTrue(os.path.isfile(os.path.join(st["folder"], "a.package")), "kept in the change set, not deleted")
+        r = self.changes.undo(self.inst)
+        self.assertEqual((r["restored"], r["differences"]), (2, []))
+        self.assertEqual(modchanges.snapshot(self.dl), before)
+        self.assertIsNone(self.changes.status(self.inst), "the set is closed")
+
+    def test_undo_leaves_files_added_since_and_says_so(self):
+        self.changes.put_aside(self.inst, self.dl, ["a.package"])
+        package(os.path.join(self.dl, "new.package"), [(T["BHAV"], 0x7FD46CD0, 0x11, bhav("New"), False)])
+        r = self.changes.undo(self.inst)
+        self.assertEqual(r["differences"], ["new.package is new (added since; left as it is)"])
+        self.assertIn("new.package", self.files())
+
+    def test_it_works_clears_the_backups(self):
+        self.changes.put_aside(self.inst, self.dl, ["a.package"])
+        folder = self.changes.status(self.inst)["folder"]
+        self.assertTrue(self.changes.confirm(self.inst))
+        self.assertFalse(os.path.exists(folder))
+        self.assertNotIn("a.package", self.files())
+
+    def test_only_files_inside_downloads(self):
+        outside = package(os.path.join(self.data, "x.package"), [(T["BHAV"], 1, 1, bhav("X"), False)])
+        self.assertEqual(self.changes.put_aside(self.inst, self.dl, ["..\\..\\data\\x.package", outside, "missing.package"]), 0)
+        self.assertTrue(os.path.exists(outside))
+
+    def test_a_crash_halfway_is_finished_at_the_next_start(self):
+        self.changes.put_aside(self.inst, self.dl, ["a.package"])     # opens the set
+        folder = os.path.dirname(self.changes.status(self.inst)["folder"])
+        st = json.load(open(os.path.join(folder, "state.json"), encoding="utf-8"))
+        src = os.path.join(self.dl, os.path.join("Hair", "b.package"))
+        st["pending"] = {"kind": "aside", "rel": os.path.join("Hair", "b.package"), "sha256": modchanges.sha256(src), "size": 1, "reason": "", "at": 0}
+        safefile.write_json(os.path.join(folder, "state.json"), st)
+        kept = os.path.join(folder, "files", "Hair", "b.package")
+        os.makedirs(os.path.dirname(kept))
+        with open(src, "rb") as a, open(kept, "wb") as b:
+            b.write(a.read())                                          # copied, then the power went
+        self.assertEqual(self.changes.recover(self.inst), os.path.join("Hair", "b.package"))
+        self.assertFalse(os.path.exists(src))
+        self.assertEqual(len(self.changes.status(self.inst)["actions"]), 2)
+        self.changes.undo(self.inst)
+        self.assertEqual(len(self.files()), 3)
+
+    def test_a_half_made_set_is_tidied_at_start(self):
+        work = os.path.join(self.data, modchanges.ROOT_NAME, f"game-{self.inst}", "2026-12-01 10.00.00" + safefile.TEMP)
+        os.makedirs(work)
+        safefile.tidy_leftovers(self.data, self.tmp)
+        self.assertFalse(os.path.exists(work))
+        self.assertIsNone(self.changes.status(self.inst))
+
+
+class ModsRouteTests(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.dl = os.path.join(self.game, "Downloads")
+        package(os.path.join(self.dl, "hack.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("Hack"), False)])
+        package(os.path.join(self.dl, "worn hair.package"), [(T["GZPS"], 0x5F8BA5E6, 7, gzps(outfit=1), False)])
+        hood = os.path.join(self.hoods_dir, self.CODE)
+        package(os.path.join(hood, "Characters", f"{self.CODE}_User00001.package"), [(T["3IDR"], 1, 1, idr([(0x5F8BA5E6, 7)]), False)])
+        self._game = server.game_start_time
+        server.game_start_time = lambda: None          # the game is closed
+        self.httpd = self.start_server()
+        self.port = self.httpd.server_address[1]
+
+    def tearDown(self):
+        server.game_start_time = self._game
+        super().tearDown()
+
+    def req(self, method, path, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        h = {"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json"}
+        c.request(method, path, body=None if body is None else json.dumps(body), headers=h)
+        r = c.getresponse()
+        data = json.loads(r.read())
+        c.close()
+        return r.status, data
+
+    def test_put_aside_undo_and_status(self):
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["hack.package"]})
+        self.assertEqual((code, r["moved"]), (200, 1))
+        self.assertFalse(os.path.exists(os.path.join(self.dl, "hack.package")))
+        code, st = self.req("GET", f"/api/mods?instance={self.inst}")
+        self.assertEqual(len(st["open"]["actions"]), 1)
+        self.assertFalse(st["ask"], "not played since")
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})
+        self.assertEqual(r["restored"], 1)
+        self.assertTrue(os.path.exists(os.path.join(self.dl, "hack.package")))
+
+    def test_nothing_changes_while_the_game_runs(self):
+        server.game_start_time = lambda: time.time() - 60
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["hack.package"]})
+        self.assertEqual(code, 409)
+        self.assertTrue(os.path.exists(os.path.join(self.dl, "hack.package")))
+
+    def test_a_file_a_sim_wears_needs_a_clear_yes(self):
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["worn hair.package"]})
+        self.assertEqual(code, 409)
+        self.assertEqual(list(r["used"]), ["worn hair.package"])
+        self.assertTrue(os.path.exists(os.path.join(self.dl, "worn hair.package")))
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["worn hair.package"], "confirm_used": True})
+        self.assertEqual((code, r["moved"]), (200, 1))
+
+    def test_after_play_it_asks_once_per_game_run(self):
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["hack.package"]})
+        self.store.game_seen(time.time() + 5)           # the game ran (and has closed) since
+        pending = self.req("GET", "/api/mods/pending")[1]["pending"]
+        self.assertEqual([p["instance"] for p in pending], [self.inst])
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "later"})
+        self.assertEqual(self.req("GET", "/api/mods/pending")[1]["pending"], [], "asked again only after the next game run")
+        self.store.game_seen(time.time() + 30)
+        self.assertEqual(len(self.req("GET", "/api/mods/pending")[1]["pending"]), 1)
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "confirm"})
+        self.assertEqual(self.req("GET", "/api/mods/pending")[1]["pending"], [])
+
+    def test_bad_requests(self):
+        for body in ({"instance": "1", "action": "aside", "files": ["hack.package"]}, {"instance": self.inst, "action": "zap"},
+                     {"instance": self.inst, "action": "aside", "files": "hack.package"}, {"instance": self.inst, "action": "aside", "files": []},
+                     {"instance": self.inst, "action": "aside", "files": ["..\\..\\data\\tracker.db"]}):
+            self.assertEqual(self.req("POST", "/api/mods", body)[0], 400, body)
+        self.assertEqual(self.req("POST", "/api/mods", {"instance": 99, "action": "undo"})[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

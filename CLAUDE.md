@@ -5,8 +5,9 @@ touches their real game or their own copy of the tracker.
 
 ## Safety
 
-- Never write to game files. The only exception is Versions & Backups moving whole neighborhood folders when the
-  owner clicks. Test on copies of saves (a scratch folder with its own `--data` folder and a port other than
+- Never write to game files. The only exceptions, both only when the owner clicks: Versions & Backups moving whole
+  neighborhood folders (`hoodversions.py`), and custom content put aside / put back in a Downloads folder
+  (`modchanges.py`: game closed, a record of Downloads first, never deleting, a second yes for files in use). Test on copies of saves (a scratch folder with its own `--data` folder and a port other than
   8722/8723), never the real `Neighborhoods` folder.
 - Never launch The Sims 2 without asking first.
 - The owner's own tracker runs from their Downloads folder and updates itself from GitHub releases: don't quit it.

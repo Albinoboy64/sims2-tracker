@@ -575,13 +575,20 @@ def scan(folder, game, progress=None, stop=None):
                 twin[f] = k
     for folders, sets in by_folders.items():
         files = [f for group in sets for f in group]
+        # Which copy stays: the one in the folder with the most files (the whole set, not the repeat), then the
+        # first the game reads; the others are the extra copies.
+        per_folder = {}
+        for f in order:
+            per_folder[os.path.dirname(f)] = per_folder.get(os.path.dirname(f), 0) + 1
+        keep = lambda f: (-per_folder.get(os.path.dirname(f), 0), order.get(f, 0))
+        extra = [f for group in sets for f in sorted(group, key=keep)[1:]]
         if len(sets) == 1:
-            add("same_file", "note", files, f"These {len(files)} files are exactly the same.", "Keep one and remove the others: the extra copies only slow loading.")
+            add("same_file", "note", files, f"These {len(files)} files are exactly the same.", "Keep one and remove the others: the extra copies only slow loading.", extra=extra)
         else:
             where = " and ".join(f"“{d or 'Downloads'}”" for d in folders)
             add("same_file", "note", files, f"{len(sets)} files are in {where} more than once, exactly the same: it looks like the same set was installed twice.",
                 "Keep one copy of the set and remove the others: the extra copies only slow loading.",
-                items=sorted({os.path.basename(group[0]) for group in sets})[:12])
+                items=sorted({os.path.basename(group[0]) for group in sets})[:12], extra=extra)
 
     def winner(files):
         """Why the last of these files (in load order) probably wins, in words."""

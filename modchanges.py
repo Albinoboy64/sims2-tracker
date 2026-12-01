@@ -1,0 +1,218 @@
+"""Changes to a game's Downloads folder (custom content), each one reversible.
+
+The tracker reads Downloads to check it (ccscan.py). This is the only code that changes it, and only when the
+player clicks, with the game closed (the server checks both):
+- Before the first change of a "change set", it records every file in Downloads (path, size and SHA-256).
+  That record is also the load order: the game reads Downloads in alphabetical order of each path.
+- "Put aside" moves a file out of Downloads into the change set's own folder in the tracker's data folder
+  (<data>/Custom Content Changes/game-<n>/<set>/files/<the same path>), copied and checked byte for byte
+  before the original goes. Nothing is ever deleted outright.
+- "Undo" puts back everything the set moved and takes out anything it put in, then compares Downloads with
+  the record and says what differs (files you added yourself since are left alone).
+- "It works" sends the set's folder (the put-aside files) to the Recycle Bin.
+Each step is written to the set's state file before it's done, so a crash or power cut halfway is put
+right the next time (see recover()).
+"""
+import hashlib
+import json
+import os
+import shutil
+import threading
+import time
+
+import safefile
+
+ROOT_NAME = "Custom Content Changes"
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def snapshot(downloads):
+    """Every file in Downloads, in the order the game reads them: [[path inside Downloads, size, sha256]]."""
+    out = []
+    for dp, dirs, files in os.walk(downloads):
+        dirs.sort(key=str.lower)
+        for f in files:
+            full = os.path.join(dp, f)
+            try:
+                out.append([os.path.relpath(full, downloads), os.path.getsize(full), sha256(full)])
+            except OSError:
+                continue
+    return sorted(out, key=lambda r: r[0].lower())
+
+
+def _move_checked(src, dst):
+    """Move a file, copying and checking it first when it goes to another drive. The temporary copy ends in
+    safefile.TEMP, so a crash never leaves something that looks finished."""
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    if os.path.splitdrive(os.path.abspath(src))[0].lower() == os.path.splitdrive(os.path.abspath(dst))[0].lower():
+        os.replace(src, dst)
+        return
+    tmp = dst + safefile.TEMP
+    shutil.copy2(src, tmp)
+    if sha256(tmp) != sha256(src):
+        os.remove(tmp)
+        raise OSError("The copy didn't match the original, so nothing was moved.")
+    os.replace(tmp, dst)
+    os.remove(src)
+
+
+class Changes:
+    """One open change set per game folder (instance id), kept in the data folder."""
+
+    def __init__(self, data_dir):
+        self.root = os.path.join(data_dir, ROOT_NAME)
+        self.lock = threading.Lock()
+
+    # ---------- where things are
+    def _game_dir(self, inst):
+        return os.path.join(self.root, f"game-{int(inst)}")
+
+    def _open_dir(self, inst):
+        try:
+            sets = sorted(e.path for e in os.scandir(self._game_dir(inst))
+                          if e.is_dir() and not e.name.endswith((safefile.TEMP, " (undone)")))
+        except OSError:
+            return None
+        return sets[-1] if sets else None
+
+    def _state(self, folder):
+        with open(os.path.join(folder, "state.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def _save(self, folder, state):
+        safefile.write_json(os.path.join(folder, "state.json"), state, indent=1)
+
+    def status(self, inst):
+        """The open change set ({"made", "actions", "files", "size"...}), or None."""
+        folder = self._open_dir(inst)
+        if not folder:
+            return None
+        try:
+            st = self._state(folder)
+        except (OSError, ValueError):
+            return None
+        st["folder"] = os.path.join(folder, "files")
+        return st
+
+    # ---------- changes
+    def _start(self, inst, downloads):
+        folder = self._open_dir(inst)
+        if folder:
+            return folder, self._state(folder)
+        made = time.time()
+        folder = os.path.join(self._game_dir(inst), time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(made)))
+        work = folder + safefile.TEMP
+        os.makedirs(work, exist_ok=True)
+        files = snapshot(downloads)
+        safefile.write_json(os.path.join(work, "snapshot.json"), {"downloads": downloads, "made": made, "files": files})
+        state = {"made": made, "downloads": downloads, "actions": [], "pending": None, "asked_after": None}
+        safefile.write_json(os.path.join(work, "state.json"), state, indent=1)
+        os.replace(work, folder)   # the set only exists once its record of Downloads is complete
+        return folder, state
+
+    def put_aside(self, inst, downloads, rels, reason=""):
+        """Move these files (paths inside Downloads) into the change set. Returns how many moved."""
+        import ccscan
+        with self.lock:
+            folder, state = self._start(inst, downloads)
+            moved = 0
+            for rel in rels:
+                full = ccscan.file_in(downloads, rel)
+                if not full:
+                    continue
+                rel = os.path.relpath(full, os.path.realpath(downloads))
+                entry = {"kind": "aside", "rel": rel, "sha256": sha256(full), "size": os.path.getsize(full), "reason": reason, "at": time.time()}
+                state["pending"] = entry   # written first: a crash halfway is finished by recover()
+                self._save(folder, state)
+                _move_checked(full, os.path.join(folder, "files", rel))
+                state["actions"].append(entry)
+                state["pending"] = None
+                self._save(folder, state)
+                moved += 1
+            return moved
+
+    def undo(self, inst):
+        """Put back everything the open set moved, then compare Downloads with its record.
+        Returns {"restored": n, "differences": [...]} and closes the set (its folder goes to the Recycle Bin)."""
+        import hoodversions
+        with self.lock:
+            folder = self._open_dir(inst)
+            if not folder:
+                return {"restored": 0, "differences": []}
+            state = self._state(folder)
+            downloads = state["downloads"]
+            restored = 0
+            for entry in reversed(state["actions"]):
+                if entry["kind"] == "aside":
+                    kept = os.path.join(folder, "files", entry["rel"])
+                    target = os.path.join(downloads, entry["rel"])
+                    if not os.path.exists(kept):
+                        continue
+                    if os.path.exists(target):
+                        if sha256(target) == entry["sha256"]:
+                            continue          # already back
+                        _move_checked(target, os.path.join(folder, "replaced on undo", entry["rel"]))
+                    _move_checked(kept, target)
+                    restored += 1
+            with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
+                before = {r[0].lower(): r for r in json.load(f)["files"]}
+            now = {r[0].lower(): r for r in snapshot(downloads)}
+            diffs = [f"{before[k][0]} is missing" for k in sorted(set(before) - set(now))]
+            diffs += [f"{now[k][0]} is new (added since; left as it is)" for k in sorted(set(now) - set(before))]
+            diffs += [f"{now[k][0]} has changed" for k in sorted(set(now) & set(before)) if now[k][2] != before[k][2]]
+            if os.path.isdir(os.path.join(folder, "replaced on undo")):
+                diffs.append("Files that were in the way are kept in " + os.path.join(folder, "replaced on undo"))
+                state["closed"] = "undone"
+                self._save(folder, state)
+                os.replace(folder, folder + " (undone)")
+            else:
+                hoodversions.recycle(folder)
+            return {"restored": restored, "differences": diffs}
+
+    def confirm(self, inst):
+        """Everything works: the put-aside files go to the Recycle Bin and the set closes."""
+        import hoodversions
+        with self.lock:
+            folder = self._open_dir(inst)
+            if folder:
+                hoodversions.recycle(folder)
+            return bool(folder)
+
+    def mark_asked(self, inst, run_start):
+        """The after-play question was answered "later" for this game run: ask again after the next one."""
+        with self.lock:
+            folder = self._open_dir(inst)
+            if folder:
+                state = self._state(folder)
+                state["asked_after"] = run_start
+                self._save(folder, state)
+
+    def recover(self, inst):
+        """At start: finish a move a crash cut short (its file is in Downloads, the set or both)."""
+        with self.lock:
+            folder = self._open_dir(inst)
+            if not folder:
+                return None
+            state = self._state(folder)
+            entry = state.get("pending")
+            if not entry:
+                return None
+            src = os.path.join(state["downloads"], entry["rel"])
+            kept = os.path.join(folder, "files", entry["rel"])
+            for half in (kept + safefile.TEMP,):
+                if os.path.exists(half):
+                    os.remove(half)
+            if os.path.exists(kept) and sha256(kept) == entry["sha256"]:
+                if os.path.exists(src):
+                    os.remove(src)    # the copy is safe: finish the move
+                state["actions"].append(entry)
+            state["pending"] = None
+            self._save(folder, state)
+            return entry["rel"]
