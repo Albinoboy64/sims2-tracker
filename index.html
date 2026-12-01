@@ -597,8 +597,16 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .life-strip img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: var(--hh); display: block; }
 .life-strip .none { width: 72px; height: 72px; border-radius: 10px; border: 1px dashed var(--line); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px; }
 .life-strip figcaption { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+.f3d-hero { border: 2px solid var(--accent); border-radius: 14px; padding: 12px 14px; margin: 10px 0 14px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.f3d-hero h3 { margin: 0 0 4px; font-size: 16px; }
+.f3d-hero .lead { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.f3d-hero .btn.big { font-size: 15px; padding: 9px 18px; }
+.f3d-prog { margin: 6px 0 4px; }
+.f3d-prog .track { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.f3d-prog .fill { height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .35s ease; }
+.f3d-prog small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .f3d-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0 8px; }
-.f3d-bar select { max-width: 210px; }
+.f3d-bar select { max-width: 210px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; }
 .f3d-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .f3d-row figure { margin: 0; text-align: center; }
 .f3d-row canvas { width: 100%; aspect-ratio: 264 / 320; height: auto; border-radius: 12px; background: #ece8e2; display: block; cursor: grab; touch-action: none; }
@@ -612,6 +620,21 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .odd .bar i { display: block; height: 100%; background: var(--accent); }
 .odd .pc { text-align: right; font-variant-numeric: tabular-nums; }
 .skin-line { margin: 4px 0 0; font-size: 13px; }
+.looks-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 16px; }
+.looks-grid .odds { margin: 4px 0; }
+.baby-status { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.bchip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--hh); border: 1px solid var(--line); }
+.bchip.yes { border-color: var(--accent); }
+.bchip.no { border-color: #e8590c; }
+details.bfold { border-top: 1px solid var(--line); }
+details.bfold > summary { cursor: pointer; list-style: none; padding: 9px 2px; font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+details.bfold > summary::-webkit-details-marker { display: none; }
+details.bfold > summary::after { content: "›"; margin-left: auto; color: var(--muted); font-size: 16px; transition: transform .15s; }
+details.bfold[open] > summary::after { transform: rotate(90deg); }
+details.bfold > summary .sub { font-weight: 400; color: var(--muted); font-size: 12px; }
+details.bfold > div { padding: 0 2px 10px; }
+.more-couples > summary { cursor: pointer; font-size: 12.5px; color: var(--accent-strong); margin: 4px 0; list-style: none; }
+.more-couples > summary::-webkit-details-marker { display: none; }
 .help-toc { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .help-group { font-size: 15px; margin: 22px 0 4px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--accent); }
 .help-group:first-of-type { border-top: 0; }
@@ -1920,20 +1943,36 @@ function carriesHtml(a, b) {
     return `<li><b>${word}:</b> ${Object.entries(tally).sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0])).map(([l, n]) => `${esc(l)} ${Math.round(n)}%`).join(" · ")}</li>`;
   };
   const rows = row("hair", HAIR_RANK, "Hair") + row("eyes", EYE_RANK, "Eyes");
-  return rows ? `<h3 class="sec">Hidden genes they could carry</h3><p class="hint" style="margin-top:0">A child shows one colour but can carry another, which may show up in their own children.</p><ul class="babies">${rows}</ul>` : "";
+  return rows ? `<p class="hint" style="margin-top:0">A child shows one colour but can carry another, which may show up in their own children.</p><ul class="babies">${rows}</ul>` : "";
 }
 /* Can these two have a baby by the game's rules, children they already have, their relationship and household room. */
+function babyCan(a, b) {
+  const female = [a, b].find(x => x.gender === "Female"), male = [a, b].find(x => x.gender === "Male");
+  if (!female || !male) return {k: "no", short: "Can adopt, not try for a baby", text: "Two women or two men can't try for a baby in the game, but they can adopt (call the adoption service)."};
+  if ([a, b].some(x => ["Baby", "Toddler", "Child"].includes(x.age))) return {k: "no", short: "Too young for a baby", text: "Not yet: they're too young."};
+  if ([a, b].some(x => x.age === "Teen")) return {k: "no", short: "Too young for a baby", text: "Not yet: teens can't try for a baby."};
+  if (female.age === "Young Adult" || male.age === "Young Adult") return {k: "no", short: "Not while at university", text: "Not yet: young adults at university can't try for a baby. They can once they're adults."};
+  if (female.age === "Elder") return {k: "no", short: "Too old for a baby", text: `No: ${esc(female.first)} is an elder, and elder women can't have babies.`};
+  return {k: "yes", short: "Can try for a baby", text: `Yes: ${esc(female.first)} could have a baby with ${esc(male.first)} (“Try for Baby”).`};
+}
+/* One line of the facts that matter most, shown under the parents; the full list is in "Good to know". */
+function babyStatusHtml(a, b) {
+  const sims = simsByGuid(), can = babyCan(a, b), chips = [`<span class="bchip ${can.k}">${can.k === "yes" ? "✅" : "⛔"} ${esc(can.short)}</span>`];
+  const r = relOf(a.guid, b.guid), back = relOf(b.guid, a.guid), tags = r || back ? relTags(r, back, a, b) : [];
+  chips.push(`<span class="bchip">${tags[0] || (r ? "🙂 Know each other" : "👋 Haven't met")}</span>`);
+  const kids = (a.tree?.children || []).filter(g => (b.tree?.children || []).includes(g)).length;
+  if (kids) chips.push(`<span class="bchip">👶 ${kids} child${kids > 1 ? "ren" : ""} together</span>`);
+  for (const x of [a, b].filter(x => x.playable && x.family_id != null)) {
+    const f = famById(x.family_id);
+    if (!f || chips.some(c => c.includes(`data-fam="${x.family_id}"`))) continue;
+    const n = f.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length;
+    chips.push(`<span class="bchip${n >= 8 ? " no" : ""}" data-fam="${x.family_id}">🏠 ${esc(f.name)}: ${n >= 8 ? "full" : `room for ${8 - n}`}</span>`);
+  }
+  return `<div class="baby-status">${chips.join("")}</div>`;
+}
 function babyFactsHtml(a, b) {
   const sims = simsByGuid(), facts = [];
-  const female = [a, b].find(x => x.gender === "Female"), male = [a, b].find(x => x.gender === "Male");
-  let can;
-  if (!female || !male) can = "Two women or two men can't try for a baby in the game, but they can adopt (call the adoption service).";
-  else if ([a, b].some(x => ["Baby", "Toddler", "Child"].includes(x.age))) can = "Not yet: they're too young.";
-  else if ([a, b].some(x => x.age === "Teen")) can = "Not yet: teens can't try for a baby.";
-  else if (female.age === "Young Adult" || male.age === "Young Adult") can = "Not yet: young adults at university can't try for a baby. They can once they're adults.";
-  else if (female.age === "Elder") can = `No: ${esc(female.first)} is an elder, and elder women can't have babies.`;
-  else can = `Yes: ${esc(female.first)} could have a baby with ${esc(male.first)} (“Try for Baby”).`;
-  facts.push(`<li><b>Can they have a baby?</b> ${can}</li>`);
+  facts.push(`<li><b>Can they have a baby?</b> ${babyCan(a, b).text}</li>`);
   const r = relOf(a.guid, b.guid), back = relOf(b.guid, a.guid);
   const tags = r || back ? relTags(r, back, a, b) : [];
   facts.push(`<li><b>Together:</b> ${tags.length ? tags.join(" · ") : r ? "they know each other" : "they haven't met yet"}${r ? ` (Daily ${r[2]}, Lifetime ${r[3]})` : ""}</li>`);
@@ -1946,11 +1985,11 @@ function babyFactsHtml(a, b) {
     const n = f.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length;
     facts.push(`<li data-fam-room="${x.family_id}"><b>Room in the ${esc(f.name)} household:</b> ${n} of 8 Sims${n >= 8 ? " — it's full, so a baby or adoption isn't possible until someone moves out" : ` — room for ${8 - n} more`}</li>`);
   }
-  return `<h3 class="sec">Good to know</h3><ul class="babies">${facts.join("")}</ul>`
-    + `<p class="hint">Tip: eating cheesecake once pregnant is widely reported to give twins (Open for Business). See 📚 Guides → Checklists.</p>`;
+  return `<ul class="babies">${facts.join("")}</ul>`
+    + `<p class="hint" style="margin:0">Tip: eating cheesecake once pregnant is widely reported to give twins (Open for Business). See 📚 Guides → Checklists.</p>`;
 }
 function renderBabyPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">👶</span><div class="d-title"><h2 id="dName">Baby Planner</h2><p>What two Sims' children could look like: any Sims, townies included</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">👶</span><div class="d-title"><h2 id="dName">Baby Planner</h2><p>See two Sims' children in 3D at every age, and their likely hair, eyes and skin: any Sims, townies included</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   const sims = simsByGuid();
   const able = data.sims.filter(x => !x.dead && !x.gone && x.genes?.hair && (x.first || x.last))
@@ -1971,23 +2010,34 @@ function renderBabyPanel() {
   const bars = (title, list) => list.length ? `<div class="odds"><b>${title}</b>` + list.map(([c, n]) =>
       `<div class="odd"><span class="sw" style="background:${COLOR_SWATCH[c] || "var(--line)"}"></span><span class="nm">${esc(c)}</span><span class="bar"><i style="width:${n}%"></i></span><span class="pc">${n}%</span></div>`).join("") + `</div>` : "";
   const parent = x => `<div class="parent">${faceHtml(x)}<div><button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button> ${whereTag(x)}<small>${esc(genesText(x) || "Genes not known")}</small></div></div>`;
+  // fold-away sections keep the panel short; which ones are open is remembered
+  const folds = store.get("babyFolds", {});
+  const fold = (id, title, sub, html) => html ? `<details class="bfold" data-fold="${id}"${folds[id] ? " open" : ""}><summary>${title}${sub ? ` <span class="sub">${sub}</span>` : ""}</summary><div>${html}</div></details>` : "";
   let result = "";
   if (A && B && A.guid !== B.guid) {
     const kin = closeFamily(A.guid).has(B.guid);
     const skins = [A.genes?.skin?.[0], B.genes?.skin?.[0]].filter(Boolean);
+    const looks = A.genes?.hair && B.genes?.hair ? odds(A, B, "hair", HAIR_RANK).length * odds(A, B, "eyes", EYE_RANK).length : 0;
     result = `<div class="baby-card">` + (kin ? `<div class="banner" role="status">⚠ <div>${esc(A.first)} and ${esc(B.first)} are close family.</div></div>` : "")
       + `<div class="parents">${parent(A)}<span class="plus">+</span>${parent(B)}</div>`
-      + `<h3 class="sec">Their children could have</h3>`
-      + bars("Hair", odds(A, B, "hair", HAIR_RANK)) + bars("Eyes", odds(A, B, "eyes", EYE_RANK))
+      + babyStatusHtml(A, B)
+      + f3dHtml(A, B)
+      + `<h3 class="sec">Their children's colours</h3>`
+      + `<div class="looks-grid">${bars("Hair", odds(A, B, "hair", HAIR_RANK))}${bars("Eyes", odds(A, B, "eyes", EYE_RANK))}</div>`
       + (skins.length === 2 ? `<p class="skin-line"><b>Skin:</b> ${skins[0] === skins[1] ? esc(skins[0].toLowerCase()) : `somewhere between ${esc(skins[0].toLowerCase())} and ${esc(skins[1].toLowerCase())}`}</p>` : "")
-      + lookalikesHtml(A, B) + f3dHtml(A, B) + carriesHtml(A, B) + babyFactsHtml(A, B)
-      + `</div>`;
+      + `<div style="margin-top:10px">`
+      + fold("take", "👪 Who they might take after", looks ? "relatives with each likely look" : "", lookalikesHtml(A, B))
+      + fold("hidden", "🧬 Hidden colours they could carry", "", carriesHtml(A, B))
+      + fold("facts", "ℹ️ Good to know", "", babyFactsHtml(A, B))
+      + fold("how", "❓ How these estimates work", "", `<p class="hint" style="margin:0">Each parent passes on one of their two genes for hair and eyes, chosen at random. Which colour shows follows how colours have passed down in your neighborhoods: black and brown hair beat blond, blond beats red, and dark brown eyes usually win. Dyed hair doesn't count, and elders' grey hair isn't passed on. EA's premade families don't always follow these rules. For more variety between brothers and sisters, roll the pacifier in Create-a-Sim before the birth.</p>`)
+      + `</div></div>`;
   } else result = `<p class="hint">Choose two different Sims.</p>`;
+  const chip = ([x, y]) => `<button class="chip-btn${x.guid === panel.a && y.guid === panel.b ? " on" : ""}" data-baby="${x.guid},${y.guid}">${esc(x.first)} &amp; ${esc(y.first)}</button>`;
   $("#dBody").innerHTML = `<div class="baby-pick"><label>Parent 1 ${pick("babyA", panel.a)}</label><label>Parent 2 ${pick("babyB", panel.b)}</label></div>`
-    + (couples.length ? `<p class="hint" style="margin:0 0 4px">Couples in your households:</p><div class="chips">${couples.slice(0, 12).map(([x, y]) =>
-        `<button class="chip-btn${x.guid === panel.a && y.guid === panel.b ? " on" : ""}" data-baby="${x.guid},${y.guid}">${esc(x.first)} &amp; ${esc(y.first)}</button>`).join("")}</div>` : "")
-    + result
-    + `<p class="hint">An estimate: each parent passes on one of their two genes for hair and eyes, chosen at random. Which colour shows follows how colours have passed down in your neighborhoods: black and brown hair beat blond, blond beats red, and dark brown eyes usually win. Dyed hair doesn't count, and elders' grey hair isn't passed on. EA's premade families don't always follow these rules. For more variety between brothers and sisters, roll the pacifier in Create-a-Sim before the birth.</p>`;
+    + (couples.length ? `<div class="chips" aria-label="Couples in your households">${couples.slice(0, 6).map(chip).join("")}</div>`
+      + (couples.length > 6 ? `<details class="more-couples"${couples.slice(6, 30).some(([x, y]) => x.guid === panel.a && y.guid === panel.b) ? " open" : ""}><summary>+ ${couples.length - 6} more couples</summary><div class="chips">${couples.slice(6, 30).map(chip).join("")}</div></details>` : "") : "")
+    + result;
+  $("#dBody").querySelectorAll("details.bfold").forEach(d => d.ontoggle = () => { const f = store.get("babyFolds", {}); f[d.dataset.fold] = d.open; store.set("babyFolds", f); });
   $("#babyA").value = panel.a; $("#babyB").value = panel.b;
   $("#babyA").onchange = e => { panel.a = e.target.value; renderPanel(); };
   $("#babyB").onchange = e => { panel.b = e.target.value; renderPanel(); };
@@ -1999,14 +2049,16 @@ function renderBabyPanel() {
    eyes and hair, and sends a mesh + textures per stage; this draws them with plain WebGL. */
 function f3dHtml(A, B) {
   const st = panel.f3d && panel.f3d.pair === A.guid + B.guid ? panel.f3d : null;
-  const opts = (st?.data?.styles || []).map(s => `<option value="${esc(s)}"${st.style === s ? " selected" : ""}>${esc(s.replace(/([a-z])([A-Z])/g, "$1 $2"))}</option>`).join("");
-  return `<h3 class="sec">3D faces</h3>`
-    + `<p class="hint" style="margin-top:0">One possible child, as a toddler, child, teen, adult and elder, made from ${esc(A.first)}'s and ${esc(B.first)}'s faces the way the game mixes them. Roll again for another child. Drag a face to turn it.</p>`
+  const opts = (st?.data?.styles || []).map(s => `<option value="${esc(s)}"${st.style === s ? " selected" : ""}>${esc(s)}</option>`).join("");
+  const sexSel = `<select id="f3dSex" aria-label="Girl or boy"><option value="">Girl or boy</option><option value="f"${st?.sex === "f" ? " selected" : ""}>Girl</option><option value="m"${st?.sex === "m" ? " selected" : ""}>Boy</option></select>`;
+  return `<section class="f3d-hero" aria-label="3D faces">`
+    + `<h3>👶 See their children in 3D</h3>`
+    + `<p class="lead">One possible child as a toddler, child, teen, adult and elder, made from ${esc(A.first)}'s and ${esc(B.first)}'s faces the way the game mixes them, with the game's own skin, eyes and hairstyles. Roll again for another child; drag a face to turn it.</p>`
     + `<div class="f3d-bar">`
-    + (st?.data ? `<button class="btn small primary" id="f3dRoll">🎲 Roll again</button>` : `<button class="btn small primary" id="f3dGo">Show 3D faces</button>`)
-    + `<select id="f3dSex" aria-label="Girl or boy"><option value="">Girl or boy</option><option value="f"${st?.sex === "f" ? " selected" : ""}>Girl</option><option value="m"${st?.sex === "m" ? " selected" : ""}>Boy</option></select>`
+    + (st?.data ? `<button class="btn primary" id="f3dRoll">🎲 Roll again</button>` : `<button class="btn primary big" id="f3dGo">Show 3D faces</button>`)
+    + sexSel
     + (st?.data ? `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>` : "")
-    + `</div><div id="f3dOut">${st?.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div>`;
+    + `</div><div id="f3dProg"></div><div id="f3dOut">${st?.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`;
 }
 function f3dWire(A, B) {
   const pair = A.guid + B.guid;
@@ -2017,28 +2069,50 @@ function f3dWire(A, B) {
   $("#f3dRoll") && ($("#f3dRoll").onclick = () => { st.seed = 1 + Math.floor(Math.random() * 1e9); st.style = ""; go(); });
   $("#f3dSex").onchange = e => { st.sex = e.target.value; st.style = ""; if (st.data) go(); };
   $("#f3dStyle") && ($("#f3dStyle").onchange = e => { st.style = e.target.value; go(); });
+  if (st.busy) f3dBar(st.pct || 0, st.text || "");
   if (st.data) f3dShow(st.data, A, B);
 }
+function f3dBar(pct, text) {
+  const box = $("#f3dProg");
+  if (!box) return;
+  if (pct === null) { box.innerHTML = ""; return; }
+  if (!box.firstChild) box.innerHTML = `<div class="f3d-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="track"><div class="fill"></div></div><small></small></div>`;
+  box.querySelector(".f3d-prog").setAttribute("aria-valuenow", Math.round(pct));
+  box.querySelector(".fill").style.width = Math.max(3, Math.min(100, pct)) + "%";
+  box.querySelector("small").textContent = text ? `${text}… ${Math.round(pct)}%` : `${Math.round(pct)}%`;
+}
 async function f3dLoad(A, B) {
-  const st = panel.f3d, pair = st.pair, out = $("#f3dOut");
-  const say = m => { st.msg = m; if (out.isConnected) out.innerHTML = `<p class="hint">${esc(m)}</p>`; };
+  const st = panel.f3d, pair = st.pair;
+  if (st.busy) return;
+  const show = (pct, text) => { st.pct = pct; st.text = text; if (panel?.f3d === st) f3dBar(pct, text); };
+  st.busy = true; st.msg = "";
+  ["#f3dGo", "#f3dRoll"].forEach(id => $(id) && ($(id).disabled = true));
+  show(1, "Starting");
+  let done = false;
+  const poll = (async () => {   // the server says how far it has got while it works
+    while (!done) {
+      try { const s = await api("/api/face3d/status"); if (s.error) throw new Error(s.error); if (s.progress && !done) show(s.progress.pct, s.progress.text); } catch (e) { if (e.message) st.err = e.message; }
+      await new Promise(r => setTimeout(r, 400));
+    }
+  })();
   try {
-    say("Getting the game's 3D files ready…");
-    for (let i = 0; i < 120; i++) {   // the first time ever, the tracker indexes the game's packs (about a minute)
+    const first = await api("/api/face3d/status");
+    if (first.error) throw new Error(first.error);
+    while (first.state !== "ready") {   // the very first time, wait for the game's 3D files to be read
       const s = await api("/api/face3d/status");
       if (s.error) throw new Error(s.error);
       if (s.state === "ready") break;
-      say("Reading the game's 3D files (only the first time, about a minute)…");
-      await new Promise(r => setTimeout(r, 2000));
+      await new Promise(r => setTimeout(r, 700));
     }
-    say("Making the faces…");
     const q = new URLSearchParams({seed: st.seed, sex: st.sex, style: st.style});
     const d = await api(`/api/face3d/${encodeURIComponent(current)}/${A.guid}/${B.guid}.json?${q}`);
-    if (!panel || !panel.f3d || panel.f3d.pair !== pair) return;
     if (d.error) throw new Error(d.error);
-    st.data = d; st.msg = ""; st.style = st.style || "";
-    renderPanel();
-  } catch (e) { say(e.message || "Couldn't make the 3D faces."); }
+    done = true; await poll;
+    show(100, "Done");
+    st.data = d;
+  } catch (e) { done = true; st.msg = e.message || "Couldn't make the 3D faces."; }
+  st.busy = false;
+  if (panel?.f3d === st && panel.f3d.pair === pair) renderPanel();
 }
 function f3dShow(d, A, B) {
   const out = $("#f3dOut"), who = {A: A.first, B: B.first, both: "both"};
@@ -2190,7 +2264,7 @@ function lookalikesHtml(A, B) {
           + `${c.x.genes.hair[0] === look.h && c.x.genes.eyes?.[0] === look.e ? "" : c.x.genes.hair[0] === look.h ? " (same hair)" : " (same eyes)"}</small>${strip(c.x)}</div>`).join("")
         : `<p class="hint" style="margin:4px 0 0">Nobody in the family has this look yet. It would be a first!</p>`) + `</div>`;
   }).join("");
-  return body ? `<h3 class="sec">Who they might take after</h3><p class="hint" style="margin-top:0">For each likely look, relatives who share it, with every life-stage picture the tracker has of them (stages from before the tracker was watching have none; click a picture to see them bigger). The game shapes each baby's face from both parents, so this is a family resemblance, not a photo of the baby. Elders' grey hair isn't passed on.</p>` + body : "";
+  return body ? `<p class="hint" style="margin-top:0">Relatives who share each likely look, with every life-stage picture the tracker has of them (click one to see it bigger). It's a family resemblance: for the face itself, see the 3D faces above.</p>` + body : "";
 }
 function babyHtml(a, b) {
   const line = babyLine(a, b);

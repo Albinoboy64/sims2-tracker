@@ -161,7 +161,8 @@ TURN_BITS = {0: "Cologne", 1: "Stink", 2: "Fatness", 3: "Fitness", 4: "Formal We
              30: "Good at Cleaning"}
 # Genes (the game's "Sim DNA" record, one per Sim in the neighborhood file): key N is the gene that
 # shows, key 0x10000000 + N the hidden one. Hair and skin codes were checked by making test Sims with
-# each colour; eye colours were matched from portraits (green is the remaining common default).
+# each colour; eye colours were matched to the eye texture the game draws for each Sim (about 1,100
+# Sims in three neighborhoods, 2026-12-01: e43f3360 = light blue, 2d6839c5 = dark blue).
 T_SDNA = 0xEBFEE33F
 # Talent badges (Open for Business, Seasons, FreeTime): a token per badge in the Sim's inventory whose
 # first value is progress on a 0-1000 scale; badges sit at 333 (bronze), 666 (silver) and 1000 (gold).
@@ -175,7 +176,7 @@ BADGE_TOKENS = {0x505FDC28: "Cash Register", 0x705FDC8F: "Cosmetology", 0x122971
 def badge_level(value):
     return "Gold" if value >= 990 else "Silver" if value >= 660 else "Bronze" if value >= 330 else None
 HAIR_GENES = {"00000001": "Black", "00000002": "Brown", "00000003": "Blond", "00000004": "Red"}
-EYE_GENES = {"32dee745": "Dark Brown", "e43f3360": "Dark Blue", "2d6839c5": "Light Blue", "0758508c": "Grey",
+EYE_GENES = {"32dee745": "Dark Brown", "e43f3360": "Light Blue", "2d6839c5": "Dark Blue", "0758508c": "Grey",
              "51c4a750": "Green"}
 SKIN_GENES = {"00000001": "Light", "00000002": "Medium", "00000003": "Tan", "00000004": "Dark"}
 NEXT_STAGE = {"Baby": "Toddler", "Toddler": "Child", "Child": "Teen", "Teen": "Adult", "Adult": "Elder"}

@@ -280,7 +280,7 @@ internet is the update check on this GitHub page (you can turn it off in
   Each was checked in game on test Sims. Skill offsets were matched against the
   game's career requirements; personality order against zodiac signs.
 - Known gaps: the secondary aspiration hasn't been checked against a real one
-  yet; grey and light blue eye colours were matched from portraits; the newest
+  yet; the newest
   supernatural turn-ons aren't read. Lightning bolts and grave locations aren't
   stored in a way the tracker can read. Wants and fears are only stored for
   households that have been played.

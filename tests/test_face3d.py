@@ -83,6 +83,20 @@ class Face3dTests(unittest.TestCase):
             self.assertIsNone(re.fullmatch(r"/api/face3d/([^/]+)/([0-9a-f]{8})/([0-9a-f]{8})\.json", bad) if "tex" not in bad
                               else re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.png", bad))
 
+    def test_blue_eyes_named_right(self):
+        # matched to the eye texture the game draws for ~1,100 Sims (2026-12-01)
+        import sims2data
+        self.assertEqual(sims2data.EYE_GENES["e43f3360"], "Light Blue")
+        self.assertEqual(sims2data.EYE_GENES["2d6839c5"], "Dark Blue")
+
+    def test_progress_idle(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = face3d.Planner(d)
+            self.assertIsNone(p.progress())
+            p.install.building, p.install.progress = True, 0.5
+            self.assertEqual(p.progress()["pct"], 48)
+
 
 if __name__ == "__main__":
     unittest.main()

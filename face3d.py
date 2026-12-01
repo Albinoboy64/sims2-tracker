@@ -210,6 +210,7 @@ class Install:
         self.idx = None
         self.error = None
         self.building = False
+        self.progress = 0.0      # 0..1 while the index is being built
         self._lock = threading.Lock()
 
     def _packages(self):
@@ -251,7 +252,8 @@ class Install:
                     pass
                 if not pkgs:
                     raise RuntimeError("The tracker couldn't find The Sims 2's install folder.")
-                self.idx = self._build(pkgs, sig)
+                self.progress = 0.0
+                self.idx = self._build(pkgs, sig, self)
                 tmp = self.cache + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
                     json.dump(self.idx, f)
@@ -261,11 +263,13 @@ class Install:
                 self.building = False
 
     @staticmethod
-    def _build(pkgs, sig):
+    def _build(pkgs, sig, owner=None):
         gmdc, tex, gzps, tgi, idr = {}, {}, {}, {}, {}
         keep_mesh = re.compile(r"(face|hair|arch|mask|mod)")
         keep_tex = re.compile(r"(face|hair|eye|brow)")
         for pi, path in enumerate(pkgs):
+            if owner is not None:
+                owner.progress = pi / max(1, len(pkgs))
             try:
                 entries = _package_index(path)
             except (OSError, struct.error):
@@ -670,11 +674,18 @@ class Planner:
         self.parents = {}
         self.pngs = {}
         self._hair_names = None
+        self.job = None           # {"pct": 0-100, "text": ...} while a child is being made
 
     def status(self):
         if self.install.idx is not None:
             return "ready"
         return "building" if self.install.building else "cold"
+
+    def progress(self):
+        """How far the current work has got, for the page's progress bar."""
+        if self.install.building:
+            return {"pct": round(5 + 85 * self.install.progress), "text": "Reading the game's 3D files (only the first time)"}
+        return self.job
 
     # -- hair
     def hair_names(self):
@@ -784,8 +795,18 @@ class Planner:
 
     # -- children
     def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None):
+        try:
+            return self._children(file_a, file_b, genes_a, genes_b, seed, sex, style)
+        finally:
+            self.job = None
+
+    def _children(self, file_a, file_b, genes_a, genes_b, seed, sex, style):
+        self.job = {"pct": 2, "text": "Reading the game's 3D files"}
         self.install.ready()
-        A, B = self.parent(file_a), self.parent(file_b)
+        self.job = {"pct": 8, "text": "Reading the parents' faces"}
+        A = self.parent(file_a)
+        self.job = {"pct": 16, "text": "Reading the parents' faces"}
+        B = self.parent(file_b)
         rnd = random.Random(seed)
         sex = sex if sex in ("m", "f") else rnd.choice("mf")
         choice = roll(seed)
@@ -801,7 +822,8 @@ class Planner:
         eye = rnd.choice(eyes)
         style = style or (A["style"] if A["sex"] == sex else B["style"] if B["sex"] == sex else None)
         stages = []
-        for age, label in STAGES:
+        for k, (age, label) in enumerate(STAGES):
+            self.job = {"pct": 25 + 15 * k, "text": "Making the %s" % label.lower()}
             href = self.model.head(3 if age == 4 else age, sex)
             pa = self.model.project(A["w"], age, sex); pb = self.model.project(B["w"], age, sex)
             off = mix(pa, pb, choice, self.model.region_weights(age, sex))

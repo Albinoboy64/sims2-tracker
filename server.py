@@ -35,7 +35,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.9"
+VERSION = "6.10"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir",)   # everything else comes from the save or is worked out
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
@@ -767,7 +767,7 @@ class Handler(BaseHTTPRequestHandler):
             if state == "cold":   # read (or the first time, build) the install index in the background
                 threading.Thread(target=self._face3d_warm, args=(planner,), daemon=True).start()
                 state = "building"
-            return self._send(200, {"state": state, "error": planner.install.error})
+            return self._send(200, {"state": state, "error": planner.install.error, "progress": planner.progress()})
         m = re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.png", path)
         if m:
             img = planner.texture_png(m.group(1))
