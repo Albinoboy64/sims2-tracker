@@ -564,6 +564,17 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .parent small { display: block; color: var(--muted); }
 .plus { font-size: 20px; color: var(--muted); }
 .odds { margin: 8px 0 12px; }
+.look { border-top: 1px solid var(--line); padding: 10px 0 6px; }
+.look-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+.look-head .sw { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
+.look-head .pc { margin-left: auto; font-weight: 800; color: var(--accent-strong); }
+.lookalike { margin: 8px 0 0; }
+.lookalike > small { display: block; color: var(--muted); margin-bottom: 4px; }
+.life-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.life-strip figure { margin: 0; flex: none; width: 72px; text-align: center; cursor: pointer; }
+.life-strip img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: var(--hh); display: block; }
+.life-strip .none { width: 72px; height: 72px; border-radius: 10px; border: 1px dashed var(--line); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px; }
+.life-strip figcaption { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
 .odds > b { display: block; margin-bottom: 4px; }
 .odd { display: grid; grid-template-columns: 14px 90px 1fr 42px; gap: 8px; align-items: center; font-size: 13px; margin: 3px 0; }
 .odd .sw { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); }
@@ -1855,7 +1866,7 @@ function renderBabyPanel() {
       + `<h3 class="sec">Their children could have</h3>`
       + bars("Hair", odds(A, B, "hair", HAIR_RANK)) + bars("Eyes", odds(A, B, "eyes", EYE_RANK))
       + (skins.length === 2 ? `<p class="skin-line"><b>Skin:</b> ${skins[0] === skins[1] ? esc(skins[0].toLowerCase()) : `somewhere between ${esc(skins[0].toLowerCase())} and ${esc(skins[1].toLowerCase())}`}</p>` : "")
-      + carriesHtml(A, B) + babyFactsHtml(A, B)
+      + lookalikesHtml(A, B) + carriesHtml(A, B) + babyFactsHtml(A, B)
       + `</div>`;
   } else result = `<p class="hint">Choose two different Sims.</p>`;
   $("#dBody").innerHTML = `<div class="baby-pick"><label>Parent 1 ${pick("babyA", panel.a)}</label><label>Parent 2 ${pick("babyB", panel.b)}</label></div>`
@@ -1867,6 +1878,60 @@ function renderBabyPanel() {
   $("#babyA").onchange = e => { panel.a = e.target.value; renderPanel(); };
   $("#babyB").onchange = e => { panel.b = e.target.value; renderPanel(); };
   $("#dBody").querySelectorAll("[data-baby]").forEach(b => b.onclick = () => { [panel.a, panel.b] = b.dataset.baby.split(","); renderPanel(); });
+}
+/* "Who they might take after": for each likely look (hair + eyes, with its chance), the relatives who
+   share that look, nearest family first, shown at every life stage the tracker has a picture of.
+   Real portraits from the save; the game builds the face itself, so this is a family resemblance. */
+function lookalikesHtml(A, B) {
+  const sims = simsByGuid(), hair = odds(A, B, "hair", HAIR_RANK), eyes = odds(A, B, "eyes", EYE_RANK);
+  if (!hair.length || !eyes.length) return "";
+  const looks = [];
+  for (const [h, hp] of hair) for (const [e, ep] of eyes) looks.push({h, e, p: hp * ep / 100});
+  looks.sort((x, y) => y.p - x.p);
+  const shown = looks.filter(x => x.p >= 10).slice(0, 4);
+  // the family the child would have: themselves as parents, their parents and brothers and sisters,
+  // the couple's own children, and the grandparents' parents
+  const pool = new Map(), add = (x, why, rank) => { if (x && !pool.has(x.guid)) pool.set(x.guid, {x, why, rank}); };
+  const ra = relatives(A, sims), rb = relatives(B, sims);
+  const kids = ra.children.filter(k => rb.children.some(o => o.guid === k.guid));
+  kids.forEach(k => add(k, `their child`, 0));
+  add(A, "parent", 1); add(B, "parent", 1);
+  for (const [p, r] of [[A, ra], [B, rb]])
+    r.children.forEach(k => add(k, `${esc(p.first)}'s ${gw(k, "son", "daughter", "child")} (half-${gw(k, "brother", "sister", "sibling")})`, 1.5));
+  for (const [p, r] of [[A, ra], [B, rb]]) {
+    r.parents.forEach(g => add(g, `${esc(p.first)}'s ${gw(g, "father", "mother", "parent")} (grandparent)`, 2));
+    r.siblings.forEach(g => add(g, `${esc(p.first)}'s ${gw(g, "brother", "sister", "sibling")} (aunt or uncle)`, 3));
+    r.parents.forEach(g => relatives(g, sims).parents.forEach(gg => add(gg, `great-grandparent`, 4)));
+  }
+  const pics = x => (data.face_stages?.[x.guid] || []).length + (data.faces?.includes(x.guid) ? 1 : 0);
+  const skins = new Set([A.genes?.skin?.[0], B.genes?.skin?.[0]]);
+  const strip = x => {
+    // only the pictures that exist: stages the tracker saw, plus today's portrait
+    const have = new Set(data.face_stages?.[x.guid] || []);
+    const stages = STAGES.filter(st => have.has(st) || (st === x.age && data.faces?.includes(x.guid)));
+    if (!stages.length) return `<p class="hint" style="margin:0">No pictures of ${esc(x.first)} yet.</p>`;
+    return `<div class="life-strip" role="list">` + stages.map(st => `<figure role="listitem" data-faces="${x.guid}" title="${esc(fullName(x))} as ${st === "Elder" ? "an elder" : "a " + st.toLowerCase()}">`
+      + `<img src="/api/face/${encodeURIComponent(current)}/${x.guid}${have.has(st) ? "/" + encodeURIComponent(st) : ""}.jpg?v=${data.stamp}" alt="" loading="lazy">`
+      + `<figcaption>${st}</figcaption></figure>`).join("") + `</div>`;
+  };
+  const body = shown.map(look => {
+    const match = (x, needH, needE) => (!needH || x.genes?.hair?.[0] === look.h) && (!needE || x.genes?.eyes?.[0] === look.e);
+    const rankOf = c => [c.rank, -pics(c.x), skins.has(c.x.genes?.skin?.[0]) ? 0 : 1];
+    const sort = list => list.sort((p, q) => { const a = rankOf(p), b = rankOf(q); return a[0] - b[0] || a[2] - b[2] || a[1] - b[1]; });
+    const all = [...pool.values()].filter(c => c.x.genes);
+    let picks = sort(all.filter(c => match(c.x, true, true))).slice(0, 2), note = "";
+    if (!picks.length) {
+      picks = sort(all.filter(c => match(c.x, true, false))).slice(0, 1).concat(sort(all.filter(c => match(c.x, false, true))).slice(0, 1));
+      note = picks.length ? "Nobody in the family has both, so here's who shares one of them." : "";
+    }
+    return `<div class="look"><div class="look-head"><span class="sw" style="background:${COLOR_SWATCH[look.h] || "var(--line)"}" aria-hidden="true"></span><b>${esc(look.h)} hair</b> ·`
+      + `<span class="sw" style="background:${COLOR_SWATCH[look.e] || "var(--line)"}" aria-hidden="true"></span><b>${esc(look.e)} eyes</b><span class="pc">${Math.round(look.p)}%</span></div>`
+      + (note ? `<p class="hint" style="margin:4px 0 0">${note}</p>` : "")
+      + (picks.length ? picks.map(c => `<div class="lookalike"><small>Like <button class="simlink" data-open-sim="${c.x.guid}">${esc(fullName(c.x))}</button>, ${c.why}`
+          + `${c.x.genes.hair[0] === look.h && c.x.genes.eyes?.[0] === look.e ? "" : c.x.genes.hair[0] === look.h ? " (same hair)" : " (same eyes)"}</small>${strip(c.x)}</div>`).join("")
+        : `<p class="hint" style="margin:4px 0 0">Nobody in the family has this look yet. It would be a first!</p>`) + `</div>`;
+  }).join("");
+  return body ? `<h3 class="sec">Who they might take after</h3><p class="hint" style="margin-top:0">For each likely look, relatives who share it, with every life-stage picture the tracker has of them (stages from before the tracker was watching have none; click a picture to see them bigger). The game shapes each baby's face from both parents, so this is a family resemblance, not a photo of the baby. Elders' grey hair isn't passed on.</p>` + body : "";
 }
 function babyHtml(a, b) {
   const line = babyLine(a, b);
@@ -2916,6 +2981,7 @@ function renderHelpPanel() {
     <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a Partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
     <h3>👶 Baby Planner</h3>
     <p>Click <b>👶 Baby Planner</b> in the toolbar, pick any two Sims, townies included (or one of your couples), and see the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). Colour chances are an estimate based on the genes in your save.</p>
+    <p><b>Who they might take after</b> shows, for each likely look (hair and eye colour, with its chance), the relatives who share it: the couple's own children first, then the parents, half-brothers and sisters, grandparents, aunts and uncles. You see every life-stage picture the tracker has of them; click one to see it bigger. The game shapes each baby's face from both parents itself, so this is a family resemblance rather than a photo of the baby.</p>
     <h2 class="help-group" id="hg3">Neighborhood</h2>
     <h3>📷 Album</h3>
     <p>📷 <b>Album</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, select <b>📷 Add Photos</b> to put them in a note. The tracker keeps its own copy of every photo.</p>

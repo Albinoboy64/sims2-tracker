@@ -111,7 +111,11 @@ Fears.
   for their children's hair and eye colours and skin, the hidden colours they
   could carry, whether the two can try for a baby by the game's rules, children
   they already have together, how they get on and how much room their household
-  has.
+  has. **Who they might take after** shows, for each likely look, the relatives
+  who share it (the parents, their own children, grandparents, aunts and
+  uncles), with every life-stage picture the tracker has of them. The game
+  shapes the baby's face itself, so this is a family resemblance, not a photo
+  of the baby.
 - **💍 Find a Partner:** choose any single Sim (from your households, the
   Family Bin or a townie) to see everyone the right age they could date or marry,
   with close family left out. Tags show where each Sim lives: 🏠 household,
