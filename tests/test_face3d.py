@@ -1,5 +1,6 @@
 """Baby Planner 3D faces: the parts that don't need the game installed (decoders, mixing, rolls,
 mesh reading) and the server's input checks."""
+import math
 import os
 import struct
 import unittest
@@ -221,6 +222,28 @@ class Face3dTests(unittest.TestCase):
             self.assertEqual(len(looks), 1, "the second time it's remembered (and checked), not searched")
             self.assertIsNone(face3d.character_file("hoodX", "0000000b"))
             self.assertEqual(len(looks), 2, "someone new: it looks again")
+
+    def test_arms_lowered_from_the_t_pose(self):
+        J = [(0.0, 0.0, 1.0)] * 65
+        J[10], J[12], J[25], J[27] = (0.16, 0.0, 1.5), (0.48, 0.0, 1.5), (-0.16, 0.0, 1.5), (-0.48, 0.0, 1.5)
+        joints = [((0.0, 0.0, 0.0, 1.0), tuple(-c for c in p)) for p in J]   # bind pose: no turn, moved to the bone
+
+        class M:
+            v = [(0.8, 0.0, 1.5), (-0.8, 0.0, 1.5), (0.0, 0.0, 1.6), (0.3, 0.0, 1.5)]
+            n = [(0.0, 0.0, 1.0)] * 4
+        m = M()
+        bones = struct.pack("<16B", 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0)
+        weights = struct.pack("<12f", 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0)
+        m._g = {"els": [(face3d.E_BONES, 0, bones), (face3d.E_WEIGHTS, 0, weights)], "links": [([0, 1], 4)],
+                "groups": [(0, "body", [], [14, 29, 6, 10])], "joints": joints}
+        V, N = face3d.posed(m)
+        left_hand, right_hand, neck, upper = V
+        self.assertLess(left_hand[2], 1.2, "the left hand hangs down")
+        self.assertLess(right_hand[2], 1.2, "and so does the right")
+        self.assertAlmostEqual(left_hand[0], -right_hand[0], places=6)
+        self.assertGreater(left_hand[1], 0.0, "elbows bend forward")
+        self.assertEqual(neck, [0.0, 0.0, 1.6], "the rest of the body stays put")
+        self.assertAlmostEqual(math.dist(upper, J[10]), 0.14, places=6, msg="the arm keeps its length")
 
     def test_face_layers_in_the_games_order(self):
         def prop(name, value):

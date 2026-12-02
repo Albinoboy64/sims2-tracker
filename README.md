@@ -588,7 +588,11 @@ data folder.
   with no gap. The child's outfits come from the parts Create-a-Sim offers for
   that age and kind (no parts flagged hidden from Create-a-Sim, no costumes or
   uniforms, no university-only clothes for adults). Fatness and fitness aren't
-  shown.
+  shown. Outfits are made in the T pose (arms straight out); the tracker lowers
+  the arms by the sides, elbows slightly bent, moving each point of the outfit
+  by the game's own bone weights (up to 4 bones a point) about the skeleton's
+  shoulder and elbow joints. The skeleton has the same 65 bones at every age
+  (left arm bones 10-23, right 25-38), worked out from each mesh's bind pose.
 - Speed: the first time, the game's 3D files are read by up to 8 helper processes
   at Windows' idle priority (2 while The Sims 2 runs; one core if helpers can't
   start), so it takes seconds; similar faces for a whole neighborhood use helpers

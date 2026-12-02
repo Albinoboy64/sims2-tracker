@@ -791,7 +791,7 @@ def _inspect(t, g, i, i2, stored, comp, rel, guids, needs, big_tex, big_mesh):
     elif t == T["GMDC"] and len(stored) > 250_000:
         d = data()
         try:
-            tris = sum(len(f) // 3 for _, _, f in face3d.parse_gmdc(d)["groups"])
+            tris = sum(len(gr[2]) // 3 for gr in face3d.parse_gmdc(d)["groups"])
         except (struct.error, IndexError, ValueError):
             tris = 0
         if tris >= DETAILED_MESH:

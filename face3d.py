@@ -193,15 +193,23 @@ def parse_gmdc(d):
     for _ in range(u32()):
         u32(); li = u32(); n = d[o[0]]; name = d[o[0] + 1:o[0] + 1 + n].decode("latin1"); o[0] += 1 + n
         fc = u32(); faces = list(struct.unpack_from("<%dH" % fc, d, o[0])); o[0] += 2 * fc
-        u32(); sc = u32(); o[0] += 2 * sc
-        groups.append((li, name, faces))
-    return {"els": els, "links": links, "groups": groups}
+        u32(); sc = u32(); bones = list(struct.unpack_from("<%dH" % sc, d, o[0])); o[0] += 2 * sc
+        groups.append((li, name, faces, bones))
+    # the bones' bind pose: per bone a rotation (x, y, z, w) and a translation, from the mesh's space to the bone's
+    joints = []
+    try:
+        for _ in range(u32()):
+            joints.append((struct.unpack_from("<4f", d, o[0]), struct.unpack_from("<3f", d, o[0] + 16)))
+            o[0] += 28
+    except struct.error:
+        joints = []
+    return {"els": els, "links": links, "groups": groups, "joints": joints}
 
 
 def element(g, ident, fmt="<3f", rep=0):
     """An element's values joined over every linkage the mesh's groups use (meshes can come in pieces)."""
     out, seen = [], []
-    for li, _, _ in g["groups"]:
+    for li, *_ in g["groups"]:
         if li in seen or li >= len(g["links"]):
             continue
         seen.append(li)
@@ -215,7 +223,7 @@ def element(g, ident, fmt="<3f", rep=0):
 
 def triangles(g):
     out, base, seen = [], 0, {}
-    for li, _, f in g["groups"]:
+    for li, _, f, *_ in g["groups"]:
         if li not in seen:
             seen[li] = base; base += g["links"][li][1]
         o = seen[li]
@@ -237,9 +245,10 @@ class Mesh:
         self.uv = element(g, E_UV, "<2f")
         self.n = element(g, E_NORM)    # the game's own shading directions (used for hair, which isn't reshaped)
         self.t = triangles(g)
-        self.groups = [name for _, name, _ in g["groups"]]
+        self.groups = [gr[1] for gr in g["groups"]]
         # how many of the triangles (in order) belong to each group, so solid ones can be put first
-        self.group_sizes = [len(f) // 3 for _, _, f in g["groups"]]
+        self.group_sizes = [len(gr[2]) // 3 for gr in g["groups"]]
+        self._g = g   # kept for skin(): the bone weights are only read for outfits
 
 
 # ---------------------------------------------------------------- the install index
@@ -1013,6 +1022,105 @@ def _b64(fmt, values):
     return base64.b64encode(struct.pack("<%d%s" % (len(values), fmt), *values)).decode()
 
 
+E_BONES, E_WEIGHTS = 0xFBD70111, 0x3BD70105   # per vertex: 4 bone slots (bytes), 3 weights (the 4th is the rest)
+
+
+def skin(mesh):
+    """[(bone, weight), ...] per vertex and the bones' positions (in metres), from the mesh's own bone data,
+    or None if it has none. A vertex's bone slot points into its group's bone list, which points at a bone."""
+    g = mesh.__dict__.get("_g")
+    if not g or not g.get("joints"):
+        return None
+    slots, weights, bone_lists, seen = [], [], [], []
+    for li, _, _, bones in g["groups"]:
+        if li in seen or li >= len(g["links"]):
+            continue
+        seen.append(li)
+        n = g["links"][li][1]
+        els = [g["els"][k] for k in g["links"][li][0]]
+        b = next((e[2] for e in els if e[0] == E_BONES and e[2]), None)
+        w = next((e[2] for e in els if e[0] == E_WEIGHTS and e[2]), None)
+        if not b or len(b) < 4 * n:
+            return None
+        slots += list(struct.iter_unpack("<4B", b[:4 * n]))
+        weights += list(struct.iter_unpack("<3f", w[:12 * n])) if w and len(w) >= 12 * n else [(1.0, 0.0, 0.0)] * n
+        bone_lists += [bones] * n
+    if len(slots) != len(mesh.v):
+        return None
+    out = []
+    for sl, ws, bones in zip(slots, weights, bone_lists):
+        ws = list(ws) + [max(0.0, 1.0 - sum(ws))]
+        out.append([(bones[k], wt) for k, wt in zip(sl, ws) if wt > 1e-4 and k < len(bones)])
+    joints = []
+    for q, t in g["joints"]:   # the bind pose maps the mesh into each bone's space: undo it for the bone's position
+        x, y, z, w = -q[0], -q[1], -q[2], q[3]
+        v = _qrot((x, y, z, w), t)
+        joints.append([-c for c in v])
+    return out, joints
+
+
+def _qrot(q, v):
+    x, y, z, w = q
+    t = (2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0]))
+    return [v[0] + w * t[0] + (y * t[2] - z * t[1]), v[1] + w * t[1] + (z * t[0] - x * t[2]), v[2] + w * t[2] + (x * t[1] - y * t[0])]
+
+
+# The game's Sim skeleton (the same 65 bones and numbering at every age, only sized differently): the left
+# arm is bones 10-23 (shoulder 10, elbow 12, wrist 14, then the fingers), the right arm 25-38; 50-53 are
+# extra twist bones sitting on the elbows and shoulders. Outfits are made in the T pose (arms straight out).
+ARM_BONES = {"l": ({10, 11, 51}, set(range(12, 24)) | {50}, 10, 12, 1),
+             "r": ({25, 26, 53}, set(range(27, 39)) | {52}, 25, 27, -1)}
+ARM_DOWN, ELBOW_BEND = math.radians(78), math.radians(12)   # arms down by the sides, elbows a little bent
+
+
+def posed(mesh):
+    """The outfit's vertices and normals with the arms lowered from the T pose to hang by the sides, as Sims
+    stand in the game, each vertex moved by its own bone weights (so shoulders and sleeves bend smoothly).
+    (mesh.v, mesh.n) unchanged if the mesh has no bone data."""
+    sk = skin(mesh)
+    if not sk:
+        return mesh.v, mesh.n
+    weights, J = sk
+    if len(J) < 54:
+        return mesh.v, mesh.n
+    ca, sa, cb, sb = math.cos(ARM_DOWN), math.sin(ARM_DOWN), math.cos(ELBOW_BEND), math.sin(ELBOW_BEND)
+
+    def arm(p, side, fore, pivot_only=False):
+        upper, lower, sh, el, sg = ARM_BONES[side]
+        x, y, z = p
+        if fore:   # bend the elbow forward (about the upright axis through the elbow, in the T pose)
+            ex, ey = (J[el][0], J[el][1]) if not pivot_only else (0.0, 0.0)
+            dx, dy = x - ex, y - ey
+            x, y = ex + dx * cb - dy * sb * sg, ey + dx * sb * sg + dy * cb
+        # then the whole arm down (about the front-to-back axis through the shoulder)
+        px, pz = (J[sh][0], J[sh][2]) if not pivot_only else (0.0, 0.0)
+        dx, dz = x - px, z - pz
+        return [px + dx * ca + dz * sa * sg, y, pz - dx * sa * sg + dz * ca]
+
+    V, N = [], []
+    have_n = len(mesh.n) == len(mesh.v)
+    for i, p in enumerate(mesh.v):
+        acc, nacc, total = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 0.0
+        n = mesh.n[i] if have_n else (0.0, 0.0, 1.0)
+        for b, w in weights[i]:
+            q, m = p, n
+            for side in ("l", "r"):
+                upper, lower, *_ = ARM_BONES[side]
+                if b in upper or b in lower:
+                    q = arm(p, side, b in lower)
+                    m = arm(n, side, b in lower, pivot_only=True)
+                    break
+            for k in range(3):
+                acc[k] += w * q[k]; nacc[k] += w * m[k]
+            total += w
+        if total <= 0:
+            V.append(list(p)); N.append(list(n)); continue
+        V.append([c / total for c in acc])
+        ln = math.sqrt(sum(c * c for c in nacc)) or 1.0
+        N.append([c / ln for c in nacc])
+    return V, (N if have_n else mesh.n)
+
+
 def hair_json(hm):
     """A hairstyle's mesh with its solid base triangles first; "solid" says how many indices that is."""
     solid, rest, at = [], [], 0
@@ -1328,13 +1436,14 @@ class Planner:
             return None
         k += 21
         cloth = md[k + 1:k + 1 + md[k]].decode("latin1").lower()
-        keep = [t for t in mesh.t if min(mesh.v[t[0]][2], mesh.v[t[1]][2], mesh.v[t[2]][2]) > cut]
+        V, Nm = posed(mesh)   # arms down, as Sims stand in the game, then cut off below the chest
+        keep = [t for t in mesh.t if min(V[t[0]][2], V[t[1]][2], V[t[2]][2]) > cut]
         used = sorted({j for t in keep for j in t})
         if not used:
             return None
         new = {j: n for n, j in enumerate(used)}
-        nor = [mesh.n[j] for j in used] if len(mesh.n) == len(mesh.v) else None
-        return mesh_json([mesh.v[j] for j in used], [mesh.uv[j] for j in used],
+        nor = [Nm[j] for j in used] if len(Nm) == len(V) else None
+        return mesh_json([V[j] for j in used], [mesh.uv[j] for j in used],
                          [(new[a], new[b], new[c]) for a, b, c in keep], nor), cloth
 
     def texture(self, tid):
