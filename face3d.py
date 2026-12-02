@@ -314,6 +314,50 @@ def _merge_index(parts, pkgs, sig):
     return {"version": INDEX_VERSION, "sig": sig, "pkgs": pkgs, **out}
 
 
+def free_memory_mb():
+    """Physical memory free right now, in MB (Windows' own count), or None if it can't be told."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+
+        class MemStatus(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_uint32), ("dwMemoryLoad", ctypes.c_uint32),
+                        ("ullTotalPhys", ctypes.c_uint64), ("ullAvailPhys", ctypes.c_uint64),
+                        ("ullTotalPageFile", ctypes.c_uint64), ("ullAvailPageFile", ctypes.c_uint64),
+                        ("ullTotalVirtual", ctypes.c_uint64), ("ullAvailVirtual", ctypes.c_uint64),
+                        ("ullAvailExtendedVirtual", ctypes.c_uint64)]
+        m = MemStatus(); m.dwLength = ctypes.sizeof(m)
+        if ctypes.WinDLL("kernel32").GlobalMemoryStatusEx(ctypes.byref(m)):
+            return m.ullAvailPhys // 2**20
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+# What one helper process needs at most (measured peaks: 29-44 MB reading the install, a little more for
+# similar faces), with room to spare; and the free memory always left for Windows and the game.
+HELPER_MB = {"index": 60, "shapes": 90}
+KEEP_FREE_MB, KEEP_FREE_GAME_MB = 1024, 2048
+
+
+def helper_count(game_running=None, job="index"):
+    """Helper processes for a big one-off job, scaled to the PC: up to 8, always leaving two cores free;
+    at most 2 while The Sims 2 runs; and only as many as fit in free memory while still leaving 1 GB free
+    (2 GB with the game running, as it needs plenty). 1 means no helpers: the job runs as it always did."""
+    cores = os.cpu_count() or 1
+    try:
+        busy = bool(game_running and game_running())
+    except Exception:  # noqa: BLE001
+        busy = True
+    n = max(1, min(2 if busy else 8, cores - 2))
+    free = free_memory_mb()
+    if free is None:
+        return min(n, 2)
+    room = (free - (KEEP_FREE_GAME_MB if busy else KEEP_FREE_MB)) // HELPER_MB.get(job, 90)
+    return max(1, min(n, int(room)))
+
+
 def _lowest_priority():
     """In a helper process: Windows' idle priority, so it only uses processor time nothing else wants."""
     if os.name == "nt":
@@ -386,14 +430,8 @@ class Install:
                 self.building = False
 
     def workers(self):
-        """Helper processes for reading the install the first time: up to 8, leaving two cores free; only 2
-        while The Sims 2 is running (it mostly uses one core, and the helpers run at idle priority anyway)."""
-        cores = os.cpu_count() or 1
-        try:
-            busy = self.game_running()
-        except Exception:  # noqa: BLE001
-            busy = True
-        return max(1, min(2 if busy else 8, cores - 2))
+        """Helper processes for reading the install the first time (see helper_count)."""
+        return helper_count(self.game_running, "index")
 
     @staticmethod
     def _build(pkgs, sig, owner=None, workers=1):
@@ -653,13 +691,15 @@ class FaceModel:
             values = array.array("d")
             values.frombytes(body)
             at = 0
+            only = self.__dict__.get("only_ages")
             for age, sex, names, length in info["entries"]:
                 n = len(names)
-                cols = [values[at + k * length:at + (k + 1) * length].tolist() for k in range(n)]
-                at += n * length
-                gram = [values[at + k * n:at + (k + 1) * n].tolist() for k in range(n)]
-                at += n * n
-                self._saved[(age, sex)] = (names, cols, gram)
+                if only is None or age in only:
+                    # columns stay packed arrays (8 bytes a number, not ~32 as a list): the same sums, far less memory
+                    cols = [values[at + k * length:at + (k + 1) * length] for k in range(n)]
+                    gram = [values[at + n * length + k * n:at + n * length + (k + 1) * n].tolist() for k in range(n)]
+                    self._saved[(age, sex)] = (names, cols, gram)
+                at += n * length + n * n
         except (OSError, ValueError, KeyError, zlib.error):
             self._saved = {}   # missing or damaged: they're made again
 
@@ -1010,7 +1050,7 @@ class Planner:
 
     def lookalikes(self):
         if self._lookalikes is None:
-            self._lookalikes = Lookalikes(self.model, self._lookalikes_dir)
+            self._lookalikes = Lookalikes(self.model, self._lookalikes_dir, self.install.game_running)
         return self._lookalikes
 
     def status(self):
@@ -1414,6 +1454,19 @@ class Planner:
             return None
 
 
+_CHAR_FILES = {}   # hood folder -> {guid: character file}, from the last full look (see character_file)
+_CHAR_LOCK = threading.Lock()
+
+
+def _file_guid(f):
+    """The Sim GUID in a character file (8 hex digits), or None."""
+    for t, g, i, i2, off, size, comp in _package_index(f):
+        if t == T_OBJD:
+            d = read_res(f, off, size, comp, limit=0x80)
+            return "%08x" % struct.unpack_from("<I", d, 0x5C)[0] if len(d) >= 0x60 else None
+    return None
+
+
 def hood_characters(hood_dir):
     """{guid (8 hex digits): character file} for every Sim in a neighborhood."""
     out = {}
@@ -1427,6 +1480,8 @@ def hood_characters(hood_dir):
                     break
         except (OSError, ValueError, struct.error):
             continue
+    with _CHAR_LOCK:
+        _CHAR_FILES[os.path.normcase(os.path.abspath(hood_dir))] = dict(out)
     return out
 
 
@@ -1449,8 +1504,9 @@ class Lookalikes:
     the tracker's data folder, so only new or changed Sims are worked out again."""
     VERSION = 2
 
-    def __init__(self, model, data_dir):
+    def __init__(self, model, data_dir, game_running=None):
         self.model = model
+        self.game_running = game_running
         self.path = os.path.join(data_dir, "face_shapes.json")
         self.lock = threading.Lock()
         self._cache = None
@@ -1509,6 +1565,9 @@ class Lookalikes:
             if self._cache is None:
                 self._load()
             files = hood_characters(hood_dir)
+            if _fill_shapes_in_parallel(self, files, progress) and progress:
+                report = progress
+                progress = lambda f: report(0.9 + 0.1 * f)   # the helpers did the work: the rest is quick
             out, dirty = {}, 0
             for k, (guid, f) in enumerate(sorted(files.items())):
                 try:
@@ -1530,6 +1589,71 @@ class Lookalikes:
             return out
 
 
+def _shape_helper_start(gmdc, pkgs, sig, bases_path):
+    """In a helper process: a face model of its own, from the parent's install index (just the heads,
+    templates and sliders) and the face bases it saved, at Windows' idle priority."""
+    _lowest_priority()
+    global _HELPER_LOOKS
+
+    class _Ins:
+        pass
+    ins = _Ins()
+    ins.idx = {"gmdc": gmdc, "pkgs": pkgs, "sig": sig}
+    ins.get = lambda kind, key, limit=None: Install.get(ins, kind, key, limit)
+    model = FaceModel(ins, bases_path)
+    model.only_ages = {3}   # similar faces use the adult face only: the other ages' bases aren't loaded
+    _HELPER_LOOKS = Lookalikes(model, "")   # never saves: the parent keeps the results
+
+
+def _shape_helper(files):
+    return [(f, _HELPER_LOOKS._one(f)) for f in files]
+
+
+_HELPER_LOOKS = None
+
+
+def _fill_shapes_in_parallel(self, files, progress=None):
+    """Work out the shapes of many new character files with helper processes (see helper_count), at idle
+    priority; anything that goes wrong leaves them to be worked out one by one as before. True if the
+    helpers did it."""
+    todo = []
+    for guid, f in sorted(files.items()):
+        try:
+            st = os.stat(f)
+        except OSError:
+            continue
+        key = f"{f}|{st.st_mtime_ns}|{st.st_size}"
+        if key not in self._cache:
+            todo.append((key, f))
+    workers = helper_count(self.game_running, "shapes") if len(todo) >= 40 else 1
+    if workers < 2:
+        return False
+    try:
+        import concurrent.futures
+        import multiprocessing
+        for age, sex in ((3, "f"), (3, "m")):   # the helpers read these from the saved bases file
+            self.model.basis(age, sex)
+        idx = self.model.ins.idx
+        gmdc = {k: v for k, v in idx["gmdc"].items() if re.search(r"face_tslocator|arch|^uumod|^uumask", k)}
+        batches = [todo[k::workers * 3] for k in range(workers * 3)]
+        done = 0
+        with concurrent.futures.ProcessPoolExecutor(
+                workers, mp_context=multiprocessing.get_context("spawn"), initializer=_shape_helper_start,
+                initargs=(gmdc, idx["pkgs"], idx.get("sig"), self.model.saved_path)) as pool:
+            keys = {f: key for key, f in todo}
+            for result in pool.map(_shape_helper, [[f for _, f in b] for b in batches if b], timeout=900):
+                for f, shape in result:
+                    self._cache[keys[f]] = shape
+                done += 1
+                if progress:
+                    progress(0.9 * done / len(batches))
+        self._save()
+        return True
+    except Exception as e:  # noqa: BLE001 - one by one always works
+        log.warning("3D faces: similar faces worked out one by one instead (%s)", e)
+        return False
+
+
 def nearest(shapes, guid, limit=60):
     """[[guid, distance]] of the faces nearest this Sim's, nearest first, and the distances that count as
     very alike / alike / a bit alike in this neighborhood (the closest 2%, 6% and 15% of all pairs)."""
@@ -1544,7 +1668,22 @@ def nearest(shapes, guid, limit=60):
 
 
 def character_file(hood_dir, guid):
-    """The character file of the Sim with this GUID (8 hex digits), or None."""
+    """The character file of the Sim with this GUID (8 hex digits), or None. Remembered from the last look at
+    the folder and checked again each time (reading one record), so the 3D faces don't search hundreds of
+    files per request; a Sim who moved file or is new makes it look again."""
+    guid = guid.lower()
+    with _CHAR_LOCK:
+        known = _CHAR_FILES.get(os.path.normcase(os.path.abspath(hood_dir)), {}).get(guid)
+    try:
+        if known and _file_guid(known) == guid:
+            return known
+    except (OSError, ValueError, struct.error):
+        pass
+    return hood_characters(hood_dir).get(guid)
+
+
+def _character_file_search(hood_dir, guid):
+    """The old way: look through every character file (kept for comparison in the tests)."""
     want = int(guid, 16)
     for f in glob.glob(os.path.join(hood_dir, "Characters", "*.package")):
         try:

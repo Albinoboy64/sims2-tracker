@@ -1,5 +1,6 @@
 """Baby Planner 3D faces: the parts that don't need the game installed (decoders, mixing, rolls,
 mesh reading) and the server's input checks."""
+import os
 import struct
 import unittest
 import zlib
@@ -195,6 +196,32 @@ class Face3dTests(unittest.TestCase):
         self.assertAlmostEqual(w["x"], 4.0 / (2.0 + t), places=12)
         self.assertAlmostEqual(w["y"], 9.0 / (3.0 + t), places=12)
 
+    def test_helpers_scale_with_cores_memory_and_the_game(self):
+        from unittest import mock
+        def count(cores, free, game=False, job="index"):
+            with mock.patch("os.cpu_count", return_value=cores), mock.patch.object(face3d, "free_memory_mb", return_value=free):
+                return face3d.helper_count(lambda: game, job)
+        self.assertEqual(count(16, 16000), 8)
+        self.assertEqual(count(4, 16000), 2, "two cores always left free")
+        self.assertEqual(count(2, 16000), 1, "a two-core PC: no helpers, as before")
+        self.assertEqual(count(16, 16000, game=True), 2, "at most 2 while the game runs")
+        self.assertEqual(count(16, 1500), 7, "only what fits in free memory: (1500 - 1024) MB is seven 60 MB helpers")
+        self.assertEqual(count(16, 2100, game=True), 1, "the game's 2 GB comes first")
+        self.assertEqual(count(16, None), 2, "free memory unknown: 2 at most")
+        self.assertEqual(count(8, 1300, job="shapes"), 3, "(1300 - 1024) MB fits three 90 MB helpers")
+
+    def test_character_files_remembered_and_checked(self):
+        from unittest import mock
+        looks = []
+        with mock.patch.object(face3d, "hood_characters", side_effect=lambda d: (looks.append(d), face3d._CHAR_FILES.__setitem__(
+                os.path.normcase(os.path.abspath(d)), {"0000000a": "a.package"}))[1] or {"0000000a": "a.package"}), \
+                mock.patch.object(face3d, "_file_guid", side_effect=lambda f: "0000000a" if f == "a.package" else None):
+            self.assertEqual(face3d.character_file("hoodX", "0000000A"), "a.package")
+            self.assertEqual(face3d.character_file("hoodX", "0000000a"), "a.package")
+            self.assertEqual(len(looks), 1, "the second time it's remembered (and checked), not searched")
+            self.assertIsNone(face3d.character_file("hoodX", "0000000b"))
+            self.assertEqual(len(looks), 2, "someone new: it looks again")
+
     def test_face_layers_in_the_games_order(self):
         def prop(name, value):
             return bytes([len(name)]) + name + bytes([len(value)]) + value
@@ -291,7 +318,8 @@ class SavedBasesTests(unittest.TestCase):
         m._store_saved()
         again = self.model([["a.package", 1, 2]])
         again._load_saved()
-        self.assertEqual(again._saved, m.bases)
+        plain = {k: (names, [list(c) for c in cols], gram) for k, (names, cols, gram) in again._saved.items()}
+        self.assertEqual(plain, m.bases)
 
     def test_made_again_when_the_game_changes_or_the_file_is_damaged(self):
         m = self.model([["a.package", 1, 2]])

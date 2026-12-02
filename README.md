@@ -591,7 +591,10 @@ data folder.
   shown.
 - Speed: the first time, the game's 3D files are read by up to 8 helper processes
   at Windows' idle priority (2 while The Sims 2 runs; one core if helpers can't
-  start), so it takes seconds; the game only ever gets processor time they
+  start), so it takes seconds; similar faces for a whole neighborhood use helpers
+  too. Helpers are only started when there's memory to spare: each needs about
+  60 MB (measured peaks 29-56 MB), and 1 GB of memory is always left free (2 GB
+  while the game runs), so a small or busy PC simply uses fewer or none; the game only ever gets processor time they
   don't. Textures are sent as the game stores them (DXT blocks) and unpacked in
   the page, and each face's fit to the game's templates and sliders reuses one
   solved matrix, so a new child takes about half a second. Hairstyles are drawn

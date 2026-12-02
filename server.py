@@ -49,7 +49,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.61"
+VERSION = "6.62"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -1144,7 +1144,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _lookalikes(self, path):
         """Sims whose faces look like this Sim's (read-only). Works out every face in the neighborhood the
-        first time (about 15 seconds for 350 Sims), then only new or changed ones."""
+        first time (a few seconds with helper processes, about 12 for 400 Sims on one core), then only new or
+        changed ones."""
         m = re.fullmatch(r"/api/lookalikes/([^/]+)/([0-9a-f]{8})\.json", path)
         hood = self._hood(m.group(1)) if m else None
         if not hood:
