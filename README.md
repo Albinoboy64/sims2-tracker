@@ -151,8 +151,8 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   or hide it.
 - **Columns:** the usual order is name, your Looks rating, life stage, next
   birthday and partner, then aspiration and Lifetime Want, then work, hobby,
-  zodiac and money. Each is as wide as what's in it; Lifetime Want and Notes get
-  the spare room. **Drag a column's heading** to move it (or select it and press
+  zodiac and money. Each is as wide as what's in it; Notes gets the spare
+  room. **Drag a column's heading** to move it (or select it and press
   Alt + arrow keys); **Columns ▾ → Put the columns back in the usual order**
   undoes it. **Settings → Look and comfort → Table rows** makes rows 32, 40 or 48
   pixels tall.

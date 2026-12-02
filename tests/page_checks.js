@@ -412,7 +412,7 @@
       const name = q("#grid tr.hh .hh-name"), fam = data.families.find(f => f.name === name.textContent);
       ok(fam, "a household's name isn't written as it is in the game");
       ok(!q("#moreR") && q("#moreL").textContent.includes("First columns"), "the More Columns pill is still there");
-      ok(q('#grid th[data-col="ltw"]')?.classList.contains("grow") ?? true, "Lifetime Want doesn't take the spare width");
+      ok(q('#grid th[data-col="notes"]')?.classList.contains("grow") ?? true, "Notes doesn't take the spare width");
       const was = store.get("density", 40);
       for (const d of [32, 48, 40]) {
         store.set("density", d); window.applyLook(); await settle();

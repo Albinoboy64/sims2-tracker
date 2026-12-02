@@ -1176,7 +1176,7 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 #grid th, #grid td { width: 1px; padding-block: 0; height: var(--row); border-bottom-color: color-mix(in srgb, var(--line) 65%, transparent); }
 #grid th.grow, #grid td.grow { width: auto; }
 #grid td.wrapcell { min-width: 200px; white-space: normal; }
-#grid .clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp); overflow: hidden; max-width: 60ch; line-height: 1.3; }
+#grid .clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp); overflow: hidden; width: max-content; max-width: 36ch; line-height: 1.3; }
 #grid .note-btn { max-width: 40ch; }
 #grid .face { width: calc(var(--row) - 10px); height: calc(var(--row) - 10px); }
 :root[data-density="32"] #grid .face { border-width: 1px; }
@@ -1796,10 +1796,10 @@ const WHATS_NEW = [
             "↕ Click a column's heading to sort the Sims in each household by it (again to reverse, a third time for rotation order). Households stay in your rotation order. Right-click a heading, or its ⋯, to read what it is, sort, move or hide it.",
             "☑ Columns ▾ has a tick for every column, in groups, and Use the suggested columns for a tidy set that fits a laptop screen (with Undo). Show ▾ chooses who's listed. Name is now one column with first and last names together.",
             "🎯 Goals are now part of challenges: a Sim's goal is kept in their household's challenge, with any others you give the family, and ticked off when it comes true. Your goals moved over by themselves, with the date any came true. Goals of Sims with no household became notes. Give a goal from the Goals tab on a Sim's page. The Custom Goal column is gone.",
-            "🏆 Each household row has one challenge chip, such as 🏆 Legacy Core · 42 points · 2 goals left. Without a challenge it offers ＋ Challenge or goal.",
+            "🏆 Each household row has one challenge chip, such as 🏆 Legacy Core · 42 points · 2 goals left, or 🎯 2 goals to go when it only holds goals. Without a challenge it offers ＋ Challenge or goal.",
             "📏 Settings → Look and comfort → Table rows: compact (32 px), comfortable (40 px) or roomy (48 px). Household names stay at the top while you scroll through their Sims.",
             "👆 Bigger Looks buttons, rotation numbers and tags. A rotation number opens Rotation with that household lit up. The dot on something that changed in the last save opens that Sim's History.",
-            "↔ Columns are as wide as what's in them, and Lifetime Want and Notes get the spare room. More Columns › is gone: scroll sideways, and ⇤ First columns brings you back."],
+            "↔ Columns are as wide as what's in them, and Notes gets the spare room. More Columns › is gone: scroll sideways, and ⇤ First columns brings you back."],
     [{at: "#viewMenu", title: "🗂 Views", text: "Ready-made views and your own. A view keeps who's listed, the columns, the sort and the search."},
      {at: "#grid thead", title: "↕ Sorting", text: "Click a heading to sort the Sims in each household by it: again to reverse, a third time for rotation order. Right-click a heading, or its <b>⋯</b>, for more."},
      {at: "#colMenu", title: "☑ Columns", text: "A tick for every column. Want the new tidy set of columns that fits a laptop screen? <button class=\"btn small\" type=\"button\" data-try-cols>Try the new default columns</button> (you can undo it)."},
@@ -3085,7 +3085,7 @@ function renderInner(flashChanges) {
   const sb = sortNow();
   const headHtml = "<tr>" + C.map(c => {
     const dir = sb?.col === c[0] ? sb.dir : null;
-    return `<th class="${c[2]}${c[0] === "first" ? " stick" : ""}${c[0] === "ltw" || c[0] === "notes" ? " grow" : ""}${dir ? " sorted" : ""}" data-col="${c[0]}" draggable="true" scope="col" aria-sort="${dir === "up" ? "ascending" : dir === "down" ? "descending" : "none"}">`
+    return `<th class="${c[2]}${c[0] === "first" ? " stick" : ""}${c[0] === "notes" ? " grow" : ""}${dir ? " sorted" : ""}" data-col="${c[0]}" draggable="true" scope="col" aria-sort="${dir === "up" ? "ascending" : dir === "down" ? "descending" : "none"}">`
       + `<span class="th-in"><span class="grip" aria-hidden="true" title="Drag to move this column (or Alt + arrow keys)">⠿</span>`
       + `<button class="th-sort" type="button" data-sort="${c[0]}" title="Sort the Sims in each household by ${esc(c[1])}${dir === "down" ? ". Click again for rotation order" : dir === "up" ? ". Click again to reverse" : ""}">${esc(c[1])}<span class="sort-ic" aria-hidden="true">${dir === "up" ? "▲" : dir === "down" ? "▼" : ""}</span></button>`
       + `<button class="th-more" type="button" data-col-more="${c[0]}" aria-label="About ${esc(c[1])}, and its options" title="About this column, and its options">⋯</button></span></th>`;
@@ -3158,7 +3158,7 @@ function cell(s, key, v, flashChanges, next) {
   const id = s.guid + ":" + key;
   next.set(id, String(v));
   const changed = isChanged(id, String(v));
-  const cls = [key === "ltw" ? "wrapcell grow" : "", key === "level" ? "num" : "", changed ? "changed" : ""].filter(Boolean).join(" ");
+  const cls = [key === "ltw" ? "wrapcell" : "", key === "level" ? "num" : "", changed ? "changed" : ""].filter(Boolean).join(" ");
   const dot = changed ? `<button class="chg" data-sim="${s.guid}" data-tab="history" title="Changed in the last save (was ${esc(changedWas(id))}). Select to see their History."><span class="sr">Changed in the last save, was ${esc(changedWas(id))}. Open their History</span></button>` : "";
   return `<td class="${cls}">${dot}${key === "ltw" && v ? `<span class="clip" title="${esc(v)}">${esc(v)}</span>` : esc(v)}</td>`;
 }
@@ -8347,11 +8347,13 @@ const challengeFor = famId => chalList().find(c => c.fam_id === famId && c.ended
 const chalNum = n => (Math.round((n || 0) * 100) / 100).toLocaleString();
 const chalScore = c => !c || !c.score ? "?" : c.score.percent != null ? `${chalNum(c.score.percent)}%` : chalNum(c.score.total);
 const chalName = c => chal?.presets?.[c?.data?.preset] || "Challenge";
-const chalShort = c => ({core: "Legacy Core", advanced: "Advanced Legacy"})[c?.data?.preset] || (c?.data?.name && String(c.data.name).slice(0, 30)) || "Challenge";
+const chalShort = c => ({core: "Legacy Core", advanced: "Advanced Legacy", custom: "Custom"})[c?.data?.preset] || "Challenge";
 function challengeBadge(famId) {
   const c = challengeFor(famId);
   if (!c) return "";
   const left = (c.score?.items || []).filter(i => i.kind === "sim_goal" && !i.done).length;
+  const items = c.score?.items || [], goalsOnly = c.data?.preset === "custom" && items.length && items.every(i => i.kind === "sim_goal");
+  if (goalsOnly) return `<button class="tag chal" data-chal="${c.id}" title="Their goals, kept in a Custom challenge: open it">🎯 ${left ? `${left} goal${left === 1 ? "" : "s"} to go` : "Every goal reached"}</button>`;
   const pts = !c.score ? "" : c.score.percent != null ? ` · ${chalScore(c)}` : ` · ${chalScore(c)} point${+c.score.total === 1 ? "" : "s"}`;
   return `<button class="tag chal" data-chal="${c.id}" title="${esc(chalName(c))}: open it">${ic("🏆")} ${esc(chalShort(c))}${pts}${left ? ` · ${left} goal${left === 1 ? "" : "s"} left` : ""}</button>`;
 }
