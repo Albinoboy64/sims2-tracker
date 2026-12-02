@@ -950,18 +950,39 @@ data folder.
   game texture ("amfacebeardfull-grey") and blending like hair. It has the face's
   own expression shapes, so it moves with a smile. 44 of the 3,851 Sims in both
   games' saves have one (2026-12-02), mostly elder men; the parents are drawn
-  with theirs. Its material is a "sim hair" one (simHairFlag), which the game's
-  material script draws blended but writing depth and leaving out pixels of
-  transparency 60 or less (SimHairAlphaState in Materials.package), and so does
-  the tracker. A group with the game's "Null" material isn't drawn. Glasses,
+  with theirs. A group with the game's "Null" material isn't drawn. Glasses,
   sunglasses, bracelets and necklaces are kept the same way; the tracker draws
   only facial hair (parts named "<age><sex>face...") and leaves accessories out
   rather than draw them wrong (glasses' lenses have no texture, and jewellery
-  hangs on arms the tracker poses its own way). Checked against the saved
-  portraits: beards, moustaches and goatees match in shape and place, but full
-  beards come out about a fifth darker than in the game. Their material is the
-  game's "StandardMaterial" (hair's is "SimSkin"); the lighting scripts for the
-  two look the same, so the cause is still open.
+  hangs on arms the tracker poses its own way).
+- How a material is drawn depends on its kind, the third name after its
+  cSGResource header, as the game's material scripts (Materials.package) say:
+  - "SimStandardMaterial" (hair strands, the goatee and "devil" moustache): the
+    Sim material. It takes 0.4 of the light: the script dims every Sim material
+    by simMaterialLightingScale 0.8, a "fudge factor" its own comment says keeps
+    DirectX 8 and 9 in line with lighting tuned on DirectX 7. With simHairFlag
+    (a stored moustache) a "blend" one writes depth and leaves out pixels of
+    transparency 60 or less (SimHairAlphaState).
+  - "StandardMaterial" (a full beard, the twain and handlebar moustaches, and a
+    few hats' parts: earmuffs, crowns, bun flowers, propeller blades): the plain
+    material. It isn't dimmed, so it takes 0.5 of the light. simHairFlag means
+    nothing to it: a "blend" one doesn't write depth and has no cut-off. It's
+    culled by its stdMatCullMode (cullClockwise unless it says otherwise), so only
+    its side facing the camera shows: in all the game's meshes the triangles that
+    face the viewer turn anticlockwise in the tracker's view. Its faint shine
+    (stdMatSpecCoef 0.099) is left out: the portraits match better without it.
+    This was why full beards came out a fifth darker than in the game: against
+    the saved portraits of all four full-bearded Sims (2026-12-02), the median
+    colour difference in the beard fell from about 40 to 15-28 of 255, with the
+    darkness gone. Moustaches turned from bluish grey to the game's white.
+  - "SimSkin" (a hairstyle's solid base): the game paints the Sim's bare scalp
+    under the hair's texture, so wherever the texture is see-through the scalp
+    shows. The scalp is the one the game's own bald hairstyles use: an elder's
+    ("emhairbald-skin-s2"), the women's for teen and grown-up girls
+    ("ufhairbald-skin-s2"), and the men's for everyone else, children and
+    toddlers too ("umhairbald-skin-s2"), in the Sim's skin tone. Without it, a
+    semi-bald or comb-over head showed the texture's leftover grey where the
+    game shows a bald crown.
 - Expressions: a head mesh carries its own blend shapes (the names after its
   bones: 27 "faceblends" and teeth shapes for children, teens, adults and elders,
   12 different ones for toddlers), and each point says which 4 of them move it and

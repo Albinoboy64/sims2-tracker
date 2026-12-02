@@ -1876,7 +1876,8 @@ const WHATS_NEW = [
             "⭐ A Legacy page in the rail: your legacy family's generations, each generation's heir, and its score. Choosing a founder now asks first and offers Undo.",
             "🏆 Challenges: Back, with Finish challenge and Delete under ⋯. Each score item says where its count comes from, and the edit tab has headings.",
             "🌳 Family tree opens on the last Sim you looked at, and each card has a ⋯ menu. Relationships puts couples first, with a household filter. Find a partner sorts by best match, who already likes them or name, and can show only turn-on matches.",
-            "👶 Baby Planner: a jump bar, the 3D buttons in Child and View groups, a hairstyle you choose stays on Another child, and possible twins appear in the bigger view (← and → move between faces). The 3D faces themselves are unchanged."],
+            "👶 Baby Planner: a jump bar, the 3D buttons in Child and View groups, a hairstyle you choose stays on Another child, and possible twins appear in the bigger view (← and → move between faces). The 3D faces themselves are unchanged.",
+            "🧔 3D faces: full beards and moustaches are lit like the game, and the Sim's own scalp shows under thin or bald hair (no more grey patch on bald elders)."],
     [{go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#goalCard, #dBody", title: "🎯 Goals on Overview", text: "A Sim's goals are at the top of Overview now, with progress bars. Story is a view inside History."},
      {go: () => openPanel({kind: "rotation", tab: "settings"}), at: "#dTabs", title: "🔄 Rotation settings", text: "Turn length, households living away, the automatic order and a new round are on Rotation's Settings tab. Each household's ⋯ menu skips, moves or leaves it out."},
      {go: () => openPanel({kind: "recent"}), at: "#dBody .feed-bar, #dBody", title: "🕘 Grouped by save", text: "What's New groups changes by save and play session. The chips at the top filter them."},
@@ -5830,13 +5831,18 @@ function f3dEye(t) { return {dkbrown: "dark brown", dkblue: "dark blue", ltblue:
    - portraits draw every Sim material (face, hair, clothes) the "fixed function" way: lit at each point of
      the mesh (then blended across each triangle), the material taking 0.4 of the light (simMaterialLightingScale
      0.8, halved), capped at full light, then the texture times twice that ("multiplyScale2"), capped at white;
-   - no shine: "no sim material can have specular" (SimMaterialSetup sets its power to 0);
+     a plain "StandardMaterial" (a full beard, the twain and handlebar moustaches, a few hats' parts) isn't
+     dimmed by the 0.8, so takes 0.5 (a piece's "light"), and is drawn on its side facing the camera only
+     ("oneside": its stdMatCullMode, cullClockwise unless it says none);
+   - no shine: "no sim material can have specular" (SimMaterialSetup sets its power to 0); the plain beards'
+     faint one isn't drawn either (the portraits match better without it);
    - a material that blends ("blend") is laid over what's behind by its texture's transparency and doesn't hide
      what comes after; one with an alpha test leaves out its pixels below the test (cut), the rest solid. */
 // frame: the point looked at (x, height), the lens (1 / tan of half the view, times any zoom), the picture's
-// width / height; dist: the camera's distance; L, K: the lights (unused ones black)
+// width / height; dist: the camera's distance; L, K: the lights (unused ones black); gain: the share of the light
+// the material takes (0.4 for Sim materials, 0.5 for plain ones)
 const F3D_VS = `attribute vec3 p; attribute vec2 t; attribute vec3 n; uniform vec4 frame; uniform vec4 rot; uniform float dist;
-uniform vec3 L[8]; uniform vec3 K[8];
+uniform vec3 L[8]; uniform vec3 K[8]; uniform float gain;
 varying vec2 vt; varying vec3 vc;
 vec3 turn(vec3 q) {   // yaw about the up axis, then tilt about the sideways axis
   float x = q.x * rot.x - q.y * rot.y, y = q.x * rot.y + q.y * rot.x;
@@ -5845,7 +5851,7 @@ vec3 turn(vec3 q) {   // yaw about the up axis, then tilt about the sideways axi
 void main() {
   vec3 q = turn(p - vec3(frame.x, 0.0, frame.y)), m = turn(n), dif = vec3(0.0);
   for (int i = 0; i < 8; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
-  vc = min(0.4 * dif, vec3(1.0)); vt = t;
+  vc = min(gain * dif, vec3(1.0)); vt = t;
   float depth = dist - q.y;   // the camera looks along -y from (frame.x, dist, frame.y)
   gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, (depth - dist) * depth, depth);
 }`;
@@ -5978,7 +5984,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   const loc = {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                frame: gl.getUniformLocation(prog, "frame"), rot: gl.getUniformLocation(prog, "rot"), cut: gl.getUniformLocation(prog, "cut"),
                blend: gl.getUniformLocation(prog, "blend"), dist: gl.getUniformLocation(prog, "dist"),
-               L: gl.getUniformLocation(prog, "L"), K: gl.getUniformLocation(prog, "K")};
+               L: gl.getUniformLocation(prog, "L"), K: gl.getUniformLocation(prog, "K"), gain: gl.getUniformLocation(prog, "gain")};
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
   const build = m => {
     // big custom content meshes come with 32-bit indices: drawn with them where the graphics card can, else left out
@@ -6008,7 +6014,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     const buf = data => { const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return bb; };
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tri, gl.STATIC_DRAW);
     return {pos, p: buf(pos), t: buf(uv), n: buf(nor), nor, tri, i: ib, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
-            type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2};
+            light: m.light || 0.4, oneside: !!m.oneside, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2};
   };
   // drawn in this order: the outfit (neck and shoulders), the face over the top of its neck, then the hair
   const face = Object.assign(build(stage.face), {kind: "face"});
@@ -6059,9 +6065,15 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
     if (!list.length) return;
     Promise.all(list.map(f3dTex)).then(imgs => {
+      if (part.kind === "hair") imgs = imgs.filter(Boolean);   // no scalp to be had: the hair's texture alone
       if (!imgs[0] || gl.isContextLost()) return;
       if (imgs.length === 1) return upload(part, imgs[0]);
-      // the face's layers painted over the skin in the game's order, each stretched to the skin's size
+      // the face's layers painted over the skin in the game's order, each stretched to the skin's size; a hair's
+      // base over the Sim's bare scalp (a plain colour, smaller than the hair's texture) at the hair's own size
+      if (part.kind === "hair") {
+        const w = Math.max(...imgs.map(m => m?.w || 0)), h = Math.max(...imgs.map(m => m?.h || 0));
+        imgs = [{w, h, rgba: new Uint8Array(w * h * 4)}, ...imgs];
+      }
       upload(part, f3dLayers(imgs));
     }).then(() => { if (part === face) onReady?.(); });
   };
@@ -6099,6 +6111,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     parts.forEach(pt => {
       if (!pt.tex) return;
       gl.bindTexture(gl.TEXTURE_2D, pt.tex);
+      gl.uniform1f(loc.gain, pt.light);
       for (const [a, b, size] of [[loc.p, pt.p, 3], [loc.t, pt.t, 2], [loc.n, pt.n, 3]]) {
         gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
       }
@@ -6129,8 +6142,11 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
         // Blended layers don't hide what's drawn after them (the game's sim materials don't write depth for a
         // "blend" material): they're laid on in order, inner first, still hidden behind the face and solid hair.
         // A stored beard's layers are the exception (a fourth value of 1): the game's "sim hair" materials write
-        // depth, so hair drawn after them stays behind them.
-        for (const [start, count, test, depth] of layers) for (const side of [gl.FRONT, gl.BACK]) {
+        // depth, so hair drawn after them stays behind them. A plain material's piece ("oneside") is drawn on
+        // the side facing the camera only, as the game culls it (its triangles facing the viewer turn
+        // anticlockwise here, as in all the game's meshes).
+        const sides = pt.oneside ? [gl.BACK] : [gl.FRONT, gl.BACK];
+        for (const [start, count, test, depth] of layers) for (const side of sides) {
           gl.depthMask(!!depth);
           gl.uniform1f(loc.cut, (test || 0) / 255);
           gl.cullFace(side);

@@ -310,6 +310,29 @@ def _txmt_type(d):
         return ""
 
 
+def _txmt_kind(d):
+    """How the game's material scripts (Materials.package) draw a material, beyond its texture and blending:
+    "skin" for a "SimSkin" one (a hairstyle's solid base: the game paints the Sim's bare scalp under its texture,
+    so where the hair texture is see-through the scalp shows, as on a semi-bald head), "plain" for a
+    "StandardMaterial" (a full beard, the twain and handlebar moustaches, some hats' parts: lit without the
+    0.8 the game dims its Sim materials by, blended without writing depth and drawn on the side facing the camera
+    only), "plain-both" for one whose stdMatCullMode is "none" (both sides), else "" (a Sim material)."""
+    kind = _txmt_type(d)
+    if kind == "SimSkin":
+        return "skin"
+    if kind == "StandardMaterial":
+        return "plain-both" if _txmt_value(d, "stdMatCullMode").lower() == "none" else "plain"
+    return ""
+
+
+# The bare scalp the game paints under a hairstyle's base (its "SimSkin" material), as its own bald hairstyles
+# use it: an elder's own, the women's for teen and grown-up girls, the men's for everyone else, in the Sim's
+# skin tone ("emhairbald-skin-s2").
+def scalp_texture(age, sex, tone):
+    pfx = "e" + sex if age == 4 else "uf" if sex == "f" and age in (2, 3) else "um"
+    return "%shairbald-skin-s%d" % (pfx, max(1, min(5, int(tone or 2))))
+
+
 def _txmt_sim_hair(d):
     """Is a material one of the game's "sim hair" materials (simHairFlag true: a Sim's stored beard or moustache)?
     The game's sim material script (Materials.package, CreateSimStandardMaterialDX9 / SimHairAlphaState) draws a
@@ -1631,17 +1654,20 @@ def hair_json(hm, turns=None, mats=None, tex=None, skip=()):
     Planner._hair_materials) says how each group is drawn; without one a group goes by its name (solid_group).
     A see-through layer whose material writes depth (the game's "sim hair" materials, see _txmt_sim_hair) is
     sent as [start, count, alpha test, 1]. Groups whose material has another texture than `tex` (a hat) come
-    apart: "more" = [[texture, mesh like this one], ...], drawn before the hair. Groups named in `skip` (lower
-    case) aren't drawn."""
+    apart: "more" = [[texture, mesh like this one], ...], drawn before the hair. So do groups whose material
+    the game draws another way (a fifth value, see _txmt_kind): a "skin" piece (marked "skin": the scalp goes
+    under its texture) and a "plain" one (marked "light": 0.5, the game's undimmed lighting, and "oneside" unless
+    it's "plain-both"). Groups named in `skip` (lower case) aren't drawn."""
     mats = mats or {}
-    pieces = {}   # texture (None = the hair's own) -> (solid triangles, [(test, triangles)], [(order, n, test, triangles)])
+    # (texture, None = the hair's own; kind) -> (solid triangles, [(test, triangles)], [(order, n, test, triangles)])
+    pieces = {}
     at = 0
     for name, n in zip(hm.groups, hm.group_sizes):
         if name.lower() in skip:
             at += n
             continue
         mat = mats.get(name.lower())
-        key = mat[0] if mat and tex and mat[0] != tex else None
+        key = (mat[0] if mat and tex and mat[0] != tex else None, mat[4] if mat and len(mat) > 4 else "")
         test = mat[2] if mat and len(mat) > 2 else 0
         depth = bool(mat[3]) if mat and len(mat) > 3 else False
         solid, tested, layers = pieces.setdefault(key, ([], [], []))
@@ -1654,10 +1680,10 @@ def hair_json(hm, turns=None, mats=None, tex=None, skip=()):
             layers.append((_layer_order(name), len(layers), test, hm.t[at:at + n], depth))
         at += n
     if at != len(hm.t):   # couldn't split it: all see-through, as before
-        pieces = {None: ([], [], [(0, 0, 0, list(hm.t), False)])}
+        pieces = {(None, ""): ([], [], [(0, 0, 0, list(hm.t), False)])}
     V, N = turn_head(hm, hm.v, hm.n, turns)   # a head pose turns the hair with the head (its own bone weights)
 
-    def one(solid, tested, layers):
+    def one(solid, tested, layers, kind=""):
         tris, cut, spans = list(solid), [], []
         for test, t in tested:
             cut.append([3 * len(tris), 3 * len(t), test])
@@ -1669,9 +1695,17 @@ def hair_json(hm, turns=None, mats=None, tex=None, skip=()):
         out["solid"], out["layers"] = 3 * len(solid), spans
         if cut:
             out["tested"] = cut
+        if kind == "skin":
+            out["skin"] = True
+        elif kind.startswith("plain"):
+            out["light"] = 0.5
+            if kind == "plain":
+                out["oneside"] = True
         return out
-    main = one(*pieces.pop(None, ([], [], [])))
-    main["more"] = [[t, one(*p)] for t, p in sorted(pieces.items())]
+    main = one(*pieces.pop((None, ""), ([], [], [])))
+    # the base with the scalp under it last, so it's drawn just before the hair's own layers, as it was within them
+    order = sorted(pieces.items(), key=lambda kv: (kv[0][1] == "skin", kv[0][0] or "", kv[0][1]))
+    main["more"] = [[t or tex, one(*p, kind=kind)] for (t, kind), p in order]
     return main
 
 
@@ -1956,8 +1990,8 @@ class Planner:
         return self._hair_materials(key)[:2]
 
     def _hair_materials(self, key):
-        """(mesh name, texture name, {mesh group: (texture name, blended, alpha test 0-255 or 0)}) for a catalog
-        hair part. The groups'
+        """(mesh name, texture name, {mesh group: (texture name, blended, alpha test 0-255 or 0, False, kind)})
+        for a catalog hair part (kind: how the game draws the material, see _txmt_kind). The groups'
         materials are the game's own: the part's "override<N>subset" properties name each mesh group's material
         (a hat on hair has its own texture; strand layers blend, the base doesn't: stdMatAlphaBlendMode). The
         texture name is the hair's own (its "hair" group's), used for any group without a material."""
@@ -1979,15 +2013,18 @@ class Planner:
                 r = self.install.ref(*refs[k][:3])
                 t = _txmt_texture(r) if r else None
                 if t:
-                    mats[sub] = (self._texname(t), _txmt_blended(r), _txmt_alpha_test(r))
+                    mats[sub] = (self._texname(t), _txmt_blended(r), _txmt_alpha_test(r), False, _txmt_kind(r))
             own = mats.get("hair") or next((v for s, v in mats.items() if not v[1] and "hair" in s), None)
             if own:
                 tex = own[0]
         return mesh, tex, mats
 
-    def _hair_entry(self, key, style, **extra):
+    def _hair_entry(self, key, style, scalp=None, **extra):
         """A catalog hair part ready for the page ({"mesh", "tex", "style", ...}, the mesh's "more" pieces with their
-        texture ids), or None if it can't be drawn. A piece whose own texture can't be had is left out."""
+        texture ids), or None if it can't be drawn. A piece whose own texture can't be had is left out.
+        scalp (a texture name, see scalp_texture): the Sim's bare scalp, painted under the hair's base as the game
+        does (its "SimSkin" pieces: ["scalp id", "hair id"], layered by the page); without one, or if the install
+        hasn't got it, the base shows the hair's texture alone."""
         mname, tname, mats = self._hair_materials(key)
         hm = self._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
         if not (hm and hm.v and hm.uv and tname):
@@ -1996,11 +2033,14 @@ class Planner:
         if not self._png(htid, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
             return None
         mesh = hair_json(hm, self.__dict__.get("_turns"), mats, tname)
+        stid = self._tid("h", scalp) if scalp else None
+        if stid and not self._png(stid, lambda: self.tex.raw(scalp, TEXTURE_SIZE)):
+            stid = None
         more = []
         for t, piece in mesh.pop("more", []):
             tid = self._tid("h", t)
             if self._png(tid, lambda t=t: self.tex.raw(t, TEXTURE_SIZE)):
-                more.append({"mesh": piece, "tex": tid})
+                more.append({"mesh": piece, "tex": [stid, tid] if piece.pop("skin", False) and stid else tid})
             else:
                 log.info("3D faces: %s: no texture %s for one of its parts", style, t)
         return dict({"mesh": mesh, "tex": htid, "style": style, "more": more}, **extra)
@@ -2748,7 +2788,7 @@ class Planner:
                      "tex": self._layers(names), "hair": None}
             for part in plan.get(age, [])[:12]:
                 try:
-                    stage["hair"] = self._hair_entry(self.hair_names()[part], part)
+                    stage["hair"] = self._hair_entry(self.hair_names()[part], part, scalp=scalp_texture(age, sex, tone))
                 except Exception:  # noqa: BLE001 - an odd hair part: the next one is tried
                     continue
                 if stage["hair"]:
@@ -2840,9 +2880,12 @@ class Planner:
                         tids[tname] = self._tid("h", tname)
                         if not self._png(tids[tname], lambda t=tname: self.tex.raw(t, TEXTURE_SIZE)):
                             raise ValueError("no texture %s" % tname)
-                    sim_hair = _txmt_sim_hair(mat) and _txmt_blended(mat)
+                    # simHairFlag counts only in the game's Sim materials (a moustache's "SimStandardMaterial");
+                    # a full beard's "StandardMaterial" blends like other plain materials (see _txmt_kind)
+                    kind = _txmt_kind(mat)
+                    sim_hair = _txmt_sim_hair(mat) and _txmt_blended(mat) and not kind
                     test = 61 if sim_hair else _txmt_alpha_test(mat)   # the game's sim hair always cuts at 60
-                    mats[g.lower()] = (tname, _txmt_blended(mat), test, sim_hair)
+                    mats[g.lower()] = (tname, _txmt_blended(mat), test, sim_hair, kind)
                 if not mats:
                     continue
                 first = next(mats[g.lower()][0] for g in mesh.groups if g.lower() in mats)
@@ -2895,12 +2938,17 @@ class Planner:
             own = next((v for a, v in (P.get("outfits_by_age") or {}).items() if a & want and v), None) or P.get("outfits") or {}
             # their own hair as the game saved it (custom hair too); else one of the game's in their colour
             saved = [t.get(1) for t in (own.get(OUTFIT_CATS.get(outfit, 1), {}), own.get(1, {})) if t.get(1)]
+            if re.match(r"[a-z]{2}face-s\d", names[0]):
+                tone = int(names[0].split("-s")[1][0])
+            else:   # a custom skin: the body skin of the game's tone nearest it, from their genes
+                tone = SKIN_NUM.get((genes.get("skin") or ["Medium"])[0], 2)
             tries = [("own", k) for k in saved if k in self.install.idx["gzps"]]
             tries += [("plan", part) for part in self.hair_plan(sex, colour, P["style"], random.Random(seed)).get(age, [])[:12]]
             for how, part in tries:
                 try:
                     hair = self._hair_entry(part if how == "own" else self.hair_names()[part],
-                                            self.install.idx["gzps"][part][0] if how == "own" else part, own=how == "own")
+                                            self.install.idx["gzps"][part][0] if how == "own" else part,
+                                            scalp=scalp_texture(age, sex, tone), own=how == "own")
                     if hair:
                         entry["hair"] = hair
                         break
@@ -2915,10 +2963,6 @@ class Planner:
             choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
             rng = orng or random.Random(seed)
             keys += [choices[rng.randrange(len(choices))]] if choices else []
-            if re.match(r"[a-z]{2}face-s\d", names[0]):
-                tone = int(names[0].split("-s")[1][0])
-            else:   # a custom skin: the body skin of the game's tone nearest it, from their genes
-                tone = SKIN_NUM.get((genes.get("skin") or ["Medium"])[0], 2)
             for okey in keys:
                 entry["body"] = self.body(okey, age, sex, tone, href, P.get("skin_guid", "")) if okey else None
                 if entry["body"]:
