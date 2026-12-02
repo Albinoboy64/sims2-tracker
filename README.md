@@ -46,7 +46,18 @@ Click **More info → Run anyway**.
   While The Sims 2 is open the tracker rests: it drops to low priority, its window
   stops checking for changes while minimised, and the health check, new album
   pictures and automatic backups wait until you close the game.
-- **Text size:** hold **Ctrl** and press **+** or **−**.
+- **Look and comfort** (⚙ Settings): light, dark or high contrast colours, or
+  match Windows; text at 100, 115, 130 or 150%; easier reading (more space, no
+  capital-letter labels); colour-blind safe colours (girls get a dashed ring,
+  warning dots an "!"); how long messages at the bottom stay; and single-key
+  shortcuts on, off, or only with Alt held. Windows' own high contrast mode is
+  followed too. You can also hold **Ctrl** and press **+** or **−**.
+- **Saves while you're busy:** if a save arrives while you're choosing in a
+  dropdown or typing in the table, it waits (**New save · show**), and whatever
+  you were on keeps the keyboard focus. Values that changed in the last save get a
+  small green dot until the next save (point at the cell for what it was).
+- **Messages** at the bottom stay about a second per ten words (at least four
+  seconds), pause while you point at them, and errors stay until you close them.
 - **Keyboard:** **/** searches, and single letters open each tool (**R** Rotation,
   **B** Baby Planner, **T** Family Tree…); **? Help** lists them all.
 - **Updates:** the tracker checks for a new version each time it starts (and
@@ -894,4 +905,6 @@ data folder.
 
 ## Licence
 
-Free to use and change under the [MIT Licence](LICENSE). The Sims is a trademark of Electronic Arts; this is a fan-made tool and isn't made or endorsed by EA.
+Free to use and change under the [MIT Licence](LICENSE). The icons are from
+Microsoft's [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons)
+(MIT Licence, © Microsoft Corporation). The Sims is a trademark of Electronic Arts; this is a fan-made tool and isn't made or endorsed by EA.

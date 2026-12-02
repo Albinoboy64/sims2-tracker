@@ -413,7 +413,8 @@
                  sims: {"0000a001": {needs: {hunger: -50, energy: 90}, mood: 40, skills: {cooking: 9, mechanical: 0, charisma: 0, body: 0, logic: 0, creativity: 0, cleaning: 0}}},
                  rels: [["0000a001", "0000a002", 77, 66, 0]], new: []};
       liveChanged(); setStatus();
-      ok(/Playing now: the Test household at 1 Test Lane · 🕐 5:02 pm/.test(q("#status").textContent), "status: " + q("#status").textContent);
+      ok(/Playing now: the Test household at 1 Test Lane$/.test(q("#status").textContent), "status: " + q("#status").textContent);
+      ok(/🕐 5:02 pm/.test(q("#stClock").textContent) && !q("#stClock").closest("[role=status], [aria-live]"), "the game clock is beside the status, not announced: " + q("#stClock").textContent);
       openPanel({kind: "sim", guid: "0000a001"});
       await until(() => /Live from the game/.test(q("#dBody").textContent), "the live section");
       ok(q("#dBody .bar.need.low") && /live from the game/.test(q("#dHead").textContent), "a low need is marked, and the header says live");
@@ -717,6 +718,83 @@
         ok(/data-gm="undo"/.test(gmManageHtml(fbState[current])) && !/Reinstall/.test(gmManageHtml(fbState[current])), "Game mods: Undo only");
         eq(fbFinding(fbState[current]).level, "warn", "the Health Check warns");
       } finally { fbState[current] = saved; renderModsNote(); }
+    });
+
+    await check("v6.81: themes and comfort settings are applied and saved", async () => {
+      const root = document.documentElement, saved = ["theme", "textSize", "readEasy", "cbSafe"].map(k => [k, localStorage.getItem("s2t." + k)]);
+      try {
+        openPanel({kind: "settings"});
+        await until(() => q('#dBody select[data-pref="theme"]'), "Look and comfort");
+        const set = (sel, v) => { const el = q(sel); if (el.type === "checkbox") el.checked = v; else el.value = String(v); el.dispatchEvent(new Event("change", {bubbles: true})); };
+        set('#dBody select[data-pref="theme"]', "dark");
+        eq([root.dataset.theme, store.get("theme", "")], ["dark", "dark"], "dark theme");
+        set('#dBody select[data-pref="theme"]', "contrast");
+        eq(root.dataset.theme, "contrast", "high contrast");
+        ok(getComputedStyle(document.body).backgroundColor === "rgb(0, 0, 0)", "high contrast is black");
+        set('#dBody select[data-pref="textSize"]', 130);
+        eq([store.get("textSize", 0), getComputedStyle(root).fontSize], [130, "20.8px"], "text size 130%");
+        set('#dBody input[data-pref="readEasy"]', true);
+        ok(root.hasAttribute("data-read-easy") && getComputedStyle(q("h3.sec")).textTransform === "none", "easier reading");
+        set('#dBody input[data-pref="cbSafe"]', true);
+        ok(root.hasAttribute("data-cb"), "colour-blind safe");
+        set('#dBody select[data-pref="theme"]', "auto");
+        eq(root.dataset.theme, matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light", "match Windows");
+        localStorage.setItem("s2t.theme", JSON.stringify(42)); window.applyLook();
+        ok(["light", "dark"].includes(root.dataset.theme), "a wrongly stored theme falls back");
+      } finally {
+        for (const [k, v] of saved) v === null ? localStorage.removeItem("s2t." + k) : localStorage.setItem("s2t." + k, v);
+        window.applyLook();
+      }
+      await closeAll();
+    });
+
+    await check("v6.81: focus is kept when a save arrives, and a save waits while a table box is in use", async () => {
+      const btn = q('#grid [data-sim]');
+      const key = btn.dataset.sim;
+      btn.focus();
+      render(true);
+      eq(document.activeElement?.dataset?.sim, key, "focus after the table was drawn again");
+      const box = document.createElement("input");   // stands in for a dropdown or text box in the table
+      q("#grid tbody td").append(box);
+      box.focus();
+      render(true);
+      ok(!q("#saveWait").hidden && document.activeElement === box, "New save · show while busy");
+      box.blur();
+      await until(() => q("#saveWait").hidden, "the save shown once the box is left");
+      ok(!box.isConnected, "the table was drawn again");
+    });
+
+    await check("v6.81: no visible control is invisible, forced colours have rules, and messages last long enough to read", async () => {
+      const hidden = qa("button, a[href], input, select, textarea, [tabindex='0']").filter(el => el.offsetParent && el.getClientRects().length
+        && [el, ...(function* up(n) { while ((n = n.parentElement)) yield n; })(el)].some(n => getComputedStyle(n).opacity === "0"));
+      eq(hidden.map(el => el.id || el.className || el.tagName).slice(0, 5), [], "controls at opacity 0");
+      const rules = [...document.styleSheets].flatMap(sh => [...sh.cssRules]);
+      ok(rules.some(r => r.conditionText?.includes("forced-colors")), "no forced-colours rules");
+      const was = localStorage.getItem("s2t.toastLen");
+      try {
+        eq([toastMs("Saved", false), toastMs(Array(60).fill("word").join(" "), false), toastMs("Couldn't save", true)], [4000, 6000, 0], "1 s per 10 words, at least 4 s; errors stay");
+        store.set("toastLen", 2); eq(toastMs("Saved", false), 8000, "twice as long");
+        store.set("toastLen", 0); eq(toastMs("Saved", false), 0, "until closed");
+      } finally { was === null ? localStorage.removeItem("s2t.toastLen") : localStorage.setItem("s2t.toastLen", was); }
+      const t = toast("A check message", false, 0, {action: {label: "Undo", run: () => { window.__undone = true; }}});
+      ok(t.querySelector(".toast-act") && t.querySelector(".toast-x"), "Undo and close buttons");
+      t.querySelector(".toast-act").click();
+      ok(window.__undone, "Undo ran");
+      ok(ic("settings").startsWith("<svg") && /aria-hidden="true"/.test(ic("👑")), "icons and hidden emoji");
+    });
+
+    await check("v6.81: single-key shortcuts can be turned off or need Alt", async () => {
+      const was = localStorage.getItem("s2t.keysOn");
+      try {
+        store.set("keysOn", "off");
+        key("r");
+        await sleep(150);
+        ok(!overlayOpen(), "R still opened Rotation with shortcuts off");
+        store.set("keysOn", "alt");
+        document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "r", code: "KeyR", altKey: true, bubbles: true, cancelable: true}));
+        await until(() => panel?.kind === "rotation", "Alt+R opens Rotation");
+      } finally { was === null ? localStorage.removeItem("s2t.keysOn") : localStorage.setItem("s2t.keysOn", was); }
+      await closeAll();
     });
 
     await check("nothing on the page ran from a name", async () => {

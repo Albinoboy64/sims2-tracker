@@ -58,3 +58,20 @@ touches their real game or their own copy of the tracker.
   control characters in source files.
 - Output read from Windows programs (tar, 7-Zip, PowerShell) has `\r\n` line endings: normalise it, test the parser
   with the real program's output (not only hand-written samples), and fail closed when a line can't be understood.
+
+## Words (every new piece of text follows this)
+
+- **Spelling:** UK English, except the game's own terms as the game writes them (*neighborhood*, *Family Bin*,
+  *Unsavory Charlatans*, *Rewards catalog*, *Aspiration Reward Points*, Sim Shrink, Re-Nu-You, Kaching, Motherlode,
+  sophomore).
+- **Case:** sentence case for buttons, labels, headings and menus.
+- **One word for each thing:** Sim's page / household page · backup (a zip of a neighborhood) · version (a playable
+  copy) · data copies (the tracker's own daily copies) · old saves you kept · set aside (custom content moved out) ·
+  Restore (backup) / Switch to (version) / Undo (CC and Extender) · game folder · townies · photos in the Album ·
+  Timeline (the change list) · Live link (the tracker bridge).
+- **Length:** tooltips of 12 words or fewer, and never the only place help lives. Hints are one sentence, with "More
+  about this" for the rest.
+- **Jargon:** "Reward points", "the Sim carrying the baby"; mesh and ID details go behind Details; folder codes only
+  in tooltips; URLs become named links.
+- **Messages:** "Saved" / "Renamed". Errors read "Couldn't <do it>: <reason>. Try again." Messages at the bottom
+  never carry the only copy of something important: errors stay until closed.
