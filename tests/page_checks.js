@@ -353,6 +353,15 @@
       } finally { window.fetch = realFetch; chal = was; render(); }
     });
 
+    await check("v6.77: what the game showed the tracker reads plainly in History", async () => {
+      const shrink = describe({field: "event", old: "shrink", new: "165 Sim Lane", subject: "family:1", label: "In the game"}).replace(/<[^>]*>/g, "");
+      ok(/Sim Shrink visit/.test(shrink) && /165 Sim Lane/.test(shrink), "shrink row: " + shrink);
+      const asp = describe({field: "event", old: "aspiration", new: "Knowledge → Fortune", subject: "0000a001", label: "In the game"}).replace(/<[^>]*>/g, "");
+      ok(/Re-Nu-You\? Knowledge → Fortune/.test(asp), "aspiration row: " + asp);
+      const odd = describe({field: "event", old: "<img src=x>", new: "", subject: "family:1", label: "In the game"});
+      ok(!/<img/.test(odd), "an unknown kind is shown as text: " + odd);
+    });
+
     await check("v6.76: new memories in History read like the ones from before the tracker", async () => {
       const t = describe({field: "memory", old: "Family - Social Worker", new: "0000a002", subject: "0000a001", label: "Memory"});
       const shown = t.replace(/<[^>]*>/g, "");

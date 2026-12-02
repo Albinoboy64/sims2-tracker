@@ -5641,6 +5641,10 @@ function describe(c) {
     case "new": return "Appeared in your save";
     case "gone": return c.new ? "Left the save (moved away, deleted or merged)" : "Came back to the save";
     case "dead": return c.new === "Yes" ? "Died 🕊" : "Came back to life";
+    case "event":   // seen in the game through the tracker bridge (bridge 3)
+      if (c.old === "shrink") return `🛋 Sim Shrink visit${c.new ? ` at ${esc(c.new)}` : ""} <span class="hint">(seen in the game)</span>`;
+      if (c.old === "aspiration") return `🧪 Re-Nu-You? ${esc(c.new)} <span class="hint">(aspiration changed in the game)</span>`;
+      return `🎮 ${esc(c.old)}${c.new ? ": " + esc(c.new) : ""}`;
     case "goal": return `🏆 Achieved their custom goal: <b>${esc(c.new)}</b>`;
     case "custom_ltw": return c.new ? `🎯 Custom goal set: ${esc(c.new)}` : `Custom goal removed (was ${esc(c.old)})`;
     case "best": return c.new ? `⭐ Became best friends with ${esc(c.new)}` : `No longer best friends with ${esc(c.old)}`;

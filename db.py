@@ -42,7 +42,8 @@ LABELS = {"memory": "Memory", "first": "First name", "last": "Last name", "age":
           "goal": "Achieved custom goal", "edit": "Save edited (older tracker)",
           "undo": "Save restored from backup (older tracker)",
           "note_added": "Note added", "note_edited": "Note edited", "note_deleted": "Note deleted",
-          "heir": "Heir", "grade": "School grade", "major": "College major", "attracted_to": "Attracted to", "rotation_order": "Rotation order", "best": "Best friends", "crush": "Crush", "love": "In love", "enemy": "Enemies"}
+          "heir": "Heir", "grade": "School grade", "major": "College major", "attracted_to": "Attracted to", "rotation_order": "Rotation order", "best": "Best friends", "crush": "Crush", "love": "In love", "enemy": "Enemies",
+          "event": "In the game"}
 
 # Relationship states logged in the history (bit in the game's relationship flags -> field)
 REL_EVENTS = {"crush": 1 << 0, "love": 1 << 1, "best": 1 << 5, "enemy": 1 << 7}
@@ -787,8 +788,29 @@ class Store:
         with self.lock:
             return [dict(r) for r in self.conn.execute(
                 "SELECT subject, stamp, field, old, new, source FROM changes WHERE hood=? AND field IN "
-                "('household', 'new', 'dead', 'past', 'memory', 'aspiration') AND source IN ('save', 'past') "
+                "('household', 'new', 'dead', 'past', 'memory', 'aspiration', 'event') AND source IN ('save', 'past', 'game') "
                 "ORDER BY stamp, id", (hood,))]
+
+    def add_game_events(self, hood, rows):
+        """History rows seen in the game through the tracker bridge (source 'game', field 'event'): rows are
+        (subject, stamp, kind, detail). One already there (same subject, time, kind and detail) isn't added again.
+        Returns how many were added."""
+        n = 0
+        with self.lock, self.conn:
+            for subject, stamp, kind, detail in rows:
+                if self.conn.execute("SELECT 1 FROM changes WHERE hood=? AND subject=? AND stamp=? AND field='event' "
+                                     "AND old=? AND new=? AND source='game'", (hood, subject, stamp, kind, detail)).fetchone():
+                    continue
+                self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
+                                  (hood, subject, stamp, "event", kind, detail, "game"))
+                n += 1
+        return n
+
+    def last_game_event(self, hood):
+        """The id of the newest game event row of a neighborhood (0 if none): challenge scores follow it."""
+        with self.lock:
+            r = self.conn.execute("SELECT MAX(id) AS m FROM changes WHERE hood=? AND source='game'", (hood,)).fetchone()
+        return r["m"] or 0
 
     def delete_challenge(self, hood, cid):
         with self.lock, self.conn:

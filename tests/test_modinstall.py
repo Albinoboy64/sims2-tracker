@@ -356,6 +356,88 @@ class Bridge(unittest.TestCase):
         self.write("session.jsonl", '{"t":1764680000,"event":"lot_loaded"}\n{"t":1764680000,"event":"rm -rf"}\n')
         self.assertEqual(bridge.read_sessions(self.tmp), [{"t": 1764680000.0, "event": "lot_loaded"}])
 
+    def test_events_read_strictly(self):
+        T = 1764680000
+        lines = [
+            {"t": T, "up": 5, "event": "lot_loaded"},
+            {"t": T + 1, "event": "npc", "family": 7, "lot": 11, "type": 32, "nid": 70,
+             "name": "NPC - Unique - Therapist - AspirationFailure", "near": "N001_User00011 - Don"},
+            {"t": T + 2, "event": "aspiration", "family": 7, "lot": 11, "nid": 24, "name": "N001_User00011 - Don",
+             "old": 32, "new": 4, "age": 19},
+            {"t": T + 3, "event": "npc", "family": 7, "lot": 11, "type": 32, "nid": 0, "name": "NPC - Shrink", "near": ""},
+            {"t": T + 4, "event": "money", "delta": 1000}, {"t": T + 5, "event": "npc", "family": "7", "type": 32},
+            {"t": "soon", "event": "aspiration"}, [1, 2], {"t": T + 6, "event": "aspiration", "nid": 24, "old": 1e99,
+                                                         "new": 4, "age": 19, "name": "N001_User00011 - Don"}]
+        self.write("events.jsonl", "\n".join(json.dumps(x) for x in lines) + "\nnot json\n{\"t\":NaN}\n")
+        self.write("session.jsonl", json.dumps({"t": T, "event": "lot_loaded"}) + "\n" + json.dumps(
+            {"t": T + 0.5, "event": "lot_ready", "family": 7, "lot": 11, "name": "G002_User00001 - Other"}) + "\n")
+        ev = bridge.read_events(self.tmp)
+        self.assertEqual([(e["event"], e["t"]) for e in ev], [("npc", T + 1.0), ("aspiration", T + 2.0), ("npc", T + 3.0)])
+        self.assertEqual((ev[0]["folder"], ev[0]["family"], ev[0]["lot"], ev[0]["type"], ev[0]["nid"]), ("N001", 7, 11, 32, 70))
+        self.assertEqual((ev[1]["folder"], ev[1]["old"], ev[1]["new"], ev[1]["age"], ev[1]["nid"]), ("N001", 32, 4, 19, 24))
+        self.assertEqual(ev[2]["folder"], "G002", "no name with a folder code: the lot_ready line before it")
+        ready = [x for x in bridge.read_sessions(self.tmp) if x["event"] == "lot_ready"]
+        self.assertEqual(ready, [{"t": T + 0.5, "event": "lot_ready", "family": 7, "lot": 11, "folder": "G002"}])
+        self.write("events.jsonl", "x" * (bridge.MAX_LOG * 2))
+        self.assertEqual(bridge.read_events(self.tmp), [])
+
+
+class GameEventsIntoHistory(helpers.TempCase):
+    """Bridge 3's events.jsonl becomes History rows (source "game", field "event") in the right neighborhood."""
+    def setUp(self):
+        super().setUp()
+        import server
+        self.w = server.Watcher(self.store, self.data, [])
+        self.instd = self.store.instances()[0]
+        self.hood = f"{self.instd['id']}~N001"
+        with self.store.lock, self.store.conn:
+            self.store.conn.execute("INSERT INTO hoods (id, name, stamp, ingested_at) VALUES (?,?,?,?)", (self.hood, "Pleasantview", 1.0, 1.0))
+            self.store.conn.execute("INSERT INTO sims (hood, guid, data, first_seen, last_seen) VALUES (?,?,?,?,?)",
+                                    (self.hood, "aaaa0001", json.dumps({"guid": "aaaa0001", "instance": 24, "first": "Don"}), 1, 1))
+        self.add_family(self.hood, 7, "Lothario", ["aaaa0001"])
+        self.folder = os.path.join(self.instd["path"], bridge.FOLDER)
+        os.makedirs(self.folder, exist_ok=True)
+
+    def put(self, lines, extra=""):
+        with open(os.path.join(self.folder, "events.jsonl"), "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps(x) + "\n" for x in lines) + extra)
+
+    def rows(self):
+        return [r for r in self.store.history(self.hood, limit=1000) if r["field"] == "event"]
+
+    def test_events_become_history(self):
+        t = time.time() - 300
+        self.put([{"t": t, "event": "npc", "family": 7, "lot": 11, "type": 32, "nid": 70,
+                   "name": "NPC - Unique - Therapist - AspirationFailure", "near": "N001_User00011 - Don"},
+                  {"t": t + 60, "event": "aspiration", "family": 7, "lot": 11, "nid": 24,
+                   "name": "N001_User00011 - Don", "old": 32, "new": 4, "age": 19}])
+        self.w._bridge_events()
+        got = sorted((r["subject"], r["old"], r["new"], r["source"], round(r["stamp"])) for r in self.rows())
+        self.assertEqual(got, [("aaaa0001", "aspiration", "Knowledge → Fortune", "game", round(t + 60)),
+                               ("family:7", "shrink", "", "game", round(t))])
+        self.assertIn("event", {r["field"] for r in self.store.challenge_rows(self.hood)})
+
+    def test_events_read_once(self):
+        t = time.time() - 300
+        self.put([{"t": t, "event": "npc", "family": 7, "lot": 11, "type": 32, "nid": 70, "name": "N001_User00070 - Shrink"}])
+        self.w._bridge_events()
+        self.w._bridge_events()
+        self.assertEqual(len(self.rows()), 1)
+        self.store.set_setting(f"events_seen:{self.instd['id']}", 0)   # even if the bookmark is lost: no duplicate
+        self.w._bridge_events()
+        self.assertEqual(len(self.rows()), 1)
+
+    def test_events_bad_lines_ignored(self):
+        t = time.time() - 300
+        good = {"t": t, "event": "npc", "family": 7, "lot": 11, "type": 32, "nid": 70, "name": "N001_User00070 - Shrink"}
+        self.put([{"t": t + 1, "event": "npc", "family": 7, "type": 32, "nid": 9, "name": "G009_User00009 - Elsewhere"},
+                  {"t": t + 2, "event": "aspiration", "family": 7, "nid": 555, "name": "N001_User00555 - Unknown",
+                   "old": 1, "new": 2, "age": 19},
+                  {"t": t + 3, "event": "teleport"}] + [good] * 3, extra="{broken\n" * 10_000)
+        self.w._bridge_events()
+        self.assertEqual([r["subject"] for r in self.rows()], ["family:7"])
+        self.assertEqual(self.store.history(f"{self.instd['id']}~G009"), [])
+
 
 class NotesIntoJournal(helpers.TempCase):
     def test_note_goes_to_the_household_saved_next(self):

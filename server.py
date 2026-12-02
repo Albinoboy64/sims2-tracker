@@ -223,6 +223,42 @@ class Watcher(threading.Thread):
             if done > seen:
                 self.store.set_setting(key, done)
 
+    def _bridge_events(self):
+        """Bridge 3's events (a Sim Shrink arriving, an aspiration changing on the lot) become History rows
+        (source "game", field "event") in their neighborhood, found by the folder code in a Sim's name. A household
+        event's subject is "family:<id>"; an aspiration change's is the Sim (by neighbour id in the stored
+        neighborhood). Events of a neighborhood or Sim the tracker hasn't stored yet are passed over."""
+        for inst in self.store.instances():
+            if not inst["enabled"] or not inst["available"]:
+                continue
+            if not os.path.isfile(os.path.join(inst["path"], bridge.FOLDER, "events.jsonl")):
+                continue
+            key = f"events_seen:{inst['id']}"
+            seen = self.store.setting(key, 0) or 0
+            fresh = [e for e in bridge.read_events(inst["path"]) if e["t"] > seen]
+            if not fresh:
+                continue
+            by_hood, hoods = {}, {}
+            for e in fresh:
+                hood = f"{inst['id']}~{e['folder']}"
+                if hood not in hoods:
+                    hoods[hood] = self.store.hood(hood) if self.store.stamp(hood) is not None else None
+                h = hoods[hood]
+                if not h:
+                    continue
+                if e["event"] == "npc":
+                    lot = next((l.get("name") or "" for l in h.get("lots") or [] if l.get("id") == e["lot"]), "")
+                    by_hood.setdefault(hood, []).append((f"family:{e['family']}", e["t"], "shrink", lot))
+                else:
+                    sim = next((s for s in h["sims"] if s.get("instance") == e["nid"]), None)
+                    if sim:
+                        names = sims2data.ASPIRATIONS
+                        detail = f"{names.get(e['old'], e['old'])} → {names.get(e['new'], e['new'])}"
+                        by_hood.setdefault(hood, []).append((sim["guid"], e["t"], "aspiration", detail))
+            for hood, rows in by_hood.items():
+                self.store.add_game_events(hood, rows)
+            self.store.set_setting(key, max(e["t"] for e in fresh))
+
     # ---------- locations ----------
     def find_locations(self):
         for p in self.extra_paths:
@@ -563,6 +599,10 @@ class Watcher(threading.Thread):
                 self._bridge_notes()
             except Exception:  # noqa: BLE001
                 log.exception("Couldn't read notes from the tracker bridge")
+            try:
+                self._bridge_events()
+            except Exception:  # noqa: BLE001
+                log.exception("Couldn't read events from the tracker bridge")
             versions = getattr(self, "versions", None)
             if not self.game_running and versions and versions.needs_recovery():
                 versions.recover()   # a move or restore a crash left halfway
@@ -908,7 +948,7 @@ class App:
         self.modinstall = modinstall.Installer(watcher.data_dir) if watcher is not None else None
         self.mods_lock = threading.Lock()
         self.live_hoods = {}   # hood -> (save stamp, stored neighborhood): live data from the game is matched to it
-        self.challenge_hoods = {}   # hood -> (save stamp, (sims, families, History rows)) for challenge scoring
+        self.challenge_hoods = {}   # hood -> ((save stamp, last game event), (sims, families, History rows)) for challenges
         if self.modinstall is not None:
             try:
                 for m in self.modinstall.recover():
@@ -1113,8 +1153,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- challenges (challenges.py) ----------
     def _challenge_ctx(self, hood):
-        """What challenge scoring reads; the neighborhood is read again only when its save changes."""
-        stamp = self.store.stamp(hood)
+        """What challenge scoring reads; read again only when its save changes or the game sends an event."""
+        stamp = (self.store.stamp(hood), self.store.last_game_event(hood))   # events arrive between saves
         got = self.app.challenge_hoods.get(hood)
         if not got or got[0] != stamp:
             h = self.store.hood(hood)

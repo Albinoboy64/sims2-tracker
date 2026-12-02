@@ -11,6 +11,7 @@ The bridge writes only into its own folder there, TS2Tracker\\ (see the script's
 The tracker treats these files as untrusted: size limits, strict JSON, only the known keys with checked types.
 """
 import json
+import re
 import os
 import time
 
@@ -121,14 +122,70 @@ def _lines(path):
     return out
 
 
+FOLDER_CODE = re.compile(r"^([A-Za-z]\d{3})_[A-Za-z]+\d+ - ")   # "N001_User00011 - Don" -> N001
+
+
+def folder_of(name):
+    """The neighborhood folder code in a Sim's object name, or None (NPCs' names have none)."""
+    m = FOLDER_CODE.match(name) if isinstance(name, str) else None
+    return m.group(1).upper() if m else None
+
+
+def _id(x):
+    """A family, lot or neighbour id: a whole number 0..65535, else None."""
+    n = _num(x, 0, 65535)
+    return int(n) if n is not None and n == int(n) else None
+
+
 def read_sessions(user_dir):
-    """[{"t", "event"}] with real times, from session.jsonl."""
+    """[{"t", "event"}] with real times, from session.jsonl. Bridge 3's "lot_ready" lines also carry
+    "family", "lot" and "folder" (the neighborhood folder code from a household Sim's name)."""
     out = []
     for d in _lines(os.path.join(user_dir, FOLDER, "session.jsonl")):
         ev = d.get("event")
         t = _time(d.get("t"))
         if ev in ("game_started", "hood_loaded", "lot_loaded") and t:
             out.append({"t": t, "event": ev})
+        elif ev == "lot_ready" and t:
+            out.append({"t": t, "event": ev, "family": _id(d.get("family")), "lot": _id(d.get("lot")),
+                        "folder": folder_of(d.get("name"))})
+    return out
+
+
+def read_events(user_dir):
+    """Bridge 3's events.jsonl, checked line by line (a bad line is skipped): a Sim Shrink arriving
+    {"t", "event": "npc", "type", "nid", "name", "family", "lot", "folder"} and an aspiration change on the lot
+    {"t", "event": "aspiration", "nid", "name", "old", "new", "age", "family", "lot", "folder"}. "folder" is the
+    neighborhood's folder code: from the Sim's name, else from the household Sim named with it ("near"), else from
+    the lot_ready line of that lot visit. Oldest first."""
+    ready = [s for s in read_sessions(user_dir) if s["event"] in ("lot_loaded", "lot_ready", "hood_loaded", "game_started")]
+    out = []
+    for d in _lines(os.path.join(user_dir, FOLDER, "events.jsonl")):
+        t, ev = _time(d.get("t")), d.get("event")
+        if not t or ev not in ("npc", "aspiration"):
+            continue
+        e = {"t": t, "event": ev, "family": _id(d.get("family")), "lot": _id(d.get("lot")), "nid": _id(d.get("nid")),
+             "name": _str(d.get("name"), 80) or ""}
+        if e["nid"] is None:
+            continue
+        if ev == "npc":
+            e["type"] = _id(d.get("type"))
+            if e["type"] is None or e["family"] is None:
+                continue
+        else:
+            e.update(old=_id(d.get("old")), new=_id(d.get("new")), age=_id(d.get("age")))
+            if None in (e["old"], e["new"], e["age"]):
+                continue
+        folder = folder_of(e["name"]) or folder_of(d.get("near"))
+        if folder is None:
+            before = [s for s in ready if s["t"] <= t]
+            if before and before[-1]["event"] == "lot_ready":
+                folder = before[-1]["folder"]
+        if folder is None:
+            continue
+        e["folder"] = folder
+        out.append(e)
+    out.sort(key=lambda e: e["t"])
     return out
 
 
