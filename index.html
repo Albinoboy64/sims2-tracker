@@ -746,11 +746,6 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-kids::before { content: ""; position: absolute; top: 0; border-top: 2px solid var(--line3d);
   left: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); right: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); }
 .f3d-kids figure::before { content: ""; position: absolute; top: -14px; left: 50%; height: 14px; border-left: 2px solid var(--line3d); }
-.f3d-babybox { aspect-ratio: 264 / 320; border-radius: 12px; border: 1px dashed var(--line); background: color-mix(in srgb, var(--accent) 5%, var(--panel));
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8%; overflow: hidden; }
-.f3d-babyicon { font-size: clamp(16px, 40cqw, 30px); line-height: 1; }
-.f3d-babybox { container-type: inline-size; }
-.f3d-chip { flex: none; width: clamp(12px, 34cqw, 26px); aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--line); }
 .f3d-desc { font-size: 0.8125rem; margin: 10px 0 0; display: grid; gap: 4px; }
 .f3d-zoom { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--ink); font-size: 0.75rem; line-height: 1; cursor: zoom-in; padding: 0; }
 .f3d-zoom:hover, .f3d-zoom:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
@@ -1758,7 +1753,7 @@ const TOURS = {
     {at: "#treeBtn", title: "🌳 Family Tree", text: "Anyone's family tree, and <b>Legacy</b> mode for following a legacy family: pick a founder and mark heirs, and the table shows each Sim's generation and role."},
     {at: "#relBtn", title: "💞 Relationships", text: "Couples, crushes, best friends and enemies across the whole neighborhood."},
     {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "👶 Baby Planner", text: "Pick any two Sims (townies too) to see their children: the exact chances for hair, eyes, skin and face parts, by the game's own rules, and <b>3D faces</b> of one possible child at every age from toddler to elder, made from the parents' saved faces exactly the way the game blends them."},
-    {go: tourPanel({kind: "baby"}), at: ".f3d-babybox, .f3d-hero, #dBody", title: "👶 As a baby", text: "Every newborn has the same face in the game, so babies only differ by their colours. With the 3D faces showing, the first box shows the baby's <b>skin tone and eye colour</b>; the faces start at toddler."},
+    {go: tourPanel({kind: "baby"}), at: ".f3d-desc, .f3d-hero, #dBody", title: "👶 As a baby", text: "Every newborn has the same face in the game, so babies only differ by their colours. With the 3D faces showing, the line under the faces gives the baby's <b>skin tone and eye colour</b>; the faces start at toddler."},
     {go: tourPanel({kind: "baby"}), at: "#fbNote, .baby-card, #dBody", title: "🍼 First-Born fix check", text: "Without a fix, the game restarts its genetics dice every time it loads, so the first baby of each play session copies the couple's first child. This note says whether TS2 Extender or Sims2RPC (the mods that fix it) is in your game's program folder, with links. Without one, <b>First-Born mode</b> shows the likely copy."},
     {go: tourPanel({kind: "baby"}), at: ".f3d-pins, .f3d-hero, #dBody", title: "📌 Face parts and twins", text: "With the 3D faces showing, <b>📌 Choose who a face part comes from</b> shows children with, say, their mum's nose, and <b>Show possible twins</b> adds a second child. Each face part comes whole from one parent, as in the game."},
     {go: tourPanel({kind: "baby"}), at: "#f3dBig, .f3d-hero, #dBody", title: "⤢ A bigger 3D face", text: "Once the 3D faces are showing, <b>⤢ Bigger view</b> (or the ⤢ on any face, or a double-click) opens one face large. Drag it to turn it sideways or up and down, scroll to zoom, and switch between the parents and each age."},
@@ -1799,7 +1794,8 @@ const WHATS_NEW = [
             "🏆 Each household row has one challenge chip, such as 🏆 Legacy Core · 42 points · 2 goals left, or 🎯 2 goals to go when it only holds goals. Without a challenge it offers ＋ Challenge or goal.",
             "📏 Settings → Look and comfort → Table rows: compact (32 px), comfortable (40 px) or roomy (48 px). Household names stay at the top while you scroll through their Sims.",
             "👆 Bigger Looks buttons, rotation numbers and tags. A rotation number opens Rotation with that household lit up. The dot on something that changed in the last save opens that Sim's History.",
-            "↔ Columns are as wide as what's in them, and Notes gets the spare room. More Columns › is gone: scroll sideways, and ⇤ First columns brings you back."],
+            "↔ Columns are as wide as what's in them, and Notes gets the spare room. More Columns › is gone: scroll sideways, and ⇤ First columns brings you back.",
+            "👶 Baby Planner: the row of 3D children now starts at toddler, with more room for each face. The baby's skin and eye colours are written under the faces, since every newborn has the same face in the game."],
     [{at: "#viewMenu", title: "🗂 Views", text: "Ready-made views and your own. A view keeps who's listed, the columns, the sort and the search."},
      {at: "#grid thead", title: "↕ Sorting", text: "Click a heading to sort the Sims in each household by it: again to reverse, a third time for rotation order. Right-click a heading, or its <b>⋯</b>, for more."},
      {at: "#colMenu", title: "☑ Columns", text: "A tick for every column. Want the new tidy set of columns that fits a laptop screen? <button class=\"btn small\" type=\"button\" data-try-cols>Try the new default columns</button> (you can undo it)."},
@@ -1832,7 +1828,7 @@ const WHATS_NEW = [
      {at: "#status", title: "💾 Saves wait for you", text: "If a save arrives while you're typing or choosing something in the table, <b>New save · show</b> appears here instead of the table jumping. A small green dot in a cell means it changed in the last save: point at it to see what it was."}]],
   ["6.80", ["👶 Baby Planner: every newborn has the same face in the game, so the baby is now shown as its skin and eye colours, and the 3D faces start at toddler.",
             "💇 3D faces look more like the game: no more black lines around the hairline, hats and hair pieces get their own textures, and an expression with a head pose no longer bends the face."],
-    [{go: tourPanel({kind: "baby"}), at: ".f3d-babybox, .f3d-hero, #dBody", title: "👶 As a baby", text: "Every newborn has the same face in the game, so babies only differ by their colours. With the 3D faces showing, the first box shows the baby's <b>skin tone and eye colour</b>; the faces start at toddler."}]],
+    [{go: tourPanel({kind: "baby"}), at: ".f3d-desc, .f3d-hero, #dBody", title: "👶 As a baby", text: "Every newborn has the same face in the game, so babies only differ by their colours. With the 3D faces showing, the line under the faces gives the baby's <b>skin tone and eye colour</b>; the faces start at toddler."}]],
   ["6.79", ["⚠️ TS2 Extender stops the EA app's Ultimate Collection from starting (found in a game test), so the tracker no longer offers it for that edition. If it's installed there, a note says so and Game mods has Undo. The Legacy Collection keeps TS2 Extender and the Live link as before.",
             "👶 For the First-Born fix on the Ultimate Collection, the tracker points to Sims2RPC instead."], []],
   ["6.78", ["🔄 Updates are smoother: the tracker restarts by itself after Update Now and the page comes back on the new version. If a new version ever fails to start, the one before is put back and the tracker tells you once.",
@@ -5553,20 +5549,16 @@ function f3dShow(d, A, B) {
   const parent = (p, i) => `<figure>${d.parents?.[i] ? `<canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(p.first)}, from their saved face"></canvas>${big("p" + i, p.first)}`
       : faceHtml(p, "big", true)}<figcaption><b>${esc(p.first)}</b><br>${esc(role(i))}</figcaption></figure>`;
   const kid = d.sex === "f" ? "daughter" : "son";
-  // As a baby: in the game every newborn has the same plain baby head, so only its skin and eye colours differ
-  const chip = ([name, hex], what) => `<span class="f3d-chip" style="background:${/^#[0-9a-f]{6}$/i.test(hex || "") ? hex : "transparent"}" title="${esc(`${name || "?"} ${what}`)}"></span>`;
+  // As a baby: in the game every newborn has the same plain baby head, so only its skin and eye colours differ (said in words below)
   const babyWords = c => `${(c.baby.skin[0] || "?").toLowerCase()} skin and ${(c.baby.eyes[0] || "?").toLowerCase()} eyes`;
-  const babyFig = c => c?.baby ? `<figure role="listitem" class="f3d-baby"><div class="f3d-babybox" role="img" aria-label="As a baby: ${esc(babyWords(c))}">`
-      + `<span class="f3d-babyicon" aria-hidden="true">👶</span>${chip(c.baby.skin, "skin")}${chip(c.baby.eyes, "eyes")}</div>`
-      + `<figcaption>Baby</figcaption></figure>` : "";
   out.innerHTML = `<div class="f3d-tree">`
     + `<div class="f3d-par" role="group" aria-label="The parents">${parent(A, 0)}<div class="wed" aria-hidden="true"><span>♥</span></div>${parent(B, 1)}</div>`
     + `<div class="f3d-down" aria-hidden="true"></div>`
-    + `<div class="f3d-kids" role="list" style="--n:${d.stages.length + (d.baby ? 1 : 0)}">` + babyFig(d) + d.stages.map((s, i) =>
+    + `<div class="f3d-kids" role="list" style="--n:${d.stages.length}">` + d.stages.map((s, i) =>
       `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="Their ${kid} as ${esc(aAge(s.age))}"></canvas>${big("k" + i, `their ${kid} as ${aAge(s.age)}`)}<figcaption>${esc(s.age)}</figcaption></figure>`).join("")
     + `</div>`
     + (d.twin ? `<p class="f3d-twinhead">👯 And a possible twin (${d.twin.sex === "f" ? "a girl" : "a boy"}): ${esc(d.twin.hair.toLowerCase())} hair · ${esc(f3dEye(d.twin.eyes))} eyes · ${esc((d.twin.skin_name || "tone " + d.twin.skin).toLowerCase())} skin</p>`
-      + `<div class="f3d-kids" role="list" style="--n:${d.twin.stages.length + (d.twin.baby ? 1 : 0)}">` + babyFig(d.twin) + d.twin.stages.map((s, i) =>
+      + `<div class="f3d-kids" role="list" style="--n:${d.twin.stages.length}">` + d.twin.stages.map((s, i) =>
         `<figure role="listitem"><canvas width="264" height="320" data-f3dt="${i}" aria-label="The twin as ${esc(aAge(s.age))}"></canvas><figcaption>${esc(s.age)}</figcaption></figure>`).join("") + `</div>` : "")
     + `</div>`
     + `<div class="f3d-desc"><div class="looks">${d.sex === "f" ? "👧 Their daughter" : "👦 Their son"}, at every age · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · ${esc((d.skin_name || "tone " + d.skin).toLowerCase())} skin</div>`

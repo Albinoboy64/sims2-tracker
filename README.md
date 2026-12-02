@@ -358,8 +358,8 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   with the game's own skin, eyes, eyebrows and hairstyles, lit, shaded and
   framed the way the game draws the portraits it saves (its own lights and
   camera, checked against 74 Sims' portraits; the parents are drawn from the
-  faces the game saved for them, unchanged). Every newborn has the same face in the game, so the baby is shown
-  as its skin and eye colours instead. **📌 Choose who a face part comes from** shows children with,
+  faces the game saved for them, unchanged). The faces run from toddler to elder: every newborn has the same face in
+  the game, so the baby's skin and eye colours are written under the faces instead. **📌 Choose who a face part comes from** shows children with,
   say, their mum's nose, and **Show possible twins** adds a second child. The
   parents show their stubble, beards and make-up as the game paints them, and
   their full beards and moustaches (which the game makes in 3D, like hair). Drag a

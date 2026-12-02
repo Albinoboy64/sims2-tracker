@@ -793,6 +793,11 @@
       ok(/Parent 1 · carries the baby/.test(out), "Beatrice isn't shown as carrying the baby");
       ok(/a possible twin \(a boy\)/.test(out), "the twin isn't shown");
       ok(/Dominant face parts.*nose/.test(out) && /From Arthur/.test(out) && /From Beatrice/.test(out), "face parts aren't shown by parent");
+      panel.f3d.data = {...panel.f3d.data, baby: {skin: ["Light", "#c79378"], eyes: ["Green", "#355b4e"]}}; renderPanel();
+      await until(() => q(".f3d-desc"), "the 3D results again");
+      ok(!q(".f3d-baby, .f3d-babybox"), "the Baby tile is still in the row of children (v6.86 took it out)");
+      ok(/As a baby: light skin and green eyes/.test(q("#f3dOut").textContent), "the baby's colours aren't said under the faces");
+      eq(q(".f3d-kids").style.getPropertyValue("--n"), "0", "the row of children counts a Baby tile");
       eq(qa("[data-f3d-pin]").length, 6, "six face parts to pin");
       ok(q("#f3dTwins")?.checked, "the twins box isn't ticked");
       panel.f3d.pins = {0: B.guid, 4: A.guid};
