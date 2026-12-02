@@ -774,16 +774,23 @@ def _wants_fears(d, inst):
 
     After the lifetime want come two lists, each preceded by uint32 (slots, count):
     wants (up to 4) then fears (up to 3). Entries start with want_marker(inst), then the
-    want's GUID. Anything that doesn't add up returns ([], []) rather than guessing."""
-    if len(d) < 19 or _u32(d, 0) < 6:
+    want's GUID. Anything that doesn't add up returns ([], []) rather than guessing.
+
+    The base game's records (version 1, kept by Pleasantview, Strangetown and Veronaville until they're played
+    in a newer game) have no lifetime want: the wants' count is at offset 4, and each entry starts with its own
+    version 7 or 8 instead of 0x0A (checked 2026-12-02 on the Legacy Collection's untouched neighborhoods)."""
+    if len(d) < 12:
+        return [], []
+    has_ltw = _u32(d, 0) >= 6
+    if has_ltw and len(d) < 19:
         return [], []
     starts = []
-    marker = want_marker(inst)
-    i = d.find(marker, 8)
-    while i >= 0 and len(starts) < 12:
-        starts.append(i)
-        i = d.find(marker, i + 6)
-    if len(starts) < 2:
+    marker = re.compile(rb"[\x07-\x0b]\x00\x00\x00" + re.escape(struct.pack("<H", inst & 0xFFFF)))
+    m = marker.search(d, 8)
+    while m and len(starts) < 12:
+        starts.append(m.start())
+        m = marker.search(d, m.start() + 6)
+    if len(starts) < (2 if has_ltw else 1):
         return [], []
 
     def entry(pos):
@@ -792,7 +799,7 @@ def _wants_fears(d, inst):
         return want_name(g, val)
 
     out = []
-    k = 1  # skip the lifetime want
+    k = 1 if has_ltw else 0  # skip the lifetime want
     for limit in (4, 3):
         if k >= len(starts):
             out.append([])
@@ -812,47 +819,68 @@ def _wants_fears(d, inst):
     return out[0], out[1]
 
 
+# The record's layouts, (slot has a marker field, bytes between an item's flags and its value count). Checked
+# (2026-12-02) on every neighborhood in both games: version 0xCB (saved by the later packs) has both; version 0x6F
+# (the base game's, which Pleasantview, Strangetown and Veronaville keep until they are played in a newer game)
+# has neither. Any other version is tried with both, and a layout only counts if it reads the whole record.
+NGBH_LAYOUTS = ((True, 8), (False, 0), (True, 0), (False, 8))
+
+
 def _sim_tokens(d):
     """Parse the neighborhood memory/inventory block (NGBH).
 
-    Layout: header, one neighborhood slot, then three sections (lots, families,
-    Sims), each a uint32 count of slots. A slot is: uint32 instance, uint32
-    marker, then two item lists (uint32 count + items). An item is: uint32 GUID,
-    uint16 flags, 8 bytes, uint32 value count, uint16 values[count].
-    Returns {sim instance: [(guid, [values])]}.
-    """
-    def items(q):
-        n = _u32(d, q)
-        q += 4
-        out = []
-        for _ in range(n):
-            cnt = _u32(d, q + 14)
-            if cnt > 20000 or q + 18 + 2 * cnt > len(d):
-                raise ValueError("bad item")
-            out.append((_u32(d, q), list(struct.unpack_from("<%dH" % cnt, d, q + 18))))
-            q += 18 + 2 * cnt
-        return q, out
+    Layout: "HBGN", u32 version, then a header ending in the climate's name (u32 length + text) and 28 more
+    bytes; then one neighborhood slot and three sections (lots, families, Sims), each a u32 count of slots. A
+    slot is: u32 instance, (u32 marker,) then two item lists (u32 count + items). An item is: u32 GUID, u16
+    flags, (8 bytes,) u32 value count, u16 values[count].
+    Returns {sim instance: [(guid, [values])]}. Raises ValueError if no layout reads the record."""
+    if len(d) < 0x18 or d[:4] != b"HBGN":   # "NGBH" stored backwards
+        raise ValueError("not a neighborhood memory record")
+    start = 0x18 + _u32(d, 0x14) + 28
 
-    def slot(q):
-        inst = _u32(d, q)
-        q, a = items(q + 8)
-        q, b = items(q)
-        return q, inst, a + b
+    def parse(marker, extra):
+        def items(q):
+            n = _u32(d, q)
+            q += 4
+            if n > 5000:
+                raise ValueError("bad list")
+            out = []
+            for _ in range(n):
+                cnt = _u32(d, q + 6 + extra)
+                if cnt > 20000 or q + 10 + extra + 2 * cnt > len(d):
+                    raise ValueError("bad item")
+                out.append((_u32(d, q), list(struct.unpack_from("<%dH" % cnt, d, q + 10 + extra))))
+                q += 10 + extra + 2 * cnt
+            return q, out
 
-    q = d.find(b"\xbe\x00\x00\x00") - 4
-    if q < 0:
-        return {}
-    q = slot(q)[0]
-    sections = []
-    while q + 4 <= len(d) and len(sections) < 3:
-        n = _u32(d, q)
-        q += 4
-        sec = {}
-        for _ in range(n):
-            q, inst, its = slot(q)
-            sec[inst] = its
-        sections.append(sec)
-    return sections[2] if len(sections) == 3 else {}
+        def slot(q):
+            inst = _u32(d, q)
+            q, a = items(q + (8 if marker else 4))
+            q, b = items(q)
+            return q, inst, a + b
+
+        q = slot(start)[0]
+        sections = []
+        for _ in range(3):
+            n = _u32(d, q)
+            q += 4
+            if n > 100000:
+                raise ValueError("bad section")
+            sec = {}
+            for _ in range(n):
+                q, inst, its = slot(q)
+                sec[inst] = its
+            sections.append(sec)
+        if len(d) - q > 16:   # the record ends a few bytes after the Sims (1 in version 0x6F, 5 in 0xCB)
+            raise ValueError("unread data at the end")
+        return sections[2]
+
+    for marker, extra in NGBH_LAYOUTS:
+        try:
+            return parse(marker, extra)
+        except (ValueError, struct.error):
+            continue
+    raise ValueError("unknown neighborhood memory layout (version 0x%X)" % _u32(d, 4))
 
 
 # What else a Sim carries in their inventory, named from the game's own object names (build_tables keeps them).

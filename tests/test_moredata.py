@@ -114,3 +114,49 @@ class Stories(helpers.TempCase):
         self.assertEqual(h["saved_by"]["version"], "1.18.0.187")
         self.assertEqual(h["families"][0]["about"], "Leod has a farm…")
         self.assertEqual(h["sims"][0]["bio"], "Comes from a long line of farmers.")
+
+
+def ngbh(new, sims):
+    """A hand-made neighborhood memory record in the newer (0xCB: slot marker, 8 extra bytes per item) or the
+    base game's layout (0x6F: neither). sims: {instance: [(guid, [values])]}."""
+    def items(its):
+        out = struct.pack("<I", len(its))
+        for g, vals in its:
+            out += struct.pack("<IH", g, 0) + (b"\0" * 8 if new else b"") + struct.pack("<I", len(vals))
+            out += struct.pack("<%dH" % len(vals), *vals)
+        return out
+
+    def slot(inst, its):
+        return struct.pack("<I", inst) + (struct.pack("<I", 0xBE) if new else b"") + items([]) + items(its)
+    climate = b"Temperate"
+    d = b"HBGN" + struct.pack("<I", 0xCB if new else 0x6F) + b"\0" * 12 + struct.pack("<I", len(climate)) + climate + b"\0" * 28
+    d += slot(0, [])
+    d += struct.pack("<I", 1) + slot(5, [(0xAAAA, [1])])      # lots
+    d += struct.pack("<I", 0)                                  # families
+    d += struct.pack("<I", len(sims)) + b"".join(slot(i, its) for i, its in sims.items())
+    return d + b"\0" * (5 if new else 1)
+
+
+class NeighborhoodMemories(unittest.TestCase):
+    SIMS = {0x1D: [(0x12345678, [0, 1997, 0, 0, 0, 0xA9E, 0x9263]), (0xED4CB1A4, [9, 0x1D, 2, 2])], 0x21: []}
+
+    def test_both_layouts(self):
+        for new in (True, False):
+            self.assertEqual(S._sim_tokens(ngbh(new, self.SIMS)), self.SIMS, "newer layout" if new else "base game layout")
+
+    def test_never_silently_empty(self):
+        bad = ngbh(False, self.SIMS)[:-40]
+        with self.assertRaises(ValueError):
+            S._sim_tokens(bad)
+        with self.assertRaises(ValueError):
+            S._sim_tokens(b"not a record at all, not even close")
+
+
+class BaseGameWants(unittest.TestCase):
+    def test_version_1_records(self):
+        meet, marry = 0x0D9ACDBC, 0x0D9ACDD3   # from wants.json, as in test_saveparts
+        entry = lambda ver, inst, g: struct.pack("<IHI", ver, inst, g) + b"\x01" + struct.pack("<I", 0) + b"\0" * 8 + b"\x06"
+        rec = (struct.pack("<II", 1, 2) + entry(8, 3, meet) + entry(7, 3, marry)
+               + struct.pack("<I", 1) + entry(7, 3, meet))
+        self.assertEqual(S._wants_fears(rec, 3), (["Meet", "Marry"], ["Meet"]))
+        self.assertEqual(S._wants_fears(rec, 4), ([], []), "another Sim's number matches nothing")

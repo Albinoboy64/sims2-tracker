@@ -166,8 +166,15 @@ def check_neighborhood(hood_dir):
         ng = p.of_type(S.T_NGBH)
         if ng:
             left_mem = sum(1 for inst in S._sim_tokens(p.data(ng[0])) if inst not in sims)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001
+        # Not damage as such (the game may use a layout the tracker hasn't seen), but say so rather than
+        # quietly showing no memories, inventories, badges or pregnancies for anyone here.
+        findings.append({"level": "info", "title": "Memories and inventories can't be read",
+                         "detail": f"The tracker couldn't read this neighborhood's memories and inventories ({e}).",
+                         "advice": "Nothing is wrong with your game because of this, but the tracker can't show memories, "
+                                   "talent badges, secondary aspirations or pregnancies here. Please report it on the "
+                                   "tracker's GitHub page so it can learn this layout.",
+                         "names": []})
     if left_rel or left_wants or left_mem:
         parts = [f"{n} {label}" for n, label in ((left_rel, "relationships"), (left_wants, "wants records"), (left_mem, "memory records")) if n]
         findings.append({"level": "info", "title": "Leftovers from Sims who are gone", "count": left_rel + left_wants + left_mem,

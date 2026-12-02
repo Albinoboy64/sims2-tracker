@@ -752,6 +752,13 @@ data folder.
   club's hobby, 0xCC + its number) and "Career - ..." rewards. Not done yet:
   Seasons weather (0xB21BE28B), pet training (0x3053CF74), business details and
   the aspiration meter need a check in the game first.
+- Two layouts (v6.73): neighborhoods still in the base game's format (memory
+  record version 0x6F, wants record version 1: the premade neighborhoods until
+  they're played in a newer game) store memories without the newer per-slot
+  marker and per-item 8 bytes, and wants without a lifetime want, each entry
+  starting with 7 or 8 instead of 0x0A. The tracker tries each known layout and
+  only accepts one that reads the whole record; if none does, the Health Check
+  says the memories can't be read.
 </details>
 
 ## Licence
