@@ -322,7 +322,7 @@ class Bridge(unittest.TestCase):
             self.assertNotIn(word, lua, f"the bridge must only read: {word!r} found")
         self.assertTrue(lua.startswith(bridge.MARK))
         # Every file it writes is in its own folder.
-        self.assertEqual(lua.count("WriteFile"), 2)
+        self.assertEqual(lua.count("WriteFile"), 3)   # session/notes lines, and live.json (two kinds)
         self.assertIn('local dir = GetUserDirectory() .. "/TS2Tracker"', lua)
 
     def test_install_and_remove(self):

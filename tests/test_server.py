@@ -262,6 +262,36 @@ class ServerTests(TempCase):
         self.req("POST", "/api/gamemods", {"action": "snooze"})
         self.assertTrue(self.req("GET", f"/api/hood/{self.home}/firstborn")[1]["snoozed"])
 
+    def test_live_data_from_the_bridge(self):
+        """v6.75: /api/live matches the bridge's live.json to the stored Sims, and tells it which ties to follow."""
+        import os
+        sim = lambda g, n, first: {"guid": g, "instance": n, "first": first, "last": "Goth", "age": "Adult", "skills": {},
+                                   "personality": {}, "family_id": 1, "playable": True, "fitness": 90, "dead": False,
+                                   "household": "Goth", "gender": "Male", "funds": 5}
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley",
+                           "families": [{"id": 1, "name": "Goth", "lot": 11, "funds": 5, "household": True, "members": ["0000a001", "0000a002"]}],
+                           "sims": [sim("0000a001", 1, "Mortimer"), sim("0000a002", 15, "Cassandra"), sim("0000a003", 40, "Bella")],
+                           "rels": [["0000a001", "0000a003", 50, 80, 8, 0]], "lots": [{"id": 11, "name": "165 Sim Lane", "area": ""}]})
+        self.assertEqual(self.req("GET", "/api/live")[1], {"live": None})   # no bridge
+        folder = os.path.join(self.game, "TS2Tracker")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "live.json"), "w") as f:
+            json.dump({"v": 1, "bridge": 2, "where": "lot", "clock": {"0": 13, "5": 5, "9": 1, "10": 11},
+                       "sims": [{"nid": 1, "name": f"{self.CODE}_User00000 - Mortimer", "p": {"9": 700}, "m": {"7": 30, "3": 10}},
+                                {"nid": 15, "name": f"{self.CODE}_User00002 - Cassandra", "p": {}, "m": {}}],
+                       "rels": [[1, 15, 47, 0, 15, 1]]}, f)
+        code, body = self.req("GET", "/api/live")
+        v = body["live"]
+        self.assertEqual((code, v["hood"], v["household"]["name"], v["lot"], v["clock"]["text"]), (200, self.home, "Goth", "165 Sim Lane", "1:05 pm"))
+        self.assertEqual(v["sims"]["0000a001"]["needs"], {"hunger": 30})
+        self.assertEqual(v["sims"]["0000a001"]["mood"], 10)
+        self.assertEqual(v["rels"], [["0000a001", "0000a002", 47, 15, 0]])
+        with open(os.path.join(folder, "want.txt"), encoding="ascii") as f:
+            self.assertEqual(f.read(), "every 5\npairs 1 40\n")
+        self.assertEqual(self.req("GET", "/api/live", headers={"Host": "evil.example"})[0], 403)
+        os.utime(os.path.join(folder, "live.json"), (1, 1))   # an old file: the game has left the lot
+        self.assertEqual(self.req("GET", "/api/live")[1], {"live": None})
+
 
 if __name__ == "__main__":
     unittest.main()

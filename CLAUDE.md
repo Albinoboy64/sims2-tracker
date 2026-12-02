@@ -15,7 +15,8 @@ touches their real game or their own copy of the tracker.
   (it has no stated licence). Program Files needs Windows' own UAC prompt (`run_elevated`), never a workaround. The
   tracker bridge (`TS2Tracker.lua`, `bridge.py`) only reads in the game and writes only to its own `TS2Tracker`
   folder: never call the game's `Set…`/`Create…`/`Remove…` functions, `DataWriter` or `ExecuteCommand` from it
-  (a test checks). Test on copies of saves (a scratch folder with its own `--data` folder and a port other than
+  (a test checks); on a lot it reads the Sims there for live data (`live.py`), and the tracker writes only its
+  request file `TS2Tracker\want.txt` next to it. Test on copies of saves (a scratch folder with its own `--data` folder and a port other than
   8722/8723), never the real `Neighborhoods` folder.
 - Never launch The Sims 2 without asking first.
 - Network: the tracker contacts GitHub (its own update check; TS2 Extender's latest release and download, only when

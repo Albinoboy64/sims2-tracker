@@ -1,23 +1,52 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 1).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 2).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
---   live.json      where the game is now (neighbourhood view or a lot), rewritten when that changes and every minute
+--   live.json      where the game is now, and while a lot is loaded, the game clock and the needs, skills and
+--                  relationships of the Sims on that lot (rewritten every few seconds there, every minute elsewhere)
 --   session.jsonl  one line each time a neighbourhood or a lot is loaded
 --   notes.jsonl    one line for each "trackernote <text>" typed in the cheat console (Ctrl+Shift+C)
--- Written for the Lua the game has (5.0 style: string.* functions, no # operator).
+-- It reads one file the tracker writes there, want.txt (which other Sims' relationships to follow).
+-- Written for the Lua the game has (5.0 style: string.* functions, no # operator, and no math or table library).
+-- The game is only asked anything on a lot, 5 seconds after it loaded: asking earlier closed the game in a test.
+-- Every call to the game is inside pcall, and every list is capped (40 Sims, 64 values, 200 pairs).
 if TS2Extender == nil then return end
 
-local BRIDGE = 1
+local BRIDGE = 2
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
+local each = string.gmatch or string.gfind
 
 local up, beat, where, ext = 0, 0, "start", ""
 local okv, v = pcall(GetTS2ExtenderVersion)
 if okv and v then ext = tostring(v) end
 
+-- What is read (the game's own numbering: its PersonData, MotiveIndex and SimulatorGlobal label tables).
+-- Person data: personality 2 3 5 6 7, skills 9 10 11 12 15 17 18, neighbour id 31, aspiration 46, age 58,
+-- job performance 63, fatness 82, age days 91 156, aspiration meter 160 162, reward points 161,
+-- interests 124-141, influence 178, hobby enthusiasm 204-213, lifetime aspiration 216 217, reputation 228.
+local PERSON = {2, 3, 5, 6, 7, 9, 10, 11, 12, 15, 17, 18, 31, 46, 58, 63, 82, 91, 156, 160, 161, 162, 178,
+                124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141,
+                204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 216, 217, 228}
+local NPERSON = 54
+-- Clock and place: hour 0, day 1, minute 5, month 7, year 8, family 9, house 10, speed 16, paused 17,
+-- mode 19, days running 28, day of week 34, neighbourhood 40.
+local GLOBALS = {0, 1, 5, 7, 8, 9, 10, 16, 17, 19, 28, 34, 40}
+local NGLOBALS = 13
+local NID = 31
+
+local every, since_lot, next_live, next_scan, next_want = 5, nil, 0, 0, 0
+local sims, nsims, notsim = {}, 0, {}     -- object id -> neighbour id (Sims on this lot); objects that aren't Sims
+local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
+
 local function now()
   local ok, t = pcall(function() return os.time() end)
+  if ok and type(t) == "number" then return t end
+  return nil
+end
+
+local function clock()
+  local ok, t = pcall(function() return os.clock() end)
   if ok and type(t) == "number" then return t end
   return nil
 end
@@ -30,8 +59,13 @@ local function esc(s)
 end
 
 local function num(n)
-  if n == nil then return "null" end
+  if type(n) ~= "number" or n ~= n or n == 1/0 or n == -1/0 then return "null" end
   return string.format("%.3f", n)
+end
+
+local function int(n)
+  if type(n) ~= "number" or n ~= n or n == 1/0 or n == -1/0 then return "null" end
+  return string.format("%.10g", n)
 end
 
 local function append(name, line)
@@ -46,14 +80,188 @@ local function append(name, line)
   pcall(WriteFile, path, old .. line .. "\n")
 end
 
+-- one read from the game: the first thing it gives back, or nil if it failed
+local function ask(f, a, b, c)
+  if type(f) ~= "function" then return nil end
+  local ok, r = pcall(f, a, b, c)
+  if ok then return r end
+  return nil
+end
+
+local function world(name)
+  if type(nWorld) ~= "table" then return nil end
+  return nWorld[name]
+end
+
+-- want.txt, written by the tracker: "pairs 1 15 15 1" (neighbour ids, two by two), "every 5" (seconds).
+local function read_want()
+  local ok, text = pcall(ReadFile, dir .. "/want.txt")
+  pairs_want, npairs_want = {}, 0
+  if not ok or type(text) ~= "string" or string.len(text) > 20000 then return end
+  for line in each(text, "[^\n]+") do
+    local key = string.sub(line, 1, 5)
+    local nums, n = {}, 0
+    for w in each(line, "%d+") do
+      n = n + 1
+      if n > 400 then break end
+      nums[n] = tonumber(w)
+    end
+    if key == "every" and nums[1] then
+      every = nums[1]
+      if every < 2 then every = 2 end
+      if every > 60 then every = 60 end
+    elseif key == "pairs" then
+      local i = 1
+      while i + 1 <= n and npairs_want < 200 do
+        npairs_want = npairs_want + 1
+        pairs_want[npairs_want] = {nums[i], nums[i + 1]}
+        i = i + 2
+      end
+    end
+  end
+end
+
+-- Finds the Sims on the lot: every object on every tile, kept when the game gives it a neighbour id.
+-- Sims busy with something aren't always on a tile, so the ones found stay known until the game stops
+-- answering for them.
+local function scan()
+  local tiles = world("GetObjectsOnTile")
+  local X = ask(world("GetNumTilesX")) or 0
+  local Y = ask(world("GetNumTilesY")) or 0
+  if type(X) ~= "number" or type(Y) ~= "number" then return end
+  if X > 128 then X = 128 end
+  if Y > 128 then Y = 128 end
+  local seen = 0
+  for x = 0, X - 1 do
+    for y = 0, Y - 1 do
+      local list = ask(tiles, x, y)
+      if type(list) == "table" then
+        for _, id in pairs(list) do
+          seen = seen + 1
+          if seen > 2000 then return end
+          if type(id) == "number" and sims[id] == nil and not notsim[id] then
+            local nid = ask(GetPersonData, id, NID)
+            if type(nid) == "number" and nid > 0 then
+              if nsims < 40 then sims[id] = nid; nsims = nsims + 1 end
+            else
+              notsim[id] = true
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
+local function person_json(get, who)
+  local out = ""
+  for i = 1, NPERSON do
+    local r = ask(get, who, PERSON[i])
+    if type(r) == "number" then
+      if out ~= "" then out = out .. "," end
+      out = out .. '"' .. PERSON[i] .. '":' .. int(r)
+    end
+  end
+  return "{" .. out .. "}"
+end
+
+local function motives_json(id)
+  local out = ""
+  for i = 0, 15 do
+    local r = ask(GetPersonMotive, id, i)
+    if type(r) == "number" then
+      if out ~= "" then out = out .. "," end
+      out = out .. '"' .. i .. '":' .. int(r)
+    end
+  end
+  return "{" .. out .. "}"
+end
+
+local function rel_json(a, b)
+  local out = "[" .. int(a) .. "," .. int(b)
+  local any = false
+  for i = 0, 3 do
+    local r = ask(GetNeighborRelationship, a, b, i)
+    if type(r) == "number" then any = true end
+    out = out .. "," .. int(r)
+  end
+  if not any then return nil end
+  return out .. "]"
+end
+
+local function base()
+  return '{"v":1,"bridge":' .. BRIDGE .. ',"t":' .. num(now()) .. ',"up":' .. num(up)
+    .. ',"ext":' .. esc(ext) .. ',"where":' .. esc(where) .. ',"hood":null,"lot":null'
+end
+
+-- where the game is (no game calls): at start, in the neighbourhood view, and every minute there
 local function live()
-  pcall(WriteFile, dir .. "/live.json", '{"v":1,"bridge":' .. BRIDGE .. ',"t":' .. num(now()) .. ',"up":' .. num(up)
-    .. ',"ext":' .. esc(ext) .. ',"where":' .. esc(where) .. ',"hood":null,"lot":null}')
+  pcall(WriteFile, dir .. "/live.json", base() .. "}")
+end
+
+-- on a lot: the clock, the Sims there and their relationships
+local function live_lot()
+  local t0 = clock()
+  local g = ""
+  for i = 1, NGLOBALS do
+    local r = ask(GetSimulatorGlobal, GLOBALS[i])
+    if type(r) == "number" then
+      if g ~= "" then g = g .. "," end
+      g = g .. '"' .. GLOBALS[i] .. '":' .. int(r)
+    end
+  end
+  local list, nids, n = "", {}, 0
+  for id, nid in pairs(sims) do
+    local now_nid = ask(GetPersonData, id, NID)
+    if type(now_nid) ~= "number" or now_nid ~= nid then
+      sims[id] = nil; nsims = nsims - 1    -- gone from the lot (or the id now belongs to something else)
+    else
+      n = n + 1
+      nids[n] = nid
+      if list ~= "" then list = list .. "," end
+      list = list .. '{"obj":' .. int(id) .. ',"nid":' .. int(nid) .. ',"name":' .. esc(string.sub(tostring(ask(GetObjectName, id) or ""), 1, 80))
+        .. ',"p":' .. person_json(GetPersonData, id) .. ',"m":' .. motives_json(id) .. '}'
+    end
+  end
+  -- relationships: every Sim on the lot with every other one (both ways), then the pairs the tracker asked for
+  local rels, nrel = "", 0
+  for i = 1, n do
+    for j = 1, n do
+      if i ~= j and nrel < 200 then
+        local r = rel_json(nids[i], nids[j])
+        if r then
+          nrel = nrel + 1
+          if rels ~= "" then rels = rels .. "," end
+          rels = rels .. r
+        end
+      end
+    end
+  end
+  for k = 1, npairs_want do
+    local p = pairs_want[k]
+    if nrel < 200 and p[1] and p[2] and p[1] ~= p[2] then
+      local r = rel_json(p[1], p[2])
+      if r then
+        nrel = nrel + 1
+        if rels ~= "" then rels = rels .. "," end
+        rels = rels .. r
+      end
+    end
+  end
+  local t1 = clock()
+  local ms = nil
+  if t0 and t1 then ms = (t1 - t0) * 1000 end
+  if ms and ms > 8 and every < 30 then every = every + 5 end   -- a big lot: ask less often, so play stays smooth
+  pcall(WriteFile, dir .. "/live.json", base() .. ',"every":' .. int(every) .. ',"ms":' .. num(ms)
+    .. ',"clock":{' .. g .. '},"sims":[' .. list .. '],"rels":[' .. rels .. ']}')
 end
 
 local function event(name)
   where = name
   append("session.jsonl", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":' .. esc(name .. "_loaded") .. '}')
+  sims, nsims, notsim = {}, 0, {}
+  next_live, next_scan, next_want = 0, 0, 0
+  if name == "lot" then since_lot = 0 else since_lot = nil end
   live()
 end
 
@@ -61,8 +269,19 @@ if Delegates ~= nil then
   pcall(AddGameCallback, Delegates.OnNeighborhoodLoaded, function() event("hood") end, 0)
   pcall(AddGameCallback, Delegates.OnLotLoaded, function() event("lot") end, 0)
   pcall(AddGameCallback, Delegates.OnFrameUpdate, function(delta)
-    if type(delta) == "number" and delta > 0 and delta < 60 then up = up + delta; beat = beat + delta end
-    if beat >= 60 then beat = 0; live() end
+    if type(delta) ~= "number" or delta <= 0 or delta >= 60 then return end
+    up = up + delta
+    if since_lot == nil then
+      beat = beat + delta
+      if beat >= 60 then beat = 0; live() end
+      return
+    end
+    since_lot = since_lot + delta
+    if since_lot < 5 then return end
+    -- one job per frame at most, so a frame never waits long
+    if since_lot >= next_want then next_want = since_lot + 30; pcall(read_want); return end
+    if since_lot >= next_scan then next_scan = since_lot + 30; pcall(scan); return end
+    if since_lot >= next_live then next_live = since_lot + every; pcall(live_lot) end
   end, 0)
 end
 

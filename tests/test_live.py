@@ -1,0 +1,264 @@
+"""Live data through the tracker bridge (live.py, TS2Tracker.lua bridge 2). Never touches the game or real saves."""
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+
+import live  # noqa: E402
+
+REPO = os.path.dirname(HERE)
+LUA = os.path.join(REPO, "TS2Tracker.lua")
+
+try:
+    from lupa import lua51
+except ImportError:   # a dev-only checker; the rest of the tests don't need it
+    lua51 = None
+
+
+def snapshot(sims=None, rels=None, clock=None, **extra):
+    d = {"v": 1, "bridge": 2, "t": 1_780_000_000, "up": 12.0, "ext": "1.0.0-LC", "where": "lot", "hood": None, "lot": None,
+         "every": 5, "ms": 1.5, "clock": clock if clock is not None else {"0": 17, "5": 2, "9": 1, "10": 11, "16": 2, "17": 0},
+         "sims": sims if sims is not None else [], "rels": rels if rels is not None else []}
+    d.update(extra)
+    return d
+
+
+def person(**over):
+    p = {str(i): 0 for i in range(0, 230)}
+    p.update({"2": 400, "3": 450, "5": 700, "6": 600, "7": 100, "9": 1000, "10": 850, "11": 0, "12": 300, "15": 0,
+              "17": 0, "18": 210, "31": 24, "63": 65516, "82": 100, "156": 28, "161": 850, "228": 0})
+    p.update({str(k): v for k, v in over.items()})
+    return {k: v for k, v in p.items() if int(k) in {2, 3, 5, 6, 7, 9, 10, 11, 12, 15, 17, 18, 31, 46, 58, 63, 82, 91,
+                                                       156, 160, 161, 162, 178, 216, 217, 228} | set(range(124, 142)) | set(range(204, 214))}
+
+
+HOOD = {
+    "sims": [{"guid": "aaaa0001", "instance": 24, "first": "Don", "performance": 10, "fitness": 90, "age_days_left": 20,
+              "hobbies": {}},
+             {"guid": "aaaa0002", "instance": 1, "first": "Mortimer", "performance": None, "fitness": 90, "age_days_left": 9},
+             {"guid": "aaaa0003", "instance": 99, "first": "Bella"}],
+    "families": [{"id": 1, "name": "Goth", "household": True}],
+    "lots": [{"id": 11, "name": "165 Sim Lane", "area": ""}],
+    "rels": [["aaaa0001", "aaaa0003", 30, 60, 1, 0], ["aaaa0003", "aaaa0002", 10, 10, 0, 0], ["aaaa0003", "aaaa0001", 5, 5, 0, 0]],
+}
+
+
+class LiveTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.tmp, "TS2Tracker"))
+        self.p = os.path.join(self.tmp, "TS2Tracker", "live.json")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def put(self, text):
+        with open(self.p, "w", encoding="utf-8") as f:
+            f.write(text if isinstance(text, str) else json.dumps(text))
+
+    def test_index_matches_the_save_offsets(self):
+        self.assertEqual(live.index(0x8A), 63)          # job performance, the game's own label
+        self.assertEqual(live.SKILL_IDX["cleaning"], 9)
+        self.assertEqual(live.SKILL_IDX["logic"], 18)
+        self.assertEqual(live.PERSONALITY_IDX["nice"], 2)
+        self.assertEqual(live.I_INFLUENCE, 178)
+        self.assertEqual(live.I_REPUTATION, 228)
+        self.assertEqual(live.I_HOBBY, 204)
+        self.assertEqual(live.I_INTERESTS, 124)
+
+    def test_reads_a_good_snapshot(self):
+        self.put(snapshot(sims=[{"obj": 49, "nid": 24, "name": "N001_User00011 - Don", "p": person(),
+                                 "m": {"3": 47, "5": 93, "7": 44, "9": -3, "13": 60}}],
+                          rels=[[24, 1, 47, 49152, 15, 1], [24, 1, None, None, None, None]]))
+        s = live.read(self.tmp)
+        self.assertTrue(s["fresh"])
+        self.assertEqual(s["where"], "lot")
+        self.assertEqual(s["sims"][0]["hood"], "N001")
+        self.assertEqual(s["sims"][0]["first"], "Don")
+        self.assertEqual(s["rels"], [[24, 1, 47, 49152, 15, 1]])   # the empty one is dropped
+
+    def test_bad_files_are_ignored(self):
+        for text in ("", "{", '{"v":1,"sims":[NaN]}', "[1,2]", '{"v":2}', "x" * 10, '{"v":1}' + " " * live.MAX_BYTES):
+            self.put(text)
+            self.assertIsNone(live.read(self.tmp), text[:20])
+        self.assertIsNone(live.read(os.path.join(self.tmp, "nothing")))
+
+    def test_bad_values_are_dropped(self):
+        self.put(snapshot(sims=[{"nid": "24", "p": {}}, {"nid": 0}, {"nid": 5, "name": 7, "p": {"x": 1, "2": True, "3": 1e99, "5": 300},
+                                                                  "m": {"99": 1, "7": "a", "8": 50}}, "junk"] + [{"nid": 6}] * 100,
+                          rels=[[1, 1, 0, 0, 0, 0], [1, 2, 3], "x", [1, 2, 3, 4, 5, 6]], clock="noon"))
+        s = live.read(self.tmp)
+        self.assertEqual(len(s["sims"]), 37)    # of the first 40 entries, the 3 bad ones dropped
+        self.assertEqual(s["sims"][0], {"nid": 5, "hood": None, "first": None, "person": {5: 300}, "motives": {8: 50}})
+        self.assertEqual(s["rels"], [[1, 2, 3, 4, 5, 6]])
+        self.assertEqual(s["clock"], {})
+
+    def test_stale_after_30_seconds(self):
+        self.put(snapshot())
+        self.assertFalse(live.read(self.tmp, now=time.time() + 31)["fresh"])
+        self.assertTrue(live.read(self.tmp, now=time.time() + 5)["fresh"])
+
+    def test_fields_like_the_save_reader(self):
+        f = live.sim_fields({int(k): v for k, v in person().items()}, {3: 47, 7: 44, 9: 65533, 13: 60}, HOOD["sims"][0])
+        self.assertEqual(f["skills"]["cleaning"], 10.0)
+        self.assertEqual(f["skills"]["cooking"], 8.5)
+        self.assertEqual(f["personality"], {"neat": 1, "outgoing": 6, "active": 4, "playful": 7, "nice": 4})
+        self.assertEqual(f["performance"], -20)          # 65516 is -20 as a signed number
+        self.assertEqual(f["fitness"], 90)
+        self.assertEqual(f["age_days_left"], 28)
+        self.assertEqual(f["asp_points"], 8500)
+        self.assertEqual(f["needs"]["hunger"], 44)
+        self.assertEqual(f["needs"]["bladder"], -3)
+        self.assertEqual(f["mood"], 47)
+        self.assertNotIn("energy", f["needs"])           # the game didn't answer that one
+        # Mortimer has no job: no performance, even if the game has a number there
+        self.assertNotIn("performance", live.sim_fields({63: 5}, {}, HOOD["sims"][1]))
+
+    def test_for_hood_matches_sims_household_and_lot(self):
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(), "m": {"7": 44}},
+                                {"nid": 1, "name": "N001_User00000 - Mortimer", "p": person(), "m": {"7": 24}},
+                                {"nid": 500, "name": "N001_User00500 - Ada", "p": {}, "m": {}},
+                                {"nid": 7, "name": "G001_User00007 - Elsewhere", "p": {}, "m": {}}],
+                          rels=[[24, 1, 47, 15 | 0xC000, 15, 1], [24, 77, 1, 1, 1, 1], [1, 24, 5, None, 6, 0]]))
+        asked = []
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: asked.append(k) or HOOD)
+        self.assertEqual(asked, ["3~N001"])
+        self.assertEqual(v["hood"], "3~N001")
+        self.assertEqual(set(v["sims"]), {"aaaa0001", "aaaa0002"})
+        self.assertEqual(v["new"], ["Ada"])
+        self.assertEqual(v["rels"], [["aaaa0001", "aaaa0002", 47, 15, 15], ["aaaa0002", "aaaa0001", 5, 6, None]])
+        self.assertEqual(v["household"], {"id": 1, "name": "Goth"})
+        self.assertEqual(v["lot"], "165 Sim Lane")
+        self.assertEqual(v["clock"]["text"], "5:02 pm")
+        self.assertIsNone(live.for_hood(live.read(self.tmp), 3, lambda k: None)["hood"])
+
+    def test_clock_text(self):
+        self.assertEqual(live.clock_text({0: 0, 5: 7})["text"], "12:07 am")
+        self.assertEqual(live.clock_text({0: 12, 5: 30})["text"], "12:30 pm")
+        self.assertIsNone(live.clock_text({0: 25, 5: 0}))
+        self.assertIsNone(live.clock_text({}))
+
+    def test_want_pairs_and_file(self):
+        view = {"sims": {"aaaa0001": {}, "aaaa0002": {}}}
+        pairs = live.want_pairs(view, HOOD)
+        self.assertEqual(pairs, [(24, 99), (99, 1), (99, 24)])   # strongest first; not the ones between lot Sims
+        self.assertTrue(live.write_want(self.tmp, pairs))
+        self.assertFalse(live.write_want(self.tmp, pairs))     # unchanged: not rewritten
+        with open(os.path.join(self.tmp, "TS2Tracker", "want.txt"), encoding="ascii") as f:
+            self.assertEqual(f.read(), "every 5\npairs 24 99 99 1 99 24\n")
+        self.assertFalse(live.write_want(os.path.join(self.tmp, "nothing"), pairs))   # no bridge folder: nothing written
+
+
+class BridgeScriptTest(unittest.TestCase):
+    def test_bridge_only_reads(self):
+        with open(LUA, encoding="utf-8") as f:
+            code = f.read()
+        for word in ("Set", "Create", "Remove", "DataWriter", "ExecuteCommand", "RunTree", "os.remove", "os.rename",
+                     "os.execute", "io."):
+            self.assertNotIn(word, code)
+        # it writes only into its own folder
+        for m in re.finditer(r"WriteFile, ([^,]+),", code):
+            self.assertTrue(m.group(1).startswith(("dir ..", "path")), m.group(0))
+        self.assertIn('local path = dir .. "/" .. name', code)
+        for lib in ("table.", "math."):
+            self.assertNotIn(lib, code)   # the game's Lua may not have these
+
+    @unittest.skipIf(lua51 is None, "lupa isn't installed (a dev-only Lua checker)")
+    def test_bridge_in_a_pretend_game(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        L = lua51.LuaRuntime(unpack_returned_tuples=True)
+        g = L.globals()
+        cbs, calls = {}, []
+        g.TS2Extender = True
+        L.execute("math = nil; table = nil")
+        g.GetUserDirectory = lambda: tmp.replace("\\", "/")
+        g.EnsureDirectory = lambda p: os.makedirs(p, exist_ok=True)
+
+        def read(p):
+            if not os.path.exists(p):
+                return ""
+            with open(p, encoding="utf-8") as f:
+                return f.read()
+
+        def write(p, s):
+            calls.append(("write", p))
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(s)
+        g.ReadFile, g.WriteFile = read, write
+        g.GetTS2ExtenderVersion = lambda: "1.0.0-LC"
+        L.execute('Delegates = {OnNeighborhoodLoaded = "hood", OnLotLoaded = "lot", OnFrameUpdate = "frame"}')
+        g.AddGameCallback = lambda d, f, p: cbs.setdefault(d, []).append(f) or "1"
+        g.RegisterCheat = lambda n, desc, f: None
+        sims = {49: (24, "N001_User00011 - Don"), 197: (1, "N001_User00000 - Mortimer")}
+        here = {"on": True}
+
+        def person(o, i, *_):
+            calls.append(("person", o))
+            if o not in sims or (o == 197 and not here["on"]):
+                raise Exception("Object Error running script!")
+            return sims[o][0] if i == 31 else int(i) * 10
+        fn = L.eval("function(f) return function(...) return f(...) end end")   # the game's are Lua functions
+        g.GetPersonData = fn(person)
+        g.GetPersonMotive = fn(lambda o, m, *_: m - 5)
+        g.GetObjectName = fn(lambda o, *_: sims[o][1])
+        g.GetSimulatorGlobal = fn(lambda i, *_: {0: 17, 5: 2, 9: 1, 10: 11}.get(i, 0))
+        g.GetNeighborRelationship = fn(lambda a, b, i, *_: [47, 49152, 15, 1][i])
+        world = L.eval("{}")
+        world.GetNumTilesX = fn(lambda *_: 40)
+        world.GetNumTilesY = fn(lambda *_: 30)
+        world.GetObjectsOnTile = fn(lambda x, y, *_: L.table(49, 197, 500) if (x, y) == (3, 4) else L.table())
+        g.nWorld = world
+        with open(LUA, encoding="utf-8") as f:
+            L.execute(f.read())
+        os.makedirs(os.path.join(tmp, "TS2Tracker"), exist_ok=True)
+        with open(os.path.join(tmp, "TS2Tracker", "want.txt"), "w") as f:
+            f.write("every 2\npairs 24 99 1 99\n")
+
+        def fire(name, *a):
+            for f in cbs.get(name, []):
+                f(*a)
+        fire("hood")
+        calls.clear()
+        fire("lot")
+        for _ in range(4):
+            fire("frame", 1.0)
+        self.assertFalse([c for c in calls if c[0] == "person"], "no game calls in the first 5 seconds")
+        for _ in range(6):
+            fire("frame", 1.0)
+        s = live.read(tmp)
+        self.assertEqual(s["where"], "lot")
+        self.assertEqual(sorted(x["nid"] for x in s["sims"]), [1, 24])
+        don = next(x for x in s["sims"] if x["nid"] == 24)
+        self.assertEqual(don["person"][9], 90)
+        self.assertEqual(len(don["person"]), 54)
+        self.assertEqual(don["motives"][7], 2)
+        self.assertEqual(len(s["rels"]), 4)    # Don <-> Mortimer, plus the two pairs asked for
+        self.assertEqual(s["rels"][0][2:], [47, 49152, 15, 1])
+        self.assertEqual(s["clock"][0], 17)
+        # Mortimer leaves: he drops out at the next write; files only ever in TS2Tracker
+        here["on"] = False
+        for _ in range(3):
+            fire("frame", 1.0)
+        self.assertEqual([x["nid"] for x in live.read(tmp)["sims"]], [24])
+        for kind, p in calls:
+            if kind == "write":
+                self.assertTrue(p.startswith(tmp.replace("\\", "/") + "/TS2Tracker/"), p)
+        # back to the neighbourhood: no more game calls
+        fire("hood")
+        calls.clear()
+        for _ in range(70):
+            fire("frame", 1.0)
+        self.assertFalse([c for c in calls if c[0] == "person"])
+        self.assertEqual(live.read(tmp)["where"], "hood")
+
+
+if __name__ == "__main__":
+    unittest.main()

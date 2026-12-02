@@ -1,0 +1,228 @@
+"""Live data from the game, through the tracker bridge (TS2Tracker.lua, bridge version 2, needs TS2 Extender).
+
+While a lot is loaded, the bridge rewrites Documents\\EA Games\\<game>\\TS2Tracker\\live.json every few seconds with
+the game clock and, for each Sim on the lot, a few of the game's own "person data" values (the same numbers the save
+keeps at offset 0x0C + 2 x index of the Sim's SDSC record), their needs, and their relationships. This module reads
+that file as untrusted input (size limit, strict JSON, every value type- and range-checked, unknown keys dropped)
+and turns it into the same fields the save reader makes (sims2data), so the page shows them the same way.
+
+Nothing here is ever written into the history: when the game saves, the save's values take over again.
+The only file written is want.txt in the same folder (which other Sims' relationships the bridge should follow).
+"""
+import json
+import os
+import re
+import time
+
+import safefile
+import sims2data as sd
+
+FOLDER = "TS2Tracker"
+MAX_BYTES = 262_144
+STALE = 30            # seconds: the bridge writes every 5 s on a lot; older than this, the game has left the lot
+MAX_SIMS, MAX_VALUES, MAX_RELS = 40, 64, 400
+
+
+def index(offset):
+    """Person data index of an SDSC offset (entry N lives at 0x0C + 2 x N)."""
+    return (offset - 0x0C) // 2
+
+
+SKILL_IDX = {k: index(o) for k, o in sd.SKILLS}
+PERSONALITY_IDX = {k: index(o) for k, o in sd.PERSONALITY}
+I_JOB_PERF, I_FATNESS, I_AGE_DAYS = index(sd.O_JOB_PERF), index(sd.O_FATNESS), index(sd.O_AGE_DAYS_LEFT)
+I_ASP_POINTS, I_INFLUENCE, I_REPUTATION = index(sd.O_ASP_POINTS), index(sd.O_INFLUENCE), index(sd.O_REPUTATION)
+I_HOBBY, I_INTERESTS, I_NID = index(sd.O_HOBBY_ENTHUSIASM), index(sd.O_INTERESTS), 31
+# The game's own motive numbers (its MotiveIndex table, read in game 2026-12-02); -100 to 100.
+NEEDS = [("hunger", 7), ("comfort", 6), ("bladder", 9), ("energy", 5), ("fun", 15), ("social", 14),
+         ("hygiene", 8), ("room", 13)]
+MOOD = 3
+# The game's simulator globals (its SimulatorGlobal table).
+G_HOUR, G_DAY, G_MINUTE, G_MONTH, G_YEAR, G_FAMILY, G_HOUSE = 0, 1, 5, 7, 8, 9, 10
+G_SPEED, G_PAUSED, G_WEEKDAY, G_HOOD = 16, 17, 34, 40
+NAME = re.compile(r"^([A-Za-z]\d{3})_[A-Za-z]+\d+ - (.{1,40})$")   # "N001_User00011 - Don"
+
+
+def _strict(text):
+    def bad_constant(c):
+        raise ValueError("not JSON: " + c)
+    return json.loads(text, parse_constant=bad_constant)
+
+
+def _int(x, lo=-1_000_000, hi=1_000_000_000):
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or x != x or not lo <= x <= hi:
+        return None
+    return int(x)
+
+
+def _values(d, limit=MAX_VALUES):
+    """{index: int} from {"<index>": number}, at most `limit` of them."""
+    out = {}
+    if not isinstance(d, dict):
+        return out
+    for k, v in list(d.items())[:limit]:
+        if isinstance(k, str) and k.isdigit() and len(k) <= 3:
+            n = _int(v)
+            if n is not None:
+                out[int(k)] = n
+    return out
+
+
+def _s16(v):
+    return v - 65536 if 32767 < v < 65536 else v
+
+
+def read(user_dir, now=None):
+    """The latest live.json of one game, checked: {"seen", "age", "fresh", "where", "clock", "sims", "rels", "ms"},
+    or None if there is none or it can't be trusted. "sims" is a list of {"nid", "name", "hood", "person", "motives"}."""
+    p = os.path.join(user_dir, FOLDER, "live.json")
+    try:
+        st = os.stat(p)
+        if st.st_size > MAX_BYTES:
+            return None
+        with open(p, "rb") as f:
+            d = _strict(f.read(MAX_BYTES + 1).decode("utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+        return None
+    if not isinstance(d, dict) or d.get("v") != 1:
+        return None
+    age = (now if now is not None else time.time()) - st.st_mtime
+    sims = []
+    raw = d.get("sims")
+    for s in (raw if isinstance(raw, list) else [])[:MAX_SIMS]:
+        if not isinstance(s, dict):
+            continue
+        nid = _int(s.get("nid"), 1, 65535)
+        if nid is None:
+            continue
+        name = s.get("name") if isinstance(s.get("name"), str) else ""
+        m = NAME.match(name[:80])
+        sims.append({"nid": nid, "hood": m.group(1).upper() if m else None, "first": m.group(2) if m else None,
+                     "person": _values(s.get("p")), "motives": {k: v for k, v in _values(s.get("m"), 16).items() if k < 16}})
+    rels = []
+    raw = d.get("rels")
+    for r in (raw if isinstance(raw, list) else [])[:MAX_RELS]:
+        if isinstance(r, list) and len(r) == 6:
+            a, b = _int(r[0], 1, 65535), _int(r[1], 1, 65535)
+            vals = [_int(x, -1_000_000, 1_000_000) for x in r[2:]]
+            if a and b and a != b and vals[0] is not None and vals[2] is not None:
+                rels.append([a, b] + vals)
+    ms = d.get("ms")
+    return {"seen": st.st_mtime, "age": age, "fresh": age < STALE,
+            "where": d.get("where") if d.get("where") in ("start", "hood", "lot") else None,
+            "bridge": _int(d.get("bridge"), 0, 1000), "clock": _values(d.get("clock"), 64),
+            "sims": sims, "rels": rels, "ms": round(ms, 2) if _int(ms, 0, 100_000) is not None else None}
+
+
+def sim_fields(person, motives, saved=None):
+    """The save reader's fields from live person data (only those the game answered), plus "needs" and "mood".
+    `saved` is the Sim as the tracker has them from the save, to keep fields that only make sense for some Sims."""
+    saved = saved or {}
+    out = {}
+    if all(i in person for i in SKILL_IDX.values()):
+        out["skills"] = {k: round(min(max(person[i], 0), 1000) / 100, 2) for k, i in SKILL_IDX.items()}
+    if all(i in person for i in PERSONALITY_IDX.values()):
+        out["personality"] = {k: min(max(person[i], 0), 1000) // 100 for k, i in PERSONALITY_IDX.items()}
+    if I_JOB_PERF in person and saved.get("performance") is not None:
+        out["performance"] = max(-100, min(100, _s16(person[I_JOB_PERF])))
+    if I_FATNESS in person and saved.get("fitness") is not None:
+        out["fitness"] = round(100 - min(max(person[I_FATNESS], 0), 1000) / 10)
+    if I_AGE_DAYS in person and saved.get("age_days_left"):
+        out["age_days_left"] = person[I_AGE_DAYS] or saved["age_days_left"]
+    if I_ASP_POINTS in person:
+        out["asp_points"] = max(person[I_ASP_POINTS], 0) * 10
+    if I_INFLUENCE in person and saved.get("influence") is not None:
+        out["influence"] = person[I_INFLUENCE]
+    if I_REPUTATION in person and saved.get("reputation") is not None:
+        out["reputation"] = max(-100, min(100, _s16(person[I_REPUTATION])))
+    if all(I_HOBBY + i in person for i in range(len(sd.HOBBIES))) and "hobbies" in saved:
+        out["hobbies"] = {name: round(person[I_HOBBY + i] / 100, 1) for i, name in enumerate(sd.HOBBIES)
+                          if 0 < person[I_HOBBY + i] <= 1000}
+    if all(I_INTERESTS + i in person for i in range(len(sd.INTERESTS))):
+        out["interests"] = [round(min(max(person[I_INTERESTS + i], 0), 1000) / 100, 1) for i in range(len(sd.INTERESTS))]
+    if motives:
+        out["needs"] = {k: max(-100, min(100, _s16(motives[i]))) for k, i in NEEDS if i in motives}
+        if MOOD in motives:
+            out["mood"] = max(-100, min(100, _s16(motives[MOOD])))
+    return out
+
+
+def clock_text(c):
+    """{"hour", "minute", "text"} for the page ("5:02 pm"), or None."""
+    h, m = c.get(G_HOUR), c.get(G_MINUTE)
+    if h is None or m is None or not (0 <= h < 24 and 0 <= m < 60):
+        return None
+    return {"hour": h, "minute": m, "text": f"{(h % 12) or 12}:{m:02d} {'am' if h < 12 else 'pm'}",
+            "paused": bool(c.get(G_PAUSED)), "speed": c.get(G_SPEED)}
+
+
+def for_hood(snap, inst_id, hood_of):
+    """The page's view of a snapshot: which neighborhood (by the Sims' character names), and their live fields by
+    GUID. `hood_of(key)` gives the stored neighborhood ({"sims", "families", "lots"}) or None."""
+    folders = [s["hood"] for s in snap["sims"] if s["hood"]]
+    folder = max(set(folders), key=folders.count) if folders else None
+    key = f"{inst_id}~{folder}" if folder else None
+    h = hood_of(key) if key else None
+    out = {"hood": key if h else None, "where": snap["where"], "age": round(snap["age"], 1), "ms": snap["ms"],
+           "clock": clock_text(snap["clock"]), "sims": {}, "rels": [], "new": [], "household": None, "lot": None}
+    if not h:
+        return out
+    by_nid = {s.get("instance"): s for s in h["sims"]}
+    for s in snap["sims"]:
+        saved = by_nid.get(s["nid"])
+        if s["hood"] != folder:
+            continue
+        if not saved:
+            out["new"].append(s["first"] or "A Sim")   # born or moved in since the last save
+            continue
+        out["sims"][saved["guid"]] = sim_fields(s["person"], s["motives"], saved)
+    for a, b, daily, flags, life, _ in snap["rels"]:
+        ga, gb = by_nid.get(a), by_nid.get(b)
+        if ga and gb:
+            # the flags (friend, crush, engaged...) aren't always given; then the page keeps the save's
+            out["rels"].append([ga["guid"], gb["guid"], daily, life, flags & 0xFF if flags is not None else None])
+    fam = snap["clock"].get(G_FAMILY)
+    f = next((f for f in h["families"] if f["id"] == fam and f.get("household")), None)
+    if f:
+        out["household"] = {"id": f["id"], "name": f["name"]}
+    house = snap["clock"].get(G_HOUSE)
+    lot = next((l for l in h.get("lots") or [] if l.get("id") == house and not l.get("area")), None)
+    if lot:
+        out["lot"] = lot.get("name") or None
+    return out
+
+
+def want_pairs(view, h, limit=200):
+    """Relationships the bridge should follow besides those between Sims on the lot: each lot Sim's ties in the
+    save (both ways), strongest first, as neighbour-id pairs."""
+    guids = set(view["sims"])
+    if not guids or not h:
+        return []
+    inst = {s["guid"]: s.get("instance") for s in h["sims"]}
+    rows = [r for r in h.get("rels") or [] if (r[0] in guids) != (r[1] in guids)]
+    rows.sort(key=lambda r: -(abs(r[2]) + abs(r[3])))
+    out = []
+    for r in rows:
+        a, b = inst.get(r[0]), inst.get(r[1])
+        if a and b and (a, b) not in out:
+            out.append((a, b))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def write_want(user_dir, pairs, every=5):
+    """want.txt for the bridge (only if its folder is there and the content changed). Returns True if written."""
+    folder = os.path.join(user_dir, FOLDER)
+    if not os.path.isdir(folder):
+        return False
+    text = f"every {int(every)}\npairs " + " ".join(f"{int(a)} {int(b)}" for a, b in pairs[:200]) + "\n"
+    p = os.path.join(folder, "want.txt")
+    try:
+        with open(p, encoding="ascii") as f:
+            if f.read() == text:
+                return False
+    except (OSError, UnicodeDecodeError):
+        pass
+    safefile.write_bytes(p, text.encode("ascii"))
+    return True

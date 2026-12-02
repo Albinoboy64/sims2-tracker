@@ -282,6 +282,7 @@
       ok(/version unknown/.test(fbFinding({...base, fix: "extender", note: {}}).title), "never a guessed version");
       const gm = gmManageHtml({...fbState[current], bridge: {installed: true, live: {seen: Date.now() / 1000}}, backups: [{name: "20261202-101500", version: "1.0.0"}]});
       ok(/data-gm="undo"/.test(gm) && /data-gm="bridge-off"/.test(gm) && /Reinstall the latest/.test(gm), "Game mods: undo, the bridge and reinstall");
+      ok(/Update the bridge/.test(gmManageHtml({...fbState[current], bridge: {installed: true, current: false}, backups: []})), "an older bridge can be updated");
       fbState[current] = {...base, fix: null, note: {kind: "install"}, snoozed: true}; renderModsNote();
       eq(q("#modsNote").innerHTML, "", "Not now hides it");
       ok(/Ctrl\+Shift\+C/.test(gmHowHtml(base)) && /\.LC\.zip/.test(gmHowHtml(base)), "Show me how");
@@ -290,6 +291,26 @@
       ok(/Playing now: on a lot/.test(q("#status").textContent), "playing now from the bridge: " + q("#status").textContent);
       playingNow = null; gameOpen = false; [data.status, progress] = was; setStatus();
       fbState[current] = saved; renderModsNote();
+    });
+
+    await check("v6.75: live data from the game (needs, details, relationships, the status line)", async () => {
+      const was = [data.status, progress];
+      data.status = "live"; progress = null; gameOpen = true; playingNow = {where: "lot", since: Date.now() / 1000};
+      liveNow = {hood: current, where: "lot", household: {id: 1, name: "Test"}, lot: "1 Test Lane", clock: {text: "5:02 pm", paused: false},
+                 sims: {"0000a001": {needs: {hunger: -50, energy: 90}, mood: 40, skills: {cooking: 9, mechanical: 0, charisma: 0, body: 0, logic: 0, creativity: 0, cleaning: 0}}},
+                 rels: [["0000a001", "0000a002", 77, 66, 0]], new: []};
+      liveChanged(); setStatus();
+      ok(/Playing now: the Test household at 1 Test Lane · 🕐 5:02 pm/.test(q("#status").textContent), "status: " + q("#status").textContent);
+      openPanel({kind: "sim", guid: "0000a001"});
+      await until(() => /Live from the game/.test(q("#dBody").textContent), "the live section");
+      ok(q("#dBody .bar.need.low") && /live from the game/.test(q("#dHead").textContent), "a low need is marked, and the header says live");
+      ok(withLive(simsByGuid().get("0000a001")).skills.cooking === 9 && !("needs" in withLive(simsByGuid().get("0000a001"))), "live skills over the save's");
+      eq(relNow("0000a001", "0000a002")[2], 77, "a live relationship");
+      liveNow = {...liveNow, hood: "elsewhere"};
+      eq(liveFor("0000a001"), null, "another neighborhood's live data isn't shown here");
+      eq(liveHtml(simsByGuid().get("0000a001")), "", "no live section without live data");
+      await closeAll();
+      liveNow = null; playingNow = null; gameOpen = false; [data.status, progress] = was; setStatus();
     });
 
     await check("the neighborhood's relationships are read the right way round", async () => {

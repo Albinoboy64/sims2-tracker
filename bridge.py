@@ -2,7 +2,8 @@
 
 TS2 Extender runs every .lua file in the game's Documents folder's Lua folder (Documents\\EA Games\\<game>\\Lua).
 The bridge writes only into its own folder there, TS2Tracker\\ (see the script's header):
-- live.json: where the game is now ("hood" or "lot"), the TS2 Extender version, and the time;
+- live.json: where the game is now ("hood" or "lot"), the TS2 Extender version, and the time; on a lot also the
+  clock and the Sims there (bridge 2: read by live.py);
 - session.jsonl: a line each time a neighbourhood or lot is loaded (exact play times);
 - notes.jsonl: notes typed in the game's cheat console as "trackernote <text>".
 The tracker treats these files as untrusted: size limits, strict JSON, only the known keys with checked types.
@@ -17,7 +18,7 @@ SCRIPT = "TS2Tracker.lua"
 FOLDER = "TS2Tracker"
 MARK = "-- TS2Tracker.lua: the Sims 2 Tracker's bridge"
 HERE = os.path.dirname(os.path.abspath(__file__))
-MAX_LIVE, MAX_LOG = 16_384, 512_000
+MAX_LIVE, MAX_LOG = 262_144, 512_000   # live.json has the Sims on the lot since bridge 2 (live.py)
 STALE = 30 * 60   # live.json is rewritten every minute while the game runs; older than this, the game isn't running it
 
 
@@ -144,4 +145,14 @@ def status(user_dir):
     if not user_dir:
         return {"installed": False}
     live = read_live(user_dir)
-    return {"installed": installed(user_dir), "live": live}
+    on = installed(user_dir)
+    return {"installed": on, "live": live, "current": on and is_current(user_dir)}
+
+
+def is_current(user_dir):
+    """True if the bridge in the game is this tracker's version (an older one is updated only on the owner's click)."""
+    try:
+        with open(script_path(user_dir), "rb") as a, open(source(), "rb") as b:
+            return a.read() == b.read()
+    except OSError:
+        return False

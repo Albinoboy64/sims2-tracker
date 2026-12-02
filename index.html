@@ -530,6 +530,9 @@ th.sk { text-align: center; }
 .bar { position: relative; height: 10px; border-radius: 999px; background: var(--hh); overflow: visible; }
 .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--accent); }
 .bar b { position: absolute; top: -3px; bottom: -3px; width: 3px; border-radius: 2px; background: var(--warn); }
+.bar.need.mid i { background: var(--warn); }
+.bar.need.low i { background: var(--danger); }
+.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 4px; vertical-align: 1px; }
 .pers { display: grid; grid-template-columns: 1fr 120px 1fr; gap: 6px 10px; align-items: center; font-size: 13px; }
 .pers .l { text-align: right; color: var(--muted); }
 .pers .r { color: var(--muted); }
@@ -1261,7 +1264,8 @@ const TOURS = {
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, leave some out, or let some sit out a round. Households away at university or downtown can have their own rotation."},
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#rotExport, #dBody", title: "💭 Wants and the rotation sheet", text: "The household up next shows each Sim's wants and fears from their last save, so you can plan their turn. At the bottom, <b>⬇ Rotation spreadsheet</b> downloads every household laid out like PleasantSims' popular rotation sheet, with a cemetery tab."},
     {at: "#recentBtn", title: "🕘 What's New", text: "Everything that changed in this neighborhood since you last looked, newest first: births, deaths, promotions, new couples, moves and more, plus your album pictures on the day they were taken. Played before the tracker? <b>📥 Add history from old copies</b> at the bottom fills in the past."},
-    {at: "#bdayBtn", title: "🎂 Birthdays", text: "Who grows up next. Sims only age while their household is played, so this shows Sim days left on each age bar."}]},
+    {at: "#bdayBtn", title: "🎂 Birthdays", text: "Who grows up next. Sims only age while their household is played, so this shows Sim days left on each age bar."},
+    {at: "#status", title: "🎮 Playing now, live", text: "With TS2 Extender and the tracker bridge (🧵 Custom Content → Game mods), this line shows which household you're playing, on which lot, and the game's clock. Open a Sim on that lot to see their needs and mood right now, with their skills and relationships updating as you play."}]},
   family: {icon: "🌳", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
     {at: "#treeBtn", title: "🌳 Family Tree", text: "Anyone's family tree, and <b>Legacy</b> mode for following a legacy family: pick a founder and mark heirs, and the table shows each Sim's generation and role."},
     {at: "#relBtn", title: "💞 Relationships", text: "Couples, crushes, best friends and enemies across the whole neighborhood."},
@@ -1298,6 +1302,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.75", ["🎮 Live from the game: with TS2 Extender and the tracker bridge, a Sim on the lot you're playing shows their needs and mood right now, and their skills, personality, job performance and relationships update live, without saving. The status line says which household you're playing, where, and the game's time.",
+            "🔒 The bridge still only reads: it never changes anything in the game. Press Update the bridge in 🧵 Custom Content → Game mods to get the live part."],
+    [{at: "#status", title: "🎮 Playing now", text: "With TS2 Extender and the tracker bridge, this line shows which household you're playing, on which lot, and the game's clock."},
+     {at: "#main", title: "Live needs and details", text: "Open a Sim who's on the lot you're playing: <b>Live from the game</b> shows their needs and mood right now, and their skills, personality and relationships update as you play, before you save."}]],
   ["6.74", ["🧩 No First-Born fix, Sims2RPC, or an older TS2 Extender? A note on the main screen says what TS2 Extender fixes and can install or update it for you: downloaded from its author's GitHub page, checked, every file listed before you say yes, everything backed up, and ↩ Undo in 🧵 Custom Content → Game mods.",
             "🎮 The optional tracker bridge for TS2 Extender: the status line shows whether you're on a lot or in the neighborhood view, and typing trackernote and a note in the game's cheat console (Ctrl+Shift+C) adds it to that household's notes.",
             "🩺 The Health Check shows which TS2 Extender version you have."],
@@ -2151,7 +2159,7 @@ function setStatus() {
   }
   $("#dot").className = "dot" + (live ? "" : " idle");
   const saved = new Date(data.stamp * 1000).toDateString() === new Date().toDateString() ? clock(data.stamp) : when(data.stamp);
-  $("#status").innerHTML = live ? `${gameOpen ? (playingNow ? `🎮 Playing now: ${playingNow.where === "lot" ? "on a lot" : "in the neighborhood view"}<span class="st-more"> · since ${esc(clock(playingNow.since))}</span>` : "🎮 Game running<span class=\"st-more\"> · tracker resting</span>") : "Up to date"}<span class="st-more"> · last save ${esc(saved)}</span>`
+  $("#status").innerHTML = live ? `${gameOpen ? (playingNow ? `🎮 Playing now: ${playingNow.where === "lot" ? playingLotText() : "in the neighborhood view"}<span class="st-more"> · since ${esc(clock(playingNow.since))}</span>` : "🎮 Game running<span class=\"st-more\"> · tracker resting</span>") : "Up to date"}<span class="st-more"> · last save ${esc(saved)}</span>`
     : `Not in your game folder<span class="st-more"> · copy from ${esc(when(data.stamp))}</span>`;   // the rest is in the tooltip on narrow windows
   $("#status").title = !live ? "This neighborhood isn't in your game's save folder right now, so you're seeing what the tracker remembers."
     : gameOpen ? `The Sims 2 is open, so the tracker runs at low priority and keeps out of the game's way. Saves still show here within a few seconds; the health check and new album pictures wait until you close the game. Last save ${when(data.stamp)}.`
@@ -2572,10 +2580,10 @@ async function loadHistory(subject, check) {
 }
 
 function renderSimPanel() {
-  const s = simsByGuid().get(panel.guid);
+  const s = withLive(simsByGuid().get(panel.guid));
   if (!s) return closePanel(true);
   const fam = s.family_id != null ? famById(s.family_id) : null;
-  const sub = [s.age, s.zodiac, whereText(s)].filter(Boolean).join(" · ");
+  const sub = [s.age, s.zodiac, whereText(s), liveFor(s.guid) ? "● live from the game" : ""].filter(Boolean).join(" · ");
   $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="The game marks this NPC so a baby with them takes all its genes from the other parent">🧬 passes on no genes</span>' : ""}</h2><p>${esc(sub)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<span class="lk-bar" role="group" aria-label="Your rating of their looks">${looksButtons(s, true)}</span>`
     + `<button class="btn small" data-lookalikes="${s.guid}" title="Find Sims with a face like ${esc(s.first)}'s, to rate them all at once">👯 Similar faces</button>`
@@ -2590,7 +2598,7 @@ function renderSimPanel() {
     const ns = notesFor(s.guid);
     const partner = !s.dead ? partnerOf(s) : null;
     const group = (title, inner) => inner ? `<h3 class="sec">${title}</h3><div class="facts">${inner}</div>` : "";
-    body.innerHTML = lookalikeHtml(s) + `<div class="facts">`
+    body.innerHTML = lookalikeHtml(s) + liveHtml(s) + `<div class="facts">`
       + iconicFact(s)
       + fact("About", s.bio, true)
       + fact("Health", statusText(s), true)
@@ -2639,6 +2647,56 @@ function renderSimPanel() {
   } else {
     loadHistory(s.guid, () => panel?.guid === s.guid && panel.tab === "history");
   }
+}
+/* ================= Live data from the game (tracker bridge 2, needs TS2 Extender; see live.py) =================
+   While a lot is loaded, the bridge reads the Sims there every few seconds: needs, mood, skills, personality and the
+   rest, plus their relationships and the game clock. They're shown over the save's values (never stored); when
+   the game saves, the save takes over again. */
+let liveNow = null, livePolling = false, liveShown = "";
+async function pollLive() {
+  if (!(gameOpen && playingNow?.where === "lot") || document.hidden || trackerClosed) {
+    if (liveNow) { liveNow = null; liveChanged(); }
+    return;
+  }
+  if (livePolling) return;
+  livePolling = true;
+  try { liveNow = (await api("/api/live")).live || null; } catch { liveNow = null; } finally { livePolling = false; }
+  liveChanged();
+}
+setInterval(pollLive, 3000);
+const liveFor = guid => liveNow && liveNow.hood === current ? liveNow.sims?.[guid] || null : null;
+function withLive(s) {
+  const l = s && liveFor(s.guid);
+  if (!l) return s;
+  const {needs, mood, ...fields} = l;
+  return {...s, ...fields};
+}
+function relNow(a, b) {
+  const r = liveNow?.hood === current ? (liveNow.rels || []).find(x => x[0] === a && x[1] === b) : null;
+  return r ? [a, b, r[2], r[3], r[4] ?? relOf(a, b)?.[4] ?? 0, relOf(a, b)?.[5] || 0] : relOf(a, b);
+}
+function playingLotText() {
+  const l = liveNow;
+  if (!l?.household) return "on a lot";
+  return `the ${esc(l.household.name)} household${l.lot ? ` at ${esc(l.lot)}` : ""}${l.clock ? ` · 🕐 ${esc(l.clock.text)}${l.clock.paused ? " (paused)" : ""}` : ""}`;
+}
+function liveChanged() {
+  const key = JSON.stringify([liveNow?.household, liveNow?.lot, liveNow?.clock?.text, liveNow?.clock?.paused]);
+  if (key !== liveShown) { liveShown = key; if (data) setStatus(); }
+  if (panel?.kind === "sim" && ["overview", "rels"].includes(panel.tab) && !panelDirty) {
+    const k = JSON.stringify([liveFor(panel.guid), liveNow?.rels?.filter(r => r[0] === panel.guid || r[1] === panel.guid)]);
+    if (k !== panel.live) { const had = panel.live !== undefined; panel.live = k; if (had || liveFor(panel.guid)) renderPanel(); }
+  }
+}
+const NEEDS = [["hunger", "Hunger"], ["comfort", "Comfort"], ["bladder", "Bladder"], ["energy", "Energy"], ["fun", "Fun"],
+               ["social", "Social"], ["hygiene", "Hygiene"], ["room", "Room"]];
+function liveHtml(s) {
+  const l = liveFor(s.guid);
+  if (!l?.needs) return "";
+  const bar = (label, v) => v == null ? "" : `<span class="lbl">${label}</span><span class="bar need${v < -30 ? " low" : v < 20 ? " mid" : ""}" title="${v} on the game's scale from −100 to 100"><i style="width:${Math.round((v + 100) / 2)}%"></i></span><span class="val">${v}</span>`;
+  return `<h3 class="sec"><span class="live-dot" aria-hidden="true"></span>Live from the game</h3><div class="bars">`
+    + bar("Mood", l.mood) + NEEDS.map(([k, label]) => bar(label, l.needs[k])).join("") + `</div>`
+    + `<p class="hint">Right now in your game, read every few seconds through the tracker bridge (TS2 Extender). While ${esc(s.first || "this Sim")} is on the lot, the skills, personality and other details below are live too; when you save, the save takes over again.</p>`;
 }
 /* Every lot in the neighborhood (and its attached areas): who lives where, and what each lot is. */
 $("#lotsBtn").onclick = () => data && openPanel({kind: "lots"});
@@ -5750,9 +5808,9 @@ function gmManageHtml(gm) {
       + (gm.latest ? ` Latest: ${esc(gm.latest.version)} <small class="hint">(checked ${esc(when(gm.latest.checked))})</small>.` : "") + `</p>`
       + `<p>${b("latest", "Check for the latest version")} ${n.kind === "update" ? b("doit", `⬆ Update to ${esc(n.latest)}…`) : ""}
          <details style="display:inline-block"><summary class="btn small">More</summary> ${b("doit", "Reinstall the latest…")}</details></p>`;
-    h += `<p><b>Tracker bridge:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${b("bridge-off", "Turn off")}`
+    h += `<p><b>Tracker bridge:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.current === false ? `<b>A newer bridge comes with this tracker</b> (it adds live needs and details). ${b("bridge-on", "Update the bridge")} ` : ""}${b("bridge-off", "Turn off")}`
       : `off. ${b("bridge-on", "Add the tracker bridge")}`}
-      <br><small class="hint">A small read-only script (TS2Tracker.lua) for TS2 Extender: the tracker shows where you're playing right now, and you can type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
+      <br><small class="hint">A small read-only script (TS2Tracker.lua) for TS2 Extender: the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships as you play; you can also type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
   } else {
     h += `<p>${gm.rpc ? "You're using Sims2RPC. Its author now recommends TS2 Extender, which works without a launcher." : "Not installed."} ${b("doit", gm.rpc ? "Switch to TS2 Extender…" : "Install it for me…")} ${b("what", "What it fixes")}</p>`;
   }
@@ -7000,7 +7058,7 @@ function simRelsHtml(s) {
   const mineRels = (data.rels || []).filter(r => r[0] === s.guid || r[1] === s.guid);
   const others = [...new Set(mineRels.map(r => r[0] === s.guid ? r[1] : r[0]))].map(g => sims.get(g)).filter(Boolean);
   const rows = others.map(o => {
-    const r = relOf(s.guid, o.guid), back = relOf(o.guid, s.guid), f = (r?.[4] || 0) | (back?.[4] || 0);
+    const r = relNow(s.guid, o.guid), back = relNow(o.guid, s.guid), f = (r?.[4] || 0) | (back?.[4] || 0);
     const score = (isRomance(f) ? 5000 : 0) + (f & (REL.love | REL.crush) ? 3000 : 0) + (f & REL.best ? 2000 : 0) + (f & REL.enemy ? 1500 : 0) + (f & REL.friend ? 1000 : 0) + Math.abs(r?.[3] || 0);
     return {o, r, back, f, score};
   }).sort((a, b) => b.score - a.score);
@@ -7016,7 +7074,7 @@ function simRelsHtml(s) {
     + group("🤝 Friends", take(x => x.f & REL.friend))
     + group("Other Sims they know", take(x => Math.abs(x.r?.[3] || 0) >= 25 || Math.abs(x.r?.[2] || 0) >= 25).slice(0, 15));
   return (html || `<div class="empty"><h2>No close relationships yet</h2>Friendships, crushes and rivalries show up here as they happen in your game.</div>`)
-    + `<p class="hint">Bars show how ${esc(s.first || "this Sim")} feels about each Sim: <b>Daily</b> (short-term) and <b>Lifetime</b> (long-term), as in the game's Relationships panel, from −100 to 100. From your latest save.</p>`;
+    + `<p class="hint">Bars show how ${esc(s.first || "this Sim")} feels about each Sim: <b>Daily</b> (short-term) and <b>Lifetime</b> (long-term), as in the game's Relationships panel, from −100 to 100. From your latest save${liveFor(s.guid) ? ", and live from the game for the Sims on the lot with them now" : ""}.</p>`;
 }
 function renderRelsPanel() {
   const sims = simsByGuid();
@@ -7746,7 +7804,7 @@ async function gmAct(act, btn) {
     } else if (act === "doit") { return gmDoIt(); }
     else if (act === "bridge-on" || act === "bridge-off") {
       fbState[hood] = await api("/api/gamemods", {hood, action: "bridge", on: act === "bridge-on"});
-      toast(act === "bridge-on" ? "Tracker bridge added. It starts working the next time you start the game." : "Tracker bridge taken away.");
+      toast(act === "bridge-on" ? "Tracker bridge added or updated. It starts working the next time you start the game." : "Tracker bridge taken away.");
     } else if (act === "undo") {
       if (!await ask({title: "Undo the TS2 Extender install?", html: "<p>The tracker puts back every file it replaced or set aside, and takes out the files it added (the tracker bridge too). Files changed since by something else are left alone and listed.</p>", ok: "↩ Undo", no: "Cancel"})) return;
       const r = await api("/api/gamemods", {hood, action: "undo", backup: btn.dataset.backup});

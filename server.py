@@ -41,6 +41,7 @@ import phone
 import face3d
 import bridge
 import gamemods
+import live
 import modinstall
 import health
 import hoodmap
@@ -52,7 +53,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.74"
+VERSION = "6.75"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -930,6 +931,7 @@ class App:
         # installing / updating / undoing TS2 Extender, only on the owner's click (see modinstall.py)
         self.modinstall = modinstall.Installer(watcher.data_dir) if watcher is not None else None
         self.mods_lock = threading.Lock()
+        self.live_hoods = {}   # hood -> (save stamp, stored neighborhood): live data from the game is matched to it
         if self.modinstall is not None:
             try:
                 for m in self.modinstall.recover():
@@ -1120,6 +1122,34 @@ class Handler(BaseHTTPRequestHandler):
             live = bridge.read_live(inst["path"]) if inst["available"] else None
             if live and live["fresh"] and live["where"] in ("hood", "lot"):
                 return {"where": live["where"], "since": live["seen"], "instance": inst["id"], "ext": live["ext"]}
+        return None
+
+    def _live_hood(self, key):
+        """The stored neighborhood, for matching live data to its Sims (kept until the game saves it again)."""
+        stamp = self.store.stamp(key)
+        got = self.app.live_hoods.get(key)
+        if not got or got[0] != stamp:
+            h = self.store.hood(key)
+            got = (stamp, {k: h[k] for k in ("sims", "families", "lots", "rels")} if h else None)
+            self.app.live_hoods[key] = got
+        return got[1]
+
+    def _live(self):
+        """Live data from the game (tracker bridge 2, see live.py) while a lot is loaded, or None. Also tells the
+        bridge which other relationships of these Sims to follow (want.txt in its own folder)."""
+        for inst in self.store.instances():
+            if not inst["enabled"] or inst["hidden"] or not inst["available"]:
+                continue
+            snap = live.read(inst["path"])
+            if not snap or not snap["fresh"] or snap["where"] != "lot" or not snap["sims"]:
+                continue
+            view = live.for_hood(snap, inst["id"], self._live_hood)
+            if view["hood"]:
+                try:
+                    live.write_want(inst["path"], live.want_pairs(view, self._live_hood(view["hood"])))
+                except OSError:
+                    log.warning("Couldn't write the bridge's want.txt")
+            return view
         return None
 
     def _first_born(self, hood=None, location=None):
@@ -1898,6 +1928,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION, "portable": PORTABLE,
                                         "data": os.path.abspath(self.store.path), "instances": self.store.instances(),
                                         "packs": self._packs(), "pack_list": discovery.PACKS, "playing": self._playing()})
+            if path == "/api/live":   # the Sims on the lot being played, read through the tracker bridge (live.py)
+                return self._send(200, {"live": self._live()})
             if path == "/api/hoods":
                 insts = {i["id"]: i for i in self.store.instances()}
                 hoods, stored = [], {}

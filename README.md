@@ -245,7 +245,12 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   that only reads: the status line shows whether you're on a lot or in the
   neighborhood view, and typing `trackernote` and a note in the cheat console
   (Ctrl+Shift+C) adds it to the notes of the household you were playing (once
-  the game saves them). **Who they might take after** shows, for each
+  the game saves them). **Live from the game:** while you play a lot, the status
+  line says which household, which lot and the game's time, and a Sim on that
+  lot shows their needs and mood right now, with their skills, personality, job
+  performance and relationships updating as you play (shown, never stored: when
+  you save, the save takes over). An older bridge gets an **Update the bridge**
+  button in Game mods. **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker
   has of them. **3D faces** shows one possible child as a baby, toddler, child,
@@ -665,8 +670,23 @@ data folder.
   resource, or the bridge; never a guess. TS2 Extender runs every `.lua` in the
   save folder's `Lua` folder; the bridge writes `TS2Tracker\live.json`,
   `session.jsonl` and `notes.jsonl` there, and the tracker reads them with size
-  limits and strict JSON. TS2 Extender's own Lua has no way to name the
-  neighborhood or lot yet, so the bridge only says which kind of place.
+  limits and strict JSON. Live data (bridge 2, `live.py`): the game's own Lua
+  (not TS2 Extender's) has read functions, and on a lot, 5 s after it loads,
+  the bridge uses only these: `nWorld.GetObjectsOnTile` over every tile to find
+  the Sims (objects for which `GetPersonData(id, 31)` gives a neighbour id, kept
+  until the game stops answering for them, as busy Sims drop off the tiles),
+  then every 5 s `GetPersonData` (54 values), `GetPersonMotive` (0-15),
+  `GetNeighborRelationship` (index 0 daily, 1 flags, 2 lifetime, as in the save's
+  relationship records) and `GetSimulatorGlobal`. The labels are the game's own
+  Lua tables (`PersonData`, `MotiveIndex`, `SimulatorGlobal`, `RelFlags`):
+  person data index N is the save's value at 0x0C + 2N, so the save reader's
+  decoders are reused. Checked in game (2026-12-02, Pleasantview's Goths): the
+  needs panel matched, the clock, household (global 9) and lot (global 10)
+  matched the save, and a full read took about 1 ms. Asking the game anything
+  while it starts closed it in a test, so the bridge waits for a lot. It never
+  calls a `Set…` function (a test checks), writes only in its own folder, and
+  reads `want.txt` there, which the tracker writes: the lot Sims' other ties to
+  follow. `live.json` is ignored once it's 30 s old.
 - The 3D viewer copies how the game draws a head: the five lights of its
   "UIPersonHead" portrait light rig, the faint broad shine of its skin and hair
   materials, hair cut at half transparency, the hair meshes' own normals, the
