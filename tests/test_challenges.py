@@ -302,7 +302,8 @@ class PresetTests(unittest.TestCase):
                      "close relatives", "career rewards", "NPC types", "Ghost colours", "Visitor deaths", "Aliens born",
                      "twins", "Social bunnies", "ghosts can reach", "Every ghost type"):
             self.find("core", word)
-        self.assertEqual((self.find("core", "Shrink")["kind"], self.find("core", "Shrink")["points"]), ("manual_count", -1))
+        self.assertEqual((self.find("core", "Shrink")["kind"], self.find("core", "Shrink")["points"]), ("game_event", -1))
+        self.assertEqual(self.find("core", "Shrink")["opts"], {"event": "shrink"})
         self.assertEqual((self.find("core", "close relatives")["kind"], self.find("core", "close relatives")["points"]), ("inbred_birth", -2))
         ff = self.find("core", "Family friends")
         self.assertEqual((ff["kind"], ff["points"], ff["round"]), ("family_friends", 1 / 3, "down"))
@@ -324,6 +325,9 @@ class PresetTests(unittest.TestCase):
             self.assertEqual(hit[0]["points"], -1, word)
         self.assertEqual(self.find("advanced", "Social worker")["opts"], {"kinds": ["Family - Social Worker"]})
         self.assertEqual(self.find("advanced", "Re-Nu-You")["kind"], "aspiration_change")
+        self.assertEqual((self.find("advanced", "Shrink")["kind"], self.find("advanced", "Shrink")["opts"]), ("game_event", {"event": "shrink"}))
+        self.assertEqual((self.find("advanced", "Reload")["kind"], self.find("advanced", "Reload")["opts"]), ("game_event", {"event": "reload"}))
+        self.assertEqual(self.find("advanced", "Kaching")["kind"], "manual_count")   # the game's money can't be read live
 
     def test_presets_validate(self):
         for p in ("core", "advanced"):
@@ -352,6 +356,130 @@ class PresetTests(unittest.TestCase):
         mini = [x for x in r["categories"] if x["name"] == "Mini-challenges"][0]
         self.assertEqual((mini["score"], mini["overflow"]), (10, 3))
         self.assertEqual(r["max"], 10 * 14 + 10)
+
+
+def game(subj, t, kind, detail=""):
+    return {"subject": subj, "stamp": t, "field": "event", "old": kind, "new": detail, "source": "game"}
+
+
+def saved(subj, t, field, old="", new=""):
+    return {"subject": subj, "stamp": t, "field": field, "old": old, "new": new, "source": "save"}
+
+
+class GameEventTests(unittest.TestCase):
+    """Release 2: what the tracker bridge saw in the game (Sim Shrink visits, reloads, Re-Nu-You)."""
+    def setUp(self):
+        self.ctx = legacy_family()
+
+    def shrink(self, **extra):
+        return scored(self.ctx, item("game_event", points=-1, opts={"event": "shrink"}), **extra)
+
+    def test_shrink_events_score(self):
+        self.ctx.changes += [game("family:1", 500, "shrink", "1 Anders Way"), game("family:1", 600, "shrink"),
+                             game("family:2", 550, "shrink")]
+        r = self.shrink()
+        aw = r["items"][0]["awards"]
+        self.assertEqual([(a["when"], a["check"], a["units"]) for a in aw], [(500, False, 1), (600, False, 1)])
+        self.assertIn("1 Anders Way", aw[0]["text"])
+        self.assertEqual(r["total"], -2)
+        self.assertTrue(r["items"][0]["auto"])
+
+    def test_hand_count_adds_to_events(self):
+        self.ctx.changes += [game("family:1", 500, "shrink")]
+        r = self.shrink(manual={"00000001": 3})
+        self.assertEqual(r["total"], -4)
+        self.assertIn("You counted 3", [a["text"] for a in r["items"][0]["awards"]])
+
+    def test_events_of_another_household_dont_count(self):
+        self.ctx.changes += [game("family:2", 500, "shrink"), game(G, 510, "aspiration", "Knowledge → Fortune")]
+        self.ctx.loads = [{"t": 1000, "family": 2, "end": 1500}]
+        r = scored(self.ctx, item("game_event", points=-1, opts={"event": "shrink"}),
+                   item("game_event", points=-1, opts={"event": "reload"}),
+                   item("game_event", points=-1, opts={"event": "aspiration"}))
+        self.assertEqual(r["total"], 0)
+
+    def test_events_after_the_end_dont_count(self):
+        self.ctx.changes += [game("family:1", 500, "shrink"), game("family:1", 900, "shrink")]
+        self.assertEqual(self.shrink(ended=700.0)["total"], -1)
+
+    def reload(self, loads, plays=()):
+        self.ctx.loads, self.ctx.plays = loads, list(plays)
+        return scored(self.ctx, item("game_event", points=-1, opts={"event": "reload"}))
+
+    def test_reload_found_and_saved_visit_isnt(self):
+        r = self.reload([{"t": 1000, "family": 1, "end": 1500}, {"t": 2000, "family": 1, "end": 2600}], [(1, 2300)])
+        self.assertEqual(ch.reloads(self.ctx, 1), [(1000, 1500)])
+        aw = r["items"][0]["awards"]
+        self.assertEqual([(a["when"], a["check"]) for a in aw], [(1000, False)])
+        self.assertIn("untick if you quit for a glitch", aw[0]["text"])
+        self.assertEqual(r["total"], -1)
+
+    def test_reload_after_save_then_load_isnt(self):
+        # saved just before leaving, saved as the lot was left (the file written a little after), a short visit
+        loads = [{"t": 1000, "family": 1, "end": 1400}, {"t": 2000, "family": 1, "end": 2400},
+                 {"t": 3000, "family": 1, "end": 3030}]
+        self.assertEqual(self.reload(loads, [(1, 1390), (1, 2500)])["total"], 0)
+        self.assertEqual(ch.reloads(self.ctx, 1), [])
+        # another household's save doesn't cover this one's visit
+        self.assertEqual(self.reload([{"t": 1000, "family": 1, "end": 1400}], [(2, 1390)])["total"], -1)
+
+    def test_still_on_the_lot_isnt_a_reload(self):
+        self.assertEqual(self.reload([{"t": 1000, "family": 1, "end": None}])["total"], 0)
+
+    def asp(self, **extra):
+        return scored(self.ctx, item("aspiration_change", points=-1), **extra)
+
+    def test_renuyou_counted_once_live_and_saved(self):
+        self.ctx.changes += [game(D, 500, "aspiration", "Knowledge → Fortune"),
+                             saved(D, 600, "aspiration", "Knowledge", "Fortune"),     # the same change, saved later
+                             saved(I, 700, "aspiration", "Family", "Romance")]       # not seen live: check it
+        aw = self.asp()["items"][0]["awards"]
+        self.assertEqual([(a["sim"], a["when"], a["check"]) for a in aw], [(D, 500, False), (I, 700, True)])
+        live_only = scored(self.ctx, item("game_event", points=-1, opts={"event": "aspiration"}))
+        self.assertEqual([(a["sim"], a["when"]) for a in live_only["items"][0]["awards"]], [(D, 500)])
+
+    def test_renuyou_teens_count_and_growing_up_doesnt(self):
+        self.ctx.sims[F]["age"] = "Teen"
+        self.ctx.changes += [saved(F, 500, "aspiration", "Grow Up", "Knowledge"),
+                             saved(F, 600, "aspiration", "Knowledge", "Popularity")]
+        aw = self.asp()["items"][0]["awards"]
+        self.assertEqual([(a["sim"], a["when"]) for a in aw], [(F, 600)])
+
+    def test_sophomore_change_not_counted(self):
+        self.ctx.sims[I]["college"] = {"major": "", "semester": 3}
+        self.ctx.changes += [saved(I, 700, "aspiration", "Family", "Romance"),
+                             game(I, 650, "aspiration", "Family → Romance")]
+        self.assertEqual(self.asp()["items"][0]["awards"], [])
+
+
+class UpgradeTests(unittest.TestCase):
+    def test_upgrade_keeps_counts_and_renamed_items(self):
+        c = ch.new_challenge(1, "advanced", A, 0)
+        for it in c["items"]:     # as v6.76 made them
+            if it["label"] in ("Sim Shrink visits", "Reloads (not for a glitch)"):
+                it["kind"], it["opts"] = "manual_count", {}
+        shrink = next(i for i in c["items"] if i["label"] == "Sim Shrink visits")
+        reload = next(i for i in c["items"] if i["label"] == "Reloads (not for a glitch)")
+        reload["label"] = "My reloads"           # renamed by the player: left alone
+        c["manual"] = {shrink["id"]: 2, reload["id"]: 4}
+        c = ch.validate(c)
+        up = ch.upgrade(copy.deepcopy(c))
+        s2 = next(i for i in up["items"] if i["id"] == shrink["id"])
+        r2 = next(i for i in up["items"] if i["id"] == reload["id"])
+        self.assertEqual((s2["kind"], s2["opts"], s2["label"]), ("game_event", {"event": "shrink"}, "Sim Shrink visits"))
+        self.assertEqual(r2["kind"], "manual_count")
+        self.assertEqual(up["manual"], c["manual"])
+        self.assertEqual(ch.validate(up), up)
+        self.assertEqual(ch.upgrade(copy.deepcopy(up)), up, "a second upgrade changes nothing")
+        ctx = legacy_family()
+        it = next(i for i in ch.score(ctx, up)["items"] if i["id"] == shrink["id"])
+        self.assertEqual(it["score"], -2, "the hand count still counts")
+
+    def test_validate_refuses_an_unknown_event(self):
+        c = ch.new_challenge(1, "custom", None, 0)
+        c["items"] = [item("game_event", opts={"event": "teleport"})]
+        with self.assertRaises(ValueError):
+            ch.validate(c)
 
 
 if __name__ == "__main__":

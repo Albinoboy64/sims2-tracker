@@ -329,6 +329,44 @@ class ServerTests(TempCase):
         code, body = self.req("POST", url, {"action": "delete", "id": c["id"]})
         self.assertEqual([x["data"]["preset"] for x in body["challenges"]], ["advanced"])
 
+    def test_challenges_follow_game_events_and_upgrade(self):
+        """v6.77: a v6.76 challenge's hand-kept Shrink count is kept as the item becomes "seen in the game"; what
+        the bridge sees (a Shrink visit, a lot left without saving) counts without waiting for a save."""
+        import os
+        import time
+        import bridge
+        self.challenge_hood()
+        url = f"/api/challenges/{self.home}"
+        c = self.req("POST", url, {"action": "create", "fam": 1, "preset": "core", "founder": "0000a001"})[1]["challenges"][0]
+        data = c["data"]
+        shrink = [i for i in data["items"] if i["label"] == "Sim Shrink visits"][0]
+        shrink["kind"], shrink["opts"] = "manual_count", {}         # as v6.76 made it
+        data["manual"][shrink["id"]] = 1
+        self.store.save_challenge(self.home, c["id"], 1, json.dumps(data))
+        c = self.req("GET", url)[1]["challenges"][0]
+        it = [i for i in c["data"]["items"] if i["id"] == shrink["id"]][0]
+        self.assertEqual((it["kind"], it["opts"]), ("game_event", {"event": "shrink"}))
+        self.assertEqual(c["score"]["total"], 6 - 1)
+        stored = json.loads(self.store.challenges(self.home)[0]["data"])
+        self.assertEqual(stored["items"][[i["id"] for i in stored["items"]].index(shrink["id"])]["kind"], "game_event")
+        t = time.time() - 900
+        self.store.add_game_events(self.home, [("family:1", t, "shrink", "")])
+        self.assertEqual(self.req("GET", url)[1]["challenges"][0]["score"]["total"], 6 - 2)   # same save, new event
+        folder = os.path.join(self.store.instances()[0]["path"], bridge.FOLDER)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "session.jsonl"), "w", encoding="utf-8") as f:
+            f.write(json.dumps({"t": t, "event": "lot_loaded"}) + "\n"
+                    + json.dumps({"t": t + 5, "event": "lot_ready", "family": 1, "lot": 11, "name": f"{self.CODE}_User00001 - Mortimer"}) + "\n"
+                    + json.dumps({"t": t + 400, "event": "hood_loaded"}) + "\n")
+        c = self.req("GET", url)[1]["challenges"][0]
+        reload = [i for i in c["score"]["items"] if i["label"] == "Sim Shrink visits"]
+        self.assertEqual(c["score"]["total"], 6 - 2, "Core has no reload item")
+        data = c["data"]
+        data["items"].append({"id": "000000ff", "kind": "game_event", "label": "Reloads", "mode": "points", "points": -1,
+                              "cap": None, "round": None, "category": None, "on": True, "opts": {"event": "reload"}})
+        c = self.req("POST", url, {"action": "save", "id": c["id"], "data": data})[1]["challenges"][0]
+        self.assertEqual(c["score"]["total"], 6 - 3, reload)
+
     def test_challenges_keep_the_most_family_friends(self):
         """v6.76: Advanced counts the most family friends held at once; the tracker remembers the highest."""
         self.challenge_hood()

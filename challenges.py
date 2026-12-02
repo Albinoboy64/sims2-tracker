@@ -4,7 +4,8 @@ A challenge is a list of items. Each item is one rule *kind* (a counter over the
 keeps) with its points. Scoring never changes anything: it reads the Sims, History and households the tracker
 already has, and gives each item a list of awards that say where every point came from. The player can switch any
 award off, confirm the ones that need checking, and keep the counts the saves can't show.
-See docs/superpowers/specs/2026-12-02-challenges-design.md.
+See docs/superpowers/specs/2026-12-02-challenges-design.md, and for what the game shows through the tracker bridge
+(Sim Shrink visits, reloads, Re-Nu-You) docs/superpowers/specs/2026-12-02-challenges-bridge-design.md.
 """
 import collections
 import copy
@@ -18,6 +19,7 @@ HEX8 = re.compile(r"[0-9a-f]{8}")
 MAX_ITEMS, MAX_IDS, MAX_MINI = 120, 2000, 20
 OVERFLOW, NO_OVERFLOW, CATEGORY_MAX = "Overflow", {"Ghosts"}, 10
 
+GAME_EVENTS = ("shrink", "reload", "aspiration")   # what the tracker bridge can see (Kaching can't be: no live money)
 # Each kind: what the player sees, whether the tracker counts it itself, and its options (name -> type).
 KINDS = {
     "generations": {"label": "Generations", "auto": True, "opts": {"first": "int", "last": "int"}},
@@ -35,6 +37,7 @@ KINDS = {
     "career_top": {"label": "Top of a career", "auto": True, "opts": {"distinct": "bool"}},
     "death": {"label": "Deaths in the family", "auto": True, "opts": {"platinum": "bool", "old_age": "bool"}},
     "aspiration_change": {"label": "Aspiration changed (Re-Nu-You?)", "auto": True, "opts": {}},
+    "game_event": {"label": "Seen in the game (needs the tracker bridge)", "auto": True, "opts": {"event": "str"}},
     "manual_count": {"label": "You keep count", "auto": False, "opts": {}},
     "manual_check": {"label": "You tick it", "auto": False, "opts": {}},
 }
@@ -103,6 +106,8 @@ def _item(it):
            "category": None if it.get("category") is None else _text(it["category"], 30, "A category"),
            "on": bool(it.get("on", True)),
            "opts": {k: _opt(kind, k, v, spec[k]) for k, v in opts.items()}}
+    if kind == "game_event" and out["opts"].get("event") not in GAME_EVENTS:
+        raise ValueError("The tracker doesn't know that kind of thing seen in the game.")
     return out
 
 
@@ -187,7 +192,7 @@ _CORE = _numbered(_preset([
     ("death", "Platinum graves on the lot", 1, {"opts": {"platinum": True}}),
     ("family_friends", "Family friends (a third each)", 1 / 3, {"round": "down"}),
     ("lifetime_want", "Impossible wants come true", 1),
-    ("manual_count", "Sim Shrink visits", -1),
+    ("game_event", "Sim Shrink visits", -1, {"opts": {"event": "shrink"}}),
     ("inbred_birth", "Babies of close relatives", -2),
     ("manual_check", "Bonus: all 10 career rewards on the lot", 2, GOAL),
     ("npc_partner_types", "Bonus: NPC types the family had children with", 1),
@@ -262,14 +267,14 @@ _ADV = _numbered(
         "Master")
     + _preset([
         ("manual_count", "Kaching or Motherlode", -1),
-        ("manual_count", "Sim Shrink visits", -1),
+        ("game_event", "Sim Shrink visits", -1, {"opts": {"event": "shrink"}}),
         ("memory", "Social worker took a child", -1, {"opts": {"kinds": ["Family - Social Worker"]}}),
         ("memory", "Repo man", -1, {"opts": {"kinds": ["Wealth - Repoman"]}}),
         ("memory", "Expelled from college", -1, {"opts": {"kinds": ["College - Got Expelled"]}}),
         ("memory", "Dropped out of college", -1, {"opts": {"kinds": ["College - Sim Dropped Out"]}}),
         ("manual_count", "Visitor deaths on the lot", -1),
         ("manual_count", "Diva or Mr. Big joined the family", -1),
-        ("manual_count", "Reloads (not for a glitch)", -1),
+        ("game_event", "Reloads (not for a glitch)", -1, {"opts": {"event": "reload"}}),
         ("aspiration_change", "Re-Nu-You aspiration changes", -1),
         ("manual_count", "Pets taken by the police", -1),
         ("manual_count", "Pets that ran away", -1),
@@ -278,6 +283,17 @@ _ADV = _numbered(
     ], OVERFLOW))
 
 PRESETS = {"core": _CORE, "advanced": _ADV}
+# Items v6.76 made "You keep count" that the game now shows: upgraded on read (same id, so the count is kept).
+UPGRADES = {"Sim Shrink visits": "shrink", "Reloads (not for a glitch)": "reload"}
+
+
+def upgrade(c):
+    """A challenge with its v6.76 hand-kept Shrink and reload items turned into game_event items, keeping each id,
+    so the counts typed by hand still count beside what the game shows. Items the player renamed stay as they are."""
+    for it in c["items"]:
+        if it["kind"] == "manual_count" and it["label"] in UPGRADES:
+            it["kind"], it["opts"] = "game_event", {"event": UPGRADES[it["label"]]}
+    return c
 
 
 def new_challenge(fam_id, preset, founder, now):
@@ -300,6 +316,8 @@ class Ctx:
     notes: dict
     packs: int
     now: float
+    plays: list = dataclasses.field(default_factory=list)   # [(family id, time the game saved its lot)]
+    loads: list = dataclasses.field(default_factory=list)   # lot visits [{"t", "family", "end"}] (end None: still there)
 
 
 # The lifetime-want memories (the save's memory names) and the aspiration each belongs to.
@@ -462,6 +480,24 @@ def memories_of(ctx, g):
     extra.subtract(collections.Counter(k for k, _ in out))
     out += [(k, None) for k, n in extra.items() for _ in range(max(n, 0))]
     return out
+
+
+def reloads(ctx, fam_id):
+    """[(t, end)]: the household's lot visits of a minute or more that ended without the game saving their lot
+    (a save up to two minutes after leaving counts: the file is written as the lot closes). A visit still going
+    isn't one; a game that closed unexpectedly looks like one (the player unticks it)."""
+    saves = [t for f, t in ctx.plays if f == fam_id]
+    return [(v["t"], v["end"]) for v in ctx.loads
+            if v["family"] == fam_id and v["end"] is not None and v["end"] - v["t"] >= 60
+            and not any(v["t"] < t <= v["end"] + 120 for t in saves)]
+
+
+GROWN = ("Teen", "Young Adult", "Adult", "Elder")
+
+
+def _sophomore(sim):
+    """At college in the 3rd semester: University's free aspiration change (the official rules don't count it)."""
+    return ((sim or {}).get("college") or {}).get("semester") == 3
 
 
 def _award(item, key, sim, text, when=None, units=1, check=False):
@@ -700,12 +736,63 @@ class _Run:
                               when, check=bool(what)))
         return out
 
+    def _in_time(self, t):
+        return self.c["ended"] is None or t <= self.c["ended"]
+
+    def _live_asp(self):
+        """Aspiration changes the bridge saw in the game (Re-Nu-You), of Sims living here then."""
+        return [r for r in self.ctx.changes
+                if r["field"] == "event" and r["old"] == "aspiration" and self._in_time(r["stamp"])
+                and _lived(self.spans, r["subject"], _when(r["stamp"])) and not _sophomore(self.ctx.sims.get(r["subject"]))]
+
+    def _asp_award(self, it, r, check):
+        detail = r["new"] if r["field"] == "event" else f"{r['old']} to {r['new']}"
+        return _award(it, f"{r['subject']}:{r['stamp']}", r["subject"],
+                      f"{_name(self.ctx, r['subject'])}: {detail} (Re-Nu-You?{' check' if check else ''})",
+                      _when(r["stamp"]), check=check)
+
     def aspiration_change(self, it):
-        return [_award(it, f"{r['subject']}:{r['stamp']}", r["subject"],
-                       f"{_name(self.ctx, r['subject'])}: {r['old']} to {r['new']} (Re-Nu-You? check)", _when(r["stamp"]), check=True)
-                for r in self.ctx.changes
-                if r["field"] == "aspiration" and r["old"] and _lived(self.spans, r["subject"], _when(r["stamp"]))
-                and (self.ctx.sims.get(r["subject"]) or {}).get("age") in ("Adult", "Elder")]
+        """Seen in the game: counted. Only seen between two saves: counted after a check. A save's change the game
+        was seen making (a live event of that Sim since the save before) is the same one, counted once."""
+        live = self._live_asp()
+        saves = sorted({r["stamp"] for r in self.ctx.changes if r.get("source", "save") == "save"})
+        out = [self._asp_award(it, r, False) for r in live]
+        for r in self.ctx.changes:
+            if (r["field"] != "aspiration" or r.get("source", "save") != "save" or not r["old"] or r["old"] == "Grow Up"
+                    or not self._in_time(r["stamp"]) or not _lived(self.spans, r["subject"], _when(r["stamp"]))):
+                continue
+            sim = self.ctx.sims.get(r["subject"]) or {}
+            if sim.get("age") not in GROWN or _sophomore(sim):
+                continue
+            prior = [t for t in saves if t < r["stamp"]]
+            before = max(prior) if prior else None
+            if any(x["subject"] == r["subject"] and (before is None or x["stamp"] > before) and x["stamp"] <= r["stamp"]
+                   for x in live):
+                continue
+            out.append(self._asp_award(it, r, True))
+        out.sort(key=lambda a: a["when"] or 0)
+        return out
+
+    def game_event(self, it):
+        """What the tracker bridge saw: Sim Shrink visits to the household, its reloads, Re-Nu-You. A count kept by
+        hand on the same item (from before the bridge) adds to them."""
+        ev = it["opts"].get("event")
+        out = []
+        if ev == "shrink":
+            subj = f"family:{self.c['fam']}"
+            out = [_award(it, f"t{r['stamp']:g}", None, "Sim Shrink visit" + (f" at {r['new']}" if r["new"] else ""),
+                          _when(r["stamp"]))
+                   for r in self.ctx.changes
+                   if r["field"] == "event" and r["old"] == "shrink" and r["subject"] == subj and self._in_time(r["stamp"])]
+        elif ev == "reload":
+            out = [_award(it, f"t{t:g}", None, "Lot left without saving (untick if you quit for a glitch)", _when(t))
+                   for t, _ in reloads(self.ctx, self.c["fam"]) if self._in_time(t)]
+        elif ev == "aspiration":
+            out = [self._asp_award(it, r, False) for r in self._live_asp()]
+        n = self.c["manual"].get(it["id"], 0)
+        if n:
+            out.append(_award(it, "count", None, f"You counted {n:g}", None, n))
+        return out
 
     def manual_count(self, it):
         n = self.c["manual"].get(it["id"], 0)

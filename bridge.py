@@ -152,6 +152,18 @@ def read_sessions(user_dir):
     return out
 
 
+def lot_visits(sessions, folder):
+    """[{"t", "family", "end"}]: each lot visit in one neighborhood (its folder code), from its lot_ready line to the
+    next lot, neighbourhood or game start (end None: no such line yet, the game may still be on that lot)."""
+    out = []
+    for i, s in enumerate(sessions):
+        if s["event"] != "lot_ready" or s["folder"] != folder or s["family"] is None:
+            continue
+        end = next((x["t"] for x in sessions[i + 1:] if x["event"] in ("lot_loaded", "hood_loaded", "game_started")), None)
+        out.append({"t": s["t"], "family": s["family"], "end": end})
+    return out
+
+
 def read_events(user_dir):
     """Bridge 3's events.jsonl, checked line by line (a bad line is skipped): a Sim Shrink arriving
     {"t", "event": "npc", "type", "nid", "name", "family", "lot", "folder"} and an aspiration change on the lot

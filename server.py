@@ -1161,7 +1161,12 @@ class Handler(BaseHTTPRequestHandler):
             got = (stamp, ({s["guid"]: s for s in h["sims"]}, h["families"], self.store.challenge_rows(hood)))
             self.app.challenge_hoods[hood] = got
         sims, fams, rows = got[1]
-        return challenges.Ctx(sims=sims, changes=rows, families=fams, notes=self.store.notes(hood), packs=0, now=time.time())
+        inst = next((i for i in self.store.instances() if hood.startswith(f"{i['id']}~")), None)
+        loads = []
+        if inst and inst["available"]:
+            loads = bridge.lot_visits(bridge.read_sessions(inst["path"]), hood.split("~", 1)[1].upper())
+        return challenges.Ctx(sims=sims, changes=rows, families=fams, notes=self.store.notes(hood), packs=0, now=time.time(),
+                              plays=self.store.plays_of(hood), loads=loads)
 
     def _pack_count(self):
         """Expansion packs installed (the most in any one game install): Advanced Legacy's money step."""
@@ -1176,6 +1181,10 @@ class Handler(BaseHTTPRequestHandler):
         for r in self.store.challenges(hood):
             try:
                 data = challenges.validate(json.loads(r["data"]))
+                up = challenges.validate(challenges.upgrade(json.loads(json.dumps(data))))
+                if up != data:   # v6.76's hand-kept Shrink / reload items now come from the game: saved once
+                    data = up
+                    self.store.save_challenge(hood, r["id"], r["fam_id"], json.dumps(data), r["ended"])
                 if challenges.wants_friends_max(data):
                     now = challenges.friends_now(ctx, data["fam"])
                     if not data["friends_max"] or now > data["friends_max"]["n"]:

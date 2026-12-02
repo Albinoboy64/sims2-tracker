@@ -806,6 +806,14 @@ class Store:
                 n += 1
         return n
 
+    def plays_of(self, hood):
+        """[(family id, time the game saved its lot)]: every save of a household's lot the tracker saw."""
+        with self.lock:
+            rows = [(r["fam_id"], r["stamp"]) for r in self.conn.execute("SELECT fam_id, stamp FROM plays WHERE hood=?", (hood,))]
+            rows += [(r["fam_id"], r["lot_saved"]) for r in self.conn.execute(
+                "SELECT fam_id, lot_saved FROM families WHERE hood=? AND lot_saved IS NOT NULL", (hood,))]
+        return rows
+
     def last_game_event(self, hood):
         """The id of the newest game event row of a neighborhood (0 if none): challenge scores follow it."""
         with self.lock:
