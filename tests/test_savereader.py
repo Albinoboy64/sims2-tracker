@@ -117,6 +117,13 @@ class SaveReaderTests(unittest.TestCase):
         self.assertNotIn("influence", S._extra_fields(self.details(age=0x03, o170=("<H", 500)), 0x36, 0, None),
                          "children have no influence")
 
+    def test_apartment_life_reputation(self):
+        x = S._extra_fields(self.details(o1D4=("<h", -50)), 0x36, 0, None)
+        self.assertEqual(x["reputation"], -50)
+        self.assertNotIn("reputation", S._extra_fields(self.details(o1D4=("<h", 30)), 0x33, 0, None),
+                         "no reputation before Apartment Life")
+        self.assertNotIn("reputation", S._extra_fields(self.details(), 0x36, 0, None), "0 isn't shown")
+
     def test_hidden_skills_from_tokens(self):
         names = {0x11111111: "Memory - EP6 - Learned to Teleport", 0x22222222: "Memory - Grow Up - Potty Trained",
                  0x33333333: "Memory - Love - Very First Kiss"}

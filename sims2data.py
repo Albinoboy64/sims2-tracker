@@ -63,9 +63,16 @@ O_INTERESTS = 0x104
 INTERESTS = ["Politics", "Money", "Environment", "Crime", "Entertainment", "Culture", "Food", "Health", "Fashion",
              "Sports", "Paranormal", "Travel", "Work", "Weather", "Animals", "School", "Toys", "Sci-Fi"]
 O_FATNESS = 0xB0
-# 0xEA is the hidden romance skill on the ModTheSims SDSC page, but in these saves only the two PlantSims
-# (Rose and Daisy Greenman) have anything there, so it's left out until it can be checked.
-O_INFLUENCE = 0x170     # University influence points (ModTheSims SDSC page; not found on the game's panels)
+# Person data entry N lives at 0x0C + 2*N (entry 0x20 person type = 0x4C, 0xB2 influence = 0x170).
+# 0xEA (entry 0x6F) was the hidden romance skill, but since Seasons the game uses it for a PlantSim's
+# sunshine (the game's own "Motive Check - Plantsim Sunshine" routine; CtfG on ModTheSims noted the
+# romance skill was reassigned), which is why only PlantSims have anything there. So no romance skill.
+# Chess and yoga aren't stored at all: the chessboard uses Logic (entry 0x12) and yoga uses Body.
+O_INFLUENCE = 0x170     # University influence (entry 0xB2, used by the game's "Influence Sim" social)
+# Apartment Life reputation, -100 to 100: entry 0xE4, the one the game's "Script Holder - Reputation /
+# Change Reputation" routine changes. In the saves only Belladonna Cove (Apartment Life's own
+# neighborhood) has any, from -50 to 100; the other neighborhoods are all 0 apart from 3 townies.
+O_REPUTATION = 0x1D4
 O_NPC_TYPE = 0x142      # the job of a service Sim (maid, mail carrier...), 0 for everyone else
 NPC_ROLES = {1: "Bartender", 2: "Bartender", 3: "Boss", 4: "Burglar", 5: "Driver", 6: "Streaker", 7: "Coach",
              8: "Dorm Cook", 9: "Police Officer", 10: "Grocery Delivery", 11: "Exterminator", 12: "Firefighter",
@@ -145,6 +152,9 @@ def _extra_fields(d, ver, career_guid, fam):
         out["fitness"] = round(100 - min(_u16(d, O_FATNESS), 1000) / 10)
     if ver >= 0x22 and stage in ("Young Adult", "Adult", "Elder") and _u16(d, O_INFLUENCE):
         out["influence"] = _u16(d, O_INFLUENCE)
+    end = GUID_OFFSET.get(ver)
+    if ver >= 0x36 and len(d) >= O_REPUTATION + 2 and (end is None or end >= O_REPUTATION + 2) and _s16(d, O_REPUTATION):
+        out["reputation"] = max(-100, min(100, _s16(d, O_REPUTATION)))
     return out
 
 
@@ -212,14 +222,15 @@ T_SDNA = 0xEBFEE33F
 # - Tai Chi (Bon Voyage), breakdancing (Apartment Life), fire dance (Bon Voyage): their own tokens.
 # - "Token - Misc Skill": pairs of (skill number, value), read and raised by the game's global
 #   "Misc Skill - Get/Inc" routines. The callers name the skills: the easel's painting price (0),
-#   meditating (1), homework (2), the pool table (3), selling a novel (4) and alien abductions (5),
-#   numbered in the order of the constants they pass (0x5382-0x5387). Only Natasha Una, a premade
+#   meditating (1), homework (2), the pool table (3), selling a novel (4), alien abductions (5) and
+#   grilled cheese eaten (6, Free Time's Grilled Cheese aspiration), numbered in the order of the
+#   constants they pass (0x5382-0x5388). Only Natasha Una, a premade
 #   painter, holds one in these saves (skill 0 = 15), which fits painting being 0.
 # - Witches: "Token - Witch Token", first value from -1000 (evil) to 1000 (good); the 20 NPC witches in
 #   the saves split 10 and 10, matching the game's good and evil witches.
 HIDDEN_TOKENS = {0x0DA265F4: "dance", 0x7332278C: "tai_chi", 0x54E2ABA5: "breakdance", 0x334600E0: "fire_dance"}
 TOKEN_MISC_SKILL, TOKEN_WITCH = 0x4D8B0CC3, 0x74ACBAF4
-MISC_SKILLS = {0: "painting", 1: "meditation", 2: "study", 3: "pool", 4: "writing", 5: "abductions"}
+MISC_SKILLS = {0: "painting", 1: "meditation", 2: "study", 3: "pool", 4: "writing", 5: "abductions", 6: "grilled_cheese"}
 # Things a Sim has learned, from their memories (the game's Memories panel shows the same ones).
 LEARNED_MEMORIES = {"Grow Up - Be Taught to Walk": "Walking", "Knowledge - Be Taught to Talk": "Talking",
                     "Grow Up - Potty Trained": "Potty trained", "Knowledge - Be Taught to Study": "How to study",

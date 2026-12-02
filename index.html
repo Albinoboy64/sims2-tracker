@@ -1247,6 +1247,7 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.56", ["🕵️ More hidden details: Apartment Life reputation (−100 to 100) and how much grilled cheese a Sim has eaten, found in the game's own scripts. Influence is now confirmed by the game's own Influence social."], []],
   ["6.55", ["🕵️ Hidden skills & abilities on each Sim's panel: fitness, dance skill, influence, painting, writing, meditation, homework and pool practice, alien abductions, Tai Chi, breakdancing, fire dancing, witch magic, and what they've learned (walking, talking, studying, teleporting...).",
             "☰ Sims & Columns can add columns for all 18 interests, hobby enthusiasm, badges and turn-ons, and the hidden skills.",
             "Fitness and the learned list match the game; the other hidden skills don't show anywhere in the game, so they're read from where the game keeps them but couldn't be compared."],
@@ -2155,13 +2156,15 @@ const TALENT_COLS = [["x_badges", "Badges", "", "Talent badges, from your save."
 /* Hidden skills: [key, column, panel label, tip]. See sims2data.py for where each comes from. */
 const HIDDEN = [["fitness", "Fitness", "Fitness", "The body-shape meter on the game's Personality panel: 100 is as fit as can be (checked in game)."],
   ["dance", "Dance", "Dance skill", "How good they are at dancing, 0–10. Hidden in the game."],
-  ["influence", "Influence", "Influence", "University influence points. Not checked in game."],
+  ["influence", "Influence", "Influence", "University influence points, from the slot the game's own Influence social uses. Not compared on screen."],
+  ["reputation", "Reputation", "Reputation", "Apartment Life reputation, −100 to 100, from the slot the game's own reputation routine changes. Not compared on screen."],
   ["painting", "Painting", "Painting practice", "Hidden painting practice: the more, the more their paintings sell for. Not checked in game."],
   ["writing", "Writing", "Writing practice", "Hidden writing practice from finished novels. Not checked in game."],
   ["meditation", "Meditate", "Meditation", "Hidden meditation practice; enough of it lets a Sim teleport. Not checked in game."],
   ["study", "Study", "Homework practice", "Hidden homework practice. Not checked in game."],
   ["pool", "Pool", "Pool skill", "Hidden pool (billiards) skill. Not checked in game."],
   ["abductions", "Abducted", "Alien abductions", "How many times aliens have abducted them. Not checked in game."],
+  ["grilled_cheese", "Grilled Cheese", "Grilled cheese eaten", "How much grilled cheese they've eaten (Free Time's Grilled Cheese aspiration). Not checked in game."],
   ["tai_chi", "Tai Chi", "Tai Chi", "Tai Chi (Bon Voyage). Not checked in game."],
   ["breakdance", "Breakdance", "Breakdancing", "Breakdancing (Apartment Life). Not checked in game."],
   ["fire_dance", "Fire Dance", "Fire dance", "Fire dancing (Bon Voyage). Not checked in game."],
@@ -2171,6 +2174,7 @@ const HIDDEN_COLS = HIDDEN.map(([k, col, , tip]) => ["hs_" + k, col, k === "lear
 function hiddenValue(s, k) {
   if (k === "fitness") return s.fitness ?? "";
   if (k === "influence") return s.influence ? s.influence.toLocaleString() : "";
+  if (k === "reputation") return s.reputation == null ? "" : (s.reputation > 0 ? "+" : "") + s.reputation;
   if (k === "witch") return s.witch_alignment == null ? "" : witchWord(s.witch_alignment);
   if (k === "learned") return (s.learned || []).filter(x => !BASIC_LEARNED.has(x)).join(", ");
   const v = s.hidden?.[k];
@@ -2427,7 +2431,7 @@ function hiddenHtml(s) {
   if (!rows.length && !learned.length) return "";
   return `<h3 class="sec">Hidden skills &amp; abilities</h3><div class="facts">${rows.join("")}`
     + (learned.length ? `<div class="fact wide" title="From their memories"><b>Has learned</b><span>${esc(learned.join(", "))}</span></div>` : "")
-    + `</div><p class="hint" style="margin-top:4px">The game keeps these out of sight. Fitness and the learned list match the game; the rest are read from where the game stores them but couldn't be compared with anything on screen.</p>`;
+    + `</div><p class="hint" style="margin-top:4px">The game keeps these out of sight. Fitness and the learned list match the game; the rest are read from where the game's own scripts keep them but couldn't be compared with anything on screen. Chess and yoga aren't stored separately: the game uses Logic and Body for them.</p>`;
 }
 /* Hobby enthusiasm (Free Time), as the game's 10-step bars. */
 function hobbyHtml(s) {

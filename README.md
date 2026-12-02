@@ -238,12 +238,15 @@ Fears.
   love.
 - **Hidden skills & abilities:** each Sim's panel shows what the game keeps out
   of sight: fitness (the Personality panel's body-shape meter, checked in game),
-  dance skill, University influence, painting, writing, meditation, homework and
-  pool practice, alien abductions, Tai Chi, breakdancing and fire dancing, a
+  dance skill, University influence, Apartment Life reputation, painting,
+  writing, meditation, homework and pool practice, alien abductions, grilled
+  cheese eaten, Tai Chi, breakdancing and fire dancing, a
   witch's good or evil magic, and what they've learned (walking, talking, potty
   training, studying, teleporting...) from their memories. Apart from fitness and
   the learned list, none of these show anywhere in the game, so they couldn't be
-  compared with it.
+  compared with it. Chess and yoga aren't stored separately (the game uses Logic
+  and Body), and since Seasons there's no romance skill: its slot holds a
+  PlantSim's sunshine.
 - **☰ Sims & Columns** can also add columns for all 18 interests, every hobby's
   enthusiasm, talent badges and turn-ons, and the hidden skills.
 
