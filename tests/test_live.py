@@ -411,6 +411,21 @@ class BridgeEventsTest(unittest.TestCase):
         self.assertEqual(len(e), 1, e)
         self.assertIsNone(e[0]["nid"])
 
+    def test_live_json_says_what_the_scan_saw(self):
+        """For finding out in the game why a visitor wasn't noted: scans so far, the row reached, objects seen,
+        the visitor types met (person data 155 not 0) and the last scan error."""
+        self.sims[400] = {"name": "NPC - Mail Carrier", 31: 90, 155: 7}
+        self.fire("lot")
+        self.frames(45)
+        with open(os.path.join(self.tmp, "TS2Tracker", "live.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        sc = d["scan"]
+        self.assertGreaterEqual(sc["n"], 1)
+        self.assertGreaterEqual(sc["seen"], 4)
+        self.assertEqual(sc["visitors"], {"400": 7})
+        self.assertIsNone(sc["err"])
+        self.assertIsNotNone(live.read(self.tmp), "the tracker still reads it")
+
     def test_bridge_quiet_unless_playing(self):
         """Leaving a lot (the game paused, mode 3) closed the game in test 2: no Sim or object calls then."""
         self.fire("lot")

@@ -50,6 +50,8 @@ local sims, nsims, notsim = {}, 0, {}     -- object id -> neighbour id (Sims on 
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
 -- for this lot visit: last aspiration per neighbour id, when each Shrink was last seen, the lot_ready line
 local asp_seen, npc_seen, ready_name = {}, {}, nil
+-- what the scans saw this visit, written in live.json (to find out in the game why a visitor wasn't noted)
+local scans, scan_seen, scan_err, visitors, nvisitors = 0, 0, nil, {}, 0
 
 local function now()
   local ok, t = pcall(function() return os.time() end)
@@ -133,6 +135,9 @@ end
 -- 10 minutes is the same visit)
 local function check_npc(id, nid)
   local t = ask(GetPersonData, id, NPC_TYPE)
+  if type(t) == "number" and t ~= 0 and visitors[id] == nil and nvisitors < 20 then
+    visitors[id] = t; nvisitors = nvisitors + 1
+  end
   if t ~= SHRINK then return end
   local key = "o" .. id
   if type(nid) == "number" and nid > 0 then key = "n" .. nid end
@@ -197,6 +202,7 @@ local function scan()
       if type(list) == "table" then
         for _, id in pairs(list) do
           seen = seen + 1
+          scan_seen = scan_seen + 1
           if type(id) == "number" and sims[id] == nil and not notsim[id] then
             local nid = ask(GetPersonData, id, NID)
             if type(nid) == "number" and nid > 0 then
@@ -340,7 +346,14 @@ local function live_lot()
   local ms = nil
   if t0 and t1 then ms = (t1 - t0) * 1000 end
   if ms and ms > 8 and every < 30 then every = every + 5 end   -- a big lot: ask less often, so play stays smooth
-  pcall(WriteFile, dir .. "/live.json", base() .. ',"every":' .. int(every) .. ',"ms":' .. num(ms)
+  local vis = ""
+  for id, t in pairs(visitors) do
+    if vis ~= "" then vis = vis .. "," end
+    vis = vis .. '"' .. int(id) .. '":' .. int(t)
+  end
+  local sc = '{"n":' .. int(scans) .. ',"x":' .. int(scan_x) .. ',"seen":' .. int(scan_seen) .. ',"err":'
+    .. (scan_err and esc(scan_err) or "null") .. ',"visitors":{' .. vis .. '}}'
+  pcall(WriteFile, dir .. "/live.json", base() .. ',"scan":' .. sc .. ',"every":' .. int(every) .. ',"ms":' .. num(ms)
     .. ',"clock":{' .. g .. '},"sims":[' .. list .. '],"rels":[' .. rels .. ']}')
 end
 
@@ -349,6 +362,7 @@ local function event(name)
   append("session.jsonl", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":' .. esc(name .. "_loaded") .. '}')
   sims, nsims, notsim = {}, 0, {}
   asp_seen, npc_seen, ready_name, scan_x = {}, {}, nil, 0
+  scans, scan_seen, scan_err, visitors, nvisitors = 0, 0, nil, {}, 0
   next_live, next_scan, next_want = 0, 0, 0
   if name == "lot" then since_lot = 0 else since_lot = nil end
   live()
@@ -377,7 +391,13 @@ if Delegates ~= nil then
         return
       end
     end
-    if since_lot >= next_scan then next_scan = since_lot + 30; pcall(scan); return end
+    if since_lot >= next_scan then
+      next_scan = since_lot + 30
+      scans = scans + 1
+      local ok, err = pcall(scan)
+      if not ok then scan_err = string.sub(tostring(err), 1, 200) end
+      return
+    end
     if since_lot >= next_live then next_live = since_lot + every; pcall(live_lot) end
   end, 0)
 end
