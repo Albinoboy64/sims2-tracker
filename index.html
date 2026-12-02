@@ -519,7 +519,10 @@ h3.sec { font-size: 0.75rem; text-transform: uppercase; letter-spacing: .05em; c
 .node .nm { font-weight: 700; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
 .node .sub { font-size: 0.75rem; color: var(--muted); display: block; }
 .node .rel { font-size: 0.75rem; color: var(--accent-strong); font-weight: 700; display: block; }
-.node .center { position: absolute; top: 3px; right: 4px; font-size: 0.875rem; color: var(--muted); padding: 2px 5px; border-radius: 5px; }
+.node .center { position: absolute; top: 2px; right: 30px; font-size: 0.875rem; color: var(--muted); min-width: 26px; min-height: 26px; border: 0; background: none; border-radius: 6px; cursor: pointer; }
+.node .node-more { position: absolute; top: 2px; right: 2px; min-width: 26px; min-height: 26px; border: 0; background: none; border-radius: 6px; color: var(--muted); cursor: pointer; font: inherit; line-height: 1; }
+.node .node-more:hover, .node .node-more:focus-visible { color: var(--accent-strong); background: var(--hh); }
+.node-menu { position: fixed; z-index: 30; width: 240px; }
 .node .center:hover { color: var(--accent-strong); background: var(--hh); }
 .none-yet { color: var(--muted); font-size: 0.8125rem; padding: 4px 0; }
 .hovercard { position: fixed; z-index: 12; width: 270px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
@@ -1166,6 +1169,12 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 .d-body.tab-in { animation: tabin .12s var(--ease-in); }
 
 /* ---- R5: people panels ---- */
+.rel-more > summary { cursor: pointer; color: var(--accent-strong); font-size: .8125rem; margin-top: 2px; }
+.rel-more[open] > summary { margin-bottom: 4px; }
+.rel-more small { display: block; }
+.match-legend { width: 360px; max-height: 60vh; overflow: auto; }
+.match-legend p { margin: 0; }
+.match-filters { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .chal-src { font-size: .6875rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; white-space: nowrap; vertical-align: 1px; }
 .chal-edit-head { font-size: .75rem; font-weight: 600; color: var(--muted); padding: 2px 0; }
 .chal-edit-head .h-name { flex: 1; min-width: 160px; }
@@ -2353,7 +2362,7 @@ const STAGES = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Eld
 function openStages(guid) {
   const s = simsByGuid().get(guid);
   if (!s) return;
-  hideHover();
+  hideHover(); $("#nodeMenu")?.remove();
   const have = new Set(data.face_stages?.[guid] || []);
   const nowIdx = STAGES.indexOf(s.age);
   const show = STAGES.filter((st, i) => have.has(st) || (st !== "Young Adult" && (nowIdx < 0 || i <= nowIdx)));
@@ -3389,9 +3398,11 @@ async function loadHistory(subject, check, el = $("#dBody"), noOldLink = false) 
   } catch (e) { if (check()) el.innerHTML = `<p class="hint">Couldn't load the history: ${esc(e.message)} Try again in a moment.</p>`; }
 }
 
+let lastSimGuid = null;   // the Family tree opens on them
 function renderSimPanel() {
   const s = withLive(simsByGuid().get(panel.guid));
   if (!s) return closePanel(true);
+  lastSimGuid = s.guid;
   if (panel.tab === "goal") { panel.tab = "overview"; panel.goalAt = true; }      // old links: the goal card is on Overview now
   if (panel.tab === "story") { panel.tab = "history"; panel.storyView = true; }   // and the story is a view of History
   const fam = s.family_id != null ? famById(s.family_id) : null;
@@ -6288,7 +6299,23 @@ function renderMatchPicker() {
       g.hidden = !n;
     });
   };
-  if ($("#pickQ")) { $("#pickQ").oninput = e => { pickQ = e.target.value; filter(); }; filter(); }
+  if ($("#pickQ")) { $("#pickQ").oninput = e => { pickQ = e.target.value; filter(); }; filter(); requestAnimationFrame(() => $("#pickQ")?.focus()); }
+}
+/* What the partner list shows, in the ? pop-up. */
+function matchLegend(s) {
+  return `<p class="hint">Married and engaged Sims are left out. Bars show how ${esc(s.first)} feels about each Sim. Hair matches use each Sim's natural hair colour, so dyed hair isn't counted; skills count from 5 up. <b>⚡ Chemistry in your game</b> is the game's own figure, read from your save, for pairs it has worked out (it shows as lightning bolts in the game's Relationships panel); for everyone else, the ✓ and ✗ lines show the game's attraction rules (signs, aspirations, personality) and ⚡ shows the turn-on matches the tracker can see. Outfits, makeup and scent count in the game too, but aren't in the save. Baby estimates use the genes in your save and how hair and eye colours have passed down in your neighborhoods. From your latest save.</p>`;
+}
+/* One line on why they'd match (or not), shown before Details. */
+function matchSummary(s, o, hits, offs, theirs, like, likeBack, shared) {
+  const bits = [];
+  if (like === false || likeBack === false) bits.push("Not attracted");
+  if (hits.length) bits.push(`${hits.length} of ${s.first}'s turn-ons`);
+  if (theirs.length) bits.push(`${s.first} has ${theirs.length} of theirs`);
+  if (offs.length) bits.push(`${offs.length} turn-off`);
+  if (shared.length) bits.push(`${shared.length} shared interest${shared.length === 1 ? "" : "s"}`);
+  const chem = chemOf(s.guid, o.guid);
+  if (chem) bits.push(chem.kind === "pos" ? "Chemistry in your game" : "No chemistry in your game");
+  return bits.join(" · ") || "Nothing in common yet";
 }
 function renderMatchPanel() {
   if (!panel.guid) return renderMatchPicker();
@@ -6309,7 +6336,7 @@ function renderMatchPanel() {
   });
   const shown = pool.filter(o => (matchPrefs.gender === "any" || o.gender === matchPrefs.gender)
     && (matchPrefs.where === "all" || (matchPrefs.where === "hh" ? o.playable : !o.playable)));
-  const scored = shown.map(o => {
+  const scored0 = shown.map(o => {
     const r = relOf(s.guid, o.guid), back = relOf(o.guid, s.guid), fl = (r?.[4] || 0) | (back?.[4] || 0);
     const hits = turnHits(s.turn_ons, o), offs = turnHits(s.turn_offs, o), theirs = turnHits(o.turn_ons, s);
     const chem = chemOf(s.guid, o.guid), rules = attractFactors(s, o).reduce((n, x) => n + x.v, 0);
@@ -6317,12 +6344,20 @@ function renderMatchPanel() {
     return {o, r, back, hits, offs, theirs, like, likeBack, shared, score: (fl & (REL.love | REL.crush) ? 1000 : 0) + (chem ? (chem.kind === "pos" ? 300 : -300) : 0)
       + (like === false ? -400 : 0) + (likeBack === false ? -400 : 0) + shared.length * 10
       + (hits.length + theirs.length - offs.length) * 40 + rules * 15 + (r?.[3] || 0) + (o.playable ? 5 : 0)};
-  }).sort((a, b) => b.score - a.score || fullName(a.o).localeCompare(fullName(b.o)));
+  });
+  const sortBy = matchPrefs.sort || "best", likes = x => (x.r?.[3] || 0) + ((((x.r?.[4] || 0) | (x.back?.[4] || 0)) & (REL.love | REL.crush)) ? 1000 : 0);
+  const scored = scored0.filter(x => !matchPrefs.turnOns || x.hits.length || x.theirs.length)
+    .sort(sortBy === "name" ? (a, b) => fullName(a.o).localeCompare(fullName(b.o))
+      : sortBy === "likes" ? (a, b) => likes(b) - likes(a) || b.score - a.score
+      : (a, b) => b.score - a.score || fullName(a.o).localeCompare(fullName(b.o)));
   const LIMIT = 60;
   const sel = (id, val, opts) => `<select id="${id}">${opts.map(([v, l]) => opt(v, l, v === val)).join("")}</select>`;
   $("#dBody").innerHTML = `<div class="match-filters">`
     + `<label>Show ${sel("mGender", matchPrefs.gender, [["any", "everyone"], ["Female", "women"], ["Male", "men"]])}</label>`
-    + `<label>from ${sel("mWhere", matchPrefs.where, [["all", "everywhere (households and townies)"], ["hh", "your households only"], ["town", "townies only"]])}</label></div>`
+    + `<label>from ${sel("mWhere", matchPrefs.where, [["all", "everywhere (households and townies)"], ["hh", "your households only"], ["town", "townies only"]])}</label>`
+    + `<label>Sort by ${sel("mSort", sortBy, [["best", "best match"], ["likes", "already likes them"], ["name", "name"]])}</label>`
+    + `<label class="switch"><input type="checkbox" id="mTurnOns" ${matchPrefs.turnOns ? "checked" : ""}> Only turn-on matches</label>`
+    + `<details class="menu help-pop"><summary class="btn small" aria-label="What the list shows" title="What the list shows">?</summary><div class="menu-panel menu-right match-legend">${matchLegend(s)}</div></details></div>`
     + `<p class="hint" style="margin-top:0">${shown.length} single ${shown.length === 1 ? "Sim" : "Sims"}${kinCount ? ` · ${kinCount} close relative${kinCount === 1 ? "" : "s"} left out (up to cousins)` : ""}. Sims ${esc(s.first)} already likes${s.turn_ons?.length ? " or who match" : ""} come first.</p>`
     + (s.attracted_to ? `<p class="hint" style="margin-top:0">💗 ${esc(s.first)} is attracted to <b>${esc(s.attracted_to.toLowerCase())}</b>, from the game's attraction scores in your save. Sims who wouldn't be attracted are moved down the list.</p>` : "")
     + (s.turn_ons?.length ? `<p class="hint" style="margin-top:0">⚡ ${esc(s.first)}'s turn-ons: <b>${esc(s.turn_ons.join(", "))}</b>${s.turn_offs?.length ? ` · turn-off: <b>${esc(s.turn_offs.join(", "))}</b>` : ""}.</p>` : "")
@@ -6333,17 +6368,20 @@ function renderMatchPanel() {
         return `<div class="rel-row">${faceHtml(o)}<div class="who2"><button class="simlink" data-open-sim="${o.guid}">${esc(fullName(o))}</button> ${whereTag(o)}`
           + (o.partner ? ` <span class="tag grey">going steady</span>` : "")
           + `<small>${esc(about.join(" · "))}${tags.length ? "<br>" + tags.join(" · ") : ""}</small>`
+          + `<small class="chem">${esc(matchSummary(s, o, hits, offs, theirs, like, likeBack, shared))}</small>`
+          + `<details class="rel-more"><summary>Details</summary>`
           + (hits.length || offs.length || theirs.length ? `<small class="chem">${hits.length ? `⚡ Has ${esc(s.first)}'s turn-ons: ${esc(hits.join(", "))}` : ""}${theirs.length ? `${hits.length ? " · " : ""}⚡ ${esc(s.first)} has their turn-ons: ${esc(theirs.join(", "))}` : ""}${offs.length ? `${hits.length || theirs.length ? " · " : ""}<span class="off">✗ Has ${esc(s.first)}'s turn-off: ${esc(offs.join(", "))}</span>` : ""}</small>` : "")
           + factorsHtml(s, o)
           + (like === false || likeBack === false ? `<small class="chem"><span class="off">✗ ${like === false ? `${esc(s.first)} is attracted to ${esc(s.attracted_to.toLowerCase())}` : ""}${like === false && likeBack === false ? " · " : ""}${likeBack === false ? `${esc(o.first)} is attracted to ${esc(o.attracted_to.toLowerCase())}` : ""}</span></small>` : "")
           + (shared.length ? `<small>💬 Both like talking about ${esc(shared.join(", "))}</small>` : "")
           + (o.turn_ons?.length ? `<small>Their turn-ons: ${esc(o.turn_ons.join(", "))}</small>` : "")
-          + babyHtml(s, o) + `</div>`
+          + babyHtml(s, o) + `</details></div>`
           + (r ? `<div class="meters">${meterHtml("Daily", r[2])}${meterHtml("Lifetime", r[3])}</div>` : `<div class="meters hint" style="margin:0">Haven't met</div>`) + `</div>`;
       }).join("") + (scored.length > LIMIT ? `<p class="hint">And ${scored.length - LIMIT} more. Narrow it down with the choices above.</p>` : "")
-      : `<div class="empty"><h2>Nobody to show</h2>Try showing everyone, or the whole neighborhood. You can also make new Sims in the game, or move one in.</div>`)
-    + `<p class="hint">Married and engaged Sims are left out. Bars show how ${esc(s.first)} feels about each Sim. Hair matches use each Sim's natural hair colour, so dyed hair isn't counted; skills count from 5 up. <b>⚡ Chemistry in your game</b> is the game's own figure, read from your save, for pairs it has worked out (it shows as lightning bolts in the game's Relationships panel); for everyone else, the ✓ and ✗ lines show the game's attraction rules (signs, aspirations, personality) and ⚡ shows the turn-on matches the tracker can see. Outfits, makeup and scent count in the game too, but aren't in the save. Baby estimates use the genes in your save and how hair and eye colours have passed down in your neighborhoods. From your latest save.</p>`;
+      : `<div class="empty"><h2>Nobody to show</h2>Try showing everyone, the whole neighbourhood, or switch off Only turn-on matches. You can also make new Sims in the game, or move one in.</div>`);
   const save = () => { store.set("matchPrefs", matchPrefs); renderPanel(); };
+  $("#mSort").onchange = e => { matchPrefs.sort = e.target.value; save(); };
+  $("#mTurnOns").onchange = e => { matchPrefs.turnOns = e.target.checked; save(); };
   $("#mGender").onchange = e => { matchPrefs.gender = e.target.value; save(); };
   $("#mWhere").onchange = e => { matchPrefs.where = e.target.value; save(); };
 }
@@ -7844,7 +7882,8 @@ function nodeHtml(s, rel, focus, heirBtn) {
   return `<div class="node ${esc(s.gender || "")}${faces ? "" : " nofaces"}${focus ? " focus" : ""}${s.dead ? " dead" : ""}${s.gone ? " gone" : ""}" data-node="${s.guid}" tabindex="0" role="button" aria-label="${esc(fullName(s))}${rel ? ", " + esc(rel) : ""}">`
     + (faces ? faceHtml(s) : "") + `<span class="txt">${rel ? `<span class="rel">${esc(rel)}</span>` : ""}`
     + `<span class="nm">${esc(fullName(s))}</span><span class="sub">${esc(sub)}</span></span>`
-    + (focus || treeMode === "legacy" ? "" : `<span class="center" role="button" tabindex="0" title="Show ${esc(s.first)}'s family tree" data-center="${s.guid}">⤢</span>`)
+    + (focus || treeMode === "legacy" ? "" : `<button type="button" class="center" title="Show ${esc(s.first)}'s family tree" aria-label="Show ${esc(fullName(s))}'s family tree" data-center="${s.guid}">⤢</button>`)
+    + `<button type="button" class="node-more" data-node-more="${s.guid}" title="More" aria-label="More for ${esc(fullName(s))}" aria-haspopup="menu">⋯</button>`
     + (isHeir(s) ? `<span class="crown" title="Heir">👑</span>` : "")
     + (heirBtn ? `<button class="heirbtn${isHeir(s) ? " on" : ""}" data-heir="${s.guid}" title="${isHeir(s) ? "Heir. Click to unmark" : "Mark as this generation's heir"}" aria-label="Heir">👑</button>` : "") + `</div>`;
 }
@@ -7854,7 +7893,7 @@ function renderTree() {
   if (!s) return closeTree();
   const r = relatives(s, sims);
   $("#treeTitle").textContent = `🌳 ${fullName(s)}'s family`;
-  $("#treeBack").disabled = !treeHistory.length;
+  $("#treeBack").hidden = !treeHistory.length;
   const gen = (label, inner) => `<div class="gen"><p class="gen-label">${label}</p><div class="gen-row">${inner}</div></div>`;
   const none = t => `<span class="none-yet">${t}</span>`;
   const gp = r.parents.map(p => { const pp = relatives(p, sims).parents;
@@ -7882,11 +7921,12 @@ function hoverHtml(s) {
   return faceHtml(s) + `<h4>${esc(fullName(s))}</h4><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`
     + `<div class="tip">Click for details · click the face for life stages · ⤢ for their tree</div>`;
 }
-function showHover(el, guid) {
+function showHover(el, guid, keys) {
   const s = simsByGuid().get(guid);
   if (!s) return;
   const hc = $("#hovercard");
   hc.innerHTML = hoverHtml(s); hc.classList.add("show");
+  if (keys) hc.querySelector(".tip")?.replaceChildren("Enter for details · ⋯ for more");
   const b = el.getBoundingClientRect(), w = hc.offsetWidth, h = hc.offsetHeight;
   let x = b.right + 10, y = b.top;
   if (x + w > innerWidth - 8) x = b.left - w - 10;
@@ -7898,9 +7938,40 @@ function hideHover() { $("#hovercard").classList.remove("show"); }
 const treeEl = $("#tree");
 treeEl.addEventListener("mouseover", e => { const n = e.target.closest("[data-node]"); if (n) showHover(n, n.dataset.node); });
 treeEl.addEventListener("mouseout", e => { const n = e.target.closest("[data-node]"); if (n && !n.contains(e.relatedTarget)) hideHover(); });
-treeEl.addEventListener("focusin", e => { const n = e.target.closest("[data-node]"); if (n) showHover(n, n.dataset.node); });
+treeEl.addEventListener("focusin", e => { const n = e.target.closest("[data-node]"); if (n && e.target === n) showHover(n, n.dataset.node, true); });
 treeEl.addEventListener("focusout", hideHover);
+// the card under the pointer moves away on scroll, zoom (Ctrl + wheel) or resize: its hover card goes too
+treeEl.addEventListener("scroll", () => { hideHover(); nodeMenuClose(); }, {passive: true});
+treeEl.addEventListener("wheel", hideHover, {passive: true});
+addEventListener("resize", () => { hideHover(); nodeMenuClose(); });
+/* A card's ⋯: Open · Centre on them · Life stages · Heir. */
+function nodeMenuClose() { $("#nodeMenu")?.remove(); }
+function nodeMenuOpen(btn, guid) {
+  nodeMenuClose(); hideHover();
+  const s = simsByGuid().get(guid);
+  if (!s) return;
+  const m = document.createElement("div");
+  m.id = "nodeMenu"; m.className = "menu-panel node-menu"; m.setAttribute("role", "menu"); m.dataset.for = guid;
+  m.innerHTML = `<button type="button" class="menu-item" role="menuitem" data-node-open="${s.guid}">Open<small>${esc(fullName(s))}'s page</small></button>`
+    + (treeMode === "legacy" || s.guid === treeFocus ? "" : `<button type="button" class="menu-item" role="menuitem" data-center="${s.guid}">Centre on ${esc(s.first)}<small>Their own family tree</small></button>`)
+    + ((data.face_stages?.[s.guid] || []).length ? `<button type="button" class="menu-item" role="menuitem" data-faces="${s.guid}">Life stages<small>${esc(s.first)} at every life stage</small></button>` : "")
+    + (s.dead || s.gone ? "" : `<button type="button" class="menu-item" role="menuitem" data-heir="${s.guid}">${isHeir(s) ? "No longer heir" : "Make heir"}<small>${isHeir(s) ? "Unmark them as their generation's heir" : "Their generation's heir"}</small></button>`);
+  treeEl.appendChild(m);
+  const b = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, b.right - w)) + "px";
+  m.style.top = (b.bottom + h + 8 > innerHeight ? Math.max(8, b.top - h - 4) : b.bottom + 4) + "px";
+  m.querySelector(".menu-item")?.focus();
+  m.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); nodeMenuClose(); btn.focus(); } });
+}
+document.addEventListener("click", e => { if ($("#nodeMenu") && !e.target.closest("#nodeMenu, [data-node-more]")) nodeMenuClose(); });
 function treeActivate(e) {
+  const nm = e.target.closest("[data-node-more]");
+  if (nm) { e.stopPropagation(); const was = $("#nodeMenu")?.dataset.for === nm.dataset.nodeMore; nodeMenuClose(); if (!was) nodeMenuOpen(nm, nm.dataset.nodeMore); return; }
+  const fc = e.target.closest("#nodeMenu [data-faces]");   // from the keyboard (a click is caught by the faces handler)
+  if (fc) { nodeMenuClose(); return openStages(fc.dataset.faces); }
+  const no = e.target.closest("[data-node-open]");
+  if (no) { nodeMenuClose(); return openPanel({kind: "sim", guid: no.dataset.nodeOpen, tab: "overview"}); }
+  if (e.target.closest("#nodeMenu")) nodeMenuClose();
   const h = e.target.closest("[data-heir]");
   if (h) { e.stopPropagation(); hideHover(); return setHeir(h.dataset.heir, !isHeir(simsByGuid().get(h.dataset.heir))); }
   const c = e.target.closest("[data-center]");
@@ -7917,7 +7988,8 @@ $("#treeFaces").checked = store.get("treeFaces", true);
 $("#treeFaces").onchange = e => { store.set("treeFaces", e.target.checked); renderTree(); };
 $("#treeBtn").onclick = () => {
   if (!data) return;
-  const first = data.families.find(f => f.household && f.members.length);
+  if (lastSimGuid && simsByGuid().get(lastSimGuid)) return openTree(lastSimGuid);   // the last Sim you looked at
+  const first = famById(rot().up_next) || data.families.find(f => f.household && f.members.length);
   const start = first?.members.find(g => !simsByGuid().get(g)?.dead) || data.sims[0]?.guid;
   if (start) openTree(start);
 };
@@ -8239,24 +8311,36 @@ function renderRelsPanel() {
     && !rels.some(r => r[0] === s.guid && r[4] & (REL.friend | REL.best)));
   const nm = g => { const x = sims.get(g); return x ? `<button class="simlink" data-open-sim="${g}">${esc(fullName(x))}</button>` : "?"; };
   const face = g => sims.get(g) ? faceHtml(sims.get(g)) : "";
-  const pairRow = (a, b, sym, note) => `<div class="pair">${face(a)}${nm(a)}<span class="sym">${sym}</span>${face(b)}${nm(b)}${note ? `<small>${note}</small>` : ""}</div>`;
-  const sec = (title, hint, list) => `<h3 class="sec">${title} <span class="count">${list.length}</span></h3>` + (list.length ? list.join("") : `<p class="hint" style="margin-top:0">${hint}</p>`);
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">💞</span><div class="d-title"><h2 id="dName">Relationships</h2><p>Who loves, likes and can't stand whom in ${esc(data.name)}</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([]);
-  $("#dActions").innerHTML = `<button class="btn small" data-match-pick>💍 Find a Partner</button>`;
-  $("#dBody").innerHTML =
-    sec("⚠ Love triangles", "Nobody with a partner has eyes for someone else. For now!",
-      triangles.map(([a, b, p]) => pairRow(a, b, (relOf(a, b)[4] & REL.love) ? "💕" : "💘", `${esc(sims.get(a)?.first)} is with ${esc(fullName(sims.get(p) || {}))}, but has feelings for ${esc(sims.get(b)?.first)}.`)))
-    + sec("💘 Crushes", "No crushes outside couples right now.",
-      secret.map(([a, b, mutual]) => pairRow(a, b, mutual ? "💞" : "💘", mutual ? "They both feel it, but they're not a couple yet." : `${esc(sims.get(b)?.first)} doesn't feel the same way (yet).`)))
-    + sec("💑 Couples", "No couples yet.", couples.map(([a, b, f]) => pairRow(a, b, f & REL.married ? "💍" : f & REL.engaged ? "💍" : "💑",
+  // one household's Sims only, if one is picked
+  const fid = panel.relFam ?? "", fam = fid !== "" && famById(+fid), mem = fam ? new Set(fam.members) : null;
+  const keep = (...gs) => !mem || gs.some(g => mem.has(g));
+  const pairRow = (a, b, sym, note, extra = "") => `<div class="pair">${face(a)}${nm(a)}<span class="sym">${sym}</span>${face(b)}${nm(b)}${note ? `<small>${note}</small>` : ""}${extra}</div>`;
+  const sections = [
+    ["couples", "💑 Couples", "No couples yet.", couples.filter(([a, b]) => keep(a, b)).map(([a, b, f]) => pairRow(a, b, f & REL.married ? "💍" : f & REL.engaged ? "💍" : "💑",
       (f & REL.married ? "Married" : f & REL.engaged ? "Engaged" : "Going steady")
-      + (sims.get(a) && sims.get(b) && babyLine(sims.get(a), sims.get(b)) ? ` · 👶 children: ${esc(babyLine(sims.get(a), sims.get(b)))}` : ""))))
-    + sec("⭐ Best friends", "No best friends yet.", best.map(([a, b]) => pairRow(a, b, "⭐")))
-    + sec("😠 Enemies", "No enemies. A peaceful neighborhood!", enemies.map(([a, b]) => pairRow(a, b, "⚡")))
-    + sec("🙁 No friends yet", "Everyone in a household has at least one friend.", lonely.map(s => `<div class="pair">${faceHtml(s)}${nm(s.guid)}<small>${esc(s.age)} · ${esc(s.household)} household</small></div>`))
-    + `<p class="hint">From your latest save. Only Sims in households (and the Sims they know) are shown. Changes appear in 🕘 What's new.</p>`;
+      + (sims.get(a) && sims.get(b) && babyLine(sims.get(a), sims.get(b)) ? ` · children: ${esc(babyLine(sims.get(a), sims.get(b)))}` : ""),
+      `<button class="btn link small" data-baby-open="${a},${b}">Baby Planner</button>`))],
+    ["crushes", "💘 Crushes", "No crushes outside couples right now.", secret.filter(([a, b]) => keep(a, b)).map(([a, b, mutual]) => pairRow(a, b, mutual ? "💞" : "💘", mutual ? "They both feel it, but they're not a couple yet." : `${esc(sims.get(b)?.first)} doesn't feel the same way (yet).`))],
+    ["triangles", "Love triangles", "Nobody with a partner has eyes for someone else. For now!", triangles.filter(([a, b, p]) => keep(a, b, p)).map(([a, b, p]) => pairRow(a, b, (relOf(a, b)[4] & REL.love) ? "💕" : "💘", `${esc(sims.get(a)?.first)} is with ${esc(fullName(sims.get(p) || {}))}, but has feelings for ${esc(sims.get(b)?.first)}.`))],
+    ["best", "⭐ Best friends", "No best friends yet.", best.filter(([a, b]) => keep(a, b)).map(([a, b]) => pairRow(a, b, "⭐"))],
+    ["enemies", "Enemies", "No enemies. A peaceful neighbourhood!", enemies.filter(([a, b]) => keep(a, b)).map(([a, b]) => pairRow(a, b, "⚡"))],
+    ["lonely", "No friends yet", "Everyone in a household has at least one friend.", lonely.filter(x => keep(x.guid)).map(x => `<div class="pair">${faceHtml(x)}${nm(x.guid)}<small>${esc(x.age)} · ${esc(x.household)} household</small>`
+      + (canDate(x) && !isTaken(x) ? `<button class="btn link small" data-match="${x.guid}">Find a partner</button>` : "") + `</div>`)]];
+  const empty = sections.filter(([, , , l]) => !l.length).length, showEmpty = !!panel.relEmpty;
+  const homes = data.families.filter(f => f.household && f.lot && f.members.length).sort((a, b) => a.name.localeCompare(b.name));
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">💞</span><div class="d-title"><h2 id="dName">Relationships</h2><p>Who loves, likes and can't stand whom in ${esc(data.name)}</p></div>` + closeBtn;
+  setTabs([]);
+  $("#dActions").innerHTML = `<button class="btn small" data-match-pick>Find a partner</button>`;
+  $("#dBody").innerHTML = `<div class="feed-bar"><nav class="chips" aria-label="Jump to">`
+      + sections.filter(([, , , l]) => l.length).map(([id, t, , l]) => `<button type="button" class="chip-btn" data-jump="rel-${id}">${esc(t.replace(/^\P{L}+/u, ""))} <b>${l.length}</b></button>`).join("") + `</nav>`
+      + `<label class="feed-fam">Household <select id="relFam"><option value="">Everyone</option>${homes.map(f => opt(f.id, f.name, String(f.id) === String(fid))).join("")}</select></label></div>`
+    + sections.filter(([, , , l]) => l.length || showEmpty).map(([id, title, hint, list]) => `<h3 class="sec" id="rel-${id}">${title} <span class="count">${list.length}</span></h3>`
+      + (list.length ? list.join("") : `<p class="hint" style="margin-top:0">${hint}</p>`)).join("")
+    + (empty ? `<p><button class="btn link small" data-rel-empty>${showEmpty ? "Hide the empty sections" : `Show the empty sections (${empty})`}</button></p>` : "")
+    + `<p class="hint">From your latest save. Only Sims in households (and the Sims they know) are shown. Changes appear in 🕘 What's New.</p>`;
 }
+$("#dBody").addEventListener("click", e => { if (panel?.kind === "rels" && e.target.closest("[data-rel-empty]")) { panel.relEmpty = !panel.relEmpty; renderPanel(); } });
+$("#dBody").addEventListener("change", e => { if (panel?.kind === "rels" && e.target.id === "relFam") { panel.relFam = e.target.value; renderPanel(); } });
 $("#relBtn").onclick = () => data && openPanel({kind: "rels"});
 
 /* ================= pictures ================= */
@@ -8924,7 +9008,7 @@ function renderLegacy() {
   const fg = data.prefs?.legacy_founder, founder = sims.get(fg);
   const all = data.sims.filter(x => x.first || x.last).sort((a, b) => (a.playable === b.playable ? 0 : a.playable ? -1 : 1) || (a.last + a.first).localeCompare(b.last + b.first));
   $("#treePick").innerHTML = (founder ? "" : opt("", "Choose your legacy founder…", true)) + all.map(x => opt(x.guid, fullName(x) + (x.playable ? "" : " (townie)"), founder && x.guid === founder.guid)).join("");
-  $("#treeBack").disabled = true;
+  $("#treeBack").hidden = true;
   const chalBar = chalFounderBar(fg);
   if (!founder) {
     $("#treeTitle").textContent = "👑 Legacy";

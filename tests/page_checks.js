@@ -538,6 +538,43 @@
       await closeAll();
     });
 
+    await check("v6.87: Family tree menus, Relationships with couples first, and Find a partner's sort and details", async () => {
+      const s = data.sims.find(x => x.playable && !x.dead && (x.tree?.parents || []).length);
+      openPanel({kind: "sim", guid: s.guid, tab: "overview"}); await until(() => q("#goalCard"), "a Sim's page");
+      await closeAll();
+      q("#treeBtn").click();
+      await until(() => q("#treeview").classList.contains("show") && q("#tree .node"), "the Family tree");
+      eq(treeFocus, s.guid, "the tree didn't open on the last Sim looked at");
+      ok(q("#treeBack").hidden, "Back shows when there's nowhere to go back to");
+      const c = q("#tree .center");
+      ok(c && c.tagName === "BUTTON" && c.getBoundingClientRect().width >= 24, "⤢ isn't a button of 24 px or more");
+      q("#tree .node-more").click();
+      await until(() => q("#nodeMenu [data-node-open]"), "a card's ⋯ menu");
+      q("#tree").dispatchEvent(new Event("scroll"));
+      ok(!q("#nodeMenu"), "the card menu stays open on scroll");
+      closeTree();
+      openPanel({kind: "rels"});
+      await until(() => q("#dBody .feed-bar"), "Relationships");
+      eq(qa("#dActions [data-match-pick]").length, 1, "Find a partner is there twice");
+      const heads = qa("#dBody h3.sec").map(h => h.id);
+      ok(!heads.length || heads[0] === "rel-couples" || !q("#dBody [data-jump='rel-couples']"), "couples aren't first");
+      ok(qa("#dBody h3.sec").every(h => +h.querySelector(".count").textContent > 0), "an empty section shows before Show empty");
+      if (q("#dBody [data-rel-empty]")) { q("#dBody [data-rel-empty]").click(); await until(() => /Hide the empty/.test(q("#dBody").textContent), "Show the empty sections"); }
+      const single = data.sims.find(x => canDate(x) && !isTaken(x) && x.age !== "Teen");
+      openPanel({kind: "match", guid: single.guid});
+      await until(() => q("#mSort") && q("#mTurnOns"), "the partner sort and switch");
+      ok(q("#dBody .help-pop .match-legend"), "the legend isn't in a ? pop-up");
+      ok(!q("#dBody .rel-row") || q("#dBody .rel-row details.rel-more"), "a partner row has no Details");
+      q("#mSort").value = "name"; q("#mSort").dispatchEvent(new Event("change"));
+      await until(() => q("#mSort")?.value === "name", "sorting by name");
+      const names = qa("#dBody .rel-row .who2 > .simlink").map(b => b.textContent);
+      eq(names, [...names].sort((a, b) => a.localeCompare(b)), "not in name order");
+      matchPrefs.sort = "best"; store.set("matchPrefs", matchPrefs);
+      openPanel({kind: "match"});
+      await until(() => document.activeElement?.id === "pickQ", "the search box getting focus");
+      await closeAll();
+    });
+
     await check("v6.86: row controls are big enough, rows follow the row height setting, households stick and find their place in Rotation", async () => {
       const box = el => el.getBoundingClientRect();
       const lk = q("#grid .lk:not(.on)");
