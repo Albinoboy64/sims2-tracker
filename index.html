@@ -1709,6 +1709,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.85", ["📸 Baby Planner: the 3D faces are now lit and framed exactly like the portraits the game saves: the same lights, the same camera and the arms hanging straight down. Checked against 74 Sims' own portraits.",
+            "🧔 Parents with a full beard or moustache now show it in 3D, as the game makes it, and it moves when they smile."],
+    []],
   ["6.84", ["🧭 A new layout: everything the tracker can do is in a side bar on the left, in four groups, with its key beside it. Click ‹ at the bottom to make it narrow. On a wide screen, windows open beside the table instead of over it.",
             "🏡 The neighbourhood switcher sits at the top of the side bar, shows when each neighbourhood was last backed up, and has a search box when you have more than six.",
             "☀️ Today shows when you last backed up (with Back up now), what happened in the last session, who's up next with their plan, and birthdays coming up.",
@@ -5359,6 +5362,7 @@ function f3dExpress() {
   for (const v of [...f3dViews, f3dBigView]) if (v) { v.express(pose); v.draw(v.yaw, v.tilt, v.zoom); }
 }
 function f3dShow(d, A, B) {
+  F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
   const out = $("#f3dOut"), who = {A: A.first, B: B.first, both: "both"};
   const by = {};
   for (const [r, w] of Object.entries(d.regions)) (by[w] ||= []).push(r);
@@ -5449,35 +5453,40 @@ function expectingTag(s) {
 /* "a toddler", "an adult", "an elder" */
 function aAge(age) { const w = String(age).toLowerCase(); return (/^[aeiou]/.test(w) ? "an " : "a ") + w; }
 function f3dEye(t) { return {dkbrown: "dark brown", dkblue: "dark blue", ltblue: "light blue", gray: "grey", green: "green", alien: "alien"}[t] || t; }
-/* How the game lights and shades a Sim in its portraits, from its own files (the shader scripts in
-   Materials.package, the light rig in LightRigs.package; see face3d.py):
-   - the "UIPersonHead" light rig: five directional lights with these strengths and colours (its red, green and
-     blue lights have strength 0), from the directions their orientations in the rig point (the head faces +y,
-     up is +z, the camera's right is -x, so the key light comes from the viewer's left);
+/* How the game lights, frames and shades a Sim in its saved portraits, from its own files (the shader scripts in
+   Materials.package, the light rigs in LightRigs.package; see face3d.py), checked against 74 Sims' portraits:
+   - the "UIPieMenu" light rig with its tuning file: directional lights, sent with the faces (d.portrait.lights:
+     [direction towards the light, colour x strength]; the head faces +y, up is +z, the camera's right is -x);
+   - its camera: d.portrait.dist (3.387 m) in front, an 8.5-degree view (the portrait's width here; the picture
+     is taller, so it shows a little more above and below), looking level at the middle of the face (plus "lift");
    - portraits draw every Sim material (face, hair, clothes) the "fixed function" way: lit at each point of
      the mesh (then blended across each triangle), the material taking 0.4 of the light (simMaterialLightingScale
      0.8, halved), capped at full light, then the texture times twice that ("multiplyScale2"), capped at white;
    - no shine: "no sim material can have specular" (SimMaterialSetup sets its power to 0);
    - a material that blends ("blend") is laid over what's behind by its texture's transparency and doesn't hide
      what comes after; one with an alpha test leaves out its pixels below the test (cut), the rest solid. */
-const F3D_VS = `attribute vec3 p; attribute vec2 t; attribute vec3 n; uniform vec4 frame; uniform vec4 rot;
+// frame: the point looked at (x, height), the lens (1 / tan of half the view, times any zoom), the picture's
+// width / height; dist: the camera's distance; L, K: the lights (unused ones black)
+const F3D_VS = `attribute vec3 p; attribute vec2 t; attribute vec3 n; uniform vec4 frame; uniform vec4 rot; uniform float dist;
+uniform vec3 L[8]; uniform vec3 K[8];
 varying vec2 vt; varying vec3 vc;
 vec3 turn(vec3 q) {   // yaw about the up axis, then tilt about the sideways axis
   float x = q.x * rot.x - q.y * rot.y, y = q.x * rot.y + q.y * rot.x;
   return vec3(x, y * rot.z - q.z * rot.w, y * rot.w + q.z * rot.z);
 }
 void main() {
-  vec3 q = turn(p - vec3(0.0, 0.0, frame.y)), m = turn(n), dif = vec3(0.0);
-  vec3 L[5]; vec3 K[5];
-  L[0] = normalize(vec3(0.60, 0.80, 0.05));  K[0] = 1.6 * vec3(1.0, 1.0, 0.88);   // key
-  L[1] = normalize(vec3(-0.98, 0.0, 0.19));  K[1] = 0.7 * vec3(1.0, 0.95, 0.85);  // right fill
-  L[2] = vec3(0.0, 0.0, -1.0);               K[2] = 0.8 * vec3(0.9, 0.9, 1.0);    // bottom fill
-  L[3] = normalize(vec3(-0.24, -0.97, 0.0)); K[3] = 0.5 * vec3(0.88, 0.9, 1.0);   // rim
-  L[4] = normalize(vec3(-0.23, 0.92, -0.31)); K[4] = 0.3 * vec3(0.88, 0.9, 1.0);  // eye fill
-  for (int i = 0; i < 5; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
+  vec3 q = turn(p - vec3(frame.x, 0.0, frame.y)), m = turn(n), dif = vec3(0.0);
+  for (int i = 0; i < 8; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
   vc = min(0.4 * dif, vec3(1.0)); vt = t;
-  gl_Position = vec4(-(q.x - frame.x) * frame.z, q.z * frame.w, -q.y * 2.0, 1.0);
+  float depth = dist - q.y;   // the camera looks along -y from (frame.x, dist, frame.y)
+  gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, (depth - dist) * depth, depth);
 }`;
+/* The game's portrait lights and camera (UIPieMenu, as face3d.py reads it), for when the tracker didn't send them. */
+const F3D_GAME_LOOK = {dist: 3.3868, fov: 8.5, lift: 0.005, lights: [
+  [[0.4349, 0.7945, 0.4237], [1.6452, 1.6452, 1.4076]], [[0, 0, -1], [0.864, 0.864, 0.96]], [[-0.9816, 0, 0.1908], [0.84, 0.798, 0.714]],
+  [[-0.3803, -0.9168, -0.1222], [0.2976, 0.3963, 0.6]], [[0.2934, -0.829, 0.4761], [0.6912, 0.6668, 0.5633]]]};
+let F3D_LOOK = F3D_GAME_LOOK;
+const F3D_ADULT_FACE = 0.239;   // an adult's face, chin to crown (m): each face is shown at this size unless Real sizes is on
 // cut: the material's alpha test (0 to 1, 0 = none); blend: 1 for a blended material (its transparency kept)
 const F3D_FS = `precision mediump float; uniform sampler2D tex; uniform float cut; uniform float blend; varying vec2 vt; varying vec3 vc;
 void main() {
@@ -5600,7 +5609,8 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   gl.useProgram(prog);
   const loc = {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                frame: gl.getUniformLocation(prog, "frame"), rot: gl.getUniformLocation(prog, "rot"), cut: gl.getUniformLocation(prog, "cut"),
-               blend: gl.getUniformLocation(prog, "blend")};
+               blend: gl.getUniformLocation(prog, "blend"), dist: gl.getUniformLocation(prog, "dist"),
+               L: gl.getUniformLocation(prog, "L"), K: gl.getUniformLocation(prog, "K")};
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
   const build = m => {
     // big custom content meshes come with 32-bit indices: drawn with them where the graphics card can, else left out
@@ -5641,14 +5651,19 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   // a hairstyle's parts with a texture of their own (a hat: the game gives it its own material) go first, solid
   for (const hp of stage.hair?.more || []) add(hp.mesh, "hair", hp.tex);
   add(stage.hair?.mesh, "hair", stage.hair?.tex);
-  // Frame the picture on the face. Without shoulders: the face fills it, centred a little above the middle
-  // for the hair. With shoulders: like the game's portraits, the head in the top half, shoulders below.
+  // Framed as the game frames its saved portraits: its camera, looking level at the middle of the face. With Real
+  // sizes (ref) every age is drawn as the game draws it (a toddler's head smaller); otherwise each face is brought
+  // up to an adult's size, so a toddler's fills the picture as an adult's does.
   const fp = face.pos; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let i = 0; i < fp.length; i += 3) { x0 = Math.min(x0, fp[i]); x1 = Math.max(x1, fp[i]); z0 = Math.min(z0, fp[i + 2]); z1 = Math.max(z1, fp[i + 2]); }
-  // each face fills its picture, or with ref (Real sizes) all are drawn to one scale, the biggest filling it
-  const fill = stage.body ? 0.48 : 0.70;
-  const s = 2 * fill / Math.max(ref ? ref[0] : x1 - x0, (ref ? ref[1] : z1 - z0) * canvas.width / canvas.height);
-  const cz = stage.body ? z0 + 0.3 * (z1 - z0) : (z0 + z1) / 2 + 0.12 * (z1 - z0);
+  const look = F3D_LOOK;
+  const s = (ref ? 1 : F3D_ADULT_FACE / Math.max(0.05, z1 - z0)) / Math.tan((look.fov || 8.5) * Math.PI / 360);
+  const cz = (z0 + z1) / 2 + (look.lift || 0);
+  const lightL = new Float32Array(24), lightK = new Float32Array(24);
+  (look.lights || []).slice(0, 8).forEach(([l, k], i) => {
+    const len = Math.hypot(...l) || 1;
+    for (let c = 0; c < 3; c++) { lightL[3 * i + c] = l[c] / len; lightK[3 * i + c] = k[c]; }
+  });
   const upload = (part, src) => {
     part.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part.tex);
     // the game's bytes as they are (colour not multiplied by transparency), so filtering and the smaller copies
@@ -5686,18 +5701,21 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   // sets each (only the adult-style face rig: its "faceblends" and teeth; toddlers keep a resting face).
   // Only the points move: the face's meshes carry no blend-shape normal moves (the game's "normdelta"), so the
   // game shades an expression with the face's own normals, as here.
-  const rig = face.morph && {idx: Uint8Array.from(atob(face.morph.idx), ch => ch.charCodeAt(0)),
-                             d: new Float32Array(bytes(face.morph.d)), names: face.morph.names, groups: face.morph.groups,
-                             base: face.pos.slice()};
+  // A Sim's full beard or moustache (a mesh of its own, like hair) has the same shapes, so it moves with the face.
+  const rigs = parts.filter(pt => pt.morph).map(pt => ({pt, idx: Uint8Array.from(atob(pt.morph.idx), ch => ch.charCodeAt(0)),
+                             d: new Float32Array(bytes(pt.morph.d)), names: pt.morph.names, groups: pt.morph.groups,
+                             base: pt.pos.slice()}));
   const express = pose => {
-    if (!rig || gl.isContextLost()) return;
-    const w = rig.names.map((n, k) => pose && /^(faceblends|topteethblends|botteethblends)$/.test(rig.groups[k]) ? pose[n] || 0 : 0);
-    const p = rig.base.slice();
-    if (pose) for (let v = 0; v < p.length / 3; v++) for (let s = 0; s < 4; s++) {
-      const k = w[rig.idx[4 * v + s]];
-      if (k) for (let c = 0; c < 3; c++) p[3 * v + c] += k * rig.d[12 * v + 3 * s + c];
+    if (gl.isContextLost()) return;
+    for (const rig of rigs) {
+      const w = rig.names.map((n, k) => pose && /^(faceblends|topteethblends|botteethblends)$/.test(rig.groups[k]) ? pose[n] || 0 : 0);
+      const p = rig.base.slice();
+      if (pose) for (let v = 0; v < p.length / 3; v++) for (let s = 0; s < 4; s++) {
+        const k = w[rig.idx[4 * v + s]];
+        if (k) for (let c = 0; c < 3; c++) p[3 * v + c] += k * rig.d[12 * v + 3 * s + c];
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p);
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, face.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p);
   };
   const view = {yaw: 0, tilt: 0, zoom: 1, gl, express, draw(yaw, tilt = 0, zoom = 1) {
     Object.assign(view, {yaw, tilt, zoom});
@@ -5706,7 +5724,9 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     // in the game, and over a light background the gaps between them showed as light streaks
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.122, 0.137, 0.157, 1);
     gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.uniform4fv(loc.frame, [(x0 + x1) / 2, cz, s * zoom, s * zoom * canvas.width / canvas.height]);
+    gl.uniform4fv(loc.frame, [(x0 + x1) / 2, cz, s * zoom, canvas.width / canvas.height]);
+    gl.uniform1f(loc.dist, look.dist || 3.3868);
+    gl.uniform3fv(loc.L, lightL); gl.uniform3fv(loc.K, lightK);
     gl.uniform4f(loc.rot, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
     parts.forEach(pt => {
       if (!pt.tex) return;
@@ -5740,8 +5760,10 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
         gl.enable(gl.CULL_FACE);
         // Blended layers don't hide what's drawn after them (the game's sim materials don't write depth for a
         // "blend" material): they're laid on in order, inner first, still hidden behind the face and solid hair.
-        gl.depthMask(false);
-        for (const [start, count, test] of layers) for (const side of [gl.FRONT, gl.BACK]) {
+        // A stored beard's layers are the exception (a fourth value of 1): the game's "sim hair" materials write
+        // depth, so hair drawn after them stays behind them.
+        for (const [start, count, test, depth] of layers) for (const side of [gl.FRONT, gl.BACK]) {
+          gl.depthMask(!!depth);
           gl.uniform1f(loc.cut, (test || 0) / 255);
           gl.cullFace(side);
           gl.drawElements(gl.TRIANGLES, count, pt.type, start * pt.size);
@@ -5760,6 +5782,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
    the buttons switch between the parents and each age. */
 let f3dBigView = null;
 function f3dBig(d, A, B, key) {
+  F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
   const kid = d.sex === "f" ? "daughter" : "son";
   const items = [];
   (d.parents || []).forEach((p, i) => p && items.push({key: "p" + i, label: [A, B][i].first, title: `${[A, B][i].first}, from their saved face`, stage: p}));

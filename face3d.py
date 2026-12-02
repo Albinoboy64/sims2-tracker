@@ -295,6 +295,28 @@ def _txmt_blended(d):
     return _txmt_value(d, "stdMatAlphaBlendMode").lower() not in ("", "none")
 
 
+def _txmt_type(d):
+    """A material's kind, the third name after its cSGResource header ("StandardMaterial", "SimSkin", or "Null":
+    a group the game doesn't draw, e.g. a goatee's "..._null" group), or "" if it can't be read."""
+    k = d.find(b"cSGResource")
+    if k < 0:
+        return ""
+    try:
+        i = k + 11 + 8   # then two numbers, the resource's name and its description's name
+        for _ in range(2):
+            i += 1 + d[i]
+        return d[i + 1:i + 1 + d[i]].decode("latin1")
+    except IndexError:
+        return ""
+
+
+def _txmt_sim_hair(d):
+    """Is a material one of the game's "sim hair" materials (simHairFlag true: a Sim's stored beard or moustache)?
+    The game's sim material script (Materials.package, CreateSimStandardMaterialDX9 / SimHairAlphaState) draws a
+    blended one writing depth and leaving out pixels of transparency 60 or less, unlike other blended hair."""
+    return _txmt_value(d, "simHairFlag").lower() == "true"
+
+
 def _txmt_alpha_test(d):
     """The transparency below which the game leaves a material's pixels out (0 to 255, the shader's
     "alphaTest ... acceptIfGreaterOrEqual" with stdMatAlphaRefValue), or 0 if it doesn't test. Most hair
@@ -1600,22 +1622,28 @@ def _layer_order(name):
     return int(m.group(1)) if m else 0
 
 
-def hair_json(hm, turns=None, mats=None, tex=None):
+def hair_json(hm, turns=None, mats=None, tex=None, skip=()):
     """A hairstyle's mesh with its solid base triangles first ("solid": how many indices), then its solid groups
     that cut out their see-through pixels ("tested": [start index, count, alpha test 1-255] each), then its
     see-through layers in order ("layers": [start index, count] each, or [start, count, alpha test] for one that
     also tests), drawn one after another.
-    mats ({group: (texture, blended[, alpha test])}, the game's own materials, see Planner._hair_materials) says
-    how each group is drawn; without one a group goes by its name (solid_group). Groups whose material has
-    another texture than `tex` (a hat) come apart: "more" = [[texture, mesh like this one], ...], drawn before
-    the hair."""
+    mats ({group: (texture, blended[, alpha test[, writes depth]])}, the game's own materials, see
+    Planner._hair_materials) says how each group is drawn; without one a group goes by its name (solid_group).
+    A see-through layer whose material writes depth (the game's "sim hair" materials, see _txmt_sim_hair) is
+    sent as [start, count, alpha test, 1]. Groups whose material has another texture than `tex` (a hat) come
+    apart: "more" = [[texture, mesh like this one], ...], drawn before the hair. Groups named in `skip` (lower
+    case) aren't drawn."""
     mats = mats or {}
     pieces = {}   # texture (None = the hair's own) -> (solid triangles, [(test, triangles)], [(order, n, test, triangles)])
     at = 0
     for name, n in zip(hm.groups, hm.group_sizes):
+        if name.lower() in skip:
+            at += n
+            continue
         mat = mats.get(name.lower())
         key = mat[0] if mat and tex and mat[0] != tex else None
         test = mat[2] if mat and len(mat) > 2 else 0
+        depth = bool(mat[3]) if mat and len(mat) > 3 else False
         solid, tested, layers = pieces.setdefault(key, ([], [], []))
         if (not mat[1]) if mat else solid_group(name):
             if test:
@@ -1623,10 +1651,10 @@ def hair_json(hm, turns=None, mats=None, tex=None):
             else:
                 solid.extend(hm.t[at:at + n])
         else:
-            layers.append((_layer_order(name), len(layers), test, hm.t[at:at + n]))
+            layers.append((_layer_order(name), len(layers), test, hm.t[at:at + n], depth))
         at += n
     if at != len(hm.t):   # couldn't split it: all see-through, as before
-        pieces = {None: ([], [], [(0, 0, 0, list(hm.t))])}
+        pieces = {None: ([], [], [(0, 0, 0, list(hm.t), False)])}
     V, N = turn_head(hm, hm.v, hm.n, turns)   # a head pose turns the hair with the head (its own bone weights)
 
     def one(solid, tested, layers):
@@ -1634,8 +1662,8 @@ def hair_json(hm, turns=None, mats=None, tex=None):
         for test, t in tested:
             cut.append([3 * len(tris), 3 * len(t), test])
             tris.extend(t)
-        for _, _, test, t in sorted(layers, key=lambda x: x[:2]):
-            spans.append([3 * len(tris), 3 * len(t)] + ([test] if test else []))
+        for _, _, test, t, depth in sorted(layers, key=lambda x: x[:2]):
+            spans.append([3 * len(tris), 3 * len(t)] + ([test, 1] if depth else [test] if test else []))
             tris.extend(t)
         out = mesh_json(V, hm.uv, tris, N)
         out["solid"], out["layers"] = 3 * len(solid), spans
@@ -2784,6 +2812,52 @@ class Planner:
             cache[(name, eye)] = got
         return cache[(name, eye)]
 
+    def _face_pieces(self, charfile, age):
+        """A Sim's stored beard or moustache meshes for this life stage (stored_pieces), ready for the page like a
+        hair's extra pieces ({"mesh", "tex", "beard": True}, one for each texture), each group drawn with its own
+        material, turned with the head pose and carrying the face's expression shapes (the game's beards have
+        them, so they move with a smile). Only the game's facial hair for people is drawn (its parts are named
+        "<age><sex>face...": "amfacebeardfull-grey", "umfaceeyebrowswispy-red"); the accessories the game keeps
+        the same way (glasses, whose lenses are untextured see-through grey, sunglasses, bracelets and necklaces,
+        which hang on the arms and body the tracker poses its own way) are left out rather than drawn wrong, as
+        is a piece with a group that has no texture."""
+        out = []
+        turns = self.__dict__.get("_turns")
+        for mesh, by_group in stored_pieces(charfile).get(age, []):
+            try:
+                mats, tids, skip = {}, {}, set()
+                for g in mesh.groups:
+                    mat = by_group.get(g.lower())
+                    if g.lower() not in by_group or (mat and _txmt_type(mat) == "Null"):   # a group the game doesn't draw
+                        skip.add(g.lower())
+                        continue
+                    tname = self._texname(_txmt_texture(mat)) if mat and _txmt_texture(mat) else None
+                    if not tname:
+                        raise ValueError("group %s has no texture" % g)
+                    if not re.match(r"[bpctyaeu][mfu]face", tname.split(":")[-1]):   # an accessory, or a pet's fur
+                        raise ValueError("%s isn't facial hair" % tname)
+                    if tname not in tids:
+                        tids[tname] = self._tid("h", tname)
+                        if not self._png(tids[tname], lambda t=tname: self.tex.raw(t, TEXTURE_SIZE)):
+                            raise ValueError("no texture %s" % tname)
+                    sim_hair = _txmt_sim_hair(mat) and _txmt_blended(mat)
+                    test = 61 if sim_hair else _txmt_alpha_test(mat)   # the game's sim hair always cuts at 60
+                    mats[g.lower()] = (tname, _txmt_blended(mat), test, sim_hair)
+                if not mats:
+                    continue
+                first = next(mats[g.lower()][0] for g in mesh.groups if g.lower() in mats)
+                main = hair_json(mesh, turns, mats, first, skip)
+                morph = face_morphs(mesh, mesh.v, turns)
+                for tname, piece in [(first, main)] + main.pop("more", []):
+                    if not piece["tri"]:
+                        continue
+                    if morph:
+                        piece["morph"] = morph
+                    out.append({"mesh": piece, "tex": tids[tname], "beard": True})
+            except Exception as e:  # noqa: BLE001 - an odd piece (glasses, custom content) is left out, the face still shows
+                log.info("3D faces: %s: a piece on the face isn't drawn: %s", os.path.basename(charfile), e)
+        return out
+
     def _parent_face(self, P, genes, seed, outfit="everyday", orng=None, rig=None):
         """A parent's own face as the game stored it for their age (an elder's elder face), skin, eyes, brows and
         hairstyle, to show beside the children. None if it can't be made."""
@@ -2800,14 +2874,15 @@ class Planner:
                 off = own if own and len(own) == len(href.v) else self.model.project(P["fit"], 3, sex) if P.get("fit") else None
                 V = place(href, off) if off and len(off) == len(href.v) else [list(v) for v in href.v]
             V = [list(v) for v in V]
-            N = None
+            N, shown = None, None
             # The game keeps the face it shows for the Sim's age in their file: drawn as it is (points and normals)
             # when it's the same face as their stored shapes (they differ by up to 0.1 mm, the shapes' rounding).
             # A face from an age they've since left differs more and isn't used.
-            for m in [stored_faces(P["file"]).get(a) for a in ((3, 7) if age == 3 else (age,))] if P.get("file") else []:
+            for a in ((3, 7) if age == 3 else (age,)) if P.get("file") else ():
+                m = stored_faces(P["file"]).get(a)
                 if m and len(m.v) == len(V) and len(m.n) == len(V) and \
-                        max(abs(a - b) for p, q in zip(m.v, V) for a, b in zip(p, q)) < 1e-4:
-                    V, N = [list(v) for v in m.v], [list(n) for n in m.n]
+                        max(abs(x - y) for p, q in zip(m.v, V) for x, y in zip(p, q)) < 1e-4:
+                    V, N, shown = [list(v) for v in m.v], [list(n) for n in m.n], a
                     break
             if N is None:
                 N = face_normals(href, V, self._keep_normals(rig, age, 1 if sex == "f" else 0))
@@ -2831,6 +2906,10 @@ class Planner:
                         break
                 except Exception:  # noqa: BLE001 - an odd hair part (custom content): the next one is tried
                     continue
+            # a full beard or moustache: a mesh the game keeps fitted to the face it shows (only with that face)
+            for piece in self._face_pieces(P["file"], shown) if shown is not None else []:
+                entry["hair"] = entry["hair"] or {"more": []}
+                entry["hair"].setdefault("more", []).append(piece)
             tries = [own.get(OUTFIT_CATS.get(outfit, 1), {}), own.get(1, {})]
             keys = [t.get(8) or t.get(4) for t in tries if t]
             choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
@@ -2898,6 +2977,60 @@ def stored_faces(charfile):
 
 _CHAR_FILES = {}   # hood folder -> {guid: character file}, from the last full look (see character_file)
 _CHAR_LOCK = threading.Lock()
+
+
+_PIECES = {}   # (character file, time, size) -> its stored face pieces (see stored_pieces)
+
+
+def stored_pieces(charfile):
+    """{life stage: [(Mesh, {mesh group: material bytes or None})]}: the pieces the game keeps fitted to a Sim's
+    face in their file beside the face itself ("...!age<N>_<k>_gmdc", k from 1: a full beard or moustache, which
+    the game makes as a mesh, like hair, or glasses; checked 2026-12-02 in both games' saves: 44 of 3,851 Sims
+    wear a beard or moustache, mostly elder men), each group with the material its shape gives it (a
+    "...custompart..." material in the same file; a group the shape doesn't name isn't drawn, so it isn't
+    listed, and one with a "Null" material isn't drawn either, see _txmt_type). A mesh no shape uses any more
+    (taken off) is left out. Like the face, the piece for the Sim's current age is the one the game shows. {} if
+    unreadable."""
+    try:
+        st = os.stat(charfile)
+    except OSError:
+        return {}
+    key = (charfile, st.st_mtime_ns, st.st_size)
+    if key not in _PIECES:
+        out = {}
+        try:
+            meshes, shapes, mats = {}, {}, {}
+            for t, g, i, i2, off, size, comp in _package_index(charfile):
+                if t not in (T_GMDC, T_SHPE, T_MATD):
+                    continue
+                d = read_res(charfile, off, size, comp)
+                if t == T_GMDC:
+                    m = re.search(rb"!age(\d)_([1-9]\d*)_gmdc", d[:400])
+                    if m:
+                        meshes[(int(m.group(1)), int(m.group(2)))] = d
+                elif t == T_SHPE:
+                    m = re.search(rb"!age(\d)_([1-9]\d*)_gmnd", d)
+                    if m:   # which material each of the piece's mesh groups is drawn with ("beard!ss_custompart_..._cmpm")
+                        shapes[(int(m.group(1)), int(m.group(2)))] = {
+                            a.decode().lower(): b.decode().lower() for a, b in re.findall(rb"([A-Za-z0-9_]+)!(ss_custompart_[A-Za-z0-9_]+)", d)}
+                else:
+                    m = re.search(rb"!(ss_custompart_[A-Za-z0-9_]+?)(?:_txmt)?[!\x00-\x1f]", d[:300], re.I)
+                    if m:
+                        mats[m.group(1).decode().lower()] = d
+            for (age, k), d in sorted(meshes.items()):
+                if (age, k) not in shapes:   # no shape draws it any more (taken off): the game doesn't show it
+                    continue
+                groups = shapes[(age, k)]
+                mesh = Mesh(d)
+                by_group = {g.lower(): mats.get(groups[g.lower()]) for g in mesh.groups if g.lower() in groups}
+                if mesh.v and mesh.uv and any(by_group.values()):
+                    out.setdefault(age, []).append((mesh, by_group))
+        except (OSError, ValueError, struct.error, IndexError, KeyError):
+            out = {}
+        while len(_PIECES) > 40:
+            _PIECES.pop(next(iter(_PIECES)))
+        _PIECES[key] = out
+    return _PIECES[key]
 
 
 def _file_guid(f):

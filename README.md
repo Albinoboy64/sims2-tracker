@@ -336,12 +336,14 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   has of them. **3D faces** shows one possible child as a toddler, child, teen,
   adult and elder, made from the two parents' saved faces exactly the way
   the game blends them at birth (checked point for point against a real baby),
-  with the game's own skin, eyes, eyebrows and hairstyles, shaded and lit the
-  way the game draws its own portraits (the parents are drawn from the faces the
-  game saved for them, unchanged). Every newborn has the same face in the game, so the baby is shown
+  with the game's own skin, eyes, eyebrows and hairstyles, lit, shaded and
+  framed the way the game draws the portraits it saves (its own lights and
+  camera, checked against 74 Sims' portraits; the parents are drawn from the
+  faces the game saved for them, unchanged). Every newborn has the same face in the game, so the baby is shown
   as its skin and eye colours instead. **📌 Choose who a face part comes from** shows children with,
   say, their mum's nose, and **Show possible twins** adds a second child. The
-  parents show their stubble, beards and make-up as the game paints them. Drag a
+  parents show their stubble, beards and make-up as the game paints them, and
+  their full beards and moustaches (which the game makes in 3D, like hair). Drag a
   face to turn it, roll again for another child, and choose a girl or a boy and a
   hairstyle. **⤢ Bigger view** (or the ⤢ on any face, or a double-click) opens
   one face large: drag it to turn it sideways or up and down, scroll or use ＋ and
@@ -349,7 +351,7 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   each age. **↻ Turn slowly** turns it from side to side, as in Create-a-Sim, and
   **📷 Save** keeps it as a picture. **📏 Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
-  size of an adult's); otherwise each face fills its picture. Elder parents
+  size of an adult's); otherwise each face is shown at an adult's size. Elder parents
   show their grey hair, as in the game. Every face has its neck and shoulders,
   dressed and framed like the game's own portraits: the parents wear their own
   outfits as the game saved them, and the child wears one of the game's outfits
@@ -793,8 +795,8 @@ data folder.
   (`GetLastSavedFunds` with guessed arguments closed the game, and no simulator
   global 0-63 moved with `kaching`), so the bridge never calls a money
   function.
-- The 3D viewer copies how the game draws a head: the five lights of its
-  "UIPersonHead" portrait light rig, lit per point the fixed-function way
+- The 3D viewer copies how the game draws a head: the lights of the light rig
+  its saved portraits use (see below), lit per point the fixed-function way
   (colour = min(2 x texture x min(0.4 x lights, 1), 1), no shine: the
   materials' specular settings are unused there), each hair group drawn by its
   own material (blended groups without writing depth; alpha tests at 127, 110
@@ -906,7 +908,27 @@ data folder.
   each light node pointing (by number) at its light record, which ends with its
   strength, 1, and its colour; each light shines along its node's -z. The
   tracker reads the rig and its camera from the game's files and sends them with
-  the 3D faces.
+  the 3D faces, and the 3D views use that camera (the picture is taller than
+  the portraits, so a little more shows above and below).
+- Full beards and moustaches are meshes, not face paint: the game keeps each
+  one in the Sim's character file beside their face, fitted to it for each life
+  stage ("...!age<N>_1_gmdc", group "beard"), with a shape naming its material
+  ("beard!ss_custompart_..._cmpm", in the same file) and that material naming a
+  game texture ("amfacebeardfull-grey") and blending like hair. It has the face's
+  own expression shapes, so it moves with a smile. 44 of the 3,851 Sims in both
+  games' saves have one (2026-12-02), mostly elder men; the parents are drawn
+  with theirs. Its material is a "sim hair" one (simHairFlag), which the game's
+  material script draws blended but writing depth and leaving out pixels of
+  transparency 60 or less (SimHairAlphaState in Materials.package), and so does
+  the tracker. A group with the game's "Null" material isn't drawn. Glasses,
+  sunglasses, bracelets and necklaces are kept the same way; the tracker draws
+  only facial hair (parts named "<age><sex>face...") and leaves accessories out
+  rather than draw them wrong (glasses' lenses have no texture, and jewellery
+  hangs on arms the tracker poses its own way). Checked against the saved
+  portraits: beards, moustaches and goatees match in shape and place, but full
+  beards come out about a fifth darker than in the game. Their material is the
+  game's "StandardMaterial" (hair's is "SimSkin"); the lighting scripts for the
+  two look the same, so the cause is still open.
 - Expressions: a head mesh carries its own blend shapes (the names after its
   bones: 27 "faceblends" and teeth shapes for children, teens, adults and elders,
   12 different ones for toddlers), and each point says which 4 of them move it and

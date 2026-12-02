@@ -206,6 +206,10 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(j["tested"], [[3, 3, 110]])
         self.assertEqual(j["layers"], [[6, 3, 60], [9, 3]], "inner layer first, its test kept")
         self.assertNotIn("tested", face3d.hair_json(m, None, {"hair": ("h", False)}, "h"), "old two-part materials still work")
+        # a beard's "sim hair" layers write depth; a group its shape doesn't draw is left out
+        beard = face3d.hair_json(m, None, {"alpha2": ("h", True, 61, True), "alpha1": ("h", True, 61, True)}, "h",
+                                 skip={"hair", "ribbon"})
+        self.assertEqual((beard["solid"], beard["layers"]), (0, [[0, 3, 61, 1], [3, 3, 61, 1]]))
         txmt = lambda on, ref: b"..stdMatAlphaTestEnabled" + bytes([len(on)]) + on + b"..stdMatAlphaRefValue" + bytes([len(ref)]) + ref
         self.assertEqual(face3d._txmt_alpha_test(txmt(b"1", b"110")), 110)
         self.assertEqual(face3d._txmt_alpha_test(txmt(b"0", b"127")), 0, "the game's usual hair: no test")
@@ -517,6 +521,78 @@ class Face3dTests(unittest.TestCase):
                 self.assertEqual(got["dist"], face3d.DEFAULT_CAMERA)
         finally:
             face3d.install_for, R.res_folder, face3d.PORTRAIT_RIG = real
+
+    def test_beards_kept_in_the_character_file_read(self):
+        # as the game saves a full beard: a mesh "!age4_1_gmdc" (group "beard"), a shape naming the group's material,
+        # and that material (a "custompart" one in the same file, naming a game texture and blending like hair)
+        import tempfile
+
+        def s7(t):
+            return bytes([len(t)]) + t
+        tri = [(0, 0, 1.6), (0.05, 0, 1.6), (0, 0, 1.65)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]
+        beard = gmdc_bytes(*tri, name="beard").replace(s7(b"test_tslocator_gmdc"), s7(b"#0x6f0012ad!age4_1_gmdc"))
+        face = gmdc_bytes(*tri).replace(s7(b"test_tslocator_gmdc"), s7(b"#0x6f0012ad!age4_0_gmdc"))
+        stray = gmdc_bytes(*tri, name="glasses").replace(s7(b"test_tslocator_gmdc"), s7(b"#0x6f0012ad!age3_2_gmdc"))
+        shape = s7(b"cShape") + s7(b"#0x6f0012ad!age4_10_shpe") + s7(b"#0x6f0012ad!age4_1_gmnd") \
+            + s7(b"beard!ss_custompart_0x54448538_4_0_cmpm")
+        mat = s7(b"cMaterialDefinition") + s7(b"#0x6f0012ad!ss_customPart_0x54448538_4_0_cmpm_txmt!x") \
+            + b"stdMatAlphaBlendMode" + s7(b"blend") + b"stdMatBaseTextureName" + s7(b"amfacebeardfull-grey")
+        with tempfile.TemporaryDirectory() as d:
+            f = helpers.package(os.path.join(d, "N001_User00001.package"), [
+                (face3d.T_GMDC, 1, 1, beard, True), (face3d.T_GMDC, 1, 2, face, False), (face3d.T_GMDC, 1, 3, stray, False),
+                (face3d.T_SHPE, 1, 4, shape, False), (face3d.T_MATD, 1, 5, mat, False)])
+            got = face3d.stored_pieces(f)
+            self.assertEqual(list(got), [4], "the face itself and a piece no shape draws any more aren't pieces")
+            (mesh, by_group), = got[4]
+            self.assertEqual(mesh.groups, ["beard"])
+            m = by_group["beard"]
+            self.assertEqual(face3d._txmt_texture(m), "amfacebeardfull-grey")
+            self.assertTrue(face3d._txmt_blended(m))
+            self.assertEqual(face3d.stored_pieces(os.path.join(d, "missing.package")), {})
+
+    def test_beards_drawn_by_the_games_rules_and_glasses_left_out(self):
+        # each group with its own material; the game's "sim hair" beard materials write depth and cut at 60;
+        # only facial hair is drawn: glasses (a lens with no texture) and a bracelet aren't drawn at all
+        import tempfile
+
+        def s7(t):
+            return bytes([len(t)]) + t
+        tri = [(0, 0, 1.6), (0.05, 0, 1.6), (0, 0, 1.65)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]
+
+        def piece(k, group, part, texture, extra=b""):
+            g = gmdc_bytes(*tri, name=group).replace(s7(b"test_tslocator_gmdc"), s7(b"#0x6f0012ad!age4_%d_gmdc" % k))
+            shape = s7(b"cShape") + s7(b"#0x6f0012ad!age4_1%d_shpe" % k) + s7(b"#0x6f0012ad!age4_%d_gmnd" % k)                 + s7(b"%s!ss_custompart_0x%s_4_0_cmpm" % (group.encode(), part))
+            mat = s7(b"cMaterialDefinition") + s7(b"#0x6f0012ad!ss_customPart_0x%s_4_0_cmpm_txmt!x" % part)                 + b"simHairFlag" + s7(b"true") + b"stdMatAlphaBlendMode" + s7(b"blend") + extra                 + (b"stdMatBaseTextureName" + s7(texture) if texture else b"")
+            return g, shape, mat
+        beard, lens = piece(1, "beard", b"11", b"amfacebeardfull-grey"), piece(2, "lens", b"22", None)
+        null = piece(3, "beard_null", b"33", None)   # a group with the game's "Null" material: not drawn
+        bracelet = piece(4, "blacelet", b"44", b"ufaccbraceletcbeads-turquoise")   # an accessory: not drawn
+        null = null[:2] + (null[2].replace(s7(b"cMaterialDefinition"), s7(b"cMaterialDefinition") + s7(b"cSGResource")
+                                           + bytes(8) + s7(b"name") + s7(b"desc") + s7(b"Null")),)
+        self.assertEqual(face3d._txmt_type(null[2]), "Null")
+        self.assertEqual(face3d._txmt_type(b"no header"), "")
+        made = []
+
+        class P:
+            _texname = staticmethod(lambda raw: raw)
+            _tid = staticmethod(face3d.Planner._tid)
+            tex = type("T", (), {"raw": staticmethod(lambda name, size: (4, 4, 4, bytes(8)))})()
+
+            def _png(self, key, maker):
+                made.append(key)
+                return maker()
+        with tempfile.TemporaryDirectory() as d:
+            res = []
+            for k, (g, shape, mat) in enumerate((beard, lens, null, bracelet)):
+                res += [(face3d.T_GMDC, 1, 10 + k, g, False), (face3d.T_SHPE, 1, 20 + k, shape, False), (face3d.T_MATD, 1, 30 + k, mat, False)]
+            f = helpers.package(os.path.join(d, "N001_User00002.package"), res)
+            self.assertEqual(len(face3d.stored_pieces(f)[4]), 4, "all are stored pieces")
+            got = face3d.Planner._face_pieces(P(), f, 4)
+        self.assertEqual(len(got), 1, "the glasses and the bracelet are left out, and a Null group draws nothing")
+        self.assertEqual((got[0]["tex"], got[0]["beard"]), ("h-amfacebeardfull-grey", True))
+        self.assertEqual(made, ["h-amfacebeardfull-grey"])
+        self.assertEqual((got[0]["mesh"]["solid"], got[0]["mesh"]["layers"]), (0, [[0, 3, 61, 1]]),
+                         "blended, cut at the game's 60 and writing depth")
 
     def test_only_the_neck_ring_is_held(self):
         class Head:   # a short tube: the neck ring at the bottom, and a "mouth" opening only 4 cm above it
