@@ -756,10 +756,10 @@ def request_quit(app):
 # ---------------------------------------------------------------- export
 HEADERS = ["Rotation", "Household", "Last Name", "First Name", "Role", "Age", "Zodiac", "Aspiration",
            "2nd Asp", "LTW", "Career", "Level", "Job", "Hobby", "Bank Acct", "Generation",
-           "Partner", "Notes", "Custom LTW", "Asp Points", "Last Played", "Turn-ons", "Turn-off", "Badges",
+           "Partner", "Notes", "Challenge goals", "Asp Points", "Last Played", "Turn-ons", "Turn-off", "Badges",
            "School Grade", "College", "Job Performance", "Family Friends", "Attracted To", "Top Interests",
            "Fitness", "Reputation", "Influence", "Hidden Skills", "Has Learned"]
-OPTIONAL_COLS = {"Role", "2nd Asp", "Generation", "Turn-ons", "Turn-off", "Badges",
+OPTIONAL_COLS = {"Role", "2nd Asp", "Challenge goals", "Generation", "Turn-ons", "Turn-off", "Badges",
                  "School Grade", "College", "Job Performance", "Family Friends", "Attracted To", "Top Interests",
                  "Fitness", "Reputation", "Influence", "Hidden Skills", "Has Learned"}   # left out when nobody has one
 WIDTHS = [9, 14, 13, 13, 11, 9, 12, 12, 10, 30, 15, 6, 24, 16, 11, 10, 22, 40, 30, 11, 18, 26, 16, 30,
@@ -869,7 +869,7 @@ def export_rows(data):
                 s.get("asp2") or "", s["ltw"], s["career"], s["level"] if s["level"] != "" else "",
                 s["job"], s["hobby"], fam["funds"] if k == 0 else "",
                 legacy.get(s["guid"], ("", ""))[1], s["partner"], sim_notes,
-                (g["title"] + (" (achieved)" if g["achieved_at"] else "")) if g else "",
+                "; ".join(x["title"] + (" (achieved)" if x["achieved_at"] else "") for x in g) if g else "",
                 s.get("asp_points") or "",
                 time.strftime("%d %b %Y %H:%M", time.localtime(played[str(fam["id"])]["last"]))
                 if k == 0 and (played.get(str(fam["id"])) or {}).get("last") else "",
@@ -2992,13 +2992,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "bad field"})
                 self.store.set_note(hood, key, field, value)
                 return self._send(200, {"ok": True})
-            if action == "goal":
-                title = str(body.get("title") or "").strip()[:200]
-                rule = body.get("rule") or {"kind": "manual"}
-                if not isinstance(rule, dict) or rule.get("kind") not in RULES:
-                    return self._send(400, {"error": "unknown rule"})
-                self.store.set_goal(hood, key, title, rule)
-                return self._send(200, {"ok": True})
+            if action == "goal":   # a Sim's goal, kept as a goal item in their household's challenge
+                title = str(body.get("title") or "").strip()[:80]
+                item = body.get("item")
+                if item is not None and (not isinstance(item, str) or not re.fullmatch(r"[0-9a-f]{8}", item)):
+                    return self._send(400, {"error": "bad item"})
+                try:
+                    rule = challenges._rule(body.get("rule") or {"kind": "manual"}, "The goal")
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+                err = self.store.set_goal(hood, key, title, rule, item)
+                return self._send(400, {"error": err}) if err else self._send(200, {"ok": True})
             text = str(body.get("text") or "").strip()[:20000]
             note_id = body.get("id")
             pics = body.get("pics") or []

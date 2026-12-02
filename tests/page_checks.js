@@ -302,6 +302,25 @@
       swOpen(false);
     });
 
+    await check("v6.85: a Sim's goals live in their household's challenge, and the table has no Goal column", async () => {
+      ok(!q('#grid th[data-col="goal"]') && !q("#grid select[data-goal]"), "the Goal column is still there");
+      const f = data.families.find(x => x.household && x.lot && x.members.length);
+      const s = simsByGuid().get(f.members[0]);
+      openPanel({kind: "sim", guid: s.guid, tab: "goal"});
+      await until(() => q("#gSave") || q("#dBody .hint"), "the Goals tab");
+      const before = simGoals(s.guid).length;
+      q("#gTitle").value = "A goal from the checks"; q("#gKind").value = "manual"; q("#gKind").dispatchEvent(new Event("change"));
+      q("#gSave").click();
+      await until(() => simGoals(s.guid).length === before + 1, "the goal saved into the challenge");
+      await until(() => challengeFor(f.id), "the household's challenge");
+      await until(() => q(`#dBody [data-goal-del]`), "the goal listed");
+      const g = simGoals(s.guid).find(x => x.title === "A goal from the checks");
+      q(`#dBody [data-goal-del="${g.item}"]`).click();
+      await until(() => simGoals(s.guid).length === before, "the goal removed");
+      await until(() => q("#toast [data-toast-act], #toast button")?.textContent.includes("Undo"), "Undo after removing a goal");
+      await closeAll();
+    });
+
     await check("v6.84: 'did everything work?' is a notice, not a pop-up, and peek cards show in windows", async () => {
       const realFetch = window.fetch, sent = [];
       const pending = {pending: [{instance: "x", game: "Game", open: {made: 1700000000, actions: [{}, {}]}}]};

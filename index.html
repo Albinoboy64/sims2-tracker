@@ -1653,7 +1653,6 @@ const TOURS = {
     {at: "#grid tr.hh", title: "Households", text: "Each household starts with its name in capitals, its place in your rotation (the round number), when you last played it and its money. Click the name for the whole family."},
     {at: "#grid thead", title: "Columns", text: "The usual order: who they are, their life stage and next birthday, their partner, what they want, their work, then the rest. <b>Drag a heading</b> to move a column wherever you like (or select it and press Alt + arrow keys)."},
     {at: '#grid th[data-col="looks"]', title: "💖 Looks", text: "Your own rating: 💖 pretty or 👎 ugly, one click (click again to clear). Handy for going through townies to find ones to play with. Ratings stay in the tracker; the game never sees them."},
-    {at: '#grid th[data-col="goal"]', title: "Custom goals", text: "Give any Sim your own goal (pick one or write your own). The tracker ticks it off ✓ when it comes true in your game."},
     {at: '#grid th[data-col="notes"]', title: "Notes", text: "Notes for any Sim or household, with pictures if you like. They're kept in the tracker and searchable."},
     {at: "#showMenu", title: "☰ Sims & Columns", text: "Choose who's listed (Family Bin, townies, Sims who died or left) and which extra columns show (skills, personality, school and work, interests, hobbies, badges, hidden skills). It can also hide townies you rated ugly, and put moved columns back in the usual order."}]},
   sim: {icon: "🧑", title: "A Sim's page", about: "Everything about one Sim: overview, relationships, story and history", steps: [
@@ -2662,7 +2661,6 @@ const COLS = [
   ["aspiration", "Aspiration", "", "From your saved game."],
   ["asp2", "2nd Aspiration", "", "Secondary aspiration (Free Time), from your saved game. Shown when a Sim in this neighborhood has one."],
   ["ltw", "Lifetime Want", "", "From your saved game."],
-  ["goal", "Custom Goal", "", "Your own goal for this Sim (tracker only), picked from the list or written yourself. It's kept in the tracker only and doesn't appear in The Sims 2. The tracker ticks it off ✓ when it comes true in your game."],
   ["career", "Career", "", "From your saved game."],
   ["level", "Level", "", "Career level."],
   ["job", "Job", "", "Job title, or Retired."],
@@ -2811,8 +2809,8 @@ function searchText(s) {
   return t;
 }
 function searchTextOf(s) {
-  const n = data.notes?.[s.guid] || {}, g = data.goals?.[s.guid];
-  return SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), g ? [g.title] : [], notesFor(s.guid).map(x => x.text),
+  const n = data.notes?.[s.guid] || {}, gl = simGoals(s.guid);
+  return SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), gl.map(g => g.title), notesFor(s.guid).map(x => x.text),
     s.turn_ons || [], s.turn_offs || [], Object.keys(s.badges || {}), Object.keys(s.hobbies || {}), s.learned || [],
     s.witch_alignment == null ? [] : [witchWord(s.witch_alignment) + " witch"])
     .join(" ").toLowerCase();
@@ -2966,10 +2964,6 @@ function renderInner(flashChanges) {
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : ""}</td>`;
         if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}</button>${isHeir(s) ? `<span class="heir" title="Heir">${srIcon("👑", "heir")}</span>` : ""}${s.family_id != null && challengeFor(s.family_id) ? `<span class="heir" title="In the household's challenge: ${chalScore(challengeFor(s.family_id))}">${srIcon("🏆", "in a challenge")}</span>` : ""}${s.life ? `<span class="heir" title="${esc(s.life)}">${(s.life || "").split(" and ").map(x => LIFE_ICON[x] ? srIcon(LIFE_ICON[x], x) : "").join("")}</span>` : ""}`
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
-        if (key === "goal") {
-          if (s.dead || s.gone) { const g = data.goals?.[s.guid]; return `<td class="wrapcell">${g ? esc(g.title) : ""}</td>`; }
-          return `<td>${goalSelect(s)}</td>`;
-        }
         if (key === "notes") {
           const ns = notesFor(s.guid);
           return `<td>${ns.length
@@ -3155,11 +3149,11 @@ function renderSimPanel() {
     + `<button class="btn small" data-act="tree">🌳 Family tree</button>`
     + (canDate(s) && !isTaken(s) ? `<button class="btn small" data-match="${s.guid}">💍 Find a Partner</button>` : "")
     + (fam && fam.household ? `<button class="btn small" data-act="family" data-id="${fam.id}">🏠 ${esc(fam.name)} household</button>` : "");
-  setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["goal", "Custom Goal"], ["story", "Story"], ["history", "History"]]);
+  setTabs([["overview", "Overview"], ["rels", "Relationships"], ["notes", "Notes", notesFor(s.guid).length], ["goal", "Goals", simGoals(s.guid).filter(g => !g.achieved_at).length], ["story", "Story"], ["history", "History"]]);
   const body = $("#dBody");
   if (panel.tab === "overview") {
     const career = s.career ? `${s.career}${s.level !== "" ? " · level " + s.level : ""}` : "";
-    const g = data.goals?.[s.guid];
+    const gl = simGoals(s.guid);
     const ns = notesFor(s.guid);
     const partner = !s.dead ? partnerOf(s) : null;
     const group = (title, inner) => inner ? `<h3 class="sec">${title}</h3><div class="facts">${inner}</div>` : "";
@@ -3177,7 +3171,7 @@ function renderSimPanel() {
           + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Hobby club", s.status?.club ? `Member of the ${s.status.club} club` : "")
           + fact("Lifetime Want", s.ltw, true)
           + hobbyHtml(s)
-          + (g ? fact("Custom goal (tracker only)", (g.achieved_at ? "✓ " : "") + g.title, true) : ""))
+          + (gl.length ? fact("Goals", gl.map(g => (g.achieved_at ? "✓ " : "🎯 ") + g.title).join(" · "), true) : ""))
       + group("School &amp; college", fact("School", s.school ? `${s.school} school` : "") + fact("School grade", s.grade ? `${s.grade}${GRADE_WORD[s.grade] ? " · " + GRADE_WORD[s.grade] : ""}` : "")
           + (s.college ? fact("College", [s.college.major ? s.college.major + " major" : "", s.college.semester ? `${YEARS[Math.ceil(s.college.semester / 2) - 1] || "College"} year, semester ${s.college.semester} of 8` : ""].filter(Boolean).join(" · "), true) : ""))
       + group("Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Family Funds", money(s.funds))
@@ -6112,64 +6106,71 @@ function goalPresets(s) {
   for (const amt of [100000, 500000, 1000000]) if (!(s.funds >= amt)) out.push([`Family Funds of ${money(amt)}`, {kind: "funds", amount: amt}]);
   return out;
 }
+/* A Sim's goals: goal items in their household's running challenge (db.goals). */
+const simGoals = guid => (data.goals?.[guid] || []).filter(g => g.ended == null);
 const AGE_ORDER_JS = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"];
-function goalSelect(s) {
-  const g = data.goals?.[s.guid], presets = goalPresets(s);
-  const cur = g ? presets.findIndex(([t]) => t === g.title) : -1;
-  const label = g ? `${g.achieved_at ? "✓ " : ""}${g.title}` : "";
-  return `<select class="goal-sel${g ? " set" : ""}${g?.achieved_at ? " done" : ""}" data-goal="${s.guid}" aria-label="Custom goal for ${esc(fullName(s))}" title="${g ? esc(label) : "Pick a goal for this Sim (tracker only, not in the game)"}">`
-    + opt("", "＋ Set a goal", !g)
-    + (g && cur < 0 ? opt("keep", label, true) : "")
-    + presets.map(([t], i) => opt(String(i), (i === cur && g?.achieved_at ? "✓ " : "") + t, i === cur)).join("")
-    + opt("write", "✏ Write my own…", false) + `</select>`;
-}
-$("#main").addEventListener("change", async e => {
-  const sel = e.target.closest("select[data-goal]");
-  if (!sel) return;
-  const s = simsByGuid().get(sel.dataset.goal);
-  if (!s) return;
-  const v = sel.value;
-  if (v === "keep") return;
-  if (v === "write") { sel.value = data.goals?.[s.guid] ? (sel.querySelector('option[value="keep"]') ? "keep" : sel.value) : ""; return openPanel({kind: "sim", guid: s.guid, tab: "goal"}); }
-  const preset = v === "" ? null : goalPresets(s)[+v];
-  try {
-    await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: preset ? preset[0] : "", rule: preset ? preset[1] : null});
-    const was = data.goals?.[s.guid];
-    if (!preset && was) undoToast(`Goal removed for ${s.first}`, async () => { await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: was.title || "", rule: was.rule ?? null}); await refresh(true); toast("Goal put back"); });
-    else toast(preset ? `🎯 Goal set for ${s.first}: ${preset[0]}` : `Goal removed for ${s.first}`);
-    await refresh(true);
-  } catch (err) { toast("Couldn't save: " + err.message, true); }
-});
+const ruleText = r => !r ? "" : r.kind === "career_level" ? `${r.career} level ${r.level}` : r.kind === "funds" ? `Family Funds of ${money(r.amount)}`
+  : r.kind === "married" ? "Married" : r.kind === "age" ? `Grown up to ${r.age === "Elder" ? "an elder" : r.age.toLowerCase()}` : r.kind === "aspiration" ? `${r.aspiration} aspiration` : "You tick it";
 function goalHtml(s) {
   if (!OPTS) return `<p class="hint">Loading…</p>`;
-  const g = data.goals?.[s.guid];
-  const rule = g?.rule || {kind: "career_level"};
-  const status = g ? (g.achieved_at ? `<div class="banner good">🏆 <div><b>Achieved!</b> ${when(g.achieved_at)}</div></div>`
-                                    : `<p class="hint" style="margin-top:0">Not achieved yet. The tracker checks every time you save.</p>`) : "";
-  return status + `<p style="margin-top:0">Give ${esc(s.first || "this Sim")} a goal of your own. The tracker ticks it off when it comes true in your game.</p>`
-    + `<p class="hint" style="margin-top:0">🔒 Custom goals are kept in the tracker only. They don't appear in The Sims 2 and don't change the Sim's Lifetime Want. You can also pick a ready-made goal from the drop-down in the table.</p>`
+  const fam = famById(s.family_id), home = !!(fam && fam.household && !s.gone);
+  const gl = simGoals(s.guid), editing = gl.find(g => g.item === panel.goalItem);
+  const rule = editing?.rule || {kind: "career_level"};
+  const list = gl.length ? `<div class="goal-list">${gl.map(g => `<div class="chal-item"><div class="chal-row"><span>${g.achieved_at ? "✓" : "🎯"} <b>${esc(g.title)}</b>`
+      + `<small class="hint"> · ${esc(ruleText(g.rule))}${g.achieved_at ? ` · came true ${esc(when(g.achieved_at))}` : ""}</small></span>`
+      + `<button class="btn small" data-goal-edit="${g.item}">Change</button><button class="btn small" data-goal-del="${g.item}">Remove</button></div></div>`).join("")}</div>`
+    : (home ? `<p class="hint" style="margin-top:0">No goals yet.</p>` : "");
+  const chalLine = home ? `<p class="hint" style="margin-top:0">🏆 Goals are kept in the ${esc(fam.name)} household's challenge, with any others you give the family. The tracker ticks each off when it comes true in your game. ${challengeFor(fam.id) ? `<button class="btn link" data-chal="${challengeFor(fam.id).id}">Open the challenge</button>` : "Giving a goal starts a Custom challenge for them."}</p>` : "";
+  if (!home) return list + `<p class="hint">${esc(s.first || "This Sim")} doesn't live in a household, so they can't have a goal: goals are kept in a household's challenge. Write a note instead.</p>`
+    + `<p><button class="btn small" data-act="notes">Write a note</button></p>`;
+  return chalLine + list + `<h3 class="sec">${editing ? "Change this goal" : `A new goal for ${esc(s.first || "this Sim")}`}</h3>`
     + `<div class="form">`
-    + `<label for="gTitle">Goal</label><input id="gTitle" maxlength="200" placeholder="e.g. Become a science legend" value="${esc(g?.title || "")}">`
+    + `<label for="gTitle">Goal</label><input id="gTitle" maxlength="80" placeholder="e.g. Become a science legend" value="${esc(editing?.title || "")}">`
     + `<label for="gKind">Done when</label><select id="gKind">${Object.entries(OPTS.rules).map(([k, v]) => opt(k, v, k === rule.kind)).join("")}</select>`
-    + `<label class="gp gp-career_level" for="gCareer">Career</label><div class="row2 gp gp-career_level"><select id="gCareer">${OPTS.careers.map(n => opt(n, n, n === rule.career)).join("")}</select>`
+    + `<label class="gp gp-career_level" for="gCareer">Career</label><div class="row2 gp gp-career_level"><select id="gCareer">${OPTS.careers.map(n => opt(n, n, n === (rule.career || s.career))).join("")}</select>`
     + `<select id="gLevel" aria-label="Level" style="max-width:110px">${[...Array(10)].map((_, i) => opt(i + 1, "Level " + (i + 1), i + 1 === (rule.level || 10))).join("")}</select></div>`
     + `<label class="gp gp-funds" for="gAmount">At least §</label><input class="gp gp-funds" id="gAmount" type="number" min="0" step="1000" value="${Number.isFinite(Number(rule.amount ?? NaN)) ? Number(rule.amount) : 100000}">`
     + `<label class="gp gp-age" for="gAge">Life stage</label><select class="gp gp-age" id="gAge">${OPTS.ages.map(a => opt(a, a, a === rule.age)).join("")}</select>`
     + `<label class="gp gp-aspiration" for="gAsp">Aspiration</label><select class="gp gp-aspiration" id="gAsp">${OPTS.aspirations.map(a => opt(a, a, a === rule.aspiration)).join("")}</select>`
     + `<label class="gp gp-manual" for="gDone">Done?</label><label class="gp gp-manual" style="color:inherit"><input id="gDone" type="checkbox" ${rule.done ? "checked" : ""} style="width:auto"> Tick when it happens</label>`
-    + `</div><div class="d-actions" style="padding:16px 0 0"><button class="btn primary" id="gSave">${g ? "Save Changes" : "Set Goal"}</button>${g ? `<button class="btn danger" id="gDel">Remove Goal</button>` : ""}</div>`
-    + `<p class="hint">Custom goals are kept in the tracker only. In the game, ${esc(s.first || "the Sim")} keeps their usual Lifetime Want.</p>`;
+    + `</div><div class="d-actions" style="padding:16px 0 0"><button class="btn primary" id="gSave">${editing ? "Save changes" : "Add goal"}</button>`
+    + (editing ? `<button class="btn" id="gCancel">Cancel</button>` : "")
+    + `</div><p class="hint">Ready-made: ${goalPresets(s).slice(0, 4).map(([t], i) => `<button class="btn link small" data-goal-preset="${i}">${esc(t)}</button>`).join(" · ") || "none for now"}</p>`
+    + `<p class="hint">Goals are kept in the tracker only. In the game, ${esc(s.first || "the Sim")} keeps their usual Lifetime Want.</p>`;
 }
 function wireGoal(s) {
+  const send = oneAtATime(async (title, rule, item, msg) => {
+    try { await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title, rule, item}); panelDirty = false; panel.goalItem = null; toast(msg); await refresh(true); renderPanel(); loadChallenges(); }
+    catch (e) { toast("Couldn't save: " + e.message, true); }
+  }, () => $("#gSave"));
+  goalSim = s; goalSend = send;
+  wireGoalForm(s, send);
+}
+/* The Goals tab's buttons (one listener: the tab is drawn again after every change). */
+let goalSim = null, goalSend = null;
+$("#dBody").addEventListener("click", async e => {
+    const s = goalSim, send = goalSend;
+    if (!s || panel?.kind !== "sim" || panel.tab !== "goal" || panel.guid !== s.guid) return;
+    const ed = e.target.closest("[data-goal-edit]"), del = e.target.closest("[data-goal-del]"), pre = e.target.closest("[data-goal-preset]");
+    if (ed) { panel.goalItem = ed.dataset.goalEdit; renderPanel(); }
+    if (del) {
+      const g = simGoals(s.guid).find(x => x.item === del.dataset.goalDel);
+      if (!g) return;
+      try {
+        await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: "", rule: g.rule, item: g.item});
+        await refresh(true); renderPanel(); loadChallenges();
+        undoToast(`Goal removed for ${s.first}`, async () => { await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: g.title, rule: g.rule}); await refresh(true); renderPanel(); loadChallenges(); toast("Goal put back"); });
+      } catch (err) { toast(err.message, true); }
+    }
+    if (pre) { const [title, rule] = goalPresets(s)[+pre.dataset.goalPreset] || []; if (title) send(title, rule, null, `🎯 Goal set for ${s.first}: ${title}`); }
+    if (e.target.closest("#gCancel")) { panel.goalItem = null; panelDirty = false; renderPanel(); }
+});
+function wireGoalForm(s, send) {
   const kind = $("#gKind");
   if (!kind) return;
   const show = () => document.querySelectorAll("#dBody .gp").forEach(el => { el.style.display = el.classList.contains("gp-" + kind.value) ? "" : "none"; });
   kind.onchange = show; show();
   $("#dBody").querySelectorAll("input, select").forEach(el => el.addEventListener("input", () => { panelDirty = true; }));
-  const send = oneAtATime(async (title, rule, msg) => {
-    try { await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title, rule}); panelDirty = false; toast(msg); await refresh(true); renderPanel(); }
-    catch (e) { toast("Couldn't save: " + e.message, true); }
-  }, () => $("#gSave"));
   $("#gSave").onclick = () => {
     const title = $("#gTitle").value.trim();
     if (!title) { $("#gTitle").focus(); return toast("Give the goal a name first", true); }
@@ -6183,9 +6184,8 @@ function wireGoal(s) {
     if (k === "age") rule.age = $("#gAge").value;
     if (k === "aspiration") rule.aspiration = $("#gAsp").value;
     if (k === "manual") rule.done = $("#gDone").checked;
-    send(title, rule, "Goal saved ✓");
+    send(title, rule, panel.goalItem || null, panel.goalItem ? "Goal saved ✓" : `🎯 Goal added for ${s.first}`);
   };
-  $("#gDel") && ($("#gDel").onclick = async () => { if (await sure("Remove this goal?", "The goal and its progress go from this Sim's page and the table.", "Remove goal", true)) send("", null, "Goal removed"); });
 }
 
 /* ---------- history / what's new ---------- */
@@ -6302,7 +6302,7 @@ function describe(c) {
       if (c.old === "aspiration_free") return `🎓 Aspiration changed: ${esc(c.new)} <span class="hint">(University's free sophomore change)</span>`;
       return `🎮 ${esc(c.old)}${c.new ? ": " + esc(c.new) : ""}`;
     case "sophomore": return "🎓 Sophomore year: University's free aspiration change";
-    case "goal": return `🏆 Achieved their custom goal: <b>${esc(c.new)}</b>`;
+    case "goal": return `🎯 Reached their goal: <b>${esc(c.new)}</b>`;
     case "custom_ltw": return c.new ? `🎯 Custom goal set: ${esc(c.new)}` : `Custom goal removed (was ${esc(c.old)})`;
     case "best": return c.new ? `⭐ Became best friends with ${esc(c.new)}` : `No longer best friends with ${esc(c.old)}`;
     case "crush": return c.new ? `💘 Has a crush on ${esc(c.new)}` : `Got over their crush on ${esc(c.old)}`;
@@ -7537,8 +7537,8 @@ function planItems(f) {
         .map(([k, need]) => k === "friends" ? `${need} family friends` : `${SKILLS.find(x => x[0] === k)?.[1]} ${need}`);
       bits.push(miss.length ? `💼 promotion needs ${miss.join(", ")}` : "💼 ready for a promotion");
     }
-    const g = data.goals?.[s.guid];
-    if (g && !g.achieved_at) bits.push(`🎯 goal: ${g.title}`);
+    const g = simGoals(s.guid).find(x => !x.achieved_at);
+    if (g) bits.push(`🎯 goal: ${g.title}`);
     if (s.grade && /[DF]/.test(s.grade)) bits.push(`📚 school grade ${s.grade}`);
     if (s.wants?.length) bits.push(`⭐ wants: ${s.wants.slice(0, 2).join(", ")}`);
     if (bits.length) out.push([fullName(s), bits]);
@@ -8162,7 +8162,9 @@ const chalScore = c => !c || !c.score ? "?" : c.score.percent != null ? `${chalN
 const chalName = c => chal?.presets?.[c?.data?.preset] || "Challenge";
 function challengeBadge(famId) {
   const c = challengeFor(famId);
-  return c ? `<button class="tag chal" data-chal="${c.id}" title="${esc(chalName(c))}: open it">${ic("🏆")} ${chalScore(c)}<span class="sr"> (${esc(chalName(c))})</span></button>` : "";
+  if (!c) return "";
+  const left = (c.score?.items || []).filter(i => i.kind === "sim_goal" && !i.done).length;
+  return `<button class="tag chal" data-chal="${c.id}" title="${esc(chalName(c))}: open it">${ic("🏆")} ${chalScore(c)}${left ? ` · ${left} goal${left === 1 ? "" : "s"} left` : ""}<span class="sr"> (${esc(chalName(c))})</span></button>`;
 }
 function challengeLine(f) {
   if (!f.household) return "";
@@ -8269,6 +8271,11 @@ function chalEditHtml(c) {
   const d = c.data, kinds = chal.kinds || {}, adv = d.preset === "advanced";
   const optHtml = (it, name, type) => {
     const v = it.opts[name];
+    if (it.kind === "sim_goal") {   // who and what: changed on the Sim's own page
+      if (name !== "sim") return "";
+      const who = simsByGuid().get(v);
+      return `for ${who ? `<button class="simlink" data-open-sim="${esc(v)}">${esc(fullName(who))}</button>` : "a Sim who's gone"} · ${esc(ruleText(it.opts.rule))}`;
+    }
     if (type === "bool") return `<label><input type="checkbox" data-o="${name}" ${v ? "checked" : ""}> ${esc(name.replace(/_/g, " "))}</label>`;
     if (type === "int") return `<label>${esc(name.replace(/_/g, " "))} <input type="number" step="1" data-o="${name}" value="${v ?? ""}"></label>`;
     if (type === "strs") return `<label>${esc(name)} <input data-o="${name}" data-list value="${esc((v || []).join(", "))}" title="Separate them with commas"></label>`;
@@ -8283,7 +8290,7 @@ function chalEditHtml(c) {
       + `<label><input type="checkbox" data-f="on" ${it.on ? "checked" : ""}> on</label>`
       + `<button class="btn link small" data-chal-del="${it.id}" aria-label="Remove ${esc(it.label)}">✕</button>`
       + `<small class="hint" style="flex-basis:100%;margin:0">${esc(kinds[it.kind]?.label || it.kind)} ${Object.entries(kinds[it.kind]?.opts || {}).map(([n, t]) => optHtml(it, n, t)).join(" ")}</small></div>`).join("")
-    + `<p style="margin-top:12px"><select id="chalKind" aria-label="Kind of item">${Object.entries(kinds).map(([k, v]) => `<option value="${k}">${esc(v.label)}${v.auto ? "" : " (you keep it)"}</option>`).join("")}</select> <button class="btn small" data-chal-add>＋ Add an item</button></p>`;
+    + `<p style="margin-top:12px"><select id="chalKind" aria-label="Kind of item">${Object.entries(kinds).filter(([k]) => k !== "sim_goal").map(([k, v]) => `<option value="${k}">${esc(v.label)}${v.auto ? "" : " (you keep it)"}</option>`).join("")}</select> <button class="btn small" data-chal-add>＋ Add an item</button></p>`;
 }
 function renderChallengeList() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏆</span><div class="d-title"><h2 id="dName">Challenges</h2><p>Scored from your saves in ${esc(data.name)}</p></div>` + closeBtn;

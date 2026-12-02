@@ -21,6 +21,71 @@ HEX8 = re.compile(r"[0-9a-f]{8}")
 MAX_ITEMS, MAX_IDS, MAX_MINI = 120, 2000, 20
 OVERFLOW, NO_OVERFLOW, CATEGORY_MAX = "Overflow", {"Ghosts"}, 10
 
+# ---------- a goal for one Sim (until v6.84 these were the separate "custom goals") ----------
+AGE_ORDER = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
+RULES = {
+    "career_level": "Reach a career level",
+    "funds": "Family Funds of at least",
+    "married": "Get married",
+    "age": "Reach a life stage",
+    "aspiration": "Have an aspiration",
+    "manual": "Tick it off yourself",
+}
+
+
+def rule_met(rule, sim):
+    kind = rule.get("kind")
+    if kind == "career_level":
+        return (bool(sim.get("career")) and sim.get("career") == rule.get("career")
+                and sim.get("job") != "Retired" and int(sim.get("level") or 0) >= int(rule.get("level") or 0))
+    if kind == "funds":
+        return sim.get("funds") is not None and int(sim["funds"]) >= int(rule.get("amount") or 0)
+    if kind == "married":
+        p = sim.get("partner") or ""
+        return bool(p) and "(" not in p
+    if kind == "age":
+        a, target = sim.get("age"), rule.get("age")
+        return a in AGE_ORDER and target in AGE_ORDER and AGE_ORDER.index(a) >= AGE_ORDER.index(target)
+    if kind == "aspiration":
+        return sim.get("aspiration") == rule.get("aspiration")
+    if kind == "manual":
+        return bool(rule.get("done"))
+    return False
+
+
+def _rule(v, what):
+    """A goal's rule, checked: its kind and only the fields that kind uses."""
+    if not isinstance(v, dict) or v.get("kind") not in RULES:
+        raise ValueError(f"{what} isn't a goal the tracker understands.")
+    k, out = v["kind"], {"kind": v["kind"]}
+    if k == "career_level":
+        out["career"] = _text(v.get("career") or "", 100, "The career")
+        lv = v.get("level")
+        if isinstance(lv, bool) or not isinstance(lv, int):
+            raise ValueError("The career level must be a whole number.")
+        out["level"] = _num(lv, 1, 10, "The career level")
+    elif k == "funds":
+        am = v.get("amount")
+        if isinstance(am, bool) or not isinstance(am, (int, float)):
+            raise ValueError("The amount must be a number.")
+        out["amount"] = int(_num(am, 0, 10**9, "The amount"))
+    elif k == "age":
+        if v.get("age") not in AGE_ORDER:
+            raise ValueError("That isn't a life stage.")
+        out["age"] = v["age"]
+    elif k == "aspiration":
+        out["aspiration"] = _text(v.get("aspiration") or "", 100, "The aspiration")
+    elif k == "manual":
+        out["done"] = bool(v.get("done"))
+    return out
+
+
+def sim_goal_item(item_id, sim, title, rule):
+    """A goal item about one Sim: 0 points, so adding it never changes a challenge's score."""
+    return {"id": item_id, "kind": "sim_goal", "label": title, "mode": "goal", "points": 0, "cap": None, "round": None,
+            "category": None, "on": True, "opts": {"sim": sim, "rule": rule}}
+
+
 GAME_EVENTS = ("shrink", "reload", "aspiration")   # what the tracker bridge can see (Kaching can't be: no live money)
 # Each kind: what the player sees, whether the tracker counts it itself, and its options (name -> type).
 KINDS = {
@@ -42,6 +107,7 @@ KINDS = {
     "game_event": {"label": "Seen in the game (needs the tracker bridge)", "auto": True, "opts": {"event": "str"}},
     "manual_count": {"label": "You keep count", "auto": False, "opts": {}},
     "manual_check": {"label": "You tick it", "auto": False, "opts": {}},
+    "sim_goal": {"label": "A goal for one Sim", "auto": True, "opts": {"sim": "str", "rule": "rule"}},
 }
 
 
@@ -79,6 +145,8 @@ def _opt(kind, name, v, t):
         if not isinstance(v, list) or len(v) > 50:
             raise ValueError(f"{what} must be a list.")
         return [_text(s, 100, what) for s in v]
+    if t == "rule":
+        return _rule(v, what)
     raise ValueError(f"{what} isn't known.")
 
 
@@ -110,6 +178,8 @@ def _item(it):
            "opts": {k: _opt(kind, k, v, spec[k]) for k, v in opts.items()}}
     if kind == "game_event" and out["opts"].get("event") not in GAME_EVENTS:
         raise ValueError("The tracker doesn't know that kind of thing seen in the game.")
+    if kind == "sim_goal" and (not HEX8.fullmatch(out["opts"].get("sim") or "") or "rule" not in out["opts"]):
+        raise ValueError("A Sim's goal needs its Sim and what counts as done.")
     return out
 
 
@@ -142,6 +212,9 @@ def validate(data):
     if not isinstance(mini, list) or len(mini) > MAX_MINI or not all(isinstance(m, dict) for m in mini):
         raise ValueError(f"At most {MAX_MINI} mini-challenges.")
     packs = data.get("packs")
+    met = data.get("met") or {}
+    if not isinstance(met, dict) or len(met) > MAX_ITEMS:
+        raise ValueError("The goals that came true aren't ones the tracker understands.")
     out = {
         "v": 1, "preset": data["preset"], "fam": fam, "founder": founder,
         "started": _num(data.get("started"), 0, 10**11, "The start time"),
@@ -157,6 +230,8 @@ def validate(data):
                             "points": _num((m or {}).get("points"), 0, 10, "A mini-challenge's points"),
                             "kept": bool((m or {}).get("kept")), "id": (m or {}).get("id")} for m in mini]),
         "packs": None if packs is None else _num(packs, 0, 50, "Packs"),
+        # when each Sim's goal first came true (kept, so a goal stays done if a Sim later retires or moves)
+        "met": {_text(k, 8, "A goal's item"): _num(v, 0, 10**11, "A time") for k, v in met.items() if k in {i["id"] for i in items}},
     }
     return out
 
@@ -319,7 +394,7 @@ def new_challenge(fam_id, preset, founder, now):
         raise ValueError("Unknown kind of challenge.")
     return {"v": 1, "preset": preset, "fam": fam_id, "founder": founder, "started": now, "ended": None,
             "items": copy.deepcopy(PRESETS.get(preset, [])), "manual": {}, "checks": {}, "off": [], "confirm": [],
-            "friends_max": None, "mini": [], "packs": None}
+            "friends_max": None, "mini": [], "packs": None, "met": {}}
 
 
 # ---------- scoring ----------
@@ -779,6 +854,15 @@ class _Run:
                                   _when(self.died.get(g, 0)) if o.get("died") else None, check=self.unsure(g)))
         return out
 
+    def sim_goal(self, it):
+        """A goal for one Sim: done once its rule has been met (the time is kept in "met" at each save)."""
+        g, rule = it["opts"].get("sim"), it["opts"].get("rule") or {"kind": "manual"}
+        when = self.c.get("met", {}).get(it["id"])
+        s = self.ctx.sims.get(g)
+        if when is None and not (s and rule_met(rule, s)):
+            return []
+        return [_award(it, g, g, f"{_name(self.ctx, g)}: {it['label']}", when)]
+
     def career_top(self, it):
         seen, out = set(), []
         for g, k, when, i, _, chk in self.family_memories(lambda k: k.startswith(CAREER_TOP)):
@@ -906,6 +990,8 @@ def score(ctx, c):
     if c["mini"]:
         cats["Mini-challenges"], _ = {"name": "Mini-challenges", "score": mini, "overflow": 0, "on": True}, order.append("Mini-challenges")
     for it, i in zip(c["items"], items):
+        if it["mode"] == "goal" and not it["points"]:
+            continue   # a 0-point goal (a Sim's goal) doesn't open a category, so it never changes the score
         name = it["category"] or "Other"
         if i["score"] < 0 or name == OVERFLOW:
             overflow += i["score"]          # Overflow takes every penalty

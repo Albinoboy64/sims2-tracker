@@ -112,36 +112,9 @@ VERSIONED_TABLES = ("families", "sims", "changes", "notes", "journal", "hood_ima
                     "challenges")
 TIMED = {"changes": "stamp", "stats": "stamp", "plays": "stamp", "journal": "created", "map_states": "stamp"}
 
-# ---------- custom lifetime wants (tracker goals) ----------
-AGE_ORDER = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"]
-RULES = {
-    "career_level": "Reach a career level",
-    "funds": "Family Funds of at least",
-    "married": "Get married",
-    "age": "Reach a life stage",
-    "aspiration": "Have an aspiration",
-    "manual": "Tick it off yourself",
-}
-
-
-def rule_met(rule, sim):
-    kind = rule.get("kind")
-    if kind == "career_level":
-        return (bool(sim.get("career")) and sim.get("career") == rule.get("career")
-                and sim.get("job") != "Retired" and int(sim.get("level") or 0) >= int(rule.get("level") or 0))
-    if kind == "funds":
-        return sim.get("funds") is not None and int(sim["funds"]) >= int(rule.get("amount") or 0)
-    if kind == "married":
-        p = sim.get("partner") or ""
-        return bool(p) and "(" not in p
-    if kind == "age":
-        a, target = sim.get("age"), rule.get("age")
-        return a in AGE_ORDER and target in AGE_ORDER and AGE_ORDER.index(a) >= AGE_ORDER.index(target)
-    if kind == "aspiration":
-        return sim.get("aspiration") == rule.get("aspiration")
-    if kind == "manual":
-        return bool(rule.get("done"))
-    return False
+# ---------- goals for one Sim: since v6.85 they're goal items in the household's challenge (see challenges.py) ----------
+from challenges import AGE_ORDER, RULES, rule_met  # noqa: E402  (kept importable from here)
+import challenges as _chal  # noqa: E402
 
 
 def _same_path(a, b):
@@ -312,6 +285,7 @@ class Store:
                 self.conn.commit()
         self._migrate_notes_column()
         self._migrate_hood_flags()
+        self._migrate_goals()
         self.install_of_hood = None   # set by the server: hood -> the install that plays it (play sessions per edition)
         self._ages = {}   # hood -> (fingerprint of its stats rows, [(stamp, age bars)]): see _age_rows
         if not self.setting("faces_from_stages"):   # v6.15: current portraits came from face_stages, so drop the copies
@@ -759,36 +733,143 @@ class Store:
                 [{"date": d, "label": label, "sims": len(x.get("sims") or [])} for d, label, x in snaps])))
         return len(rows)
 
-    # ---------- custom LTWs ----------
+    # ---------- a Sim's goals: goal items ("sim_goal") in their household's challenge ----------
     def _check_goals(self, hood, sims, stamp):
-        """Mark custom LTWs achieved the first time their rule is met (caller holds the lock)."""
-        for r in self.conn.execute("SELECT * FROM goals WHERE hood=? AND achieved_at IS NULL", (hood,)).fetchall():
-            s = sims.get(r["guid"])
-            if s and rule_met(json.loads(r["rule"]), s):
-                self.conn.execute("UPDATE goals SET achieved_at=? WHERE hood=? AND guid=?", (stamp, hood, r["guid"]))
-                self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new) VALUES (?,?,?,?,?,?)",
-                                  (hood, r["guid"], stamp, "goal", "", r["title"]))
+        """Keep the time each Sim's goal in a running challenge first comes true, with a History entry
+        (caller holds the lock). A challenge that can't be read is left alone."""
+        for r in self.conn.execute("SELECT id, data FROM challenges WHERE hood=? AND ended IS NULL", (hood,)).fetchall():
+            try:
+                data = json.loads(r["data"])
+                met, items = data.setdefault("met", {}), data.get("items") or []
+            except (ValueError, TypeError, AttributeError):
+                continue
+            changed = False
+            for it in items:
+                if not isinstance(it, dict) or it.get("kind") != "sim_goal" or not it.get("on", True) or it.get("id") in met:
+                    continue
+                g = (it.get("opts") or {}).get("sim")
+                s = sims.get(g)
+                if s and rule_met((it.get("opts") or {}).get("rule") or {}, s):
+                    met[it["id"]] = stamp
+                    changed = True
+                    self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new) VALUES (?,?,?,?,?,?)",
+                                      (hood, g, stamp, "goal", "", it.get("label") or ""))
+            if changed:
+                self.conn.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(data), hood, r["id"]))
 
     def goals(self, hood):
+        """{guid: [goal]} for every Sim with a goal in one of their household's challenges (running ones first)."""
+        out = {}
         with self.lock:
-            return {r["guid"]: {"title": r["title"], "rule": json.loads(r["rule"]), "created": r["created"],
-                                "achieved_at": r["achieved_at"]}
-                    for r in self.conn.execute("SELECT * FROM goals WHERE hood=?", (hood,))}
+            rows = self.conn.execute("SELECT id, fam_id, ended, data FROM challenges WHERE hood=? ORDER BY ended IS NOT NULL, created",
+                                     (hood,)).fetchall()
+        for r in rows:
+            try:
+                data = json.loads(r["data"])
+                met = data.get("met") or {}
+                for it in data.get("items") or []:
+                    if it.get("kind") != "sim_goal" or not it.get("on", True):
+                        continue
+                    o = it.get("opts") or {}
+                    out.setdefault(o.get("sim"), []).append({
+                        "item": it["id"], "chal": r["id"], "fam": r["fam_id"], "title": it.get("label") or "",
+                        "rule": o.get("rule") or {"kind": "manual"}, "achieved_at": met.get(it["id"]), "ended": r["ended"]})
+            except (ValueError, TypeError, AttributeError, KeyError):
+                continue
+        return out
 
-    def set_goal(self, hood, guid, title, rule):
+    def _sim_household(self, hood, guid):
+        """The household a Sim lives in now, or None (townies, Sims who left, the Family Bin counts as a household)."""
+        row = self.conn.execute("SELECT data, gone FROM sims WHERE hood=? AND guid=?", (hood, guid)).fetchone()
+        if not row or row["gone"]:
+            return None
+        fid = json.loads(row["data"]).get("family_id")
+        fam = self.conn.execute("SELECT fam_id FROM families WHERE hood=? AND fam_id=? AND household=1 AND present=1",
+                                (hood, fid)).fetchone() if fid is not None else None
+        return fam["fam_id"] if fam else None
+
+    def _goal_challenge(self, hood, fam_id):
+        """(id, data) of the household's running challenge, starting a Custom one if it has none (caller holds the lock)."""
+        r = self.conn.execute("SELECT id, data FROM challenges WHERE hood=? AND fam_id=? AND ended IS NULL", (hood, fam_id)).fetchone()
+        if r:
+            return r["id"], json.loads(r["data"])
+        cid, now = os.urandom(4).hex(), time.time()
+        data = _chal.validate(_chal.new_challenge(fam_id, "custom", None, now))
+        self.conn.execute("INSERT INTO challenges VALUES (?,?,?,?,?,?)", (hood, cid, fam_id, now, None, json.dumps(data)))
+        return cid, data
+
+    def set_goal(self, hood, guid, title, rule, item=None):
+        """Add a goal for a Sim to their household's challenge (starting a Custom challenge if none is running), or
+        change or remove one (item: its id; no title removes it). Returns an error message, or None."""
         with self.lock, self.conn:
-            old = self.conn.execute("SELECT title FROM goals WHERE hood=? AND guid=?", (hood, guid)).fetchone()
-            if not title:
-                self.conn.execute("DELETE FROM goals WHERE hood=? AND guid=?", (hood, guid))
+            if item:
+                r = next((x for x in self.conn.execute("SELECT id, data FROM challenges WHERE hood=?", (hood,)).fetchall()
+                          if any(i.get("id") == item and i.get("kind") == "sim_goal" for i in json.loads(x["data"]).get("items") or [])), None)
+                if not r:
+                    return "That goal isn't there any more."
+                cid, data = r["id"], json.loads(r["data"])
             else:
-                self.conn.execute("INSERT OR REPLACE INTO goals VALUES (?,?,?,?,?,NULL)",
-                                  (hood, guid, title, json.dumps(rule), time.time()))
+                if not title:
+                    return None
+                fam = self._sim_household(hood, guid)
+                if fam is None:
+                    return "Goals belong to a household's challenge, and this Sim doesn't live in a household. Write a note instead."
+                cid, data = self._goal_challenge(hood, fam)
+            old = next((i for i in data["items"] if i.get("id") == item), None)
+            if item and not title:
+                data["items"] = [i for i in data["items"] if i.get("id") != item]
+                data.get("met", {}).pop(item, None)
+            elif old:
+                old["label"], old["opts"] = title, {"sim": guid, "rule": rule}
+                if rule.get("kind") == "manual" and not rule.get("done"):
+                    data.get("met", {}).pop(item, None)
+            else:
+                data["items"].append(_chal.sim_goal_item(os.urandom(4).hex(), guid, title, rule))
+            try:
+                data = _chal.validate(data)
+            except ValueError as e:
+                return str(e)
+            self.conn.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(data), hood, cid))
             self.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
-                              (hood, guid, time.time(), "custom_ltw", old["title"] if old else "", title, "you"))
-            # It may already be met by the current save.
+                              (hood, guid, time.time(), "custom_ltw", old["label"] if old else "", title, "you"))
             row = self.conn.execute("SELECT data FROM sims WHERE hood=? AND guid=?", (hood, guid)).fetchone()
-            if title and row:
+            if title and row:   # it may already be met by the current save
                 self._check_goals(hood, {guid: json.loads(row["data"])}, time.time())
+        return None
+
+    def _migrate_goals(self):
+        """v6.85: each custom goal becomes a goal item in its Sim's household's challenge (a Custom challenge is started
+        if none is running), keeping its words, rule and the time it came true. A Sim with no household gets the goal
+        as a note instead. Runs once; the old goals table stays, unread, so the previous version still has it."""
+        if self.setting("goals_in_challenges"):
+            return
+        with self.lock, self.conn:
+            for r in self.conn.execute("SELECT * FROM goals ORDER BY created").fetchall():
+                hood, guid, title = r["hood"], r["guid"], (r["title"] or "").strip()
+                if not title:
+                    continue
+                try:
+                    rule = _chal._rule(json.loads(r["rule"]) if r["rule"] else {"kind": "manual"}, "A goal")
+                except (ValueError, TypeError):
+                    rule = {"kind": "manual", "done": bool(r["achieved_at"])}
+                fam = self._sim_household(hood, guid)
+                if fam is None:
+                    done = f" ✓ came true {time.strftime('%d %b %Y', time.localtime(r['achieved_at']))}" if r["achieved_at"] else ""
+                    now = time.time()
+                    self.conn.execute("INSERT INTO journal (hood, subject, text, created, updated) VALUES (?,?,?,?,?)",
+                                      (hood, guid, f"Old goal: {title}{done}", now, now))
+                    continue
+                try:
+                    cid, data = self._goal_challenge(hood, fam)
+                    iid = os.urandom(4).hex()
+                    data["items"].append(_chal.sim_goal_item(iid, guid, title, rule))
+                    if r["achieved_at"]:
+                        data.setdefault("met", {})[iid] = r["achieved_at"]
+                    data = _chal.validate(data)
+                except (ValueError, TypeError, KeyError):
+                    continue   # a challenge that can't take it (full, or unreadable): the goal stays in the old table
+                self.conn.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(data), hood, cid))
+            self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", ("goals_in_challenges", json.dumps(True)))
 
     # ---------- challenges (challenges.py keeps the format; the data is one JSON text per challenge) ----------
     def challenges(self, hood):
