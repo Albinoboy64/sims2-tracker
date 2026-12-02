@@ -384,7 +384,10 @@
       const f = data.families.find(x => x.household && x.lot && x.members.length);
       const s = simsByGuid().get(f.members[0]);
       openPanel({kind: "sim", guid: s.guid, tab: "goal"});
-      await until(() => q("#gSave") || q("#dBody .hint"), "the Goals tab");
+      await until(() => q("#goalCard [data-goal-new]"), "the goal card on Overview (an old 'goal' link opens it)");
+      eq(panel.tab, "overview", "the old Goals tab link didn't open Overview");
+      q("#goalCard [data-goal-new]").click();
+      await until(() => q("#gSave"), "the goal form");
       const before = simGoals(s.guid).length;
       q("#gTitle").value = "A goal from the checks"; q("#gKind").value = "manual"; q("#gKind").dispatchEvent(new Event("change"));
       q("#gSave").click();
@@ -395,6 +398,36 @@
       q(`#dBody [data-goal-del="${g.item}"]`).click();
       await until(() => simGoals(s.guid).length === before, "the goal removed");
       await until(() => q("#toast [data-toast-act], #toast button")?.textContent.includes("Undo"), "Undo after removing a goal");
+      await closeAll();
+    });
+
+    await check("v6.87: a Sim's page: four tabs, chips, the Heir button, the goal card with progress, a jump bar, and Story view in History", async () => {
+      const f = data.families.find(x => x.household && x.lot && x.members.length > 1);
+      const s = simsByGuid().get(f.members[0]);
+      openPanel({kind: "sim", guid: s.guid, tab: "overview"});
+      await until(() => q("#goalCard"), "the Sim's Overview");
+      eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["overview", "rels", "notes", "history"], "the tabs");
+      ok(!q("#heirChk") && !/Latest note/.test(q("#dBody").textContent), "the Heir tick box or Latest note is still on Overview");
+      ok(q(".d-chips")?.textContent.includes(s.age), "the life stage chip is missing");
+      ok(q("#dActions [data-lookalikes]") && q("#dActions [data-act='tree']"), "Similar faces or Family tree went missing from the ⋯ menu");
+      const was = isHeir(s);
+      q("#dActions [data-heir]").click();
+      await until(() => isHeir(s) !== was, "the Heir button");
+      await until(() => q("#dActions [data-heir]")?.getAttribute("aria-pressed") === String(!was), "the Heir button pressed");
+      q("#dActions [data-heir]").click();
+      await until(() => isHeir(s) === was, "the Heir button again");
+      eq(goalProgress({career: "Medical", level: 6}, {kind: "career_level", career: "Medical", level: 10}).pct, 60, "career level progress");
+      eq(goalProgress({funds: 25000}, {kind: "funds", amount: 100000}).text, `${money(25000)} of ${money(100000)}`, "funds progress");
+      eq(goalProgress({age: "Teen"}, {kind: "age", age: "Adult"}).pct, Math.round(100 * 3 / 5), "life stage progress");
+      ok(goalProgress({}, {kind: "manual"}) === null, "a tick-it-yourself goal has a bar");
+      ok(q(".jump [data-jump]"), "no jump bar");
+      ok(qa("#dBody details.fold summary").some(x => /Tracker info/.test(x.textContent)), "Tracker info isn't folded");
+      openPanel({kind: "sim", guid: s.guid, tab: "story"});
+      await until(() => q("#histBody .story") || /Couldn't load the story/.test(q("#histBody")?.textContent || ""), "the Story view (an old 'story' link opens it)");
+      eq([panel.tab, q('[data-story-view="1"]').getAttribute("aria-pressed")], ["history", "true"], "Story view inside History");
+      q('[data-story-view="0"]').click();
+      await until(() => q("#histBody") && !q("#histBody .story") && !/Loading/.test(q("#histBody").textContent), "the list of what happened");
+      ok(q(".hist-more [data-old-copies]"), "Add history from old copies isn't under ⋯");
       await closeAll();
     });
 

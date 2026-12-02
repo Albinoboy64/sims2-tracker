@@ -122,12 +122,15 @@ Every household in the neighborhood, in your rotation order: names, faces, life
 stages, when each Sim grows up, zodiac, aspirations, Lifetime Wants, careers,
 jobs, hobbies, Family Funds and partners, all straight from your save.
 
-- **Click a Sim's name** for everything about them, in tabs: *Overview*,
-  *Relationships*, *Notes*, *Goals*, *Story* (every life-stage portrait,
-  their family, the game's own memories and milestones, which you can save as a picture) and *History*.
+- **Click a Sim's name** for everything about them, in tabs: *Overview* (their
+  goals first, then everything from the save, with links to jump to each part),
+  *Relationships*, *Notes* and *History*. History's *Story view* shows every
+  life-stage portrait, their family, the game's own memories and milestones,
+  which you can save as a picture. The header has 💖/👎 Looks, 👑 Heir, Find a
+  partner and their household; ⋯ has Similar faces and the family tree.
 - **Goals:** a Sim's goals are kept in their household's challenge (see
-  Challenges), so there's one place for everything you're aiming for. Use the
-  Goals tab on their page (top of their career, next promotion, get married, grow
+  Challenges), so there's one place for everything you're aiming for. Press
+  **＋ Goal for …** on the goal card at the top of their Overview (top of their career, next promotion, get married, grow
   up, Family Funds of §100,000…, or your own words): if the household has no
   challenge, a Custom one starts for them. The tracker ticks each goal off when it
   comes true. Goals stay in the tracker: they don't appear in the game.
