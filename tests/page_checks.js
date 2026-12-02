@@ -972,7 +972,9 @@
       panel.f3d.twins = true; renderPanel();
       await until(() => q(".f3d-desc"), "the 3D results");
       const out = q("#f3dOut").textContent;
-      ok(/Parent 1 · carries the baby/.test(out), "Beatrice isn't shown as carrying the baby");
+      ok(/Beatrice\s*Carries the baby/.test(q(".f3d-par").textContent) && !/Parent [12]/.test(out), "Beatrice isn't shown as carrying the baby (in plain words)");
+      const caps = qa(".f3d-par figcaption").map(c => Math.round(c.getBoundingClientRect().top)), tiles = qa(".f3d-par figure > :first-child").map(c => Math.round(c.getBoundingClientRect().top));
+      ok(caps.length === 2 && caps[0] === caps[1] && tiles[0] === tiles[1], `the parent tiles don't line up (faces at ${tiles}, names at ${caps})`);
       ok(/a possible twin \(a boy\)/.test(out), "the twin isn't shown");
       ok(/Dominant face parts.*nose/.test(out) && /From Arthur/.test(out) && /From Beatrice/.test(out), "face parts aren't shown by parent");
       panel.f3d.data = {...panel.f3d.data, baby: {skin: ["Light", "#c79378"], eyes: ["Green", "#355b4e"]}}; renderPanel();

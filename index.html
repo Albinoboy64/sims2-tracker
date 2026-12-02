@@ -740,28 +740,41 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-tree .face.big { width: 100%; height: auto; aspect-ratio: 264 / 320; border-radius: 12px; font-size: 1.5rem; display: flex; align-items: center; justify-content: center; }
 .f3d-tree figcaption { font-size: 0.75rem; color: var(--muted); margin-top: 3px; line-height: 1.25; }
 .f3d-tree figcaption b { color: var(--ink); font-size: 0.8125rem; }
-.f3d-par { display: grid; grid-template-columns: minmax(0, 118px) 34px minmax(0, 118px); justify-content: center; align-items: center; }
-.f3d-par .wed { text-align: center; font-size: 1.25rem; color: var(--accent); position: relative; align-self: stretch; display: flex; align-items: center; justify-content: center; }
+.f3d-par { display: grid; grid-template-columns: minmax(0, 124px) 40px minmax(0, 124px); grid-template-rows: auto auto; justify-content: center; align-items: start; }
+.f3d-par figure { display: grid; grid-row: 1 / span 2; grid-template-rows: subgrid; }
+.f3d-par figcaption { min-height: 2.5em; }
+.f3d-par .wed { grid-column: 2; grid-row: 1; text-align: center; font-size: 1.25rem; color: var(--accent); position: relative; align-self: stretch; display: flex; align-items: center; justify-content: center; }
+.f3d-par .wed-down { grid-column: 2; grid-row: 2; align-self: stretch; justify-self: center; width: 0; border-left: 2px solid var(--line3d); }
 .f3d-par .wed::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--line3d); z-index: 0; }
 .f3d-par .wed::after { content: ""; position: absolute; left: calc(50% - 1px); top: 50%; bottom: 0; border-left: 2px solid var(--line3d); }
 .f3d-par .wed span { position: relative; z-index: 1; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); padding: 0 2px; }
 .f3d-down { height: 10px; width: 0; margin: 0 auto; border-left: 2px solid var(--line3d); }
-.f3d-kids { --n: 5; --gap: 6px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--gap); position: relative; padding-top: 14px; }
+.f3d-kids { --n: 5; --gap: 8px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--gap); position: relative; padding-top: 14px; }
 .f3d-kids::before { content: ""; position: absolute; top: 0; border-top: 2px solid var(--line3d);
   left: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); right: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); }
 .f3d-kids figure::before { content: ""; position: absolute; top: -14px; left: 50%; height: 14px; border-left: 2px solid var(--line3d); }
 .f3d-desc { font-size: 0.8125rem; margin: 10px 0 0; display: grid; gap: 4px; }
-.f3d-zoom { position: absolute; top: 3px; right: 3px; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--ink); font-size: 1rem; line-height: 1; cursor: zoom-in; padding: 0; }
-.f3d-zoom:hover, .f3d-zoom:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.f3d-zoom { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 6px; border: 1px solid rgb(255 255 255 / .22); background: rgb(0 0 0 / .38); color: #fff; font-size: .875rem; line-height: 1; cursor: zoom-in; padding: 0; }
+.f3d-kids .f3d-zoom { width: 24px; height: 24px; top: 3px; right: 3px; font-size: .8125rem; }
+.f3d-zoom:hover, .f3d-zoom:focus-visible { background: rgb(0 0 0 / .6); box-shadow: 0 0 0 2px var(--accent); }
 
 #f3dReal[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
-.f3d-big { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+.f3d-big { display: grid; grid-template-columns: auto minmax(230px, 270px); gap: 20px; align-items: stretch; justify-content: center; }
+@media (max-width: 760px) { .f3d-big { grid-template-columns: minmax(0, 1fr); } }
 .f3d-big canvas { height: min(72vh, 720px); width: auto; aspect-ratio: 264 / 320; max-width: 100%; border-radius: 14px; background: #1f2328; cursor: grab; touch-action: none; display: block; }
 .f3d-big canvas:active { cursor: grabbing; }
 .f3d-big canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.f3d-big-side { display: grid; gap: 10px; max-width: 220px; }
+.f3d-big-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.f3d-big-sec { display: grid; gap: 8px; }
+.f3d-big-sec .f3d-glabel { min-width: 0; }
 .f3d-big-side .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .f3d-big-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.f3d-big-tools .btn { justify-content: center; }
+.f3d-big-tools .sq { min-width: 34px; padding-left: 0; padding-right: 0; font-size: 1rem; }
+.f3d-big-steps .btn { flex: 1; }
+.f3d-big-end { margin-top: auto; display: grid; gap: 8px; }
+.f3d-big-end .btn { justify-content: center; }
+.f3d-big-cv { justify-self: center; }
 .f3d-big-tools [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
 .f3d-big-cv { position: relative; }
 .f3d-big-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--grey); font-size: 0.875rem; pointer-events: none; }
@@ -4952,7 +4965,7 @@ function storySave(st) {
     a.download = `${fullName(s)} story.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast("📷 Saved to your Downloads folder");
+    toast("Saved to your Downloads folder");
   });
 }
 
@@ -5602,7 +5615,7 @@ function f3dHtml(A, B) {
   const opts = (st?.data?.styles || []).map(s => `<option value="${esc(s)}"${st.style === s ? " selected" : ""}>${esc(s)}</option>`).join("");
   const sexSel = `<select id="f3dSex" aria-label="Girl or boy"><option value="">Girl or boy</option><option value="f"${st?.sex === "f" ? " selected" : ""}>Girl</option><option value="m"${st?.sex === "m" ? " selected" : ""}>Boy</option></select>`;
   return `<section class="f3d-hero" id="babyF3d" aria-label="3D faces">`
-    + `<h3>👶 See their children in 3D</h3>`
+    + `<h3>See their children in 3D</h3>`
     + (st?.data?.first_born ? `<p class="lead"><b>Likely first baby of your next play session (First-Born Syndrome): a copy of ${esc(simsByGuid().get(st.firstborn)?.first || "their first child")}</b>, drawn from that child's own genes and saved faces. Only boy or girl is rolled again: use the switch to see either.</p>`
       : st?.data ? `<p class="lead">${esc(A.first)} and ${esc(B.first)} on top, one of their possible children below at every age. Drag any face to turn them all.</p>`
       : `<p class="lead">One possible child as a baby, toddler, child, teen, adult and elder, made from ${esc(A.first)}'s and ${esc(B.first)}'s saved faces the way the game mixes them, with the game's own skin, eyes and hairstyles.</p>`)
@@ -5741,15 +5754,15 @@ function f3dShow(d, A, B) {
   for (const [r, w] of Object.entries(d.regions)) (by[w] ||= []).push(r);
   const reg = ["A", "B", "both"].filter(w => by[w]).map(w => `<div class="from"><b>${w === "both" ? "A mix of both" : "From " + esc(who[w])}:</b> ${esc(by[w].join(", "))}</div>`).join("");
   const nogenes = x => x.no_genes ? "passes on no genes" : "";
-  const role = i => [d.parent1 === "AB"[i] ? "Parent 1 · carries the baby" : "Parent 2", nogenes([A, B][i])].filter(Boolean).join(" · ");
+  const role = i => [d.parent1 === "AB"[i] ? "Carries the baby" : "", nogenes([A, B][i])].filter(Boolean).join(" · ").replace(/^./, c => c.toUpperCase());
   const big = (key, label) => `<button type="button" class="f3d-zoom" data-f3d-big="${key}" title="Bigger view" aria-label="Bigger view of ${esc(label)}">⤢</button>`;
   const parent = (p, i) => `<figure>${d.parents?.[i] ? `<canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(p.first)}, from their saved face"></canvas>${big("p" + i, p.first)}`
-      : faceHtml(p, "big", true)}<figcaption><b>${esc(p.first)}</b><br>${esc(role(i))}</figcaption></figure>`;
+      : faceHtml(p, "big", true)}<figcaption><b>${esc(p.first)}</b>${role(i) ? "<br>" + esc(role(i)) : ""}</figcaption></figure>`;
   const kid = d.sex === "f" ? "daughter" : "son";
   // As a baby: in the game every newborn has the same plain baby head, so only its skin and eye colours differ (said in words below)
   const babyWords = c => `${(c.baby.skin[0] || "?").toLowerCase()} skin and ${(c.baby.eyes[0] || "?").toLowerCase()} eyes`;
   out.innerHTML = `<div class="f3d-tree">`
-    + `<div class="f3d-par" role="group" aria-label="The parents">${parent(A, 0)}<div class="wed" aria-hidden="true"><span>♥</span></div>${parent(B, 1)}</div>`
+    + `<div class="f3d-par" role="group" aria-label="The parents">${parent(A, 0)}<div class="wed" aria-hidden="true"><span>♥</span></div><div class="wed-down" aria-hidden="true"></div>${parent(B, 1)}</div>`
     + `<div class="f3d-down" aria-hidden="true"></div>`
     + `<div class="f3d-kids" role="list" style="--n:${d.stages.length}">` + d.stages.map((s, i) =>
       `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="Their ${kid} as ${esc(aAge(s.age))}"></canvas>${big("k" + i, `their ${kid} as ${aAge(s.age)}`)}<figcaption>${esc(s.age)}</figcaption></figure>`).join("")
@@ -5810,7 +5823,7 @@ function f3dSave(out, d, A, B) {
     a.download = `${A.first} and ${B.first} 3D child ${d.seed}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast("📷 Saved to your Downloads folder");
+    toast("Saved to your Downloads folder");
   });
 }
 /* A Sim's page: "🤰 Expecting twins!" (from the pregnancy the game keeps in their inventory). */
@@ -6197,15 +6210,16 @@ function f3dBig(d, A, B, key) {
     stopSpin();
     $("#lbStages").innerHTML = `<div class="f3d-big"><div class="f3d-big-cv"><canvas id="f3dBigCv" width="264" height="320" tabindex="0" aria-label="${esc(it.title)}. Drag or use the arrow keys to turn, plus and minus to zoom."></canvas>`
       + `<div class="f3d-big-wait" id="f3dBigWait" aria-hidden="true">Loading the face…</div></div>`
-      + `<div class="f3d-big-side"><div class="chips" role="group" aria-label="Whose face">${items.map((x, i) => `<button type="button" class="chip-btn${i === cur ? " on" : ""}" data-f3d-pick="${i}" aria-pressed="${i === cur}">${esc(x.label)}</button>`).join("")}</div>`
+      + `<div class="f3d-big-side"><div class="f3d-big-sec"><span class="f3d-glabel" id="f3dBigWho">Whose face</span><div class="chips" role="group" aria-labelledby="f3dBigWho">${items.map((x, i) => `<button type="button" class="chip-btn${i === cur ? " on" : ""}" data-f3d-pick="${i}" aria-pressed="${i === cur}">${esc(x.label)}</button>`).join("")}</div>`
+      + `<div class="f3d-big-tools f3d-big-steps"><button type="button" class="btn small" data-f3d-step="-1" aria-label="The face before" title="The face before (←)"${cur ? "" : " disabled"}>‹ Previous</button>`
+      + `<button type="button" class="btn small" data-f3d-step="1" aria-label="The next face" title="The next face (→)"${cur < items.length - 1 ? "" : " disabled"}>Next ›</button></div></div>`
       + (colours(it) ? `<p class="f3d-big-looks">${esc(colours(it))}</p>` : "")
-      + `<div class="f3d-big-tools"><button type="button" class="btn small" data-f3d-step="-1" aria-label="The face before" title="The face before (←)"${cur ? "" : " disabled"}>‹ Previous</button>`
-      + `<button type="button" class="btn small" data-f3d-step="1" aria-label="The next face" title="The next face (→)"${cur < items.length - 1 ? "" : " disabled"}>Next ›</button></div>`
-      + `<div class="f3d-big-tools"><button type="button" class="btn small" data-f3d-zoom="1" aria-label="Zoom in">＋</button><button type="button" class="btn small" data-f3d-zoom="-1" aria-label="Zoom out">－</button>`
+      + `<div class="f3d-big-sec" role="group" aria-labelledby="f3dBigTurn"><span class="f3d-glabel" id="f3dBigTurn">Turn and zoom</span>`
+      + `<div class="f3d-big-tools"><button type="button" class="btn small sq" data-f3d-zoom="1" aria-label="Zoom in" title="Zoom in (+)">＋</button><button type="button" class="btn small sq" data-f3d-zoom="-1" aria-label="Zoom out" title="Zoom out (−)">－</button>`
       + `<button type="button" class="btn small" id="f3dBigReset">Face the front</button></div>`
-      + `<div class="f3d-big-tools"><button type="button" class="btn small" id="f3dSpin" aria-pressed="false" title="Turn the face slowly from side to side, as in Create-a-Sim">↻ Turn slowly</button>`
-      + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">📷 Save</button></div>`
-      + (ref ? `<p class="hint" style="margin:0">📏 Real sizes is on: every face is drawn to the same scale.</p>` : "") + `</div></div>`;
+      + `<div class="f3d-big-tools"><button type="button" class="btn small" id="f3dSpin" aria-pressed="false" title="Turn the face slowly from side to side, as in Create-a-Sim">Turn slowly</button></div></div>`
+      + `<div class="f3d-big-end">` + (ref ? `<p class="hint" style="margin:0">Real sizes is on: every face is drawn to the same scale.</p>` : "")
+      + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">Save picture</button></div></div></div>`;
     const cv = $("#f3dBigCv");
     f3dBigView = f3dView(cv, it.stage, ref, () => $("#f3dBigWait")?.remove());
     f3dBigView?.express(panel?.f3d?.expr ? d.expressions?.[panel.f3d.expr] || null : null);
@@ -6235,7 +6249,7 @@ function f3dBig(d, A, B, key) {
       a.download = `${it.title}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      toast("📷 Saved to your Downloads folder");
+      toast("Saved to your Downloads folder");
     });
     let drag = null;
     cv.onpointerdown = e => { stopSpin(); drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
@@ -6262,7 +6276,7 @@ function f3dBig(d, A, B, key) {
   const step = (by, again) => { const n = cur + by; if (n < 0 || n >= items.length) return; cur = n; show(); (again ? $(`[data-f3d-step="${again}"]`) : null)?.focus(); };
   const keys = e => { if (e.target.id !== "f3dBigCv" && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.target.matches("input, select, textarea")) { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); } };
   $("#lightbox").addEventListener("keydown", keys);
-  $("#lbNote").textContent = "Drag the face to turn it, sideways or up and down. Scroll, or use ＋ and －, to zoom. With the keyboard: arrow keys on the face turn it, + and − zoom; elsewhere ← and → move between faces. Lit like the game's own portraits.";
+  $("#lbNote").textContent = "Drag the face to turn it, sideways or up and down, and scroll to zoom. Keyboard: the arrow keys turn the face, + and − zoom, and elsewhere ← and → change face. Lit like the game's own portraits.";
   lbCleanup = () => { stopSpin(); f3dBigView?.close(); f3dBigView = null; $("#lightbox").removeEventListener("keydown", keys); };
   showLightbox();
   show();
@@ -8137,7 +8151,7 @@ function planSave(f) {
     a.download = `Next session ${f.name}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast("📷 Saved to your Downloads folder");
+    toast("Saved to your Downloads folder");
   });
 }
 function familyPromoHtml(f) {
