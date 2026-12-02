@@ -275,6 +275,42 @@ class Face3dTests(unittest.TestCase):
         self.assertIsNone(face3d.facepose(d + b"\x00"), "a byte left over: not a pose this reader understands")
         self.assertIsNone(face3d.facepose(d.replace(b"\x0d\x00", b"\x0e\x00")), "an unknown key format")
 
+    def test_head_pose_animations_read(self):
+        # the game's portrait head poses: bone names, a record per component, signed 16-bit keys (degrees x 128)
+        names = b"neck\x00head\x00"
+        recs = b"\x01\x00\x0c\x00\xf0\x05\xba\x11" * 6
+        keys = struct.pack("<6h", 1536, 0, 128, -3199, 64, 0)
+        d = b"cAnimResourceConst....\xf0\x05\xba\x11" + names + recs + keys
+        self.assertEqual(face3d.headpose(d), {"neck": (12.0, 0.0, 1.0), "head": (-24.9921875, 0.5, 0.0)})
+        self.assertIsNone(face3d.headpose(d + b"\x00"), "a byte left over: not a pose this reader understands")
+        self.assertIsNone(face3d.headpose(d[:-2]), "a key missing")
+
+    def test_head_pose_turns_only_the_head_and_neck(self):
+        J = [(0.0, 0.0, 0.0)] * 65
+        J[6], J[7] = (0.0, 0.0, 1.5), (0.0, 0.0, 1.6)
+        joints = [((0.0, 0.0, 0.0, 1.0), tuple(-c for c in p)) for p in J]   # bind pose: no turn, moved to the bone
+
+        class M:
+            v = [(0.0, 0.1, 1.7), (0.0, 0.1, 1.55), (0.0, 0.1, 1.2), (0.0, 0.1, 1.7)]
+            n = [(0.0, 1.0, 0.0)] * 4
+        m = M()
+        bones = struct.pack("<16B", 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0)
+        weights = struct.pack("<12f", 1, 0, 0, 1, 0, 0, 1, 0, 0, 0.5, 0.5, 0)
+        m._g = {"els": [(face3d.E_BONES, 0, bones), (face3d.E_WEIGHTS, 0, weights)], "links": [([0, 1], 4)],
+                "groups": [(0, "body", [], [7, 6, 5])], "joints": joints}
+        self.assertEqual(face3d.turn_head(m, m.v, m.n, None), (m.v, m.n), "no pose: unchanged")
+        V, N = face3d.turn_head(m, m.v, m.n, {7: (30.0, 0.0, 0.0)})
+        head, neck, chest, half = V
+        self.assertAlmostEqual(math.dist(head, J[7]), math.dist(m.v[0], J[7]), places=9, msg="turned about the head joint")
+        self.assertNotAlmostEqual(head[1], 0.1, places=3, msg="the head moved")
+        self.assertEqual([round(c, 9) for c in neck], [0.0, 0.1, 1.55], "the neck stays without a neck turn")
+        self.assertEqual([round(c, 9) for c in chest], [0.0, 0.1, 1.2], "the body stays put")
+        self.assertAlmostEqual(half[1], (head[1] + 0.1) / 2, places=9, msg="half on the head: half the move")
+        self.assertAlmostEqual(math.hypot(*N[0]), 1.0, places=9)
+        V2, _ = face3d.turn_head(m, m.v, m.n, {6: (10.0, 0.0, 0.0), 7: (0.0, 0.0, 0.0)})
+        self.assertNotAlmostEqual(V2[0][1], 0.1, places=3, msg="a neck turn carries the head with it")
+        self.assertEqual([round(c, 9) for c in V2[2]], [0.0, 0.1, 1.2])
+
     def test_big_meshes_use_32_bit_indices(self):
         V = [(0.0, 0.0, 0.0)] * 70000
         j = face3d.mesh_json(V, [(0.0, 0.0)] * 70000, [(0, 1, 69999)])

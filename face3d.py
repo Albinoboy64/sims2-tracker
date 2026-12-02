@@ -64,6 +64,11 @@ E_MORPH_SLOTS, E_MORPH_DELTAS = 0xDCF2CFDC, 0x5CF2CFE1   # per point: 4 blend sh
 # The game's facial expressions: its "a-facepose-<name>-loop" animations (adults, teens, elders and children
 # share the face rig), each a single pose of the face's blend shapes. Toddlers have their own few and no
 # expression animations, so they keep a resting face.
+# The game's portrait head poses ("a-face-thumbnail-<name>" animations): neck and head angles. Each holds the
+# bones' local rotations in degrees x 128 (the "default" one is exactly the skeleton's resting angles: neck 12.00,
+# head -24.99, as its bind pose has them), so a pose turns each bone by its difference from "default".
+HEAD_POSES = ["down", "downright", "tiltleft", "tiltright"]
+POSE_BONES = {"neck": 6, "head": 7}   # the skeleton's neck and head (head's parent is the neck)
 EXPRESSIONS = ["smile", "laugh", "embarrassedsmile", "interested", "surprise", "kiss", "winkl", "pout", "tired",
                "confused", "embarrassed", "frown", "sorrow", "disgusted", "fear", "horror", "anger", "yelling"]
 E_POS, E_NORM, E_UV = 0x5B830781, 0x3B83078B, 0xBB8307AB
@@ -888,6 +893,95 @@ def facepose(d):
     return out if q == len(d) else None
 
 
+def headpose(d):
+    """{bone name: (x, y, z) degrees} of a portrait head pose animation: bone names as one run of zero-ended names
+    ("neck", "head", "hair_trans"), a record per component (key count 1, format), and one signed 16-bit key per
+    component at the end, degrees x 128, three components a bone. None unless every byte is accounted for."""
+    runs = re.findall(rb"(?:[a-z_]{2,40}\x00){2,}", d)
+    if not runs:
+        return None
+    run = max(runs, key=len)
+    names = [x.decode() for x in run.split(b"\x00") if x]
+    recs = re.findall(rb"\x01\x00(..)\xf0\x05\xba\x11", d[d.find(run) + len(run):])
+    n = 3 * len(names)
+    if len(recs) != n or len(d) < 2 * n:
+        return None
+    q = d.rfind(b"\xf0\x05\xba\x11") + 4
+    if q + 2 * n != len(d):
+        return None
+    vals = struct.unpack_from("<%dh" % n, d, q)
+    return {name: tuple(v / 128 for v in vals[3 * k:3 * k + 3]) for k, name in enumerate(names)}
+
+
+def _rotation(axis_angle):
+    """3x3 rotation matrix (rows) for a rotation vector (radians)."""
+    x, y, z = axis_angle
+    a = math.sqrt(x * x + y * y + z * z)
+    if a < 1e-12:
+        return ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    x, y, z = x / a, y / a, z / a
+    c, s_, t = math.cos(a), math.sin(a), 1 - math.cos(a)
+    return ((t * x * x + c, t * x * y - s_ * z, t * x * z + s_ * y),
+            (t * x * y + s_ * z, t * y * y + c, t * y * z - s_ * x),
+            (t * x * z - s_ * y, t * y * z + s_ * x, t * z * z + c))
+
+
+def _mat(m, v):
+    return [m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2], m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],
+            m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2]]
+
+
+def turn_head(mesh, V, N, turns):
+    """V, N with the neck and head turned as a pose says ({bone number: (x, y, z) degrees about the bone's own
+    axes}), each point moved by the mesh's own bone weights: the head turns about the head joint, then
+    everything on the neck (head included) about the neck joint. Unchanged without bone data or turns."""
+    if not turns:
+        return V, N
+    sk = skin(mesh)
+    if not sk or len(sk[1]) <= max(POSE_BONES.values()):
+        return V, N
+    weights, J = sk
+    joints = mesh._g["joints"]
+    rot = {}
+    for b, (ax, ay, az) in turns.items():
+        q = joints[b][0]
+        conj = (-q[0], -q[1], -q[2], q[3])   # the bind pose maps the mesh into the bone: back again for its axes
+        axes = [_qrot(conj, e) for e in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))]
+        r = [sum(math.radians(a) * axes[i][c] for i, a in enumerate((ax, ay, az))) for c in range(3)]
+        rot[b] = _rotation(r)
+    neck, head = POSE_BONES["neck"], POSE_BONES["head"]
+    ident = _rotation((0.0, 0.0, 0.0))
+    rn, rh = rot.get(neck, ident), rot.get(head, ident)
+
+    def move(p, b, vec=False):
+        if b == head:
+            p = _mat(rh, p) if vec else [a + c for a, c in zip(_mat(rh, [p[i] - J[head][i] for i in range(3)]), J[head])]
+            b = neck
+        if b == neck:
+            p = _mat(rn, p) if vec else [a + c for a, c in zip(_mat(rn, [p[i] - J[neck][i] for i in range(3)]), J[neck])]
+        return p
+
+    V2, N2 = [], []
+    have_n = N is not None and len(N) == len(V)
+    for i, p in enumerate(V):
+        ws = weights[i] if i < len(weights) else []
+        tot = sum(w for _, w in ws) or 1.0
+        acc, nacc = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]
+        for b, w in ws or [(-1, 1.0)]:
+            q2 = move(list(p), b)
+            for k in range(3):
+                acc[k] += w * q2[k]
+            if have_n:
+                m2 = move(list(N[i]), b, vec=True)
+                for k in range(3):
+                    nacc[k] += w * m2[k]
+        V2.append([c / tot for c in acc])
+        if have_n:
+            ln = math.sqrt(sum(c * c for c in nacc)) or 1.0
+            N2.append([c / ln for c in nacc])
+    return V2, (N2 if have_n else N)
+
+
 def face_normals(head, V):
     """Shading directions for a reshaped face: the game's own normals for the plain head (they differ a lot
     from ones worked out from the triangles around the eyes and mouth, where about 1 in 10 point another
@@ -1376,7 +1470,7 @@ def _layer_order(name):
     return int(m.group(1)) if m else 0
 
 
-def hair_json(hm):
+def hair_json(hm, turns=None):
     """A hairstyle's mesh with its solid base triangles first ("solid": how many indices), then its see-through
     layers in the game's order ("layers": [start index, count] for each, drawn one after another)."""
     solid, layers, at = [], [], 0
@@ -1393,7 +1487,8 @@ def hair_json(hm):
     for _, _, t in layers:
         spans.append([3 * len(tris), 3 * len(t)])
         tris.extend(t)
-    out = mesh_json(hm.v, hm.uv, tris, hm.n)
+    V, N = turn_head(hm, hm.v, hm.n, turns)   # a head pose turns the hair with the head (its own bone weights)
+    out = mesh_json(V, hm.uv, tris, N)
     out["solid"], out["layers"] = 3 * len(solid), spans
     return out
 
@@ -1518,6 +1613,7 @@ class Planner:
         """{name: {blend shape: weight}} for the game's facial expressions (see EXPRESSIONS), read once."""
         if self.__dict__.get("_expressions") is None:
             out, want = {}, {"a-facepose-%s-loop_anim" % e: e for e in EXPRESSIONS}
+            want.update({"a-face-thumbnail-%s_anim" % p: "pose:" + p for p in HEAD_POSES + ["default"]})
             for p in self.install.idx["pkgs"]:
                 if not os.path.basename(p).lower().startswith("sims0"):
                     continue
@@ -1530,13 +1626,27 @@ class Planner:
                                 continue
                             name = _sgname(_read_from(fh, off, size, comp, limit=200, total=total))   # the name first
                             if name in want and want[name] not in out:
-                                pose = facepose(_read_from(fh, off, size, comp, total=total))
+                                d = _read_from(fh, off, size, comp, total=total)
+                                pose = headpose(d) if want[name].startswith("pose:") else facepose(d)
                                 if pose:
                                     out[want[name]] = pose
                 except (OSError, ValueError, struct.error):
                     continue
             self._expressions = {e: out[e] for e in EXPRESSIONS if e in out}
+            # head poses: each bone's turn from the default portrait pose
+            base = out.get("pose:default") or {}
+            self._head_poses = {}
+            for p in HEAD_POSES:
+                pose = out.get("pose:" + p)
+                if pose and base:
+                    self._head_poses[p] = {POSE_BONES[b]: tuple(a - c for a, c in zip(pose[b], base[b]))
+                                           for b in POSE_BONES if b in pose and b in base}
         return self._expressions
+
+    def head_poses(self):
+        """{pose name: {bone: (x, y, z) degrees}} for the game's portrait head poses (see HEAD_POSES)."""
+        self.expressions()
+        return self.__dict__.get("_head_poses") or {}
 
     def _hair_textures(self):
         """The game's hair textures by the ends of their names ("...hairlong-black" under "hairlong-black" and
@@ -1768,11 +1878,12 @@ class Planner:
             return None
         zs = [p[2] for p in head.v]
         cut = min(zs) - 1.6 * (max(zs) - min(zs))   # from the chest up: the rest is out of the picture
-        ck = (okey, age, sex, round(cut, 3))
+        turns = self.__dict__.get("_turns")
+        ck = (okey, age, sex, round(cut, 3), repr(turns))
         cache = self.__dict__.setdefault("_bodies", {})
         if ck not in cache:
             try:
-                cache[ck] = self._body_mesh(v, okey, cut)
+                cache[ck] = self._body_mesh(v, okey, cut, turns)
             except Exception as e:  # noqa: BLE001 - an odd outfit (often custom content): another one is used
                 log.info("3D faces: outfit %s couldn't be shown: %s", v[0], e)
                 cache[ck] = None
@@ -1792,7 +1903,7 @@ class Planner:
                 parts.append({"mesh": mesh, "tex": tex})
         return {"parts": parts, "outfit": v[0]} if parts else None
 
-    def _body_mesh(self, v, okey, cut):
+    def _body_mesh(self, v, okey, cut, turns=None):
         pi, g, i = v[1], *okey.split(":")
         d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
         if not d or len(d) < 12:
@@ -1820,6 +1931,7 @@ class Planner:
         if not mesh or not mesh.v or not mesh.uv:
             return None
         V, Nm = posed(mesh)   # arms down, as Sims stand in the game, then cut off below the chest
+        V, Nm = turn_head(mesh, V, Nm, turns)   # a head pose turns the outfit's neck with it
         first = next(iter(mats.values()))
         by_mat, at = {}, 0
         for gname, n in zip(mesh.groups, mesh.group_sizes):
@@ -1843,10 +1955,11 @@ class Planner:
         return self.pngs.get(tid)
 
     # -- children
-    def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None, outfit="everyday", oseed=0):
+    def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None, outfit="everyday", oseed=0, pose=""):
         # one family at a time: two quick clicks never build the same caches at once or share the progress bar
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
+                self._turns = self.head_poses().get(pose) if pose else None
                 return self._children(file_a, file_b, genes_a, genes_b, seed, sex, style, outfit, oseed)
             finally:
                 self.job = None
@@ -1896,7 +2009,8 @@ class Planner:
             fp = "af" if fp == "tf" else fp       # the game has no teen-girl skin; it uses the adult one
             hcol = "grey" if age == 4 else colour
             names = ["%sface-s%d" % (fp, skin), eye, "uuface-browcombed-" + hcol]
-            stage = {"age": label, "face": dict(mesh_json(V, href.uv, href.t, face_normals(href, V)), morph=face_morphs(href)),
+            Vp, Np = turn_head(href, V, face_normals(href, V), self.__dict__.get("_turns"))
+            stage = {"age": label, "face": dict(mesh_json(Vp, href.uv, href.t, Np), morph=face_morphs(href)),
                      "tex": self._layers(names), "hair": None}
             for part in plan.get(age, [])[:12]:
                 try:
@@ -1907,7 +2021,7 @@ class Planner:
                 if hm and hm.v and hm.uv and tname:
                     htid = self._tid("h", tname)
                     if self._png(htid, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
-                        stage["hair"] = {"mesh": hair_json(hm), "tex": htid, "style": part}
+                        stage["hair"] = {"mesh": hair_json(hm, self.__dict__.get("_turns")), "tex": htid, "style": part}
                         break
             choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
             for okey in ([choices[orng.randrange(len(choices))]] if choices else []) + choices[:3]:
@@ -1924,7 +2038,7 @@ class Planner:
                 "style": db["label"].get(prefer) if style else None,
                 "regions": {r.lower(): who.get(v, "both") for r, v in choice.items()},
                 "styles": self.styles(sex), "stages": stages, "parents": parents, "outfit": outfit,
-                "expressions": self.expressions()}
+                "expressions": self.expressions(), "poses": sorted(self.head_poses())}
 
     def _parent_face(self, P, genes, seed, outfit="everyday", orng=None):
         """A parent's own adult face (from their face settings as the game stored them), skin, eyes,
@@ -1937,7 +2051,8 @@ class Planner:
             off = own if own and len(own) == len(href.v) else self.model.project(P["w"], 3, sex)
             V = place(href, off)
             names = list(P["tex"] or ["a%sface-s3" % sex, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
-            entry = {"age": "Parent", "face": dict(mesh_json(V, href.uv, href.t, face_normals(href, V)), morph=face_morphs(href)),
+            Vp, Np = turn_head(href, V, face_normals(href, V), self.__dict__.get("_turns"))
+            entry = {"age": "Parent", "face": dict(mesh_json(Vp, href.uv, href.t, Np), morph=face_morphs(href)),
                      "tex": self._layers(names), "hair": None}
             colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
             # an elder's saved face is the elder one (wrinkled skin, grey brows): grey hair to match, as in the game
@@ -1955,7 +2070,7 @@ class Planner:
                     hm = self._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
                     htid = self._tid("h", tname) if tname else None
                     if hm and hm.v and hm.uv and tname and self._png(htid, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
-                        entry["hair"] = {"mesh": hair_json(hm), "tex": htid, "style": self.install.idx["gzps"][part][0] if how == "own" else part,
+                        entry["hair"] = {"mesh": hair_json(hm, self.__dict__.get("_turns")), "tex": htid, "style": self.install.idx["gzps"][part][0] if how == "own" else part,
                                          "own": how == "own"}
                         break
                 except Exception:  # noqa: BLE001 - an odd hair part (custom content): the next one is tried

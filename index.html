@@ -1241,6 +1241,7 @@ const TOURS = {
     {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "👶 Baby Planner", text: "Pick any two Sims (townies too) to see their children: likely hair, eyes and skin, and <b>3D faces</b> of one possible child at every age, laid out like a family tree, made from the parents' faces the way the game mixes them."},
     {go: tourPanel({kind: "baby"}), at: "#f3dBig, .f3d-hero, #dBody", title: "⤢ A bigger 3D face", text: "Once the 3D faces are showing, <b>⤢ Bigger view</b> (or the ⤢ on any face, or a double-click) opens one face large. Drag it to turn it sideways or up and down, scroll to zoom, and switch between the parents and each age."},
     {go: tourPanel({kind: "baby"}), at: "#f3dExpr, .f3d-hero, #dBody", title: "😄 Expressions", text: "With the 3D faces showing, choose an expression here: a smile, a laugh, a wink, surprise, anger and more, the same faces the game's Sims pull. Every face changes at once (toddlers have no expressions in the game, so they keep a resting face)."},
+    {go: tourPanel({kind: "baby"}), at: "#f3dPose, .f3d-hero, #dBody", title: "🙇 Head poses", text: "Next to it, choose a head pose: looking down, or the head tilted one way or the other, as the game poses Sims for their portraits. Every face turns at once, hair and collar included."},
     {at: "#partnerBtn", title: "💍 Find a Partner", text: "For a single Sim: who's free, turn-on matches, and what their children could look like."}]},
   hood: {icon: "🏘", title: "Your neighborhood", about: "Album, stats, guides, lots, the map and iconic Sims", steps: [
     {at: "#picsBtn", title: "📷 Album", text: "Your Storytelling snapshots and family albums, all in one place, with your notes."},
@@ -1265,6 +1266,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.69", ["🙇 Head poses for the Baby Planner's 3D faces: looking down, looking down to one side, or the head tilted either way, the same poses the game uses for its Sim portraits. The hair and the outfit's collar move with the head."],
+    [{go: tourPanel({kind: "baby"}), at: "#f3dPose, .f3d-hero, #dBody", title: "🙇 Head poses", text: "With the 3D faces showing, choose a head pose here: looking down, or the head tilted one way or the other, as the game poses Sims for their portraits. Every face turns at once, hair and collar included."}]],
   ["6.68", ["😄 Expressions for the Baby Planner's 3D faces: smile, laugh, shy smile, wink, kiss, surprise, anger, sadness, fear and more (18 in all), made from the game's own facial expressions, on the parents and the child at every age. Changing it is instant."],
     [{go: tourPanel({kind: "baby"}), at: "#f3dExpr, .f3d-hero, #dBody", title: "😄 Expressions", text: "With the 3D faces showing, choose an expression here: a smile, a laugh, a wink, surprise, anger and more, the same faces the game's Sims pull. Every face changes at once (toddlers have no expressions in the game, so they keep a resting face)."}]],
   ["6.67", ["💇 Hair as in the game: its see-through layers are blended in the game's own order, and the 3D faces sit on a dark backdrop like the game's portraits, so no light streaks show between strands. Hair always uses the game's most detailed version.",
@@ -4204,6 +4207,7 @@ function f3dHtml(A, B) {
       + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Show every age at its real size, as in the game (a toddler's head is about two-thirds the size of an adult's)">📏 Real sizes</button>`
       + `<button class="btn small" id="f3dSave" type="button" title="Save all these faces as one picture in your Downloads folder">📷 Save picture</button>` : "")
     + (st?.data ? `<select id="f3dExpr" aria-label="Expression">${F3D_EXPRESSIONS.filter(([k]) => !k || st.data.expressions?.[k]).map(([k, t]) => `<option value="${k}"${(st.expr || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>` : "")
+    + (st?.data ? `<select id="f3dPose" aria-label="Head pose">${F3D_POSES.filter(([k]) => !k || st.data.poses?.includes(k)).map(([k, t]) => `<option value="${k}"${(st.pose || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>` : "")
     + (st?.data ? `<span class="f3d-outfit"><select id="f3dOutfit" aria-label="Outfits">${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${(st.outfit || "everyday") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
       + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind for the child at every age (the parents keep their own)">👕 Other outfits</button></span>` : "")
     + `</div><div id="f3dProg"></div><div id="f3dOut">${st?.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`;
@@ -4216,6 +4220,10 @@ const F3D_EXPRESSIONS = [["", "😐 Resting face"], ["smile", "🙂 Smile"], ["l
   ["interested", "🤔 Interested"], ["surprise", "😮 Surprised"], ["kiss", "😗 Kiss"], ["winkl", "😉 Wink"], ["pout", "🙁 Pout"],
   ["tired", "😪 Tired"], ["confused", "😕 Confused"], ["embarrassed", "😳 Embarrassed"], ["frown", "☹️ Frown"], ["sorrow", "😢 Sad"],
   ["disgusted", "🤢 Disgusted"], ["fear", "😨 Scared"], ["horror", "😱 Horrified"], ["anger", "😠 Angry"], ["yelling", "😡 Yelling"]];
+/* The game's portrait head poses (its "thumbnail" animations, read by face3d.py): the neck and head turned as
+   the game turns them for Sims' portraits. */
+const F3D_POSES = [["", "🙂 Facing ahead"], ["down", "⤵ Looking down"], ["downright", "↘ Looking down, to one side"],
+  ["tiltleft", "↖ Head tilted one way"], ["tiltright", "↗ Head tilted the other way"]];
 const F3D_OUTFITS = [["everyday", "👕 Everyday clothes"], ["formal", "🤵 Formal wear"], ["pyjamas", "😴 Pyjamas"],
   ["swimwear", "🩱 Swimwear"], ["athletic", "🏃 Athletic wear"], ["outerwear", "🧥 Outerwear"]];
 function f3dWire(A, B) {
@@ -4229,6 +4237,7 @@ function f3dWire(A, B) {
   $("#f3dStyle") && ($("#f3dStyle").onchange = e => { st.style = e.target.value; go(); });
   $("#f3dOutfit") && ($("#f3dOutfit").onchange = e => { st.outfit = e.target.value; st.oseed = 0; go(); });
   $("#f3dExpr") && ($("#f3dExpr").onchange = e => { st.expr = e.target.value; f3dExpress(); });
+  $("#f3dPose") && ($("#f3dPose").onchange = e => { st.pose = e.target.value; go(); });
   $("#f3dDress") && ($("#f3dDress").onclick = () => { st.oseed = 1 + Math.floor(Math.random() * 1e9); go(); });
   if (st.busy) f3dBar(st.pct || 0, st.text || "");
   if (st.data) f3dShow(st.data, A, B);
@@ -4262,7 +4271,7 @@ async function f3dLoad(A, B) {
       if (s.state === "ready") break;
       await new Promise(r => setTimeout(r, 700));
     }
-    const q = new URLSearchParams({seed: st.seed, sex: st.sex, style: st.style, outfit: st.outfit || "everyday", oseed: st.oseed || 0});
+    const q = new URLSearchParams({seed: st.seed, sex: st.sex, style: st.style, outfit: st.outfit || "everyday", oseed: st.oseed || 0, pose: st.pose || ""});
     const d = await api(`/api/face3d/${encodeURIComponent(current)}/${A.guid}/${B.guid}.json?${q}`);
     if (d.error) throw new Error(d.error);
     done = true; await poll;

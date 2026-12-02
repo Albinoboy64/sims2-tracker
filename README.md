@@ -213,7 +213,10 @@ Fears.
   outfits as the game saved them, and the child wears one of the game's outfits
   at every age. Choose everyday clothes, formal wear, pyjamas, swimwear,
   athletic wear or outerwear (the parents switch to their own saved outfit of
-  that kind), and **👕 Other outfits** for different ones. It's laid out like
+  that kind), and **👕 Other outfits** for different ones. The faces can also
+  pull the game's own expressions (a smile, a laugh, a wink, anger and more) and
+  take its portrait head poses (looking down, or the head tilted either way),
+  hair and collar moving with the head. It's laid out like
   a family tree: the two parents on top, joined by a line to their child at every
   age in one row, with which parts of the face come from whom underneath. 📷 saves
   them all as one picture, laid out the same way. The game picks at
@@ -647,7 +650,13 @@ data folder.
   set them: one key per shape, a signed 16-bit value where 4096 is full strength
   (format 0x0c: one value; format 0x0d: keys of time, value, curve). The tracker
   reads the 18 of them and moves the face's points the same way, in the page.
-  Toddlers have no such animations, so they keep a resting face. Body poses
+  Toddlers have no such animations, so they keep a resting face.
+- Head poses: the game's portrait poses ("a-face-thumbnail-<name>" animations:
+  down, downright, tiltleft, tiltright and default) hold the neck's and head's
+  rotations, one signed 16-bit key per axis in degrees x 128. "default" is exactly
+  the skeleton's resting angles (neck 12.00, head -24.99), so the tracker turns
+  each bone by a pose's difference from it, about the bone's own axes, moving
+  each point of the face, hair and outfit by its own bone weights. Body poses
   (the game's Create-a-Sim idles) aren't used: they place the hands with the
   game's own reaching (IK) controls, which the tracker can't reproduce faithfully.
 - Known gaps: the secondary aspiration hasn't been checked against a real one
