@@ -95,6 +95,17 @@ Extender and the tracker bridge, the tracker can notice them while the owner pla
 2. Shrink, Re-Nu-You (a potion bought with reward-point cheats), Kaching, Motherlode, and one reload: each shows
    on the challenge.
 
+## Game test 1 results (2026-12-02, Sims 2 Legacy, a New Version copy, quit without saving)
+
+- **Shrink:** confirmed. The Sim Shrink's person data 155 is **32**; its object name is "NPC - Unique - Therapist -
+  AspirationFailure" (no folder code, so household events take the folder code from a household Sim's name). The
+  household's own Sims and other visitors read 0.
+- **Live money: none.** Calling `GetLastSavedFunds` with guessed arguments closed the game (pcall can't catch it):
+  the bridge must never call money functions. Watching simulator globals 0-63 every 30 s, none jumped by 1,000
+  after `kaching`. So Kaching / Motherlode stay "You keep track" in release 2, and the page says why; the
+  `money` event and `test_bridge_money_jump` are dropped.
+- `testingcheats` is an unknown command in this version: game tests use `testingcheatsenabled true`.
+
 ## Left to the builder
 
 - File and function names, the exact events.jsonl caps (lines kept, size limit), page wording.
