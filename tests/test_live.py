@@ -304,14 +304,15 @@ class BridgeEventsTest(unittest.TestCase):
         fn = L.eval("function(f) return function(...) return f(...) end end")
         g.GetPersonData = fn(person)
         g.GetPersonMotive = fn(lambda o, m, *_: 0)
-        g.GetObjectName = fn(lambda o, *_: self.sims[o]["name"])
-        g.GetSimulatorGlobal = fn(lambda i, *_: {0: 17, 5: 2, 9: 1, 10: 11}.get(i, 0))
+        self.glob = {0: 17, 5: 2, 9: 1, 10: 11}
+        g.GetObjectName = fn(lambda o, *_: self.calls.append(("name", o)) or self.sims[o]["name"])
+        g.GetSimulatorGlobal = fn(lambda i, *_: self.glob.get(i, 0))
         g.GetNeighborRelationship = fn(lambda *_: 0)
         world = L.eval("{}")
         world.GetNumTilesX = fn(lambda *_: 10)
         world.GetNumTilesY = fn(lambda *_: 10)
-        world.GetObjectsOnTile = fn(lambda x, y, *_: L.table(*[o for o in self.sims if o not in self.away], 500)
-                                    if (x, y) == (3, 4) else L.table())
+        world.GetObjectsOnTile = fn(lambda x, y, *_: self.calls.append(("tile", x)) or (
+            L.table(*[o for o in self.sims if o not in self.away], 500) if (x, y) == (3, 4) else L.table()))
         g.nWorld = world
         with open(LUA, encoding="utf-8") as f:
             L.execute(f.read())
@@ -387,6 +388,21 @@ class BridgeEventsTest(unittest.TestCase):
         self.sims[300][46] = 2            # now Cassandra changes a real aspiration: counted (teens count)
         self.frames(10)
         self.assertEqual([x["nid"] for x in self.events("aspiration")], [24, 22])
+
+    def test_bridge_quiet_unless_playing(self):
+        """Leaving a lot (the game paused, mode 3) closed the game in test 2: no Sim or object calls then."""
+        self.fire("lot")
+        self.frames(40)
+        self.assertTrue([c for c in self.calls if c[0] == "person"])
+        for g, v in ((17, 1), (19, 3)):
+            self.glob[g] = v
+            self.calls.clear()
+            self.frames(70)
+            self.assertEqual([c for c in self.calls if c[0] in ("person", "tile", "name")], [], (g, v))
+            self.glob[g] = 0
+        self.calls.clear()
+        self.frames(35)
+        self.assertTrue([c for c in self.calls if c[0] == "person"], "back to reading once play goes on")
 
     def test_events_file_stays_small(self):
         self.fire("lot")

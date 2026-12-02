@@ -12,6 +12,8 @@
 -- It reads one file the tracker writes there, want.txt (which other Sims' relationships to follow).
 -- Written for the Lua the game has (5.0 style: string.* functions, no # operator, and no math or table library).
 -- The game is only asked anything on a lot, 5 seconds after it loaded: asking earlier closed the game in a test.
+-- And only about Sims and objects while the game runs in live mode: leaving a lot (the game paused, mode 3) closed
+-- the game in a test, so then it only reads the clock until play goes on.
 -- Every call to the game is inside pcall, and every list is capped (40 Sims, 64 values, 200 pairs).
 if TS2Extender == nil then return end
 
@@ -360,6 +362,14 @@ if Delegates ~= nil then
     if since_lot < 5 then return end
     -- one job per frame at most, so a frame never waits long
     if since_lot >= next_want then next_want = since_lot + 30; pcall(read_want); return end
+    if since_lot >= next_scan or since_lot >= next_live then
+      local paused, mode = ask(GetSimulatorGlobal, 17), ask(GetSimulatorGlobal, 19)
+      if paused ~= 0 or mode ~= 0 then        -- paused, another mode, leaving the lot, or no answer: wait
+        next_live = since_lot + 2
+        if next_scan < next_live then next_scan = next_live end
+        return
+      end
+    end
     if since_lot >= next_scan then next_scan = since_lot + 30; pcall(scan); return end
     if since_lot >= next_live then next_live = since_lot + every; pcall(live_lot) end
   end, 0)

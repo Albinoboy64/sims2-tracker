@@ -719,7 +719,11 @@ data folder.
   decoders are reused. Checked in game (2026-12-02, Pleasantview's Goths): the
   needs panel matched, the clock, household (global 9) and lot (global 10)
   matched the save, and a full read took about 1 ms. Asking the game anything
-  while it starts closed it in a test, so the bridge waits for a lot. It never
+  while it starts closed it in a test, so the bridge waits for a lot; and
+  leaving a lot (the game paused, global 19 "mode" 3) closed it in another, so
+  bridge 3 asks about Sims and objects only while global 17 (paused) and 19
+  are both 0, and otherwise reads just those two until play goes on (live
+  data pauses with the game). It never
   calls a `Set…` function (a test checks), writes only in its own folder, and
   reads `want.txt` there, which the tracker writes: the lot Sims' other ties to
   follow. `live.json` is ignored once it's 30 s old. Bridge 3 (challenges)
