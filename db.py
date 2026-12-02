@@ -422,11 +422,12 @@ class Store:
                      "pics": json.loads(r["pics"]) if r["pics"] else []})
         return out
 
-    def add_note(self, hood, subject, text, pics=None):
+    def add_note(self, hood, subject, text, pics=None, created=None):
         now = time.time()
+        created = created or now
         with self.lock, self.conn:
             cur = self.conn.execute("INSERT INTO journal (hood, subject, text, created, updated, pics) VALUES (?,?,?,?,?,?)",
-                                    (hood, subject, text, now, now, json.dumps(pics) if pics else None))
+                                    (hood, subject, text, created, created, json.dumps(pics) if pics else None))
             self._log_note(hood, subject, "note_added", "", text)
             return cur.lastrowid
 
@@ -1083,6 +1084,18 @@ class Store:
         with self.lock, self.conn:
             self.conn.execute("INSERT OR IGNORE INTO game_runs VALUES (?,?)", (start, now))
             self.conn.execute("UPDATE game_runs SET seen=? WHERE start=?", (now, start))
+
+    def play_near(self, prefix, t, wait=2 * 86400):
+        """(hood, family id) being played at time t in one game folder (hood keys starting with `prefix`): the first
+        household saved after t. If none was saved within `wait`, the last one saved before t. None to wait longer."""
+        like = prefix.replace("%", "").replace("_", "") + "%"
+        with self.lock:
+            r = self.conn.execute("SELECT hood, fam_id FROM plays WHERE hood LIKE ? AND stamp >= ? AND stamp <= ? ORDER BY stamp LIMIT 1",
+                                  (like, t, t + wait)).fetchone()
+            if r is None and time.time() - t > wait:
+                r = self.conn.execute("SELECT hood, fam_id FROM plays WHERE hood LIKE ? AND stamp < ? ORDER BY stamp DESC LIMIT 1",
+                                      (like, t)).fetchone()
+        return (r["hood"], r["fam_id"]) if r else None
 
     def game_runs_since(self, t):
         """Start times of the game runs that began after `t` (oldest first)."""

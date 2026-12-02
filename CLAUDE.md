@@ -5,13 +5,22 @@ touches their real game or their own copy of the tracker.
 
 ## Safety
 
-- Never write to game files. The only exceptions, both only when the owner clicks: Versions & Backups moving whole
+- Never write to game files. The only exceptions, each only when the owner clicks: Versions & Backups moving whole
   neighborhood folders (`hoodversions.py`), and custom content put aside / put back in a Downloads folder
-  (`modchanges.py`: game closed, a record of Downloads first, never deleting, a second yes for files in use). Test on copies of saves (a scratch folder with its own `--data` folder and a port other than
+  (`modchanges.py`: game closed, a record of Downloads first, never deleting, a second yes for files in use).
+  A third, also only on the owner's click: installing, updating or undoing TS2 Extender (`modinstall.py`): game
+  closed, a confirmed list of exactly which files change, every replaced or set-aside file backed up first with a
+  manifest and a journal (recovered at start), hashes checked after, Undo. It downloads only from the author's own
+  GitHub release and refuses a file whose SHA-256 doesn't match GitHub's `digest`; never bundle or re-host the mod
+  (it has no stated licence). Program Files needs Windows' own UAC prompt (`run_elevated`), never a workaround. The
+  tracker bridge (`TS2Tracker.lua`, `bridge.py`) only reads in the game and writes only to its own `TS2Tracker`
+  folder: never call the game's `Set…`/`Create…`/`Remove…` functions, `DataWriter` or `ExecuteCommand` from it
+  (a test checks). Test on copies of saves (a scratch folder with its own `--data` folder and a port other than
   8722/8723), never the real `Neighborhoods` folder.
 - Never launch The Sims 2 without asking first.
-- Network: the tracker contacts GitHub (its own update check) and, only when the owner presses a custom content button,
-  Mod The Sims' own domains (`ccsources.mts_host`). Tests never touch the network (stub `ccsources._get`).
+- Network: the tracker contacts GitHub (its own update check; TS2 Extender's latest release and download, only when
+  the owner opens its note or presses a button) and, only when the owner presses a custom content button, Mod The
+  Sims' own domains (`ccsources.mts_host`). Tests never touch the network (stub `ccsources._get`, `modinstall._get`).
 - The owner's own tracker runs from their Downloads folder and updates itself from GitHub releases: don't quit it.
   `dist\` is only the build output.
 - The tests never touch real saves, the network or other windows: keep it that way (stub `os.startfile`,

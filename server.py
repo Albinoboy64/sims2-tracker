@@ -39,7 +39,9 @@ import qr
 import modchanges
 import phone
 import face3d
+import bridge
 import gamemods
+import modinstall
 import health
 import hoodmap
 import hoodversions
@@ -50,7 +52,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.73"
+VERSION = "6.74"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -195,6 +197,27 @@ class Watcher(threading.Thread):
         self._deferred = {}        # hood key -> (path, name, stamp): pictures and health check after the game closes
         self._read_failed = {}     # hood key -> (save stamp, when) of a save that couldn't be read
         self._last_quick_check = 0
+
+    def _bridge_notes(self):
+        """Notes typed in the game's cheat console ("trackernote ...", through the tracker bridge) go into the journal
+        of the household that was being played then: the first one the game saved after the note."""
+        for inst in self.store.instances():
+            if not inst["enabled"] or not inst["available"]:
+                continue
+            p = os.path.join(inst["path"], bridge.FOLDER, "notes.jsonl")
+            if not os.path.isfile(p):
+                continue
+            key = f"bridge_notes:{inst['id']}"
+            seen = self.store.setting(key, 0) or 0
+            done = seen
+            for n in sorted((n for n in bridge.read_notes(inst["path"]) if n["t"] > seen), key=lambda n: n["t"]):
+                where = self.store.play_near(f"{inst['id']}~", n["t"])
+                if where is None:
+                    break   # not saved yet: wait for the game to save that household
+                self.store.add_note(where[0], f"family:{where[1]}", "🎮 " + n["text"], created=n["t"])
+                done = n["t"]
+            if done > seen:
+                self.store.set_setting(key, done)
 
     # ---------- locations ----------
     def find_locations(self):
@@ -532,6 +555,10 @@ class Watcher(threading.Thread):
             self._set_resting(self.game_running)
             if not self.game_running and self._deferred:
                 self._run_deferred()
+            try:
+                self._bridge_notes()
+            except Exception:  # noqa: BLE001
+                log.exception("Couldn't read notes from the tracker bridge")
             versions = getattr(self, "versions", None)
             if not self.game_running and versions and versions.needs_recovery():
                 versions.recover()   # a move or restore a crash left halfway
@@ -900,6 +927,15 @@ class App:
         self.packs_cache, self.space_cache = (0, None), (0.0, None)
         # changes to each game's Downloads folder, only on the player's click (see modchanges.py)
         self.changes = modchanges.Changes(watcher.data_dir) if watcher is not None else None
+        # installing / updating / undoing TS2 Extender, only on the owner's click (see modinstall.py)
+        self.modinstall = modinstall.Installer(watcher.data_dir) if watcher is not None else None
+        self.mods_lock = threading.Lock()
+        if self.modinstall is not None:
+            try:
+                for m in self.modinstall.recover():
+                    log.info(m)
+            except Exception:  # noqa: BLE001
+                log.exception("Couldn't check for an interrupted TS2 Extender change")
         # where custom content came from, and update downloads (only when the player asks; see ccsources.py)
         self.sources = ccsources.Sources(watcher.data_dir) if watcher is not None else None
         self.updates, self.update_lock = {}, threading.Lock()   # game folder -> its update job
@@ -1076,6 +1112,16 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("The game hasn't saved a 3D face for %s yet." % (kid.get("first") or "their first child"))
         return f, dict(kid.get("genes") or {})
 
+    def _playing(self):
+        """Where the game is right now, from the tracker bridge (TS2 Extender), while the game runs: {"where", "since"}."""
+        if not self.watcher.game_running:
+            return None
+        for inst in self.store.instances():
+            live = bridge.read_live(inst["path"]) if inst["available"] else None
+            if live and live["fresh"] and live["where"] in ("hood", "lot"):
+                return {"where": live["where"], "since": live["seen"], "instance": inst["id"], "ext": live["ext"]}
+        return None
+
     def _first_born(self, hood=None, location=None):
         """The First-Born fix state for the install that plays this neighborhood (or save location), with the mod
         files in its program folder ({"install": None} if there's no install)."""
@@ -1085,7 +1131,100 @@ class Handler(BaseHTTPRequestHandler):
         install = face3d.install_for(location)
         if not install:
             return {"install": None, "fix": None, "links": gamemods.LINKS}
-        return gamemods.scan(install, bool(self.store.setting(gamemods.setting_key(install), False)))
+        state = gamemods.scan(install, bool(self.store.setting(gamemods.setting_key(install), False)))
+        record = self.store.setting(gamemods.record_key(install))
+        user_dir = location if location and os.path.isdir(location) else None
+        br = bridge.status(user_dir)
+        latest = self.store.setting("mods_latest")
+        state.update(note=gamemods.note(state, record, (br.get("live") or {}).get("ext"), latest), record=record,
+                     latest=latest, bridge=br, location=user_dir, fixes=gamemods.FIXES,
+                     snoozed=(self.store.setting("mods_note_snooze", 0) or 0) > time.time(),
+                     backups=[b for b in (self.app.modinstall.backups_list() if self.app.modinstall else [])
+                              if state.get("tsbin") and b["game_root"] == os.path.dirname(state["tsbin"])],
+                     interrupted=bool(self.app.modinstall and self.app.modinstall.pending()))
+        return state
+
+    def _gamemods_action(self, body):
+        """TS2 Extender: look up the latest version, get an install ready, do it, undo it, the bridge, "Not now".
+        Everything that writes needs the game closed and is only ever the owner's click (see modinstall.py)."""
+        hood, action = self._hood(str(body.get("hood") or "")), body.get("action")
+        if action == "snooze":
+            self.store.set_setting("mods_note_snooze", time.time() + 30 * 86400)
+            return self._send(200, {"ok": True})
+        if not hood or action not in ("latest", "prepare", "apply", "undo", "bridge", "finish", "show"):
+            return self._send(400, {"error": "bad request"})
+        state = self._first_born(hood)
+        if not state.get("install") or not state.get("location"):
+            return self._send(400, {"error": "No Sims 2 install was found on this PC for this neighborhood."})
+        mi = self.app.modinstall
+        if action == "latest":
+            try:
+                self.store.set_setting("mods_latest", modinstall.latest_release())
+            except Exception as e:  # noqa: BLE001
+                log.info("TS2 Extender version check failed: %s", e)
+                return self._send(502, {"error": "Couldn't reach GitHub to check TS2 Extender's latest version. Are you online?"})
+            return self._send(200, self._first_born(hood))
+        if action == "show":   # "Show me how": the unpacked files, to copy by hand
+            plan = mi.plans.get(str(body.get("plan") or ""))
+            if not plan:
+                return self._send(400, {"error": "Get the install ready first."})
+            show_in_explorer(os.path.join(plan["staging"], "TSBin"))
+            return self._send(200, {"ok": True})
+        if action == "bridge" and not isinstance(body.get("on"), bool):
+            return self._send(400, {"error": "bad request"})
+        if action in ("prepare", "apply", "undo", "finish") and (self.watcher.game_running or game_start_time() is not None):
+            return self._send(409, {"error": "Close The Sims 2 first: the game uses these files while it runs."})
+        if not self.app.mods_lock.acquire(blocking=False):
+            return self._send(409, {"error": "The tracker is already working on TS2 Extender."})
+        try:
+            if action == "bridge":
+                if body["on"]:
+                    bridge.install(state["location"])
+                else:
+                    bridge.remove(state["location"])
+                return self._send(200, self._first_born(hood))
+            if action == "finish":
+                res = mi.finish_pending()
+                return self._send(200, {**res, "state": self._first_born(hood)})
+            if action == "prepare":
+                latest = self.store.setting("mods_latest")
+                if not latest or time.time() - (latest.get("checked") or 0) > 3600:
+                    latest = modinstall.latest_release()
+                    self.store.set_setting("mods_latest", latest)
+                plan = mi.prepare(state["install"], os.path.join(state["tsbin"], "Sims2EP9.exe") if state.get("tsbin") else None,
+                                  state["location"], latest, self.store.setting(gamemods.record_key(state["install"])))
+                return self._send(200, {k: v for k, v in plan.items() if k not in ("staging", "source")}
+                                  | {"changes": [{k: c[k] for k in ("op", "path", "size", "why") if k in c} for c in plan["changes"]]})
+            if action == "apply":
+                plan = mi.plans.get(str(body.get("plan") or ""))
+                answers = body.get("answers") if isinstance(body.get("answers"), dict) else {}
+                if not plan or plan["install"] != state["install"]:
+                    return self._send(400, {"error": "That install wasn't got ready. Start again."})
+                res = mi.apply(plan["id"], answers)
+                if res.get("ok"):
+                    self.store.set_setting(gamemods.record_key(state["install"]),
+                                           {"version": plan["version"], "edition": plan["edition"], "files": res["files"],
+                                            "backup": res["backup"], "date": time.time()})
+                    if body.get("bridge"):
+                        bridge.install(state["location"])
+                    gamemods._cache.clear()
+                return self._send(200, {**res, "state": self._first_born(hood)})
+            name = str(body.get("backup") or "")
+            res = mi.undo(name, os.path.dirname(state["tsbin"]), state["location"])
+            if res.get("ok"):
+                rec = self.store.setting(gamemods.record_key(state["install"]))
+                if rec and rec.get("backup") == name:
+                    self.store.set_setting(gamemods.record_key(state["install"]), None)
+                    bridge.remove(state["location"])
+                gamemods._cache.clear()
+            return self._send(200, {**res, "state": self._first_born(hood)})
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        except OSError as e:
+            log.exception("TS2 Extender change failed")
+            return self._send(500, {"error": f"Windows wouldn't allow that ({e.strerror or e}). Nothing was left half-changed."})
+        finally:
+            self.app.mods_lock.release()
 
     def _face3d(self, path, qs):
         planner = self._get_planner()
@@ -1758,7 +1897,7 @@ class Handler(BaseHTTPRequestHandler):
                 w = self.watcher
                 return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION, "portable": PORTABLE,
                                         "data": os.path.abspath(self.store.path), "instances": self.store.instances(),
-                                        "packs": self._packs(), "pack_list": discovery.PACKS})
+                                        "packs": self._packs(), "pack_list": discovery.PACKS, "playing": self._playing()})
             if path == "/api/hoods":
                 insts = {i["id"]: i for i in self.store.instances()}
                 hoods, stored = [], {}
@@ -2333,6 +2472,8 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
                 return self._send(200, {"ok": True, "count": len(made)})
+            if path == "/api/gamemods":   # TS2 Extender: install / update / undo / bridge (see modinstall.py, bridge.py)
+                return self._gamemods_action(body)
             if path == "/api/oldcopies":   # history from old copies of a neighborhood (see oldcopies.py)
                 return self._old_copies(body)
             m = re.fullmatch(r"/api/hood/([^/]+)/firstborn", path)

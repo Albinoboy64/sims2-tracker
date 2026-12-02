@@ -50,6 +50,26 @@ def main():
     discovery.quick_scan = lambda *x, **k: [game]
     discovery.deep_scan = lambda *x, **k: ([], True)
     updater.Updater.check = lambda self, *x, **k: None   # no network
+    # TS2 Extender's installer and the tracker bridge may only ever change files inside the scratch folder here:
+    # the game's real program folder is refused (the scratch tracker still reads the real game for 3D faces).
+    import bridge
+    import modinstall
+
+    def inside(p):
+        p = os.path.realpath(p)
+        return os.path.commonpath([p, scratch]) == scratch if os.path.splitdrive(p)[0].lower() == os.path.splitdrive(scratch)[0].lower() else False
+    real_run, real_bridge = modinstall.run_job, bridge.install
+
+    def guarded_run(job_path, recover=False):
+        import json
+        with open(job_path, encoding="utf-8") as f:
+            job = json.load(f)
+        if not (inside(job.get("game_root", "")) and inside(job.get("user_dir", ""))):
+            return {"ok": False, "error": "Scratch tracker: only a fake game folder inside the scratch folder can be changed."}
+        return real_run(job_path, recover)
+    modinstall.run_job = guarded_run
+    modinstall.run_elevated = lambda *x, **k: "declined"
+    bridge.install = lambda user_dir: real_bridge(user_dir) if inside(user_dir) else None
     sys.argv = ["server", game, "--port", str(a.port), "--data", os.path.join(scratch, "data"), "--no-browser", "--no-deep-scan"]
     server.main()
 

@@ -216,5 +216,52 @@ class ServerTests(TempCase):
         # First-Born mode only for a child of both Sims
         self.assertEqual(self.req("GET", f"/api/face3d/{self.home}/0000a001/0000a002.json?firstborn=zz")[0], 400)
 
+    def test_ts2_extender_note_install_undo_and_bridge(self):
+        """v6.74: the main-screen note, "Do it for me" (download stubbed, fake game folder), Undo, the bridge, Not now."""
+        import os
+        import face3d
+        import gamemods
+        import modinstall
+        import server
+        from test_modinstall import LC_FILES, Fake, make_zip
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley", "families": [], "sims": [], "rels": []})
+        os.makedirs(os.path.join(self.hoods_dir, "N001"))
+        open(os.path.join(self.hoods_dir, "N001", "N001_Neighborhood.package"), "wb").close()
+        install = os.path.join(self.tmp, "The Sims 2 Legacy Collection")
+        os.makedirs(os.path.join(install, "EP9", "TSBin"))
+        with open(os.path.join(install, "EP9", "TSBin", "Sims2EP9.exe"), "wb") as f:
+            f.write(b"MZ")
+        for mod, name, new in ((face3d, "install_for", lambda location: install), (modinstall, "_get", Fake({"LC": make_zip(LC_FILES)})),
+                               (server, "game_start_time", lambda: None)):
+            self.addCleanup(setattr, mod, name, getattr(mod, name))
+            setattr(mod, name, new)
+        self.addCleanup(gamemods._cache.clear)
+        st = self.req("GET", f"/api/hood/{self.home}/firstborn")[1]
+        self.assertEqual((st["note"]["kind"], st["bridge"]["installed"], st["location"]), ("install", False, self.game))
+        self.assertEqual(self.req("POST", "/api/gamemods", {"hood": self.home, "action": "format-c"})[0], 400)
+        code, st = self.req("POST", "/api/gamemods", {"hood": self.home, "action": "latest"})
+        self.assertEqual((code, st["latest"]["version"]), (200, "1.0.0"))
+        server.game_start_time = lambda: 1.0
+        self.assertEqual(self.req("POST", "/api/gamemods", {"hood": self.home, "action": "prepare"})[0], 409)   # game open
+        server.game_start_time = lambda: None
+        code, plan = self.req("POST", "/api/gamemods", {"hood": self.home, "action": "prepare"})
+        self.assertEqual(code, 200, plan)
+        self.assertNotIn("src", plan["changes"][0])
+        code, res = self.req("POST", "/api/gamemods", {"hood": self.home, "action": "apply", "plan": plan["id"], "bridge": True})
+        self.assertTrue(res["ok"], res)
+        st = res["state"]
+        self.assertEqual((st["fix"], st["note"]["installed"], st["note"]["version_from"], st["note"]["kind"]), ("extender", "1.0.0", "tracker", None))
+        self.assertTrue(st["bridge"]["installed"])
+        self.assertTrue(os.path.isfile(os.path.join(self.game, "Lua", "TS2Tracker.lua")))
+        code, res = self.req("POST", "/api/gamemods", {"hood": self.home, "action": "undo", "backup": st["backups"][0]["name"]})
+        self.assertTrue(res["ok"], res)
+        self.assertEqual((res["state"]["fix"], res["state"]["record"], res["state"]["bridge"]["installed"]), (None, None, False))
+        self.assertFalse(os.path.exists(os.path.join(install, "EP9", "TSBin", "TS2Extender.asi")))
+        self.assertTrue(self.req("POST", "/api/gamemods", {"hood": self.home, "action": "bridge", "on": True})[1]["bridge"]["installed"])
+        self.assertFalse(self.req("POST", "/api/gamemods", {"hood": self.home, "action": "bridge", "on": False})[1]["bridge"]["installed"])
+        self.req("POST", "/api/gamemods", {"action": "snooze"})
+        self.assertTrue(self.req("GET", f"/api/hood/{self.home}/firstborn")[1]["snoozed"])
+
+
 if __name__ == "__main__":
     unittest.main()

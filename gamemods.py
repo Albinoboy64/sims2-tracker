@@ -6,7 +6,8 @@ LazyDuchess). They aren't .package files in Downloads, so the custom content sca
 lists the file names in the TSBin folder next to the game's Sims2EP9.exe.
 
 Read-only: it lists folder contents and reads TS2Extender.ini's text for a version. It never opens, loads or runs
-the mod files themselves, and never changes anything.
+the mod files themselves, and never changes anything. Installing, updating and undoing TS2 Extender (only on the
+owner's click) is modinstall.py; the tracker bridge for TS2 Extender is bridge.py.
 """
 import os
 import re
@@ -129,3 +130,77 @@ def scan(install, confirmed=False, exe=None):
 
 def setting_key(install):
     return "fbs_fix_confirmed:" + os.path.normcase(os.path.abspath(install))
+
+
+# What the two First-Born fixes do, from their authors' pages (checked 2026-12-02), shown under "What it fixes".
+FIXES = {
+    "extender": {
+        "name": "TS2 Extender", "author": "LazyDuchess", "url": LINKS["extender"],
+        "fixes": ["First-Born Syndrome (the game's broken random number generator)",
+                  "aging and other timed events breaking for good in old saves",
+                  "pink flashing on 64-bit PCs",
+                  "the slow make-up and accessories section in Create-a-Sim",
+                  "Open For Business uniforms messing up employees' faces",
+                  "the broken \"stood up\" date timer",
+                  "broken wall cutaway textures",
+                  "broken shadows and lighting"],
+        "features": ["skip the intro videos", "a borderless window", "bigger menus (UI scaling, Legacy Collection)",
+                     "separate tops and bottoms for every outfit type (with suitable custom content)",
+                     "change personality in Create-a-Sim without the star sign changing",
+                     "a Sims 3-style camera (optional)", "ocean reflections",
+                     "Lua scripts for modders (the tracker's own bridge uses this)"],
+    },
+    "rpc": {
+        "name": "Sims2RPC", "author": "LazyDuchess", "url": LINKS["rpc"],
+        "note": "Its author now recommends TS2 Extender instead. Its fixes only work when the game is started with Sims2RPC.exe.",
+        "fixes": ["First-Born Syndrome", "no more \"Too many iterations\" errors", "sharper shadows and lot imposters"],
+        "features": ["a better live-mode camera", "Discord Rich Presence", "a borderless window",
+                     "custom prices in the Design Tool", "choosing packs (experimental)"],
+    },
+}
+
+
+def asi_version(state):
+    """TS2 Extender's version from its .asi file's version resource (read-only), as "a.b.c", or None."""
+    for f in state.get("mod_files") or []:
+        n = f["name"].lower()
+        if n.endswith(".asi") and "extender" in n and state.get("tsbin"):
+            v = exe_version(os.path.join(state["tsbin"], f["name"]))
+            if v and any(v):
+                parts = list(v)
+                while len(parts) > 3 and parts[-1] == 0:
+                    parts.pop()
+                return ".".join(map(str, parts))
+    return None
+
+
+def _vt(v):
+    return tuple(int(x) for x in re.findall(r"\d+", str(v or ""))[:4]) or (0,)
+
+
+def note(state, record=None, bridge_version=None, latest=None):
+    """The main-screen note for one install (B6.2): {"kind": "install" | "switch" | "update" | None,
+    "installed": version or None, "version_from": "tracker" | "file" | "bridge" | None, "latest": version or None}.
+    An update is only suggested when both versions are known for sure."""
+    out = {"kind": None, "installed": None, "version_from": None, "latest": (latest or {}).get("version")}
+    if not state.get("install"):
+        return out
+    if state.get("extender"):
+        rec = record if record and record.get("version") and state.get("tsbin") else None
+        for ver, src in ((rec and rec["version"], "tracker"), (asi_version(state), "file"), (bridge_version, "bridge")):
+            if ver:
+                out["installed"], out["version_from"] = ver, src
+                break
+        if out["installed"] and out["latest"] and _vt(out["latest"]) > _vt(out["installed"]):
+            out["kind"] = "update"
+    elif state.get("fix") in ("official", "manual"):
+        pass
+    elif state.get("rpc"):
+        out["kind"] = "switch"
+    else:
+        out["kind"] = "install"
+    return out
+
+
+def record_key(install):
+    return "game_mods:" + os.path.normcase(os.path.abspath(install))

@@ -265,6 +265,33 @@
       await closeAll();
     });
 
+    await check("v6.74: the TS2 Extender note, its variants and Game mods", async () => {
+      const fixes = {extender: {name: "TS2 Extender", author: "LazyDuchess", url: "https://github.com/LazyDuchess/TS2-Extender", fixes: ["First-Born Syndrome"], features: ["skip the intro videos"]}, rpc: {fixes: [], features: []}};
+      const base = {install: "C:/Games/The Sims 2 Legacy Collection", location: "C:/Docs/The Sims 2 Legacy", tsbin: "C:/Games/The Sims 2 Legacy Collection/EP9/TSBin",
+                    fixes, links: {extender: "e", rpc: "r"}, mod_files: [], bridge: {installed: false}, backups: []};
+      const saved = fbState[current];
+      fbState[current] = {...base, fix: null, note: {kind: "install"}}; renderModsNote();
+      ok(/doesn't have <b>TS2 Extender<\/b>/.test(q("#modsNote").innerHTML) && q('#modsNote [data-gm="doit"]') && q('#modsNote [data-gm="snooze"]'), "neither found");
+      fbState[current] = {...base, fix: "rpc", rpc: true, note: {kind: "switch"}}; renderModsNote();
+      ok(/Sims2RPC/.test(q("#modsNote").textContent), "Sims2RPC only");
+      fbState[current] = {...base, fix: "extender", extender: true, note: {kind: "update", installed: "0.9.2", latest: "1.0.0"}}; renderModsNote();
+      ok(/0\.9\.2 → 1\.0\.0/.test(q("#modsNote").textContent), "an older TS2 Extender");
+      fbState[current] = {...base, fix: "extender", extender: true, note: {kind: null, installed: "1.0.0"}}; renderModsNote();
+      eq(q("#modsNote").innerHTML, "", "the latest: no note");
+      eq(fbFinding(fbState[current]).title, "✅ TS2 Extender 1.0.0", "the Health Check row");
+      ok(/version unknown/.test(fbFinding({...base, fix: "extender", note: {}}).title), "never a guessed version");
+      const gm = gmManageHtml({...fbState[current], bridge: {installed: true, live: {seen: Date.now() / 1000}}, backups: [{name: "20261202-101500", version: "1.0.0"}]});
+      ok(/data-gm="undo"/.test(gm) && /data-gm="bridge-off"/.test(gm) && /Reinstall the latest/.test(gm), "Game mods: undo, the bridge and reinstall");
+      fbState[current] = {...base, fix: null, note: {kind: "install"}, snoozed: true}; renderModsNote();
+      eq(q("#modsNote").innerHTML, "", "Not now hides it");
+      ok(/Ctrl\+Shift\+C/.test(gmHowHtml(base)) && /\.LC\.zip/.test(gmHowHtml(base)), "Show me how");
+      const was = [data.status, progress];
+      data.status = "live"; progress = null; playingNow = {where: "lot", since: Date.now() / 1000}; gameOpen = true; setStatus();
+      ok(/Playing now: on a lot/.test(q("#status").textContent), "playing now from the bridge: " + q("#status").textContent);
+      playingNow = null; gameOpen = false; [data.status, progress] = was; setStatus();
+      fbState[current] = saved; renderModsNote();
+    });
+
     await check("the neighborhood's relationships are read the right way round", async () => {
       eq(partnerOf(simsByGuid().get("0000a001"))?.first, "Beatrice", "Arthur's spouse");
       eq(chemOf("0000a001", "0000a002")?.kind, "pos", "Arthur and Beatrice's chemistry");

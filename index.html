@@ -31,6 +31,13 @@ html, body { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
   display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 #banner { flex: none; }
+#modsNote { flex: none; }
+.mods-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 12px 0; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card, transparent); }
+.mods-note .mn-text { flex: 1 1 320px; }
+.mods-note .mn-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.gm-list { margin: 4px 0 8px; padding-left: 20px; max-height: 260px; overflow: auto; }
+.gm-list li { word-break: break-all; }
+.gm-q { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .tablebox { position: relative; flex: 1; min-height: 0; display: flex; }
 .edge { position: absolute; top: 0; width: 40px; pointer-events: none; z-index: 3; opacity: 0; transition: opacity .15s; }
 .edge.r { background: linear-gradient(to right, transparent, color-mix(in srgb, var(--ink) 14%, transparent)); }
@@ -1103,6 +1110,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 <div id="spaceBanner"></div>
 <div id="tipBanner"></div>
 <div id="banner"></div>
+<div id="modsNote"></div>
 <div class="elsewhere" id="elsewhere" hidden></div>
 <div class="tablebox" id="tablebox">
   <main class="wrap" id="main"></main>
@@ -1280,6 +1288,7 @@ const TOURS = {
   cc: {icon: "🧵", title: "Custom content", about: "Checking, tidying and updating your mods safely", steps: [
     {at: "#ccBtn", title: "🧵 Custom Content", text: "Checks everything in your game's Downloads folder: damaged files, mods that clash, missing meshes or textures, duplicates and heavy items, each explained in plain words, with what it is and a picture."},
     {go: () => openCc(), at: "#ccview", title: "Safe changes, only on your click", text: "Put files aside (never deleted) with the game closed; a record of your Downloads is kept first, and <b>↩ Undo</b> puts everything back exactly. Files your Sims use need a second yes. After you play, the tracker asks if everything worked."},
+    {at: "#ccview", title: "🧩 Game mods and TS2 Extender", text: "At the bottom, <b>Game mods</b> lists mods next to the game's own program. It can install, update or undo TS2 Extender for you (backed up, with every file listed first), and turn the read-only tracker bridge on or off."},
     {at: "#ccview", title: "Links and updates", text: "Link a mod to its Mod The Sims page and <b>🔄 Check for updates</b> (only when you press it). Updates are downloaded, unpacked and checked before anything changes. Mods that can't be downloaded again are kept for good in the <b>Mod Archive</b>, and mod-list backups keep a copy of your whole list."}]},
   extras: {icon: "⚙", title: "Settings, phone & export", about: "Backups settings, the phone view, updates and Excel", steps: [
     {at: "#exportBtn", title: "⬇ Export", text: "This neighborhood as an Excel spreadsheet."},
@@ -1289,6 +1298,11 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.74", ["🧩 No First-Born fix, Sims2RPC, or an older TS2 Extender? A note on the main screen says what TS2 Extender fixes and can install or update it for you: downloaded from its author's GitHub page, checked, every file listed before you say yes, everything backed up, and ↩ Undo in 🧵 Custom Content → Game mods.",
+            "🎮 The optional tracker bridge for TS2 Extender: the status line shows whether you're on a lot or in the neighborhood view, and typing trackernote and a note in the game's cheat console (Ctrl+Shift+C) adds it to that household's notes.",
+            "🩺 The Health Check shows which TS2 Extender version you have."],
+    [{at: "#modsNote", title: "🧩 TS2 Extender, done for you", text: "When your game has no First-Born fix (or Sims2RPC, or an older TS2 Extender), this note offers to set it up. <b>Show me how</b> gives the steps to do it yourself, and <b>Not now</b> hides it for 30 days."},
+     {at: "#ccBtn", title: "↩ Undo, and the tracker bridge", text: "🧵 Custom Content → <b>Game mods</b> shows TS2 Extender's version, checks for a newer one, undoes the tracker's install, and turns the read-only tracker bridge on or off."}]],
   ["6.73", ["🧠 Pleasantview, Strangetown and Veronaville (while they're still in the base game's save format) now show memories, wants and fears, talent badges, secondary aspirations, pregnancies and everything else Sims carry. The tracker missed them before.",
             "🩺 If the tracker ever can't read a neighborhood's memories, the Health Check now says so instead of quietly showing none."],
     [{at: "#healthBtn", title: "🧠 Memories in every neighborhood", text: "The premade neighborhoods keep the base game's older save format until you play them in a newer game. The tracker now reads their memories, wants and fears too, and 🩺 Health Check says so if it ever can't read a neighborhood's."}]],
@@ -2080,8 +2094,9 @@ async function refresh(force) {
     // The tracker was updated while this window was open: load the new version of the page.
     if (s.version && pageVersion && s.version !== pageVersion && !panelDirty) { location.reload(); return; }
     pageVersion = pageVersion || s.version;
-    const wasGame = gameOpen;
-    progress = s.progress; gameOpen = !!s.game;
+    const wasGame = gameOpen, wasPlaying = JSON.stringify(playingNow);
+    progress = s.progress; gameOpen = !!s.game; playingNow = s.playing || null;
+    if (wasPlaying !== JSON.stringify(playingNow)) setStatus();
     if (gameOpen && !wasGame) showPacifierTip();
     if (wasBusy !== !!(progress && progress.busy) || wasGame !== gameOpen) setStatus();
     if (offline) { offline = false; force = true; }
@@ -2098,6 +2113,7 @@ async function refresh(force) {
       if (panel && !panelDirty && !$("#drawer").contains(document.activeElement)) renderPanel();
     } catch (err) { console.error(err); toast("Part of the page couldn't be shown. Try switching neighborhoods.", true); }
     if (first || newSave) setTimeout(loadHealth, newSave ? 3000 : 0);
+    if (first) loadModsNote();
     if (first && !welcomed) {   // once per start: the basics tour for a new player, or what's new after an update
       welcomed = true;
       if (!store.get("toured", false)) { store.set("seenVersion", pageVersion || ""); setTimeout(() => !tour && !$("#ask").open && startTour("basics"), 600); }
@@ -2135,7 +2151,7 @@ function setStatus() {
   }
   $("#dot").className = "dot" + (live ? "" : " idle");
   const saved = new Date(data.stamp * 1000).toDateString() === new Date().toDateString() ? clock(data.stamp) : when(data.stamp);
-  $("#status").innerHTML = live ? `${gameOpen ? "🎮 Game running<span class=\"st-more\"> · tracker resting</span>" : "Up to date"}<span class="st-more"> · last save ${esc(saved)}</span>`
+  $("#status").innerHTML = live ? `${gameOpen ? (playingNow ? `🎮 Playing now: ${playingNow.where === "lot" ? "on a lot" : "in the neighborhood view"}<span class="st-more"> · since ${esc(clock(playingNow.since))}</span>` : "🎮 Game running<span class=\"st-more\"> · tracker resting</span>") : "Up to date"}<span class="st-more"> · last save ${esc(saved)}</span>`
     : `Not in your game folder<span class="st-more"> · copy from ${esc(when(data.stamp))}</span>`;   // the rest is in the tooltip on narrow windows
   $("#status").title = !live ? "This neighborhood isn't in your game's save folder right now, so you're seeing what the tracker remembers."
     : gameOpen ? `The Sims 2 is open, so the tracker runs at low priority and keeps out of the game's way. Saves still show here within a few seconds; the health check and new album pictures wait until you close the game. Last save ${when(data.stamp)}.`
@@ -4437,13 +4453,14 @@ function fbNoteHtml(st, A, B) {
     The tracker only looks for the mod's files in your game's program folder (<code>${esc(st.tsbin || "TSBin")}</code>) and changes nothing.</p></details>`;
   const tick = `<label class="fb-tick"><input type="checkbox" id="fbManual"${st.confirmed ? " checked" : ""}> I've fixed this another way</label>`;
   if (st.fix === "official") return `<p>✅ <b>First-Born fix: fixed in your game's version</b> (${esc(st.version || "")}). Every baby gets fresh dice, so these chances hold.</p>` + what;
-  if (st.fix === "extender") return `<p>✅ <b>First-Born fix: TS2 Extender found</b>${st.extender_version ? ` (version ${esc(st.extender_version)})` : ""}: every baby gets fresh dice, so these chances hold.</p>` + what;
+  if (st.fix === "extender") return `<p>✅ <b>First-Born fix: TS2 Extender found</b>${st.note?.installed ? ` (version ${esc(st.note.installed)})` : ""}: every baby gets fresh dice, so these chances hold.</p>` + what;
   if (st.fix === "rpc") return `<p>✅ <b>First-Born fix: Sims2RPC found</b>. It only works when you start the game with Sims2RPC.exe.</p>` + what;
   if (st.fix === "manual") return `<p>✅ <b>First-Born fix: you've told the tracker it's fixed.</b> ${tick}</p>` + what;
   const kid = fbEldest(A, B), mode = !!(kid && panel?.f3d?.firstborn === kid.guid);
   return `<div class="banner" role="status">⚠️ <div><p style="margin-top:0"><b>No First-Born fix found.</b> These chances are right for the <b>second and later</b> babies born in one play session.
       The <b>first</b> baby born after you load the game will probably be a genetic copy of this couple's first child${kid ? ` (${esc(kid.first)})` : ""}: same colours, same face parts, same personality. Only boy or girl is rolled again.</p>
       <p>${fbLinks(st)}</p>
+      <p><button class="btn small primary" type="button" data-gm="doit">🧩 Install TS2 Extender for me…</button> <button class="btn small" type="button" data-gm="what">What it fixes</button></p>
       <p><b>No mod?</b> Before the birth, in the same play session, press Randomize in Create-a-Sim a few times.</p>
       ${kid ? `<label class="fb-mode"><input type="checkbox" id="fbMode"${mode ? " checked" : ""}> <b>First-Born mode:</b> show the likely first baby of your next play session, a copy of ${esc(kid.first)}</label>` : ""}
       <p style="margin-bottom:0"><button class="btn small" id="fbAgain" type="button">🔎 Check again</button> ${tick}</p></div></div>` + what
@@ -5701,11 +5718,15 @@ function sameDnaFinding() {
 }
 /* One Health Check row: is a First-Born Syndrome fix installed in the game that plays this neighborhood? */
 function fbFinding(fb) {
+  if (fb.fix === "extender") return {level: "info", title: `✅ TS2 Extender ${fb.note?.installed || "(version unknown)"}`, names: [],
+    detail: "TS2 Extender is installed, so every baby gets fresh genetics dice." + (fb.note?.kind === "update" ? ` Version ${fb.note.latest} is out: the note at the top of the main screen updates it.` : ""),
+    advice: fb.note?.installed ? "" : "🧵 Custom Content → Game mods can check for the latest version, or reinstall it."};
   const found = fb.fix ? (fb.fix === "official" ? "fixed in your game's version" : fb.fix === "manual" ? "you've said it's fixed another way" : FB_NAME[fb.fix] + " found") : "";
   return {level: "info", title: `First-Born fix: ${found ? "found" : "not found"}`, names: [],
     detail: found ? `${found[0].toUpperCase() + found.slice(1)}, so every baby gets fresh genetics dice.`
       : "Without a fix, the first baby born each time you load the game copies the couple's first child (same colours and face).",
-    advice: found ? "" : "Install TS2 Extender (github.com/LazyDuchess/TS2-Extender) or Sims2RPC. The 👶 Baby Planner has the links and shows the likely copy."};
+    advice: found ? (fb.fix === "rpc" ? "Its author now recommends TS2 Extender, which works without a launcher: the note at the top of the main screen can switch you over." : "")
+      : "Install TS2 Extender (github.com/LazyDuchess/TS2-Extender): the note at the top of the main screen can do it for you, or 🧵 Custom Content → Game mods."};
 }
 /* The custom content panel's "Game mods" list: mod files in the game's own program folder (not Downloads). */
 function ccGameModsHtml(gm) {
@@ -5715,8 +5736,31 @@ function ccGameModsHtml(gm) {
   return `<section class="cc-group"><h3>🎮 Game mods (in the game folder) <span class="count">${gm.mod_files.length}</span></h3>`
     + `<p>Mods that go next to the game's program instead of in Downloads. ${esc(fix)}.</p>`
     + (gm.mod_files.length ? `<ul>${gm.mod_files.map(f => `<li><code>${esc(f.name)}</code> <small class="hint">${esc(when(f.modified))}</small></li>`).join("")}</ul>` : `<p class="hint">None found.</p>`)
-    + `<p class="hint">Listed from <code>${esc(gm.tsbin || "")}</code>: the tracker only reads the file names there.</p></section>`;
+    + gmManageHtml(gm)
+    + `<p class="hint">Listed from <code>${esc(gm.tsbin || "")}</code>: the tracker only reads the file names there, except when you ask it to install, update or undo TS2 Extender.</p></section>`;
 }
+/* TS2 Extender: what the tracker can do for this game (install, update, undo, the bridge). */
+function gmManageHtml(gm) {
+  if (!gm?.install || !gm.location) return "";
+  const n = gm.note || {}, br = gm.bridge || {}, b = (act, t, extra = "") => `<button class="btn small" type="button" data-gm="${act}"${extra}>${t}</button>`;
+  let h = `<h4>🧩 TS2 Extender</h4>`;
+  if (gm.interrupted) h += `<div class="banner" role="alert">⚠ <div>A TS2 Extender change was interrupted. ${b("finish", "Finish putting it back")}</div></div>`;
+  if (gm.extender) {
+    h += `<p>Installed${n.installed ? `: version <b>${esc(n.installed)}</b>${n.version_from === "tracker" ? " (installed by the tracker)" : ""}` : " (the tracker can't tell which version)"}.`
+      + (gm.latest ? ` Latest: ${esc(gm.latest.version)} <small class="hint">(checked ${esc(when(gm.latest.checked))})</small>.` : "") + `</p>`
+      + `<p>${b("latest", "Check for the latest version")} ${n.kind === "update" ? b("doit", `⬆ Update to ${esc(n.latest)}…`) : ""}
+         <details style="display:inline-block"><summary class="btn small">More</summary> ${b("doit", "Reinstall the latest…")}</details></p>`;
+    h += `<p><b>Tracker bridge:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${b("bridge-off", "Turn off")}`
+      : `off. ${b("bridge-on", "Add the tracker bridge")}`}
+      <br><small class="hint">A small read-only script (TS2Tracker.lua) for TS2 Extender: the tracker shows where you're playing right now, and you can type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
+  } else {
+    h += `<p>${gm.rpc ? "You're using Sims2RPC. Its author now recommends TS2 Extender, which works without a launcher." : "Not installed."} ${b("doit", gm.rpc ? "Switch to TS2 Extender…" : "Install it for me…")} ${b("what", "What it fixes")}</p>`;
+  }
+  const undo = (gm.backups || []).filter(x => !x.undone);
+  if (undo.length) h += `<p>${undo.map(x => b("undo", `↩ Undo the install of ${esc(x.version || "TS2 Extender")} (${esc(when(gmTime(x.name)))})…`, ` data-backup="${esc(x.name)}"`)).join(" ")}</p>`;
+  return h;
+}
+const gmTime = name => { const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/.exec(name || ""); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() / 1000 : 0; };
 function ccHtml(r) {
   const d = r.downloads, size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
   const lines = [!d.exists ? "There's no Downloads folder, so no custom content is installed in this game."
@@ -7634,6 +7678,138 @@ const smooth = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "a
 $("#moreR").onclick = () => $("#main").scrollBy({left: $("#main").clientWidth * .7, behavior: smooth()});
 $("#moreL").onclick = () => $("#main").scrollTo({left: 0, behavior: smooth()});
 
+/* ================= TS2 Extender: the main-screen note, install / update / undo (modinstall.py) ================= */
+let playingNow = null, gmPlan = null, gmBusy = false;
+const gmState = () => fbState[current];
+async function loadModsNote(fresh) {
+  const hood = current;
+  if (!hood) return;
+  if (!fbState[hood] || fresh) {
+    try { fbState[hood] = await api(`/api/hood/${encodeURIComponent(hood)}/firstborn`); } catch { return; }
+  }
+  if (hood === current) renderModsNote();
+}
+function renderModsNote() {
+  const st = gmState(), n = st?.note, el = $("#modsNote");
+  if (!el) return;
+  if (!st?.install || !st.location || !n?.kind || st.snoozed || gmBusy) { if (!gmBusy) el.innerHTML = ""; return; }
+  const text = n.kind === "install" ? "Your game doesn't have <b>TS2 Extender</b>: it fixes First-Born Syndrome, aging that stops working in old saves, pink flashing and more."
+    : n.kind === "switch" ? "You're using <b>Sims2RPC</b>. Its author now recommends <b>TS2 Extender</b>, which works without a launcher. Switch?"
+    : `Update <b>TS2 Extender</b> (${esc(n.installed)} → ${esc(n.latest)})?`;
+  el.innerHTML = `<div class="mods-note" role="status"><span aria-hidden="true">🧩</span><span class="mn-text">${text}</span><span class="mn-btns">
+    <button class="btn small" type="button" data-gm="what">What it fixes</button>
+    <button class="btn small primary" type="button" data-gm="doit">Do it for me</button>
+    <button class="btn small" type="button" data-gm="how">Show me how</button>
+    <button class="btn small" type="button" data-gm="snooze" title="Hide this note for 30 days">Not now</button></span></div>`;
+}
+function gmFixesHtml(st) {
+  const f = st.fixes || {}, list = xs => `<ul>${(xs || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const e = f.extender || {}, r = f.rpc || {};
+  return `<p><b>TS2 Extender</b> by ${esc(e.author || "LazyDuchess")} (<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">its page on GitHub</a>), for the Legacy Collection and the Ultimate Collection.</p>
+    <p><b>Fixes:</b></p>${list(e.fixes)}<p><b>Adds:</b></p>${list(e.features)}`
+    + (st.rpc ? `<details><summary>Sims2RPC, which you have</summary><p class="hint">${esc(r.note || "")}</p>${list(r.fixes)}${list(r.features)}</details>` : "")
+    + (st.latest ? `<p class="hint">Latest version: ${esc(st.latest.version)}${st.latest.published ? ` (${esc(st.latest.published)})` : ""}.</p>` : "");
+}
+function gmHowHtml(st) {
+  const lc = /legacy/i.test(st.install || "");
+  return `<ol>
+    <li>Close The Sims 2.</li>
+    <li>On <a href="${esc(st.fixes?.extender?.url || "https://github.com/LazyDuchess/TS2-Extender")}/releases/latest" target="_blank" rel="noopener noreferrer">TS2 Extender's releases page</a>, download <b>TS2.Extender.…${lc ? ".LC" : ".UC"}.zip</b> (${lc ? "Legacy Collection" : "Ultimate Collection"}) and unzip it.</li>
+    <li>Copy its <b>TSBin</b> and <b>TSData</b> folders into <code>${esc(st.tsbin ? st.tsbin.replace(/[\\/]TSBin$/i, "") : "the game folder")}</code>, replacing the files there.${lc ? "" : " If you already use another .asi mod, skip TSBin\\dsound.dll."}</li>
+    <li>Copy what's inside its <b>Documents</b> folder into <code>${esc(st.location || "")}</code>.</li>
+    <li>Start the game, press Ctrl+Shift+C and type <code>ts2extender</code>: it shows the version.</li></ol>
+    <p class="hint">Windows may ask for permission to copy into Program Files. Antivirus tools sometimes flag the .asi file; that's expected for this kind of mod.</p>`
+    + (gmPlan ? `<p><button class="btn small" type="button" data-gm="show">📂 Open the files the tracker already downloaded and checked</button></p>` : "");
+}
+const gmShort = (p, st, plan) => {
+  const root = (plan?.game_root || "").toLowerCase(), docs = (plan?.user_dir || st.location || "").toLowerCase();
+  if (root && p.toLowerCase().startsWith(root)) return "Game folder" + p.slice(root.length);
+  if (docs && p.toLowerCase().startsWith(docs)) return "Documents" + p.slice(docs.length);
+  return p;
+};
+async function gmAct(act, btn) {
+  const st = gmState(), hood = current;
+  if (!st) return;
+  try {
+    if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; renderModsNote(); toast("Hidden for 30 days. 🧵 Custom Content → Game mods has it any time."); return; }
+    if (act === "what") {
+      api("/api/gamemods", {hood, action: "latest"}).then(r => { fbState[hood] = r; renderModsNote(); }).catch(() => {});
+      if (await ask({title: "What TS2 Extender fixes", html: gmFixesHtml(st), ok: st.extender ? "Close" : "Do It for Me…", no: st.extender ? "" : "Not Now"}) && !st.extender) return gmDoIt();
+      return;
+    }
+    if (act === "how") { await ask({title: "Install TS2 Extender yourself", html: gmHowHtml(st), ok: "Done", no: "Close"}); return; }
+    if (act === "show") { await api("/api/gamemods", {hood, action: "show", plan: gmPlan?.id}); return; }
+    if (act === "latest") {
+      toast("Checking GitHub for TS2 Extender's latest version…");
+      fbState[hood] = await api("/api/gamemods", {hood, action: "latest"});
+      toast(`TS2 Extender's latest version is ${fbState[hood].latest?.version}`);
+    } else if (act === "doit") { return gmDoIt(); }
+    else if (act === "bridge-on" || act === "bridge-off") {
+      fbState[hood] = await api("/api/gamemods", {hood, action: "bridge", on: act === "bridge-on"});
+      toast(act === "bridge-on" ? "Tracker bridge added. It starts working the next time you start the game." : "Tracker bridge taken away.");
+    } else if (act === "undo") {
+      if (!await ask({title: "Undo the TS2 Extender install?", html: "<p>The tracker puts back every file it replaced or set aside, and takes out the files it added (the tracker bridge too). Files changed since by something else are left alone and listed.</p>", ok: "↩ Undo", no: "Cancel"})) return;
+      const r = await api("/api/gamemods", {hood, action: "undo", backup: btn.dataset.backup});
+      fbState[hood] = r.state;
+      if (!r.ok) return toast(r.error || "Nothing was changed.", true);
+      toast(r.left?.length ? `Undone, except ${r.left.length} file${r.left.length === 1 ? "" : "s"} changed since: ${r.left.map(p => p.split(/[\\/]/).pop()).join(", ")}` : "↩ Undone: your game is as it was before.", false, 7000);
+    } else if (act === "finish") {
+      const r = await api("/api/gamemods", {hood, action: "finish"});
+      fbState[hood] = r.state;
+      toast(r.ok ? "Put back ✓" : (r.error || "Not finished yet."), !r.ok);
+    }
+    renderModsNote();
+    gmCcRefresh();
+  } catch (e) { toast(e.message, true); }
+}
+function gmCcRefresh() {   // the Game mods list is worked out again by the server
+  if (ccOpen()) ccRefresh(true);
+}
+async function gmDoIt() {
+  const hood = current, st = gmState();
+  if (gmBusy || !st) return;
+  gmBusy = true;
+  const el = $("#modsNote");
+  el.innerHTML = `<div class="mods-note">${progHtml(null, "Downloading TS2 Extender from its author's GitHub page and checking it")}</div>`;
+  let plan;
+  try { plan = await api("/api/gamemods", {hood, action: "prepare"}); }
+  catch (e) { gmBusy = false; renderModsNote(); return toast(e.message, true); }
+  gmPlan = plan;
+  const verb = st.rpc ? "Switch" : plan.update_from || st.extender ? "Update" : "Install";
+  const group = (ops, label) => { const xs = plan.changes.filter(c => ops.includes(c.op)); return xs.length ? `<p><b>${label}</b> (${xs.length})</p><ul class="gm-list">${xs.map(c => `<li><code>${esc(gmShort(c.path, st, plan))}</code>${c.why ? ` <small class="hint">${esc(c.why)}</small>` : ""}</li>`).join("")}</ul>` : ""; };
+  const q = plan.questions.find(x => x.id === "loader");
+  let loader = q?.default || "keep", addBridge = true;
+  const html = `<p>TS2 Extender <b>${esc(plan.version)}</b> for the ${plan.edition === "LC" ? "Legacy" : "Ultimate"} Collection, downloaded from its author's GitHub release and checked against GitHub's own checksum.</p>`
+    + `<p class="hint" style="word-break:break-all">Game folder: <code>${esc(plan.game_root)}</code><br>Documents: <code>${esc(plan.user_dir)}</code></p>`
+    + group(["add"], "Added") + group(["replace"], "Replaced (the old ones are backed up)") + group(["aside"], "Set aside (moved into the backup, not deleted)")
+    + (q ? `<div class="gm-q"><p style="margin-top:0">${esc(q.text)}</p>${Object.entries(q.options).map(([k, t]) => `<label><input type="radio" name="gmLoader" value="${k}"${k === loader ? " checked" : ""}> ${esc(t)}</label>`).join(" &nbsp; ")}</div>` : "")
+    + `<p><label><input type="checkbox" id="gmBridge" checked> Also add the tracker bridge (TS2Tracker.lua, read-only: shows where you're playing and lets you jot notes from the cheat console)</label></p>`
+    + (plan.needs_admin ? `<p>🔒 The game is in a protected folder, so <b>Windows will ask for permission</b>. The prompt names Python, the program the tracker runs on.</p>` : "")
+    + (plan.rpc ? `<p>From now on, start the game the normal way (EA app, Steam or its shortcut), not with Sims2RPC.exe.</p>` : "")
+    + `<p class="hint">Everything replaced or set aside is backed up first, and 🧵 Custom Content → Game mods can undo it all. Keep the game closed until it's done.</p>`;
+  const onChange = e => { if (e.target.name === "gmLoader") loader = e.target.value; if (e.target.id === "gmBridge") addBridge = e.target.checked; };
+  document.addEventListener("change", onChange);
+  const yes = await ask({title: `${verb} TS2 Extender ${plan.version}?`, html, ok: `${verb} Now`, no: "Cancel"});
+  document.removeEventListener("change", onChange);
+  if (!yes) { gmBusy = false; renderModsNote(); return; }
+  el.innerHTML = `<div class="mods-note">${progHtml(null, plan.needs_admin ? "Waiting for Windows' permission prompt, then copying" : "Backing up and copying")}</div>`;
+  let r;
+  try { r = await api("/api/gamemods", {hood, action: "apply", plan: plan.id, answers: q ? {loader} : {}, bridge: addBridge}); }
+  catch (e) { gmBusy = false; renderModsNote(); return toast(e.message, true); }
+  gmBusy = false;
+  fbState[hood] = r.state;
+  renderModsNote();
+  if (r.declined) { await ask({title: "Nothing was changed", html: `<p>Windows' permission prompt was declined, so the tracker didn't touch your game. You can copy the files yourself instead:</p>` + gmHowHtml(fbState[hood]), ok: "Done", no: "Close"}); return; }
+  if (!r.ok) { await ask({title: "TS2 Extender wasn't installed", html: `<p>${esc(r.error || "Something went wrong.")}</p><p>Your game is as it was.</p>`, ok: "OK", no: "Close"}); return; }
+  await ask({title: `✅ TS2 Extender ${plan.version} is in`, ok: "Got It", no: "Close", html: `<ul>
+    <li>To check in the game: press <b>Ctrl+Shift+C</b> and type <code>ts2extender</code>. It shows the version. A new splash screen also appears as the game starts.</li>
+    <li>If Steam's "Verify integrity" or the EA app's "Repair" runs, it can undo mods. The note on the main screen comes back if so.</li>
+    <li>Antivirus tools sometimes flag the .asi file. That's expected for this kind of mod (TS2 Extender's own page says so).</li>
+    <li>Changed your mind? 🧵 Custom Content → Game mods → ↩ Undo puts everything back.</li></ul>`});
+  gmCcRefresh();
+}
+document.addEventListener("click", e => { const b = e.target.closest?.("[data-gm]"); if (b) { e.preventDefault(); gmAct(b.dataset.gm, b); } });
+
 /* ================= updates ================= */
 let UPD = null;
 async function loadUpdate() {
@@ -7680,7 +7856,7 @@ async function updAction(what) {
     if (what === "later") { renderUpdBanner(); return; }
     if (what === "notes") { openPanel({kind: "settings"}); return; }
     if (what === "page" || what === "repo") { await api("/api/update", {action: "open", what: what === "page" ? "release" : "repo"}); toast("Opening GitHub in your browser…"); return; }
-    if (what === "check") { toast("Checking for updates…"); await api("/api/update", {action: "check"}); await loadUpdate(); toast(UPD.available ? `✨ Version ${UPD.latest} is available` : UPD.error ? UPD.error : "You have the latest version ✓", !!UPD.error); return; }
+    if (what === "check") { toast("Checking for updates…"); if (current) api("/api/gamemods", {hood: current, action: "latest"}).then(r => { fbState[current] = r; renderModsNote(); }).catch(() => {}); await api("/api/update", {action: "check"}); await loadUpdate(); toast(UPD.available ? `✨ Version ${UPD.latest} is available` : UPD.error ? UPD.error : "You have the latest version ✓", !!UPD.error); return; }
     if (what === "install" || what === "install-now") {
       if (what === "install" && !confirm(`Update the tracker to version ${UPD.latest}? It downloads the new version from GitHub, then closes so it can start fresh. Your notes and history are kept.`)) return;
       const d = $("#ask");

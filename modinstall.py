@@ -1,0 +1,621 @@
+"""Installing, updating and undoing TS2 Extender in the game's program folder (only on the owner's click).
+
+This is one of the few places the tracker writes into game folders (see CLAUDE.md's Safety list). The rules:
+- Only when the owner clicks "Do it for me" and confirms a list of exactly which files are added, replaced or set
+  aside, and where. The server checks the game is closed first.
+- The mod is always downloaded from its author's own GitHub release (LazyDuchess/TS2-Extender). It has no stated
+  licence, so the tracker never bundles or re-hosts it. The download must match the SHA-256 GitHub publishes for
+  it, be under 50 MB, and come over HTTPS from GitHub's own hosts; anything else is refused.
+- The zip is unpacked into the tracker's data folder first (data/Game Mods/staging/<version>-<LC|UC>), with every
+  path checked: only the TSBin, TSData and Documents folders, no absolute paths, no "..", no links.
+- Every file that is replaced or set aside is copied to data/Game Mod Backups/<time>/ (and checked) before
+  anything in the game changes; a manifest there lists each path with its SHA-256 before and after. A journal
+  records the job, so a crash halfway is put back the next time the tracker starts (recover()). Undo restores
+  the originals and removes the added files.
+- Nothing is ever deleted outright: "set aside" files (Sims2RPC, an old extender's files) go into the backup.
+- The game's program folder under C:\\Program Files needs administrator rights. The tracker never works around
+  that: it asks Windows to run this same file elevated (its own UAC prompt, which the owner answers), with the
+  job file and the job's SHA-256 on the command line. The elevated copy checks the job's hash, that every target
+  is inside the game's folder or its Documents folder, and every source file's hash, before it changes anything.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import time
+import urllib.parse
+import urllib.request
+import zipfile
+
+import safefile
+
+API_LATEST = "https://api.github.com/repos/LazyDuchess/TS2-Extender/releases/latest"
+PAGE = "https://github.com/LazyDuchess/TS2-Extender"
+GITHUB_HOSTS = ("api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
+AGENT = "Sims 2 Tracker"
+MAX_ZIP = 50_000_000
+MAX_FILES, MAX_UNPACKED = 200, 150_000_000
+TOP_FOLDERS = ("TSBin", "TSData", "Documents")
+ASSET_RE = re.compile(r"TS2\.Extender\.([0-9][0-9A-Za-z.\-]{0,20})\.(LC|UC)\.zip", re.I)
+DIGEST_RE = re.compile(r"sha256:([0-9a-f]{64})")
+# ASI loaders: a DLL named like a Windows one that the game loads from its own folder, which then loads .asi mods.
+LOADERS = ("dsound.dll", "winmm.dll", "wininet.dll", "version.dll")
+RPC_FILES = ("Sims2RPC.exe", "Sims2RPCSettings.exe", "Sims2RPCUpdater.exe", "config.txt")
+STAGING, BACKUPS = "Game Mods", "Game Mod Backups"
+PART = safefile.TEMP
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", str(v or ""))[:4]) or (0,)
+
+
+def edition(install):
+    """'LC' for the Legacy Collection, 'UC' for the Ultimate Collection and disc installs (TS2 Extender's names)."""
+    return "LC" if "legacy" in (install or "").lower() else "UC"
+
+
+# ---------- talking to GitHub (only on the owner's click) ----------
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _allowed(newurl):
+            raise ValueError("GitHub sent the download somewhere else, so it wasn't fetched.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _allowed(url):
+    u = urllib.parse.urlparse(url or "")
+    return u.scheme == "https" and (u.hostname or "").lower() in GITHUB_HOSTS
+
+
+def _get(url, limit, accept="application/octet-stream"):
+    if not _allowed(url):
+        raise ValueError("The tracker only fetches TS2 Extender from GitHub.")
+    opener = urllib.request.build_opener(_Redirects)
+    req = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": accept})
+    with opener.open(req, timeout=30) as r:
+        if not _allowed(r.geturl()):
+            raise ValueError("GitHub sent the download somewhere else, so it wasn't fetched.")
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("That download is far bigger than TS2 Extender is, so it wasn't used.")
+    return data
+
+
+def latest_release(fetch=None):
+    """{"version", "page", "published", "assets": {"LC"|"UC": {"name", "size", "url", "sha256"}}} of TS2 Extender's
+    latest release on GitHub. One API call."""
+    raw = (fetch or _get)(API_LATEST, 1_000_000, "application/vnd.github+json")
+    rel = json.loads(raw.decode("utf-8"))
+    assets = {}
+    for a in rel.get("assets") or []:
+        m = ASSET_RE.fullmatch(str(a.get("name") or ""))
+        d = DIGEST_RE.fullmatch(str(a.get("digest") or ""))
+        url = str(a.get("browser_download_url") or "")
+        if m and d and _allowed(url) and isinstance(a.get("size"), int):
+            assets[m.group(2).upper()] = {"name": a["name"], "size": a["size"], "url": url, "sha256": d.group(1),
+                                          "version": m.group(1)}
+    tag = str(rel.get("tag_name") or "").lstrip("vV")
+    if not re.fullmatch(r"[0-9][0-9A-Za-z.\-]{0,20}", tag):
+        raise ValueError("GitHub's answer about TS2 Extender couldn't be read.")
+    return {"version": tag, "page": str(rel.get("html_url") or PAGE), "published": str(rel.get("published_at") or "")[:10],
+            "assets": assets, "checked": time.time()}
+
+
+# ---------- unpacking ----------
+def unpack(zip_path, dest):
+    """Unpack the release zip into `dest`, refusing anything outside TSBin/TSData/Documents, absolute paths, "..",
+    links, or far too much. Returns [(path inside the zip, size)]."""
+    with zipfile.ZipFile(zip_path) as z:
+        infos = [i for i in z.infolist() if not i.is_dir()]
+        if not infos or len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_UNPACKED:
+            raise ValueError("That download doesn't look like TS2 Extender (far too many or too big files), so nothing was unpacked.")
+        odd = []
+        for i in infos:
+            n = i.filename.replace("\\", "/")
+            parts = n.split("/")
+            link = (i.external_attr >> 16) & 0o170000 == 0o120000
+            if link or n.startswith("/") or ":" in n or ".." in parts or "" in parts or parts[0] not in TOP_FOLDERS or len(parts) < 2:
+                odd.append(i.filename)
+        if odd:
+            raise ValueError("That download has files the tracker doesn't expect (" + ", ".join(odd[:8])
+                             + "), so nothing was unpacked. Only TSBin, TSData and Documents folders are allowed.")
+        if os.path.isdir(dest):
+            shutil.rmtree(dest)
+        os.makedirs(dest)
+        real = os.path.realpath(dest)
+        out = []
+        for i in infos:
+            target = os.path.realpath(os.path.join(dest, i.filename))
+            if not target.startswith(real + os.sep):
+                raise ValueError("That download tries to put files outside its folder, so it wasn't unpacked.")
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with z.open(i) as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+            out.append((i.filename.replace("\\", "/"), i.file_size))
+    return out
+
+
+def _writable(folder):
+    """Can this process create a file in `folder`? (Program Files can't be written without administrator rights.)"""
+    probe = os.path.join(folder, "tracker-write-check" + PART)
+    try:
+        fd = os.open(probe, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.close(fd)
+        os.remove(probe)
+        return True
+    except OSError:
+        return False
+
+
+def _inside(path, roots):
+    p = os.path.normcase(os.path.realpath(path))
+    for r in roots:
+        r = os.path.normcase(os.path.realpath(r))
+        if p.startswith(r + os.sep):
+            return True
+    return False
+
+
+def game_root_ok(root):
+    """True if `root` is a game folder: it holds TSBin with the game's program in it."""
+    tsbin = os.path.join(root or "", "TSBin")
+    return any(os.path.isfile(os.path.join(tsbin, n)) for n in ("Sims2EP9.exe", "Sims2.exe", "Sims2EP8.exe", "Sims2SP8.exe"))
+
+
+class Installer:
+    """Getting ready (download, check, unpack, list the changes), then doing it (here or elevated), and Undo."""
+
+    def __init__(self, data_dir, fetch=None, elevate=None):
+        self.data_dir = data_dir
+        self.root = os.path.join(data_dir, STAGING)
+        self.backups = os.path.join(data_dir, BACKUPS)
+        self.fetch, self.elevate = fetch, elevate   # None: the module's own, looked up when used (tests stub those)
+        self.plans = {}
+
+    # ----- step 1: get ready (nothing in the game changes) -----
+    def prepare(self, install, exe, user_dir, release, record=None):
+        """Download (if not already here), check and unpack the release, and work out exactly what would change.
+        Returns the plan the owner confirms: {id, version, edition, game_root, user_dir, changes, questions,
+        needs_admin, space_needed, space_free}."""
+        ed = edition(install)
+        asset = (release.get("assets") or {}).get(ed)
+        if not asset:
+            raise ValueError(f"TS2 Extender's latest release has no download for the {'Legacy' if ed == 'LC' else 'Ultimate'} Collection.")
+        if asset["size"] > MAX_ZIP:
+            raise ValueError("TS2 Extender's download is far bigger than expected, so the tracker won't use it.")
+        if not exe or not os.path.isfile(exe):
+            raise ValueError("The tracker can't find the game's program, so it doesn't know where to put the mod.")
+        tsbin = os.path.dirname(exe)
+        game_root = os.path.dirname(tsbin)
+        if not os.path.isdir(user_dir or ""):
+            raise ValueError("The game's Documents folder wasn't found.")
+        os.makedirs(os.path.join(self.root, "downloads"), exist_ok=True)
+        zpath = os.path.join(self.root, "downloads", asset["name"])
+        if not (os.path.isfile(zpath) and os.path.getsize(zpath) == asset["size"] and sha256(zpath) == asset["sha256"]):
+            data = (self.fetch or _get)(asset["url"], MAX_ZIP)
+            if len(data) != asset["size"] or hashlib.sha256(data).hexdigest() != asset["sha256"]:
+                raise ValueError("The download doesn't match the checksum GitHub publishes for it, so it wasn't used. "
+                                 "Nothing in your game was changed. Try again later.")
+            safefile.write_bytes(zpath, data)
+        staging = os.path.join(self.root, "staging", f"{asset['version']}-{ed}")
+        files = unpack(zpath, staging)
+
+        changes, questions = [], []
+        have = {n.lower(): n for n in (os.listdir(tsbin) if os.path.isdir(tsbin) else [])}
+        recorded = {os.path.normcase(f["path"]): f["sha256"] for f in (record or {}).get("files", [])}
+        bundled_loader = next((rel.split("/")[-1] for rel, _ in files
+                               if rel.count("/") == 1 and rel.startswith("TSBin/") and rel.split("/")[-1].lower() in LOADERS), None)
+        for rel, size in files:
+            top, rest = rel.split("/", 1)
+            dst = os.path.join(user_dir if top == "Documents" else game_root, *(rest.split("/") if top == "Documents" else rel.split("/")))
+            src = os.path.join(staging, *rel.split("/"))
+            new = sha256(src)
+            if os.path.isfile(dst):
+                if sha256(dst) == new:
+                    continue
+                op = "replace"
+            else:
+                op = "add"
+            changes.append({"op": op, "path": dst, "src": src, "sha256": new, "size": size,
+                            "loader": rel.split("/")[-1] if rel.split("/")[-1].lower() in LOADERS and top == "TSBin" else None})
+        # Another mod's ASI loader already next to the game: ask whether to keep it (and skip the bundled one) or replace it.
+        foreign = []
+        for low, name in have.items():
+            if low in LOADERS:
+                p = os.path.join(tsbin, name)
+                bundled_same = bundled_loader and low == bundled_loader.lower() and not any(c["path"] == p for c in changes)
+                if not bundled_same and recorded.get(os.path.normcase(p)) != _safe_sha(p):
+                    foreign.append(name)
+        if foreign and bundled_loader:
+            questions.append({"id": "loader", "existing": foreign, "bundled": bundled_loader,
+                              "text": f"Your game already has {', '.join(foreign)}, a loader another mod may use. "
+                                      f"Keep it (and skip TS2 Extender's own {bundled_loader}), or replace it with TS2 Extender's (the old one is backed up)?",
+                              "options": {"keep": "Keep mine", "replace": "Replace it"}, "default": "keep"})
+        # Sims2RPC: only one First-Born fix should run, so its files are set aside (kept in the backup).
+        if "sims2rpc.exe" in have:
+            for n in RPC_FILES:
+                if n.lower() in have:
+                    changes.append({"op": "aside", "path": os.path.join(tsbin, have[n.lower()]), "why": "Sims2RPC"})
+        # An older TS2 Extender: its Lua folder in TSBin is obsolete (Lua now lives in Documents), and an .asi
+        # with another name would load twice.
+        new_names = {rel.split("/")[-1].lower() for rel, _ in files if rel.startswith("TSBin/")}
+        for low, name in have.items():
+            if low.endswith(".asi") and "extender" in low and low not in new_names:
+                changes.append({"op": "aside", "path": os.path.join(tsbin, name), "why": "old TS2 Extender"})
+        old_lua = os.path.join(tsbin, "Lua")
+        if os.path.isdir(old_lua) and any("extender" in n for n in have):
+            for dp, _, fns in os.walk(old_lua):
+                for fn in fns:
+                    changes.append({"op": "aside", "path": os.path.join(dp, fn), "why": "old TS2 Extender (Lua now lives in Documents)"})
+        backed = sum(os.path.getsize(c["path"]) for c in changes if c["op"] != "add" and os.path.isfile(c["path"]))
+        need = sum(c.get("size", 0) for c in changes) + backed
+        free = _free(game_root)
+        if free is not None and free < need + 50_000_000:
+            raise ValueError("There isn't enough free space on the game's drive for TS2 Extender and its backup.")
+        plan_id = time.strftime("%Y%m%d-%H%M%S")
+        plan = {"id": plan_id, "version": asset["version"], "edition": ed, "install": install, "game_root": game_root,
+                "tsbin": tsbin, "user_dir": user_dir, "staging": staging, "changes": changes, "questions": questions,
+                "needs_admin": not (_writable(tsbin) and _writable(game_root)), "space_needed": need,
+                "update_from": (record or {}).get("version"), "rpc": "sims2rpc.exe" in have, "source": asset["url"]}
+        self.plans[plan_id] = plan
+        return plan
+
+    # ----- step 2: do it -----
+    def apply(self, plan_id, answers=None):
+        """Carry out a prepared plan. `answers`: {"loader": "keep"|"replace"}. Returns the result:
+        {ok, backup, files:[{path, sha256}], error, declined}."""
+        plan = self.plans.get(plan_id)
+        if not plan:
+            raise ValueError("That install wasn't got ready in this session. Start again.")
+        answers = answers or {}
+        ops = []
+        loader_q = next((q for q in plan["questions"] if q["id"] == "loader"), None)
+        keep_loader = bool(loader_q) and answers.get("loader", loader_q["default"]) == "keep"
+        for c in plan["changes"]:
+            if c.get("loader") and keep_loader:
+                continue
+            if c["op"] in ("add", "replace"):
+                ops.append({"op": "put", "src": c["src"], "dst": c["path"], "sha256": c["sha256"]})
+            else:
+                ops.append({"op": "aside", "dst": c["path"]})
+        if loader_q and not keep_loader:   # other-named loaders would load the extender twice
+            for name in loader_q["existing"]:
+                p = os.path.join(plan["tsbin"], name)
+                if name.lower() != loader_q["bundled"].lower() and not any(o["dst"] == p for o in ops):
+                    ops.append({"op": "aside", "dst": p})
+        backup = os.path.join(self.backups, plan["id"])
+        job = {"kind": "install", "id": plan["id"], "version": plan["version"], "game_root": plan["game_root"],
+               "user_dir": plan["user_dir"], "backup": backup, "sources": [self.root, self.backups], "ops": ops}
+        res = self._run(job, plan["needs_admin"])
+        if res.get("ok"):
+            res["files"] = [{"path": o["dst"], "sha256": o["sha256"]} for o in ops if o["op"] == "put"]
+            res["backup"] = os.path.basename(backup)
+        return res
+
+    def undo(self, backup_name, game_root, user_dir):
+        """Put back everything one install changed: restore the originals, remove what it added."""
+        if not re.fullmatch(r"\d{8}-\d{6}", backup_name or ""):
+            raise ValueError("That backup wasn't found.")
+        backup = os.path.join(self.backups, backup_name)
+        if not os.path.isfile(os.path.join(backup, "manifest.json")):
+            raise ValueError("That backup wasn't found.")
+        job = {"kind": "undo", "id": backup_name + "-undo", "game_root": game_root, "user_dir": user_dir, "backup": backup,
+               "sources": [self.backups]}
+        return self._run(job, not (_writable(os.path.join(game_root, "TSBin")) and _writable(game_root)))
+
+    def _run(self, job, admin):
+        jobs = os.path.join(self.root, "jobs")
+        os.makedirs(jobs, exist_ok=True)
+        path = os.path.join(jobs, job["id"] + ".json")
+        safefile.write_json(path, job, indent=1)
+        result_path = path[:-5] + ".result.json"
+        if os.path.exists(result_path):
+            os.remove(result_path)
+        if admin:
+            code = (self.elevate or run_elevated)(path, sha256(path))
+            if code == "declined":
+                return {"ok": False, "declined": True, "error": "Windows' permission prompt was declined, so nothing was changed."}
+            try:
+                with open(result_path, encoding="utf-8") as f:
+                    return json.load(f)
+            except (OSError, ValueError):
+                return {"ok": False, "error": "The install step didn't finish. Nothing should have changed; the tracker checks again when it next starts."}
+        return run_job(path)
+
+    def pending(self):
+        """Jobs a crash left unfinished (the game folder may be half-changed): [(job path, job)]."""
+        out = []
+        jobs = os.path.join(self.root, "jobs")
+        for n in sorted(os.listdir(jobs)) if os.path.isdir(jobs) else []:
+            if n.endswith(".journal.json"):
+                p = os.path.join(jobs, n)
+                try:
+                    with open(p, encoding="utf-8") as f:
+                        out.append((p[: -len(".journal.json")] + ".json", json.load(f)))
+                except (OSError, ValueError):
+                    continue
+        return out
+
+    def recover(self):
+        """At start: put back any install or undo a crash left halfway. Returns messages for the log. If the game
+        folder needs administrator rights, the job stays pending (the Health Check offers to finish it)."""
+        msgs = []
+        for job_path, journal in self.pending():
+            try:
+                with open(job_path, encoding="utf-8") as f:
+                    job = json.load(f)
+            except (OSError, ValueError):
+                continue
+            root = job.get("game_root", "")
+            if not (_writable(os.path.join(root, "TSBin")) and _writable(root)):
+                msgs.append("A TS2 Extender change was interrupted; it needs your OK (administrator) to put back.")
+                continue
+            res = run_job(job_path, recover=True)
+            msgs.append("Put back an interrupted TS2 Extender change." if res.get("ok") else "Couldn't put back an interrupted TS2 Extender change: " + str(res.get("error")))
+        return msgs
+
+    def finish_pending(self):
+        """Finish putting back interrupted jobs, with administrator rights if needed (on the owner's click)."""
+        for job_path, _ in self.pending():
+            code = (self.elevate or run_elevated)(job_path, sha256(job_path), recover=True)
+            if code == "declined":
+                return {"ok": False, "declined": True, "error": "Windows' permission prompt was declined."}
+        return {"ok": not self.pending()}
+
+    def backups_list(self):
+        out = []
+        for n in sorted(os.listdir(self.backups), reverse=True) if os.path.isdir(self.backups) else []:
+            try:
+                with open(os.path.join(self.backups, n, "manifest.json"), encoding="utf-8") as f:
+                    m = json.load(f)
+            except (OSError, ValueError):
+                continue
+            out.append({"name": n, "version": m.get("version"), "game_root": m.get("game_root"), "undone": bool(m.get("undone")),
+                        "files": len(m.get("entries", []))})
+        return out
+
+
+def _free(folder):
+    try:
+        return shutil.disk_usage(folder).free
+    except OSError:
+        return None
+
+
+def _safe_sha(p):
+    try:
+        return sha256(p)
+    except OSError:
+        return None
+
+
+# ---------- doing the job (in the tracker, or in the elevated copy of this file) ----------
+def _check_job(job):
+    root, user = job.get("game_root"), job.get("user_dir")
+    if not game_root_ok(root):
+        raise ValueError("The game folder in the job isn't a game folder.")
+    if not os.path.isdir(user or ""):
+        raise ValueError("The game's Documents folder in the job wasn't found.")
+    targets = (root, user)
+    for o in job.get("ops", []):
+        if o.get("op") not in ("put", "aside") or not _inside(o.get("dst", ""), targets):
+            raise ValueError("The job tries to change a file outside the game's folders.")
+        if o["op"] == "put" and (not _inside(o.get("src", ""), job.get("sources", [])) or not re.fullmatch(r"[0-9a-f]{64}", o.get("sha256", ""))):
+            raise ValueError("The job's files aren't from the tracker's own folder.")
+    if not _inside(job.get("backup", ""), job.get("sources", [])):
+        raise ValueError("The job's backup folder isn't the tracker's own.")
+
+
+def run_job(job_path, recover=False):
+    """Carry out (or, after a crash, put back) one job. Writes <job>.result.json and returns the result."""
+    result_path = job_path[:-5] + ".result.json"
+    journal_path = job_path[:-5] + ".journal.json"
+    try:
+        with open(job_path, encoding="utf-8") as f:
+            job = json.load(f)
+        _check_job(job)
+        if recover:
+            res = _rollback(job, journal_path)
+        elif job["kind"] == "install":
+            res = _install(job, journal_path)
+        elif job["kind"] == "undo":
+            res = _undo(job, journal_path)
+        else:
+            raise ValueError("Unknown job.")
+    except Exception as e:  # noqa: BLE001 - the result file says what went wrong
+        res = {"ok": False, "error": str(e)}
+    safefile.write_json(result_path, res)
+    return res
+
+
+def _entry_backup(backup, i, dst):
+    return os.path.join(backup, "files", str(i), os.path.basename(dst))
+
+
+def _back_up(backup, ops):
+    """Copy every file the job replaces or sets aside into the backup (checked), before anything changes."""
+    os.makedirs(backup, exist_ok=True)
+    entries = []
+    for i, o in enumerate(ops):
+        dst = o["dst"]
+        e = {"dst": dst, "op": o["op"], "added": not os.path.isfile(dst), "sha_after": o.get("sha256")}
+        if not e["added"]:
+            b = _entry_backup(backup, i, dst)
+            os.makedirs(os.path.dirname(b), exist_ok=True)
+            shutil.copy2(dst, b + PART)
+            e["sha_before"] = sha256(dst)
+            if sha256(b + PART) != e["sha_before"]:
+                raise ValueError("A backup copy didn't match its original, so nothing was changed.")
+            os.replace(b + PART, b)
+            e["backup"] = os.path.relpath(b, backup)
+        entries.append(e)
+    return entries
+
+
+def _install(job, journal_path):
+    backup, ops = job["backup"], job["ops"]
+    safefile.write_json(journal_path, {"state": "backing-up", "kind": "install"})
+    try:
+        entries = _back_up(backup, ops)
+    except Exception:
+        os.remove(journal_path)   # nothing in the game was changed yet
+        raise
+    manifest = {"version": job.get("version"), "game_root": job["game_root"], "user_dir": job["user_dir"],
+                "made": time.time(), "entries": entries}
+    safefile.write_json(os.path.join(backup, "manifest.json"), manifest, indent=1)
+    safefile.write_json(journal_path, {"state": "changing", "kind": "install"})
+    try:
+        for o in ops:
+            if o["op"] == "put":
+                with open(o["src"], "rb") as f:
+                    data = f.read()
+                if hashlib.sha256(data).hexdigest() != o["sha256"]:
+                    raise ValueError("A file to install changed after it was checked, so the install was stopped and put back.")
+                os.makedirs(os.path.dirname(o["dst"]), exist_ok=True)
+                with open(o["dst"] + PART, "wb") as f:
+                    f.write(data)
+                os.replace(o["dst"] + PART, o["dst"])
+            else:
+                os.remove(o["dst"])
+                _drop_empty_dirs(os.path.dirname(o["dst"]), (job["game_root"], job["user_dir"]))
+        bad = [o["dst"] for o in ops if o["op"] == "put" and _safe_sha(o["dst"]) != o["sha256"]]
+        if bad:
+            raise ValueError("Some files didn't match after copying (" + ", ".join(map(os.path.basename, bad[:4])) + "), so the install was put back.")
+    except Exception as e:  # noqa: BLE001
+        _rollback(job, journal_path)
+        return {"ok": False, "error": str(e)}
+    os.remove(journal_path)
+    return {"ok": True}
+
+
+def _restore(backup, entries, roots):
+    """Put the game back as the manifest says it was. Safe to repeat. Returns files left alone because they
+    were changed by something else since."""
+    left = []
+    for e in reversed(entries):
+        dst, cur = e["dst"], _safe_sha(e["dst"])
+        part = dst + PART
+        if os.path.exists(part):
+            os.remove(part)
+        if e["added"]:
+            if cur is not None and cur == e.get("sha_after"):
+                os.remove(dst)
+                _drop_empty_dirs(os.path.dirname(dst), roots)
+            elif cur is not None:
+                left.append(dst)
+        else:
+            if cur == e["sha_before"]:
+                continue
+            if cur is not None and cur != e.get("sha_after") and e["op"] == "put":
+                left.append(dst)
+                continue
+            src = os.path.join(backup, e["backup"])
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, part)
+            if sha256(part) != e["sha_before"]:
+                os.remove(part)
+                raise ValueError("A backup copy is damaged, so " + os.path.basename(dst) + " couldn't be put back.")
+            os.replace(part, dst)
+    return left
+
+
+def _rollback(job, journal_path):
+    manifest_path = os.path.join(job["backup"], "manifest.json")
+    if job.get("kind") == "undo":
+        return _undo(job, journal_path)
+    if os.path.isfile(manifest_path):
+        with open(manifest_path, encoding="utf-8") as f:
+            m = json.load(f)
+        _restore(job["backup"], m["entries"], (job["game_root"], job["user_dir"]))
+        m["undone"] = True
+        safefile.write_json(manifest_path, m, indent=1)
+    if os.path.exists(journal_path):
+        os.remove(journal_path)
+    return {"ok": True, "rolled_back": True}
+
+
+def _undo(job, journal_path):
+    manifest_path = os.path.join(job["backup"], "manifest.json")
+    with open(manifest_path, encoding="utf-8") as f:
+        m = json.load(f)
+    for e in m["entries"]:   # the manifest's targets must be inside the game folders too
+        if not _inside(e["dst"], (job["game_root"], job["user_dir"])):
+            raise ValueError("The backup lists a file outside the game's folders.")
+    safefile.write_json(journal_path, {"state": "undoing", "kind": "undo"})
+    left = _restore(job["backup"], m["entries"], (job["game_root"], job["user_dir"]))
+    m["undone"] = True
+    safefile.write_json(manifest_path, m, indent=1)
+    os.remove(journal_path)
+    return {"ok": True, "left": left}
+
+
+def _drop_empty_dirs(folder, roots):
+    """Remove folders left empty, up to (never including) the game's own folders."""
+    stop = {os.path.normcase(os.path.realpath(r)) for r in roots}
+    stop |= {os.path.join(s, "tsbin") for s in stop} | {os.path.join(s, "tsdata") for s in stop}
+    while folder and _inside(folder, roots) and os.path.normcase(os.path.realpath(folder)) not in stop:
+        try:
+            os.rmdir(folder)
+        except OSError:
+            return
+        folder = os.path.dirname(folder)
+
+
+# ---------- administrator rights, via Windows' own prompt ----------
+def run_elevated(job_path, job_sha, recover=False):
+    """Run this file with administrator rights (Windows asks the owner) to carry out one job. Waits for it.
+    Returns the exit code, or "declined" if the owner said no."""
+    import ctypes
+    from ctypes import wintypes
+
+    class SEI(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("fMask", ctypes.c_ulong), ("hwnd", wintypes.HWND),
+                    ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR), ("lpParameters", wintypes.LPCWSTR),
+                    ("lpDirectory", wintypes.LPCWSTR), ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE),
+                    ("lpIDList", ctypes.c_void_p), ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
+                    ("dwHotKey", wintypes.DWORD), ("hIcon", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
+    here = os.path.abspath(__file__)
+    params = f'"{here}" --job "{job_path}" --sha {job_sha}' + (" --recover" if recover else "")
+    sei = SEI(cbSize=ctypes.sizeof(SEI), fMask=0x40 | 0x100, lpVerb="runas", lpFile=sys.executable,
+              lpParameters=params, lpDirectory=os.path.dirname(here), nShow=0)
+    shell32, k32 = ctypes.WinDLL("shell32", use_last_error=True), ctypes.WinDLL("kernel32")
+    shell32.ShellExecuteExW.argtypes = (ctypes.POINTER(SEI),)
+    if not shell32.ShellExecuteExW(ctypes.byref(sei)):
+        if ctypes.get_last_error() == 1223:   # ERROR_CANCELLED: the owner said no
+            return "declined"
+        raise OSError("Windows couldn't start the install step.")
+    k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    k32.WaitForSingleObject(sei.hProcess, 10 * 60 * 1000)
+    code = wintypes.DWORD()
+    k32.GetExitCodeProcess(sei.hProcess, ctypes.byref(code))
+    k32.CloseHandle(sei.hProcess)
+    return code.value
+
+
+def _main(argv):
+    """The elevated helper: `modinstall.py --job <path> --sha <hex> [--recover]`. Only runs a job whose file
+    still has the hash the tracker computed, so nothing else can slip in another job."""
+    try:
+        job_path = argv[argv.index("--job") + 1]
+        want = argv[argv.index("--sha") + 1]
+    except (ValueError, IndexError):
+        return 2
+    if not re.fullmatch(r"[0-9a-f]{64}", want) or _safe_sha(job_path) != want:
+        safefile.write_json(job_path[:-5] + ".result.json", {"ok": False, "error": "The job file changed, so nothing was done."})
+        return 3
+    res = run_job(job_path, recover="--recover" in argv)
+    return 0 if res.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(_main(sys.argv))

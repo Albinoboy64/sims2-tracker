@@ -229,7 +229,23 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   fix, **First-Born mode** shows the likely copy in 3D: their first child's own
   genes and face, as a girl or a boy. A tick box covers a fix the tracker can't
   see. The same check is a row in 🩺 Health Check, and the custom content check
-  lists these game mods too. **Who they might take after** shows, for each
+  lists these game mods too.
+  **🧩 TS2 Extender, done for you:** when your game has no First-Born fix, uses
+  Sims2RPC (its author now recommends TS2 Extender), or has an older TS2
+  Extender, a note at the top of the main screen says so, with **What it fixes**,
+  **Do it for me**, **Show me how** (the steps to do it yourself) and **Not now**
+  (hidden for 30 days). **Do it for me** downloads TS2 Extender from its author's
+  own GitHub page (only then), checks it against GitHub's published checksum,
+  and lists exactly which files it will add, replace or set aside before you say
+  yes. Everything replaced is backed up first, Sims2RPC's files are set aside (not
+  deleted), and 🧵 Custom Content → Game mods has **↩ Undo**, which puts your game
+  back exactly. If the game is in Program Files, Windows asks your permission
+  (the prompt names Python, which the tracker runs on). The game must be closed.
+  **Tracker bridge:** an optional small script for TS2 Extender (TS2Tracker.lua)
+  that only reads: the status line shows whether you're on a lot or in the
+  neighborhood view, and typing `trackernote` and a note in the cheat console
+  (Ctrl+Shift+C) adds it to the notes of the household you were playing (once
+  the game saves them). **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker
   has of them. **3D faces** shows one possible child as a baby, toddler, child,
@@ -637,7 +653,20 @@ data folder.
   2025) don't change that. `gamemods.py` lists the file names in the `TSBin`
   folder next to Sims2EP9.exe: `TS2Extender.ini` or an `.asi` with "extender" in
   its name means TS2 Extender, `Sims2RPC.exe` means Sims2RPC. A loader DLL alone
-  (dsound.dll) doesn't count.
+  (dsound.dll) doesn't count. `modinstall.py` installs TS2 Extender: GitHub's
+  API names the latest release and each zip's SHA-256 (`digest`); the zip for
+  the Legacy Collection (`.LC.zip`: `TS2Extender.asi`, `wininet.dll`) or the
+  Ultimate Collection (`.UC.zip`: `TS2ExtenderUC.asi`, `dsound.dll`) is checked,
+  unpacked (only `TSBin`, `TSData`, `Documents`), then `TSBin`/`TSData` go in the
+  folder holding the real Sims2EP9.exe (Legacy `EP9`, Ultimate `Fun with
+  Pets\SP9`) and `Documents` into the game's save folder. Backups go to
+  `data\Game Mod Backups\<time>\` with a manifest of SHA-256s before and after.
+  The installed version comes from the tracker's own record, the .asi's version
+  resource, or the bridge; never a guess. TS2 Extender runs every `.lua` in the
+  save folder's `Lua` folder; the bridge writes `TS2Tracker\live.json`,
+  `session.jsonl` and `notes.jsonl` there, and the tracker reads them with size
+  limits and strict JSON. TS2 Extender's own Lua has no way to name the
+  neighborhood or lot yet, so the bridge only says which kind of place.
 - The 3D viewer copies how the game draws a head: the five lights of its
   "UIPersonHead" portrait light rig, the faint broad shine of its skin and hair
   materials, hair cut at half transparency, the hair meshes' own normals, the
