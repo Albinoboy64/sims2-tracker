@@ -67,7 +67,7 @@
     await check("the page loads the neighborhood", async () => {
       await until(() => qa("#grid .simlink").length, "the table");
       ok(q("#status").textContent && !/stopped|not running/i.test(q("#status").textContent), "status says " + q("#status").textContent);
-      const names = qa("#grid .simlink").map(b => b.textContent);
+      const names = qa("#grid .simlink").map(b => b.firstChild.textContent);
       ok(names.includes("Arthur") && names.includes("Clara"), "household Sims missing: " + names.join(", "));
     });
 
@@ -80,7 +80,7 @@
     });
 
     await check("pets aren't listed as Sims", async () => {
-      ok(!qa("#grid .simlink").some(b => b.textContent === "Porthos"), "Porthos the dog is in the table");
+      ok(!qa("#grid .simlink").some(b => b.firstChild.textContent === "Porthos"), "Porthos the dog is in the table");
       ok(data.pets.some(p => p.first === "Porthos"), "Porthos isn't among the pets");
     });
 
@@ -93,7 +93,7 @@
     await check("search filters the table", async () => {
       const box = q("#q");
       box.value = "virgo"; box.dispatchEvent(new Event("input", {bubbles: true}));
-      await until(() => qa("#grid .simlink").map(b => b.textContent).join() === "Arthur", "only Arthur");
+      await until(() => qa("#grid .simlink").map(b => b.firstChild.textContent).join() === "Arthur", "only Arthur");
       box.value = "nobody-has-this-name"; box.dispatchEvent(new Event("input", {bubbles: true}));
       await until(() => /No Sims match/.test(q("#grid tbody").textContent), "the no-match message");
       box.value = ""; box.dispatchEvent(new Event("input", {bubbles: true}));
@@ -107,10 +107,10 @@
       await flip("showSkills");
       ok(cols() === before + 7, `skills added ${cols() - before} columns, not 7`);
       await flip("showTownies"); await flip("showDead");
-      const names = qa("#grid .simlink").map(b => b.textContent);
+      const names = qa("#grid .simlink").map(b => b.firstChild.textContent);
       ok(names.includes("Tina") && names.includes("Old"), "townie or dead Sim not shown: " + names.join(", "));
       q("#showReset").click(); await sleep(80);
-      ok(cols() === before && !qa("#grid .simlink").some(b => b.textContent === "Tina"), "Back to the usual view didn't reset");
+      ok(cols() === before && !qa("#grid .simlink").some(b => b.firstChild.textContent === "Tina"), "Back to the usual view didn't reset");
     });
 
     const tools = ["rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn",
@@ -300,6 +300,34 @@
       q("#switchBtn").click(); q("#switchBtn").click();
       ok(!q("#swFind").value && hoods.every(b => !b.hidden), "reopening the switcher didn't clear the search");
       swOpen(false);
+    });
+
+    await check("v6.85: Show ▾ and Columns ▾, one Name column, a tick for each column, and the suggested set with Undo", async () => {
+      const heads = () => qa("#grid thead th").map(th => th.dataset.col);
+      ok(q("#grid .simlink .ln"), "the Name column doesn't show last names");
+      eq(q('#grid th[data-col="first"]').textContent.trim().startsWith("Name"), true, "the first heading isn't Name");
+      ok(q("#hideUgly").disabled === !q("#showTownies").checked, "Hide ugly isn't greyed out without townies");
+      q("#colMenu summary").click();
+      await until(() => q("#colMenu").open && q('#colMenu [data-col-tick="ltw"]'), "the Columns menu with ticks");
+      ok(!q("#showMenu").open, "both menus open at once");
+      ok(q('#colMenu [data-col-tick="first"]').disabled, "Name can be unticked");
+      const tick = q('#colMenu [data-col-tick="ltw"]'), had = heads().includes("ltw");
+      tick.checked = !had; tick.dispatchEvent(new Event("change", {bubbles: true}));
+      await settle();
+      eq(heads().includes("ltw"), !had, "unticking a column didn't change the table");
+      tick.checked = had; tick.dispatchEvent(new Event("change", {bubbles: true}));
+      await settle();
+      const before = heads(), hideWas = store.get("colHide", []);
+      store.set("colHide", []); render(); await settle();
+      ok(heads().includes("zodiac"), "every column with nothing unticked");
+      q("#colSuggest").click(); await settle();
+      ok(!heads().includes("zodiac") && heads().includes("aspiration"), "the suggested columns");
+      await until(() => qa("#toast button").some(b => b.textContent === "Undo"), "Undo for the suggested columns");
+      qa("#toast button").find(b => b.textContent === "Undo").click();
+      await until(() => heads().includes("zodiac"), "Undo putting the columns back");
+      store.set("colHide", hideWas); render(); await settle();
+      eq(heads(), before, "the columns as they were");
+      closeMenus();
     });
 
     await check("v6.85: a Sim's goals live in their household's challenge, and the table has no Goal column", async () => {
