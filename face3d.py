@@ -424,6 +424,46 @@ def _key(a, b):
     return (round(a, 4), round(b, 4))
 
 
+def vertex_normals(V, T):
+    """Unit normals worked out from the triangles, shared across the copies of a corner the game's meshes
+    keep where the texture is cut (so no crease shows along a seam)."""
+    nor = [[0.0, 0.0, 0.0] for _ in V]
+    for a, b, c in T:
+        e1 = [V[b][i] - V[a][i] for i in range(3)]
+        e2 = [V[c][i] - V[a][i] for i in range(3)]
+        n = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
+        for k in (a, b, c):
+            for i in range(3):
+                nor[k][i] += n[i]
+    same = {}
+    for k, p in enumerate(V):
+        same.setdefault(tuple(round(x * 2e4) for x in p), []).append(k)
+    for ks in same.values():
+        tot = [sum(nor[k][i] for k in ks) for i in range(3)]
+        ln = math.sqrt(sum(x * x for x in tot)) or 1.0
+        for k in ks:
+            nor[k] = [x / ln for x in tot]
+    return nor
+
+
+def face_normals(head, V):
+    """Shading directions for a reshaped face: the game's own normals for the plain head (they differ a lot
+    from ones worked out from the triangles around the eyes and mouth, where about 1 in 10 point another
+    way), turned by however much the reshaping turned the surface. None if the head has no normals."""
+    if not head.n or len(head.n) != len(head.v) or len(V) != len(head.v):
+        return None
+    base = head.__dict__.get("_tri_normals")
+    if base is None:
+        base = head._tri_normals = vertex_normals(head.v, head.t)
+    now = vertex_normals(V, head.t)
+    out = []
+    for g, b, c in zip(head.n, base, now):
+        n = [g[i] + c[i] - b[i] for i in range(3)]
+        ln = math.sqrt(sum(x * x for x in n)) or 1.0
+        out.append([x / ln for x in n])
+    return out
+
+
 class FaceModel:
     """Heads, templates and sliders from the install, and the per-age bases built from them."""
 
@@ -1025,7 +1065,7 @@ class Planner:
             fp = "af" if fp == "tf" else fp       # the game has no teen-girl skin; it uses the adult one
             hcol = "grey" if age == 4 else colour
             names = ["%sface-s%d" % (fp, skin), eye, "uuface-browcombed-" + hcol]
-            stage = {"age": label, "face": mesh_json(V, href.uv, href.t), "tex": self._layers(names), "hair": None}
+            stage = {"age": label, "face": mesh_json(V, href.uv, href.t, face_normals(href, V)), "tex": self._layers(names), "hair": None}
             for part in plan.get(age, [])[:12]:
                 mname, tname = self._hair_parts(self.hair_names()[part])
                 hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
@@ -1054,9 +1094,11 @@ class Planner:
             off = self.model.project(P["w"], 3, sex)
             V = [[h[i] + o[i] for i in range(3)] for h, o in zip(href.v, off)]
             names = list(P["tex"] or ["a%sface-s3" % sex, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
-            entry = {"age": "Parent", "face": mesh_json(V, href.uv, href.t), "tex": self._layers(names), "hair": None}
+            entry = {"age": "Parent", "face": mesh_json(V, href.uv, href.t, face_normals(href, V)), "tex": self._layers(names), "hair": None}
             colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
-            for part in self.hair_plan(sex, colour, P["style"], random.Random(seed)).get(3, [])[:12]:
+            # an elder's saved face is the elder one (wrinkled skin, grey brows): grey hair to match, as in the game
+            age = 4 if names[0][:2] in ("ef", "em") else 3
+            for part in self.hair_plan(sex, colour, P["style"], random.Random(seed)).get(age, [])[:12]:
                 mname, tname = self._hair_parts(self.hair_names()[part])
                 hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
                 if hm and hm.v and hm.uv and tname and self._png("h-" + tname, lambda: self.tex.rgba(tname, 512)):

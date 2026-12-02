@@ -204,7 +204,11 @@ Fears.
   hairstyle. **⤢ Bigger view** (or the ⤢ on any face, or a double-click) opens
   one face large: drag it to turn it sideways or up and down, scroll or use ＋ and
   － to zoom (arrow keys and + and − work too), and switch between the parents and
-  each age. It's laid out like
+  each age. **↻ Turn slowly** turns it from side to side, as in Create-a-Sim, and
+  **📷 Save** keeps it as a picture. **📏 Real sizes** draws every age to the
+  same scale, as the game makes them (a toddler's head is about two-thirds the
+  size of an adult's); otherwise each face fills its picture. Elder parents
+  show their grey hair, as in the game. It's laid out like
   a family tree: the two parents on top, joined by a line to their child at every
   age in one row, with which parts of the face come from whom underneath. 📷 saves
   them all as one picture, laid out the same way. The game picks at
@@ -560,7 +564,10 @@ data folder.
   blond, though the game's values call them equal.
 - The 3D viewer copies how the game draws a head: the five lights of its
   "UIPersonHead" portrait light rig, the faint broad shine of its skin and hair
-  materials, hair cut at half transparency, the hair meshes' own normals, and
+  materials, hair cut at half transparency, the hair meshes' own normals, the
+  head meshes' own normals (turned to follow each face's shape; normals worked
+  out from the triangles alone point another way at about 1 in 10 points around
+  the eyes and mouth), the heads' real sizes for each age, and
   the face's layers (skin, eyes, stubble, beard, make-up, brows) at the game's
   full 512-pixel size. The overall brightness was matched by eye to the game's
   portraits of the same Sims.

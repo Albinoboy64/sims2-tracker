@@ -119,6 +119,19 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual({face3d.skin_tone(rnd, ["Medium"], ["Medium"]) for _ in range(50)}, {2})
         self.assertEqual({face3d.skin_tone(rnd, ["Tan"], ["Dark"]) for _ in range(200)}, {3, 4})
 
+    def test_face_normals_start_from_the_games_own(self):
+        class Head:
+            v = [(0, 0, 0), (1, 0, 0), (0, 0, 1), (1, 0, 0)]   # a seam: corner 1 kept twice
+            t = [(0, 1, 2), (3, 2, 0)]
+            n = [(0, 1, 0), (0, 0.8, 0.6), (0, 1, 0), (0, 0.8, 0.6)]
+        h = Head()
+        same = face3d.face_normals(h, [list(p) for p in h.v])
+        for got, want in zip(same, h.n):   # unchanged shape: exactly the game's normals
+            self.assertAlmostEqual(sum(a * b for a, b in zip(got, want)), 1.0, places=6)
+        nor = face3d.vertex_normals(h.v, h.t)
+        self.assertEqual(nor[1], nor[3], "copies of a corner share their shading")
+        self.assertIsNone(face3d.face_normals(type("H", (), {"v": h.v, "t": h.t, "n": []})(), h.v))
+
     def test_face_layers_in_the_games_order(self):
         def prop(name, value):
             return bytes([len(name)]) + name + bytes([len(value)]) + value

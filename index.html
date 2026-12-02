@@ -699,8 +699,10 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
   left: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); right: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); }
 .f3d-kids figure::before { content: ""; position: absolute; top: -14px; left: 50%; height: 14px; border-left: 2px solid var(--line3d); }
 .f3d-desc { font-size: 12.5px; margin: 10px 0 0; display: grid; gap: 4px; }
-.f3d-zoom { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 14px; line-height: 1; cursor: zoom-in; opacity: .85; padding: 0; }
-.f3d-zoom:hover, .f3d-zoom:focus-visible { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
+.f3d-zoom { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--ink); font-size: 12px; line-height: 1; cursor: zoom-in; padding: 0; }
+.f3d-zoom:hover, .f3d-zoom:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+@media (hover: hover) { .f3d-zoom { opacity: 0; transition: opacity .15s; } figure:hover > .f3d-zoom, .f3d-zoom:focus-visible { opacity: 1; } }
+#f3dReal[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
 .f3d-big { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
 .f3d-big canvas { height: min(72vh, 720px); width: auto; aspect-ratio: 264 / 320; max-width: 100%; border-radius: 14px; background: #ece8e2; cursor: grab; touch-action: none; display: block; }
 .f3d-big canvas:active { cursor: grabbing; }
@@ -708,6 +710,10 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-big-side { display: grid; gap: 10px; max-width: 220px; }
 .f3d-big-side .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .f3d-big-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.f3d-big-tools [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
+.f3d-big-cv { position: relative; }
+.f3d-big-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #56645b; font-size: 14px; pointer-events: none; }
+.f3d-big-looks { margin: 0; font-size: 13px; }
 .f3d-desc .looks { font-weight: 600; }
 .f3d-desc .from b { font-weight: 700; }
 .odds > b { display: block; margin-bottom: 4px; }
@@ -1257,6 +1263,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.59", ["📏 Real sizes in the Baby Planner's 3D faces: every age drawn to scale, as the game makes them (a toddler's head is about two-thirds of an adult's).",
+            "⤢ The bigger view can turn a face slowly from side to side, save it as a picture, and shows the colours and hidden genes of whoever you're looking at.",
+            "👶 Closer to the game: faces are shaded with the game's own shading directions (smoother around the eyes, nose and mouth), and elder parents show their grey hair as they do in the game. The small ⤢ buttons only appear when you point at a face."],
+    [{go: tourPanel({kind: "baby"}), at: "#f3dReal, .f3d-hero, #dBody", title: "📏 Real sizes", text: "With the 3D faces showing, <b>📏 Real sizes</b> draws every age to the same scale, as in the game: a toddler's head is about two-thirds the size of an adult's. In the bigger view, <b>↻ Turn slowly</b> turns the face from side to side and <b>📷 Save</b> keeps it as a picture."}]],
   ["6.58", ["⤢ A bigger 3D face in the Baby Planner: open any face large, then turn it sideways or up and down and zoom in, and switch between the parents and each age.",
             "🧬 Children's colours now follow the game's own genetics, read from its files: dark blue eyes are as strong as dark brown (they were counted as weak before), blond and red hair are equally strong, and skin can be any tone between the two skin genes the baby gets (with the chances shown).",
             "👶 3D faces look more like the game: lit like the game's own portraits, with its softer shine, smoother hair, sharper skin and eyes, and the parents' stubble, beards and make-up."],
@@ -4168,6 +4178,7 @@ function f3dHtml(A, B) {
     + sexSel
     + (st?.data ? `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>`
       + `<button class="btn small" id="f3dBig" type="button" data-f3d-big="k3" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
+      + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Show every age at its real size, as in the game (a toddler's head is about two-thirds the size of an adult's)">📏 Real sizes</button>`
       + `<button class="btn small" id="f3dSave" type="button" title="Save all these faces as one picture in your Downloads folder">📷 Save picture</button>` : "")
     + `</div><div id="f3dProg"></div><div id="f3dOut">${st?.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`;
 }
@@ -4241,9 +4252,11 @@ function f3dShow(d, A, B) {
     + (d.carries?.hair || d.carries?.eyes ? `<div class="hint">Also carries ${[d.carries.hair ? `${esc(d.carries.hair.toLowerCase())} hair` : "", d.carries.eyes ? `${esc(d.carries.eyes.toLowerCase())} eyes` : ""].filter(Boolean).join(" and ")} (hidden, for their own children)</div>` : "")
     + reg
     + `<small class="hint">An estimate: the game picks at random when the baby is born.</small></div>`;
-  const views = [...out.querySelectorAll("canvas[data-f3d]")].map((c, i) => f3dView(c, d.stages[i]))
-    .concat([...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp])));
+  const ref = f3dRef(d);
+  const views = [...out.querySelectorAll("canvas[data-f3d]")].map((c, i) => f3dView(c, d.stages[i], ref))
+    .concat([...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp], ref)));
   $("#f3dSave").onclick = () => f3dSave(out, d, A, B);
+  $("#f3dReal").onclick = () => { store.set("f3dReal", !store.get("f3dReal", false)); renderPanel(); };
   $("#dBody").querySelectorAll("[data-f3d-big]").forEach(b => b.onclick = () => f3dBig(d, A, B, b.dataset.f3dBig));
   let yaw = 0, drag = null;
   const redraw = () => views.forEach(v => v && v.draw(yaw));
@@ -4323,9 +4336,23 @@ void main() {
   vec3 col = min(c.rgb * min(F3D_EXPOSURE * dif, vec3(1.0)) + F3D_EXPOSURE * spec, vec3(1.0));
   gl_FragColor = vec4(col, cut > 0.0 ? clamp((c.a - cut) / 0.24 + 0.5, 0.0, 1.0) : 1.0);
 }`.replace(/F3D_EXPOSURE/g, "0.8");   // overall brightness, matched by eye to the game's own portraits of the same Sims
+/* A face's width and height in the game's units (metres): a toddler's face is about 0.13 x 0.16, an adult's
+   0.17 x 0.24 (the game's own head meshes). */
+function f3dSize(stage) {
+  const pos = new Float32Array(Uint8Array.from(atob(stage.face.pos), c => c.charCodeAt(0)).buffer);
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let i = 0; i < pos.length; i += 3) { x0 = Math.min(x0, pos[i]); x1 = Math.max(x1, pos[i]); z0 = Math.min(z0, pos[i + 2]); z1 = Math.max(z1, pos[i + 2]); }
+  return [x1 - x0, z1 - z0];
+}
+/* With "Real sizes" on: the biggest face of the family, which every face is then drawn to scale with. */
+function f3dRef(d) {
+  if (!store.get("f3dReal", false)) return null;
+  const all = [...d.stages, ...(d.parents || []).filter(Boolean)].map(f3dSize);
+  return [Math.max(...all.map(x => x[0])), Math.max(...all.map(x => x[1]))];
+}
 /* A face (and its hair) drawn with WebGL on a canvas. draw(yaw, tilt, zoom) turns it; the face texture
    is the game's layers (skin, eyes, stubble, make-up, brows) painted together here at full size. */
-function f3dView(canvas, stage) {
+function f3dView(canvas, stage, ref = null, onReady = null) {
   // Drawn at the size it shows on screen (times the display's scaling, at least 264 px wide), not stretched.
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   canvas.width = Math.max(264, Math.round((canvas.clientWidth || 264) * dpr));
@@ -4373,7 +4400,8 @@ function f3dView(canvas, stage) {
   // frame the picture on the face: centre a little above the middle, leaving room for hair
   const fp = parts[0].pos; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let i = 0; i < fp.length; i += 3) { x0 = Math.min(x0, fp[i]); x1 = Math.max(x1, fp[i]); z0 = Math.min(z0, fp[i + 2]); z1 = Math.max(z1, fp[i + 2]); }
-  const s = 2 * 0.70 / Math.max(x1 - x0, (z1 - z0) * canvas.width / canvas.height);
+  // each face fills its picture, or with ref (Real sizes) all are drawn to one scale, the biggest filling it
+  const s = 2 * 0.70 / Math.max(ref ? ref[0] : x1 - x0, (ref ? ref[1] : z1 - z0) * canvas.width / canvas.height);
   const cz = (z0 + z1) / 2 + 0.12 * (z1 - z0);
   const upload = (part, src) => {
     part.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part.tex);
@@ -4409,7 +4437,7 @@ function f3dView(canvas, stage) {
       const c2 = cv.getContext("2d");
       imgs.forEach(img => img && c2.drawImage(img, 0, 0, cv.width, cv.height));
       upload(part, cv);
-    });
+    }).then(() => { if (part === parts[0]) onReady?.(); });
   };
   const view = {yaw: 0, tilt: 0, zoom: 1, gl, draw(yaw, tilt = 0, zoom = 1) {
     Object.assign(view, {yaw, tilt, zoom});
@@ -4443,21 +4471,48 @@ function f3dBig(d, A, B, key) {
   (d.parents || []).forEach((p, i) => p && items.push({key: "p" + i, label: [A, B][i].first, title: `${[A, B][i].first}, from their saved face`, stage: p}));
   d.stages.forEach((s, i) => items.push({key: "k" + i, label: s.age, title: `${A.first} and ${B.first}'s ${kid} as ${aAge(s.age)}`, stage: s}));
   let cur = Math.max(0, items.findIndex(x => x.key === key));
-  let yaw = 0, tilt = 0, zoom = 1;
+  let yaw = 0, tilt = 0, zoom = 1, spin = null;
+  const ref = f3dRef(d);
   const draw = () => f3dBigView?.draw(yaw, tilt, zoom);
+  const stopSpin = () => { if (spin) cancelAnimationFrame(spin.raf); spin = null; const b = $("#f3dSpin"); if (b) b.setAttribute("aria-pressed", "false"); };
+  const colours = it => it.key[0] === "p" ? [genesText([A, B][+it.key[1]]), [A, B][+it.key[1]].age === "Elder" ? "hair grey with age" : ""].filter(Boolean).join(" · ")
+    : `${d.hair} hair · ${f3dEye(d.eyes)} eyes · ${(d.skin_name || "tone " + d.skin).toLowerCase()} skin`.replace(/^./, c => c.toUpperCase());
   const show = () => {
     const it = items[cur];
     $("#lbTitle").textContent = it.title;
     f3dBigView?.close();
-    $("#lbStages").innerHTML = `<div class="f3d-big"><canvas id="f3dBigCv" width="264" height="320" tabindex="0" aria-label="${esc(it.title)}. Drag or use the arrow keys to turn, plus and minus to zoom."></canvas>`
+    const spinning = !!spin;
+    stopSpin();
+    $("#lbStages").innerHTML = `<div class="f3d-big"><div class="f3d-big-cv"><canvas id="f3dBigCv" width="264" height="320" tabindex="0" aria-label="${esc(it.title)}. Drag or use the arrow keys to turn, plus and minus to zoom."></canvas>`
+      + `<div class="f3d-big-wait" id="f3dBigWait" aria-hidden="true">Loading the face…</div></div>`
       + `<div class="f3d-big-side"><div class="chips" role="group" aria-label="Whose face">${items.map((x, i) => `<button type="button" class="chip-btn${i === cur ? " on" : ""}" data-f3d-pick="${i}" aria-pressed="${i === cur}">${esc(x.label)}</button>`).join("")}</div>`
+      + (colours(it) ? `<p class="f3d-big-looks">${esc(colours(it))}</p>` : "")
       + `<div class="f3d-big-tools"><button type="button" class="btn small" data-f3d-zoom="1" aria-label="Zoom in">＋</button><button type="button" class="btn small" data-f3d-zoom="-1" aria-label="Zoom out">－</button>`
-      + `<button type="button" class="btn small" id="f3dBigReset">Face the front</button></div></div></div>`;
+      + `<button type="button" class="btn small" id="f3dBigReset">Face the front</button></div>`
+      + `<div class="f3d-big-tools"><button type="button" class="btn small" id="f3dSpin" aria-pressed="false" title="Turn the face slowly from side to side, as in Create-a-Sim">↻ Turn slowly</button>`
+      + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">📷 Save</button></div>`
+      + (ref ? `<p class="hint" style="margin:0">📏 Real sizes is on: every face is drawn to the same scale.</p>` : "") + `</div></div>`;
     const cv = $("#f3dBigCv");
-    f3dBigView = f3dView(cv, it.stage);
+    f3dBigView = f3dView(cv, it.stage, ref, () => $("#f3dBigWait")?.remove());
     draw();
+    const spinOn = () => {
+      const t0 = performance.now(), y0 = yaw;
+      const step = now => { yaw = Math.sin(Math.asin(Math.max(-1, Math.min(1, y0 / 1.2))) + (now - t0) / 1600) * 1.2; draw(); spin.raf = requestAnimationFrame(step); };
+      spin = {raf: requestAnimationFrame(step)};
+      $("#f3dSpin").setAttribute("aria-pressed", "true");
+    };
+    $("#f3dSpin").onclick = () => spin ? stopSpin() : spinOn();
+    if (spinning) spinOn();
+    $("#f3dBigSave").onclick = () => cv.toBlob(blob => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${it.title}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast("📷 Saved to your Downloads folder");
+    });
     let drag = null;
-    cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
+    cv.onpointerdown = e => { stopSpin(); drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
     cv.onpointermove = e => {
       if (!drag) return;
       yaw = Math.max(-1.5, Math.min(1.5, yaw + (e.clientX - drag[0]) * 0.008));
@@ -4469,15 +4524,15 @@ function f3dBig(d, A, B, key) {
     cv.onkeydown = e => {
       const k = {ArrowLeft: [-0.1, 0, 1], ArrowRight: [0.1, 0, 1], ArrowUp: [0, -0.08, 1], ArrowDown: [0, 0.08, 1], "+": [0, 0, 1.1], "=": [0, 0, 1.1], "-": [0, 0, 1 / 1.1]}[e.key];
       if (!k) return;
-      e.preventDefault();
+      e.preventDefault(); stopSpin();
       yaw = Math.max(-1.5, Math.min(1.5, yaw + k[0])); tilt = Math.max(-0.6, Math.min(0.6, tilt + k[1])); zoom = Math.max(0.7, Math.min(2.5, zoom * k[2])); draw();
     };
     $("#lbStages").querySelectorAll("[data-f3d-pick]").forEach(b => b.onclick = () => { cur = +b.dataset.f3dPick; show(); $(`[data-f3d-pick="${cur}"]`)?.focus(); });
     $("#lbStages").querySelectorAll("[data-f3d-zoom]").forEach(b => b.onclick = () => { zoom = Math.max(0.7, Math.min(2.5, zoom * (+b.dataset.f3dZoom > 0 ? 1.15 : 1 / 1.15))); draw(); });
-    $("#f3dBigReset").onclick = () => { yaw = 0; tilt = 0; zoom = 1; draw(); };
+    $("#f3dBigReset").onclick = () => { stopSpin(); yaw = 0; tilt = 0; zoom = 1; draw(); };
   };
-  $("#lbNote").textContent = "Drag the face to turn it, sideways or up and down. Scroll, or use ＋ and －, to zoom. With the keyboard: arrow keys turn it, + and − zoom.";
-  lbCleanup = () => { f3dBigView?.close(); f3dBigView = null; };
+  $("#lbNote").textContent = "Drag the face to turn it, sideways or up and down. Scroll, or use ＋ and －, to zoom. With the keyboard: arrow keys turn it, + and − zoom. Lit like the game's own portraits.";
+  lbCleanup = () => { stopSpin(); f3dBigView?.close(); f3dBigView = null; };
   showLightbox();
   show();
 }
