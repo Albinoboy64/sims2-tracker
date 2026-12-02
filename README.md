@@ -835,7 +835,8 @@ data folder.
   that age and kind (no parts flagged hidden from Create-a-Sim, no costumes or
   uniforms, no university-only clothes for adults). Fatness and fitness aren't
   shown. Outfits are made in the T pose (arms straight out); the tracker lowers
-  the arms by the sides, elbows slightly bent, moving each point of the outfit
+  the arms straight down by the sides (fitted to the game's saved portraits:
+  better than 78 degrees for 30 of 48 Sims, worse for 5), elbows slightly bent, moving each point of the outfit
   by the game's own bone weights (up to 4 bones a point) about the skeleton's
   shoulder and elbow joints. The skeleton has the same 65 bones at every age
   (left arm bones 10-23, right 25-38), worked out from each mesh's bind pose.
@@ -874,13 +875,38 @@ data folder.
   part with the Sim's skin tone id) goes under the clothes.
 - Hair is drawn as the game's materials say: the solid base first, then each
   see-through layer blended over it in the game's order (the number in the
-  group's name: "alpha3" before "alpha5"), back faces before front ones. The 3D
+  group's name: "alpha3" before "alpha5"), back faces before front ones. (The
+  meshes store their layers in another order, often outer first; against the
+  game's saved portraits the name order matches better, for 19 of the 23 Sims
+  whose picture the order changes.) The 3D
   views have a dark backdrop like the game's portraits (over a light one the
   see-through gaps between strands showed as light streaks), and hair uses the
   most detailed mesh a shape lists. Package files are read defensively: an
   index or resource claiming more than the file holds is left out, so damaged
   or made-up custom content can't make the tracker reserve memory it doesn't
   need; one 3D request is worked on at a time.
+- The game's saved portraits: a character file keeps a 256 x 256 JPEG for each
+  life stage the Sim has been photographed at (type 0x856DDBAC, instance the
+  stage's bit: 0x20 baby, 0x01 toddler, 0x02 child, 0x04 teen, 0x40 young
+  adult, 0x08 adult, 0x10 elder; most Sims keep only their current one). Its
+  outline is in an "ALFA" chunk inside the JPEG (PackBits: a byte under 128 is
+  followed by that many plus one plain bytes, a byte from 128 up repeats the
+  next one 257 minus it times); the picture at the stage's bit x 0x100 is a soft
+  glow for the interface. Fitted against 74 Sims' portraits, toddler to elder,
+  both games (2026-12-02): they are lit by the "UIPieMenu" light rig with its
+  tuning file (`Res/Lights/LightRigs/PieMenu.txt`), the rig `LightRig.txt` gives
+  Create-a-Sim, the family view and the control panel's head (median colour
+  difference 18.7 of 255 with no colour cast, against 26.7 for UIPersonHead and
+  32.3 for Make-a-Baby's SimThumbnails), through the same 0.4 rule and with no
+  light of their own beyond it; and seen by that rig's camera, 3.387 m in front,
+  with an 8.5-degree view, looking level at the middle of the face at every age
+  (a toddler's head shows smaller than an adult's), the head in one of the five
+  portrait poses. A light rig is a scene graph (CRES) in
+  `Sims3D/LightRigs.package`: transform nodes with a position and a rotation,
+  each light node pointing (by number) at its light record, which ends with its
+  strength, 1, and its colour; each light shines along its node's -z. The
+  tracker reads the rig and its camera from the game's files and sends them with
+  the 3D faces.
 - Expressions: a head mesh carries its own blend shapes (the names after its
   bones: 27 "faceblends" and teeth shapes for children, teens, adults and elders,
   12 different ones for toddlers), and each point says which 4 of them move it and

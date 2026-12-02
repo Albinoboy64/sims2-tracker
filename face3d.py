@@ -36,8 +36,10 @@ How the game draws a face (for the page's viewer, checked in the install):
   an alpha test only when the material turns one on; the others are solid, some alpha-tested (127, 110 or 90).
 - The face texture is the skin with layers painted on in order (the face material's baseTexture0..N:
   eyes, stubble, beard, make-up, brows); textures are 512 x 512.
-- Sim portraits are lit by the "UIPersonHead" light rig (Sims3D/LightRigs.package): five directional
-  lights (key 1.6 warm white, right fill 0.7 warm, bottom fill 0.8 cool, rim 0.5 cool, eye fill 0.3).
+- The game's saved portraits (a 256 x 256 JPEG per life stage in the character file, its outline in an "ALFA"
+  chunk) are lit by the "UIPieMenu" light rig (Sims3D/LightRigs.package, retuned by Res/Lights/LightRigs/
+  PieMenu.txt) and seen by its camera with an 8.5-degree view, level with the middle of the face, at every age
+  (light_rig, PORTRAIT_RIG; fitted to 74 Sims' portraits). Their arms hang straight down (ARM_DOWN).
 """
 import base64
 import glob
@@ -1536,7 +1538,9 @@ def _qrot(q, v):
 # extra twist bones sitting on the elbows and shoulders. Outfits are made in the T pose (arms straight out).
 ARM_BONES = {"l": ({10, 11, 51}, set(range(12, 24)) | {50}, 10, 12, 1),
              "r": ({25, 26, 53}, set(range(27, 39)) | {52}, 25, 27, -1)}
-ARM_DOWN, ELBOW_BEND = math.radians(78), math.radians(12)   # arms down by the sides, elbows a little bent
+# arms straight down by the sides, elbows a little bent: fitted to the game's saved portraits (2026-12-02, 48
+# adults and elders: straight down matched their shoulders better than 78 degrees for 30, worse for 5)
+ARM_DOWN, ELBOW_BEND = math.radians(90), math.radians(12)
 
 
 def posed(mesh):
@@ -1589,7 +1593,9 @@ def posed(mesh):
 
 def _layer_order(name):
     """Where a see-through hair layer is drawn: by the number in its name, inner layers first
-    ("alpha3" before "alpha5", "bangs_l1" before "bangs_l3"), as the game layers them."""
+    ("alpha3" before "alpha5", "bangs_l1" before "bangs_l3"), as the game layers them. (The meshes store their
+    layers in another order, often outer first; checked against the game's saved portraits, 2026-12-02: of 23
+    Sims whose picture the order changes, 19 match this order better.)"""
     m = re.search(r"(\d+)\D*$", name)
     return int(m.group(1)) if m else 0
 
@@ -1650,6 +1656,232 @@ def mesh_json(V, uv, tris, normals=None):
     if normals and len(normals) == len(V):
         out["nor"] = _b64("f", [c for p in normals for c in p])
     return out
+
+
+# -- the game's light rigs (Res/Sims3D/LightRigs.package and Res/Lights): the lights its 3D portraits are lit by
+T_CRES, T_DIR_LIGHT = 0xE519C933, 0xC9C81BA3
+_SG_BETWEEN = ("cRenderableNode", "cBoundedNode", "cTransformNode", "cSGResource")
+
+
+def _sg_str(d, o):
+    """A scene-graph string: a 7-bit length, then the bytes. (text, offset after it)."""
+    n = s = 0
+    while True:
+        b = d[o]
+        o += 1
+        n |= (b & 0x7F) << s
+        s += 7
+        if not b & 0x80:
+            break
+    return d[o:o + n].decode("latin1"), o + n
+
+
+def _sg_hdr(d, o):
+    """A block's class header: (class name, type id, version, offset after it)."""
+    name, o = _sg_str(d, o)
+    tid, ver = struct.unpack_from("<II", d, o)
+    return name, tid, ver, o + 8
+
+
+def _sg_find(d, tid, o):
+    """Where the next block of this type starts at or after o: its class name (length first, starting with c)
+    followed by its type id. -1 if there's none."""
+    key = struct.pack("<I", tid)
+    h = d.find(key, o)
+    while h >= 0:
+        for n in range(4, 64):
+            s = h - n - 1
+            if s >= o and d[s] == n and re.fullmatch(rb"c[A-Za-z]+", d[s + 1:h]):
+                return s
+        h = d.find(key, h + 1)
+    return -1
+
+
+def scene_graph(d):
+    """A CRES scene graph's links (the resources it uses, as (type, group, instance, instance 2)) and its
+    nodes, in block order: {"cls", "name", "kids" (block numbers), "t" (translation), "q" (rotation x, y, z, w),
+    "tail" (offset after the transform)}, or None for a block that isn't a node (an extension). The parent's
+    transform applies to its children's. Raises ValueError if the resource can't be read."""
+    try:
+        ver, nl = struct.unpack_from("<II", d, 0)
+        o, links = 8, []
+        for _ in range(nl):
+            if ver == 0xFFFF0001:
+                g, i, i2, t = struct.unpack_from("<4I", d, o)
+                o += 16
+            else:
+                (g, i, t), i2 = struct.unpack_from("<3I", d, o), 0
+                o += 12
+            links.append((t, g, i, i2))
+        nb, = struct.unpack_from("<I", d, o)
+        types = struct.unpack_from("<%dI" % nb, d, o + 4)
+        o += 4 + 4 * nb
+        nodes = []
+        for tid in types:
+            s = _sg_find(d, tid, o)
+            if s < 0:
+                raise ValueError("block %08x not found" % tid)
+            cls, _, _, p = _sg_hdr(d, s)
+            node, o = None, s + 1
+            if cls == "cResourceNode":
+                p = d.find(b"\x0bcSGResource", p, p + 8)
+            seen = []
+            while 0 <= p < len(d) - 8 and d[p] < 64 and d[p + 1:p + 2] == b"c":
+                name, _, gver, p = _sg_hdr(d, p)
+                if name == "cSGResource":
+                    _, p = _sg_str(d, p)
+                elif name == "cCompositionTreeNode":
+                    name, _, gver, p = _sg_hdr(d, p)
+                    if name != "cObjectGraphNode":
+                        break
+                    ne, = struct.unpack_from("<I", d, p)
+                    p += 4 + 6 * ne
+                    label = ""
+                    if gver >= 4:
+                        label, p = _sg_str(d, p)
+                    nc, = struct.unpack_from("<I", d, p)
+                    kids = [struct.unpack_from("<BBI", d, p + 4 + 6 * k)[2] for k in range(nc)]
+                    p += 4 + 6 * nc
+                    node = {"cls": cls, "name": label, "kids": kids, "t": None, "q": None, "tail": p}
+                    if "cTransformNode" in seen or cls == "cTransformNode":
+                        node["t"] = struct.unpack_from("<3f", d, p)
+                        node["q"] = struct.unpack_from("<4f", d, p + 12)
+                        node["tail"] = p + 28
+                    o = node["tail"]
+                    break
+                elif name not in _SG_BETWEEN:
+                    break
+                seen.append(name)
+            nodes.append(node)
+        return links, nodes
+    except (struct.error, IndexError) as e:
+        raise ValueError("unreadable scene graph: %s" % e)
+
+
+def _qmul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz)
+
+
+def scene_world(nodes):
+    """Each node's place in the scene: {block number: (rotation, position)}, its parents' transforms applied."""
+    parent = {c: k for k, n in enumerate(nodes) if n for c in n["kids"]}
+    out = {}
+    for k, n in enumerate(nodes):
+        if not n:
+            continue
+        chain, j = [], k
+        while j is not None and j < len(nodes) and nodes[j] and j not in chain:
+            chain.append(j)
+            j = parent.get(j)
+        Q, T = (0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0)
+        for j in reversed(chain):
+            if nodes[j]["q"]:
+                T = tuple(a + b for a, b in zip(T, _qrot(Q, nodes[j]["t"])))
+                Q = _qmul(Q, nodes[j]["q"])
+        out[k] = (Q, T)
+    return out
+
+
+def light_overrides(text):
+    """A Res/Lights/LightRigs/<rig>.txt tuning file: {light name in lower case: {"intensity": v, "color": (r, g, b)}}.
+    Comment lines (#) and anything not understood are skipped."""
+    out = {}
+    for line in text.replace("\r\n", "\n").split("\n"):
+        line = line.split("#", 1)[0].strip()
+        m = re.match(r"lightAttribOverride\s+(\S+)\s+(intensity|color)\s+(.+)$", line, re.I)
+        if not m:
+            continue
+        nums = re.findall(r"-?\d+(?:\.\d*)?(?:[eE]-?\d+)?|-?\.\d+", m.group(3))
+        try:
+            vals = [float(x) for x in nums]
+        except ValueError:
+            continue
+        what = m.group(2).lower()
+        if what == "intensity" and len(vals) == 1:
+            out.setdefault(m.group(1).lower(), {})["intensity"] = vals[0]
+        elif what == "color" and len(vals) == 3:
+            out.setdefault(m.group(1).lower(), {})["color"] = tuple(vals)
+    return out
+
+
+# The game's saved portraits (checked 2026-12-02 against 74 Sims' portraits, toddler to elder, both games):
+# - lit by the UIPieMenu rig with its tuning file (Res/Lights/LightRigs/PieMenu.txt), the rig LightRig.txt gives
+#   Create-a-Sim, the family view and the Sim's head in the control panel; through the fixed-function rule
+#   (colour = min(2 x texture x min(0.4 x lights, 1), 1)) it matches their colours with no cast left (median
+#   difference 18.7 of 255, against 26.7 for UIPersonHead and 32.3 for SimThumbnails, the Make-a-Baby rig);
+#   no light of its own beyond those (no ambient);
+# - seen by the rig's camera, 3.387 m in front of the Sim, with an 8.5-degree view (top to bottom), looking level
+#   at the middle of the face (5 mm above it) at every age: a toddler's head shows smaller than an adult's.
+PORTRAIT_RIG, PORTRAIT_FOV, PORTRAIT_LIFT = "UIPieMenu", 8.5, 0.005
+# UIPieMenu as read from the game, for when the game's files can't be read: [L, colour x strength], L pointing from
+# the head towards the light; x to the Sim's right (the viewer's left), y towards the camera, z up.
+DEFAULT_LIGHTS = [[(0.4349, 0.7945, 0.4237), (1.6452, 1.6452, 1.4076)], [(0.0, 0.0, -1.0), (0.864, 0.864, 0.96)],
+                  [(-0.9816, 0.0, 0.1908), (0.84, 0.798, 0.714)], [(-0.3803, -0.9168, -0.1222), (0.2976, 0.3963, 0.6)],
+                  [(0.2934, -0.829, 0.4761), (0.6912, 0.6668, 0.5633)]]
+DEFAULT_CAMERA = 3.3868
+
+
+def light_rig(res, name):
+    """A light rig from an install's base Res folder (LightRigs.package scene graph, its light records, and the
+    tuning files Res/Lights/LightRigs/*.txt that change them): {"name", "lights": [{"node", "L", "colour"}] (colour
+    x strength, lights switched off left out), "camera": {"pos", "look", "centre"} or None}, L pointing from the head
+    towards the light (each light shines along its node's -z). The tuning files name lights as the scene does
+    (key_SimThumbnails), in any case. Raises ValueError if the rig isn't there or can't be read."""
+    pkg = os.path.join(res, "Sims3D", "LightRigs.package")
+    idx = _package_index(pkg)
+    want = (name.lower() + "_cres").encode()
+    for t, g, i, i2, off, size, comp in idx:
+        if t != T_CRES:
+            continue
+        d = read_res(pkg, off, size, comp)
+        if want not in d[:300].lower():
+            continue
+        links, nodes = scene_graph(d)
+        world = scene_world(nodes)
+        recs = {(t2, g2, i3, j2): (off2, size2, c2) for t2, g2, i3, j2, off2, size2, c2 in idx if t2 == T_DIR_LIGHT}
+        tune = {}   # every tuning file: they're named after their lights' suffix (PieMenu.txt tunes UIPieMenu)
+        for tf in sorted(glob.glob(os.path.join(glob.escape(res), "Lights", "LightRigs", "*.txt"))):
+            try:
+                with open(tf, encoding="latin1") as f:
+                    tune.update(light_overrides(f.read()))
+            except OSError:
+                pass
+        lights, cam = [], {}
+        for k, n in enumerate(nodes):
+            if not n:
+                continue
+            Q, T = world[k]
+            if n["cls"] == "cLightRefNode":
+                # after the transform: its joint id (u32); the renderable part (u16, a count of render group
+                # names, the names, u32, u8); then the light reference (u16, the light's link number u32)
+                p = n["tail"] + 6
+                ng, = struct.unpack_from("<I", d, p)
+                p += 4
+                for _ in range(ng):
+                    _, p = _sg_str(d, p)
+                li, = struct.unpack_from("<I", d, p + 7)
+                if li >= len(links) or links[li] not in recs:
+                    raise ValueError("light %s has no record" % n["name"])
+                rec = read_res(pkg, *recs[links[li]])
+                strength, _, r, gr, b = struct.unpack_from("<5f", rec, len(rec) - 20)
+                colour = (r, gr, b)
+                o = tune.get(n["name"].lower(), {})
+                strength, colour = o.get("intensity", strength), o.get("color", colour)
+                if strength <= 0 or not any(colour):
+                    continue    # switched off (UIPersonHead's red, green and blue helpers; eye fill in SimThumbnails)
+                L = tuple(-c for c in _qrot(Q, (0.0, 0.0, -1.0)))
+                lights.append({"node": n["name"], "L": tuple(round(c, 4) for c in L),
+                               "colour": tuple(round(c * strength, 4) for c in colour)})
+            elif n["name"].lower().startswith("coi_trans"):
+                cam["centre"] = tuple(round(c, 4) for c in T)    # what the camera turns about
+            elif n["name"].lower().startswith("cam") and not n["kids"]:
+                cam["pos"] = tuple(round(c, 4) for c in T)       # the camera, looking along its -z
+                cam["look"] = tuple(round(c, 4) for c in _qrot(Q, (0.0, 0.0, -1.0)))
+        return {"name": name, "lights": lights, "camera": cam or None}
+    raise ValueError("no light rig called %s" % name)
 
 
 class Planner:
@@ -1988,6 +2220,29 @@ class Planner:
             cache[(res, rule)] = R.for_engine(self._rig_raw(res), rule)
             self._check_rig(cache[(res, rule)])
         return cache[(res, rule)], why
+
+    def portrait(self, location=None):
+        """How the game lights and frames its saved portraits, for the page: {"lights": [[L, colour], ...] (up to 8),
+        "dist": camera distance, "fov": view in degrees, "lift": metres above the face's middle it looks at}. Read
+        from the install that plays this location's saves (kept), else the values read before (DEFAULT_LIGHTS)."""
+        from ts2gen import rig as R
+        inst = install_for(location)
+        res = R.res_folder(inst) if inst else None
+        cache = self.__dict__.setdefault("_portraits", {})
+        if res not in cache:
+            lights, dist = DEFAULT_LIGHTS, DEFAULT_CAMERA
+            try:
+                if res:
+                    got = light_rig(res, PORTRAIT_RIG)
+                    if got["lights"]:
+                        lights = [[l["L"], l["colour"]] for l in got["lights"]][:8]
+                    pos, centre = (got["camera"] or {}).get("pos"), (got["camera"] or {}).get("centre")
+                    if pos and centre and 1 < math.dist(pos, centre) < 20:
+                        dist = round(math.dist(pos, centre), 4)
+            except (OSError, ValueError, KeyError, struct.error) as e:   # an odd install: the values read before
+                log.warning("3D faces: couldn't read the portrait lights: %s", e)
+            cache[res] = {"lights": lights, "dist": dist, "fov": PORTRAIT_FOV, "lift": PORTRAIT_LIFT}
+        return cache[res]
 
     def _rig_raw(self, res):
         """The rig's contents for an install's base Res folder: from rig_file if it was made from the same files,
@@ -2355,6 +2610,7 @@ class Planner:
         out = dict(kids[0], parents=parents, outfit=outfit, styles=self.styles(kids[0]["sex"]),
                    expressions=self.expressions(), poses=sorted(self.head_poses()),
                    parent1=P1[2], single_parent=single or {"on": False}, first_born=bool(copy),
+                   portrait=self.portrait(game),
                    weight_rule=rig.get("weightRule"), weight_rule_why=rule_why,
                    assumptions=["Parent 1 is the Sim who carries the baby (the mother; in an alien pregnancy, the man who was abducted).",
                                 "The game's dice can't be read from a save, so this is one possible baby, made with the game's own rules."])
