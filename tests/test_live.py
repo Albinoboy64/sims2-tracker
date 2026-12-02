@@ -1,4 +1,4 @@
-"""Live data through the tracker bridge (live.py, TS2Tracker.lua bridge 2). Never touches the game or real saves."""
+"""Live data through the tracker bridge (live.py, TS2Tracker.lua bridge 3). Never touches the game or real saves."""
 import json
 import os
 import re
@@ -238,7 +238,7 @@ class BridgeScriptTest(unittest.TestCase):
         self.assertEqual(sorted(x["nid"] for x in s["sims"]), [1, 24])
         don = next(x for x in s["sims"] if x["nid"] == 24)
         self.assertEqual(don["person"][9], 90)
-        self.assertEqual(len(don["person"]), 54)
+        self.assertEqual(len(don["person"]), 55)   # bridge 3 adds the NPC type (155)
         self.assertEqual(don["motives"][7], 2)
         self.assertEqual(len(s["rels"]), 4)    # Don <-> Mortimer, plus the two pairs asked for
         self.assertEqual(s["rels"][0][2:], [47, 49152, 15, 1])
@@ -258,6 +258,144 @@ class BridgeScriptTest(unittest.TestCase):
             fire("frame", 1.0)
         self.assertFalse([c for c in calls if c[0] == "person"])
         self.assertEqual(live.read(tmp)["where"], "hood")
+
+
+@unittest.skipIf(lua51 is None, "lupa isn't installed (a dev-only Lua checker)")
+class BridgeEventsTest(unittest.TestCase):
+    """Bridge 3: events.jsonl (Sim Shrink arrivals, aspiration changes) and the lot_ready line, in a pretend game."""
+    SHRINK = 32   # person data 155 of the Sim Shrink (game test 1, 2026-12-02)
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        L = lua51.LuaRuntime(unpack_returned_tuples=True)
+        g = L.globals()
+        self.cbs, self.calls = {}, []
+        g.TS2Extender = True
+        L.execute("math = nil; table = nil")
+        g.GetUserDirectory = lambda: self.tmp.replace("\\", "/")
+        g.EnsureDirectory = lambda p: os.makedirs(p, exist_ok=True)
+
+        def read(p):
+            if not os.path.exists(p):
+                return ""
+            with open(p, encoding="utf-8") as f:
+                return f.read()
+
+        def write(p, s):
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(s)
+        g.ReadFile, g.WriteFile = read, write
+        g.GetTS2ExtenderVersion = lambda: "1.0.0-LC"
+        L.execute('Delegates = {OnNeighborhoodLoaded = "hood", OnLotLoaded = "lot", OnFrameUpdate = "frame"}')
+        g.AddGameCallback = lambda d, f, p: self.cbs.setdefault(d, []).append(f) or "1"
+        g.RegisterCheat = lambda n, desc, f: None
+        # object id -> {"name", person data index -> value}; "away" objects don't answer
+        self.sims = {49: {"name": "N001_User00011 - Don", 31: 24, 46: 32, 58: 0x13, 155: 0},
+                     197: {"name": "N001_User00000 - Mortimer", 31: 1, 46: 4, 58: 0x33, 155: 0},
+                     300: {"name": "N001_User00022 - Cassandra", 31: 22, 46: 64, 58: 0x10, 155: 0}}
+        self.away = set()
+
+        def person(o, i, *_):
+            self.calls.append(("person", o, int(i)))
+            if o not in self.sims or o in self.away:
+                raise Exception("Object Error running script!")
+            return self.sims[o].get(int(i), 0)
+        fn = L.eval("function(f) return function(...) return f(...) end end")
+        g.GetPersonData = fn(person)
+        g.GetPersonMotive = fn(lambda o, m, *_: 0)
+        g.GetObjectName = fn(lambda o, *_: self.sims[o]["name"])
+        g.GetSimulatorGlobal = fn(lambda i, *_: {0: 17, 5: 2, 9: 1, 10: 11}.get(i, 0))
+        g.GetNeighborRelationship = fn(lambda *_: 0)
+        world = L.eval("{}")
+        world.GetNumTilesX = fn(lambda *_: 10)
+        world.GetNumTilesY = fn(lambda *_: 10)
+        world.GetObjectsOnTile = fn(lambda x, y, *_: L.table(*[o for o in self.sims if o not in self.away], 500)
+                                    if (x, y) == (3, 4) else L.table())
+        g.nWorld = world
+        with open(LUA, encoding="utf-8") as f:
+            L.execute(f.read())
+
+    def fire(self, name, *a):
+        for f in self.cbs.get(name, []):
+            f(*a)
+
+    def frames(self, n):
+        for _ in range(n):
+            self.fire("frame", 1.0)
+
+    def lines(self, name):
+        p = os.path.join(self.tmp, "TS2Tracker", name)
+        if not os.path.exists(p):
+            return []
+        with open(p, encoding="utf-8") as f:
+            return [json.loads(x) for x in f.read().splitlines() if x.strip()]
+
+    def events(self, kind=None):
+        return [e for e in self.lines("events.jsonl") if kind is None or e["event"] == kind]
+
+    def test_bridge_writes_lot_ready(self):
+        self.fire("hood")
+        self.fire("lot")
+        self.frames(4)
+        self.assertFalse([x for x in self.lines("session.jsonl") if x["event"] == "lot_ready"])
+        self.frames(10)
+        ready = [x for x in self.lines("session.jsonl") if x["event"] == "lot_ready"]
+        self.assertEqual(len(ready), 1)
+        self.assertEqual((ready[0]["family"], ready[0]["lot"]), (1, 11))
+        self.assertTrue(ready[0]["name"].startswith("N001_"), ready[0])
+        self.frames(60)
+        self.assertEqual(len([x for x in self.lines("session.jsonl") if x["event"] == "lot_ready"]), 1, "once per lot")
+
+    def test_bridge_writes_shrink_arrival_once(self):
+        self.fire("lot")
+        self.frames(40)
+        self.assertEqual(self.events("npc"), [])
+        self.sims[400] = {"name": "NPC - Unique - Therapist - AspirationFailure", 31: 70, 155: self.SHRINK}
+        self.frames(35)
+        e = self.events("npc")
+        self.assertEqual(len(e), 1)
+        self.assertEqual((e[0]["type"], e[0]["nid"], e[0]["family"], e[0]["lot"]), (self.SHRINK, 70, 1, 11))
+        self.assertEqual(e[0]["name"], "NPC - Unique - Therapist - AspirationFailure")
+        self.assertTrue(e[0]["near"].startswith("N001_"), e[0])   # a household name, for the neighbourhood
+        # the game stops answering for the Shrink for a while, then answers again: the same visit
+        self.away.add(400)
+        self.frames(35)
+        self.away.discard(400)
+        self.frames(35)
+        self.assertEqual(len(self.events("npc")), 1)
+        # a Shrink with no neighbour id still counts
+        self.sims[401] = {"name": "NPC - Unique - Therapist - AspirationFailure", 31: 0, 155: self.SHRINK}
+        self.fire("lot")
+        self.frames(40)
+        self.assertEqual(len(self.events("npc")), 3)   # 400 and 401 on the new visit
+        self.assertEqual(len(self.events()), 3, "ordinary Sims and visitors aren't events")
+
+    def test_bridge_writes_aspiration_change(self):
+        self.fire("lot")
+        self.frames(40)
+        self.assertEqual(self.events("aspiration"), [], "a Sim seen for the first time isn't a change")
+        self.sims[49][46] = 4             # Don: Knowledge -> Fortune (Re-Nu-You)
+        self.sims[300][46] = 32           # Cassandra, a teen: Grow Up -> Knowledge (growing up), not counted
+        self.frames(10)
+        e = self.events("aspiration")
+        self.assertEqual(len(e), 1)
+        self.assertEqual((e[0]["nid"], e[0]["old"], e[0]["new"], e[0]["age"], e[0]["family"]), (24, 32, 4, 0x13, 1))
+        self.assertEqual(e[0]["name"], "N001_User00011 - Don")
+        self.frames(30)
+        self.assertEqual(len(self.events("aspiration")), 1, "written once")
+        self.sims[300][46] = 2            # now Cassandra changes a real aspiration: counted (teens count)
+        self.frames(10)
+        self.assertEqual([x["nid"] for x in self.events("aspiration")], [24, 22])
+
+    def test_events_file_stays_small(self):
+        self.fire("lot")
+        self.frames(10)
+        for i in range(3000):
+            self.sims[49][46] = 4 if i % 2 else 32
+            self.frames(5)
+        p = os.path.join(self.tmp, "TS2Tracker", "events.jsonl")
+        self.assertLess(os.path.getsize(p), 210_000)
 
 
 if __name__ == "__main__":

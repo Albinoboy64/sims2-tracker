@@ -1,4 +1,4 @@
-"""Live data from the game, through the tracker bridge (TS2Tracker.lua, bridge version 2, needs TS2 Extender).
+"""Live data from the game, through the tracker bridge (TS2Tracker.lua, bridge version 2 or later, needs TS2 Extender).
 
 While a lot is loaded, the bridge rewrites Documents\\EA Games\\<game>\\TS2Tracker\\live.json every few seconds with
 the game clock and, for each Sim on the lot, a few of the game's own "person data" values (the same numbers the save

@@ -1,10 +1,13 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 2).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 3).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
 --   live.json      where the game is now, and while a lot is loaded, the game clock and the needs, skills and
 --                  relationships of the Sims on that lot (rewritten every few seconds there, every minute elsewhere)
---   session.jsonl  one line each time a neighbourhood or a lot is loaded
+--   session.jsonl  one line each time a neighbourhood or a lot is loaded, and a "lot_ready" line once the Sims
+--                  on a lot are found (which household, which lot)
+--   events.jsonl   things challenges count: a Sim Shrink arriving on the lot, and a Sim's aspiration changing
+--                  (from one real aspiration to another, teen or older) while the lot is loaded
 --   notes.jsonl    one line for each "trackernote <text>" typed in the cheat console (Ctrl+Shift+C)
 -- It reads one file the tracker writes there, want.txt (which other Sims' relationships to follow).
 -- Written for the Lua the game has (5.0 style: string.* functions, no # operator, and no math or table library).
@@ -12,7 +15,7 @@
 -- Every call to the game is inside pcall, and every list is capped (40 Sims, 64 values, 200 pairs).
 if TS2Extender == nil then return end
 
-local BRIDGE = 2
+local BRIDGE = 3
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -24,20 +27,27 @@ if okv and v then ext = tostring(v) end
 -- What is read (the game's own numbering: its PersonData, MotiveIndex and SimulatorGlobal label tables).
 -- Person data: personality 2 3 5 6 7, skills 9 10 11 12 15 17 18, neighbour id 31, aspiration 46, age 58,
 -- job performance 63, fatness 82, age days 91 156, aspiration meter 160 162, reward points 161,
--- interests 124-141, influence 178, hobby enthusiasm 204-213, lifetime aspiration 216 217, reputation 228.
+-- interests 124-141, NPC type 155, influence 178, hobby enthusiasm 204-213, lifetime aspiration 216 217,
+-- reputation 228.
 local PERSON = {2, 3, 5, 6, 7, 9, 10, 11, 12, 15, 17, 18, 31, 46, 58, 63, 82, 91, 156, 160, 161, 162, 178,
                 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141,
-                204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 216, 217, 228}
-local NPERSON = 54
+                204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 216, 217, 228, 155}
+local NPERSON = 55
 -- Clock and place: hour 0, day 1, minute 5, month 7, year 8, family 9, house 10, speed 16, paused 17,
 -- mode 19, days running 28, day of week 34, neighbourhood 40.
 local GLOBALS = {0, 1, 5, 7, 8, 9, 10, 16, 17, 19, 28, 34, 40}
 local NGLOBALS = 13
 local NID = 31
+local ASP, AGE, NPC_TYPE, SHRINK = 46, 58, 155, 32   -- the Sim Shrink's NPC type (game test, 2026-12-02)
+-- real aspirations (not none, not Grow Up 64) and the ages that count (teen 16, adult 19, elder 51, young adult 64)
+local REAL_ASP = {[1] = true, [2] = true, [4] = true, [8] = true, [16] = true, [32] = true, [128] = true, [256] = true}
+local GROWN = {[16] = true, [19] = true, [51] = true, [64] = true}
 
 local every, since_lot, next_live, next_scan, next_want = 5, nil, 0, 0, 0
 local sims, nsims, notsim = {}, 0, {}     -- object id -> neighbour id (Sims on this lot); objects that aren't Sims
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
+-- for this lot visit: last aspiration per neighbour id, when each Shrink was last seen, the lot_ready line
+local asp_seen, npc_seen, ready_name = {}, {}, nil
 
 local function now()
   local ok, t = pcall(function() return os.time() end)
@@ -80,12 +90,55 @@ local function append(name, line)
   pcall(WriteFile, path, old .. line .. "\n")
 end
 
--- one read from the game: the first thing it gives back, or nil if it failed
-local function ask(f, a, b, c)
+-- one read from the game: the first thing it gives back, or nil if it failed (defined below)
+local ask
+ask = function(f, a, b, c)
   if type(f) ~= "function" then return nil end
   local ok, r = pcall(f, a, b, c)
   if ok then return r end
   return nil
+end
+
+local function family_lot()
+  local f = ask(GetSimulatorGlobal, 9)
+  local l = ask(GetSimulatorGlobal, 10)
+  if type(f) ~= "number" then f = nil end
+  if type(l) ~= "number" then l = nil end
+  return f, l
+end
+
+local function event_line(kind, rest)
+  local f, l = family_lot()
+  append("events.jsonl", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":' .. esc(kind)
+    .. ',"family":' .. int(f) .. ',"lot":' .. int(l) .. rest .. '}')
+end
+
+local function short_name(id)
+  return string.sub(tostring(ask(GetObjectName, id) or ""), 1, 80)
+end
+
+-- a household Sim's name on this lot (it carries the neighbourhood's folder code, e.g. "N001_User00000 - Mortimer")
+local function near_name()
+  if ready_name then return ready_name end
+  for id, _ in pairs(sims) do
+    local nm = short_name(id)
+    if string.sub(nm, 1, 4) ~= "NPC " and string.find(nm, "_", 1, true) then return nm end
+  end
+  return ""
+end
+
+-- a Sim Shrink found on the lot: one event per arrival (one the game stops answering for and answers again within
+-- 10 minutes is the same visit)
+local function check_npc(id, nid)
+  local t = ask(GetPersonData, id, NPC_TYPE)
+  if t ~= SHRINK then return end
+  local key = "o" .. id
+  if type(nid) == "number" and nid > 0 then key = "n" .. nid end
+  local last = npc_seen[key]
+  npc_seen[key] = up
+  if last ~= nil and up - last < 600 then return end
+  event_line("npc", ',"type":' .. int(t) .. ',"nid":' .. int(nid) .. ',"name":' .. esc(short_name(id))
+    .. ',"near":' .. esc(near_name()))
 end
 
 local function world(name)
@@ -142,8 +195,9 @@ local function scan()
           if type(id) == "number" and sims[id] == nil and not notsim[id] then
             local nid = ask(GetPersonData, id, NID)
             if type(nid) == "number" and nid > 0 then
-              if nsims < 40 then sims[id] = nid; nsims = nsims + 1 end
+              if nsims < 40 then sims[id] = nid; nsims = nsims + 1; check_npc(id, nid) end
             else
+              if type(nid) == "number" then check_npc(id, nid) end   -- a Sim without a neighbour id
               notsim[id] = true
             end
           end
@@ -153,16 +207,28 @@ local function scan()
   end
 end
 
+-- the person data as JSON, and the aspiration and age read on the way
 local function person_json(get, who)
-  local out = ""
+  local out, asp, age = "", nil, nil
   for i = 1, NPERSON do
     local r = ask(get, who, PERSON[i])
     if type(r) == "number" then
       if out ~= "" then out = out .. "," end
       out = out .. '"' .. PERSON[i] .. '":' .. int(r)
+      if PERSON[i] == ASP then asp = r elseif PERSON[i] == AGE then age = r end
     end
   end
-  return "{" .. out .. "}"
+  return "{" .. out .. "}", asp, age
+end
+
+-- an aspiration change seen between two reads in this lot visit (Re-Nu-You); growing up isn't one
+local function check_asp(nid, name, asp, age)
+  if type(asp) ~= "number" then return end
+  local old = asp_seen[nid]
+  asp_seen[nid] = asp
+  if old == nil or old == asp or not REAL_ASP[old] or not REAL_ASP[asp] or not GROWN[age] then return end
+  event_line("aspiration", ',"nid":' .. int(nid) .. ',"name":' .. esc(name) .. ',"old":' .. int(old)
+    .. ',"new":' .. int(asp) .. ',"age":' .. int(age))
 end
 
 local function motives_json(id)
@@ -218,9 +284,22 @@ local function live_lot()
     else
       n = n + 1
       nids[n] = nid
+      if npc_seen["n" .. nid] ~= nil then npc_seen["n" .. nid] = up end
+      local name = short_name(id)
+      local pj, asp, age = person_json(GetPersonData, id)
+      check_asp(nid, name, asp, age)
       if list ~= "" then list = list .. "," end
-      list = list .. '{"obj":' .. int(id) .. ',"nid":' .. int(nid) .. ',"name":' .. esc(string.sub(tostring(ask(GetObjectName, id) or ""), 1, 80))
-        .. ',"p":' .. person_json(GetPersonData, id) .. ',"m":' .. motives_json(id) .. '}'
+      list = list .. '{"obj":' .. int(id) .. ',"nid":' .. int(nid) .. ',"name":' .. esc(name)
+        .. ',"p":' .. pj .. ',"m":' .. motives_json(id) .. '}'
+    end
+  end
+  if ready_name == nil and n > 0 then
+    local nm = near_name()
+    if nm ~= "" then
+      ready_name = nm
+      local f, l = family_lot()
+      append("session.jsonl", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":"lot_ready","family":'
+        .. int(f) .. ',"lot":' .. int(l) .. ',"name":' .. esc(nm) .. '}')
     end
   end
   -- relationships: every Sim on the lot with every other one (both ways), then the pairs the tracker asked for
@@ -260,6 +339,7 @@ local function event(name)
   where = name
   append("session.jsonl", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":' .. esc(name .. "_loaded") .. '}')
   sims, nsims, notsim = {}, 0, {}
+  asp_seen, npc_seen, ready_name = {}, {}, nil
   next_live, next_scan, next_want = 0, 0, 0
   if name == "lot" then since_lot = 0 else since_lot = nil end
   live()
