@@ -1348,7 +1348,7 @@ const WHATS_NEW = [
             "🚀 The window opens straight away while the tracker starts, and opening Sims 2 Tracker twice no longer starts it twice.",
             "🎮 Every edition is told apart: the Ultimate Collection, the Legacy Collection on Steam or the EA app, and the disc game each get their own game files checked. If two copies share one save folder, the tracker asks once which one you play.",
             "🏆 Challenges corrected: a memory from before the tracker of a Sim who moved in later counts from the day they moved in (marked to check); something seen in the same save as a Sim moving out now counts; Advanced money gives at least 1 point; and scores are much quicker to work out.",
-            "🛟 Steadier: switching neighborhoods quickly never mixes them up, a double click saves a note once, animations pause while the window is in the background, and a part that can't be shown says so instead of stopping the page."]],
+            "🛟 Steadier: switching neighborhoods quickly never mixes them up, a double click saves a note once, animations pause while the window is in the background, and a part that can't be shown says so instead of stopping the page."], []],
   ["6.77", ["🎮 Challenges from the game: with TS2 Extender and the tracker bridge, Sim Shrink visits, reloads (a lot left without saving) and Re-Nu-You aspiration changes now count on a challenge by themselves, as you play. Untick a reload if you quit for a glitch.",
             "Counts you kept by hand still count, next to what the game showed. Kaching and Motherlode stay yours to count: the game doesn't let the tracker see money change while you play.",
             "🕘 History shows Sim Shrink visits and aspiration changes seen in the game. Press Update the bridge in 🧵 Custom Content → Game mods to get them."],
@@ -1592,9 +1592,9 @@ async function whatsNew(since, now, asked) {
   if (!items.length) return;
   const d = $("#ask");
   if (d.open) { if (!asked) return; d.close(); }
-  const steps = items.slice().reverse().flatMap(([, , s]) => s);
+  const steps = items.slice().reverse().flatMap(([, , s]) => s || []);
   // every version skipped (newest first), in a list that scrolls on its own so the buttons stay in view
-  const shown = items.slice(0, 40), more = items.length - shown.length;
+  const shown = items.slice(0, 150), more = items.length - shown.length;
   d.innerHTML = `<form method="dialog"><h2 id="askTitle">✨ ${asked ? "What's new" : `What's new since version ${esc(since)}`}</h2><div class="ask-body wn-body">`
     + (!asked && items.length > 1 ? `<p class="hint" style="margin-top:0">You've updated past ${items.length} versions in one go: here's everything that's new.</p>` : "")
     + shown.map(([v, notes]) => `<h3 class="wn-ver">Version ${esc(v)}</h3><ul class="wn-list">${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>`).join("")
