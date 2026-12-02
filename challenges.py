@@ -132,7 +132,7 @@ def validate(data):
     if fm is not None and (not isinstance(fm, dict) or set(fm) != {"n", "since"}):
         raise ValueError("The family friends record isn't one the tracker understands.")
     mini = data.get("mini") or []
-    if not isinstance(mini, list) or len(mini) > MAX_MINI:
+    if not isinstance(mini, list) or len(mini) > MAX_MINI or not all(isinstance(m, dict) for m in mini):
         raise ValueError(f"At most {MAX_MINI} mini-challenges.")
     packs = data.get("packs")
     out = {
@@ -368,17 +368,21 @@ def _names(ctx, fam):
     rows = [r for r in ctx.changes if r["field"] == "household"]
     while True:
         added = False
-        by_stamp = collections.defaultdict(list)
+        by_key, at = collections.defaultdict(set), collections.defaultdict(list)
         for r in rows:
             if r["new"] in names and r["old"] not in names and r["old"]:
-                by_stamp[r["stamp"]].append(r)
-        for t, rs in by_stamp.items():
-            olds = {r["old"] for r in rs}
-            # the members who were already there then: those with no move-in after this save
+                by_key[(r["stamp"], r["old"])].add(r["subject"])
+                at[r["stamp"]].append(r)
+        for (t, old), who in by_key.items():
+            if old in names:
+                continue
+            # the members who were already there then (no move-in after this save), less anyone who came from
+            # another household at this same save (a spouse moving in as the household is renamed)
+            others = {r["subject"] for r in at[t] if r["old"] != old}
             need = {m for m in fam.get("members", [])
-                    if not any(r["subject"] == m and r["new"] in names and r["stamp"] > t for r in rows)}
-            if len(olds) == 1 and need and need <= {r["subject"] for r in rs}:
-                names |= olds
+                    if not any(r["subject"] == m and r["new"] in names and r["stamp"] > t for r in rows)} - others
+            if need and need <= who:
+                names.add(old)
                 added = True
         if not added:
             return names
@@ -386,7 +390,10 @@ def _names(ctx, fam):
 
 def members_over_time(ctx, fam_id, founder=None):
     """{guid: [(start, end or None)]}: when each Sim lived in the household. Start 0 = before the tracker; (0, 0)
-    = a founder's descendant who lived elsewhere before the tracker began (only undated things count for them)."""
+    = a founder's descendant who lived elsewhere before the tracker began (their undated things need checking).
+    History keeps household *names*, so the Sim's family id now decides where names can't: a Sim whose family id
+    is another household's isn't living here now, even in a household of the same name (a spare moving out gets
+    a new household named after the family)."""
     fam = _family(ctx, fam_id)
     if not fam:
         return {}
@@ -399,8 +406,10 @@ def members_over_time(ctx, fam_id, founder=None):
     out = {}
     for g, s in ctx.sims.items():
         rs = sorted(rows.get(g, []), key=lambda r: r["stamp"])
+        fid = s.get("family_id")
+        elsewhere = fid is not None and fid != fam_id
         if not rs:
-            if s.get("household") in names or (s.get("family_id") == fam_id and s.get("family_id") is not None):
+            if fid == fam_id or (fid is None and s.get("household") in names):
                 out[g] = [(0, None)]
             elif g in blood:
                 out[g] = [(0, 0)]
@@ -412,10 +421,12 @@ def members_over_time(ctx, fam_id, founder=None):
             elif start is not None:
                 spans.append((start, r["stamp"]))
                 start = None
-        if start is not None:
+        if start is not None and not elsewhere:     # in another household now: when they left isn't known
             spans.append((start, None))
         if spans:
             out[g] = spans
+        elif g in blood:
+            out[g] = [(0, 0)]
     return out
 
 
@@ -489,14 +500,25 @@ class _Run:
     def lived(self, g, when=None, ever=False):
         return bool(self.spans.get(g)) if ever else _lived(self.spans, g, when)
 
+    def unsure(self, g):
+        """Only known to have lived here before the tracker (a descendant living elsewhere): check their points."""
+        return bool(self.spans.get(g)) and all(sp == (0, 0) for sp in self.spans[g])
+
     def family_memories(self, kinds):
-        """[(guid, kind, when, n)] for memories of these kinds earned while living in the household."""
+        """[(guid, kind, when, n, key, check)] for memories of these kinds earned while living in the household.
+        n counts each kind per Sim (past first, then by date, then leftovers); key stays the same for the same
+        memory as more arrive (undated ones counted apart, dated ones by their save), so a point the player
+        switched off or confirmed stays that one."""
         out = []
         for g in sorted(self.spans):
-            seen = collections.Counter()
-            for k, when in memories_of(self.ctx, g):     # past first, then by date, then leftovers
+            seen, undated, dated = collections.Counter(), collections.Counter(), collections.Counter()
+            for k, when in memories_of(self.ctx, g):
+                if when is None:
+                    key, undated[k] = f"u{undated[k]}", undated[k] + 1
+                else:
+                    key, dated[(k, when)] = f"t{when:g}" + (f".{dated[(k, when)]}" if dated[(k, when)] else ""), dated[(k, when)] + 1
                 if kinds(k) and _lived(self.spans, g, when):
-                    out.append((g, k, when, seen[k]))
+                    out.append((g, k, when, seen[k], key, self.unsure(g)))
                     seen[k] += 1
         return out
 
@@ -534,17 +556,16 @@ class _Run:
     def memory(self, it):
         kinds = set(it["opts"].get("kinds") or [])
         once = it["opts"].get("once_per_sim")
-        return [_award(it, f"{g}:{k}:{i}", g, f"{_name(self.ctx, g)}: {k}", when)
-                for g, k, when, i in self.family_memories(lambda k: k in kinds) if not (once and i)]
+        return [_award(it, f"{g}:{k}:{key}", g, f"{_name(self.ctx, g)}: {k}" + (" (lived elsewhere: check)" if chk else ""), when, check=chk)
+                for g, k, when, i, key, chk in self.family_memories(lambda k: k in kinds) if not (once and i)]
 
     def lifetime_want(self, it):
         o = it["opts"]
         out, per = [], collections.Counter()
-        for g, k, when, i in self.family_memories(lambda k: k in LIFETIME_MEMORIES or k.startswith(CAREER_TOP)):
+        for g, k, when, i, _, check in self.family_memories(lambda k: k in LIFETIME_MEMORIES or k.startswith(CAREER_TOP)):
             if i:
                 continue      # the same want counts once per Sim
             s = self.ctx.sims.get(g) or {}
-            check = False
             if k.startswith(CAREER_TOP):
                 ltw = s.get("ltw") or ""
                 career = LTW_CAREER.get(ltw)
@@ -574,7 +595,7 @@ class _Run:
             ps = _parents(self.ctx, g)
             when = _when(self.born.get(g, 0))
             if len(ps) == 2 and self.lived(g, ever=True) and self._related(*ps):
-                out.append(_award(it, g, g, f"{_name(self.ctx, g)}: parents are close relatives", when))
+                out.append(_award(it, g, g, f"{_name(self.ctx, g)}: parents are close relatives", when, check=self.unsure(g)))
         return out
 
     def npc_partner_types(self, it):
@@ -587,10 +608,12 @@ class _Run:
                     grp = (self.ctx.sims.get(p) or {}).get("group")
                     if p != g and grp:
                         when = _when(self.born.get(child, 0))
-                        if grp not in firsts or (when or 0) < (firsts[grp][2] or 0):
-                            firsts[grp] = (p, child, when)
-        return [_award(it, grp, p, f"{grp}: {_name(self.ctx, p)}, parent of {_name(self.ctx, child)}", when)
-                for grp, (p, child, when) in sorted(firsts.items())]
+                        sure = not self.unsure(g)
+                        old = firsts.get(grp)
+                        if old is None or (sure, -(when or 0)) > (old[3], -(old[2] or 0)):
+                            firsts[grp] = (p, child, when, sure)
+        return [_award(it, grp, p, f"{grp}: {_name(self.ctx, p)}, parent of {_name(self.ctx, child)}", when, check=not sure)
+                for grp, (p, child, when, sure) in sorted(firsts.items())]
 
     def life_state(self, it):
         o = it["opts"]
@@ -602,7 +625,8 @@ class _Run:
             s = self.ctx.sims[g]
             have = [x for x in (s.get("life") or "").split(" and ") if x and (not states or x in states)]
             if have:
-                out.append(_award(it, g, g, f"{_name(self.ctx, g)}: {' and '.join(have)}"))
+                out.append(_award(it, g, g, f"{_name(self.ctx, g)}: {' and '.join(have)}" + (" (lived elsewhere: check)" if self.unsure(g) else ""),
+                                  check=self.unsure(g)))
             elif o.get("alien") and "Alien" in ((s.get("genes") or {}).get("skin") or []):
                 out.append(_award(it, g, g, f"{_name(self.ctx, g)}: alien (from skin genes, check)", check=True))
         return out
@@ -629,8 +653,9 @@ class _Run:
         hobby = it["opts"].get("hobby")
         if not hobby:
             return []        # no family hobby chosen yet
-        return [_award(it, g, g, f"{_name(self.ctx, g)}: {h} enthusiasm 10")
-                for g in sorted(self.ctx.sims) if self.lived(g, ever=True)
+        blood = lambda g: not self.roles or self.roles.get(g, ("",))[0] not in ("", "Spouse")   # blood Sims, with a founder
+        return [_award(it, g, g, f"{_name(self.ctx, g)}: {h} enthusiasm 10", check=self.unsure(g))
+                for g in sorted(self.ctx.sims) if self.lived(g, ever=True) and blood(g)
                 for h, v in sorted(((self.ctx.sims[g].get("hobbies") or {}).items())) if v >= 10 and h == hobby]
 
     def family_hobby_born(self, it):
@@ -649,17 +674,17 @@ class _Run:
             gold = sum(1 for v in (s.get("badges") or {}).values() if v == "Gold")
             if gold >= need and self.lived(g, ever=True) and (not o.get("died") or s.get("dead")):
                 out.append(_award(it, g, g, f"{_name(self.ctx, g)}: {gold} gold badges",
-                                  _when(self.died.get(g, 0)) if o.get("died") else None))
+                                  _when(self.died.get(g, 0)) if o.get("died") else None, check=self.unsure(g)))
         return out
 
     def career_top(self, it):
         seen, out = set(), []
-        for g, k, when, i in self.family_memories(lambda k: k.startswith(CAREER_TOP)):
+        for g, k, when, i, _, chk in self.family_memories(lambda k: k.startswith(CAREER_TOP)):
             career = k[len(CAREER_TOP):]
             if i or (it["opts"].get("distinct") and career in seen):
                 continue
             seen.add(career)
-            out.append(_award(it, f"{g}:{career}", g, f"{_name(self.ctx, g)}: top of {career}", when))
+            out.append(_award(it, f"{g}:{career}", g, f"{_name(self.ctx, g)}: top of {career}", when, check=chk))
         return out
 
     def death(self, it):

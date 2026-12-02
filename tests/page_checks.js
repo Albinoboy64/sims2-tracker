@@ -327,6 +327,32 @@
       } finally { window.fetch = realFetch; chal = was; render(); }
     });
 
+    await check("v6.76: quick − / + clicks all count (each save starts from the one before)", async () => {
+      const d0 = {v: 1, preset: "custom", fam: 1, founder: null, started: 1, ended: null, manual: {"00000001": 1}, checks: {}, off: [], confirm: [],
+                  friends_max: null, mini: [], packs: null,
+                  items: [{id: "00000001", kind: "manual_count", label: "Reloads", mode: "points", points: -1, cap: null, round: null, category: null, on: true, opts: {}}]};
+      const one = d => ({id: "c0ffee02", fam_id: 1, family: "Roseland", ended: null, created: 1, data: d,
+                         score: {total: -d.manual["00000001"], max: null, percent: null, categories: null, overflow: null,
+                                 items: [{id: "00000001", kind: "manual_count", label: "Reloads", auto: false, score: -d.manual["00000001"], done: null, awards: [], category: null}]}});
+      const was = chal, realFetch = window.fetch;
+      let stored = d0;
+      chal = {hood: current, challenges: [one(d0)], presets: {custom: "Custom challenge"}, rules_url: {}, kinds: {manual_count: {label: "You keep count", auto: false, opts: {}}}};
+      window.fetch = async (url, opts) => {
+        const b = JSON.parse(opts.body);
+        await sleep(150);
+        stored = b.data;
+        return new Response(JSON.stringify({...chal, challenges: [one(stored)]}), {status: 200});
+      };
+      try {
+        openPanel({kind: "challenge", id: "c0ffee02", tab: "score"});
+        await until(() => q('#dBody [data-chal-count="00000001"][data-d="1"]'), "the + button");
+        for (let i = 0; i < 3; i++) q('#dBody [data-chal-count="00000001"][data-d="1"]').click();
+        await until(() => stored.manual["00000001"] === 4, "all three clicks saved", 3000).catch(() => {});
+        eq(stored.manual["00000001"], 4, "three quick clicks");
+        await closeAll();
+      } finally { window.fetch = realFetch; chal = was; render(); }
+    });
+
     await check("v6.76: new memories in History read like the ones from before the tracker", async () => {
       const t = describe({field: "memory", old: "Family - Social Worker", new: "0000a002", subject: "0000a001", label: "Memory"});
       const shown = t.replace(/<[^>]*>/g, "");

@@ -234,6 +234,60 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(roles[F], ("Spare", 4))
 
 
+class ReviewFixTests(unittest.TestCase):
+    """The final review's findings (v6.76)."""
+    def setUp(self):
+        self.ctx = legacy_family()
+
+    def test_same_name_household_elsewhere_isnt_this_one(self):
+        K = "0000a00a"
+        self.ctx.sims[K] = sim(K, "Kim", parents=[B], family_id=3, memories=[["Family - Social Worker", ""]])
+        self.ctx.sims[B]["tree"]["children"].append(K)
+        self.ctx.families.append({"id": 3, "name": "Anders", "household": True, "funds": 0, "members": [K]})
+        self.ctx.changes.append({"subject": K, "stamp": 500, "field": "memory", "old": "Family - Social Worker", "new": "", "source": "save"})
+        r = scored(self.ctx, item("memory", points=-1, opts={"kinds": ["Family - Social Worker"]}))
+        self.assertEqual(r["items"][0]["awards"], [])
+
+    def test_rename_with_a_spouse_moving_in_the_same_save(self):
+        S = "0000a00b"
+        self.ctx.sims[S] = sim(S, "Sam", household="Anders-Goth")
+        for g, x in self.ctx.sims.items():
+            if x["household"] == "Anders":
+                x["household"] = "Anders-Goth"
+        self.ctx.families[0]["name"] = "Anders-Goth"
+        self.ctx.families[0]["members"].append(S)
+        row = lambda g, old: {"subject": g, "stamp": 500, "field": "household", "old": old, "new": "Anders-Goth", "source": "save"}
+        self.ctx.changes += [row(m, "Anders") for m in (B, C, D, F, I)] + [row(S, "Brown")]
+        self.assertEqual([(a["sim"], a["when"]) for a in scored(self.ctx, item("lifetime_want"))["items"][0]["awards"]], [(B, 150)])
+
+    def test_sims_who_lived_elsewhere_need_checking(self):
+        self.ctx.sims[G]["life"] = "Vampire"          # Gil: the founder's son, in his own household since before the tracker
+        r = scored(self.ctx, item("life_state"))
+        self.assertEqual([(a["sim"], a["check"]) for a in r["items"][0]["awards"]], [(G, True)])
+        self.assertEqual(r["total"], 0)
+
+    def test_hobby_max_is_blood_only(self):
+        self.ctx.sims[C]["hobbies"] = {"Nature": 10}   # Cat married in
+        self.ctx.sims[B]["hobbies"] = {"Nature": 10}
+        r = scored(self.ctx, item("hobby_max", opts={"hobby": "Nature"}))
+        self.assertEqual([a["sim"] for a in r["items"][0]["awards"]], [B])
+
+    def test_switched_off_award_keeps_its_id(self):
+        self.ctx.sims[B]["memories"].append(["Family - Social Worker", ""])     # from before History kept memories
+        it = item("memory", points=-1, opts={"kinds": ["Family - Social Worker"]})
+        [old] = scored(self.ctx, it)["items"][0]["awards"]
+        self.ctx.sims[B]["memories"].append(["Family - Social Worker", ""])     # a new visit, logged
+        self.ctx.changes.append({"subject": B, "stamp": 500, "field": "memory", "old": "Family - Social Worker", "new": "", "source": "save"})
+        aw = {a["id"]: a for a in scored(self.ctx, it, off=[old["id"]])["items"][0]["awards"]}
+        self.assertIsNone(aw[old["id"]]["when"])
+        self.assertTrue(aw[old["id"]]["off"])
+
+    def test_bad_mini_is_refused(self):
+        for bad in (["x"], [5], [None]):
+            with self.assertRaises(ValueError):
+                ch.validate(dict(ch.new_challenge(1, "advanced", None, 0), mini=bad))
+
+
 class PresetTests(unittest.TestCase):
     def labels(self, p):
         return [i["label"] for i in ch.PRESETS[p]]

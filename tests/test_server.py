@@ -343,6 +343,9 @@ class ServerTests(TempCase):
         self.assertEqual(c["data"]["friends_max"]["n"], 9)
         ff = [i for i in c["score"]["items"] if i["kind"] == "family_friends"][0]
         self.assertEqual(ff["score"], 9 * 0.25)
+        stale = dict(c["data"], friends_max={"n": 3, "since": 1.0})   # a page that hadn't seen the higher count yet
+        c = self.req("POST", url, {"action": "save", "id": c["id"], "data": stale})[1]["challenges"][0]
+        self.assertEqual(c["data"]["friends_max"]["n"], 9)
 
     def test_challenges_refuse_bad_input(self):
         self.challenge_hood()

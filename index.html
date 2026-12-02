@@ -7482,10 +7482,17 @@ async function chalPost(body) {
   try { setChal(await api(chalUrl(), body), chal.hood); return true; }
   catch (e) { toast(e.message, true); renderPanel(); return false; }
 }
+// Saves go one at a time, each made from the latest saved challenge, so quick clicks all count.
+let chalQueue = Promise.resolve();
 function chalSave(c, change) {
-  const d = JSON.parse(JSON.stringify(c.data));
-  change(d);
-  return chalPost({action: "save", id: c.id, data: d});
+  const run = async () => {
+    const now = chalList().find(x => x.id === c.id) || c;
+    const d = JSON.parse(JSON.stringify(now.data));
+    change(d);
+    return chalPost({action: "save", id: c.id, data: d});
+  };
+  chalQueue = chalQueue.then(run, run);
+  return chalQueue;
 }
 function renderChallengePanel() {
   if (panel.start != null) return renderChallengeStart();

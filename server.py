@@ -1192,6 +1192,9 @@ class Handler(BaseHTTPRequestHandler):
             if data["fam"] != r["fam_id"]:
                 return 400, {"error": "A challenge stays with its household."}
             data["ended"] = r["ended"]
+            kept = (json.loads(r["data"]) or {}).get("friends_max")   # never lower the most family friends seen
+            if isinstance(kept, dict) and (not data["friends_max"] or kept.get("n", 0) > data["friends_max"]["n"]):
+                data["friends_max"] = challenges.validate(dict(data, friends_max=kept))["friends_max"]
             self.store.save_challenge(hood, cid, r["fam_id"], json.dumps(data), r["ended"])
         return 200, self._challenges(hood)
 
