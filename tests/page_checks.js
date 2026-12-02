@@ -116,7 +116,7 @@
     const tools = ["rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn",
                    "guidesBtn", "lotsBtn", "mapBtn", "famousBtn", "ccBtn", "healthBtn", "verBtn", "settingsBtn", "helpBtn"];
     for (const id of tools) {
-      await check(`${(q("#" + id).getAttribute("aria-label") || q("#" + id).childNodes[0].textContent).replace(/[^ -~]/g, "").trim()} opens, shows every tab and closes`, async () => {
+      await check(`${(q("#" + id).getAttribute("aria-label") || (q("#" + id).querySelector(".lbl") || q("#" + id).childNodes[0]).textContent).replace(/[^ -~]/g, "").trim()} opens, shows every tab and closes`, async () => {
         q("#" + id).click();
         await until(overlayOpen, "it to open");
         await settle();
@@ -156,7 +156,7 @@
     });
 
     await check("keyboard shortcuts open their tools", async () => {
-      for (const [k, kind] of [["i", "famous"], ["l", "lots"], ["r", "rotation"], ["?", "help"]]) {
+      for (const [k, kind] of [["i", "guides"], ["l", "lots"], ["r", "rotation"], ["?", "help"]]) {
         key(k);
         await until(() => panel?.kind === kind, `${k} to open ${kind}`);
         await closeAll();
@@ -169,6 +169,170 @@
       document.activeElement.blur();
     });
 
+    await check("v6.84: Back goes across windows and full views, with the tab you were on", async () => {
+      openPanel({kind: "guides", tab: "careers"});
+      await until(() => panel?.kind === "guides", "Guides");
+      key("l");
+      await until(() => panel?.kind === "lots", "Lots");
+      ok(!q("#dNav").hidden && /Guides/.test(q("#dBackTo").textContent), "no Back to Guides on Lots");
+      q("#lotsMap").click();
+      await until(() => q("#mapview").classList.contains("show"), "the map from Lots");
+      const back = q("#mapview [data-nav-back]");
+      ok(!back.hidden && /Lots/.test(back.textContent), "the map has no Back to Lots");
+      back.click();
+      await until(() => panel?.kind === "lots" && !q("#mapview").classList.contains("show"), "Back from the map to Lots");
+      q("#dBack").click();
+      await until(() => panel?.kind === "guides" && panel.tab === "careers", "Back from Lots to Guides' Careers tab");
+      ok(q("#dNav").hidden, "Back is still offered at the first window");
+      await closeAll();
+      const guid = qa("#grid .simlink")[0].dataset.sim;
+      openTree(guid);
+      await until(() => q("#treeview").classList.contains("show"), "the family tree");
+      openPanel({kind: "sim", guid, tab: "overview"});
+      await until(() => panel?.kind === "sim", "a Sim's page over the tree");
+      document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true}));
+      await until(() => !panel && q("#treeview").classList.contains("show"), "Alt+Left from the Sim back to the tree");
+      await closeAll();
+      await sleep(20);
+      eq(navStack.length, 0, "the history wasn't forgotten once everything closed");
+    });
+
+    await check("v6.84: the tracker's own questions instead of Windows' boxes, and Undo for quick changes", async () => {
+      const src = [...document.scripts].map(x => x.textContent).join("\n").replace(/window\.confirm = /g, "");
+      ok(!/(^|[^.\w])confirm\(/m.test(src), "a native confirm box is left in the page");
+      openPanel({kind: "help"});
+      await until(() => panel?.kind === "help", "Help");
+      panelDirty = true;
+      closePanel();
+      await until(() => q("#ask").open, "the unsaved-typing question");
+      eq(document.activeElement?.id, "askNo", "the safe button doesn't have focus");
+      ok(/Keep typing/.test(q("#askNo").textContent), "the safe button isn't named by what it does");
+      q("#askNo").click();
+      await sleep(60);
+      ok(panel?.kind === "help" && panelDirty, "Keep typing closed the window");
+      closePanel();
+      await until(() => q("#ask").open, "the question again");
+      q("#askOk").click();
+      await until(() => !panel, "Leave without saving to close the window");
+      const was = JSON.stringify(data.prefs?.rotation_out || []);
+      openPanel({kind: "rotation", tab: "now"});
+      await until(() => q(`#dBody [data-rot-out]`), "a Leave out button");
+      q(`#dBody [data-rot-out]`).click();
+      await until(() => qa("#toast .toast-act").some(b => b.textContent === "Undo"), "Undo after Leave out");
+      ok(JSON.stringify(data.prefs?.rotation_out || []) !== was, "Leave out didn't leave them out");
+      qa("#toast .toast-act").find(b => b.textContent === "Undo").click();
+      await until(() => JSON.stringify(data.prefs?.rotation_out || []) === was, "Undo putting them back in the rotation");
+      await closeAll();
+    });
+
+    await check("v6.84: the quick finder (Ctrl+K) finds tools, tabs, settings and Sims", async () => {
+      const ctrlK = () => document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "k", ctrlKey: true, bubbles: true, cancelable: true}));
+      const type = t => { q("#fq").value = t; q("#fq").dispatchEvent(new Event("input")); };
+      const press = k => q("#fq").dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true, cancelable: true}));
+      ctrlK();
+      await until(() => q("#finder").open && document.activeElement === q("#fq"), "Ctrl+K to open the finder");
+      ok(qa("#fList .finder-item").some(li => /Rotation/.test(li.textContent) && /R/.test(li.querySelector("kbd")?.textContent || "")), "tools aren't listed with their keys");
+      const s = data.sims.find(x => x.first && !x.species && !x.dead);
+      type(s.first);
+      ok(qa("#fList .finder-item").some(li => li.textContent.includes(s.first)), "a Sim isn't found by first name");
+      const i = finderList.findIndex(x => x.kind === "sim" && x.label === fullName(s));
+      ok(i >= 0, "the Sim isn't in the results");
+      for (let n = 0; n < i; n++) press("ArrowDown");
+      eq(q("#fq").getAttribute("aria-activedescendant"), "fo" + i, "the arrows don't move the choice");
+      press("Enter");
+      await until(() => panel?.kind === "sim" && panel.guid === s.guid && !q("#finder").open, "Enter opening the Sim's page");
+      await closeAll();
+      ctrlK();
+      await until(() => q("#finder").open, "the finder again");
+      type("careers");
+      press("Enter");
+      await until(() => panel?.kind === "guides" && panel.tab === "careers", "a tab found by its name");
+      await closeAll();
+      ctrlK();
+      await until(() => q("#finder").open, "the finder a third time");
+      type("zzzz no such thing");
+      ok(q("#fList .finder-none"), "no 'nothing found' line");
+      q("#finder").close();
+    });
+
+    await check("v6.84: merged windows open as tabs, new keys work, and Checklists are gone", async () => {
+      key("d");
+      await until(() => panel?.kind === "rotation" && panel.tab === "bdays", "d to open Rotation's Birthdays tab");
+      ok(q('#rail .rail-tab[data-rtab="bdays"][aria-current="true"]'), "the rail doesn't list Rotation's tabs");
+      await closeAll();
+      key("i");
+      await until(() => panel?.kind === "guides" && panel.tab === "legends", "i to open Guides' Iconic tab");
+      ok(!qa("#dTabs .tab").some(t => /Checklists/.test(t.textContent)), "Checklists is still a tab");
+      await closeAll();
+      openPanel({kind: "birthdays"});
+      await until(() => panel?.kind === "rotation" && panel.tab === "bdays", "an old Birthdays link opening the tab");
+      await closeAll();
+      key("l");
+      await until(() => panel?.kind === "lots", "l to open Lots");
+      ok(q('#rail [data-rgo="map"]') && q("#mapBtn").getAttribute("aria-current") === "page", "Lots isn't listed with the map");
+      await closeAll();
+      for (const [k, kind] of [["o", "rels"], ["v", "versions"], ["y", "today"]]) {
+        key(k);
+        await until(() => panel?.kind === kind, `${k} to open ${kind}`);
+        await closeAll();
+      }
+      eq(q("#relBtn").getAttribute("aria-keyshortcuts"), "O", "keys aren't announced");
+      q("#exportBtn").click();
+      ok(!q("#exportMenu").hidden && /\.xlsx/.test(q("#exportXlsx").href) && /pleasantsims/.test(q("#exportRot").href), "the Export menu");
+      q("#exportMenu").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+      ok(q("#exportMenu").hidden, "Escape didn't close the Export menu");
+    });
+
+    await check("v6.84: Today shows the backup line, the switcher can search, and the most important notice is first", async () => {
+      key("y");
+      await until(() => panel?.kind === "today" && q("#todayBackup")?.textContent.trim(), "Today's backup line");
+      ok(/Backed up|Not backed up yet/.test(q("#todayBackup").textContent), "the backup line says nothing useful");
+      ok(q('#todayBackup [data-today="backup"]') || /Backing up/.test(q("#todayBackup").textContent), "no Back up now button");
+      ok(!q("#dBody").textContent.includes("Nothing needs you today") || qa("#dBody .today-card").length === 0, "the empty message shows beside cards");
+      await closeAll();
+      eq(qa("#notices > div")[0]?.id, "banner", "the tracker's own warning isn't the first notice");
+      q("#switchBtn").click();
+      await until(() => !q("#swPanel").hidden, "the switcher");
+      const hoods = qa("#hoods .hood");
+      eq(q("#swFind").hidden, hoods.length <= 6, "the search box shows with 6 or fewer neighbourhoods (or hides with more)");
+      q("#swFind").value = "zzzz-no-such"; swFilter();
+      ok(hoods.every(b => b.hidden), "searching didn't hide the neighbourhoods that don't match");
+      q("#switchBtn").click(); q("#switchBtn").click();
+      ok(!q("#swFind").value && hoods.every(b => !b.hidden), "reopening the switcher didn't clear the search");
+      swOpen(false);
+    });
+
+    await check("v6.84: 'did everything work?' is a notice, not a pop-up, and peek cards show in windows", async () => {
+      const realFetch = window.fetch, sent = [];
+      const pending = {pending: [{instance: "x", game: "Game", open: {made: 1700000000, actions: [{}, {}]}}]};
+      window.fetch = async (url, opts) => {
+        if (/\/api\/mods\/pending/.test(url)) return new Response(JSON.stringify(pending), {status: 200});
+        if (/\/api\/mods$/.test(url)) { sent.push(JSON.parse(opts.body)); pending.pending = []; return new Response(JSON.stringify({kept: 0}), {status: 200}); }
+        return realFetch(url, opts);
+      };
+      try {
+        await askAfterPlay();
+        ok(!q("#ask").open, "it popped up");
+        ok(!q("#modsAsk").hidden && /Did everything work/.test(q("#modsAsk").textContent) && /2 custom content files/.test(q("#modsAsk").textContent), "no notice");
+        q('#modsAsk [data-mods-ask="yes"]').click();
+        await until(() => sent.length && q("#modsAsk").hidden, "Yes clearing the backups and the notice");
+        eq(sent[0].action, "confirm", "the wrong answer was sent");
+      } finally { window.fetch = realFetch; }
+      const f = data.families.find(x => x.household && x.members.length);
+      openPanel({kind: "family", id: f.id, tab: "members"});
+      await until(() => q(`#dBody ${PEEK_AT}`), "a Sim link in the household window");
+      const link = q(`#dBody ${PEEK_AT}`);
+      peekShow(link);
+      ok(q("#hovercard").classList.contains("show") && q("#hovercard").textContent.trim(), "no peek card");
+      document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+      ok(!q("#hovercard").classList.contains("show"), "Esc didn't close the peek card");
+      ok(panel?.kind === "family", "Esc on the peek card closed the window too");
+      await closeAll();
+      q("#grid").dispatchEvent(new MouseEvent("mouseover", {bubbles: true}));
+      await sleep(700);
+      ok(!q("#hovercard").classList.contains("show"), "a peek card showed over the table");
+    });
+
     await check("Tab stays inside an open panel", async () => {
       q("#helpBtn").click();
       await until(() => panel?.kind === "help", "help");
@@ -177,6 +341,13 @@
         .filter(el => el.getClientRects().length && !el.closest("[hidden], [inert]"));
       ok(items.length > 2, "nothing to Tab to");
       const tab = (el, shift) => el.dispatchEvent(new KeyboardEvent("keydown", {key: "Tab", shiftKey: shift, bubbles: true, cancelable: true}));
+      if (panelWide()) {   // 1280 px and wider: the panel sits beside the table, so Tab isn't held inside it
+        eq(q("#drawer").getAttribute("aria-modal"), "false", "a panel beside the table isn't marked as covering the page");
+        items[items.length - 1].focus();
+        ok(tab(items[items.length - 1], false), "Tab was held inside a panel beside the table");
+        await closeAll();
+        return;
+      }
       items[items.length - 1].focus(); tab(items[items.length - 1], false);
       eq(document.activeElement === items[0], true, "Tab on the last item goes back to the first");
       tab(items[0], true);
@@ -434,7 +605,7 @@
 
     await check("Iconic lists the fan favourites with their memes, and one who lives here can be clicked", async () => {
       key("i");
-      await until(() => panel?.kind === "famous" && panel.tab === "legends", "the Iconic tab");
+      await until(() => panel?.kind === "guides" && panel.tab === "legends", "the Iconic tab");
       const body = q("#dBody").textContent;
       ok(/Bella Goth/.test(body) && /Strangetown/.test(body) && /Knut Futa/.test(body), "the fan favourites aren't listed");
       ok(/The Goopster/.test(body), "the fan memes aren't shown");
@@ -596,11 +767,21 @@
       await settle();
     });
 
-    await check("a new version pops up once, and the corner button brings it back", async () => {
+    await check("a new version waits as a notice until it's calm, pops up once, and the corner button brings it back", async () => {
       UPD = {available: true, latest: "99.1", version: "6.43", portable: true, notes: "Lots of new things."};
       updPopped = false;
       renderUpdBanner();
-      await until(() => q("#ask").open, "the pop-up");
+      await settle();
+      ok(!q("#ask").open, "it popped up in the first two minutes");
+      ok(!q("#updNote").hidden && /99\.1/.test(q("#updNote").textContent), "no notice about the new version");
+      q("#updNote [data-upd-pop]").click();
+      await until(() => q("#ask").open, "the notice's button opening what's new");
+      q("#askNo").click();
+      await until(() => !q("#ask").open, "Not Now closes it");
+      const realCalm = calm;
+      calm = () => true;
+      try { renderUpdBanner(); } finally { calm = realCalm; }
+      await until(() => q("#ask").open, "the pop-up once it's calm");
       ok(/99\.1/.test(q("#ask").textContent) && /Lots of new things/.test(q("#ask").textContent), "the pop-up doesn't say what's new");
       q("#askNo").click();
       await until(() => !q("#ask").open, "Not Now closes it");

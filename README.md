@@ -27,7 +27,7 @@ Click **More info → Run anyway**.
   finds your games by itself and reads your neighborhoods (the first time takes
   a minute). Close the window and the tracker stops.
 - **Guided tours:** the first time, a short tour shows you around. **🎓 Tours**
-  (top-right corner) has a tour for every part of the tracker (the table, a Sim's
+  (bottom of the side bar) has a tour for every part of the tracker (the table, a Sim's
   page, rotation, family and love, your neighborhood, health and backups, custom
   content, settings), any time. After an update, a window shows what's new since
   the version you last used, even if you skipped several, with a tour of the new
@@ -35,12 +35,24 @@ Click **More info → Run anyway**.
 - **Progress bars:** anything that takes more than a moment shows a bar with what
   it's doing, and a percentage whenever the tracker can tell how far it has got
   (otherwise a moving stripe that says it's still working).
-- **Tips:** the tips under the toolbar hide by themselves once you've had the
-  basics tour (or with ✕ Hide tips); **⚙ Settings** brings them back.
-- **Any screen size:** the header makes room for the table on smaller or scaled
-  screens (a laptop, or a big screen at 125-150%): toolbar group names and the
-  words on the top-right buttons step back first (pointing at a button still
-  says what it is).
+- **The layout:** everything the tracker can do is in the side bar on the left, in
+  four groups (Playing, Family & love, Neighbourhood, Look after), with its key
+  beside it. The neighbourhood switcher sits at the top of it and shows when each
+  neighbourhood was last backed up. Click **‹** at the bottom to make the bar
+  narrow; on smaller or scaled screens it is narrow by itself. On a screen at
+  least 1280 pixels wide, windows open beside the table instead of over it.
+- **☀️ Today (key Y):** when you last backed up (with Back up now), what happened
+  in the last session, who's up next with their plan, and birthdays coming up.
+- **🔎 Ctrl+K** finds anything: a tool, a window's tab, a Settings section, a Sim,
+  a household or a lot. **/** jumps to Sim search.
+- **← Back** goes back through windows and the full views (map, family tree,
+  stats, custom content), to the tab you were on (Alt+Left or the mouse's back
+  button too). Quick changes, like leaving a household out of the rotation, can
+  be undone from the message at the bottom.
+- **Calm:** nothing pops up by itself in the first two minutes, while you're
+  typing or while the game is open; questions like "Did everything work in the
+  game?" wait as notices above the table. Rest the mouse on a Sim's or
+  household's name in a window for a short card about them.
 - **Shortcuts:** **⚙ Settings → Shortcuts** adds it to your desktop and Start menu.
 - **While you play:** keep it open. Each time you save in the game, it updates.
   While The Sims 2 is open the tracker rests: it drops to low priority, its window
@@ -61,11 +73,12 @@ Click **More info → Run anyway**.
 - **Keyboard:** **/** searches, and single letters open each tool (**R** Rotation,
   **B** Baby Planner, **T** Family Tree…); **? Help** lists them all.
 - **Updates:** the tracker checks for a new version each time it starts (and
-  once a day while it runs). When there is one, a window pops up with what's new:
+  once a day while it runs). When there is one, a notice above the table says so, and
+  once things are quiet a window shows what's new:
   click **Update Now** and it updates itself, keeping all your notes and history,
   then restarts by itself and the page comes back on the new version. If a new
   version ever fails to start, the one before is put back and the tracker says
-  so once. Not now? **✨ Update ready** stays in the top-right corner until you update.
+  so once. Not now? **✨ Update ready** stays at the top right until you update.
 
 ## Finding your games
 
@@ -405,8 +418,7 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   life stage, singles to marry and neighborhood records.
 - **📚 Guides:** a **Graveyard** of every Sim who has died with their family;
   **Careers** from your own game with pay, hours and what each promotion needs;
-  and **Checklists** (babies, private school, play sessions) with each line
-  marked as confirmed, reported or a myth.
+  and the **Iconic Sims** and this neighborhood's **Local stars**.
 - **🏘 Lots:** every lot in the neighborhood and its areas (homes, apartments,
   community and hobby lots), who lives where, and each lot's description.
 - **✨ Iconic (I):** the fan favourites, by town: Bella, Mortimer, Cassandra and
@@ -445,7 +457,7 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   genes (a sign the First-Born fix isn't working). **🧵 Custom content** (in the Health
   Check) lists Sims whose hair, clothes or accessories come from custom content
   missing from your Downloads folder, plus duplicate or unreadable files there.
-  **🧵 Custom Content** (on the toolbar, key C, and at the bottom of the Health
+  **🧵 Custom Content** (in the side bar, key C, and at the bottom of the Health
   Check) reads the whole Downloads folder of the game you pick and explains,
   item by item (a set installed twice, or several recolours missing the same
   mesh, is one item): damaged files and packages for The Sims 3

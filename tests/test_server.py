@@ -48,6 +48,10 @@ class ServerTests(TempCase):
                 self.assertEqual((code, body.get("ignored")), (409, True), bad)
             self.assertEqual(quits, [])
             self.assertEqual(self.req("POST", "/api/quit", {"instance": server.INSTANCE})[0], 200)
+            for _ in range(100):   # the answer goes out just before the quit is passed on, so give it a moment
+                if quits:
+                    break
+                __import__("time").sleep(0.02)
             self.assertEqual(len(quits), 1)
         finally:
             server.request_quit = real

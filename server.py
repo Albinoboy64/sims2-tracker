@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.83"
+VERSION = "6.84"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -2208,7 +2208,8 @@ class Handler(BaseHTTPRequestHandler):
                     row = self.store.live_version(h["id"])
                     hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing"), "version": row["name"] if row else None,
                                   "stored": stored.get(h["id"], 0), "maxis": h["folder"].upper() in self.watcher.versions.maxis_originals(h["instance"]),
-                                  "backups": len(savebackup.list_backups(self.watcher.data_dir, h["id"])),
+                                  "backups": len(bks := savebackup.list_backups(self.watcher.data_dir, h["id"])),
+                                  "last_backup": bks[0]["made"] if bks else None,
                                   "areas": self._areas(h, paths.get(h["id"]))})
                 # Neighborhoods that are only stored in the tracker right now (none of them in the game),
                 # e.g. just after a Fresh Maxis Start, before the game has built the new copy.

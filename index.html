@@ -663,8 +663,6 @@ table.careers .needs { font-size: 0.75rem; color: var(--muted); margin-top: 2px;
 table.careers td:nth-child(3) { min-width: 96px; }
 table.careers th, table.careers td { white-space: normal; }
 table.careers .here::before { content: "★ "; color: var(--accent); }
-.checklist { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
-.checklist h3 { margin: 0 0 8px; font-size: 0.875rem; }
 .ck { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
 .ck input { margin-top: 3px; }
 .ck input:checked + span { color: var(--muted); text-decoration: line-through; }
@@ -1170,6 +1168,129 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 /* motion: panels enter in 250 ms and leave in 150 ms, tabs fade in; reduced motion turns it all off (the rule below) */
 @keyframes tabin { from { opacity: 0; } to { opacity: 1; } }
 .d-body.tab-in { animation: tabin .12s var(--ease-in); }
+
+/* ---- R3: the frame ---- */
+.notice-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin: 6px 0; border: 1px solid var(--line);
+  border-left: 3px solid var(--accent); border-radius: var(--radius); background: var(--panel-2); font-size: .8125rem; }
+.notice-line[hidden] { display: none; }
+.notice-line > span:nth-child(2) { flex: 1; min-width: 200px; }
+.notice-line .ic { color: var(--accent-strong); }
+.hovercard.peek { pointer-events: none; }
+.peek-faces { display: flex; gap: 4px; margin-bottom: 6px; }
+.peek-faces .face { width: 36px; height: 36px; float: none; margin: 0; font-size: .875rem; }
+.today-backup { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 12px; border: 1px solid var(--line);
+  border-radius: var(--r-pill); background: var(--panel-2); font-size: .8125rem; }
+.today-backup:empty { display: none; }
+.today-backup .ic { color: var(--accent-strong); }
+.today-backup.behind { border-color: var(--warn); background: var(--warn-soft); }
+.today-backup.behind .ic { color: var(--warn); }
+.today-backup .btn { margin-left: auto; }
+.today-acts { display: flex; gap: var(--sp2); margin-top: var(--sp2); }
+.sw-find { width: 100%; box-sizing: border-box; margin: 0 0 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel-2); color: var(--ink); }
+.finder { width: min(600px, calc(100vw - 32px)); margin: 12vh auto auto; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg);
+  background: var(--panel); color: var(--ink); box-shadow: var(--elev-dialog); }
+.finder::backdrop { background: var(--shade); }
+.finder-box { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.finder-box .ic { color: var(--muted); }
+.finder-box input { flex: 1; border: 0; background: none; font: inherit; font-size: 1rem; color: var(--ink); padding: 4px 0; }
+.finder-box input:focus { outline: none; }
+.finder-box:focus-within { box-shadow: inset 0 -2px var(--accent); }
+.finder kbd { font: 600 .6875rem/1.4 var(--font); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.finder-list { list-style: none; margin: 0; padding: 6px; max-height: min(55vh, 440px); overflow: auto; }
+.finder-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--r-sm); cursor: pointer; }
+.finder-item[aria-selected="true"] { background: var(--accent-soft); }
+.finder-item:hover { background: var(--hh); }
+.fi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fi-where { color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.finder-none { padding: 14px 10px; color: var(--muted); }
+.finder-foot { margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: .75rem; }
+.tv-bar .nav-back { order: -1; }
+.export-menu { width: 280px; padding: var(--sp1); }
+.export-menu a { display: block; padding: 8px 10px; border-radius: var(--r-sm); color: var(--ink); text-decoration: none; }
+.export-menu a:hover, .export-menu a:focus-visible { background: var(--hh); }
+.export-menu small { display: block; color: var(--muted); font-size: .75rem; }
+:root { --rail-w: 240px; --top-h: 52px; }
+:root[data-rail-mini] { --rail-w: 60px; }
+@media (max-width: 1279px) { :root { --rail-w: 60px; } }
+.top { display: flex; align-items: center; gap: var(--sp4); height: var(--top-h); padding: 0 var(--sp4) 0 var(--sp4); flex: none; }
+.top .brand { flex: none; width: calc(var(--rail-w) - var(--sp4) - 8px); font-size: 1rem; overflow: hidden; }
+.top .search { flex: 0 1 520px; min-width: 160px; margin: 0; }
+.top .search input { border-radius: var(--r-pill); }
+.top .status { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.top .status #stClock { overflow: hidden; text-overflow: ellipsis; }
+.app { flex: 1; min-height: 0; display: flex; }
+.app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; transition: margin-right .25s var(--ease-in); }
+.rail { width: var(--rail-w); flex: none; display: flex; flex-direction: column; gap: 1px; padding: var(--sp2); overflow: hidden auto;
+  background: var(--panel); border-right: 1px solid var(--line); scrollbar-width: thin; }
+.rail-group { display: flex; flex-direction: column; gap: 1px; }
+.rail-head { font-size: .75rem; font-weight: 600; color: var(--muted); padding: 12px 10px 4px; white-space: nowrap; }
+.rail-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 10px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; position: relative; white-space: nowrap; }
+.rail-item:hover, .rail-icon:hover, .rail-tab:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.rail-item[aria-current="page"] { background: var(--accent-soft); font-weight: 600; }
+.rail-item[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: var(--accent); }
+.rail-item .ic { width: 20px; height: 20px; color: var(--muted); }
+.rail-item[aria-current="page"] .ic { color: var(--accent-strong); }
+.rail-item .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rail-item .nextchip { max-width: 90px; overflow: hidden; text-overflow: ellipsis; font-size: .75rem; color: var(--muted); }
+.rail-item .badge:empty { display: none; }
+.rail kbd { font: 600 .6875rem/1.4 var(--font); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; min-width: 18px; text-align: center; }
+:root[data-keys="off"] .rail kbd { display: none; }
+.rail-tabs { display: flex; flex-direction: column; margin: 2px 0 6px 30px; border-left: 1px solid var(--line); }
+.rail-tab { text-align: left; border: 0; background: none; color: var(--muted); font: inherit; font-size: .8125rem; padding: 4px 10px; min-height: 28px; border-radius: 0 var(--r-sm) var(--r-sm) 0; cursor: pointer; }
+.rail-tab[aria-current="true"] { color: var(--ink); font-weight: 600; box-shadow: inset 2px 0 var(--accent); }
+.rail-foot { display: flex; flex-wrap: wrap; gap: 2px; margin-top: auto; padding-top: var(--sp2); border-top: 1px solid var(--line); }
+.rail-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 36px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); cursor: pointer; }
+.rail-icon .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#railFold { margin-left: auto; color: var(--muted); }
+:root[data-rail-mini] #railFold .ic { transform: scaleX(-1); }
+.switcher { margin-bottom: var(--sp1); }
+.sw-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px 6px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.sw-btn:hover { border-color: var(--accent); }
+.sw-img img, .sw-img .ph { display: block; width: 40px; height: 30px; border-radius: var(--r-sm); object-fit: cover; background: var(--hh); }
+.sw-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.sw-txt b, .sw-txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-txt small { color: var(--muted); font-size: .75rem; }
+.sw-chev .ic { color: var(--muted); }
+.sw-panel { position: fixed; z-index: 30; width: 360px; max-width: calc(100vw - 16px); max-height: 75vh; overflow: auto; background: var(--panel);
+  border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--elev-flyout); padding: var(--sp2); }
+.sw-head { font-size: .75rem; font-weight: 600; color: var(--muted); padding: 4px 6px 6px; }
+.sw-panel .hoods { flex-direction: column; overflow: visible; min-width: 0; -webkit-mask-image: none; mask-image: none; gap: 4px; }
+.sw-panel .hood { width: 100%; border-radius: var(--radius); }
+.sw-panel #locMenu { display: block; margin-top: var(--sp2); }
+.sw-panel #locMenu > summary { display: flex; width: 100%; box-sizing: border-box; }
+.tablebar { display: flex; align-items: center; gap: var(--sp2); padding: 10px 20px 0; flex: none; }
+.notices { flex: none; }
+.notices .n-later { display: none; }
+#noticeMore { display: none; margin: 4px 20px 0; }
+#noticeMore.show { display: inline-flex; }
+.d-nav { padding: 8px 12px 0; }
+.today-card { padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--line); }
+.today-card h3.sec { margin-top: 0; }
+.treeview, .fullview { left: var(--rail-w); }
+/* folded rail: icons only, names as tooltips */
+:root[data-rail-mini] .rail .lbl, :root[data-rail-mini] .rail kbd, :root[data-rail-mini] .rail .nextchip, :root[data-rail-mini] .sw-txt,
+:root[data-rail-mini] .sw-chev, :root[data-rail-mini] .rail-tabs, :root[data-rail-mini] .top .brand-name { display: none; }
+:root[data-rail-mini] .rail-head { height: 1px; padding: 0; margin: 6px 6px; background: var(--line); font-size: 0; }
+:root[data-rail-mini] .rail-item { justify-content: center; padding: 4px; }
+:root[data-rail-mini] .rail-item .badge { position: absolute; top: 0; right: 0; font-size: .625rem; padding: 0 4px; }
+:root[data-rail-mini] .sw-btn { padding: 4px; justify-content: center; }
+:root[data-rail-mini] .rail-foot { flex-direction: column; align-items: center; }
+:root[data-rail-mini] #railFold { margin-left: 0; }
+@media (max-width: 1279px) {
+  .rail .lbl, .rail kbd, .rail .nextchip, .sw-txt, .sw-chev, .rail-tabs, .top .brand-name, #railFold { display: none; }
+  .rail-head { height: 1px; padding: 0; margin: 6px 6px; background: var(--line); font-size: 0; }
+  .rail-item { justify-content: center; padding: 4px; }
+  .rail-item .badge { position: absolute; top: 0; right: 0; font-size: .625rem; padding: 0 4px; }
+  .sw-btn { padding: 4px; justify-content: center; }
+  .rail-foot { flex-direction: column; align-items: center; }
+}
+/* wide screens: the window sits beside the table, under the top bar, and the table stays in use */
+@media (min-width: 1280px) {
+  .drawer { top: var(--top-h); box-shadow: none; border-left: 1px solid var(--line); }
+  body.panel-open .shade { opacity: 0; pointer-events: none; }
+  body.panel-open .app-main { margin-right: min(500px, 100vw); }
+}
 </style>
 <script>
 /* The look the player chose (Settings → Look and comfort), applied before anything is drawn, so there's no flash of
@@ -1197,31 +1318,73 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 <body>
 <a class="skip" href="#main">Skip to the table</a>
 <header class="top" id="top">
-  <div class="brand-row">
-    <h1 class="brand" title="Sims 2 Tracker"><span class="plumbob" aria-hidden="true"></span><span class="brand-name">Sims 2 Tracker</span></h1>
+  <h1 class="brand" title="Sims 2 Tracker"><span class="plumbob" aria-hidden="true"></span><span class="brand-name">Sims 2 Tracker</span></h1>
+  <div class="search">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <label class="sr" for="q">Search</label>
+    <input type="search" id="q" placeholder="Search Sims…  (/)" title="Search by name, career, Lifetime Want, turn-ons, badges, notes and more. Press / to jump here, or Ctrl+K to find anything." autocomplete="off">
+  </div>
+  <div class="status"><span class="dot idle" id="dot"></span><span id="status" role="status">Starting…</span><span id="stClock" class="st-more"></span>
+      <button class="btn small" id="saveWait" type="button" hidden title="A new save arrived while you were busy in the table">New save · show</button></div>
+<div class="sr" id="saveSay" role="status" aria-live="polite"></div>
+  <button class="btn small upd-chip" id="updChip" type="button" hidden title="A new version of the tracker is ready. Click for what's new and to update.">✨ Update ready</button>
+</header>
+<div class="app">
+  <nav class="rail" id="rail" aria-label="Tracker">
+    <div class="switcher">
+      <button class="sw-btn" id="switchBtn" type="button" aria-expanded="false" aria-controls="swPanel" title="Switch neighbourhood or game folder"><span class="sw-img" id="swImg"><span class="ph"></span></span><span class="sw-txt"><b id="swName">Neighbourhood</b><small id="swSub"></small></span><span class="ic-slot sw-chev" data-ic="chevron_down" aria-hidden="true"></span></button>
+    </div>
+    <div class="rail-group" role="group" aria-label="Playing"><div class="rail-head" aria-hidden="true">Playing</div>
+      <button class="rail-item" id="todayBtn" type="button" title="Today: who's up next, birthdays soon and anything worth a look (Y)"><span class="ic-slot" data-ic="calendar" aria-hidden="true"></span><span class="lbl">Today</span><kbd aria-hidden="true">Y</kbd></button>
+      <button class="rail-item" id="rotBtn" type="button" title="Which household to play next, and how long to play them"><span class="ic-slot" data-ic="arrow_repeat_all" aria-hidden="true"></span><span class="lbl">Rotation</span><span class="nextchip" id="rotNext"></span><span class="badge soft" id="rotBadge"></span><kbd aria-hidden="true">R</kbd></button>
+      <button class="rail-item" id="bdayBtn" type="button" hidden title="Who grows up next"><span class="ic-slot" data-ic="gift" aria-hidden="true"></span><span class="lbl">Birthdays</span><span class="badge soft" id="bdayBadge"></span></button>
+      <button class="rail-item" id="recentBtn" type="button" title="Everything that has changed in this neighborhood, newest first"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">What's New</span><kbd aria-hidden="true">N</kbd></button>
+      <button class="rail-item" id="chalBtn" type="button" title="Legacy and your own challenges, scored from your saves"><span class="ic-slot" data-ic="trophy" aria-hidden="true"></span><span class="lbl">Challenges</span><kbd aria-hidden="true">E</kbd></button>
+    </div>
+    <div class="rail-group" role="group" aria-label="Family &amp; love"><div class="rail-head" aria-hidden="true">Family &amp; love</div>
+      <button class="rail-item" id="treeBtn" type="button" title="Family trees, and following a legacy family through the generations"><span class="ic-slot" data-ic="organization" aria-hidden="true"></span><span class="lbl">Family Tree</span><kbd aria-hidden="true">T</kbd></button>
+      <button class="rail-item" id="relBtn" type="button" title="Couples, crushes, best friends and enemies"><span class="ic-slot" data-ic="people" aria-hidden="true"></span><span class="lbl">Relationships</span><kbd aria-hidden="true">O</kbd></button>
+      <button class="rail-item" id="babyBtn" type="button" title="Pick any two Sims and see what their children's hair, eyes and skin could be"><span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Baby Planner</span><kbd aria-hidden="true">B</kbd></button>
+      <button class="rail-item" id="partnerBtn" type="button" title="Find a boyfriend, girlfriend or spouse for a single Sim, with turn-on matches and what their children could look like"><span class="ic-slot" data-ic="heart" aria-hidden="true"></span><span class="lbl">Find a Partner</span><kbd aria-hidden="true">P</kbd></button>
+    </div>
+    <div class="rail-group" role="group" aria-label="Neighbourhood"><div class="rail-head" aria-hidden="true">Neighbourhood</div>
+      <button class="rail-item" id="mapBtn" type="button" title="A map of the neighborhood drawn from your save, with who lived where over time"><span class="ic-slot" data-ic="map" aria-hidden="true"></span><span class="lbl">Map</span><kbd aria-hidden="true">M</kbd></button>
+      <button class="rail-item" id="lotsBtn" type="button" hidden title="Every lot: who lives where, community lots, apartments and more"><span class="ic-slot" data-ic="building" aria-hidden="true"></span><span class="lbl">Lots</span><kbd aria-hidden="true">L</kbd></button>
+      <button class="rail-item" id="picsBtn" type="button" title="Snapshots from Storytelling mode and family albums"><span class="ic-slot" data-ic="image" aria-hidden="true"></span><span class="lbl">Album</span><kbd aria-hidden="true">A</kbd></button>
+      <button class="rail-item" id="statsBtn" type="button" title="Charts and records: money, population, life events and more"><span class="ic-slot" data-ic="data_bar_vertical" aria-hidden="true"></span><span class="lbl">Stats</span><kbd aria-hidden="true">S</kbd></button>
+      <button class="rail-item" id="guidesBtn" type="button" title="Graveyard, careers and Iconic Sims"><span class="ic-slot" data-ic="book" aria-hidden="true"></span><span class="lbl">Guides</span><kbd aria-hidden="true">G</kbd></button>
+      <button class="rail-item" id="famousBtn" type="button" hidden title="Iconic Sims: the fan favourites, their stories and the fan memes about them, and this neighborhood's own stars (I)"><span class="ic-slot" data-ic="star" aria-hidden="true"></span><span class="lbl">Iconic</span><kbd aria-hidden="true">I</kbd></button>
+    </div>
+    <div class="rail-group" role="group" aria-label="Look after"><div class="rail-head" aria-hidden="true">Look after</div>
+      <button class="rail-item" id="healthBtn" type="button" title="Checks this neighborhood's save for signs of damage. It only looks and never changes anything."><span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span><span class="lbl">Health Check</span><span class="badge" id="healthBadge"></span><kbd aria-hidden="true">H</kbd></button>
+      <button class="rail-item" id="ccBtn" type="button" title="Custom content (key C): check everything in your game's Downloads folder, tidy it and update mods. Checking only reads the files; changes happen only when you click, with the game closed, and can be undone."><span class="ic-slot" data-ic="puzzle_piece" aria-hidden="true"></span><span class="lbl">Custom Content</span><kbd aria-hidden="true">C</kbd></button>
+      <button class="rail-item" id="verBtn" type="button" title="Versions &amp; Backups: back up a neighborhood, make a new version to swap in, put a backup back, or start fresh with the Maxis original. Tip: point at a neighborhood for the same choices."><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; Backups</span><kbd aria-hidden="true">V</kbd></button>
+    </div>
+    <div class="rail-foot">
+      <button class="rail-icon" id="exportBtn" type="button" title="Export: download this neighborhood as a spreadsheet" aria-label="Export" aria-haspopup="menu" aria-expanded="false" aria-controls="exportMenu"><span class="ic-slot" data-ic="arrow_download" aria-hidden="true"></span><span class="lbl">Export</span></button>
+      <button class="rail-icon" id="settingsBtn" title="Settings: game folders, your data, and closing the tracker" aria-label="Settings"><span class="ic-slot" data-ic="settings" aria-hidden="true"></span><span class="lbl">Settings</span></button>
+      <button class="rail-icon" id="toursBtn" type="button" title="Tours: guided tours of every part of the tracker" aria-label="Tours"><span class="ic-slot" data-ic="lightbulb" aria-hidden="true"></span><span class="lbl">Tours</span></button>
+      <button class="rail-icon" id="helpBtn" title="Help: how the tracker works" aria-label="Help"><span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span class="lbl">Help</span></button>
+      <button class="rail-icon" id="railFold" type="button" title="Fold the side bar to icons" aria-label="Fold the side bar" aria-pressed="false"><span class="ic-slot" data-ic="chevron_left" aria-hidden="true"></span></button>
+    </div>
+  </nav>
+  <div class="ctx export-menu" id="exportMenu" role="menu" aria-label="Export" hidden>
+    <a role="menuitem" id="exportXlsx" href="#"><b>Spreadsheet</b><small>Every Sim, as an Excel file</small></a>
+    <a role="menuitem" id="exportRot" href="#"><b>Rotation sheet</b><small>Households in play order, laid out like PleasantSims' sheet</small></a>
+  </div>
+  <div class="sw-panel" id="swPanel" hidden>
+    <div class="sw-head">Neighbourhoods</div>
+    <label class="sr" for="swFind">Find a neighbourhood</label><input id="swFind" class="sw-find" type="search" placeholder="Find a neighbourhood…" autocomplete="off" hidden>
+    <nav class="hoods" id="hoods" aria-label="Neighborhoods"></nav>
     <details class="menu" id="locMenu" hidden>
       <summary class="btn loc-btn" title="Switch between your Sims 2 games and save folders">🎮 <span id="locName">Game</span> ▾</summary>
       <div class="menu-panel loc-panel" id="locPanel"></div>
     </details>
-    <button class="btn ver-open-btn" id="verBtn" title="Versions &amp; Backups: back up a neighborhood, make a new version to swap in, put a backup back, or start fresh with the Maxis original. Tip: point at a neighborhood for the same choices.">🗂 Versions &amp; Backups</button>
-    <nav class="hoods" id="hoods" aria-label="Neighborhoods"></nav>
+  </div>
     <div class="ctx" id="hoodMenu" role="menu" hidden></div>
     <div class="ctx hood-card" id="hoodCard" hidden></div>
-    <div class="status"><span class="dot idle" id="dot"></span><span id="status" role="status">Starting…</span><span id="stClock" class="st-more"></span>
-      <button class="btn small" id="saveWait" type="button" hidden title="A new save arrived while you were busy in the table">New save · show</button></div>
-    <div class="sr" id="saveSay" role="status" aria-live="polite"></div>
-    <div class="corner"><button class="btn small upd-chip" id="updChip" type="button" hidden title="A new version of the tracker is ready. Click for what's new and to update.">✨ Update ready</button>
-      <a class="btn small" id="exportBtn" href="#" title="Export: download this neighborhood as an Excel spreadsheet" aria-label="Export"><span class="ic-slot" data-ic="arrow_download" aria-hidden="true"></span><span class="lbl">Export</span></a>
-      <button class="btn small" id="settingsBtn" title="Settings: game folders, your data, and closing the tracker" aria-label="Settings"><span class="ic-slot" data-ic="settings" aria-hidden="true"></span><span class="lbl">Settings</span></button>
-      <button class="btn small" id="toursBtn" type="button" title="Tours: guided tours of every part of the tracker" aria-label="Tours"><span class="ic-slot" data-ic="lightbulb" aria-hidden="true"></span><span class="lbl">Tours</span></button>
-      <button class="btn small" id="helpBtn" title="Help: how the tracker works" aria-label="Help"><span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span class="lbl">Help</span></button></div>
-  </div>
-  <div class="tools">
-    <div class="search">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <label class="sr" for="q">Search</label>
-      <input type="search" id="q" placeholder="Search Sims…" title="Search by name, career, Lifetime Want, turn-ons, badges, notes and more. Press / to jump here." autocomplete="off">
-    </div>
+  <div class="app-main" id="appMain">
+  <div class="tablebar">
     <details class="menu" id="showMenu">
       <summary class="btn" title="Choose which Sims are listed in the table and which columns it shows">☰ Sims &amp; Columns ▾<span class="dot-on" id="showDot" hidden title="Some extra Sims or columns are switched on"></span></summary>
       <div class="menu-panel">
@@ -1255,49 +1418,37 @@ dialog.ask { box-shadow: var(--elev-dialog); }
           <button class="btn link small" id="showReset" type="button">Back to the usual view</button></div>
       </div>
     </details>
-    <div class="tgroup" role="group" aria-label="Playing"><span class="tlabel">Playing</span>
-      <button class="btn" id="rotBtn" title="Which household to play next, and how long to play them">🔄 Rotation <span class="nextchip" id="rotNext"></span></button>
-      <button class="btn" id="recentBtn" title="Everything that has changed in this neighborhood, newest first">🕘 What's New</button>
-      <button class="btn" id="bdayBtn" title="Who grows up next">🎂 Birthdays <span class="badge soft" id="bdayBadge"></span></button>
-      <button class="btn" id="chalBtn" title="Legacy and your own challenges, scored from your saves">🏆 Challenges</button></div>
-    <div class="tgroup" role="group" aria-label="Family and love"><span class="tlabel">Family &amp; love</span>
-      <button class="btn" id="treeBtn" title="Family trees, and following a legacy family through the generations">🌳 Family Tree</button>
-      <button class="btn" id="relBtn" title="Couples, crushes, best friends and enemies">💞 Relationships</button>
-      <button class="btn" id="babyBtn" title="Pick any two Sims and see what their children's hair, eyes and skin could be">👶 Baby Planner</button>
-      <button class="btn" id="partnerBtn" title="Find a boyfriend, girlfriend or spouse for a single Sim, with turn-on matches and what their children could look like">💍 Find a Partner</button></div>
-    <div class="tgroup" role="group" aria-label="Neighborhood"><span class="tlabel">Neighborhood</span>
-      <button class="btn" id="picsBtn" title="Snapshots from Storytelling mode and family albums">📷 Album</button>
-      <button class="btn" id="statsBtn" title="Charts and records: money, population, life events and more">📈 Stats</button>
-      <button class="btn" id="guidesBtn" title="Graveyard, careers and checklists">📚 Guides</button>
-      <button class="btn" id="lotsBtn" title="Every lot: who lives where, community lots, apartments and more">🏘 Lots</button>
-      <button class="btn" id="mapBtn" title="A map of the neighborhood drawn from your save, with who lived where over time">🗺 Map</button>
-      <button class="btn" id="famousBtn" title="Iconic Sims: the fan favourites, their stories and the fan memes about them, and this neighborhood's own stars (I)">✨ Iconic</button>
-      <button class="btn" id="ccBtn" title="Custom content (key C): check everything in your game's Downloads folder, tidy it and update mods. Checking only reads the files; changes happen only when you click, with the game closed, and can be undone.">🧵 Custom Content</button>
-      <button class="btn" id="healthBtn" title="Checks this neighborhood's save for signs of damage. It only looks and never changes anything.">🩺 Health Check <span class="badge" id="healthBadge"></span></button></div>
   </div>
-  <div class="legend">
-    <span>Click a <b>Sim's name</b> for everything about them, or a <b>household name</b> for the whole family.</span>
-    <span>Want your own play order? <button class="btn link small" data-rot-open style="padding:0">Drag households in 🔄 Rotation</button>.</span>
-    <span>The tracker updates by itself every time you save in the game.</span>
-    <span><b>Point at a neighborhood</b> to see its backups and other versions.</span>
-    <button class="btn link small legend-x" id="tipsHide" type="button" title="Hide these tips (🎓 Tours explains everything; Settings brings them back)">✕ Hide tips</button>
+  <div class="notices" id="notices">
+    <div id="banner"></div>
+    <div id="spaceBanner"></div>
+    <div id="tipBanner"></div>
+    <div id="modsNote"></div>
+    <div id="modsAsk" class="notice-line" hidden></div>
+    <div id="updNote" class="notice-line" hidden></div>
+    <div class="elsewhere" id="elsewhere" hidden></div>
+    <button class="btn link small" id="noticeMore" type="button"></button>
   </div>
-</header>
-
-<div id="spaceBanner"></div>
-<div id="tipBanner"></div>
-<div id="banner"></div>
-<div id="modsNote"></div>
-<div class="elsewhere" id="elsewhere" hidden></div>
 <div class="tablebox" id="tablebox">
   <main class="wrap" id="main"></main>
   <span class="edge l" id="edgeL"></span><span class="edge r" id="edgeR"></span>
   <button class="morecols l" id="moreL" hidden title="Scroll back to the first columns">‹ Back</button>
   <button class="morecols" id="moreR" hidden title="Some columns don't fit in the window. Select to scroll right (or hold Shift and use your mouse wheel).">More Columns ›</button>
 </div>
+  </div>
+</div>
 
+<dialog class="finder" id="finder" aria-labelledby="finderLabel">
+  <label class="sr" id="finderLabel" for="fq">Find a tool, tab, setting, Sim, household or lot</label>
+  <div class="finder-box"><span class="ic-slot" data-ic="search" aria-hidden="true"></span>
+    <input id="fq" type="text" role="combobox" aria-expanded="true" aria-controls="fList" aria-autocomplete="list" autocomplete="off" spellcheck="false"
+      placeholder="Find a tool, tab, setting, Sim, household or lot…"><kbd aria-hidden="true">Esc</kbd></div>
+  <ul class="finder-list" id="fList" role="listbox" aria-label="Results"></ul>
+  <p class="finder-foot" aria-hidden="true">↑↓ to choose · Enter to open · Esc to close</p>
+</dialog>
 <div class="shade" id="shade"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dName">
+  <div class="d-nav" id="dNav" hidden><button class="btn subtle small" id="dBack" type="button" title="Back to what you had open before (Alt+Left)"><span class="ic-slot" data-ic="arrow_left" aria-hidden="true"></span> <span id="dBackTo">Back</span></button></div>
   <div class="d-head" id="dHead"></div>
   <div class="d-actions" id="dActions"></div>
   <div class="tabs" id="dTabs" role="tablist"></div>
@@ -1305,7 +1456,7 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 </aside>
 
 <section class="treeview" id="treeview" aria-label="Family tree">
-  <div class="tv-bar">
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button>
     <h2 id="treeTitle">Family tree</h2>
     <div class="tv-modes" role="group" aria-label="View"><button id="modeFamily" aria-pressed="true" title="Parents, grandparents, children and grandchildren of one Sim">Close Family</button><button id="modeLegacy" aria-pressed="false" title="Every generation of a founder's descendants, with heirs">👑 Legacy</button></div>
     <label class="sr" for="treePick">Show the family of</label>
@@ -1318,17 +1469,18 @@ dialog.ask { box-shadow: var(--elev-dialog); }
   <div class="tree" id="tree"></div>
 </section>
 <section class="fullview" id="statsview" aria-label="Stats">
-  <div class="tv-bar"><h2 id="statsTitle">📈 Stats</h2><button class="btn primary" id="statsClose">Close</button></div>
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="statsTitle">📈 Stats</h2><button class="btn primary" id="statsClose">Close</button></div>
   <div class="fv-body" id="statsBody"></div>
 </section>
 <section class="fullview ccview" id="ccview" aria-label="Custom content check">
-  <div class="tv-bar"><h2 id="ccTitle">🧵 Custom content check</h2><select id="ccGame" aria-label="Game" hidden></select><button class="btn primary" id="ccClose">Close</button></div>
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="ccTitle">🧵 Custom content check</h2><select id="ccGame" aria-label="Game" hidden></select><button class="btn primary" id="ccClose">Close</button></div>
   <div class="fv-body" id="ccBody"></div>
 </section>
 <section class="fullview mapview" id="mapview" aria-label="Neighborhood map">
-  <div class="tv-bar">
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button>
     <h2 id="mapTitle">🗺 Map</h2>
     <div class="map-areas" id="mapAreas" role="tablist" aria-label="Areas"></div>
+    <button class="btn" id="mapLots" type="button" title="Every lot, and who lives where (L)">🏘 Lots</button>
     <button class="btn" id="mapPng" title="Save this map as a picture in your Downloads folder">🖼 Save as Picture</button>
     <button class="btn primary" id="mapClose">Close</button>
   </div>
@@ -1489,12 +1641,12 @@ const tourPanel = p => () => { if (data) openPanel(p); };
 const TOURS = {
   basics: {icon: "👋", title: "The basics", about: "Finding your way around: neighborhoods, the table and the toolbar", steps: [
     {title: "👋 Welcome to Sims 2 Tracker", text: "It reads your Sims 2 saves and shows everything about your neighborhoods: every Sim, household, relationship and change. It only reads your game's files; it never changes them unless you ask it to (for example when you make a backup). This tour takes a minute. Use the arrow keys or the buttons, and Esc to stop."},
-    {at: "#hoods", title: "Your neighborhoods", text: "Each round button is one of your neighborhoods. Click one to switch. Point at it to see its backups and other versions."},
-    {at: "#locMenu", title: "Your Sims 2 games", text: "If you have more than one Sims 2 folder (for example a second install), choose which game's neighborhoods to show here."},
+    {at: "#switchBtn", title: "Your neighborhoods", text: "The neighbourhood you're looking at. Click it to switch to another one, or to another Sims 2 game folder. In the list, point at a neighbourhood to see its backups and other versions."},
+    {at: "#switchBtn", title: "Your Sims 2 games", text: "If you have more than one Sims 2 folder (for example a second install), choose which game's neighborhoods to show here."},
     {at: "#status", title: "Always up to date", text: "Keep this window open while you play: each time you <b>save in The Sims 2</b>, this page updates within a few seconds, and anything that changed glows for a moment. While the game runs, the tracker rests so it never slows the game down."},
     {at: "#grid", title: "The table", text: "Every Sim, grouped by household in your play order. Click a <b>Sim's name</b> for everything about them, or a <b>household name</b> (in capitals) for the whole family. The 📋 table tour shows more."},
-    {at: ".search", title: "Search", text: "Find Sims by name, job, Lifetime Want, turn-on, talent badge or your notes. Sims with that name in your other neighborhoods show up too. Press <b>/</b> to jump here."},
-    {at: "#top .tools, .tools", title: "The toolbar", text: "Tools in groups: <b>Playing</b> (rotation, what's new, birthdays), <b>Family &amp; love</b> (family tree, relationships, baby planner, find a partner) and <b>Neighborhood</b> (album, stats, guides, lots, map, iconic Sims, custom content, health check). Each has a tour of its own."},
+    {at: ".search", title: "Search", text: "Find Sims by name, job, Lifetime Want, turn-on, talent badge or your notes. Sims with that name in your other neighborhoods show up too. Press <b>/</b> to jump here, or <b>Ctrl+K</b> to find any tool, tab, setting, Sim, household or lot."},
+    {at: "#rail", title: "The side bar", text: "Everything the tracker can do, in groups: <b>Playing</b>, <b>Family &amp; love</b>, <b>Neighbourhood</b> and <b>Look after</b>. The letter beside each one is its key. When a window is open, its tabs are listed under it here too."},
     {at: "#verBtn", title: "Versions & Backups", text: "Keeps your neighborhoods safe: automatic backups after you play, copies you can switch between, and a fresh copy of the game's own neighborhoods."},
     {at: "#toursBtn", title: "More tours, any time", text: "That's the basics! <b>🎓 Tours</b> has a short tour for every part of the tracker, and <b>? Help</b> explains everything in words. After an update, a window shows what's new."}]},
   table: {icon: "📋", title: "The table", about: "Columns, your own notes and goals, rating looks, and moving columns", steps: [
@@ -1515,7 +1667,7 @@ const TOURS = {
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, leave some out, or let some sit out a round. Households away at university or downtown can have their own rotation."},
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#rotExport, #dBody", title: "💭 Wants and the rotation sheet", text: "The household up next shows each Sim's wants and fears from their last save, so you can plan their turn. At the bottom, <b>⬇ Rotation spreadsheet</b> downloads every household laid out like PleasantSims' popular rotation sheet, with a cemetery tab."},
     {at: "#recentBtn", title: "🕘 What's New", text: "Everything that changed in this neighborhood since you last looked, newest first: births, deaths, promotions, new couples, moves and more, plus your album pictures on the day they were taken. Played before the tracker? <b>📥 Add history from old copies</b> at the bottom fills in the past."},
-    {at: "#bdayBtn", title: "🎂 Birthdays", text: "Who grows up next. Sims only age while their household is played, so this shows Sim days left on each age bar."},
+    {at: "#rotBtn", title: "🎂 Birthdays", text: "Who grows up next. Sims only age while their household is played, so this shows Sim days left on each age bar."},
     {at: "#chalBtn", title: "🏆 Challenges", text: "Run the Legacy Challenge (Core or Advanced) or one of your own for a household, and the tracker keeps the score from your saves, from the family's first day. Every point says where it came from, and you can leave any out. The few things the saves can't show, like Kaching, you count with − and +."},
     {at: "#chalBtn", title: "🎮 Challenges from the game", text: "With the tracker bridge (🧵 Custom Content → Game mods), Sim Shrink visits, reloads (a lot left without saving) and Re-Nu-You aspiration changes count by themselves as you play. Untick a reload if you quit for a glitch."},
     {at: "#status", title: "🎮 Playing now, live", text: "With TS2 Extender and the tracker bridge (🧵 Custom Content → Game mods), this line shows which household you're playing, on which lot, and the game's clock. Open a Sim on that lot to see their needs and mood right now, with their skills and relationships updating as you play."}]},
@@ -1535,10 +1687,10 @@ const TOURS = {
   hood: {icon: "🏘", title: "Your neighborhood", about: "Album, stats, guides, lots, the map and iconic Sims", steps: [
     {at: "#picsBtn", title: "📷 Album", text: "Your Storytelling snapshots and family albums, all in one place, with your notes."},
     {at: "#statsBtn", title: "📈 Stats", text: "Charts and records: money, population, life stages, careers and life events over time."},
-    {at: "#guidesBtn", title: "📚 Guides", text: "The graveyard, every career's levels and what each promotion needs, and checklists (marked confirmed, reported or myth)."},
-    {at: "#lotsBtn", title: "🏘 Lots", text: "Every lot: who lives where, community and hobby lots, apartments, and each lot's description."},
+    {at: "#guidesBtn", title: "📚 Guides", text: "The graveyard, every career's levels and what each promotion needs, and the Iconic Sims."},
+    {at: "#mapBtn", title: "🏘 Lots", text: "Every lot: who lives where, community and hobby lots, apartments, and each lot's description."},
     {at: "#mapBtn", title: "🗺 Map", text: "The neighborhood drawn from your save, with houses from above. Click a lot for its picture and history; the time slider goes back through who lived where."},
-    {at: "#famousBtn", title: "✨ Iconic", text: "The fan favourites (Bella Goth, Don Lothario, Goopy GilsCarbo and more) with their stories and the fan memes about them, plus your neighborhood's own stars."}]},
+    {at: "#guidesBtn", title: "✨ Iconic", text: "The fan favourites (Bella Goth, Don Lothario, Goopy GilsCarbo and more) with their stories and the fan memes about them, plus your neighborhood's own stars."}]},
   safety: {icon: "🛡", title: "Health & backups", about: "Checking your save, backups and versions of your neighborhoods", steps: [
     {at: "#healthBtn", title: "🩺 Health Check", text: "Looks for signs of damage in this neighborhood's save, in plain words, with what to do. It only looks; it never changes anything. The number shows how many things it found."},
     {at: "#verBtn", title: "🗂 Versions & Backups", text: "Automatic backups after you play, kept for as long as you choose. Make extra versions of a neighborhood (for a challenge, say), switch between them, or start fresh with the game's own copy."},
@@ -1549,7 +1701,7 @@ const TOURS = {
     {at: "#ccview", title: "🧩 Game mods and TS2 Extender", text: "At the bottom, <b>Game mods</b> lists mods next to the game's own program. It can install, update or undo TS2 Extender for you (backed up, with every file listed first), and turn the read-only tracker bridge on or off."},
     {at: "#ccview", title: "Links and updates", text: "Link a mod to its Mod The Sims page and <b>🔄 Check for updates</b> (only when you press it). Updates are downloaded, unpacked and checked before anything changes. Mods that can't be downloaded again are kept for good in the <b>Mod Archive</b>, and mod-list backups keep a copy of your whole list."}]},
   extras: {icon: "⚙", title: "Settings, phone & export", about: "Backups settings, the phone view, updates and Excel", steps: [
-    {at: "#exportBtn", title: "⬇ Export", text: "This neighborhood as an Excel spreadsheet."},
+    {at: "#exportBtn", title: "⬇ Export", text: "This neighborhood as an Excel spreadsheet, or the rotation sheet in play order."},
     {go: tourPanel({kind: "settings"}), at: "#lookBox", title: "Look and comfort", text: "Light, dark or high contrast colours (or match Windows), bigger text, easier reading, colour-blind safe colours, how long messages stay, and whether single keys open tools."},
     {at: "#phoneBox", title: "📱 Phone view", text: "See your neighborhood on your phone over your home Wi-Fi (read-only, with a private link): turn it on, then point your phone's camera at the QR code."},
     {at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. When there is one, a window shows what's new and <b>✨ Update ready</b> stays in the top-right corner until you update. Your notes and history are always kept."},
@@ -1557,6 +1709,19 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.84", ["🧭 A new layout: everything the tracker can do is in a side bar on the left, in four groups, with its key beside it. Click ‹ at the bottom to make it narrow. On a wide screen, windows open beside the table instead of over it.",
+            "🏡 The neighbourhood switcher sits at the top of the side bar, shows when each neighbourhood was last backed up, and has a search box when you have more than six.",
+            "☀️ Today shows when you last backed up (with Back up now), what happened in the last session, who's up next with their plan, and birthdays coming up.",
+            "🔎 Press Ctrl+K to find anything: a tool, a window's tab, a Settings section, a Sim, a household or a lot.",
+            "← Back goes back through windows and the map, family tree, stats and custom content views, to the tab you were on and how far down you'd scrolled (Alt+Left too).",
+            "↩ Quick changes like leaving a household out of the rotation or removing a goal can be undone from the message at the bottom. Questions are asked in the tracker's own boxes, with buttons that say what they do.",
+            "🗂 Birthdays is now a tab in Rotation, and Iconic Sims and Local stars are tabs in Guides. Lots is with the Map. Checklists are gone.",
+            "🤫 Nothing pops up by itself in the first two minutes, while you're typing or while the game is open. \"Did everything work in the game?\" and a new version wait as notices above the table.",
+            "👀 Rest the mouse on a Sim's or household's name in a window for a moment to see a short card about them."],
+    [{at: "#rail", title: "🧭 The side bar", text: "Everything the tracker can do is here now, in four groups, with its key beside it. Click <b>‹</b> at the bottom to make it narrow. On a wide screen, windows open beside the table."},
+     {at: "#switchBtn", title: "🏡 Switching neighbourhoods", text: "Click here to switch neighbourhood or game folder. Each one shows when it was last backed up."},
+     {go: tourPanel({kind: "today"}), at: "#dBody", title: "☀️ Today", text: "When you last backed up, what happened last session, who's up next and birthdays coming up. Press <b>Y</b> to open it."},
+     {at: ".search", title: "🔎 Ctrl+K finds anything", text: "Press <b>Ctrl+K</b> to find a tool, a tab, a Settings section, a Sim, a household or a lot. <b>/</b> still jumps to Sim search here."}]],
   ["6.83", ["👵 Baby Planner: Maxis's own Sims that the game hasn't saved again (many townies in the Legacy Collection) were all taken for men, so women among them got a man's 3D face. They now show as themselves, in their own clothes and skin tone.",
             "🩹 Two of those Sims have a damaged face saved in the game; their children no longer get spiky faces from it."], []],
   ["6.82", ["👶 Baby Planner: the 3D faces are now shaded exactly the way the game draws its portraits: the same light on the skin, no extra shine, and each hair piece cut out as the game cuts it. Smiles and other expressions no longer change the face's shading.",
@@ -1693,7 +1858,7 @@ const WHATS_NEW = [
     [{at: '#grid th[data-col="looks"]', title: "💖 Looks", text: "Rate any Sim 💖 pretty or 👎 ugly with one click. On a Sim's page, 👯 Similar faces rates everyone with a face like theirs at once."},
      {at: "#grid thead", title: "Move columns", text: "Drag a heading to put the columns in your own order. ☰ Sims & Columns puts them back."}]],
   ["6.42", ["✨ Iconic replaces Famous: the fan favourites, each with their story and the fan memes about them."],
-    [{at: "#famousBtn", title: "✨ Iconic", text: "Bella Goth, Don Lothario, Goopy GilsCarbo and the other fan favourites, with their stories and fan memes."}]],
+    [{at: "#guidesBtn", title: "✨ Iconic", text: "Bella Goth, Don Lothario, Goopy GilsCarbo and the other fan favourites, with their stories and fan memes."}]],
   ["6.41", ["Mods you put aside that can't be downloaded again are kept for good in the Mod Archive.", "Mod-list backups: a copy of the list of your mods (and the mods too, if you like)."], []],
   ["6.40", ["Link mods to their Mod The Sims page, check for updates on your click, and update several at once."], []],
   ["6.39", ["Custom content changes: put files aside safely with Undo, and after you play the tracker asks if everything worked."], []],
@@ -1845,8 +2010,6 @@ async function whatsNewCheck(version) {
   if (vCmp(seen, version) < 0) whatsNew(seen, version, false);
 }
 $("#toursBtn").onclick = () => tourMenu();
-$(".legend").classList.toggle("off", !!store.get("tipsOff", store.get("toured", false)));   // the tour teaches the same
-$("#tipsHide").onclick = () => { store.set("tipsOff", true); $(".legend").classList.add("off"); toast("Tips hidden. 🎓 Tours explains everything; ⚙ Settings brings them back"); };
 
 /* A few seconds after each save: what changed, in one line (the full list is in What's New). */
 async function saveSummary(d) {
@@ -1943,7 +2106,13 @@ function showDot() {
   $("#showDot").hidden = Object.entries(SHOW_DEFAULTS).every(([id, v]) => $("#" + id).checked === v) && ($("#whereBox").hidden || $("#whereShow").value === "all") && !colsMoved();
 }
 for (const id of Object.keys(SHOW_DEFAULTS)) $("#" + id).addEventListener("change", showDot);
-$("#showReset").onclick = () => { for (const [id, v] of Object.entries(SHOW_DEFAULTS)) { $("#" + id).checked = v; store.set(id, v); } $("#whereShow").value = "all"; store.set("whereShow", "all"); store.set("colOrder", null); showDot(); render(); };
+$("#showReset").onclick = () => {
+  const was = Object.fromEntries([...Object.keys(SHOW_DEFAULTS), "whereShow", "colOrder"].map(k => [k, store.get(k, null)]));
+  undoToast("Back to the usual view", () => {
+    for (const [k, v] of Object.entries(was)) { store.set(k, v); const el = $("#" + k); if (el && v != null) el.type === "checkbox" ? el.checked = v : el.value = v; }
+    showDot(); render();
+  });
+  for (const [id, v] of Object.entries(SHOW_DEFAULTS)) { $("#" + id).checked = v; store.set(id, v); } $("#whereShow").value = "all"; store.set("whereShow", "all"); store.set("colOrder", null); showDot(); render(); };
 $("#colReset").onclick = () => { store.set("colOrder", null); showDot(); render(); toast("Columns back in the usual order"); };
 $("#whereShow").value = store.get("whereShow", "all");
 $("#whereShow").addEventListener("change", e => { store.set("whereShow", e.target.value); showDot(); render(); });
@@ -2071,7 +2240,7 @@ async function loadHoods() {
 /* "2 backups · 1 other version" under each neighborhood's name. */
 function hoodCounts(h, long) {
   const b = h.backups || 0, v = h.stored || 0;
-  const bk = b ? `${b} backup${b === 1 ? "" : "s"}` : (long ? "No backups yet" : "no backups");
+  const bk = b ? `${b} backup${b === 1 ? "" : "s"}${h.last_backup ? `, last ${ago(h.last_backup)}` : ""}` : (long ? "No backups yet" : "no backups");
   const vs = v ? `${v} other version${v === 1 ? "" : "s"}${long ? " stored in the tracker" : ""}` : "";
   return [bk, vs].filter(Boolean).join(" · ");
 }
@@ -2091,6 +2260,7 @@ function renderHoods() {
     + `<span class="hood-txt">${esc(hoodLabel(h))}<span class="hood-sub">${esc(hoodCounts(h))}</span></span>${(healthSummary.hoods[h.id] || {}).warn ? '<span class="warn-dot" title="The health check found something worth a look"><span class="sr">health check: worth a look</span></span>' : ""}</button>`).join("")
     + storedOnly.filter(x => x.instance === curLoc).map(x => `<button class="hood stored-only" data-stored="${esc(x.home)}" aria-description="Not in your game right now. ${x.versions} version${x.versions === 1 ? "" : "s"} stored in the tracker.">`
       + `<span class="ph" aria-hidden="true">📦</span><span class="hood-txt">${esc(x.name)}<span class="hood-sub">only stored · not in your game</span></span></button>`).join("");
+  swUpdate();
   requestAnimationFrame(showCurrentHood);
 }
 /* The mouse wheel scrolls the neighborhood strip sideways when it doesn't all fit. */
@@ -2225,7 +2395,16 @@ function showHoodCard(pill) {
     + ["backup", "version", "maxis"].map(k => kindHtml(k, `data-hc-do="${k}"`, {why: kindWhy(k, {live: h.status === "live", maxis: h.maxis})})).join("")
     + areasHtml(h.areas);
   c.hidden = false;
-  const r = pill.getBoundingClientRect();
+  placeHoodCard(c, pill);
+}
+/* Beside the switcher's list (to its right), so the list stays in view. */
+function placeHoodCard(c, pill) {
+  const r = pill.getBoundingClientRect(), list = pill.closest("#swPanel")?.getBoundingClientRect();
+  if (list) {
+    c.style.left = Math.min(list.right + 6, innerWidth - c.offsetWidth - 8) + "px";
+    c.style.top = Math.max(8, Math.min(r.top, innerHeight - c.offsetHeight - 8)) + "px";
+    return;
+  }
   c.style.left = Math.max(8, Math.min(r.left, innerWidth - c.offsetWidth - 8)) + "px";
   c.style.top = (r.bottom + 6) + "px";
 }
@@ -2239,9 +2418,7 @@ function showStoredCard(pill) {
         what: "Copies a brand-new one into your game, as it came with the game.", game: "Your stored versions aren't changed", fx: "ok"}) : "")
     + `<p class="ctx-note">${x.maxis ? "Or put a stored version back." : "Put a stored version back to play it again."}</p>`;
   c.hidden = false;
-  const r = pill.getBoundingClientRect();
-  c.style.left = Math.max(8, Math.min(r.left, innerWidth - c.offsetWidth - 8)) + "px";
-  c.style.top = (r.bottom + 6) + "px";
+  placeHoodCard(c, pill);
 }
 $("#hoods").addEventListener("mouseover", e => {
   const pill = e.target.closest(".hood"); if (!pill) return;
@@ -2374,7 +2551,8 @@ async function select(id) {
   if (h) { curLoc = h.instance; store.set("loc", curLoc); store.set("hoodIn" + curLoc, id); }
   closePanel(true); closeTree(); closeStats();
   renderHoods();
-  $("#exportBtn").href = `/api/export/${encodeURIComponent(id)}.xlsx`;
+  $("#exportXlsx").href = `/api/export/${encodeURIComponent(id)}.xlsx`;
+  $("#exportRot").href = `/api/export/${encodeURIComponent(id)}.xlsx?layout=pleasantsims`;
   document.title = h ? `${hoodLabel(h)} · Sims 2 Tracker` : "Sims 2 Tracker";
   $("#main").innerHTML = `<div class="empty">Loading…</div>`;
   await refresh(true);
@@ -2391,7 +2569,9 @@ async function refresh(force) {
     if (stale()) return;
     const wasBusy = !!(progress && progress.busy);
     // The tracker was updated while this window was open: load the new version of the page.
-    if (s.version && pageVersion && s.version !== pageVersion && !panelDirty && !panel && !document.hidden) { location.reload(); return; }
+    if (s.version && pageVersion && s.version !== pageVersion && !panelDirty && !panel && !document.hidden) {
+      toast("Updated · reloading…", false, 3000); setTimeout(() => location.reload(), 1200); pageVersion = s.version; return;
+    }
     pageVersion = pageVersion || s.version;
     const wasGame = gameOpen, wasPlaying = JSON.stringify(playingNow);
     progress = s.progress; gameOpen = !!s.game; playingNow = s.playing || null;
@@ -2839,12 +3019,17 @@ $("#main").addEventListener("click", e => {
 /* ================= side panel ================= */
 let lastFocus = null;
 function openPanel(p) {
-  if (panel && panelDirty && !confirm("You have unsaved typing. Leave it?")) return;
+  if (p.kind === "birthdays") p = {kind: "rotation", tab: "bdays"};   // Birthdays is a Rotation tab now
+  if (p.kind === "famous") p = {...p, kind: "guides", tab: p.tab === "stars" ? "stars" : "legends"};   // and Iconic is in Guides
+  if (panel && panelDirty) { leaveTyping().then(yes => { if (yes) { panelDirty = false; openPanel(p); } }); return; }
   closeMenus(); hideHover();
   if (!panel) lastFocus = document.activeElement;
+  if (panel !== p) navRemember();   // what was open before (a window or a full view), for Back
   if (panel?.f3d && panel !== p) f3dCloseViews();   // leaving the Baby Planner: its 3D faces let go
   panel = p; panelDirty = false; panelStale = false;
   document.body.classList.add("panel-open");
+  $("#drawer").setAttribute("aria-modal", String(!panelWide()));
+  navShow();
   renderPanel();
   if (p.kind === "challenge") chalBridgeCheck();
   setTimeout(() => {   // the panel's heading takes focus, so a screen reader starts at its name
@@ -2853,17 +3038,19 @@ function openPanel(p) {
   }, 60);
 }
 function closePanel(force) {
-  if (!force && panelDirty && !confirm("You have unsaved typing. Close anyway?")) return;
+  if (!force && panelDirty) { leaveTyping().then(yes => { if (yes) closePanel(true); }); return; }
   if (!panel) return;
   if (panel.f3d) f3dCloseViews();
-  panel = null; panelDirty = false;
+  panel = null; panelDirty = false; navTidy();
   document.body.classList.remove("panel-open");
+  syncRail();
   if (lastFocus?.isConnected && !lastFocus.closest?.("[hidden]")) lastFocus.focus();   // what opened it, if it's still there
   else $("#main").focus({preventScroll: true});
 }
 $("#shade").onclick = () => closePanel();
 function closeMenus() { $("#showMenu").open = false; }
 function setTabs(tabs) {
+  queueMicrotask(syncRail);
   // a tab this panel doesn't have (an old link, or one carried over from another panel) opens its first tab
   if (tabs.length && !tabs.some(([id]) => id === panel.tab)) panel.tab = tabs[0][0];
   $("#dTabs").innerHTML = tabs.map(([id, label, count]) => `<button class="tab" role="tab" data-tab="${id}" aria-selected="${panel.tab === id}" aria-controls="dBody" tabindex="${panel.tab === id ? 0 : -1}">${label}${count ? ` <span class="count">${count}</span>` : ""}</button>`).join("");
@@ -2880,7 +3067,7 @@ $("#dTabs").addEventListener("keydown", e => {   // arrow keys, Home and End mov
 $("#dTabs").onclick = e => {
   const t = e.target.closest(".tab");
   if (!t || t.dataset.tab === panel.tab) return;
-  if (panelDirty && !confirm("You have unsaved typing. Switch anyway?")) return;
+  if (panelDirty) { leaveTyping().then(yes => { if (yes) { panelDirty = false; panel.tab = t.dataset.tab; renderPanel(); } }); return; }
   panelDirty = false; panel.tab = t.dataset.tab; renderPanel();
 };
 const closeBtn = `<button class="x" data-close aria-label="Close">×</button>`;
@@ -2919,9 +3106,9 @@ function renderPanel() {
 }
 function renderPanelInner() {
   return ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
-    birthdays: renderBirthdaysPanel, health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
+    health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
     pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel,
-    versions: renderVersionsPanel, lots: renderLotsPanel, famous: renderFamousPanel, challenge: renderChallengePanel})[panel.kind]();
+    versions: renderVersionsPanel, lots: renderLotsPanel, challenge: renderChallengePanel, today: renderTodayPanel})[panel.kind]();
 }
 /* Hidden skills and abilities: what the game keeps but doesn't show (and the Personality panel's fitness). */
 function hiddenHtml(s) {
@@ -3079,6 +3266,7 @@ function liveHtml(s) {
 }
 /* Every lot in the neighborhood (and its attached areas): who lives where, and what each lot is. */
 $("#lotsBtn").onclick = () => data && openPanel({kind: "lots"});
+$("#mapLots").onclick = () => data && openPanel({kind: "lots"});
 function renderLotsPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏘</span><div class="d-title"><h2 id="dName">Lots</h2><p>Every lot in ${esc(data.name)}, and who lives where</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" id="lotsMap">🗺 Open the map</button>`; setTabs([]);
@@ -3317,19 +3505,11 @@ function iconicFact(s) {
   return `<div class="fact wide"><b>✨ Iconic</b><span><b>${esc(L[1])}</b> (${esc(L[0])}). ${L[4] === "game" ? "" : "<i>What fans make of them:</i> "}${esc(L[3])}`
     + (L[5].length ? `<br><small class="hint">Fan memes</small>${iconicMemes(L)}` : "") + `</span></div>`;
 }
-$("#famousBtn").onclick = () => data && openPanel({kind: "famous", tab: "legends"});
+$("#famousBtn").onclick = () => data && openPanel({kind: "guides", tab: "legends"});
 function famousChip(s, extra) {
   const nm = s.first || s.last ? fullName(s) : (s.group || "Unnamed Sim");   // the Grim Reaper has no name of his own
   return `<button class="who-chip" data-open-sim="${esc(s.guid)}">${faceHtml(s, "", true)}<span><b>${esc(nm)}</b>`
     + `<small>${esc([extra, s.dead ? "died" : "", s.gone ? "left the save" : ""].filter(Boolean).join(" · "))}</small></span></button>`;
-}
-function renderFamousPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">✨</span><div class="d-title"><h2 id="dName">Iconic Sims</h2><p>The fan favourites, and ${esc(data.name)}'s own stars</p></div>` + closeBtn;
-  $("#dActions").innerHTML = "";
-  setTabs([["legends", "Iconic Sims"], ["stars", "Local stars"]]);
-  const body = $("#dBody");
-  if (panel.tab === "stars") return renderLocalStars(body, data.sims.filter(s => !s.species));
-  return renderIconic(body);
 }
 /* The fan favourites, by town; anyone who lives in this neighborhood can be clicked. */
 function renderIconic(body) {
@@ -3403,6 +3583,7 @@ const CC_LEVEL = {problem: "Problem", note: "Worth a look", info: "For your info
 let ccReturn = null, ccInst = null, ccTimer = null, ccFilter = "all", ccQuery = "", ccLast = null;
 const ccOpen = () => $("#ccview").classList.contains("show");
 async function openCc(inst) {
+  if (!ccOpen()) navRemember("cc");
   closeTree(); closePanel(true); closeStats(); closeMap();
   if (!ccOpen()) ccReturn = document.activeElement;
   $("#ccview").classList.add("show"); $("#ccClose").focus();
@@ -3662,20 +3843,37 @@ async function ccWorks() {
   toast(r.kept ? `✅ Done. ${r.kept} file${r.kept === 1 ? " that can't" : "s that can't"} be downloaded again ${r.kept === 1 ? "is" : "are"} kept in the 🗄 Mod Archive.` : "✅ Backups cleared (to the Recycle Bin)", false, 7000);
   ccRefresh(false);
 }
-/* When the game closes after a change, ask once whether everything worked (any game folder). */
-let modsAsking = false;
+/* Something may pop up by itself only when it's calm: not in the first two minutes, not while the window is hidden,
+   you're typing, the game is open, or another dialog, the finder or a tour is up. Otherwise it waits as a notice. */
+const PAGE_LOADED = Date.now();
+function calm() {
+  const a = document.activeElement;
+  const typing = !!a && a.matches("input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select, [contenteditable]");
+  return Date.now() - PAGE_LOADED > 120e3 && !document.hidden && !typing && !gameOpen && !tour && !$("#ask").open && !$("#finder").open;
+}
+/* When the game closes after a change, ask once whether everything worked (any game folder). It's a notice with
+   the two answers, so it never jumps up by itself. */
+let modsAsking = false, modsPending = null;
 async function askAfterPlay() {
-  if (modsAsking || trackerClosed || document.hidden || $("#ask").open) return;
+  if (modsAsking || trackerClosed) return;
   let res;
   try { res = await api("/api/mods/pending"); } catch { return; }
-  const p = res.pending?.[0];
-  // Things may have changed while the tracker answered: another question opened, the window hid, the game started.
-  if (!p || modsAsking || trackerClosed || document.hidden || $("#ask").open || gameOpen) return;
+  modsPending = (!gameOpen && res.pending?.[0]) || null;
+  const box = $("#modsAsk");
+  if (!modsPending) { box.hidden = true; box.innerHTML = ""; return; }
+  const n = modsPending.open.actions.length;
+  const html = `<span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span><b>Did everything work in the game?</b> `
+    + `You put aside ${n} custom content file${n === 1 ? "" : "s"} on ${esc(when(modsPending.open.made))}${instances.length > 1 ? ` in ${esc(modsPending.game)}` : ""}, and you've played since.</span>`
+    + `<button class="btn small primary" type="button" data-mods-ask="yes">Yes, clear the backups</button><button class="btn small" type="button" data-mods-ask="no">No, or not sure…</button>`;
+  if (box.innerHTML !== html) { box.innerHTML = html; drawIcons(box); }
+  box.hidden = false;
+}
+$("#modsAsk").addEventListener("click", e => { const b = e.target.closest("[data-mods-ask]"); if (b) modsAnswer(b.dataset.modsAsk === "yes"); });
+async function modsAnswer(works) {
+  const p = modsPending;
+  if (!p || modsAsking) return;
   modsAsking = true;
   try {
-    const n = p.open.actions.length;
-    const works = await ask({title: "Did everything work in the game?", ok: "✅ Yes, Clear the Backups", no: "No, or not sure…",
-      html: `<p>On ${esc(when(p.open.made))} you put aside ${n} custom content file${n === 1 ? "" : "s"}${instances.length > 1 ? ` in ${esc(p.game)}` : ""}, and you've played since.</p><p>If everything looked right, the tracker can clear the backups. Anything that can't be downloaded again is kept for good in the Mod Archive.</p>`});
     if (works) {
       const r = await api("/api/mods", {instance: p.instance, action: "confirm"});
       toast(r.kept ? `✅ Done. ${r.kept} file${r.kept === 1 ? " that can't" : "s that can't"} be downloaded again ${r.kept === 1 ? "is" : "are"} kept in the 🗄 Mod Archive (in 🧵 Custom Content).` : "✅ Backups cleared (to the Recycle Bin)", false, 7000);
@@ -3689,7 +3887,7 @@ async function askAfterPlay() {
     } else {
       await api("/api/mods", {instance: p.instance, action: "later"});
     }
-  } catch (e) { toast(e.message, true); } finally { modsAsking = false; }
+  } catch (e) { toast(e.message, true); } finally { modsAsking = false; askAfterPlay(); }
 }
 setTimeout(askAfterPlay, 4000);
 setInterval(askAfterPlay, 60e3);
@@ -3780,6 +3978,7 @@ $("#ccBody").addEventListener("click", async e => {
     return renderCc();
   }
   const unlink = e.target.closest("[data-cc-unlink]");
+  if (unlink && !await sure("Unlink this file?", "The tracker forgets which download it came from, so it can't check it for updates.", "Unlink")) return;
   if (unlink) { try { await api("/api/ccsources", {instance: ccInst, action: "unlink", files: [unlink.dataset.ccUnlink]}); } catch {} try { ccSrc = await api(`/api/ccsources?instance=${ccInst}`); } catch {} return renderCc(); }
   const pics = e.target.closest("[data-cc-pics]");
   if (pics) {
@@ -3839,7 +4038,7 @@ $("#ccBody").addEventListener("input", e => { if (e.target.id === "ccQ") { ccQue
 function closeCc() {
   if (!ccOpen()) return;
   clearTimeout(ccTimer);
-  $("#ccview").classList.remove("show");
+  $("#ccview").classList.remove("show"); navTidy();
   if (ccReturn?.isConnected) ccReturn.focus();
   ccReturn = null;
 }
@@ -3881,6 +4080,7 @@ function homesOn(l, st, g) {
 }
 async function openMap(lotId) {
   if (!data) return;
+  if (!mapOpen()) navRemember("map");
   closeTree(); closePanel(true); closeStats(); closeCc();
   if (!mapOpen()) mapReturn = document.activeElement;
   $("#mapview").classList.add("show");
@@ -4295,7 +4495,7 @@ $("#mapSide").addEventListener("click", e => {
 function closeMap() {
   if (!mapOpen()) return;
   stopPlay(); clearTimeout(MAP.poll);
-  $("#mapview").classList.remove("show");
+  $("#mapview").classList.remove("show"); navTidy();
   if (mapReturn?.isConnected) mapReturn.focus();
   mapReturn = null;
 }
@@ -5934,7 +6134,9 @@ $("#main").addEventListener("change", async e => {
   const preset = v === "" ? null : goalPresets(s)[+v];
   try {
     await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: preset ? preset[0] : "", rule: preset ? preset[1] : null});
-    toast(preset ? `🎯 Goal set for ${s.first}: ${preset[0]}` : `Goal removed for ${s.first}`);
+    const was = data.goals?.[s.guid];
+    if (!preset && was) undoToast(`Goal removed for ${s.first}`, async () => { await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: was.title || "", rule: was.rule ?? null}); await refresh(true); toast("Goal put back"); });
+    else toast(preset ? `🎯 Goal set for ${s.first}: ${preset[0]}` : `Goal removed for ${s.first}`);
     await refresh(true);
   } catch (err) { toast("Couldn't save: " + err.message, true); }
 });
@@ -5983,7 +6185,7 @@ function wireGoal(s) {
     if (k === "manual") rule.done = $("#gDone").checked;
     send(title, rule, "Goal saved ✓");
   };
-  $("#gDel") && ($("#gDel").onclick = () => { if (confirm("Remove this custom goal?")) send("", null, "Goal removed"); });
+  $("#gDel") && ($("#gDel").onclick = async () => { if (await sure("Remove this goal?", "The goal and its progress go from this Sim's page and the table.", "Remove goal", true)) send("", null, "Goal removed"); });
 }
 
 /* ---------- history / what's new ---------- */
@@ -6076,6 +6278,8 @@ async function oldCopies() {
   $("#copiesFolder").onclick = () => run("folder");
   $("#copiesZip").onclick = () => run("zip");
   $("#copiesForget") && ($("#copiesForget").onclick = async () => {
+    d.close();
+    if (!await sure("Take this history out?", "What the tracker read from your old saves goes. The old saves themselves aren't touched, and you can read them again.", "Take it out", true)) return;
     try { const r = await api("/api/oldcopies", {hood: current, action: "forget"}); d.close(); toast(`History from ${r.removed} old cop${r.removed === 1 ? "y" : "ies"} taken out`); if (panel) renderPanel(); if ($("#statsview").classList.contains("show")) openStats(); }
     catch (e) { toast(e.message, true); }
   });
@@ -6159,10 +6363,9 @@ function upcomingBirthdays() {
   }
   return out.sort((x, y) => x.b.days - y.b.days || x.s.first.localeCompare(y.s.first));
 }
-function renderBirthdaysPanel() {
+/* Rotation's Birthdays tab: who grows up next. */
+function birthdaysBody() {
   const list = upcomingBirthdays();
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🎂</span><div class="d-title"><h2 id="dName">Upcoming Birthdays</h2><p>Who grows up next in ${esc(data.name)}</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([]);
   const groups = [["Very soon", x => x.b.days <= 2], ["This week", x => x.b.days > 2 && x.b.days <= 7], ["Later", x => x.b.days > 7]];
   $("#dBody").innerHTML = (list.length ? groups.map(([label, test]) => {
       const items = list.filter(test);
@@ -6172,7 +6375,7 @@ function renderBirthdaysPanel() {
     }).join("") : `<div class="empty"><h2>No birthdays to show</h2>The game hasn't recorded an age countdown for anyone in a household here.</div>`)
     + `<p class="hint">Days are Sim days from each Sim's age bar. Sims only age while their household is being played, so family-bin households stay as they are.</p>`;
 }
-$("#bdayBtn").onclick = () => data && openPanel({kind: "birthdays"});
+$("#bdayBtn").onclick = () => data && openPanel({kind: "rotation", tab: "bdays"});
 
 /* ---------- health check ---------- */
 let healthSummary = {hoods: {}, locations: {}};
@@ -6192,6 +6395,8 @@ function updateBadges() {
   $("#rotBtn").title = nx ? `Up next: the ${nx.name} household. Click to see the rotation.` : "Who to play next, and keeping every household the same age";
   const soon = upcomingBirthdays().filter(x => x.b.days <= 2).length;
   $("#bdayBadge").textContent = soon || "";
+  $("#rotBadge").textContent = soon || "";
+  $("#rotBadge").title = soon ? `${soon} birthday${soon > 1 ? "s" : ""} in the next 2 days` : "";
   $("#bdayBtn").title = soon ? `${soon} Sim${soon > 1 ? "s" : ""} grow${soon > 1 ? "" : "s"} up in the next 2 days` : "Upcoming birthdays in this neighborhood";
 }
 function findingHtml(f) {
@@ -6337,19 +6542,19 @@ $("#dBody").addEventListener("click", async e => {
 });
 $("#guidesBtn").onclick = () => data && openPanel({kind: "guides", tab: "graves"});
 $("#partnerBtn").onclick = () => data && openPanel({kind: "match"});
-document.querySelector(".legend").addEventListener("click", e => { if (data && e.target.closest("[data-rot-open]")) openPanel({kind: "rotation", tab: "now"}); });
 $("#babyBtn").onclick = () => data && openPanel({kind: "baby"});
 
-/* ================= guides: graveyard, careers, checklists ================= */
+/* ================= guides: graveyard, careers, Iconic Sims ================= */
 function renderGuidesPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">📚</span><div class="d-title"><h2 id="dName">Guides</h2><p>Reference for ${esc(data.name)} and your game</p></div>` + closeBtn;
   $("#dActions").innerHTML = "";
   const dead = data.sims.filter(x => x.dead && (x.first || x.last));
-  setTabs([["graves", "Graveyard", dead.length], ["careers", "Careers"], ["lists", "Checklists"]]);
-  if (!["graves", "careers", "lists"].includes(panel.tab)) panel.tab = "graves";
+  setTabs([["graves", "Graveyard", dead.length], ["careers", "Careers"], ["legends", "Iconic Sims"], ["stars", "Local stars"]]);
+  if (!["graves", "careers", "legends", "stars"].includes(panel.tab)) panel.tab = "graves";
   if (panel.tab === "graves") renderGraves(dead);
   else if (panel.tab === "careers") renderCareers();
-  else renderChecklists();
+  else if (panel.tab === "stars") renderLocalStars($("#dBody"), data.sims.filter(s => !s.species));
+  else renderIconic($("#dBody"));
 }
 
 /* Graveyard & lineage: every Sim who has died, with their family branch, grouped by family name. */
@@ -6427,46 +6632,6 @@ function renderCareers() {
   $("#careerSel").onchange = e => { careerPick = e.target.value; store.set("careerPick", careerPick); renderCareers(); };
 }
 
-/* Checklists: reference cards with tick-boxes (ticks are kept per neighborhood). Each line says how sure it is. */
-const CHECKLISTS = [
-  {id: "baby", title: "🍼 Before a baby arrives", items: [
-    ["Roll the pacifier: open Create-a-Sim, randomise a few Sims with the dice, then leave without saving (or use a resetter). Without this, a baby born early in a session can copy an older sibling's looks.", "Community tip"],
-    ["Eating cheesecake once the Sim is pregnant gives twins (needs Open for Business).", "Widely reported"],
-    ["Apples and watermelons choose the baby's gender.", "Myth in The Sims 2 (that's The Sims 3)"]]},
-  {id: "school", title: "🎓 Getting into private school", source: "The Sims Wiki. Fan guides disagree on some details.", items: [
-    ["Have a child or teen in the household, then invite the headmaster with the phone.", "Sims Wiki"],
-    ["Greet him soon after he arrives.", "Fan guides"],
-    ["Give him a tour of your best rooms (up to 5 count).", "Sims Wiki"],
-    ["Serve dinner. A good cook helps.", "Sims Wiki"],
-    ["Schmooze him while he's there.", "Sims Wiki"],
-    ["About 90 of 135 points gets the children in.", "Sims Wiki"],
-    ["Children who grow up or join the household later have to apply separately.", "Sims Wiki"],
-    ["Don't use teleporting to speed up the tour. He won't follow.", "Sims Wiki"]]},
-  {id: "session", title: "🎮 Before each play session", items: [
-    ["Have the tracker running, so play time and Sim days are measured.", "Tracker"],
-    ["Check 🔄 Rotation for who's up next and how many Sim days to play.", "Tracker"],
-    ["Make a backup (🗂 Versions & Backups → 💾 Back Up) before anything risky.", "Tracker"]]},
-];
-async function setTicks(id, ticks) {
-  const all = {...(data.prefs?.checklist || {})};
-  if (ticks.length) all[id] = ticks; else delete all[id];
-  await setPref("checklist", Object.keys(all).length ? all : null);
-}
-function renderChecklists() {
-  const ticks = data.prefs?.checklist || {};
-  $("#dBody").innerHTML = CHECKLISTS.map(c => `<div class="checklist"><h3>${esc(c.title)}</h3>`
-    + c.items.map(([t, how], i) => `<label class="ck"><input type="checkbox" data-ck="${c.id}" data-i="${i}" ${(ticks[c.id] || []).includes(i) ? "checked" : ""}><span>${esc(t)} <i class="how${/Myth/.test(how) ? " myth" : ""}">${esc(how)}</i></span></label>`).join("")
-    + `<div class="ck-foot">${c.source ? `<span class="hint" style="margin:0">Source: ${esc(c.source)}</span>` : ""}<span class="spacer"></span>${(ticks[c.id] || []).length ? `<button class="btn link small" data-ck-clear="${c.id}">Clear ticks</button>` : ""}</div></div>`).join("")
-    + `<p class="hint">Ticks are kept for ${esc(data.name)} only. Lines marked <i>Myth</i> are popular beliefs that don't work in The Sims 2.</p>`;
-  $("#dBody").querySelectorAll("[data-ck]").forEach(b => b.onchange = async () => {
-    const id = b.dataset.ck, on = [...$("#dBody").querySelectorAll(`[data-ck="${id}"]`)].filter(x => x.checked).map(x => +x.dataset.i);
-    try { await setTicks(id, on); } catch (e) { toast(e.message, true); }
-  });
-  $("#dBody").querySelectorAll("[data-ck-clear]").forEach(b => b.onclick = async () => {
-    try { await setTicks(b.dataset.ckClear, []); renderChecklists(); } catch (e) { toast(e.message, true); }
-  });
-}
-
 /* ---------- settings ---------- */
 /* Every Expansion and Stuff pack, ticked when it's installed (one list per install the tracker found). */
 function packsHtml(st) {
@@ -6509,7 +6674,6 @@ async function renderSettingsPanel() {
     <h3 class="sec">Updates</h3>
     <div id="updBox"><p class="hint" style="margin-top:0">Checking…</p></div>
     <h3 class="sec">Reminders</h3>
-    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="tipsChk" ${store.get("tipsOff", store.get("toured", false)) ? "" : "checked"}> 💡 Show the tips under the toolbar</label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pacifierChk" ${store.get("pacifierOff", false) ? "" : "checked"}> 🍼 Remind me to roll the pacifier when the game opens</label>
     <p class="hint" style="margin:2px 0 0 26px">Helps new babies get their own looks instead of copying an older sibling.</p>
     <h3 class="sec">📱 Phone view</h3>
@@ -6528,7 +6692,6 @@ async function renderSettingsPanel() {
     <p class="hint">Sims 2 Tracker ${esc(st.version)}</p>`;
   renderUpdBox();
   renderPhoneBox();
-  $("#tipsChk").onchange = e => { store.set("tipsOff", !e.target.checked); $(".legend").classList.toggle("off", !e.target.checked); };
   $("#pacifierChk").onchange = e => { store.set("pacifierOff", !e.target.checked); toast(e.target.checked ? "Pacifier reminder on" : "Pacifier reminder off"); };
 }
 /* Settings → Look and comfort. Each choice is a store key, applied at once (window.applyLook, in <head>, does the
@@ -6612,6 +6775,13 @@ function choose({title, html, options}) {
 /* ---------- neighborhood versions & backups ---------- */
 /* A question in a pop-up box. Resolves to the typed text (or true when there's nothing to type), or null if cancelled.
    mustType: the OK button only works once that exact text (any capitals) is typed. */
+/* What you typed in a window isn't saved yet: leave it, or keep typing (the safe choice has focus). */
+const leaveTyping = () => ask({title: "Leave without saving?", html: "<p>What you typed here isn't saved yet.</p>",
+  ok: "Leave without saving", no: "Keep typing", danger: true});
+/* A small helper for "are you sure?": the question, one line on what happens, and the button's words. */
+const sure = (title, line, ok, danger = false) => ask({title, html: `<p>${line}</p>`, ok, danger});
+/* A message with Undo, for quick changes that are easy to put back. */
+const undoToast = (msg, run) => toast(msg, false, 8000, {action: {label: "Undo", run: async () => { try { await run(); } catch (e) { toast(e.message, true); } }}});
 function ask({title, html, ok, no, danger, input, mustType, blocked, info}) {
   return new Promise(resolve => {
     const d = $("#ask");
@@ -6870,7 +7040,7 @@ async function verAction(btn) {
   if (act === "backup-live") {
     try {
       let r = await api(`/api/backup/${encodeURIComponent(key)}`, {});
-      if (r.game && confirm("The Sims 2 is open. A backup is safest with the game closed, or at least not while it's saving. Back up anyway?"))
+      if (r.game && await sure("Back up while the game is open?", "A backup is safest with the game closed, or at least not while it's saving.", "Back up anyway"))
         r = await api(`/api/backup/${encodeURIComponent(key)}`, {anyway: true});
       if (r.started) toast("💾 Backing up… Your game isn't changed, and you can keep using the tracker");
       if (r.busy) toast("A backup is already being made");
@@ -7008,7 +7178,7 @@ $("#dBody").addEventListener("click", async e => {
     try { const r = await api("/api/backup-settings", {copy_dir: "pick"}); if (r.ok) toast("📁 New backups will also be copied there"); renderVersionsPanel(); }
     catch (err) { toast(err.message, true); }
   } else if (e.target.closest("#bkCopyOff")) {
-    api("/api/backup-settings", {copy_dir: null}).then(() => { toast("Stopped copying backups"); renderVersionsPanel(); }).catch(err => toast(err.message, true));
+    sure("Stop copying backups?", "New backups stay only in the tracker's own folder. Copies already made are kept.", "Stop copying").then(yes => yes && api("/api/backup-settings", {copy_dir: null}).then(() => { toast("Stopped copying backups"); renderVersionsPanel(); }).catch(err => toast(err.message, true)));
   }
 });
 $("#verBtn").onclick = () => openPanel({kind: "versions", home: current});
@@ -7061,7 +7231,7 @@ $("#dBody").addEventListener("click", async e => {
   try {
     if (t.dataset.instOpen) await api(`/api/locations/${t.dataset.instOpen}`, {open: true});
     if (t.dataset.instHide) {
-      if (!confirm("Hide this folder from the tracker? Nothing is deleted, and you can show it again here.")) return;
+      if (!await sure("Hide this game folder?", "Nothing is deleted. The tracker stops watching it, and you can show it again here.", "Hide folder")) return;
       await api(`/api/locations/${t.dataset.instHide}`, {hidden: true, enabled: false}); toast("Folder hidden"); await loadHoods(); renderPanel();
     }
     if (t.dataset.instUnhide) { await api(`/api/locations/${t.dataset.instUnhide}`, {hidden: false, enabled: true}); toast("Folder shown again"); await loadHoods(); renderPanel(); }
@@ -7073,7 +7243,7 @@ $("#dBody").addEventListener("click", async e => {
 });
 $("#settingsBtn").onclick = () => openPanel({kind: "settings"});
 async function quitTracker() {
-  if (!confirm("Close the Sims 2 Tracker? Start it again any time with Sims 2 Tracker.exe (or Start Tracker.bat).")) return;
+  if (!await sure("Close the Sims 2 Tracker?", "Start it again any time with Sims 2 Tracker.exe (or Start Tracker.bat).", "Close the tracker")) return;
   trackerClosed = true;
   try {   // this run's token: the page can only close the tracker it came from
     const st = await api("/api/status");
@@ -7162,7 +7332,7 @@ function renderHelpPanel() {
     <h3>📈 Stats</h3>
     <p>📈 <b>Stats</b> shows how your neighborhood changes over time: household wealth, life events each week, the number of Sims, and neighborhood records like the richest household and the most skilled Sim. <b>Population</b> counts everyone by life stage, how many singles there are to marry, and which elders are near the end of their age bar. It fills in more each time you save.</p>
     <h3>📚 Guides</h3>
-    <p>📚 <b>Guides</b> has three tabs. <b>Graveyard</b> lists every Sim who has died, with their parents, partners, children and legacy generation, so nobody's forgotten across rotations. <b>Careers</b> shows every career in your game, level by level: pay, hours, days a week, and the skills and family friends needed, with your Sims marked on their level. <b>Checklists</b> are tick-off cards for things like getting into private school, each line marked as confirmed, reported or a myth.</p>
+    <p>📚 <b>Guides</b> has four tabs. <b>Graveyard</b> lists every Sim who has died, with their parents, partners, children and legacy generation, so nobody's forgotten across rotations. <b>Careers</b> shows every career in your game, level by level: pay, hours, days a week, and the skills and family friends needed, with your Sims marked on their level. <b>Iconic Sims</b> and <b>Local stars</b> are the fan favourites and this neighborhood's own.</p>
     <p>When the game opens, a 🍼 reminder suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks. Turn it off in ⚙ Settings.</p>
     <h3>🩺 Health Check</h3>
     <p>🩺 <b>Health Check</b> looks for the usual signs of a damaged neighborhood, like missing or duplicate Sims, broken family trees and empty neighborhood folders. It runs every time you save. A small orange dot on a neighborhood button means something is worth a look. It only reads your files, and things that came with EA's own neighborhoods are marked as harmless.</p>
@@ -7209,6 +7379,7 @@ const uniq = a => [...new Set(a)];
 function openTree(guid, push = true) {
   if (!data || !simsByGuid().get(guid)) return;
   if (push && treeFocus && treeFocus !== guid) treeHistory.push(treeFocus);
+  if (!$("#treeview").classList.contains("show")) navRemember("tree");
   treeFocus = guid;
   closeMap(); closeCc();
   const opening = !$("#treeview").classList.contains("show");
@@ -7220,7 +7391,7 @@ function openTree(guid, push = true) {
 let treeReturn = null;
 function closeTree() {
   const was = $("#treeview").classList.contains("show");
-  $("#treeview").classList.remove("show"); hideHover(); treeFocus = null; treeHistory = [];
+  $("#treeview").classList.remove("show"); hideHover(); treeFocus = null; treeHistory = []; navTidy();
   if (was && treeReturn?.isConnected && !panel) treeReturn.focus();
   treeReturn = null;
 }
@@ -7763,7 +7934,7 @@ function rotRow(f, r, i) {
 }
 /* Your own order: drag a household (or use ▲▼) and the whole order is saved at once. */
 async function saveOrder(ids, msg) {
-  try { await api(`/api/rotation/${encodeURIComponent(current)}`, {order: ids}); await refresh(true); renderPanel(); toast(msg); }
+  try { await api(`/api/rotation/${encodeURIComponent(current)}`, {order: ids}); await refresh(true); renderPanel(); if (msg) toast(msg); }
   catch (e) { toast("Couldn't save the order: " + e.message, true); }
 }
 function wireRotationDrag(list) {
@@ -7845,8 +8016,9 @@ function renderRotationPanel() {
   const next = famById(r.up_next);
   const done = (rd.played || []).filter(id => order.some(f => f.id === id)).length;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🔄</span><div class="d-title"><h2 id="dName">Rotation</h2><p>Who to play next in ${esc(data.name)}, worked out from your saves</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([["now", "This Round"], ["step", "Age Balance"], ["log", "Play Log", (r.log || []).length]]);
-  if (!panel.tab || !["now", "step", "log"].includes(panel.tab)) panel.tab = "now";
+  $("#dActions").innerHTML = ""; setTabs([["now", "This Round"], ["bdays", "Birthdays", upcomingBirthdays().filter(x => x.b.days <= 2).length || undefined], ["step", "Age Balance"], ["log", "Play Log", (r.log || []).length]]);
+  if (!panel.tab || !["now", "bdays", "step", "log"].includes(panel.tab)) panel.tab = "now";
+  if (panel.tab === "bdays") return birthdaysBody();
   const body = $("#dBody");
   if (panel.tab === "now") {
     const roundLine = !r.tracked ? `Rounds start by themselves the first time you play a household with the tracker running.`
@@ -7894,9 +8066,9 @@ function renderRotationPanel() {
       if (+sel.value) own[sel.dataset.turnFam] = +sel.value; else delete own[sel.dataset.turnFam];
       try { await setPref("turn_days_fam", Object.keys(own).length ? own : null); await refresh(true); renderPanel(); toast("Saved ✓"); } catch (err) { toast(err.message, true); }
     });
-    $("#rotAuto")?.addEventListener("click", () => { if (confirm("Go back to the automatic order? Households will be numbered in the order you play them.")) saveOrder([], "Using the automatic order"); });
+    $("#rotAuto")?.addEventListener("click", async () => { if (await sure("Go back to the automatic order?", "Households will be numbered in the order you play them. Your own order is forgotten.", "Use the automatic order")) saveOrder([], "Using the automatic order"); });
     $("#rotBreak")?.addEventListener("click", async () => {
-      if (!confirm("Start a new round now? Everyone goes back to “waiting”.")) return;
+      if (!await sure("Start a new round now?", "Every household goes back to “waiting”, and this round's ticks are cleared.", "Start a new round")) return;
       try { await setPref("round_breaks", (data.prefs?.round_breaks || []).concat(Date.now() / 1000)); await refresh(true); toast("🔄 New round started"); }
       catch (e) { toast(e.message, true); }
     });
@@ -7927,7 +8099,11 @@ function renderRotationPanel() {
   }
   const famName = id => famById(id)?.name || "That household";
   const leaveOut = async id => {
-    try { await setPref("rotation_out", [...new Set((data.prefs?.rotation_out || []).concat(id))]); await refresh(true); renderPanel(); toast(`🚫 ${famName(id)} left out of the rotation. Add them back any time.`); } catch (e) { toast(e.message, true); }
+    try {
+      const was = data.prefs?.rotation_out || [];
+      await setPref("rotation_out", [...new Set(was.concat(id))]); await refresh(true); renderPanel();
+      undoToast(`🚫 ${famName(id)} left out of the rotation`, async () => { await setPref("rotation_out", was.length ? was : null); await refresh(true); renderPanel(); toast(`↩ ${famName(id)} is back in the rotation`); });
+    } catch (e) { toast(e.message, true); }
   };
   // "skip" sits a household out of this round; "keep" says a skipped household is fine where it is.
   const choose = async (id, kind) => {
@@ -7943,8 +8119,9 @@ function renderRotationPanel() {
     const id = +b.dataset.id, what = b.dataset.skipDo;
     if (what === "out") return leaveOut(id);
     if (what === "later") {
-      const ord = (r.order || []).filter(x => x !== id), sk = r.skipped || [];
-      return saveOrder([...ord.filter(x => !sk.includes(x)), id, ...ord.filter(x => sk.includes(x))], `⤵ ${famName(id)} moved to the end of the order`);
+      const was = r.order || [], ord = was.filter(x => x !== id), sk = r.skipped || [];
+      await saveOrder([...ord.filter(x => !sk.includes(x)), id, ...ord.filter(x => sk.includes(x))], null);
+      return undoToast(`⤵ ${famName(id)} moved to the end of the order`, () => saveOrder(was, "Order put back"));
     }
     if (await choose(id, what)) toast(what === "skip" ? `⏭ ${famName(id)} will sit this round out` : `▶ ${famName(id)} stays up next`);
   });
@@ -8159,14 +8336,19 @@ $("#drawer").addEventListener("click", async e => {
   if (!c || !c.data) return;
   const cnt = t.closest("[data-chal-count]");
   if (cnt) return chalSave(c, d => { const k = cnt.dataset.chalCount; d.manual[k] = (d.manual[k] || 0) + +cnt.dataset.d; if (!d.manual[k]) delete d.manual[k]; });
-  if (t.closest("[data-chal-end]")) return confirm("End this challenge? Its score stays here, and the household can start another.") && chalPost({action: "end", id: c.id});
+  if (t.closest("[data-chal-end]")) return (await sure("End this challenge?", "Its score stays here, and the household can start another.", "End challenge")) && chalPost({action: "end", id: c.id});
   if (t.closest("[data-chal-delete]")) {
-    if (!confirm("Delete this challenge, with your counts and ticks? This can't be undone.")) return;
+    if (!await sure("Delete this challenge?", "Your counts and ticks go too. This can't be undone.", "Delete challenge", true)) return;
     if (await chalPost({action: "delete", id: c.id})) openPanel({kind: "challenge"});
     return;
   }
   const del = t.closest("[data-chal-del]");
-  if (del) return chalSave(c, d => { d.items = d.items.filter(i => i.id !== del.dataset.chalDel); });
+  if (del) {
+    const at = c.data.items.findIndex(i => i.id === del.dataset.chalDel), item = c.data.items[at];
+    await chalSave(c, d => { d.items = d.items.filter(i => i.id !== del.dataset.chalDel); });
+    if (item) undoToast(`Removed “${item.label}”`, () => chalSave(c, d => { if (!d.items.some(i => i.id === item.id)) d.items.splice(at, 0, item); }));
+    return;
+  }
   if (t.closest("[data-chal-add]")) {
     const kind = $("#chalKind").value, k = chal.kinds[kind];
     let id;
@@ -8174,7 +8356,12 @@ $("#drawer").addEventListener("click", async e => {
     return chalSave(c, d => d.items.push({id, kind, label: k.label, mode: "points", points: 1, cap: null, round: null, category: null, on: true, opts: {}}));
   }
   const md = t.closest("[data-chal-mini-del]");
-  if (md) return chalSave(c, d => { d.mini = d.mini.filter(m => m.id !== md.dataset.chalMiniDel); });   // by id: a second click removes nothing more
+  if (md) {   // by id: a second click removes nothing more
+    const at = c.data.mini.findIndex(m => m.id === md.dataset.chalMiniDel), mini = c.data.mini[at];
+    await chalSave(c, d => { d.mini = d.mini.filter(m => m.id !== md.dataset.chalMiniDel); });
+    if (mini) undoToast(`Removed “${mini.name}”`, () => chalSave(c, d => { if (!d.mini.some(m => m.id === mini.id)) d.mini.splice(at, 0, mini); }));
+    return;
+  }
   if (t.closest("[data-chal-mini-add]")) {
     const name = $("#miniName").value.trim(), points = Math.min(10, Math.max(0, +$("#miniPts").value || 0));
     if (!name) return toast("Give the mini-challenge a name.", true);
@@ -8264,8 +8451,14 @@ function renderLegacy() {
   bindChalFounders();
   $("#clearFounder").onclick = () => setFounder(null);
 }
-async function setFounder(guid) {
-  try { await setPref("legacy_founder", guid || null); toast(guid ? "👑 Founder chosen" : "Founder cleared"); renderTree(); }
+async function setFounder(guid, undoing) {
+  const was = data.prefs?.legacy_founder || null;
+  if ((guid || null) === was) return;
+  try {
+    await setPref("legacy_founder", guid || null); renderTree();
+    const msg = guid ? "👑 Founder chosen" : "Founder cleared";
+    if (was && !undoing) undoToast(msg, () => setFounder(was, true)); else toast(msg);
+  }
   catch (e) { toast(e.message, true); }
 }
 function setTreeMode(m) {
@@ -8429,6 +8622,7 @@ function populationCard() {
 }
 async function openStats() {
   if (!data) return;
+  if (!$("#statsview").classList.contains("show")) navRemember("stats");
   closeTree(); closePanel(true); closeMap(); closeCc();
   if (!$("#statsview").classList.contains("show")) statsReturn = document.activeElement;
   $("#statsview").classList.add("show");
@@ -8509,7 +8703,7 @@ $("#statsBody").addEventListener("click", e => {
 let statsReturn = null;
 const closeStats = () => {
   const was = $("#statsview").classList.contains("show");
-  $("#statsview").classList.remove("show"); tip.classList.remove("show");
+  $("#statsview").classList.remove("show"); tip.classList.remove("show"); navTidy();
   if (was && statsReturn?.isConnected) statsReturn.focus();
   statsReturn = null;
 };
@@ -8622,6 +8816,7 @@ async function gmAct(act, btn) {
       toast(`TS2 Extender's latest version is ${fbState[hood].latest?.version}`);
     } else if (act === "doit") { return gmDoIt(); }
     else if (act === "bridge-on" || act === "bridge-off") {
+      if (act === "bridge-off" && !await sure("Turn the Live link off?", "The tracker bridge is taken out of the game, so Playing now and live details stop until you add it again.", "Turn it off")) return;
       fbState[hood] = await api("/api/gamemods", {hood, action: "bridge", on: act === "bridge-on"});
       toast(act === "bridge-on" ? "Tracker bridge added or updated. It starts working the next time you start the game." : "Tracker bridge taken away.");
     } else if (act === "undo") {
@@ -8695,14 +8890,20 @@ async function loadUpdate() {
   try { UPD = await api("/api/update"); } catch { return; }
   renderUpdBanner();
   if (panel?.kind === "settings") renderUpdBox();
-  if (UPD.rolled_back && !rollbackTold && !$("#ask").open && !tour) {   // the launcher put the previous version back
+  if (UPD.rolled_back && !rollbackTold) {   // the launcher put the previous version back: say so in a notice
     rollbackTold = true;
-    await ask({title: "The new version didn't start", info: true, ok: "OK",
-      html: `<p>The new version${UPD.rolled_back !== "?" ? ` (${esc(UPD.rolled_back)})` : ""} didn't start, so the previous one was put back. Your data is safe.</p>`
-        + `<p class="hint">You can try the update again later from Settings.</p>`});
-    api("/api/update", {action: "rollback_seen"}).catch(() => {});
+    const box = $("#updNote");
+    box.innerHTML = `<span class="ic-slot" data-ic="warning" aria-hidden="true"></span><span><b>The new version${UPD.rolled_back !== "?" ? ` (${esc(UPD.rolled_back)})` : ""} didn't start,</b> `
+      + `so the previous one was put back. Your data is safe. You can try again later from Settings.</span><button class="btn small" type="button" data-upd-seen>OK</button>`;
+    drawIcons(box); box.hidden = false;
   }
 }
+document.addEventListener("click", e => {
+  if (!e.target.closest("[data-upd-seen]")) return;
+  $("#updNote").hidden = true; $("#updNote").innerHTML = "";
+  api("/api/update", {action: "rollback_seen"}).catch(() => {});
+  renderUpdBanner();
+});
 let rollbackTold = false, updInstalling = false;
 /* A new version: a pop-up once each time the tracker starts (or when one turns up while it runs), and
    "✨ Update ready" in the top-right corner for as long as it's waiting. */
@@ -8711,8 +8912,17 @@ function renderUpdBanner() {
   const chip = $("#updChip");
   chip.hidden = !UPD?.available;
   if (UPD?.available) chip.title = `Version ${UPD.latest} is ready (you have ${UPD.version}). Click for what's new and to update.`;
-  if (UPD?.available && !updPopped && !$("#ask").open && !tour) { updPopped = true; showUpdPopup(); }
+  const note = $("#updNote");
+  if (!note.querySelector("[data-upd-seen]")) {   // the "didn't start" notice comes first
+    note.hidden = !UPD?.available;
+    note.innerHTML = UPD?.available ? `<span class="ic-slot" data-ic="sparkle" aria-hidden="true"></span><span><b>Version ${esc(UPD.latest)} of the tracker is ready.</b> You have ${esc(UPD.version)}.</span>`
+      + `<button class="btn small primary" type="button" data-upd-pop>See what's new</button>` : "";
+    drawIcons(note);
+  }
+  if (UPD?.available && !updPopped && calm()) { updPopped = true; showUpdPopup(); }
 }
+$("#updNote").addEventListener("click", e => { if (e.target.closest("[data-upd-pop]")) showUpdPopup(); });
+setTimeout(() => UPD && renderUpdBanner(), 125e3);   // the first calm moment after the tracker starts
 async function showUpdPopup() {
   if (!UPD?.available || $("#ask").open) return;
   const yes = await ask({title: `✨ Version ${UPD.latest} of the tracker is ready`,
@@ -8746,7 +8956,7 @@ async function updAction(what) {
     if (what === "check") { toast("Checking for updates…"); if (current) api("/api/gamemods", {hood: current, action: "latest"}).then(r => { fbState[current] = r; renderModsNote(); }).catch(() => {}); await api("/api/update", {action: "check"}); await loadUpdate(); toast(UPD.available ? `✨ Version ${UPD.latest} is available` : UPD.error ? UPD.error : "You have the latest version ✓", !!UPD.error); return; }
     if (what === "install" || what === "install-now") {
       if (updInstalling) return;   // a second click while it's already installing
-      if (what === "install" && !confirm(`Update the tracker to version ${UPD.latest}? It downloads the new version from GitHub, then closes so it can start fresh. Your notes and history are kept.`)) return;
+      if (what === "install" && !await sure(`Update the tracker to version ${UPD.latest}?`, "It downloads the new version from GitHub, then restarts. Your notes and history are kept.", "Update now")) return;
       const d = $("#ask");
       d.innerHTML = `<form><h2 id="askTitle">Updating to version ${esc(UPD.latest)}…</h2><div class="ask-body" id="updProg"></div><p class="hint">Please keep this window open. The tracker closes by itself when it's done.</p></form>`;
       d.oncancel = e => e.preventDefault();
@@ -8809,7 +9019,7 @@ function topLayer() {
 document.addEventListener("keydown", e => {   // Tab and Shift+Tab go round the open window, not the page behind it
   if (e.key !== "Tab" || $("#ask").open) return;
   const layer = topLayer();
-  if (!layer) return;
+  if (!layer || (layer === $("#drawer") && panelWide())) return;   // beside the table, Tab goes on to the page
   const items = [...layer.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
     .filter(el => el.getClientRects().length && !el.closest("[hidden], [inert]"));
   if (!items.length) return;
@@ -8820,6 +9030,349 @@ document.addEventListener("keydown", e => {   // Tab and Shift+Tab go round the 
 });
 window.addEventListener("beforeunload", e => { if (panelDirty) { e.preventDefault(); e.returnValue = ""; } });
 
+
+/* ================= the frame (R3): switcher, rail tabs, notices, Back, Today ================= */
+const swPanel = $("#swPanel"), swBtn = $("#switchBtn");
+function swUpdate() {
+  const h = hoodsIn(curLoc).find(x => x.id === current);
+  $("#swName").textContent = h ? hoodLabel(h) : "Choose a neighbourhood";
+  $("#swSub").textContent = h ? hoodCounts(h) : "";
+  $("#swImg").innerHTML = h?.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph"></span>`;
+}
+function swOpen(open, byKey) {
+  swPanel.hidden = !open; swBtn.setAttribute("aria-expanded", String(open));
+  const find = $("#swFind");
+  find.hidden = $("#hoods").querySelectorAll(".hood").length <= 6;
+  if (find.value) { find.value = ""; swFilter(); }
+  if (open) {
+    const r = swBtn.getBoundingClientRect();
+    swPanel.style.left = r.left + "px"; swPanel.style.top = (r.bottom + 4) + "px";
+    if (byKey) (swPanel.querySelector(".hood.on") || swPanel.querySelector("button"))?.focus();   // a mouse click leaves focus on the switcher, so no card pops up
+  }
+}
+swBtn.onclick = e => swOpen(swPanel.hidden, e.detail === 0);
+function swFilter() {
+  const t = $("#swFind").value.trim().toLowerCase();
+  for (const b of $("#hoods").querySelectorAll(".hood")) b.hidden = !!t && !b.textContent.toLowerCase().includes(t);
+}
+$("#swFind").addEventListener("input", swFilter);
+$("#swFind").addEventListener("keydown", e => { if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); $("#hoods").querySelector(".hood:not([hidden])")?.focus(); } });
+$("#hoods").addEventListener("click", e => { if (e.target.closest(".hood")) setTimeout(() => swOpen(false), 0); });
+document.addEventListener("click", e => { if (!swPanel.hidden && !swPanel.contains(e.target) && !swBtn.contains(e.target) && !e.target.closest(".ctx")) swOpen(false); });
+swPanel.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); swOpen(false); swBtn.focus(); } });
+
+/* The rail folds to icons below 1280 px wide, or when you fold it. */
+const railFold = on => { document.documentElement.toggleAttribute("data-rail-mini", on); $("#railFold").setAttribute("aria-pressed", String(on)); };
+railFold(!!store.get("railMini", false));
+$("#railFold").onclick = () => { const on = !document.documentElement.hasAttribute("data-rail-mini"); store.set("railMini", on); railFold(on); };
+document.documentElement.dataset.keys = store.get("keysOn", "on");
+
+/* Export: one small menu (the spreadsheet, or the rotation sheet). */
+function exportOpen(open) {
+  const m = $("#exportMenu"), b = $("#exportBtn");
+  m.hidden = !open; b.setAttribute("aria-expanded", String(open));
+  if (!open) return;
+  const r = b.getBoundingClientRect();
+  m.style.left = r.left + "px"; m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + "px";
+  m.querySelector("a").focus();
+}
+$("#exportBtn").onclick = () => exportOpen($("#exportMenu").hidden);
+$("#exportMenu").addEventListener("click", e => { if (e.target.closest("a")) setTimeout(() => exportOpen(false), 0); });
+$("#exportMenu").addEventListener("keydown", e => {
+  const items = [...$("#exportMenu").querySelectorAll("a")], i = items.indexOf(document.activeElement);
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); exportOpen(false); $("#exportBtn").focus(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus(); }
+});
+document.addEventListener("click", e => { if (!$("#exportMenu").hidden && !e.target.closest("#exportMenu, #exportBtn")) exportOpen(false); });
+
+/* The open window's tabs, listed under its place in the rail as well. */
+const KIND_BTN = {today: "todayBtn", rotation: "rotBtn", birthdays: "bdayBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
+  baby: "babyBtn", match: "partnerBtn", pictures: "picsBtn", guides: "guidesBtn", lots: "mapBtn", famous: "guidesBtn",
+  health: "healthBtn", versions: "verBtn", settings: "settingsBtn", help: "helpBtn"};
+function syncRail() {
+  for (const el of $("#rail").querySelectorAll(".rail-tabs")) el.remove();
+  for (const el of $("#rail").querySelectorAll('[aria-current="page"]')) el.removeAttribute("aria-current");
+  const btn = panel && document.getElementById(KIND_BTN[panel.kind]);
+  if (!btn) return;
+  btn.setAttribute("aria-current", "page");
+  if (panel.kind === "lots") {   // Lots is listed with the map
+    btn.insertAdjacentHTML("afterend", `<div class="rail-tabs"><button type="button" class="rail-tab" data-rgo="map">Map</button><button type="button" class="rail-tab" aria-current="true">Lots</button></div>`);
+    return;
+  }
+  const tabs = [...$("#dTabs").querySelectorAll(".tab")];
+  if (tabs.length < 2 || !btn.classList.contains("rail-item")) return;
+  btn.insertAdjacentHTML("afterend", `<div class="rail-tabs">${tabs.map(t => `<button type="button" class="rail-tab" data-rtab="${esc(t.dataset.tab)}"${t.getAttribute("aria-selected") === "true" ? ' aria-current="true"' : ""}>${esc(t.textContent)}</button>`).join("")}</div>`);
+}
+$("#rail").addEventListener("click", e => {
+  if (e.target.closest('[data-rgo="map"]')) { closePanel(); return $("#mapBtn").click(); }
+  const t = e.target.closest("[data-rtab]");
+  if (t) $(`#dTabs .tab[data-tab="${CSS.escape(t.dataset.rtab)}"]`)?.click();
+});
+
+/* One notice at a time, with "N more" to see the rest. */
+function noticesUpdate() {
+  const box = $("#notices"), more = $("#noticeMore");
+  const live = [...box.children].filter(el => el !== more && !el.hidden && el.innerHTML.trim());
+  const all = box.classList.contains("all");
+  live.forEach((el, i) => el.classList.toggle("n-later", i > 0 && !all));
+  const n = live.length - 1;
+  more.classList.toggle("show", n > 0);
+  const text = n > 0 ? (all ? "Show one notice" : `${n} more notice${n === 1 ? "" : "s"}`) : "";
+  if (more.textContent !== text) more.textContent = text;   // only when it changes: this runs on every change in the bar
+}
+$("#noticeMore").onclick = () => { $("#notices").classList.toggle("all"); noticesUpdate(); };
+new MutationObserver(noticesUpdate).observe($("#notices"), {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"]});
+
+/* Back: what you had open before, in the same window (Alt+Left or the mouse's back button too). */
+let navStack = [], navBack = false;
+const NAV_NAME = {sim: "the Sim", family: "the household", today: "Today", rotation: "Rotation", recent: "What's New",
+  challenge: "the challenge", rels: "Relationships", baby: "the Baby Planner", match: "Find a Partner", pictures: "the Album",
+  guides: "Guides", lots: "Lots", health: "the Health Check", versions: "Versions", settings: "Settings", help: "Help",
+  map: "the map", tree: "the family tree", stats: "Stats", cc: "Custom content"};
+/* Where you are now: the open window (with the full view under it, if any), or a full view on its own. */
+function openView() {
+  if (mapOpen()) return {view: "map"};
+  if ($("#treeview").classList.contains("show")) return {view: "tree", guid: treeFocus};
+  if ($("#statsview").classList.contains("show")) return {view: "stats"};
+  if (ccOpen()) return {view: "cc"};
+  return null;
+}
+function navHere() {
+  if (panel) return {panel: {...panel}, under: openView(), scroll: $("#dBody").scrollTop};
+  return openView();
+}
+const navSame = (a, b) => a && b && (a.panel ? b.panel && a.panel.kind === b.panel.kind && a.panel.id === b.panel.id && a.panel.guid === b.panel.guid && a.panel.tab === b.panel.tab
+  : !b.panel && a.view === b.view && a.guid === b.guid);
+/* Called just before something opens: keep where you were, so Back returns there. */
+function navRemember(view) {
+  if (navBack) return;
+  const here = navHere();
+  if (!here || (view && !here.panel && here.view === view)) return;
+  if (!navSame(here, navStack[navStack.length - 1])) navStack.push(here);
+  if (navStack.length > 20) navStack.shift();
+  navShow();
+}
+/* Called after something closes: once nothing is open, the history goes. */
+function navTidy() { setTimeout(() => { if (!navHere()) navStack = []; navShow(); }, 0); }
+function navShow() {
+  const prev = navStack[navStack.length - 1];
+  const name = prev ? NAV_NAME[prev.panel ? prev.panel.kind : prev.view] || "the last window" : "";
+  $("#dNav").hidden = !prev;
+  if (prev) $("#dBackTo").textContent = "Back to " + name;
+  for (const b of document.querySelectorAll("[data-nav-back]")) { b.hidden = !prev; b.textContent = prev ? "← Back to " + name : "← Back"; }
+}
+function goBack() {
+  const prev = navStack.pop();
+  if (!prev) return false;
+  navBack = true;
+  try {
+    const view = prev.panel ? prev.under : prev;
+    const now = openView();
+    if (prev.panel) {
+      if (!navSame(view, now)) { if (now) closeAllViews(); if (view) openViewAgain(view); }
+      openPanel(prev.panel);
+      const top = prev.scroll || 0;
+      if (top) setTimeout(() => { $("#dBody").scrollTop = top; }, 80);
+    } else {
+      if (panel) closePanel(true);
+      if (!navSame(view, now)) openViewAgain(view);
+    }
+  } finally { navBack = false; }
+  navShow();
+  return true;
+}
+function closeAllViews() { closeMap(); closeTree(); closeStats(); closeCc(); }
+function openViewAgain(v) {
+  if (v.view === "map") openMap();
+  else if (v.view === "tree") openTree(v.guid, false);
+  else if (v.view === "stats") openStats();
+  else if (v.view === "cc") openCc();
+}
+document.addEventListener("click", e => { if (e.target.closest("[data-nav-back]")) goBack(); });
+$("#dBack").onclick = goBack;
+document.addEventListener("keydown", e => { if (e.altKey && e.key === "ArrowLeft" && navStack.length) { e.preventDefault(); goBack(); } });
+document.addEventListener("mouseup", e => { if (e.button === 3 && navStack.length) { e.preventDefault(); goBack(); } });
+
+/* On wide screens (1280 px and up) a window sits beside the table, which stays in use; on narrower ones it covers it. */
+const panelWide = () => matchMedia("(min-width: 1280px)").matches;
+
+/* Today: who's up next, birthdays soon, anything worth a look, and what's being played. */
+function renderTodayPanel() {
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("calendar")}</span><div class="d-title"><h2 id="dName">Today</h2><p>Before you play ${esc(data.name)}</p></div>` + closeBtn;
+  $("#dActions").innerHTML = ""; setTabs([]);
+  const parts = [];
+  if (liveNow?.household) parts.push(`<section class="card today-card"><h3 class="sec">Playing now</h3><p>🎮 ${playingLotText()}</p></section>`);
+  const nx = famById(rot().up_next);
+  if (nx) {
+    let plan = "";
+    try { plan = sessionPlanHtml(nx); } catch (e) { clientLog(e, "today plan"); }   // the wants are in the plan, so they're shown once
+    parts.push(`<section class="card today-card"><h3 class="sec">Up next</h3><p><b>The ${esc(nx.name)} household</b>`
+      + `<span class="hint"> · ${esc(lastPlayedText(nx, true))}</span></p>${plan}`
+      + `<div class="today-acts"><button class="btn small primary" data-family="${nx.id}">Open household</button><button class="btn small" data-rot-open>Rotation</button></div></section>`);
+  }
+  const soon = upcomingBirthdays().filter(x => x.b.days <= 3);
+  if (soon.length) parts.push(`<section class="card today-card"><h3 class="sec">Birthdays in the next 3 days</h3>`
+    + soon.map(({s, b, fam}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button>`
+      + `<small>${esc(s.age)} → ${esc(b.next)} · ${esc(fam.name)} household</small></div><span class="bd-days">${b.days}<small> day${b.days === 1 ? "" : "s"}</small></span></div>`).join("")
+    + `</section>`);
+  parts.unshift(`<div class="today-backup" id="todayBackup"></div>`);
+  parts.push(`<section class="card today-card" id="todayLast" hidden></section>`);
+  const warn = (healthSummary.hoods[current] || {}).warn || 0;
+  if (warn) parts.push(`<section class="card tone-warn today-card"><h3 class="sec">Worth a look</h3><p>The health check found ${warn} thing${warn === 1 ? "" : "s"} in this neighbourhood's save. `
+    + `<button class="btn small" data-today="health">Open the Health Check</button></p></section>`);
+  queueMicrotask(todayExtras);
+  $("#dBody").innerHTML = parts.length > 2 ? parts.join("") : parts.join("") + `<div class="empty"><h2>Nothing needs you today</h2>No one is up next in the rotation, no birthdays are close, and the health check found nothing.</div>`;
+}
+$("#todayBtn").onclick = () => data && openPanel({kind: "today"});
+/* After the panel is drawn: when this neighbourhood was last backed up, and what happened in the last session. */
+async function todayExtras() {
+  const hood = current, still = () => panel?.kind === "today" && current === hood;
+  try {
+    const r = await api(`/api/hood/${encodeURIComponent(hood)}/backups`);
+    if (!still() || !$("#todayBackup")) return;
+    const last = r.backups?.[0]?.made, behind = !last || (data.stamp && data.stamp > last);
+    $("#todayBackup").innerHTML = `<span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span>`
+      + `<span>${last ? `Backed up ${esc(ago(last))}` : "Not backed up yet"}${behind && last ? " · saved since" : ""}</span>`
+      + (r.busy ? `<span class="hint">Backing up…</span>` : `<button class="btn small ${behind ? "primary" : ""}" data-today="backup">Back up now</button>`);
+    $("#todayBackup").classList.toggle("behind", !!behind);
+    drawIcons($("#todayBackup"));
+  } catch {}
+  const log = rot().log || [], ses = log[0], f = ses && famById(ses.fam);
+  if (!f) return;
+  try {
+    const {changes} = await api(`/api/hood/${encodeURIComponent(hood)}/history?limit=800`);
+    if (!still() || !$("#todayLast")) return;
+    const html = lastTurnHtml(f, changes, new Set(f.members.concat("family:" + f.id)));
+    if (!html) return;
+    $("#todayLast").innerHTML = html.replace('<h3 class="sec">Last turn', `<h3 class="sec">Last session: the ${esc(f.name)} household`);
+    $("#todayLast").hidden = false;
+  } catch {}
+}
+$("#dBody").addEventListener("click", e => {
+  if (e.target.closest('[data-today="backup"]')) verAction({dataset: {verAct: "backup-live", key: current}}).then(() => setTimeout(todayExtras, 1500));
+});
+$("#dBody").addEventListener("click", e => { if (e.target.closest('[data-today="health"]')) $("#healthBtn").click(); });
+
+/* ================= the quick finder (Ctrl+K) ================= */
+const FINDER_TABS = [
+  ["Birthdays", "Rotation", () => openPanel({kind: "rotation", tab: "bdays"}), "D"],
+  ["Age balance", "Rotation", () => openPanel({kind: "rotation", tab: "step"})],
+  ["Play log", "Rotation", () => openPanel({kind: "rotation", tab: "log"})],
+  ["Graveyard", "Guides", () => openPanel({kind: "guides", tab: "graves"})],
+  ["Careers", "Guides", () => openPanel({kind: "guides", tab: "careers"})],
+  ["Iconic Sims", "Guides", () => openPanel({kind: "guides", tab: "legends"}), "I"],
+  ["Local stars", "Guides", () => openPanel({kind: "guides", tab: "stars"})],
+  ["Lots", "Map", () => openPanel({kind: "lots"}), "L"]];
+const FINDER_SETTINGS = [["Look and comfort", "look and comfort"], ["Game folders", "save folders"], ["Backups and versions", "neighborhood backups"],
+  ["Updates", "updates"], ["Reminders", "reminders"], ["Phone view", "phone view"], ["Shortcuts", "shortcuts"], ["Your data", "your data"], ["Close the tracker", "close the tracker"]];
+function finderSettings(match) {
+  openPanel({kind: "settings"});
+  setTimeout(() => {
+    const h = [...$("#dBody").querySelectorAll("h3.sec")].find(x => x.textContent.toLowerCase().includes(match));
+    h?.scrollIntoView({block: "start"});
+  }, 120);
+}
+function finderItems(text) {
+  const q = text.trim().toLowerCase(), out = [];
+  const keyOf = id => (Object.entries(KEYS).find(([, v]) => v === id) || [])[0];
+  const add = (label, where, run, key, kind) => {
+    const l = label.toLowerCase(), i = l.indexOf(q);
+    if (q && i < 0 && !(where || "").toLowerCase().includes(q)) return;
+    out.push({label, where, run, key, kind, rank: !q ? 0 : i === 0 ? 0 : l.includes(" " + q) ? 1 : i >= 0 ? 2 : 3});
+  };
+  for (const b of $("#rail").querySelectorAll(".rail-item, .rail-icon")) {
+    const label = (b.querySelector(".lbl")?.textContent || b.getAttribute("aria-label") || "").trim();
+    if (label && b.id !== "railFold") add(label, "Tool", () => b.click(), (keyOf(b.id) || "").toUpperCase(), "tool");
+  }
+  if (!q) return out.filter(x => !x.label.startsWith("Export"));
+  for (const [label, where, run, key] of FINDER_TABS) add(label, where + " tab", run, key, "tab");
+  for (const [label, match] of FINDER_SETTINGS) add(label, "Settings", () => finderSettings(match), "", "setting");
+  if (data) {
+    for (const x of data.sims) if (!x.species && (x.first || x.last))
+      add(fullName(x), x.dead ? "Sim · died" : x.household ? `Sim · ${x.household}` : "Sim", () => openPanel({kind: "sim", guid: x.guid, tab: "overview"}), "", "sim");
+    for (const f of data.families) if (f.household && f.name) add(`The ${f.name} household`, "Household", () => openPanel({kind: "family", id: f.id, tab: "members"}), "", "family");
+    for (const l of data.lots || []) if (l.name) add(l.name, "Lot", () => openMap(l.id), "", "lot");
+  }
+  const order = {tool: 0, tab: 1, setting: 2, family: 3, sim: 4, lot: 5};
+  return out.sort((a, b) => a.rank - b.rank || order[a.kind] - order[b.kind] || a.label.localeCompare(b.label)).slice(0, 40);
+}
+let finderList = [], finderAt = 0;
+function finderDraw() {
+  finderList = finderItems($("#fq").value);
+  finderAt = Math.min(finderAt, Math.max(0, finderList.length - 1));
+  $("#fList").innerHTML = finderList.length ? finderList.map((x, i) => `<li role="option" id="fo${i}" class="finder-item" data-i="${i}" aria-selected="${i === finderAt}">`
+      + `<span class="fi-label">${esc(x.label)}</span><span class="fi-where">${esc(x.where || "")}</span>${x.key ? `<kbd aria-hidden="true">${esc(x.key)}</kbd>` : ""}</li>`).join("")
+    : `<li class="finder-none" role="presentation">Nothing found. Try part of a name.</li>`;
+  $("#fq").setAttribute("aria-activedescendant", finderList.length ? "fo" + finderAt : "");
+  $("#fList").querySelector('[aria-selected="true"]')?.scrollIntoView({block: "nearest"});
+}
+function finderOpen() {
+  const d = $("#finder");
+  if (d.open) return $("#fq").select();
+  closeMenus(); swOpen(false); exportOpen(false);
+  $("#fq").value = ""; finderAt = 0; finderDraw();
+  d.showModal(); $("#fq").focus();
+}
+function finderGo(i) {
+  const x = finderList[i];
+  if (!x) return;
+  $("#finder").close();
+  x.run();
+}
+$("#fq").addEventListener("input", () => { finderAt = 0; finderDraw(); });
+$("#fq").addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (finderList.length) finderAt = (finderAt + (e.key === "ArrowDown" ? 1 : -1) + finderList.length) % finderList.length;
+    finderDraw();
+  } else if (e.key === "Enter") { e.preventDefault(); finderGo(finderAt); }
+});
+$("#fList").addEventListener("click", e => { const li = e.target.closest("[data-i]"); if (li) finderGo(+li.dataset.i); });
+$("#finder").addEventListener("click", e => { if (e.target === $("#finder")) $("#finder").close(); });   // a click outside the box
+
+/* ================= peek cards ================= */
+/* Over a Sim or household link in a window or the map's side panel: a short card after 600 ms, or straight away
+   when the link gets keyboard focus. Never in the main table. Esc closes it. */
+function famPeekHtml(f) {
+  const members = f.members.map(g => simsByGuid().get(g)).filter(x => x && !x.dead && !x.gone);
+  const pos = (rot().order || []).indexOf(f.id) + 1, r = rot();
+  const rows = [["Sims", String(members.length)], ["Funds", money(f.funds)], ["Rotation", pos ? `Number ${pos}${r.up_next === f.id ? " · up next" : ""}` : ""],
+    ["Played", lastPlayedText(f, false)],
+    ["Note", r.passed?.includes(f.id) ? "Passed over this round" : r.skipped?.includes(f.id) ? "Sitting out this round" : ""]].filter(([, v]) => v);
+  return `<div class="peek-faces">${members.slice(0, 6).map(m => faceHtml(m)).join("")}</div><h4>The ${esc(f.name)} household</h4>`
+    + `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+}
+let peekTimer = 0, peekFor = null;
+function peekShow(el) {
+  const g = el.dataset.openSim || el.dataset.mapSim, fid = el.dataset.family;
+  const s = g && simsByGuid().get(g), f = fid && famById(+fid);
+  if (!s && !f) return;
+  const hc = $("#hovercard");
+  hc.innerHTML = s ? hoverHtml(s).replace(/<div class="tip">.*?<\/div>/, "") : famPeekHtml(f);
+  hc.classList.add("show", "peek"); peekFor = el;
+  const b = el.getBoundingClientRect(), w = hc.offsetWidth, h = hc.offsetHeight;
+  let x = b.right + 10, y = b.top;
+  if (x + w > innerWidth - 8) x = b.left - w - 10;
+  if (x < 8) { x = Math.min(innerWidth - w - 8, Math.max(8, b.left)); y = b.bottom + 8; }
+  if (y + h > innerHeight - 8) y = Math.max(8, innerHeight - h - 8);
+  hc.style.left = x + "px"; hc.style.top = y + "px";
+}
+function peekHide() { clearTimeout(peekTimer); if (peekFor) { peekFor = null; $("#hovercard").classList.remove("show", "peek"); } }
+const PEEK_AT = "[data-open-sim], [data-map-sim], [data-family]";
+for (const area of [$("#drawer"), $("#mapSide")]) {
+  area.addEventListener("mouseover", e => {
+    const el = e.target.closest(PEEK_AT);
+    if (!el || el === peekFor) return;
+    peekHide();
+    peekTimer = setTimeout(() => el.isConnected && el.matches(":hover") && peekShow(el), 600);
+  });
+  area.addEventListener("mouseout", e => { const el = e.target.closest(PEEK_AT); if (el && !el.contains(e.relatedTarget)) peekHide(); });
+  area.addEventListener("focusin", e => { const el = e.target.closest(PEEK_AT); peekHide(); if (el && el.matches(":focus-visible")) peekShow(el); });
+  area.addEventListener("focusout", peekHide);
+  area.addEventListener("click", peekHide, true);
+  area.addEventListener("scroll", peekHide, true);
+}
+window.addEventListener("keydown", e => { if (e.key === "Escape" && peekFor) { peekHide(); e.stopPropagation(); } }, true);   // before anything else hears Esc
 /* ================= start ================= */
 drawIcons();
 // a very wide screen (2560 px and more): offer bigger text once
@@ -8832,9 +9385,13 @@ setTimeout(() => {
 }, 4000);
 /* Keyboard shortcuts (not while typing): / search, ? help, and a letter for each tool. */
 $("#main").tabIndex = -1;   // so "Skip to the table" moves the keyboard there
-const KEYS = {r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", m: "mapBtn", i: "famousBtn", c: "ccBtn", "?": "helpBtn"};
+const KEYS = {y: "todayBtn", d: "bdayBtn", e: "chalBtn", o: "relBtn", v: "verBtn", r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", m: "mapBtn", i: "famousBtn", c: "ccBtn", "?": "helpBtn"};
+for (const [k, id] of Object.entries(KEYS)) document.getElementById(id)?.setAttribute("aria-keyshortcuts", k.toUpperCase());
 /* Settings → Look and comfort can turn them off, or make them need Alt (WCAG 2.1.4: single-key shortcuts). */
 const keyMode = () => store.get("keysOn", "on");
+document.addEventListener("keydown", e => {   // Ctrl+K: the quick finder (always on, as in most apps)
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); if (!$("#ask").open) finderOpen(); }
+});
 document.addEventListener("keydown", e => {
   const mode = keyMode();
   if (mode === "off" || e.ctrlKey || e.metaKey || (mode === "alt") !== e.altKey || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
