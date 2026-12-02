@@ -206,10 +206,10 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   their History tab. The game doesn't keep dates for memories, so these have none.
   It also gives generated townies filler memories with a Sim who doesn't exist
   (dated 15 June 1997); those are left out, and the ready-made families' backstories
-  are marked as the game's own story. What's New only shows what happened since.
+  are marked as the game's own story. The Timeline only shows what happened since.
 - **📥 Old copies:** if you kept copies of a neighborhood (a copied neighborhood
   or Neighborhoods folder, or a zip), **📥 Add history from old copies** (at the
-  bottom of What's New and every History tab) reads them. Choose the folder
+  bottom of the Timeline and every History tab) reads them. Choose the folder
   they're in (it looks inside for folders and zips) or a single zip. Each copy is
   dated by when it was made, and copies from after the tracker started are left
   out. The tracker compares each copy with the one before (and the last with the
@@ -217,7 +217,7 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   get earlier points and the map's time slider earlier steps. Copies are only
   read, never changed; reading again replaces what was read before, and **Take
   this history out** removes it.
-- **Album pictures** appear in What's New and each household's History on the day
+- **Album pictures** appear in the Timeline and each household's History on the day
   they were taken.
 
 ### Playing
@@ -244,7 +244,7 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
 - A household's panel lists its Sims first, with **Plan**, **Last turn** (what
   happened the last time you played them) and **While you were away** (what
   happened to them since) folded below.
-- **🕘 What's New:** promotions, birthdays, new partners, deaths, money and
+- **Timeline:** promotions, birthdays, new partners, deaths, money and
   your own notes, newest first, grouped by the save they came from (game events
   by the play session they happened in). A couple's changes in one save make one
   line. Chips filter by kind of change, and a list picks one household.

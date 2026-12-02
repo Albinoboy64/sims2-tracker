@@ -1494,7 +1494,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
       <button class="rail-item" id="todayBtn" type="button" title="Today: who's up next, birthdays soon and anything worth a look (Y)"><span class="ic-slot" data-ic="calendar" aria-hidden="true"></span><span class="lbl">Today</span><kbd aria-hidden="true">Y</kbd></button>
       <button class="rail-item" id="rotBtn" type="button" title="Which household to play next, and how long to play them"><span class="ic-slot" data-ic="arrow_repeat_all" aria-hidden="true"></span><span class="lbl">Rotation</span><span class="nextchip" id="rotNext"></span><span class="badge soft" id="rotBadge"></span><kbd aria-hidden="true">R</kbd></button>
       <button class="rail-item" id="bdayBtn" type="button" hidden title="Who grows up next"><span class="ic-slot" data-ic="gift" aria-hidden="true"></span><span class="lbl">Birthdays</span><span class="badge soft" id="bdayBadge"></span></button>
-      <button class="rail-item" id="recentBtn" type="button" title="Everything that has changed in this neighborhood, newest first"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">What's New</span><kbd aria-hidden="true">N</kbd></button>
+      <button class="rail-item" id="recentBtn" type="button" title="Everything that has changed in this neighborhood, newest first"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Timeline</span><kbd aria-hidden="true">N</kbd></button>
       <button class="rail-item" id="chalBtn" type="button" title="Legacy and your own challenges, scored from your saves"><span class="ic-slot" data-ic="trophy" aria-hidden="true"></span><span class="lbl">Challenges</span><kbd aria-hidden="true">E</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Family &amp; love"><div class="rail-head" aria-hidden="true">Family &amp; love</div>
@@ -1833,11 +1833,11 @@ const TOURS = {
     {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (their goals with progress, aims, work, love and what they need for their next promotion, with links to jump to each part), <b>Relationships</b>, <b>Notes</b> and <b>History</b> (every change the tracker has seen, and their life before it). History's <b>Story view</b> tells their life so far as a story you can save."},
     {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career and the promotion needs, turn-ons, talent badges, hobbies and more."},
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dBody", title: "📖 Bios, health and more", text: "A Sim's page now shows the biography from Create-a-Sim, illness (from the game's disease token), their hobby club, career rewards and other things in their inventory, their school, a PlantSim's sunshine, and the personality the game stored at birth if it has changed since."}]},
-  playing: {icon: "🔄", title: "Rotation & what's new", about: "Who to play next, what changed, and birthdays", steps: [
+  playing: {icon: "🔄", title: "Rotation & Timeline", about: "Who to play next, what changed, and birthdays", steps: [
     {at: "#rotBtn", title: "🔄 Rotation", text: "Which household to play next, and for how long. The tracker notices who you played and moves the rotation on by itself."},
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, leave some out, or let some sit out a round. Households away at university or downtown can have their own rotation."},
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#rotExport, #dBody", title: "💭 Wants and the rotation sheet", text: "The household up next shows each Sim's wants and fears from their last save, so you can plan their turn. At the bottom, <b>⬇ Rotation spreadsheet</b> downloads every household laid out like PleasantSims' popular rotation sheet, with a cemetery tab."},
-    {at: "#recentBtn", title: "🕘 What's New", text: "Everything that changed in this neighborhood since you last looked, newest first: births, deaths, promotions, new couples, moves and more, plus your album pictures on the day they were taken. Played before the tracker? <b>📥 Add history from old copies</b> at the bottom fills in the past."},
+    {at: "#recentBtn", title: "Timeline", text: "Everything that changed in this neighborhood since you last looked, newest first: births, deaths, promotions, new couples, moves and more, plus your album pictures on the day they were taken. Played before the tracker? <b>📥 Add history from old copies</b> at the bottom fills in the past."},
     {at: "#rotBtn", title: "🎂 Birthdays", text: "Who grows up next. Sims only age while their household is played, so this shows Sim days left on each age bar."},
     {at: "#chalBtn", title: "🏆 Challenges", text: "Run the Legacy Challenge (Core or Advanced) or one of your own for a household, and the tracker keeps the score from your saves, from the family's first day. Every point says where it came from, and you can leave any out. The few things the saves can't show, like Kaching, you count with − and +."},
     {at: "#chalBtn", title: "🎮 Challenges from the game", text: "With the tracker bridge (🧵 Custom Content → Game mods), Sim Shrink visits, reloads (a lot left without saving) and Re-Nu-You aspiration changes count by themselves as you play. Untick a reload if you quit for a glitch."},
@@ -1893,7 +1893,7 @@ const WHATS_NEW = [
             "🧔 3D faces: full beards and moustaches are lit like the game, and the Sim's own scalp shows under thin or bald hair (no more grey patch on bald elders)."],
     [{go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#goalCard, #dBody", title: "🎯 Goals on Overview", text: "A Sim's goals are at the top of Overview now, with progress bars. Story is a view inside History."},
      {go: () => openPanel({kind: "rotation", tab: "settings"}), at: "#dTabs", title: "🔄 Rotation settings", text: "Turn length, households living away, the automatic order and a new round are on Rotation's Settings tab. Each household's ⋯ menu skips, moves or leaves it out."},
-     {go: () => openPanel({kind: "recent"}), at: "#dBody .feed-bar, #dBody", title: "🕘 Grouped by save", text: "What's New groups changes by save and play session. The chips at the top filter them."},
+     {go: () => openPanel({kind: "recent"}), at: "#dBody .feed-bar, #dBody", title: "Grouped by save", text: "The Timeline groups changes by save and play session. The chips at the top filter them."},
      {go: () => closePanel(), at: "#legacyBtn", title: "⭐ Legacy", text: "Your legacy family's generations, heirs and score, in one place."}]],
   ["6.86", ["🗂 Views ▾ above the table: ready-made views (My households, Single townies, Heirs, Sims who died) and your own. A view keeps who's listed, the columns, the sort and the search. Save this view keeps how the table looks now.",
             "↕ Click a column's heading to sort the Sims in each household by it (again to reverse, a third time for rotation order). Households stay in your rotation order. Right-click a heading, or its ⋯, to read what it is, sort, move or hide it.",
@@ -2170,7 +2170,7 @@ function tourMenu() {
   if (d.open) d.close();
   d.innerHTML = `<form method="dialog"><h2 id="askTitle">🎓 Guided tours</h2><div class="ask-body"><p class="hint" style="margin-top:0">Short tours that point at each part of the tracker. Use the arrow keys or the buttons; Esc stops.</p>`
     + `<div class="tour-list">${Object.entries(TOURS).map(([k, t]) => `<button type="button" class="tour-pick" data-tour="${k}"><span aria-hidden="true">${t.icon}</span><span><b>${esc(t.title)}</b><small>${esc(t.about)}</small></span></button>`).join("")}`
-    + `<button type="button" class="tour-pick" data-tour-new><span aria-hidden="true">✨</span><span><b>What's new</b><small>The latest versions' new features</small></span></button></div></div>`
+    + `<button type="button" class="tour-pick" data-tour-new><span aria-hidden="true">🆕</span><span><b>What's new in the tracker</b><small>The latest versions' new features</small></span></button></div></div>`
     + `<div class="ask-btns"><button class="btn" id="askNo" type="submit">Close</button></div></form>`;
   d.onclick = e => {
     const b = e.target.closest("[data-tour]");
@@ -2190,12 +2190,12 @@ async function whatsNew(since, now, asked) {
   const steps = items.slice().reverse().flatMap(([, , s]) => s || []);
   // every version skipped (newest first), in a list that scrolls on its own so the buttons stay in view
   const shown = items.slice(0, 150), more = items.length - shown.length;
-  d.innerHTML = `<form method="dialog"><h2 id="askTitle">✨ ${asked ? "What's new" : `What's new since version ${esc(since)}`}</h2><div class="ask-body wn-body">`
+  d.innerHTML = `<form method="dialog"><h2 id="askTitle">${asked ? "What's new in the tracker" : `What's new in the tracker since version ${esc(since)}`}</h2><div class="ask-body wn-body">`
     + (!asked && items.length > 1 ? `<p class="hint" style="margin-top:0">You've updated past ${items.length} versions in one go: here's everything that's new.</p>` : "")
     + shown.map(([v, notes]) => `<h3 class="wn-ver">Version ${esc(v)}</h3><ul class="wn-list">${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>`).join("")
     + (more ? `<p class="hint">And ${more} more version${more === 1 ? "" : "s"} before that: see the release notes on GitHub.</p>` : "")
     + `</div><div class="ask-btns"><button class="btn" id="askNo" type="submit">Close</button>`
-    + (steps.length ? `<button class="btn primary" type="button" id="wnTour">Show me (${steps.length} step${steps.length === 1 ? "" : "s"})</button>` : "") + `</div></form>`;
+    + (steps.length ? `<button class="btn primary" type="button" id="wnTour">Take the tour (${steps.length} step${steps.length === 1 ? "" : "s"})</button>` : "") + `</div></form>`;
   d.oncancel = null;
   d.onclick = e => { if (e.target.closest("#wnTour")) { d.close(); startTour("whatsnew", steps); } };
   d.showModal();
@@ -2213,7 +2213,7 @@ async function whatsNewCheck(version) {
 }
 $("#toursBtn").onclick = () => tourMenu();
 
-/* A few seconds after each save: what changed, in one line (the full list is in What's New). */
+/* A few seconds after each save: what changed, in one line (the full list is in the Timeline). */
 async function saveSummary(d) {
   try {
     const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=80`);
@@ -2221,7 +2221,7 @@ async function saveSummary(d) {
     if (!fresh.length) return toast(`✨ ${d.name} saved. Nothing new to note.`);
     const sims = simsByGuid(), tmp = document.createElement("div");
     const line = c => { const s = sims.get(c.subject); tmp.innerHTML = describe(c); return `${s ? s.first || fullName(s) : subjectName(c.subject)}: ${tmp.textContent.trim()}`; };
-    const say = `✨ ${d.name} saved · ` + fresh.slice(0, 3).map(line).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more in 🕘 What's New (N)` : "");
+    const say = `${d.name} saved · ` + fresh.slice(0, 3).map(line).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more in the Timeline (N)` : "");
     $("#saveSay").textContent = say;
     toast(say, false, 7000);
   } catch { toast(`✨ ${d.name} updated from your latest save`); }
@@ -6848,7 +6848,7 @@ function feedHtml(changes, withNames, limit = Infinity) {
     + `<ul class="feed">${past.map(c => feedRow(c, withNames, sims, false)).join("")}</ul></details>`;
   return html;
 }
-/* What's New's filters: what kind of change, and which household. */
+/* The Timeline's filters: what kind of change, and which household. */
 const FEED_KINDS = [["all", "All"], ["fam", "Households"], ["life", "Life events"], ["love", "Love"], ["money", "Money"], ["game", "Seen in the game"], ["you", "Your notes"]];
 function feedKind(c) {
   if (c.source === "game") return "game";
@@ -6869,7 +6869,7 @@ function recentBody() {
     + (list.length ? feedHtml(list, true, panel.feedLimit || 120) : `<div class="empty"><h2>Nothing to show</h2>Nothing like that has changed yet. Choose All to see everything.</div>`);
 }
 async function renderRecentPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🕘</span><div class="d-title"><h2 id="dName">What's New</h2><p>Everything that changed in ${esc(data.name)}, newest first</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🕘</span><div class="d-title"><h2 id="dName">Timeline</h2><p>Everything that changed in ${esc(data.name)}, newest first</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<details class="menu sim-more"><summary class="btn small" aria-label="More" title="More">⋯</summary><div class="menu-panel">`
     + `<button type="button" class="menu-item" data-old-copies>Add history from old copies<small>Played ${esc(data.name)} before the tracker? Read your old copies of it</small></button></div></details>`;
   setTabs([]);
@@ -7802,7 +7802,7 @@ function renderHelpPanel() {
     <nav class="help-toc" aria-label="Help topics"><button class="chip-btn" data-help-jump="hg0">Getting started</button><button class="chip-btn" data-help-jump="hg1">Playing</button><button class="chip-btn" data-help-jump="hg2">Family &amp; love</button><button class="chip-btn" data-help-jump="hg3">Neighborhood</button><button class="chip-btn" data-help-jump="hg4">Backups, data &amp; settings</button></nav>
     <h2 class="help-group" id="hg0">Getting started</h2>
     <h3>📜 History from before the tracker</h3>
-    <p>The first time the tracker reads a neighborhood, it tells each Sim's life so far from the memories the game keeps (born to their parents, first kiss, best friends, weddings, babies, promotions, losses...), in the order they happened, under <b>Before the tracker started</b> in their History tab. The game doesn't keep dates for these, and it leaves out the filler memories it gives generated townies; ready-made families' backstories are marked as the game's own story. If you kept <b>old copies</b> of a neighborhood (copied folders or zips), <b>📥 Add history from old copies</b> (at the bottom of What's New and every History tab) reads them as dated snapshots: History gets real dates, Stats gets earlier points and the map earlier steps. Album pictures appear in What's New and each household's History on the day they were taken.</p>
+    <p>The first time the tracker reads a neighborhood, it tells each Sim's life so far from the memories the game keeps (born to their parents, first kiss, best friends, weddings, babies, promotions, losses...), in the order they happened, under <b>Before the tracker started</b> in their History tab. The game doesn't keep dates for these, and it leaves out the filler memories it gives generated townies; ready-made families' backstories are marked as the game's own story. If you kept <b>old copies</b> of a neighborhood (copied folders or zips), <b>📥 Add history from old copies</b> (at the bottom of the Timeline and every History tab) reads them as dated snapshots: History gets real dates, Stats gets earlier points and the map earlier steps. Album pictures appear in the Timeline and each household's History on the day they were taken.</p>
     <h3>🎓 Guided tours</h3>
     <p>The first time, a short tour shows you around. <b>🎓 Tours</b> in the top-right corner has a tour for every part of the tracker, any time: each one dims the window and points at one part at a time (arrow keys or the buttons; Esc stops). After an update, a window shows what's new since the version you last used, even if you skipped a few, and can show you the new parts.</p>
     <h3>Progress bars</h3>
@@ -7816,7 +7816,7 @@ function renderHelpPanel() {
     <p>Saves somewhere unusual? Use <b>🎮 ▾ → Add a Sims 2 folder…</b> and pick the folder that has a <i>Neighborhoods</i> folder inside.</p>
     <p><button class="btn small primary" id="tourAgain" type="button">🎓 Guided tours</button> A short tour of every part of the tracker; also in the top-right corner, any time.</p>
     <h3>Keyboard shortcuts</h3>
-    <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> What's New · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>M</b> Map · <b>I</b> Iconic · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
+    <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> Timeline · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>M</b> Map · <b>I</b> Iconic · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
     <h3>🗺 Neighborhood map</h3>
     <p><b>🗺 Map</b> draws the neighborhood from your save: its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Drag to move around, scroll or use <b>+</b> and <b>−</b> to zoom. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did. The <b>time slider</b> goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; earlier lot pictures come from your backups. <b>▶ Play</b> runs through it like a film.</p>
     <h3>💖 Looks: rating Sims pretty or ugly</h3>
@@ -7848,8 +7848,8 @@ function renderHelpPanel() {
     <p><b>Keeping in step:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab lists its Sims first. Below them, folded away until you open them: <b>Plan for their next turn</b>, <b>Last turn</b> (what happened the last time you played them, so you can pick up the story) and <b>While you were away</b> (everything that happened to its Sims while you were playing other households). The buttons at the top open its rotation choices, the family tree, its challenge, the plan and the map.</p>
     <p><b>Turn length:</b> choose how many Sim days each household plays per round (on Rotation's <span class="chip">Settings</span> tab), and change it for any one household in its ⋯ menu. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done. A ring round the number in the main table means that household's turn is finished.</p>
-    <h3>🕘 What's New</h3>
-    <p>🕘 <b>What's New</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money. Changes are grouped by the save they came from (“Saved Today 14:02 · 6 changes”), and what the tracker saw in the game by the play session it happened in. A couple's changes in one save make one line. The chips at the top show only one kind of change, and <b>Household</b> shows one household's. <b>⋯ → Add history from old copies</b> fills in the time before the tracker.</p>
+    <h3>Timeline</h3>
+    <p>The <b>Timeline</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money. Changes are grouped by the save they came from (“Saved Today 14:02 · 6 changes”), and what the tracker saw in the game by the play session it happened in. A couple's changes in one save make one line. The chips at the top show only one kind of change, and <b>Household</b> shows one household's. <b>⋯ → Add history from old copies</b> fills in the time before the tracker.</p>
     <h3>⭐ Legacy</h3>
     <p>The <b>Legacy</b> page follows one family through the generations. Choose the founder (the tracker asks first, and you can undo it). <span class="chip">Tree</span> lists every generation, <span class="chip">Heirs</span> lets you mark each generation's heir, and <span class="chip">Score</span> shows the challenge its household runs, or starts one. The whole tree, with spouses who married in, is in 🌳 Family Tree → 👑 Legacy.</p>
     <h3>🎂 Birthdays</h3>
@@ -8407,7 +8407,7 @@ function renderRelsPanel() {
     + sections.filter(([, , , l]) => l.length || showEmpty).map(([id, title, hint, list]) => `<h3 class="sec" id="rel-${id}">${title} <span class="count">${list.length}</span></h3>`
       + (list.length ? list.join("") : `<p class="hint" style="margin-top:0">${hint}</p>`)).join("")
     + (empty ? `<p><button class="btn link small" data-rel-empty>${showEmpty ? "Hide the empty sections" : `Show the empty sections (${empty})`}</button></p>` : "")
-    + `<p class="hint">From your latest save. Only Sims in households (and the Sims they know) are shown. Changes appear in 🕘 What's New.</p>`;
+    + `<p class="hint">From your latest save. Only Sims in households (and the Sims they know) are shown. Changes appear in the Timeline.</p>`;
 }
 $("#dBody").addEventListener("click", e => { if (panel?.kind === "rels" && e.target.closest("[data-rel-empty]")) { panel.relEmpty = !panel.relEmpty; renderPanel(); } });
 $("#dBody").addEventListener("change", e => { if (panel?.kind === "rels" && e.target.id === "relFam") { panel.relFam = e.target.value; renderPanel(); } });
@@ -9843,7 +9843,7 @@ new MutationObserver(noticesUpdate).observe($("#notices"), {childList: true, sub
 
 /* Back: what you had open before, in the same window (Alt+Left or the mouse's back button too). */
 let navStack = [], navBack = false;
-const NAV_NAME = {legacy: "Legacy", sim: "the Sim", family: "the household", today: "Today", rotation: "Rotation", recent: "What's New",
+const NAV_NAME = {legacy: "Legacy", sim: "the Sim", family: "the household", today: "Today", rotation: "Rotation", recent: "the Timeline",
   challenge: "the challenge", rels: "Relationships", baby: "the Baby Planner", match: "Find a Partner", pictures: "the Album",
   guides: "Guides", lots: "Lots", health: "the Health Check", versions: "Versions", settings: "Settings", help: "Help",
   map: "the map", tree: "the family tree", stats: "Stats", cc: "Custom content"};

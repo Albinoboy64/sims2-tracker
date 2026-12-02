@@ -1038,9 +1038,10 @@
       ok(!q("#ask").open, "it showed again for the same version");
     });
 
-    await check("What's New offers history from old copies, and its window opens and closes", async () => {
+    await check("the Timeline offers history from old copies, and its window opens and closes", async () => {
       openPanel({kind: "recent"});
       await until(() => q("#dActions [data-old-copies]"), "the old copies link under ⋯");
+      ok(/Timeline/.test(q("#recentBtn").textContent) && q("#dName").textContent === "Timeline" && !/What's New/.test(q("#recentBtn").textContent + q("#dHead").textContent + q("#helpBtn")?.title), "the change list is still called What's New");
       q("#dActions [data-old-copies]").click();
       await until(() => q("#ask").open && q("#copiesFolder"), "the old copies window");
       ok(/old copies/i.test(q("#ask").textContent) && q("#copiesZip"), "it doesn't explain or offer a zip");
