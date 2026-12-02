@@ -54,6 +54,37 @@ def sdsc_by_instance(hood_dir):
     return {e[2]: p.data(e) for e in p.of_type(sims2data.T_SDSC)}
 
 
+def _val(call):
+    """The first value a probe call returned, or None."""
+    if isinstance(call, dict) and call.get("ok"):
+        return (call.get("r") or {}).get("1")
+    return None
+
+
+def watch_summary(p):
+    """From the probe's watch: {"npc": {Sim name: [NPC types seen]}, "money_changed": {function: [changes]}}.
+    A money function counts when it answered a number every time (with the family id, else with no argument)."""
+    w = (p.get("runs") or {}).get("watch") or {}
+    rows = [w[k] for k in sorted(w, key=lambda k: int(k))] if isinstance(w, dict) else list(w)
+    npc, series = {}, {}
+    for row in rows:
+        for sim in (row.get("sims") or {}).values():
+            name, t = _val(sim.get("name")), _val(sim.get("npc"))
+            if name is not None and t is not None and t not in npc.setdefault(name, []):
+                npc[name].append(t)
+        for fn, d in (row.get("money") or {}).items():
+            for how in ("fam", "none"):
+                series.setdefault((fn, how), []).append(_val(d.get(how)))
+    changed = {}
+    for (fn, how), vals in series.items():
+        if fn in changed or not vals or not all(isinstance(v, (int, float)) for v in vals):
+            continue
+        deltas = [b - a for a, b in zip(vals, vals[1:]) if b != a]
+        if deltas:
+            changed[fn] = deltas
+    return {"npc": npc, "money_changed": changed}
+
+
 def report(docs, hood_dir):
     with open(os.path.join(docs, "TS2Tracker", "probe.json"), encoding="utf-8") as f:
         p = json.load(f)
@@ -72,6 +103,8 @@ def report(docs, hood_dir):
         print("   rels:", run.get("rels"))
         print("   Sims on the lot:", {k: (v.get("name") or {}).get("r") for k, v in (run.get("sims") or {}).items()})
         print("   motives:", {k: {i: (x.get("r") or {}).get("1", x.get("err")) for i, x in m.items() if isinstance(x, dict)} for k, m in (run.get("motives") or {}).items()})
+    print("money read functions found:", runs.get("money_fns"))
+    print("watch:", json.dumps(watch_summary(p), indent=1), "errors:", runs.get("watch_error"))
     g = runs.get("g")
     if isinstance(g, dict):
         print("Lua tables:", sorted(k for k, v in g.items() if isinstance(v, dict)))

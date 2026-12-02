@@ -8,7 +8,7 @@ if TS2Extender == nil then return end
 
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
-local up, since_lot, runs, wanted = 0, nil, {}, {}
+local up, since_lot, runs, wanted, next_watch = 0, nil, {}, {}, 95
 local each = string.gmatch or string.gfind
 
 -- the Sims to read (their neighbour IDs), from probe_want.txt written by tools\probe.py: numbers, spaces between
@@ -254,18 +254,87 @@ save = function()
   pcall(WriteFile, dir .. "/probe.json", text)
 end
 
+-- ---------- the watch (Challenges release 2) ----------
+-- From 95 s after a lot loads, every 30 s for an hour: each Sim on the lot (NPC type, person data 155; aspiration
+-- 46; age 58; name), and what every read function whose name says money, funds, budget or cash answers, with no
+-- argument and with the household's family id. So a visiting Shrink and a cheat's money jump show up.
+-- Only functions whose names start with "Get" are ever called.
+local money_fns, nmoney, watch, nwatch = {}, 0, {}, 0
+local function moneyish(k)
+  local lk = string.lower(k)
+  return string.sub(k, 1, 3) == "Get" and (string.find(lk, "fund", 1, true) or string.find(lk, "money", 1, true)
+    or string.find(lk, "budget", 1, true) or string.find(lk, "cash", 1, true))
+end
+local function money_candidates()
+  local n = 0
+  for k, v in pairs(_G) do
+    n = n + 1
+    if n > 3000 or nmoney >= 40 then break end
+    if type(k) == "string" and type(v) == "function" and moneyish(k) then
+      nmoney = nmoney + 1; money_fns[nmoney] = k
+    elseif type(k) == "string" and type(v) == "table" and string.sub(k, 1, 1) == "n" then
+      local m = 0
+      for k2, v2 in pairs(v) do
+        m = m + 1
+        if m > 300 or nmoney >= 40 then break end
+        if type(k2) == "string" and type(v2) == "function" and moneyish(k2) then
+          nmoney = nmoney + 1; money_fns[nmoney] = k .. "." .. k2
+        end
+      end
+    end
+  end
+end
+local function do_watch()
+  if nwatch >= 150 then return end
+  local w = {t = now(), up = up, sims = {}, money = {}}
+  local fam = call("GetSimulatorGlobal", 9)
+  local famid = fam.ok and fam.r[1] or nil
+  local xs = call("nWorld.GetNumTilesX"); local ys = call("nWorld.GetNumTilesY")
+  local X = (xs.ok and tonumber(xs.r[1])) or 40
+  local Y = (ys.ok and tonumber(ys.r[1])) or 40
+  if X > 128 then X = 128 end
+  if Y > 128 then Y = 128 end
+  local seen, nsim = {}, 0
+  for x = 0, X - 1 do
+    for y = 0, Y - 1 do
+      local r = call("nWorld.GetObjectsOnTile", x, y)
+      if r.ok and type(r.r[1]) == "table" then
+        for _, id in pairs(r.r[1]) do
+          if type(id) == "number" and not seen[id] and nsim < 60 then
+            seen[id] = true
+            if call("GetPersonData", id, 0).ok then
+              nsim = nsim + 1
+              w.sims[tostring(id)] = {name = call("GetObjectName", id), npc = call("GetPersonData", id, 155),
+                                      asp = call("GetPersonData", id, 46), age = call("GetPersonData", id, 58)}
+            end
+          end
+        end
+      end
+    end
+  end
+  for i = 1, nmoney do
+    w.money[money_fns[i]] = {none = call(money_fns[i]), fam = call(money_fns[i], famid)}
+  end
+  nwatch = nwatch + 1
+  watch[nwatch] = w
+  runs.watch = watch
+  save()
+end
+
 -- At start only names are listed (no game calls): the first version asked the game too early and it closed.
 pcall(WriteFile, dir .. "/probe.json", '{"v":2,"started":true}')
 local okg, g = pcall(globals)
 if okg then runs.g = g else runs.g = tostring(g) end
 runs.events = {}
+pcall(money_candidates)
+runs.money_fns = money_fns
 save()
 
 if Delegates ~= nil then
   pcall(AddGameCallback, Delegates.OnNeighborhoodLoaded, function()
     runs.events["hood " .. tostring(up)] = true; since_lot = nil; save() end, 0)
   pcall(AddGameCallback, Delegates.OnLotLoaded, function()
-    runs.events["lot " .. tostring(up)] = true; since_lot = 0; save() end, 0)
+    runs.events["lot " .. tostring(up)] = true; since_lot = 0; next_watch = 95; save() end, 0)
   pcall(AddGameCallback, Delegates.OnFrameUpdate, function(delta)
     if type(delta) ~= "number" or delta <= 0 or delta > 60 then return end
     up = up + delta
@@ -275,6 +344,15 @@ if Delegates ~= nil then
     since_lot = since_lot + delta
     if before < 5 and since_lot >= 5 then begin("lot5") end
     if before < 35 and since_lot >= 35 then begin("lot35") end
-    if before < 65 and since_lot >= 65 then begin("lot65"); since_lot = nil end
+    if before < 65 and since_lot >= 65 then begin("lot65") end
+    if since_lot >= 95 and since_lot < 3600 and since_lot >= next_watch then
+      next_watch = since_lot + 30
+      if not skip.watch then
+        pcall(WriteFile, dir .. "/probe_step.txt", "watch")
+        local ok, err = pcall(do_watch)
+        if not ok then runs.watch_error = tostring(err) end
+        pcall(WriteFile, dir .. "/probe_step.txt", "")
+      end
+    end
   end, 0)
 end
