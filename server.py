@@ -22,6 +22,7 @@ import shutil
 import socket
 import struct
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -56,7 +57,9 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.77"
+VERSION = "6.78"
+INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
+LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -101,7 +104,9 @@ def setup_logging(data_dir):
 
 
 GAME_EXE_RE = re.compile(r"sims2\w*\.exe", re.I)   # Sims2.exe, Sims2EP9.exe, Sims2RPC.exe, ...
-NOT_THE_GAME_RE = re.compile(r"bodyshop|crash|report|setup|unins|config", re.I)
+# Helper programs that aren't the game: Body Shop, crash reporters, set-up, the Ultimate Collection's updater
+# (TS2UPD.exe) and EA's activation tools.
+NOT_THE_GAME_RE = re.compile(r"bodyshop|crash|report|setup|unins|config|ts2upd|updat|activation|eadm|launcher|cleanup", re.I)
 
 
 def is_game_exe(path):
@@ -121,6 +126,12 @@ def is_game_exe(path):
 def game_start_time():
     """When the running Sims 2 game was started (epoch seconds), or None if it isn't running.
     Only lists running programs (read-only); used to time play sessions."""
+    got = running_game()
+    return got[0] if got else None
+
+
+def running_game():
+    """(start time, program path) of the running Sims 2 (the first started, if two are), or None."""
     if os.name != "nt":
         return None
     import ctypes
@@ -149,10 +160,45 @@ def game_start_time():
             t = [wintypes.FILETIME() for _ in range(4)]
             if k32.GetProcessTimes(h, *(ctypes.byref(x) for x in t)):
                 start = ((t[0].dwHighDateTime << 32) | t[0].dwLowDateTime) / 1e7 - 11644473600
-                best = start if best is None else min(best, start)
+                if best is None or start < best[0]:
+                    best = (start, buf.value)
         finally:
             k32.CloseHandle(h)
     return best
+
+
+def install_of_location(location):
+    """The install that plays a save folder's games, or None (no install, or it can't be told)."""
+    try:
+        return discovery.install_for(location, discovery.cached_installs())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def choose_copy(store):
+    """discovery.choose_copy for this tracker: of two copies of one edition (the Legacy Collection from the EA
+    app and from Steam), the one that ran last, else the one the owner said they play ("Which copy do you play?")."""
+    def pick(hit):
+        for ran in store.last_runs():
+            got = next((h for h in hit if discovery.same_path(h, ran)), None)
+            if got:
+                return got
+        said = store.setting("game_copy")
+        return next((h for h in hit if discovery.same_path(h, said)), None)
+    return pick
+
+
+def game_open_error(what="the game reads these files while it runs"):
+    """The message when something has to wait for the game to close, naming the edition that's open."""
+    name = "The Sims 2"
+    try:
+        got = running_game()
+        inst = discovery.install_of(got[1], discovery.cached_installs()) if got else None
+        if inst:
+            name = f"The Sims 2 ({gamemods.edition_name(inst)})"
+    except Exception:  # noqa: BLE001
+        pass
+    return f"Close {name} first: {what}."
 
 
 def hood_stamp(hood_dir):
@@ -609,16 +655,19 @@ class Watcher(threading.Thread):
             threading.Thread(target=UPDATER.check, daemon=True, name="update-check").start()
         if now - self._last_game_check > 10:   # is the game open? (to time play sessions)
             self._last_game_check = now
+            was_running = self.game_running
             try:
-                start = game_start_time()
-                self.game_running = start is not None
-                if start:
-                    self.store.game_seen(start)
+                got = running_game()
+                self.game_running = got is not None
+                if got:
+                    self.store.game_seen(got[0], discovery.install_of(got[1], discovery.cached_installs()))
             except Exception:  # noqa: BLE001
                 log.exception("Couldn't check whether the game is running")
             self._set_resting(self.game_running)
             if not self.game_running and self._deferred:
                 self._run_deferred()
+            if was_running and not self.game_running and getattr(self, "app", None) is not None:
+                threading.Thread(target=self.app.recover_writes, daemon=True, name="recover").start()
             try:
                 self._bridge_notes()
             except Exception:  # noqa: BLE001
@@ -673,6 +722,18 @@ def busy_with(w):
         return "a version change"
     if w.backing_up:
         return "a backup"
+    app = getattr(w, "app", None)
+    if app is not None:
+        if app.changes is not None and app.changes.lock.locked():
+            return "a custom content change"
+        if app.mods_lock.locked():
+            return "a TS2 Extender change"
+        if any(j.get("state") in ("running", "installing") for j in list(app.updates.values())):
+            return "a custom content update"
+        if any(j.get("state") == "running" for j in list(app.backup_jobs.values())):
+            return "a backup of your mod list"
+    if UPDATER.state.get("busy"):
+        return "the update"
     return None
 
 
@@ -958,7 +1019,7 @@ class App:
     def __init__(self, store, watcher, phone=None, server=None):
         self.store, self.watcher, self.phone, self.server = store, watcher, phone, server
         self.planner, self.planner_lock, self.planner_used = None, threading.Lock(), 0.0   # Baby Planner 3D faces
-        self.look_jobs = {}   # hood -> working out how alike its Sims' faces are (face3d.Lookalikes)
+        self.look_jobs, self.look_lock = {}, threading.Lock()   # hood -> working out how alike its Sims' faces are (face3d.Lookalikes)
         # How far slow requests have got, for the page's progress bars while it waits for them:
         # key (e.g. "cc:1~N001", "mts:1", "update") -> {"pct": 0-100 or None when it can't be known, "text"}.
         self.progress = {}
@@ -973,12 +1034,6 @@ class App:
         self.mods_lock = threading.Lock()
         self.live_hoods = {}   # hood -> (save stamp, stored neighborhood): live data from the game is matched to it
         self.challenge_hoods = {}   # hood -> ((save stamp, last game event), (sims, families, History rows)) for challenges
-        if self.modinstall is not None:
-            try:
-                for m in self.modinstall.recover():
-                    log.info(m)
-            except Exception:  # noqa: BLE001
-                log.exception("Couldn't check for an interrupted TS2 Extender change")
         # where custom content came from, and update downloads (only when the player asks; see ccsources.py)
         self.sources = ccsources.Sources(watcher.data_dir) if watcher is not None else None
         self.updates, self.update_lock = {}, threading.Lock()   # game folder -> its update job
@@ -986,6 +1041,28 @@ class App:
         self.archive = modarchive.Archive(watcher.data_dir) if watcher is not None else None
         self.backups = modarchive.Backups(watcher.data_dir) if watcher is not None else None
         self.backup_jobs = {}   # game folder -> a backup being made
+
+    def recover_writes(self, game_open=None):
+        """Finish or undo a custom content move or a TS2 Extender change a crash cut short (their journals). Run in
+        the background once the tracker is serving, and again each time the game closes; never while it's open."""
+        game_open = game_open or (lambda: game_start_time() is not None)
+        if game_open():
+            return
+        if self.modinstall is not None:
+            with self.mods_lock:
+                try:
+                    for m in self.modinstall.recover():
+                        log.info(m)
+                except Exception:  # noqa: BLE001
+                    log.exception("Couldn't check for an interrupted TS2 Extender change")
+        if self.changes is not None:
+            for inst in self.store.instances():
+                try:
+                    done = self.changes.recover(inst["id"])
+                    if done:
+                        log.warning("Custom content: finished putting aside %s after a crash", done)
+                except (OSError, ValueError):
+                    log.exception("Couldn't finish an interrupted custom content change")
 
 
 class Server(ThreadingHTTPServer):
@@ -1052,6 +1129,17 @@ def phone_page():
     return _phone_cache["body"], _phone_cache["csp"]
 
 
+_served = {"page": False}
+
+
+class BadInput(ValueError):
+    """A request the tracker refuses (400) that isn't worth logging."""
+
+
+def _no_constants(name):
+    raise BadInput(f"{name} isn't a number the tracker accepts")
+
+
 def page():
     """index.html and its Content-Security-Policy, so text from a save file can never run as
     script, even if a name slipped through unescaped somewhere."""
@@ -1087,6 +1175,10 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
+        if code == 400 and getattr(self, "_unknown_hood", False):   # the request named a neighborhood the tracker doesn't know
+            code, body = 404, {"error": "no such neighborhood"}   # the page knows this one
+        if code >= 400 and getattr(self, "_reading_body", False):
+            self.close_connection = True   # a reply before the whole body was read: don't reuse the connection
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         elif isinstance(body, str):
@@ -1131,8 +1223,10 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _hood(self, raw):
+        """The neighborhood key in a request, or None if the tracker doesn't know it (the reply is then 404)."""
         key = unquote(raw)
         if not HOOD_KEY_RE.fullmatch(key) or self.store.stamp(key) is None:
+            self._unknown_hood = True
             return None
         return key
 
@@ -1241,9 +1335,8 @@ class Handler(BaseHTTPRequestHandler):
                 data = challenges.validate(challenges.new_challenge(fam, body.get("preset"), founder, time.time()))
             except ValueError as e:
                 return 400, {"error": str(e)}
-            if any(r["fam_id"] == fam and r["ended"] is None for r in rows.values()):
+            if not self.store.start_challenge(hood, secrets.token_hex(4), fam, json.dumps(data)):
                 return 409, {"error": "This household already has a challenge running. End it first."}
-            self.store.save_challenge(hood, secrets.token_hex(4), fam, json.dumps(data))
             return 200, self._challenges(hood)
         cid = body.get("id")
         if action not in ("save", "end", "delete") or not isinstance(cid, str):
@@ -1298,6 +1391,11 @@ class Handler(BaseHTTPRequestHandler):
         install = face3d.install_for(location)
         if not install:
             return {"install": None, "fix": None, "links": gamemods.LINKS}
+        # two copies of this edition (the Legacy Collection from the EA app and Steam): which is played? The last
+        # one that ran says; until one has, the note asks once
+        copies = discovery.same_edition(location, discovery.cached_installs()) if location else []
+        ask_copy = (len(copies) > 1 and not any(any(discovery.same_path(c, r) for c in copies) for r in self.store.last_runs())
+                    and not any(discovery.same_path(c, self.store.setting("game_copy")) for c in copies))
         state = gamemods.scan(install, bool(self.store.setting(gamemods.setting_key(install), False)))
         record = self.store.setting(gamemods.record_key(install))
         user_dir = location if location and os.path.isdir(location) else None
@@ -1308,7 +1406,9 @@ class Handler(BaseHTTPRequestHandler):
                      snoozed=(self.store.setting("mods_note_snooze", 0) or 0) > time.time(),
                      backups=[b for b in (self.app.modinstall.backups_list() if self.app.modinstall else [])
                               if state.get("tsbin") and b["game_root"] == os.path.dirname(state["tsbin"])],
-                     interrupted=bool(self.app.modinstall and self.app.modinstall.pending()))
+                     interrupted=bool(self.app.modinstall and self.app.modinstall.pending()),
+                     edition=gamemods.edition_name(install),
+                     copies=[{"install": c, "name": gamemods.edition_name(c)} for c in copies] if ask_copy else [])
         return state
 
     def _gamemods_action(self, body):
@@ -1317,6 +1417,12 @@ class Handler(BaseHTTPRequestHandler):
         hood, action = self._hood(str(body.get("hood") or "")), body.get("action")
         if action == "snooze":
             self.store.set_setting("mods_note_snooze", time.time() + 30 * 86400)
+            return self._send(200, {"ok": True})
+        if action == "copy":   # "Which copy do you play?" (two installs of one edition share a save folder)
+            path = body.get("install")
+            if not isinstance(path, str) or not any(discovery.same_path(path, i) for i in discovery.cached_installs()):
+                return self._send(400, {"error": "That copy of the game wasn't found."})
+            self.store.set_setting("game_copy", path)
             return self._send(200, {"ok": True})
         if not hood or action not in ("latest", "prepare", "apply", "undo", "bridge", "finish", "show"):
             return self._send(400, {"error": "bad request"})
@@ -1340,7 +1446,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "bridge" and not isinstance(body.get("on"), bool):
             return self._send(400, {"error": "bad request"})
         if action in ("prepare", "apply", "undo", "finish") and (self.watcher.game_running or game_start_time() is not None):
-            return self._send(409, {"error": "Close The Sims 2 first: the game uses these files while it runs."})
+            return self._send(409, {"error": game_open_error("the game uses these files while it runs")})
         if not self.app.mods_lock.acquire(blocking=False):
             return self._send(409, {"error": "The tracker is already working on TS2 Extender."})
         try:
@@ -1544,11 +1650,13 @@ class Handler(BaseHTTPRequestHandler):
             p = st["progress"] or {}
             return self._send(200, {"state": "working", "pct": round((p.get("pct") or 0) * 0.5), "text": p.get("text") or "Reading the game's 3D files"})
         jobs = self.app.look_jobs
-        job = jobs.get(hood)
-        if not job or (job["state"] != "running" and time.time() - job["at"] > 60):   # a minute old: look for new or changed Sims
-            fresh = {"state": "running", "pct": 50, "at": time.time(), "shapes": (job or {}).get("shapes")}
-            jobs[hood] = fresh
-
+        with self.app.look_lock:   # checked and claimed together: one comparison at a time per neighborhood
+            job = jobs.get(hood)
+            start = not job or (job["state"] != "running" and time.time() - job["at"] > 60)   # a minute old: new or changed Sims
+            if start:
+                fresh = {"state": "running", "pct": 50, "at": time.time(), "shapes": (job or {}).get("shapes")}
+                jobs[hood] = fresh
+        if start:
             def run():
                 try:
                     shapes = planner.lookalikes().shapes(hood_dir, lambda f: fresh.update(pct=50 + round(49 * f)))
@@ -1659,25 +1767,30 @@ class Handler(BaseHTTPRequestHandler):
                 if job.get("state") != "ready":
                     return self._send(409, {"error": "There's no update ready to install."})
                 if self.watcher.game_running or game_start_time() is not None:
-                    return self._send(409, {"error": "Close The Sims 2 first: the game reads these files while it runs."})
+                    return self._send(409, {"error": game_open_error()})
                 job["state"] = "installing"
             elif job.get("state") in ("running", "installing"):
                 return self._send(409, {"error": "An update is already being got ready."})
+            else:   # claimed here, under the lock: two clicks at once get one update ready
+                self.app.updates[inst_id] = {"state": "running", "progress": 0.0, "text": "Starting…", "started": time.time()}
         if action == "install":
             return self._send(200, self._update_install(inst_id, folder))
+
+        def give_back(code, reply):
+            self.app.updates.pop(inst_id, None)
+            return self._send(code, reply)
         pages = body.get("pages") or []
-        if not isinstance(pages, list) or not all(isinstance(n, int) for n in pages) or len(pages) > 200:
-            return self._send(400, {"error": "bad request"})
+        if not isinstance(pages, list) or not all(isinstance(n, int) and not isinstance(n, bool) for n in pages) or len(pages) > 200:
+            return give_back(400, {"error": "bad request"})
         picked = None
         if body.get("file"):   # an update the player downloaded: Windows' own file picker
             if not isinstance(body["file"], str) or not ccscan.file_in(folder, body["file"]):
-                return self._send(400, {"error": "That file isn't in the Downloads folder any more."})
+                return give_back(400, {"error": "That file isn't in the Downloads folder any more."})
             picked = pick_file()
             if not picked:
-                return self._send(200, {"ok": False, "cancelled": True})
+                return give_back(200, {"ok": False, "cancelled": True})
         elif not pages:
-            return self._send(400, {"error": "bad request"})
-        self.app.updates[inst_id] = {"state": "running", "progress": 0.0, "text": "Starting…", "started": time.time()}
+            return give_back(400, {"error": "bad request"})
         threading.Thread(target=self._update_prepare, args=(inst_id, folder, pages, body.get("file"), picked), daemon=True, name="cc-update").start()
         return self._send(200, {"ok": True})
 
@@ -1690,7 +1803,9 @@ class Handler(BaseHTTPRequestHandler):
         """Download (from Mod The Sims) or take the picked file, unpack it, work out what replaces what, and
         check Downloads as it would be afterwards. Nothing in Downloads changes here."""
         job = self.app.updates[inst_id]
-        work = os.path.join(self.watcher.data_dir, modchanges.ROOT_NAME, "_incoming", time.strftime("%Y%m%d-%H%M%S"))
+        incoming = os.path.join(self.watcher.data_dir, modchanges.ROOT_NAME, "_incoming")
+        os.makedirs(incoming, exist_ok=True)
+        work = tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=incoming)   # its own folder, even in the same second
         job["_work"] = work
         items, skipped = [], []
         try:
@@ -1827,7 +1942,7 @@ class Handler(BaseHTTPRequestHandler):
         if action == "archive_delete":
             return self._send(200 if self.app.archive.delete(str(item or "")) else 404, {"ok": True})
         if self.watcher.game_running or game_start_time() is not None:
-            return self._send(409, {"error": "Close The Sims 2 first: the game reads these files while it runs."})
+            return self._send(409, {"error": game_open_error()})
         if action == "archive_restore":   # back into Downloads (the kept copy stays), through a change set
             entry = self.app.archive.get(str(item or ""))
             if not entry or entry.get("game") != inst_id:
@@ -1854,9 +1969,10 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, {"installed": done})
 
     def _backup_start(self, inst_id, folder, with_files):
-        if (self.app.backup_jobs.get(inst_id) or {}).get("state") == "running" or not os.path.isdir(folder):
-            return
-        self.app.backup_jobs[inst_id] = {"state": "running", "files": with_files, "pct": 0}
+        with self.app.ccjob_lock:   # checked and claimed together: two clicks make one backup
+            if (self.app.backup_jobs.get(inst_id) or {}).get("state") == "running" or not os.path.isdir(folder):
+                return
+            self.app.backup_jobs[inst_id] = {"state": "running", "files": with_files, "pct": 0}
 
         def run():
             try:
@@ -1872,7 +1988,10 @@ class Handler(BaseHTTPRequestHandler):
         st = self.app.changes.status(inst_id) if self.app.changes else None
         if not st:
             return {"open": None, "ask": False, "game": self.watcher.game_running}
-        runs = self.store.game_runs_since(st["made"])
+        # only a run of this save folder's own edition answers "Did everything work?" (playing the Legacy
+        # Collection says nothing about a change to the Ultimate Collection's custom content)
+        inst = next((i for i in self.store.instances() if i["id"] == inst_id), None)
+        runs = self.store.game_runs_since(st["made"], install_of_location(inst["path"]) if inst else None)
         played = bool(runs) and not self.watcher.game_running
         return {"open": {k: st[k] for k in ("made", "actions", "folder")}, "played": played,
                 "ask": played and runs[-1] != st.get("asked_after"), "last_run": runs[-1] if runs else None,
@@ -1893,7 +2012,7 @@ class Handler(BaseHTTPRequestHandler):
             kept = self.app.changes.confirm(inst_id, keep=self._keep_unavailable(inst_id))
             return self._send(200, {"ok": kept is not None, "kept": kept or 0})
         if self.watcher.game_running or game_start_time() is not None:
-            return self._send(409, {"error": "Close The Sims 2 first: the game reads these files while it runs."})
+            return self._send(409, {"error": game_open_error()})
         if action == "undo":
             try:
                 return self._send(200, self.app.changes.undo(inst_id))
@@ -2053,22 +2172,28 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path in ("/", "/index.html"):
                 body, csp = page()
+                if not _served["page"]:   # this version works: no rollback needed any more
+                    _served["page"] = True
+                    UPDATER.started()
                 return self._send(200, body, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
             if path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
-            if path == "/api/ping":
-                return self._send(200, {"app": "sims2-tracker", "version": VERSION})
+            if path == "/api/ping":   # instance: this run's token, so a launcher quits only its own tracker
+                return self._send(200, {"app": "sims2-tracker", "version": VERSION, "pid": os.getpid(), "instance": INSTANCE})
             if path == "/api/progress":   # how far a slow request has got (see App.progress)
                 return self._send(200, {"progress": self.app.progress.get(qs.get("key", [""])[0][:80])})
             if path == "/api/status":
                 w = self.watcher
-                return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION, "portable": PORTABLE,
+                return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION, "portable": PORTABLE, "instance": INSTANCE,
                                         "data": os.path.abspath(self.store.path), "instances": self.store.instances(),
                                         "packs": self._packs(), "pack_list": discovery.PACKS, "playing": self._playing()})
             if path == "/api/live":   # the Sims on the lot being played, read through the tracker bridge (live.py)
                 return self._send(200, {"live": self._live()})
             if path == "/api/hoods":
                 insts = {i["id"]: i for i in self.store.instances()}
+                for i in insts.values():   # which edition and store plays each game folder (for its label)
+                    own = install_of_location(i["path"])
+                    i["edition"] = gamemods.edition_name(own) if own else None
                 hoods, stored = [], {}
                 for v in self.store.versions():
                     if v["state"] == "stored":
@@ -2080,7 +2205,7 @@ class Handler(BaseHTTPRequestHandler):
                         continue
                     row = self.store.live_version(h["id"])
                     hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing"), "version": row["name"] if row else None,
-                                  "stored": stored.get(h["id"], 0), "maxis": h["folder"].upper() in self.watcher.versions.maxis_originals(),
+                                  "stored": stored.get(h["id"], 0), "maxis": h["folder"].upper() in self.watcher.versions.maxis_originals(h["instance"]),
                                   "backups": len(savebackup.list_backups(self.watcher.data_dir, h["id"])),
                                   "areas": self._areas(h, paths.get(h["id"]))})
                 # Neighborhoods that are only stored in the tracker right now (none of them in the game),
@@ -2094,7 +2219,7 @@ class Handler(BaseHTTPRequestHandler):
                     newest = max((v for v in self.store.versions(home) if v["state"] == "stored"), key=lambda v: v["created"])
                     name = self.store.hood_summary(hoodversions.shelf_key(newest["id"]))["name"] or home.split("~", 1)[1]
                     stored_only.append({"home": home, "instance": inst["id"], "folder": home.split("~", 1)[1], "name": name,
-                                        "versions": n, "maxis": home.split("~", 1)[1].upper() in self.watcher.versions.maxis_originals()})
+                                        "versions": n, "maxis": home.split("~", 1)[1].upper() in self.watcher.versions.maxis_originals(inst["id"])})
                 return self._send(200, {"hoods": hoods, "stored_only": stored_only, "instances": list(insts.values()),
                                         "progress": self.watcher.progress, "space": self._drives(insts),
                                         "packs": sorted({p for i in self._packs() for p in i["packs"]})})
@@ -2355,7 +2480,8 @@ class Handler(BaseHTTPRequestHandler):
                         limit = 200
                     changes = self.store.history(hood, subject, limit, past=qs.get("past", [""])[0] == "1")
                     if qs.get("pics", [""])[0] == "1":   # album pictures on the timeline, on the day they were taken
-                        fam = int(subject.split(":")[1]) if subject and subject.startswith("family:") else None
+                        fam = subject.split(":")[1] if subject and subject.startswith("family:") else None
+                        fam = int(fam) if fam is not None and fam.lstrip("-").isdigit() else None
                         if subject is None or fam is not None:
                             pics = [{"subject": "family:%d" % p["family"] if p.get("family") is not None else "hood", "stamp": p["taken"],
                                      "field": "picture", "old": p["name"], "new": p.get("caption") or "", "source": "album", "label": "Picture"}
@@ -2363,6 +2489,8 @@ class Handler(BaseHTTPRequestHandler):
                             changes = sorted(changes + pics, key=lambda c: -c["stamp"])[:limit]
                     return self._send(200, {"changes": changes})
                 data = self.store.hood(hood)
+                if data is None:   # removed since the check above
+                    return self._send(404, {"error": "no such neighborhood"})
                 data["status"] = self.watcher.status.get(hood, "missing")
                 data["warning"] = self.watcher.errors.get(hood)
                 # the game's colour strengths for the Baby Planner's chances (with this game's custom colours, once
@@ -2377,6 +2505,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not hood:
                     return self._send(404, {"error": "no such neighborhood"})
                 data = self.store.hood(hood)
+                if data is None:
+                    return self._send(404, {"error": "no such neighborhood"})
                 if qs.get("layout", [""])[0] == "pleasantsims":
                     blob = write_workbook(pleasant_sheets(data))
                     fname = re.sub(r"[^A-Za-z0-9 _-]", "", data["name"]) or "Neighborhood"
@@ -2604,16 +2734,31 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return self._send(413, {"error": "too large"})
             try:
-                body = json.loads(self.rfile.read(length) or b"{}")
+                self._reading_body = True
+                raw = self.rfile.read(length) or b"{}"
+                self._reading_body = False
+                body = json.loads(raw, parse_constant=_no_constants)
             except RecursionError:   # absurdly nested JSON: no page ever sends this
                 return self._send(400, {"error": "bad request"})
             if not isinstance(body, dict):
                 return self._send(400, {"error": "bad request"})
 
             # ----- app-level actions -----
-            if path == "/api/quit":
+            if path == "/api/clientlog":   # the page's safety net: an error nobody caught, written to tracker.log
+                n = self.app.__dict__.setdefault("_client_logged", [0, time.time()])
+                if time.time() - n[1] > 3600:
+                    n[:] = [0, time.time()]
+                n[0] += 1
+                if n[0] <= 100:   # at most 100 an hour, so a fault in a loop can't fill the log
+                    clip = lambda k, m: str(body.get(k) or "")[:m].replace("\r", " ")   # noqa: E731
+                    log.warning("Page error (%s): %s\n%s", clip("where", 80), clip("message", 500), clip("stack", 2000))
+                return self._send(200, {"ok": True})
+            if path == "/api/quit":   # only with this run's token: an older launcher's quit mustn't stop a newer tracker
+                if body.get("instance") != INSTANCE:
+                    log.info("A request to close another copy of the tracker was ignored.")
+                    return self._send(409, {"error": "That was meant for another copy of the tracker.", "ignored": True})
                 self._send(200, {"ok": True})
-                log.info("Quit requested from the page.")
+                log.info("Quit requested (%s).", "the launcher" if body.get("from") == "launcher" else "the page")
                 request_quit(self.app)
                 return None
             if path == "/api/update":
@@ -2630,14 +2775,20 @@ class Handler(BaseHTTPRequestHandler):
                         url = updater.REPO_URL
                     webbrowser.open(url)
                     return self._send(200, {"ok": True})
+                if action == "rollback_seen":   # the page said "the previous version was put back"
+                    UPDATER.rollback_seen()
+                    return self._send(200, {"ok": True})
                 if action == "install":
+                    busy = busy_with(self.watcher)
+                    if busy:
+                        return self._send(200, {"ok": False, "message": f"Wait for {busy} to finish, then install the update."})
                     try:
                         ok, message = UPDATER.install(lambda pct, text: self.app.progress.__setitem__("update", {"pct": pct, "text": text}))
                     finally:
                         self.app.progress.pop("update", None)
-                    self._send(200, {"ok": ok, "message": message})
+                    self._send(200, {"ok": ok, "message": message, "restart": ok and LAUNCHER >= 2})
                     if ok:
-                        log.info("Closing so the new version starts next time.")
+                        log.info("Closing so the new version starts%s.", " (the launcher starts it)" if LAUNCHER >= 2 else " next time")
                         request_quit(self.app)
                     return None
                 return self._send(400, {"error": "unknown action"})
@@ -2793,6 +2944,8 @@ class Handler(BaseHTTPRequestHandler):
                     except (ValueError, zipfile.BadZipFile) as e:
                         return self._send(400, {"error": str(e) if isinstance(e, ValueError) else "That backup file is damaged."})
                     now = self.store.hood(hood)
+                    if now is None:
+                        return self._send(404, {"error": "no such neighborhood"})
                     return self._send(200, savebackup.compare(old, now["sims"], now["families"]))
                 if self.watcher.game_running and not body.get("anyway"):
                     return self._send(200, {"ok": False, "game": True})
@@ -2858,8 +3011,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "id": int(note_id)})
             return self._send(200, {"ok": True, "id": self.store.add_note(hood, key, text, pics)})
         except KeyError as e:
+            log.warning("POST %s: not found (%s)", path, e, exc_info=True)
             return self._send(404, {"error": str(e).strip("'")})
-        except (ValueError, TypeError):
+        except (ValueError, TypeError) as e:
+            if not isinstance(e, (json.JSONDecodeError, BadInput)):   # bad input, or a mistake in the tracker: logged to find out
+                log.warning("POST %s: bad request (%s)", path, e, exc_info=True)
             return self._send(400, {"error": "bad request"})
         except Exception:  # noqa: BLE001
             log.exception("POST %s failed", path)
@@ -2902,7 +3058,9 @@ def main():
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--no-deep-scan", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--exit-when-idle", type=int, default=0, help="quit when no window has been open this many seconds")
+    ap.add_argument("--launcher", type=int, default=0, help=argparse.SUPPRESS)   # 2: it restarts the tracker after an update
     args = ap.parse_args()
+    globals()["LAUNCHER"] = args.launcher
 
     data_dir = os.path.abspath(args.data or default_data_dir())
     setup_logging(data_dir)
@@ -2923,6 +3081,9 @@ def main():
         log.exception("Couldn't open the tracker data")
         raise
     os.chdir(data_dir)   # not the app folder, so an update can swap that folder while the tracker runs
+    discovery.choose_copy = choose_copy(store)
+    store.install_of_hood = lambda hood: install_of_location(
+        next((i["path"] for i in store.instances() if hood.startswith(f"{i['id']}~")), None))
     for path in safefile.tidy_leftovers(data_dir, HERE):
         log.warning("Removed a half-made file left by a crash: %s", path)
     UPDATER.data_dir = data_dir
@@ -2935,14 +3096,9 @@ def main():
     watcher.idle_limit = args.exit_when_idle or None
     ph = phone.Phone(store, contact=lambda: setattr(watcher, "last_contact", time.time()), page=phone_page)
     srv.app = watcher.app = App(store, watcher, ph, srv)
-    if game_start_time() is None:   # a custom content move a crash cut short is finished first
-        for inst in store.instances():
-            try:
-                done = srv.app.changes.recover(inst["id"])
-                if done:
-                    log.warning("Custom content: finished putting aside %s after a crash", done)
-            except (OSError, ValueError):
-                log.exception("Couldn't finish an interrupted custom content change")
+    # what a crash cut short is finished in the background: the window opens meanwhile, and the CC and Extender
+    # locks keep their buttons waiting until it's done
+    threading.Thread(target=srv.app.recover_writes, daemon=True, name="recover").start()
     watcher.start()
     if store.setting("phone_on", False):
         ph.start()
@@ -2958,6 +3114,7 @@ def main():
         pass
     finally:
         watcher.stop_event.set()
+        srv.server_close()
         log.info("Tracker stopped.")
     return 0
 

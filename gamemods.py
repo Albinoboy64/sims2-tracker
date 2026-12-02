@@ -35,6 +35,15 @@ def install_kind(install):
     return "disc"
 
 
+EDITION_NAMES = {"ultimate-ea": "Ultimate Collection · EA app", "legacy-steam": "Legacy Collection · Steam",
+                 "legacy-ea": "Legacy Collection · EA app", "disc": "Original game (discs)"}
+
+
+def edition_name(install):
+    """Which edition and store an install is, in words ("Legacy Collection · Steam")."""
+    return EDITION_NAMES[install_kind(install)]
+
+
 def exe_version(exe):
     """The exe's file version (a, b, c, d) from its version resource, or None. Reads bytes only."""
     try:

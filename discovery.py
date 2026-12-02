@@ -331,13 +331,89 @@ def installed_packs(installs=None):
     return out
 
 
+def real_case(p):
+    """A folder's path with its real capital letters (Steam's registry gives it all in lower case)."""
+    try:
+        return os.path.realpath(p)
+    except (OSError, ValueError):
+        return os.path.abspath(p)
+
+
 def _dedupe_dirs(paths):
     seen, out = set(), []
     for p in paths:
         if not p:
             continue
-        k = os.path.normcase(os.path.abspath(p))
+        p = real_case(p)
+        k = os.path.normcase(p)
         if k not in seen:
             seen.add(k)
-            out.append(os.path.abspath(p))
+            out.append(p)
     return out
+
+
+def same_path(a, b):
+    return bool(a) and bool(b) and os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+_installs_cache = (None, 0.0, [])
+
+
+def cached_installs(max_age=300):
+    """game_installs(), looked up again at most every few minutes (it reads the registry and every drive)."""
+    global _installs_cache
+    fn, t, got = _installs_cache
+    if fn is not game_installs or time.time() - t > max_age:
+        got = game_installs()
+        _installs_cache = (game_installs, time.time(), got)
+    return list(got)
+
+
+def own_installs(location, installs=None):
+    """The installs whose original neighborhoods belong with a save location: its own edition's install
+    (install_for), or every install when its edition isn't installed."""
+    installs = cached_installs() if installs is None else installs
+    own = install_for(location, installs)
+    return [own] if own and own in same_edition(location, installs) else list(installs)
+
+
+def install_of(path, installs=None):
+    """The install a file (a running program) is in, or None."""
+    if not path:
+        return None
+    k = os.path.normcase(os.path.abspath(path))
+    for inst in (game_installs() if installs is None else installs):
+        if k.startswith(os.path.normcase(os.path.abspath(inst)) + os.sep):
+            return inst
+    return None
+
+
+# When two installs of one edition share a save folder (the Legacy Collection from both the EA app and Steam):
+# set by the server to a function(installs) -> the one played (the last one that ran, or the owner's answer), or None.
+choose_copy = None
+
+
+def same_edition(location, installs=None):
+    """The installs that play a save location's games: the Legacy Collection for its "The Sims 2 Legacy" folder,
+    the Ultimate Collection for its own, the disc game for plain "The Sims 2". [] if none of them is installed."""
+    installs = game_installs() if installs is None else installs
+    name = os.path.basename(os.path.normpath(location or "")).lower()
+    for word in ("legacy", "ultimate"):
+        if word in name:
+            return [p for p in installs if word in p.lower()]
+    return [p for p in installs if "legacy" not in p.lower() and "ultimate" not in p.lower()]
+
+
+def install_for(location, installs=None):
+    """The game install that plays a save location's games (same_edition; of two copies, the one played, see
+    choose_copy). Any install when the save folder's own edition isn't installed; None if there's none."""
+    installs = game_installs() if installs is None else installs
+    hit = same_edition(location, installs)
+    if len(hit) > 1 and choose_copy:
+        try:
+            picked = choose_copy(hit)
+        except Exception:  # noqa: BLE001
+            picked = None
+        if picked in hit:
+            return picked
+    return hit[0] if hit else (installs[0] if installs else None)

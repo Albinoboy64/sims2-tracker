@@ -640,6 +640,67 @@
       await closeAll();
     });
 
+    await check("v6.78: a reply for the neighborhood shown before a switch is dropped", async () => {
+      const before = data;
+      const p = refresh(true);
+      hoodGen++;   // as if another neighborhood had been picked while the tracker answered
+      await p;
+      ok(data === before, "the late reply replaced what's shown");
+      await refresh(true);
+      ok(data && data !== before, "a fresh refresh still loads");
+    });
+
+    await check("v6.78: closing 3D views lets go of them, and a wrongly stored setting gives the default", async () => {
+      let closed = 0;
+      f3dViews.push({close: () => closed++}, {close: () => { closed++; throw new Error("already gone"); }});
+      f3dCloseViews();
+      eq([closed, f3dViews.length], [2, 0], "views closed and forgotten");
+      localStorage.setItem("s2t.__check", JSON.stringify("text"));
+      eq(store.get("__check", 5), 5, "a string where a number belongs");
+      localStorage.setItem("s2t.__check", "{not json");
+      eq(store.get("__check", [1]), [1], "unreadable");
+      localStorage.setItem("s2t.__check", JSON.stringify(7));
+      eq(store.get("__check", 5), 7, "a good value is kept");
+      localStorage.removeItem("s2t.__check");
+    });
+
+    await check("v6.78: a double click saves once", async () => {
+      let n = 0;
+      const save = oneAtATime(async () => { n++; await sleep(80); });
+      await Promise.all([save(), save(), save()]);
+      eq(n, 1, "saves");
+      await save();
+      eq(n, 2, "the next click after it finished");
+    });
+
+    await check("v6.78: a panel that fails after a wait shows the error card", async () => {
+      const real = window.renderLotsPanel, before = errors.length;
+      window.renderLotsPanel = async () => { await sleep(20); throw new Error("made-up failure"); };
+      try {
+        openPanel({kind: "lots"});
+        await until(() => /couldn.t be shown/.test(q("#dBody").textContent), "the error card");
+      } finally { window.renderLotsPanel = real; errors.splice(before); }   // the made-up failure is expected
+      await closeAll();
+    });
+
+    await check("v6.78: the bridge being updated drops an open challenge's note, and the which-copy question", async () => {
+      chalBridgeAsked.add(current);
+      liveLinkChanged(current);
+      ok(!chalBridgeAsked.has(current), "the old bridge note is still remembered");
+      const saved = fbState[current];
+      fbState[current] = {install: "C:/LC/EA", location: "C:/Docs/The Sims 2 Legacy", note: {kind: null}, fixes: {}, backups: [],
+                          copies: [{install: "C:/LC/EA", name: "Legacy Collection · EA app"}, {install: "C:/LC/Steam", name: "Legacy Collection · Steam"}]};
+      renderModsNote();
+      eq(qa('#modsNote [data-gm="copy"]').map(b => b.textContent), ["Legacy Collection · EA app", "Legacy Collection · Steam"], "the copies offered");
+      fbState[current] = saved; renderModsNote();
+      const a = {id: 1, label: "The Sims 2", path: "C:/A/The Sims 2", edition: "Ultimate Collection · EA app"};
+      const b = {id: 2, label: "The Sims 2", path: "C:/B/The Sims 2", edition: "Legacy Collection · Steam"};
+      const was = instances;
+      instances = [a, b];
+      try { eq([locLabel(a), locLabel(b)], ["The Sims 2 (Ultimate Collection · EA app)", "The Sims 2 (Legacy Collection · Steam)"], "game folders told apart"); }
+      finally { instances = was; }
+    });
+
     await check("nothing on the page ran from a name", async () => {
       ok(!q("img[src='x']") && !window.__pwned, "a name ran as HTML somewhere");
     });

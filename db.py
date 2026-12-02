@@ -144,6 +144,10 @@ def rule_met(rule, sim):
     return False
 
 
+def _same_path(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
 def _fmt(v):
     if v is None or v is False:
         return ""
@@ -301,12 +305,14 @@ class Store:
         if "decoder" not in cols:
             self.conn.execute("ALTER TABLE hoods ADD COLUMN decoder INTEGER DEFAULT 0")
             self.conn.commit()
-        for table, col, kind in (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT"), ("families", "area", "TEXT")):
+        for table, col, kind in (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT"), ("families", "area", "TEXT"),
+                                  ("game_runs", "install", "TEXT")):   # v6.78: which install ran (None: older rows)
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
                 self.conn.commit()
         self._migrate_notes_column()
         self._migrate_hood_flags()
+        self.install_of_hood = None   # set by the server: hood -> the install that plays it (play sessions per edition)
         self._ages = {}   # hood -> (fingerprint of its stats rows, [(stamp, age bars)]): see _age_rows
         if not self.setting("faces_from_stages"):   # v6.15: current portraits came from face_stages, so drop the copies
             with self.lock, self.conn:
@@ -389,12 +395,14 @@ class Store:
             log.warning("Daily data copy skipped: %s", e)
             return None
         try:
-            with self.lock:
-                out = sqlite3.connect(tmp)
-                try:
-                    self.conn.backup(out)
-                finally:
-                    out.close()
+            # its own connection, a few pages at a time: the tracker isn't held up while a big file is copied (a
+            # change made meanwhile makes SQLite start the copy again, so it's always one consistent moment)
+            src, out = sqlite3.connect(self.path, timeout=10), sqlite3.connect(tmp)
+            try:
+                src.backup(out, pages=256, sleep=0.01)
+            finally:
+                out.close()
+                src.close()
             os.replace(tmp, dest)
         except (sqlite3.Error, OSError) as e:
             log.warning("Daily data copy failed: %s", e)
@@ -721,24 +729,32 @@ class Store:
         (`now`, dated just before the tracker started). Anything the tracker already logged itself isn't
         repeated. Replaces copies read before. Returns how many changes were added."""
         import hoodmap
-        self.forget_copies(hood)
         start = self.tracking_start(hood) or time.time()
+        # the slow part (comparing every copy) before taking the lock, so the tracker isn't held up meanwhile
+        chain = [(d, l, x) for d, l, x in snaps] + [(start - 1, "now", now)]
+        diffs = [(d1, diff_snapshots(a, b)) for (d0, _, a), (d1, _, b) in zip(chain, chain[1:])]
+        states = [(d, label, hoodmap.state_from_data(x)) for d, label, x in snaps if x.get("lots") is not None]
         with self.lock, self.conn:
             c = self.conn
+            # replaces copies read before (forget_copies), in the same transaction
+            before = json.loads((c.execute("SELECT value FROM settings WHERE key=?", (f"hood:{hood}:old_copies",)).fetchone()
+                                 or {"value": "[]"})["value"]) or []
+            c.execute("DELETE FROM changes WHERE hood=? AND source='copy'", (hood,))
+            c.executemany("DELETE FROM stats WHERE hood=? AND stamp=?", [(hood, x["date"]) for x in before])
+            c.execute("DELETE FROM map_states WHERE hood=? AND source LIKE 'copy:%'", (hood,))
             seen = {(r["subject"], r["field"], r["new"]) for r in c.execute(
                 "SELECT subject, field, new FROM changes WHERE hood=? AND source='save'", (hood,))}
             rows = []
-            chain = [(d, l, x) for d, l, x in snaps] + [(start - 1, "now", now)]
-            for (d0, _, a), (d1, _, b) in zip(chain, chain[1:]):
-                for subj, field, x, y in diff_snapshots(a, b):
+            for d1, found in diffs:
+                for subj, field, x, y in found:
                     if field != "funds" and (subj, field, _fmt(y)) in seen:
                         continue
                     rows.append((hood, subj, d1, field, _fmt(x), _fmt(y), "copy"))
             c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)", rows)
             for d, label, x in snaps:
                 c.execute("INSERT OR IGNORE INTO stats VALUES (?,?,?)", (hood, d, json.dumps(_stats_row(x))))
-                if x.get("lots") is not None:
-                    self._add_map_state(c, hood, d, hoodmap.state_from_data(x), "copy:" + label)
+            for d, label, state in states:
+                self._add_map_state(c, hood, d, state, "copy:" + label)
             c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{hood}:old_copies", json.dumps(
                 [{"date": d, "label": label, "sims": len(x.get("sims") or [])} for d, label, x in snaps])))
         return len(rows)
@@ -785,6 +801,16 @@ class Store:
             old = self.conn.execute("SELECT created FROM challenges WHERE hood=? AND id=?", (hood, cid)).fetchone()
             self.conn.execute("INSERT OR REPLACE INTO challenges VALUES (?,?,?,?,?,?)",
                               (hood, cid, fam_id, old["created"] if old else time.time(), ended, data))
+
+    def start_challenge(self, hood, cid, fam_id, data):
+        """A new challenge, unless the household already has one running (checked and saved together, so two
+        clicks at once start one). False if it has."""
+        with self.lock, self.conn:
+            if self.conn.execute("SELECT 1 FROM challenges WHERE hood=? AND fam_id=? AND ended IS NULL",
+                                 (hood, fam_id)).fetchone():
+                return False
+            self.conn.execute("INSERT INTO challenges VALUES (?,?,?,?,?,?)", (hood, cid, fam_id, time.time(), None, data))
+        return True
 
     def challenge_rows(self, hood):
         """The History rows challenge scoring reads (save-made ones and life stories from before the tracker)."""
@@ -1162,12 +1188,18 @@ class Store:
         return {"rows": rows, "events": events}
 
     # ---------- play sessions (real time) and Sim days played ----------
-    def game_seen(self, start):
-        """The game (started at `start`) is running right now."""
+    def game_seen(self, start, install=None):
+        """The game (started at `start`, from the install folder `install` if known) is running right now."""
         start, now = round(start), time.time()
         with self.lock, self.conn:
-            self.conn.execute("INSERT OR IGNORE INTO game_runs VALUES (?,?)", (start, now))
-            self.conn.execute("UPDATE game_runs SET seen=? WHERE start=?", (now, start))
+            self.conn.execute("INSERT OR IGNORE INTO game_runs (start, seen, install) VALUES (?,?,?)", (start, now, install))
+            self.conn.execute("UPDATE game_runs SET seen=?, install=COALESCE(install, ?) WHERE start=?", (now, install, start))
+
+    def last_runs(self):
+        """Installs that ran, the latest first (runs from before v6.78 don't say)."""
+        with self.lock:
+            return [r["install"] for r in self.conn.execute(
+                "SELECT install FROM game_runs WHERE install IS NOT NULL ORDER BY start DESC LIMIT 50")]
 
     def play_near(self, prefix, t, wait=2 * 86400):
         """(hood, family id) being played at time t in one game folder (hood keys starting with `prefix`): the first
@@ -1181,10 +1213,12 @@ class Store:
                                       (like, t)).fetchone()
         return (r["hood"], r["fam_id"]) if r else None
 
-    def game_runs_since(self, t):
-        """Start times of the game runs that began after `t` (oldest first)."""
+    def game_runs_since(self, t, install=None):
+        """Start times of the game runs that began after `t` (oldest first). With `install`: only runs of that
+        install, and older runs that don't say which one ran."""
         with self.lock:
-            return [r["start"] for r in self.conn.execute("SELECT start FROM game_runs WHERE start > ? ORDER BY start", (t,))]
+            rows = self.conn.execute("SELECT start, install FROM game_runs WHERE start > ? ORDER BY start", (t,)).fetchall()
+        return [r["start"] for r in rows if install is None or r["install"] is None or _same_path(r["install"], install)]
 
     def sessions(self):
         """Play sessions worked out from lot saves: [{hood, fam, start, end}].
@@ -1195,24 +1229,34 @@ class Store:
         when the tracker didn't see the game running then (length unknown)."""
         with self.lock:
             events = self.conn.execute("SELECT hood, fam_id, stamp FROM plays ORDER BY stamp").fetchall()
-            runs = self.conn.execute("SELECT start, seen FROM game_runs ORDER BY start").fetchall()
+            runs = self.conn.execute("SELECT start, seen, install FROM game_runs ORDER BY start").fetchall()
+        installs = {}
 
-        def run_of(t):
+        def install_of(hood):   # a run counts for a neighborhood only if its own edition ran (or the run doesn't say)
+            if hood not in installs:
+                try:
+                    installs[hood] = self.install_of_hood(hood) if self.install_of_hood else None
+                except Exception:  # noqa: BLE001
+                    installs[hood] = None
+            return installs[hood]
+
+        def run_of(t, hood):
+            own = install_of(hood)
             for r in runs:
-                if r["start"] - 5 <= t <= r["seen"] + 180:
+                if r["start"] - 5 <= t <= r["seen"] + 180 and (own is None or r["install"] is None or _same_path(r["install"], own)):
                     return r["start"]
             return None
         out, prev = [], None
         for e in events:
-            run = run_of(e["stamp"])
+            run = run_of(e["stamp"], e["hood"])
             if prev and out and (prev["hood"], prev["fam_id"]) == (e["hood"], e["fam_id"]) and run is not None \
-                    and run == run_of(prev["stamp"]):
+                    and run == run_of(prev["stamp"], prev["hood"]):
                 out[-1]["end"] = e["stamp"]          # saved again while still playing the same household
             else:
                 start = None
                 if run is not None:
                     start = run
-                    if prev and run_of(prev["stamp"]) == run:
+                    if prev and run_of(prev["stamp"], prev["hood"]) == run:
                         start = max(start, prev["stamp"])
                 out.append({"hood": e["hood"], "fam": e["fam_id"], "start": start, "first": e["stamp"], "end": e["stamp"]})
             prev = e

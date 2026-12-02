@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import shutil
+import threading
 import time
 import urllib.request
 import zipfile
@@ -23,7 +24,8 @@ APP_PREFIX = "Sims 2 Tracker/app/"       # where the program files sit inside th
 LAUNCHER_ZIP_NAME = "Sims 2 Tracker/Sims 2 Tracker.exe"
 MAX_DOWNLOAD = 80_000_000
 KEEP_FILES = ("careers.json", "wants.json")   # made on each PC from the player's own game
-PENDING = "update-pending.txt"                # in the data folder until the new version has started once
+PENDING = "update-pending.txt"                # in the data folder until the new version has served its page once
+ROLLED_BACK = "rolled-back.txt"               # written by the launcher when it put the previous version back
 log = logging.getLogger("tracker")
 
 
@@ -35,7 +37,8 @@ class Updater:
     def __init__(self, version, app_dir, portable, data_dir=None):
         self.version, self.app_dir, self.portable, self.data_dir = version, app_dir, portable, data_dir
         self.state = {"checked": None, "latest": None, "available": False, "notes": "", "page": RELEASES_URL,
-                      "asset": None, "error": None, "busy": False, "installed": None}
+                      "asset": None, "error": None, "busy": False, "installed": None, "rolled_back": None}
+        self._busy_lock = threading.Lock()
 
     def _get(self, url, accept="application/vnd.github+json"):
         req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": f"Sims2Tracker/{self.version}"})
@@ -92,22 +95,45 @@ class Updater:
                     pass
 
     def cleanup(self):
-        """After a good start: remove the launcher left behind by the last update, half-made update
-        folders, and the "update pending" mark (this version started, so no rollback is needed)."""
+        """At start: remove the launcher left behind by the last update and half-made update folders. The
+        "update pending" mark stays until the page has been served (started()), so a version that starts but
+        can't serve its page is still put back. If the launcher put the previous version back, say so once
+        (state["rolled_back"]: the version that didn't start); its folder (app.failed) is kept until then."""
         root = os.path.dirname(self.app_dir)
         old = os.path.join(root, os.path.basename(LAUNCHER_ZIP_NAME)[:-4] + ".old.exe")
         try:
             os.remove(old)
         except OSError:
             pass
+        marker = os.path.join(self.data_dir, ROLLED_BACK) if self.data_dir else None
+        if marker and os.path.isfile(marker):
+            try:
+                with open(marker, encoding="utf-8", errors="replace") as f:
+                    self.state["rolled_back"] = f.read().strip()[:40] or "?"
+            except OSError:
+                self.state["rolled_back"] = "?"
         for name in os.listdir(root):
-            if name.startswith("update-") or name in ("app.new", "app.failed"):
+            if (name.startswith("update-") or name == "app.new" or (name == "app.failed" and not self.state["rolled_back"])
+                    or re.fullmatch(r"app\.previous\.\d+", name)):
                 shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+
+    def started(self):
+        """The page was served: this version works, so no rollback is needed any more."""
         if self.data_dir:
             try:
                 os.remove(os.path.join(self.data_dir, PENDING))
             except OSError:
                 pass
+
+    def rollback_seen(self):
+        """The page showed "the previous version was put back": forget it, and the failed copy."""
+        self.state["rolled_back"] = None
+        if self.data_dir:
+            try:
+                os.remove(os.path.join(self.data_dir, ROLLED_BACK))
+            except OSError:
+                pass
+        shutil.rmtree(os.path.join(os.path.dirname(self.app_dir), "app.failed"), ignore_errors=True)
 
     def install(self, progress=None):
         """Download the latest release, check it, and swap the whole app folder for the new one.
@@ -117,9 +143,10 @@ class Updater:
             return False, "This copy runs from source files. Download the new version from GitHub instead."
         if not self.state.get("available") or not self._trusted(self.state.get("asset")):
             return False, "There's no update to install. Check for updates first."
-        if self.state.get("busy"):
-            return False, "The update is already being installed."
-        self.state["busy"] = True
+        with self._busy_lock:   # two clicks at once: one install
+            if self.state.get("busy"):
+                return False, "The update is already being installed."
+            self.state["busy"] = True
         try:
             with self._get(self.state["asset"], accept="application/octet-stream") as r:
                 final = urlparse(r.geturl()).hostname or ""
@@ -176,19 +203,30 @@ class Updater:
                 cur = os.path.join(self.app_dir, keep)
                 if keep not in files and os.path.isfile(cur):
                     shutil.copy2(cur, os.path.join(new, keep))
-            # 2. The launcher first (the new one knows how to put a failed update back).
-            self._swap_launcher(z)
-            # 3. Swap the folders: two renames. If the second fails, the first is undone.
+            # 2. Swap the folders: two renames. If the second fails, the first is undone. An old app.previous
+            #    Windows wouldn't let go of (a file still open) is moved aside, never mixed into the new one.
             shutil.rmtree(prev, ignore_errors=True)
+            if os.path.exists(prev):
+                n = 1
+                while os.path.exists(f"{prev}.{n}"):
+                    n += 1
+                os.rename(prev, f"{prev}.{n}")
+            if self.data_dir:   # the mark goes first: a PC that stops after the swap still rolls back
+                with open(os.path.join(self.data_dir, PENDING), "w", encoding="utf-8") as f:
+                    f.write(str(self.state["latest"]))
             os.rename(self.app_dir, prev)
             try:
                 os.rename(new, self.app_dir)
             except OSError:
                 os.rename(prev, self.app_dir)
+                if self.data_dir:
+                    try:
+                        os.remove(os.path.join(self.data_dir, PENDING))
+                    except OSError:
+                        pass
                 raise
-            if self.data_dir:   # cleared by the new version once it has started
-                with open(os.path.join(self.data_dir, PENDING), "w", encoding="utf-8") as f:
-                    f.write(str(self.state["latest"]))
+            # 3. The launcher last: once the app folder is new, the new launcher matches it.
+            self._swap_launcher(z)
             self.state.update(installed=self.state["latest"], available=False)
             log.info("Updated to version %s (%d files).", self.state["latest"], len(files))
             return True, f"Updated to version {self.state['latest']}."

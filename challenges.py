@@ -7,11 +7,13 @@ award off, confirm the ones that need checking, and keep the counts the saves ca
 See docs/superpowers/specs/2026-12-02-challenges-design.md, and for what the game shows through the tracker bridge
 (Sim Shrink visits, reloads, Re-Nu-You) docs/superpowers/specs/2026-12-02-challenges-bridge-design.md.
 """
+import bisect
 import collections
 import copy
 import dataclasses
 import math
 import re
+import zlib
 
 # ---------- the format ----------
 PRESET_KEYS = ("custom", "core", "advanced")
@@ -151,9 +153,9 @@ def validate(data):
         "confirm": _ids(data.get("confirm") or [], "The points you confirmed"),
         "friends_max": None if fm is None else {"n": _num(fm["n"], 0, 10_000, "Family friends"),
                                                 "since": _num(fm["since"], 0, 10**11, "A time")},
-        "mini": [{"name": _text((m or {}).get("name"), 80, "A mini-challenge's name"),
-                  "points": _num((m or {}).get("points"), 0, 10, "A mini-challenge's points"),
-                  "kept": bool((m or {}).get("kept"))} for m in mini],
+        "mini": _mini_ids([{"name": _text((m or {}).get("name"), 80, "A mini-challenge's name"),
+                            "points": _num((m or {}).get("points"), 0, 10, "A mini-challenge's points"),
+                            "kept": bool((m or {}).get("kept")), "id": (m or {}).get("id")} for m in mini]),
         "packs": None if packs is None else _num(packs, 0, 50, "Packs"),
     }
     return out
@@ -296,6 +298,21 @@ def upgrade(c):
     return c
 
 
+def _mini_ids(mini):
+    """Each mini-challenge gets an id, so ✕ and "kept" act on that one even after the list changes (v6.78; one
+    made before has an id worked out from its place and name, kept from its first save on)."""
+    seen = set()
+    for n, m in enumerate(mini):
+        mid = m["id"] if isinstance(m["id"], str) and re.fullmatch(r"[0-9a-f]{8}", m["id"]) else None
+        if mid is None or mid in seen:
+            mid = "%08x" % zlib.crc32(f"{n}:{m['name']}".encode())
+            while mid in seen:
+                mid = "%08x" % ((int(mid, 16) + 1) & 0xFFFFFFFF)
+        seen.add(mid)
+        m["id"] = mid
+    return mini
+
+
 def new_challenge(fam_id, preset, founder, now):
     """A new challenge for a household: empty (Custom), or a copy of a preset's items."""
     if preset not in PRESET_KEYS:
@@ -306,6 +323,9 @@ def new_challenge(fam_id, preset, founder, now):
 
 
 # ---------- scoring ----------
+_INDEXES = {}     # id(History list) -> (list, length, by field, by subject, save times)
+
+
 @dataclasses.dataclass
 class Ctx:
     """What scoring reads: the neighborhood's Sims {guid: sim}, its History rows (past rows included), households,
@@ -318,6 +338,32 @@ class Ctx:
     now: float
     plays: list = dataclasses.field(default_factory=list)   # [(family id, time the game saved its lot)]
     loads: list = dataclasses.field(default_factory=list)   # lot visits [{"t", "family", "end"}] (end None: still there)
+
+    def _index(self):
+        """History rows grouped by field and by subject, built once per list (scoring asks per Sim many times: a
+        pass over every row each time took about 0.6 s a score with 90,000 rows). Rebuilt if rows are added. The
+        server keeps one History list per save and makes a new Ctx per request, so the index is kept by list."""
+        idx = _INDEXES.get(id(self.changes))
+        if idx is None or idx[0] is not self.changes or idx[1] != len(self.changes):
+            by_field, by_subject = collections.defaultdict(list), collections.defaultdict(list)
+            for r in self.changes:
+                by_field[r["field"]].append(r)
+                by_subject[r["subject"]].append(r)
+            saves = sorted({r["stamp"] for r in self.changes if r.get("source", "save") == "save"})
+            idx = (self.changes, len(self.changes), by_field, by_subject, saves)
+            while len(_INDEXES) >= 4:                   # a few neighborhoods' worth
+                _INDEXES.pop(next(iter(_INDEXES)))
+            _INDEXES[id(self.changes)] = idx
+        return idx
+
+    def of_field(self, field):
+        return self._index()[2].get(field, [])
+
+    def of_subject(self, subject):
+        return self._index()[3].get(subject, [])
+
+    def save_stamps(self):
+        return self._index()[4]
 
 
 # The lifetime-want memories (the save's memory names) and the aspiration each belongs to.
@@ -383,7 +429,7 @@ def _family(ctx, fam_id):
 def _names(ctx, fam):
     """Every name the household has had: a rename is the whole household changing name at one save."""
     names = {fam["name"]}
-    rows = [r for r in ctx.changes if r["field"] == "household"]
+    rows = ctx.of_field("household")
     while True:
         added = False
         by_key, at = collections.defaultdict(set), collections.defaultdict(list)
@@ -417,8 +463,8 @@ def members_over_time(ctx, fam_id, founder=None):
         return {}
     names = _names(ctx, fam)
     rows = collections.defaultdict(list)
-    for r in ctx.changes:
-        if r["field"] == "household" and (r["old"] in names) != (r["new"] in names):
+    for r in ctx.of_field("household"):
+        if (r["old"] in names) != (r["new"] in names):
             rows[r["subject"]].append(r)
     blood = {g for g, (role, _) in legacy_roles(ctx.sims, founder, ctx.notes).items() if role != "Spouse"}
     out = {}
@@ -448,13 +494,15 @@ def members_over_time(ctx, fam_id, founder=None):
     return out
 
 
-def _lived(spans, g, when):
-    """Was the Sim in the household then? when None = before the tracker."""
+def _lived(spans, g, when, saved=False):
+    """Was the Sim in the household then? when None = before the tracker. saved: a change a save showed, at that
+    save's time: one shown by the save that moved the Sim out happened before they left, so it counts (as one
+    shown by the save that moved them in counts there)."""
     for a, b in spans.get(g, ()):
         if when is None:
             if a == 0:
                 return True
-        elif a <= when and (b is None or when < b):
+        elif a <= when and (b is None or when < b or (saved and when == b)):
             return True
     return False
 
@@ -462,24 +510,26 @@ def _lived(spans, g, when):
 def _stamps(ctx, field):
     """{guid: first stamp} of a History field ("new" = born, "dead" = died)."""
     out = {}
-    for r in ctx.changes:
-        if r["field"] == field and r["subject"] not in out:
+    for r in ctx.of_field(field):
+        if r["subject"] not in out:
             out[r["subject"]] = r["stamp"]
     return out
 
 
-def memories_of(ctx, g):
+def memories_of(ctx, g, where=False):
     """[(kind, when)] for a Sim: past rows (undated), History memory rows (dated), and any of the Sim's memories
-    those don't explain (undated)."""
+    those don't explain (undated: from before v6.76 recorded memories, or a Sim first stored without them).
+    where: [(kind, when, src)], src "past", "save" or "left" (the unexplained ones)."""
     out = []
-    for r in ctx.changes:
-        if r["subject"] == g and r["field"] in ("past", "memory"):
-            out.append((r["old"].lstrip("*"), None if r["field"] == "past" else _when(r["stamp"])))
+    for r in ctx.of_subject(g):
+        if r["field"] in ("past", "memory"):
+            past = r["field"] == "past"
+            out.append((r["old"].lstrip("*"), None if past else _when(r["stamp"]), "past" if past else "save"))
     out.sort(key=lambda x: (x[1] is not None, x[1] or 0))
     extra = collections.Counter(m[0] for m in (ctx.sims.get(g) or {}).get("memories") or [])
-    extra.subtract(collections.Counter(k for k, _ in out))
-    out += [(k, None) for k, n in extra.items() for _ in range(max(n, 0))]
-    return out
+    extra.subtract(collections.Counter(k for k, _, _ in out))
+    out += [(k, None, "left") for k, n in extra.items() for _ in range(max(n, 0))]
+    return out if where else [(k, w) for k, w, _ in out]
 
 
 def reloads(ctx, fam_id):
@@ -496,6 +546,13 @@ def reloads(ctx, fam_id):
 
 
 GROWN = ("Teen", "Young Adult", "Adult", "Elder")
+
+
+BEFORE = "before"   # a check flag: a memory from before the tracker saw it arrive, of a Sim who moved in later
+
+
+def _check_note(check, usual):
+    return " (from before the tracker: check)" if check == BEFORE else usual if check else ""
 
 
 def _award(item, key, sim, text, when=None, units=1, check=False):
@@ -546,13 +603,21 @@ class _Run:
         out = []
         for g in sorted(self.spans):
             seen, undated, dated = collections.Counter(), collections.Counter(), collections.Counter()
-            for k, when in memories_of(self.ctx, g):
+            moved_in = min((a for a, _ in self.spans[g] if a), default=None)
+            for k, when, src in memories_of(self.ctx, g, where=True):
                 if when is None:
                     key, undated[k] = f"u{undated[k]}", undated[k] + 1
                 else:
                     key, dated[(k, when)] = f"t{when:g}" + (f".{dated[(k, when)]}" if dated[(k, when)] else ""), dated[(k, when)] + 1
-                if kinds(k) and _lived(self.spans, g, when):
+                if not kinds(k):
+                    continue
+                if _lived(self.spans, g, when, saved=src == "save"):
                     out.append((g, k, when, seen[k], key, self.unsure(g)))
+                    seen[k] += 1
+                elif src == "left" and moved_in is not None:
+                    # a memory the tracker never saw arrive, of a Sim who moved in later: it may be from before
+                    # they moved in, so it counts from the move-in, to check
+                    out.append((g, k, moved_in, seen[k], key, BEFORE))
                     seen[k] += 1
         return out
 
@@ -573,9 +638,11 @@ class _Run:
         if o.get("max_step"):
             step = min(step, o["max_step"])
         funds = self.fam.get("funds") or 0
-        if step <= 0 or funds <= 0:
+        # Advanced Legacy (the per-pack rule) rounds up "so you always start with at least 1 legacy point for money"
+        least = 1 if o.get("per_pack") else 0
+        if step <= 0 or (funds <= 0 and not least):
             return []
-        n = math.ceil(funds / step)
+        n = max(math.ceil(max(funds, 0) / step), least)
         return [_award(it, "funds", None, f"${funds:,} household funds, ${step:,} a point, rounded up "
                        "(money only: lot value isn't in the save)", self.ctx.now, n)]
 
@@ -590,7 +657,8 @@ class _Run:
     def memory(self, it):
         kinds = set(it["opts"].get("kinds") or [])
         once = it["opts"].get("once_per_sim")
-        return [_award(it, f"{g}:{k}:{key}", g, f"{_name(self.ctx, g)}: {k}" + (" (lived elsewhere: check)" if chk else ""), when, check=chk)
+        return [_award(it, f"{g}:{k}:{key}", g, f"{_name(self.ctx, g)}: {k}" + _check_note(chk, " (lived elsewhere: check)"),
+                       when, check=bool(chk))
                 for g, k, when, i, key, chk in self.family_memories(lambda k: k in kinds) if not (once and i)]
 
     def lifetime_want(self, it):
@@ -612,8 +680,8 @@ class _Run:
             if o.get("max_per_sim") and per[g] >= o["max_per_sim"]:
                 continue
             per[g] += 1
-            out.append(_award(it, f"{g}:{k}", g, f"{_name(self.ctx, g)}: {k}" + (" (check it was the lifetime want)" if check else ""),
-                              when, check=check))
+            out.append(_award(it, f"{g}:{k}", g, f"{_name(self.ctx, g)}: {k}"
+                              + _check_note(check, " (check it was the lifetime want)"), when, check=bool(check)))
         return out
 
     def _related(self, a, b):
@@ -718,7 +786,8 @@ class _Run:
             if i or (it["opts"].get("distinct") and career in seen):
                 continue
             seen.add(career)
-            out.append(_award(it, f"{g}:{career}", g, f"{_name(self.ctx, g)}: top of {career}", when, check=chk))
+            out.append(_award(it, f"{g}:{career}", g, f"{_name(self.ctx, g)}: top of {career}" + _check_note(chk, ""),
+                              when, check=bool(chk)))
         return out
 
     def death(self, it):
@@ -739,8 +808,8 @@ class _Run:
 
     def _live_asp(self):
         """Aspiration changes the bridge saw in the game (Re-Nu-You), of Sims living here then."""
-        return [r for r in self.ctx.changes
-                if r["field"] == "event" and r["old"] == "aspiration" and self._in_time(r["stamp"])
+        return [r for r in self.ctx.of_field("event")
+                if r["old"] == "aspiration" and self._in_time(r["stamp"])
                 and _lived(self.spans, r["subject"], _when(r["stamp"]))]   # "aspiration_free": University's, not counted
 
     def _asp_award(self, it, r, check):
@@ -753,19 +822,19 @@ class _Run:
         """Seen in the game: counted. Only seen between two saves: counted after a check. A save's change the game
         was seen making (a live event of that Sim since the save before) is the same one, counted once."""
         live = self._live_asp()
-        saves = sorted({r["stamp"] for r in self.ctx.changes if r.get("source", "save") == "save"})
+        saves = self.ctx.save_stamps()
         # University's free sophomore change, marked by the save that showed it (db.ingest): not counted
-        free = {(r["subject"], r["stamp"]) for r in self.ctx.changes if r["field"] == "sophomore"}
+        free = {(r["subject"], r["stamp"]) for r in self.ctx.of_field("sophomore")}
         out = [self._asp_award(it, r, False) for r in live]
-        for r in self.ctx.changes:
-            if (r["field"] != "aspiration" or r.get("source", "save") != "save" or not r["old"] or r["old"] == "Grow Up"
-                    or not self._in_time(r["stamp"]) or not _lived(self.spans, r["subject"], _when(r["stamp"]))):
+        for r in self.ctx.of_field("aspiration"):
+            if (r.get("source", "save") != "save" or not r["old"] or r["old"] == "Grow Up"
+                    or not self._in_time(r["stamp"]) or not _lived(self.spans, r["subject"], _when(r["stamp"]), saved=True)):
                 continue
             sim = self.ctx.sims.get(r["subject"]) or {}
             if sim.get("age") not in GROWN or (r["subject"], r["stamp"]) in free:
                 continue
-            prior = [t for t in saves if t < r["stamp"]]
-            before = max(prior) if prior else None
+            n = bisect.bisect_left(saves, r["stamp"])
+            before = saves[n - 1] if n else None
             if any(x["subject"] == r["subject"] and (before is None or x["stamp"] > before) and x["stamp"] <= r["stamp"]
                    for x in live):
                 continue
@@ -782,8 +851,8 @@ class _Run:
             subj = f"family:{self.c['fam']}"
             out = [_award(it, f"t{r['stamp']!r}", None, "Sim Shrink visit" + (f" at {r['new']}" if r["new"] else ""),
                           _when(r["stamp"]))
-                   for r in self.ctx.changes
-                   if r["field"] == "event" and r["old"] == "shrink" and r["subject"] == subj and self._in_time(r["stamp"])]
+                   for r in self.ctx.of_subject(subj)
+                   if r["field"] == "event" and r["old"] == "shrink" and self._in_time(r["stamp"])]
         elif ev == "reload":
             out = [_award(it, f"t{t!r}", None, "Lot left without saving (untick if you quit for a glitch)", _when(t))
                    for t, _ in reloads(self.ctx, self.c["fam"]) if self._in_time(t)]

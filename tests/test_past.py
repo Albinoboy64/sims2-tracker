@@ -138,7 +138,7 @@ class RouteTests(TempCase):
         self.assertEqual(self.opened, ["pick_folder"], "a typed path is ignored: only the picker chooses")
         self.opened.clear()
         self.assertEqual(self.req("POST", "/api/oldcopies", {"hood": self.home, "action": "zap"})[0], 400)
-        self.assertEqual(self.req("POST", "/api/oldcopies", {"hood": "1~X999", "action": "status"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/oldcopies", {"hood": "1~X999", "action": "status"})[0], 404)   # unknown: not found
         code, st = self.req("POST", "/api/oldcopies", {"hood": self.home, "action": "status"})
         self.assertEqual((code, st["copies"]), (200, []))
 

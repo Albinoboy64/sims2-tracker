@@ -1214,9 +1214,24 @@ const petLine = p => `${PET_ICON[p.species] || "🐾"} <b>${esc(p.first || "A pe
 const setHtml = (el, html) => { if (el && el._html !== html) { el.innerHTML = html; el._html = html; } };   // only when it changed
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const money = n => n == null || n === "" ? "" : "§" + Number(n).toLocaleString();
-const when = t => new Date(t * 1000).toLocaleString([], {weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit"});
-const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+// times from the tracker (seconds): "" for none (never 1970 or "Invalid Date")
+const okTime = t => typeof t === "number" && Number.isFinite(t) && t > 0;
+const when = t => okTime(t) ? new Date(t * 1000).toLocaleString([], {weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit"}) : "";
+const clock = t => okTime(t) ? new Date(t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
+/* One at a time: a second click (or Ctrl+Enter) while the first is still saving does nothing, and the button
+   is greyed out meanwhile. btn: the button, or a function finding it. */
+function oneAtATime(fn, btn) {
+  let busy = false;
+  return async (...a) => {
+    if (busy) return;
+    busy = true;
+    const b = typeof btn === "function" ? btn() : btn;
+    if (b) b.disabled = true;
+    try { return await fn(...a); } finally { busy = false; if (b?.isConnected) b.disabled = false; }
+  };
+}
 function dayName(t) {
+  if (!okTime(t)) return "";
   const d = new Date(t * 1000), today = new Date(), y = new Date();
   y.setDate(today.getDate() - 1);
   if (d.toDateString() === today.toDateString()) return "Today";
@@ -1224,7 +1239,16 @@ function dayName(t) {
   return d.toLocaleDateString([], {weekday: "long", day: "numeric", month: "long", year: "numeric"});
 }
 const store = {
-  get(k, d) { try { const v = localStorage.getItem("s2t." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  // a stored value of the wrong kind (from an older version, or edited by hand) gives the default instead
+  get(k, d) {
+    try {
+      const v = localStorage.getItem("s2t." + k);
+      if (v === null) return d;
+      const got = JSON.parse(v);
+      if (d != null && got != null && (typeof got !== typeof d || Array.isArray(got) !== Array.isArray(d))) return d;
+      return got;
+    } catch { return d; }
+  },
   set(k, v) { try { localStorage.setItem("s2t." + k, JSON.stringify(v)); } catch {} },
 };
 async function api(path, body) {
@@ -1232,7 +1256,7 @@ async function api(path, body) {
   let r;
   try { r = await fetch(path, opts); } catch { throw new Error("The tracker isn't answering. Is it still open?"); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), {status: r.status, body: j});
   return j;
 }
 let toastTimer;
@@ -1320,6 +1344,11 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.78", ["🔄 Updates are smoother: the tracker restarts by itself after Update Now and the page comes back on the new version. If a new version ever fails to start, the one before is put back and the tracker tells you once.",
+            "🚀 The window opens straight away while the tracker starts, and opening Sims 2 Tracker twice no longer starts it twice.",
+            "🎮 Every edition is told apart: the Ultimate Collection, the Legacy Collection on Steam or the EA app, and the disc game each get their own game files checked. If two copies share one save folder, the tracker asks once which one you play.",
+            "🏆 Challenges corrected: a memory from before the tracker of a Sim who moved in later counts from the day they moved in (marked to check); something seen in the same save as a Sim moving out now counts; Advanced money gives at least 1 point; and scores are much quicker to work out.",
+            "🛟 Steadier: switching neighborhoods quickly never mixes them up, a double click saves a note once, animations pause while the window is in the background, and a part that can't be shown says so instead of stopping the page."]],
   ["6.77", ["🎮 Challenges from the game: with TS2 Extender and the tracker bridge, Sim Shrink visits, reloads (a lot left without saving) and Re-Nu-You aspiration changes now count on a challenge by themselves, as you play. Untick a reload if you quit for a glitch.",
             "Counts you kept by hand still count, next to what the game showed. Kaching and Motherlode stay yours to count: the game doesn't let the tracker see money change while you play.",
             "🕘 History shows Sim Shrink visits and aspiration changes seen in the game. Press Update the bridge in 🧵 Custom Content → Game mods to get them."],
@@ -1647,7 +1676,7 @@ function cached(name, build) {
   return m[name] ??= build();
 }
 const simsByGuid = () => cached("sims", () => new Map(data.sims.map(s => [s.guid, s])));
-const fullName = s => `${s.first} ${s.last}`.trim() || "Unnamed Sim";
+const fullName = s => `${s?.first ?? ""} ${s?.last ?? ""}`.trim() || "Unnamed Sim";
 /* A progress bar: pct 0-100, or null when how far it has got can't be known (then a moving stripe). */
 function progHtml(pct, text, cls = "") {
   const known = pct != null && isFinite(pct), p = known ? Math.max(2, Math.min(100, Math.round(pct))) : 0;
@@ -1738,7 +1767,7 @@ function faceHtml(s, cls = "", plain = false) {
   const click = !plain && stages && stages.length ? ` data-faces="${s.guid}" role="button" tabindex="0" title="See ${esc(s.first)} at every life stage" aria-label="See ${esc(fullName(s))} at every life stage"` : "";
   if (data.faces?.includes(s.guid))
     return `<img class="face ${esc(s.gender || "")} ${cls}" src="/api/face/${encodeURIComponent(current)}/${s.guid}.jpg?v=${data.stamp}" alt="" loading="lazy"${click}>`;
-  const ini = ((s.first || "?")[0] + ((s.last || " ")[0])).trim().toUpperCase();
+  const ini = (([...(s.first || "?")][0]) + ([...(s.last || " ")][0])).trim().toUpperCase();   // whole characters: emoji aren't split
   return `<span class="face ${esc(s.gender || "")} ${cls}"${click || ' aria-hidden="true"'}>${esc(ini)}</span>`;
 }
 const STAGES = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"];
@@ -1783,6 +1812,8 @@ document.addEventListener("click", e => {   // capture: clicking a face only ope
 function locLabel(inst) {
   const same = instances.filter(i => i.label === inst.label);
   if (same.length < 2) return inst.label;
+  // two folders with one name: the game edition tells them apart (Ultimate Collection, Legacy Collection on Steam…)
+  if (inst.edition && same.filter(i => i.edition === inst.edition).length < 2) return `${inst.label} (${inst.edition})`;
   const parts = inst.path.split(/[\\/]/).filter(Boolean);
   return `${inst.label} (${parts.length > 2 ? parts[0] + "\\…\\" + parts[parts.length - 2] : inst.path})`;
 }
@@ -2108,7 +2139,8 @@ $("#main").addEventListener("click", e => {
 });
 
 async function select(id) {
-  current = id; store.set("hood", id); stamp = null; data = null; prevVals = new Map();
+  current = id; hoodGen++; store.set("hood", id); stamp = null; data = null; prevVals = new Map();
+  delete fbState[id]; chalBridgeAsked.delete(id);   // the Live link state is read again for the neighbourhood shown
   const h = hoods.find(x => x.id === id);
   if (h) { curLoc = h.instance; store.set("loc", curLoc); store.set("hoodIn" + curLoc, id); }
   closePanel(true); closeTree(); closeStats();
@@ -2120,13 +2152,17 @@ async function select(id) {
 }
 
 /* ================= live refresh ================= */
-let offline = false;
+let offline = false, hoodGen = 0;
 async function refresh(force) {
+  // A reply for the neighbourhood shown before a switch is dropped: it would show the old one's data (and send
+  // edits to the wrong one). hood and gen are this call's; after each wait they must still be the current ones.
+  const hood = current, gen = hoodGen, stale = () => hood !== current || gen !== hoodGen;
   try {
-    const s = await api(`/api/hood/${encodeURIComponent(current)}/stamp`);
+    const s = await api(`/api/hood/${encodeURIComponent(hood)}/stamp`);
+    if (stale()) return;
     const wasBusy = !!(progress && progress.busy);
     // The tracker was updated while this window was open: load the new version of the page.
-    if (s.version && pageVersion && s.version !== pageVersion && !panelDirty) { location.reload(); return; }
+    if (s.version && pageVersion && s.version !== pageVersion && !panelDirty && !document.hidden) { location.reload(); return; }
     pageVersion = pageVersion || s.version;
     const wasGame = gameOpen, wasPlaying = JSON.stringify(playingNow);
     progress = s.progress; gameOpen = !!s.game; playingNow = s.playing || null;
@@ -2135,7 +2171,9 @@ async function refresh(force) {
     if (wasBusy !== !!(progress && progress.busy) || wasGame !== gameOpen) setStatus();
     if (offline) { offline = false; force = true; }
     if (!force && s.stamp === stamp) return;
-    const d = await api(`/api/hood/${encodeURIComponent(current)}`);
+    if (!force && document.hidden && stamp !== null) return;   // a save while the window is hidden: drawn when it's shown again
+    const d = await api(`/api/hood/${encodeURIComponent(hood)}`);
+    if (stale()) return;
     const first = stamp === null, newSave = !first && d.stamp !== stamp;
     data = splitPets(d); stamp = d.stamp;
     if (newSave) saveSummary(d);
@@ -2155,6 +2193,7 @@ async function refresh(force) {
       else whatsNewCheck(pageVersion);
     }
   } catch (e) {
+    if (stale()) return;
     if (e.message === "no such neighborhood") {   // it left the game (🗂 Versions & Backups): show another one
       if (!verReopen) await loadHoods().catch(() => {});
       return;
@@ -2409,6 +2448,30 @@ function legacyAuto() {
   return map;
 }
 function render(flashChanges) {
+  try { renderInner(flashChanges); }
+  catch (e) {   // a drawing problem in the table: say so calmly, and keep the rest working
+    console.error(e); clientLog(e, "table");
+    $("#main").innerHTML = `<div class="empty"><h2>The table couldn't be shown</h2>Something in this save didn't look the way the tracker expected. The panels still work. Details are in tracker.log.</div>`;
+  }
+}
+/* The safety net: any error nobody caught is written to tracker.log (through /api/clientlog) and shown as one
+   calm message, at most once a minute. */
+let clientLogged = 0, clientNoticeAt = 0;
+function clientLog(e, where) {
+  if (clientLogged++ > 50) return;
+  const err = e?.reason ?? e?.error ?? e;
+  api("/api/clientlog", {where: String(where || "").slice(0, 80), message: String(err?.message ?? err).slice(0, 500),
+                         stack: String(err?.stack || "").slice(0, 2000)}).catch(() => {});
+}
+function clientTrouble(e) {
+  clientLog(e, e?.type === "unhandledrejection" ? "promise" : "page");
+  if (trackerClosed || Date.now() - clientNoticeAt < 60e3) return;
+  clientNoticeAt = Date.now();
+  toast("Something on this page didn't work. It's noted in tracker.log; the rest still works.", true, 6000);
+}
+window.addEventListener("error", clientTrouble);
+window.addEventListener("unhandledrejection", clientTrouble);
+function renderInner(flashChanges) {
   if (!data) return;
   { // "Where they live" only appears once a household lives in an attached area
     const sims = simsByGuid();
@@ -2507,14 +2570,17 @@ function openPanel(p) {
   if (panel && panelDirty && !confirm("You have unsaved typing. Leave it?")) return;
   closeMenus(); hideHover();
   if (!panel) lastFocus = document.activeElement;
-  panel = p; panelDirty = false;
+  if (panel?.f3d && panel !== p) f3dCloseViews();   // leaving the Baby Planner: its 3D faces let go
+  panel = p; panelDirty = false; panelStale = false;
   document.body.classList.add("panel-open");
   renderPanel();
+  if (p.kind === "challenge") chalBridgeCheck();
   setTimeout(() => $("#drawer .x")?.focus(), 60);
 }
 function closePanel(force) {
   if (!force && panelDirty && !confirm("You have unsaved typing. Close anyway?")) return;
   if (!panel) return;
+  if (panel.f3d) f3dCloseViews();
   panel = null; panelDirty = false;
   document.body.classList.remove("panel-open");
   lastFocus?.focus?.();
@@ -2567,14 +2633,16 @@ $("#drawer").addEventListener("click", e => {
 });
 function renderPanel() {
   if (!panel || !data) return;
-  try { renderPanelInner(); }
-  catch (e) {
-    console.error(e);
-    $("#dBody").innerHTML = `<div class="empty"><h2>This part couldn't be shown</h2>Something in your save didn't look the way the tracker expected. Everything else still works. Details are in the browser console.</div>`;
-  }
+  const shown = panel;
+  const failed = e => {
+    console.error(e); clientLog(e, "panel " + shown.kind);
+    if (panel === shown) $("#dBody").innerHTML = `<div class="empty"><h2>This part couldn't be shown</h2>Something in your save didn't look the way the tracker expected. Everything else still works. Details are in tracker.log (⚙ Settings → Open data folder).</div>`;
+  };
+  try { renderPanelInner()?.catch?.(failed); }   // the slow panels draw after a wait: their errors are caught too
+  catch (e) { failed(e); }
 }
 function renderPanelInner() {
-  ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
+  return ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     birthdays: renderBirthdaysPanel, health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
     pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel,
     versions: renderVersionsPanel, lots: renderLotsPanel, famous: renderFamousPanel, challenge: renderChallengePanel})[panel.kind]();
@@ -2648,7 +2716,7 @@ function renderSimPanel() {
           + hobbyHtml(s)
           + (g ? fact("Custom goal (tracker only)", (g.achieved_at ? "✓ " : "") + g.title, true) : ""))
       + group("School &amp; college", fact("School", s.school ? `${s.school} school` : "") + fact("School grade", s.grade ? `${s.grade}${GRADE_WORD[s.grade] ? " · " + GRADE_WORD[s.grade] : ""}` : "")
-          + (s.college ? fact("College", [s.college.major ? s.college.major + " major" : "", s.college.semester ? `${YEARS[Math.ceil(s.college.semester / 2) - 1]} year, semester ${s.college.semester} of 8` : ""].filter(Boolean).join(" · "), true) : ""))
+          + (s.college ? fact("College", [s.college.major ? s.college.major + " major" : "", s.college.semester ? `${YEARS[Math.ceil(s.college.semester / 2) - 1] || "College"} year, semester ${s.college.semester} of 8` : ""].filter(Boolean).join(" · "), true) : ""))
       + group("Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Family Funds", money(s.funds))
           + fact("Family friends", s.family_friends != null && s.playable ? `${s.family_friends} (careers need these for some promotions)` : "")
           + fact("Talent Badges", Object.entries(s.badges || {}).sort((a, b) => BADGE_RANK[b[1]] - BADGE_RANK[a[1]] || a[0].localeCompare(b[0]))
@@ -3070,15 +3138,20 @@ async function openCc(inst) {
 }
 $("#ccBtn").onclick = () => openCc();
 $("#ccGame").addEventListener("change", e => { ccInst = +e.target.value; ccRefresh(true); });
+let ccGen = 0;
 async function ccRefresh(autoStart) {
   clearTimeout(ccTimer);
   if (!ccOpen()) return;
+  // only the latest call draws (and keeps the 0.9 s timer going): one for another game, still waiting, is dropped
+  const inst = ccInst, gen = ++ccGen, stale = () => gen !== ccGen || inst !== ccInst || !ccOpen();
   let st;
-  try { st = await api(`/api/ccscan?instance=${ccInst}`); } catch (e) { $("#ccBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  try { st = await api(`/api/ccscan?instance=${inst}`); } catch (e) { if (!stale()) $("#ccBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  if (stale()) return;
   $("#ccTitle").textContent = `🧵 Custom content in ${st.game}`;
   if (st.state === "idle" && autoStart) {
     if (!st.exists) { $("#ccBody").innerHTML = ccEmpty(st); return; }
-    try { await api("/api/ccscan", {instance: ccInst}); } catch (e) { $("#ccBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    try { await api("/api/ccscan", {instance: inst}); } catch (e) { if (!stale()) $("#ccBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    if (stale()) return;
     return ccRefresh(false);
   }
   if (st.state === "running") {
@@ -3091,11 +3164,15 @@ async function ccRefresh(autoStart) {
   }
   if (st.state === "error") { $("#ccBody").innerHTML = `<p class="hint">${esc(st.error || "The check didn't finish.")}</p><button class="btn small" data-cc="start">Try again</button>`; return; }
   if (st.state === "stopped") { $("#ccBody").innerHTML = `<p class="hint">The check was stopped.</p><button class="btn small" data-cc="start">Check again</button>`; return; }
-  ccLast = st;
-  try { ccMods = await api(`/api/mods?instance=${ccInst}`); } catch { ccMods = null; }
-  try { ccSrc = await api(`/api/ccsources?instance=${ccInst}`); } catch { ccSrc = {sources: {}, update: {state: "idle"}}; }
-  try { ccArch = await api(`/api/ccarchive?instance=${ccInst}`); } catch { ccArch = null; }
+  let mods = null, src = {sources: {}, update: {state: "idle"}}, arch = null;
+  try { mods = await api(`/api/mods?instance=${inst}`); } catch {}
+  try { src = await api(`/api/ccsources?instance=${inst}`); } catch {}
+  try { arch = await api(`/api/ccarchive?instance=${inst}`); } catch {}
+  if (stale()) return;
+  ccLast = st; ccMods = mods; ccSrc = src; ccArch = arch;
   if (ccArch && ccArch.choice == null && st.report?.packages && !$("#ask").open) setTimeout(ccAskBackup, 300);
+  const a = document.activeElement;   // not while another box in the report is being typed in
+  if (a && $("#ccBody").contains(a) && a.matches("input:not(#ccQ), textarea, select")) return;
   renderCc();
 }
 /* A finding's files, each with a button to see it in File Explorer. Files that clash are listed in the
@@ -3268,16 +3345,17 @@ async function ccAside(files, why) {
   if (!await ask({title: `Put aside ${files.length === 1 ? "this file" : `${files.length} files`}?`,
       html: `<ul class="ask-list">${list}</ul><p>${files.length === 1 ? "It moves" : "They move"} out of your Downloads folder into the tracker's backup folder: nothing is deleted. Before the first change the tracker records every file in Downloads, so <b>↩ Undo</b> puts everything back exactly. The game must be closed.</p>`,
       ok: "📦 Put Aside"})) return;
-  let r = await fetch("/api/mods", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({instance: ccInst, action: "aside", files, reason: why || ""})});
-  let j = await r.json().catch(() => ({}));
-  if (r.status === 409 && j.used) {
+  const aside = more => api("/api/mods", {instance: ccInst, action: "aside", files, reason: why || "", ...more})
+    .catch(e => { if (e.status === 409 && e.body?.used) return {used: e.body.used}; toast(e.message || "That didn't work.", true); return null; });
+  let j = await aside({});
+  if (!j) return;
+  if (j.used) {
     const who = Object.entries(j.used).map(([file, u]) => `<li><b>${esc(file)}</b>: ${esc(u.sims.slice(0, 10).map(([h, n]) => `${n} (${h})`).concat(u.lots.slice(0, 10).map(([h, l, o]) => `${o} on ${l}, or was (${h})`)).join(", "))}</li>`).join("");
     if (!await ask({title: "Your neighborhoods use these files", danger: true, ok: "Put Aside Anyway",
         html: `<ul class="ask-list">${who}</ul><p>Without them, those Sims lose that hair or clothing in game (the game picks something else) and the objects vanish from their lots. <b>↩ Undo</b> brings the files back, but if you play and save in between, the game may already have changed those Sims and lots.</p>`})) return;
-    r = await fetch("/api/mods", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({instance: ccInst, action: "aside", files, reason: why || "", confirm_used: true})});
-    j = await r.json().catch(() => ({}));
+    j = await aside({confirm_used: true});
+    if (!j || j.used) return;
   }
-  if (!r.ok) return toast(j.error || "That didn't work.", true);
   toast(`📦 Put aside ${j.moved} file${j.moved === 1 ? "" : "s"}. ↩ Undo is at the top.`);
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
@@ -3314,7 +3392,8 @@ async function askAfterPlay() {
   let res;
   try { res = await api("/api/mods/pending"); } catch { return; }
   const p = res.pending?.[0];
-  if (!p) return;
+  // Things may have changed while the tracker answered: another question opened, the window hid, the game started.
+  if (!p || modsAsking || trackerClosed || document.hidden || $("#ask").open || gameOpen) return;
   modsAsking = true;
   try {
     const n = p.open.actions.length;
@@ -3387,14 +3466,14 @@ function renderCc() {
     const [icon, title, about] = CC_KIND[k] || ["•", k, ""];
     const list = groups[k];
     return `<section class="cc-group"><h3>${icon} ${title} <span class="count">${list.length}</span> <span class="lvl ${list[0].level}">${CC_LEVEL[list[0].level]}</span></h3>${about ? `<p>${about}</p>` : ""}`
-      + list.slice(0, 200).map(f => `<div class="cc-item ${f.level}">`
+      + list.slice(0, 50).map(f => `<div class="cc-item ${f.level}">`
         + ccFilesHtml(f)
         + `<p>${esc(f.detail)}</p>`
         + (f.why ? `<details class="cc-why"><summary>🏁 Why that one probably wins</summary><p>${esc(f.why)}</p><p>${esc(f.how)}</p></details>` : "")
         + `<p class="what">👉 ${esc(f.what)}</p>`
         + (f.items?.length ? `<details><summary>What exactly (${f.items.length})</summary><ul>${f.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "")
         + `</div>`).join("")
-      + (list.length > 200 ? `<p class="hint">…and ${list.length - 200} more. Use the search box to find one.</p>` : "") + `</section>`;
+      + (list.length > 50 ? `<p class="hint">…and ${list.length - 50} more. Use the search box to find one.</p>` : "") + `</section>`;
   }).join("") || (r.findings.length ? `<p class="hint">Nothing matches.</p>` : "");
   html += `<p class="hint" style="margin-top:18px">Read from <code>${esc(r.folder)}</code>${st.finished ? `, ${esc(when(st.finished))}` : ""}. Checking only reads these files. The tracker only moves one when you click 📦 Put aside, ⬇ Update or ↩ Put back, and never deletes one: you can undo each change.
     Files load in alphabetical order, and when two mods change the same thing the one loading last usually wins.</p>
@@ -3478,7 +3557,8 @@ $("#ccBody").addEventListener("click", async e => {
   try { await api("/api/ccscan", {instance: ccInst, action: b.dataset.cc}); } catch (err) { return toast(err.message, true); }
   ccRefresh(false);
 });
-$("#ccBody").addEventListener("input", e => { if (e.target.id === "ccQ") { ccQuery = e.target.value; renderCc(); } });
+let ccQTimer = 0;   // the report is drawn again 150 ms after the last key, not on every key
+$("#ccBody").addEventListener("input", e => { if (e.target.id === "ccQ") { ccQuery = e.target.value; clearTimeout(ccQTimer); ccQTimer = setTimeout(renderCc, 150); } });
 function closeCc() {
   if (!ccOpen()) return;
   clearTimeout(ccTimer);
@@ -3565,9 +3645,12 @@ async function showArea(key) {
   renderAreaTabs();
   let g = MAP.geo[MAP.area];
   if (!g) {
+    const area = MAP.area, hood = mapKey(), geo = MAP.geo;
     $("#mapSide").innerHTML = progHtml(null, "Reading the map from your save");
-    try { g = MAP.geo[MAP.area] = await api(`/api/hood/${mapKey()}/map/${encodeURIComponent(MAP.area)}.json`); }
-    catch (e) { $("#mapSide").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    try { g = await api(`/api/hood/${hood}/map/${encodeURIComponent(area)}.json`); }
+    catch (e) { if (MAP.area === area && mapOpen()) $("#mapSide").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    geo[area] = g;
+    if (!mapOpen() || MAP.area !== area || mapKey() !== hood || MAP.geo !== geo) return;   // another area was picked meanwhile
   }
   const cv = $("#mapCanvas"), c = cv.getContext("2d");
   if (!MAP.base[MAP.area]) MAP.base[MAP.area] = drawMapBase(g);
@@ -3790,7 +3873,11 @@ $("#mapPlay").onclick = () => {
   if (MAP.play) return stopPlay();
   if (atLatest()) goTime(0);
   $("#mapPlay").textContent = "⏸ Pause";
-  MAP.play = setInterval(() => { if (!mapOpen() || atLatest()) return stopPlay(); goTime(MAP.idx + 1); }, reduceMotion() ? 2500 : 1300);
+  MAP.play = setInterval(() => {
+    if (!mapOpen() || atLatest()) return stopPlay();
+    if (document.hidden || !document.hasFocus()) return;   // paused while the window is in the background
+    goTime(MAP.idx + 1);
+  }, reduceMotion() ? 2500 : 1300);
 };
 function reduceMotion() { return matchMedia("(prefers-reduced-motion: reduce)").matches; }
 /* The side panel: what changed at this step, or the chosen lot then (and its whole story at the latest step). */
@@ -3986,7 +4073,7 @@ async function loadStory(s) {
   body.innerHTML = `<p class="hint">Loading…</p>`;
   let changes = [];
   try { changes = (await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(s.guid)}&limit=2000`)).changes; }
-  catch (e) { body.innerHTML = `<p class="hint">Couldn't load the story: ${esc(e.message)}</p>`; return; }
+  catch (e) { if (panel?.guid === s.guid && panel.tab === "story") body.innerHTML = `<p class="hint">Couldn't load the story: ${esc(e.message)}</p>`; return; }
   if (panel?.guid !== s.guid || panel.tab !== "story") return;
   const sims = simsByGuid(), nm = g => sims.get(g) ? fullName(sims.get(g)) : null;
   const have = new Set(data.face_stages?.[s.guid] || []);
@@ -4027,6 +4114,7 @@ function storySave(st) {
   c.fillStyle = "#1c2620"; c.font = "14px Segoe UI, system-ui, sans-serif";
   lines.forEach(l => { c.fillText(l, pad, y); y += 22; });
   cv.toBlob(blob => {
+    if (!blob) return toast("Couldn't make the picture. Try again, or try a shorter story.", true);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `${fullName(s)} story.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
@@ -4749,7 +4837,10 @@ async function f3dLoad(A, B) {
   try {
     const first = await api("/api/face3d/status?retry=1");
     if (first.error) throw new Error(first.error);
-    while (first.state !== "ready") {   // the very first time, wait for the game's 3D files to be read
+    // the very first time, wait for the game's 3D files to be read: up to 10 minutes, and only while it's on screen
+    for (let t0 = Date.now(); first.state !== "ready";) {
+      if (panel?.f3d !== st) throw new Error("");
+      if (Date.now() - t0 > 10 * 60e3) throw new Error("Reading the game's 3D files is taking too long. Try again later.");
       const s = await api("/api/face3d/status");
       if (s.error) throw new Error(s.error);
       if (s.state === "ready") break;
@@ -4771,6 +4862,18 @@ async function f3dLoad(A, B) {
 }
 /* The chosen expression on every face shown (the family tree and the bigger view), straight away. */
 let f3dViews = [];
+/* Each 3D face holds a WebGL context and the browser allows only about 16: the old ones are let go before new
+   ones are drawn, and when the panel closes or moves on from the Baby Planner. */
+function f3dCloseViews() {
+  for (const v of f3dViews) try { v.close(); } catch {}
+  f3dViews = [];
+  f3dTexIdle();
+}
+let f3dTexTimer = 0;
+function f3dTexIdle() {   // the decoded textures (up to about 160 MB) go after 10 minutes without 3D faces
+  clearTimeout(f3dTexTimer);
+  f3dTexTimer = setTimeout(() => { if (!f3dViews.length) F3D_TEX.clear(); }, 10 * 60e3);
+}
 function f3dExpress() {
   const st = panel?.f3d, pose = st?.expr ? st.data?.expressions?.[st.expr] || null : null;
   for (const v of [...f3dViews, f3dBigView]) if (v) { v.express(pose); v.draw(v.yaw, v.tilt, v.zoom); }
@@ -4804,6 +4907,7 @@ function f3dShow(d, A, B) {
     + `<small class="hint">${d.first_born ? "A copy of their first child's genes and face; boy or girl is still 50/50."
       : "The game's real baby will be one of these possibilities: it rolls them with its own dice at the birth. 🎲 Another child shows another."}</small></div>`;
   const ref = f3dRef(d);
+  for (const v of f3dViews) try { v.close(); } catch {}
   const views = f3dViews = [...out.querySelectorAll("canvas[data-f3d]")].map((c, i) => f3dView(c, d.stages[i], ref))
     .concat([...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp], ref)))
     .concat([...out.querySelectorAll("canvas[data-f3dt]")].map(c => f3dView(c, d.twin.stages[+c.dataset.f3dt], ref)));
@@ -4905,7 +5009,7 @@ function f3dTex(id) {
   if (!F3D_TEX.has(id)) {
     // oldest first, keeping about 160 MB of decoded textures (a 1024-pixel outfit is 4 MB)
     while (F3D_TEX.size > 40) F3D_TEX.delete(F3D_TEX.keys().next().value);
-    F3D_TEX.set(id, fetch(`/api/face3d/tex/${encodeURIComponent(id)}.bin`).then(r => r.ok ? r.arrayBuffer() : null).then(buf => {
+    const got = fetch(`/api/face3d/tex/${encodeURIComponent(id)}.bin`).then(r => r.ok ? r.arrayBuffer() : null).then(buf => {
       if (!buf || buf.byteLength < 16) return null;
       const v = new DataView(buf);
       if (v.getUint32(0, true) !== 0x58543253) return null;   // "S2TX"
@@ -4915,7 +5019,9 @@ function f3dTex(id) {
       cv.width = w; cv.height = h;
       cv.getContext("2d").putImageData(new ImageData(rgba, w, h), 0, 0);
       return cv;
-    }).catch(() => null));
+    }).catch(() => null);
+    F3D_TEX.set(id, got);
+    got.then(cv => { if (!cv && F3D_TEX.get(id) === got) F3D_TEX.delete(id); });   // a failure isn't kept: tried again next time
   }
   return F3D_TEX.get(id);
 }
@@ -5150,7 +5256,7 @@ function f3dBig(d, A, B, key) {
   let yaw = 0, tilt = 0, zoom = 1, spin = null;
   const ref = f3dRef(d);
   const draw = () => f3dBigView?.draw(yaw, tilt, zoom);
-  const stopSpin = () => { if (spin) cancelAnimationFrame(spin.raf); spin = null; const b = $("#f3dSpin"); if (b) b.setAttribute("aria-pressed", "false"); };
+  const stopSpin = () => { if (spin) { cancelAnimationFrame(spin.raf); clearTimeout(spin.raf); } spin = null; const b = $("#f3dSpin"); if (b) b.setAttribute("aria-pressed", "false"); };
   const wears = it => {
     if (it.key[0] !== "p") return it.stage.body ? "an outfit picked from the game's" : "";
     const hair = it.stage.hair?.own, outfit = it.stage.body?.own;
@@ -5183,8 +5289,19 @@ function f3dBig(d, A, B, key) {
     draw();
     const spinOn = () => {
       const t0 = performance.now(), y0 = yaw;
-      const step = now => { yaw = Math.sin(Math.asin(Math.max(-1, Math.min(1, y0 / 1.2))) + (now - t0) / 1600) * 1.2; draw(); spin.raf = requestAnimationFrame(step); };
-      spin = {raf: requestAnimationFrame(step)};
+      let away = 0, last = t0;   // time spent in the background, when the spin pauses
+      const me = {};
+      const step = now => {
+        if (spin !== me) return;
+        if (document.hidden || !document.hasFocus()) {
+          away += Math.max(0, now - last); last = now;
+          me.raf = setTimeout(() => { if (spin === me) me.raf = requestAnimationFrame(step); }, 250); return;
+        }
+        last = now;
+        yaw = Math.sin(Math.asin(Math.max(-1, Math.min(1, y0 / 1.2))) + (now - t0 - away) / 1600) * 1.2; draw(); me.raf = requestAnimationFrame(step);
+      };
+      spin = me;
+      me.raf = requestAnimationFrame(step);
       $("#f3dSpin").setAttribute("aria-pressed", "true");
     };
     $("#f3dSpin").onclick = () => spin ? stopSpin() : spinOn();
@@ -5373,7 +5490,7 @@ function notesHtml(subject, who, famId) {
   const list = notesFor(subject);
   const anyPics = (data.pictures || []).length;
   return `<div class="note-new"><label class="sr" for="noteText">New note</label>`
-    + `<textarea id="noteText" placeholder="Write a note about ${esc(who)}… stories, birthdays, plans, anything you like"></textarea>`
+    + `<textarea id="noteText" maxlength="20000" placeholder="Write a note about ${esc(who)}… stories, birthdays, plans, anything you like"></textarea>`
     + `<div class="pics" id="notePicked" style="margin-top:8px"></div>`
     + `<div class="row"><span class="hint" style="margin:0">Tip: press Ctrl + Enter to add it.</span><span class="spacer"></span>`
     + (anyPics ? `<button class="btn" id="notePicsBtn" title="Add photos from Storytelling mode and family albums">📷 Add Photos</button>` : "")
@@ -5387,6 +5504,14 @@ function noteItem(n) {
     + `<div class="meta"><span>${when(n.created)}${n.updated - n.created > 2 ? " · edited " + when(n.updated) : ""}</span>`
     + `<span class="spacer"></span><button class="btn link small" data-note-act="edit">Edit</button><button class="btn link small danger" data-note-act="delete">Delete</button></div></li>`;
 }
+/* Notes can be long, but not endless (20,000 characters): a count shows once one gets near that. */
+function noteCounter(ta) {
+  const c = document.createElement("small");
+  c.className = "hint note-count"; c.setAttribute("aria-live", "polite");
+  ta.after(c);
+  const show = () => { const n = ta.value.length; c.textContent = n > 18000 ? `${n.toLocaleString()} of 20,000 characters` : ""; };
+  ta.addEventListener("input", show); show();
+}
 function wireNotes(subject, famId) {
   const ta = $("#noteText");
   let picked = [];
@@ -5395,12 +5520,13 @@ function wireNotes(subject, famId) {
   const dirty = () => { panelDirty = !!ta.value.trim() || picked.length > 0; };
   ta.addEventListener("input", dirty);
   const reload = async msg => { panelDirty = false; toast(msg); await refresh(true); renderPanel(); };
-  const add = async () => {
+  const add = oneAtATime(async () => {
     const text = ta.value.trim();
     if (!text && !picked.length) { ta.focus(); return toast("Write something first", true); }
     try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, text, pics: picked}); await reload("Note added ✓"); }
     catch (e) { toast("Couldn't save the note: " + e.message, true); }
-  };
+  }, () => $("#noteAdd"));
+  noteCounter(ta);
   const drawPicker = all => {
     const pics = (data.pictures || []).filter(p => all || famId == null || p.family === famId);
     $("#notePicker").innerHTML = `<div class="picker"><div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">`
@@ -5426,15 +5552,18 @@ function wireNotes(subject, famId) {
   }, true);
   $("#noteAdd").onclick = add;
   ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); add(); } });
+  let noteBusy = false;   // one save or delete at a time
   $("#dBody").querySelector(".notes")?.addEventListener("click", async e => {
     const b = e.target.closest("[data-note-act]");
-    if (!b) return;
+    if (!b || noteBusy) return;
+    noteBusy = true;
+    try {
     const li = b.closest("[data-note]"), id = +li.dataset.note;
     const note = notesFor(subject).find(n => n.id === id);
     const act = b.dataset.noteAct;
     if (act === "edit") {
       panelDirty = true;
-      li.innerHTML = `<label class="sr" for="edit-${id}">Edit note</label><textarea id="edit-${id}">${esc(note.text)}</textarea>`
+      li.innerHTML = `<label class="sr" for="edit-${id}">Edit note</label><textarea id="edit-${id}" maxlength="20000">${esc(note.text)}</textarea>`
         + `<div class="meta"><span class="spacer"></span><button class="btn small" data-note-act="cancel">Cancel</button><button class="btn primary small" data-note-act="save">Save</button></div>`;
       li.querySelector("textarea").focus();
     } else if (act === "cancel" || act === "no") {
@@ -5452,6 +5581,7 @@ function wireNotes(subject, famId) {
       try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, delete: true}); await reload("Note deleted"); }
       catch (e) { toast("Couldn't delete: " + e.message, true); }
     }
+    } finally { noteBusy = false; }
   });
 }
 
@@ -5509,7 +5639,7 @@ function goalHtml(s) {
     + `<label for="gKind">Done when</label><select id="gKind">${Object.entries(OPTS.rules).map(([k, v]) => opt(k, v, k === rule.kind)).join("")}</select>`
     + `<label class="gp gp-career_level" for="gCareer">Career</label><div class="row2 gp gp-career_level"><select id="gCareer">${OPTS.careers.map(n => opt(n, n, n === rule.career)).join("")}</select>`
     + `<select id="gLevel" aria-label="Level" style="max-width:110px">${[...Array(10)].map((_, i) => opt(i + 1, "Level " + (i + 1), i + 1 === (rule.level || 10))).join("")}</select></div>`
-    + `<label class="gp gp-funds" for="gAmount">At least §</label><input class="gp gp-funds" id="gAmount" type="number" min="0" step="1000" value="${Number(rule.amount) || 100000}">`
+    + `<label class="gp gp-funds" for="gAmount">At least §</label><input class="gp gp-funds" id="gAmount" type="number" min="0" step="1000" value="${Number.isFinite(Number(rule.amount ?? NaN)) ? Number(rule.amount) : 100000}">`
     + `<label class="gp gp-age" for="gAge">Life stage</label><select class="gp gp-age" id="gAge">${OPTS.ages.map(a => opt(a, a, a === rule.age)).join("")}</select>`
     + `<label class="gp gp-aspiration" for="gAsp">Aspiration</label><select class="gp gp-aspiration" id="gAsp">${OPTS.aspirations.map(a => opt(a, a, a === rule.aspiration)).join("")}</select>`
     + `<label class="gp gp-manual" for="gDone">Done?</label><label class="gp gp-manual" style="color:inherit"><input id="gDone" type="checkbox" ${rule.done ? "checked" : ""} style="width:auto"> Tick when it happens</label>`
@@ -5522,16 +5652,20 @@ function wireGoal(s) {
   const show = () => document.querySelectorAll("#dBody .gp").forEach(el => { el.style.display = el.classList.contains("gp-" + kind.value) ? "" : "none"; });
   kind.onchange = show; show();
   $("#dBody").querySelectorAll("input, select").forEach(el => el.addEventListener("input", () => { panelDirty = true; }));
-  const send = async (title, rule, msg) => {
+  const send = oneAtATime(async (title, rule, msg) => {
     try { await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title, rule}); panelDirty = false; toast(msg); await refresh(true); renderPanel(); }
     catch (e) { toast("Couldn't save: " + e.message, true); }
-  };
+  }, () => $("#gSave"));
   $("#gSave").onclick = () => {
     const title = $("#gTitle").value.trim();
     if (!title) { $("#gTitle").focus(); return toast("Give the goal a name first", true); }
     const k = kind.value, rule = {kind: k};
     if (k === "career_level") { rule.career = $("#gCareer").value; rule.level = +$("#gLevel").value; }
-    if (k === "funds") rule.amount = Math.max(0, parseInt($("#gAmount").value, 10) || 0);
+    if (k === "funds") {
+      const n = Number($("#gAmount").value.trim() || NaN);
+      if (!Number.isFinite(n)) { $("#gAmount").focus(); return toast("Type an amount of simoleons, such as 100000", true); }
+      rule.amount = Math.max(0, Math.round(n));
+    }
     if (k === "age") rule.age = $("#gAge").value;
     if (k === "aspiration") rule.aspiration = $("#gAsp").value;
     if (k === "manual") rule.done = $("#gDone").checked;
@@ -5762,7 +5896,7 @@ async function renderHealthPanel() {
   try { [res, , bk, fb] = await Promise.all([api(`/api/hood/${encodeURIComponent(current)}/health`), loadHealth(),
                                           api(`/api/hood/${encodeURIComponent(current)}/backups`).catch(() => null),
                                           api(`/api/hood/${encodeURIComponent(current)}/firstborn`).catch(() => null)]); }
-  catch (e) { $("#dBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  catch (e) { if (panel?.kind === "health") $("#dBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
   if (panel?.kind !== "health") return;
   const findings = res.findings;
   if (fb) fbState[current] = fb;
@@ -5819,7 +5953,7 @@ function fbFinding(fb) {
   if (fb.fix === "extender") return {level: "info", title: `✅ TS2 Extender ${fb.note?.installed || "(version unknown)"}`, names: [],
     detail: "TS2 Extender is installed, so every baby gets fresh genetics dice." + (fb.note?.kind === "update" ? ` Version ${fb.note.latest} is out: the note at the top of the main screen updates it.` : ""),
     advice: fb.note?.installed ? "" : "🧵 Custom Content → Game mods can check for the latest version, or reinstall it."};
-  const found = fb.fix ? (fb.fix === "official" ? "fixed in your game's version" : fb.fix === "manual" ? "you've said it's fixed another way" : FB_NAME[fb.fix] + " found") : "";
+  const found = fb.fix ? (fb.fix === "official" ? "fixed in your game's version" : fb.fix === "manual" ? "you've said it's fixed another way" : (FB_NAME[fb.fix] || "A fix") + " found") : "";
   return {level: "info", title: `First-Born fix: ${found ? "found" : "not found"}`, names: [],
     detail: found ? `${found[0].toUpperCase() + found.slice(1)}, so every baby gets fresh genetics dice.`
       : "Without a fix, the first baby born each time you load the game copies the couple's first child (same colours and face).",
@@ -6031,7 +6165,7 @@ async function renderSettingsPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">⚙</span><div class="d-title"><h2 id="dName">Settings</h2><p>Backups, updates, reminders and your Sims 2 folders</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   let st;
-  try { st = await api("/api/status"); } catch (e) { $("#dBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  try { st = await api("/api/status"); } catch (e) { if (panel?.kind === "settings") $("#dBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
   if (panel?.kind !== "settings") return;
   const all = st.instances;
   const shown = all.filter(i => !i.hidden), hidden = all.filter(i => i.hidden);
@@ -6040,7 +6174,7 @@ async function renderSettingsPanel() {
     <p class="hint" style="margin-top:0">The tracker finds these by itself. Each one keeps its own neighborhoods, so copies and backups never get mixed up.</p>`
     + shown.map(i => `<div class="loc-row${i.enabled ? "" : " off"}" data-inst="${i.id}">
         <label class="sr" for="ln-${i.id}">Name</label><input class="name" id="ln-${i.id}" value="${esc(i.label)}" maxlength="80" data-inst-label="${i.id}" title="Click to rename">
-        <div class="path">${esc(i.path)}<br>${i.hood_count} neighborhood${i.hood_count === 1 ? "" : "s"} · ${i.available ? "folder found" : "⚠ folder not found right now"} · ${i.source === "manual" ? "added by you" : "found automatically"}</div>
+        <div class="path">${esc(i.path)}<br>${(e => e ? esc(e) + " · " : "")(instances.find(x => x.id === i.id)?.edition)}${i.hood_count} neighborhood${i.hood_count === 1 ? "" : "s"} · ${i.available ? "folder found" : "⚠ folder not found right now"} · ${i.source === "manual" ? "added by you" : "found automatically"}</div>
         <div class="btns"><label class="switch"><input type="checkbox" data-inst-watch="${i.id}" ${i.enabled ? "checked" : ""}> Watch for new saves</label>
         <span class="spacer"></span>${i.available ? `<button class="btn small" data-inst-open="${i.id}">📂 Open folder</button>` : ""}
         <button class="btn small" data-inst-hide="${i.id}" title="Hide this folder from the tracker. Nothing is deleted.">Hide</button></div></div>`).join("")
@@ -6131,12 +6265,12 @@ function choose({title, html, options}) {
 /* ---------- neighborhood versions & backups ---------- */
 /* A question in a pop-up box. Resolves to the typed text (or true when there's nothing to type), or null if cancelled.
    mustType: the OK button only works once that exact text (any capitals) is typed. */
-function ask({title, html, ok, no, danger, input, mustType, blocked}) {
+function ask({title, html, ok, no, danger, input, mustType, blocked, info}) {
   return new Promise(resolve => {
     const d = $("#ask");
     d.innerHTML = `<form><h2 id="askTitle">${esc(title)}</h2><div class="ask-body">${html || ""}</div>`
       + (input ? `<label class="ask-field">${esc(input.label)}<input id="askIn" maxlength="80" autocomplete="off" spellcheck="false" value="${esc(input.value || "")}" placeholder="${esc(input.placeholder || "")}"></label>` : "")
-      + `<div class="ask-btns"><button type="button" class="btn" id="askNo">${esc(no || "Cancel")}</button><button type="submit" class="btn ${danger ? "danger-fill" : "primary"}" id="askOk">${esc(ok)}</button></div></form>`;
+      + `<div class="ask-btns">${info ? "" : `<button type="button" class="btn" id="askNo">${esc(no || "Cancel")}</button>`}<button type="submit" class="btn ${danger ? "danger-fill" : "primary"}" id="askOk">${esc(ok || "Close")}</button></div></form>`;
     const inp = $("#askIn"), okb = $("#askOk");
     const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
     const check = () => { okb.disabled = !!blocked || (mustType != null ? !same(inp.value, mustType) : !!inp && !inp.value.trim()); };
@@ -6152,7 +6286,7 @@ function ask({title, html, ok, no, danger, input, mustType, blocked}) {
   });
 }
 
-let verData = null, verTimer = null, verJobTimer = null, verResult = null, verReopen = null;
+let verData = null, verTimer = null, verJobTimer = null, verResult = null, verReopen = null, verJobFails = 0;
 const verOpenBk = new Set(), verSeenHome = new Set();   // which backup lists are open, and which neighborhoods have been shown
 const vSize = n => !n ? "" : n > 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
 const vDate = t => new Date(t * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"});
@@ -6175,7 +6309,7 @@ async function renderVersionsPanel() {
   $("#dActions").innerHTML = ""; setTabs([]);
   if (!verData) $("#dBody").innerHTML = `<p class="hint">Loading…</p>`;
   try { verData = await api(`/api/versions?inst=${curLoc}`); }
-  catch (e) { $("#dBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  catch (e) { if (panel?.kind === "versions") $("#dBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
   if (panel?.kind !== "versions") return;
   renderVersionsBody();
 }
@@ -6343,11 +6477,17 @@ async function verRun(body) {
 async function watchVersionJob() {
   clearTimeout(verJobTimer);
   let r;
-  try { r = await api(`/api/versions?inst=${curLoc}`); } catch { verJobTimer = setTimeout(watchVersionJob, 1500); return; }
+  try { r = await api(`/api/versions?inst=${curLoc}`); verJobFails = 0; }
+  catch {   // the tracker is busy or restarting: keep asking for a while, then stop
+    if (++verJobFails < 60) verJobTimer = setTimeout(watchVersionJob, 1500);
+    else { verJobFails = 0; toast("⚠ The tracker stopped answering. Open Versions & Backups again to see how the change went.", true, 9000); }
+    return;
+  }
   if (panel?.kind === "versions") { verData = r; renderVersionsBody(); }
   if (r.job?.running) { verJobTimer = setTimeout(watchVersionJob, 800); return; }
-  verResult = r.job;
-  toast((r.job.ok ? "✓ " : "⚠ ") + r.job.message, !r.job.ok);
+  // A tracker that restarted has no record of the job: the Versions screen shows how things stand.
+  verResult = r.job?.message ? r.job : null;
+  if (verResult) toast((verResult.ok ? "✓ " : "⚠ ") + verResult.message, !verResult.ok);
   // The neighborhood strip and table follow the change (the one shown may have left the game).
   try {
     const res = await api("/api/hoods");
@@ -6505,7 +6645,7 @@ $("#dBody").addEventListener("change", async e => {
     const name = t.value.trim();
     if (!name) { t.value = verFind(t.dataset.verRename).v?.name || ""; return toast("A version needs a name", true); }
     try { await api("/api/versions", {action: "rename", key: t.dataset.verRename, name}); toast("Renamed ✓"); const res = await api("/api/hoods"); hoods = res.hoods; storedOnly = res.stored_only || []; renderHoods(); renderVersionsPanel(); }
-    catch (err) { toast(err.message, true); }
+    catch (err) { t.value = verFind(t.dataset.verRename).v?.name || t.defaultValue; toast(err.message, true); }   // the old name back
   } else if (t.id === "bkAuto") {
     api("/api/backup-settings", {auto: t.checked}).then(() => toast(t.checked ? "Automatic backups on" : "Automatic backups off")).catch(err => toast(err.message, true));
   } else if (t.id === "dataCopies") {
@@ -6562,6 +6702,7 @@ $("#dBody").addEventListener("focusout", async e => {
   if (!n) return;
   const v = n.value.trim();
   if (!v) { renderPanel(); return; }
+  if (v === (instances.find(i => i.id === +n.dataset.instLabel)?.label || "")) return;   // not changed
   try { await api(`/api/locations/${n.dataset.instLabel}`, {label: v}); }
   catch (err) { toast(err.message, true); renderPanel(); return; }
   toast("Renamed ✓"); instances = instances.map(i => i.id === +n.dataset.instLabel ? {...i, label: v} : i); renderHoods();
@@ -6587,7 +6728,10 @@ $("#settingsBtn").onclick = () => openPanel({kind: "settings"});
 async function quitTracker() {
   if (!confirm("Close the Sims 2 Tracker? Start it again any time with Sims 2 Tracker.exe (or Start Tracker.bat).")) return;
   trackerClosed = true;
-  try { await api("/api/quit", {}); } catch {}
+  try {   // this run's token: the page can only close the tracker it came from
+    const st = await api("/api/status");
+    await api("/api/quit", {instance: st.instance});
+  } catch {}
   closePanel(true);
   document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>The tracker is closed 👋</h2><p>Your notes and history are safe. Start it again any time with <b>Sims 2 Tracker.exe</b>. You can close this window.</p></div>`;
   setTimeout(() => window.close(), 1500);
@@ -7471,8 +7615,17 @@ async function loadChallenges() {
 function setChal(r, hood) {
   chal = {...r, hood};
   render();
-  if (panel && ["challenge", "family"].includes(panel.kind) && !panelDirty) renderPanel();
+  // not while a box in the panel is being typed in or picked from (the edit tab would lose its focus)
+  if (panel && ["challenge", "family"].includes(panel.kind) && !panelDirty) { if (typingInPanel()) panelStale = true; else renderPanel(); }
+  chalBridgeCheck();
 }
+/* A box, list or tick box in the panel has the focus: redrawing now would take it away. */
+const typingInPanel = () => { const a = document.activeElement; return !!a && $("#drawer").contains(a) && a.matches("input, select, textarea, [contenteditable]"); };
+let panelStale = false;   // a redraw waited for typing to finish: done when the focus leaves the box
+$("#drawer").addEventListener("focusout", e => {
+  if (!panelStale || (e.relatedTarget && $("#drawer").contains(e.relatedTarget) && e.relatedTarget.matches("input, select, textarea"))) return;
+  setTimeout(() => { if (panelStale && !typingInPanel()) { panelStale = false; renderPanel(); } }, 0);
+});
 const chalList = () => chal && chal.hood === current ? chal.challenges || [] : [];
 const challengeFor = famId => chalList().find(c => c.fam_id === famId && c.ended == null && c.data) || null;
 const chalNum = n => (Math.round((n || 0) * 100) / 100).toLocaleString();
@@ -7506,20 +7659,28 @@ function chalSave(c, change) {
   return chalQueue;
 }
 const chalBridgeAsked = new Set();   // neighborhoods whose tracker bridge state the challenge panel has asked for
+/* Is the tracker bridge in and up to date? Asked once per neighbourhood when a challenge with game items is
+   open (never from drawing it), and again after the bridge or TS2 Extender changes (liveLinkChanged). */
+function chalBridgeCheck() {
+  const c = panel?.kind === "challenge" && panel.id ? chalList().find(x => x.id === panel.id) : null;
+  const hood = current;
+  if (!c?.data || fbState[hood] || chalBridgeAsked.has(hood) || !c.data.items.some(i => i.kind === "game_event")) return;
+  chalBridgeAsked.add(hood);
+  api(`/api/hood/${encodeURIComponent(hood)}/firstborn`).then(st => {
+    fbState[hood] = st;
+    if (current === hood && panel?.kind === "challenge" && panel.id === c.id && !typingInPanel()) renderPanel();
+  }).catch(() => {});
+}
+function liveLinkChanged(hood) {   // the bridge or TS2 Extender was changed: an open challenge drops its old note at once
+  chalBridgeAsked.delete(hood);
+  if (hood === current && panel?.kind === "challenge" && !typingInPanel()) renderPanel();
+}
 function renderChallengePanel() {
   if (panel.start != null) return renderChallengeStart();
   const c = panel.id ? chalList().find(x => x.id === panel.id) : null;
   if (!c) return renderChallengeList();
   const d = c.data, s = c.score;
   if (!d) { $("#dBody").innerHTML = `<p class="hint">This challenge couldn't be read.</p>`; return; }
-  if (!fbState[current] && !chalBridgeAsked.has(current) && d.items.some(i => i.kind === "game_event")) {   // is the tracker bridge in and up to date?
-    const hood = current;
-    chalBridgeAsked.add(hood);
-    api(`/api/hood/${encodeURIComponent(hood)}/firstborn`).then(st => {
-      fbState[hood] = st;
-      if (current === hood && panel?.kind === "challenge" && panel.id === c.id) renderPanel();
-    }).catch(() => {});
-  }
   const founder = d.founder ? simsByGuid().get(d.founder) : null;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏆</span><div class="d-title"><h2 id="dName">${esc(c.family || "A household")} · ${esc(chalName(c))}</h2>`
     + `<p>${c.ended ? "Ended " + esc(when(c.ended)) : "Started " + esc(when(d.started))}${founder ? " · founder " + esc(fullName(founder)) : ""}</p></div>` + closeBtn;
@@ -7571,7 +7732,7 @@ function chalAwardHtml(a, d) {
     + (a.check ? ` <label class="tag warn" title="The tracker can't tell for sure: tick it if it's right"><input type="checkbox" data-chal-confirm="${esc(a.id)}" ${d.confirm.includes(a.id) ? "checked" : ""}> confirm</label>` : "") + `</li>`;
 }
 function chalMiniHtml(d) {
-  return d.mini.map((m, i) => `<div class="chal-item"><div class="chal-row"><span>${esc(m.name)}</span><label><input type="checkbox" data-chal-mini="${i}" ${m.kept ? "checked" : ""}> kept</label><b class="chal-pts">${chalNum(m.points)}</b><button class="btn link small" data-chal-mini-del="${i}" aria-label="Remove ${esc(m.name)}">✕</button></div></div>`).join("")
+  return d.mini.map(m => `<div class="chal-item"><div class="chal-row"><span>${esc(m.name)}</span><label><input type="checkbox" data-chal-mini="${esc(m.id)}" ${m.kept ? "checked" : ""}> kept</label><b class="chal-pts">${chalNum(m.points)}</b><button class="btn link small" data-chal-mini-del="${esc(m.id)}" aria-label="Remove ${esc(m.name)}">✕</button></div></div>`).join("")
     + `<div class="chal-row" style="margin-top:6px"><input id="miniName" maxlength="80" placeholder="A mini-challenge you set yourself" aria-label="Mini-challenge"> <input id="miniPts" type="number" min="0" max="10" step="0.5" value="1" aria-label="Points" style="width:64px"> <button class="btn small" data-chal-mini-add>＋ Add</button></div>`;
 }
 function chalEditHtml(c) {
@@ -7660,11 +7821,14 @@ $("#drawer").addEventListener("click", async e => {
     return chalSave(c, d => d.items.push({id, kind, label: k.label, mode: "points", points: 1, cap: null, round: null, category: null, on: true, opts: {}}));
   }
   const md = t.closest("[data-chal-mini-del]");
-  if (md) return chalSave(c, d => d.mini.splice(+md.dataset.chalMiniDel, 1));
+  if (md) return chalSave(c, d => { d.mini = d.mini.filter(m => m.id !== md.dataset.chalMiniDel); });   // by id: a second click removes nothing more
   if (t.closest("[data-chal-mini-add]")) {
     const name = $("#miniName").value.trim(), points = Math.min(10, Math.max(0, +$("#miniPts").value || 0));
     if (!name) return toast("Give the mini-challenge a name.", true);
-    return chalSave(c, d => d.mini.push({name, points, kept: false}));
+    $("#miniName").value = "";   // a second click doesn't add it twice
+    let id;
+    do { id = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0"); } while (c.data.mini.some(m => m.id === id));
+    return chalSave(c, d => d.mini.push({id, name, points, kept: false}));
   }
 });
 $("#drawer").addEventListener("change", e => {
@@ -7674,7 +7838,7 @@ $("#drawer").addEventListener("change", e => {
   if (t.dataset.chalOff) return chalSave(c, d => { d.off = d.off.filter(x => x !== t.dataset.chalOff); if (!t.checked) d.off.push(t.dataset.chalOff); });
   if (t.dataset.chalConfirm) return chalSave(c, d => { d.confirm = d.confirm.filter(x => x !== t.dataset.chalConfirm); if (t.checked) d.confirm.push(t.dataset.chalConfirm); });
   if (t.dataset.chalTick) return chalSave(c, d => { if (t.checked) d.checks[t.dataset.chalTick] = true; else delete d.checks[t.dataset.chalTick]; });
-  if (t.dataset.chalMini) return chalSave(c, d => { d.mini[+t.dataset.chalMini].kept = t.checked; });
+  if (t.dataset.chalMini) return chalSave(c, d => { const m = d.mini.find(x => x.id === t.dataset.chalMini); if (m) m.kept = t.checked; });
   const row = t.closest("[data-item]");
   if (!row) return;
   chalSave(c, d => {
@@ -7941,9 +8105,11 @@ async function openStats() {
   const ages = ["Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder"].map(a => [a, living.filter(s => s.age === a).length]).filter(x => x[1]);
   const careers = Object.entries(living.reduce((m, s) => { if (s.career && s.job !== "Retired") m[s.career] = (m[s.career] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 10);
   const skillTotal = s => SKILLS.reduce((a, [k]) => a + skillPts(s.skills?.[k]), 0);
-  const friendsN = s => (data.rels || []).filter(r => r[0] === s.guid && r[4] & (REL.friend | REL.best) && !sims.get(r[1])?.dead).length;
+  const friendCount = new Map();   // counted once (it was worked out again for every comparison while sorting)
+  for (const r of data.rels || []) if (r[4] & (REL.friend | REL.best) && !sims.get(r[1])?.dead) friendCount.set(r[0], (friendCount.get(r[0]) || 0) + 1);
+  const friendsN = s => friendCount.get(s.guid) || 0;
   const rec = (title, s, detail) => s ? `<div class="record">${faceHtml(s)}<div><small>${title}</small><button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button> <span class="hint">${esc(detail)}</span></div></div>` : "";
-  const top = (list, f) => list.slice().sort((a, b) => f(b) - f(a))[0];
+  const top = (list, f) => list.filter(s => f(s) > 0).sort((a, b) => f(b) - f(a))[0];   // nobody with 0 is "the most"
   const grown = living.filter(s => !["Baby", "Toddler"].includes(s.age));
   const skilled = top(grown, skillTotal), social = top(grown, friendsN), climber = top(living.filter(s => s.career && s.job !== "Retired"), s => +s.level || 0);
   const masters = living.filter(s => SKILLS.some(([k]) => (s.skills?.[k] || 0) >= 10));
@@ -7957,7 +8123,7 @@ async function openStats() {
     + (rich ? `<div class="record"><span class="face icon" aria-hidden="true">💰</span><div><small>Richest household</small><button class="simlink" data-family="${rich.id}">${esc(rich.name)}</button> <span class="hint">${money(rich.funds)}</span></div></div>` : "")
     + (big ? `<div class="record"><span class="face icon" aria-hidden="true">🏠</span><div><small>Biggest household</small><button class="simlink" data-family="${big.id}">${esc(big.name)}</button> <span class="hint">${big.members.length} Sims</span></div></div>` : "")
     + rec("Most skilled", skilled, skilled ? `${skillTotal(skilled)} skill points` : "")
-    + rec("Most friends", social, social ? `${friendsN(social)} friends` : "")
+    + rec("Most friends", social, social ? `${friendsN(social)} friend${friendsN(social) === 1 ? "" : "s"}` : "")
     + rec("Most aspiration points", top(living, s => s.asp_points || 0), `${(top(living, s => s.asp_points || 0)?.asp_points || 0).toLocaleString()} points`)
     + rec("Highest career level", climber, climber ? `${climber.job} (${climber.career} ${climber.level})` : "")
     + (masters.length ? `<div class="record"><span class="face icon" aria-hidden="true">★</span><div><small>Skill masters (a skill at 10)</small>${masters.slice(0, 8).map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(s.first)}</button>`).join(", ")}${masters.length > 8 ? ` and ${masters.length - 8} more` : ""}</div></div>` : "")
@@ -8031,6 +8197,11 @@ async function loadModsNote(fresh) {
 function renderModsNote() {
   const st = gmState(), n = st?.note, el = $("#modsNote");
   if (!el) return;
+  if (st?.copies?.length > 1 && st.location && !gmBusy) {   // two installs of one edition share these saves: ask once which one is played
+    el.innerHTML = `<div class="mods-note" role="status"><span aria-hidden="true">🎮</span><span class="mn-text">This save folder is used by more than one copy of the game. Which one do you play? The tracker then checks the right one for mods and the Live link.</span><span class="mn-btns">`
+      + st.copies.map(c => `<button class="btn small" type="button" data-gm="copy" data-install="${esc(c.install)}" title="${esc(c.install)}">${esc(c.name)}</button>`).join("") + `</span></div>`;
+    return;
+  }
   if (!st?.install || !st.location || !n?.kind || st.snoozed || gmBusy) { if (!gmBusy) el.innerHTML = ""; return; }
   const text = n.kind === "install" ? "Your game doesn't have <b>TS2 Extender</b>: it fixes First-Born Syndrome, aging that stops working in old saves, pink flashing and more."
     : n.kind === "switch" ? "You're using <b>Sims2RPC</b>. Its author now recommends <b>TS2 Extender</b>, which works without a launcher. Switch?"
@@ -8070,6 +8241,13 @@ async function gmAct(act, btn) {
   const st = gmState(), hood = current;
   if (!st) return;
   try {
+    if (act === "copy") {
+      await api("/api/gamemods", {hood, action: "copy", install: btn.dataset.install});
+      fbState[hood] = await api(`/api/hood/${encodeURIComponent(hood)}/firstborn`);
+      if (hood === current) { renderModsNote(); liveLinkChanged(hood); }
+      toast("✓ Noted: the tracker checks that copy of the game.");
+      return;
+    }
     if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; renderModsNote(); toast("Hidden for 30 days. 🧵 Custom Content → Game mods has it any time."); return; }
     if (act === "what") {
       api("/api/gamemods", {hood, action: "latest"}).then(r => { fbState[hood] = r; renderModsNote(); }).catch(() => {});
@@ -8098,6 +8276,7 @@ async function gmAct(act, btn) {
       toast(r.ok ? "Put back ✓" : (r.error || "Not finished yet."), !r.ok);
     }
     renderModsNote();
+    if (["bridge-on", "bridge-off", "undo", "finish"].includes(act)) liveLinkChanged(hood);
     gmCcRefresh();
   } catch (e) { toast(e.message, true); }
 }
@@ -8138,6 +8317,7 @@ async function gmDoIt() {
   gmBusy = false;
   fbState[hood] = r.state;
   renderModsNote();
+  liveLinkChanged(hood);
   if (r.declined) { await ask({title: "Nothing was changed", html: `<p>Windows' permission prompt was declined, so the tracker didn't touch your game. You can copy the files yourself instead:</p>` + gmHowHtml(fbState[hood]), ok: "Done", no: "Close"}); return; }
   if (!r.ok) { await ask({title: "TS2 Extender wasn't installed", html: `<p>${esc(r.error || "Something went wrong.")}</p><p>Your game is as it was.</p>`, ok: "OK", no: "Close"}); return; }
   await ask({title: `✅ TS2 Extender ${plan.version} is in`, ok: "Got It", no: "Close", html: `<ul>
@@ -8155,7 +8335,15 @@ async function loadUpdate() {
   try { UPD = await api("/api/update"); } catch { return; }
   renderUpdBanner();
   if (panel?.kind === "settings") renderUpdBox();
+  if (UPD.rolled_back && !rollbackTold && !$("#ask").open && !tour) {   // the launcher put the previous version back
+    rollbackTold = true;
+    await ask({title: "The new version didn't start", info: true, ok: "OK",
+      html: `<p>The new version${UPD.rolled_back !== "?" ? ` (${esc(UPD.rolled_back)})` : ""} didn't start, so the previous one was put back. Your data is safe.</p>`
+        + `<p class="hint">You can try the update again later from Settings.</p>`});
+    api("/api/update", {action: "rollback_seen"}).catch(() => {});
+  }
 }
+let rollbackTold = false, updInstalling = false;
 /* A new version: a pop-up once each time the tracker starts (or when one turns up while it runs), and
    "✨ Update ready" in the top-right corner for as long as it's waiting. */
 let updPopped = false;
@@ -8197,17 +8385,34 @@ async function updAction(what) {
     if (what === "page" || what === "repo") { await api("/api/update", {action: "open", what: what === "page" ? "release" : "repo"}); toast("Opening GitHub in your browser…"); return; }
     if (what === "check") { toast("Checking for updates…"); if (current) api("/api/gamemods", {hood: current, action: "latest"}).then(r => { fbState[current] = r; renderModsNote(); }).catch(() => {}); await api("/api/update", {action: "check"}); await loadUpdate(); toast(UPD.available ? `✨ Version ${UPD.latest} is available` : UPD.error ? UPD.error : "You have the latest version ✓", !!UPD.error); return; }
     if (what === "install" || what === "install-now") {
+      if (updInstalling) return;   // a second click while it's already installing
       if (what === "install" && !confirm(`Update the tracker to version ${UPD.latest}? It downloads the new version from GitHub, then closes so it can start fresh. Your notes and history are kept.`)) return;
       const d = $("#ask");
       d.innerHTML = `<form><h2 id="askTitle">Updating to version ${esc(UPD.latest)}…</h2><div class="ask-body" id="updProg"></div><p class="hint">Please keep this window open. The tracker closes by itself when it's done.</p></form>`;
       d.oncancel = e => e.preventDefault();
       if (!d.open) d.showModal();
-      const r = await withProgress("update", $("#updProg"), "Starting the download", api("/api/update", {action: "install"})).finally(() => { if (d.open) d.close(); });
+      updInstalling = true;
+      const r = await withProgress("update", $("#updProg"), "Starting the download", api("/api/update", {action: "install"}))
+        .finally(() => { updInstalling = false; if (d.open) d.close(); });
       if (!r.ok) return toast(r.message, true);
       trackerClosed = true; closePanel(true);
-      document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>Updated to version ${esc(UPD.latest)} 🎉</h2><p>Close this window and open <b>Sims 2 Tracker</b> again to start the new version. Your notes and history are all still there.</p></div>`;
+      if (r.restart) {   // the launcher starts the new version by itself: reload once it answers
+        document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>Updated to version ${esc(UPD.latest)} 🎉</h2><p>Sims 2 Tracker restarts by itself. This takes a few seconds. Your notes and history are all still there.</p></div>`;
+        waitForNewVersion(UPD.version);
+      } else
+        document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>Updated to version ${esc(UPD.latest)} 🎉</h2><p>Close this window and open <b>Sims 2 Tracker</b> again to start the new version. Your notes and history are all still there.</p></div>`;
     }
   } catch (e) { toast(e.message, true); }
+}
+async function waitForNewVersion(old) {
+  for (let i = 0; i < 120; i++) {   // up to about two minutes
+    await new Promise(r => setTimeout(r, 1000));
+    try {
+      const r = await fetch("/api/ping", {cache: "no-store"});
+      if (r.ok && (await r.json()).version !== old) return location.reload();
+    } catch {}
+  }
+  document.querySelector(".welcome p").textContent = "It's taking longer than usual. Close this window and open Sims 2 Tracker again.";
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-upd]"); if (b) updAction(b.dataset.upd); });
 document.addEventListener("change", e => { const c = e.target.closest?.("[data-upd-auto]"); if (c) api("/api/update", {action: "auto", value: c.checked}).then(() => { UPD.auto = c.checked; toast(c.checked ? "Will check for updates daily" : "Won't check for updates automatically"); }).catch(err => toast(err.message, true)); });

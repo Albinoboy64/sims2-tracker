@@ -115,6 +115,19 @@ class QuitTests(TempCase):
         w.versions.job = {"running": True}
         self.assertEqual(server.busy_with(w), "a version change")
 
+    def test_closing_waits_for_custom_content_and_extender_changes(self):
+        """v6.78: quitting mid-write could cut short a custom content move or a TS2 Extender install."""
+        w = server.Watcher(self.store, self.data, [])
+        w.versions = self.manager(w)
+        w.app = server.App(self.store, w)
+        self.assertIsNone(server.busy_with(w))
+        with w.app.changes.lock:
+            self.assertEqual(server.busy_with(w), "a custom content change")
+        with w.app.mods_lock:
+            self.assertEqual(server.busy_with(w), "a TS2 Extender change")
+        w.app.backup_jobs[1] = {"state": "running"}
+        self.assertEqual(server.busy_with(w), "a backup of your mod list")
+
 
 class PortraitTests(TempCase):
     def test_current_portrait_comes_from_the_life_stages(self):

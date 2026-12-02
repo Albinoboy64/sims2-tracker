@@ -87,5 +87,88 @@ class SteamTests(unittest.TestCase):
         self.assertTrue(server.is_game_exe(r"C:\Program Files\EA Games\The Sims 2 Ultimate Collection\Fun with Pets\SP9\TSBin\Sims2EP9.exe"))
 
 
+class EditionTests(unittest.TestCase):
+    """The Ultimate Collection (EA app) and the Legacy Collection (Steam, and a second copy from the EA app) side by
+    side, each with its own save folder: everything uses the save folder's own edition (v6.78)."""
+    def setUp(self):
+        import db
+        self.tmp = tempfile.mkdtemp(prefix="s2t-editions-")
+        ea = os.path.join(self.tmp, "Program Files", "EA Games")
+        self.uc = os.path.join(ea, "The Sims 2 Ultimate Collection")
+        self.lc = os.path.join(self.tmp, "SteamLibrary", "steamapps", "common", "The Sims 2 Legacy Collection")
+        self.lc_ea = os.path.join(ea, "The Sims 2 Legacy Collection")
+        for inst, pack in ((self.uc, os.path.join("Fun with Pets", "SP9")), (self.lc, "Base"), (self.lc_ea, "Base")):
+            os.makedirs(os.path.join(inst, pack, "TSBin"))
+            make_hood(os.path.join(inst, pack, "TSData", "Res", "UserData", "Neighborhoods"), "N001",
+                      "uc" if inst == self.uc else "lc")
+        docs = os.path.join(self.tmp, "Documents", "EA Games")
+        self.uc_saves, self.lc_saves = os.path.join(docs, "The Sims 2 Ultimate Collection"), os.path.join(docs, "The Sims 2 Legacy")
+        for saves in (self.uc_saves, self.lc_saves):
+            make_hood(os.path.join(saves, "Neighborhoods"), "N001", "mine")
+        self._installs, self._choose = discovery.game_installs, discovery.choose_copy
+        self.installs = [self.uc, self.lc]
+        discovery.game_installs = lambda *a, **k: list(self.installs)
+        self.store = db.Store(os.path.join(self.tmp, "tracker.db"))
+
+    def tearDown(self):
+        discovery.game_installs, discovery.choose_copy = self._installs, self._choose
+        import health
+        health._templates.clear()
+        self.store.conn.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def same(self, a, b):
+        self.assertEqual(os.path.normcase(a), os.path.normcase(b))
+
+    def test_each_save_folder_maps_to_its_own_install(self):
+        self.same(discovery.install_for(self.uc_saves), self.uc)
+        self.same(discovery.install_for(self.lc_saves), self.lc)
+        self.installs.reverse()
+        self.same(discovery.install_for(self.uc_saves), self.uc)
+
+    def test_fresh_maxis_start_and_the_health_check_use_that_editions_originals(self):
+        import health
+        from helpers import read_marker
+        for saves, want in ((self.uc_saves, "uc"), (self.lc_saves, "lc")):
+            got = hoodversions.find_maxis_originals(discovery.own_installs(saves, discovery.game_installs()))
+            self.assertEqual(read_marker(got["N001"], "N001"), want, saves)
+            tpl = health._template_index(health._own_roots(os.path.join(saves, "Neighborhoods", "N001")))["id:N001"]
+            self.assertEqual(read_marker(tpl, "N001"), want, saves)
+        self.installs.remove(self.lc)   # its edition isn't installed: any install's originals will do
+        self.assertEqual(read_marker(hoodversions.find_maxis_originals(discovery.own_installs(self.lc_saves, discovery.game_installs()))["N001"], "N001"), "uc")
+
+    def test_playing_one_edition_doesnt_answer_for_the_others_custom_content(self):
+        exe = os.path.join(self.lc, "Base", "TSBin", "Sims2EP9.exe")
+        self.same(discovery.install_of(exe), self.lc)
+        self.store.game_seen(1000.0, discovery.install_of(exe))
+        self.assertEqual(self.store.game_runs_since(500, server.install_of_location(self.uc_saves)), [])
+        self.assertEqual(self.store.game_runs_since(500, server.install_of_location(self.lc_saves)), [1000])
+        self.store.conn.execute("INSERT INTO game_runs (start, seen) VALUES (2000, 2100)")   # from before v6.78
+        self.assertEqual(self.store.game_runs_since(500, self.uc), [2000], "a run that doesn't say still counts")
+
+    def test_two_legacy_copies_pick_the_one_that_ran_last(self):
+        self.installs.append(self.lc_ea)
+        discovery.choose_copy = server.choose_copy(self.store)
+        self.same(discovery.install_for(self.lc_saves), self.lc)        # nothing ran yet: the first found
+        self.store.set_setting("game_copy", self.lc_ea)                 # "Which copy do you play?"
+        self.same(discovery.install_for(self.lc_saves), self.lc_ea)
+        self.store.game_seen(1000.0, self.lc)
+        self.same(discovery.install_for(self.lc_saves), self.lc)
+        self.store.game_seen(2000.0, self.lc_ea)
+        self.same(discovery.install_for(self.lc_saves), self.lc_ea)
+        self.same(discovery.install_for(self.uc_saves), self.uc)
+
+    def test_helper_programs_arent_the_game(self):
+        tsbin = os.path.join(self.uc, "Fun with Pets", "SP9", "TSBin")
+        for helper in ("TS2UPD.exe", "ActivationUI.exe", "EADM.exe"):
+            self.assertFalse(server.is_game_exe(os.path.join(tsbin, helper)), helper)
+        self.assertTrue(server.is_game_exe(os.path.join(tsbin, "Sims2EP9.exe")))
+
+    def test_edition_names(self):
+        import gamemods
+        self.assertEqual([gamemods.edition_name(p) for p in (self.uc, self.lc, self.lc_ea)],
+                         ["Ultimate Collection · EA app", "Legacy Collection · Steam", "Legacy Collection · EA app"])
+
+
 if __name__ == "__main__":
     unittest.main()

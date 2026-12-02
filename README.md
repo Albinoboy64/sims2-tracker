@@ -51,8 +51,10 @@ Click **More info → Run anyway**.
   **B** Baby Planner, **T** Family Tree…); **? Help** lists them all.
 - **Updates:** the tracker checks for a new version each time it starts (and
   once a day while it runs). When there is one, a window pops up with what's new:
-  click **Update Now** and it updates itself, keeping all your notes and history.
-  Not now? **✨ Update ready** stays in the top-right corner until you update.
+  click **Update Now** and it updates itself, keeping all your notes and history,
+  then restarts by itself and the page comes back on the new version. If a new
+  version ever fails to start, the one before is put back and the tracker says
+  so once. Not now? **✨ Update ready** stays in the top-right corner until you update.
 
 ## Finding your games
 
@@ -70,6 +72,13 @@ For the Legacy Collection on Steam, the tracker looks in every Steam library
 Collection`, and finds your saves in `Documents\EA Games\The Sims 2 Legacy`.
 That layout is covered by the automatic tests, but hasn't been tried on a real
 Steam copy yet; if anything doesn't show up, please open an issue.
+
+The tracker knows which edition each save folder belongs to (the Ultimate
+Collection, the Legacy Collection on Steam or the EA app, or the disc game) and
+checks that game's own files for mods, the original neighborhoods and the Health
+Check. If two copies of the game share one save folder (the Legacy Collection
+from both Steam and the EA app), it uses the one you played last, and asks once
+which one you play until it has seen one running.
 
 Switch between games with the 🎮 button at the top, and between neighborhoods
 with the round picture buttons next to it.
@@ -213,7 +222,9 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
 - **Every point says where it came from:** untick any to leave it out. Some
   need you to **confirm** them (was that grave platinum? were those two
   twins?). Points from before the tracker say **before the tracker**, because
-  the game keeps no date for them.
+  the game keeps no date for them. A memory from before the tracker of a Sim who
+  moved in later counts from the day they moved in, marked to check, since it
+  may be from before they joined.
 - **🎮 Seen in the game:** with TS2 Extender and the tracker bridge (🧵 Custom
   Content → Game mods → Update the bridge), Sim Shrink visits to the
   household's lot, reloads (the household's own lot left without saving,
@@ -230,7 +241,8 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
 - The presets are your own copies of the official rules (linked from the
   challenge), so change them as you like. Advanced Legacy shows its
   categories out of 10, the Overflow and the final percentage, with your own
-  mini-challenges.
+  mini-challenges. As the official rules say, Advanced money always gives at
+  least 1 point.
 - **🕘 History** lists each new memory a Sim gets.
 
 ### Family & love
@@ -566,6 +578,9 @@ data folder.
 ## If something isn't right
 
 - **The page says the tracker has stopped:** open Sims 2 Tracker again.
+- **"The previous version was put back":** an update didn't start properly, so
+  the tracker went back to the version before. Nothing is lost; you can try the
+  update again later.
 - **A neighborhood is missing:** open it in the game and save once.
 - **A neighborhood button is greyed out:** it isn't in your game's save folder
   right now, so the tracker shows what it remembers.

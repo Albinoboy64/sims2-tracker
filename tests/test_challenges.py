@@ -59,7 +59,7 @@ class FormatTests(unittest.TestCase):
                       item("family_friends", id="00000002", points=1 / 3, round="down", opts={"highest": True}),
                       item("manual_check", id="00000003", mode="goal", category="Master")]
         c["manual"], c["checks"], c["off"], c["confirm"] = {"00000001": 2}, {"00000003": True}, ["00000001:x"], ["00000002:y"]
-        c["friends_max"], c["mini"], c["packs"] = {"n": 12, "since": 5.0}, [{"name": "No cheats", "points": 2, "kept": True}], 4
+        c["friends_max"], c["mini"], c["packs"] = {"n": 12, "since": 5.0}, [{"name": "No cheats", "points": 2, "kept": True, "id": "0000abcd"}], 4
         self.assertEqual(ch.validate(copy.deepcopy(c)), c)
 
 
@@ -477,6 +477,82 @@ class GameEventTests(unittest.TestCase):
         self.ctx.sims[D]["college"] = {"major": "", "semester": 3}
         aw = self.asp()["items"][0]["awards"]
         self.assertEqual([(a["sim"], a["check"]) for a in aw], [(D, False), (I, True)])
+
+
+class FollowUpTests(unittest.TestCase):
+    """The follow-ups left open after Challenges release 2 (tracker v6.78)."""
+    def setUp(self):
+        self.ctx = legacy_family()
+
+    def test_a_memory_from_before_recording_counts_from_the_move_in_to_check(self):
+        """Ivy moved in at 250 with a memory the tracker never saw arrive (from before v6.76 recorded them, or a
+        Sim first stored without memories): it counts from her move-in, marked to check."""
+        self.ctx.sims[I]["memories"] = [["Knowledge - Alien Abduction", ""]]
+        aw = scored(self.ctx, item("memory", opts={"kinds": ["Knowledge - Alien Abduction"]}))["items"][0]["awards"]
+        self.assertEqual([(a["sim"], a["when"], a["check"]) for a in aw], [(A, None, False), (I, 250, True)])
+        self.assertIn("from before the tracker", aw[1]["text"])
+
+    def test_a_past_memory_of_a_sim_who_moved_in_later_still_doesnt_count(self):
+        """A "past" row is from before the tracker began, when Ivy lived with the Gils: not this household's."""
+        self.ctx.changes.append({"subject": I, "stamp": 0, "field": "past", "old": "Knowledge - Alien Abduction",
+                                 "new": "", "source": "past"})
+        self.ctx.sims[I]["memories"] = [["Knowledge - Alien Abduction", ""]]
+        aw = scored(self.ctx, item("memory", opts={"kinds": ["Knowledge - Alien Abduction"]}))["items"][0]["awards"]
+        self.assertEqual([a["sim"] for a in aw], [A])
+
+    def test_a_change_shown_by_the_move_out_save_counts(self):
+        """Eve moved out at 300: what the same save showed (her memory, her Re-Nu-You) happened before she left."""
+        self.ctx.changes.append(saved(E, 300, "memory", "Family - Social Worker"))
+        r = scored(self.ctx, item("memory", opts={"kinds": ["Family - Social Worker"]}))
+        self.assertEqual([(a["sim"], a["when"]) for a in r["items"][0]["awards"]], [(E, 300)])
+        self.ctx.changes += [saved(E, 300, "aspiration", "Knowledge", "Fortune"), saved(E, 360, "aspiration", "Fortune", "Family")]
+        aw = scored(self.ctx, item("aspiration_change", points=-1))["items"][0]["awards"]
+        self.assertEqual([a["when"] for a in aw], [300])
+
+    def test_a_game_event_before_the_move_out_save_counts(self):
+        self.ctx.changes += [game(E, 290, "aspiration", "Knowledge → Fortune"), game(E, 310, "aspiration", "Fortune → Family")]
+        aw = scored(self.ctx, item("game_event", points=-1, opts={"event": "aspiration"}))["items"][0]["awards"]
+        self.assertEqual([a["when"] for a in aw], [290])
+
+    def test_advanced_money_is_at_least_one_point(self):
+        """Official Advanced rules: round up "so you always start with at least 1 legacy point for money"."""
+        money = [i for i in ch.PRESETS["advanced"] if i["kind"] == "funds_per"][0]
+        for funds, want in ((0, 1), (-50, 1), (1, 1), (100_000, 1), (100_001, 2)):
+            self.ctx.families[0]["funds"] = funds
+            self.assertEqual(scored(self.ctx, dict(money))["total"], want, funds)
+        core = [i for i in ch.PRESETS["core"] if i["kind"] == "funds_per"][0]
+        self.ctx.families[0]["funds"] = 0
+        self.assertEqual(scored(self.ctx, dict(core))["total"], 0)    # Core states no minimum
+
+    def test_mini_challenges_have_ids_that_stay(self):
+        """v6.78: ✕ and "kept" used the place in the list, so a double-click removed the next one too."""
+        c = challenge(founder=A)
+        c["mini"] = [{"name": "No cheats", "points": 2, "kept": False}, {"name": "No cheats", "points": 1, "kept": False}]
+        ids = [m["id"] for m in ch.validate(copy.deepcopy(c))["mini"]]
+        self.assertEqual(len(set(ids)), 2)
+        self.assertEqual(ids, [m["id"] for m in ch.validate(copy.deepcopy(c))["mini"]], "worked out the same each time")
+        saved = ch.validate(copy.deepcopy(c))
+        saved["mini"] = saved["mini"][1:]           # the first removed: the second keeps its id
+        self.assertEqual([m["id"] for m in ch.validate(saved)["mini"]], ids[1:])
+
+    def test_a_score_is_quick_with_90000_history_rows(self):
+        """memories_of went through every History row for every Sim: about 0.6 s a score with 90,000 rows."""
+        import time
+        ctx = legacy_family()
+        extra = [f"{n:08x}" for n in range(0xb000, 0xb000 + 300)]
+        for g in extra:
+            ctx.sims[g] = sim(g, "Townie", household="", family_id=None, group="Townie")
+        kinds = ["memory", "aspiration", "career", "job", "funds", "skill"]
+        ctx.changes += [{"subject": extra[n % len(extra)], "stamp": 1000 + n // 50, "field": kinds[n % len(kinds)],
+                         "old": "Family - Social Worker", "new": "", "source": "save"} for n in range(90_000)]
+        c = challenge(founder=A, preset="advanced")
+        c["items"] = copy.deepcopy(ch.PRESETS["advanced"])
+        c = ch.validate(c)
+        ch.score(ctx, c)                       # the first score builds the index (once per History load)
+        t = time.perf_counter()
+        ch.score(ctx, c)
+        took = time.perf_counter() - t
+        self.assertLess(took, 0.05, f"one score took {took * 1000:.0f} ms")
 
 
 class UpgradeTests(unittest.TestCase):

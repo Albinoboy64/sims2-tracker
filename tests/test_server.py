@@ -33,6 +33,73 @@ class ServerTests(TempCase):
         code, body = self.req("GET", "/api/ping")
         self.assertEqual((code, body["app"]), (200, "sims2-tracker"))
 
+    def test_quit_needs_this_runs_token(self):
+        """v6.78: after an update an old launcher's quit hit the new tracker. Only the token from /api/ping (or
+        /api/status, for the page) closes it: a wrong or missing one is ignored."""
+        import server
+        code, body = self.req("GET", "/api/ping")
+        self.assertEqual((body["instance"], body["pid"]), (server.INSTANCE, __import__("os").getpid()))
+        self.assertEqual(self.req("GET", "/api/status")[1]["instance"], server.INSTANCE)
+        quits, real = [], server.request_quit
+        server.request_quit = lambda app: quits.append(app)
+        try:
+            for bad in ({}, {"instance": "0123456789abcdef"}, {"instance": 5}):
+                code, body = self.req("POST", "/api/quit", bad)
+                self.assertEqual((code, body.get("ignored")), (409, True), bad)
+            self.assertEqual(quits, [])
+            self.assertEqual(self.req("POST", "/api/quit", {"instance": server.INSTANCE})[0], 200)
+            self.assertEqual(len(quits), 1)
+        finally:
+            server.request_quit = real
+
+    def test_the_update_mark_stays_until_the_page_is_served(self):
+        import os
+        import server
+        import updater
+        mark = os.path.join(self.data, updater.PENDING)
+        with open(mark, "w") as f:
+            f.write("9.9")
+        old_dir, server.UPDATER.data_dir, server._served["page"] = server.UPDATER.data_dir, self.data, False
+        try:
+            self.req("GET", "/api/ping")
+            self.assertTrue(os.path.exists(mark), "an answering server isn't enough: the page must load")
+            self.assertEqual(self.req("GET", "/")[0], 200)
+            self.assertFalse(os.path.exists(mark))
+        finally:
+            server.UPDATER.data_dir = old_dir
+
+    def test_nan_and_infinity_are_refused(self):
+        for raw in (b'{"keep": NaN}', b'{"keep": Infinity}', b'{"keep": -Infinity}'):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            c.request("POST", "/api/backup-settings", body=raw,
+                      headers={"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json"})
+            self.assertEqual(c.getresponse().status, 400, raw)
+            c.close()
+
+    def test_an_unknown_neighbourhood_is_not_found(self):
+        self.assertEqual(self.req("POST", "/api/challenges/9~X999", {"action": "create", "fam": 1, "preset": "core"})[0], 404)
+        self.assertEqual(self.req("GET", "/api/hood/9~X999")[0], 404)
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley", "families": [], "sims": []})
+        self.assertEqual(self.req("GET", f"/api/hood/{self.home}/history?pics=1&subject=family:x")[0], 200)
+
+    def test_two_challenge_creates_at_once_make_one(self):
+        import threading
+        self.challenge_hood()
+        url = f"/api/challenges/{self.home}"
+        codes = []
+        go = threading.Barrier(4)
+
+        def create():
+            go.wait()
+            codes.append(self.req("POST", url, {"action": "create", "fam": 1, "preset": "core", "founder": None})[0])
+        ts = [threading.Thread(target=create) for _ in range(4)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        self.assertEqual(sorted(codes), [200, 409, 409, 409])
+        self.assertEqual(len(self.store.challenges(self.home)), 1)
+
     def test_other_websites_are_refused(self):
         self.assertEqual(self.req("GET", "/api/hoods", headers={"Host": "evil.example"})[0], 403)
         self.assertEqual(self.req("POST", "/api/versions", {"action": "open"}, headers={"Origin": "http://evil.example"})[0], 403)
@@ -208,7 +275,7 @@ class ServerTests(TempCase):
         code, body = self.req("GET", f"/api/hood/{self.home}/firstborn")
         self.assertEqual((code, body["fix"], body["kind"]), (200, None, "legacy-ea"))
         self.assertEqual(self.req("POST", f"/api/hood/{self.home}/firstborn", {"confirmed": "yes"})[0], 400)
-        self.assertEqual(self.req("POST", "/api/hood/9~X999/firstborn", {"confirmed": True})[0], 400)
+        self.assertEqual(self.req("POST", "/api/hood/9~X999/firstborn", {"confirmed": True})[0], 404)   # unknown: not found
         code, body = self.req("POST", f"/api/hood/{self.home}/firstborn", {"confirmed": True})
         self.assertEqual((code, body["fix"]), (200, "manual"))
         self.assertEqual(self.req("GET", f"/api/hood/{self.home}/firstborn")[1]["fix"], "manual")

@@ -89,11 +89,27 @@ class UpdaterTests(unittest.TestCase):
         u.state["busy"] = True
         self.assertFalse(u.install()[0])
 
+    def test_a_rollback_is_told_once(self):
+        os.makedirs(os.path.join(self.root, "app.failed"))
+        with open(os.path.join(self.data, updater.ROLLED_BACK), "w") as f:
+            f.write("9.9")
+        u = updater.Updater("1.0", self.app, True, self.data)
+        u.cleanup()
+        self.assertEqual(u.state["rolled_back"], "9.9")
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "app.failed")), "kept until the page has said so")
+        u.rollback_seen()
+        self.assertIsNone(u.state["rolled_back"])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "app.failed")))
+        self.assertFalse(os.path.exists(os.path.join(self.data, updater.ROLLED_BACK)))
+
     def test_a_good_start_clears_the_mark_and_leftovers(self):
         self.assertTrue(self.updater(release_zip()).install()[0])
         os.makedirs(os.path.join(self.root, "update-abc"))
         u = updater.Updater("9.9", self.app, True, self.data)
         u.cleanup()
+        self.assertTrue(os.path.exists(os.path.join(self.data, updater.PENDING)),
+                        "kept until the page is served: a version that starts but can't serve it is still put back")
+        u.started()
         self.assertFalse(os.path.exists(os.path.join(self.data, updater.PENDING)))
         self.assertFalse(os.path.exists(os.path.join(self.root, "update-abc")))
         self.assertTrue(os.path.isdir(os.path.join(self.root, "app.previous")), "kept for a manual roll-back")

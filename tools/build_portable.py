@@ -118,6 +118,9 @@ static class Program
 {
     static string Root = AppDomain.CurrentDomain.BaseDirectory;
 
+    // What /api/ping said: the tracker's version and this run's token (so a launcher only ever closes its own).
+    class Running { public string Version; public string Token; }
+
     [STAThread]
     static int Main()
     {
@@ -138,58 +141,155 @@ static class Program
                  "such as your Documents or Desktop, and open it from there.");
             return 1;
         }
+        string portFile = Path.Combine(data, "port.txt"), profile = Path.Combine(data, "window");
+        int port = 0;
+        Process srv = null, win = null;
+        string token = null;
 
-        string portFile = Path.Combine(data, "port.txt");
-        int port = ReadPort(portFile);
-        if (port > 0 && Ping(port)) { OpenWindow(port, data); return 0; }   // already running: just show it
-
-        port = FreePort();
-        try { File.WriteAllText(portFile, port.ToString()); } catch { }
-        string problem = StartServer(py, server, port, data);
-        if (problem != null && RollBack(data))
+        // One launcher at a time chooses the port, starts the tracker and rolls back (a double-click starts one tracker).
+        using (var one = new Mutex(false, @"Local\Sims2Tracker:" + FolderHash()))
         {
-            problem = StartServer(py, server, port, data);
-            if (problem == null)
-                MessageBox.Show("The new version of the tracker didn't start, so the previous version was put back. " +
-                                "Your notes and history are safe.", "Sims 2 Tracker", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        if (problem != null) { Fail(problem); return 1; }
+            bool mine;
+            try { mine = one.WaitOne(TimeSpan.FromSeconds(60)); } catch (AbandonedMutexException) { mine = true; }
+            try
+            {
+                port = ReadPort(portFile);
+                Running up = port > 0 ? Ping(port) : null;
+                if (up != null && (Older(up.Version, AppVersion()) || File.Exists(Path.Combine(data, "update-pending.txt"))))
+                {
+                    // the tracker that was just updated is still closing: give it a moment, so the new one starts
+                    for (int i = 0; i < 30 && up != null; i++) { Thread.Sleep(500); up = Ping(port); }
+                    for (int i = 0; i < 20 && up == null && ProfileInUse(profile); i++) Thread.Sleep(500);
+                }
+                if (up != null || !mine)
+                {
+                    // already running (or another launcher is still starting it): just show it
+                    if (up == null) port = ReadPort(portFile);
+                    if (OpenWindow(port, data, up == null) == null && up == null)
+                    {
+                        for (int i = 0; i < 150 && Ping(port) == null; i++) Thread.Sleep(200);
+                        OpenWindow(port, data, false);
+                    }
+                    return 0;
+                }
+                port = FreePort();
+                try { File.WriteAllText(portFile, port.ToString()); } catch { }
+                win = OpenWindow(port, data, true);   // at once, on the "Starting Sims 2 Tracker..." page
+                string problem = Start(py, server, port, data, out srv, out token);
+                if (problem != null)
+                {
+                    if (win != null) try { if (!win.HasExited) win.CloseMainWindow(); } catch { }
+                    Fail(problem);
+                    return 1;
+                }
+            }
+            finally { if (mine) one.ReleaseMutex(); }
+            if (win == null)
+            {
+                OpenWindow(port, data, false);   // no Edge or Chrome: the default browser, which closes the tracker by
+                return 0;                        // itself once the page has been closed for a while
+            }
 
-        Process win = OpenWindow(port, data);
-        if (win != null)
-        {
-            win.WaitForExit();
-            // Edge keeps a lock file in the window's profile while any tracker window is open. If it is
-            // still locked, this window handed over to another one, so leave the tracker running.
-            Thread.Sleep(1500);
-            if (!ProfileInUse(Path.Combine(data, "window"))) Quit(port);
+            // Wait while a tracker window is open: Edge may hand the window to one already open (its process then ends
+            // at once), so the window counts as open while its profile is locked. If the tracker closes because an
+            // update was installed, start the new version in its place; the page reloads by itself.
+            Thread.Sleep(3000);
+            while (true)
+            {
+                bool open = (win != null && !win.HasExited) || ProfileInUse(profile);
+                if (!open)
+                {
+                    Thread.Sleep(1500);   // Edge lets go of its lock file a moment after the last window closes
+                    if (!ProfileInUse(profile)) break;
+                }
+                if (srv != null && srv.HasExited)
+                {
+                    if (!File.Exists(Path.Combine(data, "update-pending.txt"))) return 0;   // closed from the page
+                    bool got;
+                    try { got = one.WaitOne(TimeSpan.FromSeconds(60)); } catch (AbandonedMutexException) { got = true; }
+                    try
+                    {
+                        for (int i = 0; i < 20 && Ping(port) != null; i++) Thread.Sleep(250);
+                        string problem = Start(py, server, port, data, out srv, out token);
+                        if (problem != null) { Fail(problem); return 1; }
+                    }
+                    finally { if (got) one.ReleaseMutex(); }
+                }
+                Thread.Sleep(1000);
+            }
         }
+        Quit(port, token);
         return 0;
+    }
+
+    // Start the tracker; if a new version won't start after an update, put the previous one back (only when no
+    // tracker answers) and start that. Returns null, or what went wrong.
+    static string Start(string py, string server, int port, string data, out Process srv, out string token)
+    {
+        string problem = StartServer(py, server, port, data, out srv, out token);
+        if (problem != null && Ping(port) == null && RollBack(data))
+            problem = StartServer(py, server, port, data, out srv, out token);
+        return problem;
+    }
+
+    static string FolderHash()
+    {
+        using (var sha = System.Security.Cryptography.SHA1.Create())
+        {
+            byte[] h = sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(Root).TrimEnd('\\').ToLowerInvariant()));
+            return BitConverter.ToString(h, 0, 8).Replace("-", "");
+        }
+    }
+
+    // The version in app\server.py (the one that starts next).
+    static string AppVersion()
+    {
+        try
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(Root, "app", "server.py")),
+                                                               "^VERSION = \"([^\"]+)\"", System.Text.RegularExpressions.RegexOptions.Multiline);
+            return m.Success ? m.Groups[1].Value : null;
+        }
+        catch { return null; }
+    }
+
+    static bool Older(string a, string b)
+    {
+        try { return a != null && b != null && new Version(a) < new Version(b); } catch { return false; }
     }
 
     static string Q(string s) { return "\"" + s + "\""; }
 
     // Start the tracker and wait until it answers. Returns null, or what went wrong.
-    static string StartServer(string py, string server, int port, string data)
+    static string StartServer(string py, string server, int port, string data, out Process srv, out string token)
     {
-        var psi = new ProcessStartInfo(py, Q(server) + " --no-browser --port " + port + " --data " + Q(data) + " --exit-when-idle 300");
+        token = null;
+        // --launcher 2: this launcher starts the new version by itself after an update
+        var psi = new ProcessStartInfo(py, Q(server) + " --no-browser --port " + port + " --data " + Q(data) + " --exit-when-idle 300 --launcher 2");
         psi.UseShellExecute = false;
         psi.CreateNoWindow = true;
         psi.WorkingDirectory = data;   // not the app folder, so an update can swap that folder
-        Process srv;
         try { srv = Process.Start(psi); }
-        catch (Exception e) { return "The tracker couldn't start:\n" + e.Message; }
-        for (int i = 0; i < 150 && !Ping(port); i++)
+        catch (Exception e) { srv = null; return "The tracker couldn't start:\n" + e.Message; }
+        Running up = null;
+        for (int i = 0; i < 150 && (up = Ping(port)) == null; i++)
         {
-            if (srv.HasExited)   // another copy started at the same moment and is already answering: use that one
-                return Ping(port) ? null : "The tracker stopped while starting. Details are in:\n" + Path.Combine(data, "tracker.log");
+            if (srv.HasExited)
+            {
+                up = Ping(port);   // another copy started at the same moment and is already answering: use that one
+                srv = null;
+                if (up == null) return "The tracker stopped while starting. Details are in:\n" + Path.Combine(data, "tracker.log");
+                break;
+            }
             Thread.Sleep(200);
         }
-        if (!Ping(port))
+        if (up == null)
         {
             try { srv.Kill(); } catch { }
+            srv = null;
             return "The tracker is taking too long to start. Details are in:\n" + Path.Combine(data, "tracker.log");
         }
+        token = up.Token;
         return null;
     }
 
@@ -207,7 +307,8 @@ static class Program
         catch { }
     }
 
-    // The new version didn't start after an update: put the previous version back.
+    // The new version didn't start after an update: put the previous version back. The page says so once
+    // (data\rolled-back.txt holds the version that didn't start).
     static bool RollBack(string data)
     {
         string marker = Path.Combine(data, "update-pending.txt"), app = Path.Combine(Root, "app");
@@ -215,10 +316,13 @@ static class Program
         if (!File.Exists(marker) || !Directory.Exists(prev)) return false;
         try
         {
+            string version = "";
+            try { version = File.ReadAllText(marker).Trim(); } catch { }
             if (Directory.Exists(failed)) Directory.Delete(failed, true);
             Directory.Move(app, failed);
             Directory.Move(prev, app);
             File.Delete(marker);
+            try { File.WriteAllText(Path.Combine(data, "rolled-back.txt"), version); } catch { }
             return true;
         }
         catch { return false; }
@@ -238,7 +342,7 @@ static class Program
     // while no tracker window is open, and --disable-component-update stops them coming back.
     static void TrimProfile(string profile)
     {
-        if (!Directory.Exists(profile) || ProfileInUse(profile)) return;
+        if (!Directory.Exists(profile) || ProfileInUse(profile) || FolderSize(profile, 300L << 20) < (300L << 20)) return;
         foreach (var d in new[] { "component_crx_cache", "extensions_crx_cache", "ProvenanceData", "ProvenanceDataTensors",
                                   "Edge Entity Extraction", "Edge Wallet", "Edge Shopping", "GPUPersistentCache", "ShaderCache",
                                   "GrShaderCache", "BrowserMetrics", @"Crashpad\reports", @"Default\Cache", @"Default\Code Cache",
@@ -249,6 +353,22 @@ static class Program
             try { string p = Path.Combine(profile, d); if (Directory.Exists(p)) Directory.Delete(p, true); } catch { }
         }
         try { File.Delete(Path.Combine(profile, "BrowserMetrics-spare.pma")); } catch { }
+    }
+
+    // A folder's size, counting no further than `enough` (so a big profile isn't walked to the end).
+    static long FolderSize(string dir, long enough)
+    {
+        long total = 0;
+        try
+        {
+            foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*", SearchOption.AllDirectories))
+            {
+                try { total += f.Length; } catch { }
+                if (total >= enough) break;
+            }
+        }
+        catch { }
+        return total;
     }
 
     static void Fail(string msg)
@@ -263,7 +383,9 @@ static class Program
 
     static int FreePort()
     {
-        for (int p = 8722; p < 8800; p++)
+        int first = 8722, n;   // SIMS2TRACKER_FIRST_PORT: hand tests of a built copy keep clear of the owner's tracker
+        if (int.TryParse(Environment.GetEnvironmentVariable("SIMS2TRACKER_FIRST_PORT"), out n) && n > 1024 && n < 65000) first = n;
+        for (int p = first; p < first + 78; p++)
         {
             try { var l = new TcpListener(IPAddress.Loopback, p); l.ExclusiveAddressUse = true; l.Start(); l.Stop(); return p; }
             catch { }
@@ -272,7 +394,7 @@ static class Program
         return port;
     }
 
-    static bool Ping(int port)
+    static Running Ping(int port)
     {
         try
         {
@@ -280,18 +402,26 @@ static class Program
             req.Timeout = 1000; req.Proxy = null;
             using (var resp = (HttpWebResponse)req.GetResponse())
             using (var rd = new StreamReader(resp.GetResponseStream()))
-                return rd.ReadToEnd().Contains("sims2-tracker");
+            {
+                string text = rd.ReadToEnd();
+                if (!text.Contains("sims2-tracker")) return null;
+                var v = System.Text.RegularExpressions.Regex.Match(text, "\"version\":\"([^\"]*)\"");
+                var t = System.Text.RegularExpressions.Regex.Match(text, "\"instance\":\"([0-9a-f]+)\"");
+                return new Running { Version = v.Success ? v.Groups[1].Value : null, Token = t.Success ? t.Groups[1].Value : null };
+            }
         }
-        catch { return false; }
+        catch { return null; }
     }
 
-    static void Quit(int port)
+    // Close the tracker this launcher started: only with its token, so it can never close a newer one.
+    static void Quit(int port, string token)
     {
+        if (token == null) return;
         try
         {
             var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/api/quit");
             req.Method = "POST"; req.ContentType = "application/json"; req.Timeout = 2000; req.Proxy = null;
-            byte[] body = Encoding.UTF8.GetBytes("{}");
+            byte[] body = Encoding.UTF8.GetBytes("{\"instance\":\"" + token + "\",\"from\":\"launcher\"}");
             req.ContentLength = body.Length;
             using (var s = req.GetRequestStream()) s.Write(body, 0, body.Length);
             req.GetResponse().Close();
@@ -337,13 +467,57 @@ static class Program
         catch { return " --start-maximized"; }
     }
 
-    static Process OpenWindow(int port, string data)
+    // A small page in the data folder that shows "Starting Sims 2 Tracker..." and moves on to the tracker as soon as
+    // it answers, so a window appears at once. It reads the address from starting-port.js each try.
+    static string StartingPage(string data, int port)
+    {
+        string page = Path.Combine(data, "starting.html");
+        try
+        {
+            File.WriteAllText(Path.Combine(data, "starting-port.js"), "window.TRACKER_PORT=" + port + ";");
+            File.WriteAllText(page, STARTING_HTML, Encoding.UTF8);
+            return new Uri(page).AbsoluteUri;
+        }
+        catch { return null; }
+    }
+
+    const string STARTING_HTML = @"<!DOCTYPE html><html lang=""en-GB""><head><meta charset=""utf-8""><title>Sims 2 Tracker</title>
+<style>html{color-scheme:light dark}body{font:16px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;display:grid;place-items:center;
+height:100vh;margin:0;background:Canvas;color:CanvasText}p{margin:.4em;text-align:center}.hint{opacity:.7;font-size:14px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#3a9d5d;margin-right:8px;animation:p 1.2s infinite}
+@keyframes p{50%{opacity:.3}}@media (prefers-reduced-motion:reduce){.dot{animation:none}}</style></head>
+<body><div><p><span class=""dot""></span>Starting Sims 2 Tracker&hellip;</p><p class=""hint"" id=""hint""></p></div>
+<script>
+var t0 = Date.now();
+function next() {
+  var s = document.createElement('script');
+  s.src = 'starting-port.js?' + Date.now();
+  s.onload = s.onerror = function () {
+    s.remove();
+    var url = 'http://127.0.0.1:' + (window.TRACKER_PORT || 8722) + '/';
+    fetch(url + 'api/ping', {mode: 'no-cors', cache: 'no-store'}).then(function () { location.replace(url); }, function () {
+      if (Date.now() - t0 > 60000) document.getElementById('hint').textContent =
+        'This is taking longer than usual. If nothing happens, close this window and open Sims 2 Tracker again.';
+      setTimeout(next, 400);
+    });
+  };
+  document.head.appendChild(s);
+}
+next();
+</script></body></html>";
+
+    static Process OpenWindow(int port, string data, bool starting)
     {
         string url = "http://127.0.0.1:" + port + "/";
         string browser = FindBrowser("msedge.exe", new[] {
                 @"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", @"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" })
             ?? FindBrowser("chrome.exe", new[] {
                 @"%ProgramFiles%\Google\Chrome\Application\chrome.exe", @"%LocalAppData%\Google\Chrome\Application\chrome.exe" });
+        if (starting)
+        {
+            if (browser == null) return null;   // the default browser is opened once the tracker answers
+            url = StartingPage(data, port) ?? url;
+        }
         if (browser != null)
         {
             string profile = Path.Combine(data, "window");

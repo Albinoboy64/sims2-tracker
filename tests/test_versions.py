@@ -16,7 +16,7 @@ class VersionTests(TempCase):
         self.live = make_hood(self.hoods_dir, self.CODE, "original")
         self.originals = {}   # the game's own neighborhoods, as the Manager finds them
         self.vm = self.manager(originals=None)
-        self.vm._find_originals = lambda: self.originals
+        self.vm._find_originals = lambda installs=None: self.originals
         self.add_family(self.home, 1, "Goth", [101])
 
     def stored(self):

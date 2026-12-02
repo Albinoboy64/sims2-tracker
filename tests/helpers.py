@@ -73,7 +73,7 @@ class TempCase(unittest.TestCase):
     def manager(self, watcher=None, originals=None):
         """A versions Manager for this test's data folder. It never searches the PC for the game's original
         neighborhoods: `originals` ({folder code: path}) stands in for them."""
-        return hoodversions.Manager(self.store, self.data, watcher, lambda: False, find_originals=lambda: dict(originals or {}))
+        return hoodversions.Manager(self.store, self.data, watcher, lambda: False, find_originals=lambda installs=None: dict(originals or {}))
 
     def start_server(self, handler=None, originals=None):
         """The tracker's server for this test on a free port (stopped when the test ends), with its own App:

@@ -581,16 +581,8 @@ def kept_catalog(data_dir, downloads=None):
 
 
 def install_for(location):
-    """The game install that plays a save location's games: the Legacy Collection for its "The Sims 2 Legacy"
-    folder, the Ultimate Collection for its own, otherwise the first install found. None if there isn't one."""
-    installs = discovery.game_installs()
-    name = os.path.basename(os.path.normpath(location or "")).lower()
-    for word in ("legacy", "ultimate"):
-        if word in name:
-            hit = [p for p in installs if word in p.lower()]
-            if hit:
-                return hit[0]
-    return installs[0] if installs else None
+    """The game install that plays a save location's games (discovery.install_for)."""
+    return discovery.install_for(location)
 
 
 class Install:

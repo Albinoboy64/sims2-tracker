@@ -255,24 +255,33 @@ def check_location(location_path):
 def _install_roots():
     """Every Sims 2 install on this PC: Ultimate Collection, Legacy Collection (Steam / EA app), disc."""
     import discovery
-    return discovery.game_installs()
-_templates = None
+    return discovery.cached_installs()
+_templates = {}
 _templates_lock = __import__("threading").Lock()
 _baseline_cache = {}
 
 
-def _template_index():
-    """The game's original copies of its premade neighborhoods: {folder: path, name: path}."""
-    global _templates
+def _template_index(roots=None):
+    """The game's original copies of its premade neighborhoods in these installs (default every one):
+    {folder: path, name: path}."""
+    key = tuple(roots) if roots is not None else None
     with _templates_lock:
-        if _templates is None:
-            _templates = _find_templates()
-    return _templates
+        if key not in _templates:
+            _templates[key] = _find_templates(roots)
+    return _templates[key]
 
 
-def _find_templates():
+def _own_roots(hood_dir):
+    """The installs of a neighborhood's own edition (its save folder is two folders up), so the Ultimate
+    Collection's saves compare with its originals, not the Legacy Collection's."""
+    import discovery
+    location = os.path.dirname(os.path.dirname(os.path.normpath(hood_dir)))
+    return discovery.own_installs(location, _install_roots())
+
+
+def _find_templates(roots=None):
     _templates = {}
-    for root in _install_roots():
+    for root in (_install_roots() if roots is None else roots):
         for pattern in ("**/UserData/Neighborhoods/*/*_Neighborhood.package", "**/NeighborhoodTemplate/*/*_Neighborhood.package"):
             for pkg in glob.glob(os.path.join(root, pattern), recursive=True):
                 folder = os.path.dirname(pkg)
@@ -287,7 +296,7 @@ def check_with_baseline(hood_dir, name=None):
     """Findings for a neighborhood, marking anything the game's own original copy
     already had as "came with the game" (EA's premades ship with some leftovers)."""
     findings = check_neighborhood(hood_dir)
-    idx = _template_index()
+    idx = _template_index(_own_roots(hood_dir))
     folder = os.path.basename(os.path.normpath(hood_dir)).upper()
     tpl = idx.get("id:" + folder)
     if tpl and name and S.neighborhood_name(glob.glob(os.path.join(tpl, "*_Neighborhood.package"))[0]) != name:

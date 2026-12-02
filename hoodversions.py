@@ -63,14 +63,15 @@ def is_hood_folder(path):
         return False
 
 
-def find_maxis_originals():
+def find_maxis_originals(installs=None):
     """{folder: path} of the game's own original copy of each neighborhood that came with it (in each
     pack's TSData/Res/UserData/Neighborhoods, e.g. N001 Pleasantview). The game only copies these into
     your saves when the whole Neighborhoods folder is new, so a Fresh Maxis Start copies one itself.
+    `installs`: the ones to search (a save folder's own edition), default every install.
     Searches the game's install folders every time it's called: Manager.maxis_originals() keeps the answer."""
     import discovery
     found = {}
-    for root in discovery.game_installs():
+    for root in (discovery.game_installs() if installs is None else installs):
         # Only UserData/Neighborhoods: "NeighborhoodTemplate" folders hold sub-neighborhoods
         # (downtowns, vacation spots), which are never whole neighborhoods of their own.
         for pkg in glob.glob(os.path.join(root, "**", "UserData", "Neighborhoods", "*", "*_Neighborhood.package"), recursive=True):
@@ -311,15 +312,25 @@ class Manager:
         self.job = {"running": False}
         self._lock = threading.Lock()
         self.journal = Journal(os.path.join(data_dir, ROOT_NAME, "_in-progress.json"))
-        self._find_originals, self._originals = find_originals, None
+        self._find_originals, self._originals = find_originals, {}
         self._originals_lock = threading.Lock()
 
-    def maxis_originals(self):
-        """The game's original neighborhoods (find_maxis_originals), searched for once."""
+    def _installs_of(self, inst_id):
+        """The installs a game folder's originals come from: its own edition's (discovery.own_installs)."""
+        inst = next((i for i in self.store.instances() if i["id"] == inst_id), None) if inst_id is not None else None
+        if not inst:
+            return None
+        import discovery
+        return tuple(discovery.own_installs(inst["path"]))
+
+    def maxis_originals(self, inst_id=None):
+        """The game's original neighborhoods (find_maxis_originals) for a game folder's own edition (or from
+        every install), searched for once."""
+        installs = self._installs_of(inst_id)
         with self._originals_lock:   # several requests can ask at once on the first neighborhood-list refresh
-            if self._originals is None:
-                self._originals = self._find_originals()
-            return self._originals
+            if installs not in self._originals:
+                self._originals[installs] = self._find_originals(installs=list(installs) if installs is not None else None)
+            return self._originals[installs]
 
     def needs_recovery(self):
         return self.journal.pending()
@@ -408,7 +419,7 @@ class Manager:
         homes = set(names)
         allv = [v for v in self.store.versions() if v["home"].startswith(prefix)]
         homes |= {v["home"] for v in allv}
-        maxis = self.maxis_originals()
+        maxis = self.maxis_originals(inst_id)
         out = []
         for home in homes:
             folder = home.split("~", 1)[1]
@@ -566,7 +577,7 @@ class Manager:
     def maxis(self, home, store_as=None):
         """Store the version in the game (if there is one), then copy in the game's own original."""
         folder = home.split("~", 1)[1]
-        original = self.maxis_originals().get(folder.upper())
+        original = self.maxis_originals(int(home.split("~", 1)[0])).get(folder.upper())
         if not original or not is_hood_folder(original):
             raise ValueError("The game's original copy of this neighborhood can't be found, so nothing was changed.")
         target = self.game_folder(home)
