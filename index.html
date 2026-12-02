@@ -1264,6 +1264,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.66", ["🧵 Custom content now shows properly on the Baby Planner's 3D parents, checked with real downloads from Mod The Sims: new hair meshes, recoloured clothes with several materials (each recolour in its own colour), and custom skins, with their own skin on the neck and shoulders too.",
+            "Fixed: some custom meshes and clothes couldn't be read at all, and every recolour of a custom outfit could show in the same colour."], []],
   ["6.65", ["🧵 Custom content in the Baby Planner's 3D faces: parents now wear their own hairstyle and outfit as the game saved them, custom hair and clothes from your Downloads folder included (custom skins and make-up too).",
             "⚡ Built for big collections: the tracker remembers what each custom content file holds, so after the first time only new or changed files are read (5,000 files took 6 seconds the first time and about a second after that). Damaged or unusual files are skipped, never stopping the faces."], []],
   ["6.64", ["👄 Mouths fixed in the Baby Planner's 3D faces: toddlers' lips kept the game's plain shape instead of the child's own. Parents are now shown with the exact face the game saved for them.",
@@ -4482,10 +4484,10 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   // drawn in this order: the outfit (neck and shoulders), the face over the top of its neck, then the hair
   const face = Object.assign(build(stage.face), {kind: "face"});
   const parts = [];
-  const add = (m, kind) => { const b = m && build(m); if (b) parts.push(Object.assign(b, {kind})); };   // one that can't be drawn is left out
-  add(stage.body?.mesh, "body");
+  const add = (m, kind, texIds) => { const b = m && build(m); if (b) parts.push(Object.assign(b, {kind, texIds})); };   // one that can't be drawn is left out
+  for (const bp of stage.body?.parts || (stage.body ? [stage.body] : [])) add(bp.mesh, "body", bp.tex);   // an outfit: one piece per material
   parts.push(face);
-  add(stage.hair?.mesh, "hair");
+  add(stage.hair?.mesh, "hair", stage.hair?.tex);
   // Frame the picture on the face. Without shoulders: the face fills it, centred a little above the middle
   // for the hair. With shoulders: like the game's portraits, the head in the top half, shoulders below.
   const fp = face.pos; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
@@ -4556,7 +4558,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     });
   }, close() { gl.getExtension("WEBGL_lose_context")?.loseContext(); }};
   texFor(face, stage.tex);
-  for (const pt of parts) if (pt.kind === "hair") texFor(pt, stage.hair.tex); else if (pt.kind === "body") texFor(pt, stage.body.tex);
+  for (const pt of parts) if (pt.texIds) texFor(pt, pt.texIds);
   return view;
 }
 /* The bigger view: one face filling most of the window, in the same pop-up as the life-stage pictures.

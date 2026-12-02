@@ -226,6 +226,29 @@ class Face3dTests(unittest.TestCase):
         self.assertTrue(re.fullmatch(r"[a-z0-9_\-]{1,160}", tid), tid)
         self.assertNotEqual(tid, face3d.Planner._tid("h", "my hair! (blue)"), "different names, different ids")
 
+    def test_real_custom_content_quirks(self):
+        # a shape's node names, read by their length byte: dots and a group prefix allowed, and a length byte
+        # that looks like a letter ("y" = 121) or a letter inside that looks like a length are not taken in
+        name = b"##0x1c050000!mesh.nouk.hair.longwavy.femallages-basehair-afhairfuzzylongcp_tslocator_gmnd"
+        d = b"\x00\x01\x00\x00" + bytes([len(name)]) + name + b"\x00\x00"
+        self.assertEqual(face3d._gmnd_names(d), ["mesh.nouk.hair.longwavy.femallages-basehair-afhairfuzzylongcp"])
+        # a property whose value is a 36-character ID: its length byte is "$", not part of the name
+        prop = b"\x18\xea\x8b\x0b" + struct.pack("<I", 9) + b"skincolor" + struct.pack("<I", 36) + b"3c745a49-47ce-1448-90ea-caa8e864e9bd"
+        self.assertEqual(face3d.gz_props(prop), {"skincolor": "3c745a49-47ce-1448-90ea-caa8e864e9bd"})
+        # a geometry node's link to its mesh, in both header layouts
+        new = struct.pack("<2I", 0xFFFF0001, 1) + struct.pack("<4I", 0x1C050000, 0xFFC50C22, 0, face3d.T_GMDC)
+        old = struct.pack("<I", 1) + struct.pack("<3I", 0x1C050000, 0xFFC50C22, face3d.T_GMDC)
+        self.assertEqual(face3d._rcol_link(new, face3d.T_GMDC), (0x1C050000, 0xFFC50C22))
+        self.assertEqual(face3d._rcol_link(old, face3d.T_GMDC), (0x1C050000, 0xFFC50C22))
+        # recolours that all call their texture the same, told apart by group
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            p = face3d.Planner(tmp)
+            p.install.idx = {"tex": {"top~stdmatbasetexturename_txtr": [0, 0, 0, 0], "5fec75bf:top~stdmatbasetexturename_txtr": [0, 0, 0, 0]}}
+            self.assertEqual(p._texname("##0x5fec75bf!top~stdMatBaseTextureName"), "5fec75bf:top~stdmatbasetexturename")
+            self.assertEqual(p._texname("##0x5f0abae9!top~stdMatBaseTextureName"), "top~stdmatbasetexturename", "no texture in that group: by name")
+            self.assertEqual(p._texname("afhairlong-black"), "afhairlong-black")
+
     def test_big_meshes_use_32_bit_indices(self):
         V = [(0.0, 0.0, 0.0)] * 70000
         j = face3d.mesh_json(V, [(0.0, 0.0)] * 70000, [(0, 1, 69999)])

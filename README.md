@@ -620,8 +620,17 @@ data folder.
   references often give no group), meshes over 65,535 points use 32-bit indices,
   textures far bigger than the game's (over 24 MB) are left out, and a damaged
   package, part or texture is skipped. Parents wear their own hairstyle and
-  outfit as saved (custom skins: the body skin is the game's nearest tone, from
-  their genes).
+  outfit as saved. Checked with real Mod The Sims downloads (Nouk's long wavy
+  hair, the 4 o'clock hair mesh, the Outback shirt in all recolours and ages,
+  Mina's custom and default skins), which showed how custom content differs
+  from the game's own files: recolours often all name their texture the same
+  ("top~stdMatBaseTextureName") and are told apart by the group in front of the
+  name, so textures are looked up by group first; a shape's geometry node can
+  point at a mesh with another name (the node's own link is followed); an
+  outfit can have several materials, one per mesh group ("top", "top2"), each
+  drawn with its own; names can hold dots; older files have no version in
+  their header. A custom skin's own bare-body texture (its "...topnaked..."
+  part with the Sim's skin tone id) goes under the clothes.
 - Known gaps: the secondary aspiration hasn't been checked against a real one
   yet; the newest
   supernatural turn-ons aren't read. The lightning bolts themselves aren't stored

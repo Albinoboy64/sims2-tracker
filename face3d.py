@@ -58,6 +58,7 @@ log = logging.getLogger("tracker")
 T_GMDC, T_TXTR, T_LIFO, T_GZPS = 0xAC4F8687, 0x1C4A276C, 0xED534136, 0xEBCF3E27
 T_SHPE, T_TXMT, T_3IDR, T_DIR, T_MATD = 0xFC6EB1F7, 0x49596978, 0xAC506764, 0xE86B1EEF, 0x49596978
 T_AGED, T_OBJD = 0xAC598EAC, 0x4F424A44
+T_GMND = 0x7BA3838C   # geometry node: a shape names it, and it points at the mesh (GMDC) itself
 E_POS, E_NORM, E_UV = 0x5B830781, 0x3B83078B, 0xBB8307AB
 ARCH = ["Alien", "Heart", "Cara", "Caus", "Cban", "Ccel", "Ceth", "Cind", "Cino", "Cmas", "Cmay", "Cmed", "Cper",
         "Cpla", "Cpol", "Csla", "Cteu", "Eafr", "Easi", "Ecer", "Eeas", "Eelf", "Eeng", "Emed", "Erus", "Este", "Etge"]
@@ -70,7 +71,7 @@ EYE_GENETIC = {"Dark Brown": 1, "Dark Blue": 1, "Alien": 1, "Light Blue": 2, "Gr
 EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
 SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
 SKIN_NAME = {1: "Light", 2: "Medium", 3: "Medium-Dark", 4: "Dark"}
-INDEX_VERSION = 6   # 6: custom content from Downloads, kept per package; 5: outfits for necks and shoulders
+INDEX_VERSION = 7   # 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder
 # Outfit categories: the catalog's "category" bits (everyday parts carry 1, 2 and 4) and the keys of a Sim's
@@ -87,23 +88,28 @@ HAIR_BAD = ("hat", "bald", "cap", "helmet", "hood", "bandana", "scarf", "costume
 
 def gz_props(d):
     """{name: value} from a binary property set (catalog parts, a Sim's AGED record): u32 type, u32 name
-    length, name, value (u32 length + text, a float, or a u32)."""
+    length, name, value (u32 length + text, a float, or a u32). Each name is read exactly by its length (the
+    byte after it can look like part of a name: a 36-character ID's length byte is "$")."""
     out = {}
-    for m in re.finditer(rb"([\x01-\x40])\x00\x00\x00([a-z][a-z0-9_$?]{1,30})", d):
-        n = m.group(2).decode()
-        if len(n) != m.group(1)[0] or m.start() < 4:
+    types = {b"\x18\xea\x8b\x0b": "s", b"\x08\x87\xc7\xab": "f", b"\xf7\xe4\x61\xeb": "u"}
+    for m in re.finditer(rb"(\x18\xea\x8b\x0b|\x08\x87\xc7\xab|\xf7\xe4\x61\xeb)([\x01-\x40])\x00\x00\x00", d):
+        n_len = m.group(2)[0]
+        v = m.end() + n_len
+        name = d[m.end():v]
+        if not re.fullmatch(rb"[a-z][a-z0-9_$?]*", name):
             continue
-        typ, v = d[m.start() - 4:m.start()], m.end()
         try:
-            if typ == b"\x18\xea\x8b\x0b":
+            kind = types[m.group(1)]
+            if kind == "s":
                 ln = struct.unpack_from("<I", d, v)[0]
-                out[n] = d[v + 4:v + 4 + ln].decode("latin1", "replace")
-            elif typ == b"\x08\x87\xc7\xab":
-                out[n] = struct.unpack_from("<f", d, v)[0]
-            elif typ == b"\xf7\xe4\x61\xeb":
-                out[n] = struct.unpack_from("<I", d, v)[0]
+                val = d[v + 4:v + 4 + ln].decode("latin1", "replace")
+            elif kind == "f":
+                val = struct.unpack_from("<f", d, v)[0]
+            else:
+                val = struct.unpack_from("<I", d, v)[0]
         except struct.error:
             break
+        out.setdefault(name.decode(), val)
     return out
 
 
@@ -169,12 +175,45 @@ def _sgname(d):
 
 
 def _txmt_texture(d):
-    """The texture a material names (stdMatBaseTextureName), bare, or None."""
+    """The texture a material names (stdMatBaseTextureName), lower case, with its group prefix if it has one
+    (custom content recolours often all name their texture the same and tell them apart by group), or None."""
     k = d.find(b"stdMatBaseTextureName")
     if k < 0 or k + 22 > len(d):
         return None
     k += 21
-    return bare(d[k + 1:k + 1 + d[k]].decode("latin1")) or None
+    return (d[k + 1:k + 1 + d[k]].decode("latin1").strip().lower()) or None
+
+
+def _rcol_link(d, typ):
+    """(group, instance) of the first link of a type in an RCOL resource's header (a geometry node's link to
+    its mesh), or None."""
+    try:
+        rcol = struct.unpack_from("<I", d, 0)[0]
+        if rcol == 0xFFFF0001:
+            n, at, size = struct.unpack_from("<I", d, 4)[0], 8, 16
+        else:
+            n, at, size = rcol, 4, 12
+        for k in range(min(n, 64)):
+            g, i = struct.unpack_from("<2I", d, at + k * size)
+            t = struct.unpack_from("<I", d, at + k * size + size - 4)[0]
+            if t == typ:
+                return g, i
+    except struct.error:
+        pass
+    return None
+
+
+def _gmnd_names(d):
+    """The geometry node names a shape lists, bare. Each is read exactly by the length byte in front of it (a
+    name can hold dots, "#", "!"... and the length byte itself can look like a letter)."""
+    out, end_tag = [], b"_tslocator_gmnd"
+    for m in re.finditer(re.escape(end_tag), d):
+        e = m.end()
+        for start in range(max(1, e - 255), m.start()):   # the longest that fits: a letter inside can look like a length too
+            if d[start - 1] == e - start and all(32 <= c < 127 for c in d[start:e]):
+                out.append(bare(d[start:e - len(end_tag)].decode("latin1")))
+                break
+    return out
 
 
 # ---------------------------------------------------------------- GMDC meshes
@@ -191,7 +230,12 @@ def parse_gmdc(d):
     def s7():
         n = d[o[0]]; o[0] += 1 + n
 
-    o[0] = 12; u32(); s7(); u32(); ver = u32(); s7(); u32(); u32(); s7()
+    rcol = u32()   # 0xFFFF0001 then a link count; older files start with the link count itself
+    links_n = u32() if rcol == 0xFFFF0001 else rcol
+    o[0] += links_n * (16 if rcol == 0xFFFF0001 else 12)   # the resource's own links (usually none)
+    blocks = u32()   # (not "o[0] += 4 * u32()": that would lose u32's own step forward)
+    o[0] += 4 * blocks                                         # block type ids
+    s7(); u32(); ver = u32(); s7(); u32(); u32(); s7()
     els = []
     for _ in range(u32()):
         u32(); ident = u32(); rep = u32(); u32(); u32(); bs = u32()
@@ -281,8 +325,9 @@ def _scan_packages(jobs, owner=None, total=None):
     for n, (path, cc) in enumerate(jobs):
         if owner is not None:
             owner.progress = n / max(1, total or len(jobs))
-        gmdc, tex, gzps, tgi, idr, outfits, ti = {}, {}, {}, {}, {}, {}, {}
-        found[path] = {"gmdc": gmdc, "tex": tex, "gzps": gzps, "tgi": tgi, "idr": idr, "outfits": outfits, "ti": ti}
+        gmdc, tex, gzps, tgi, idr, outfits, ti, gmnd, gmdc_gi = {}, {}, {}, {}, {}, {}, {}, {}, {}
+        found[path] = {"gmdc": gmdc, "tex": tex, "gzps": gzps, "tgi": tgi, "idr": idr, "outfits": outfits, "ti": ti,
+                       "gmnd": gmnd, "gmdc_gi": gmdc_gi}
         try:
             entries = _package_index(path)
             fh = open(path, "rb", buffering=0)   # one handle per package, not one per resource
@@ -290,7 +335,7 @@ def _scan_packages(jobs, owner=None, total=None):
             continue   # damaged or unreadable: it just adds nothing
         with fh:
             for t, g, i, i2, off, size, comp in entries:
-                if t not in (T_GMDC, T_TXTR, T_LIFO, T_GZPS, T_SHPE, T_TXMT, T_3IDR):
+                if t not in (T_GMDC, T_TXTR, T_LIFO, T_GZPS, T_SHPE, T_TXMT, T_3IDR, T_GMND):
                     continue
                 loc = [0, off, size, comp]
                 if t == T_3IDR:
@@ -311,17 +356,31 @@ def _scan_packages(jobs, owner=None, total=None):
                         pr = gz_props(head)
                         if pr.get("outfit") in (4, 8) and isinstance(pr.get("name"), str):
                             # [name, package, ages, gender bits, category bits, 4 top / 8 body, flags, shape idx, material idx]
+                            # every material the part gives a mesh group ("override<N>subset" -> its material)
+                            mats = [[str(pr.get("override%dsubset" % k, "")).lower(), pr.get("override%dresourcekeyidx" % k)]
+                                    for k in range(min(int(pr.get("numoverrides", 0) or 0), 16))]
                             outfits["%08x:%08x" % (g, i)] = [bare(pr["name"]), 0, pr.get("age", 0), pr.get("gender", 0),
                                                              pr.get("category", 0), pr["outfit"], pr.get("flags", 0) or 0,
-                                                             pr.get("shapekeyidx", 1), pr.get("override0resourcekeyidx", 2)]
+                                                             pr.get("shapekeyidx", 1), pr.get("override0resourcekeyidx", 2), mats,
+                                                             str(pr.get("skintone", "")).lower() if "naked" in pr["name"].lower() else ""]
                     continue
                 name = _sgname(head)
                 if not name:
                     continue
+                if t == T_GMND:
+                    if cc:   # the game's own nodes and meshes share names; custom content's needn't
+                        link = _rcol_link(head, T_GMDC)
+                        if link:
+                            gmnd[name] = [0, "%08x:%08x" % link]
+                    continue
                 if t == T_GMDC and (cc or keep_mesh.search(name)):
                     gmdc.setdefault(name, loc)
+                    if cc:
+                        gmdc_gi["%08x:%08x" % (g, i)] = loc
                 elif t in (T_TXTR, T_LIFO) and (cc or keep_tex.search(name)):
                     tex.setdefault(name, loc)
+                    if cc:   # also by group: recolours often all use one name, each in its own group
+                        tex["%08x:%s" % (g, name)] = loc
                 elif t in (T_SHPE, T_TXMT) and (cc or re.search(r"hair|body|top", name)):
                     tgi["%08x:%08x:%08x" % (t, g, i)] = loc
                     if cc:
@@ -334,7 +393,7 @@ def _merge_index(found, pkgs, cc_from, sig):
     first wins for meshes and textures and the last for parts and materials (as one pass always did); custom
     content (pkgs[cc_from:]) comes after and wins over the game and over earlier custom content, as in the
     game (it loads Downloads last, in alphabetical order)."""
-    out = {kind: {} for kind in ("gmdc", "tex", "gzps", "tgi", "idr", "outfits", "ti")}
+    out = {kind: {} for kind in ("gmdc", "tex", "gzps", "tgi", "idr", "outfits", "ti", "gmnd", "gmdc_gi")}
     for pi, path in enumerate(pkgs):
         parts = found.get(path) or {}
         cc = pi >= cc_from
@@ -634,11 +693,14 @@ class Textures:
         return self._load(name, want, decode=False)   # not kept here: the Planner keeps the packed copy
 
     def _load(self, name, want, decode=True):
-        tag = (name + "_txtr").encode()
         d = self.ins.get("tex", name + "_txtr")
         if not d:
             return None
-        i = d.find(tag) + len(tag)
+        tag = ((name.split(":", 1)[1] if ":" in name else name) + "_txtr").encode("latin1", "replace")
+        i = d[:4096].lower().find(tag)   # names in the file keep their own case (and custom content's prefix)
+        if i < 0:
+            return None
+        i += len(tag)
         w, h, fmt, _ = struct.unpack_from("<4I", d, i); i += 16
         i += 12; n = d[i]; i += 1 + n
         cnt = struct.unpack_from("<I", d, i)[0]; i += 4
@@ -655,10 +717,10 @@ class Textures:
                 continue
             data = levels[k]
             if isinstance(data, str):
-                dd = self.ins.get("tex", data.lower())
+                dd = self.ins.get("tex", bare(data))
                 if not dd:
                     continue
-                j = dd.find(data.encode()) + len(data)
+                j = dd.find(data.encode("latin1", "replace")) + len(data)
                 lw, lh = struct.unpack_from("<2I", dd, j); sz = struct.unpack_from("<I", dd, j + 12)[0]
                 data = dd[j + 16:j + 16 + sz]
             if fmt in (4, 5, 8):
@@ -1006,6 +1068,8 @@ def character_info(charfile):
             if k >= 0:
                 info["sex"] = "f" if struct.unpack_from("<I", d, k + 6)[0] == 1 else "m"
             ageds.append(gz_props(d))   # one per life stage the game has made for the Sim (adult, elder...)
+            if isinstance(ageds[-1].get("skincolor"), str):
+                info["skin_guid"] = ageds[-1]["skincolor"].lower()
         elif t == T_MATD:
             d = read_res(charfile, off, size, comp)
             names = face_layers(d)
@@ -1306,9 +1370,9 @@ class Planner:
             if not r:
                 continue
             if t == T_SHPE:
-                gm += [m.decode("latin1").lower().replace("_gmnd", "_gmdc") for m in re.findall(rb"([A-Za-z0-9_\-]+_tslocator_gmnd)", r)]
+                gm += [n + "_tslocator_gmdc" for n in _gmnd_names(r)]
             elif _txmt_texture(r):
-                tx.append(_txmt_texture(r))
+                tx.append(self._texname(_txmt_texture(r)))
         m = re.match(r"^(?:casie_)?([a-z]{2}hair[a-z]+?)(?:_ep\d+)?_([a-z]+)", name)
         colour = m.group(2) if m else ""
         spell = {"grey": ("grey", "gray"), "blond": ("blond", "blonde")}.get(colour, (colour,))
@@ -1327,6 +1391,33 @@ class Planner:
             if tx:
                 break
         return (gm[0] if gm else None), (tx[0] if tx else None)
+
+    def _texname(self, raw):
+        """The index name of a texture a material names: by its group first where the name gives one
+        ("##0x5fec75bf!top~stdmatbasetexturename" -> "5fec75bf:top~stdmatbasetexturename"), else by name."""
+        if not raw:
+            return None
+        m = re.match(r"##0x([0-9a-f]{1,8})!(.*)", raw.lower())
+        name = bare(raw)
+        if m and "%08x:%s_txtr" % (int(m.group(1), 16), name) in self.install.idx["tex"]:
+            return "%08x:%s" % (int(m.group(1), 16), name)
+        return name
+
+    def _mesh(self, name):
+        """A mesh by the name a shape gives (without "_tslocator_gmdc"): by that name, else (custom content)
+        through the geometry node of that name, which points at the mesh by group and instance."""
+        m = self.model.mesh(name)
+        if m:
+            return m
+        link = self.install.idx.get("gmnd", {}).get(name + "_tslocator_gmnd")
+        loc = self.install.idx.get("gmdc_gi", {}).get(link[1]) if link else None
+        if not loc:
+            return None
+        key = "gi:" + link[1]
+        if key not in self.model.meshes:
+            pi, off, size, comp = loc
+            self.model.meshes[key] = Mesh(read_res(self.install.idx["pkgs"][pi], off, size, comp))
+        return self.model.meshes[key]
 
     def _hair_textures(self):
         """The game's hair textures by the ends of their names ("...hairlong-black" under "hairlong-black" and
@@ -1454,7 +1545,7 @@ class Planner:
         p = {"sex": sex, "w": self.model.settings(sex, faces[age], 3), "own": faces.get(3) or faces.get(7),
              "tex": info["faces"].get(3) or info["faces"].get(4)
              or next(iter(info["faces"].values()), None), "style": None, "outfits": info.get("outfits", {}),
-             "outfits_by_age": info.get("outfits_by_age", {})}
+             "outfits_by_age": info.get("outfits_by_age", {}), "skin_guid": info.get("skin_guid", "")}
         db = self._hair_db()
         for key2 in info["hair"]:
             hit = db["by_key"].get(key2)
@@ -1528,7 +1619,28 @@ class Planner:
             cache[key] = [k for _, k in sorted(out)]
         return cache[key]
 
-    def body(self, okey, age, sex, tone, head):
+    def skin_body(self, guid, age, sex):
+        """The bare-body texture of a custom skin tone (its own "...topnaked..." or "...bodynaked..." part for this
+        age and sex), or None for the game's tones (00000001-00000004) or when there isn't one."""
+        if not guid or re.fullmatch(r"0000000[0-6]-0000-0000-0000-000000000000", guid):
+            return None
+        key = (guid, age, sex)
+        cache = self.__dict__.setdefault("_skin_bodies", {})
+        if key not in cache:
+            cache[key] = None
+            bit = 8 if age == 3 else AGE_BITS[age]
+            for k, v in self.install.idx.get("outfits", {}).items():
+                if len(v) > 10 and v[10] == guid and (v[2] or 0) & bit and (not v[3] or v[3] & GENDER_BITS[sex]) and v[5] in (4, 8):
+                    try:
+                        made = self._body_mesh(v, k, -1e9)
+                    except Exception:  # noqa: BLE001
+                        made = None
+                    if made:
+                        cache[key] = made[0][1]
+                        break
+        return cache[key]
+
+    def body(self, okey, age, sex, tone, head, skin_guid=""):
         """Neck and shoulders for one outfit: the outfit's own mesh (whole outfit or top), kept from the
         chest up, and its texture painted over the game's bare-skin body texture of this age and skin tone
         (the outfit texture is see-through where skin shows, e.g. at the neck). None if it can't be made."""
@@ -1550,11 +1662,16 @@ class Planner:
         made = cache[ck]
         if not made:
             return None
-        mesh, cloth = made
         pfx = {0: "pu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "e" + sex}[age]
-        tone = max(1, min(4, tone))
-        tex = self._layers(["%sbodynaked-nude-s%d" % (pfx, tone), cloth])   # the game's full size (outfits are 1024)
-        return {"mesh": mesh, "tex": tex, "outfit": v[0]} if tex else None
+        skin_tex = self.skin_body(skin_guid, age, sex) or "%sbodynaked-nude-s%d" % (pfx, max(1, min(4, tone)))
+        parts = []
+        for mesh, cloth, skin in made:   # the game's full size (outfits are 1024)
+            tex = self._layers([skin_tex, cloth] if skin else [cloth])
+            if skin and len(tex) < 2:
+                tex = self._layers([cloth]) or tex   # no bare skin for this age and tone: the outfit alone
+            if tex:
+                parts.append({"mesh": mesh, "tex": tex})
+        return {"parts": parts, "outfit": v[0]} if parts else None
 
     def _body_mesh(self, v, okey, cut):
         pi, g, i = v[1], *okey.split(":")
@@ -1565,28 +1682,43 @@ class Planner:
         refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(cnt) if 12 + 16 * k + 16 <= len(d)]
         pickref = lambda idx, typ: refs[idx] if isinstance(idx, int) and 0 <= idx < len(refs) and refs[idx][0] == typ \
             else next((r for r in refs if r[0] == typ), None)
-        shp, mat = pickref(v[7], T_SHPE), pickref(v[8], T_TXMT)
-        if not shp or not mat:
+        shp = pickref(v[7], T_SHPE)
+        sd = self.install.ref(*shp[:3]) if shp else None
+        if not sd:
             return None
-        sd = self.install.ref(*shp[:3])
-        md = self.install.ref(*mat[:3])
-        if not sd or not md:
+        # each material the part gives its mesh groups ("top" -> skin material, "top2" -> the shirt...), the
+        # first one for any group it doesn't name; SimSkin materials have the bare skin painted under them
+        mats = {}
+        for subset, idx in (v[9] if len(v) > 9 and v[9] else [["", v[8]]]):
+            mat = pickref(idx, T_TXMT)
+            md = self.install.ref(*mat[:3]) if mat else None
+            if md and _txmt_texture(md):
+                mats.setdefault(subset, (self._texname(_txmt_texture(md)), b"SimSkin" in md[:600]))
+        if not mats:
             return None
-        names = [m.decode("latin1").lower() for m in re.findall(rb"([A-Za-z0-9_\-]+)_tslocator_gmnd", sd)]
-        names = sorted(names, key=lambda n: "lod" in n)
-        mesh = self.model.mesh(names[0]) if names else None
-        cloth = _txmt_texture(md)
-        if not mesh or not mesh.v or not mesh.uv or not cloth:
+        names = sorted(_gmnd_names(sd), key=lambda n: "lod" in n)
+        mesh = self._mesh(names[0]) if names else None
+        if not mesh or not mesh.v or not mesh.uv:
             return None
         V, Nm = posed(mesh)   # arms down, as Sims stand in the game, then cut off below the chest
-        keep = [t for t in mesh.t if min(V[t[0]][2], V[t[1]][2], V[t[2]][2]) > cut]
-        used = sorted({j for t in keep for j in t})
-        if not used:
-            return None
-        new = {j: n for n, j in enumerate(used)}
-        nor = [Nm[j] for j in used] if len(Nm) == len(V) else None
-        return mesh_json([V[j] for j in used], [mesh.uv[j] for j in used],
-                         [(new[a], new[b], new[c]) for a, b, c in keep], nor), cloth
+        first = next(iter(mats.values()))
+        by_mat, at = {}, 0
+        for gname, n in zip(mesh.groups, mesh.group_sizes):
+            by_mat.setdefault(mats.get(gname.lower(), first), []).extend(mesh.t[at:at + n])
+            at += n
+        if at != len(mesh.t):
+            by_mat = {first: list(mesh.t)}
+        parts = []
+        for (tex, skin), tris in by_mat.items():
+            keep = [t for t in tris if min(V[t[0]][2], V[t[1]][2], V[t[2]][2]) > cut]
+            used = sorted({j for t in keep for j in t})
+            if not used:
+                continue
+            new = {j: n for n, j in enumerate(used)}
+            nor = [Nm[j] for j in used] if len(Nm) == len(V) else None
+            parts.append((mesh_json([V[j] for j in used], [mesh.uv[j] for j in used],
+                                    [(new[a], new[b], new[c]) for a, b, c in keep], nor), tex, skin))
+        return parts or None
 
     def texture(self, tid):
         return self.pngs.get(tid)
@@ -1647,7 +1779,7 @@ class Planner:
             for part in plan.get(age, [])[:12]:
                 try:
                     mname, tname = self._hair_parts(self.hair_names()[part])
-                    hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+                    hm = self._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
                 except Exception:  # noqa: BLE001 - an odd hair part: the next one is tried
                     continue
                 if hm and hm.v and hm.uv and tname:
@@ -1696,7 +1828,7 @@ class Planner:
             for how, part in tries:
                 try:
                     mname, tname = self._hair_parts(part if how == "own" else self.hair_names()[part])
-                    hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+                    hm = self._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
                     htid = self._tid("h", tname) if tname else None
                     if hm and hm.v and hm.uv and tname and self._png(htid, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
                         entry["hair"] = {"mesh": hair_json(hm), "tex": htid, "style": self.install.idx["gzps"][part][0] if how == "own" else part,
@@ -1714,7 +1846,7 @@ class Planner:
             else:   # a custom skin: the body skin of the game's tone nearest it, from their genes
                 tone = SKIN_NUM.get((genes.get("skin") or ["Medium"])[0], 2)
             for okey in keys:
-                entry["body"] = self.body(okey, age, sex, tone, href) if okey else None
+                entry["body"] = self.body(okey, age, sex, tone, href, P.get("skin_guid", "")) if okey else None
                 if entry["body"]:
                     entry["body"]["own"] = okey in keys[:2]
                     break
