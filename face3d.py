@@ -59,6 +59,13 @@ T_GMDC, T_TXTR, T_LIFO, T_GZPS = 0xAC4F8687, 0x1C4A276C, 0xED534136, 0xEBCF3E27
 T_SHPE, T_TXMT, T_3IDR, T_DIR, T_MATD = 0xFC6EB1F7, 0x49596978, 0xAC506764, 0xE86B1EEF, 0x49596978
 T_AGED, T_OBJD = 0xAC598EAC, 0x4F424A44
 T_GMND = 0x7BA3838C   # geometry node: a shape names it, and it points at the mesh (GMDC) itself
+T_ANIM = 0xFB00791E   # an animation (Sims3D/Sims00.package holds the Sims' own)
+E_MORPH_SLOTS, E_MORPH_DELTAS = 0xDCF2CFDC, 0x5CF2CFE1   # per point: 4 blend shape numbers, and a move for each
+# The game's facial expressions: its "a-facepose-<name>-loop" animations (adults, teens, elders and children
+# share the face rig), each a single pose of the face's blend shapes. Toddlers have their own few and no
+# expression animations, so they keep a resting face.
+EXPRESSIONS = ["smile", "laugh", "embarrassedsmile", "interested", "surprise", "kiss", "winkl", "pout", "tired",
+               "confused", "embarrassed", "frown", "sorrow", "disgusted", "fear", "horror", "anger", "yelling"]
 E_POS, E_NORM, E_UV = 0x5B830781, 0x3B83078B, 0xBB8307AB
 ARCH = ["Alien", "Heart", "Cara", "Caus", "Cban", "Ccel", "Ceth", "Cind", "Cino", "Cmas", "Cmay", "Cmed", "Cper",
         "Cpla", "Cpol", "Csla", "Cteu", "Eafr", "Easi", "Ecer", "Eeas", "Eelf", "Eeng", "Emed", "Erus", "Este", "Etge"]
@@ -271,7 +278,17 @@ def parse_gmdc(d):
             o[0] += 28
     except struct.error:
         joints = []
-    return {"els": els, "links": links, "groups": groups, "joints": joints}
+    # its blend shapes, in order: (group, name), e.g. ("faceblends", "l_ycorner") for a head
+    morphs = []
+    try:
+        for _ in range(u32()):
+            pair = []
+            for _ in range(2):
+                n = d[o[0]]; pair.append(d[o[0] + 1:o[0] + 1 + n].decode("latin1").lower()); o[0] += 1 + n
+            morphs.append(tuple(pair))
+    except (struct.error, IndexError):
+        morphs = []
+    return {"els": els, "links": links, "groups": groups, "joints": joints, "morphs": morphs}
 
 
 def element(g, ident, fmt="<3f", rep=0):
@@ -818,6 +835,57 @@ def neck_weights(head):
 def place(head, off):
     """The face's vertices: the plain head moved by the offsets, the neck ring left where the game has it."""
     return [[h[i] + o[i] * k for i in range(3)] for h, o, k in zip(head.v, off, neck_weights(head))]
+
+
+def face_morphs(head):
+    """A head's blend shapes as the page uses them: {"names": [...], "idx": 4 shape numbers a point (base64
+    bytes), "d": the 4 moves a point (base64 float32 x, y, z)}, or None (no blend shapes, e.g. custom heads)."""
+    g = head.__dict__.get("_g")
+    if not g or not g.get("morphs"):
+        return None
+    slots = element(g, E_MORPH_SLOTS, "<4B")
+    moves = [element(g, E_MORPH_DELTAS, "<3f", rep=k) for k in range(4)]
+    n = len(head.v)
+    if len(slots) != n:
+        return None
+    moves = [m if len(m) == n else [(0.0, 0.0, 0.0)] * n for m in moves]
+    names = [b for _, b in g["morphs"]]
+    groups = [a for a, _ in g["morphs"]]
+    return {"names": names, "groups": groups, "idx": base64.b64encode(bytes(c for t in slots for c in t)).decode(),
+            "d": _b64("f", [c for v in range(n) for k in range(4) for c in moves[k][v]])}
+
+
+def facepose(d):
+    """{blend shape: weight} of a face pose animation (cAnimResourceConst). Its channel names come as one run of
+    zero-ended names, then a record per channel (u16 key count, u16 format, a placeholder), and the keys at the
+    end of the file in channel order: format 0x0c is one signed 16-bit value; format 0x0d is <count> keys of three
+    16-bit numbers (time, value, curve). Values are 4096 for full strength (the smile sets both mouth corners up
+    to exactly 1). A pose holds still, so a channel's first key is its value. None unless every byte is accounted
+    for (anything else isn't a pose this reader understands)."""
+    runs = re.findall(rb"(?:[a-z_]{2,40}\x00){4,}", d)
+    if not runs:
+        return None
+    run = max(runs, key=len)
+    names = [x.decode() for x in run.split(b"\x00") if x]
+    recs = re.findall(rb"(..)(..)\xf0\x05\xba\x11", d[d.find(run) + len(run):])
+    if len(recs) < len(names):
+        return None
+    q = d.rfind(b"\xf0\x05\xba\x11") + 4
+    out = {}
+    try:
+        for name, (cnt, fmt) in zip(names, recs):
+            cnt, fmt = struct.unpack("<H", cnt)[0], struct.unpack("<H", fmt)[0]
+            if fmt == 0x0C and cnt == 1:
+                v = struct.unpack_from("<h", d, q)[0]; q += 2
+            elif fmt == 0x0D and 1 <= cnt <= 64:
+                v = struct.unpack_from("<h", d, q + 2)[0]; q += 6 * cnt
+            else:
+                return None
+            if v:
+                out[name] = round(v / 4096, 4)
+    except struct.error:
+        return None
+    return out if q == len(d) else None
 
 
 def face_normals(head, V):
@@ -1446,6 +1514,30 @@ class Planner:
             self.model.meshes[key] = Mesh(read_res(self.install.idx["pkgs"][pi], off, size, comp))
         return self.model.meshes[key]
 
+    def expressions(self):
+        """{name: {blend shape: weight}} for the game's facial expressions (see EXPRESSIONS), read once."""
+        if self.__dict__.get("_expressions") is None:
+            out, want = {}, {"a-facepose-%s-loop_anim" % e: e for e in EXPRESSIONS}
+            for p in self.install.idx["pkgs"]:
+                if not os.path.basename(p).lower().startswith("sims0"):
+                    continue
+                try:
+                    entries = _package_index(p)
+                    with open(p, "rb", buffering=0) as fh:
+                        total = os.fstat(fh.fileno()).st_size
+                        for t, g, i, i2, off, size, comp in entries:
+                            if t != T_ANIM or size > 65536:
+                                continue
+                            name = _sgname(_read_from(fh, off, size, comp, limit=200, total=total))   # the name first
+                            if name in want and want[name] not in out:
+                                pose = facepose(_read_from(fh, off, size, comp, total=total))
+                                if pose:
+                                    out[want[name]] = pose
+                except (OSError, ValueError, struct.error):
+                    continue
+            self._expressions = {e: out[e] for e in EXPRESSIONS if e in out}
+        return self._expressions
+
     def _hair_textures(self):
         """The game's hair textures by the ends of their names ("...hairlong-black" under "hairlong-black" and
         "-black"), made once: looking one up doesn't go through every texture, however much custom content."""
@@ -1804,7 +1896,8 @@ class Planner:
             fp = "af" if fp == "tf" else fp       # the game has no teen-girl skin; it uses the adult one
             hcol = "grey" if age == 4 else colour
             names = ["%sface-s%d" % (fp, skin), eye, "uuface-browcombed-" + hcol]
-            stage = {"age": label, "face": mesh_json(V, href.uv, href.t, face_normals(href, V)), "tex": self._layers(names), "hair": None}
+            stage = {"age": label, "face": dict(mesh_json(V, href.uv, href.t, face_normals(href, V)), morph=face_morphs(href)),
+                     "tex": self._layers(names), "hair": None}
             for part in plan.get(age, [])[:12]:
                 try:
                     mname, tname = self._hair_parts(self.hair_names()[part])
@@ -1830,7 +1923,8 @@ class Planner:
                                                                   "eyes": eye_genes[1] if eye_genes and eye_genes[1] != eye_genes[0] else ""},
                 "style": db["label"].get(prefer) if style else None,
                 "regions": {r.lower(): who.get(v, "both") for r, v in choice.items()},
-                "styles": self.styles(sex), "stages": stages, "parents": parents, "outfit": outfit}
+                "styles": self.styles(sex), "stages": stages, "parents": parents, "outfit": outfit,
+                "expressions": self.expressions()}
 
     def _parent_face(self, P, genes, seed, outfit="everyday", orng=None):
         """A parent's own adult face (from their face settings as the game stored them), skin, eyes,
@@ -1843,7 +1937,8 @@ class Planner:
             off = own if own and len(own) == len(href.v) else self.model.project(P["w"], 3, sex)
             V = place(href, off)
             names = list(P["tex"] or ["a%sface-s3" % sex, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
-            entry = {"age": "Parent", "face": mesh_json(V, href.uv, href.t, face_normals(href, V)), "tex": self._layers(names), "hair": None}
+            entry = {"age": "Parent", "face": dict(mesh_json(V, href.uv, href.t, face_normals(href, V)), morph=face_morphs(href)),
+                     "tex": self._layers(names), "hair": None}
             colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
             # an elder's saved face is the elder one (wrinkled skin, grey brows): grey hair to match, as in the game
             age = 4 if names[0][:2] in ("ef", "em") else 3

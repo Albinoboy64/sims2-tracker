@@ -640,6 +640,16 @@ data folder.
   index or resource claiming more than the file holds is left out, so damaged
   or made-up custom content can't make the tracker reserve memory it doesn't
   need; one 3D request is worked on at a time.
+- Expressions: a head mesh carries its own blend shapes (the names after its
+  bones: 27 "faceblends" and teeth shapes for children, teens, adults and elders,
+  12 different ones for toddlers), and each point says which 4 of them move it and
+  by how much. The game's "a-facepose-<name>-loop" animations (in Sims00.package)
+  set them: one key per shape, a signed 16-bit value where 4096 is full strength
+  (format 0x0c: one value; format 0x0d: keys of time, value, curve). The tracker
+  reads the 18 of them and moves the face's points the same way, in the page.
+  Toddlers have no such animations, so they keep a resting face. Body poses
+  (the game's Create-a-Sim idles) aren't used: they place the hands with the
+  game's own reaching (IK) controls, which the tracker can't reproduce faithfully.
 - Known gaps: the secondary aspiration hasn't been checked against a real one
   yet; the newest
   supernatural turn-ons aren't read. The lightning bolts themselves aren't stored

@@ -263,6 +263,18 @@ class Face3dTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 face3d.read_res(os.path.join(d, "past_end.package"), 10**6, 50, False)
 
+    def test_face_pose_animations_read(self):
+        # the shape of the game's facepose animations: names, a record per channel, then the keys at the end
+        names = b"l_ycorner\x00r_ycorner\x00l_brow\x00pinch\x00"
+        recs = (b"\x01\x00\x0c\x00" + b"\xf0\x05\xba\x11") + (b"\x02\x00\x0d\x00" + b"\xf0\x05\xba\x11") \
+            + (b"\x01\x00\x0c\x00" + b"\xf0\x05\xba\x11") + (b"\x01\x00\x0c\x00" + b"\xf0\x05\xba\x11")
+        keys = struct.pack("<h", 4096) + struct.pack("<3H", 0x194, 2048, 0) + struct.pack("<3H", 0x8198, 2048, 0x9f20) \
+            + struct.pack("<h", -4096) + struct.pack("<h", 0)
+        d = b"cAnimResourceConst....faceblends\x00\xf0\x05\xba\x11" + names + recs + keys
+        self.assertEqual(face3d.facepose(d), {"l_ycorner": 1.0, "r_ycorner": 0.5, "l_brow": -1.0})
+        self.assertIsNone(face3d.facepose(d + b"\x00"), "a byte left over: not a pose this reader understands")
+        self.assertIsNone(face3d.facepose(d.replace(b"\x0d\x00", b"\x0e\x00")), "an unknown key format")
+
     def test_big_meshes_use_32_bit_indices(self):
         V = [(0.0, 0.0, 0.0)] * 70000
         j = face3d.mesh_json(V, [(0.0, 0.0)] * 70000, [(0, 1, 69999)])
