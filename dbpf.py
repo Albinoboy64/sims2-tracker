@@ -16,7 +16,7 @@ def qfs_decompress(data, limit=None):
     if len(data) < 9 or data[4] != 0x10 or data[5] != 0xFB:
         raise ValueError("not QFS")
     out_len = (data[6] << 16) | (data[7] << 8) | data[8]
-    stop = min(out_len, limit + 1024) if limit else out_len
+    stop = min(out_len, limit + 64) if limit else out_len   # a little past the limit: the last command may run over it
     out = bytearray(stop)
     o = 0
     i = 9

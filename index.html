@@ -684,7 +684,7 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-bar select { max-width: 210px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; }
 .f3d-tree { --line3d: color-mix(in srgb, var(--accent) 55%, var(--line)); margin: 4px 0 0; }
 .f3d-tree figure { margin: 0; text-align: center; position: relative; }
-.f3d-tree canvas { width: 100%; aspect-ratio: 264 / 320; height: auto; border-radius: 12px; background: #ece8e2; display: block; cursor: grab; touch-action: none; }
+.f3d-tree canvas { width: 100%; aspect-ratio: 264 / 320; height: auto; border-radius: 12px; background: #1f2328; display: block; cursor: grab; touch-action: none; }
 .f3d-tree canvas:active { cursor: grabbing; }
 .f3d-tree .face.big { width: 100%; height: auto; aspect-ratio: 264 / 320; border-radius: 12px; font-size: 26px; display: flex; align-items: center; justify-content: center; }
 .f3d-tree figcaption { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.25; }
@@ -705,7 +705,7 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 @media (hover: hover) { .f3d-zoom { opacity: 0; transition: opacity .15s; } figure:hover > .f3d-zoom, .f3d-zoom:focus-visible { opacity: 1; } }
 #f3dReal[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
 .f3d-big { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
-.f3d-big canvas { height: min(72vh, 720px); width: auto; aspect-ratio: 264 / 320; max-width: 100%; border-radius: 14px; background: #ece8e2; cursor: grab; touch-action: none; display: block; }
+.f3d-big canvas { height: min(72vh, 720px); width: auto; aspect-ratio: 264 / 320; max-width: 100%; border-radius: 14px; background: #1f2328; cursor: grab; touch-action: none; display: block; }
 .f3d-big canvas:active { cursor: grabbing; }
 .f3d-big canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .f3d-big-side { display: grid; gap: 10px; max-width: 220px; }
@@ -713,7 +713,7 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-big-tools { display: flex; gap: 6px; flex-wrap: wrap; }
 .f3d-big-tools [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
 .f3d-big-cv { position: relative; }
-.f3d-big-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #56645b; font-size: 14px; pointer-events: none; }
+.f3d-big-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #c9d1cc; font-size: 14px; pointer-events: none; }
 .f3d-big-looks { margin: 0; font-size: 13px; }
 .f3d-desc .looks { font-weight: 600; }
 .f3d-desc .from b { font-weight: 700; }
@@ -1264,6 +1264,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.67", ["💇 Hair as in the game: its see-through layers are blended in the game's own order, and the 3D faces sit on a dark backdrop like the game's portraits, so no light streaks show between strands. Hair always uses the game's most detailed version.",
+            "⚡ The first 3D faces after an update come quicker (the game's files are unpacked only as far as needed), and damaged or made-up custom content files can no longer make the tracker reserve lots of memory."], []],
   ["6.66", ["🧵 Custom content now shows properly on the Baby Planner's 3D parents, checked with real downloads from Mod The Sims: new hair meshes, recoloured clothes with several materials (each recolour in its own colour), and custom skins, with their own skin on the neck and shoulders too.",
             "Fixed: some custom meshes and clothes couldn't be read at all, and every recolour of a custom outfit could show in the same colour."], []],
   ["6.65", ["🧵 Custom content in the Baby Planner's 3D faces: parents now wear their own hairstyle and outfit as the game saved them, custom hair and clothes from your Downloads folder included (custom skins and make-up too).",
@@ -4478,7 +4480,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     }
     const buf = data => { const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return bb; };
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tri, gl.STATIC_DRAW);
-    return {pos, p: buf(pos), t: buf(uv), n: buf(nor), i: ib, count: tri.length, tex: null, solid: m.solid,
+    return {pos, p: buf(pos), t: buf(uv), n: buf(nor), i: ib, count: tri.length, tex: null, solid: m.solid, layers: m.layers,
             type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2};
   };
   // drawn in this order: the outfit (neck and shoulders), the face over the top of its neck, then the hair
@@ -4533,7 +4535,9 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   const view = {yaw: 0, tilt: 0, zoom: 1, gl, draw(yaw, tilt = 0, zoom = 1) {
     Object.assign(view, {yaw, tilt, zoom});
     if (gl.isContextLost()) return;
-    gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.925, 0.91, 0.886, 1);
+    // a dark backdrop, as the game's own portraits have: hair strands are drawn see-through at their edges, as
+    // in the game, and over a light background the gaps between them showed as light streaks
+    gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.122, 0.137, 0.157, 1);
     gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform4fv(loc.frame, [(x0 + x1) / 2, cz, s * zoom, s * zoom * canvas.width / canvas.height]);
     gl.uniform4f(loc.rot, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
@@ -4544,16 +4548,23 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
         gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
       }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i);
-      // the hair's solid base (its first `solid` indices) like skin, then its strands soft-edged with
-      // alpha-to-coverage; with no split known, the whole hairstyle is cut out as before
+      // the hair's solid base (its first `solid` indices) like skin; then its see-through layers in the game's
+      // order, inner first, each blended over what's behind it by its own transparency (back faces first, then
+      // front ones), as the game draws its "blend" hair materials
       const solid = pt.kind === "hair" ? Math.min(pt.solid ?? 0, pt.count) : pt.count;
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       gl.uniform1f(loc.cut, -1.0);
       if (solid) gl.drawElements(gl.TRIANGLES, solid, pt.type, 0);
       if (solid < pt.count) {
-        gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        const layers = pt.layers?.length ? pt.layers : [[solid, pt.count - solid]];
+        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.uniform1f(loc.cut, pt.solid == null ? 0.5 : 0.0);
-        gl.drawElements(gl.TRIANGLES, pt.count - solid, pt.type, solid * pt.size);
+        gl.enable(gl.CULL_FACE);
+        for (const [start, count] of layers) for (const side of [gl.FRONT, gl.BACK]) {
+          gl.cullFace(side);
+          gl.drawElements(gl.TRIANGLES, count, pt.type, start * pt.size);
+        }
+        gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
       }
     });
   }, close() { gl.getExtension("WEBGL_lose_context")?.loseContext(); }};

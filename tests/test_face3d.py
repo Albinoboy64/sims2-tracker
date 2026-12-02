@@ -249,6 +249,20 @@ class Face3dTests(unittest.TestCase):
             self.assertEqual(p._texname("##0x5f0abae9!top~stdMatBaseTextureName"), "top~stdmatbasetexturename", "no texture in that group: by name")
             self.assertEqual(p._texname("afhairlong-black"), "afhairlong-black")
 
+    def test_damaged_packages_cant_claim_more_than_they_hold(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            def pkg(name, count, entries=b""):
+                h = bytearray(96); h[:4] = b"DBPF"
+                struct.pack_into("<3I", h, 0x20, 7, count, 96); struct.pack_into("<I", h, 0x3C, 2)
+                p = os.path.join(d, name); open(p, "wb").write(bytes(h) + entries); return p
+            self.assertEqual(face3d._package_index(pkg("huge.package", 0xFFFFFFF0)), [], "an index bigger than the file")
+            ents = struct.pack("<6I", face3d.T_GMDC, 0, 1, 0, 96, 48) + struct.pack("<6I", face3d.T_TXTR, 0, 2, 0, 10**9, 50)
+            got = face3d._package_index(pkg("past_end.package", 2, ents))
+            self.assertEqual([e[2] for e in got], [1], "an entry pointing past the end is left out")
+            with self.assertRaises(ValueError):
+                face3d.read_res(os.path.join(d, "past_end.package"), 10**6, 50, False)
+
     def test_big_meshes_use_32_bit_indices(self):
         V = [(0.0, 0.0, 0.0)] * 70000
         j = face3d.mesh_json(V, [(0.0, 0.0)] * 70000, [(0, 1, 69999)])

@@ -631,6 +631,15 @@ data folder.
   drawn with its own; names can hold dots; older files have no version in
   their header. A custom skin's own bare-body texture (its "...topnaked..."
   part with the Sim's skin tone id) goes under the clothes.
+- Hair is drawn as the game's materials say: the solid base first, then each
+  see-through layer blended over it in the game's order (the number in the
+  group's name: "alpha3" before "alpha5"), back faces before front ones. The 3D
+  views have a dark backdrop like the game's portraits (over a light one the
+  see-through gaps between strands showed as light streaks), and hair uses the
+  most detailed mesh a shape lists. Package files are read defensively: an
+  index or resource claiming more than the file holds is left out, so damaged
+  or made-up custom content can't make the tracker reserve memory it doesn't
+  need; one 3D request is worked on at a time.
 - Known gaps: the secondary aspiration hasn't been checked against a real one
   yet; the newest
   supernatural turn-ons aren't read. The lightning bolts themselves aren't stored

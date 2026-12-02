@@ -114,14 +114,19 @@ def gz_props(d):
 
 
 def _package_index(path):
-    """[(type, group, inst, inst2, offset, size, compressed)] read from the package's index only."""
+    """[(type, group, inst, inst2, offset, size, compressed)] read from the package's index only. Every size
+    and place the file claims is checked against its real length first (a damaged or made-up package could
+    otherwise claim gigabytes), and entries that point outside the file are left out."""
     with open(path, "rb") as f:
+        total = os.fstat(f.fileno()).st_size
         h = f.read(96)
-        if h[:4] != b"DBPF":
+        if len(h) < 96 or h[:4] != b"DBPF":
             return []
         cnt, off = struct.unpack_from("<2I", h, 0x24)
         minor = struct.unpack_from("<I", h, 0x3C)[0]
         esz = 24 if minor >= 2 else 20
+        if off > total or cnt * esz > total - off:
+            return []   # an index bigger than the file: damaged
         f.seek(off)
         raw = f.read(cnt * esz)
         entries = []
@@ -130,7 +135,8 @@ def _package_index(path):
                 t, g, i, i2, o, s = struct.unpack_from("<6I", raw, k * esz)
             else:
                 t, g, i, o, s = struct.unpack_from("<5I", raw, k * esz); i2 = 0
-            entries.append([t, g, i, i2, o, s, False])
+            if o + s <= total:
+                entries.append([t, g, i, i2, o, s, False])
         comp = set()
         for e in entries:
             if e[0] == T_DIR:
@@ -151,8 +157,11 @@ def read_res(path, off, size, comp, limit=None):
         return _read_from(f, off, size, comp, limit)
 
 
-def _read_from(f, off, size, comp, limit=None):
-    """Like read_res, from a file that's already open (unbuffered: only the bytes asked for are read)."""
+def _read_from(f, off, size, comp, limit=None, total=None):
+    """Like read_res, from a file that's already open (unbuffered: only the bytes asked for are read).
+    `total`: the file's length, if the caller knows it (else it's asked for)."""
+    if off + size > (total if total is not None else os.fstat(f.fileno()).st_size):
+        raise ValueError("the resource runs past the end of its file")
     f.seek(off)
     d = f.read(size if not limit else min(size, limit * 4 + 64))
     if comp:
@@ -331,18 +340,19 @@ def _scan_packages(jobs, owner=None, total=None):
         try:
             entries = _package_index(path)
             fh = open(path, "rb", buffering=0)   # one handle per package, not one per resource
+            total = os.fstat(fh.fileno()).st_size
         except (OSError, struct.error, ValueError, MemoryError):
             continue   # damaged or unreadable: it just adds nothing
         with fh:
             for t, g, i, i2, off, size, comp in entries:
-                if t not in (T_GMDC, T_TXTR, T_LIFO, T_GZPS, T_SHPE, T_TXMT, T_3IDR, T_GMND):
-                    continue
+                if t not in (T_GMDC, T_TXTR, T_LIFO, T_GZPS, T_SHPE, T_TXMT, T_3IDR, T_GMND) or (t == T_GMND and not cc):
+                    continue   # (geometry nodes matter only for custom content: the game's share their meshes' names)
                 loc = [0, off, size, comp]
                 if t == T_3IDR:
                     idr["%08x:%08x" % (g, i)] = loc
                     continue
                 try:
-                    head = _read_from(fh, off, size, comp, limit=3000 if t == T_GZPS else 400)
+                    head = _read_from(fh, off, size, comp, limit=3000 if t == T_GZPS else 400, total=total)
                 except Exception:  # noqa: BLE001 - one damaged resource (often in custom content) is skipped
                     continue
                 if t == T_GZPS:
@@ -1291,16 +1301,32 @@ def posed(mesh):
     return V, (N if have_n else mesh.n)
 
 
+def _layer_order(name):
+    """Where a see-through hair layer is drawn: by the number in its name, inner layers first
+    ("alpha3" before "alpha5", "bangs_l1" before "bangs_l3"), as the game layers them."""
+    m = re.search(r"(\d+)\D*$", name)
+    return int(m.group(1)) if m else 0
+
+
 def hair_json(hm):
-    """A hairstyle's mesh with its solid base triangles first; "solid" says how many indices that is."""
-    solid, rest, at = [], [], 0
+    """A hairstyle's mesh with its solid base triangles first ("solid": how many indices), then its see-through
+    layers in the game's order ("layers": [start index, count] for each, drawn one after another)."""
+    solid, layers, at = [], [], 0
     for name, n in zip(hm.groups, hm.group_sizes):
-        (solid if solid_group(name) else rest).extend(hm.t[at:at + n])
+        if solid_group(name):
+            solid.extend(hm.t[at:at + n])
+        else:
+            layers.append((_layer_order(name), len(layers), hm.t[at:at + n]))
         at += n
     if at != len(hm.t):   # couldn't split it: all see-through, as before
-        solid, rest = [], hm.t
-    out = mesh_json(hm.v, hm.uv, solid + rest, hm.n)
-    out["solid"] = 3 * len(solid)
+        solid, layers = [], [(0, 0, list(hm.t))]
+    layers.sort()
+    tris, spans = list(solid), []
+    for _, _, t in layers:
+        spans.append([3 * len(tris), 3 * len(t)])
+        tris.extend(t)
+    out = mesh_json(hm.v, hm.uv, tris, hm.n)
+    out["solid"], out["layers"] = 3 * len(solid), spans
     return out
 
 
@@ -1390,6 +1416,7 @@ class Planner:
             tx = sorted(k for k in self._hair_textures().get("-" + c, []) if k[2:].startswith(stem))[:1]
             if tx:
                 break
+        gm.sort(key=lambda n: "lod" in n)   # the most detailed mesh, not a far-away one ("...lod15...")
         return (gm[0] if gm else None), (tx[0] if tx else None)
 
     def _texname(self, raw):
@@ -1725,10 +1752,12 @@ class Planner:
 
     # -- children
     def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None, outfit="everyday", oseed=0):
-        try:
-            return self._children(file_a, file_b, genes_a, genes_b, seed, sex, style, outfit, oseed)
-        finally:
-            self.job = None
+        # one family at a time: two quick clicks never build the same caches at once or share the progress bar
+        with self.__dict__.setdefault("_work", threading.Lock()):
+            try:
+                return self._children(file_a, file_b, genes_a, genes_b, seed, sex, style, outfit, oseed)
+            finally:
+                self.job = None
 
     def _children(self, file_a, file_b, genes_a, genes_b, seed, sex, style, outfit="everyday", oseed=0):
         self.job = {"pct": 2, "text": "Reading the game's 3D files"}
