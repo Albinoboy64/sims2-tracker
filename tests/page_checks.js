@@ -302,6 +302,30 @@
       swOpen(false);
     });
 
+    await check("v6.85: saved views: the ready-made ones, and your own round-trip", async () => {
+      const usual = viewNow();
+      q("#viewMenu summary").click();
+      await until(() => q('#viewPanel [data-view="s-single"]'), "the Views menu");
+      q('#viewPanel [data-view="s-single"]').click(); await settle();
+      eq([q("#viewName").textContent, viewOnly(), q("#showTownies").checked, store.get("showTownies")], ["Single townies", "single", true, true], "Single townies view");
+      ok(!q("#viewOnly").hidden, "no chip says only single townies are shown");
+      ok(qa("#grid .simlink").every(b => { const x = simsByGuid().get(b.dataset.sim); return !x.playable && !x.partner; }), "someone who isn't a single townie is listed");
+      q("#viewOnly").click(); await settle();
+      eq([viewOnly(), q("#viewName").textContent], [null, "Views"], "the chip shows everyone again, and the view name goes");
+      viewApply({id: "s-mine", name: "My households", s: VIEW_STARTERS[0].s}); await settle();
+      q("#showSkills").checked = true; q("#showSkills").dispatchEvent(new Event("change")); await settle();
+      store.set("sortBy", {col: "age", dir: "down"}); render();
+      const mine = viewNow();
+      store.set("views", [{id: "vcheck", name: "Checks", s: mine}]);
+      viewApply({id: "s-mine", name: "My households", s: {...VIEW_STARTERS[0].s, showSkills: false}}); await settle();
+      ok(!q("#showSkills").checked, "the starter didn't switch skills off");
+      viewApply(myViews()[0]); await settle();
+      eq(viewNow(), mine, "your own view didn't come back the same");
+      eq(q("#viewName").textContent, "Checks", "the view's name isn't shown");
+      viewApply({id: "", name: "", s: usual}); store.set("views", []); store.set("viewAt", ""); await settle();
+      eq(viewNow(), usual, "the table as it was");
+    });
+
     await check("v6.85: sorting a column sorts the Sims within each household, and a third click brings rotation order back", async () => {
       const groups = () => { const out = []; for (const tr of qa("#grid tbody tr")) { if (tr.classList.contains("hh")) out.push([]); else if (out.length) out.at(-1).push(tr.querySelector(".simlink")?.dataset.sim); } return out; };
       const hhs = () => qa("#grid tr.hh .hh-name").map(b => b.textContent);

@@ -1170,6 +1170,13 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 .d-body.tab-in { animation: tabin .12s var(--ease-in); }
 
 /* ---- R3: the frame ---- */
+.view-panel { width: 280px; }
+.view-row { display: flex; align-items: center; gap: 2px; }
+.view-go { flex: 1; text-align: left; border: 0; background: none; font: inherit; color: var(--ink); padding: 7px 8px; border-radius: var(--r-sm); cursor: pointer; }
+.view-go:hover, .view-go:focus-visible { background: var(--hh); }
+.view-go.on { font-weight: 600; color: var(--accent-strong); }
+#viewMenu summary.on { border-color: var(--accent); color: var(--accent-strong); }
+.view-only { align-self: center; }
 #grid thead th { white-space: nowrap; }
 #grid thead th .th-in { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; }
 #grid thead th .grip { width: 10px; margin-left: -8px; color: var(--muted); opacity: 0; cursor: grab; font-size: .75rem; }
@@ -1406,6 +1413,11 @@ dialog.ask { box-shadow: var(--elev-dialog); }
     <div class="ctx hood-card" id="hoodCard" hidden></div>
   <div class="app-main" id="appMain">
   <div class="tablebar">
+    <details class="menu" id="viewMenu">
+      <summary class="btn" title="Saved views: who's listed, the columns, the sort and the search, in one click"><span id="viewName">Views</span> ▾</summary>
+      <div class="menu-panel view-panel" id="viewPanel"></div>
+    </details>
+    <button class="chip-btn view-only" id="viewOnly" type="button" hidden></button>
     <details class="menu" id="showMenu">
       <summary class="btn" title="Choose which Sims are listed in the table">Show ▾<span class="dot-on" id="showDot" hidden title="Some extra Sims are listed, or the columns aren't the usual ones"></span></summary>
       <div class="menu-panel">
@@ -1684,6 +1696,7 @@ const TOURS = {
     {at: "#grid thead", title: "Columns", text: "The usual order: who they are, their life stage and next birthday, their partner, what they want, their work, then the rest. <b>Drag a heading</b> to move a column wherever you like (or select it and press Alt + arrow keys)."},
     {at: '#grid th[data-col="looks"]', title: "💖 Looks", text: "Your own rating: 💖 pretty or 👎 ugly, one click (click again to clear). Handy for going through townies to find ones to play with. Ratings stay in the tracker; the game never sees them."},
     {at: '#grid th[data-col="notes"]', title: "Notes", text: "Notes for any Sim or household, with pictures if you like. They're kept in the tracker and searchable."},
+    {at: "#viewMenu", title: "Views ▾", text: "Ready-made views (My households, Single townies, Heirs, Sims who died) and your own: who's listed, the columns, the sort and the search, in one click. <b>Save this view</b> keeps how the table looks now."},
     {at: "#showMenu", title: "Show ▾", text: "Choose who's listed: Family Bin households, townies, Sims who died or left. It can also hide townies you rated ugly, and turn the faces off."},
     {at: "#colMenu", title: "Columns ▾", text: "Tick the columns you want: the usual ones, and groups like skills, personality, interests, hobbies, badges and hidden skills. <b>Use the suggested columns</b> goes back to a tidy set."}]},
   sim: {icon: "🧑", title: "A Sim's page", about: "Everything about one Sim: overview, relationships, story and history", steps: [
@@ -2207,7 +2220,7 @@ $("#elsewhere").addEventListener("click", async e => {
 document.addEventListener("keydown", e => {
   if (e.key === "/" && store.get("keysOn", "on") === "on" && !e.ctrlKey && !e.altKey && !e.target.closest("input, textarea, select, [contenteditable]")) { e.preventDefault(); $("#q").focus(); }
 });
-document.addEventListener("click", e => { for (const m of [$("#showMenu"), $("#colMenu")]) if (m.open && !m.contains(e.target)) m.open = false; });
+document.addEventListener("click", e => { for (const m of [$("#showMenu"), $("#colMenu"), $("#viewMenu")]) if (m.open && !m.contains(e.target)) m.open = false; });
 $("#showMenu").addEventListener("toggle", () => { if ($("#showMenu").open) closeMenus("showMenu"); });
 
 /* ================= faces & life stages ================= */
@@ -3006,6 +3019,7 @@ window.addEventListener("error", clientTrouble);
 window.addEventListener("unhandledrejection", clientTrouble);
 function renderInner(flashChanges) {
   if (!data) return;
+  viewShow();
   changedNow = flashChanges ? new Set() : null;
   { // "Where they live" only appears once a household lives in an attached area
     const sims = simsByGuid();
@@ -3028,7 +3042,8 @@ function renderInner(flashChanges) {
   const next = new Map();
   let html = "";
   for (const {fam, members} of groupsToShow()) {
-    const shown = q ? members.filter(s => searchText(s).includes(q) || fam.name.toLowerCase().includes(q)) : members;
+    const only = viewOnly() && ONLY[viewOnly()][1];
+    const shown = (q ? members.filter(s => searchText(s).includes(q) || fam.name.toLowerCase().includes(q)) : members).filter(s => !only || only(s));
     if (!shown.length) continue;
     const real = fam.id >= 0, fkey = "family:" + fam.id;
     const fnotes = real ? notesFor(fkey).length : 0;
@@ -3143,7 +3158,7 @@ function closePanel(force) {
   else $("#main").focus({preventScroll: true});
 }
 $("#shade").onclick = () => closePanel();
-function closeMenus(except) { for (const id of ["showMenu", "colMenu"]) if (id !== except) $("#" + id).open = false; }
+function closeMenus(except) { for (const id of ["showMenu", "colMenu", "viewMenu"]) if (id !== except) $("#" + id).open = false; }
 function setTabs(tabs) {
   queueMicrotask(syncRail);
   // a tab this panel doesn't have (an old link, or one carried over from another panel) opens its first tab
@@ -9107,7 +9122,7 @@ document.addEventListener("keydown", e => {
   if ($("#ask").open) return;   // the pop-up question closes itself
   if (!$("#hoodMenu").hidden) { e.stopPropagation(); return closeHoodMenu(); }
   if ($("#lightbox").classList.contains("show")) { e.stopPropagation(); return closeStages(); }
-  if ($("#showMenu").open || $("#colMenu").open) return closeMenus();
+  if ($("#showMenu").open || $("#colMenu").open || $("#viewMenu").open) return closeMenus();
   if ($("#locMenu").open) { $("#locMenu").open = false; return; }
   if (panel) return closePanel();
   if (ccOpen()) return closeCc();
@@ -9580,6 +9595,90 @@ $("#colCtx").addEventListener("keydown", e => {
   if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); colCtxClose(true); }
   else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus(); }
 });
+
+/* ================= saved views ================= */
+const VIEW_KEYS = ["showBin", "showTownies", "showDead", "showGone", "hideUgly", "showFaces", "showAsp", "showSkills", "showPers",
+  "showMore", "showInterests", "showHobbies", "showTalents", "showHidden"];
+const ONLY = {
+  single: ["Only single townies", s => !s.playable && canDate(s) && !s.partner],
+  heirs: ["Only heirs", s => isHeir(s)],
+  dead: ["Only Sims who died", s => !!s.dead]};
+const VIEW_STARTERS = [
+  {id: "s-mine", name: "My households", s: {showBin: true, showTownies: false, showDead: false, showGone: false, only: null, sortBy: null, q: ""}},
+  {id: "s-single", name: "Single townies", s: {showBin: false, showTownies: true, showDead: false, showGone: false, hideUgly: false, only: "single", sortBy: {col: "age", dir: "up"}, q: ""}},
+  {id: "s-heirs", name: "Heirs", s: {showBin: true, showTownies: false, showDead: true, showGone: false, only: "heirs", sortBy: null, q: ""}},
+  {id: "s-dead", name: "Sims who died", s: {showBin: true, showTownies: true, showDead: true, showGone: false, only: "dead", sortBy: null, q: ""}}];
+const viewOnly = () => { const v = store.get("viewOnly", ""); return ONLY[v] ? v : null; };
+const myViews = () => (store.get("views", []) || []).filter(v => v && v.id && v.name && v.s);
+/* What a view keeps: everything that decides what the table shows. */
+function viewNow() {
+  const out = {only: viewOnly(), sortBy: store.get("sortBy", null), q: $("#q").value, whereShow: store.get("whereShow", "all"),
+    colHide: store.get("colHide", []), colOrder: store.get("colOrder", null)};
+  for (const k of VIEW_KEYS) out[k] = $("#" + k).checked;
+  return out;
+}
+function viewApply(v) {
+  const st = v.s;
+  for (const k of VIEW_KEYS) if (k in st) { $("#" + k).checked = !!st[k]; store.set(k, !!st[k]); }
+  if ("whereShow" in st) { $("#whereShow").value = st.whereShow || "all"; store.set("whereShow", st.whereShow || "all"); }
+  if ("colHide" in st) store.set("colHide", st.colHide || []);
+  if ("colOrder" in st) store.set("colOrder", st.colOrder || null);
+  store.set("sortBy", st.sortBy || null);
+  store.set("viewOnly", st.only || "");
+  if ("q" in st) $("#q").value = st.q || "";
+  store.set("viewAt", v.id);
+  uglyRow(); showDot(); viewShow(); render();
+  $("#saveSay").textContent = `Showing the view ${v.name}`;
+}
+/* The name on the button: the view you picked, while nothing has changed since. */
+function viewShow() {
+  const at = [...VIEW_STARTERS, ...myViews()].find(v => v.id === store.get("viewAt", ""));
+  const same = at && Object.entries(at.s).every(([k, v]) => JSON.stringify(viewNow()[k] ?? null) === JSON.stringify(v ?? null));
+  $("#viewName").textContent = same ? at.name : "Views";
+  $("#viewMenu summary").classList.toggle("on", !!same);
+  const only = viewOnly();
+  $("#viewOnly").hidden = !only;
+  if (only) $("#viewOnly").innerHTML = `${esc(ONLY[only][0])} <span aria-hidden="true">✕</span><span class="sr">: show everyone</span>`;
+}
+function viewMenuDraw() {
+  const at = store.get("viewAt", ""), mine = myViews();
+  const row = (v, own) => `<div class="view-row"><button type="button" class="view-go${v.id === at && $("#viewName").textContent === v.name ? " on" : ""}" data-view="${esc(v.id)}">${esc(v.name)}</button>`
+    + (own ? `<button type="button" class="btn subtle small" data-view-rename="${esc(v.id)}" aria-label="Rename ${esc(v.name)}" title="Rename">✎</button><button type="button" class="btn subtle small" data-view-del="${esc(v.id)}" aria-label="Delete ${esc(v.name)}" title="Delete">✕</button>` : "") + `</div>`;
+  $("#viewPanel").innerHTML = `<div class="menu-head">Ready-made</div>` + VIEW_STARTERS.map(v => row(v, false)).join("")
+    + `<div class="menu-head">Your views</div>` + (mine.length ? mine.map(v => row(v, true)).join("") : `<p class="menu-note">None yet. Set the table up the way you like, then save it here.</p>`)
+    + `<div class="menu-foot"><button class="btn link small" type="button" data-view-save>＋ Save this view…</button></div>`;
+}
+$("#viewMenu").addEventListener("toggle", () => { if ($("#viewMenu").open) { closeMenus("viewMenu"); viewMenuDraw(); } });
+$("#viewPanel").addEventListener("click", async e => {
+  const go = e.target.closest("[data-view]"), ren = e.target.closest("[data-view-rename]"), del = e.target.closest("[data-view-del]");
+  if (go) { const v = [...VIEW_STARTERS, ...myViews()].find(x => x.id === go.dataset.view); $("#viewMenu").open = false; if (v) viewApply(v); return; }
+  if (e.target.closest("[data-view-save]")) {
+    $("#viewMenu").open = false;
+    const name = await ask({title: "Save this view", html: "<p>Who's listed, the columns, the sort and the search are kept under this name.</p>",
+      input: {label: "Name", placeholder: "e.g. Teens to marry off"}, ok: "Save view"});
+    if (!name) return;
+    const v = {id: "v" + Date.now().toString(36), name: name.slice(0, 40), s: viewNow()};
+    store.set("views", [...myViews().filter(x => x.name.toLowerCase() !== v.name.toLowerCase()), v].slice(-20));
+    store.set("viewAt", v.id); viewShow(); toast(`View saved: ${v.name}`);
+    return;
+  }
+  if (ren) {
+    const v = myViews().find(x => x.id === ren.dataset.viewRename);
+    if (!v) return;
+    $("#viewMenu").open = false;
+    const name = await ask({title: "Rename this view", input: {label: "Name", value: v.name}, ok: "Rename"});
+    if (!name) return;
+    store.set("views", myViews().map(x => x.id === v.id ? {...x, name: name.slice(0, 40)} : x)); viewShow();
+    return;
+  }
+  if (del) {
+    const was = myViews(), v = was.find(x => x.id === del.dataset.viewDel);
+    if (!v) return;
+    store.set("views", was.filter(x => x.id !== v.id)); viewShow(); viewMenuDraw();
+    undoToast(`View deleted: ${v.name}`, () => { store.set("views", was); viewShow(); });
+  }
+});
+$("#viewOnly").onclick = () => { store.set("viewOnly", ""); viewShow(); render(); };
 /* ================= start ================= */
 drawIcons();
 // a very wide screen (2560 px and more): offer bigger text once
