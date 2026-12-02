@@ -407,7 +407,7 @@
       ok(!add || +getComputedStyle(add).opacity >= .7, "Add note is too faint");
       const pos = q("#grid .hh-pos");
       ok(pos && box(pos).width >= 24, "the rotation number is smaller than 24 px");
-      const td = q("#grid tr.hh td");
+      const td = q("#grid tr.hh > *");
       eq(getComputedStyle(td).position, "sticky", "household rows don't stick");
       const name = q("#grid tr.hh .hh-name"), fam = data.families.find(f => f.name === name.textContent);
       ok(fam, "a household's name isn't written as it is in the game");
@@ -425,6 +425,15 @@
       const chg = q(`#grid .chg[data-sim="${s.guid}"]`);
       ok(chg && chg.dataset.tab === "history", "the change dot doesn't lead to the Sim's History");
       changedIds = new Set(); render(); await settle();
+      eq(q("#grid tr.hh > *").tagName + q("#grid tr.hh > *").getAttribute("scope"), "THrowgroup", "household rows aren't headings for their Sims");
+      ok(/by household/.test(q("#grid caption")?.textContent || ""), "the table has no caption");
+      ok(!qa("#grid tbody tr:not(.hh) .heir").some(x => x.textContent.includes("🏆")), "a 🏆 still shows beside a name");
+      const noChal = data.families.find(f => f.household && !challengeFor(f.id) && q(`#grid [data-chal-start="${f.id}"]`));
+      if (noChal) {
+        q(`#grid [data-chal-start="${noChal.id}"]`).click();
+        await until(() => panel?.kind === "challenge", "＋ Challenge or goal opening the challenge screen");
+        await closeAll();
+      }
       const pos2 = q("#grid .hh-pos"), fid = +pos2.dataset.rotOpen;   // the table was drawn again since
       pos2.click();
       await until(() => q(`#dBody [data-rot-fam="${fid}"].hi`), "Rotation with that household lit up");
@@ -607,7 +616,7 @@
       chal = {hood: current, challenges: [core], presets: {custom: "Custom challenge", core: "Legacy Challenge (Core)", advanced: "Advanced Legacy Challenge"},
               rules_url: {core: "https://simslegacychallenge.com/x"}, kinds: {memory: {label: "A memory", auto: true, opts: {kinds: "strs"}}, manual_count: {label: "You keep count", auto: false, opts: {}}}};
       render();
-      ok(/🏆\s*4/.test(q('#main [data-chal="c0ffee01"]')?.textContent || ""), "the household shows its score");
+      ok(/🏆\s*Legacy Core · 4 points/.test(q('#main [data-chal="c0ffee01"]')?.textContent || ""), "the household shows its challenge and score: " + q('#main [data-chal="c0ffee01"]')?.textContent);
       eq(challengeFor(1)?.id, "c0ffee01", "the running challenge");
       window.fetch = async (url, opts) => { sent.push([String(url), opts && JSON.parse(opts.body)]); return new Response(JSON.stringify(chal), {status: 200}); };
       try {

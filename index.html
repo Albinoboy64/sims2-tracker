@@ -387,7 +387,7 @@ thead th { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 0 var(--line)
 thead th:first-child { border-top-left-radius: var(--radius); }
 thead th:last-child { border-top-right-radius: var(--radius); }
 tbody tr:not(.hh):hover td { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); }
-tr.hh td { background: var(--hh); padding-top: 9px; padding-bottom: 9px; }
+tr.hh > * { background: var(--hh); padding-top: 9px; padding-bottom: 9px; font-weight: 400; }
 .hh-name { display: inline-block; font-weight: 700; letter-spacing: .05em; background: none; border: 0; padding: 0; color: inherit; font-size: 0.875rem; }
 .hh-lead { position: sticky; left: calc(12px - var(--padx)); display: inline-flex; align-items: center; gap: 8px; }
 .hh-pos { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; background: var(--panel); color: var(--ink); font-weight: 700; font-size: 0.75rem; cursor: pointer; flex: none; }
@@ -1182,7 +1182,7 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 :root[data-density="32"] #grid .face { border-width: 1px; }
 tbody tr:not(.hh):hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 #grid td.sk, #grid td.num, #grid th.sk, #grid th.num { text-align: right; }
-#grid tr.hh td { position: sticky; top: var(--headh, 40px); z-index: 1; height: 40px; padding-block: 0; }
+#grid tr.hh > * { position: sticky; top: var(--headh, 40px); z-index: 1; height: 40px; padding-block: 0; }
 .hh-name { letter-spacing: .02em; font-variant-caps: small-caps; font-size: .9375rem; }
 :root[data-read-easy] .hh-name { font-variant-caps: normal; }
 .hh-pos { width: 24px; height: 24px; }
@@ -1202,6 +1202,12 @@ tr:hover .lk, .lk:focus-visible { opacity: .85; }
 .rot.hi { animation: rothi 2.4s var(--ease-out); }
 @keyframes rothi { 0%, 40% { box-shadow: 0 0 0 3px var(--accent); background: var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
 @media (forced-colors: active) { .chg::before { background: Highlight; } }
+
+.hh-add { border: 0; background: none; color: var(--muted); font: inherit; font-size: .8125rem; margin-left: 10px; padding: 2px 6px;
+  min-height: 24px; border-radius: var(--r-sm); opacity: .72; cursor: pointer; }
+tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
+.hh-add:hover { background: var(--accent-soft); color: var(--accent-strong); }
+#grid tr.hh > th { text-align: left; }
 
 /* ---- R3: the frame ---- */
 .view-panel { width: 280px; }
@@ -3060,7 +3066,7 @@ function renderInner(flashChanges) {
     $("#whereBox").hidden = !data.families.some(f => f.household && f.lot && areaOf(f, f.members.map(g => sims.get(g)).filter(Boolean)));
     showDot();
   }
-  if (!$("#grid")) $("#main").innerHTML = `<table id="grid"><thead></thead><tbody></tbody></table>`;
+  if (!$("#grid")) $("#main").innerHTML = `<table id="grid"><caption class="sr" id="gridCap"></caption><thead></thead><tbody></tbody></table>`;
   const q = $("#q").value.trim().toLowerCase();
   const faces = $("#showFaces").checked;
   const C = cols(), fundsAt = C.findIndex(c => c[0] === "funds");
@@ -3072,6 +3078,7 @@ function renderInner(flashChanges) {
       + `<button class="th-sort" type="button" data-sort="${c[0]}" title="Sort the Sims in each household by ${esc(c[1])}${dir === "down" ? ". Click again for rotation order" : dir === "up" ? ". Click again to reverse" : ""}">${esc(c[1])}<span class="sort-ic" aria-hidden="true">${dir === "up" ? "▲" : dir === "down" ? "▼" : ""}</span></button>`
       + `<button class="th-more" type="button" data-col-more="${c[0]}" aria-label="About ${esc(c[1])}, and its options" title="About this column, and its options">⋯</button></span></th>`;
   }).join("") + "</tr>";
+  setHtml($("#gridCap"), esc(`The Sims of ${(h => h ? hoodLabel(h) : "this neighbourhood")(hoods.find(h => h.id === current))}, by household in rotation order${sb ? `, each household sorted by ${cols().find(c => c[0] === sb.col)?.[1] || sb.col}` : ""}`));
   if (headHtml !== lastHead || !$("#grid thead").firstChild) { $("#grid thead").innerHTML = headHtml; lastHead = headHtml; }
   const next = new Map();
   let html = "";
@@ -3084,11 +3091,11 @@ function renderInner(flashChanges) {
     next.set(fkey, String(fam.funds));
     const fundsFlash = isChanged(fkey, String(fam.funds)) ? " changed" : "";
     const pos = real ? (rot().order || []).indexOf(fam.id) + 1 : 0;
-    html += `<tr class="hh"><td colspan="${fundsAt >= 1 ? fundsAt : C.length}"><span class="hh-lead">`
+    html += `<tr class="hh"><th scope="rowgroup" colspan="${fundsAt >= 1 ? fundsAt : C.length}"><span class="hh-lead">`
       + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open="${fam.id}" title="Number ${pos} in your rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn finished this round" : ""}. Click to see them in Rotation.">${pos}</button>` : "")
       + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name)}</button>`
                                      : `<span class="hh-name">${esc(fam.name)}</span>`) + `</span>`
-      + (real ? challengeBadge(fam.id) : "")
+      + (real ? challengeBadge(fam.id) || (fam.household ? `<button class="hh-add" data-chal-start="${fam.id}" title="Start a challenge for the ${esc(fam.name)} household, or give one of them a goal">＋ Challenge or goal</button>` : "") : "")
       + (real && !fam.lot ? `<span class="tag">Family bin</span>` : "")
       + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. The game saves these households with the rest of the neighborhood, so the tracker follows them as usual.">${icon} ${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
       + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open="${fam.id}" title="You played another household while this one was up next. Click to choose what to do.">⏭ Skipped · choose…</button>` : "")
@@ -3097,8 +3104,8 @@ function renderInner(flashChanges) {
       + `<span class="hh-meta">${shown.length} Sim${shown.length === 1 ? "" : "s"}${real && fam.household && lastPlayed(fam) ? ` · played ${ago(lastPlayed(fam).at)}${lastPlayed(fam).secs ? ` for ${dur(lastPlayed(fam).secs).replace("about ", "")}` : ""}` : ""}${real && rot().up_next === fam.id ? ` · <b>▶ up next</b>` : ""}</span>`
       + (fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="Household notes">📝 <span class="count">${fnotes}</span></button>`
                 : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes">＋ Household Note</button>` : "")
-      + (fundsAt >= 1 ? `</td><td class="num${fundsFlash}">${real ? money(fam.funds) : ""}</td>` + (C.length - fundsAt - 1 > 0 ? `<td colspan="${C.length - fundsAt - 1}"></td>` : "")
-                      : `${real ? ` <span class="hh-meta">· ${money(fam.funds)}</span>` : ""}</td>`) + `</tr>`;
+      + (fundsAt >= 1 ? `</th><td class="num${fundsFlash}">${real ? money(fam.funds) : ""}</td>` + (C.length - fundsAt - 1 > 0 ? `<td colspan="${C.length - fundsAt - 1}"></td>` : "")
+                      : `${real ? ` <span class="hh-meta">· ${money(fam.funds)}</span>` : ""}</th>`) + `</tr>`;
     for (const s of sortSims(shown)) {
       html += `<tr class="${s.dead || s.gone ? "dim" : ""}">` + C.map(([key, , kind]) => {
         if (key.startsWith("sk_")) { const v = s.skills?.[key.slice(3)]; if (v == null) return `<td class="sk"></td>`;
@@ -3112,7 +3119,7 @@ function renderInner(flashChanges) {
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${esc(v ?? "")}</td>`; }
         if (key === "funds") return "<td></td>";
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : ""}</td>`;
-        if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}${s.last ? `<span class="ln"> ${esc(s.last)}</span>` : ""}</button>${isHeir(s) ? `<span class="heir" title="Heir">${srIcon("👑", "heir")}</span>` : ""}${s.family_id != null && challengeFor(s.family_id) ? `<span class="heir" title="In the household's challenge: ${chalScore(challengeFor(s.family_id))}">${srIcon("🏆", "in a challenge")}</span>` : ""}${s.life ? `<span class="heir" title="${esc(s.life)}">${(s.life || "").split(" and ").map(x => LIFE_ICON[x] ? srIcon(LIFE_ICON[x], x) : "").join("")}</span>` : ""}`
+        if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}${s.last ? `<span class="ln"> ${esc(s.last)}</span>` : ""}</button>${isHeir(s) ? `<span class="heir" title="Heir">${srIcon("👑", "heir")}</span>` : ""}${s.life ? `<span class="heir" title="${esc(s.life)}">${(s.life || "").split(" and ").map(x => LIFE_ICON[x] ? srIcon(LIFE_ICON[x], x) : "").join("")}</span>` : ""}`
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
         if (key === "notes") {
           const ns = notesFor(s.guid);
@@ -3167,6 +3174,8 @@ function rotOpenAt(famId) {
 $("#main").addEventListener("click", e => {
   const ro = e.target.closest("[data-rot-open]");
   if (ro) return rotOpenAt(ro.dataset.rotOpen === "" ? null : +ro.dataset.rotOpen);
+  const cs = e.target.closest("[data-chal-start]");
+  if (cs) return openPanel({kind: "challenge", start: +cs.dataset.chalStart});
   const ch = e.target.closest("[data-chal]");
   if (ch) return openPanel({kind: "challenge", id: ch.dataset.chal, tab: "score"});
   const s = e.target.closest("[data-sim]");
@@ -8326,11 +8335,13 @@ const challengeFor = famId => chalList().find(c => c.fam_id === famId && c.ended
 const chalNum = n => (Math.round((n || 0) * 100) / 100).toLocaleString();
 const chalScore = c => !c || !c.score ? "?" : c.score.percent != null ? `${chalNum(c.score.percent)}%` : chalNum(c.score.total);
 const chalName = c => chal?.presets?.[c?.data?.preset] || "Challenge";
+const chalShort = c => ({core: "Legacy Core", advanced: "Advanced Legacy"})[c?.data?.preset] || (c?.data?.name && String(c.data.name).slice(0, 30)) || "Challenge";
 function challengeBadge(famId) {
   const c = challengeFor(famId);
   if (!c) return "";
   const left = (c.score?.items || []).filter(i => i.kind === "sim_goal" && !i.done).length;
-  return `<button class="tag chal" data-chal="${c.id}" title="${esc(chalName(c))}: open it">${ic("🏆")} ${chalScore(c)}${left ? ` · ${left} goal${left === 1 ? "" : "s"} left` : ""}<span class="sr"> (${esc(chalName(c))})</span></button>`;
+  const pts = !c.score ? "" : c.score.percent != null ? ` · ${chalScore(c)}` : ` · ${chalScore(c)} point${+c.score.total === 1 ? "" : "s"}`;
+  return `<button class="tag chal" data-chal="${c.id}" title="${esc(chalName(c))}: open it">${ic("🏆")} ${esc(chalShort(c))}${pts}${left ? ` · ${left} goal${left === 1 ? "" : "s"} left` : ""}</button>`;
 }
 function challengeLine(f) {
   if (!f.household) return "";
