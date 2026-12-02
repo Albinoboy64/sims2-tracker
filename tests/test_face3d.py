@@ -206,6 +206,10 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(j["tested"], [[3, 3, 110]])
         self.assertEqual(j["layers"], [[6, 3, 60], [9, 3]], "inner layer first, its test kept")
         self.assertNotIn("tested", face3d.hair_json(m, None, {"hair": ("h", False)}, "h"), "old two-part materials still work")
+        # a beard's "sim hair" layers write depth; a group its shape doesn't draw is left out
+        beard = face3d.hair_json(m, None, {"alpha2": ("h", True, 61, True), "alpha1": ("h", True, 61, True)}, "h",
+                                 skip={"hair", "ribbon"})
+        self.assertEqual((beard["solid"], beard["layers"]), (0, [[0, 3, 61, 1], [3, 3, 61, 1]]))
         txmt = lambda on, ref: b"..stdMatAlphaTestEnabled" + bytes([len(on)]) + on + b"..stdMatAlphaRefValue" + bytes([len(ref)]) + ref
         self.assertEqual(face3d._txmt_alpha_test(txmt(b"1", b"110")), 110)
         self.assertEqual(face3d._txmt_alpha_test(txmt(b"0", b"127")), 0, "the game's usual hair: no test")
@@ -430,6 +434,165 @@ class Face3dTests(unittest.TestCase):
         self.assertGreater(left_hand[1], 0.0, "elbows bend forward")
         self.assertEqual(neck, [0.0, 0.0, 1.6], "the rest of the body stays put")
         self.assertAlmostEqual(math.dist(upper, J[10]), 0.14, places=6, msg="the arm keeps its length")
+
+    def _light_rig_install(self, root):
+        """A tiny install: a light rig "TestRig" (as the game stores them: a scene graph whose light nodes point
+        at light records), and a tuning file that changes its key light."""
+        def s7(t):
+            return bytes([len(t)]) + t
+
+        def hdr(name, tid=0, ver=0):
+            return s7(name) + struct.pack("<II", tid, ver)
+
+        def graph(label, kids):
+            return hdr(b"cCompositionTreeNode", 0, 11) + hdr(b"cObjectGraphNode", 0, 4) + struct.pack("<I", 0) + s7(label) \
+                + struct.pack("<I", len(kids)) + b"".join(struct.pack("<BBI", 1, 0, k) for k in kids)
+
+        def place(t, q):
+            return struct.pack("<3f", *t) + struct.pack("<4f", *q) + struct.pack("<I", 0x7FFFFFFF)
+
+        T_TR, T_LR, T_EXT = 0x65246462, 0x253D2018, 0x6A836D56
+        h = math.sqrt(0.5)
+        blocks = [
+            (face3d.T_CRES, hdr(b"cResourceNode", face3d.T_CRES, 7) + b"\x01" + hdr(b"cSGResource", 0, 2) + s7(b"TestRig_cres")
+             + graph(b"", [2]) + b"\x00" * 12),
+            (T_EXT, hdr(b"cDataListExtension", T_EXT, 1) + hdr(b"cExtension", 0, 3) + b"\x07" + s7(b"tags") + b"\x00" * 8),
+            (T_TR, hdr(b"cTransformNode", T_TR, 7) + graph(b"testrig", [3, 4, 5, 6]) + place((0, 0, 0), (0, 0, 1, 0))),  # turned 180 degrees
+        ]
+        for label, link in ((b"key_testrig", 0), (b"off_testrig", 1)):   # each shines along its own -z, turned to +y
+            blocks.append((T_LR, hdr(b"cLightRefNode", T_LR, 10) + hdr(b"cRenderableNode", 0, 5) + hdr(b"cBoundedNode", 0, 5)
+                           + hdr(b"cTransformNode", T_TR, 7) + graph(label, []) + place((1, 2, 3), (h, 0, 0, h))
+                           + struct.pack("<HI", 1, 1) + s7(b"Practical") + struct.pack("<I", 0) + b"\x01\x01\x01"
+                           + struct.pack("<I", link) + b"\x00\x01"))
+        blocks.append((T_TR, hdr(b"cTransformNode", T_TR, 7) + graph(b"coi_trans", []) + place((0, 0, 1.5), (0, 0, 0, 1))))
+        blocks.append((T_TR, hdr(b"cTransformNode", T_TR, 7) + graph(b"camtestrig", []) + place((0, -3, 1.5), (0, 0, 0, 1))))
+        links = [(0x1C0532FA, 0xFF000001, 0, face3d.T_DIR_LIGHT), (0x1C0532FA, 0xFF000002, 0, face3d.T_DIR_LIGHT)]
+        cres = struct.pack("<II", 0xFFFF0001, len(links)) + b"".join(struct.pack("<4I", *l) for l in links) \
+            + struct.pack("<I", len(blocks)) + b"".join(struct.pack("<I", t) for t, _ in blocks) + b"".join(d for _, d in blocks)
+        light = lambda name, s, rgb: s7(b"cDirectionalLight") + s7(name) + b"\x00" * 16 + struct.pack("<5f", s, 1.0, *rgb)
+        res = os.path.join(root, "Res")
+        helpers.package(os.path.join(res, "Sims3D", "LightRigs.package"), [
+            (face3d.T_CRES, 0x1C0532FA, 0xFF0000AA, cres, False),
+            (face3d.T_DIR_LIGHT, 0x1C0532FA, 0xFF000001, light(b"testrig_key_testrig_lght", 1.0, (1.0, 0.9, 0.8)), True),
+            (face3d.T_DIR_LIGHT, 0x1C0532FA, 0xFF000002, light(b"testrig_off_testrig_lght", 0.0, (1.0, 1.0, 1.0)), False)])
+        os.makedirs(os.path.join(res, "Lights", "LightRigs"))
+        with open(os.path.join(res, "Lights", "LightRigs", "Test.txt"), "w") as f:
+            f.write("# tuning\r\nlightAttribOverride key_TestRig intensity 2  # brighter\r\n"
+                    "lightAttribOverride key_TestRig color (0.5, 0.5, 1.0)\r\n#lightAttribOverride key_TestRig intensity 9\r\n"
+                    "lightAttribOverride key_TestRig intensity\r\n")
+        return res
+
+    def test_light_rigs_read_from_the_games_files(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            res = self._light_rig_install(root)
+            rig = face3d.light_rig(res, "TestRig")
+            self.assertEqual(len(rig["lights"]), 1, "a light switched off is left out")
+            key = rig["lights"][0]
+            self.assertEqual(key["node"], "key_testrig")
+            # its own turn sends -z to +y, its parent's half turn to -y: it shines along -y, so L (towards it) is +y
+            self.assertEqual([round(c, 4) + 0.0 for c in key["L"]], [0.0, 1.0, 0.0])
+            self.assertEqual(key["colour"], (1.0, 1.0, 2.0), "the tuning file's strength and colour win")
+            self.assertEqual(rig["camera"]["centre"], (0.0, 0.0, 1.5))
+            self.assertEqual(rig["camera"]["pos"][2], 1.5)
+            self.assertRaises(ValueError, face3d.light_rig, res, "NoSuchRig")
+
+    def test_light_tuning_files_read(self):
+        got = face3d.light_overrides("lightAttribOverride Key_A intensity 1.7\nlightAttribOverride key_a color (0.9,.8, 1)\n"
+                                     "#lightAttribOverride key_a intensity 5\nlightAttribOverride x intensity high\nnonsense\n")
+        self.assertEqual(got, {"key_a": {"intensity": 1.7, "color": (0.9, 0.8, 1.0)}})
+
+    def test_portrait_lights_and_camera_for_the_page(self):
+        import tempfile
+        from ts2gen import rig as R
+        p = face3d.Planner.__new__(face3d.Planner)
+        real = face3d.install_for, R.res_folder, face3d.PORTRAIT_RIG
+        try:
+            with tempfile.TemporaryDirectory() as root:
+                res = self._light_rig_install(root)
+                face3d.install_for, R.res_folder, face3d.PORTRAIT_RIG = (lambda loc: root), (lambda inst: res), "TestRig"
+                got = p.portrait("somewhere")
+                self.assertEqual(got["dist"], 3.0)
+                self.assertEqual(len(got["lights"]), 1)
+                self.assertEqual((got["fov"], got["lift"]), (face3d.PORTRAIT_FOV, face3d.PORTRAIT_LIFT))
+                face3d.install_for = lambda loc: None   # no install: the values read from the game before
+                got = p.portrait("elsewhere")
+                self.assertEqual(got["lights"], face3d.DEFAULT_LIGHTS)
+                self.assertEqual(got["dist"], face3d.DEFAULT_CAMERA)
+        finally:
+            face3d.install_for, R.res_folder, face3d.PORTRAIT_RIG = real
+
+    def test_beards_kept_in_the_character_file_read(self):
+        # as the game saves a full beard: a mesh "!age4_1_gmdc" (group "beard"), a shape naming the group's material,
+        # and that material (a "custompart" one in the same file, naming a game texture and blending like hair)
+        import tempfile
+
+        def s7(t):
+            return bytes([len(t)]) + t
+        tri = [(0, 0, 1.6), (0.05, 0, 1.6), (0, 0, 1.65)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]
+        beard = gmdc_bytes(*tri, name="beard").replace(s7(b"test_tslocator_gmdc"), s7(b"#0x6f0012ad!age4_1_gmdc"))
+        face = gmdc_bytes(*tri).replace(s7(b"test_tslocator_gmdc"), s7(b"#0x6f0012ad!age4_0_gmdc"))
+        stray = gmdc_bytes(*tri, name="glasses").replace(s7(b"test_tslocator_gmdc"), s7(b"#0x6f0012ad!age3_2_gmdc"))
+        shape = s7(b"cShape") + s7(b"#0x6f0012ad!age4_10_shpe") + s7(b"#0x6f0012ad!age4_1_gmnd") \
+            + s7(b"beard!ss_custompart_0x54448538_4_0_cmpm")
+        mat = s7(b"cMaterialDefinition") + s7(b"#0x6f0012ad!ss_customPart_0x54448538_4_0_cmpm_txmt!x") \
+            + b"stdMatAlphaBlendMode" + s7(b"blend") + b"stdMatBaseTextureName" + s7(b"amfacebeardfull-grey")
+        with tempfile.TemporaryDirectory() as d:
+            f = helpers.package(os.path.join(d, "N001_User00001.package"), [
+                (face3d.T_GMDC, 1, 1, beard, True), (face3d.T_GMDC, 1, 2, face, False), (face3d.T_GMDC, 1, 3, stray, False),
+                (face3d.T_SHPE, 1, 4, shape, False), (face3d.T_MATD, 1, 5, mat, False)])
+            got = face3d.stored_pieces(f)
+            self.assertEqual(list(got), [4], "the face itself and a piece no shape draws any more aren't pieces")
+            (mesh, by_group), = got[4]
+            self.assertEqual(mesh.groups, ["beard"])
+            m = by_group["beard"]
+            self.assertEqual(face3d._txmt_texture(m), "amfacebeardfull-grey")
+            self.assertTrue(face3d._txmt_blended(m))
+            self.assertEqual(face3d.stored_pieces(os.path.join(d, "missing.package")), {})
+
+    def test_beards_drawn_by_the_games_rules_and_glasses_left_out(self):
+        # each group with its own material; the game's "sim hair" beard materials write depth and cut at 60;
+        # only facial hair is drawn: glasses (a lens with no texture) and a bracelet aren't drawn at all
+        import tempfile
+
+        def s7(t):
+            return bytes([len(t)]) + t
+        tri = [(0, 0, 1.6), (0.05, 0, 1.6), (0, 0, 1.65)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]
+
+        def piece(k, group, part, texture, extra=b""):
+            g = gmdc_bytes(*tri, name=group).replace(s7(b"test_tslocator_gmdc"), s7(b"#0x6f0012ad!age4_%d_gmdc" % k))
+            shape = s7(b"cShape") + s7(b"#0x6f0012ad!age4_1%d_shpe" % k) + s7(b"#0x6f0012ad!age4_%d_gmnd" % k)                 + s7(b"%s!ss_custompart_0x%s_4_0_cmpm" % (group.encode(), part))
+            mat = s7(b"cMaterialDefinition") + s7(b"#0x6f0012ad!ss_customPart_0x%s_4_0_cmpm_txmt!x" % part)                 + b"simHairFlag" + s7(b"true") + b"stdMatAlphaBlendMode" + s7(b"blend") + extra                 + (b"stdMatBaseTextureName" + s7(texture) if texture else b"")
+            return g, shape, mat
+        beard, lens = piece(1, "beard", b"11", b"amfacebeardfull-grey"), piece(2, "lens", b"22", None)
+        null = piece(3, "beard_null", b"33", None)   # a group with the game's "Null" material: not drawn
+        bracelet = piece(4, "blacelet", b"44", b"ufaccbraceletcbeads-turquoise")   # an accessory: not drawn
+        null = null[:2] + (null[2].replace(s7(b"cMaterialDefinition"), s7(b"cMaterialDefinition") + s7(b"cSGResource")
+                                           + bytes(8) + s7(b"name") + s7(b"desc") + s7(b"Null")),)
+        self.assertEqual(face3d._txmt_type(null[2]), "Null")
+        self.assertEqual(face3d._txmt_type(b"no header"), "")
+        made = []
+
+        class P:
+            _texname = staticmethod(lambda raw: raw)
+            _tid = staticmethod(face3d.Planner._tid)
+            tex = type("T", (), {"raw": staticmethod(lambda name, size: (4, 4, 4, bytes(8)))})()
+
+            def _png(self, key, maker):
+                made.append(key)
+                return maker()
+        with tempfile.TemporaryDirectory() as d:
+            res = []
+            for k, (g, shape, mat) in enumerate((beard, lens, null, bracelet)):
+                res += [(face3d.T_GMDC, 1, 10 + k, g, False), (face3d.T_SHPE, 1, 20 + k, shape, False), (face3d.T_MATD, 1, 30 + k, mat, False)]
+            f = helpers.package(os.path.join(d, "N001_User00002.package"), res)
+            self.assertEqual(len(face3d.stored_pieces(f)[4]), 4, "all are stored pieces")
+            got = face3d.Planner._face_pieces(P(), f, 4)
+        self.assertEqual(len(got), 1, "the glasses and the bracelet are left out, and a Null group draws nothing")
+        self.assertEqual((got[0]["tex"], got[0]["beard"]), ("h-amfacebeardfull-grey", True))
+        self.assertEqual(made, ["h-amfacebeardfull-grey"])
+        self.assertEqual((got[0]["mesh"]["solid"], got[0]["mesh"]["layers"]), (0, [[0, 3, 61, 1]]),
+                         "blended, cut at the game's 60 and writing depth")
 
     def test_only_the_neck_ring_is_held(self):
         class Head:   # a short tube: the neck ring at the bottom, and a "mouth" opening only 4 cm above it

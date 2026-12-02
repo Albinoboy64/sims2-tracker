@@ -302,7 +302,7 @@
       swOpen(false);
     });
 
-    await check("v6.85: saved views: the ready-made ones, and your own round-trip", async () => {
+    await check("v6.86: saved views: the ready-made ones, and your own round-trip", async () => {
       const usual = viewNow();
       q("#viewMenu summary").click();
       await until(() => q('#viewPanel [data-view="s-single"]'), "the Views menu");
@@ -326,7 +326,7 @@
       eq(viewNow(), usual, "the table as it was");
     });
 
-    await check("v6.85: sorting a column sorts the Sims within each household, and a third click brings rotation order back", async () => {
+    await check("v6.86: sorting a column sorts the Sims within each household, and a third click brings rotation order back", async () => {
       const groups = () => { const out = []; for (const tr of qa("#grid tbody tr")) { if (tr.classList.contains("hh")) out.push([]); else if (out.length) out.at(-1).push(tr.querySelector(".simlink")?.dataset.sim); } return out; };
       const hhs = () => qa("#grid tr.hh .hh-name").map(b => b.textContent);
       const before = groups(), hhBefore = hhs();
@@ -350,7 +350,7 @@
       ok(q("#colCtx").hidden, "Esc closes the column menu");
     });
 
-    await check("v6.85: Show ▾ and Columns ▾, one Name column, a tick for each column, and the suggested set with Undo", async () => {
+    await check("v6.86: Show ▾ and Columns ▾, one Name column, a tick for each column, and the suggested set with Undo", async () => {
       const heads = () => qa("#grid thead th").map(th => th.dataset.col);
       ok(q("#grid .simlink .ln"), "the Name column doesn't show last names");
       eq(q('#grid th[data-col="first"] .th-sort').textContent.trim().startsWith("Name"), true, "the first heading isn't Name");
@@ -379,7 +379,7 @@
       closeMenus();
     });
 
-    await check("v6.85: a Sim's goals live in their household's challenge, and the table has no Goal column", async () => {
+    await check("v6.86: a Sim's goals live in their household's challenge, and the table has no Goal column", async () => {
       ok(!q('#grid th[data-col="goal"]') && !q("#grid select[data-goal]"), "the Goal column is still there");
       const f = data.families.find(x => x.household && x.lot && x.members.length);
       const s = simsByGuid().get(f.members[0]);
@@ -398,7 +398,7 @@
       await closeAll();
     });
 
-    await check("v6.85: row controls are big enough, rows follow the row height setting, households stick and find their place in Rotation", async () => {
+    await check("v6.86: row controls are big enough, rows follow the row height setting, households stick and find their place in Rotation", async () => {
       const box = el => el.getBoundingClientRect();
       const lk = q("#grid .lk:not(.on)");
       ok(lk && box(lk).width >= 24 && box(lk).height >= 24 && +getComputedStyle(lk).opacity >= .6, "an unrated Looks button is small or too faint");

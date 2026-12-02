@@ -1,4 +1,4 @@
-"""v6.85: a Sim's goal is a goal item in their household's challenge. Setting, changing and removing one, the time it
+"""v6.86: a Sim's goal is a goal item in their household's challenge. Setting, changing and removing one, the time it
 comes true, scores that don't move, and the one-off move of the old custom goals (townies' goals become notes)."""
 import json
 import time
