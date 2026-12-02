@@ -1166,6 +1166,10 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 .d-body.tab-in { animation: tabin .12s var(--ease-in); }
 
 /* ---- R5: people panels ---- */
+.heir-gen { margin-bottom: 10px; }
+.heir-gen .member { display: flex; align-items: center; gap: 10px; }
+.heir-gen .member > div { flex: 1; }
+.heir-gen [data-heir][aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 .feed li.grp { text-transform: none; letter-spacing: 0; font-size: .8125rem; color: var(--ink-2, var(--muted)); border-top: 1px solid var(--line); margin-top: 6px; }
 .feed li.grp:first-child { border-top: 0; margin-top: 0; padding-top: 4px; }
 .feed .faces2 { display: inline-flex; flex: none; }
@@ -1459,6 +1463,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
     </div>
     <div class="rail-group" role="group" aria-label="Family &amp; love"><div class="rail-head" aria-hidden="true">Family &amp; love</div>
       <button class="rail-item" id="treeBtn" type="button" title="Family trees, and following a legacy family through the generations"><span class="ic-slot" data-ic="organization" aria-hidden="true"></span><span class="lbl">Family Tree</span><kbd aria-hidden="true">T</kbd></button>
+      <button class="rail-item" id="legacyBtn" type="button" title="Your legacy family: its tree, each generation's heir and its score"><span class="ic-slot" data-ic="star" aria-hidden="true"></span><span class="lbl">Legacy</span></button>
       <button class="rail-item" id="relBtn" type="button" title="Couples, crushes, best friends and enemies"><span class="ic-slot" data-ic="people" aria-hidden="true"></span><span class="lbl">Relationships</span><kbd aria-hidden="true">O</kbd></button>
       <button class="rail-item" id="babyBtn" type="button" title="Pick any two Sims and see what their children's hair, eyes and skin could be"><span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Baby Planner</span><kbd aria-hidden="true">B</kbd></button>
       <button class="rail-item" id="partnerBtn" type="button" title="Find a boyfriend, girlfriend or spouse for a single Sim, with turn-on matches and what their children could look like"><span class="ic-slot" data-ic="heart" aria-hidden="true"></span><span class="lbl">Find a Partner</span><kbd aria-hidden="true">P</kbd></button>
@@ -3340,7 +3345,7 @@ function renderPanelInner() {
   return ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
     pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel,
-    versions: renderVersionsPanel, lots: renderLotsPanel, challenge: renderChallengePanel, today: renderTodayPanel})[panel.kind]();
+    versions: renderVersionsPanel, lots: renderLotsPanel, challenge: renderChallengePanel, today: renderTodayPanel, legacy: renderLegacyPanel})[panel.kind]();
 }
 /* Hidden skills and abilities: what the game keeps but doesn't show (and the Personality panel's fitness). */
 function hiddenHtml(s) {
@@ -8083,7 +8088,7 @@ function wantsHtml(s) {
 }
 async function setHeir(guid, on) {
   try { await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : ""});
-    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? "👑 Marked as heir" : "No longer an heir"); render(); if (panel?.kind === "sim") renderPanel(); if (treeFocus) renderTree(); }
+    (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? "👑 Marked as heir" : "No longer an heir"); render(); if (panel && ["sim", "legacy"].includes(panel.kind)) renderPanel(); if (treeFocus) renderTree(); }
   catch (e) { toast("Couldn't save: " + e.message, true); }
 }
 
@@ -8929,13 +8934,72 @@ function renderLegacy() {
 async function setFounder(guid, undoing) {
   const was = data.prefs?.legacy_founder || null;
   if ((guid || null) === was) return;
+  const redraw = () => { if ($("#treeview").classList.contains("show")) renderTree(); if (panel?.kind === "legacy") renderPanel(); };
+  const s = guid && simsByGuid().get(guid);
+  if (!undoing && s && !await sure(`Make ${fullName(s)} the founder?`, "Generation and Role are worked out from them for their whole family. You can undo this straight away.", "Make them the founder")) return redraw();
   try {
-    await setPref("legacy_founder", guid || null); renderTree();
-    const msg = guid ? "👑 Founder chosen" : "Founder cleared";
-    if (was && !undoing) undoToast(msg, () => setFounder(was, true)); else toast(msg);
+    await setPref("legacy_founder", guid || null); redraw();
+    const msg = guid ? `${s ? fullName(s) : "They"} ${s ? "is" : "are"} the founder now` : "Founder cleared";
+    if (!undoing) undoToast(msg, () => setFounder(was, true)); else toast(guid ? "Founder put back" : "Founder cleared");
   }
   catch (e) { toast(e.message, true); }
 }
+/* ================= the Legacy page ================= */
+/* The legacy family in one place: its tree, each generation's heir, and its score. */
+function legacyHome(founder, gens) {
+  const heirs = gens.map(g => g.find(isHeir)).filter(Boolean);
+  const last = [...heirs].reverse().find(h => !h.dead && !h.gone) || founder;
+  return famById(last.family_id) || famById(founder.family_id) || null;
+}
+function renderLegacyPanel() {
+  const sims = simsByGuid(), founder = sims.get(data.prefs?.legacy_founder);
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">👑</span><div class="d-title"><h2 id="dName">${founder ? `The ${esc(founder.last || founder.first)} legacy` : "Legacy"}</h2>`
+    + `<p>${founder ? `Founded by ${esc(fullName(founder))}` : "Follow one family through the generations"}</p></div>` + closeBtn;
+  $("#dActions").innerHTML = founder ? `<button class="btn small" data-legacy-tree>Open the legacy tree</button>` : "";
+  setTabs([["tree", "Tree"], ["heirs", "Heirs"], ["score", "Score"]]);
+  const body = $("#dBody");
+  if (!founder) {
+    const all = data.sims.filter(x => (x.first || x.last) && !x.species).sort((a, b) => (a.playable === b.playable ? 0 : a.playable ? -1 : 1) || (a.last + a.first).localeCompare(b.last + b.first));
+    body.innerHTML = `<div class="empty"><h2>No legacy family yet</h2>Choose the <b>founder</b>, the Sim who started the family. The tracker then follows every generation of their descendants, and you mark each generation's heir.</div>`
+      + `<p><label for="legacyPick">Founder</label> <select id="legacyPick">${opt("", "Choose a Sim…", true)}${all.map(x => opt(x.guid, fullName(x) + (x.playable ? "" : " (townie)"), false)).join("")}</select></p>`;
+    $("#legacyPick").onchange = e => e.target.value && setFounder(e.target.value);
+    return;
+  }
+  const gens = legacyGens(founder, sims), flat = gens.flat();
+  const heirs = gens.map(g => g.find(isHeir));
+  if (panel.tab === "tree") {
+    const alive = flat.filter(x => !x.dead && !x.gone).length;
+    body.innerHTML = `<div class="facts"><div class="fact"><b>Generations</b><span>${gens.length}</span></div><div class="fact"><b>Descendants</b><span>${flat.length - 1}</span></div>`
+      + `<div class="fact"><b>Still alive</b><span>${alive}</span></div><div class="fact"><b>Heirs chosen</b><span>${heirs.filter(Boolean).length} of ${Math.max(0, gens.length - 1)}</span></div></div>`
+      + gens.map((g, i) => `<h3 class="sec">${i === 0 ? "Founder" : `Generation ${i + 1}`}</h3><div class="members">`
+        + g.map(m => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button>`
+          + `<small>${esc([m.age, isHeir(m) ? "heir" : "", m.dead ? "died" : m.gone ? "left the save" : ""].filter(Boolean).join(" · "))}</small></div></div>`).join("") + `</div>`).join("")
+      + `<p class="hint">The whole tree, with spouses who married in, is in the Family tree's Legacy view. <button class="btn link small" data-legacy-tree>Open it</button> · <button class="btn link small" data-legacy-change>Choose a different founder</button></p>`;
+  } else if (panel.tab === "heirs") {
+    body.innerHTML = `<p class="hint" style="margin-top:0">One heir per generation carries the family on. Mark them here, on their page, or with 👑 in the tree.</p>`
+      + gens.slice(1).map((g, k) => {
+        const i = k + 1, h = heirs[i], can = g.filter(m => !m.dead && !m.gone);
+        return `<section class="card heir-gen"><h3 class="sec">Generation ${i + 1}</h3>`
+          + (h ? `<div class="member">${faceHtml(h)}<div><button class="simlink" data-open-sim="${h.guid}">${esc(fullName(h))}</button><small>${esc(h.age)} · heir</small></div>`
+              + `<button class="btn small" data-heir="${h.guid}" aria-pressed="true">Unmark</button></div>`
+            : (can.length ? `<p class="hint" style="margin:0 0 6px">No heir chosen yet.</p>` + can.map(m => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button><small>${esc(m.age)}</small></div>`
+              + `<button class="btn small" data-heir="${m.guid}" aria-pressed="false">Make heir</button></div>`).join("") : `<p class="hint" style="margin:0">No one in this generation is still in the save.</p>`))
+          + `</section>`;
+      }).join("") || `<div class="empty"><h2>No children yet</h2>Heirs are chosen from the founder's children, grandchildren and so on, once they're born.</div>`;
+  } else {
+    const home = legacyHome(founder, gens), c = home && challengeFor(home.id);
+    body.innerHTML = c ? `<p>The <b>${esc(home.name)}</b> household is running <b>${esc(chalName(c))}</b>: ${esc(chalScore(c))}${c.score?.percent != null ? "" : " points"}.</p>`
+        + `<p><button class="btn small primary" data-chal="${c.id}">Open the challenge</button></p>`
+      : home ? `<div class="empty"><h2>No challenge running</h2>Start the Legacy Challenge (Core or Advanced) or your own rules for the ${esc(home.name)} household, and the tracker keeps the score from your saves.</div>`
+        + `<p><button class="btn small primary" data-chal-start="${home.id}">Start a challenge</button></p>`
+      : `<p class="hint">The legacy's household isn't in this save, so there's no score to show.</p>`;
+  }
+}
+$("#legacyBtn").onclick = () => data && openPanel({kind: "legacy", tab: "tree"});
+document.addEventListener("click", e => {
+  // the Family tree's Legacy view: the whole tree, and its list for choosing a different founder
+  if (e.target.closest("[data-legacy-tree], [data-legacy-change]")) { closePanel(); treeMode = "legacy"; setTreeMode("legacy"); const f = data.prefs?.legacy_founder; if (f) openTree(f); }
+});
 function setTreeMode(m) {
   treeMode = m;
   $("#modeFamily").setAttribute("aria-pressed", m === "family");
@@ -9561,7 +9625,7 @@ $("#exportMenu").addEventListener("keydown", e => {
 document.addEventListener("click", e => { if (!$("#exportMenu").hidden && !e.target.closest("#exportMenu, #exportBtn")) exportOpen(false); });
 
 /* The open window's tabs, listed under its place in the rail as well. */
-const KIND_BTN = {today: "todayBtn", rotation: "rotBtn", birthdays: "bdayBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
+const KIND_BTN = {legacy: "legacyBtn", today: "todayBtn", rotation: "rotBtn", birthdays: "bdayBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
   baby: "babyBtn", match: "partnerBtn", pictures: "picsBtn", guides: "guidesBtn", lots: "mapBtn", famous: "guidesBtn",
   health: "healthBtn", versions: "verBtn", settings: "settingsBtn", help: "helpBtn"};
 function syncRail() {
@@ -9600,7 +9664,7 @@ new MutationObserver(noticesUpdate).observe($("#notices"), {childList: true, sub
 
 /* Back: what you had open before, in the same window (Alt+Left or the mouse's back button too). */
 let navStack = [], navBack = false;
-const NAV_NAME = {sim: "the Sim", family: "the household", today: "Today", rotation: "Rotation", recent: "What's New",
+const NAV_NAME = {legacy: "Legacy", sim: "the Sim", family: "the household", today: "Today", rotation: "Rotation", recent: "What's New",
   challenge: "the challenge", rels: "Relationships", baby: "the Baby Planner", match: "Find a Partner", pictures: "the Album",
   guides: "Guides", lots: "Lots", health: "the Health Check", versions: "Versions", settings: "Settings", help: "Help",
   map: "the map", tree: "the family tree", stats: "Stats", cc: "Custom content"};
@@ -9755,6 +9819,8 @@ $("#dBody").addEventListener("click", e => {   // a goal on Today opens the Sim 
 const FINDER_TABS = [
   ["Birthdays", "Rotation", () => openPanel({kind: "rotation", tab: "bdays"}), "D"],
   ["Keeping in step", "Rotation", () => openPanel({kind: "rotation", tab: "step"})],
+  ["Legacy", "Family & love", () => openPanel({kind: "legacy", tab: "tree"})],
+  ["Heirs", "Legacy", () => openPanel({kind: "legacy", tab: "heirs"})],
   ["Rotation settings", "Rotation", () => openPanel({kind: "rotation", tab: "settings"})],
   ["Play log", "Rotation", () => openPanel({kind: "rotation", tab: "log"})],
   ["Graveyard", "Guides", () => openPanel({kind: "guides", tab: "graves"})],

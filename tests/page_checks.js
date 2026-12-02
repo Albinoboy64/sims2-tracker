@@ -515,6 +515,29 @@
       await closeAll();
     });
 
+    await check("v6.87: the Legacy page: a founder chosen with a confirm and Undo, Tree, Heirs and Score", async () => {
+      const was = data.prefs?.legacy_founder || null;
+      const parent = data.sims.find(x => x.playable && !x.dead && (x.tree?.children || []).length);
+      ok(parent, "no parent in the scratch saves");
+      await setPref("legacy_founder", null); await refresh(true);
+      q("#legacyBtn").click();
+      await until(() => panel?.kind === "legacy" && q("#legacyPick"), "the Legacy page asking for a founder");
+      q("#legacyPick").value = parent.guid; q("#legacyPick").dispatchEvent(new Event("change"));
+      await until(() => q("#ask").open, "the founder confirm");
+      q("#askOk").click();
+      await until(() => data.prefs?.legacy_founder === parent.guid, "the founder saved");
+      await until(() => qa("#toast .toast-act").some(b => b.textContent === "Undo"), "Undo after choosing a founder");
+      eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["tree", "heirs", "score"], "the Legacy tabs");
+      await until(() => /Generation 2/.test(q("#dBody").textContent), "the generations on Tree");
+      panel.tab = "heirs"; renderPanel();
+      await until(() => q("#dBody .heir-gen [data-heir]"), "a heir button");
+      panel.tab = "score"; renderPanel();
+      await until(() => q("#dBody [data-chal], #dBody [data-chal-start]") || /isn't in this save/.test(q("#dBody").textContent), "the Score tab");
+      qa("#toast .toast-act").find(b => b.textContent === "Undo")?.click();
+      await setPref("legacy_founder", was); await refresh(true);
+      await closeAll();
+    });
+
     await check("v6.86: row controls are big enough, rows follow the row height setting, households stick and find their place in Rotation", async () => {
       const box = el => el.getBoundingClientRect();
       const lk = q("#grid .lk:not(.on)");
