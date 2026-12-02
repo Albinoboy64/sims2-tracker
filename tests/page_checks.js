@@ -486,6 +486,35 @@
       await closeAll();
     });
 
+    await check("v6.87: the timeline groups by save and play session, joins a pair's changes, folds what was already true, and filters", async () => {
+      const [a, b] = data.sims.filter(x => x.playable && !x.dead && x.last).slice(0, 2);
+      const t0 = 1.9e9, ses = {fam: a.family_id, start: t0 - 600, end: t0 + 100};
+      const was = data.rotation; data.rotation = {...rot(), log: [ses, ...(rot().log || [])]};
+      try {
+        const ch = [
+          {subject: a.guid, field: "love", old: "", new: fullName(b), stamp: t0 + 100, source: "save", label: "In love"},
+          {subject: b.guid, field: "love", old: "", new: fullName(a), stamp: t0 + 100, source: "save", label: "In love"},
+          {subject: a.guid, field: "crush", old: "", new: fullName(b), stamp: t0 + 100, source: "save", label: "Crush"},
+          {subject: "family:" + a.family_id, field: "funds", old: "100", new: "300", stamp: t0 + 100, source: "save", label: "Family Funds"},
+          {subject: a.guid, field: "event", old: "shrink", new: "", stamp: t0 - 300, source: "game", label: "In the game"},
+          {subject: a.guid, field: "memory", old: "Family - Family Married", new: b.guid, stamp: 0, source: "past", label: "Memory"}];
+        const box = document.createElement("div"); box.innerHTML = feedHtml(ch, true);
+        const heads = [...box.querySelectorAll("li.grp")].map(x => x.textContent);
+        ok(/^Saved .* · 4 changes$/.test(heads[0]), "no save heading: " + heads[0]);
+        ok(/^Played .*–.* · seen in the game$/.test(heads[1]), "the game event isn't under its play session: " + heads[1]);
+        const pair = box.querySelector("li.pair");
+        ok(pair && /fell in love · crush/.test(pair.textContent) && box.querySelectorAll("li.pair").length === 1, "a pair's changes aren't one line");
+        ok(box.querySelector("details.feed-past summary")?.textContent.includes("Already true when the tracker started · 1"), "the memories from before aren't folded");
+        eq(["love", "funds", "event", "note_added", "age"].map((f, i) => feedKind({field: f, subject: i === 1 ? "family:1" : a.guid, source: f === "event" ? "game" : f === "note_added" ? "you" : "save"})), ["love", "money", "game", "you", "life"], "filter kinds");
+      } finally { data.rotation = was; }
+      openPanel({kind: "recent"});
+      await until(() => q('#dBody [data-feed-kind="love"]'), "the filter chips");
+      q('#dBody [data-feed-kind="love"]').click();
+      await until(() => q('#dBody [data-feed-kind="love"]')?.getAttribute("aria-pressed") === "true", "the Love filter");
+      ok(q("#feedFam"), "no household filter");
+      await closeAll();
+    });
+
     await check("v6.86: row controls are big enough, rows follow the row height setting, households stick and find their place in Rotation", async () => {
       const box = el => el.getBoundingClientRect();
       const lk = q("#grid .lk:not(.on)");
@@ -941,11 +970,12 @@
 
     await check("What's New offers history from old copies, and its window opens and closes", async () => {
       openPanel({kind: "recent"});
-      await until(() => q("#dBody [data-old-copies]"), "the old copies link");
-      q("#dBody [data-old-copies]").click();
+      await until(() => q("#dActions [data-old-copies]"), "the old copies link under ⋯");
+      q("#dActions [data-old-copies]").click();
       await until(() => q("#ask").open && q("#copiesFolder"), "the old copies window");
       ok(/old copies/i.test(q("#ask").textContent) && q("#copiesZip"), "it doesn't explain or offer a zip");
-      q('#ask button[type="submit"]').click();
+      ok(q("#ask .x"), "the old copies window has no ✕");
+      q('#ask button[type="submit"]:not(.x)').click();
       await until(() => !q("#ask").open, "Close closes it");
       eq(pastText({old: "Family - Family Married", new: "0000a002", subject: "0000a001"}).includes("got married"), true, "a memory in plain words");
       ok(!/\{|\}/.test(pastText({old: "Knowledge - Death - General", new: "", subject: "0000a001"})), "no other Sim: no leftover braces");

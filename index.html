@@ -704,6 +704,7 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .chip-btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 0.8125rem; cursor: pointer; }
 .chip-btn:hover, .chip-btn.on { border-color: var(--accent); }
 .chip-btn.on { background: var(--accent-soft); }
+.chip-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .baby-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 10px; }
 .parents { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .parent { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 160px; }
@@ -1165,6 +1166,15 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 .d-body.tab-in { animation: tabin .12s var(--ease-in); }
 
 /* ---- R5: people panels ---- */
+.feed li.grp { text-transform: none; letter-spacing: 0; font-size: .8125rem; color: var(--ink-2, var(--muted)); border-top: 1px solid var(--line); margin-top: 6px; }
+.feed li.grp:first-child { border-top: 0; margin-top: 0; padding-top: 4px; }
+.feed .faces2 { display: inline-flex; flex: none; }
+.feed .faces2 > * + * { margin-left: -10px; }
+.feed li.feed-more { display: block; border-bottom: 0; }
+.feed li.feed-more summary { cursor: pointer; color: var(--accent-strong); font-size: .8125rem; }
+.feed-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+.feed-bar .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.feed-fam { display: flex; gap: 6px; align-items: center; font-size: .8125rem; color: var(--muted); }
 .promo .promo { border: 0; padding: 0; background: none; margin: 10px 0 0 !important; }
 .promo .next-wants { margin-top: 8px; }
 .rot .mv { display: flex; align-items: center; gap: 2px; }
@@ -3361,7 +3371,6 @@ async function loadHistory(subject, check, el = $("#dBody"), noOldLink = false) 
     const fam = subject.startsWith("family:");
     const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}&limit=600${fam ? "&pics=1" : "&past=1"}`);
     if (check()) el.innerHTML = feedHtml(changes, false)
-      + (changes.some(c => c.source === "past") ? `<p class="hint">Before the tracker started: from the memories the game keeps for each Sim, in the order they happened (the game doesn't keep their dates).</p>` : "")
       + (noOldLink ? "" : `<p class="hint">Played before the tracker? <button class="btn link small" data-old-copies type="button">📥 Add history from old copies</button></p>`);
   } catch (e) { if (check()) el.innerHTML = `<p class="hint">Couldn't load the history: ${esc(e.message)} Try again in a moment.</p>`; }
 }
@@ -6579,7 +6588,7 @@ async function oldCopies() {
   let st = {copies: []};
   try { st = await api("/api/oldcopies", {hood: current, action: "status"}); } catch { /* shown empty */ }
   const fmt = t => new Date(t * 1000).toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"});
-  d.innerHTML = `<form method="dialog"><h2 id="askTitle">📥 History from old copies</h2><div class="ask-body">`
+  d.innerHTML = `<form method="dialog"><button class="x" type="submit" aria-label="Close" style="float:right">×</button><h2 id="askTitle">History from old copies</h2><div class="ask-body">`
     + `<p style="margin-top:0">Played ${esc(data.name)} before the tracker? If you kept copies of it (a copied neighborhood or Neighborhoods folder, or a zip), the tracker can read them to fill in what happened before it started: History with real dates, earlier points on the Stats charts, and earlier steps on the map's time slider.</p>`
     + `<p class="hint">Choose the folder they're in (the tracker looks inside, for folders and zips) or a single zip. Copies are only read, never changed. Each copy is dated by when it was made${st.start ? `, and only copies from before ${esc(fmt(st.start))} (when the tracker started) are used` : ""}. Reading copies again replaces what was read before.</p>`
     + (st.copies.length ? `<p><b>Read now: ${st.copies.length} cop${st.copies.length === 1 ? "y" : "ies"}</b>, from ${esc(fmt(st.copies[0].date))} to ${esc(fmt(st.copies[st.copies.length - 1].date))}.</p>` : "")
@@ -6604,7 +6613,8 @@ async function oldCopies() {
   $("#copiesZip").onclick = () => run("zip");
   $("#copiesForget") && ($("#copiesForget").onclick = async () => {
     d.close();
-    if (!await sure("Take this history out?", "What the tracker read from your old saves goes. The old saves themselves aren't touched, and you can read them again.", "Take it out", true)) return;
+    const n = st.copies.length;
+    if (!await sure(`Take out the history from ${n} old cop${n === 1 ? "y" : "ies"}?`, "What the tracker read from your old copies goes. The old saves themselves aren't touched, and you can read them again.", "Take it out", true)) return;
     try { const r = await api("/api/oldcopies", {hood: current, action: "forget"}); d.close(); toast(`History from ${r.removed} old cop${r.removed === 1 ? "y" : "ies"} taken out`); if (panel) renderPanel(); if ($("#statsview").classList.contains("show")) openStats(); }
     catch (e) { toast(e.message, true); }
   });
@@ -6649,31 +6659,115 @@ function describe(c) {
   if (!c.new) return `${esc(c.label)} cleared <span class="hint">(was ${v(c.old)})</span>`;
   return `${esc(c.label)}: ${v(c.old)}<span class="arrow">→</span>${v(c.new)}`;
 }
-function feedHtml(changes, withNames) {
-  if (!changes.length) return `<div class="empty"><h2>Nothing yet</h2>Changes appear here each time you save in the game.</div>`;
-  const sims = simsByGuid();
-  let html = "", lastDay = "";
+/* The timeline: changes grouped by the save they came from, game events by the play session they happened in,
+   a pair's relationship changes as one line, and memories from before the tracker folded at the end. */
+const REL_WORDS = {love: ["fell in love", "no longer in love"], crush: ["crush", "crush over"], best: ["best friends", "no longer best friends"], enemy: ["enemies", "made peace"]};
+function feedGroups(changes) {
+  const log = rot().log || [], groups = new Map();
   for (const c of changes) {
-    const day = c.source === "past" ? "Before the tracker started" : dayName(c.stamp);
-    if (day !== lastDay) { html += `<li class="day">${day}</li>`; lastDay = day; }
-    const s = sims.get(c.subject);
-    const who = !withNames ? "" : s ? `<button class="who" data-open-sim="${s.guid}">${esc(fullName(s))}</button> · ` : `<b>${esc(subjectName(c.subject))}</b> · `;
-    const pic = !withNames ? "" : s ? faceHtml(s) : `<span class="face" aria-hidden="true">${c.subject.startsWith("family:") ? "🏠" : "🏘"}</span>`;
-    const when = c.source === "past" ? "" : c.source === "copy" ? "from an old copy" : c.source === "album" ? `${clock(c.stamp)} · album` : clock(c.stamp);
-    html += `<li${c.source === "past" ? ' class="past"' : ""}>${pic}<div class="what">${who}${describe(c)}${c.source === "you" ? '<span class="you">you</span>' : ""}<div class="when">${when}</div></div></li>`;
+    let key, head;
+    if (c.source === "save") { key = "s" + c.stamp; head = `Saved ${dayName(c.stamp)} ${clock(c.stamp)}`; }
+    else if (c.source === "game") {
+      const ses = log.find(x => c.stamp >= (x.start ?? x.end - 6 * 3600) - 60 && c.stamp <= x.end + 90);
+      key = ses ? "p" + ses.end : "g" + dayName(c.stamp);
+      head = ses ? `Played ${dayName(ses.end)} ${ses.start ? clock(ses.start) + "–" : ""}${clock(ses.end)} · seen in the game` : `Seen in the game · ${dayName(c.stamp)}`;
+    }
+    else if (c.source === "copy") { key = "c" + c.stamp; head = `From an old copy · ${dayName(c.stamp)}`; }
+    else if (c.source === "album") { key = "a" + dayName(c.stamp); head = `Album · ${dayName(c.stamp)}`; }
+    else { key = "y" + dayName(c.stamp); head = `Your changes · ${dayName(c.stamp)}`; }
+    if (!groups.has(key)) groups.set(key, {head, save: c.source === "save" || c.source === "copy", unit: c.source === "album" ? "picture" : "change", rows: []});
+    groups.get(key).rows.push(c);
   }
-  return `<ul class="feed">${html}</ul>`;
+  return [...groups.values()];
+}
+/* One save's relationship changes between the same two Sims (both sides are logged) become one line. */
+function pairRows(rows, sims) {
+  const byName = new Map([...sims.values()].map(s => [fullName(s), s]));
+  const pairs = new Map(), out = [];
+  for (const c of rows) {
+    const w = REL_WORDS[c.field], other = w && byName.get(c.new || c.old), me = sims.get(c.subject);
+    if (!w || !other || !me) { out.push(c); continue; }
+    const key = [me.guid, other.guid].sort().join("|") + (c.new ? "+" : "-");
+    let p = pairs.get(key);
+    if (!p) { p = {pair: [me, other], words: [], fields: new Set(), stamp: c.stamp, source: c.source}; pairs.set(key, p); out.push(p); }
+    if (!p.fields.has(c.field)) { p.fields.add(c.field); p.words.push(w[c.new ? 0 : 1]); }
+  }
+  return out;
+}
+const pairName = ([a, b]) => a.last && a.last === b.last ? `${a.first} & ${b.first} ${a.last}` : `${fullName(a)} & ${fullName(b)}`;
+function feedRow(c, withNames, sims, inSave) {
+  if (c.pair) {
+    const [a, b] = c.pair;
+    return `<li class="pair"><span class="faces2">${faceHtml(a)}${faceHtml(b)}</span><div class="what"><button class="who" data-open-sim="${a.guid}">${esc(a.first)}</button> &amp; `
+      + `<button class="who" data-open-sim="${b.guid}">${esc(a.last && a.last === b.last ? b.first : fullName(b))}</button>${a.last && a.last === b.last ? ` ${esc(a.last)}` : ""}: ${esc(c.words.join(" · "))}</div></li>`;
+  }
+  const s = sims.get(c.subject);
+  const who = !withNames ? "" : s ? `<button class="who" data-open-sim="${s.guid}">${esc(fullName(s))}</button> · ` : `<b>${esc(subjectName(c.subject))}</b> · `;
+  const pic = !withNames ? "" : s ? faceHtml(s) : `<span class="face" aria-hidden="true">${c.subject.startsWith("family:") ? "🏠" : "🏘"}</span>`;
+  const when = c.source === "past" || inSave ? "" : clock(c.stamp);
+  return `<li${c.source === "past" ? ' class="past"' : ""}>${pic}<div class="what">${who}${describe(c)}${c.source === "you" ? '<span class="you">you</span>' : ""}${when ? `<div class="when">${when}</div>` : ""}</div></li>`;
+}
+function feedHtml(changes, withNames, limit = Infinity) {
+  if (!changes.length) return `<div class="empty"><h2>Nothing yet</h2>Changes appear here each time you save in the game.</div>`;
+  const sims = simsByGuid(), past = changes.filter(c => c.source === "past");
+  let html = "", shown = 0, left = 0;
+  for (const g of feedGroups(changes.filter(c => c.source !== "past"))) {
+    if (shown >= limit) { left += g.rows.length; continue; }
+    const rows = withNames ? pairRows(g.rows, sims) : g.rows;
+    const n = g.rows.length;
+    html += `<li class="day grp">${esc(g.head)}${n > 1 ? ` · ${n} ${g.unit}s` : ""}</li>`;
+    const first = rows.slice(0, 12), more = rows.slice(12);
+    html += first.map(c => feedRow(c, withNames, sims, g.save)).join("");
+    if (more.length) html += `<li class="feed-more"><details><summary>And ${more.length} more from this ${g.save ? "save" : "group"}</summary><ul class="feed">${more.map(c => feedRow(c, withNames, sims, g.save)).join("")}</ul></details></li>`;
+    shown += n;
+  }
+  html = html ? `<ul class="feed">${html}</ul>` : "";
+  if (left) html += `<p><button class="btn small" type="button" data-feed-more>Show more <span class="hint">(${left} older)</span></button></p>`;
+  if (past.length) html += `<details class="fold feed-past"><summary>Already true when the tracker started · ${past.length}</summary>`
+    + `<p class="hint">From the memories the game keeps for each Sim, in the order they happened (the game doesn't keep their dates).</p>`
+    + `<ul class="feed">${past.map(c => feedRow(c, withNames, sims, false)).join("")}</ul></details>`;
+  return html;
+}
+/* What's New's filters: what kind of change, and which household. */
+const FEED_KINDS = [["all", "All"], ["fam", "Households"], ["life", "Life events"], ["love", "Love"], ["money", "Money"], ["game", "Seen in the game"], ["you", "Your notes"]];
+function feedKind(c) {
+  if (c.source === "game") return "game";
+  if (c.source === "you") return "you";
+  if (c.field === "funds") return "money";
+  if (REL_WORDS[c.field] || c.field === "partner") return "love";
+  if (c.subject.startsWith("family:") || ["household", "gone", "new", "rotation_order"].includes(c.field)) return "fam";
+  return "life";
+}
+function recentBody() {
+  const all = panel.feed || [], k = panel.feedKind || "all", fid = panel.feedFam ?? "";
+  const fam = fid !== "" && famById(+fid), inFam = fam ? new Set(fam.members.concat("family:" + fam.id)) : null;
+  const list = all.filter(c => (k === "all" || feedKind(c) === k) && (!inFam || inFam.has(c.subject)));
+  const homes = data.families.filter(f => f.household && f.members.length).sort((a, b) => a.name.localeCompare(b.name));
+  $("#dBody").innerHTML = `<div class="feed-bar"><div class="chips" role="group" aria-label="Show">`
+    + FEED_KINDS.map(([id, label]) => `<button type="button" class="chip-btn" data-feed-kind="${id}" aria-pressed="${id === k}">${label}</button>`).join("") + `</div>`
+    + `<label class="feed-fam">Household <select id="feedFam"><option value="">Everyone</option>${homes.map(f => opt(f.id, f.name, String(f.id) === String(fid))).join("")}</select></label></div>`
+    + (list.length ? feedHtml(list, true, panel.feedLimit || 120) : `<div class="empty"><h2>Nothing to show</h2>Nothing like that has changed yet. Choose All to see everything.</div>`);
 }
 async function renderRecentPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🕘</span><div class="d-title"><h2 id="dName">What's New</h2><p>Everything that changed in ${esc(data.name)}, newest first</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([]);
+  $("#dActions").innerHTML = `<details class="menu sim-more"><summary class="btn small" aria-label="More" title="More">⋯</summary><div class="menu-panel">`
+    + `<button type="button" class="menu-item" data-old-copies>Add history from old copies<small>Played ${esc(data.name)} before the tracker? Read your old copies of it</small></button></div></details>`;
+  setTabs([]);
+  if (panel.feed && panel.feedAt === data.stamp) return recentBody();
   $("#dBody").innerHTML = `<p class="hint">Loading…</p>`;
   try {
-    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=400&pics=1`);
-    if (panel?.kind === "recent") $("#dBody").innerHTML = feedHtml(changes, true)
-      + `<p class="hint">Played ${esc(data.name)} before the tracker? <button class="btn link small" data-old-copies type="button">📥 Add history from old copies</button></p>`;
+    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=1500&pics=1`);
+    if (panel?.kind !== "recent") return;
+    panel.feed = changes; panel.feedAt = data.stamp; recentBody();   // a new save loads it afresh
   } catch (e) { if (panel?.kind === "recent") $("#dBody").innerHTML = `<p class="hint">Couldn't load what's new: ${esc(e.message)} Try again in a moment.</p>`; }
 }
+$("#dBody").addEventListener("click", e => {
+  if (panel?.kind !== "recent") return;
+  const k = e.target.closest("[data-feed-kind]");
+  if (k) { panel.feedKind = k.dataset.feedKind; panel.feedLimit = 120; return renderRecentPanel(); }
+  if (e.target.closest("[data-feed-more]")) { panel.feedLimit = (panel.feedLimit || 120) * 2; renderRecentPanel(); }
+});
+$("#dBody").addEventListener("change", e => { if (e.target.id === "feedFam" && panel?.kind === "recent") { panel.feedFam = e.target.value; panel.feedLimit = 120; renderRecentPanel(); } });
 $("#recentBtn").onclick = () => data && openPanel({kind: "recent"});
 
 /* ---------- birthdays ---------- */
