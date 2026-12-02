@@ -189,16 +189,22 @@ Fears.
 - **💞 Relationships:** couples, crushes, love triangles, best friends, enemies
   and Sims without friends.
 - **👶 Baby Planner:** pick any two Sims, townies included, and see the chances
-  for their children's hair and eye colours and skin, the hidden colours they
-  could carry, whether the two can try for a baby by the game's rules, children
+  for their children's hair and eye colours and skin tone, worked out with the
+  game's own genetics (which colours win, and how skin falls between the
+  parents' skin genes), the hidden colours they could carry, whether the two can try for a baby by the game's rules, children
   they already have together, how they get on and how much room their household
   has. **Who they might take after** shows, for each likely look, the relatives
   who share it (the parents, their own children, grandparents, aunts and
   uncles), with every life-stage picture the tracker has of them. **3D faces**
   shows one possible child as a toddler, child, teen, adult and elder, built
   from the two parents' faces the way the game mixes them, with the game's own
-  skin, eyes, eyebrows and hairstyles. Drag a face to turn it, roll again for
-  another child, and choose a girl or a boy and a hairstyle. It's laid out like
+  skin, eyes, eyebrows and hairstyles, lit like the game's own portraits. The
+  parents show their stubble, beards and make-up as the game paints them. Drag a
+  face to turn it, roll again for another child, and choose a girl or a boy and a
+  hairstyle. **⤢ Bigger view** (or the ⤢ on any face, or a double-click) opens
+  one face large: drag it to turn it sideways or up and down, scroll or use ＋ and
+  － to zoom (arrow keys and + and − work too), and switch between the parents and
+  each age. It's laid out like
   a family tree: the two parents on top, joined by a line to their child at every
   age in one row, with which parts of the face come from whom underneath. 📷 saves
   them all as one picture, laid out the same way. The game picks at
@@ -536,10 +542,28 @@ data folder.
 - How the save is read: aspiration reward points are stored divided by 10 at
   SDSC 0x14E; turn-ons and turn-offs are bit flags at 0x178/0x17A and 0x17C/0x17E
   (bits 0–13 follow the game's own list, later ones are 2 places on); genes come
-  from each Sim's DNA record (hair 1 black, 2 brown, 3 blond, 4 red; skin 1–4);
+  from each Sim's DNA record (hair 1 black, 2 brown, 3 blond, 4 red; key 6 the
+  skin tone shown, key 2 the two "skin range" genes, 1 light to 4 dark);
   talent badges are inventory tokens at 333/666/1000 for bronze/silver/gold.
   Each was checked in game on test Sims. Skill offsets were matched against the
   game's career requirements; personality order against zodiac signs.
+- Baby Planner genetics, from the game's own files: which hair or eye colour
+  shows is the catalog's "genetic" value, lower winning and equal a coin toss
+  (hair: black 1, brown 1, blond 2, red 2; eyes: dark brown, dark blue and alien
+  1, light blue, green and grey 2). A child's skin falls anywhere between the
+  two skin range genes it gets, one from each parent (the game's skin tones sit
+  at 0.1, 0.3, 0.6 and 0.9). Checked against the saves: no Sim shows a weaker
+  colour over a stronger one it carries, and every child's skin lies between
+  its two range genes. Not confirmed: each Sim's DNA also lists "dominant" face
+  parts, but the saves can't show how the game uses that list, so face parts
+  are still picked as before; and of 12 Sims carrying blond and red, 10 show
+  blond, though the game's values call them equal.
+- The 3D viewer copies how the game draws a head: the five lights of its
+  "UIPersonHead" portrait light rig, the faint broad shine of its skin and hair
+  materials, hair cut at half transparency, the hair meshes' own normals, and
+  the face's layers (skin, eyes, stubble, beard, make-up, brows) at the game's
+  full 512-pixel size. The overall brightness was matched by eye to the game's
+  portraits of the same Sims.
 - Known gaps: the secondary aspiration hasn't been checked against a real one
   yet; the newest
   supernatural turn-ons aren't read. The lightning bolts themselves aren't stored

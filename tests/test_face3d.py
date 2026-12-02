@@ -89,6 +89,45 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(sims2data.EYE_GENES["e43f3360"], "Light Blue")
         self.assertEqual(sims2data.EYE_GENES["2d6839c5"], "Dark Blue")
 
+    def test_genes_read_skin_range(self):
+        import sims2data
+        xml = "".join('<AnyString key="%d" type="0x0b8bea18">%s-0000-0000-0000-000000000000</AnyString>' % kv for kv in (
+            (6, "00000002"), (0x10000006, "00000002"), (2, "00000001"), (0x10000002, "00000003"),
+            (1, "00000003"), (0x10000001, "00000004"), (3, "12d4f3e1"), (0x10000003, "e43f3360")))
+        g = sims2data._genes(xml)
+        self.assertEqual(g["skin"], ["Medium", "Medium"])
+        self.assertEqual(g["skin_range"], ["Light", "Medium-Dark"])
+        self.assertEqual(g["eyes"], ["Alien", "Light Blue"])
+
+    def test_dominant_colours_follow_the_games_values(self):
+        import random
+        rnd = random.Random(3)
+        for _ in range(200):   # dark blue (1) always shows over light blue or green (2)
+            shown, hidden = face3d.pass_on(rnd, ["Dark Blue", "Light Blue"], ["Green", "Light Blue"], face3d.EYE_GENETIC, "Dark Brown")
+            self.assertEqual(shown == "Dark Blue", "Dark Blue" in (shown, hidden))
+        tally = {"Blond": 0, "Red": 0}
+        for _ in range(2000):  # blond and red are equally strong: a coin toss
+            tally[face3d.pass_on(rnd, ["Blond"], ["Red"], face3d.HAIR_GENETIC, "Brown")[0]] += 1
+        self.assertTrue(800 < tally["Blond"] < 1200, tally)
+        self.assertEqual(face3d.pass_on(rnd, ["Black"], ["Red"], face3d.HAIR_GENETIC, "Brown"), ["Black", "Red"])
+
+    def test_skin_falls_between_the_range_genes(self):
+        import random
+        rnd = random.Random(5)
+        seen = {face3d.skin_tone(rnd, ["Light", "Light"], ["Dark", "Dark"]) for _ in range(400)}
+        self.assertEqual(seen, {1, 2, 3, 4})
+        self.assertEqual({face3d.skin_tone(rnd, ["Medium"], ["Medium"]) for _ in range(50)}, {2})
+        self.assertEqual({face3d.skin_tone(rnd, ["Tan"], ["Dark"]) for _ in range(200)}, {3, 4})
+
+    def test_face_layers_in_the_games_order(self):
+        def prop(name, value):
+            return bytes([len(name)]) + name + bytes([len(value)]) + value
+        d = (b"SimSkin" + prop(b"baseTexture1", b"uuface-eye-dkbrown") + prop(b"baseTexture0", b"amface-s1")
+             + prop(b"baseTexture2", b"uuface-goatee-brown") + prop(b"baseTexture3", b"uuface-browcombed-brown")
+             + prop(b"numTexturesToComposite", b"3"))
+        self.assertEqual(face3d.face_layers(d), ["amface-s1", "uuface-eye-dkbrown", "uuface-goatee-brown"])
+        self.assertEqual(face3d.face_layers(prop(b"baseTexture0", b"amtop-shirt")), [], "not a face")
+
     def test_progress_idle(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:

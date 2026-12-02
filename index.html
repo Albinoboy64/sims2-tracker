@@ -699,6 +699,15 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
   left: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); right: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); }
 .f3d-kids figure::before { content: ""; position: absolute; top: -14px; left: 50%; height: 14px; border-left: 2px solid var(--line3d); }
 .f3d-desc { font-size: 12.5px; margin: 10px 0 0; display: grid; gap: 4px; }
+.f3d-zoom { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 14px; line-height: 1; cursor: zoom-in; opacity: .85; padding: 0; }
+.f3d-zoom:hover, .f3d-zoom:focus-visible { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
+.f3d-big { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+.f3d-big canvas { height: min(72vh, 720px); width: auto; aspect-ratio: 264 / 320; max-width: 100%; border-radius: 14px; background: #ece8e2; cursor: grab; touch-action: none; display: block; }
+.f3d-big canvas:active { cursor: grabbing; }
+.f3d-big canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.f3d-big-side { display: grid; gap: 10px; max-width: 220px; }
+.f3d-big-side .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.f3d-big-tools { display: flex; gap: 6px; flex-wrap: wrap; }
 .f3d-desc .looks { font-weight: 600; }
 .f3d-desc .from b { font-weight: 700; }
 .odds > b { display: block; margin-bottom: 4px; }
@@ -1223,6 +1232,7 @@ const TOURS = {
     {at: "#treeBtn", title: "🌳 Family Tree", text: "Anyone's family tree, and <b>Legacy</b> mode for following a legacy family: pick a founder and mark heirs, and the table shows each Sim's generation and role."},
     {at: "#relBtn", title: "💞 Relationships", text: "Couples, crushes, best friends and enemies across the whole neighborhood."},
     {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "👶 Baby Planner", text: "Pick any two Sims (townies too) to see their children: likely hair, eyes and skin, and <b>3D faces</b> of one possible child at every age, laid out like a family tree, made from the parents' faces the way the game mixes them."},
+    {go: tourPanel({kind: "baby"}), at: "#f3dBig, .f3d-hero, #dBody", title: "⤢ A bigger 3D face", text: "Once the 3D faces are showing, <b>⤢ Bigger view</b> (or the ⤢ on any face, or a double-click) opens one face large. Drag it to turn it sideways or up and down, scroll to zoom, and switch between the parents and each age."},
     {at: "#partnerBtn", title: "💍 Find a Partner", text: "For a single Sim: who's free, turn-on matches, and what their children could look like."}]},
   hood: {icon: "🏘", title: "Your neighborhood", about: "Album, stats, guides, lots, the map and iconic Sims", steps: [
     {at: "#picsBtn", title: "📷 Album", text: "Your Storytelling snapshots and family albums, all in one place, with your notes."},
@@ -1247,6 +1257,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.58", ["⤢ A bigger 3D face in the Baby Planner: open any face large, then turn it sideways or up and down and zoom in, and switch between the parents and each age.",
+            "🧬 Children's colours now follow the game's own genetics, read from its files: dark blue eyes are as strong as dark brown (they were counted as weak before), blond and red hair are equally strong, and skin can be any tone between the two skin genes the baby gets (with the chances shown).",
+            "👶 3D faces look more like the game: lit like the game's own portraits, with its softer shine, smoother hair, sharper skin and eyes, and the parents' stubble, beards and make-up."],
+    [{go: tourPanel({kind: "baby"}), at: "#f3dBig, .f3d-hero, #dBody", title: "⤢ A bigger 3D face", text: "Once the 3D faces are showing, <b>⤢ Bigger view</b> (or the ⤢ on any face, or a double-click) opens one face large. Drag it to turn it sideways or up and down, scroll to zoom, and switch between the parents and each age."}]],
   ["6.57", ["Polish: clearer column headings for interests and hobbies, witches shown as Good or Evil, hidden skills and learned abilities in search and in the spreadsheet export."], []],
   ["6.56", ["🕵️ More hidden details: Apartment Life reputation (−100 to 100) and how much grilled cheese a Sim has eaten, found in the game's own scripts. Influence is now confirmed by the game's own Influence social."], []],
   ["6.55", ["🕵️ Hidden skills & abilities on each Sim's panel: fitness, dance skill, influence, painting, writing, meditation, homework and pool practice, alien abductions, Tai Chi, breakdancing, fire dancing, witch magic, and what they've learned (walking, talking, studying, teleporting...).",
@@ -1422,7 +1436,7 @@ async function whatsNew(since, now, asked) {
   if (d.open) { if (!asked) return; d.close(); }
   const steps = items.slice().reverse().flatMap(([, , s]) => s);
   // every version skipped (newest first), in a list that scrolls on its own so the buttons stay in view
-  const shown = items.slice(0, 20), more = items.length - shown.length;
+  const shown = items.slice(0, 40), more = items.length - shown.length;
   d.innerHTML = `<form method="dialog"><h2 id="askTitle">✨ ${asked ? "What's new" : `What's new since version ${esc(since)}`}</h2><div class="ask-body wn-body">`
     + (!asked && items.length > 1 ? `<p class="hint" style="margin-top:0">You've updated past ${items.length} versions in one go: here's everything that's new.</p>` : "")
     + shown.map(([v, notes]) => `<h3 class="wn-ver">Version ${esc(v)}</h3><ul class="wn-list">${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>`).join("")
@@ -1606,6 +1620,7 @@ function openStages(guid) {
   const have = new Set(data.face_stages?.[guid] || []);
   const nowIdx = STAGES.indexOf(s.age);
   const show = STAGES.filter((st, i) => have.has(st) || (st !== "Young Adult" && (nowIdx < 0 || i <= nowIdx)));
+  lbCleanup?.(); lbCleanup = null;
   $("#lbTitle").textContent = `${fullName(s)} through the years`;
   $("#lbStages").innerHTML = show.map(st => `<div class="stage${st === s.age ? " now" : ""}">`
     + (have.has(st) ? `<img src="/api/face/${encodeURIComponent(current)}/${guid}/${encodeURIComponent(st)}.jpg?v=${data.stamp}" alt="${esc(s.first)} as a ${st.toLowerCase()}">`
@@ -1614,7 +1629,7 @@ function openStages(guid) {
     + "Life stages from before the tracker was watching may not have a picture.";
   showLightbox();
 }
-let lbReturn = null;
+let lbReturn = null, lbCleanup = null;   // lbCleanup: what to tidy up when the pop-up closes (the 3D view)
 function showLightbox() {
   if (!$("#lightbox").classList.contains("show")) lbReturn = document.activeElement;
   $("#lightbox").classList.add("show");
@@ -1623,6 +1638,7 @@ function showLightbox() {
 function closeStages() {
   if (!$("#lightbox").classList.contains("show")) return;
   $("#lightbox").classList.remove("show");
+  lbCleanup?.(); lbCleanup = null;
   if (lbReturn?.isConnected) lbReturn.focus();
   lbReturn = null;
 }
@@ -3945,11 +3961,28 @@ function turnHits(list, o) {
   }
   return out;
 }
-/* Baby forecast: each parent passes one of their two genes (50/50). Which one shows follows how genes
-   have passed down in the player's own neighborhoods: black and brown hair beat blond, blond beats red;
-   dark brown eyes usually win. Ties are shown as either. An estimate, not a promise. */
-const HAIR_RANK = {Black: 3, Brown: 3, Blond: 2, Red: 1};
-const EYE_RANK = {"Dark Brown": 2};
+/* Baby forecast: each parent passes one of their two genes (50/50). Which one shows is the game's own
+   "genetic" value for each colour (from its catalog): black and brown hair beat blond and red; dark brown,
+   dark blue and alien eyes beat light blue, green and grey. Two colours of the same strength are a coin
+   toss. An estimate, not a promise. */
+const HAIR_RANK = {Black: 2, Brown: 2, Blond: 1, Red: 1};
+const EYE_RANK = {"Dark Brown": 2, "Dark Blue": 2, Alien: 2};
+/* Skin: each parent passes one of their two "skin range" genes, and the child's tone is any tone from one
+   to the other, each as likely (the game's rule, true for every child with both parents in the saves). */
+const SKIN_ORDER = ["Light", "Medium", "Medium-Dark", "Dark"];
+const skinNum = t => t === "Tan" ? 2 : SKIN_ORDER.indexOf(t);   // "Tan": the old name for medium-dark
+function skinOdds(a, b) {
+  const ra = a.genes?.skin_range || a.genes?.skin, rb = b.genes?.skin_range || b.genes?.skin;
+  if (!ra || !rb) return [];
+  const odds = {};
+  for (const x of ra) for (const y of rb) {
+    const i = skinNum(x), j = skinNum(y);
+    if (i < 0 || j < 0) continue;
+    const lo = Math.min(i, j), hi = Math.max(i, j);
+    for (let k = lo; k <= hi; k++) odds[k] = (odds[k] || 0) + 25 / (hi - lo + 1);
+  }
+  return Object.entries(odds).sort((p, q) => p[0] - q[0]).map(([k, n]) => [SKIN_ORDER[k], Math.round(n)]);
+}
 function forecast(a, b, key, rank) {
   const pa = a.genes?.[key], pb = b.genes?.[key];
   if (!pa || !pb) return null;
@@ -3989,9 +4022,9 @@ function whereTag(x) {
 function babyLine(a, b) {
   const hair = forecast(a, b, "hair", HAIR_RANK), eyes = forecast(a, b, "eyes", EYE_RANK);
   if (!hair && !eyes) return "";
-  const skins = [a.genes?.skin?.[0], b.genes?.skin?.[0]].filter(Boolean);
+  const skin = skinOdds(a, b);
   return [hair ? `hair ${hair}` : "", eyes ? `eyes ${eyes}` : "",
-    skins.length === 2 ? `skin ${skins[0] === skins[1] ? skins[0].toLowerCase() : `between ${skins[0].toLowerCase()} and ${skins[1].toLowerCase()}`}` : ""].filter(Boolean).join(" · ");
+    skin.length ? `skin ${skin.length === 1 ? skin[0][0].toLowerCase() : skin.map(([t, n]) => `${t.toLowerCase()} ${n}%`).join(", ")}` : ""].filter(Boolean).join(" · ");
 }
 /* Chances as a list of [colour, percent], for the Baby Planner's bars. */
 function odds(a, b, key, rank) {
@@ -3999,7 +4032,8 @@ function odds(a, b, key, rank) {
   return line ? line.split(", ").map(x => { const i = x.lastIndexOf(" "); return [x.slice(0, i), parseInt(x.slice(i + 1), 10)]; }) : [];
 }
 const COLOR_SWATCH = {Black: "#1b1b1b", Brown: "#6b4226", Blond: "#e2c36b", Red: "#c4502b", Grey: "#a5a5a5",
-  "Dark Brown": "#5a3a1e", "Dark Blue": "#1f4fa3", "Light Blue": "#7fb6e6", Green: "#3f9b4a"};
+  "Dark Brown": "#5a3a1e", "Dark Blue": "#1f4fa3", "Light Blue": "#7fb6e6", Green: "#3f9b4a", Alien: "#2f2f2f",
+  Light: "#f1d0b4", Medium: "#d6a47c", "Medium-Dark": "#a46c48", Dark: "#6a432d"};
 /* The gene pairs a child could get: what shows and what it carries hidden (for later generations). */
 function carriesHtml(a, b) {
   const row = (key, rank, word) => {
@@ -4091,7 +4125,6 @@ function renderBabyPanel() {
   let result = "";
   if (A && B && A.guid !== B.guid) {
     const kin = closeFamily(A.guid).has(B.guid);
-    const skins = [A.genes?.skin?.[0], B.genes?.skin?.[0]].filter(Boolean);
     const looks = A.genes?.hair && B.genes?.hair ? odds(A, B, "hair", HAIR_RANK).length * odds(A, B, "eyes", EYE_RANK).length : 0;
     result = `<div class="baby-card">` + (kin ? `<div class="banner" role="status">⚠ <div>${esc(A.first)} and ${esc(B.first)} are close family.</div></div>` : "")
       + `<div class="parents">${parent(A)}<span class="plus">+</span>${parent(B)}</div>`
@@ -4099,12 +4132,12 @@ function renderBabyPanel() {
       + f3dHtml(A, B)
       + `<h3 class="sec">Their children's colours</h3>`
       + `<div class="looks-grid">${bars("Hair", odds(A, B, "hair", HAIR_RANK))}${bars("Eyes", odds(A, B, "eyes", EYE_RANK))}</div>`
-      + (skins.length === 2 ? `<p class="skin-line"><b>Skin:</b> ${skins[0] === skins[1] ? esc(skins[0].toLowerCase()) : `somewhere between ${esc(skins[0].toLowerCase())} and ${esc(skins[1].toLowerCase())}`}</p>` : "")
+      + (skinOdds(A, B).length ? `<div class="looks-grid">${bars("Skin", skinOdds(A, B))}</div>` : "")
       + `<div style="margin-top:10px">`
       + fold("take", "👪 Who they might take after", looks ? "relatives with each likely look" : "", lookalikesHtml(A, B))
       + fold("hidden", "🧬 Hidden colours they could carry", "", carriesHtml(A, B))
       + fold("facts", "ℹ️ Good to know", "", babyFactsHtml(A, B))
-      + fold("how", "❓ How these estimates work", "", `<p class="hint" style="margin:0">Each parent passes on one of their two genes for hair and eyes, chosen at random. Which colour shows follows how colours have passed down in your neighborhoods: black and brown hair beat blond, blond beats red, and dark brown eyes usually win. Dyed hair doesn't count, and elders' grey hair isn't passed on. EA's premade families don't always follow these rules. For more variety between brothers and sisters, roll the pacifier in Create-a-Sim before the birth.</p>`)
+      + fold("how", "❓ How these estimates work", "", `<p class="hint" style="margin:0">These follow the game's own rules, read from its files. Each parent passes on one of their two genes for hair, eyes and skin, chosen at random. Which hair or eye colour shows depends on how strong the game makes each colour: black and brown hair beat blond and red, and dark brown, dark blue and alien eyes beat light blue, green and grey. Two colours of the same strength are a coin toss. Skin can be any tone between the two skin genes the baby gets, so a light and a dark parent can have a medium child. Dyed hair doesn't count, and elders' grey hair isn't passed on. EA's premade families don't always follow these rules. For more variety between brothers and sisters, roll the pacifier in Create-a-Sim before the birth.</p>`)
       + `</div></div>`;
   } else result = `<p class="hint">Choose two different Sims.</p>`;
   const chip = ([x, y]) => `<button class="chip-btn${x.guid === panel.a && y.guid === panel.b ? " on" : ""}" data-baby="${x.guid},${y.guid}">${esc(x.first)} &amp; ${esc(y.first)}</button>`;
@@ -4134,6 +4167,7 @@ function f3dHtml(A, B) {
     + (st?.data ? `<button class="btn primary" id="f3dRoll" title="Another possible child of the same parents">🎲 Another child</button>` : `<button class="btn primary big" id="f3dGo">Show 3D faces</button>`)
     + sexSel
     + (st?.data ? `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>`
+      + `<button class="btn small" id="f3dBig" type="button" data-f3d-big="k3" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
       + `<button class="btn small" id="f3dSave" type="button" title="Save all these faces as one picture in your Downloads folder">📷 Save picture</button>` : "")
     + `</div><div id="f3dProg"></div><div id="f3dOut">${st?.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`;
 }
@@ -4193,25 +4227,30 @@ function f3dShow(d, A, B) {
   const by = {};
   for (const [r, w] of Object.entries(d.regions)) (by[w] ||= []).push(r);
   const reg = ["A", "B", "both"].filter(w => by[w]).map(w => `<div class="from"><b>${w === "both" ? "A mix of both" : "From " + esc(who[w])}:</b> ${esc(by[w].join(", "))}</div>`).join("");
-  const parent = (p, i) => `<figure>${d.parents?.[i] ? `<canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(p.first)}, from their saved face"></canvas>`
+  const big = (key, label) => `<button type="button" class="f3d-zoom" data-f3d-big="${key}" title="Bigger view" aria-label="Bigger view of ${esc(label)}">⤢</button>`;
+  const parent = (p, i) => `<figure>${d.parents?.[i] ? `<canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(p.first)}, from their saved face"></canvas>${big("p" + i, p.first)}`
       : faceHtml(p, "big", true)}<figcaption><b>${esc(p.first)}</b><br>${i ? "Parent 2" : "Parent 1"}</figcaption></figure>`;
   const kid = d.sex === "f" ? "daughter" : "son";
   out.innerHTML = `<div class="f3d-tree">`
     + `<div class="f3d-par" role="group" aria-label="The parents">${parent(A, 0)}<div class="wed" aria-hidden="true"><span>♥</span></div>${parent(B, 1)}</div>`
     + `<div class="f3d-down" aria-hidden="true"></div>`
     + `<div class="f3d-kids" role="list" style="--n:${d.stages.length}">` + d.stages.map((s, i) =>
-      `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="Their ${kid} as ${s.age === "Elder" ? "an elder" : "a " + esc(s.age.toLowerCase())}"></canvas><figcaption>${esc(s.age)}</figcaption></figure>`).join("")
+      `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="Their ${kid} as ${esc(aAge(s.age))}"></canvas>${big("k" + i, `their ${kid} as ${aAge(s.age)}`)}<figcaption>${esc(s.age)}</figcaption></figure>`).join("")
     + `</div></div>`
-    + `<div class="f3d-desc"><div class="looks">${d.sex === "f" ? "👧 Their daughter" : "👦 Their son"}, at every age · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · skin tone ${esc(d.skin)} of 5</div>${reg}`
+    + `<div class="f3d-desc"><div class="looks">${d.sex === "f" ? "👧 Their daughter" : "👦 Their son"}, at every age · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · ${esc((d.skin_name || "tone " + d.skin).toLowerCase())} skin</div>`
+    + (d.carries?.hair || d.carries?.eyes ? `<div class="hint">Also carries ${[d.carries.hair ? `${esc(d.carries.hair.toLowerCase())} hair` : "", d.carries.eyes ? `${esc(d.carries.eyes.toLowerCase())} eyes` : ""].filter(Boolean).join(" and ")} (hidden, for their own children)</div>` : "")
+    + reg
     + `<small class="hint">An estimate: the game picks at random when the baby is born.</small></div>`;
   const views = [...out.querySelectorAll("canvas[data-f3d]")].map((c, i) => f3dView(c, d.stages[i]))
     .concat([...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp])));
   $("#f3dSave").onclick = () => f3dSave(out, d, A, B);
+  $("#dBody").querySelectorAll("[data-f3d-big]").forEach(b => b.onclick = () => f3dBig(d, A, B, b.dataset.f3dBig));
   let yaw = 0, drag = null;
   const redraw = () => views.forEach(v => v && v.draw(yaw));
   out.querySelectorAll("canvas").forEach(c => {
     c.onpointerdown = e => { drag = e.clientX; c.setPointerCapture(e.pointerId); };
     c.onpointermove = e => { if (drag === null) return; yaw += (e.clientX - drag) * 0.012; drag = e.clientX; yaw = Math.max(-1.4, Math.min(1.4, yaw)); redraw(); };
+    c.ondblclick = () => { const k = c.dataset.f3d !== undefined ? "k" + c.dataset.f3d : "p" + c.dataset.f3dp; f3dBig(d, A, B, k); };
     c.onpointerup = c.onpointercancel = () => { drag = null; };
   });
 }
@@ -4227,7 +4266,7 @@ function f3dSave(out, d, A, B) {
   c.fillStyle = "#1c2620"; c.font = "700 22px Segoe UI, system-ui, sans-serif";
   c.fillText(`${A.first} and ${B.first}: a possible ${d.sex === "f" ? "daughter" : "son"} (roll ${d.seed})`, pad, 36);
   c.font = "14px Segoe UI, system-ui, sans-serif"; c.fillStyle = "#56645b";
-  c.fillText(`${d.hair.toLowerCase()} hair · ${f3dEye(d.eyes)} eyes · skin tone ${d.skin} of 5 · made with Sims 2 Tracker`, pad, 58);
+  c.fillText(`${d.hair.toLowerCase()} hair · ${f3dEye(d.eyes)} eyes · ${(d.skin_name || "tone " + d.skin).toLowerCase()} skin · made with Sims 2 Tracker`, pad, 58);
   const put = (canvas, i, row, label, px) => {
     const x = px ?? pad + i * (w + pad), y = 70 + row * (h + 40);
     c.drawImage(canvas, x, y, w, h);
@@ -4244,13 +4283,25 @@ function f3dSave(out, d, A, B) {
     toast("📷 Saved to your Downloads folder");
   });
 }
+/* "a toddler", "an adult", "an elder" */
+function aAge(age) { const w = String(age).toLowerCase(); return (/^[aeiou]/.test(w) ? "an " : "a ") + w; }
 function f3dEye(t) { return {dkbrown: "dark brown", dkblue: "dark blue", ltblue: "light blue", gray: "grey", green: "green", alien: "alien"}[t] || t; }
-const F3D_VS = `attribute vec3 p; attribute vec2 t; attribute vec3 n; uniform vec4 frame; uniform vec2 rot;
+/* How the game lights and shades a Sim's head (read from its own files; see face3d.py):
+   - the "UIPersonHead" portrait light rig: five directional lights with these strengths and colours,
+     pointing the way their orientations in the rig point (the head faces +y, up is +z, and the
+     camera's right is -x, so the key light comes from the viewer's left as in the game's portraits);
+   - skin and hair materials: a faint, very broad shine (strength 0.099, power 2);
+   - hair: alpha-tested at 127 of 255 (0.5) and blended. */
+const F3D_VS = `attribute vec3 p; attribute vec2 t; attribute vec3 n; uniform vec4 frame; uniform vec4 rot;
 varying vec2 vt; varying vec3 vn;
+vec3 turn(vec3 q) {   // yaw about the up axis, then tilt about the sideways axis
+  float x = q.x * rot.x - q.y * rot.y, y = q.x * rot.y + q.y * rot.x;
+  return vec3(x, y * rot.z - q.z * rot.w, y * rot.w + q.z * rot.z);
+}
 void main() {
-  float x = p.x * rot.x - p.y * rot.y, y = p.x * rot.y + p.y * rot.x;
-  vn = vec3(n.x * rot.x - n.y * rot.y, n.x * rot.y + n.y * rot.x, n.z); vt = t;
-  gl_Position = vec4(-(x - frame.x) * frame.z, (p.z - frame.y) * frame.w, -y * 2.0, 1.0);
+  vec3 q = turn(p - vec3(0.0, 0.0, frame.y));
+  vn = turn(n); vt = t;
+  gl_Position = vec4(-(q.x - frame.x) * frame.z, q.z * frame.w, -q.y * 2.0, 1.0);
 }`;
 const F3D_FS = `precision mediump float; uniform sampler2D tex; uniform float cut; varying vec2 vt; varying vec3 vn;
 void main() {
@@ -4258,15 +4309,22 @@ void main() {
   if (c.a < cut - 0.12) discard;   // hair: the edge band left is smoothed by alpha-to-coverage (see f3dView)
   vec3 n = normalize(vn);
   if (cut > 0.0 && n.y < -0.2) n = -n;
-  vec3 v = vec3(0.0, 1.0, 0.0), col = 0.30 * c.rgb;
-  vec3 L[3]; L[0] = normalize(vec3(-0.5, 0.8, 0.6)); L[1] = normalize(vec3(0.7, 0.6, 0.1)); L[2] = normalize(vec3(0.0, -0.8, 0.6));
-  vec3 K[3]; K[0] = vec3(0.80, 0.76, 0.70); K[1] = vec3(0.26, 0.29, 0.35); K[2] = vec3(0.40);
-  for (int i = 0; i < 3; i++) {
-    float d = max(dot(n, L[i]), 0.0), s = pow(max(dot(n, normalize(L[i] + v)), 0.0), 24.0);
-    col += K[i] * (d * c.rgb + (cut > 0.0 ? 0.25 : 0.12) * s);
+  vec3 v = vec3(0.0, 1.0, 0.0), dif = vec3(0.0), spec = vec3(0.0);
+  vec3 L[5]; vec3 K[5];
+  L[0] = normalize(vec3(0.60, 0.80, 0.05));  K[0] = 1.6 * vec3(1.0, 1.0, 0.88);   // key
+  L[1] = normalize(vec3(-0.98, 0.0, 0.19));  K[1] = 0.7 * vec3(1.0, 0.95, 0.85);  // right fill
+  L[2] = vec3(0.0, 0.0, -1.0);               K[2] = 0.8 * vec3(0.9, 0.9, 1.0);    // bottom fill
+  L[3] = normalize(vec3(-0.24, -0.97, 0.0)); K[3] = 0.5 * vec3(0.88, 0.9, 1.0);   // rim
+  L[4] = normalize(vec3(-0.23, 0.92, -0.31)); K[4] = 0.3 * vec3(0.88, 0.9, 1.0);  // eye fill
+  for (int i = 0; i < 5; i++) {
+    dif += K[i] * max(dot(n, L[i]), 0.0);
+    spec += K[i] * 0.099 * pow(max(dot(n, normalize(L[i] + v)), 0.0), 2.0);
   }
-  gl_FragColor = vec4(pow(min(col, vec3(1.0)), vec3(1.0 / 1.1)), cut > 0.0 ? clamp((c.a - cut) / 0.24 + 0.5, 0.0, 1.0) : 1.0);
-}`;
+  vec3 col = min(c.rgb * min(F3D_EXPOSURE * dif, vec3(1.0)) + F3D_EXPOSURE * spec, vec3(1.0));
+  gl_FragColor = vec4(col, cut > 0.0 ? clamp((c.a - cut) / 0.24 + 0.5, 0.0, 1.0) : 1.0);
+}`.replace(/F3D_EXPOSURE/g, "0.8");   // overall brightness, matched by eye to the game's own portraits of the same Sims
+/* A face (and its hair) drawn with WebGL on a canvas. draw(yaw, tilt, zoom) turns it; the face texture
+   is the game's layers (skin, eyes, stubble, make-up, brows) painted together here at full size. */
 function f3dView(canvas, stage) {
   // Drawn at the size it shows on screen (times the display's scaling, at least 264 px wide), not stretched.
   const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -4285,12 +4343,26 @@ function f3dView(canvas, stage) {
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
   const build = m => {
     const pos = new Float32Array(bytes(m.pos)), uv = new Float32Array(bytes(m.uv)), tri = new Uint16Array(bytes(m.tri));
-    const nor = new Float32Array(pos.length);
-    for (let i = 0; i < tri.length; i += 3) {
+    // Hair comes with the game's own shading directions; a face is reshaped, so its are worked out here.
+    const nor = m.nor ? new Float32Array(bytes(m.nor)) : new Float32Array(pos.length);
+    for (let i = 0; i < tri.length && !m.nor; i += 3) {
       const [a, b, c] = [tri[i] * 3, tri[i + 1] * 3, tri[i + 2] * 3];
       const e1 = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]], e2 = [pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]];
       const nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
       for (const k of [a, b, c]) { nor[k] += nx; nor[k + 1] += ny; nor[k + 2] += nz; }
+    }
+    // The game's meshes repeat a corner where its texture is cut (seams); share the shading across those
+    // copies, as the game's own normals do, so no crease shows down the face.
+    const same = new Map();
+    for (let k = 0; k < pos.length; k += 3) {
+      const key = `${Math.round(pos[k] * 2e4)},${Math.round(pos[k + 1] * 2e4)},${Math.round(pos[k + 2] * 2e4)}`;
+      const g = same.get(key); if (g) g.push(k); else same.set(key, [k]);
+    }
+    for (const g of m.nor ? [] : same.values()) {
+      if (g.length < 2) continue;
+      const sum = [0, 0, 0];
+      for (const k of g) { sum[0] += nor[k]; sum[1] += nor[k + 1]; sum[2] += nor[k + 2]; }
+      for (const k of g) { nor[k] = sum[0]; nor[k + 1] = sum[1]; nor[k + 2] = sum[2]; }
     }
     const buf = data => { const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return bb; };
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tri, gl.STATIC_DRAW);
@@ -4302,37 +4374,53 @@ function f3dView(canvas, stage) {
   const fp = parts[0].pos; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let i = 0; i < fp.length; i += 3) { x0 = Math.min(x0, fp[i]); x1 = Math.max(x1, fp[i]); z0 = Math.min(z0, fp[i + 2]); z1 = Math.max(z1, fp[i + 2]); }
   const s = 2 * 0.70 / Math.max(x1 - x0, (z1 - z0) * canvas.width / canvas.height);
-  const frame = [(x0 + x1) / 2, (z0 + z1) / 2 + 0.12 * (z1 - z0), s, s * canvas.width / canvas.height];
-  const texFor = (part, id) => {
-    const img = new Image();
-    img.onload = () => {
-      part.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part.tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      // Smaller copies of the texture for when it's drawn small (game textures are powers of two), so skin
-      // and hair don't shimmer; and sharper at an angle where the graphics card can.
-      const pot = n => n > 0 && (n & (n - 1)) === 0;
-      if (pot(img.width) && pot(img.height)) {
-        gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        const an = gl.getExtension("EXT_texture_filter_anisotropic");
-        if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-      } else {
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      }
-      view.draw(view.yaw);
-    };
-    img.src = `/api/face3d/tex/${encodeURIComponent(id)}.png`;
+  const cz = (z0 + z1) / 2 + 0.12 * (z1 - z0);
+  const upload = (part, src) => {
+    part.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    // Smaller copies of the texture for when it's drawn small (game textures are powers of two), so skin
+    // and hair don't shimmer; and sharper at an angle where the graphics card can.
+    const pot = n => n > 0 && (n & (n - 1)) === 0;
+    if (pot(src.width) && pot(src.height)) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      const an = gl.getExtension("EXT_texture_filter_anisotropic");
+      if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    } else {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    }
+    view.draw(view.yaw, view.tilt, view.zoom);
   };
-  const view = {yaw: 0, draw(yaw) {
-    view.yaw = yaw;
+  const texFor = (part, ids) => {
+    const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
+    if (!list.length) return;
+    Promise.all(list.map(id => new Promise(ok => {
+      const img = new Image();
+      img.onload = () => ok(img); img.onerror = () => ok(null);
+      img.src = `/api/face3d/tex/${encodeURIComponent(id)}.png`;
+    }))).then(imgs => {
+      if (!imgs[0] || gl.isContextLost()) return;
+      if (imgs.length === 1) return upload(part, imgs[0]);
+      // the face's layers painted over the skin in the game's order, each stretched to the skin's size
+      const cv = document.createElement("canvas");
+      cv.width = imgs[0].width; cv.height = imgs[0].height;
+      const c2 = cv.getContext("2d");
+      imgs.forEach(img => img && c2.drawImage(img, 0, 0, cv.width, cv.height));
+      upload(part, cv);
+    });
+  };
+  const view = {yaw: 0, tilt: 0, zoom: 1, gl, draw(yaw, tilt = 0, zoom = 1) {
+    Object.assign(view, {yaw, tilt, zoom});
+    if (gl.isContextLost()) return;
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.925, 0.91, 0.886, 1);
     gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.uniform4fv(loc.frame, frame); gl.uniform2f(loc.rot, Math.cos(yaw), Math.sin(yaw));
+    gl.uniform4fv(loc.frame, [(x0 + x1) / 2, cz, s * zoom, s * zoom * canvas.width / canvas.height]);
+    gl.uniform4f(loc.rot, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
     parts.forEach((pt, k) => {
       if (!pt.tex) return;
-      gl.uniform1f(loc.cut, k ? 0.43 : -1.0);
+      gl.uniform1f(loc.cut, k ? 0.5 : -1.0);
       if (k) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);   // smooth hair edges
       gl.bindTexture(gl.TEXTURE_2D, pt.tex);
       for (const [a, b, size] of [[loc.p, pt.p, 3], [loc.t, pt.t, 2], [loc.n, pt.n, 3]]) {
@@ -4340,10 +4428,58 @@ function f3dView(canvas, stage) {
       }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i); gl.drawElements(gl.TRIANGLES, pt.count, gl.UNSIGNED_SHORT, 0);
     });
-  }};
+  }, close() { gl.getExtension("WEBGL_lose_context")?.loseContext(); }};
   texFor(parts[0], stage.tex);
   if (stage.hair) texFor(parts[1], stage.hair.tex);
   return view;
+}
+/* The bigger view: one face filling most of the window, in the same pop-up as the life-stage pictures.
+   Drag to turn it (sideways and up and down), scroll or + and - to zoom, arrow keys to turn it too;
+   the buttons switch between the parents and each age. */
+let f3dBigView = null;
+function f3dBig(d, A, B, key) {
+  const kid = d.sex === "f" ? "daughter" : "son";
+  const items = [];
+  (d.parents || []).forEach((p, i) => p && items.push({key: "p" + i, label: [A, B][i].first, title: `${[A, B][i].first}, from their saved face`, stage: p}));
+  d.stages.forEach((s, i) => items.push({key: "k" + i, label: s.age, title: `${A.first} and ${B.first}'s ${kid} as ${aAge(s.age)}`, stage: s}));
+  let cur = Math.max(0, items.findIndex(x => x.key === key));
+  let yaw = 0, tilt = 0, zoom = 1;
+  const draw = () => f3dBigView?.draw(yaw, tilt, zoom);
+  const show = () => {
+    const it = items[cur];
+    $("#lbTitle").textContent = it.title;
+    f3dBigView?.close();
+    $("#lbStages").innerHTML = `<div class="f3d-big"><canvas id="f3dBigCv" width="264" height="320" tabindex="0" aria-label="${esc(it.title)}. Drag or use the arrow keys to turn, plus and minus to zoom."></canvas>`
+      + `<div class="f3d-big-side"><div class="chips" role="group" aria-label="Whose face">${items.map((x, i) => `<button type="button" class="chip-btn${i === cur ? " on" : ""}" data-f3d-pick="${i}" aria-pressed="${i === cur}">${esc(x.label)}</button>`).join("")}</div>`
+      + `<div class="f3d-big-tools"><button type="button" class="btn small" data-f3d-zoom="1" aria-label="Zoom in">＋</button><button type="button" class="btn small" data-f3d-zoom="-1" aria-label="Zoom out">－</button>`
+      + `<button type="button" class="btn small" id="f3dBigReset">Face the front</button></div></div></div>`;
+    const cv = $("#f3dBigCv");
+    f3dBigView = f3dView(cv, it.stage);
+    draw();
+    let drag = null;
+    cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
+    cv.onpointermove = e => {
+      if (!drag) return;
+      yaw = Math.max(-1.5, Math.min(1.5, yaw + (e.clientX - drag[0]) * 0.008));
+      tilt = Math.max(-0.6, Math.min(0.6, tilt + (e.clientY - drag[1]) * 0.006));
+      drag = [e.clientX, e.clientY]; draw();
+    };
+    cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+    cv.onwheel = e => { e.preventDefault(); zoom = Math.max(0.7, Math.min(2.5, zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))); draw(); };
+    cv.onkeydown = e => {
+      const k = {ArrowLeft: [-0.1, 0, 1], ArrowRight: [0.1, 0, 1], ArrowUp: [0, -0.08, 1], ArrowDown: [0, 0.08, 1], "+": [0, 0, 1.1], "=": [0, 0, 1.1], "-": [0, 0, 1 / 1.1]}[e.key];
+      if (!k) return;
+      e.preventDefault();
+      yaw = Math.max(-1.5, Math.min(1.5, yaw + k[0])); tilt = Math.max(-0.6, Math.min(0.6, tilt + k[1])); zoom = Math.max(0.7, Math.min(2.5, zoom * k[2])); draw();
+    };
+    $("#lbStages").querySelectorAll("[data-f3d-pick]").forEach(b => b.onclick = () => { cur = +b.dataset.f3dPick; show(); $(`[data-f3d-pick="${cur}"]`)?.focus(); });
+    $("#lbStages").querySelectorAll("[data-f3d-zoom]").forEach(b => b.onclick = () => { zoom = Math.max(0.7, Math.min(2.5, zoom * (+b.dataset.f3dZoom > 0 ? 1.15 : 1 / 1.15))); draw(); });
+    $("#f3dBigReset").onclick = () => { yaw = 0; tilt = 0; zoom = 1; draw(); };
+  };
+  $("#lbNote").textContent = "Drag the face to turn it, sideways or up and down. Scroll, or use ＋ and －, to zoom. With the keyboard: arrow keys turn it, + and − zoom.";
+  lbCleanup = () => { f3dBigView?.close(); f3dBigView = null; };
+  showLightbox();
+  show();
 }
 /* "Who they might take after": for each likely look (hair + eyes, with its chance), the relatives who
    share that look, nearest family first, shown at every life stage the tracker has a picture of.
@@ -4376,8 +4512,8 @@ function lookalikesHtml(A, B) {
     const have = new Set(data.face_stages?.[x.guid] || []);
     const stages = STAGES.filter(st => have.has(st) || (st === x.age && data.faces?.includes(x.guid)));
     if (!stages.length) return `<p class="hint" style="margin:0">No pictures of ${esc(x.first)} yet.</p>`;
-    return `<div class="life-strip" role="list">` + stages.map(st => `<div role="listitem"><button type="button" data-faces="${x.guid}" title="${esc(fullName(x))} as ${st === "Elder" ? "an elder" : "a " + st.toLowerCase()}: see every life stage">`
-      + `<img src="/api/face/${encodeURIComponent(current)}/${x.guid}${have.has(st) ? "/" + encodeURIComponent(st) : ""}.jpg?v=${data.stamp}" alt="${esc(x.first)} as ${st === "Elder" ? "an elder" : "a " + st.toLowerCase()}" loading="lazy">`
+    return `<div class="life-strip" role="list">` + stages.map(st => `<div role="listitem"><button type="button" data-faces="${x.guid}" title="${esc(fullName(x))} as ${aAge(st)}: see every life stage">`
+      + `<img src="/api/face/${encodeURIComponent(current)}/${x.guid}${have.has(st) ? "/" + encodeURIComponent(st) : ""}.jpg?v=${data.stamp}" alt="${esc(x.first)} as ${aAge(st)}" loading="lazy">`
       + `<span class="cap" aria-hidden="true">${st}</span></button></div>`).join("") + `</div>`;
   };
   const body = shown.map(look => {

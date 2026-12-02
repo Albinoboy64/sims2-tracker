@@ -12,8 +12,30 @@ How it works (checked against the game, 2026-12-01):
   face and applying it to another age's head gives the game's own face for that age within ~1 mm.
 - Children take each face region (brow, cheeks, cheekbones, ears, eyes, jaw, mouth, nose, as the
   game's "uuMask" meshes outline them) from one parent or a blend; Make a Child often copies one
-  parent's whole face. Skin is either parent's tone or between; eyes are one parent's colour.
+  parent's whole face.
 - Elders keep the adult face shape; aging is in the skin texture and grey hair.
+
+Colours follow the game's own genes and rules (checked 2026-12-02):
+- Each parent passes on one of their two genes (the "Sim DNA" record) for hair, eyes and skin range.
+- Which hair or eye colour shows is the catalog's "genetic" value: lower wins, equal is 50/50.
+  Hair (the "hairtone" records in Catalog/Skins): black 1, brown 1, blond 2, red 2. Eyes (the eye
+  overlays): dark brown 1, dark blue 1, alien 1, light blue 2, green 2, grey 2. In three neighborhoods'
+  saves, 61 Sims carry two different eye genes and 60 two different hair genes, and a gene with a higher
+  value never shows over a lower one. (Of 12 Sims carrying blond and red, 10 show blond: the game's
+  values say these two are equal, so the tracker treats them as a coin toss.)
+- Skin: the "skintone" records put light at 0.1, medium 0.3, medium-dark 0.6 and dark 0.9; a child's
+  tone falls between the two skin range genes it got (all 135 children with both parents in the saves).
+- Not confirmed: each Sim's DNA also lists "dominant" face parts (key 5, e.g. "nose,brow,mouth,"), but in
+  the saves that list doesn't tell which parent a child's face part came from (most children with
+  recorded parents are EA's ready-made families, whose faces were made by hand), so it isn't used.
+
+How the game draws a face (for the page's viewer, checked in the install):
+- Skin and hair materials have a faint, very broad shine (stdMatSpecCoef 0.099, stdMatSpecPower 2);
+  hair is alpha-tested at 127 of 255 and blended.
+- The face texture is the skin with layers painted on in order (the face material's baseTexture0..N:
+  eyes, stubble, beard, make-up, brows); textures are 512 x 512.
+- Sim portraits are lit by the "UIPersonHead" light rig (Sims3D/LightRigs.package): five directional
+  lights (key 1.6 warm white, right fill 0.7 warm, bottom fill 0.8 cool, rim 0.5 cool, eye fill 0.3).
 """
 import base64
 import glob
@@ -42,7 +64,12 @@ ARCH = ["Alien", "Heart", "Cara", "Caus", "Cban", "Ccel", "Ceth", "Cind", "Cino"
 REGIONS = ["Brow", "Cheekbones", "Cheeks", "Ears", "Eyes", "Jaw", "Mouth", "Nose"]
 STAGES = [(0, "Toddler"), (1, "Child"), (2, "Teen"), (3, "Adult"), (4, "Elder")]
 HEAD_PFX = {0: "pu", 1: "cu", 2: "t", 3: "a", 7: "a", 4: "e"}
-HAIR_RANK = {"Black": 3, "Brown": 3, "Blond": 2, "Red": 1}
+# The game's "genetic" values (lower shows over higher, equal is 50/50); see the notes at the top.
+HAIR_GENETIC = {"Black": 1, "Brown": 1, "Blond": 2, "Red": 2}
+EYE_GENETIC = {"Dark Brown": 1, "Dark Blue": 1, "Alien": 1, "Light Blue": 2, "Green": 2, "Grey": 2}
+EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
+SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
+SKIN_NAME = {1: "Light", 2: "Medium", 3: "Medium-Dark", 4: "Dark"}
 INDEX_VERSION = 4
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder
@@ -172,6 +199,7 @@ class Mesh:
         g = parse_gmdc(data)
         self.v = element(g, E_POS)
         self.uv = element(g, E_UV, "<2f")
+        self.n = element(g, E_NORM)    # the game's own shading directions (used for hair, which isn't reshaped)
         self.t = triangles(g)
         self.groups = [name for _, name, _ in g["groups"]]
 
@@ -388,27 +416,6 @@ class Textures:
                 out[p * 4 + 3] = data[q + 3] if bpp == 4 else 255
             return lw, lh, bytes(out)
         return None
-
-    def face(self, names):
-        """Skin texture with eye and brow overlays painted on -> (w, h, RGBA)."""
-        base = self.rgba(names[0])
-        if not base:
-            return None
-        w, h, b = base; out = bytearray(b)
-        for name in names[1:]:
-            o = self.rgba(name, w)
-            if not o:
-                continue
-            ow, oh, ob = o
-            for y in range(h):
-                row = (y * oh // h) * ow
-                for x in range(w):
-                    q = 4 * (row + x * ow // w); a = ob[q + 3]
-                    if a:
-                        p = 4 * (y * w + x)
-                        for k in range(3):
-                            out[p + k] = (out[p + k] * (255 - a) + ob[q + k] * a) // 255
-        return w, h, bytes(out)
 
 
 # ---------------------------------------------------------------- the face model
@@ -648,15 +655,17 @@ def character_info(charfile):
                 info["sex"] = "f" if struct.unpack_from("<I", d, k + 6)[0] == 1 else "m"
         elif t == T_MATD:
             d = read_res(charfile, off, size, comp)
-            m = re.search(rb"compositeBaseTextureName.?_((?:[a-z]{2}face_s\d)[a-z0-9_]*)-diffuse", d)
-            if m:
+            names = face_layers(d)
+            m = names or re.search(rb"compositeBaseTextureName.?_((?:[a-z]{2}face_s\d)[a-z0-9_]*)-diffuse", d)
+            if m and not names:
                 parts = re.findall(rb"[a-z]{2}face-s\d|uuface-eye-[a-z]+|uuface-brow[a-z]+-[a-z]+", d[:m.start()])
                 names = list(dict.fromkeys(x.decode() for x in parts))
+            if m:
                 skin = next((n for n in names if "face-s" in n), None)
                 if skin:
                     age = {"pu": 0, "cu": 1, "tm": 2, "tf": 2, "am": 3, "af": 3, "em": 4, "ef": 4}.get(skin[:2])
                     if age is not None and len(names) >= 2:
-                        info["faces"][age] = names
+                        info["faces"][age] = [skin] + [n for n in names if n != skin]
         elif t == T_3IDR:
             d = read_res(charfile, off, size, comp)
             if len(d) < 12:
@@ -669,6 +678,45 @@ def character_info(charfile):
                 if tt == T_GZPS:
                     info["hair"].append("%08x:%08x" % (gg, ii))
     return info
+
+
+def face_layers(d):
+    """The face texture's layers in the order the game paints them (the face material's baseTexture0,
+    baseTexture1, ...: skin first, then eyes, stubble, beard, make-up, brows), or [] if it isn't a face."""
+    m = re.search(rb"numTexturesToComposite([\x01-\x7f])", d)
+    count = None
+    if m:
+        try:
+            count = int(d[m.end():m.end() + m.group(1)[0]].decode("latin1"))
+        except ValueError:
+            count = None
+    layers = {}
+    for m in re.finditer(rb"\x0b?baseTexture(\d{1,2})", d):
+        k = m.end()
+        if k >= len(d):
+            break
+        n = d[k]
+        v = d[k + 1:k + 1 + n]
+        if n and re.fullmatch(rb"[ -~]+", v):
+            layers.setdefault(int(m.group(1)), v.decode("latin1").lower())
+    names = [layers[k] for k in sorted(layers) if count is None or k < count]
+    return names if names and re.match(r"[a-z]{2}face-s\d", names[0]) else []
+
+
+def pass_on(rnd, mine, theirs, genetic, fallback):
+    """A child's [shows, hidden] genes for one trait: each parent passes one of their two genes at random;
+    the one with the lower "genetic" value shows, and two equal ones are a coin toss."""
+    a, b = rnd.choice(mine or [fallback]), rnd.choice(theirs or [fallback])
+    ga, gb = genetic.get(a, 2), genetic.get(b, 2)
+    first = a if ga < gb else b if gb < ga else rnd.choice((a, b))
+    return [first, b if first == a else a]
+
+
+def skin_tone(rnd, range_a, range_b):
+    """The child's skin tone (1 light .. 4 dark): one skin range gene from each parent, then any tone from
+    one to the other, each as likely (the game's skin range rule)."""
+    a, b = SKIN_NUM.get(rnd.choice(range_a), 2), SKIN_NUM.get(rnd.choice(range_b), 2)
+    return rnd.randint(min(a, b), max(a, b))
 
 
 def roll(seed):
@@ -696,9 +744,12 @@ def _b64(fmt, values):
     return base64.b64encode(struct.pack("<%d%s" % (len(values), fmt), *values)).decode()
 
 
-def mesh_json(V, uv, tris):
-    return {"pos": _b64("f", [c for p in V for c in p]), "uv": _b64("f", [c for p in uv for c in p]),
-            "tri": _b64("H", [i for t in tris for i in t]), "n": len(V)}
+def mesh_json(V, uv, tris, normals=None):
+    out = {"pos": _b64("f", [c for p in V for c in p]), "uv": _b64("f", [c for p in uv for c in p]),
+           "tri": _b64("H", [i for t in tris for i in t]), "n": len(V)}
+    if normals and len(normals) == len(V):
+        out["nor"] = _b64("f", [c for p in normals for c in p])
+    return out
 
 
 class Planner:
@@ -910,6 +961,19 @@ class Planner:
             self.pngs[key] = png(*r) if r else None
         return self.pngs[key]
 
+    def _layers(self, names):
+        """Picture ids for a face's texture layers (skin first), sent separately at the game's full size
+        and painted together by the page; layers the install doesn't have (custom content) are left out.
+        [] if even the skin is missing."""
+        out = []
+        for k, name in enumerate(names):
+            tid = "t-" + name
+            if re.fullmatch(r"[a-z0-9_\-]{1,158}", name) and self._png(tid, lambda: self.tex.rgba(name, 512)):
+                out.append(tid)
+            elif k == 0:
+                return []
+        return out
+
     def texture_png(self, tid):
         return self.pngs.get(tid)
 
@@ -930,16 +994,23 @@ class Planner:
         rnd = random.Random(seed)
         sex = sex if sex in ("m", "f") else rnd.choice("mf")
         choice = roll(seed)
-        pick = lambda pa, pb: (rnd.choice(pa or ["Brown"]), rnd.choice(pb or ["Brown"]))
-        ha, hb = pick(genes_a.get("hair"), genes_b.get("hair"))
-        hair_c = max((ha, hb), key=lambda x: (HAIR_RANK.get(x, 0), rnd.random()))
+        hair_genes = pass_on(rnd, genes_a.get("hair"), genes_b.get("hair"), HAIR_GENETIC, "Brown")
+        hair_c = hair_genes[0]
         colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get(hair_c, "brown")
         ta, tb = A["tex"], B["tex"]
-        tone = lambda names: int(names[0].split("-s")[1][0])
-        tones = sorted((tone(ta), tone(tb))) if ta and tb else [3, 3]
-        skin = rnd.choice([tones[0], tones[1], (tones[0] + tones[1] + 1) // 2])
-        eyes = [n for n in ((ta or []) + (tb or [])) if "eye" in n] or ["uuface-eye-dkbrown"]
-        eye = rnd.choice(eyes)
+        if genes_a.get("skin_range") and genes_b.get("skin_range"):
+            skin = skin_tone(rnd, genes_a["skin_range"], genes_b["skin_range"])
+        else:   # no genes recorded: between the tones the parents show
+            tone = lambda names: min(4, int(names[0].split("-s")[1][0]))
+            tones = sorted((tone(ta), tone(tb))) if ta and tb else [2, 2]
+            skin = rnd.randint(tones[0], tones[1])
+        eye_genes = None
+        if genes_a.get("eyes") and genes_b.get("eyes"):
+            eye_genes = pass_on(rnd, genes_a["eyes"], genes_b["eyes"], EYE_GENETIC, "Dark Brown")
+            eye = "uuface-eye-" + EYE_TEX.get(eye_genes[0], "dkbrown")
+        else:   # no genes recorded: one parent's eyes
+            eyes = [n for n in ((ta or []) + (tb or [])) if n.startswith("uuface-eye-")] or ["uuface-eye-dkbrown"]
+            eye = rnd.choice(eyes)
         db = self._hair_db()
         prefer = db["by_stem"].get(style) if style else (A["style"] if A["sex"] == sex else B["style"] if B["sex"] == sex else None)
         plan = self.hair_plan(sex, colour, prefer, rnd)
@@ -954,22 +1025,22 @@ class Planner:
             fp = "af" if fp == "tf" else fp       # the game has no teen-girl skin; it uses the adult one
             hcol = "grey" if age == 4 else colour
             names = ["%sface-s%d" % (fp, skin), eye, "uuface-browcombed-" + hcol]
-            ftid = "f-" + "-".join(names)
-            self._png(ftid, lambda: self.tex.face(names))
-            stage = {"age": label, "face": mesh_json(V, href.uv, href.t), "tex": ftid, "hair": None}
+            stage = {"age": label, "face": mesh_json(V, href.uv, href.t), "tex": self._layers(names), "hair": None}
             for part in plan.get(age, [])[:12]:
                 mname, tname = self._hair_parts(self.hair_names()[part])
                 hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
                 if hm and hm.v and hm.uv and tname:
                     htid = "h-" + tname
-                    if self._png(htid, lambda: self.tex.rgba(tname)):
-                        stage["hair"] = {"mesh": mesh_json(hm.v, hm.uv, hm.t), "tex": htid, "style": part}
+                    if self._png(htid, lambda: self.tex.rgba(tname, 512)):
+                        stage["hair"] = {"mesh": mesh_json(hm.v, hm.uv, hm.t, hm.n), "tex": htid, "style": part}
                         break
             stages.append(stage)
         self.job = {"pct": 95, "text": "Adding the parents"}
         parents = [self._parent_face(P, genes, seed) for P, genes in ((A, genes_a), (B, genes_b))]
         who = {1.0: "A", 0.0: "B"}
         return {"seed": seed, "sex": sex, "hair": hair_c, "eyes": eye.split("-")[-1], "skin": skin,
+                "skin_name": SKIN_NAME.get(skin, ""), "carries": {"hair": hair_genes[1] if hair_genes[1] != hair_c else "",
+                                                                  "eyes": eye_genes[1] if eye_genes and eye_genes[1] != eye_genes[0] else ""},
                 "style": db["label"].get(prefer) if style else None,
                 "regions": {r.lower(): who.get(v, "both") for r, v in choice.items()},
                 "styles": self.styles(sex), "stages": stages, "parents": parents}
@@ -983,15 +1054,13 @@ class Planner:
             off = self.model.project(P["w"], 3, sex)
             V = [[h[i] + o[i] for i in range(3)] for h, o in zip(href.v, off)]
             names = list(P["tex"] or ["a%sface-s3" % sex, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
-            ptid = "f-" + "-".join(names)
-            self._png(ptid, lambda: self.tex.face(names))
-            entry = {"age": "Parent", "face": mesh_json(V, href.uv, href.t), "tex": ptid, "hair": None}
+            entry = {"age": "Parent", "face": mesh_json(V, href.uv, href.t), "tex": self._layers(names), "hair": None}
             colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
             for part in self.hair_plan(sex, colour, P["style"], random.Random(seed)).get(3, [])[:12]:
                 mname, tname = self._hair_parts(self.hair_names()[part])
                 hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
-                if hm and hm.v and hm.uv and tname and self._png("h-" + tname, lambda: self.tex.rgba(tname)):
-                    entry["hair"] = {"mesh": mesh_json(hm.v, hm.uv, hm.t), "tex": "h-" + tname, "style": part}
+                if hm and hm.v and hm.uv and tname and self._png("h-" + tname, lambda: self.tex.rgba(tname, 512)):
+                    entry["hair"] = {"mesh": mesh_json(hm.v, hm.uv, hm.t, hm.n), "tex": "h-" + tname, "style": part}
                     break
             return entry
         except Exception:  # noqa: BLE001 - the children still show without their parents

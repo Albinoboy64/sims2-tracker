@@ -280,8 +280,9 @@ def badge_level(value):
     return "Gold" if value >= 990 else "Silver" if value >= 660 else "Bronze" if value >= 330 else None
 HAIR_GENES = {"00000001": "Black", "00000002": "Brown", "00000003": "Blond", "00000004": "Red"}
 EYE_GENES = {"32dee745": "Dark Brown", "e43f3360": "Light Blue", "2d6839c5": "Dark Blue", "0758508c": "Grey",
-             "51c4a750": "Green"}
-SKIN_GENES = {"00000001": "Light", "00000002": "Medium", "00000003": "Tan", "00000004": "Dark"}
+             "51c4a750": "Green", "12d4f3e1": "Alien"}
+# Skin tone names are the game's own (its "skintone" catalog records, Catalog\Skins\Skins.package).
+SKIN_GENES = {"00000001": "Light", "00000002": "Medium", "00000003": "Medium-Dark", "00000004": "Dark"}
 GUID_OFFSET = {0x20: 0x162, 0x2C: 0x19E, 0x33: 0x1D6, 0x36: 0x1DC}
 
 # Skills and personality, stored as 0-1000 (the game shows 0-10). Skill offsets were
@@ -645,10 +646,15 @@ def _turns(d, ver, off):
 
 
 def _genes(xml):
-    """{"hair": [shows, hidden], "eyes": [...], "skin": [...]} from a Sim DNA record."""
+    """{"hair": [shows, hidden], "eyes": [...], "skin": [...], "skin_range": [...]} from a Sim DNA record.
+
+    Key 6 is the skin tone the Sim shows (both copies are always the same: 2,065 Sims in three
+    neighborhoods). Key 2 holds the two "skin tone range" genes: a child gets one from each parent and
+    its own tone falls between its two (true for all 135 children with both parents in the saves)."""
     kv = dict(re.findall(r'key="(\d+)"[^>]*>([^<]*)<', xml))
     out = {}
-    for name, key, table in (("hair", 1, HAIR_GENES), ("eyes", 3, EYE_GENES), ("skin", 6, SKIN_GENES)):
+    for name, key, table in (("hair", 1, HAIR_GENES), ("eyes", 3, EYE_GENES), ("skin", 6, SKIN_GENES),
+                             ("skin_range", 2, SKIN_GENES)):
         pair = [table.get((kv.get(str(k)) or "")[:8]) for k in (key, 0x10000000 + key)]
         if all(pair):
             out[name] = pair
