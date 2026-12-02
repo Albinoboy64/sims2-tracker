@@ -982,6 +982,9 @@
       eq(q(".f3d-kids").style.getPropertyValue("--n"), "0", "the row of children counts a Baby tile");
       eq(qa("[data-f3d-pin]").length, 6, "six face parts to pin");
       ok(q("#f3dTwins")?.checked, "the twins box isn't ticked");
+      eq(qa(".f3d-group .f3d-glabel").map(t => t.textContent), ["Child", "View"], "the 3D toolbar isn't in Child and View groups");
+      ok(q(".f3d-group #f3dRoll") && q(".f3d-group #f3dExpr") && q("#f3dRoll").closest(".f3d-group") !== q("#f3dExpr").closest(".f3d-group"), "Another child and Expression are in the same group");
+      ok(q('.baby-card .jump [data-jump="babyF3d"]') && q('.baby-card .jump [data-jump="babyColours"]'), "no jump bar in the Baby Planner");
       panel.f3d.pins = {0: B.guid, 4: A.guid};
       eq(f3dPinParam(panel.f3d, A, B), "1---2-", "pins are sent as the game's parent 1 / parent 2");
       panel.f3d.firstborn = "0000a003";

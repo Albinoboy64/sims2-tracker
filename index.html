@@ -751,9 +751,9 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
   left: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); right: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); }
 .f3d-kids figure::before { content: ""; position: absolute; top: -14px; left: 50%; height: 14px; border-left: 2px solid var(--line3d); }
 .f3d-desc { font-size: 0.8125rem; margin: 10px 0 0; display: grid; gap: 4px; }
-.f3d-zoom { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--ink); font-size: 0.75rem; line-height: 1; cursor: zoom-in; padding: 0; }
+.f3d-zoom { position: absolute; top: 3px; right: 3px; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--ink); font-size: 1rem; line-height: 1; cursor: zoom-in; padding: 0; }
 .f3d-zoom:hover, .f3d-zoom:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
-@media (hover: hover) { .f3d-zoom { opacity: .6; transition: opacity .15s; } figure:hover > .f3d-zoom, .f3d-zoom:focus-visible { opacity: 1; } }
+
 #f3dReal[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
 .f3d-big { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
 .f3d-big canvas { height: min(72vh, 720px); width: auto; aspect-ratio: 264 / 320; max-width: 100%; border-radius: 14px; background: #1f2328; cursor: grab; touch-action: none; display: block; }
@@ -1169,6 +1169,11 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 .d-body.tab-in { animation: tabin .12s var(--ease-in); }
 
 /* ---- R5: people panels ---- */
+.f3d-group { align-items: center; }
+.f3d-group + .f3d-group { margin-top: 6px; }
+.f3d-glabel { font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; min-width: 44px; }
+.baby-card .jump { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+#fbNote .fb-mode { display: block; margin-top: 6px; }
 .rel-more > summary { cursor: pointer; color: var(--accent-strong); font-size: .8125rem; margin-top: 2px; }
 .rel-more[open] > summary { margin-bottom: 4px; }
 .rel-more small { display: block; }
@@ -3685,7 +3690,7 @@ document.addEventListener("click", e => {
   const h = e.target.closest("[data-heir]");
   if (h) { const s = simsByGuid().get(h.dataset.heir); if (s) setHeir(s.guid, !isHeir(s)); return; }
   const j = e.target.closest("[data-jump]");
-  if (j) { e.preventDefault(); document.getElementById(j.dataset.jump)?.scrollIntoView({block: "start", behavior: smooth()}); return; }
+  if (j) { e.preventDefault(); const to = document.getElementById(j.dataset.jump); if (to?.tagName === "DETAILS") to.open = true; to?.scrollIntoView({block: "start", behavior: smooth()}); return; }
   if (e.target.closest("[data-goal-jump]") && panel?.kind === "sim") {
     if (panel.tab !== "overview") { panel.tab = "overview"; panel.goalAt = true; renderPanel(); }
     else $("#goalCard")?.scrollIntoView({block: "start", behavior: smooth()});
@@ -5463,13 +5468,16 @@ function fbNoteHtml(st, A, B) {
   if (st.fix === "rpc") return `<p>✅ <b>First-Born fix: Sims2RPC found</b>. It only works when you start the game with Sims2RPC.exe.</p>` + what;
   if (st.fix === "manual") return `<p>✅ <b>First-Born fix: you've told the tracker it's fixed.</b> ${tick}</p>` + what;
   const kid = fbEldest(A, B), mode = !!(kid && panel?.f3d?.firstborn === kid.guid);
-  return `<div class="banner" role="status">⚠️ <div><p style="margin-top:0"><b>No First-Born fix found.</b> These chances are right for the <b>second and later</b> babies born in one play session.
+  return `<div class="banner" role="status">⚠️ <div><p style="margin:0"><b>No First-Born fix found:</b> the first baby after you load the game will probably copy ${kid ? esc(kid.first) : "this couple's first child"}.`
+      + (st.blocked ? "" : ` <button class="btn small primary" type="button" data-gm="doit">Install TS2 Extender for me…</button>`) + `</p>
+      ${kid ? `<label class="fb-mode"><input type="checkbox" id="fbMode"${mode ? " checked" : ""}> <b>First-Born mode:</b> show the likely first baby of your next play session, a copy of ${esc(kid.first)}</label>` : ""}
+      <details class="fb-what"><summary>Details</summary>
+      <p>These chances are right for the <b>second and later</b> babies born in one play session.
       The <b>first</b> baby born after you load the game will probably be a genetic copy of this couple's first child${kid ? ` (${esc(kid.first)})` : ""}: same colours, same face parts, same personality. Only boy or girl is rolled again.</p>
       <p>${fbLinks(st)}</p>
-      ${st.blocked ? `<p class="hint">${esc(st.blocked)}</p>` : `<p><button class="btn small primary" type="button" data-gm="doit">🧩 Install TS2 Extender for me…</button> <button class="btn small" type="button" data-gm="what">What it fixes</button></p>`}
+      ${st.blocked ? `<p class="hint">${esc(st.blocked)}</p>` : `<p><button class="btn small" type="button" data-gm="what">What TS2 Extender fixes</button></p>`}
       <p><b>No mod?</b> Before the birth, in the same play session, press Randomize in Create-a-Sim a few times.</p>
-      ${kid ? `<label class="fb-mode"><input type="checkbox" id="fbMode"${mode ? " checked" : ""}> <b>First-Born mode:</b> show the likely first baby of your next play session, a copy of ${esc(kid.first)}</label>` : ""}
-      <p style="margin-bottom:0"><button class="btn small" id="fbAgain" type="button">🔎 Check again</button> ${tick}</p></div></div>` + what
+      <p style="margin-bottom:0"><button class="btn small" id="fbAgain" type="button">Check again</button> ${tick}</p></details></div></div>` + what
     + (kid ? `<details class="fb-what"><summary>When First-Born mode doesn't apply</summary><p class="hint">It says "probably", never "will": the copy only happens when this birth is the first thing in the play session that uses the genetics dice.
       It doesn't apply if ${esc(kid.first)} wasn't the first genetics event of their own session, or if something used the dice earlier in this session: another birth,
       pressing Randomize or the pacifier in Create-a-Sim, or the game making new townies. Rolling the pacifier is exactly the workaround players use.
@@ -5527,7 +5535,7 @@ function renderBabyPanel() {
   const parent = x => `<div class="parent">${faceHtml(x)}<div><button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button> ${whereTag(x)}<small>${esc(genesText(x) || "Genes not known")}</small></div></div>`;
   // fold-away sections keep the panel short; which ones are open is remembered
   const folds = store.get("babyFolds", {});
-  const fold = (id, title, sub, html) => html ? `<details class="bfold" data-fold="${id}"${folds[id] ? " open" : ""}><summary>${title}${sub ? ` <span class="sub">${sub}</span>` : ""}</summary><div>${html}</div></details>` : "";
+  const fold = (id, title, sub, html) => html ? `<details class="bfold" id="bf-${id}" data-fold="${id}"${folds[id] ? " open" : ""}><summary>${title}${sub ? ` <span class="sub">${sub}</span>` : ""}</summary><div>${html}</div></details>` : "";
   let result = "";
   if (A && B && A.guid !== B.guid) {
     const kin = closeFamily(A.guid).has(B.guid);
@@ -5537,12 +5545,14 @@ function renderBabyPanel() {
     result = `<div class="baby-card">` + (kin ? `<div class="banner" role="status">⚠ <div>${esc(A.first)} and ${esc(B.first)} are close family.</div></div>` : "")
       + (ch.single ? `<div class="banner" role="status">ℹ️ <div>${esc(ch.single.gone.first)} passes on no genes (in the game only the Unsavory Charlatans do), so a baby with ${gw(ch.single.gone, "him", "her", "them")} is made from ${esc(ch.single.from.first)} alone: every colour and face part comes from ${gw(ch.single.from, "him", "her", "them")}, and the baby is always a ${ch.single.from.gender === "Female" ? "boy" : "girl"}.</div></div>` : "")
       + `<div class="parents">${parent(A)}<span class="plus">+</span>${parent(B)}</div>`
+      + `<nav class="jump" aria-label="Jump to">${[["babyF3d", "3D faces"], ["babyColours", "Colours"], ["bf-take", "Who they take after"], ["bf-parts", "Face parts"],
+        ["bf-hidden", "Hidden genes"], ["bf-pers", "Personality"], ["bf-facts", "Good to know"]].map(([id, t]) => `<button type="button" class="chip-btn" data-jump="${id}">${t}</button>`).join("")}</nav>`
       + babyStatusHtml(A, B)
       + (men ? `<div class="baby-carrier"><label>👽 Alien pregnancy: who's carrying? <select id="babyCarrier">${[A, B].map(x => `<option value="${x.guid}"${(babyCarrier[pairKey] || A.guid) === x.guid ? " selected" : ""}>${esc(x.first)}</option>`).join("")}</select></label>`
         + `<span class="hint"> Two men can't try for a baby, but a man abducted by aliens can come back pregnant. The Sim carrying the baby is the game's "parent 1".</span></div>` : "")
       + firstBornHtml(A, B)
       + f3dHtml(A, B)
-      + `<h3 class="sec">Their children's colours</h3>`
+      + `<h3 class="sec" id="babyColours">Their children's colours</h3>`
       + `<div class="looks-grid">${bars("Hair", odds(A, B, "hair"))}${bars("Eyes", odds(A, B, "eyes"))}</div>`
       + (skinOdds(A, B).length ? `<div class="looks-grid">${bars("Skin", skinOdds(A, B))}</div>` : "")
       + `<div style="margin-top:10px">`
@@ -5576,24 +5586,25 @@ function f3dHtml(A, B) {
   const st = panel.f3d && panel.f3d.pair === A.guid + B.guid ? panel.f3d : null;
   const opts = (st?.data?.styles || []).map(s => `<option value="${esc(s)}"${st.style === s ? " selected" : ""}>${esc(s)}</option>`).join("");
   const sexSel = `<select id="f3dSex" aria-label="Girl or boy"><option value="">Girl or boy</option><option value="f"${st?.sex === "f" ? " selected" : ""}>Girl</option><option value="m"${st?.sex === "m" ? " selected" : ""}>Boy</option></select>`;
-  return `<section class="f3d-hero" aria-label="3D faces">`
+  return `<section class="f3d-hero" id="babyF3d" aria-label="3D faces">`
     + `<h3>👶 See their children in 3D</h3>`
     + (st?.data?.first_born ? `<p class="lead"><b>Likely first baby of your next play session (First-Born Syndrome): a copy of ${esc(simsByGuid().get(st.firstborn)?.first || "their first child")}</b>, drawn from that child's own genes and saved faces. Only boy or girl is rolled again: use the switch to see either.</p>`
       : st?.data ? `<p class="lead">${esc(A.first)} and ${esc(B.first)} on top, one of their possible children below at every age. Drag any face to turn them all.</p>`
       : `<p class="lead">One possible child as a baby, toddler, child, teen, adult and elder, made from ${esc(A.first)}'s and ${esc(B.first)}'s saved faces the way the game mixes them, with the game's own skin, eyes and hairstyles.</p>`)
-    + `<div class="f3d-bar">`
-    + (st?.data ? (st.data.first_born ? "" : `<button class="btn primary" id="f3dRoll" title="Another possible child of the same parents">🎲 Another child</button>`) : `<button class="btn primary big" id="f3dGo">Show 3D faces</button>`)
-    + sexSel
-    + (st?.data ? `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>`
-      + `<button class="btn small" id="f3dBig" type="button" data-f3d-big="k3" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
-      + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Show every age at its real size, as in the game (a toddler's head is about two-thirds the size of an adult's)">📏 Real sizes</button>`
-      + `<button class="btn small" id="f3dSave" type="button" title="Save all these faces as one picture in your Downloads folder">📷 Save picture</button>` : "")
-    + (st?.data ? `<select id="f3dExpr" aria-label="Expression">${F3D_EXPRESSIONS.filter(([k]) => !k || st.data.expressions?.[k]).map(([k, t]) => `<option value="${k}"${(st.expr || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>` : "")
-    + (st?.data ? `<select id="f3dPose" aria-label="Head pose">${F3D_POSES.filter(([k]) => !k || st.data.poses?.includes(k)).map(([k, t]) => `<option value="${k}"${(st.pose || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>` : "")
-    + (st?.data ? `<span class="f3d-outfit"><select id="f3dOutfit" aria-label="Outfits">${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${(st.outfit || "everyday") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
-      + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind for the child at every age (the parents keep their own)">👕 Other outfits</button></span>` : "")
-    + (st?.data && !st.data.first_born ? `<label class="f3d-twins"><input type="checkbox" id="f3dTwins"${st.twins ? " checked" : ""}> Show possible twins</label>` : "")
-    + `</div>`
+    + (!st?.data ? `<div class="f3d-bar"><button class="btn primary big" id="f3dGo">Show 3D faces</button>${sexSel}</div>`
+      : `<div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGChild"><span class="f3d-glabel" id="f3dGChild">Child</span>`
+        + sexSel
+        + `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>`
+        + `<span class="f3d-outfit"><select id="f3dOutfit" aria-label="Outfits">${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${(st.outfit || "everyday") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
+        + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind for the child at every age (the parents keep their own)">Other outfits</button></span>`
+        + (st.data.first_born ? "" : `<button class="btn primary" id="f3dRoll" title="Another possible child of the same parents (a hairstyle you chose stays)">🎲 Another child</button>`)
+        + (!st.data.first_born ? `<label class="f3d-twins"><input type="checkbox" id="f3dTwins"${st.twins ? " checked" : ""}> Show possible twins</label>` : "")
+        + `</div><div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGView"><span class="f3d-glabel" id="f3dGView">View</span>`
+        + `<select id="f3dExpr" aria-label="Expression">${F3D_EXPRESSIONS.filter(([k]) => !k || st.data.expressions?.[k]).map(([k, t]) => `<option value="${k}"${(st.expr || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
+        + `<select id="f3dPose" aria-label="Head pose">${F3D_POSES.filter(([k]) => !k || st.data.poses?.includes(k)).map(([k, t]) => `<option value="${k}"${(st.pose || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
+        + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Show every age at its real size, as in the game (a toddler's head is about two-thirds the size of an adult's)">Real sizes</button>`
+        + `<button class="btn small" id="f3dBig" type="button" data-f3d-big="k3" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
+        + `<button class="btn small" id="f3dSave" type="button" title="Save all these faces as one picture in your Downloads folder">Save picture</button></div>`)
     + (st?.data && !st.data.first_born ? `<details class="f3d-pins"${(st.pin || "").replace(/-/g, "") ? " open" : ""}><summary>📌 Choose who a face part comes from</summary>`
       + `<p class="hint">Each face part comes whole from one parent. Pick one to see the children where it comes from that parent; the rest stay as rolled.</p><div class="f3d-pinrow">`
       + GEN_REGIONS.map((r, i) => `<label>${esc(r === "brow" ? "brow" : r)} <select data-f3d-pin="${i}"><option value="-">Either</option>`
@@ -5630,9 +5641,9 @@ function f3dWire(A, B) {
   $("#dBody").querySelectorAll("[data-f3d-pin]").forEach(sel => sel.onchange = () => { st.pins[+sel.dataset.f3dPin] = sel.value; f3dLoad(A, B); });
   const go = () => f3dLoad(A, B);
   $("#f3dGo") && ($("#f3dGo").onclick = go);
-  $("#f3dRoll") && ($("#f3dRoll").onclick = () => { st.seed = 1 + Math.floor(Math.random() * 1e9); st.style = ""; st.oseed = 0; go(); });
+  $("#f3dRoll") && ($("#f3dRoll").onclick = () => { st.seed = 1 + Math.floor(Math.random() * 1e9); st.oseed = 0; go(); });   // a chosen hairstyle stays
   $("#f3dSex").onchange = e => { st.sex = e.target.value; st.style = ""; if (st.data) go(); };
-  $("#f3dStyle") && ($("#f3dStyle").onchange = e => { st.style = e.target.value; go(); });
+  $("#f3dStyle") && ($("#f3dStyle").onchange = e => { st.style = e.target.value; st.styleSex = st.data?.sex || ""; go(); });
   $("#f3dOutfit") && ($("#f3dOutfit").onchange = e => { st.outfit = e.target.value; st.oseed = 0; go(); });
   $("#f3dExpr") && ($("#f3dExpr").onchange = e => { st.expr = e.target.value; f3dExpress(); });
   $("#f3dPose") && ($("#f3dPose").onchange = e => { st.pose = e.target.value; go(); });
@@ -5644,7 +5655,8 @@ function f3dBar(pct, text) {
   const box = $("#f3dProg");
   if (!box) return;
   if (pct === null) { box.innerHTML = ""; return; }
-  box.innerHTML = progHtml(pct, text || "Making the faces");
+  box.innerHTML = progHtml(pct, text || "Making the faces")
+    + (panel?.f3d?.firstUse ? `<p class="hint" style="margin:4px 0 0">The first time takes a few minutes while the tracker reads the game's 3D files. You can keep using the tracker meanwhile.</p>` : "");
 }
 async function f3dLoad(A, B) {
   const st = panel.f3d, pair = st.pair;
@@ -5664,6 +5676,7 @@ async function f3dLoad(A, B) {
     const first = await api("/api/face3d/status?retry=1");
     if (first.error) throw new Error(first.error);
     // the very first time, wait for the game's 3D files to be read: up to 10 minutes, and only while it's on screen
+    st.firstUse = first.state !== "ready";
     for (let t0 = Date.now(); first.state !== "ready";) {
       if (panel?.f3d !== st) throw new Error("");
       if (Date.now() - t0 > 10 * 60e3) throw new Error("Reading the game's 3D files is taking too long. Try again later.");
@@ -5674,12 +5687,14 @@ async function f3dLoad(A, B) {
     }
     const men = A.gender === "Male" && B.gender === "Male";
     const pin = st.firstborn ? "" : f3dPinParam(st, A, B);
-    const q = new URLSearchParams({seed: st.seed, sex: st.sex, style: st.style, outfit: st.outfit || "everyday", oseed: st.oseed || 0, pose: st.pose || "",
+    // a hairstyle belongs to a girl's or a boy's styles: with one chosen, Another child keeps the same girl or boy
+    const q = new URLSearchParams({seed: st.seed, sex: st.sex || (st.style && st.styleSex) || "", style: st.style, outfit: st.outfit || "everyday", oseed: st.oseed || 0, pose: st.pose || "",
       carrier: men ? babyCarrier[[A.guid, B.guid].sort().join()] || A.guid : "", pin: /[12]/.test(pin) ? pin : "",
       twins: st.twins && !st.firstborn ? 1 : 0, firstborn: st.firstborn || ""});
     const d = await api(`/api/face3d/${encodeURIComponent(current)}/${A.guid}/${B.guid}.json?${q}`);
     if (d.error) throw new Error(d.error);
     done = true; await poll;
+    st.firstUse = false;
     show(100, "Done");
     st.data = d;
   } catch (e) { done = true; st.msg = e.message || "Couldn't make the 3D faces."; }
@@ -5726,7 +5741,7 @@ function f3dShow(d, A, B) {
     + `</div>`
     + (d.twin ? `<p class="f3d-twinhead">👯 And a possible twin (${d.twin.sex === "f" ? "a girl" : "a boy"}): ${esc(d.twin.hair.toLowerCase())} hair · ${esc(f3dEye(d.twin.eyes))} eyes · ${esc((d.twin.skin_name || "tone " + d.twin.skin).toLowerCase())} skin</p>`
       + `<div class="f3d-kids" role="list" style="--n:${d.twin.stages.length}">` + d.twin.stages.map((s, i) =>
-        `<figure role="listitem"><canvas width="264" height="320" data-f3dt="${i}" aria-label="The twin as ${esc(aAge(s.age))}"></canvas><figcaption>${esc(s.age)}</figcaption></figure>`).join("") + `</div>` : "")
+        `<figure role="listitem"><canvas width="264" height="320" data-f3dt="${i}" aria-label="The twin as ${esc(aAge(s.age))}"></canvas>${big("t" + i, `the twin as ${aAge(s.age)}`)}<figcaption>${esc(s.age)}</figcaption></figure>`).join("") + `</div>` : "")
     + `</div>`
     + `<div class="f3d-desc"><div class="looks">${d.sex === "f" ? "👧 Their daughter" : "👦 Their son"}, at every age · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · ${esc((d.skin_name || "tone " + d.skin).toLowerCase())} skin</div>`
     + (d.baby ? `<div class="hint">👶 As a baby: ${esc(babyWords(d))}. Every newborn has the same face in the game, so babies only differ by their colours; the faces start at toddler.</div>` : "")
@@ -5750,7 +5765,7 @@ function f3dShow(d, A, B) {
   out.querySelectorAll("canvas").forEach(c => {
     c.onpointerdown = e => { drag = e.clientX; c.setPointerCapture(e.pointerId); };
     c.onpointermove = e => { if (drag === null) return; yaw += (e.clientX - drag) * 0.012; drag = e.clientX; yaw = Math.max(-1.4, Math.min(1.4, yaw)); redraw(); };
-    c.ondblclick = () => { const k = c.dataset.f3d !== undefined ? "k" + c.dataset.f3d : "p" + c.dataset.f3dp; f3dBig(d, A, B, k); };
+    c.ondblclick = () => { const k = c.dataset.f3d !== undefined ? "k" + c.dataset.f3d : c.dataset.f3dt !== undefined ? "t" + c.dataset.f3dt : "p" + c.dataset.f3dp; f3dBig(d, A, B, k); };
     c.onpointerup = c.onpointercancel = () => { drag = null; };
   });
 }
@@ -6126,6 +6141,7 @@ function f3dBig(d, A, B, key) {
   const items = [];
   (d.parents || []).forEach((p, i) => p && items.push({key: "p" + i, label: [A, B][i].first, title: `${[A, B][i].first}, from their saved face`, stage: p}));
   d.stages.forEach((s, i) => items.push({key: "k" + i, label: s.age, title: `${A.first} and ${B.first}'s ${kid} as ${aAge(s.age)}`, stage: s}));
+  (d.twin?.stages || []).forEach((s, i) => items.push({key: "t" + i, label: `Twin · ${s.age}`, title: `${A.first} and ${B.first}'s possible twin as ${aAge(s.age)}`, stage: s}));
   let cur = Math.max(0, items.findIndex(x => x.key === key));
   let yaw = 0, tilt = 0, zoom = 1, spin = null;
   const ref = f3dRef(d);
@@ -6140,6 +6156,7 @@ function f3dBig(d, A, B, key) {
       : it.stage.body ? "a hairstyle and outfit picked from the game's (theirs couldn't be read)" : "";
   };
   const colours = it => [it.key[0] === "p" ? [genesText([A, B][+it.key[1]]), [A, B][+it.key[1]].age === "Elder" ? "hair grey with age" : ""].filter(Boolean).join(" · ")
+    : it.key[0] === "t" ? `${d.twin.hair} hair · ${f3dEye(d.twin.eyes)} eyes · ${(d.twin.skin_name || "tone " + d.twin.skin).toLowerCase()} skin`.replace(/^./, c => c.toUpperCase())
     : `${d.hair} hair · ${f3dEye(d.eyes)} eyes · ${(d.skin_name || "tone " + d.skin).toLowerCase()} skin`.replace(/^./, c => c.toUpperCase()),
     wears(it) ? "Wearing " + wears(it) : ""].filter(Boolean).join(". ");
   const show = () => {
@@ -6152,6 +6169,8 @@ function f3dBig(d, A, B, key) {
       + `<div class="f3d-big-wait" id="f3dBigWait" aria-hidden="true">Loading the face…</div></div>`
       + `<div class="f3d-big-side"><div class="chips" role="group" aria-label="Whose face">${items.map((x, i) => `<button type="button" class="chip-btn${i === cur ? " on" : ""}" data-f3d-pick="${i}" aria-pressed="${i === cur}">${esc(x.label)}</button>`).join("")}</div>`
       + (colours(it) ? `<p class="f3d-big-looks">${esc(colours(it))}</p>` : "")
+      + `<div class="f3d-big-tools"><button type="button" class="btn small" data-f3d-step="-1" aria-label="The face before" title="The face before (←)"${cur ? "" : " disabled"}>‹ Previous</button>`
+      + `<button type="button" class="btn small" data-f3d-step="1" aria-label="The next face" title="The next face (→)"${cur < items.length - 1 ? "" : " disabled"}>Next ›</button></div>`
       + `<div class="f3d-big-tools"><button type="button" class="btn small" data-f3d-zoom="1" aria-label="Zoom in">＋</button><button type="button" class="btn small" data-f3d-zoom="-1" aria-label="Zoom out">－</button>`
       + `<button type="button" class="btn small" id="f3dBigReset">Face the front</button></div>`
       + `<div class="f3d-big-tools"><button type="button" class="btn small" id="f3dSpin" aria-pressed="false" title="Turn the face slowly from side to side, as in Create-a-Sim">↻ Turn slowly</button>`
@@ -6205,11 +6224,16 @@ function f3dBig(d, A, B, key) {
       yaw = Math.max(-1.5, Math.min(1.5, yaw + k[0])); tilt = Math.max(-0.6, Math.min(0.6, tilt + k[1])); zoom = Math.max(0.7, Math.min(2.5, zoom * k[2])); draw();
     };
     $("#lbStages").querySelectorAll("[data-f3d-pick]").forEach(b => b.onclick = () => { cur = +b.dataset.f3dPick; show(); $(`[data-f3d-pick="${cur}"]`)?.focus(); });
+    $("#lbStages").querySelectorAll("[data-f3d-step]").forEach(b => b.onclick = () => step(+b.dataset.f3dStep, b.dataset.f3dStep));
     $("#lbStages").querySelectorAll("[data-f3d-zoom]").forEach(b => b.onclick = () => { zoom = Math.max(0.7, Math.min(2.5, zoom * (+b.dataset.f3dZoom > 0 ? 1.15 : 1 / 1.15))); draw(); });
     $("#f3dBigReset").onclick = () => { stopSpin(); yaw = 0; tilt = 0; zoom = 1; draw(); };
   };
-  $("#lbNote").textContent = "Drag the face to turn it, sideways or up and down. Scroll, or use ＋ and －, to zoom. With the keyboard: arrow keys turn it, + and − zoom. Lit like the game's own portraits.";
-  lbCleanup = () => { stopSpin(); f3dBigView?.close(); f3dBigView = null; };
+  // ← / → move between faces (on the face itself they turn it)
+  const step = (by, again) => { const n = cur + by; if (n < 0 || n >= items.length) return; cur = n; show(); (again ? $(`[data-f3d-step="${again}"]`) : null)?.focus(); };
+  const keys = e => { if (e.target.id !== "f3dBigCv" && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.target.matches("input, select, textarea")) { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); } };
+  $("#lightbox").addEventListener("keydown", keys);
+  $("#lbNote").textContent = "Drag the face to turn it, sideways or up and down. Scroll, or use ＋ and －, to zoom. With the keyboard: arrow keys on the face turn it, + and − zoom; elsewhere ← and → move between faces. Lit like the game's own portraits.";
+  lbCleanup = () => { stopSpin(); f3dBigView?.close(); f3dBigView = null; $("#lightbox").removeEventListener("keydown", keys); };
   showLightbox();
   show();
 }
@@ -9453,7 +9477,7 @@ async function gmAct(act, btn) {
     if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; renderModsNote(); toast("Hidden for 30 days. 🧵 Custom Content → Game mods has it any time."); return; }
     if (act === "what") {
       api("/api/gamemods", {hood, action: "latest"}).then(r => { fbState[hood] = r; renderModsNote(); }).catch(() => {});
-      if (await ask({title: "What TS2 Extender fixes", html: gmFixesHtml(st), ok: st.extender ? "Close" : "Do It for Me…", no: st.extender ? "" : "Not Now"}) && !st.extender) return gmDoIt();
+      if (await ask({title: "What TS2 Extender fixes", html: gmFixesHtml(st), ok: st.extender ? "Close" : "Install TS2 Extender for me…", no: st.extender ? "" : "Not now"}) && !st.extender) return gmDoIt();
       return;
     }
     if (act === "how") { await ask({title: "Install TS2 Extender yourself", html: gmHowHtml(st), ok: "Done", no: "Close"}); return; }
