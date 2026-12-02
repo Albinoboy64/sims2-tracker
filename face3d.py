@@ -71,13 +71,18 @@ ARCH = ["Alien", "Heart", "Cara", "Caus", "Cban", "Ccel", "Ceth", "Cind", "Cino"
 REGIONS = ["Brow", "Cheekbones", "Cheeks", "Ears", "Eyes", "Jaw", "Mouth", "Nose"]
 STAGES = [(5, "Baby"), (0, "Toddler"), (1, "Child"), (2, "Teen"), (3, "Adult"), (4, "Elder")]   # the game's face ages
 HAIR_STAGES = [s for s in STAGES if s[0] != 5]   # babies have no hairstyle: the game's bald baby cap in their skin tone
+# The stages the Baby Planner draws in 3D: from toddler on. Every newborn has the game's plain baby head (each
+# Sim's stored baby face is the plain head, but about 1 in 8 Sims in the owner's saves, mostly ready-made ones,
+# carry tiny leftover baby offsets, up to 1 cm, that a blend would turn into a reshaped baby the game never
+# shows), so a baby is shown by its colours instead (the child's "baby" entry).
+DRAWN_STAGES = HAIR_STAGES
 HEAD_PFX = {5: "bu", 0: "pu", 1: "cu", 2: "t", 3: "a", 7: "a", 4: "e"}
 T_LXNR = 0xCCCEF852   # a Sim's stored face shapes, every age and both sexes (ts2gen/lxnr.py)
 BROW_STYLES = ["combed", "bushy", "tweased"]   # the game picks one at birth; it isn't inherited (the install spells "tweased")
 # The eye colours' face textures, by the colour's name in the game's catalog.
 EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
 SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
-INDEX_VERSION = 8   # 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
+INDEX_VERSION = 9   # 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16, 5: 32}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder, baby
 # Outfit categories: the catalog's "category" bits (everyday parts carry 1, 2 and 4) and the keys of a Sim's
@@ -250,6 +255,17 @@ def _txmt_texture(d):
         return None
     k += 21
     return (d[k + 1:k + 1 + d[k]].decode("latin1").strip().lower()) or None
+
+
+def _txmt_blended(d):
+    """Does a material blend by its texture's transparency (stdMatAlphaBlendMode "blend": a hair's strand
+    layers) rather than draw solid ("none": its base, a hat)? Checked on the game's hair materials: none of
+    them turns alpha testing on, so these two are the only ways they're drawn."""
+    k = d.find(b"stdMatAlphaBlendMode")
+    if k < 0 or k + 21 > len(d):
+        return False
+    k += 20
+    return d[k + 1:k + 1 + d[k]].decode("latin1").strip().lower() not in ("", "none")
 
 
 def _rcol_link(d, typ):
@@ -438,7 +454,14 @@ def _scan_packages(jobs, owner=None, total=None):
                         fam = s[s.index("family$") + 1] if "family$" in s and s.index("family$") + 1 < len(s) else ""
                         am = re.search(rb"\x03\x00\x00\x00age(....)", head)
                         ages = struct.unpack("<I", am.group(1))[0] if am else 0
-                        gzps["%08x:%08x" % (g, i)] = [bare(s[s.index("name") + 1]), 0, fam.lower(), ages]
+                        # which material each mesh group gets ("override<N>subset" -> its 3IDR entry), as for outfits
+                        try:
+                            pr = gz_props(head)
+                            ovr = [[str(pr.get("override%dsubset" % k, "")).lower(), pr.get("override%dresourcekeyidx" % k)]
+                                   for k in range(min(int(pr.get("numoverrides", 0) or 0), 16))]
+                        except Exception:  # noqa: BLE001 - unreadable properties: the hair's own texture for all
+                            ovr = []
+                        gzps["%08x:%08x" % (g, i)] = [bare(s[s.index("name") + 1]), 0, fam.lower(), ages, ovr]
                     elif "skin" in s:
                         pr = gz_props(head)
                         if pr.get("outfit") in (4, 8) and isinstance(pr.get("name"), str):
@@ -947,9 +970,12 @@ def place(head, off):
     return [[h[i] + o[i] * k for i in range(3)] for h, o, k in zip(head.v, off, neck_weights(head))]
 
 
-def face_morphs(head):
+def face_morphs(head, V=None, turns=None):
     """A head's blend shapes as the page uses them: {"names": [...], "idx": 4 shape numbers a point (base64
-    bytes), "d": the 4 moves a point (base64 float32 x, y, z)}, or None (no blend shapes, e.g. custom heads)."""
+    bytes), "d": the 4 moves a point (base64 float32 x, y, z)}, or None (no blend shapes, e.g. custom heads).
+    With a head pose (turns, and the face's unturned points V) the moves are turned with the face, so an
+    expression is the same as made on the straight face, then turned: the bones turn every point by a
+    weighted mix of rotations, which turns a move p -> p + d into exactly turn(p + d) - turn(p)."""
     g = head.__dict__.get("_g")
     if not g or not g.get("morphs"):
         return None
@@ -959,6 +985,11 @@ def face_morphs(head):
     if len(slots) != n:
         return None
     moves = [m if len(m) == n else [(0.0, 0.0, 0.0)] * n for m in moves]
+    if turns and V is not None and len(V) == n:
+        at, _ = turn_head(head, V, None, turns)
+        moves = [[[b - a for a, b in zip(p, q)] for p, q in
+                  zip(at, turn_head(head, [[c + e for c, e in zip(v, d)] for v, d in zip(V, m)], None, turns)[0])]
+                 if any(any(c for c in d) for d in m) else m for m in moves]
     names = [b for _, b in g["morphs"]]
     groups = [a for a, _ in g["morphs"]]
     return {"names": names, "groups": groups, "idx": base64.b64encode(bytes(c for t in slots for c in t)).decode(),
@@ -1512,27 +1543,40 @@ def _layer_order(name):
     return int(m.group(1)) if m else 0
 
 
-def hair_json(hm, turns=None):
+def hair_json(hm, turns=None, mats=None, tex=None):
     """A hairstyle's mesh with its solid base triangles first ("solid": how many indices), then its see-through
-    layers in the game's order ("layers": [start index, count] for each, drawn one after another)."""
-    solid, layers, at = [], [], 0
+    layers in the game's order ("layers": [start index, count] for each, drawn one after another).
+    mats ({group: (texture, blended)}, the game's own materials, see Planner._hair_materials) says how each group
+    is drawn; without one a group goes by its name (solid_group). Groups whose material has another texture
+    than `tex` (a hat) come apart: "more" = [[texture, mesh like this one], ...], drawn before the hair."""
+    mats = mats or {}
+    pieces = {}   # texture (None = the hair's own) -> (solid triangles, [(order, n, triangles)])
+    at = 0
     for name, n in zip(hm.groups, hm.group_sizes):
-        if solid_group(name):
+        mat = mats.get(name.lower())
+        key = mat[0] if mat and tex and mat[0] != tex else None
+        solid, layers = pieces.setdefault(key, ([], []))
+        if (not mat[1]) if mat else solid_group(name):
             solid.extend(hm.t[at:at + n])
         else:
             layers.append((_layer_order(name), len(layers), hm.t[at:at + n]))
         at += n
     if at != len(hm.t):   # couldn't split it: all see-through, as before
-        solid, layers = [], [(0, 0, list(hm.t))]
-    layers.sort()
-    tris, spans = list(solid), []
-    for _, _, t in layers:
-        spans.append([3 * len(tris), 3 * len(t)])
-        tris.extend(t)
+        pieces = {None: ([], [(0, 0, list(hm.t))])}
     V, N = turn_head(hm, hm.v, hm.n, turns)   # a head pose turns the hair with the head (its own bone weights)
-    out = mesh_json(V, hm.uv, tris, N)
-    out["solid"], out["layers"] = 3 * len(solid), spans
-    return out
+
+    def one(solid, layers):
+        layers = sorted(layers)
+        tris, spans = list(solid), []
+        for _, _, t in layers:
+            spans.append([3 * len(tris), 3 * len(t)])
+            tris.extend(t)
+        out = mesh_json(V, hm.uv, tris, N)
+        out["solid"], out["layers"] = 3 * len(solid), spans
+        return out
+    main = one(*pieces.pop(None, ([], [])))
+    main["more"] = [[t, one(*p)] for t, p in sorted(pieces.items())]
+    return main
 
 
 def mesh_json(V, uv, tris, normals=None):
@@ -1587,6 +1631,58 @@ class Planner:
 
     def _hair_parts(self, key):
         """(mesh name, texture name) for a catalog hair part, from its shape and material records."""
+        return self._hair_materials(key)[:2]
+
+    def _hair_materials(self, key):
+        """(mesh name, texture name, {mesh group: (texture name, blended)}) for a catalog hair part. The groups'
+        materials are the game's own: the part's "override<N>subset" properties name each mesh group's material
+        (a hat on hair has its own texture; strand layers blend, the base doesn't: stdMatAlphaBlendMode). The
+        texture name is the hair's own (its "hair" group's), used for any group without a material."""
+        mesh, tex = self._hair_parts_by_name(key)
+        entry = self.install.idx["gzps"][key]
+        ovr = entry[4] if len(entry) > 4 else []
+        mats = {}
+        if ovr:
+            name, pi = entry[:2]
+            g, i = key.split(":")
+            d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
+            refs = []
+            if d and len(d) >= 12:
+                cnt = struct.unpack_from("<I", d, 8)[0]
+                refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(cnt) if 12 + 16 * k + 16 <= len(d)]
+            for sub, k in ovr:
+                if not sub or not isinstance(k, int) or not 0 <= k < len(refs) or refs[k][0] != T_TXMT:
+                    continue
+                r = self.install.ref(*refs[k][:3])
+                t = _txmt_texture(r) if r else None
+                if t:
+                    mats[sub] = (self._texname(t), _txmt_blended(r))
+            own = mats.get("hair") or next((v for s, v in mats.items() if not v[1] and "hair" in s), None)
+            if own:
+                tex = own[0]
+        return mesh, tex, mats
+
+    def _hair_entry(self, key, style, **extra):
+        """A catalog hair part ready for the page ({"mesh", "tex", "style", ...}, the mesh's "more" pieces with their
+        texture ids), or None if it can't be drawn. A piece whose own texture can't be had is left out."""
+        mname, tname, mats = self._hair_materials(key)
+        hm = self._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+        if not (hm and hm.v and hm.uv and tname):
+            return None
+        htid = self._tid("h", tname)
+        if not self._png(htid, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
+            return None
+        mesh = hair_json(hm, self.__dict__.get("_turns"), mats, tname)
+        more = []
+        for t, piece in mesh.pop("more", []):
+            tid = self._tid("h", t)
+            if self._png(tid, lambda t=t: self.tex.raw(t, TEXTURE_SIZE)):
+                more.append({"mesh": piece, "tex": tid})
+            else:
+                log.info("3D faces: %s: no texture %s for one of its parts", style, t)
+        return dict({"mesh": mesh, "tex": htid, "style": style, "more": more}, **extra)
+
+    def _hair_parts_by_name(self, key):
         name, pi = self.install.idx["gzps"][key][:2]
         g, i = key.split(":")
         refs = []
@@ -2255,72 +2351,66 @@ class Planner:
                 if shown and P.get("skin_guid") == shown.lower() and P.get("tex") and re.match(r"[a-z]{2}face-s\d", P["tex"][0]):
                     tone = min(4, int(P["tex"][0].split("-s")[1][0]))
         brow = random.Random(seed ^ 0xB80).choice(BROW_STYLES)   # the game's brow style isn't inherited
-        need = [a for a, _ in STAGES]
+        need = [a for a, _ in DRAWN_STAGES]   # no baby picture: every newborn has the same plain baby head
         f1 = {(a, sex01): self._shape(Q1, a, sex01, rig) for a in need}
         f2 = {(a, sex01): self._shape(Q2, a, sex01, rig) for a in need}
         if copy:
             faces = {a: copy[0]["shapes"][(a, sex01)] for a in need if (a, sex01) in copy[0]["shapes"]}
             logs = {}
         else:
-            faces, logs = G.child_faces(rig, {k: v for k, v in f1.items() if v}, {k: v for k, v in f2.items() if v}, from1, sex01)
+            faces, logs = G.child_faces(rig, {k: v for k, v in f1.items() if v}, {k: v for k, v in f2.items() if v}, from1, sex01,
+                                        ages=tuple(need))
         prefer = db["by_stem"].get(style) if style else (A["style"] if A["sex"] == sex else B["style"] if B["sex"] == sex else None)
         plan = self.hair_plan(sex, colour if colour != "grey" else "brown", prefer, srnd)
         orng = random.Random(oseed or seed * 7 + 1)   # its own roll, so new outfits keep the same child
         stages = []
-        for k, (age, label) in enumerate(STAGES):
-            self.job = {"pct": pct0 + round(pct_span * k / len(STAGES)), "text": "Making the %s" % label.lower()}
+        for k, (age, label) in enumerate(DRAWN_STAGES):
+            self.job = {"pct": pct0 + round(pct_span * k / len(DRAWN_STAGES)), "text": "Making the %s" % label.lower()}
             href = rig["heads"].get((age, sex)) if rig.get("heads") else self.model.head(age, sex)
             V = faces.get(age)
             if not href or V is None or len(V) != len(href.v):
                 continue
             V = [list(v) for v in V]
-            fp = HEAD_PFX[age] if age in (0, 1, 5) else HEAD_PFX[age] + sex
+            fp = HEAD_PFX[age] if age in (0, 1) else HEAD_PFX[age] + sex
             fp = "af" if fp == "tf" else fp       # the game has no teen-girl skin; it uses the adult one
             hcol = "grey" if age == 4 else colour
-            names = ["%sface-s%d" % (fp, tone), "uuface-eye-" + eye_tex]
-            if age != 5:                          # a baby's face has skin and eyes only
-                names.append("uuface-brow%s-%s" % (brow, hcol))
+            names = ["%sface-s%d" % (fp, tone), "uuface-eye-" + eye_tex, "uuface-brow%s-%s" % (brow, hcol)]
             try:
                 Vp, Np = turn_head(href, V, face_normals(href, V), self.__dict__.get("_turns"))
             except Exception:  # noqa: BLE001 - a head without bone data: shown straight on
                 Vp, Np = V, face_normals(href, V)
             try:
-                morph = face_morphs(href) if age != 5 else None
+                morph = face_morphs(href, V, self.__dict__.get("_turns"))
             except Exception:  # noqa: BLE001
                 morph = None
             stage = {"age": label, "face": dict(mesh_json(Vp, href.uv, href.t, Np), morph=morph),
                      "tex": self._layers(names), "hair": None}
-            parts = ["buhairbald_s%d" % tone if tone < 5 else "buhairbald_skin_s5"] if age == 5 else plan.get(age, [])[:12]
-            for part in parts:
+            for part in plan.get(age, [])[:12]:
                 try:
-                    mname, tname = self._hair_parts(self.hair_names()[part])
-                    hm = self._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+                    stage["hair"] = self._hair_entry(self.hair_names()[part], part)
                 except Exception:  # noqa: BLE001 - an odd hair part: the next one is tried
                     continue
-                if hm and hm.v and hm.uv and tname:
-                    htid = self._tid("h", tname)
-                    if self._png(htid, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
-                        stage["hair"] = {"mesh": hair_json(hm, self.__dict__.get("_turns")), "tex": htid, "style": part}
-                        break
-            if age == 5:
-                stage["body"] = self._baby_body(tone, href)
-            else:
-                choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
-                for okey in ([choices[orng.randrange(len(choices))]] if choices else []) + choices[:3]:
-                    try:
-                        stage["body"] = self.body(okey, age, sex, tone, href)
-                    except Exception:  # noqa: BLE001 - an outfit that can't be drawn: the next one is tried
-                        stage["body"] = None
-                    if stage["body"]:
-                        break
+                if stage["hair"]:
+                    break
+            choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
+            for okey in ([choices[orng.randrange(len(choices))]] if choices else []) + choices[:3]:
+                try:
+                    stage["body"] = self.body(okey, age, sex, tone, href)
+                except Exception:  # noqa: BLE001 - an outfit that can't be drawn: the next one is tried
+                    stage["body"] = None
+                if stage["body"]:
+                    break
             stages.append(stage)
+        # as a baby: every newborn has the same plain baby head in the game, so only its colours tell babies apart
+        baby_look = {"skin": [skin_name, self._swatch("%sface-s%d" % (HEAD_PFX[5], tone))],
+                     "eyes": [eye_name, self._swatch("uuface-eye-" + eye_tex, eye=True)]}
         who = {True: w1, False: w2}
         regions = {} if copy else {r: who[v] for r, v in from1.items()}
         if regions:
             regions["cheekbones"], regions["cheeks"] = regions["eyes"], regions["mouth"]
         carried = lambda kind, pair, dflt: name(kind, pair[1], dflt) if pair[1] and pair[1].lower() != pair[0].lower() else ""
         rng2 = baby.get("2") or ["", ""]
-        return {"seed": seed, "sex": sex, "hair": hair_name, "eyes": eye_tex, "eye_name": eye_name, "skin": tone,
+        return {"seed": seed, "sex": sex, "hair": hair_name, "eyes": eye_tex, "eye_name": eye_name, "skin": tone, "baby": baby_look,
                 "skin_name": skin_name, "brow": brow, "custom": custom,
                 "carries": {"hair": carried("hair", hair, ""), "eyes": carried("eye", eyes, "")},
                 "style": db["label"].get(prefer) if style else None,
@@ -2330,34 +2420,36 @@ class Planner:
                         "skin": skin_name, "skin_range": [name("skin", rng2[0], ""), name("skin", rng2[1], "")]},
                 "stages": stages, "log": {str(a): v for a, v in logs.items()}}
 
-    def _baby_body(self, tone, head):
-        """A baby's body from the chest up: the game's bare baby body in their skin tone (babies wear a nappy
-        lower down, out of the picture). None if the install hasn't got it."""
-        try:
-            mesh = self._mesh("bubodynaked")
-            if not mesh or not mesh.v or not mesh.uv:
-                return None
-            tex = self._layers(["bubodynaked-nude-s%d" % max(1, min(5, tone))])
-            if not tex:
-                return None
-            zs = [p[2] for p in head.v]
-            cut = min(zs) - 1.6 * (max(zs) - min(zs))
-            V, Nm = [list(p) for p in mesh.v], [list(n) for n in mesh.n] if len(mesh.n) == len(mesh.v) else None
+    def _swatch(self, name, eye=False):
+        """"#rrggbb": the colour of a game texture, for a colour chip: a skin's average colour where it's solid, or
+        an eye texture's iris. An eye texture also holds the eyelids and the white of the eye, the same in every
+        eye colour, so the iris is where it differs from another eye colour's texture (dark brown's, or dark
+        blue's for dark brown itself). None if the texture can't be had."""
+        cache = self.__dict__.setdefault("_swatches", {})
+        if (name, eye) not in cache:
+            got = None
             try:
-                V, Nm = turn_head(mesh, V, Nm or face_normals(mesh, V), self.__dict__.get("_turns"))
-            except Exception:  # noqa: BLE001 - no bones to turn: straight on
-                pass
-            keep = [t for t in mesh.t if min(V[t[0]][2], V[t[1]][2], V[t[2]][2]) > cut]
-            used = sorted({j for t in keep for j in t})
-            if not used:
-                return None
-            new = {j: n for n, j in enumerate(used)}
-            nor = [Nm[j] for j in used] if Nm and len(Nm) == len(V) else None
-            part = mesh_json([V[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in keep], nor)
-            return {"parts": [{"mesh": part, "tex": tex}], "outfit": "bubodynaked"}
-        except Exception as e:  # noqa: BLE001
-            log.info("3D faces: the baby's body couldn't be shown: %s", e)
-            return None
+                t = self.tex.rgba(name, 128)
+                if t:
+                    px = t[2]
+                    ref = None
+                    if eye:
+                        other = "uuface-eye-dkblue" if name.endswith("-dkbrown") else "uuface-eye-dkbrown"
+                        r2 = self.tex.rgba(other, 128)
+                        ref = r2[2] if r2 and r2[:2] == t[:2] else None
+                    acc, n = [0.0, 0.0, 0.0], 0
+                    for k in range(0, len(px), 4):
+                        if px[k + 3] < 128:
+                            continue
+                        if ref is not None and sum(abs(px[k + c] - ref[k + c]) for c in range(3)) < 30:
+                            continue   # the same in both: eyelid, white or pupil, not the iris
+                        acc[0] += px[k]; acc[1] += px[k + 1]; acc[2] += px[k + 2]; n += 1
+                    if n:
+                        got = "#%02x%02x%02x" % tuple(round(c / n) for c in acc)
+            except Exception as e:  # noqa: BLE001 - no chip colour: the page shows the name alone
+                log.info("3D faces: no colour for %s: %s", name, e)
+            cache[(name, eye)] = got
+        return cache[(name, eye)]
 
     def _parent_face(self, P, genes, seed, outfit="everyday", orng=None, rig=None):
         """A parent's own face as the game stored it for their age (an elder's elder face), skin, eyes, brows and
@@ -2376,7 +2468,7 @@ class Planner:
                 V = place(href, off) if off and len(off) == len(href.v) else [list(v) for v in href.v]
             V = [list(v) for v in V]
             Vp, Np = turn_head(href, V, face_normals(href, V), self.__dict__.get("_turns"))
-            entry = {"age": "Parent", "face": dict(mesh_json(Vp, href.uv, href.t, Np), morph=face_morphs(href)),
+            entry = {"age": "Parent", "face": dict(mesh_json(Vp, href.uv, href.t, Np), morph=face_morphs(href, V, self.__dict__.get("_turns"))),
                      "tex": self._layers(names), "hair": None}
             colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
             # the outfits saved for the life stage shown (an elder's saved face is shown with their elder clothes)
@@ -2388,12 +2480,10 @@ class Planner:
             tries += [("plan", part) for part in self.hair_plan(sex, colour, P["style"], random.Random(seed)).get(age, [])[:12]]
             for how, part in tries:
                 try:
-                    mname, tname = self._hair_parts(part if how == "own" else self.hair_names()[part])
-                    hm = self._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
-                    htid = self._tid("h", tname) if tname else None
-                    if hm and hm.v and hm.uv and tname and self._png(htid, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
-                        entry["hair"] = {"mesh": hair_json(hm, self.__dict__.get("_turns")), "tex": htid, "style": self.install.idx["gzps"][part][0] if how == "own" else part,
-                                         "own": how == "own"}
+                    hair = self._hair_entry(part if how == "own" else self.hair_names()[part],
+                                            self.install.idx["gzps"][part][0] if how == "own" else part, own=how == "own")
+                    if hair:
+                        entry["hair"] = hair
                         break
                 except Exception:  # noqa: BLE001 - an odd hair part (custom content): the next one is tried
                     continue

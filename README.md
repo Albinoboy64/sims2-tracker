@@ -309,11 +309,12 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   button in Game mods. **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker
-  has of them. **3D faces** shows one possible child as a baby, toddler, child,
-  teen, adult and elder, made from the two parents' saved faces exactly the way
+  has of them. **3D faces** shows one possible child as a toddler, child, teen,
+  adult and elder, made from the two parents' saved faces exactly the way
   the game blends them at birth (checked point for point against a real baby),
   with the game's own skin, eyes, eyebrows and hairstyles, lit like the game's
-  own portraits. **📌 Choose who a face part comes from** shows children with,
+  own portraits. Every newborn has the same face in the game, so the baby is shown
+  as its skin and eye colours instead. **📌 Choose who a face part comes from** shows children with,
   say, their mum's nose, and **Show possible twins** adds a second child. The
   parents show their stubble, beards and make-up as the game paints them. Drag a
   face to turn it, roll again for another child, and choose a girl or a boy and a

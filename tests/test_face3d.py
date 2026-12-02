@@ -143,6 +143,27 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(j["solid"], 3)
         import base64
         self.assertEqual(struct.unpack("<6H", base64.b64decode(j["tri"])), (2, 1, 0, 0, 1, 2), "the solid base comes first")
+        self.assertEqual(j["more"], [], "one texture: no other pieces")
+
+    def test_hair_groups_follow_their_own_materials(self):
+        # the game's materials say how a group is drawn, whatever its name: a hat has its own texture and is solid
+        m = face3d.Mesh(gmdc_bytes([(0, 0, 0), (1, 0, 0), (0, 0, 1)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]))
+        m.groups, m.group_sizes, m.n = ["hair", "hat", "hair_alpha3", "odd"], [1, 1, 1, 1], []
+        m.t = [(0, 1, 2), (1, 2, 0), (2, 0, 1), (0, 2, 1)]
+        mats = {"hair": ("afhair-red", False), "hat": ("afhair-hat", False), "hair_alpha3": ("afhair-red", True),
+                "odd": ("afhair-red", True)}
+        import base64
+        j = face3d.hair_json(m, None, mats, "afhair-red")
+        self.assertEqual(j["solid"], 3)
+        self.assertEqual(len(j["layers"]), 2, "a group named like a base but with a blending material is a layer")
+        self.assertEqual(struct.unpack("<3H", base64.b64decode(j["tri"])[:6]), (0, 1, 2))
+        self.assertEqual([t for t, _ in j["more"]], ["afhair-hat"])
+        hat = j["more"][0][1]
+        self.assertEqual((hat["solid"], hat["layers"]), (3, []))
+        self.assertEqual(struct.unpack("<3H", base64.b64decode(hat["tri"])), (1, 2, 0))
+        self.assertTrue(face3d._txmt_blended(b"..stdMatAlphaBlendMode\x05blend.."))
+        self.assertFalse(face3d._txmt_blended(b"..stdMatAlphaBlendMode\x04none.."))
+        self.assertFalse(face3d._txmt_blended(b"no such property"))
 
     def test_index_joined_in_the_games_load_order(self):
         def found(mesh_off, hair, idr=None):
@@ -275,6 +296,28 @@ class Face3dTests(unittest.TestCase):
         V2, _ = face3d.turn_head(m, m.v, m.n, {6: (10.0, 0.0, 0.0), 7: (0.0, 0.0, 0.0)})
         self.assertNotAlmostEqual(V2[0][1], 0.1, places=3, msg="a neck turn carries the head with it")
         self.assertEqual([round(c, 9) for c in V2[2]], [0.0, 0.1, 1.2])
+        # an expression on a turned head: its moves turn with the face, so turned face + turned moves is the
+        # expressed face turned (the order the game's bones work in), not the straight moves added to it
+        m.groups = ["face"]
+        m._g["morphs"] = [("faceblends", "smile")]
+        slots = struct.pack("<16B", *([0, 0, 0, 0] * 4))
+        moves = struct.pack("<12f", 0.0, 0.0, 0.02, 0.0, 0.03, 0.0, 0.01, 0.0, 0.0, 0.0, 0.02, 0.01)
+        m._g["els"] += [(face3d.E_MORPH_SLOTS, 0, slots), (face3d.E_MORPH_DELTAS, 0, moves)]
+        m._g["links"] = [([0, 1, 2, 3], 4)]
+        turns = {6: (8.0, 0.0, 3.0), 7: (25.0, -10.0, 0.0)}
+        V = [list(p) for p in m.v]
+        plain = face3d.face_morphs(m)
+        turned = face3d.face_morphs(m, V, turns)
+        d = lambda j: struct.unpack("<%df" % (12 * len(V)), base64.b64decode(j["d"]))
+        import base64
+        start, _ = face3d.turn_head(m, V, None, turns)
+        raw = struct.unpack("<12f", moves)
+        expressed, _ = face3d.turn_head(m, [[p[c] + raw[3 * i + c] for c in range(3)] for i, p in enumerate(V)], None, turns)
+        got = d(turned)
+        for i in range(len(V)):
+            for c in range(3):
+                self.assertAlmostEqual(start[i][c] + got[12 * i + c], expressed[i][c], places=6)
+        self.assertEqual(d(plain)[:3], raw[:3], "no pose: the game's own moves")
 
     def test_big_meshes_use_32_bit_indices(self):
         V = [(0.0, 0.0, 0.0)] * 70000
@@ -539,6 +582,32 @@ class BirthTests(unittest.TestCase):
     def test_baby_stage(self):
         self.assertEqual(face3d.STAGES[0], (5, "Baby"))
         self.assertEqual(face3d.HEAD_PFX[5], "bu")
+        # every newborn has the game's plain baby head: no 3D baby, its colours instead
+        self.assertEqual(face3d.DRAWN_STAGES[0], (0, "Toddler"))
+        self.assertNotIn(5, [a for a, _ in face3d.DRAWN_STAGES])
+        mum = self.sim("f", ["Black", "Black"], ["Green", "Green"], "Light")
+        dad = self.sim("m", ["Red", "Red"], ["Green", "Green"], "Light")
+        self.p._swatches = {("buface-s1", False): "#c79378", ("uuface-eye-green", True): "#355b4e"}
+        kid = self.child(3, mum, dad)
+        self.assertEqual(kid["baby"], {"skin": ["Light", "#c79378"], "eyes": ["Green", "#355b4e"]})
+
+    def test_swatch_of_an_eye_is_its_iris(self):
+        # the eyelid and white are the same in every eye colour's texture: only what differs counts
+        lid, white = (200, 150, 140, 255), (230, 230, 230, 255)
+        green, brown, blue = (40, 120, 80, 255), (90, 60, 40, 255), (40, 60, 120, 255)
+        tex = {"uuface-eye-green": [lid, white, green, green], "uuface-eye-dkbrown": [lid, white, brown, brown],
+               "uuface-eye-dkblue": [lid, white, blue, blue], "buface-s1": [(200, 150, 120, 255), (0, 0, 0, 0)]}
+
+        class T:
+            def rgba(self, name, want):
+                px = tex.get(name)
+                return (len(px), 1, bytes(c for p in px for c in p)) if px else None
+        self.p.tex = T()
+        self.p._swatches = {}
+        self.assertEqual(self.p._swatch("uuface-eye-green", eye=True), "#287850")
+        self.assertEqual(self.p._swatch("uuface-eye-dkbrown", eye=True), "#5a3c28", "dark brown: told apart from dark blue")
+        self.assertEqual(self.p._swatch("buface-s1"), "#c89678", "skin: its solid texels only")
+        self.assertIsNone(self.p._swatch("uuface-eye-missing", eye=True))
 
 
 if __name__ == "__main__":

@@ -709,6 +709,11 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-kids::before { content: ""; position: absolute; top: 0; border-top: 2px solid var(--line3d);
   left: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); right: calc((100% - (var(--n) - 1) * var(--gap)) / (2 * var(--n))); }
 .f3d-kids figure::before { content: ""; position: absolute; top: -14px; left: 50%; height: 14px; border-left: 2px solid var(--line3d); }
+.f3d-babybox { aspect-ratio: 264 / 320; border-radius: 12px; border: 1px dashed var(--line); background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8%; overflow: hidden; }
+.f3d-babyicon { font-size: clamp(16px, 40cqw, 30px); line-height: 1; }
+.f3d-babybox { container-type: inline-size; }
+.f3d-chip { flex: none; width: clamp(12px, 34cqw, 26px); aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--line); }
 .f3d-desc { font-size: 12.5px; margin: 10px 0 0; display: grid; gap: 4px; }
 .f3d-zoom { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--ink); font-size: 12px; line-height: 1; cursor: zoom-in; padding: 0; }
 .f3d-zoom:hover, .f3d-zoom:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
@@ -1311,7 +1316,8 @@ const TOURS = {
   family: {icon: "🌳", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
     {at: "#treeBtn", title: "🌳 Family Tree", text: "Anyone's family tree, and <b>Legacy</b> mode for following a legacy family: pick a founder and mark heirs, and the table shows each Sim's generation and role."},
     {at: "#relBtn", title: "💞 Relationships", text: "Couples, crushes, best friends and enemies across the whole neighborhood."},
-    {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "👶 Baby Planner", text: "Pick any two Sims (townies too) to see their children: the exact chances for hair, eyes, skin and face parts, by the game's own rules, and <b>3D faces</b> of one possible child at every age from baby to elder, made from the parents' saved faces exactly the way the game blends them."},
+    {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "👶 Baby Planner", text: "Pick any two Sims (townies too) to see their children: the exact chances for hair, eyes, skin and face parts, by the game's own rules, and <b>3D faces</b> of one possible child at every age from toddler to elder, made from the parents' saved faces exactly the way the game blends them."},
+    {go: tourPanel({kind: "baby"}), at: ".f3d-babybox, .f3d-hero, #dBody", title: "👶 As a baby", text: "Every newborn has the same face in the game, so babies only differ by their colours. With the 3D faces showing, the first box shows the baby's <b>skin tone and eye colour</b>; the faces start at toddler."},
     {go: tourPanel({kind: "baby"}), at: "#fbNote, .baby-card, #dBody", title: "🍼 First-Born fix check", text: "Without a fix, the game restarts its genetics dice every time it loads, so the first baby of each play session copies the couple's first child. This note says whether TS2 Extender or Sims2RPC (the mods that fix it) is in your game's program folder, with links. Without one, <b>First-Born mode</b> shows the likely copy."},
     {go: tourPanel({kind: "baby"}), at: ".f3d-pins, .f3d-hero, #dBody", title: "📌 Face parts and twins", text: "With the 3D faces showing, <b>📌 Choose who a face part comes from</b> shows children with, say, their mum's nose, and <b>Show possible twins</b> adds a second child. Each face part comes whole from one parent, as in the game."},
     {go: tourPanel({kind: "baby"}), at: "#f3dBig, .f3d-hero, #dBody", title: "⤢ A bigger 3D face", text: "Once the 3D faces are showing, <b>⤢ Bigger view</b> (or the ⤢ on any face, or a double-click) opens one face large. Drag it to turn it sideways or up and down, scroll to zoom, and switch between the parents and each age."},
@@ -1344,6 +1350,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.80", ["👶 Baby Planner: every newborn has the same face in the game, so the baby is now shown as its skin and eye colours, and the 3D faces start at toddler.",
+            "💇 3D faces look more like the game: no more black lines around the hairline, hats and hair pieces get their own textures, and an expression with a head pose no longer bends the face."],
+    [{go: tourPanel({kind: "baby"}), at: ".f3d-babybox, .f3d-hero, #dBody", title: "👶 As a baby", text: "Every newborn has the same face in the game, so babies only differ by their colours. With the 3D faces showing, the first box shows the baby's <b>skin tone and eye colour</b>; the faces start at toddler."}]],
   ["6.79", ["⚠️ TS2 Extender stops the EA app's Ultimate Collection from starting (found in a game test), so the tracker no longer offers it for that edition. If it's installed there, a note says so and Game mods has Undo. The Legacy Collection keeps TS2 Extender and the Live link as before.",
             "👶 For the First-Born fix on the Ultimate Collection, the tracker points to Sims2RPC instead."], []],
   ["6.78", ["🔄 Updates are smoother: the tracker restarts by itself after Update Now and the page comes back on the new version. If a new version ever fails to start, the one before is put back and the tracker tells you once.",
@@ -4893,17 +4902,24 @@ function f3dShow(d, A, B) {
   const parent = (p, i) => `<figure>${d.parents?.[i] ? `<canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(p.first)}, from their saved face"></canvas>${big("p" + i, p.first)}`
       : faceHtml(p, "big", true)}<figcaption><b>${esc(p.first)}</b><br>${esc(role(i))}</figcaption></figure>`;
   const kid = d.sex === "f" ? "daughter" : "son";
+  // As a baby: in the game every newborn has the same plain baby head, so only its skin and eye colours differ
+  const chip = ([name, hex], what) => `<span class="f3d-chip" style="background:${/^#[0-9a-f]{6}$/i.test(hex || "") ? hex : "transparent"}" title="${esc(`${name || "?"} ${what}`)}"></span>`;
+  const babyWords = c => `${(c.baby.skin[0] || "?").toLowerCase()} skin and ${(c.baby.eyes[0] || "?").toLowerCase()} eyes`;
+  const babyFig = c => c?.baby ? `<figure role="listitem" class="f3d-baby"><div class="f3d-babybox" role="img" aria-label="As a baby: ${esc(babyWords(c))}">`
+      + `<span class="f3d-babyicon" aria-hidden="true">👶</span>${chip(c.baby.skin, "skin")}${chip(c.baby.eyes, "eyes")}</div>`
+      + `<figcaption>Baby</figcaption></figure>` : "";
   out.innerHTML = `<div class="f3d-tree">`
     + `<div class="f3d-par" role="group" aria-label="The parents">${parent(A, 0)}<div class="wed" aria-hidden="true"><span>♥</span></div>${parent(B, 1)}</div>`
     + `<div class="f3d-down" aria-hidden="true"></div>`
-    + `<div class="f3d-kids" role="list" style="--n:${d.stages.length}">` + d.stages.map((s, i) =>
+    + `<div class="f3d-kids" role="list" style="--n:${d.stages.length + (d.baby ? 1 : 0)}">` + babyFig(d) + d.stages.map((s, i) =>
       `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="Their ${kid} as ${esc(aAge(s.age))}"></canvas>${big("k" + i, `their ${kid} as ${aAge(s.age)}`)}<figcaption>${esc(s.age)}</figcaption></figure>`).join("")
     + `</div>`
     + (d.twin ? `<p class="f3d-twinhead">👯 And a possible twin (${d.twin.sex === "f" ? "a girl" : "a boy"}): ${esc(d.twin.hair.toLowerCase())} hair · ${esc(f3dEye(d.twin.eyes))} eyes · ${esc((d.twin.skin_name || "tone " + d.twin.skin).toLowerCase())} skin</p>`
-      + `<div class="f3d-kids" role="list" style="--n:${d.twin.stages.length}">` + d.twin.stages.map((s, i) =>
+      + `<div class="f3d-kids" role="list" style="--n:${d.twin.stages.length + (d.twin.baby ? 1 : 0)}">` + babyFig(d.twin) + d.twin.stages.map((s, i) =>
         `<figure role="listitem"><canvas width="264" height="320" data-f3dt="${i}" aria-label="The twin as ${esc(aAge(s.age))}"></canvas><figcaption>${esc(s.age)}</figcaption></figure>`).join("") + `</div>` : "")
     + `</div>`
     + `<div class="f3d-desc"><div class="looks">${d.sex === "f" ? "👧 Their daughter" : "👦 Their son"}, at every age · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · ${esc((d.skin_name || "tone " + d.skin).toLowerCase())} skin</div>`
+    + (d.baby ? `<div class="hint">👶 As a baby: ${esc(babyWords(d))}. Every newborn has the same face in the game, so babies only differ by their colours; the faces start at toddler.</div>` : "")
     + (d.carries?.hair || d.carries?.eyes ? `<div class="hint">Also carries ${[d.carries.hair ? `${esc(d.carries.hair.toLowerCase())} hair` : "", d.carries.eyes ? `${esc(d.carries.eyes.toLowerCase())} eyes` : ""].filter(Boolean).join(" and ")} (hidden, for their own children)</div>` : "")
     + reg
     + (d.dominant?.length ? `<div class="hint">Dominant face parts (favoured in their own children): ${esc(d.dominant.join(", "))}</div>` : "")
@@ -5005,7 +5021,7 @@ void main() {
   vec3 col = min(c.rgb * min(F3D_EXPOSURE * dif, vec3(1.0)) + F3D_EXPOSURE * spec, vec3(1.0));
   gl_FragColor = vec4(col, cut > 0.0 ? clamp((c.a - cut) / 0.24 + 0.5, 0.0, 1.0) : cut == 0.0 ? c.a : 1.0);
 }`.replace(/F3D_EXPOSURE/g, "0.8");   // overall brightness, matched by eye to the game's own portraits of the same Sims
-/* A game texture as a canvas: fetched once as the game stores it (DXT1/3/5 blocks or plain RGBA, see
+/* A game texture ({w, h, rgba}): fetched once as the game stores it (DXT1/3/5 blocks or plain RGBA, see
    Planner._png in face3d.py), decoded here (in the browser, off the tracker's own process) and shared by every
    face that uses it. Null if it can't be had. */
 const F3D_TEX = new Map();
@@ -5019,15 +5035,42 @@ function f3dTex(id) {
       if (v.getUint32(0, true) !== 0x58543253) return null;   // "S2TX"
       const w = v.getUint32(4, true), h = v.getUint32(8, true), fmt = v.getUint32(12, true);
       const data = new Uint8Array(buf, 16), rgba = fmt ? f3dDxt(data, w, h, fmt) : new Uint8ClampedArray(buf, 16, w * h * 4);
-      const cv = document.createElement("canvas");
-      cv.width = w; cv.height = h;
-      cv.getContext("2d").putImageData(new ImageData(rgba, w, h), 0, 0);
-      return cv;
+      // kept as the game's own bytes: a 2D canvas would store them premultiplied, turning the colour of every
+      // see-through texel black (the game's hair keeps its colour there), which showed as dark hair edges
+      return {w, h, rgba: new Uint8Array(rgba.buffer, rgba.byteOffset, w * h * 4)};
     }).catch(() => null);
     F3D_TEX.set(id, got);
     got.then(cv => { if (!cv && F3D_TEX.get(id) === got) F3D_TEX.delete(id); });   // a failure isn't kept: tried again next time
   }
   return F3D_TEX.get(id);
+}
+/* A face's texture layers (skin, then eyes, brows...) painted one over another, each stretched to the first's
+   size (bilinear) and laid on by its own transparency. The skin's own colour stays where it is see-through
+   (the face is drawn solid, its transparency unused), never black. */
+function f3dLayers(imgs) {
+  const base = imgs[0], w = base.w, h = base.h, out = new Uint8Array(base.rgba);
+  for (const img of imgs.slice(1)) {
+    if (!img) continue;
+    const {w: lw, h: lh, rgba: L} = img, sx = lw / w, sy = lh / h;
+    for (let y = 0; y < h; y++) {
+      const fy = Math.max(0, Math.min(lh - 1, (y + 0.5) * sy - 0.5)), y0 = Math.floor(fy), y1 = Math.min(lh - 1, y0 + 1), ty = fy - y0;
+      for (let x = 0; x < w; x++) {
+        const fx = Math.max(0, Math.min(lw - 1, (x + 0.5) * sx - 0.5)), x0 = Math.floor(fx), x1 = Math.min(lw - 1, x0 + 1), tx = fx - x0;
+        const a = 4 * (y0 * lw + x0), b = 4 * (y0 * lw + x1), c = 4 * (y1 * lw + x0), d = 4 * (y1 * lw + x1);
+        const wa = (1 - tx) * (1 - ty), wb = tx * (1 - ty), wc = (1 - tx) * ty, wd = tx * ty;
+        // weighted by transparency, so a see-through texel's colour doesn't bleed into its neighbours
+        const al = (L[a + 3] * wa + L[b + 3] * wb + L[c + 3] * wc + L[d + 3] * wd) / 255;
+        if (al <= 0) continue;
+        const o = 4 * (y * w + x);
+        for (let k = 0; k < 3; k++) {
+          const col = (L[a + k] * L[a + 3] * wa + L[b + k] * L[b + 3] * wb + L[c + k] * L[c + 3] * wc + L[d + k] * L[d + 3] * wd) / (255 * al);
+          out[o + k] = Math.round(col * al + out[o + k] * (1 - al));
+        }
+        out[o + 3] = Math.round(255 * al + out[o + 3] * (1 - al));
+      }
+    }
+  }
+  return {w, h, rgba: out};
 }
 /* DXT1 (4), DXT3 (5) and DXT5 (8) blocks to RGBA: the same as face3d.dxt_decode. */
 function f3dDxt(d, w, h, fmt) {
@@ -5130,6 +5173,8 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   const add = (m, kind, texIds) => { const b = m && build(m); if (b) parts.push(Object.assign(b, {kind, texIds})); };   // one that can't be drawn is left out
   for (const bp of stage.body?.parts || (stage.body ? [stage.body] : [])) add(bp.mesh, "body", bp.tex);   // an outfit: one piece per material
   parts.push(face);
+  // a hairstyle's parts with a texture of their own (a hat: the game gives it its own material) go first, solid
+  for (const hp of stage.hair?.more || []) add(hp.mesh, "hair", hp.tex);
   add(stage.hair?.mesh, "hair", stage.hair?.tex);
   // Frame the picture on the face. Without shoulders: the face fills it, centred a little above the middle
   // for the hair. With shoulders: like the game's portraits, the head in the top half, shoulders below.
@@ -5141,7 +5186,10 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   const cz = stage.body ? z0 + 0.3 * (z1 - z0) : (z0 + z1) / 2 + 0.12 * (z1 - z0);
   const upload = (part, src) => {
     part.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part.tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    // the game's bytes as they are (colour not multiplied by transparency), so filtering and the smaller copies
+    // below mix the game's own colours at strand edges, not black
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, src.w, src.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src.rgba);
     // hair textures tile; a face or outfit fills its texture once, so its edges mustn't pick up the opposite edge
     const wrap = part.kind === "hair" ? gl.REPEAT : gl.CLAMP_TO_EDGE;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
@@ -5149,7 +5197,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     // Smaller copies of the texture for when it's drawn small (game textures are powers of two), so skin
     // and hair don't shimmer; and sharper at an angle where the graphics card can.
     const pot = n => n > 0 && (n & (n - 1)) === 0;
-    if (pot(src.width) && pot(src.height)) {
+    if (pot(src.w) && pot(src.h)) {
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       const an = gl.getExtension("EXT_texture_filter_anisotropic");
@@ -5166,11 +5214,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
       if (!imgs[0] || gl.isContextLost()) return;
       if (imgs.length === 1) return upload(part, imgs[0]);
       // the face's layers painted over the skin in the game's order, each stretched to the skin's size
-      const cv = document.createElement("canvas");
-      cv.width = imgs[0].width; cv.height = imgs[0].height;
-      const c2 = cv.getContext("2d");
-      imgs.forEach(img => img && c2.drawImage(img, 0, 0, cv.width, cv.height));
-      upload(part, cv);
+      upload(part, f3dLayers(imgs));
     }).then(() => { if (part === face) onReady?.(); });
   };
   // Expressions: each point of the face moves by up to 4 of the game's blend shapes, as much as the expression
@@ -5228,6 +5272,9 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
       // front ones), as the game draws its "blend" hair materials
       const solid = pt.kind === "hair" ? Math.min(pt.solid ?? 0, pt.count) : pt.count;
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      // hair lies just on the scalp: nudged towards the viewer by a hair's breadth of depth, so where the two
+      // meet the scalp never flickers through (the points themselves don't move)
+      if (pt.kind === "hair") { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); } else gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.uniform1f(loc.cut, -1.0);
       if (solid) gl.drawElements(gl.TRIANGLES, solid, pt.type, 0);
       if (solid < pt.count) {
@@ -5235,10 +5282,15 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.uniform1f(loc.cut, pt.solid == null ? 0.5 : 0.0);
         gl.enable(gl.CULL_FACE);
+        // See-through layers don't hide what's drawn after them: they're laid on in order, inner first. (When they
+        // did, a strand's nearly clear edge blocked the strands behind it, so the dark backdrop showed through as
+        // black outlines along the hair.) They're still hidden behind the face and the solid hair.
+        gl.depthMask(false);
         for (const [start, count] of layers) for (const side of [gl.FRONT, gl.BACK]) {
           gl.cullFace(side);
           gl.drawElements(gl.TRIANGLES, count, pt.type, start * pt.size);
         }
+        gl.depthMask(true);
         gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
       }
     });
