@@ -24,7 +24,7 @@ except ImportError:   # a dev-only checker
 
 @unittest.skipIf(lua51 is None, "lupa isn't installed (a dev-only Lua checker)")
 class ProbeTests(unittest.TestCase):
-    def test_watch_reads_npc_types_and_money_and_only_reads(self):
+    def test_watch_reads_npc_types_and_globals_and_never_calls_money_functions(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
         L = lua51.LuaRuntime(unpack_returned_tuples=True)
@@ -60,10 +60,11 @@ class ProbeTests(unittest.TestCase):
         g.GetPersonData = fn(person)
         g.GetPersonMotive = fn(lambda o, m, *_: 0)
         g.GetObjectName = fn(lambda o, *_: sims.get(o, "Chair"))
-        g.GetSimulatorGlobal = fn(lambda i, *_: {9: 7, 10: 11}.get(i, 0))
+        g.GetSimulatorGlobal = fn(lambda i, *_: {9: 7, 10: 11, 13: state["funds"]}.get(i, 0))
         g.GetNeighborRelationship = fn(lambda *_: 0)
-        g.GetFamilyFunds = fn(lambda *a: state["funds"])
-        g.GetLastSavedFunds = fn(lambda *a: 20_000)
+        money_calls = []      # calling these with guessed arguments closed the real game (game test 1)
+        g.GetFamilyFunds = fn(lambda *a: money_calls.append("GetFamilyFunds") or state["funds"])
+        g.GetLastSavedFunds = fn(lambda *a: money_calls.append("GetLastSavedFunds") or 20_000)
         g.SetFamilyFunds = fn(lambda *a: written.append(a))
         g.SetFunds = fn(lambda *a: written.append(a))
         world = L.eval("{}")
@@ -88,13 +89,13 @@ class ProbeTests(unittest.TestCase):
         state["funds"] += 1000            # kaching
         frames(40)
         self.assertEqual(written, [], "the probe never calls a Set function")
+        self.assertEqual(money_calls, [], "the probe never calls a money function")
         with open(os.path.join(tmp, "TS2Tracker", "probe.json"), encoding="utf-8") as f:
             p = json.load(f)
         s = probe.watch_summary(p)
         self.assertEqual(s["npc"].get("N001_User00099 - Shrink"), [32])
-        self.assertIn("GetFamilyFunds", s["money_changed"])
-        self.assertEqual(s["money_changed"]["GetFamilyFunds"], [1000])
-        self.assertNotIn("GetLastSavedFunds", s["money_changed"])
+        self.assertEqual(s["globals_changed"], {"13": [1000]})
+        self.assertIn("GetLastSavedFunds", p["runs"]["money_fns"].values())   # still listed by name
 
 
 if __name__ == "__main__":

@@ -62,8 +62,8 @@ def _val(call):
 
 
 def watch_summary(p):
-    """From the probe's watch: {"npc": {Sim name: [NPC types seen]}, "money_changed": {function: [changes]}}.
-    A money function counts when it answered a number every time (with the family id, else with no argument)."""
+    """From the probe's watch: {"npc": {Sim name: [NPC types seen]}, "globals_changed": {global: [changes]}}.
+    A cheat's money shows as a global jumping by 1,000 (kaching) or 50,000 (motherlode); clock globals change too."""
     w = (p.get("runs") or {}).get("watch") or {}
     rows = [w[k] for k in sorted(w, key=lambda k: int(k))] if isinstance(w, dict) else list(w)
     npc, series = {}, {}
@@ -72,17 +72,16 @@ def watch_summary(p):
             name, t = _val(sim.get("name")), _val(sim.get("npc"))
             if name is not None and t is not None and t not in npc.setdefault(name, []):
                 npc[name].append(t)
-        for fn, d in (row.get("money") or {}).items():
-            for how in ("fam", "none"):
-                series.setdefault((fn, how), []).append(_val(d.get(how)))
+        for i, v in (row.get("globals") or {}).items():
+            series.setdefault(str(i), []).append(v)
     changed = {}
-    for (fn, how), vals in series.items():
-        if fn in changed or not vals or not all(isinstance(v, (int, float)) for v in vals):
+    for i, vals in series.items():
+        if not all(isinstance(v, (int, float)) for v in vals):
             continue
         deltas = [b - a for a, b in zip(vals, vals[1:]) if b != a]
         if deltas:
-            changed[fn] = deltas
-    return {"npc": npc, "money_changed": changed}
+            changed[i] = deltas
+    return {"npc": npc, "globals_changed": changed}
 
 
 def report(docs, hood_dir):
@@ -104,7 +103,10 @@ def report(docs, hood_dir):
         print("   Sims on the lot:", {k: (v.get("name") or {}).get("r") for k, v in (run.get("sims") or {}).items()})
         print("   motives:", {k: {i: (x.get("r") or {}).get("1", x.get("err")) for i, x in m.items() if isinstance(x, dict)} for k, m in (run.get("motives") or {}).items()})
     print("money read functions found:", runs.get("money_fns"))
-    print("watch:", json.dumps(watch_summary(p), indent=1), "errors:", runs.get("watch_error"))
+    ws = watch_summary(p)
+    print("watch:", json.dumps(ws, indent=1), "errors:", runs.get("watch_error"))
+    print("globals that jumped like a money cheat:",
+          {i: d for i, d in ws["globals_changed"].items() if any(x in (1000, 50000) for x in d)})
     g = runs.get("g")
     if isinstance(g, dict):
         print("Lua tables:", sorted(k for k, v in g.items() if isinstance(v, dict)))

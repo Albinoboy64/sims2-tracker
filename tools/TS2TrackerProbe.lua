@@ -256,9 +256,9 @@ end
 
 -- ---------- the watch (Challenges release 2) ----------
 -- From 95 s after a lot loads, every 30 s for an hour: each Sim on the lot (NPC type, person data 155; aspiration
--- 46; age 58; name), and what every read function whose name says money, funds, budget or cash answers, with no
--- argument and with the household's family id. So a visiting Shrink and a cheat's money jump show up.
--- Only functions whose names start with "Get" are ever called.
+-- 46; age 58; name), and simulator globals 0-63. So a visiting Shrink and a cheat's money jump show up.
+-- Functions whose names say money, funds, budget or cash are only LISTED, never called: calling GetLastSavedFunds
+-- with guessed arguments closed the real game (game test 1, 2026-12-02); pcall can't catch that.
 local money_fns, nmoney, watch, nwatch = {}, 0, {}, 0
 local function moneyish(k)
   local lk = string.lower(k)
@@ -286,9 +286,7 @@ local function money_candidates()
 end
 local function do_watch()
   if nwatch >= 150 then return end
-  local w = {t = now(), up = up, sims = {}, money = {}}
-  local fam = call("GetSimulatorGlobal", 9)
-  local famid = fam.ok and fam.r[1] or nil
+  local w = {t = now(), up = up, sims = {}, globals = {}}
   local xs = call("nWorld.GetNumTilesX"); local ys = call("nWorld.GetNumTilesY")
   local X = (xs.ok and tonumber(xs.r[1])) or 40
   local Y = (ys.ok and tonumber(ys.r[1])) or 40
@@ -312,8 +310,9 @@ local function do_watch()
       end
     end
   end
-  for i = 1, nmoney do
-    w.money[money_fns[i]] = {none = call(money_fns[i]), fam = call(money_fns[i], famid)}
+  for i = 0, 63 do
+    local r = call("GetSimulatorGlobal", i)
+    if r.ok then w.globals[tostring(i)] = r.r[1] end
   end
   nwatch = nwatch + 1
   watch[nwatch] = w
