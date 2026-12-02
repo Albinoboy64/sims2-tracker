@@ -163,7 +163,7 @@ class Face3dTests(unittest.TestCase):
     def test_neck_ring_stays_put(self):
         class Head:   # a tube: an open ring at the bottom (z 0) and one at the top (z 1)
             v = [(1, 0, 0), (0, 1, 0), (-1, 0, 0), (1, 0, 1), (0, 1, 1), (-1, 0, 1)]
-            t = [(0, 1, 4), (0, 4, 3), (1, 2, 5), (1, 5, 4)]
+            t = [(0, 1, 4), (0, 4, 3), (1, 2, 5), (1, 5, 4), (2, 0, 3), (2, 3, 5)]   # closed all round
         h = Head()
         V = face3d.place(h, [(0.5, 0, 0)] * 6)
         self.assertEqual(V[:3], [[1, 0, 0], [0, 1, 0], [-1, 0, 0]], "the ring at the bottom of the neck doesn't move")
@@ -244,6 +244,14 @@ class Face3dTests(unittest.TestCase):
         self.assertGreater(left_hand[1], 0.0, "elbows bend forward")
         self.assertEqual(neck, [0.0, 0.0, 1.6], "the rest of the body stays put")
         self.assertAlmostEqual(math.dist(upper, J[10]), 0.14, places=6, msg="the arm keeps its length")
+
+    def test_only_the_neck_ring_is_held(self):
+        class Head:   # a short tube: the neck ring at the bottom, and a "mouth" opening only 4 cm above it
+            v = [(1, 0, 0), (0, 1, 0), (-1, 0, 0), (1, 0, 0.04), (0, 1, 0.04), (-1, 0, 0.04)]
+            t = [(0, 1, 4), (0, 4, 3), (1, 2, 5), (1, 5, 4), (2, 0, 3), (2, 3, 5)]   # closed all round
+        w = face3d.neck_weights(Head())
+        self.assertEqual(w[:3], [0.0, 0.0, 0.0], "the neck ring stays where the game has it")
+        self.assertEqual(w[3:], [1.0, 1.0, 1.0], "the mouth keeps its shape, however close to the chin")
 
     def test_face_layers_in_the_games_order(self):
         def prop(name, value):

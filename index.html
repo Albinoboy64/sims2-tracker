@@ -1264,6 +1264,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.64", ["👄 Mouths fixed in the Baby Planner's 3D faces: toddlers' lips kept the game's plain shape instead of the child's own. Parents are now shown with the exact face the game saved for them.",
+            "👕 Clothes at the game's own sharpness: outfits and skin now use the game's full-size pictures (1024 pixels, four times as wide as before)."], []],
   ["6.63", ["🧍 The Baby Planner's 3D Sims now stand like they do in the game, arms relaxed by their sides, instead of the stiff T pose the outfits are made in. Shoulders and sleeves bend with the game's own bone weights."], []],
   ["6.62", ["⚡ Safe on any PC: the tracker only uses extra processor cores when there's memory to spare (always leaving 1 GB free, or 2 GB while The Sims 2 runs), and works as before on small PCs.",
             "⚡ Finding similar faces for a whole neighborhood is about four times faster, and each 3D child appears a little sooner.",
@@ -4364,7 +4366,8 @@ void main() {
 const F3D_TEX = new Map();
 function f3dTex(id) {
   if (!F3D_TEX.has(id)) {
-    if (F3D_TEX.size > 80) F3D_TEX.delete(F3D_TEX.keys().next().value);   // about 80 MB at most
+    // oldest first, keeping about 160 MB of decoded textures (a 1024-pixel outfit is 4 MB)
+    while (F3D_TEX.size > 40) F3D_TEX.delete(F3D_TEX.keys().next().value);
     F3D_TEX.set(id, fetch(`/api/face3d/tex/${encodeURIComponent(id)}.bin`).then(r => r.ok ? r.arrayBuffer() : null).then(buf => {
       if (!buf || buf.byteLength < 16) return null;
       const v = new DataView(buf);

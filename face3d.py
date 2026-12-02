@@ -347,6 +347,10 @@ def free_memory_mb():
 # What one helper process needs at most (measured peaks: 29-44 MB reading the install, a little more for
 # similar faces), with room to spare; and the free memory always left for Windows and the game.
 HELPER_MB = {"index": 60, "shapes": 90}
+# Textures go to the page at the game's own full size (faces and hair 512, outfits and body skin 1024), at
+# most this wide; the tracker keeps at most TEXTURE_BUDGET bytes of them ready.
+TEXTURE_SIZE = 1024
+TEXTURE_BUDGET = 192 * 2**20
 KEEP_FREE_MB, KEEP_FREE_GAME_MB = 1024, 2048
 
 
@@ -539,14 +543,7 @@ class Textures:
     def raw(self, name, want=256):
         """(w, h, format, data) of a game texture as stored (format 4/5/8: DXT1/3/5 blocks, 0: RGBA), for the
         page to decode on its own (in the browser, in another process); the nearest mip no wider than `want`."""
-        key = ("raw", name, want)
-        if key in self.cache:
-            return self.cache[key]
-        r = self._load(name, want, decode=False)
-        while len(self.cache) > 200:
-            self.cache.pop(next(iter(self.cache)), None)
-        self.cache[key] = r
-        return r
+        return self._load(name, want, decode=False)   # not kept here: the Planner keeps the packed copy
 
     def _load(self, name, want, decode=True):
         tag = (name + "_txtr").encode()
@@ -623,7 +620,9 @@ def vertex_normals(V, T):
 
 def neck_weights(head):
     """How much of a face's reshaping each vertex keeps: 0 on the open ring at the bottom of the neck (where
-    the outfit's neck meets it, so the two stay joined with no gap), rising to 1 a couple of centimetres up."""
+    the outfit's neck meets it, so the two stay joined with no gap), rising to 1 a little way up (2 cm on an
+    adult head, less on smaller ones). The ring is the loop of open edges through the head's lowest point:
+    the mouth and eyes are open loops too, and must keep their shape (a toddler's mouth is close to its chin)."""
     w = head.__dict__.get("_neck_w")
     if w is None:
         key = [tuple(round(x * 2e4) for x in p) for p in head.v]
@@ -632,13 +631,26 @@ def neck_weights(head):
             for e in ((a, b), (b, c), (c, a)):
                 k = tuple(sorted((key[e[0]], key[e[1]])))
                 edges[k] = edges.get(k, 0) + 1
-        open_pts = {p for e, n in edges.items() if n == 1 for p in e}
-        z0 = min(p[2] for p in head.v)
-        ring = [p for j, p in enumerate(head.v) if key[j] in open_pts and p[2] < z0 + 0.05]
+        links = {}
+        for (p, q), n in edges.items():
+            if n == 1:
+                links.setdefault(p, set()).add(q); links.setdefault(q, set()).add(p)
+        pos = {key[j]: p for j, p in enumerate(head.v)}
+        ring = set()
+        if links:
+            start = min(links, key=lambda k: pos[k][2])   # the lowest open point is on the neck ring
+            todo = [start]
+            while todo:
+                k = todo.pop()
+                if k not in ring:
+                    ring.add(k); todo.extend(links[k] - ring)
+        ring = [pos[k] for k in ring]
+        zs = [p[2] for p in head.v]
+        reach = 0.02 * (max(zs) - min(zs)) / 0.24
         w = []
         for p in head.v:
             d = min((math.dist(p, r) for r in ring), default=1.0)
-            w.append(max(0.0, min(1.0, d / 0.02)))
+            w.append(max(0.0, min(1.0, d / reach)))
         head._neck_w = w
     return w
 
@@ -1331,7 +1343,8 @@ class Planner:
         age = 3 if 3 in faces else 7 if 7 in faces else 4 if 4 in faces else None
         if age is None:
             raise ValueError("no stored adult face")
-        p = {"sex": sex, "w": self.model.settings(sex, faces[age], 3), "tex": info["faces"].get(3) or info["faces"].get(4)
+        p = {"sex": sex, "w": self.model.settings(sex, faces[age], 3), "own": faces.get(3) or faces.get(7),
+             "tex": info["faces"].get(3) or info["faces"].get(4)
              or next(iter(info["faces"].values()), None), "style": None, "outfits": info.get("outfits", {}),
              "outfits_by_age": info.get("outfits_by_age", {})}
         db = self._hair_db()
@@ -1349,19 +1362,24 @@ class Planner:
         (the page decodes it; see f3dTex in index.html)."""
         if key not in self.pngs:
             r = maker()
-            while len(self.pngs) > 160:   # oldest first: textures a reply just pointed to stay available
-                self.pngs.pop(next(iter(self.pngs)), None)
-            self.pngs[key] = (b"S2TX" + struct.pack("<3I", *r[:3]) + r[3]) if r else None
+            data = (b"S2TX" + struct.pack("<3I", *r[:3]) + r[3]) if r else None
+            # oldest first, keeping at most TEXTURE_BUDGET bytes (a 1024-pixel body skin is 4 MB): textures a
+            # reply just pointed to are the newest, so they stay available
+            self._png_bytes = self.__dict__.get("_png_bytes", 0) + len(data or b"")
+            while self.pngs and self._png_bytes > TEXTURE_BUDGET:
+                old = self.pngs.pop(next(iter(self.pngs)), None)
+                self._png_bytes -= len(old or b"")
+            self.pngs[key] = data
         return self.pngs[key]
 
-    def _layers(self, names, size=512):
+    def _layers(self, names, size=TEXTURE_SIZE):
         """Picture ids for a face's texture layers (skin first), sent separately at the game's full size
         and painted together by the page; layers the install doesn't have (custom content) are left out.
         [] if even the skin is missing."""
         out = []
         for k, name in enumerate(names):
             tid = "t-" + name
-            tid = tid if size == 512 else "%s-%d" % (tid, size)
+            tid = tid if size == TEXTURE_SIZE else "%s-%d" % (tid, size)
             if re.fullmatch(r"[a-z0-9_\-]{1,150}", name) and self._png(tid, lambda: self.tex.raw(name, size)):
                 out.append(tid)
             elif k == 0:
@@ -1409,7 +1427,7 @@ class Planner:
         mesh, cloth = made
         pfx = {0: "pu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "e" + sex}[age]
         tone = max(1, min(4, tone))
-        tex = self._layers(["%sbodynaked-nude-s%d" % (pfx, tone), cloth], 256)
+        tex = self._layers(["%sbodynaked-nude-s%d" % (pfx, tone), cloth])   # the game's full size (outfits are 1024)
         return {"mesh": mesh, "tex": tex, "outfit": v[0]} if tex else None
 
     def _body_mesh(self, v, okey, cut):
@@ -1505,7 +1523,7 @@ class Planner:
                 hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
                 if hm and hm.v and hm.uv and tname:
                     htid = "h-" + tname
-                    if self._png(htid, lambda: self.tex.raw(tname, 512)):
+                    if self._png(htid, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
                         stage["hair"] = {"mesh": hair_json(hm), "tex": htid, "style": part}
                         break
             choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
@@ -1530,7 +1548,9 @@ class Planner:
         try:
             sex = P["sex"]
             href = self.model.head(3, sex)
-            off = self.model.project(P["w"], 3, sex)
+            # the game's own saved adult face (exact); the fit to templates and sliders only if there isn't one
+            own = P.get("own")
+            off = own if own and len(own) == len(href.v) else self.model.project(P["w"], 3, sex)
             V = place(href, off)
             names = list(P["tex"] or ["a%sface-s3" % sex, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
             entry = {"age": "Parent", "face": mesh_json(V, href.uv, href.t, face_normals(href, V)), "tex": self._layers(names), "hair": None}
@@ -1540,7 +1560,7 @@ class Planner:
             for part in self.hair_plan(sex, colour, P["style"], random.Random(seed)).get(age, [])[:12]:
                 mname, tname = self._hair_parts(self.hair_names()[part])
                 hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
-                if hm and hm.v and hm.uv and tname and self._png("h-" + tname, lambda: self.tex.raw(tname, 512)):
+                if hm and hm.v and hm.uv and tname and self._png("h-" + tname, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
                     entry["hair"] = {"mesh": hair_json(hm), "tex": "h-" + tname, "style": part}
                     break
             # their own outfit for this category as the game saved it (else their everyday one, else one picked)

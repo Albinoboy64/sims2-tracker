@@ -584,8 +584,13 @@ data folder.
   the chest) and its texture, which is see-through where skin shows; under it
   goes the game's bare-skin body texture for the age and skin tone (for example
   `ambodynaked-nude-s3`), so the neck matches the face. The ring at the bottom of
-  the face mesh is kept where the game has it, so it meets the outfit's neck
-  with no gap. The child's outfits come from the parts Create-a-Sim offers for
+  the face mesh (the loop of open edges through its lowest point; the mouth and
+  eyes are separate loops and keep their shape) is kept where the game has it,
+  so it meets the outfit's neck with no gap. Textures are sent at the game's own
+  full size: 512 pixels for faces and hair, 1024 for outfits and body skin.
+  Parents are drawn with the face mesh the game saved for them (the fit to the
+  game's templates and sliders, which the children are mixed from, is within
+  2 mm for most of the face but can be a few centimetres off for some Sims). The child's outfits come from the parts Create-a-Sim offers for
   that age and kind (no parts flagged hidden from Create-a-Sim, no costumes or
   uniforms, no university-only clothes for adults). Fatness and fitness aren't
   shown. Outfits are made in the T pose (arms straight out); the tracker lowers
