@@ -49,7 +49,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.56"
+VERSION = "6.57"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -600,11 +600,26 @@ def request_quit(app):
 HEADERS = ["Rotation", "Household", "Last Name", "First Name", "Role", "Age", "Zodiac", "Aspiration",
            "2nd Asp", "LTW", "Career", "Level", "Job", "Hobby", "Bank Acct", "Generation",
            "Partner", "Notes", "Custom LTW", "Asp Points", "Last Played", "Turn-ons", "Turn-off", "Badges",
-           "School Grade", "College", "Job Performance", "Family Friends", "Attracted To", "Top Interests"]
+           "School Grade", "College", "Job Performance", "Family Friends", "Attracted To", "Top Interests",
+           "Fitness", "Reputation", "Influence", "Hidden Skills", "Has Learned"]
 OPTIONAL_COLS = {"Role", "2nd Asp", "Generation", "Turn-ons", "Turn-off", "Badges",
-                 "School Grade", "College", "Job Performance", "Family Friends", "Attracted To", "Top Interests"}   # left out when nobody has one
+                 "School Grade", "College", "Job Performance", "Family Friends", "Attracted To", "Top Interests",
+                 "Fitness", "Reputation", "Influence", "Hidden Skills", "Has Learned"}   # left out when nobody has one
 WIDTHS = [9, 14, 13, 13, 11, 9, 12, 12, 10, 30, 15, 6, 24, 16, 11, 10, 22, 40, 30, 11, 18, 26, 16, 30,
-          8, 24, 16, 9, 14, 30]
+          8, 24, 16, 9, 14, 30, 8, 10, 10, 34, 34]
+HIDDEN_NAMES = {"dance": "Dance", "painting": "Painting", "writing": "Writing", "meditation": "Meditation",
+                "study": "Homework", "pool": "Pool", "abductions": "Abductions", "grilled_cheese": "Grilled cheese",
+                "tai_chi": "Tai Chi", "breakdance": "Breakdancing", "fire_dance": "Fire dance"}
+
+
+def hidden_text(s):
+    """The hidden skills as one line, e.g. "Dance 8, Painting 15, Good witch"."""
+    out = [HIDDEN_NAMES[k] + ("" if k in ("tai_chi", "breakdance", "fire_dance") else " %d" % v)
+           for k, v in (s.get("hidden") or {}).items() if k in HIDDEN_NAMES]
+    a = s.get("witch_alignment")
+    if a is not None:
+        out.append(("Good" if a >= 300 else "Evil" if a <= -300 else "Neutral") + " witch")
+    return ", ".join(out)
 INTEREST_NAMES = sims2data.INTERESTS
 
 
@@ -697,6 +712,8 @@ def export_rows(data):
                 ", ".join(f"{b} ({lvl.lower()})" for b, lvl in sorted((s.get("badges") or {}).items())),
                 s.get("grade") or "", college_text(s), perf_word(s.get("performance")) if s.get("career") else "",
                 (s.get("family_friends", "") if k == 0 else ""), s.get("attracted_to") or "", top_interests(s),
+                s.get("fitness", ""), s.get("reputation", ""), s.get("influence", ""), hidden_text(s),
+                ", ".join(s.get("learned") or []),
             ])
         rows.append([])
     # leave out columns nobody has (Role and Generation need a legacy founder; 2nd Asp, turn-ons and badges need packs)

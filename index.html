@@ -1030,7 +1030,7 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
         <label><input type="checkbox" id="showSkills"><span>Skills (7 columns)<small>Cooking, Mechanical, Charisma, Body, Logic, Creativity, Cleaning, from 0 to 10.</small></span></label>
         <label><input type="checkbox" id="showPers"><span>Personality (5 columns)<small>Neat, Outgoing, Active, Playful, Nice, from 0 to 10.</small></span></label>
         <label><input type="checkbox" id="showInterests"><span>Interests (18 columns)<small>Politics, Money, Environment and the other topics Sims like to talk about, from 0 to 10.</small></span></label>
-        <label><input type="checkbox" id="showHobbies"><span>Hobby enthusiasm (10 columns)<small>How keen each Sim is on each Free Time hobby, from 0 to 10.</small></span></label>
+        <label><input type="checkbox" id="showHobbies"><span>Hobby enthusiasm (10 columns)<small>How keen each Sim is on each Free Time hobby, from 0 to 10, marked ♥.</small></span></label>
         <label><input type="checkbox" id="showTalents"><span>Badges &amp; turn-ons (3 columns)<small>Talent badges, turn-ons and turn-off.</small></span></label>
         <label><input type="checkbox" id="showHidden"><span>Hidden skills (columns)<small>Fitness, dance skill, influence, painting, witch magic and the other skills the game keeps out of sight. Only columns someone has.</small></span></label>
         <label><input type="checkbox" id="showMore"><span>School, work &amp; love (5 columns)<small>School grade, college major, job performance, who they're attracted to, and their favourite topics.</small></span></label>
@@ -1247,6 +1247,7 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.57", ["Polish: clearer column headings for interests and hobbies, witches shown as Good or Evil, hidden skills and learned abilities in search and in the spreadsheet export."], []],
   ["6.56", ["🕵️ More hidden details: Apartment Life reputation (−100 to 100) and how much grilled cheese a Sim has eaten, found in the game's own scripts. Influence is now confirmed by the game's own Influence social."], []],
   ["6.55", ["🕵️ Hidden skills & abilities on each Sim's panel: fitness, dance skill, influence, painting, writing, meditation, homework and pool practice, alien abductions, Tai Chi, breakdancing, fire dancing, witch magic, and what they've learned (walking, talking, studying, teleporting...).",
             "☰ Sims & Columns can add columns for all 18 interests, hobby enthusiasm, badges and turn-ons, and the hidden skills.",
@@ -2087,9 +2088,9 @@ function cols() {
   if ($("#showSkills").checked) out.push(...SKILLS.map(([k, n]) => ["sk_" + k, n.slice(0, 4), "sk", `${n} skill (0–10), from your save.`]));
   if ($("#showPers").checked) out.push(...TRAITS.map(([k, n, o]) => ["pe_" + k, n.slice(0, 4), "sk", `${n} personality points (0 = ${o}, 10 = ${n}).`]));
   if ($("#showMore").checked) out.push(...MORE_COLS.filter(([k]) => data?.sims?.some(x => moreValue(x, k))));
-  if ($("#showInterests").checked) out.push(...INTERESTS.map((n, i) => ["in_" + i, n.slice(0, 5), "sk", `Interest in ${n} (0–10), from your save.`]));
+  if ($("#showInterests").checked) out.push(...INTERESTS.map((n, i) => ["in_" + i, INTEREST_SHORT[n] || n, "sk", `Interest in ${n} (0–10), from your save.`]));
   if ($("#showHobbies").checked && data?.sims?.some(x => Object.keys(x.hobbies || {}).length))
-    out.push(...HOBBY_NAMES.map(n => ["ho_" + n, n.split(/[ &]/)[0].slice(0, 6), "sk", `Hobby enthusiasm for ${n} (0–10), from your save (Free Time).`]));
+    out.push(...HOBBY_NAMES.map(n => ["ho_" + n, "♥" + (HOBBY_SHORT[n] || n), "sk", `♥ = hobby enthusiasm. How keen they are on ${n} (0–10), from your save (Free Time).`]));
   if ($("#showTalents").checked) out.push(...TALENT_COLS.filter(([k]) => data?.sims?.some(x => moreValue(x, k))));
   if ($("#showHidden").checked) out.push(...HIDDEN_COLS.filter(([k]) => data?.sims?.some(x => moreValue(x, k) !== "")));
   return orderCols(out.concat([COLS[COLS.length - 1]]));
@@ -2150,6 +2151,8 @@ const MORE_COLS = [["x_grade", "Grade", "", "School grade, from your save (child
   ["x_perf", "Job Perf.", "", "Job performance, from your save: how close they are to a promotion or demotion."],
   ["x_attract", "Attracted To", "", "Who this Sim is attracted to, from the game's attraction scores in your save."],
   ["x_topics", "Favourite Topics", "", "Their strongest interests (7 or more out of 10): what they like to talk about."]];
+const INTEREST_SHORT = {Politics: "Polit.", Environment: "Envir.", Entertainment: "Ent.", Paranormal: "Paran."};
+const HOBBY_SHORT = {"Arts & Crafts": "Arts", "Film & Literature": "Film", Tinkering: "Tinker", "Music & Dance": "Music"};
 const HOBBY_NAMES = ["Cuisine", "Arts & Crafts", "Film & Literature", "Sports", "Games", "Nature", "Tinkering", "Fitness", "Science", "Music & Dance"];
 const TALENT_COLS = [["x_badges", "Badges", "", "Talent badges, from your save."],
   ["x_turnons", "Turn-ons", "", "Turn-ons, from your save (Nightlife)."], ["x_turnoff", "Turn-off", "", "Turn-off, from your save (Nightlife)."]];
@@ -2168,7 +2171,7 @@ const HIDDEN = [["fitness", "Fitness", "Fitness", "The body-shape meter on the g
   ["tai_chi", "Tai Chi", "Tai Chi", "Tai Chi (Bon Voyage). Not checked in game."],
   ["breakdance", "Breakdance", "Breakdancing", "Breakdancing (Apartment Life). Not checked in game."],
   ["fire_dance", "Fire Dance", "Fire dance", "Fire dancing (Bon Voyage). Not checked in game."],
-  ["witch", "Witch", "Witch magic", "Good or evil magic, from the witch's own token (−10 evil to 10 good). Not checked in game."],
+  ["witch", "Witch", "Witch magic", "Good or evil magic, from the witch's own token. Not checked in game."],
   ["learned", "Learned", "Has learned", "Things they've learned, from their memories: walking, talking, teleporting and so on."]];
 const HIDDEN_COLS = HIDDEN.map(([k, col, , tip]) => ["hs_" + k, col, k === "learned" ? "" : "sk", tip]);
 function hiddenValue(s, k) {
@@ -2181,7 +2184,7 @@ function hiddenValue(s, k) {
   return v == null ? "" : ["tai_chi", "breakdance", "fire_dance"].includes(k) ? "Learned" : v;
 }
 const BASIC_LEARNED = new Set(["Walking", "Talking", "Potty trained"]);
-const witchWord = v => v >= 300 ? `Good (${Math.round(v / 100)})` : v <= -300 ? `Evil (${Math.round(v / 100)})` : `Neutral (${Math.round(v / 100)})`;
+const witchWord = v => v >= 300 ? "Good" : v <= -300 ? "Evil" : "Neutral";
 function moreValue(s, k) {
   if (k.startsWith("hs_")) return hiddenValue(s, k.slice(3));
   if (k === "x_badges") return Object.entries(s.badges || {}).map(([b, l]) => `${BADGE_ICON[l] || ""}${b}`).join(", ");
@@ -2205,7 +2208,8 @@ const SEARCH_FIELDS = ["first", "last", "household", "age", "zodiac", "aspiratio
 function searchText(s) {
   const n = data.notes?.[s.guid] || {}, g = data.goals?.[s.guid];
   return SEARCH_FIELDS.map(f => s[f] ?? "").concat(Object.values(n), g ? [g.title] : [], notesFor(s.guid).map(x => x.text),
-    s.turn_ons || [], s.turn_offs || [], Object.keys(s.badges || {}), Object.keys(s.hobbies || {}))
+    s.turn_ons || [], s.turn_offs || [], Object.keys(s.badges || {}), Object.keys(s.hobbies || {}), s.learned || [],
+    s.witch_alignment == null ? [] : [witchWord(s.witch_alignment) + " witch"])
     .join(" ").toLowerCase();
 }
 function groupsToShow() {
@@ -2301,7 +2305,7 @@ function render(flashChanges) {
         if (key.startsWith("x_")) return cell(s, key, moreValue(s, key), flashChanges, next);
         if (key.startsWith("in_")) { const v = s.interests?.[+key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v == null ? "" : Math.round(v)}</td>`; }
         if (key.startsWith("ho_")) { const v = s.hobbies?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v == null ? "" : Math.round(v)}</td>`; }
-        if (key.startsWith("hs_")) return `<td class="${key === "hs_learned" ? "" : "sk"}">${esc(hiddenValue(s, key.slice(3)))}</td>`;
+        if (key.startsWith("hs_")) return `<td class="${key === "hs_learned" ? "wrapcell" : "sk"}">${esc(hiddenValue(s, key.slice(3)))}</td>`;
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${esc(v ?? "")}</td>`; }
         if (key === "funds") return "<td></td>";
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : ""}</td>`;
@@ -5669,7 +5673,7 @@ function renderHelpPanel() {
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
     <h3>Search and ☰ Sims &amp; Columns</h3>
-    <p>Type in the search box to find Sims by name, job, Lifetime Want, turn-on, talent badge, notes and more. <b>☰ Sims &amp; Columns</b> chooses which Sims are listed (Family Bin households, townies, Sims who died, Sims who left the save) and which extra columns show (faces, Aspiration Reward Points, skills, personality). <b>Back to the usual view</b> resets it.</p>
+    <p>Type in the search box to find Sims by name, job, Lifetime Want, turn-on, talent badge, notes and more. <b>☰ Sims &amp; Columns</b> chooses which Sims are listed (Family Bin households, townies, Sims who died, Sims who left the save) and which extra columns show (faces, Aspiration Reward Points, skills, personality, school and work, interests, hobbies, badges and turn-ons, hidden skills). <b>Back to the usual view</b> resets it.</p>
     <h3>Your own info</h3>
     <p>Everything in the table comes from your saved game. <b>Role</b> and <b>Generation</b> appear once you choose a legacy founder in 🌳 Family Tree → 👑 Legacy, and follow the heirs you mark there.</p>
     <h3>Notes</h3>
@@ -5701,6 +5705,7 @@ function renderHelpPanel() {
     <p>Click <b>💍 Find a Partner</b> in the toolbar and choose any single Sim, from your households or a townie (or use the button on any Sim's panel). Tags show where each Sim lives: 🏠 one of your households, 📦 the Family Bin, 🚶 a townie. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first. 💬 shows topics both Sims like talking about, and Sims who wouldn't be attracted to each other (from the attraction scores in your save) go further down.</p>
     <p><b>⚡ Chemistry in your game</b> is the game's own chemistry figure, read from your save, for pairs it has worked out: it's what shows as lightning bolts in the game's Relationships panel (<b>✗ Negative chemistry</b> is the crossed-out bolt). It also shows on each Sim's Relationships tab. For everyone else, the <b>✓ and ✗</b> lines show the game's attraction rules: zodiac signs that attract or repel, aspirations that suit or clash, and very similar or very different personalities. The game also counts outfits, makeup and scent, which aren't in the save, so treat them as a guide rather than a bolt count.</p>
     <p><b>Hobby enthusiasm</b> (Free Time): each Sim's Overview shows how keen they are on every hobby, as the game's 10-step bars, with 💚 on the hobby they were born to love.</p>
+    <p><b>Hidden skills &amp; abilities</b>: each Sim's Overview also shows what the game keeps out of sight: fitness, dance skill, influence, Apartment Life reputation, painting, writing, meditation, homework and pool practice, alien abductions, grilled cheese eaten, Tai Chi, breakdancing, fire dancing, a witch's good or evil magic, and what they've learned (from their memories). Fitness and the learned list match the game; the others can't be seen anywhere in the game, so they couldn't be compared.</p>
     <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a Partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
     <h3>👶 Baby Planner</h3>
     <p>Click <b>👶 Baby Planner</b> in the toolbar, pick any two Sims, townies included (or one of your couples), and see the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). Colour chances are an estimate based on the genes in your save.</p>

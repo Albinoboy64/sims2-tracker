@@ -265,6 +265,8 @@ def hidden_from_tokens(tokens, names):
                 learned.append(label)
     if "dance" in hidden:
         hidden["dance"] = max(0, min(10, hidden["dance"]))
+    order = list(LEARNED_MEMORIES.values())
+    learned.sort(key=order.index)    # walking, talking, potty... in the order a Sim learns them
     return hidden, learned, align
 
 

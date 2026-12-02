@@ -133,7 +133,7 @@ class SaveReaderTests(unittest.TestCase):
                   (0x11111111, [0]), (0x22222222, [0]), (0x33333333, [0])]
         hidden, learned, align = S.hidden_from_tokens(tokens, names)
         self.assertEqual(hidden, {"dance": 8, "painting": 15, "pool": 4})
-        self.assertEqual(learned, ["Teleporting", "Potty trained"])
+        self.assertEqual(learned, ["Potty trained", "Teleporting"], "in the order a Sim learns them")
         self.assertEqual(align, -1000)
         self.assertEqual(S.hidden_from_tokens([(0x0DA265F4, [99])], {})[0]["dance"], 10, "kept on the 0-10 scale")
         self.assertEqual(S.hidden_from_tokens([], {}), ({}, [], None))
