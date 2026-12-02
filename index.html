@@ -1166,6 +1166,15 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 .d-body.tab-in { animation: tabin .12s var(--ease-in); }
 
 /* ---- R5: people panels ---- */
+.chal-src { font-size: .6875rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; white-space: nowrap; vertical-align: 1px; }
+.chal-edit-head { font-size: .75rem; font-weight: 600; color: var(--muted); padding: 2px 0; }
+.chal-edit-head .h-name { flex: 1; min-width: 160px; }
+.chal-edit-head .h-mode { width: 104px; }
+.chal-edit-head .h-num { width: 72px; }
+.chal-edit-head .h-cat { width: 120px; }
+.chal-edit-head .h-x { width: 28px; }
+.chal-saved { color: var(--accent-strong); font-weight: 600; }
+.menu-item.danger { color: var(--danger); }
 .heir-gen { margin-bottom: 10px; }
 .heir-gen .member { display: flex; align-items: center; gap: 10px; }
 .heir-gen .member > div { flex: 1; }
@@ -8647,7 +8656,13 @@ function challengeLine(f) {
 }
 const chalUrl = () => `/api/challenges/${encodeURIComponent(chal.hood)}`;
 async function chalPost(body) {
-  try { setChal(await api(chalUrl(), body), chal.hood); return true; }
+  try {
+    const r = await api(chalUrl(), body);
+    if (body.action === "save" && panel?.kind === "challenge") panel.chalSavedAt = Date.now();
+    setChal(r, chal.hood);
+    if (body.action === "save" && $("#chalSaved")) $("#chalSaved").textContent = "Saved";
+    return true;
+  }
   catch (e) { toast(e.message, true); renderPanel(); return false; }
 }
 // Saves go one at a time, each made from the latest saved challenge, so quick clicks all count.
@@ -8687,12 +8702,13 @@ function renderChallengePanel() {
   if (!d) { $("#dBody").innerHTML = `<p class="hint">This challenge couldn't be read.</p>`; return; }
   const founder = d.founder ? simsByGuid().get(d.founder) : null;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏆</span><div class="d-title"><h2 id="dName">${esc(c.family || "A household")} · ${esc(chalName(c))}</h2>`
-    + `<p>${c.ended ? "Ended " + esc(when(c.ended)) : "Started " + esc(when(d.started))}${founder ? " · founder " + esc(fullName(founder)) : ""}</p></div>` + closeBtn;
+    + `<p>${c.ended ? "Finished " + esc(when(c.ended)) : "Started " + esc(when(d.started))}${founder ? " · founder " + esc(fullName(founder)) : ""}</p></div>` + closeBtn;
   const rules = chal.rules_url?.[d.preset];
-  $("#dActions").innerHTML = (rules ? `<a class="btn small" href="${esc(rules)}" target="_blank" rel="noopener noreferrer">📜 The official rules</a>` : "")
-    + `<button class="btn small" data-chal-list>🏆 All challenges</button>`
-    + (c.ended ? "" : `<button class="btn small" data-chal-end title="Stop this challenge. The household can start another.">🏁 End it</button>`)
-    + `<button class="btn small" data-chal-delete>🗑 Delete</button>`;
+  $("#dActions").innerHTML = `<button class="btn small" data-chal-list title="Every challenge in this neighbourhood">‹ Back</button>`
+    + (rules ? `<a class="btn small" href="${esc(rules)}" target="_blank" rel="noopener noreferrer">The official rules</a>` : "")
+    + `<details class="menu sim-more"><summary class="btn small" aria-label="More for this challenge" title="More">⋯</summary><div class="menu-panel">`
+    + (c.ended ? "" : `<button type="button" class="menu-item" data-chal-end>Finish challenge<small>Its score stays here, and the household can start another</small></button>`)
+    + `<button type="button" class="menu-item danger" data-chal-delete>Delete<small>The challenge, your counts and ticks go</small></button></div></details>`;
   setTabs([["score", "Score"], ["edit", "Edit items"]]);
   const body = $("#dBody");
   if (panel.tab === "edit") { body.innerHTML = chalEditHtml(c); return; }
@@ -8725,11 +8741,12 @@ function chalItemHtml(it, x, d) {
   if (game) {   // seen through the tracker bridge (bridge 3); − / + keeps a count by hand beside it (from before the bridge)
     const br = fbState[current]?.bridge;
     if (fbState[current]?.blocked) note = `<small class="hint">The game can't show these for this edition (TS2 Extender stops it starting), so count with − / +.</small>`;
-    else if (br && !(br.installed && br.current)) note = `<small class="hint">This needs the tracker bridge (Update the bridge in 🧵 Custom Content → Game mods). Until then, count with − / +.</small>`;
+    else if (br && !(br.installed && br.current)) note = `<small class="hint">This needs the newer tracker bridge. <button class="btn link small" type="button" data-gm="bridge-on">Update the bridge</button> Until then, count with − / +.</small>`;
   }
   if (it.kind === "manual_count" && /kaching|motherlode/i.test(it.label)) note = `<small class="hint">The tracker can't see money change while you play (only at a save), so you keep this count.</small>`;
   const aws = it.auto ? (it.awards.length ? `<details><summary>${counted} ${from}${mine ? ", and your count" : ""}</summary><ul class="chal-awards">${it.awards.map(a => chalAwardHtml(a, d)).join("")}</ul></details>` : `<small class="hint">Nothing ${game ? "seen in the game" : "in your saves"} yet</small>`) : "";
-  return `<div class="chal-item${x.on === false ? " off" : ""}"><div class="chal-row"><span>${esc(it.label)}${x.on === false ? " (switched off)" : ""}</span>${ctl}<b class="chal-pts">${pts}</b></div>${note}${aws}</div>`;
+  const src = it.kind === "manual_count" || it.kind === "manual_check" ? "You count" : game ? (mine ? "Seen in the game · your count" : "Seen in the game") : "From your saves";
+  return `<div class="chal-item${x.on === false ? " off" : ""}"><div class="chal-row"><span>${esc(it.label)}${x.on === false ? " (switched off)" : ""} <span class="chal-src">${src}</span></span>${ctl}<b class="chal-pts">${pts}</b></div>${note}${aws}</div>`;
 }
 function chalAwardHtml(a, d) {
   return `<li><label title="Untick to leave this out"><input type="checkbox" data-chal-off="${esc(a.id)}" ${a.off ? "" : "checked"}> ${a.sim ? `<button class="simlink" data-open-sim="${esc(a.sim)}">${esc(a.text)}</button>` : esc(a.text)}</label> `
@@ -8740,6 +8757,12 @@ function chalMiniHtml(d) {
   return d.mini.map(m => `<div class="chal-item"><div class="chal-row"><span>${esc(m.name)}</span><label><input type="checkbox" data-chal-mini="${esc(m.id)}" ${m.kept ? "checked" : ""}> kept</label><b class="chal-pts">${chalNum(m.points)}</b><button class="btn link small" data-chal-mini-del="${esc(m.id)}" aria-label="Remove ${esc(m.name)}">✕</button></div></div>`).join("")
     + `<div class="chal-row" style="margin-top:6px"><input id="miniName" maxlength="80" placeholder="A mini-challenge you set yourself" aria-label="Mini-challenge"> <input id="miniPts" type="number" min="0" max="10" step="0.5" value="1" aria-label="Points" style="width:64px"> <button class="btn small" data-chal-mini-add>＋ Add</button></div>`;
 }
+/* An item option's name in plain words ("min_level" → "Lowest level"). */
+const OPT_NAMES = {first: "From generation", last: "To generation", step: "A point per §", per_pack: "Less per expansion pack, §", max_step: "At most §",
+  highest: "Most at once", kinds: "Memories", once_per_sim: "Once per Sim", match_aspiration: "Matching their aspiration", max_per_sim: "At most per Sim",
+  states: "Life states", alien: "Aliens born on the lot", hobby: "Hobby", gold: "Gold badges", died: "Died with them", distinct: "Different careers only",
+  platinum: "Platinum graves only", old_age: "Died of old age", event: "Game event"};
+const optName = n => OPT_NAMES[n] || (n.charAt(0).toUpperCase() + n.slice(1)).replace(/_/g, " ");
 function chalEditHtml(c) {
   const d = c.data, kinds = chal.kinds || {}, adv = d.preset === "advanced";
   const optHtml = (it, name, type) => {
@@ -8749,18 +8772,20 @@ function chalEditHtml(c) {
       const who = simsByGuid().get(v);
       return `for ${who ? `<button class="simlink" data-open-sim="${esc(v)}">${esc(fullName(who))}</button>` : "a Sim who's gone"} · ${esc(ruleText(it.opts.rule))}`;
     }
-    if (type === "bool") return `<label><input type="checkbox" data-o="${name}" ${v ? "checked" : ""}> ${esc(name.replace(/_/g, " "))}</label>`;
-    if (type === "int") return `<label>${esc(name.replace(/_/g, " "))} <input type="number" step="1" data-o="${name}" value="${v ?? ""}"></label>`;
-    if (type === "strs") return `<label>${esc(name)} <input data-o="${name}" data-list value="${esc((v || []).join(", "))}" title="Separate them with commas"></label>`;
-    return `<label>${esc(name)} <input data-o="${name}" value="${esc(v ?? "")}"></label>`;
+    const nm = esc(optName(name));
+    if (type === "bool") return `<label><input type="checkbox" data-o="${name}" ${v ? "checked" : ""}> ${nm}</label>`;
+    if (type === "int") return `<label>${nm} <input type="number" step="1" data-o="${name}" value="${v ?? ""}"></label>`;
+    if (type === "strs") return `<label>${nm} <input data-o="${name}" data-list value="${esc((v || []).join(", "))}" title="Separate them with commas"></label>`;
+    return `<label>${nm} <input data-o="${name}" value="${esc(v ?? "")}"></label>`;
   };
-  return `<p class="hint">Change the points (a minus number takes points off), make an item a goal (its points once, when it happens), cap it, or switch it off. Changes save by themselves.</p>`
+  return `<p class="hint">Change the points (a minus number takes points off), make an item a goal (its points once, when it happens), cap it, or switch it off. Changes save by themselves. <span id="chalSaved" class="chal-saved" role="status">${Date.now() - (panel.chalSavedAt || 0) < 4000 ? "Saved" : ""}</span></p>`
+    + `<div class="chal-edit chal-edit-head" aria-hidden="true"><span class="h-name">Name</span><span class="h-mode">Counts as</span><span class="h-num">Points</span><span class="h-num">Cap</span>${adv ? `<span class="h-cat">Category</span>` : ""}<span>On</span><span class="h-x"></span></div>`
     + d.items.map(it => `<div class="chal-edit" data-item="${it.id}"><input data-f="label" maxlength="80" value="${esc(it.label)}" aria-label="Name">`
       + `<select data-f="mode" aria-label="Points or goal"><option value="points"${it.mode === "points" ? " selected" : ""}>points each</option><option value="goal"${it.mode === "goal" ? " selected" : ""}>a goal</option></select>`
-      + `<input data-f="points" type="number" step="any" min="-100" max="100" value="${it.points}" aria-label="Points">`
+      + `<input data-f="points" type="number" step="any" min="-100" max="100" value="${it.points}" aria-label="Points for ${esc(it.label)}">`
       + `<input data-f="cap" type="number" step="any" placeholder="no cap" value="${it.cap ?? ""}" aria-label="Cap">`
       + (adv ? `<input data-f="category" maxlength="30" value="${esc(it.category || "")}" placeholder="category" aria-label="Category" style="width:120px">` : "")
-      + `<label><input type="checkbox" data-f="on" ${it.on ? "checked" : ""}> on</label>`
+      + `<label class="h-on"><input type="checkbox" data-f="on" ${it.on ? "checked" : ""} aria-label="${esc(it.label)} on"></label>`
       + `<button class="btn link small" data-chal-del="${it.id}" aria-label="Remove ${esc(it.label)}">✕</button>`
       + `<small class="hint" style="flex-basis:100%;margin:0">${esc(kinds[it.kind]?.label || it.kind)} ${Object.entries(kinds[it.kind]?.opts || {}).map(([n, t]) => optHtml(it, n, t)).join(" ")}</small></div>`).join("")
     + `<p style="margin-top:12px"><select id="chalKind" aria-label="Kind of item">${Object.entries(kinds).filter(([k]) => k !== "sim_goal").map(([k, v]) => `<option value="${k}">${esc(v.label)}${v.auto ? "" : " (you keep it)"}</option>`).join("")}</select> <button class="btn small" data-chal-add>＋ Add an item</button></p>`;
@@ -8769,12 +8794,12 @@ function renderChallengeList() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏆</span><div class="d-title"><h2 id="dName">Challenges</h2><p>Scored from your saves in ${esc(data.name)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   if (!chal || chal.hood !== current) { $("#dBody").innerHTML = `<p class="hint">Loading…</p>`; loadChallenges(); return; }
-  const list = chalList(), row = c => `<div class="chal-item"><div class="chal-row"><span><button class="simlink" data-chal="${c.id}">${esc(c.family || "A household that's gone")}</button> · ${esc(chalName(c))}${c.ended ? ' <span class="tag grey">ended</span>' : ""}</span><b class="chal-pts">🏆 ${chalScore(c)}</b></div></div>`;
+  const list = chalList(), row = c => `<div class="chal-item"><div class="chal-row"><span><button class="simlink" data-chal="${c.id}">${esc(c.family || "A household that's gone")}</button> · ${esc(chalName(c))}${c.ended ? ' <span class="tag grey">finished</span>' : ""}</span><b class="chal-pts">🏆 ${chalScore(c)}</b></div></div>`;
   const running = list.filter(c => c.ended == null), ended = list.filter(c => c.ended != null);
   const homes = data.families.filter(f => f.household && f.lot && !challengeFor(f.id));
   $("#dBody").innerHTML = (running.length ? running.map(row).join("") : `<div class="empty"><h2>No challenges yet</h2>Start the Legacy Challenge or your own for a household, and the tracker keeps the score from your saves.</div>`)
     + (homes.length ? `<h3 class="sec">Start one</h3><p>${homes.map(f => `<button class="btn small" data-chal-start="${f.id}">🏆 ${esc(f.name)}</button>`).join(" ")}</p>` : "")
-    + (ended.length ? `<h3 class="sec">Ended</h3>` + ended.map(row).join("") : "");
+    + (ended.length ? `<h3 class="sec">Finished</h3>` + ended.map(row).join("") : "");
 }
 function renderChallengeStart() {
   const f = famById(panel.start);
@@ -8816,7 +8841,7 @@ $("#drawer").addEventListener("click", async e => {
   if (!c || !c.data) return;
   const cnt = t.closest("[data-chal-count]");
   if (cnt) return chalSave(c, d => { const k = cnt.dataset.chalCount; d.manual[k] = (d.manual[k] || 0) + +cnt.dataset.d; if (!d.manual[k]) delete d.manual[k]; });
-  if (t.closest("[data-chal-end]")) return (await sure("End this challenge?", "Its score stays here, and the household can start another.", "End challenge")) && chalPost({action: "end", id: c.id});
+  if (t.closest("[data-chal-end]")) return (await sure("Finish this challenge?", "Its score stays here, and the household can start another.", "Finish challenge")) && chalPost({action: "end", id: c.id});
   if (t.closest("[data-chal-delete]")) {
     if (!await sure("Delete this challenge?", "Your counts and ticks go too. This can't be undone.", "Delete challenge", true)) return;
     if (await chalPost({action: "delete", id: c.id})) openPanel({kind: "challenge"});

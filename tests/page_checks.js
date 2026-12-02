@@ -762,6 +762,11 @@
       try {
         q('#main [data-chal="c0ffee01"]').click();
         await until(() => panel?.kind === "challenge" && /before the tracker/.test(q("#dBody").textContent), "the challenge panel");
+        ok(/Back/.test(q("#dActions [data-chal-list]")?.textContent || "") && q("#dActions .menu-panel [data-chal-end]") && q("#dActions .menu-panel [data-chal-delete]"), "Back, or Finish and Delete under ⋯, is missing");
+        eq(qa("#dBody .chal-src").map(x => x.textContent), ["From your saves", "You count"], "where each item's count comes from");
+        panel.tab = "edit"; renderPanel();
+        ok(/Name.*Counts as.*Points.*Cap/.test(q("#dBody .chal-edit-head")?.textContent || ""), "the edit tab has no headings");
+        panel.tab = "score"; renderPanel();
         ok(/\b4\b/.test(q("#dBody .chal-total").textContent), "the total: " + q("#dBody .chal-total").textContent);
         q('#dBody [data-chal-count="00000002"][data-d="1"]').click();
         await until(() => sent.length, "a save");
@@ -802,14 +807,14 @@
         const body = q("#dBody").textContent;
         ok(/1 seen in the game, and your count/.test(body), "awards say where they came from: " + body.slice(0, 300));
         ok(/untick if you quit for a glitch/.test(body), "the reload award");
-        ok(/needs the tracker bridge \(Update the bridge in 🧵 Custom Content → Game mods\)/.test(body), "the bridge note when the bridge is old");
+        ok(/needs the newer tracker bridge/.test(body) && q('#dBody [data-gm="bridge-on"]'), "the bridge note with its button when the bridge is old");
         ok(/can't see money change/.test(body), "Kaching says why it's counted by hand");
         q('#dBody [data-chal-count="00000001"][data-d="1"]').click();
         await until(() => sent.length, "a save");
         eq(sent[0].data.manual["00000001"], 3, "+ on a game event item adds to the hand count");
         fbState[current] = {...fbState[current], bridge: {installed: true, current: true}};
         renderPanel();
-        ok(!/needs the tracker bridge \(/.test(q("#dBody").textContent), "no bridge note with bridge 3 in");
+        ok(!/needs the newer tracker bridge/.test(q("#dBody").textContent), "no bridge note with bridge 3 in");
         await closeAll();
       } finally { window.fetch = realFetch; [chal, fbState[current]] = was; if (fbState[current] === undefined) delete fbState[current]; render(); }
     });
