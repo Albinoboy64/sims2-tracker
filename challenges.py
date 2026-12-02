@@ -16,6 +16,7 @@ import re
 PRESET_KEYS = ("custom", "core", "advanced")
 HEX8 = re.compile(r"[0-9a-f]{8}")
 MAX_ITEMS, MAX_IDS, MAX_MINI = 120, 2000, 20
+OVERFLOW, NO_OVERFLOW, CATEGORY_MAX = "Overflow", {"Ghosts"}, 10
 
 # Each kind: what the player sees, whether the tracker counts it itself, and its options (name -> type).
 KINDS = {
@@ -153,7 +154,130 @@ def validate(data):
     return out
 
 
-PRESETS = {"core": [], "advanced": []}   # filled in below (the Legacy rules)
+PRESET_NAMES = {"custom": "Custom challenge", "core": "Legacy Challenge (Core)", "advanced": "Advanced Legacy Challenge"}
+RULES_URL = {"core": "https://simslegacychallenge.com/legacy-challenge-rules/sims-2-legacy-challenge-rules-core/",
+             "advanced": "https://simslegacychallenge.com/legacy-challenge-rules/sims-2-legacy-challenge-rules-advanced/"}
+ADVANCED_EXTRA = ("Mini-challenges",)    # an Advanced category from the challenge's own list, not from items
+
+
+def _preset(rows, cat=None):
+    """Items from (kind, label, points, extra...) rows; ids numbered in order so they stay the same."""
+    out = []
+    for row in rows:
+        kind, label, points = row[:3]
+        extra = row[3] if len(row) > 3 else {}
+        it = {"id": "", "kind": kind, "label": label, "mode": "points", "points": points, "cap": None, "round": None,
+              "category": cat, "on": True, "opts": {}}
+        it.update(extra)
+        out.append(it)
+    return out
+
+
+def _numbered(items):
+    for n, it in enumerate(items):
+        it["id"] = "%08x" % (n + 1)
+    return items
+
+
+GOAL = {"mode": "goal"}
+# Legacy Challenge (Core), as the official page has it (paraphrased in the design's appendix).
+_CORE = _numbered(_preset([
+    ("generations", "Generations (max 10)", 1, {"cap": 10, "opts": {"first": 1, "last": 10}}),
+    ("funds_per", "Money: a point per $100,000, rounded up", 1, {"opts": {"step": 100_000}}),
+    ("death", "Platinum graves on the lot", 1, {"opts": {"platinum": True}}),
+    ("family_friends", "Family friends (a third each)", 1 / 3, {"round": "down"}),
+    ("lifetime_want", "Impossible wants come true", 1),
+    ("manual_count", "Sim Shrink visits", -1),
+    ("inbred_birth", "Babies of close relatives", -2),
+    ("manual_check", "Bonus: all 10 career rewards on the lot", 2, GOAL),
+    ("npc_partner_types", "Bonus: NPC types the family had children with", 1),
+    ("manual_count", "Bonus: ghost colours on the lot", 1),
+    ("manual_count", "Bonus: visitor deaths on the lot", -2),
+    ("life_state", "Bonus: aliens born on the lot", 1, {"opts": {"states": ["Alien"], "alien": True}}),
+    ("twins_final_gen", "Bonus: the last generation came as twins", 2),
+    ("manual_check", "Bonus: social bunnies romancing on the lot", 2, GOAL),
+    ("manual_check", "Bonus: the lot's ghosts can reach your Sims", 2, GOAL),
+    ("manual_check", "Bonus: every ghost type", 2, GOAL),
+    ("manual_check", "Bonus: eXtreme start (6x5 lot)", 1, GOAL),
+]))
+
+# Advanced Legacy Challenge: 13 categories of items, plus Mini-challenges and Overflow.
+_ADV = _numbered(
+    _preset([
+        ("generations", "The founder", 0.5, {"opts": {"first": 1, "last": 1}}),
+        ("generations", "Each generation born (2nd to 9th)", 0.5, {"opts": {"first": 2, "last": 9}}),
+        ("generations", "The 10th generation", 1, {"opts": {"first": 10, "last": 10}}),
+        ("manual_check", "Painted portrait of the founder or an heir", 0.5, GOAL),
+    ], "Legacy")
+    + _preset([
+        ("funds_per", "Money: $100,000 + $50,000 per expansion (max $300,000) a point", 1,
+         {"opts": {"step": 100_000, "per_pack": 50_000, "max_step": 300_000}}),
+        ("manual_count", "Points from community lots owned", 1),
+    ], "Money")
+    + _preset([("family_friends", "Family friends, most at once (a quarter each)", 0.25, {"opts": {"highest": True}})],
+              "Family Friends")
+    + _preset([("lifetime_want", "Impossible wants matching the Sim's aspiration", 1,
+                {"opts": {"match_aspiration": True, "max_per_sim": 2}})], "Impossible Wants")
+    + _preset([("death", "Platinum graves (died of old age while platinum)", 0.5,
+                {"opts": {"platinum": True, "old_age": True}})], "Platinum Graves")
+    + _preset([("manual_count", "Ghost colours on the lot", 0.5)], "Ghosts")
+    + _preset([
+        ("manual_count", "Generations whose family business reached level 10", 1),
+        ("badges", "Died platinum with all 7 gold badges", 1, {"opts": {"gold": 7, "died": True}}),
+    ], "Business")
+    + _preset([
+        ("manual_check", "Started with a pet from Create-a-Pet", 0.5, GOAL),
+        ("manual_count", "Generations whose mate was an adopted stray", 0.5),
+        ("manual_count", "Generations with another mate", 0.25),
+        ("manual_count", "Heirs who learned every pet skill and topped a pet career", 0.25),
+    ], "Family Breed")
+    + _preset([
+        ("manual_count", "Generations after the first with the legacy tree", 1),
+        ("manual_check", "Every fish mounted and a wishing well", 1, GOAL),
+        ("manual_check", "Every juice", 1, GOAL),
+    ], "Seasons")
+    + _preset([
+        ("manual_count", "Sets of 9 vacation memories (founder or an heir)", 1, {"cap": 5}),
+        ("manual_check", "Vacation home visited by every generation", 2, GOAL),
+        ("manual_check", "The founder visited the vacation home first", 1, GOAL),
+        ("manual_check", "Every souvenir displayed", 2, GOAL),
+    ], "Bon Voyage")
+    + _preset([
+        ("hobby_max", "Family Sims who maxed the family hobby (choose it)", 0.5, {"opts": {"hobby": ""}}),
+        ("family_hobby_born", "The family hobby is the founder's born-to-love one (choose it)", 1, {"opts": {"hobby": ""}}),
+    ], "Free Time")
+    + _preset([
+        ("manual_count", "Alien pregnancies", 1),
+        ("manual_count", "Full sets of platinum graves (one per aspiration)", 1),
+        ("manual_check", "All 25 career rewards", 1, GOAL),
+        ("manual_count", "Sets of 25 unused elixirs", 1),
+        ("manual_check", "Every impossible want, each by a matching Sim", 2, GOAL),
+        ("manual_check", "Full bug collection", 1, GOAL),
+        ("manual_check", "Full set of hobby plaques", 1, GOAL),
+    ], "Collections")
+    + _preset([("manual_check", name, 1, GOAL) for name in (
+        "Black Sheep", "Social bunnies", "Spotless Record (no penalty ever)", "Finish what you started", "Child Prodigy",
+        "Happy Birthday", "No Regrets", "Capitalist Master", "Ivy League", "Hobby Horse (one Sim maxes every hobby)")]
+        + [("generations", "Finish Line (the 10th generation)", 1, {"mode": "goal", "opts": {"first": 10, "last": 10}})],
+        "Master")
+    + _preset([
+        ("manual_count", "Kaching or Motherlode", -1),
+        ("manual_count", "Sim Shrink visits", -1),
+        ("memory", "Social worker took a child", -1, {"opts": {"kinds": ["Family - Social Worker"]}}),
+        ("memory", "Repo man", -1, {"opts": {"kinds": ["Wealth - Repoman"]}}),
+        ("memory", "Expelled from college", -1, {"opts": {"kinds": ["College - Got Expelled"]}}),
+        ("memory", "Dropped out of college", -1, {"opts": {"kinds": ["College - Sim Dropped Out"]}}),
+        ("manual_count", "Visitor deaths on the lot", -1),
+        ("manual_count", "Diva or Mr. Big joined the family", -1),
+        ("manual_count", "Reloads (not for a glitch)", -1),
+        ("aspiration_change", "Re-Nu-You aspiration changes", -1),
+        ("manual_count", "Pets taken by the police", -1),
+        ("manual_count", "Pets that ran away", -1),
+        ("manual_count", "Runaway pets that came back", 0.5),
+        ("manual_count", "Bad vacations", -1),
+    ], OVERFLOW))
+
+PRESETS = {"core": _CORE, "advanced": _ADV}
 
 
 def new_challenge(fam_id, preset, founder, now):
@@ -201,7 +325,6 @@ LTW_CAREER = {
     "Become a World Class Ballet Dancer": "Dance", "Become the Hand of Poseidon": "Oceanography",
     "Become the Head of SCIA": "Intelligence",
 }
-OVERFLOW, NO_OVERFLOW, CATEGORY_MAX = "Overflow", {"Ghosts"}, 10
 
 
 def legacy_roles(sims, founder, notes):
@@ -494,9 +617,11 @@ class _Run:
 
     def hobby_max(self, it):
         hobby = it["opts"].get("hobby")
+        if not hobby:
+            return []        # no family hobby chosen yet
         return [_award(it, g, g, f"{_name(self.ctx, g)}: {h} enthusiasm 10")
                 for g in sorted(self.ctx.sims) if self.lived(g, ever=True)
-                for h, v in sorted(((self.ctx.sims[g].get("hobbies") or {}).items())) if v >= 10 and (not hobby or h == hobby)]
+                for h, v in sorted(((self.ctx.sims[g].get("hobbies") or {}).items())) if v >= 10 and h == hobby]
 
     def family_hobby_born(self, it):
         f = self.ctx.sims.get(self.c["founder"] or "")
@@ -586,7 +711,9 @@ def score(ctx, c):
     if c["preset"] != "advanced":
         return {"total": sum(i["score"] for i in items) + mini, "max": None, "percent": None, "items": items,
                 "categories": None, "overflow": None}
-    cats, order, overflow = {}, [], mini
+    cats, order, overflow = {}, [], 0
+    if c["mini"]:
+        cats["Mini-challenges"], _ = {"name": "Mini-challenges", "score": mini, "overflow": 0, "on": True}, order.append("Mini-challenges")
     for it, i in zip(c["items"], items):
         name = it["category"] or "Other"
         if i["score"] < 0 or name == OVERFLOW:

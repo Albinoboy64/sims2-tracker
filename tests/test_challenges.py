@@ -234,5 +234,71 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(roles[F], ("Spare", 4))
 
 
+class PresetTests(unittest.TestCase):
+    def labels(self, p):
+        return [i["label"] for i in ch.PRESETS[p]]
+
+    def find(self, p, word):
+        hits = [i for i in ch.PRESETS[p] if word.lower() in i["label"].lower()]
+        self.assertTrue(hits, f"{p} has no item about {word}")
+        return hits[0]
+
+    def test_core_preset_covers_the_rules(self):
+        for word in ("Generations", "Money", "Platinum graves", "Family friends", "Impossible wants", "Shrink",
+                     "close relatives", "career rewards", "NPC types", "Ghost colours", "Visitor deaths", "Aliens born",
+                     "twins", "Social bunnies", "ghosts can reach", "Every ghost type"):
+            self.find("core", word)
+        self.assertEqual((self.find("core", "Shrink")["kind"], self.find("core", "Shrink")["points"]), ("manual_count", -1))
+        self.assertEqual((self.find("core", "close relatives")["kind"], self.find("core", "close relatives")["points"]), ("inbred_birth", -2))
+        ff = self.find("core", "Family friends")
+        self.assertEqual((ff["kind"], ff["points"], ff["round"]), ("family_friends", 1 / 3, "down"))
+        g = self.find("core", "Generations")
+        self.assertEqual((g["kind"], g["opts"], g["cap"]), ("generations", {"first": 1, "last": 10}, 10))
+        self.assertTrue(all(i["category"] is None for i in ch.PRESETS["core"]))
+
+    def test_advanced_categories(self):
+        cats = {i["category"] for i in ch.PRESETS["advanced"]}
+        self.assertEqual(cats, {"Legacy", "Money", "Family Friends", "Impossible Wants", "Platinum Graves", "Ghosts",
+                                "Business", "Family Breed", "Seasons", "Bon Voyage", "Free Time", "Collections",
+                                "Master", "Overflow"})
+        self.assertEqual(len(cats - {"Overflow"}) + 1, len(ch.ADVANCED_EXTRA) + 13)   # + Mini-challenges = 15 with Overflow
+        pens = [i for i in ch.PRESETS["advanced"] if i["category"] == "Overflow" and i["points"] < 0]
+        for word in ("Kaching", "Shrink", "Social worker", "Repo man", "Expelled", "Dropped out", "Visitor death",
+                     "Diva or Mr. Big", "Reload", "Re-Nu-You", "police", "ran away", "Bad vacation"):
+            hit = [i for i in pens if word.lower() in i["label"].lower()]
+            self.assertTrue(hit, word)
+            self.assertEqual(hit[0]["points"], -1, word)
+        self.assertEqual(self.find("advanced", "Social worker")["opts"], {"kinds": ["Family - Social Worker"]})
+        self.assertEqual(self.find("advanced", "Re-Nu-You")["kind"], "aspiration_change")
+
+    def test_presets_validate(self):
+        for p in ("core", "advanced"):
+            c = ch.new_challenge(1, p, "0000a001", 0)
+            self.assertEqual(ch.validate(c), c)
+            self.assertEqual(len({i["id"] for i in c["items"]}), len(c["items"]))
+            self.assertIn(p, ch.PRESET_NAMES)
+            self.assertTrue(ch.RULES_URL[p].startswith("https://simslegacychallenge.com/"))
+
+    def test_presets_score_on_legacy_family(self):
+        ctx = legacy_family()
+        core = ch.score(ctx, ch.validate(ch.new_challenge(1, "core", A, 0)))
+        # 4 generations, $250,000 -> 3, 8 friends -> 2 (thirds dropped), Bob's want 1, Fay -2, Cat (a townie) 1
+        self.assertEqual(core["total"], 4 + 3 + 2 + 1 - 2 + 1)
+        adv = ch.score(ctx, ch.validate(ch.new_challenge(1, "advanced", A, 0)))
+        # Legacy 0.5 + 1.5; Money 1 (0 packs: $100,000 a point -> 3); friends 8 x 1/4 = 2; Bob's want matches his
+        # aspiration 1; Overflow: Fay isn't a penalty in Advanced -> 0
+        self.assertEqual(adv["total"], 2 + 3 + 2 + 1)
+        self.assertEqual(adv["max"], 10 * 13 + 10)
+        self.assertAlmostEqual(adv["percent"], 100 * 8 / 140)
+
+    def test_mini_challenges_are_a_category(self):
+        c = ch.new_challenge(1, "advanced", A, 0)
+        c["mini"] = [{"name": "No cheats", "points": 8, "kept": True}, {"name": "Rags to riches", "points": 5, "kept": True}]
+        r = ch.score(legacy_family(), ch.validate(c))
+        mini = [x for x in r["categories"] if x["name"] == "Mini-challenges"][0]
+        self.assertEqual((mini["score"], mini["overflow"]), (10, 3))
+        self.assertEqual(r["max"], 10 * 14 + 10)
+
+
 if __name__ == "__main__":
     unittest.main()
