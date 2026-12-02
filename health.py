@@ -223,6 +223,24 @@ def check_location(location_path):
                              "detail": f"The neighborhood in {e.name} has no Characters folder.",
                              "advice": "The game keeps every Sim's character file there. Restore this neighborhood from a backup if Sims are missing.",
                              "names": []})
+    games = {}
+    for e in entries:
+        if e.is_dir() and e.name.lower() != "tutorial":   # the tutorial is never saved: it keeps the shipped version
+            pkg = glob.glob(os.path.join(e.path, "*_Neighborhood.package"))
+            try:
+                who = S.saved_by(open_cached(pkg[0])) if pkg else None
+            except Exception:  # noqa: BLE001
+                who = None
+            if who:
+                games.setdefault(who["game"], []).append(e.name)
+    if len(games) > 1:
+        main = max(games, key=lambda g: len(games[g]))
+        odd = [f"{n} ({g})" for g, ns in games.items() if g != main for n in ns]
+        findings.append({"level": "warn", "title": "Neighborhoods last saved by different games",
+                         "detail": f"Most neighborhoods here were last saved by {main}, but " + ", ".join(odd) + ".",
+                         "advice": "A neighborhood copied in from another copy of the game can be missing that game's packs "
+                                   "or custom content. If you moved it on purpose and it plays fine, there's nothing to do.",
+                         "names": []})
     return findings
 
 

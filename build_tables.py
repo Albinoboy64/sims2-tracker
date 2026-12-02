@@ -24,7 +24,10 @@ REQ_LABELS = {"Skill Req - Cooking": "cooking", "Skill Req - Mechanical": "mecha
 # Work hours and pay per level (index = level), straight from the game's career tuning.
 JOB_LABELS = {"Tuning - Daily Wages": "pay", "Tuning - Start Hour": "start", "Tuning - Hours per Day": "hours",
               "Tuning - Work Day Flags": "days"}
-TABLES_VERSION = 4   # bump when careers.json gains new fields, so it's read again from the game (4 = memory names)
+TABLES_VERSION = 5   # bump when careers.json gains new fields, so it's read again from the game (5 = inventory names)
+# Names of the things a Sim's inventory can hold (memories, tokens, career rewards, carried objects).
+INVENTORY_PREFIXES = ("Memory - ", "Token - ", "Disease - ", "Controller - ", "Career - ", "Aspiration - ",
+                      "Sculpture - ", "Painting - ", "Witch - ", "Collection - ", "Potion - ")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_ROOTS = [
@@ -48,8 +51,8 @@ def scan_careers(path, careers, majors=None, tokens=None):
         name = d[:64].split(b"\0")[0].decode("latin-1")
         if name.startswith("Major - ") and majors is not None:
             majors["%08x" % struct.unpack_from("<I", d, 0x5C)[0]] = name[8:].strip()
-        if tokens is not None and (name.startswith("Memory - ") or name == "Token - Witch Token"):
-            tokens["%08x" % struct.unpack_from("<I", d, 0x5C)[0]] = name   # memories and witches in each Sim's inventory
+        if tokens is not None and name.startswith(INVENTORY_PREFIXES):
+            tokens["%08x" % struct.unpack_from("<I", d, 0x5C)[0]] = name   # what can be in each Sim's inventory
         if name.startswith("JobData"):
             objd[e[1]] = (struct.unpack_from("<I", d, 0x5C)[0], name)
     found = 0
@@ -126,7 +129,7 @@ def build(roots=None, say=print):
         return False
     careers["_version"] = TABLES_VERSION
     careers["_majors"] = majors   # college majors, {guid: "Biology"}
-    careers["_tokens"] = tokens   # {guid: "Memory - Love - Very First Kiss"}
+    careers["_tokens"] = tokens   # {guid: "Memory - Love - Very First Kiss", "Disease - Token", ...}
     for name, table in (("careers.json", careers), ("wants.json", wants)):
         safefile.write_json(os.path.join(HERE, name), table, indent=1, ensure_ascii=False, sort_keys=True)
         say(f"wrote {len(table)} entries to {name}")

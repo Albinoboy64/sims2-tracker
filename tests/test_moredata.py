@@ -1,0 +1,116 @@
+"""v6.72 save reading: bios and stories, born personality, school, PlantSim sunshine, what Sims carry (illness,
+hobby clubs, career rewards), the game that last saved, the PleasantSims export. Hand-made records only."""
+import io
+import struct
+import unittest
+import zipfile
+
+import helpers  # (puts the app folder on the path)
+
+import server  # noqa: E402
+import sims2data as S  # noqa: E402
+import xlsx  # noqa: E402
+
+
+def sdsc(stage, ver=0x36, life=0, **at):
+    d = bytearray(0x200)
+    struct.pack_into("<I", d, 4, ver)
+    struct.pack_into("<H", d, S.O_AGE, next(k for k, v in S.AGES.items() if v == stage))
+    struct.pack_into("<H", d, S.O_LIFE, life)
+    for off, (fmt, v) in at.items():
+        struct.pack_into(fmt, d, int(off[1:], 16), v)
+    return bytes(d)
+
+
+class SimDetails(unittest.TestCase):
+    def test_school_born_personality_and_sunshine(self):
+        d = sdsc("Child", x0E2=("<I", 0xCC8F4C11), x06A=("<H", 700), x06C=("<H", 300), x06E=("<H", 1000),
+                 x070=("<H", 0), x072=("<H", 500))
+        out = S._extra_fields(d, 0x36, 0, None)
+        self.assertEqual(out["school"], "Private")
+        self.assertEqual(out["born_personality"], {"neat": 7, "nice": 3, "active": 10, "outgoing": 0, "playful": 5})
+        self.assertNotIn("sunshine", out)
+        plant = S._extra_fields(sdsc("Adult", life=0x100, x0EA=("<H", 48)), 0x36, 0, None)
+        self.assertEqual(plant["sunshine"], 48)
+        self.assertNotIn("school", plant, "only children and teens go to school")
+
+    def test_no_born_personality_when_empty_or_odd(self):
+        self.assertNotIn("born_personality", S._extra_fields(sdsc("Adult"), 0x36, 0, None))
+        odd = sdsc("Adult", x06A=("<H", 5000))
+        self.assertNotIn("born_personality", S._extra_fields(odd, 0x36, 0, None))
+
+
+class Inventory(unittest.TestCase):
+    NAMES = {1: "Disease - Token", 2: "Token - Disease Immunity", 3: "Token - Hobby - Membership",
+             4: "Career - Tiki", 5: "Sculpture - Table - Tiki", 6: "Memory - Love - First Kiss",
+             7: "Potion - Turn Off/On ", 8: "Aspiration - Romance", 9: "Collection - Bug Box", 10: "Witch - Spellbook"}
+
+    def test_status(self):
+        toks = [(1, [5, 4]), (3, [0xCC + 9]), (4, [1, 7]), (5, []), (6, []), (7, []), (8, [0]), (9, []), (10, []), (99, [])]
+        self.assertEqual(S.token_status(toks, self.NAMES),
+                         {"ill": True, "club": "Music & Dance",
+                          "carrying": ["Tiki (career reward)", "Tiki Table sculpture", "Bug Box", "Spellbook"]})
+        self.assertEqual(S.token_status([(2, [11])], self.NAMES), {"immune": True})
+        self.assertEqual(S.token_status([(3, [7])], self.NAMES), {}, "a club number out of range isn't guessed")
+        self.assertEqual(S.token_status([], self.NAMES), {})
+
+
+class Texts(unittest.TestCase):
+    def test_windows_quotes_in_premade_stories(self):
+        self.assertEqual(S._text("Leod\x92s farm\x85".encode("latin-1")), "Leod’s farm…")
+        self.assertEqual(S._text("The Sims™ 2".encode("utf-8")), "The Sims™ 2")
+
+    def test_saved_by(self):
+        def kv(kind, k, v):
+            return struct.pack("<II", kind, len(k)) + k + struct.pack("<I", len(v)) + v
+        blob = (struct.pack("<IHI", 0xCBE750E0, 2, 3) + kv(0x0B8BEA18, b"0", "The Sims™ 2 Legacy".encode())
+                + kv(0x0B8BEA18, b"1", b"1.18.0.187") + kv(0xEB61E4F7, b"2", b"\x01"))
+
+        class P:
+            def of_type(self, t):
+                return [("e",)] if t == S.T_VERS else []
+
+            def data(self, e):
+                return blob
+        self.assertEqual(S.saved_by(P()), {"game": "The Sims™ 2 Legacy", "version": "1.18.0.187"})
+
+
+class PleasantExport(unittest.TestCase):
+    def test_layout_and_cemetery(self):
+        sim = lambda g, first, dead=False, **kw: {"guid": g, "first": first, "last": "Roth", "dead": dead, "age": "Adult",
+                                                  "zodiac": "Leo", "aspiration": "Family", "ltw": "", "career": "",
+                                                  "level": "", "hobby": "", "partner": "", **kw}
+        data = {"name": "Riverblossom Hills", "notes": {}, "prefs": {}, "rotation": {"order": [1]},
+                "families": [{"id": 1, "name": "Roth", "household": True, "funds": 20000, "members": ["a", "b", "c"]}],
+                "sims": [sim("a", "Morty", genes={"hair": ["Black"], "eyes": ["Grey"], "skin": ["Light"]}),
+                         sim("b", "Stella"), sim("c", "Grandpa", dead=True)]}
+        (tab, rows, _), (ctab, cem, _) = server.pleasant_sheets(data)
+        self.assertEqual(rows[0], server.PLEASANT_HEADERS)
+        self.assertEqual(rows[1][:4], ["ROTH", "", "Morty", "Roth"])
+        self.assertEqual(rows[1][11], 20000)
+        self.assertEqual(rows[1][14:17], ["Grey", "Black", "Light"])
+        self.assertEqual(rows[2][0], "", "the household name is on its first row only")
+        self.assertEqual((ctab, [r[0] for r in cem[1:]]), ("Cemetery", ["Grandpa"]))
+        z = zipfile.ZipFile(io.BytesIO(xlsx.write_workbook([(tab, rows, None), (ctab, cem, None)])))
+        self.assertIn("xl/worksheets/sheet2.xml", z.namelist())
+        self.assertIn(b'name="Cemetery"', z.read("xl/workbook.xml"))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class Stories(helpers.TempCase):
+    def test_hood_and_household_stories_are_kept(self):
+        s = {"guid": "00000abc", "first": "Leod", "last": "McGreggor", "age": "Adult", "dead": False, "playable": True,
+             "household": "McGreggor", "family_id": 1, "tree": {}, "bio": "Comes from a long line of farmers."}
+        fams = [{"id": 1, "name": "McGreggor", "about": "Leod has a farm…", "lot": 11, "funds": 100, "household": True,
+                 "members": ["00000abc"], "lot_saved": None, "area": ""}]
+        self.store.ingest({"id": self.home, "stamp": 1000.0, "name": "Riverblossom Hills", "families": fams, "sims": [s],
+                           "rels": [], "about": "Many Sims have relocated to the countryside.",
+                           "saved_by": {"game": "The Sims™ 2 Legacy", "version": "1.18.0.187"}})
+        h = self.store.hood(self.home)
+        self.assertEqual(h["about"], "Many Sims have relocated to the countryside.")
+        self.assertEqual(h["saved_by"]["version"], "1.18.0.187")
+        self.assertEqual(h["families"][0]["about"], "Leod has a farm…")
+        self.assertEqual(h["sims"][0]["bio"], "Comes from a long line of farmers.")

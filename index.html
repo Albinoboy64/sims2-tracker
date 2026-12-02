@@ -971,6 +971,9 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .tv-modes button { border: 0; background: var(--panel); padding: 7px 12px; font-weight: 600; color: var(--muted); }
 .tv-modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .legacy-sum { text-align: center; color: var(--muted); margin: 0 0 18px; }
+.pers-sug { border-collapse: collapse; margin: 6px 0; }
+.pers-sug th, .pers-sug td { padding: 2px 10px 2px 0; text-align: left; }
+.about-text { white-space: pre-line; margin: 0 0 12px; font-style: italic; color: var(--muted); }
 .node .crown { position: absolute; left: 6px; top: -10px; font-size: 15px; }
 .heirbtn { position: absolute; bottom: 3px; right: 4px; font-size: 13px; padding: 1px 4px; border-radius: 5px; background: none; border: 0; opacity: .35; }
 .heirbtn:hover, .heirbtn.on { opacity: 1; }
@@ -1243,10 +1246,12 @@ const TOURS = {
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dHead", title: "A Sim's page", text: "Click any Sim's name to open their page. Click their face to see them at every life stage."},
     {at: "#dActions", title: "Quick actions", text: "Rate their looks (💖 / 👎), find <b>👯 Similar faces</b> to rate everyone with a face like theirs at once, see their family tree, find them a partner, or open their household."},
     {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (aims, school, work, love and what they need for their next promotion), <b>Relationships</b>, <b>Notes</b>, <b>Custom Goal</b>, <b>Story</b> (their life so far, as a story you can save) and <b>History</b> (every change the tracker has seen, and their life before it, from the memories in your save)."},
-    {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career and the promotion needs, turn-ons, talent badges, hobbies and more."}]},
+    {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career and the promotion needs, turn-ons, talent badges, hobbies and more."},
+    {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dBody", title: "📖 Bios, health and more", text: "A Sim's page now shows the biography from Create-a-Sim, illness (from the game's disease token), their hobby club, career rewards and other things in their inventory, their school, a PlantSim's sunshine, and the personality the game stored at birth if it has changed since."}]},
   playing: {icon: "🔄", title: "Rotation & what's new", about: "Who to play next, what changed, and birthdays", steps: [
     {at: "#rotBtn", title: "🔄 Rotation", text: "Which household to play next, and for how long. The tracker notices who you played and moves the rotation on by itself."},
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, leave some out, or let some sit out a round. Households away at university or downtown can have their own rotation."},
+    {go: tourPanel({kind: "rotation", tab: "now"}), at: "#rotExport, #dBody", title: "💭 Wants and the rotation sheet", text: "The household up next shows each Sim's wants and fears from their last save, so you can plan their turn. At the bottom, <b>⬇ Rotation spreadsheet</b> downloads every household laid out like PleasantSims' popular rotation sheet, with a cemetery tab."},
     {at: "#recentBtn", title: "🕘 What's New", text: "Everything that changed in this neighborhood since you last looked, newest first: births, deaths, promotions, new couples, moves and more, plus your album pictures on the day they were taken. Played before the tracker? <b>📥 Add history from old copies</b> at the bottom fills in the past."},
     {at: "#bdayBtn", title: "🎂 Birthdays", text: "Who grows up next. Sims only age while their household is played, so this shows Sim days left on each age bar."}]},
   family: {icon: "🌳", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
@@ -1259,6 +1264,7 @@ const TOURS = {
     {go: tourPanel({kind: "baby"}), at: "#f3dExpr, .f3d-hero, #dBody", title: "😄 Expressions", text: "With the 3D faces showing, choose an expression here: a smile, a laugh, a wink, surprise, anger and more, the same faces the game's Sims pull. Every face changes at once (toddlers have no expressions in the game, so they keep a resting face)."},
     {go: tourPanel({kind: "baby"}), at: "#f3dPose, .f3d-hero, #dBody", title: "🙇 Head poses", text: "Next to it, choose a head pose: looking down, or the head tilted one way or the other, as the game poses Sims for their portraits. Every face turns at once, hair and collar included."},
     {go: tourPanel({kind: "baby"}), at: ".baby-card, #dBody", title: "🤰 Pregnancies", text: "The tracker now reads pregnancies from your save: a Sim (or pet) who is expecting shows <b>🤰 Expecting a baby</b> (or twins!) on their page, the Baby Planner mentions it, and the history notes the pregnancy and the birth."},
+    {go: tourPanel({kind: "baby"}), at: ".baby-card, #dBody", title: "🧬 Are they related?", text: "Under <b>ℹ️ Good to know</b>, the Baby Planner says how the two Sims are related (cousins, half-brother and sister, in-laws and so on), worked out from the family tree. <b>💍 Find a Partner</b> marks relatives the same way. And <b>🎭 A personality like theirs</b> suggests a baby's personality from the parents', for players who set it by hand: the game itself rolls a random one."},
     {at: "#partnerBtn", title: "💍 Find a Partner", text: "For a single Sim: who's free, turn-on matches, and what their children could look like."}]},
   hood: {icon: "🏘", title: "Your neighborhood", about: "Album, stats, guides, lots, the map and iconic Sims", steps: [
     {at: "#picsBtn", title: "📷 Album", text: "Your Storytelling snapshots and family albums, all in one place, with your notes."},
@@ -1283,6 +1289,14 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.72", ["📖 Stories: each Sim's biography from Create-a-Sim, each household's description and the neighborhood's own story now show in the tracker.",
+            "🤒 A Sim's page shows illness (and when they've just got better), their hobby club, career rewards and other things in their inventory, their school, and a PlantSim's sunshine.",
+            "🧬 Are they related? The Baby Planner and Find a Partner say how two Sims are related: cousins, half-brothers and sisters, step-family, in-laws and more.",
+            "🎭 The Baby Planner suggests a personality from the parents', for players who set inherited personalities by hand (the game itself rolls a random one).",
+            "🍼 The Health Check warns if brothers and sisters born since the tracker started watching have identical genes: a sign your First-Born fix isn't working.",
+            "🎮 The Health Check shows which game last saved a neighborhood, and warns if neighborhoods in one game folder were last saved by different games.",
+            "💭 The Rotation shows the next household's wants and fears, and ⬇ Rotation spreadsheet downloads a PleasantSims-style sheet with a cemetery tab."],
+    [{go: tourPanel({kind: "baby"}), at: ".baby-card, #dBody", title: "🧬 Are they related?", text: "Under <b>ℹ️ Good to know</b>, the Baby Planner says how the two Sims are related (cousins, half-brother and sister, in-laws and so on), worked out from the family tree. <b>💍 Find a Partner</b> marks relatives the same way. And <b>🎭 A personality like theirs</b> suggests a baby's personality from the parents', for players who set it by hand: the game itself rolls a random one."}, {go: tourPanel({kind: "rotation", tab: "now"}), at: "#rotExport, #dBody", title: "💭 Wants and the rotation sheet", text: "The household up next shows each Sim's wants and fears from their last save, so you can plan their turn. At the bottom, <b>⬇ Rotation spreadsheet</b> downloads every household laid out like PleasantSims' popular rotation sheet, with a cemetery tab."}, {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dBody", title: "📖 Bios, health and more", text: "A Sim's page now shows the biography from Create-a-Sim, illness (from the game's disease token), their hobby club, career rewards and other things in their inventory, their school, a PlantSim's sunshine, and the personality the game stored at birth if it has changed since."}]],
   ["6.71", ["🤰 Pregnancies: a Sim or pet who is expecting shows it on their page (with how many babies and the father), the Baby Planner mentions it, and the history notes the pregnancy and the birth.",
             "💭 Wants and fears now show for almost every Sim. The tracker used to read them for only one Sim per neighborhood.",
             "🧾 The base game's own townies no longer show an \"Unknown\" career.",
@@ -2543,7 +2557,7 @@ function renderSimPanel() {
   if (!s) return closePanel(true);
   const fam = s.family_id != null ? famById(s.family_id) : null;
   const sub = [s.age, s.zodiac, whereText(s)].filter(Boolean).join(" · ");
-  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}</h2><p>${esc(sub)}</p></div>` + closeBtn;
+  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="The game marks this NPC so a baby with them takes all its genes from the other parent">🧬 passes on no genes</span>' : ""}</h2><p>${esc(sub)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<span class="lk-bar" role="group" aria-label="Your rating of their looks">${looksButtons(s, true)}</span>`
     + `<button class="btn small" data-lookalikes="${s.guid}" title="Find Sims with a face like ${esc(s.first)}'s, to rate them all at once">👯 Similar faces</button>`
     + `<button class="btn small" data-act="tree">🌳 Family tree</button>`
@@ -2559,16 +2573,20 @@ function renderSimPanel() {
     const group = (title, inner) => inner ? `<h3 class="sec">${title}</h3><div class="facts">${inner}</div>` : "";
     body.innerHTML = lookalikeHtml(s) + `<div class="facts">`
       + iconicFact(s)
+      + fact("About", s.bio, true)
+      + fact("Health", statusText(s), true)
+      + fact("In their inventory", (s.status?.carrying || []).join(", "), true)
       + (bday(s) ? fact("Next birthday", `🎂 Becomes ${an(bday(s).next)} in ${bday(s).days} Sim day${bday(s).days === 1 ? "" : "s"}`, true) : "")
       + (s.age === "Elder" && s.age_days_left && !s.dead ? fact("Age bar", `${s.age_days_left} Sim day${s.age_days_left === 1 ? "" : "s"} left on their elder age bar`, true) : "")
       + (fam && fam.household ? fact("Last played", lastPlayedText(fam, true).replace(/^Last played /, ""), true) : "")
       + `</div>`
       + group("Life &amp; aims", fact("Aspiration", s.aspiration) + fact("Secondary Aspiration", s.asp2)
           + fact("Aspiration Reward Points", s.asp_points ? s.asp_points.toLocaleString() + " to spend in the Rewards catalog" : "")
-          + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Lifetime Want", s.ltw, true)
+          + fact("Zodiac", s.zodiac) + fact("Hobby they were born to love", s.hobby) + fact("Hobby club", s.status?.club ? `Member of the ${s.status.club} club` : "")
+          + fact("Lifetime Want", s.ltw, true)
           + hobbyHtml(s)
           + (g ? fact("Custom goal (tracker only)", (g.achieved_at ? "✓ " : "") + g.title, true) : ""))
-      + group("School &amp; college", fact("School grade", s.grade ? `${s.grade}${GRADE_WORD[s.grade] ? " · " + GRADE_WORD[s.grade] : ""}` : "")
+      + group("School &amp; college", fact("School", s.school ? `${s.school} school` : "") + fact("School grade", s.grade ? `${s.grade}${GRADE_WORD[s.grade] ? " · " + GRADE_WORD[s.grade] : ""}` : "")
           + (s.college ? fact("College", [s.college.major ? s.college.major + " major" : "", s.college.semester ? `${YEARS[Math.ceil(s.college.semester / 2) - 1]} year, semester ${s.college.semester} of 8` : ""].filter(Boolean).join(" · "), true) : ""))
       + group("Work &amp; money", fact("Career", career) + fact("Job", s.job) + perfHtml(s) + fact("Family Funds", money(s.funds))
           + fact("Family friends", s.family_friends != null && s.playable ? `${s.family_friends} (careers need these for some promotions)` : "")
@@ -2577,6 +2595,7 @@ function renderSimPanel() {
       + group("Love &amp; family", fact("Partner", s.partner) + fact("Attracted to", attractText(s))
           + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "")
           + fact("Life state", lifeText(s.life))
+          + fact("Sunshine", s.sunshine != null ? `🌞 ${s.sunshine} (a PlantSim's sunshine meter)` : "")
           + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
           + (partner && babyLine(s, partner) ? fact(`👶 Children with ${esc(partner.first)} (chances)`, babyLine(s, partner), true) : "")
           + fact("Genes", genesText(s), true))
@@ -2609,7 +2628,8 @@ function renderLotsPanel() {
   $("#dActions").innerHTML = `<button class="btn small" id="lotsMap">🗺 Open the map</button>`; setTabs([]);
   $("#lotsMap").onclick = () => openMap();
   const lots = data.lots || [];
-  if (!lots.length) { $("#dBody").innerHTML = `<div class="empty"><h2>No lots yet</h2>Save in the game and the tracker reads every lot.</div>`; return; }
+  const story = data.about ? `<p class="about-text">📖 ${esc(data.about)}</p>` : "";
+  if (!lots.length) { $("#dBody").innerHTML = story + `<div class="empty"><h2>No lots yet</h2>Save in the game and the tracker reads every lot.</div>`; return; }
   const here = (l, f) => f.lot === l.id && (f.area || "") === (l.area || "") && f.household;
   const who = l => data.families.filter(f => here(l, f));
   const groups = [["🏠 Homes", l => (l.type === 0 || l.type === 9 || l.type === 2 || l.type === 3) && who(l).length],
@@ -2619,7 +2639,7 @@ function renderLotsPanel() {
                   ["🎨 Hobby and secret lots", l => [4, 6, 7, 10].includes(l.type)], ["🏨 Hotels", l => l.type === 5]];
   const areaName = a => a ? (AREA_TAG[a]?.[1] || a) : "";
   const used = new Set();
-  $("#dBody").innerHTML = groups.map(([title, test]) => {
+  $("#dBody").innerHTML = story + groups.map(([title, test]) => {
     const list = lots.filter(l => !used.has(l) && test(l)).sort((a, b) => (a.area || "").localeCompare(b.area || "") || a.name.localeCompare(b.name));
     list.forEach(l => used.add(l));
     return list.length ? `<h3 class="sec">${title} <span class="count">${list.length}</span></h3><ul class="lot-list">` + list.map(l => `<li><b>${esc(l.name || "A lot")}</b>`
@@ -3919,7 +3939,7 @@ function renderFamilyPanel() {
   const body = $("#dBody");
   if (panel.tab === "members") {
     const rpos = (rot().order || []).indexOf(f.id) + 1;
-    body.innerHTML = `<p class="hint">🏠 ${rpos ? `Number ${rpos} in your <button class="btn link" data-rot-open>rotation</button> · ` : ""}${lastPlayedText(f, true)}${driftTxt(rot().fams[f.id]?.drift)}${rot().up_next === f.id ? " · <b>▶ up next in the rotation</b>" : ""}</p>`
+    body.innerHTML = (f.about ? `<p class="about-text">📖 ${esc(f.about)}</p>` : "") + `<p class="hint">🏠 ${rpos ? `Number ${rpos} in your <button class="btn link" data-rot-open>rotation</button> · ` : ""}${lastPlayedText(f, true)}${driftTxt(rot().fams[f.id]?.drift)}${rot().up_next === f.id ? " · <b>▶ up next in the rotation</b>" : ""}</p>`
       + familyPromoHtml(f) + familyBabiesHtml(members) + `<div id="turnBox"></div><div id="awayBox"></div>`
       + `<div class="members">${members.map(m => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button>`
       + `<small>${esc([m.age, m.job || m.career, m.dead ? "died" : ""].filter(Boolean).join(" · "))}</small></div>`
@@ -4002,6 +4022,51 @@ function closeFamily(guid) {
   (sims.get(guid)?.tree?.siblings || []).forEach(g => fam.add(g));
   fam.delete(guid);
   return fam;
+}
+/* "Are they related?": what b is to a, from the family tree ("first cousin", "half-brother", "aunt",
+   "step-mother", "sister-in-law"...), or "" if the tree shows no tie. Blood ties are found through the nearest
+   shared ancestor (up to 6 generations back); then marriage ties (step- and in-law). */
+function kinship(a, b) {
+  if (!a || !b || a.guid === b.guid) return "";
+  const sims = simsByGuid(), T = x => ({parents: [], spouses: [], siblings: [], children: [], ...(x?.tree || {})});
+  const up = x => { const d = new Map([[x.guid, 0]]); let gen = [x.guid];
+    for (let i = 1; i <= 6 && gen.length; i++) { gen = gen.flatMap(g => T(sims.get(g)).parents).filter(g => !d.has(g)); gen.forEach(g => d.set(g, i)); }
+    return d; };
+  const ua = up(a), ub = up(b), word = (m, f, n) => gw(b, m, f, n);
+  const greats = n => n > 0 ? "great-".repeat(n) : "";
+  if (ua.has(b.guid)) { const d = ua.get(b.guid); return d === 1 ? word("father", "mother", "parent") : greats(d - 2) + word("grandfather", "grandmother", "grandparent"); }
+  if (ub.has(a.guid)) { const d = ub.get(a.guid); return d === 1 ? word("son", "daughter", "child") : greats(d - 2) + word("grandson", "granddaughter", "grandchild"); }
+  let best = null;
+  for (const [g, da] of ua) if (da > 0 && ub.has(g) && (!best || da + ub.get(g) < best[0] + best[1])) best = [da, ub.get(g)];
+  // brothers and sisters the tree lists without parents in the save
+  if (!best && T(a).siblings.includes(b.guid)) best = [1, 1];
+  if (best) {
+    const [da, db] = best;
+    if (da === 1 && db === 1) {
+      const pa = T(a).parents, shared = pa.filter(g => T(b).parents.includes(g)).length;
+      return (pa.length === 2 && shared === 1 ? "half-" : "") + word("brother", "sister", "sibling");
+    }
+    if (da === 1) return greats(db - 2) + word("nephew", "niece", "niece or nephew");   // b is a's sibling's descendant
+    if (db === 1) return greats(da - 2) + word("uncle", "aunt", "aunt or uncle");
+    const n = Math.min(da, db) - 1, removed = Math.abs(da - db);
+    const nth = ["", "first", "second", "third", "fourth", "fifth"][n] || n + "th";
+    return `${nth} cousin${removed ? ` ${removed === 1 ? "once" : removed === 2 ? "twice" : removed + " times"} removed` : ""}`;
+  }
+  const ta = T(a), tb = T(b), any = (list, f) => list.some(g => f(T(sims.get(g)), g));
+  if (ta.spouses.includes(b.guid)) return word("husband", "wife", "spouse");
+  if (any(ta.parents, p => p.spouses.includes(b.guid))) return word("step-father", "step-mother", "step-parent");
+  if (any(tb.parents, p => p.spouses.includes(a.guid))) return word("step-son", "step-daughter", "step-child");
+  if (any(ta.parents, p => any(tb.parents, (q, qg) => p.spouses.includes(qg)))) return word("step-brother", "step-sister", "step-sibling");
+  if (any(ta.spouses, sp => sp.parents.includes(b.guid))) return word("father-in-law", "mother-in-law", "parent-in-law");
+  if (any(ta.children, c => c.spouses.includes(b.guid))) return word("son-in-law", "daughter-in-law", "child-in-law");
+  const sibsA = relatives(a, sims).siblings.map(x => x.guid);
+  if (any(ta.spouses, (sp, g) => sims.get(g) && relatives(sims.get(g), sims).siblings.some(x => x.guid === b.guid))
+      || sibsA.some(g => T(sims.get(g)).spouses.includes(b.guid))) return word("brother-in-law", "sister-in-law", "sibling-in-law");
+  return "";
+}
+function kinshipText(a, b) {
+  const k = kinship(a, b);
+  return k ? `${b.first || fullName(b)} is ${a.first || fullName(a)}'s ${k}` : "";
 }
 const canDate = s => s && !s.dead && !s.gone && (s.age === "Teen" || GROWN.includes(s.age));
 const isTaken = s => s.partner && !/\(Steady\)$/.test(s.partner);
@@ -4277,11 +4342,47 @@ function babyStatusHtml(a, b) {
   }
   return `<div class="baby-status">${chips.join("")}</div>`;
 }
+/* Personality suggestion for a newborn. The game gives babies random personality points: it doesn't inherit them.
+   Players who want inheritance set it by hand (SimPE and similar tools), often with ModTheSims' "Personality
+   Inheritance Generator": its Range mode picks each trait between the parents' scores (widened by 1), Fixed mode
+   uses their average, and the total is kept between 25 and 35 points. This shows both, from each parent's
+   genetic personality (the one the game stores for passing on) where the save has it. Only a suggestion: the
+   tracker never changes a save. */
+const persOf = s => [s.born_personality, s.personality].find(p => p && Object.values(p).some(Boolean)) || null;
+function persRange(a, b) {
+  const pa = persOf(a), pb = persOf(b);
+  if (!pa || !pb) return null;
+  return TRAITS.map(([k, hi, lo]) => {
+    const x = pa[k] ?? 0, y = pb[k] ?? 0;
+    return {k, hi, lo, min: Math.max(0, Math.min(x, y) - 1), max: Math.min(10, Math.max(x, y) + 1), avg: Math.round((x + y) / 2)};
+  });
+}
+function persSuggestHtml(a, b) {
+  const r = persRange(a, b);
+  if (!r) return `<p class="hint" style="margin:0">The save doesn't hold a personality for both parents.</p>`;
+  return `<p class="hint" style="margin-top:0">The game gives each baby a random personality: it isn't inherited. If you like to set an inherited one yourself (with SimPE or a similar tool), here's what the parents suggest.</p>`
+    + `<table class="pers-sug"><thead><tr><th>Trait</th><th>${esc(a.first)}</th><th>${esc(b.first)}</th><th>Range</th><th>Average</th></tr></thead><tbody>`
+    + r.map(t => `<tr><td>${t.hi} / ${t.lo}</td><td>${persOf(a)[t.k] ?? 0}</td><td>${persOf(b)[t.k] ?? 0}</td><td>${t.min}–${t.max}</td><td>${t.avg}</td></tr>`).join("")
+    + `</tbody></table><p><button class="btn small" id="persRoll" type="button">🎲 Roll one within the range</button></p><div id="persRolled"></div>`
+    + `<p class="hint">Range and Average work like the Range and Fixed modes of ModTheSims' Personality Inheritance Generator; a roll keeps the total between 25 and 35 points, as it does.</p>`;
+}
+function persRollHtml(a, b) {
+  const r = persRange(a, b);
+  let pick = null;
+  for (let i = 0; i < 500 && !pick; i++) {
+    const v = r.map(t => t.min + Math.floor(Math.random() * (t.max - t.min + 1))), sum = v.reduce((x, y) => x + y, 0);
+    if (sum >= 25 && sum <= 35) pick = v;
+  }
+  if (!pick) return `<p class="hint">These parents' ranges can't make 25 to 35 points in total. Use the averages instead.</p>`;
+  return `<p>🎲 ${r.map((t, i) => `${t.hi} <b>${pick[i]}</b>`).join(" · ")} <span class="hint">(${pick.reduce((x, y) => x + y, 0)} points)</span></p>`;
+}
 function babyFactsHtml(a, b) {
   const sims = simsByGuid(), facts = [];
   facts.push(`<li><b>Can they have a baby?</b> ${babyCan(a, b).text}</li>`);
   const r = relOf(a.guid, b.guid), back = relOf(b.guid, a.guid);
   const tags = r || back ? relTags(r, back, a, b) : [];
+  const kin = kinship(a, b);
+  facts.push(`<li><b>Related?</b> ${kin ? `Yes: ${esc(kinshipText(a, b))}.` : "Not that the family tree shows."}</li>`);
   facts.push(`<li><b>Together:</b> ${tags.length ? tags.join(" · ") : r ? "they know each other" : "they haven't met yet"}${r ? ` (Daily ${esc(r[2])}, Lifetime ${esc(r[3])})` : ""}</li>`);
   const kids = (a.tree?.children || []).filter(g => (b.tree?.children || []).includes(g)).map(g => sims.get(g)).filter(Boolean);
   if (kids.length) facts.push(`<li><b>Children together:</b> ${kids.map(k => `<button class="simlink" data-open-sim="${k.guid}">${esc(k.first)}</button>${k.genes?.hair ? ` <span class="hint">(${esc(k.genes.hair[0].toLowerCase())} hair, ${esc((k.genes.eyes?.[0] || "?").toLowerCase())} eyes)</span>` : ""}`).join(", ")}</li>`);
@@ -4422,6 +4523,7 @@ function renderBabyPanel() {
       + fold("take", "👪 Who they might take after", looks ? "relatives with each likely look" : "", lookalikesHtml(A, B))
       + fold("parts", "👃 Face parts: who they come from", "", facePartsHtml(A, B))
       + fold("hidden", "🧬 Hidden colours and skin genes they could carry", "", carriesHtml(A, B))
+      + fold("pers", "🎭 A personality like theirs (suggestion)", "", persSuggestHtml(A, B))
       + fold("facts", "ℹ️ Good to know", "", babyFactsHtml(A, B))
       + fold("how", "❓ How these chances work", "", `<p class="hint" style="margin:0">These are the game's own rules, read from its program and checked against a real birth, so the chances are exact. Each parent passes on one of their two genes for hair, eyes and skin, at random. Which hair or eye colour shows depends on the strength the game gives each colour: black and brown hair beat blond and red; dark brown, dark blue and alien eyes beat light blue, green and grey. Two colours of the same strength are a coin toss, and custom colours follow their own strength. The skin is any tone between the tones picked from the two parents' skin. Each face part comes whole from one parent. Dyed hair doesn't count, and elders' grey hair isn't passed on. The mother counts as the game's "parent 1". What the game can't tell you in advance is which of these possibilities it will roll: that depends on its dice at the moment of birth.</p>`)
       + `</div></div>`;
@@ -4437,6 +4539,7 @@ function renderBabyPanel() {
   $("#babyB").onchange = e => { panel.b = e.target.value; renderPanel(); };
   $("#babyCarrier") && ($("#babyCarrier").onchange = e => { babyCarrier[[panel.a, panel.b].sort().join()] = e.target.value; if (panel.f3d) panel.f3d.data = null; renderPanel(); });
   firstBornWire(A, B);
+  $("#persRoll") && ($("#persRoll").onclick = () => { $("#persRolled").innerHTML = persRollHtml(A, B); });
   $("#dBody").querySelectorAll("[data-baby]").forEach(b => b.onclick = () => { [panel.a, panel.b] = b.dataset.baby.split(","); renderPanel(); });
   if (A && B && A.guid !== B.guid) f3dWire(A, B);
 }
@@ -5132,7 +5235,8 @@ function renderMatchPanel() {
     + (s.attracted_to ? `<p class="hint" style="margin-top:0">💗 ${esc(s.first)} is attracted to <b>${esc(s.attracted_to.toLowerCase())}</b>, from the game's attraction scores in your save. Sims who wouldn't be attracted are moved down the list.</p>` : "")
     + (s.turn_ons?.length ? `<p class="hint" style="margin-top:0">⚡ ${esc(s.first)}'s turn-ons: <b>${esc(s.turn_ons.join(", "))}</b>${s.turn_offs?.length ? ` · turn-off: <b>${esc(s.turn_offs.join(", "))}</b>` : ""}.</p>` : "")
     + (scored.length ? scored.slice(0, LIMIT).map(({o, r, back, hits, offs, theirs, like, likeBack, shared}) => {
-        const tags = relTags(r, back, s, o);
+        const tags = relTags(r, back, s, o), kin = kinship(s, o);
+        if (kin) tags.push(`🧬 ${esc(s.first)}'s ${esc(kin)}`);
         const about = [o.age, o.aspiration && o.aspiration + " aspiration", o.zodiac, o.job && o.job !== "Retired" ? o.job : ""].filter(Boolean);
         return `<div class="rel-row">${faceHtml(o)}<div class="who2"><button class="simlink" data-open-sim="${o.guid}">${esc(fullName(o))}</button> ${whereTag(o)}`
           + (o.partner ? ` <span class="tag grey">going steady</span>` : "")
@@ -5544,7 +5648,7 @@ async function renderHealthPanel() {
   if (panel?.kind !== "health") return;
   const findings = res.findings;
   if (fb) fbState[current] = fb;
-  const loc = (healthSummary.locations[curLoc] || []).concat(fb?.install ? [fbFinding(fb)] : []);
+  const loc = (healthSummary.locations[curLoc] || []).concat(fb?.install ? [fbFinding(fb)] : [], sameDnaFinding());
   const warns = (findings || []).filter(f => f.level === "warn").concat(loc.filter(f => f.level === "warn"));
   let html = findings === null
     ? `<div class="banner">ℹ <div>This neighborhood hasn't been checked yet. It's checked each time you save it in the game.</div></div>`
@@ -5553,6 +5657,7 @@ async function renderHealthPanel() {
       : `<div class="banner good">✅ <div><b>All good.</b> Nothing worrying found in ${esc(data.name)}.</div></div>`;
   if (bk) html += `<p class="hint">💾 ${bk.backups.length ? `Last backup of ${esc(data.name)}: ${when(bk.backups[0].made)}.` : `No backup of ${esc(data.name)} yet.`} `
     + `<button class="btn link small" data-open-versions style="padding:0">🗂 Versions &amp; Backups →</button></p>`;
+  if (data.saved_by) html += `<p class="hint">🎮 ${esc(data.name)} was last saved by ${esc(data.saved_by.game)}${data.saved_by.version ? ` (version ${esc(data.saved_by.version)})` : ""}.</p>`;
   if (findings && findings.length) html += `<h3 class="sec">${esc(data.name)}</h3>` + findings.map(findingHtml).join("");
   if (loc.length) html += `<h3 class="sec">Your game folder</h3>` + loc.map(findingHtml).join("");
   html += `<h3 class="sec">🧵 Custom content</h3><div id="ccBox">${panel.cc ? ccHtml(panel.cc) : `<p class="hint" style="margin-top:0">Checks whether any Sim's hair,
@@ -5569,6 +5674,28 @@ async function renderHealthPanel() {
   $("#dBody").innerHTML = html;
 }
 $("#healthBtn").onclick = () => data && openPanel({kind: "health"});
+/* Brothers and sisters with identical genes, both born since the tracker started watching: the sign that the
+   First-Born fix isn't working (without it, the first baby after loading copies the couple's first child). Nothing
+   is shown when there are none. Identical twins aren't a thing in The Sims 2: twins roll their genes separately. */
+function sameDnaFinding() {
+  const sims = data.sims.filter(s => !s.species && s.genes && Object.keys(s.genes).length);
+  const start = Math.min(...data.sims.map(s => s.first_seen || Infinity));
+  const born = sims.filter(s => s.first_seen > start + 60 && s.tree?.parents?.length === 2);
+  const key = s => JSON.stringify(Object.keys(s.genes).sort().map(k => [k, s.genes[k]]));
+  const byParents = new Map();
+  for (const s of born) {
+    const p = [...s.tree.parents].sort().join("+");
+    byParents.set(p, [...(byParents.get(p) || []), s]);
+  }
+  const pairs = [];
+  for (const kids of byParents.values())
+    for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++)
+      if (key(kids[i]) === key(kids[j])) pairs.push([kids[i], kids[j]]);
+  if (!pairs.length) return [];
+  return [{level: "warn", title: "Your First-Born fix may not be active", names: pairs.map(([a, b]) => `${fullName(a)} and ${fullName(b)}`),
+    detail: "These brothers and sisters, born since the tracker started watching, have exactly the same genes. That's what First-Born Syndrome does when no fix is working.",
+    advice: "Check that TS2 Extender (or Sims2RPC) is installed for this game and that you start the game the way it needs. The 👶 Baby Planner has the links."}];
+}
 /* One Health Check row: is a First-Born Syndrome fix installed in the game that plays this neighborhood? */
 function fbFinding(fb) {
   const found = fb.fix ? (fb.fix === "official" ? "fixed in your game's version" : fb.fix === "manual" ? "you've said it's fixed another way" : FB_NAME[fb.fix] + " found") : "";
@@ -6671,7 +6798,20 @@ function personalityHtml(s) {
   return `<h3 class="sec">Personality</h3><div class="pers">` + TRAITS.map(([k, hi, lo]) => {
     const v = p[k] ?? 0;
     return `<span class="l${v <= 4 ? " on" : ""}">${lo}</span><span class="dots" title="${hi}: ${v} of 10">${[...Array(10)].map((_, i) => `<span class="${i < v ? "f" : ""}"></span>`).join("")}</span><span class="r${v >= 6 ? " on" : ""}">${hi} <b>${v}</b></span>`;
-  }).join("") + `</div>`;
+  }).join("") + `</div>` + bornPersonalityHtml(s);
+}
+/* The "genetic" personality the game stores for each Sim (it doesn't pass it on: babies roll their own). Shown only
+   when it differs from today's. The Baby Planner uses the parents' for its personality suggestion. */
+function bornPersonalityHtml(s) {
+  const b = s.born_personality, p = s.personality;
+  if (!b || !p || TRAITS.every(([k]) => (b[k] ?? 0) === (p[k] ?? 0))) return "";
+  return `<p class="hint">🧬 Born with: ${TRAITS.map(([k, hi]) => `${hi} ${b[k] ?? 0}`).join(" · ")} (it has changed since, in Create-a-Sim or with a Re-Nu-You potion).</p>`;
+}
+/* Illness from the Sim's inventory (a disease token), and immunity after getting better. */
+function statusText(s) {
+  const st = s.status || {};
+  return st.ill ? "🤒 Has an illness (the game's disease token is in their inventory)"
+    : st.immune ? "💪 Got over an illness recently, and can't catch it again for now" : "";
 }
 /* Interests (what a Sim likes to talk about), as the game's 10-step bars: strongest first. */
 const INTERESTS = ["Politics", "Money", "Environment", "Crime", "Entertainment", "Culture", "Food", "Health", "Fashion",
@@ -7041,6 +7181,20 @@ function awayChoiceHtml(r) {
   } else if (mode === "out") html += `<p class="hint" style="margin:-4px 0 10px">${names} ${away.length === 1 ? "isn't" : "aren't"} counted in the rotation while living away. Change it above any time.</p>`;
   return html;
 }
+/* The wants and fears each Sim of the next household had when the game last saved them: what they'll want
+   when you load them (handy for planning a turn, e.g. a Sim who rolled a want to have a baby). */
+function nextWantsHtml(f) {
+  const sims = simsByGuid();
+  const rows = f.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.species && (m.wants?.length || m.fears?.length));
+  if (!rows.length) return "";
+  // the same want about different Sims ("Make an Enemy" three times) is listed once, with how many
+  const list = xs => { const n = new Map(); (xs || []).forEach(x => n.set(x, (n.get(x) || 0) + 1));
+    return [...n].map(([x, k]) => k > 1 ? `${x} ×${k}` : x).join(", "); };
+  return `<details class="next-wants" open><summary>💭 Their wants and fears from the last save</summary><ul>`
+    + rows.map(m => `<li><button class="simlink" data-open-sim="${m.guid}">${esc(m.first)}</button>: `
+      + (m.wants?.length ? `wants ${esc(list(m.wants))}` : "") + (m.wants?.length && m.fears?.length ? "; " : "")
+      + (m.fears?.length ? `fears ${esc(list(m.fears))}` : "") + `</li>`).join("") + `</ul></details>`;
+}
 function renderRotationPanel() {
   const r = rot(), rd = r.round || {};
   const order = (r.order || []).map(famById).filter(Boolean);
@@ -7070,7 +7224,7 @@ function renderRotationPanel() {
         + `<div class="hint" style="margin-top:4px">${lastPlayedText(next, true)}`
         + (nextInfo.target ? ` · play <b>${daysTxt(Math.max(1, nextInfo.target - (nextInfo.round_days || 0)))}</b>${nextInfo.round_days ? " more" : ""} this turn`
            : rd.typical_days ? ` · play about <b>${daysTxt(Math.max(1, rd.typical_days - (nextInfo.drift || 0)))}</b> to keep in step` : driftTxt(nextInfo.drift)) + `</div></div>` : "")
-      + (next ? sessionPlanHtml(next) : "")
+      + (next ? sessionPlanHtml(next) + nextWantsHtml(next) : "")
       + turnBoxHtml() + awayChoiceHtml(r)
       + (order.length > 1 ? `<div class="draghint">✋ <span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
         + (r.fixed?.length ? ` You're using your own order. <button class="btn link small" id="rotAuto" style="padding:0">Use Automatic Order</button>` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
@@ -7080,7 +7234,8 @@ function renderRotationPanel() {
       + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "")
       + `<p class="hint"><b>All automatic:</b> a household counts as played when the game saves its lot. A round ends once every household has been played (or skipped), and the next one starts by itself. `
       + `If you play someone else while a household is up next, the tracker notices and asks what to do. Drag a household by the ⠿ grip to change the order.</p>`
-      + (r.tracked ? `<p class="hint"><button class="btn link small" id="rotBreak" style="padding:0">Start a New Round</button> (if you want to begin again before everyone has had a turn)</p>` : "");
+      + (r.tracked ? `<p class="hint"><button class="btn link small" id="rotBreak" style="padding:0">Start a New Round</button> (if you want to begin again before everyone has had a turn)</p>` : "")
+      + `<p class="hint">⬇ <a href="/api/export/${encodeURIComponent(current)}.xlsx?layout=pleasantsims" id="rotExport">Rotation spreadsheet</a>: every household in rotation order, laid out like PleasantSims' popular rotation sheet, with a cemetery tab.</p>`;
     wireRotationDrag($("#rotList"));
     $("#planSave")?.addEventListener("click", () => planSave(next));
     $("#awayMode")?.addEventListener("change", async e => {

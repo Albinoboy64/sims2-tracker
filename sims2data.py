@@ -73,6 +73,13 @@ O_INFLUENCE = 0x170     # University influence (entry 0xB2, used by the game's "
 # Change Reputation" routine changes. In the saves only Belladonna Cove (Apartment Life's own
 # neighborhood) has any, from -50 to 100; the other neighborhoods are all 0 apart from 3 townies.
 O_REPUTATION = 0x1D4
+# The personality a Sim was born with (what the game passes on to their children), in the same 0-1000 scale.
+# The order (neat, nice, active, outgoing, playful) is the game's; it equals the current personality for most
+# Sims (358 of 468 in Riverblossom Hills), as nobody changes it but Create-a-Sim and the Re-Nu-You potion.
+GENETIC_PERSONALITY = [("neat", 0x6A), ("nice", 0x6C), ("active", 0x6E), ("outgoing", 0x70), ("playful", 0x72)]
+O_SCHOOL = 0xE2         # uint32: the school a child or teen goes to
+SCHOOLS = {0xD06788B5: "Public", 0xCC8F4C11: "Private"}
+O_SUNSHINE = 0xEA       # a PlantSim's sunshine meter (only Rose and Daisy Greenman have one in the saves)
 O_NPC_TYPE = 0x142      # the job of a service Sim (maid, mail carrier...), 0 for everyone else
 NPC_ROLES = {1: "Bartender", 2: "Bartender", 3: "Boss", 4: "Burglar", 5: "Driver", 6: "Streaker", 7: "Coach",
              8: "Dorm Cook", 9: "Police Officer", 10: "Grocery Delivery", 11: "Exterminator", 12: "Firefighter",
@@ -133,6 +140,15 @@ def _extra_fields(d, ver, career_guid, fam):
         out["attracted_to"] = attracted_to(_s16(d, O_PREF_MALE), _s16(d, O_PREF_FEMALE))
     if stage in ("Child", "Teen"):
         out["grade"] = grade_name(_u16(d, O_GRADE))
+        school = SCHOOLS.get(_u32(d, O_SCHOOL)) if len(d) >= O_SCHOOL + 4 else None
+        if school:
+            out["school"] = school
+    if len(d) >= GENETIC_PERSONALITY[-1][1] + 2:
+        born = {k: _u16(d, o) // 100 for k, o in GENETIC_PERSONALITY}
+        if any(born.values()) and all(v <= 10 for v in born.values()):
+            out["born_personality"] = born
+    if _u16(d, O_LIFE) & 0x100 and len(d) >= O_SUNSHINE + 2:
+        out["sunshine"] = min(_u16(d, O_SUNSHINE), 100)
     if career_guid and stage in ("Teen", "Young Adult", "Adult", "Elder"):
         out["performance"] = max(-100, min(100, _s16(d, O_JOB_PERF)))
     if stage == "Young Adult":
@@ -449,8 +465,17 @@ def read_strings(d):
             a = d.index(b"\0", p)
             v = d[p:a]
             p = a + 1
-        out.append((lang, v.decode("utf-8", "replace")))
+        out.append((lang, _text(v)))
     return out
+
+
+def _text(b):
+    """Text from a save: UTF-8, or Windows-1252 where EA's premade stories use single-byte quotes and dashes
+    (Riverblossom Hills' story has 0x92 for an apostrophe), so they don't show as � boxes."""
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode("cp1252", "replace")
 
 
 def english(entries):
@@ -584,6 +609,17 @@ class CharacterCache:
 CHARACTERS = CharacterCache()
 
 
+class SimName(tuple):
+    """(first, last), plus the Sim's biography from Create-a-Sim as .bio (kept with the name in the cache)."""
+    bio = ""
+
+
+def sim_name(first, last, bio=""):
+    n = SimName((first, last))
+    n.bio = bio
+    return n
+
+
 def _read_character(path):
     try:
         q = Package(path)
@@ -599,7 +635,8 @@ def _read_character(path):
             elif e[0] == T_CTSS:
                 s = english(read_strings(q.data(e)))
                 if s:
-                    nm = (s[0], s[2] if len(s) > 2 else "")
+                    # [0] first name, [1] the biography written in Create-a-Sim, [2] last name
+                    nm = sim_name(s[0], s[2] if len(s) > 2 else "", (s[1] if len(s) > 1 else "").strip())
             elif e[0] == T_IMG and e[2] in PORTRAIT_STAGES:
                 d = q.data(e)
                 k = d.find(b"\xff\xd8\xff")
@@ -818,6 +855,92 @@ def _sim_tokens(d):
     return sections[2] if len(sections) == 3 else {}
 
 
+# What else a Sim carries in their inventory, named from the game's own object names (build_tables keeps them).
+# Checked on Riverblossom Hills (2026-12-02): "Disease - Token" is on the 4 Sims who were ill, "Token - Hobby -
+# Membership" holds the club's hobby (0xCC + the hobby's number, like the Sim's own hobby), "Career - <x>"
+# objects are career rewards waiting in the Sim's inventory, and sculptures, paintings and witch books are
+# things the Sim carries.
+SKIP_PREFIXES = ("Memory - ", "Token - ", "Controller - ", "Aspiration - ", "Potion - ", "Witch - Cauldron")
+
+
+def _thing_name(n):
+    """'Career - Tiki' -> 'Tiki (career reward)', 'Sculpture - WishingPot' -> 'Wishing Pot sculpture'."""
+    parts = [re.sub(r"(?<=[a-z])(?=[A-Z])", " ", x.strip()) for x in n.split(" - ") if x.strip()]
+    if not parts:
+        return ""
+    head, rest = parts[0], parts[1:]
+    if head == "Career" and rest:
+        return " ".join(rest) + " (career reward)"
+    if head == "Sculpture" and rest:
+        return " ".join(reversed(rest)) + " sculpture"
+    if head in ("Painting", "Collection", "Witch") and rest:
+        return rest[-1]
+    return " ".join(parts)
+
+
+def token_status(tokens, names):
+    """{"ill": True, "immune": True, "club": hobby, "carrying": [...]} from a Sim's inventory, or {}."""
+    out, carrying = {}, []
+    for tg, vals in tokens:
+        n = names.get(tg, "")
+        if not n:
+            continue
+        if n == "Disease - Token":
+            out["ill"] = True
+        elif n == "Token - Disease Immunity":
+            out["immune"] = True
+        elif n == "Token - Hobby - Membership" and vals and 0xCC <= vals[0] < 0xCC + len(HOBBIES):
+            out["club"] = HOBBIES[vals[0] - 0xCC]
+        elif not n.startswith(SKIP_PREFIXES) and not n.startswith("Disease"):
+            t = _thing_name(n)
+            if t and t not in carrying:
+                carrying.append(t)
+    if carrying:
+        out["carrying"] = carrying[:20]
+    return out
+
+
+def neighborhood_story(p):
+    """The neighborhood's description (the text in the game's neighborhood chooser), or ""."""
+    try:
+        for e in p.of_type(T_CTSS):
+            s = english(read_strings(p.data(e)))
+            if len(s) > 1 and s[1].strip():
+                return s[1].strip()
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+T_VERS = 0xEBFEE342
+
+
+def saved_by(p):
+    """{"game", "version"}: the game that last saved this neighborhood, from its version record (a list of
+    (u32 kind, key, value) strings: key "0" the game's name, "1" its version, e.g. "The Sims™ 2 Legacy",
+    "1.18.0.187"). None if it can't be read."""
+    try:
+        e = p.of_type(T_VERS)
+        if not e:
+            return None
+        d = p.data(e[0])
+        q, n, kv = 10, _u32(d, 6), {}
+        for _ in range(min(n, 20)):
+            klen = _u32(d, q + 4)
+            key = d[q + 8:q + 8 + klen]
+            q += 8 + klen
+            vlen = _u32(d, q)
+            if vlen > 512:
+                return None
+            kv[key] = _text(d[q + 4:q + 4 + vlen])
+            q += 4 + vlen
+        if b"0" in kv:
+            return {"game": kv[b"0"], "version": kv.get(b"1", "")}
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 TOKEN_PREGNANCY = 0xED4CB1A4   # "Controller - Pregnancy", in the expecting Sim's (or pet's) inventory
 
 
@@ -939,7 +1062,8 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             skipped[0] += 1
             return None
 
-    def family_name(inst):
+    def family_text(inst):
+        """(name, description): the household's STR# record holds both, as the game's Family Bin shows them."""
         e = strings.get(inst)
         d = safe_data(e) if e else None
         try:
@@ -947,7 +1071,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         except Exception:  # noqa: BLE001
             skipped[0] += 1
             s = []
-        return s[0] if s else ""
+        return (s[0] if s else ""), (s[1].strip() if len(s) > 1 else "")
 
     families = {}
     member_of = {}
@@ -968,7 +1092,8 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         members = [_u32(d, o + 20 + 4 * k) for k in range(min(count, 64))]
         # Instance 0 is a placeholder; 0x7000+ are the game's townie / NPC pools.
         household = 0 < e[2] < 0x7000
-        fam = {"id": e[2], "name": family_name(e[2]), "lot": lot, "funds": funds, "friends": friends,
+        fname, fdesc = family_text(e[2])
+        fam = {"id": e[2], "name": fname, "about": fdesc if household else "", "lot": lot, "funds": funds, "friends": friends,
                "household": household, "members": members}
         families[e[2]] = fam
         for g in members:
@@ -984,7 +1109,8 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         guid = _sim_guid(d, ver, names)
         if guid is None:
             continue
-        first, last = names.get(guid, ("", ""))
+        nm = names.get(guid, ("", ""))
+        first, last = nm
         career_guid = career_guid_of(ver, _u32(d, O_CAREER))
         level = _u16(d, O_LEVEL)
         career = job = ""
@@ -1040,6 +1166,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             "wants": [],
             "fears": [],
             "expecting": "",   # "a baby" / "twins" / "3 babies" while pregnant (see pregnancy())
+            "bio": getattr(nm, "bio", ""),
             **_safe_extra_fields(d, ver, career_guid, fam),
         }
         if not sims[guid]["species"] and sims[guid].get("group") in PET_GROUPS:
@@ -1111,6 +1238,9 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                 preg = pregnancy(tokens, inst_to_guid)
                 if preg:
                     sims[g]["expecting"], sims[g]["expecting_by"] = preg
+                status = token_status(tokens, TOKEN_NAMES)
+                if status:
+                    sims[g]["status"] = status
                 name, raw = _secondary_aspiration(tokens)
                 sims[g]["asp2"] = name
                 if raw is not None:
@@ -1198,6 +1328,8 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
     return {
         "id": os.path.basename(hood_dir),
         "name": neighborhood_name(p) or os.path.basename(hood_dir),
+        "about": neighborhood_story(p),
+        "saved_by": saved_by(p),
         "mtime": os.path.getmtime(pkg_path),
         "families": fam_list,
         "sims": list(sims.values()),

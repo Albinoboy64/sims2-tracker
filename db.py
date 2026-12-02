@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "tracker.db")
 # Bump when the decoder starts reading something new, so stored neighborhoods
 # are re-read once on start-up (3 = family trees + life-stage portraits).
-DECODER_VERSION = 24  # 24 = wants and fears for every Sim (not just one), pregnancies, base-game careers; 23 = raw genes for the game-exact Baby Planner, "passes on no genes"; 22 = skin tone range genes, alien eyes, game skin names; 21 = reputation, grilled cheese; 20 = hidden skills, fitness, influence, witch magic, learned abilities; 19 = life stories (memories, births, deaths) told once per neighborhood; 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
+DECODER_VERSION = 25  # 25 = bios, household and neighborhood stories, born personality, school, inventory (illness, clubs, rewards), the game that last saved; 24 = wants and fears for every Sim (not just one), pregnancies, base-game careers; 23 = raw genes for the game-exact Baby Planner, "passes on no genes"; 22 = skin tone range genes, alien eyes, game skin names; 21 = reputation, grilled cheese; 20 = hidden skills, fitness, influence, witch magic, learned abilities; 19 = life stories (memories, births, deaths) told once per neighborhood; 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
                      # 6 = skills, personality, relationships, wants, lot save times, 7 = aspiration points
 
 # Fields whose changes are written to the history log.
@@ -81,6 +81,8 @@ CREATE TABLE IF NOT EXISTS rels (
   hood TEXT PRIMARY KEY, data TEXT);
 CREATE TABLE IF NOT EXISTS lots (
   hood TEXT PRIMARY KEY, data TEXT);
+CREATE TABLE IF NOT EXISTS hood_info (
+  hood TEXT PRIMARY KEY, data TEXT);
 CREATE TABLE IF NOT EXISTS stats (
   hood TEXT, stamp REAL, data TEXT, PRIMARY KEY (hood, stamp));
 CREATE TABLE IF NOT EXISTS pictures (
@@ -102,7 +104,7 @@ CREATE TABLE IF NOT EXISTS versions (
 # Every table that holds one neighborhood's tracker data (column "hood"). A stored neighborhood
 # version keeps its data under the key "shelf~<version id>", so notes and history go with it.
 VERSIONED_TABLES = ("families", "sims", "changes", "notes", "journal", "hood_images", "faces", "face_stages",
-                    "rels", "stats", "pictures", "plays", "goals", "health", "lots", "map_states")
+                    "rels", "stats", "pictures", "plays", "goals", "health", "lots", "map_states", "hood_info")
 TIMED = {"changes": "stamp", "stats": "stamp", "plays": "stamp", "journal": "created", "map_states": "stamp"}
 
 # ---------- custom lifetime wants (tracker goals) ----------
@@ -613,6 +615,10 @@ class Store:
                 if prev:
                     log.extend(_rel_changes(json.loads(prev["data"]), rels, {s["guid"]: s for s in data["sims"]}))
                 c.execute("INSERT OR REPLACE INTO rels VALUES (?,?)", (hood, json.dumps(rels, separators=(",", ":"))))
+            # The neighborhood's and households' stories, and which game last saved it (v6.72).
+            info = {"about": data.get("about") or "", "saved_by": data.get("saved_by"),
+                    "families": {str(f["id"]): f["about"] for f in data.get("families", []) if f.get("about")}}
+            c.execute("INSERT OR REPLACE INTO hood_info VALUES (?,?)", (hood, json.dumps(info, separators=(",", ":"))))
             if data.get("lots") is not None:
                 c.execute("INSERT OR REPLACE INTO lots VALUES (?,?)", (hood, json.dumps(data["lots"], separators=(",", ":"))))
                 import hoodmap
@@ -900,6 +906,10 @@ class Store:
                              "lot_saved": r["lot_saved"], "area": r["area"] or ""})
             rr = self.conn.execute("SELECT data FROM rels WHERE hood=?", (hood,)).fetchone()
             lr = self.conn.execute("SELECT data FROM lots WHERE hood=?", (hood,)).fetchone()
+            ir = self.conn.execute("SELECT data FROM hood_info WHERE hood=?", (hood,)).fetchone()
+            info = json.loads(ir["data"]) if ir else {}
+            for f in fams:
+                f["about"] = info.get("families", {}).get(str(f["id"]), "")
             pics = [dict(r) for r in self.conn.execute(
                 "SELECT name, family, album, lot, caption, taken FROM pictures WHERE hood=? ORDER BY taken DESC, name", (hood,))]
             sims = []
@@ -913,6 +923,7 @@ class Store:
                 "notes": self.notes(hood), "goals": self.goals(hood), "journal": self.journal(hood),
                 "faces": self.face_ids(hood), "face_stages": self.face_stage_ids(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
+                "about": info.get("about", ""), "saved_by": info.get("saved_by"),
                 "pictures": pics, "prefs": {k: v for k, v in self.hood_prefs(hood).items() if k not in ("past_told", "map_read")},   # tracker-only flags stay here
                 "rotation": self._safe(self.rotation, hood, [s for s in sims if not s.get("species")], self.notes(hood))}
 

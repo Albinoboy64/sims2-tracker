@@ -136,7 +136,12 @@ could look like, and their genes). Below that: what they still need for their
 **next promotion**, their 7 skills, 5 personality traits, and current Wants &
 Fears. A Sim (or pet) who is pregnant shows **🤰 Expecting a baby** (or twins!),
 with the father on hover; the history notes when a pregnancy starts and when
-the baby is born.
+the baby is born. The page also shows the Sim's **biography** from
+Create-a-Sim, **illness** (and when they've just got better), their **hobby
+club**, **career rewards** and other things in their inventory, their
+**school** (public or private), a PlantSim's **sunshine**, and the personality
+the game stored for them at birth if it has changed since. A household's page
+shows its description, and 🏘 Lots shows the neighborhood's own story.
 
 ### History from before the tracker
 
@@ -185,6 +190,10 @@ the baby is born.
 - **🕘 What's New:** promotions, birthdays, new partners, deaths, money and
   your own notes, newest first.
 - **🎂 Birthdays:** who grows up next, from each Sim's age bar.
+- **💭 Wants before a turn:** the household up next in 🔄 Rotation lists each
+  Sim's wants and fears from their last save. **⬇ Rotation spreadsheet** (at
+  the bottom of 🔄 Rotation) downloads every household laid out like
+  PleasantSims' popular rotation sheet, with a cemetery tab.
 
 ### Family & love
 
@@ -205,7 +214,13 @@ the baby is born.
   alone and is always the opposite sex. It also shows the hidden colours they
   could carry, whether the two can try for a baby by the game's rules, twins
   (11%, never in a household of more than 6), children they already have
-  together, how they get on and how much room their household has.
+  together, how they get on, how much room their household has, and **how
+  they're related** (cousins, half-brother and sister, step-family, in-laws and
+  so on, from the family tree; 💍 Find a Partner marks relatives the same way).
+  **🎭 A personality like theirs** suggests a baby's personality from the
+  parents': the game itself rolls a random one, so this is for players who set
+  inherited personalities by hand (like ModTheSims' Personality Inheritance
+  Generator: a range between the parents, or their average).
   **First-Born fix check:** without a fix, the game restarts its genetics dice
   every time it loads, so the first baby born in each play session copies the
   couple's first child. The planner looks in your game's program folder for
@@ -333,7 +348,11 @@ the baby is born.
   saves the map.
 - **🩺 Health Check:** looks for the usual signs of a damaged neighborhood
   (missing or duplicate Sims, broken family trees and more) every time you save.
-  It only looks and never changes anything. **🧵 Custom content** (in the Health
+  It only looks and never changes anything. It also says which game last saved
+  the neighborhood, warns if neighborhoods in one game folder were last saved by
+  different games (one copied in from another copy of the game), and warns if
+  brothers and sisters born since the tracker started watching have identical
+  genes (a sign the First-Born fix isn't working). **🧵 Custom content** (in the Health
   Check) lists Sims whose hair, clothes or accessories come from custom content
   missing from your Downloads folder, plus duplicate or unreadable files there.
   **🧵 Custom Content** (on the toolbar, key C, and at the bottom of the Health
@@ -459,7 +478,8 @@ each version and backup is kept.
   choose **Private networks**.
 
 - **⬇ Export** downloads the neighborhood as an Excel spreadsheet, in the
-  classic tracking-spreadsheet layout.
+  classic tracking-spreadsheet layout (or the PleasantSims rotation layout, from
+  🔄 Rotation).
 - A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
 - **? Help** explains everything inside the app.
 
@@ -719,6 +739,19 @@ data folder.
   before a birth. Base-game records (version 0x20, the Legacy Collection's
   untouched premade townies) don't keep a career at 0xBE (it holds a running
   number there), so those Sims show no career.
+- More from the save (v6.72): the biography is the second text in each
+  character file's name record (CTSS), a household's description the second text
+  of its STR# record, and the neighborhood's story the second text of the
+  neighborhood file's CTSS; EA's premade texts are in Windows-1252, the rest
+  UTF-8. The game that last saved a neighborhood is in its version record
+  (0xEBFEE342): key "0" the game's name, "1" its version. Person data 0x6A-0x72
+  is the "genetic" personality (neat, nice, active, outgoing, playful), 0xE2 the
+  school (Public d06788b5, Private cc8f4c11) and 0xEA a PlantSim's sunshine. A
+  Sim's inventory is named from the game's own object names: "Disease - Token"
+  (ill), "Token - Disease Immunity", "Token - Hobby - Membership" (value 1 is the
+  club's hobby, 0xCC + its number) and "Career - ..." rewards. Not done yet:
+  Seasons weather (0xB21BE28B), pet training (0x3053CF74), business details and
+  the aspiration meter need a check in the game first.
 </details>
 
 ## Licence

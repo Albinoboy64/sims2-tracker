@@ -50,10 +50,13 @@ def fixture(stamp, later=False):
                                 "6": ["00000002-0000-0000-0000-000000000000", "00000002-0000-0000-0000-000000000000"],
                                 "5": ["nose,", ""]}},
                  tree={"parents": ["0000a009"], "spouses": ["0000a002"], "siblings": [], "children": ["0000a003"] + (["0000a005"] if later else [])},
-                 partner="Beatrice Roseland (Married)", age_days_left=20)
+                 partner="Beatrice Roseland (Married)", age_days_left=20, bio="Arthur moved here to study the stars.",
+                 born_personality={"neat": 6, "outgoing": 4, "active": 3, "playful": 5, "nice": 3},
+                 status={"club": "Science", "carrying": ["Tiki (career reward)"]})
     beatrice = sim(guid="0000a002", first="Beatrice", last="Roseland", age="Adult", gender="Female", household="Roseland",
                    family_id=1, aspiration="Family", zodiac="Cancer", ltw="Raise 6 Children to Adult", life="Witch",
                    turn_ons=["Logical"], turn_offs=["Fatness"], attracted_to="Men",
+                   personality={"neat": 5, "outgoing": 6, "active": 4, "playful": 5, "nice": 5},
                    genes={"hair": ["Red", "Blond"], "eyes": ["Green", "Light Blue"], "skin": ["Light", "Light"],
                           "raw": {"1": ["00000004-0000-0000-0000-000000000000", "00000003-0000-0000-0000-000000000000"],
                                   "3": ["51c4a750-c9f4-4cfe-801c-898efc360cb7", "e43f3360-3a08-4755-8b83-a0d37a6c424b"],
@@ -61,9 +64,9 @@ def fixture(stamp, later=False):
                                   "6": ["00000001-0000-0000-0000-000000000000", "00000001-0000-0000-0000-000000000000"],
                                   "5": ["", ""]}},
                    tree={"parents": [], "spouses": ["0000a001"], "siblings": [], "children": ["0000a003"] + (["0000a005"] if later else [])},
-                   partner="Arthur Roseland (Married)", badges={"Cosmetology": "Gold"})
+                   partner="Arthur Roseland (Married)", badges={"Cosmetology": "Gold"}, status={"ill": True})
     clara = sim(guid="0000a003", first="Clara", last="Roseland", age="Child", gender="Female", household="Roseland",
-                family_id=1, grade="B", zodiac="Leo", tree={"parents": ["0000a001", "0000a002"], "spouses": [], "siblings": [], "children": []},
+                family_id=1, grade="B", zodiac="Leo", school="Public", tree={"parents": ["0000a001", "0000a002"], "spouses": [], "siblings": [], "children": []},
                 age_days_left=1, genes={"hair": ["Black", "Red"], "eyes": ["Dark Brown", "Green"], "skin": ["Light", "Light"],
                                         "raw": {"1": ["00000001-0000-0000-0000-000000000000", "00000004-0000-0000-0000-000000000000"]}})
     dog = sim(guid="0000a004", first="Porthos", last="Roseland", age="Adult", gender="Male", household="Roseland",
@@ -86,7 +89,8 @@ def fixture(stamp, later=False):
                         tree={"parents": ["0000a001", "0000a002"], "spouses": [], "siblings": ["0000a003"], "children": []}))
         roseland.append("0000a005")
     fams = [{"id": 1, "name": "Roseland", "lot": 11, "funds": 20500 if later else 18000, "household": True, "members": roseland,
-             "lot_saved": stamp - 5, "area": "", "friends": 3},
+             "lot_saved": stamp - 5, "area": "", "friends": 3,
+             "about": "The Roselands came for the quiet <script>and stayed</script>."},
             {"id": 2, "name": "Contrary", "lot": 40, "funds": 900, "household": True, "members": ["0000b001"], "lot_saved": None,
              "area": "university"},
             {"id": 3, "name": "Binns", "lot": 0, "funds": 5000, "household": True, "members": ["0000c001"], "lot_saved": None, "area": ""},
@@ -97,7 +101,8 @@ def fixture(stamp, later=False):
             {"id": 12, "type": 0, "kind": "House", "name": '<i>2</i> "Trap" Street', "desc": "<script>no</script>", "area": ""},
             {"id": 20, "type": 1, "kind": "Community lot", "name": "Town Park", "desc": "Green and quiet.", "area": ""},
             {"id": 40, "type": 0, "kind": "Dorm", "name": "Dorm One", "desc": "", "area": "university"}]
-    return {"id": None, "stamp": stamp, "name": "Test Valley", "families": fams, "sims": sims, "rels": rels, "lots": lots}
+    return {"id": None, "stamp": stamp, "name": "Test Valley", "families": fams, "sims": sims, "rels": rels, "lots": lots,
+            "about": "A small valley for testing.", "saved_by": {"game": "The Sims™ 2 Legacy", "version": "1.18.0.187"}}
 
 
 @unittest.skipUnless(EDGE, "Microsoft Edge isn't installed")

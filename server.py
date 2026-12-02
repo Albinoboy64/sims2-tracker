@@ -48,9 +48,9 @@ import savebackup
 import sims2data
 import updater
 from db import AGE_ORDER, RULES, Store
-from xlsx import write_xlsx
+from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.71"
+VERSION = "6.72"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -671,6 +671,41 @@ def legacy_roles(sims, founder, notes):
                 if sp in sims and sp not in seen and sp not in out:
                     out[sp] = ("Spouse", i + 1)
     return out
+
+
+# The layout of PleasantSims' widely shared Sims 2 rotation spreadsheet (pleasantsims.com): one row per Sim,
+# households in rotation order, and a cemetery tab.
+PLEASANT_HEADERS = ["Household", "Role", "First Name", "Last Name", "Age", "Zodiac", "Aspiration", "LTW", "Career",
+                    "Level", "Hobby", "Bank", "Partner", "Degree", "Eyes", "Hair", "Skin", "Turn-ons", "Turn-off",
+                    "Interests"]
+PLEASANT_WIDTHS = [16, 10, 13, 13, 10, 11, 12, 30, 15, 6, 16, 11, 22, 16, 11, 9, 12, 26, 14, 30]
+CEMETERY_HEADERS = ["First Name", "Last Name", "Household", "Life Stage", "Aspiration", "LTW", "Career", "Partner"]
+CEMETERY_WIDTHS = [13, 13, 16, 11, 12, 30, 15, 22]
+
+
+def pleasant_sheets(data):
+    """[(tab, rows, widths)] laid out like the PleasantSims rotation spreadsheet."""
+    n = data["notes"]
+    auto_pos = {f: i + 1 for i, f in enumerate((data.get("rotation") or {}).get("order") or [])}
+    sims = {s["guid"]: s for s in data["sims"] if not s.get("species")}
+    legacy = legacy_roles(sims, (data.get("prefs") or {}).get("legacy_founder"), n)
+    gene = lambda s, k: ((s.get("genes") or {}).get(k) or [""])[0]
+    rows = [PLEASANT_HEADERS]
+    for fam in sorted(data["families"], key=lambda f: auto_pos.get(f["id"], 10 ** 9)):
+        members = [sims[g] for g in fam["members"] if g in sims and not sims[g]["dead"]] if fam["household"] else []
+        for k, s in enumerate(members):
+            rows.append([fam["name"].upper() if k == 0 else "", legacy.get(s["guid"], ("", ""))[0], s["first"], s["last"],
+                         s["age"], s["zodiac"], s["aspiration"], s["ltw"], s["career"],
+                         s["level"] if s["level"] != "" else "", s["hobby"], fam["funds"] if k == 0 else "", s["partner"],
+                         s.get("major") or "", gene(s, "eyes"), gene(s, "hair"), gene(s, "skin"),
+                         ", ".join(s.get("turn_ons") or []), ", ".join(s.get("turn_offs") or []), top_interests(s)])
+        if members:
+            rows.append([])
+    fam_name = {g: f["name"] for f in data["families"] for g in f["members"]}
+    dead = sorted((s for s in sims.values() if s["dead"] and (s["first"] or s["last"])), key=lambda s: (s["last"], s["first"]))
+    cem = [CEMETERY_HEADERS] + [[s["first"], s["last"], fam_name.get(s["guid"], s.get("household") or ""), s["age"],
+                                 s["aspiration"], s["ltw"], s["career"], s["partner"]] for s in dead]
+    return [(data["name"], rows, PLEASANT_WIDTHS), ("Cemetery", cem, CEMETERY_WIDTHS)]
 
 
 def export_rows(data):
@@ -2028,6 +2063,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not hood:
                     return self._send(404, {"error": "no such neighborhood"})
                 data = self.store.hood(hood)
+                if qs.get("layout", [""])[0] == "pleasantsims":
+                    blob = write_workbook(pleasant_sheets(data))
+                    fname = re.sub(r"[^A-Za-z0-9 _-]", "", data["name"]) or "Neighborhood"
+                    return self._send(200, blob, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                      {"Content-Disposition": f'attachment; filename="{fname} Rotation.xlsx"'})
                 rows = export_rows(data)
                 width = dict(zip(HEADERS, WIDTHS))
                 blob = write_xlsx(rows, sheet_name=data["name"], widths=[width.get(h, 12) for h in rows[0]])

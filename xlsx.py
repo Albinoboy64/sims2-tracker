@@ -29,6 +29,10 @@ def _col(n):
 
 def write_xlsx(rows, sheet_name="Sheet1", widths=None, bold_rows=(0,)):
     """rows: list of lists (str / int / float / None). Returns bytes."""
+    return write_workbook([(sheet_name, rows, widths)], bold_rows)
+
+
+def _sheet_xml(rows, widths, bold_rows):
     out = []
     for r, row in enumerate(rows):
         cells = []
@@ -50,6 +54,19 @@ def write_xlsx(rows, sheet_name="Sheet1", widths=None, bold_rows=(0,)):
              '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
              '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
              f'{cols}<sheetData>{"".join(out)}</sheetData></worksheet>')
+    return sheet
+
+
+def write_workbook(sheets, bold_rows=(0,)):
+    """sheets: [(name, rows, widths)], one tab each. Returns bytes."""
+    n = len(sheets)
+    names, seen = [], set()
+    for name, _, _ in sheets:
+        t = sheet_title(name)
+        while t.lower() in seen:   # tab names must differ
+            t = sheet_title(t[:28] + " %d" % (len(seen) + 1))
+        seen.add(t.lower())
+        names.append(t)
     files = {
         "[Content_Types].xml": (
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -57,7 +74,7 @@ def write_xlsx(rows, sheet_name="Sheet1", widths=None, bold_rows=(0,)):
             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             '<Default Extension="xml" ContentType="application/xml"/>'
             '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            + "".join(f'<Override PartName="/xl/worksheets/sheet{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for i in range(n)) +
             '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
             '</Types>'),
         "_rels/.rels": (
@@ -69,12 +86,13 @@ def write_xlsx(rows, sheet_name="Sheet1", widths=None, bold_rows=(0,)):
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
             'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-            f'<sheets><sheet name="{escape(sheet_title(sheet_name))}" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+            '<sheets>' + "".join(f'<sheet name="{escape(t)}" sheetId="{i + 1}" r:id="rId{i + 1}"/>' for i, t in enumerate(names))
+            + '</sheets></workbook>'),
         "xl/_rels/workbook.xml.rels": (
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-            '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+            + "".join(f'<Relationship Id="rId{i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i + 1}.xml"/>' for i in range(n))
+            + f'<Relationship Id="rId{n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
             '</Relationships>'),
         "xl/styles.xml": (
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -85,8 +103,9 @@ def write_xlsx(rows, sheet_name="Sheet1", widths=None, bold_rows=(0,)):
             '<cellStyleXfs count="1"><xf/></cellStyleXfs>'
             '<cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs>'
             '</styleSheet>'),
-        "xl/worksheets/sheet1.xml": sheet,
     }
+    for i, (_, rows, widths) in enumerate(sheets):
+        files[f"xl/worksheets/sheet{i + 1}.xml"] = _sheet_xml(rows, widths, bold_rows)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for name, text in files.items():

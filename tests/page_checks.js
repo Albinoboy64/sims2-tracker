@@ -239,6 +239,32 @@
       eq(fbEldest(A, B)?.first, "Clara", "the eldest shared child");
     });
 
+    await check("v6.72: how Sims are related, personality suggestions, stories and new details", async () => {
+      const S = simsByGuid(), [arthur, bea, clara, old] = ["0000a001", "0000a002", "0000a003", "0000a009"].map(g => S.get(g));
+      eq([kinship(clara, old), kinship(old, clara), kinship(arthur, clara), kinship(bea, old), kinship(arthur, bea), kinship(arthur, S.get("0000e001"))],
+         ["grandfather", "granddaughter", "daughter", "father-in-law", "wife", ""], "kinship");
+      eq(kinship({guid: "x", gender: "Male", tree: {parents: ["p1", "p2"]}}, {guid: "y", gender: "Male", tree: {parents: ["p1"]}}), "",
+         "Sims who aren't in the save: nothing");
+      const r = persRange(arthur, bea);
+      eq(r.find(t => t.k === "nice"), {k: "nice", hi: "Nice", lo: "Grouchy", min: 2, max: 6, avg: 4}, "uses the born personality (nice 3) and Beatrice's (5)");
+      ok(/Nice <b>\d+<\/b>/.test(persRollHtml(arthur, bea)), "a roll");
+      eq(persRange(arthur, {...bea, personality: {}}), null, "no personality in the save: no suggestion");
+      eq(sameDnaFinding(), [], "no identical brothers and sisters");
+      ok(/Gain a point of Skill/.test(nextWantsHtml(famById(1))), "the next household's wants");
+      ok(/Born with:.*Nice 3/.test(bornPersonalityHtml(arthur)), "born personality shown when it differs");
+      eq(bornPersonalityHtml({...arthur, born_personality: arthur.personality}), "", "not shown when it's the same");
+      ok(/illness/.test(statusText(bea)), "illness");
+      openPanel({kind: "sim", guid: "0000a001"});
+      await until(() => /study the stars/.test(q("#dBody").textContent), "Arthur's bio");
+      ok(/Member of the Science club/.test(q("#dBody").textContent) && /Tiki \(career reward\)/.test(q("#dBody").textContent), "club and inventory");
+      openPanel({kind: "family", id: 1});
+      await until(() => /came for the quiet/.test(q("#dBody").textContent), "the household's story");
+      ok(!q("#dBody script"), "the story is escaped");
+      openPanel({kind: "lots"});
+      await until(() => /small valley for testing/.test(q("#dBody").textContent), "the neighborhood's story");
+      await closeAll();
+    });
+
     await check("the neighborhood's relationships are read the right way round", async () => {
       eq(partnerOf(simsByGuid().get("0000a001"))?.first, "Beatrice", "Arthur's spouse");
       eq(chemOf("0000a001", "0000a002")?.kind, "pos", "Arthur and Beatrice's chemistry");
