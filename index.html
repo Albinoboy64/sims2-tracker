@@ -1726,14 +1726,14 @@ const TOURS = {
     {at: "#switchBtn", title: "Your neighborhoods", text: "The neighbourhood you're looking at. Click it to switch to another one, or to another Sims 2 game folder. In the list, point at a neighbourhood to see its backups and other versions."},
     {at: "#switchBtn", title: "Your Sims 2 games", text: "If you have more than one Sims 2 folder (for example a second install), choose which game's neighborhoods to show here."},
     {at: "#status", title: "Always up to date", text: "Keep this window open while you play: each time you <b>save in The Sims 2</b>, this page updates within a few seconds, and anything that changed glows for a moment. While the game runs, the tracker rests so it never slows the game down."},
-    {at: "#grid", title: "The table", text: "Every Sim, grouped by household in your play order. Click a <b>Sim's name</b> for everything about them, or a <b>household name</b> (in capitals) for the whole family. The 📋 table tour shows more."},
+    {at: "#grid", title: "The table", text: "Every Sim, grouped by household in your play order. Click a <b>Sim's name</b> for everything about them, or a <b>household name</b> for the whole family. The 📋 table tour shows more."},
     {at: ".search", title: "Search", text: "Find Sims by name, job, Lifetime Want, turn-on, talent badge or your notes. Sims with that name in your other neighborhoods show up too. Press <b>/</b> to jump here, or <b>Ctrl+K</b> to find any tool, tab, setting, Sim, household or lot."},
     {at: "#rail", title: "The side bar", text: "Everything the tracker can do, in groups: <b>Playing</b>, <b>Family &amp; love</b>, <b>Neighbourhood</b> and <b>Look after</b>. The letter beside each one is its key. When a window is open, its tabs are listed under it here too."},
     {at: "#verBtn", title: "Versions & Backups", text: "Keeps your neighborhoods safe: automatic backups after you play, copies you can switch between, and a fresh copy of the game's own neighborhoods."},
     {at: "#toursBtn", title: "More tours, any time", text: "That's the basics! <b>🎓 Tours</b> has a short tour for every part of the tracker, and <b>? Help</b> explains everything in words. After an update, a window shows what's new."}]},
-  table: {icon: "📋", title: "The table", about: "Columns, your own notes and goals, rating looks, and moving columns", steps: [
+  table: {icon: "📋", title: "The table", about: "Views, sorting, columns, your own notes and rating looks", steps: [
     {at: "#grid tr.hh", title: "Households", text: "Each household starts with its name, its place in your rotation (click the number to find them in Rotation), when you last played it and its money. Click the name for the whole family."},
-    {at: "#grid thead", title: "Columns", text: "The usual order: who they are, their life stage and next birthday, their partner, what they want, their work, then the rest. <b>Drag a heading</b> to move a column wherever you like (or select it and press Alt + arrow keys)."},
+    {at: "#grid thead", title: "Columns", text: "<b>Click a heading</b> to sort the Sims in each household by it (again to reverse, a third time for rotation order). <b>Drag a heading</b> to move a column (or press Alt + arrow keys), and right-click it or its <b>⋯</b> to read what it is, move or hide it."},
     {at: '#grid th[data-col="looks"]', title: "💖 Looks", text: "Your own rating: 💖 pretty or 👎 ugly, one click (click again to clear). Handy for going through townies to find ones to play with. Ratings stay in the tracker; the game never sees them."},
     {at: '#grid th[data-col="notes"]', title: "Notes", text: "Notes for any Sim or household, with pictures if you like. They're kept in the tracker and searchable."},
     {at: "#viewMenu", title: "Views ▾", text: "Ready-made views (My households, Single townies, Heirs, Sims who died) and your own: who's listed, the columns, the sort and the search, in one click. <b>Save this view</b> keeps how the table looks now."},
@@ -1742,7 +1742,7 @@ const TOURS = {
   sim: {icon: "🧑", title: "A Sim's page", about: "Everything about one Sim: overview, relationships, story and history", steps: [
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dHead", title: "A Sim's page", text: "Click any Sim's name to open their page. Click their face to see them at every life stage."},
     {at: "#dActions", title: "Quick actions", text: "Rate their looks (💖 / 👎), find <b>👯 Similar faces</b> to rate everyone with a face like theirs at once, see their family tree, find them a partner, or open their household."},
-    {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (aims, school, work, love and what they need for their next promotion), <b>Relationships</b>, <b>Notes</b>, <b>Custom Goal</b>, <b>Story</b> (their life so far, as a story you can save) and <b>History</b> (every change the tracker has seen, and their life before it, from the memories in your save)."},
+    {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (aims, school, work, love and what they need for their next promotion), <b>Relationships</b>, <b>Notes</b>, <b>Goals</b> (kept in the household's challenge), <b>Story</b> (their life so far, as a story you can save) and <b>History</b> (every change the tracker has seen, and their life before it, from the memories in your save)."},
     {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career and the promotion needs, turn-ons, talent badges, hobbies and more."},
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dBody", title: "📖 Bios, health and more", text: "A Sim's page now shows the biography from Create-a-Sim, illness (from the game's disease token), their hobby club, career rewards and other things in their inventory, their school, a PlantSim's sunshine, and the personality the game stored at birth if it has changed since."}]},
   playing: {icon: "🔄", title: "Rotation & what's new", about: "Who to play next, what changed, and birthdays", steps: [
@@ -1792,6 +1792,18 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.85", ["🗂 Views ▾ above the table: ready-made views (My households, Single townies, Heirs, Sims who died) and your own. A view keeps who's listed, the columns, the sort and the search. Save this view keeps how the table looks now.",
+            "↕ Click a column's heading to sort the Sims in each household by it (again to reverse, a third time for rotation order). Households stay in your rotation order. Right-click a heading, or its ⋯, to read what it is, sort, move or hide it.",
+            "☑ Columns ▾ has a tick for every column, in groups, and Use the suggested columns for a tidy set that fits a laptop screen (with Undo). Show ▾ chooses who's listed. Name is now one column with first and last names together.",
+            "🎯 Goals are now part of challenges: a Sim's goal is kept in their household's challenge, with any others you give the family, and ticked off when it comes true. Your goals moved over by themselves, with the date any came true. Goals of Sims with no household became notes. Give a goal from the Goals tab on a Sim's page. The Custom Goal column is gone.",
+            "🏆 Each household row has one challenge chip, such as 🏆 Legacy Core · 42 points · 2 goals left. Without a challenge it offers ＋ Challenge or goal.",
+            "📏 Settings → Look and comfort → Table rows: compact (32 px), comfortable (40 px) or roomy (48 px). Household names stay at the top while you scroll through their Sims.",
+            "👆 Bigger Looks buttons, rotation numbers and tags. A rotation number opens Rotation with that household lit up. The dot on something that changed in the last save opens that Sim's History.",
+            "↔ Columns are as wide as what's in them, and Lifetime Want and Notes get the spare room. More Columns › is gone: scroll sideways, and ⇤ First columns brings you back."],
+    [{at: "#viewMenu", title: "🗂 Views", text: "Ready-made views and your own. A view keeps who's listed, the columns, the sort and the search."},
+     {at: "#grid thead", title: "↕ Sorting", text: "Click a heading to sort the Sims in each household by it: again to reverse, a third time for rotation order. Right-click a heading, or its <b>⋯</b>, for more."},
+     {at: "#colMenu", title: "☑ Columns", text: "A tick for every column. Want the new tidy set of columns that fits a laptop screen? <button class=\"btn small\" type=\"button\" data-try-cols>Try the new default columns</button> (you can undo it)."},
+     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "goal"}); }, at: "#dBody", title: "🎯 Goals in challenges", text: "A Sim's goals are kept in their household's challenge now. Add one here: if the household has no challenge, a Custom one starts for them."}]],
   ["6.84", ["🧭 A new layout: everything the tracker can do is in a side bar on the left, in four groups, with its key beside it. Click ‹ at the bottom to make it narrow. On a wide screen, windows open beside the table instead of over it.",
             "🏡 The neighbourhood switcher sits at the top of the side bar, shows when each neighbourhood was last backed up, and has a search box when you have more than six.",
             "☀️ Today shows when you last backed up (with Back up now), what happened in the last session, who's up next with their plan, and birthdays coming up.",
@@ -2190,7 +2202,7 @@ if (store.get("colHide", null) === null) {
   if (before && localStorage.getItem("s2t.showAsp") === null) store.set("showAsp", true);   // it was on by default before
 }
 const colHidden = () => new Set((store.get("colHide", []) || []).filter(k => k !== "first"));
-/* A small dot on "Sims & Columns" when anything other than the usual view is switched on. */
+/* A small dot on "Show" when anything other than the usual view is switched on. */
 const SHOW_DEFAULTS = {showFaces: true, showBin: true, showTownies: false, showDead: false, showGone: false, hideUgly: false, showAsp: false, showSkills: false, showPers: false, showMore: false, showInterests: false, showHobbies: false, showTalents: false, showHidden: false};
 const colsMoved = () => (store.get("colOrder", null) || []).length > 0;
 const colsUsual = () => { const h = store.get("colHide", []) || []; return h.length === COL_SUGGEST_HIDE.length && COL_SUGGEST_HIDE.every(k => h.includes(k)); };
@@ -2752,7 +2764,7 @@ function setStatus() {
 /* ================= the table ================= */
 /* The usual order (v6.43): who they are first (name, legacy place, your Looks rating), then where they are
    in life (stage, next birthday, partner), what they want (aspiration, Lifetime Want, your goal), work, and
-   the rest. Drag a heading to move a column; "Sims & Columns" puts them back. */
+   the rest. Drag a heading to move a column; "Columns" puts them back. */
 const COLS = [
   ["household", "Household", "", "The household this Sim lives in."],
   ["first", "Name", "", "Select a name to see everything about this Sim."],
@@ -3140,7 +3152,7 @@ function renderInner(flashChanges) {
   if (changedNow) { changedIds = changedNow; changedNow = null; }
   requestAnimationFrame(() => typeof updateEdges === "function" && updateEdges());
   $("#grid tbody").innerHTML = html || `<tr><td colspan="${C.length}"><div class="empty">`
-    + (q ? `<h2>No Sims match “${esc(q)}”</h2>Try another word, or clear the search box.` : `<h2>Nobody to show</h2>Try turning on more groups under <b>☰ Sims &amp; Columns</b>.`) + `</div></td></tr>`;
+    + (q ? `<h2>No Sims match “${esc(q)}”</h2>Try another word, or clear the search box.` : `<h2>Nobody to show</h2>Try turning on more groups under <b>Show ▾</b>.`) + `</div></td></tr>`;
 }
 function cell(s, key, v, flashChanges, next) {
   const id = s.guid + ":" + key;
@@ -6266,8 +6278,7 @@ function wireNotes(subject, famId) {
 }
 
 /* ---------- custom LTW ---------- */
-/* Ready-made custom goals for a Sim, to pick from the table's drop-down. Each one is checked against
-   the save just like a goal written in the Sim's Custom Goal tab. */
+/* Ready-made goals for a Sim, offered on their Goals tab. Each one is checked against the save like any other. */
 function goalPresets(s) {
   const out = [], c = careerInfo(s), lvl = +s.level || 0;
   if (c && s.job !== "Retired") {
@@ -7455,29 +7466,30 @@ function renderHelpPanel() {
     <h3>🗺 Neighborhood map</h3>
     <p><b>🗺 Map</b> draws the neighborhood from your save: its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Drag to move around, scroll or use <b>+</b> and <b>−</b> to zoom. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did. The <b>time slider</b> goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; earlier lot pictures come from your backups. <b>▶ Play</b> runs through it like a film.</p>
     <h3>💖 Looks: rating Sims pretty or ugly</h3>
-    <p>The <b>Looks</b> column lets you rate any Sim <b>💖 pretty</b> or <b>👎 ugly</b> with one click (click again to clear), handy for going through townies to find ones you'd like to play with. On a Sim's page, <b>👯 Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save (not skin, hair or make-up: many townies share one of the game's ready-made face shapes), so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>☰ Sims &amp; Columns</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>
-    <h3>Moving columns</h3>
-    <p>Drag a column's heading to put it where you like (or select a heading and use <b>Alt</b> + the arrow keys). <b>☰ Sims &amp; Columns → Put the columns back in the usual order</b> undoes it.</p>
+    <p>The <b>Looks</b> column lets you rate any Sim <b>💖 pretty</b> or <b>👎 ugly</b> with one click (click again to clear), handy for going through townies to find ones you'd like to play with. On a Sim's page, <b>👯 Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save (not skin, hair or make-up: many townies share one of the game's ready-made face shapes), so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Show ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>
+    <h3>Sorting and moving columns</h3>
+    <p>Click a column's heading to sort the Sims in each household by it: again to reverse, a third time for rotation order. Households stay in your rotation order. Drag a heading to put the column where you like (or select it and use <b>Alt</b> + the arrow keys). Right-click a heading, or its <b>⋯</b>, to read what the column is, sort, move or hide it. <b>Columns ▾ → Put the columns back in the usual order</b> undoes moves.</p>
+    <p><b>Settings → Look and comfort → Table rows</b> makes the rows 32, 40 or 48 pixels tall. A small dot marks something that changed in the last save: select it for that Sim's History.</p>
     <h3>✨ Iconic Sims</h3>
     <p><b>✨ Iconic</b> lists the fan favourites by town: Bella Goth and the Pleasantview gang, Strangetown's oddballs, Tybalt and Mercutio, Natasha Una, Stella Terrano, and the townies fans love (Goopy GilsCarbo, Meadow Thayer, Mrs. CrumpleBottom, the Tricou family and more). Each has a short bio (the game's own story, or what fans make of them where the game gives none) and the fan memes about them. Any who live in this neighborhood can be clicked, and their own page says so too. <b>Local stars</b> works out this neighborhood's own celebrities from your save: most friends, richest households, Sims at the top of their career, the founders of the biggest families and the most aspiration points.</p>
     <h3>Sims and households</h3>
-    <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Custom Goal</span> <span class="chip">History</span>. Click a <b>household name</b> (in capitals) for the whole household.</p>
+    <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">Goals</span> <span class="chip">History</span>. Click a <b>household name</b> for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
-    <h3>Search and ☰ Sims &amp; Columns</h3>
-    <p>Type in the search box to find Sims by name, job, Lifetime Want, turn-on, talent badge, notes and more. <b>☰ Sims &amp; Columns</b> chooses which Sims are listed (Family Bin households, townies, Sims who died, Sims who left the save) and which extra columns show (faces, Aspiration Reward Points, skills, personality, school and work, interests, hobbies, badges and turn-ons, hidden skills). <b>Back to the usual view</b> resets it.</p>
+    <h3>Search, Views, Show and Columns</h3>
+    <p>Type in the search box to find Sims by name, job, Lifetime Want, turn-on, talent badge, notes and more. <b>Views ▾</b> has ready-made views (My households, Single townies, Heirs, Sims who died) and your own: a view keeps who's listed, the columns, the sort and the search. <b>Show ▾</b> chooses which Sims are listed (Family Bin households, townies, Sims who died, Sims who left the save) and whether faces show; <b>Back to the usual view</b> resets it. <b>Columns ▾</b> has a tick for every column (Aspiration Reward Points, skills, personality, school and work, interests, hobbies, badges and turn-ons, hidden skills), and <b>Use the suggested columns</b> for a tidy set.</p>
     <h3>Your own info</h3>
     <p>Everything in the table comes from your saved game. <b>Role</b> and <b>Generation</b> appear once you choose a legacy founder in 🌳 Family Tree → 👑 Legacy, and follow the heirs you mark there.</p>
     <h3>Notes</h3>
-    <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add Note</b> (it appears when you point at a row), or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
-    <h3>Custom goals</h3>
-    <p>Point at a Sim's row and pick a goal from <b>＋ Set a goal</b> in the <b>Custom Goal</b> column (or use the Custom Goal tab on their page), like “Reach the top of the Science career” or “Family Funds of §100,000”, or choose <b>✏ Write my own…</b>. The tracker ticks it off ✓ when it happens in your game. Custom goals are kept in the tracker only: they don't appear in The Sims 2 and don't change the Sim's Lifetime Want.</p>
+    <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add Note</b> in the Notes column, or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
+    <h3>Goals</h3>
+    <p>A Sim's goals are kept in their household's challenge, with any others you give the family. Open the Sim's <span class="chip">Goals</span> tab and pick one, like “Reach the top of the Science career” or “Family Funds of §100,000”, or write your own. If the household has no challenge, a Custom one starts for them. The tracker ticks a goal off ✓ when it happens in your game. Goals are worth no points unless you give them some, so they never change a legacy score. They're kept in the tracker only: they don't appear in The Sims 2 and don't change the Sim's Lifetime Want.</p>
     <h3>Skills, personality and promotions</h3>
-    <p>A Sim's <span class="chip">Overview</span> shows their skills, personality, current wants and fears, and exactly what they still need for their <b>next promotion</b> (skills and family friends, straight from the game's career rules). Turn on skill or personality columns for the whole table under <b>☰ Sims &amp; Columns</b>.</p>
+    <p>A Sim's <span class="chip">Overview</span> shows their skills, personality, current wants and fears, and exactly what they still need for their <b>next promotion</b> (skills and family friends, straight from the game's career rules). Turn on skill or personality columns for the whole table under <b>Columns ▾</b>.</p>
     <h2 class="help-group" id="hg1">Playing</h2>
     <h3>🔄 Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
     <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Family-bin households are left out until they move in.</p>
-    <p><b>Households living away from home</b> (at a University, Downtown, a shopping district or another attached area) are labelled in the main table, for example <b>🎓 At university</b>, and ☰ Sims &amp; Columns → <b>Where they live</b> shows one area at a time. At the top of Rotation, choose whether they stay in the rotation, take turns in a rotation of their own, or are left out while they're away.</p>
+    <p><b>Households living away from home</b> (at a University, Downtown, a shopping district or another attached area) are labelled in the main table, for example <b>🎓 At university</b>, and Show ▾ → <b>Where they live</b> shows one area at a time. At the top of Rotation, choose whether they stay in the rotation, take turns in a rotation of their own, or are left out while they're away.</p>
     <p><b>Skipping:</b> if you play someone else while a household is up next, the tracker notices and flags it <span class="tag warn">⏭ Skipped</span> in Rotation and the main table. You can keep them up next, play them last, skip them this round, or leave them out. In any household's row, <b>⏭ Skip Round</b> sits it out of this round only (it comes back by itself next round), and <b>🚫 Leave Out</b> takes it out of the rotation until you choose <b>↩ Add Back</b>. Both move it to the bottom with a note, and both can be undone at any time. Without this, a skipped household would hold up the round forever.</p>
     <p><b>Age Balance:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play Log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households. <b>Last turn</b> above it recaps what happened the last time you played them, so you can pick up the story.</p>

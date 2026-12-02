@@ -111,7 +111,7 @@ Areas you attach to a neighborhood in the game (a University, Downtown, shopping
 districts, holiday spots) are part of the same neighborhood, so they share one
 table: Sims move between them without their history splitting. Households living
 in one get a label such as **🎓 At university**, college students show as
-**Young Adults**, and **☰ Sims & Columns → Where they live** shows one area at a
+**Young Adults**, and **Show ▾ → Where they live** shows one area at a
 time.
 
 ## What's in it
@@ -123,27 +123,44 @@ stages, when each Sim grows up, zodiac, aspirations, Lifetime Wants, careers,
 jobs, hobbies, Family Funds and partners, all straight from your save.
 
 - **Click a Sim's name** for everything about them, in tabs: *Overview*,
-  *Relationships*, *Notes*, *Custom Goal*, *Story* (every life-stage portrait,
+  *Relationships*, *Notes*, *Goals*, *Story* (every life-stage portrait,
   their family, the game's own memories and milestones, which you can save as a picture) and *History*.
-- **Custom Goal:** point at a Sim's row and pick a goal from **＋ Set a goal** in
-  the Custom Goal column, or use the Custom Goal tab on their page (top of their
-  career, next promotion, get married, grow up, Family Funds of §100,000…), or
-  write your own. The tracker ticks it off when it
-  happens. Custom goals stay in the tracker: they don't appear in the game.
-- **Click a household name** (in capitals) for its members, couples, album,
+- **Goals:** a Sim's goals are kept in their household's challenge (see
+  Challenges), so there's one place for everything you're aiming for. Use the
+  Goals tab on their page (top of their career, next promotion, get married, grow
+  up, Family Funds of §100,000…, or your own words): if the household has no
+  challenge, a Custom one starts for them. The tracker ticks each goal off when it
+  comes true. Goals stay in the tracker: they don't appear in the game.
+- **Click a household name** for its members, couples, album,
   notes and history. Pets are listed there with their species and age; they
   aren't counted as Sims anywhere else (the table, Find a Partner, the Baby
   Planner, stats), but they do count toward a household's 8 places.
 - **Click a face** to see that Sim at every life stage.
-- **☰ Sims & Columns** chooses which Sims are listed (Family Bin households,
-  townies, Sims who died, Sims who left the save, and whether to hide townies you
-  rated ugly) and which extra columns show (faces, Aspiration Reward Points,
-  skills, personality).
+- **Views ▾** has ready-made views (My households, Single townies, Heirs, Sims
+  who died) and your own: a view keeps who's listed, the columns, the sort and the
+  search. **Save this view** keeps how the table looks now.
+- **Show ▾** chooses which Sims are listed (Family Bin households, townies, Sims
+  who died, Sims who left the save, and whether to hide townies you rated ugly)
+  and whether faces show. **Columns ▾** has a tick for every column, in groups
+  (Aspiration Reward Points, skills, personality, interests, hobbies, badges,
+  hidden skills, school and work), and **Use the suggested columns** for a tidy
+  set that fits a laptop screen.
+- **Sorting:** click a column's heading to sort the Sims in each household by it
+  (again to reverse, a third time for rotation order); households stay in your
+  rotation order. Right-click a heading, or its ⋯, to read what it is, sort, move
+  or hide it.
 - **Columns:** the usual order is name, your Looks rating, life stage, next
-  birthday and partner, then aspiration, Lifetime Want and your goal, then work,
-  hobby, zodiac and money. **Drag a column's heading** to move it (or select it
-  and press Alt + arrow keys); **☰ Sims & Columns → Put the columns back in the
-  usual order** undoes it.
+  birthday and partner, then aspiration and Lifetime Want, then work, hobby,
+  zodiac and money. Each is as wide as what's in it; Lifetime Want and Notes get
+  the spare room. **Drag a column's heading** to move it (or select it and press
+  Alt + arrow keys); **Columns ▾ → Put the columns back in the usual order**
+  undoes it. **Settings → Look and comfort → Table rows** makes rows 32, 40 or 48
+  pixels tall.
+- **Households:** each household's name stays at the top while you scroll
+  through its Sims. Its rotation number opens Rotation with that household lit
+  up, and its 🏆 chip shows the challenge and its score (or offers ＋ Challenge or
+  goal). A small dot marks something that changed in the last save: select it for
+  that Sim's History.
 - **💖 Looks:** rate any Sim 💖 pretty or 👎 ugly with one click in the Looks
   column or on their page (click again to clear), handy for going through townies
   to find ones to play with. On a Sim's page, **👯 Similar faces** lists everyone
@@ -162,7 +179,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
 ### A Sim's Overview
 
 Next birthday, then **Life & aims** (aspiration, Aspiration Reward Points,
-zodiac, hobby, Lifetime Want, your custom goal), **Work & money** (career,
+zodiac, hobby, Lifetime Want, their goals), **Work & money** (career,
 Family Funds, Talent Badges) and **Love & family** (partner, legacy role,
 turn-ons and turn-off, an estimate of what their children with their partner
 could look like, and their genes). Below that: what they still need for their
@@ -233,8 +250,10 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
 - **🏆 Challenges:** open a household and press **🏆 Start a challenge**: the
   **Legacy Challenge (Core)**, the **Advanced Legacy Challenge** or a **Custom**
   one with your own rules. The tracker keeps the score from your saves,
-  counting from the family's first day, and shows 🏆 with the score next to the
-  household and its Sims. One challenge runs per household; two legacy families
+  counting from the family's first day, and shows 🏆 with the challenge and its
+  score on the household's row. A Sim's goals are items in their household's
+  challenge (worth no points unless you give them some), so they never change a
+  legacy score. One challenge runs per household; two legacy families
   in one neighborhood each get their own, with its own founder.
 - **Counted from your saves:** generations, household funds (money only: lot
   value isn't in the save), family friends, lifetime wants that came true, top
@@ -407,7 +426,7 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   compared with it. Chess and yoga aren't stored separately (the game uses Logic
   and Body), and since Seasons there's no romance skill: its slot holds a
   PlantSim's sunshine.
-- **☰ Sims & Columns** can also add columns for all 18 interests, every hobby's
+- **Columns ▾** can also add columns for all 18 interests, every hobby's
   enthusiasm, talent badges and turn-ons, and the hidden skills.
 
 ### Neighborhood
@@ -587,7 +606,7 @@ each version and backup is kept.
 
 ## Your data
 
-Your notes, heirs, rotation order, custom goals, ratings, history and pictures
+Your notes, heirs, rotation order, challenges and goals, ratings, history and pictures
 live in the `data` folder next to **Sims 2 Tracker.exe**, along with neighborhood
 backups and stored versions, mods you've put aside (until you confirm everything
 works), the Mod Archive and mod-list backups, so copying that folder copies
