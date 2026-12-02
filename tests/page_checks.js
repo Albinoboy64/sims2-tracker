@@ -293,6 +293,40 @@
       fbState[current] = saved; renderModsNote();
     });
 
+    await check("v6.76: challenges (badge, score, before the tracker, keeping count, Advanced percent, the header list)", async () => {
+      const item = (id, kind, label, score, awards, extra) => ({id, kind, label, auto: kind !== "manual_count", score, done: null, awards, category: null, ...extra});
+      const core = {id: "c0ffee01", fam_id: 1, family: "Roseland", ended: null, created: 1,
+        data: {v: 1, preset: "core", fam: 1, founder: "0000a001", started: 1, ended: null, manual: {"00000002": 1}, checks: {}, off: [], confirm: [],
+               friends_max: null, mini: [], packs: null,
+               items: [{id: "00000001", kind: "memory", label: "Abductions", mode: "points", points: 1, cap: null, round: null, category: null, on: true, opts: {kinds: ["Knowledge - Alien Abduction"]}},
+                       {id: "00000002", kind: "manual_count", label: "Sim Shrink visits", mode: "points", points: -1, cap: null, round: null, category: null, on: true, opts: {}}]},
+        score: {total: 4, max: null, percent: null, categories: null, overflow: null,
+                items: [item("00000001", "memory", "Abductions", 5, [{id: "00000001:x", sim: "0000a001", text: "Arthur: Alien Abduction", when: null, units: 1, check: false, off: false}]),
+                        item("00000002", "manual_count", "Sim Shrink visits", -1, [])]}};
+      const was = chal, realFetch = window.fetch, sent = [];
+      chal = {hood: current, challenges: [core], presets: {custom: "Custom challenge", core: "Legacy Challenge (Core)", advanced: "Advanced Legacy Challenge"},
+              rules_url: {core: "https://simslegacychallenge.com/x"}, kinds: {memory: {label: "A memory", auto: true, opts: {kinds: "strs"}}, manual_count: {label: "You keep count", auto: false, opts: {}}}};
+      render();
+      ok(/🏆\s*4/.test(q('#main [data-chal="c0ffee01"]')?.textContent || ""), "the household shows its score");
+      eq(challengeFor(1)?.id, "c0ffee01", "the running challenge");
+      window.fetch = async (url, opts) => { sent.push([String(url), opts && JSON.parse(opts.body)]); return new Response(JSON.stringify(chal), {status: 200}); };
+      try {
+        q('#main [data-chal="c0ffee01"]').click();
+        await until(() => panel?.kind === "challenge" && /before the tracker/.test(q("#dBody").textContent), "the challenge panel");
+        ok(/\b4\b/.test(q("#dBody .chal-total").textContent), "the total: " + q("#dBody .chal-total").textContent);
+        q('#dBody [data-chal-count="00000002"][data-d="1"]').click();
+        await until(() => sent.length, "a save");
+        eq([sent[0][0], sent[0][1].action, sent[0][1].data.manual["00000002"]], [`/api/challenges/${encodeURIComponent(current)}`, "save", 2], "+ saves the count");
+        chal.challenges = [{...core, data: {...core.data, preset: "advanced"}, score: {...core.score, max: 20, percent: 20, categories: [{name: "Legacy", score: 4, overflow: 0}], overflow: 0}}];
+        renderPanel();
+        ok(/20%/.test(q("#dBody .chal-total").textContent), "Advanced shows a percent");
+        await closeAll();
+        q("#chalBtn").click();
+        await until(() => panel?.kind === "challenge" && /Roseland/.test(q("#dBody").textContent), "the header list");
+        await closeAll();
+      } finally { window.fetch = realFetch; chal = was; render(); }
+    });
+
     await check("v6.76: new memories in History read like the ones from before the tracker", async () => {
       const t = describe({field: "memory", old: "Family - Social Worker", new: "0000a002", subject: "0000a001", label: "Memory"});
       const shown = t.replace(/<[^>]*>/g, "");

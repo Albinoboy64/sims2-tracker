@@ -1021,6 +1021,21 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .story-fam, .story-miles { padding-left: 1.2em; margin: 6px 0; display: grid; gap: 3px; }
 .lot-list { list-style: none; padding: 0; margin: 6px 0 12px; display: grid; gap: 8px; }
 .lot-list small { color: var(--muted); }
+/* challenges */
+.tag.chal { border: 1px solid var(--accent); cursor: pointer; margin-left: 6px; }
+.chal-item { border-bottom: 1px solid var(--line); padding: 6px 0; }
+.chal-item.off { opacity: .55; }
+.chal-row { display: flex; gap: 10px; align-items: center; }
+.chal-row > span:first-child { flex: 1; }
+.chal-pts { min-width: 54px; text-align: right; }
+.chal-count { display: inline-flex; gap: 6px; align-items: center; }
+.chal-awards { margin: 4px 0 2px 18px; padding: 0; font-size: 13px; }
+.chal-awards li { margin: 2px 0; }
+.chal-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); padding: 6px 0; }
+.chal-edit input, .chal-edit select, #chalKind, #chalPreset, #chalFounder, #miniName, #miniPts { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.chal-edit input[type=checkbox] { padding: 0; }
+.chal-edit input[type=number] { width: 72px; }
+.chal-edit input[data-f=label] { flex: 1; min-width: 160px; }
 </style>
 </head>
 <body>
@@ -1085,7 +1100,8 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
     <div class="tgroup" role="group" aria-label="Playing"><span class="tlabel">Playing</span>
       <button class="btn" id="rotBtn" title="Which household to play next, and how long to play them">🔄 Rotation <span class="nextchip" id="rotNext"></span></button>
       <button class="btn" id="recentBtn" title="Everything that has changed in this neighborhood, newest first">🕘 What's New</button>
-      <button class="btn" id="bdayBtn" title="Who grows up next">🎂 Birthdays <span class="badge soft" id="bdayBadge"></span></button></div>
+      <button class="btn" id="bdayBtn" title="Who grows up next">🎂 Birthdays <span class="badge soft" id="bdayBadge"></span></button>
+      <button class="btn" id="chalBtn" title="Legacy and your own challenges, scored from your saves">🏆 Challenges</button></div>
     <div class="tgroup" role="group" aria-label="Family and love"><span class="tlabel">Family &amp; love</span>
       <button class="btn" id="treeBtn" title="Family trees, and following a legacy family through the generations">🌳 Family Tree</button>
       <button class="btn" id="relBtn" title="Couples, crushes, best friends and enemies">💞 Relationships</button>
@@ -1265,6 +1281,7 @@ const TOURS = {
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#rotExport, #dBody", title: "💭 Wants and the rotation sheet", text: "The household up next shows each Sim's wants and fears from their last save, so you can plan their turn. At the bottom, <b>⬇ Rotation spreadsheet</b> downloads every household laid out like PleasantSims' popular rotation sheet, with a cemetery tab."},
     {at: "#recentBtn", title: "🕘 What's New", text: "Everything that changed in this neighborhood since you last looked, newest first: births, deaths, promotions, new couples, moves and more, plus your album pictures on the day they were taken. Played before the tracker? <b>📥 Add history from old copies</b> at the bottom fills in the past."},
     {at: "#bdayBtn", title: "🎂 Birthdays", text: "Who grows up next. Sims only age while their household is played, so this shows Sim days left on each age bar."},
+    {at: "#chalBtn", title: "🏆 Challenges", text: "Run the Legacy Challenge (Core or Advanced) or one of your own for a household, and the tracker keeps the score from your saves, from the family's first day. Every point says where it came from, and you can leave any out. The few things the saves can't show, like Sim Shrink visits, you count with − and +."},
     {at: "#status", title: "🎮 Playing now, live", text: "With TS2 Extender and the tracker bridge (🧵 Custom Content → Game mods), this line shows which household you're playing, on which lot, and the game's clock. Open a Sim on that lot to see their needs and mood right now, with their skills and relationships updating as you play."}]},
   family: {icon: "🌳", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
     {at: "#treeBtn", title: "🌳 Family Tree", text: "Anyone's family tree, and <b>Legacy</b> mode for following a legacy family: pick a founder and mark heirs, and the table shows each Sim's generation and role."},
@@ -1302,6 +1319,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.76", ["🏆 Challenges: start the Legacy Challenge (Core or Advanced) or your own for a household, and the tracker keeps the score from your saves: generations, money, family friends, lifetime wants, graves, babies of close relatives and more. Every point says where it came from, and you can leave any out.",
+            "Things the saves can't show (Sim Shrink visits, Kaching, reloads…) you keep with − and + or a tick. Points from before the tracker say so, for you to check.",
+            "🕘 History now lists each new memory a Sim gets, like the ones from before the tracker."],
+    [{at: "#chalBtn", title: "🏆 Challenges", text: "Your challenges, with their scores. Open a household and press <b>🏆 Start a challenge</b> to begin one."}]],
   ["6.75", ["🎮 Live from the game: with TS2 Extender and the tracker bridge, a Sim on the lot you're playing shows their needs and mood right now, and their skills, personality, job performance and relationships update live, without saving. The status line says which household you're playing, where, and the game's time.",
             "🔒 The bridge still only reads: it never changes anything in the game. Press Update the bridge in 🧵 Custom Content → Game mods to get the live part."],
     [{at: "#status", title: "🎮 Playing now", text: "With TS2 Extender and the tracker bridge, this line shows which household you're playing, on which lot, and the game's clock."},
@@ -2121,6 +2142,7 @@ async function refresh(force) {
       if (panel && !panelDirty && !$("#drawer").contains(document.activeElement)) renderPanel();
     } catch (err) { console.error(err); toast("Part of the page couldn't be shown. Try switching neighborhoods.", true); }
     if (first || newSave) setTimeout(loadHealth, newSave ? 3000 : 0);
+    if (first || newSave) loadChallenges();
     if (first) loadModsNote();
     if (first && !welcomed) {   // once per start: the basics tour for a new player, or what's new after an update
       welcomed = true;
@@ -2407,6 +2429,7 @@ function render(flashChanges) {
       + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open title="Number ${pos} in your rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn finished this round" : ""}. Click to change the order: drag households in Rotation.">${pos}</button>` : "")
       + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name.toUpperCase())}</button>`
                                      : `<span class="hh-name">${esc(fam.name.toUpperCase())}</span>`) + `</span>`
+      + (real ? challengeBadge(fam.id) : "")
       + (real && !fam.lot ? `<span class="tag">Family bin</span>` : "")
       + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. The game saves these households with the rest of the neighborhood, so the tracker follows them as usual.">${icon} ${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
       + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open title="You played another household while this one was up next. Click to choose what to do.">⏭ Skipped · choose…</button>` : "")
@@ -2430,7 +2453,7 @@ function render(flashChanges) {
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${esc(v ?? "")}</td>`; }
         if (key === "funds") return "<td></td>";
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : ""}</td>`;
-        if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}</button>${isHeir(s) ? '<span class="heir" title="Heir">👑</span>' : ""}${s.life ? `<span class="heir" title="${esc(s.life)}">${(s.life || "").split(" and ").map(x => LIFE_ICON[x] || "").join("")}</span>` : ""}`
+        if (key === "first") return `<td class="stick"><span class="sim">${faces ? faceHtml(s) : ""}<button class="simlink" data-sim="${s.guid}" title="See everything about ${esc(fullName(s))}">${esc(s.first || "—")}</button>${isHeir(s) ? '<span class="heir" title="Heir">👑</span>' : ""}${s.family_id != null && challengeFor(s.family_id) ? `<span class="heir" title="In the household's challenge: ${chalScore(challengeFor(s.family_id))}">🏆</span>` : ""}${s.life ? `<span class="heir" title="${esc(s.life)}">${(s.life || "").split(" and ").map(x => LIFE_ICON[x] || "").join("")}</span>` : ""}`
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
         if (key === "goal") {
           if (s.dead || s.gone) { const g = data.goals?.[s.guid]; return `<td class="wrapcell">${g ? esc(g.title) : ""}</td>`; }
@@ -2465,6 +2488,8 @@ function cell(s, key, v, flashChanges, next) {
 }
 $("#main").addEventListener("click", e => {
   if (e.target.closest("[data-rot-open]")) return openPanel({kind: "rotation", tab: "now"});
+  const ch = e.target.closest("[data-chal]");
+  if (ch) return openPanel({kind: "challenge", id: ch.dataset.chal, tab: "score"});
   const s = e.target.closest("[data-sim]");
   if (s) return openPanel({kind: "sim", guid: s.dataset.sim, tab: s.dataset.tab || "overview"});
   const f = e.target.closest("[data-family]");
@@ -2518,6 +2543,10 @@ $("#drawer").addEventListener("click", e => {
   const s = e.target.closest("[data-open-sim]");
   if (s) return openPanel({kind: "sim", guid: s.dataset.openSim, tab: "overview"});
   if (e.target.closest("[data-rot-open]")) return openPanel({kind: "rotation", tab: "now"});
+  const ch = e.target.closest("[data-chal]");
+  if (ch) return openPanel({kind: "challenge", id: ch.dataset.chal, tab: "score"});
+  const cs = e.target.closest("[data-chal-start]");
+  if (cs) return openPanel({kind: "challenge", start: +cs.dataset.chalStart});
   if (e.target.closest("[data-open-settings]")) return openPanel({kind: "settings"});
   if (e.target.closest("[data-open-versions]")) return openPanel({kind: "versions", home: current});
   const mt = e.target.closest("[data-match]");
@@ -2543,7 +2572,7 @@ function renderPanelInner() {
   ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     birthdays: renderBirthdaysPanel, health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
     pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel,
-    versions: renderVersionsPanel, lots: renderLotsPanel, famous: renderFamousPanel})[panel.kind]();
+    versions: renderVersionsPanel, lots: renderLotsPanel, famous: renderFamousPanel, challenge: renderChallengePanel})[panel.kind]();
 }
 /* Hidden skills and abilities: what the game keeps but doesn't show (and the Personality panel's fitness). */
 function hiddenHtml(s) {
@@ -4017,7 +4046,7 @@ function renderFamilyPanel() {
   if (panel.tab === "members") {
     const rpos = (rot().order || []).indexOf(f.id) + 1;
     body.innerHTML = (f.about ? `<p class="about-text">📖 ${esc(f.about)}</p>` : "") + `<p class="hint">🏠 ${rpos ? `Number ${rpos} in your <button class="btn link" data-rot-open>rotation</button> · ` : ""}${lastPlayedText(f, true)}${driftTxt(rot().fams[f.id]?.drift)}${rot().up_next === f.id ? " · <b>▶ up next in the rotation</b>" : ""}</p>`
-      + familyPromoHtml(f) + familyBabiesHtml(members) + `<div id="turnBox"></div><div id="awayBox"></div>`
+      + challengeLine(f) + familyPromoHtml(f) + familyBabiesHtml(members) + `<div id="turnBox"></div><div id="awayBox"></div>`
       + `<div class="members">${members.map(m => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button>`
       + `<small>${esc([m.age, m.job || m.career, m.dead ? "died" : ""].filter(Boolean).join(" · "))}</small></div>`
       + (notesFor(m.guid).length ? `<span class="count" title="Notes">📝 ${notesFor(m.guid).length}</span>` : "") + `</div>`).join("") || `<p class="hint">No members.</p>`}</div>`
@@ -7417,6 +7446,221 @@ function renderRotationPanel() {
     try { await setPref("rotation_out", (data.prefs?.rotation_out || []).filter(x => x !== id)); await refresh(true); renderPanel(); toast(`↩ ${famName(id)} is back in the rotation`); } catch (e) { toast(e.message, true); }
   });
 }
+/* ================= challenges ================= */
+/* A household's challenge (Legacy Core, Advanced Legacy or the player's own): challenges.py scores it from the
+   saves, and every award says where it came from. The page shows it, and saves the player's changes (counts,
+   ticks, awards left out or confirmed, items) as the whole challenge, which the server checks. */
+let chal = null;   // {hood, challenges, presets, rules_url, kinds}
+async function loadChallenges() {
+  const hood = current;
+  if (!hood) return;
+  try { const r = await api(`/api/challenges/${encodeURIComponent(hood)}`); if (hood === current) setChal(r, hood); }
+  catch (e) { console.warn("challenges", e); }   // the rest of the page works without them
+}
+function setChal(r, hood) {
+  chal = {...r, hood};
+  render();
+  if (panel && ["challenge", "family"].includes(panel.kind) && !panelDirty) renderPanel();
+}
+const chalList = () => chal && chal.hood === current ? chal.challenges || [] : [];
+const challengeFor = famId => chalList().find(c => c.fam_id === famId && c.ended == null && c.data) || null;
+const chalNum = n => (Math.round((n || 0) * 100) / 100).toLocaleString();
+const chalScore = c => !c || !c.score ? "?" : c.score.percent != null ? `${chalNum(c.score.percent)}%` : chalNum(c.score.total);
+const chalName = c => chal?.presets?.[c?.data?.preset] || "Challenge";
+function challengeBadge(famId) {
+  const c = challengeFor(famId);
+  return c ? `<button class="tag chal" data-chal="${c.id}" title="${esc(chalName(c))}: open it">🏆 ${chalScore(c)}</button>` : "";
+}
+function challengeLine(f) {
+  if (!f.household) return "";
+  const c = challengeFor(f.id);
+  return c ? `<p class="hint">🏆 <button class="simlink" data-chal="${c.id}">${esc(chalName(c))}: ${chalScore(c)}</button></p>`
+    : `<p><button class="btn small" data-chal-start="${f.id}" title="Legacy Core, Advanced Legacy or your own rules, scored from your saves">🏆 Start a challenge</button></p>`;
+}
+const chalUrl = () => `/api/challenges/${encodeURIComponent(chal.hood)}`;
+async function chalPost(body) {
+  try { setChal(await api(chalUrl(), body), chal.hood); return true; }
+  catch (e) { toast(e.message, true); renderPanel(); return false; }
+}
+function chalSave(c, change) {
+  const d = JSON.parse(JSON.stringify(c.data));
+  change(d);
+  return chalPost({action: "save", id: c.id, data: d});
+}
+function renderChallengePanel() {
+  if (panel.start != null) return renderChallengeStart();
+  const c = panel.id ? chalList().find(x => x.id === panel.id) : null;
+  if (!c) return renderChallengeList();
+  const d = c.data, s = c.score;
+  if (!d) { $("#dBody").innerHTML = `<p class="hint">This challenge couldn't be read.</p>`; return; }
+  const founder = d.founder ? simsByGuid().get(d.founder) : null;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏆</span><div class="d-title"><h2 id="dName">${esc(c.family || "A household")} · ${esc(chalName(c))}</h2>`
+    + `<p>${c.ended ? "Ended " + esc(when(c.ended)) : "Started " + esc(when(d.started))}${founder ? " · founder " + esc(fullName(founder)) : ""}</p></div>` + closeBtn;
+  const rules = chal.rules_url?.[d.preset];
+  $("#dActions").innerHTML = (rules ? `<a class="btn small" href="${esc(rules)}" target="_blank" rel="noopener noreferrer">📜 The official rules</a>` : "")
+    + `<button class="btn small" data-chal-list>🏆 All challenges</button>`
+    + (c.ended ? "" : `<button class="btn small" data-chal-end title="Stop this challenge. The household can start another.">🏁 End it</button>`)
+    + `<button class="btn small" data-chal-delete>🗑 Delete</button>`;
+  setTabs([["score", "Score"], ["edit", "Edit items"]]);
+  const body = $("#dBody");
+  if (panel.tab === "edit") { body.innerHTML = chalEditHtml(c); return; }
+  if (!s) { body.innerHTML = `<p class="hint">This challenge couldn't be scored. Try Edit items, or start it again.</p>`; return; }
+  let html = `<div class="banner good chal-total">🏆 <div><b style="font-size:18px">${s.percent != null ? chalNum(s.percent) + "%" : chalNum(s.total) + " points"}</b>`
+    + (s.max != null ? ` · ${chalNum(s.total)} of ${chalNum(s.max)} points` : "") + `</div></div>`
+    + `<p class="hint">Points the tracker counts from your saves list where they came from: untick one to leave it out. Ones marked <b>confirm</b> only count once you tick them. “Before the tracker” means the game keeps no date for it, so check it was while this household's challenge was on.</p>`;
+  const items = s.items.map(it => [it, d.items.find(x => x.id === it.id) || {}]);
+  if (s.categories) {
+    for (const cat of s.categories) {
+      html += `<h3 class="sec">${esc(cat.name)} <span class="count">${chalNum(cat.score)} / 10${cat.overflow ? ` · +${chalNum(cat.overflow)} to Overflow` : ""}</span></h3>`;
+      html += cat.name === "Mini-challenges" ? chalMiniHtml(d) : items.filter(([, x]) => (x.category || "Other") === cat.name).map(([it, x]) => chalItemHtml(it, x, d)).join("");
+    }
+    html += `<h3 class="sec">Overflow <span class="count">${chalNum(s.overflow)} / 10</span></h3>`
+      + items.filter(([, x]) => x.category === "Overflow").map(([it, x]) => chalItemHtml(it, x, d)).join("")
+      + (d.mini.length ? "" : `<h3 class="sec">Mini-challenges</h3>` + chalMiniHtml(d));
+  } else {
+    html += items.map(([it, x]) => chalItemHtml(it, x, d)).join("") || `<p class="hint">No items yet. Add some in <b>Edit items</b>.</p>`;
+    if (d.mini.length) html += `<h3 class="sec">Mini-challenges</h3>` + chalMiniHtml(d);
+  }
+  body.innerHTML = html;
+}
+function chalItemHtml(it, x, d) {
+  const pts = x.mode === "goal" ? (it.done ? `✓ ${chalNum(it.score)}` : `goal: ${chalNum(x.points)}`) : chalNum(it.score);
+  let ctl = "";
+  if (it.kind === "manual_count") ctl = `<span class="chal-count"><button class="btn small" data-chal-count="${it.id}" data-d="-1" aria-label="One less">−</button> <b>${chalNum(d.manual[it.id] || 0)}</b> <button class="btn small" data-chal-count="${it.id}" data-d="1" aria-label="One more">+</button></span>`;
+  if (it.kind === "manual_check") ctl = `<label><input type="checkbox" data-chal-tick="${it.id}" ${d.checks[it.id] ? "checked" : ""}> done</label>`;
+  const aws = it.auto ? (it.awards.length ? `<details><summary>${it.awards.length} from your saves</summary><ul class="chal-awards">${it.awards.map(a => chalAwardHtml(a, d)).join("")}</ul></details>` : `<small class="hint">Nothing in your saves yet</small>`) : "";
+  return `<div class="chal-item${x.on === false ? " off" : ""}"><div class="chal-row"><span>${esc(it.label)}${x.on === false ? " (switched off)" : ""}</span>${ctl}<b class="chal-pts">${pts}</b></div>${aws}</div>`;
+}
+function chalAwardHtml(a, d) {
+  return `<li><label title="Untick to leave this out"><input type="checkbox" data-chal-off="${esc(a.id)}" ${a.off ? "" : "checked"}> ${a.sim ? `<button class="simlink" data-open-sim="${esc(a.sim)}">${esc(a.text)}</button>` : esc(a.text)}</label> `
+    + `<small>${a.when == null ? "before the tracker" : esc(when(a.when))}${a.units !== 1 ? ` · ×${chalNum(a.units)}` : ""}</small>`
+    + (a.check ? ` <label class="tag warn" title="The tracker can't tell for sure: tick it if it's right"><input type="checkbox" data-chal-confirm="${esc(a.id)}" ${d.confirm.includes(a.id) ? "checked" : ""}> confirm</label>` : "") + `</li>`;
+}
+function chalMiniHtml(d) {
+  return d.mini.map((m, i) => `<div class="chal-item"><div class="chal-row"><span>${esc(m.name)}</span><label><input type="checkbox" data-chal-mini="${i}" ${m.kept ? "checked" : ""}> kept</label><b class="chal-pts">${chalNum(m.points)}</b><button class="btn link small" data-chal-mini-del="${i}" aria-label="Remove ${esc(m.name)}">✕</button></div></div>`).join("")
+    + `<div class="chal-row" style="margin-top:6px"><input id="miniName" maxlength="80" placeholder="A mini-challenge you set yourself" aria-label="Mini-challenge"> <input id="miniPts" type="number" min="0" max="10" step="0.5" value="1" aria-label="Points" style="width:64px"> <button class="btn small" data-chal-mini-add>＋ Add</button></div>`;
+}
+function chalEditHtml(c) {
+  const d = c.data, kinds = chal.kinds || {}, adv = d.preset === "advanced";
+  const optHtml = (it, name, type) => {
+    const v = it.opts[name];
+    if (type === "bool") return `<label><input type="checkbox" data-o="${name}" ${v ? "checked" : ""}> ${esc(name.replace(/_/g, " "))}</label>`;
+    if (type === "int") return `<label>${esc(name.replace(/_/g, " "))} <input type="number" step="1" data-o="${name}" value="${v ?? ""}"></label>`;
+    if (type === "strs") return `<label>${esc(name)} <input data-o="${name}" data-list value="${esc((v || []).join(", "))}" title="Separate them with commas"></label>`;
+    return `<label>${esc(name)} <input data-o="${name}" value="${esc(v ?? "")}"></label>`;
+  };
+  return `<p class="hint">Change the points (a minus number takes points off), make an item a goal (its points once, when it happens), cap it, or switch it off. Changes save by themselves.</p>`
+    + d.items.map(it => `<div class="chal-edit" data-item="${it.id}"><input data-f="label" maxlength="80" value="${esc(it.label)}" aria-label="Name">`
+      + `<select data-f="mode" aria-label="Points or goal"><option value="points"${it.mode === "points" ? " selected" : ""}>points each</option><option value="goal"${it.mode === "goal" ? " selected" : ""}>a goal</option></select>`
+      + `<input data-f="points" type="number" step="any" min="-100" max="100" value="${it.points}" aria-label="Points">`
+      + `<input data-f="cap" type="number" step="any" placeholder="no cap" value="${it.cap ?? ""}" aria-label="Cap">`
+      + (adv ? `<input data-f="category" maxlength="30" value="${esc(it.category || "")}" placeholder="category" aria-label="Category" style="width:120px">` : "")
+      + `<label><input type="checkbox" data-f="on" ${it.on ? "checked" : ""}> on</label>`
+      + `<button class="btn link small" data-chal-del="${it.id}" aria-label="Remove ${esc(it.label)}">✕</button>`
+      + `<small class="hint" style="flex-basis:100%;margin:0">${esc(kinds[it.kind]?.label || it.kind)} ${Object.entries(kinds[it.kind]?.opts || {}).map(([n, t]) => optHtml(it, n, t)).join(" ")}</small></div>`).join("")
+    + `<p style="margin-top:12px"><select id="chalKind" aria-label="Kind of item">${Object.entries(kinds).map(([k, v]) => `<option value="${k}">${esc(v.label)}${v.auto ? "" : " (you keep it)"}</option>`).join("")}</select> <button class="btn small" data-chal-add>＋ Add an item</button></p>`;
+}
+function renderChallengeList() {
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏆</span><div class="d-title"><h2 id="dName">Challenges</h2><p>Scored from your saves in ${esc(data.name)}</p></div>` + closeBtn;
+  $("#dActions").innerHTML = ""; setTabs([]);
+  if (!chal || chal.hood !== current) { $("#dBody").innerHTML = `<p class="hint">Loading…</p>`; loadChallenges(); return; }
+  const list = chalList(), row = c => `<div class="chal-item"><div class="chal-row"><span><button class="simlink" data-chal="${c.id}">${esc(c.family || "A household that's gone")}</button> · ${esc(chalName(c))}${c.ended ? ' <span class="tag grey">ended</span>' : ""}</span><b class="chal-pts">🏆 ${chalScore(c)}</b></div></div>`;
+  const running = list.filter(c => c.ended == null), ended = list.filter(c => c.ended != null);
+  const homes = data.families.filter(f => f.household && f.lot && !challengeFor(f.id));
+  $("#dBody").innerHTML = (running.length ? running.map(row).join("") : `<div class="empty"><h2>No challenges yet</h2>Start the Legacy Challenge or your own for a household, and the tracker keeps the score from your saves.</div>`)
+    + (homes.length ? `<h3 class="sec">Start one</h3><p>${homes.map(f => `<button class="btn small" data-chal-start="${f.id}">🏆 ${esc(f.name)}</button>`).join(" ")}</p>` : "")
+    + (ended.length ? `<h3 class="sec">Ended</h3>` + ended.map(row).join("") : "");
+}
+function renderChallengeStart() {
+  const f = famById(panel.start);
+  if (!f) return closePanel(true);
+  const sims = simsByGuid();
+  const members = f.members.map(g => sims.get(g)).filter(x => x && !x.species && !x.dead);
+  const lf = data.prefs?.legacy_founder;
+  const pick = f.members.includes(lf) ? lf
+    : (members.slice().sort((a, b) => AGE_ORDER_JS.indexOf(b.age) - AGE_ORDER_JS.indexOf(a.age))[0] || {}).guid;
+  const everyone = f.members.map(g => sims.get(g)).filter(x => x && !x.species);
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏆</span><div class="d-title"><h2 id="dName">A challenge for the ${esc(f.name)} household</h2><p>Scored from your saves, counting from the family's first day</p></div>` + closeBtn;
+  $("#dActions").innerHTML = ""; setTabs([]);
+  const presets = chal?.presets || {custom: "Custom challenge", core: "Legacy Challenge (Core)", advanced: "Advanced Legacy Challenge"};
+  $("#dBody").innerHTML = `<p><label>Which challenge <select id="chalPreset">${Object.entries(presets).map(([k, v]) => `<option value="${k}"${k === "core" ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></label></p>`
+    + `<p><label>Founder <select id="chalFounder"><option value="">No founder</option>${everyone.map(x => `<option value="${x.guid}"${x.guid === pick ? " selected" : ""}>${esc(fullName(x))}${x.dead ? " (died)" : ""}</option>`).join("")}</select></label></p>`
+    + `<p class="hint">The Legacy presets bring every rule from the official pages; you can change any of them afterwards. A Custom challenge starts empty for your own rules. Generations count from the founder.</p>`
+    + `<p><button class="btn primary" data-chal-go>🏆 Start</button></p>`;
+}
+function chalFounderBar(fg) {
+  const runs = chalList().filter(c => c.ended == null && c.data?.founder && c.data.preset !== "custom");
+  if (!runs.length || (runs.length === 1 && runs[0].data.founder === fg)) return "";
+  return `<p class="legacy-sum">🏆 Show the legacy of: ${runs.map(c => `<button class="btn small${c.data.founder === fg ? " primary" : ""}" data-chal-founder="${c.data.founder}">${esc(c.family)} (${esc(chalName(c))})</button>`).join(" ")}</p>`;
+}
+function bindChalFounders() {
+  $("#tree").querySelectorAll("[data-chal-founder]").forEach(b => { b.onclick = () => setFounder(b.dataset.chalFounder); });
+}
+$("#drawer").addEventListener("click", async e => {
+  if (panel?.kind !== "challenge") return;
+  const t = e.target;
+  if (t.closest("[data-chal-list]")) return openPanel({kind: "challenge"});
+  if (t.closest("[data-chal-go]")) {
+    const fam = panel.start, founder = $("#chalFounder").value || null, preset = $("#chalPreset").value;
+    if (!await chalPost({action: "create", fam, preset, founder})) return;
+    if (founder && preset !== "custom" && !data.prefs?.legacy_founder) setPref("legacy_founder", founder).catch(() => {});
+    const c = challengeFor(fam);
+    return c ? openPanel({kind: "challenge", id: c.id, tab: "score"}) : openPanel({kind: "challenge"});
+  }
+  const c = panel.id ? chalList().find(x => x.id === panel.id) : null;
+  if (!c || !c.data) return;
+  const cnt = t.closest("[data-chal-count]");
+  if (cnt) return chalSave(c, d => { const k = cnt.dataset.chalCount; d.manual[k] = (d.manual[k] || 0) + +cnt.dataset.d; if (!d.manual[k]) delete d.manual[k]; });
+  if (t.closest("[data-chal-end]")) return confirm("End this challenge? Its score stays here, and the household can start another.") && chalPost({action: "end", id: c.id});
+  if (t.closest("[data-chal-delete]")) {
+    if (!confirm("Delete this challenge, with your counts and ticks? This can't be undone.")) return;
+    if (await chalPost({action: "delete", id: c.id})) openPanel({kind: "challenge"});
+    return;
+  }
+  const del = t.closest("[data-chal-del]");
+  if (del) return chalSave(c, d => { d.items = d.items.filter(i => i.id !== del.dataset.chalDel); });
+  if (t.closest("[data-chal-add]")) {
+    const kind = $("#chalKind").value, k = chal.kinds[kind];
+    let id;
+    do { id = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, "0"); } while (c.data.items.some(i => i.id === id));
+    return chalSave(c, d => d.items.push({id, kind, label: k.label, mode: "points", points: 1, cap: null, round: null, category: null, on: true, opts: {}}));
+  }
+  const md = t.closest("[data-chal-mini-del]");
+  if (md) return chalSave(c, d => d.mini.splice(+md.dataset.chalMiniDel, 1));
+  if (t.closest("[data-chal-mini-add]")) {
+    const name = $("#miniName").value.trim(), points = Math.min(10, Math.max(0, +$("#miniPts").value || 0));
+    if (!name) return toast("Give the mini-challenge a name.", true);
+    return chalSave(c, d => d.mini.push({name, points, kept: false}));
+  }
+});
+$("#drawer").addEventListener("change", e => {
+  if (panel?.kind !== "challenge" || !panel.id) return;
+  const c = chalList().find(x => x.id === panel.id), t = e.target;
+  if (!c || !c.data) return;
+  if (t.dataset.chalOff) return chalSave(c, d => { d.off = d.off.filter(x => x !== t.dataset.chalOff); if (!t.checked) d.off.push(t.dataset.chalOff); });
+  if (t.dataset.chalConfirm) return chalSave(c, d => { d.confirm = d.confirm.filter(x => x !== t.dataset.chalConfirm); if (t.checked) d.confirm.push(t.dataset.chalConfirm); });
+  if (t.dataset.chalTick) return chalSave(c, d => { if (t.checked) d.checks[t.dataset.chalTick] = true; else delete d.checks[t.dataset.chalTick]; });
+  if (t.dataset.chalMini) return chalSave(c, d => { d.mini[+t.dataset.chalMini].kept = t.checked; });
+  const row = t.closest("[data-item]");
+  if (!row) return;
+  chalSave(c, d => {
+    const it = d.items.find(i => i.id === row.dataset.item);
+    if (!it) return;
+    const f = t.dataset.f, o = t.dataset.o;
+    if (f === "on") it.on = t.checked;
+    else if (f === "points") it.points = +t.value || 0;
+    else if (f === "cap") it.cap = t.value === "" ? null : +t.value;
+    else if (f === "category") it.category = t.value.trim() || null;
+    else if (f) it[f] = t.value;
+    else if (o) {
+      if (t.type === "checkbox") it.opts[o] = t.checked;
+      else if (t.dataset.list !== undefined) it.opts[o] = t.value.split(",").map(x => x.trim()).filter(Boolean);
+      else if (t.type === "number") { if (t.value === "") delete it.opts[o]; else it.opts[o] = Math.round(+t.value); }
+      else it.opts[o] = t.value;
+    }
+  });
+});
+$("#chalBtn").onclick = () => data && openPanel({kind: "challenge"});
 $("#rotBtn").onclick = () => data && openPanel({kind: "rotation", tab: "now"});
 
 /* ================= legacy ================= */
@@ -7438,10 +7682,12 @@ function renderLegacy() {
   const all = data.sims.filter(x => x.first || x.last).sort((a, b) => (a.playable === b.playable ? 0 : a.playable ? -1 : 1) || (a.last + a.first).localeCompare(b.last + b.first));
   $("#treePick").innerHTML = (founder ? "" : opt("", "Choose your legacy founder…", true)) + all.map(x => opt(x.guid, fullName(x) + (x.playable ? "" : " (townie)"), founder && x.guid === founder.guid)).join("");
   $("#treeBack").disabled = true;
+  const chalBar = chalFounderBar(fg);
   if (!founder) {
     $("#treeTitle").textContent = "👑 Legacy";
     $("#tree").innerHTML = `<div class="welcome"><h2>Track a legacy family 👑</h2><p>Pick your <b>founder</b> in the list above (the Sim who started the family). The tracker then lays out every generation of their descendants, so you can choose and mark each generation's heir.</p>`
-      + (treeFocus ? `<p><button class="btn primary" id="useFocus">Make ${esc(fullName(sims.get(treeFocus) || {}))} the founder</button></p>` : "") + `</div>`;
+      + (treeFocus ? `<p><button class="btn primary" id="useFocus">Make ${esc(fullName(sims.get(treeFocus) || {}))} the founder</button></p>` : "") + chalBar + `</div>`;
+    bindChalFounders();
     $("#useFocus")?.addEventListener("click", () => setFounder(treeFocus));
     return;
   }
@@ -7463,7 +7709,8 @@ function renderLegacy() {
   html += `<p class="legacy-sum" style="margin-top:22px"><button class="btn link" id="clearFounder">Choose a Different Founder</button><br>`
     + `<small>Select 👑 on a card to make that Sim their generation's heir. Spouses who married in are shown next to their partner.<br>`
     + `Generation and Role are filled in for everyone in this family automatically.</small></p>`;
-  $("#tree").innerHTML = html;
+  $("#tree").innerHTML = chalBar + html;
+  bindChalFounders();
   $("#clearFounder").onclick = () => setFounder(null);
 }
 async function setFounder(guid) {

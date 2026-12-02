@@ -525,7 +525,7 @@ class _Run:
 
     def family_friends(self, it):
         now = friends_now(self.ctx, self.c["fam"])
-        n, text = now, f"{now} family friends now"
+        n, text = now, f"{now} family friend{'' if now == 1 else 's'} now"
         fm = self.c.get("friends_max")
         if it["opts"].get("highest") and fm and fm["n"] > now:
             n, text = fm["n"], f"{fm['n']} family friends at the most"

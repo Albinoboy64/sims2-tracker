@@ -195,6 +195,34 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   the bottom of 🔄 Rotation) downloads every household laid out like
   PleasantSims' popular rotation sheet, with a cemetery tab.
 
+### Challenges
+
+- **🏆 Challenges:** open a household and press **🏆 Start a challenge**: the
+  **Legacy Challenge (Core)**, the **Advanced Legacy Challenge** or a **Custom**
+  one with your own rules. The tracker keeps the score from your saves,
+  counting from the family's first day, and shows 🏆 with the score next to the
+  household and its Sims. One challenge runs per household; two legacy families
+  in one neighborhood each get their own, with its own founder.
+- **Counted from your saves:** generations, household funds (money only: lot
+  value isn't in the save), family friends, lifetime wants that came true, top
+  of a career, deaths and graves, babies of close relatives, the kinds of NPC
+  the family had children with, twins in the last generation, life states,
+  gold talent badges, maxed hobbies and memories such as the social worker or
+  the repo man. Things a Sim did only count while they lived in the household
+  (what they did before moving out stays).
+- **Every point says where it came from:** untick any to leave it out. Some
+  need you to **confirm** them (was that grave platinum? were those two
+  twins?). Points from before the tracker say **before the tracker**, because
+  the game keeps no date for them.
+- **You keep track** of what no save shows (Sim Shrink visits, Kaching,
+  reloads, ghost colours…) with − and + or a tick. **Edit items** changes the
+  points, makes an item a goal, caps it, switches it off or adds your own.
+- The presets are your own copies of the official rules (linked from the
+  challenge), so change them as you like. Advanced Legacy shows its
+  categories out of 10, the Overflow and the final percentage, with your own
+  mini-challenges.
+- **🕘 History** lists each new memory a Sim gets.
+
 ### Family & love
 
 - **🌳 Family Tree:** grandparents down to grandchildren. Switch to
