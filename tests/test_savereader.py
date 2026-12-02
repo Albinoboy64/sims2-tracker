@@ -108,6 +108,29 @@ class SaveReaderTests(unittest.TestCase):
         self.assertFalse(any(x.get("interests", [])))
         self.assertNotIn("college", x)
 
+    def test_fitness_and_influence(self):
+        # In game: Isabel Baldwin stored 100 shows nine-tenths fit; Sofia 400 six-tenths
+        x = S._extra_fields(self.details(oB0=("<H", 100), o170=("<H", 2000)), 0x36, 0, None)
+        self.assertEqual(x["fitness"], 90)
+        self.assertEqual(x["influence"], 2000)
+        self.assertEqual(S._extra_fields(self.details(oB0=("<H", 400)), 0x36, 0, None)["fitness"], 60)
+        self.assertNotIn("influence", S._extra_fields(self.details(age=0x03, o170=("<H", 500)), 0x36, 0, None),
+                         "children have no influence")
+
+    def test_hidden_skills_from_tokens(self):
+        names = {0x11111111: "Memory - EP6 - Learned to Teleport", 0x22222222: "Memory - Grow Up - Potty Trained",
+                 0x33333333: "Memory - Love - Very First Kiss"}
+        tokens = [(0x0DA265F4, [8, 0]),                   # dance skill 8
+                  (S.TOKEN_MISC_SKILL, [0, 15, 3, 4]),     # painting 15, pool 4
+                  (S.TOKEN_WITCH, [65536 - 1000, 1000]),   # an evil witch
+                  (0x11111111, [0]), (0x22222222, [0]), (0x33333333, [0])]
+        hidden, learned, align = S.hidden_from_tokens(tokens, names)
+        self.assertEqual(hidden, {"dance": 8, "painting": 15, "pool": 4})
+        self.assertEqual(learned, ["Teleporting", "Potty trained"])
+        self.assertEqual(align, -1000)
+        self.assertEqual(S.hidden_from_tokens([(0x0DA265F4, [99])], {})[0]["dance"], 10, "kept on the 0-10 scale")
+        self.assertEqual(S.hidden_from_tokens([], {}), ({}, [], None))
+
     def test_stored_chemistry(self):
         self.assertEqual(S.chemistry_value([98, 49211, 96, 9, 0, 0, 0, 0, 25, 0]), 25)     # Victor -> Elizabeth
         self.assertEqual(S.chemistry_value([60, 49200, 58, 0, 0, 0, 0, 0, -29, 0]), -29)   # Luis -> Elizabeth

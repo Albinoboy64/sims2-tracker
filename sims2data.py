@@ -62,6 +62,10 @@ O_JOB_PERF = 0x8A       # job performance, -100 to 100 (0 = the middle of the ga
 O_INTERESTS = 0x104
 INTERESTS = ["Politics", "Money", "Environment", "Crime", "Entertainment", "Culture", "Food", "Health", "Fashion",
              "Sports", "Paranormal", "Travel", "Work", "Weather", "Animals", "School", "Toys", "Sci-Fi"]
+O_FATNESS = 0xB0
+# 0xEA is the hidden romance skill on the ModTheSims SDSC page, but in these saves only the two PlantSims
+# (Rose and Daisy Greenman) have anything there, so it's left out until it can be checked.
+O_INFLUENCE = 0x170     # University influence points (ModTheSims SDSC page; not found on the game's panels)
 O_NPC_TYPE = 0x142      # the job of a service Sim (maid, mail carrier...), 0 for everyone else
 NPC_ROLES = {1: "Bartender", 2: "Bartender", 3: "Boss", 4: "Burglar", 5: "Driver", 6: "Streaker", 7: "Coach",
              8: "Dorm Cook", 9: "Police Officer", 10: "Grocery Delivery", 11: "Exterminator", 12: "Firefighter",
@@ -134,6 +138,13 @@ def _extra_fields(d, ver, career_guid, fam):
     role = NPC_ROLES.get(_u16(d, O_NPC_TYPE))
     if role:
         out["group"] = role
+    # Fitness, the game's body-shape meter on the Personality panel: 100 = as fit as can be. The save keeps
+    # the opposite (fatness, 0-1000). Checked in game (Belladonna Cove, 2026-12-02): Isabel Baldwin
+    # (stored 100) shows the meter about nine-tenths full, Benjamin (200) about eight-tenths, Sofia (400) six.
+    if not species(d, ver):
+        out["fitness"] = round(100 - min(_u16(d, O_FATNESS), 1000) / 10)
+    if ver >= 0x22 and stage in ("Young Adult", "Adult", "Elder") and _u16(d, O_INFLUENCE):
+        out["influence"] = _u16(d, O_INFLUENCE)
     return out
 
 
@@ -195,6 +206,57 @@ T_SDNA = 0xEBFEE33F
 # Talent badges (Open for Business, Seasons, FreeTime): a token per badge in the Sim's inventory whose
 # first value is progress on a 0-1000 scale; badges sit at 333 (bronze), 666 (silver) and 1000 (gold).
 # Bronze checked in game (Gabe O'Mackey's fishing badge, 2026-11-30).
+# Hidden skills (2026-12-02). None of these show in the game's own panels, so they can't be compared
+# with the game; each is read from where the game's own objects keep it:
+# - Dance skill: "Token - Dance Skill", first value 0-10 (the Music & Dance Hobby Mavens all hold 10).
+# - Tai Chi (Bon Voyage), breakdancing (Apartment Life), fire dance (Bon Voyage): their own tokens.
+# - "Token - Misc Skill": pairs of (skill number, value), read and raised by the game's global
+#   "Misc Skill - Get/Inc" routines. The callers name the skills: the easel's painting price (0),
+#   meditating (1), homework (2), the pool table (3), selling a novel (4) and alien abductions (5),
+#   numbered in the order of the constants they pass (0x5382-0x5387). Only Natasha Una, a premade
+#   painter, holds one in these saves (skill 0 = 15), which fits painting being 0.
+# - Witches: "Token - Witch Token", first value from -1000 (evil) to 1000 (good); the 20 NPC witches in
+#   the saves split 10 and 10, matching the game's good and evil witches.
+HIDDEN_TOKENS = {0x0DA265F4: "dance", 0x7332278C: "tai_chi", 0x54E2ABA5: "breakdance", 0x334600E0: "fire_dance"}
+TOKEN_MISC_SKILL, TOKEN_WITCH = 0x4D8B0CC3, 0x74ACBAF4
+MISC_SKILLS = {0: "painting", 1: "meditation", 2: "study", 3: "pool", 4: "writing", 5: "abductions"}
+# Things a Sim has learned, from their memories (the game's Memories panel shows the same ones).
+LEARNED_MEMORIES = {"Grow Up - Be Taught to Walk": "Walking", "Knowledge - Be Taught to Talk": "Talking",
+                    "Grow Up - Potty Trained": "Potty trained", "Knowledge - Be Taught to Study": "How to study",
+                    "EP6 - Learned to Teleport": "Teleporting", "EP6 - Learned Hula Dance": "Hula",
+                    "EP6 - Learned Slap Dance": "Slap dance", "EP6 - Mastered Fire Dance": "Fire dance",
+                    "EP6 - Learned Local Greeting": "A local greeting", "EP6 - Learned New Massage": "A new massage",
+                    "EP8 - NPCs - Learn to Breakdance": "Breakdancing", "Knowledge - Learn Parenting": "Parenting",
+                    "EP8 - Study Topics - Learn Anger Management": "Anger management",
+                    "EP8 - Study Topics - Learn Couples Counseling": "Couples counselling",
+                    "EP8 - Study Topics - Learn Fire Prevention": "Fire prevention",
+                    "EP8 - Study Topics - Learn Lifelong Happiness": "Lifelong happiness",
+                    "EP8 - Study Topics - Learn Physiology": "Physiology",
+                    "EP7 - Hobby - Film and Literature - Wrote First Novel": "Wrote a novel"}
+
+
+def hidden_from_tokens(tokens, names):
+    """({hidden skill: value}, [learned], witch alignment or None) from a Sim's tokens."""
+    hidden, learned, align = {}, [], None
+    for tg, vals in tokens:
+        if tg in HIDDEN_TOKENS:
+            hidden[HIDDEN_TOKENS[tg]] = vals[0] if vals else 0
+        elif tg == TOKEN_MISC_SKILL:
+            for i in range(0, len(vals) - 1, 2):
+                if vals[i] in MISC_SKILLS and vals[i + 1]:
+                    hidden[MISC_SKILLS[vals[i]]] = vals[i + 1]
+        elif tg == TOKEN_WITCH and vals:
+            align = max(-1000, min(1000, vals[0] - 65536 if vals[0] > 32767 else vals[0]))
+        else:
+            n = names.get(tg, "")
+            label = LEARNED_MEMORIES.get(n[9:]) if n.startswith("Memory - ") else None
+            if label and label not in learned:
+                learned.append(label)
+    if "dance" in hidden:
+        hidden["dance"] = max(0, min(10, hidden["dance"]))
+    return hidden, learned, align
+
+
 BADGE_TOKENS = {0x505FDC28: "Cash Register", 0x705FDC8F: "Cosmetology", 0x12297157: "Fishing",
                 0x905FDBB5: "Flower Arranging", 0x1215A8C1: "Gardening", 0xF3D9B8DA: "Pottery",
                 0x505FDBC6: "Robotics", 0xB05FDC1B: "Sales", 0x305FDC9F: "Security", 0xD3DB2A27: "Sewing",
@@ -955,6 +1017,13 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                         badges[BADGE_TOKENS[tg]] = badge_level(vals[0])
                 if badges:
                     sims[g]["badges"] = badges
+                hidden, learned, align = hidden_from_tokens(tokens, TOKEN_NAMES)
+                if hidden:
+                    sims[g]["hidden"] = {**sims[g].get("hidden", {}), **hidden}
+                if learned:
+                    sims[g]["learned"] = learned
+                if align is not None:
+                    sims[g]["witch_alignment"] = align
                 # Memories (in the order the game keeps them) and who each was with; checked on
                 # Belladonna Cove: "Very First Kiss" with the Sim GUID in values 5 and 6.
                 mems, told = [], []

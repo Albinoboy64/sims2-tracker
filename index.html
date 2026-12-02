@@ -1029,6 +1029,10 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
         <label><input type="checkbox" id="showAsp" checked><span>Aspiration Reward Points<small>Points each Sim can spend in the Rewards catalog.</small></span></label>
         <label><input type="checkbox" id="showSkills"><span>Skills (7 columns)<small>Cooking, Mechanical, Charisma, Body, Logic, Creativity, Cleaning, from 0 to 10.</small></span></label>
         <label><input type="checkbox" id="showPers"><span>Personality (5 columns)<small>Neat, Outgoing, Active, Playful, Nice, from 0 to 10.</small></span></label>
+        <label><input type="checkbox" id="showInterests"><span>Interests (18 columns)<small>Politics, Money, Environment and the other topics Sims like to talk about, from 0 to 10.</small></span></label>
+        <label><input type="checkbox" id="showHobbies"><span>Hobby enthusiasm (10 columns)<small>How keen each Sim is on each Free Time hobby, from 0 to 10.</small></span></label>
+        <label><input type="checkbox" id="showTalents"><span>Badges &amp; turn-ons (3 columns)<small>Talent badges, turn-ons and turn-off.</small></span></label>
+        <label><input type="checkbox" id="showHidden"><span>Hidden skills (columns)<small>Fitness, dance skill, influence, painting, witch magic and the other skills the game keeps out of sight. Only columns someone has.</small></span></label>
         <label><input type="checkbox" id="showMore"><span>School, work &amp; love (5 columns)<small>School grade, college major, job performance, who they're attracted to, and their favourite topics.</small></span></label>
         <p class="menu-note">Drag a column's heading to move it.</p>
         <div class="menu-foot"><button class="btn link small" id="colReset" type="button" hidden>Put the columns back in the usual order</button>
@@ -1204,7 +1208,7 @@ const TOURS = {
     {at: '#grid th[data-col="looks"]', title: "💖 Looks", text: "Your own rating: 💖 pretty or 👎 ugly, one click (click again to clear). Handy for going through townies to find ones to play with. Ratings stay in the tracker; the game never sees them."},
     {at: '#grid th[data-col="goal"]', title: "Custom goals", text: "Give any Sim your own goal (pick one or write your own). The tracker ticks it off ✓ when it comes true in your game."},
     {at: '#grid th[data-col="notes"]', title: "Notes", text: "Notes for any Sim or household, with pictures if you like. They're kept in the tracker and searchable."},
-    {at: "#showMenu", title: "☰ Sims & Columns", text: "Choose who's listed (Family Bin, townies, Sims who died or left) and which extra columns show (skills, personality, school and work). It can also hide townies you rated ugly, and put moved columns back in the usual order."}]},
+    {at: "#showMenu", title: "☰ Sims & Columns", text: "Choose who's listed (Family Bin, townies, Sims who died or left) and which extra columns show (skills, personality, school and work, interests, hobbies, badges, hidden skills). It can also hide townies you rated ugly, and put moved columns back in the usual order."}]},
   sim: {icon: "🧑", title: "A Sim's page", about: "Everything about one Sim: overview, relationships, story and history", steps: [
     {go: () => { const s = firstSim(); if (s) openPanel({kind: "sim", guid: s.guid, tab: "overview"}); }, at: "#dHead", title: "A Sim's page", text: "Click any Sim's name to open their page. Click their face to see them at every life stage."},
     {at: "#dActions", title: "Quick actions", text: "Rate their looks (💖 / 👎), find <b>👯 Similar faces</b> to rate everyone with a face like theirs at once, see their family tree, find them a partner, or open their household."},
@@ -1243,6 +1247,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.55", ["🕵️ Hidden skills & abilities on each Sim's panel: fitness, dance skill, influence, painting, writing, meditation, homework and pool practice, alien abductions, Tai Chi, breakdancing, fire dancing, witch magic, and what they've learned (walking, talking, studying, teleporting...).",
+            "☰ Sims & Columns can add columns for all 18 interests, hobby enthusiasm, badges and turn-ons, and the hidden skills.",
+            "Fitness and the learned list match the game; the other hidden skills don't show anywhere in the game, so they're read from where the game keeps them but couldn't be compared."],
+    [{at: "#showMenu", title: "☰ More columns", text: "Open Sims & Columns to add interests, hobby enthusiasm, badges and turn-ons, or the hidden skills as columns."}]],
   ["6.54", ["Behind-the-scenes tidy-up for the final release: leftover test code removed. Nothing changes in how the tracker works or what it keeps."], []],
   ["6.53", ["📱 Phone view: a QR code in Settings, so your phone's camera opens it in one go (made by the tracker itself; the private address never goes to any website).",
             "Tidier wording: the README and the Custom Content button now say exactly when the tracker changes anything in your game, and the phone view's \"Up next\" label is easier to read in light mode."],
@@ -1519,13 +1527,13 @@ const famById = id => data.families.find(f => f.id === id);
 const notesFor = subject => data.journal?.[subject] || [];
 const mine = (s, f) => data.notes?.[s.guid]?.[f] ?? "";
 
-for (const id of ["showFaces", "showBin", "showTownies", "showDead", "showGone", "hideUgly", "showAsp", "showSkills", "showPers", "showMore"]) {
+for (const id of ["showFaces", "showBin", "showTownies", "showDead", "showGone", "hideUgly", "showAsp", "showSkills", "showPers", "showMore", "showInterests", "showHobbies", "showTalents", "showHidden"]) {
   const el = $("#" + id);
   el.checked = store.get(id, el.checked);
   el.addEventListener("change", () => { store.set(id, el.checked); render(); });
 }
 /* A small dot on "Sims & Columns" when anything other than the usual view is switched on. */
-const SHOW_DEFAULTS = {showFaces: true, showBin: true, showTownies: false, showDead: false, showGone: false, hideUgly: false, showAsp: true, showSkills: false, showPers: false, showMore: false};
+const SHOW_DEFAULTS = {showFaces: true, showBin: true, showTownies: false, showDead: false, showGone: false, hideUgly: false, showAsp: true, showSkills: false, showPers: false, showMore: false, showInterests: false, showHobbies: false, showTalents: false, showHidden: false};
 const colsMoved = () => (store.get("colOrder", null) || []).length > 0;
 function showDot() {
   $("#colReset").hidden = !colsMoved();
@@ -2078,6 +2086,11 @@ function cols() {
   if ($("#showSkills").checked) out.push(...SKILLS.map(([k, n]) => ["sk_" + k, n.slice(0, 4), "sk", `${n} skill (0–10), from your save.`]));
   if ($("#showPers").checked) out.push(...TRAITS.map(([k, n, o]) => ["pe_" + k, n.slice(0, 4), "sk", `${n} personality points (0 = ${o}, 10 = ${n}).`]));
   if ($("#showMore").checked) out.push(...MORE_COLS.filter(([k]) => data?.sims?.some(x => moreValue(x, k))));
+  if ($("#showInterests").checked) out.push(...INTERESTS.map((n, i) => ["in_" + i, n.slice(0, 5), "sk", `Interest in ${n} (0–10), from your save.`]));
+  if ($("#showHobbies").checked && data?.sims?.some(x => Object.keys(x.hobbies || {}).length))
+    out.push(...HOBBY_NAMES.map(n => ["ho_" + n, n.split(/[ &]/)[0].slice(0, 6), "sk", `Hobby enthusiasm for ${n} (0–10), from your save (Free Time).`]));
+  if ($("#showTalents").checked) out.push(...TALENT_COLS.filter(([k]) => data?.sims?.some(x => moreValue(x, k))));
+  if ($("#showHidden").checked) out.push(...HIDDEN_COLS.filter(([k]) => data?.sims?.some(x => moreValue(x, k) !== "")));
   return orderCols(out.concat([COLS[COLS.length - 1]]));
 }
 /* Your own column order (dragged headings), kept in this browser. Columns it doesn't mention (switched
@@ -2136,7 +2149,40 @@ const MORE_COLS = [["x_grade", "Grade", "", "School grade, from your save (child
   ["x_perf", "Job Perf.", "", "Job performance, from your save: how close they are to a promotion or demotion."],
   ["x_attract", "Attracted To", "", "Who this Sim is attracted to, from the game's attraction scores in your save."],
   ["x_topics", "Favourite Topics", "", "Their strongest interests (7 or more out of 10): what they like to talk about."]];
+const HOBBY_NAMES = ["Cuisine", "Arts & Crafts", "Film & Literature", "Sports", "Games", "Nature", "Tinkering", "Fitness", "Science", "Music & Dance"];
+const TALENT_COLS = [["x_badges", "Badges", "", "Talent badges, from your save."],
+  ["x_turnons", "Turn-ons", "", "Turn-ons, from your save (Nightlife)."], ["x_turnoff", "Turn-off", "", "Turn-off, from your save (Nightlife)."]];
+/* Hidden skills: [key, column, panel label, tip]. See sims2data.py for where each comes from. */
+const HIDDEN = [["fitness", "Fitness", "Fitness", "The body-shape meter on the game's Personality panel: 100 is as fit as can be (checked in game)."],
+  ["dance", "Dance", "Dance skill", "How good they are at dancing, 0–10. Hidden in the game."],
+  ["influence", "Influence", "Influence", "University influence points. Not checked in game."],
+  ["painting", "Painting", "Painting practice", "Hidden painting practice: the more, the more their paintings sell for. Not checked in game."],
+  ["writing", "Writing", "Writing practice", "Hidden writing practice from finished novels. Not checked in game."],
+  ["meditation", "Meditate", "Meditation", "Hidden meditation practice; enough of it lets a Sim teleport. Not checked in game."],
+  ["study", "Study", "Homework practice", "Hidden homework practice. Not checked in game."],
+  ["pool", "Pool", "Pool skill", "Hidden pool (billiards) skill. Not checked in game."],
+  ["abductions", "Abducted", "Alien abductions", "How many times aliens have abducted them. Not checked in game."],
+  ["tai_chi", "Tai Chi", "Tai Chi", "Tai Chi (Bon Voyage). Not checked in game."],
+  ["breakdance", "Breakdance", "Breakdancing", "Breakdancing (Apartment Life). Not checked in game."],
+  ["fire_dance", "Fire Dance", "Fire dance", "Fire dancing (Bon Voyage). Not checked in game."],
+  ["witch", "Witch", "Witch magic", "Good or evil magic, from the witch's own token (−10 evil to 10 good). Not checked in game."],
+  ["learned", "Learned", "Has learned", "Things they've learned, from their memories: walking, talking, teleporting and so on."]];
+const HIDDEN_COLS = HIDDEN.map(([k, col, , tip]) => ["hs_" + k, col, k === "learned" ? "" : "sk", tip]);
+function hiddenValue(s, k) {
+  if (k === "fitness") return s.fitness ?? "";
+  if (k === "influence") return s.influence ? s.influence.toLocaleString() : "";
+  if (k === "witch") return s.witch_alignment == null ? "" : witchWord(s.witch_alignment);
+  if (k === "learned") return (s.learned || []).filter(x => !BASIC_LEARNED.has(x)).join(", ");
+  const v = s.hidden?.[k];
+  return v == null ? "" : ["tai_chi", "breakdance", "fire_dance"].includes(k) ? "Learned" : v;
+}
+const BASIC_LEARNED = new Set(["Walking", "Talking", "Potty trained"]);
+const witchWord = v => v >= 300 ? `Good (${Math.round(v / 100)})` : v <= -300 ? `Evil (${Math.round(v / 100)})` : `Neutral (${Math.round(v / 100)})`;
 function moreValue(s, k) {
+  if (k.startsWith("hs_")) return hiddenValue(s, k.slice(3));
+  if (k === "x_badges") return Object.entries(s.badges || {}).map(([b, l]) => `${BADGE_ICON[l] || ""}${b}`).join(", ");
+  if (k === "x_turnons") return (s.turn_ons || []).join(", ");
+  if (k === "x_turnoff") return (s.turn_offs || []).join(", ");
   if (k === "x_grade") return s.grade || "";
   if (k === "x_major") return s.college?.major || "";
   if (k === "x_perf") return s.performance != null && s.career ? perfWord(s.performance) : "";
@@ -2249,6 +2295,9 @@ function render(flashChanges) {
         if (key === "asp_points") return `<td class="num">${s.asp_points ? s.asp_points.toLocaleString() : ""}</td>`;
         if (key === "looks") return `<td class="looks">${looksButtons(s, false)}</td>`;
         if (key.startsWith("x_")) return cell(s, key, moreValue(s, key), flashChanges, next);
+        if (key.startsWith("in_")) { const v = s.interests?.[+key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v == null ? "" : Math.round(v)}</td>`; }
+        if (key.startsWith("ho_")) { const v = s.hobbies?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${v == null ? "" : Math.round(v)}</td>`; }
+        if (key.startsWith("hs_")) return `<td class="${key === "hs_learned" ? "" : "sk"}">${esc(hiddenValue(s, key.slice(3)))}</td>`;
         if (key.startsWith("pe_")) { const v = s.personality?.[key.slice(3)]; return `<td class="sk${v ? " some" : ""}">${esc(v ?? "")}</td>`; }
         if (key === "funds") return "<td></td>";
         if (key === "household") return `<td>${fam.id < 0 ? esc(s.household) : ""}</td>`;
@@ -2367,6 +2416,19 @@ function renderPanelInner() {
     pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel,
     versions: renderVersionsPanel, lots: renderLotsPanel, famous: renderFamousPanel})[panel.kind]();
 }
+/* Hidden skills and abilities: what the game keeps but doesn't show (and the Personality panel's fitness). */
+function hiddenHtml(s) {
+  const rows = HIDDEN.filter(([k]) => hiddenValue(s, k) !== "" && k !== "learned").map(([k, , label, tip]) => {
+    const v = hiddenValue(s, k);
+    const bar = (k === "fitness" || k === "dance") ? `<span class="perf-bar"><i style="width:${k === "fitness" ? v : v * 10}%"></i></span> ` : "";
+    return `<div class="fact" title="${esc(tip)}"><b>${label}</b><span>${bar}${esc(String(v))}${k === "fitness" ? " of 100" : k === "dance" ? " of 10" : ""}</span></div>`;
+  });
+  const learned = s.learned || [];
+  if (!rows.length && !learned.length) return "";
+  return `<h3 class="sec">Hidden skills &amp; abilities</h3><div class="facts">${rows.join("")}`
+    + (learned.length ? `<div class="fact wide" title="From their memories"><b>Has learned</b><span>${esc(learned.join(", "))}</span></div>` : "")
+    + `</div><p class="hint" style="margin-top:4px">The game keeps these out of sight. Fitness and the learned list match the game; the rest are read from where the game stores them but couldn't be compared with anything on screen.</p>`;
+}
 /* Hobby enthusiasm (Free Time), as the game's 10-step bars. */
 function hobbyHtml(s) {
   const h = Object.entries(s.hobbies || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
@@ -2430,7 +2492,7 @@ function renderSimPanel() {
           + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
           + (partner && babyLine(s, partner) ? fact(`👶 Children with ${esc(partner.first)} (estimate)`, babyLine(s, partner), true) : "")
           + fact("Genes", genesText(s), true))
-      + promoHtml(s) + skillsHtml(s) + personalityHtml(s) + interestsHtml(s) + wantsHtml(s)
+      + promoHtml(s) + skillsHtml(s) + personalityHtml(s) + hiddenHtml(s) + interestsHtml(s) + wantsHtml(s)
       + (s.dead || s.gone ? "" : `<h3 class="sec">Legacy</h3>`
         + `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="heirChk" ${isHeir(s) ? "checked" : ""}> 👑 This Sim is their generation's heir</label>`)
       + `<h3 class="sec">Latest note</h3>` + (ns.length ? `<div class="note"><p>${esc(ns[0].text)}</p><div class="meta">${when(ns[0].created)}</div></div>`

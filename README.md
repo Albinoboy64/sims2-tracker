@@ -236,6 +236,16 @@ Fears.
 - **Hobby enthusiasm** (Free Time): each Sim's panel shows their enthusiasm for
   every hobby as the game's 10-step bars, with 💚 on the hobby they were born to
   love.
+- **Hidden skills & abilities:** each Sim's panel shows what the game keeps out
+  of sight: fitness (the Personality panel's body-shape meter, checked in game),
+  dance skill, University influence, painting, writing, meditation, homework and
+  pool practice, alien abductions, Tai Chi, breakdancing and fire dancing, a
+  witch's good or evil magic, and what they've learned (walking, talking, potty
+  training, studying, teleporting...) from their memories. Apart from fitness and
+  the learned list, none of these show anywhere in the game, so they couldn't be
+  compared with it.
+- **☰ Sims & Columns** can also add columns for all 18 interests, every hobby's
+  enthusiasm, talent badges and turn-ons, and the hidden skills.
 
 ### Neighborhood
 
@@ -465,7 +475,7 @@ data folder.
   answering only home-network addresses, asked for by IP, with its key in the
   path; the tests keep it on 127.0.0.1), `db.py` (the tracker's
   database), `sims2data.py` (reads Sims, families, relationships, wants,
-  portraits, family trees, turn-ons, genes and badges from the save), `dbpf.py`
+  portraits, family trees, turn-ons, genes, badges and hidden skills from the save), `dbpf.py`
   (reads `.package` files), `health.py` (health check), `savebackup.py`
   (neighborhood backups), `build_tables.py` (career and want names, pay and hours
   from the installed game), `updater.py`, `xlsx.py` (Excel export) and
