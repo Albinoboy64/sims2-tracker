@@ -10,6 +10,7 @@ screen (hoodversions.py) swaps neighborhood folders in and out of the game when 
 """
 import argparse
 import base64
+import secrets
 import gzip
 import hashlib
 import json
@@ -39,6 +40,7 @@ import qr
 import modchanges
 import phone
 import face3d
+import challenges
 from challenges import legacy_roles
 import bridge
 import gamemods
@@ -906,6 +908,7 @@ class App:
         self.modinstall = modinstall.Installer(watcher.data_dir) if watcher is not None else None
         self.mods_lock = threading.Lock()
         self.live_hoods = {}   # hood -> (save stamp, stored neighborhood): live data from the game is matched to it
+        self.challenge_hoods = {}   # hood -> (save stamp, (sims, families, History rows)) for challenge scoring
         if self.modinstall is not None:
             try:
                 for m in self.modinstall.recover():
@@ -1107,6 +1110,90 @@ class Handler(BaseHTTPRequestHandler):
             got = (stamp, {k: h[k] for k in ("sims", "families", "lots", "rels")} if h else None)
             self.app.live_hoods[key] = got
         return got[1]
+
+    # ---------- challenges (challenges.py) ----------
+    def _challenge_ctx(self, hood):
+        """What challenge scoring reads; the neighborhood is read again only when its save changes."""
+        stamp = self.store.stamp(hood)
+        got = self.app.challenge_hoods.get(hood)
+        if not got or got[0] != stamp:
+            h = self.store.hood(hood)
+            got = (stamp, ({s["guid"]: s for s in h["sims"]}, h["families"], self.store.challenge_rows(hood)))
+            self.app.challenge_hoods[hood] = got
+        sims, fams, rows = got[1]
+        return challenges.Ctx(sims=sims, changes=rows, families=fams, notes=self.store.notes(hood), packs=0, now=time.time())
+
+    def _pack_count(self):
+        """Expansion packs installed (the most in any one game install): Advanced Legacy's money step."""
+        return max([sum(1 for p in i["packs"] if str(p).startswith("EP")) for i in self._packs()] or [0])
+
+    def _challenges(self, hood):
+        """GET /api/challenges/<hood>: every challenge with its score. Keeps the most family friends held at once."""
+        ctx = self._challenge_ctx(hood)
+        names = {f["id"]: f["name"] for f in ctx.families}
+        packs = None
+        out = []
+        for r in self.store.challenges(hood):
+            try:
+                data = challenges.validate(json.loads(r["data"]))
+                if challenges.wants_friends_max(data):
+                    now = challenges.friends_now(ctx, data["fam"])
+                    if not data["friends_max"] or now > data["friends_max"]["n"]:
+                        data["friends_max"] = {"n": now, "since": time.time()}
+                        self.store.save_challenge(hood, r["id"], r["fam_id"], json.dumps(data), r["ended"])
+                if data["packs"] is None and any(i["opts"].get("per_pack") for i in data["items"]):
+                    packs = self._pack_count() if packs is None else packs
+                ctx.packs = data["packs"] if data["packs"] is not None else (packs or 0)
+                sc = challenges.score(ctx, data)
+            except (ValueError, KeyError, TypeError):
+                log.exception("challenge %s in %s can't be scored", r["id"], hood)
+                data, sc = None, None
+            out.append({"id": r["id"], "fam_id": r["fam_id"], "family": names.get(r["fam_id"], ""), "ended": r["ended"],
+                        "created": r["created"], "data": data, "score": sc})
+        return {"challenges": out, "presets": challenges.PRESET_NAMES, "rules_url": challenges.RULES_URL,
+                "kinds": {k: {"label": v["label"], "auto": v["auto"], "opts": v["opts"]} for k, v in challenges.KINDS.items()}}
+
+    def _challenge_post(self, hood, body):
+        """POST /api/challenges/<hood>: create, save, end or delete. (code, body)."""
+        action = body.get("action")
+        rows = {r["id"]: r for r in self.store.challenges(hood)}
+        if action == "create":
+            fam, founder = body.get("fam"), body.get("founder")
+            ctx = self._challenge_ctx(hood)
+            if not any(f["id"] == fam and f["household"] for f in ctx.families) or isinstance(fam, bool):
+                return 400, {"error": "That household isn't in this neighborhood."}
+            if founder is not None and founder not in ctx.sims:
+                return 400, {"error": "The founder isn't a Sim in this neighborhood."}
+            try:
+                data = challenges.validate(challenges.new_challenge(fam, body.get("preset"), founder, time.time()))
+            except ValueError as e:
+                return 400, {"error": str(e)}
+            if any(r["fam_id"] == fam and r["ended"] is None for r in rows.values()):
+                return 409, {"error": "This household already has a challenge running. End it first."}
+            self.store.save_challenge(hood, secrets.token_hex(4), fam, json.dumps(data))
+            return 200, self._challenges(hood)
+        cid = body.get("id")
+        if action not in ("save", "end", "delete") or not isinstance(cid, str):
+            return 400, {"error": "bad request"}
+        r = rows.get(cid)
+        if not r:
+            return 404, {"error": "That challenge isn't there any more."}
+        if action == "delete":
+            self.store.delete_challenge(hood, cid)
+        elif action == "end":
+            data = json.loads(r["data"])
+            data["ended"] = time.time()
+            self.store.save_challenge(hood, cid, r["fam_id"], json.dumps(data), data["ended"])
+        else:
+            try:
+                data = challenges.validate(body.get("data"))
+            except ValueError as e:
+                return 400, {"error": str(e)}
+            if data["fam"] != r["fam_id"]:
+                return 400, {"error": "A challenge stays with its household."}
+            data["ended"] = r["ended"]
+            self.store.save_challenge(hood, cid, r["fam_id"], json.dumps(data), r["ended"])
+        return 200, self._challenges(hood)
 
     def _live(self):
         """Live data from the game (tracker bridge 2, see live.py) while a lot is loaded, or None. Also tells the
@@ -2157,6 +2244,12 @@ class Handler(BaseHTTPRequestHandler):
                 except (OSError, ValueError, zipfile.BadZipFile, struct.error):
                     img = None
                 return self._image(img)
+            m = re.fullmatch(r"/api/challenges/([^/]+)", path)
+            if m:
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighborhood"})
+                return self._send(200, self._challenges(hood))
             m = re.fullmatch(r"/api/hood/([^/]+)/firstborn", path)
             if m:   # is a First-Born Syndrome fix installed in the game that plays this neighborhood? (gamemods.py)
                 hood = self._hood(m.group(1))
@@ -2600,6 +2693,12 @@ class Handler(BaseHTTPRequestHandler):
                 if "copy_dir" in body and not body["copy_dir"]:
                     self.store.set_setting("backup_copy_dir", None)
                 return self._send(200, {"ok": True})
+            m = re.fullmatch(r"/api/challenges/([^/]+)", path)
+            if m:
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighborhood"})
+                return self._send(*self._challenge_post(hood, body))
             m = re.fullmatch(r"/api/(notes|looks|goal|journal|prefs|rotation|backup)/([^/]+)", path)
             if not m:
                 return self._send(404, {"error": "not found"})

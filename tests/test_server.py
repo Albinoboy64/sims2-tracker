@@ -293,5 +293,76 @@ class ServerTests(TempCase):
         self.assertEqual(self.req("GET", "/api/live")[1], {"live": None})
 
 
+    def challenge_hood(self):
+        sim = lambda g, n, first, **x: dict({"guid": g, "instance": n, "first": first, "last": "Goth", "age": "Adult", "skills": {},
+                                             "personality": {}, "family_id": 1, "playable": True, "dead": False, "household": "Goth",
+                                             "gender": "Male", "funds": 5, "family_friends": 7, "memories": [],
+                                             "tree": {"parents": [], "children": [], "spouses": [], "siblings": []}}, **x)
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley",
+                           "families": [{"id": 1, "name": "Goth", "lot": 11, "funds": 150_000, "household": True,
+                                         "members": ["0000a001", "0000a002"]}],
+                           "sims": [sim("0000a001", 1, "Mortimer"), sim("0000a002", 2, "Cassandra", family_friends=9)]})
+
+    def test_challenges_create_score_edit_end(self):
+        """v6.76: a challenge for a household: made from a preset, scored from the saves, edited, ended."""
+        self.challenge_hood()
+        url = f"/api/challenges/{self.home}"
+        code, body = self.req("GET", url)
+        self.assertEqual((code, body["challenges"]), (200, []))
+        self.assertIn("core", body["presets"])
+        self.assertIn("manual_count", body["kinds"])
+        code, body = self.req("POST", url, {"action": "create", "fam": 1, "preset": "core", "founder": "0000a001"})
+        self.assertEqual(code, 200, body)
+        [c] = body["challenges"]
+        self.assertEqual((c["fam_id"], c["family"], c["ended"]), (1, "Goth", None))
+        self.assertEqual(c["score"]["total"], 1 + 2 + 3)     # generation 1, $150,000 -> 2, 9 friends -> 3
+        self.assertEqual(self.req("POST", url, {"action": "create", "fam": 1, "preset": "custom", "founder": None})[0], 409)
+        data = c["data"]
+        shrink = [i for i in data["items"] if "Shrink" in i["label"]][0]
+        data["manual"][shrink["id"]] = 2
+        code, body = self.req("POST", url, {"action": "save", "id": c["id"], "data": data})
+        self.assertEqual((code, body["challenges"][0]["score"]["total"]), (200, 4))
+        code, body = self.req("POST", url, {"action": "end", "id": c["id"]})
+        self.assertIsNotNone(body["challenges"][0]["ended"])
+        code, body = self.req("POST", url, {"action": "create", "fam": 1, "preset": "advanced", "founder": "0000a001"})
+        self.assertEqual((code, len(body["challenges"])), (200, 2))
+        code, body = self.req("POST", url, {"action": "delete", "id": c["id"]})
+        self.assertEqual([x["data"]["preset"] for x in body["challenges"]], ["advanced"])
+
+    def test_challenges_keep_the_most_family_friends(self):
+        """v6.76: Advanced counts the most family friends held at once; the tracker remembers the highest."""
+        self.challenge_hood()
+        url = f"/api/challenges/{self.home}"
+        c = self.req("POST", url, {"action": "create", "fam": 1, "preset": "advanced", "founder": "0000a001"})[1]["challenges"][0]
+        self.assertEqual(c["data"]["friends_max"]["n"], 9)
+        self.store.ingest({"id": self.home, "stamp": 2.0, "name": "Test Valley",
+                           "families": [{"id": 1, "name": "Goth", "lot": 11, "funds": 150_000, "household": True,
+                                         "members": ["0000a001", "0000a002"]}],
+                           "sims": [dict(s, family_friends=4) for s in self.store.hood(self.home)["sims"]]})
+        c = self.req("GET", url)[1]["challenges"][0]
+        self.assertEqual(c["data"]["friends_max"]["n"], 9)
+        ff = [i for i in c["score"]["items"] if i["kind"] == "family_friends"][0]
+        self.assertEqual(ff["score"], 9 * 0.25)
+
+    def test_challenges_refuse_bad_input(self):
+        self.challenge_hood()
+        url = f"/api/challenges/{self.home}"
+        cid = self.req("POST", url, {"action": "create", "fam": 1, "preset": "custom", "founder": None})[1]["challenges"][0]["id"]
+        good = self.req("GET", url)[1]["challenges"][0]["data"]
+        many = dict(good, items=[{"id": "%08x" % i, "kind": "manual_count", "label": "x", "mode": "points", "points": 1,
+                                  "cap": None, "round": None, "category": None, "on": True, "opts": {}} for i in range(200)])
+        for body in [{"action": "zap"}, {"action": "create", "fam": 99, "preset": "core", "founder": None},
+                     {"action": "create", "fam": 1, "preset": "pinstar", "founder": None},
+                     {"action": "save", "id": cid, "data": "lots"}, {"action": "save", "id": cid, "data": many},
+                     {"action": "save", "id": cid, "data": dict(good, fam=2)},
+                     {"action": "save", "id": "nope", "data": good}, {"action": "end", "id": 5}]:
+            code, _ = self.req("POST", url, body)
+            self.assertIn(code, (400, 404), body)
+        self.assertEqual(self.req("GET", "/api/challenges/nowhere")[0], 404)
+        self.assertEqual(self.req("POST", url, {"action": "delete", "id": cid}, headers={"Origin": "http://evil.example"})[0], 403)
+        self.assertEqual(self.req("GET", url, headers={"Host": "evil.example"})[0], 403)
+        self.assertEqual(len(self.req("GET", url)[1]["challenges"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

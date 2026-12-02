@@ -466,6 +466,17 @@ def _parents(ctx, g):
     return [p for p in ((ctx.sims.get(g) or {}).get("tree") or {}).get("parents", []) if p]
 
 
+def friends_now(ctx, fam_id):
+    """The household's family friends now (the most any living member has: the game keeps it per Sim)."""
+    fam = _family(ctx, fam_id) or {}
+    return max([(ctx.sims[g].get("family_friends") or 0) for g in fam.get("members", [])
+                if g in ctx.sims and not ctx.sims[g].get("dead")] or [0])
+
+
+def wants_friends_max(c):
+    return c.get("ended") is None and any(i["kind"] == "family_friends" and i["opts"].get("highest") for i in c["items"])
+
+
 class _Run:
     """One scoring pass: the challenge, who lived there when, and the family tree."""
     def __init__(self, ctx, c):
@@ -513,8 +524,7 @@ class _Run:
                        "(money only: lot value isn't in the save)", self.ctx.now, n)]
 
     def family_friends(self, it):
-        now = max([(self.ctx.sims[g].get("family_friends") or 0) for g in self.fam.get("members", [])
-                   if g in self.ctx.sims and not self.ctx.sims[g].get("dead")] or [0])
+        now = friends_now(self.ctx, self.c["fam"])
         n, text = now, f"{now} family friends now"
         fm = self.c.get("friends_max")
         if it["opts"].get("highest") and fm and fm["n"] > now:

@@ -142,6 +142,18 @@ class VersionTests(TempCase):
         self.assertIsNone(self.store.setting(f"hood:{self.home}:past_told"), "the fresh copy hasn't been told yet")
         self.assertEqual(self.store.setting(f"hood:{hoodversions.shelf_key(v['id'])}:past_told"), 1)
 
+    def test_challenges_travel_with_versions(self):
+        """v6.76: a household's challenge goes with its neighborhood version."""
+        self.store.save_challenge(self.home, "c1", 1, '{"v": 1}')
+        self.vm.copy_live(self.home, "Copy A")
+        [a] = self.stored()
+        self.vm.switch(a["id"], store_as="Main")
+        [main] = self.stored()
+        self.assertEqual([c["id"] for c in self.store.challenges(hoodversions.shelf_key(main["id"]))], ["c1"])
+        self.assertEqual([c["id"] for c in self.store.challenges(self.home)], ["c1"], "the copy was made with it")
+        self.vm.delete(main["id"])
+        self.assertEqual(self.store.challenges(hoodversions.shelf_key(main["id"])), [])
+
     def test_fresh_maxis_start_only_for_neighborhoods_from_the_game(self):
         with self.assertRaises(ValueError):
             self.vm.maxis(self.home)

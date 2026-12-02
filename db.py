@@ -96,6 +96,8 @@ CREATE TABLE IF NOT EXISTS game_runs (
 CREATE TABLE IF NOT EXISTS goals (
   hood TEXT, guid TEXT, title TEXT, rule TEXT, created REAL, achieved_at REAL,
   PRIMARY KEY (hood, guid));
+CREATE TABLE IF NOT EXISTS challenges (
+  hood TEXT, id TEXT, fam_id INTEGER, created REAL, ended REAL, data TEXT, PRIMARY KEY (hood, id));
 CREATE TABLE IF NOT EXISTS map_states (
   hood TEXT, stamp REAL, data TEXT, source TEXT, PRIMARY KEY (hood, stamp));
 CREATE TABLE IF NOT EXISTS versions (
@@ -105,7 +107,8 @@ CREATE TABLE IF NOT EXISTS versions (
 # Every table that holds one neighborhood's tracker data (column "hood"). A stored neighborhood
 # version keeps its data under the key "shelf~<version id>", so notes and history go with it.
 VERSIONED_TABLES = ("families", "sims", "changes", "notes", "journal", "hood_images", "faces", "face_stages",
-                    "rels", "stats", "pictures", "plays", "goals", "health", "lots", "map_states", "hood_info")
+                    "rels", "stats", "pictures", "plays", "goals", "health", "lots", "map_states", "hood_info",
+                    "challenges")
 TIMED = {"changes": "stamp", "stats": "stamp", "plays": "stamp", "journal": "created", "map_states": "stamp"}
 
 # ---------- custom lifetime wants (tracker goals) ----------
@@ -766,6 +769,30 @@ class Store:
             row = self.conn.execute("SELECT data FROM sims WHERE hood=? AND guid=?", (hood, guid)).fetchone()
             if title and row:
                 self._check_goals(hood, {guid: json.loads(row["data"])}, time.time())
+
+    # ---------- challenges (challenges.py keeps the format; the data is one JSON text per challenge) ----------
+    def challenges(self, hood):
+        with self.lock:
+            return [dict(r) for r in self.conn.execute(
+                "SELECT id, fam_id, created, ended, data FROM challenges WHERE hood=? ORDER BY created, id", (hood,))]
+
+    def save_challenge(self, hood, cid, fam_id, data, ended=None):
+        with self.lock, self.conn:
+            old = self.conn.execute("SELECT created FROM challenges WHERE hood=? AND id=?", (hood, cid)).fetchone()
+            self.conn.execute("INSERT OR REPLACE INTO challenges VALUES (?,?,?,?,?,?)",
+                              (hood, cid, fam_id, old["created"] if old else time.time(), ended, data))
+
+    def challenge_rows(self, hood):
+        """The History rows challenge scoring reads (save-made ones and life stories from before the tracker)."""
+        with self.lock:
+            return [dict(r) for r in self.conn.execute(
+                "SELECT subject, stamp, field, old, new, source FROM changes WHERE hood=? AND field IN "
+                "('household', 'new', 'dead', 'past', 'memory', 'aspiration') AND source IN ('save', 'past') "
+                "ORDER BY stamp, id", (hood,))]
+
+    def delete_challenge(self, hood, cid):
+        with self.lock, self.conn:
+            self.conn.execute("DELETE FROM challenges WHERE hood=? AND id=?", (hood, cid))
 
     def log(self, hood, subject, field, old, new, source="you"):
         with self.lock, self.conn:
