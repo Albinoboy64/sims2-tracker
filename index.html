@@ -680,6 +680,7 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-hero .lead { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
 .f3d-hero .btn.big { font-size: 15px; padding: 9px 18px; }
 .f3d-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0 8px; }
+.f3d-outfit { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .f3d-bar select { max-width: 210px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; }
 .f3d-tree { --line3d: color-mix(in srgb, var(--accent) 55%, var(--line)); margin: 4px 0 0; }
 .f3d-tree figure { margin: 0; text-align: center; position: relative; }
@@ -1263,6 +1264,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.60", ["👕 Necks and shoulders on every 3D face in the Baby Planner, dressed like the game: the parents in their own outfits as the game saved them, the child in one of the game's outfits at every age.",
+            "Choose the kind of outfit (everyday, formal, pyjamas, swimwear, athletic or outerwear) and press 👕 Other outfits for different ones. The parents switch to their own saved outfit of that kind.",
+            "Framed like the game's portraits, with the skin at the neck matching the face."],
+    [{go: tourPanel({kind: "baby"}), at: "#f3dOutfit, .f3d-hero, #dBody", title: "👕 Outfits", text: "The 3D faces now have necks and shoulders. The parents wear their own outfits as the game saved them; the child wears one from the game at every age. Choose everyday clothes, formal wear, pyjamas, swimwear, athletic wear or outerwear here, and <b>👕 Other outfits</b> for different ones."}]],
   ["6.59", ["📏 Real sizes in the Baby Planner's 3D faces: every age drawn to scale, as the game makes them (a toddler's head is about two-thirds of an adult's).",
             "⤢ The bigger view can turn a face slowly from side to side, save it as a picture, and shows the colours and hidden genes of whoever you're looking at.",
             "👶 Closer to the game: faces are shaded with the game's own shading directions (smoother around the eyes, nose and mouth), and elder parents show their grey hair as they do in the game. The small ⤢ buttons only appear when you point at a face."],
@@ -4180,17 +4185,25 @@ function f3dHtml(A, B) {
       + `<button class="btn small" id="f3dBig" type="button" data-f3d-big="k3" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
       + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Show every age at its real size, as in the game (a toddler's head is about two-thirds the size of an adult's)">📏 Real sizes</button>`
       + `<button class="btn small" id="f3dSave" type="button" title="Save all these faces as one picture in your Downloads folder">📷 Save picture</button>` : "")
+    + (st?.data ? `<span class="f3d-outfit"><select id="f3dOutfit" aria-label="Outfits">${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${(st.outfit || "everyday") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
+      + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind for the child at every age (the parents keep their own)">👕 Other outfits</button></span>` : "")
     + `</div><div id="f3dProg"></div><div id="f3dOut">${st?.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`;
 }
+/* Outfit kinds for the 3D faces: the child wears one picked from the game's catalog at each age (the same
+   kind of outfit the game offers in Create-a-Sim), the parents wear their own as the game saved them. */
+const F3D_OUTFITS = [["everyday", "👕 Everyday clothes"], ["formal", "🤵 Formal wear"], ["pyjamas", "😴 Pyjamas"],
+  ["swimwear", "🩱 Swimwear"], ["athletic", "🏃 Athletic wear"], ["outerwear", "🧥 Outerwear"]];
 function f3dWire(A, B) {
   const pair = A.guid + B.guid;
   if (!panel.f3d || panel.f3d.pair !== pair) panel.f3d = {pair, seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: ""};
   const st = panel.f3d;
   const go = () => f3dLoad(A, B);
   $("#f3dGo") && ($("#f3dGo").onclick = go);
-  $("#f3dRoll") && ($("#f3dRoll").onclick = () => { st.seed = 1 + Math.floor(Math.random() * 1e9); st.style = ""; go(); });
+  $("#f3dRoll") && ($("#f3dRoll").onclick = () => { st.seed = 1 + Math.floor(Math.random() * 1e9); st.style = ""; st.oseed = 0; go(); });
   $("#f3dSex").onchange = e => { st.sex = e.target.value; st.style = ""; if (st.data) go(); };
   $("#f3dStyle") && ($("#f3dStyle").onchange = e => { st.style = e.target.value; go(); });
+  $("#f3dOutfit") && ($("#f3dOutfit").onchange = e => { st.outfit = e.target.value; st.oseed = 0; go(); });
+  $("#f3dDress") && ($("#f3dDress").onclick = () => { st.oseed = 1 + Math.floor(Math.random() * 1e9); go(); });
   if (st.busy) f3dBar(st.pct || 0, st.text || "");
   if (st.data) f3dShow(st.data, A, B);
 }
@@ -4205,7 +4218,7 @@ async function f3dLoad(A, B) {
   if (st.busy) return;
   const show = (pct, text) => { st.pct = pct; st.text = text; if (panel?.f3d === st) f3dBar(pct, text); };
   st.busy = true; st.msg = "";
-  ["#f3dGo", "#f3dRoll"].forEach(id => $(id) && ($(id).disabled = true));
+  ["#f3dGo", "#f3dRoll", "#f3dDress"].forEach(id => $(id) && ($(id).disabled = true));
   show(1, "Starting");
   let done = false;
   const poll = (async () => {   // the server says how far it has got while it works
@@ -4223,7 +4236,7 @@ async function f3dLoad(A, B) {
       if (s.state === "ready") break;
       await new Promise(r => setTimeout(r, 700));
     }
-    const q = new URLSearchParams({seed: st.seed, sex: st.sex, style: st.style});
+    const q = new URLSearchParams({seed: st.seed, sex: st.sex, style: st.style, outfit: st.outfit || "everyday", oseed: st.oseed || 0});
     const d = await api(`/api/face3d/${encodeURIComponent(current)}/${A.guid}/${B.guid}.json?${q}`);
     if (d.error) throw new Error(d.error);
     done = true; await poll;
@@ -4395,18 +4408,26 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tri, gl.STATIC_DRAW);
     return {pos, p: buf(pos), t: buf(uv), n: buf(nor), i: ib, count: tri.length, tex: null};
   };
-  const parts = [build(stage.face)];
-  if (stage.hair) parts.push(build(stage.hair.mesh));
-  // frame the picture on the face: centre a little above the middle, leaving room for hair
-  const fp = parts[0].pos; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  // drawn in this order: the outfit (neck and shoulders), the face over the top of its neck, then the hair
+  const face = Object.assign(build(stage.face), {kind: "face"});
+  const parts = [];
+  if (stage.body) parts.push(Object.assign(build(stage.body.mesh), {kind: "body"}));
+  parts.push(face);
+  if (stage.hair) parts.push(Object.assign(build(stage.hair.mesh), {kind: "hair"}));
+  // Frame the picture on the face. Without shoulders: the face fills it, centred a little above the middle
+  // for the hair. With shoulders: like the game's portraits, the head in the top half, shoulders below.
+  const fp = face.pos; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let i = 0; i < fp.length; i += 3) { x0 = Math.min(x0, fp[i]); x1 = Math.max(x1, fp[i]); z0 = Math.min(z0, fp[i + 2]); z1 = Math.max(z1, fp[i + 2]); }
   // each face fills its picture, or with ref (Real sizes) all are drawn to one scale, the biggest filling it
-  const s = 2 * 0.70 / Math.max(ref ? ref[0] : x1 - x0, (ref ? ref[1] : z1 - z0) * canvas.width / canvas.height);
-  const cz = (z0 + z1) / 2 + 0.12 * (z1 - z0);
+  const fill = stage.body ? 0.48 : 0.70;
+  const s = 2 * fill / Math.max(ref ? ref[0] : x1 - x0, (ref ? ref[1] : z1 - z0) * canvas.width / canvas.height);
+  const cz = stage.body ? z0 + 0.3 * (z1 - z0) : (z0 + z1) / 2 + 0.12 * (z1 - z0);
   const upload = (part, src) => {
     part.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part.tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    // hair textures tile; a face or outfit fills its texture once, so its edges mustn't pick up the opposite edge
+    const wrap = part.kind === "hair" ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     // Smaller copies of the texture for when it's drawn small (game textures are powers of two), so skin
     // and hair don't shimmer; and sharper at an angle where the graphics card can.
@@ -4437,7 +4458,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
       const c2 = cv.getContext("2d");
       imgs.forEach(img => img && c2.drawImage(img, 0, 0, cv.width, cv.height));
       upload(part, cv);
-    }).then(() => { if (part === parts[0]) onReady?.(); });
+    }).then(() => { if (part === face) onReady?.(); });
   };
   const view = {yaw: 0, tilt: 0, zoom: 1, gl, draw(yaw, tilt = 0, zoom = 1) {
     Object.assign(view, {yaw, tilt, zoom});
@@ -4446,10 +4467,11 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform4fv(loc.frame, [(x0 + x1) / 2, cz, s * zoom, s * zoom * canvas.width / canvas.height]);
     gl.uniform4f(loc.rot, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
-    parts.forEach((pt, k) => {
+    parts.forEach(pt => {
       if (!pt.tex) return;
-      gl.uniform1f(loc.cut, k ? 0.5 : -1.0);
-      if (k) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);   // smooth hair edges
+      const hair = pt.kind === "hair";
+      gl.uniform1f(loc.cut, hair ? 0.5 : -1.0);
+      if (hair) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);   // smooth hair edges
       gl.bindTexture(gl.TEXTURE_2D, pt.tex);
       for (const [a, b, size] of [[loc.p, pt.p, 3], [loc.t, pt.t, 2], [loc.n, pt.n, 3]]) {
         gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
@@ -4457,8 +4479,8 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i); gl.drawElements(gl.TRIANGLES, pt.count, gl.UNSIGNED_SHORT, 0);
     });
   }, close() { gl.getExtension("WEBGL_lose_context")?.loseContext(); }};
-  texFor(parts[0], stage.tex);
-  if (stage.hair) texFor(parts[1], stage.hair.tex);
+  texFor(face, stage.tex);
+  for (const pt of parts) if (pt.kind === "hair") texFor(pt, stage.hair.tex); else if (pt.kind === "body") texFor(pt, stage.body.tex);
   return view;
 }
 /* The bigger view: one face filling most of the window, in the same pop-up as the life-stage pictures.
@@ -4475,8 +4497,10 @@ function f3dBig(d, A, B, key) {
   const ref = f3dRef(d);
   const draw = () => f3dBigView?.draw(yaw, tilt, zoom);
   const stopSpin = () => { if (spin) cancelAnimationFrame(spin.raf); spin = null; const b = $("#f3dSpin"); if (b) b.setAttribute("aria-pressed", "false"); };
-  const colours = it => it.key[0] === "p" ? [genesText([A, B][+it.key[1]]), [A, B][+it.key[1]].age === "Elder" ? "hair grey with age" : ""].filter(Boolean).join(" · ")
-    : `${d.hair} hair · ${f3dEye(d.eyes)} eyes · ${(d.skin_name || "tone " + d.skin).toLowerCase()} skin`.replace(/^./, c => c.toUpperCase());
+  const wears = it => it.stage.body ? (it.key[0] === "p" ? (it.stage.body.own ? "their own outfit, as the game saved it" : "an outfit picked from the game's (theirs isn't in the game's catalog)") : "an outfit picked from the game's") : "";
+  const colours = it => [it.key[0] === "p" ? [genesText([A, B][+it.key[1]]), [A, B][+it.key[1]].age === "Elder" ? "hair grey with age" : ""].filter(Boolean).join(" · ")
+    : `${d.hair} hair · ${f3dEye(d.eyes)} eyes · ${(d.skin_name || "tone " + d.skin).toLowerCase()} skin`.replace(/^./, c => c.toUpperCase()),
+    wears(it) ? "Wearing " + wears(it) : ""].filter(Boolean).join(". ");
   const show = () => {
     const it = items[cur];
     $("#lbTitle").textContent = it.title;

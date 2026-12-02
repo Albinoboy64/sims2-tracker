@@ -70,13 +70,42 @@ EYE_GENETIC = {"Dark Brown": 1, "Dark Blue": 1, "Alien": 1, "Light Blue": 2, "Gr
 EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
 SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
 SKIN_NAME = {1: "Light", 2: "Medium", 3: "Medium-Dark", 4: "Dark"}
-INDEX_VERSION = 4
+INDEX_VERSION = 5   # 5: outfits (body and top parts, their meshes and textures) for necks and shoulders
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder
+# Outfit categories: the catalog's "category" bits (everyday parts carry 1, 2 and 4) and the keys of a Sim's
+# outfit lists in their character file (category << 16 | part: part 1 hair, 2 face, 4 top, 8 body, 16 bottom).
+# Checked on the catalog's own names (swimwear, pyjamas, tuxedos, tracksuits, parkas...).
+OUTFIT_CATS = {"everyday": 1, "formal": 32, "pyjamas": 16, "swimwear": 8, "athletic": 512, "outerwear": 4096}
+GENDER_BITS = {"f": 1, "m": 2}
+OUTFIT_BAD = re.compile(r"naked|nude|maternity|mascot|costume|claus|lobot|bigfoot|superhero|witch|zombie|alien|robot|"
+                        r"uniform|socialworker|foodjudge|hermit|santa|fairy|grim|repo|police|nanny|maid|gardener|burglar")
 HAIR_BAD = ("hat", "bald", "cap", "helmet", "hood", "bandana", "scarf", "costume", "kimono", "rave", "towel", "mask")
 
 
 # ---------------------------------------------------------------- DBPF reading (by seek, no whole-file reads)
+
+def gz_props(d):
+    """{name: value} from a binary property set (catalog parts, a Sim's AGED record): u32 type, u32 name
+    length, name, value (u32 length + text, a float, or a u32)."""
+    out = {}
+    for m in re.finditer(rb"([\x01-\x40])\x00\x00\x00([a-z][a-z0-9_$?]{1,30})", d):
+        n = m.group(2).decode()
+        if len(n) != m.group(1)[0] or m.start() < 4:
+            continue
+        typ, v = d[m.start() - 4:m.start()], m.end()
+        try:
+            if typ == b"\x18\xea\x8b\x0b":
+                ln = struct.unpack_from("<I", d, v)[0]
+                out[n] = d[v + 4:v + 4 + ln].decode("latin1", "replace")
+            elif typ == b"\x08\x87\xc7\xab":
+                out[n] = struct.unpack_from("<f", d, v)[0]
+            elif typ == b"\xf7\xe4\x61\xeb":
+                out[n] = struct.unpack_from("<I", d, v)[0]
+        except struct.error:
+            break
+    return out
+
 
 def _package_index(path):
     """[(type, group, inst, inst2, offset, size, compressed)] read from the package's index only."""
@@ -265,9 +294,9 @@ class Install:
 
     @staticmethod
     def _build(pkgs, sig, owner=None):
-        gmdc, tex, gzps, tgi, idr = {}, {}, {}, {}, {}
-        keep_mesh = re.compile(r"(face|hair|arch|mask|mod)")
-        keep_tex = re.compile(r"(face|hair|eye|brow)")
+        gmdc, tex, gzps, tgi, idr, outfits = {}, {}, {}, {}, {}, {}
+        keep_mesh = re.compile(r"(face|hair|arch|mask|mod|body|top)")
+        keep_tex = re.compile(r"(face|hair|eye|brow|body|top)")
         for pi, path in enumerate(pkgs):
             if owner is not None:
                 owner.progress = pi / max(1, len(pkgs))
@@ -295,6 +324,13 @@ class Install:
                             am = re.search(rb"\x03\x00\x00\x00age(....)", head)
                             ages = struct.unpack("<I", am.group(1))[0] if am else 0
                             gzps["%08x:%08x" % (g, i)] = [s[s.index("name") + 1].lower(), pi, fam.lower(), ages]
+                        elif "skin" in s:
+                            pr = gz_props(head)
+                            if pr.get("outfit") in (4, 8) and isinstance(pr.get("name"), str):
+                                # [name, package, ages, gender bits, category bits, 4 top / 8 body, flags, shape idx, material idx]
+                                outfits["%08x:%08x" % (g, i)] = [pr["name"].lower(), pi, pr.get("age", 0), pr.get("gender", 0),
+                                                                 pr.get("category", 0), pr["outfit"], pr.get("flags", 0) or 0,
+                                                                 pr.get("shapekeyidx", 1), pr.get("override0resourcekeyidx", 2)]
                         continue
                     name = _sgname(head)
                     if not name:
@@ -303,10 +339,10 @@ class Install:
                         gmdc.setdefault(name, loc)
                     elif t in (T_TXTR, T_LIFO) and keep_tex.search(name):
                         tex.setdefault(name, loc)
-                    elif t in (T_SHPE, T_TXMT) and "hair" in name:
+                    elif t in (T_SHPE, T_TXMT) and re.search(r"hair|body|top", name):
                         tgi["%08x:%08x:%08x" % (t, g, i)] = loc
         return {"version": INDEX_VERSION, "sig": sig, "pkgs": pkgs, "gmdc": gmdc, "tex": tex,
-                "gzps": gzps, "tgi": tgi, "idr": idr}
+                "gzps": gzps, "tgi": tgi, "idr": idr, "outfits": outfits}
 
     def get(self, kind, key, limit=None):
         loc = self.idx[kind].get(key)
@@ -409,11 +445,11 @@ class Textures:
             bpp = len(data) // (lw * lh)
             if bpp not in (3, 4):
                 return None
-            out = bytearray(lw * lh * 4)
-            for p in range(lw * lh):
-                q = p * bpp
-                out[p * 4] = data[q + 2]; out[p * 4 + 1] = data[q + 1]; out[p * 4 + 2] = data[q]
-                out[p * 4 + 3] = data[q + 3] if bpp == 4 else 255
+            n = lw * lh
+            data = data[:n * bpp]
+            out = bytearray(n * 4)   # the game's BGR(A) to RGBA, a whole channel at a time
+            out[0::4], out[1::4], out[2::4] = data[2::bpp], data[1::bpp], data[0::bpp]
+            out[3::4] = data[3::4] if bpp == 4 else bytes([255]) * n
             return lw, lh, bytes(out)
         return None
 
@@ -444,6 +480,33 @@ def vertex_normals(V, T):
         for k in ks:
             nor[k] = [x / ln for x in tot]
     return nor
+
+
+def neck_weights(head):
+    """How much of a face's reshaping each vertex keeps: 0 on the open ring at the bottom of the neck (where
+    the outfit's neck meets it, so the two stay joined with no gap), rising to 1 a couple of centimetres up."""
+    w = head.__dict__.get("_neck_w")
+    if w is None:
+        key = [tuple(round(x * 2e4) for x in p) for p in head.v]
+        edges = {}
+        for a, b, c in head.t:
+            for e in ((a, b), (b, c), (c, a)):
+                k = tuple(sorted((key[e[0]], key[e[1]])))
+                edges[k] = edges.get(k, 0) + 1
+        open_pts = {p for e, n in edges.items() if n == 1 for p in e}
+        z0 = min(p[2] for p in head.v)
+        ring = [p for j, p in enumerate(head.v) if key[j] in open_pts and p[2] < z0 + 0.05]
+        w = []
+        for p in head.v:
+            d = min((math.dist(p, r) for r in ring), default=1.0)
+            w.append(max(0.0, min(1.0, d / 0.02)))
+        head._neck_w = w
+    return w
+
+
+def place(head, off):
+    """The face's vertices: the plain head moved by the offsets, the neck ring left where the game has it."""
+    return [[h[i] + o[i] * k for i in range(3)] for h, o, k in zip(head.v, off, neck_weights(head))]
 
 
 def face_normals(head, V):
@@ -687,12 +750,14 @@ class FaceModel:
 
 def character_info(charfile):
     """Sex, face textures per age and hair parts from a character file."""
-    info = {"sex": None, "faces": {}, "hair": []}
+    info = {"sex": None, "faces": {}, "hair": [], "outfits": {}, "outfits_by_age": {}}
+    ageds, refs = [], []
     for t, g, i, i2, off, size, comp in _package_index(charfile):
         if t == T_AGED:
             d = read_res(charfile, off, size, comp); k = d.find(b"gender")
             if k >= 0:
                 info["sex"] = "f" if struct.unpack_from("<I", d, k + 6)[0] == 1 else "m"
+            ageds.append(gz_props(d))   # one per life stage the game has made for the Sim (adult, elder...)
         elif t == T_MATD:
             d = read_res(charfile, off, size, comp)
             names = face_layers(d)
@@ -715,8 +780,33 @@ def character_info(charfile):
                 if 12 + 16 * k + 16 > len(d):
                     break
                 tt, gg, ii, _ = struct.unpack_from("<4I", d, 12 + 16 * k)
+                if i == 1:
+                    refs.append("%08x:%08x" % (gg, ii) if tt == T_GZPS else None)
                 if tt == T_GZPS:
                     info["hair"].append("%08x:%08x" % (gg, ii))
+    # The Sim's outfits, per life stage (each stage's record has its own "age" bits): list k has key
+    # lk<k> = category << 16 | part, and entries le<k>_<j> pointing into the character's first part list
+    # (checked: everyday hair, face and body point at the Sim's own parts; an adult's elder record lists elder clothes).
+    for aged in ageds:
+        outfits = info["outfits_by_age"].setdefault(aged.get("age") or 0, {})
+        for k in range(200):
+            lk = aged.get("lk%d" % k)
+            if lk is None:
+                if k > 40:
+                    break
+                continue
+            try:
+                cat, part = int(lk) >> 16, int(lk) & 0xFFFF
+            except (TypeError, ValueError):
+                continue
+            if part not in (4, 8):
+                continue
+            e = aged.get("le%d_0" % k)
+            if isinstance(e, int) and 0 <= e < len(refs) and refs[e]:
+                outfits.setdefault(cat, {})[part] = refs[e]
+    by_age = info["outfits_by_age"]
+    adult = [by_age[a] for a in sorted(by_age) if a & (8 | 64) and by_age[a]]
+    info["outfits"] = adult[0] if adult else next((v for v in by_age.values() if v), {})
     return info
 
 
@@ -982,7 +1072,8 @@ class Planner:
         if age is None:
             raise ValueError("no stored adult face")
         p = {"sex": sex, "w": self.model.settings(sex, faces[age], 3), "tex": info["faces"].get(3) or info["faces"].get(4)
-             or next(iter(info["faces"].values()), None), "style": None}
+             or next(iter(info["faces"].values()), None), "style": None, "outfits": info.get("outfits", {}),
+             "outfits_by_age": info.get("outfits_by_age", {})}
         db = self._hair_db()
         for key2 in info["hair"]:
             hit = db["by_key"].get(key2)
@@ -1001,30 +1092,108 @@ class Planner:
             self.pngs[key] = png(*r) if r else None
         return self.pngs[key]
 
-    def _layers(self, names):
+    def _layers(self, names, size=512):
         """Picture ids for a face's texture layers (skin first), sent separately at the game's full size
         and painted together by the page; layers the install doesn't have (custom content) are left out.
         [] if even the skin is missing."""
         out = []
         for k, name in enumerate(names):
             tid = "t-" + name
-            if re.fullmatch(r"[a-z0-9_\-]{1,158}", name) and self._png(tid, lambda: self.tex.rgba(name, 512)):
+            tid = tid if size == 512 else "%s-%d" % (tid, size)
+            if re.fullmatch(r"[a-z0-9_\-]{1,150}", name) and self._png(tid, lambda: self.tex.rgba(name, size)):
                 out.append(tid)
             elif k == 0:
                 return []
         return out
 
+    # -- outfits (necks and shoulders)
+    def outfit_choices(self, age, sex, cat):
+        """Catalog outfits (whole outfits and tops) a Sim of this age and sex can wear in this category, as
+        Create-a-Sim offers them: no parts the game hides from Create-a-Sim (flag 1), no costumes or NPC
+        uniforms, none of the CAS-only copies ("casie_")."""
+        key = (age, sex, cat)
+        cache = self.__dict__.setdefault("_outfit_choices", {})
+        if key not in cache:
+            bit, letter = OUTFIT_CATS.get(cat, 1), "pctae"[age]
+            out = []
+            for k, v in self.install.idx.get("outfits", {}).items():
+                name, ages, gender, category, flags = v[0], v[2] or 0, v[3] or 0, v[4] or 0, v[6] or 0
+                # adults: adult parts only (young-adult-only clothes are for university)
+                if (ages & (8 if age == 3 else AGE_BITS[age]) and (not gender or gender & GENDER_BITS[sex]) and category & bit
+                        and not flags & 1 and name[:1] == letter and not name.startswith("casie_")
+                        and not OUTFIT_BAD.search(name)):
+                    out.append((name, k))
+            cache[key] = [k for _, k in sorted(out)]
+        return cache[key]
+
+    def body(self, okey, age, sex, tone, head):
+        """Neck and shoulders for one outfit: the outfit's own mesh (whole outfit or top), kept from the
+        chest up, and its texture painted over the game's bare-skin body texture of this age and skin tone
+        (the outfit texture is see-through where skin shows, e.g. at the neck). None if it can't be made."""
+        v = self.install.idx.get("outfits", {}).get(okey)
+        if not v or not head or not head.v:
+            return None
+        zs = [p[2] for p in head.v]
+        cut = min(zs) - 1.6 * (max(zs) - min(zs))   # from the chest up: the rest is out of the picture
+        ck = (okey, age, sex, round(cut, 3))
+        cache = self.__dict__.setdefault("_bodies", {})
+        if ck not in cache:
+            cache[ck] = self._body_mesh(v, okey, cut)
+            while len(cache) > 60:
+                cache.pop(next(iter(cache)), None)
+        made = cache[ck]
+        if not made:
+            return None
+        mesh, cloth = made
+        pfx = {0: "pu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "e" + sex}[age]
+        tone = max(1, min(4, tone))
+        tex = self._layers(["%sbodynaked-nude-s%d" % (pfx, tone), cloth], 256)
+        return {"mesh": mesh, "tex": tex, "outfit": v[0]} if tex else None
+
+    def _body_mesh(self, v, okey, cut):
+        pi, g, i = v[1], *okey.split(":")
+        d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
+        if not d or len(d) < 12:
+            return None
+        cnt = struct.unpack_from("<I", d, 8)[0]
+        refs = [struct.unpack_from("<4I", d, 12 + 16 * k) for k in range(cnt) if 12 + 16 * k + 16 <= len(d)]
+        pickref = lambda idx, typ: refs[idx] if isinstance(idx, int) and 0 <= idx < len(refs) and refs[idx][0] == typ \
+            else next((r for r in refs if r[0] == typ), None)
+        shp, mat = pickref(v[7], T_SHPE), pickref(v[8], T_TXMT)
+        if not shp or not mat:
+            return None
+        sd = self.install.get("tgi", "%08x:%08x:%08x" % shp[:3])
+        md = self.install.get("tgi", "%08x:%08x:%08x" % mat[:3])
+        if not sd or not md:
+            return None
+        names = [m.decode("latin1").lower() for m in re.findall(rb"([A-Za-z0-9_]+)_tslocator_gmnd", sd)]
+        names = sorted(names, key=lambda n: "lod" in n)
+        mesh = self.model.mesh(names[0]) if names else None
+        k = md.find(b"stdMatBaseTextureName")
+        if not mesh or not mesh.v or not mesh.uv or k < 0:
+            return None
+        k += 21
+        cloth = md[k + 1:k + 1 + md[k]].decode("latin1").lower()
+        keep = [t for t in mesh.t if min(mesh.v[t[0]][2], mesh.v[t[1]][2], mesh.v[t[2]][2]) > cut]
+        used = sorted({j for t in keep for j in t})
+        if not used:
+            return None
+        new = {j: n for n, j in enumerate(used)}
+        nor = [mesh.n[j] for j in used] if len(mesh.n) == len(mesh.v) else None
+        return mesh_json([mesh.v[j] for j in used], [mesh.uv[j] for j in used],
+                         [(new[a], new[b], new[c]) for a, b, c in keep], nor), cloth
+
     def texture_png(self, tid):
         return self.pngs.get(tid)
 
     # -- children
-    def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None):
+    def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None, outfit="everyday", oseed=0):
         try:
-            return self._children(file_a, file_b, genes_a, genes_b, seed, sex, style)
+            return self._children(file_a, file_b, genes_a, genes_b, seed, sex, style, outfit, oseed)
         finally:
             self.job = None
 
-    def _children(self, file_a, file_b, genes_a, genes_b, seed, sex, style):
+    def _children(self, file_a, file_b, genes_a, genes_b, seed, sex, style, outfit="everyday", oseed=0):
         self.job = {"pct": 2, "text": "Reading the game's 3D files"}
         self.install.ready()
         self.job = {"pct": 8, "text": "Reading the parents' faces"}
@@ -1054,13 +1223,15 @@ class Planner:
         db = self._hair_db()
         prefer = db["by_stem"].get(style) if style else (A["style"] if A["sex"] == sex else B["style"] if B["sex"] == sex else None)
         plan = self.hair_plan(sex, colour, prefer, rnd)
+        outfit = outfit if outfit in OUTFIT_CATS else "everyday"
+        orng = random.Random(oseed or seed * 7 + 1)   # its own roll, so new outfits keep the same child
         stages = []
         for k, (age, label) in enumerate(STAGES):
             self.job = {"pct": 25 + 15 * k, "text": "Making the %s" % label.lower()}
             href = self.model.head(3 if age == 4 else age, sex)
             pa = self.model.project(A["w"], age, sex); pb = self.model.project(B["w"], age, sex)
             off = mix(pa, pb, choice, self.model.region_weights(age, sex))
-            V = [[h[i] + o[i] for i in range(3)] for h, o in zip(href.v, off)]
+            V = place(href, off)
             fp = HEAD_PFX[age] if age < 2 else HEAD_PFX[age] + sex
             fp = "af" if fp == "tf" else fp       # the game has no teen-girl skin; it uses the adult one
             hcol = "grey" if age == 4 else colour
@@ -1074,25 +1245,30 @@ class Planner:
                     if self._png(htid, lambda: self.tex.rgba(tname, 512)):
                         stage["hair"] = {"mesh": mesh_json(hm.v, hm.uv, hm.t, hm.n), "tex": htid, "style": part}
                         break
+            choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
+            for okey in ([choices[orng.randrange(len(choices))]] if choices else []) + choices[:3]:
+                stage["body"] = self.body(okey, age, sex, skin, href)
+                if stage["body"]:
+                    break
             stages.append(stage)
         self.job = {"pct": 95, "text": "Adding the parents"}
-        parents = [self._parent_face(P, genes, seed) for P, genes in ((A, genes_a), (B, genes_b))]
+        parents = [self._parent_face(P, genes, seed, outfit, orng) for P, genes in ((A, genes_a), (B, genes_b))]
         who = {1.0: "A", 0.0: "B"}
         return {"seed": seed, "sex": sex, "hair": hair_c, "eyes": eye.split("-")[-1], "skin": skin,
                 "skin_name": SKIN_NAME.get(skin, ""), "carries": {"hair": hair_genes[1] if hair_genes[1] != hair_c else "",
                                                                   "eyes": eye_genes[1] if eye_genes and eye_genes[1] != eye_genes[0] else ""},
                 "style": db["label"].get(prefer) if style else None,
                 "regions": {r.lower(): who.get(v, "both") for r, v in choice.items()},
-                "styles": self.styles(sex), "stages": stages, "parents": parents}
+                "styles": self.styles(sex), "stages": stages, "parents": parents, "outfit": outfit}
 
-    def _parent_face(self, P, genes, seed):
+    def _parent_face(self, P, genes, seed, outfit="everyday", orng=None):
         """A parent's own adult face (from their face settings as the game stored them), skin, eyes,
         brows and hairstyle, to show beside the children. None if it can't be made."""
         try:
             sex = P["sex"]
             href = self.model.head(3, sex)
             off = self.model.project(P["w"], 3, sex)
-            V = [[h[i] + o[i] for i in range(3)] for h, o in zip(href.v, off)]
+            V = place(href, off)
             names = list(P["tex"] or ["a%sface-s3" % sex, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
             entry = {"age": "Parent", "face": mesh_json(V, href.uv, href.t, face_normals(href, V)), "tex": self._layers(names), "hair": None}
             colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
@@ -1103,6 +1279,21 @@ class Planner:
                 hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
                 if hm and hm.v and hm.uv and tname and self._png("h-" + tname, lambda: self.tex.rgba(tname, 512)):
                     entry["hair"] = {"mesh": mesh_json(hm.v, hm.uv, hm.t, hm.n), "tex": "h-" + tname, "style": part}
+                    break
+            # their own outfit for this category as the game saved it (else their everyday one, else one picked)
+            # the outfits saved for the life stage shown (an elder's saved face is shown with their elder clothes)
+            want = 16 if age == 4 else 8 | 64
+            own = next((v for a, v in (P.get("outfits_by_age") or {}).items() if a & want and v), None) or P.get("outfits") or {}
+            tries = [own.get(OUTFIT_CATS.get(outfit, 1), {}), own.get(1, {})]
+            keys = [t.get(8) or t.get(4) for t in tries if t]
+            choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
+            rng = orng or random.Random(seed)
+            keys += [choices[rng.randrange(len(choices))]] if choices else []
+            tone = int(names[0].split("-s")[1][0]) if re.match(r"[a-z]{2}face-s\d", names[0]) else 2
+            for okey in keys:
+                entry["body"] = self.body(okey, age, sex, tone, href) if okey else None
+                if entry["body"]:
+                    entry["body"]["own"] = okey in keys[:2]
                     break
             return entry
         except Exception:  # noqa: BLE001 - the children still show without their parents

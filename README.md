@@ -208,7 +208,12 @@ Fears.
   **📷 Save** keeps it as a picture. **📏 Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
   size of an adult's); otherwise each face fills its picture. Elder parents
-  show their grey hair, as in the game. It's laid out like
+  show their grey hair, as in the game. Every face has its neck and shoulders,
+  dressed and framed like the game's own portraits: the parents wear their own
+  outfits as the game saved them, and the child wears one of the game's outfits
+  at every age. Choose everyday clothes, formal wear, pyjamas, swimwear,
+  athletic wear or outerwear (the parents switch to their own saved outfit of
+  that kind), and **👕 Other outfits** for different ones. It's laid out like
   a family tree: the two parents on top, joined by a line to their child at every
   age in one row, with which parts of the face come from whom underneath. 📷 saves
   them all as one picture, laid out the same way. The game picks at
@@ -571,6 +576,19 @@ data folder.
   the face's layers (skin, eyes, stubble, beard, make-up, brows) at the game's
   full 512-pixel size. The overall brightness was matched by eye to the game's
   portraits of the same Sims.
+- Necks and shoulders: a Sim's character file has one record per life stage
+  (AGED) whose outfit lists are keyed category << 16 | part (part 4 top, 8
+  whole outfit; category 1 everyday, 8 swimwear, 16 pyjamas, 32 formal, 512
+  athletic, 4096 outerwear), each pointing into the file's part list, whose
+  entries are the catalog's own parts. A part leads to its mesh (cut off below
+  the chest) and its texture, which is see-through where skin shows; under it
+  goes the game's bare-skin body texture for the age and skin tone (for example
+  `ambodynaked-nude-s3`), so the neck matches the face. The ring at the bottom of
+  the face mesh is kept where the game has it, so it meets the outfit's neck
+  with no gap. The child's outfits come from the parts Create-a-Sim offers for
+  that age and kind (no parts flagged hidden from Create-a-Sim, no costumes or
+  uniforms, no university-only clothes for adults). Fatness and fitness aren't
+  shown.
 - Known gaps: the secondary aspiration hasn't been checked against a real one
   yet; the newest
   supernatural turn-ons aren't read. The lightning bolts themselves aren't stored

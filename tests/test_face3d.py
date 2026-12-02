@@ -132,6 +132,41 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(nor[1], nor[3], "copies of a corner share their shading")
         self.assertIsNone(face3d.face_normals(type("H", (), {"v": h.v, "t": h.t, "n": []})(), h.v))
 
+    def test_property_sets_read(self):
+        def prop(kind, name, value):
+            head = {"s": b"\x18\xea\x8b\x0b", "f": b"\x08\x87\xc7\xab", "u": b"\xf7\xe4\x61\xeb"}[kind]
+            body = struct.pack("<I", len(value)) + value if kind == "s" else struct.pack("<f" if kind == "f" else "<I", value)
+            return head + struct.pack("<I", len(name)) + name + body
+        d = b"\xe0\x50\xe7\xcb" + prop("u", b"age", 8) + prop("s", b"name", b"ambodycordjacket_brown") + prop("f", b"stretch", 1.0) + prop("u", b"lk2", 65544)
+        self.assertEqual(face3d.gz_props(d), {"age": 8, "name": "ambodycordjacket_brown", "stretch": 1.0, "lk2": 65544})
+
+    def test_outfit_choices_follow_create_a_sim(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = face3d.Planner(d)
+            # [name, package, ages, gender, category, 4 top / 8 body, flags, shape, material]
+            p.install.idx = {"outfits": {
+                "a:1": ["cfbodydressbelt_blue", 0, 2, 1, 7, 8, 0, 1, 2],
+                "a:2": ["cfbodywitch_good", 0, 2, 1, 7, 8, 0, 1, 2],       # a costume: left out
+                "a:3": ["cfbodynpcthing_red", 0, 2, 1, 7, 8, 1, 1, 2],     # hidden from Create-a-Sim
+                "a:4": ["cmbodyshorts_red", 0, 2, 2, 7, 8, 0, 1, 2],       # boys only
+                "a:5": ["cfbodytutu_pink", 0, 2, 1, 32, 8, 0, 1, 2],       # formal
+                "a:6": ["ymbodygeek_white", 0, 64, 2, 7, 8, 0, 1, 2],      # university only
+                "a:7": ["casie_cfbodydressbelt_blue", 0, 2, 1, 7, 8, 4, 1, 2]}}
+            self.assertEqual(p.outfit_choices(1, "f", "everyday"), ["a:1"])
+            self.assertEqual(p.outfit_choices(1, "f", "formal"), ["a:5"])
+            self.assertEqual(p.outfit_choices(1, "m", "everyday"), ["a:4"])
+            self.assertEqual(p.outfit_choices(3, "m", "everyday"), [], "adults don't get young-adult-only clothes")
+
+    def test_neck_ring_stays_put(self):
+        class Head:   # a tube: an open ring at the bottom (z 0) and one at the top (z 1)
+            v = [(1, 0, 0), (0, 1, 0), (-1, 0, 0), (1, 0, 1), (0, 1, 1), (-1, 0, 1)]
+            t = [(0, 1, 4), (0, 4, 3), (1, 2, 5), (1, 5, 4)]
+        h = Head()
+        V = face3d.place(h, [(0.5, 0, 0)] * 6)
+        self.assertEqual(V[:3], [[1, 0, 0], [0, 1, 0], [-1, 0, 0]], "the ring at the bottom of the neck doesn't move")
+        self.assertEqual(V[3], [1.5, 0, 1])
+
     def test_face_layers_in_the_games_order(self):
         def prop(name, value):
             return bytes([len(name)]) + name + bytes([len(value)]) + value

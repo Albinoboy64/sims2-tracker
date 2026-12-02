@@ -49,7 +49,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.59"
+VERSION = "6.60"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -1052,7 +1052,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "bad request"})
         sex = qs.get("sex", [""])[0]
         style = qs.get("style", [""])[0]
-        if sex not in ("", "m", "f") or not re.fullmatch(r"[a-z]{0,40}", style):
+        outfit = qs.get("outfit", ["everyday"])[0] or "everyday"
+        try:
+            oseed = int(qs.get("oseed", ["0"])[0] or 0) % 2_000_000_000
+        except ValueError:
+            return self._send(400, {"error": "bad request"})
+        if sex not in ("", "m", "f") or not re.fullmatch(r"[a-z]{0,40}", style) or outfit not in face3d.OUTFIT_CATS:
             return self._send(400, {"error": "bad request"})
         hood_dir = self.watcher.hood_path(hood)
         h = self.store.hood(hood)
@@ -1064,7 +1069,7 @@ class Handler(BaseHTTPRequestHandler):
             fa, fb = face3d.character_file(hood_dir, a["guid"]), face3d.character_file(hood_dir, b["guid"])
             if not fa or not fb:
                 return self._send(200, {"error": "The game hasn't saved a 3D face for one of these Sims yet."})
-            out = planner.children(fa, fb, a.get("genes") or {}, b.get("genes") or {}, seed, sex or None, style or None)
+            out = planner.children(fa, fb, a.get("genes") or {}, b.get("genes") or {}, seed, sex or None, style or None, outfit, oseed)
         except Exception as e:   # one odd save or pack file shouldn't break the panel
             log.warning("3D faces for %s + %s failed: %s", a.get("first"), b.get("first"), e)
             return self._send(200, {"error": "The tracker couldn't build 3D faces for these two Sims."})
