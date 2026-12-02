@@ -708,7 +708,8 @@ data folder.
   `session.jsonl` and `notes.jsonl` there, and the tracker reads them with size
   limits and strict JSON. Live data (bridge 2, `live.py`): the game's own Lua
   (not TS2 Extender's) has read functions, and on a lot, 5 s after it loads,
-  the bridge uses only these: `nWorld.GetObjectsOnTile` over every tile to find
+  the bridge uses only these: `nWorld.GetObjectsOnTile` over every tile (2,000
+  objects a scan; the next scan goes on from that row, as a big lot has more) to find
   the Sims (objects for which `GetPersonData(id, 31)` gives a neighbour id, kept
   until the game stops answering for them, as busy Sims drop off the tiles),
   then every 5 s `GetPersonData` (55 values), `GetPersonMotive` (0-15),

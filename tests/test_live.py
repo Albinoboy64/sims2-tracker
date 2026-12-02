@@ -298,7 +298,7 @@ class BridgeEventsTest(unittest.TestCase):
 
         def person(o, i, *_):
             self.calls.append(("person", o, int(i)))
-            if o not in self.sims or o in self.away:
+            if o not in self.sims or o in self.away or self.sims[o].get(int(i), 0) is None:
                 raise Exception("Object Error running script!")
             return self.sims[o].get(int(i), 0)
         fn = L.eval("function(f) return function(...) return f(...) end end")
@@ -311,8 +311,14 @@ class BridgeEventsTest(unittest.TestCase):
         world = L.eval("{}")
         world.GetNumTilesX = fn(lambda *_: 10)
         world.GetNumTilesY = fn(lambda *_: 10)
-        world.GetObjectsOnTile = fn(lambda x, y, *_: self.calls.append(("tile", x)) or (
-            L.table(*[o for o in self.sims if o not in self.away], 500) if (x, y) == (3, 4) else L.table()))
+        self.world_tiles = None    # {(x, y): [object ids]} instead of everyone on tile (3, 4)
+
+        def tile(x, y, *_):
+            self.calls.append(("tile", x))
+            if self.world_tiles is not None:
+                return L.table(*[o for o in self.world_tiles.get((x, y), []) if o not in self.away])
+            return L.table(*[o for o in self.sims if o not in self.away], 500) if (x, y) == (3, 4) else L.table()
+        world.GetObjectsOnTile = fn(tile)
         g.nWorld = world
         with open(LUA, encoding="utf-8") as f:
             L.execute(f.read())
@@ -388,6 +394,22 @@ class BridgeEventsTest(unittest.TestCase):
         self.sims[300][46] = 2            # now Cassandra changes a real aspiration: counted (teens count)
         self.frames(10)
         self.assertEqual([x["nid"] for x in self.events("aspiration")], [24, 22])
+
+    def test_shrink_found_on_a_crowded_lot(self):
+        """Game test 2: a big lot has more than 2,000 objects, and the Shrink stood past them. The scan goes on from
+        where it stopped, so the whole lot is covered; a Shrink that gives no neighbour id still counts."""
+        crowd = list(range(1000, 4000))          # 3,000 things on the first tiles
+        far = {(9, 9): [400]}
+        self.sims[400] = {"name": "NPC - Unique - Therapist - AspirationFailure", 31: None, 155: self.SHRINK}   # no 31
+        tiles = self.world_tiles = {}
+        for i, o in enumerate(crowd):
+            tiles.setdefault((0, i % 10), []).append(o)
+        tiles.update(far)
+        self.fire("lot")
+        self.frames(200)
+        e = self.events("npc")
+        self.assertEqual(len(e), 1, e)
+        self.assertIsNone(e[0]["nid"])
 
     def test_bridge_quiet_unless_playing(self):
         """Leaving a lot (the game paused, mode 3) closed the game in test 2: no Sim or object calls then."""

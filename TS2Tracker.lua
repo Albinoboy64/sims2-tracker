@@ -178,7 +178,9 @@ end
 
 -- Finds the Sims on the lot: every object on every tile, kept when the game gives it a neighbour id.
 -- Sims busy with something aren't always on a tile, so the ones found stay known until the game stops
--- answering for them.
+-- answering for them. A big lot has more objects than one scan looks at (2,000), so each scan goes on from the
+-- row where the last one stopped (game test 2: the Sim Shrink stood past the first 2,000).
+local scan_x = 0
 local function scan()
   local tiles = world("GetObjectsOnTile")
   local X = ask(world("GetNumTilesX")) or 0
@@ -186,26 +188,31 @@ local function scan()
   if type(X) ~= "number" or type(Y) ~= "number" then return end
   if X > 128 then X = 128 end
   if Y > 128 then Y = 128 end
-  local seen = 0
-  for x = 0, X - 1 do
+  if scan_x >= X then scan_x = 0 end
+  local seen, rows = 0, 0
+  while rows < X do
+    local x = scan_x
     for y = 0, Y - 1 do
       local list = ask(tiles, x, y)
       if type(list) == "table" then
         for _, id in pairs(list) do
           seen = seen + 1
-          if seen > 2000 then return end
           if type(id) == "number" and sims[id] == nil and not notsim[id] then
             local nid = ask(GetPersonData, id, NID)
             if type(nid) == "number" and nid > 0 then
               if nsims < 40 then sims[id] = nid; nsims = nsims + 1; check_npc(id, nid) end
             else
-              if type(nid) == "number" then check_npc(id, nid) end   -- a Sim without a neighbour id
+              check_npc(id, nid)   -- a visitor without a neighbour id (a Sim Shrink) still counts
               notsim[id] = true
             end
           end
         end
       end
     end
+    rows = rows + 1
+    scan_x = scan_x + 1
+    if scan_x >= X then scan_x = 0 end
+    if seen > 2000 then return end   -- the rest of the lot next time
   end
 end
 
@@ -341,7 +348,7 @@ local function event(name)
   where = name
   append("session.jsonl", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":' .. esc(name .. "_loaded") .. '}')
   sims, nsims, notsim = {}, 0, {}
-  asp_seen, npc_seen, ready_name = {}, {}, nil
+  asp_seen, npc_seen, ready_name, scan_x = {}, {}, nil, 0
   next_live, next_scan, next_want = 0, 0, 0
   if name == "lot" then since_lot = 0 else since_lot = nil end
   live()
