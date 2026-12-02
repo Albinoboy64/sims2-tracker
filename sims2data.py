@@ -675,6 +675,13 @@ def _genes(xml):
     return out
 
 
+def career_guid_of(ver, guid):
+    """The career GUID stored at 0xBE, or 0. Base-game records (version 0x20: the Legacy Collection's untouched
+    premade townies) hold per-Sim running numbers there instead, so anything that isn't a known career counts
+    as no career rather than "Unknown (...)" (55 such townies in N001-N003)."""
+    return 0 if ver <= 0x20 and "%08x" % guid not in CAREERS else guid
+
+
 def _career(guid, level):
     c = CAREERS.get("%08x" % guid)
     if not c:
@@ -718,22 +725,27 @@ def want_name(guid, value=None):
     return name or None
 
 
-WANT_ITEM = b"\x0a\x00\x00\x00\x18\x00"   # each want/fear entry starts with these bytes
+def want_marker(inst):
+    """The bytes each want/fear entry starts with: 0x0A, then the owning Sim's instance number (the wants/fears
+    record's instance, the same as their SDSC's). Before v6.71 this was fixed at instance 0x18, so only one Sim
+    per neighborhood had wants (Riverblossom Hills: 1 -> 338 of 440 Sims with the fix)."""
+    return b"\x0a\x00\x00\x00" + struct.pack("<H", inst & 0xFFFF)
 
 
-def _wants_fears(d):
-    """Current wants and fears from the wants/fears record.
+def _wants_fears(d, inst):
+    """Current wants and fears from the wants/fears record of the Sim with SDSC instance `inst`.
 
     After the lifetime want come two lists, each preceded by uint32 (slots, count):
-    wants (up to 4) then fears (up to 3). Entries start with WANT_ITEM, then the
+    wants (up to 4) then fears (up to 3). Entries start with want_marker(inst), then the
     want's GUID. Anything that doesn't add up returns ([], []) rather than guessing."""
     if len(d) < 19 or _u32(d, 0) < 6:
         return [], []
     starts = []
-    i = d.find(WANT_ITEM, 8)
+    marker = want_marker(inst)
+    i = d.find(marker, 8)
     while i >= 0 and len(starts) < 12:
         starts.append(i)
-        i = d.find(WANT_ITEM, i + 6)
+        i = d.find(marker, i + 6)
     if len(starts) < 2:
         return [], []
 
@@ -804,6 +816,22 @@ def _sim_tokens(d):
             sec[inst] = its
         sections.append(sec)
     return sections[2] if len(sections) == 3 else {}
+
+
+TOKEN_PREGNANCY = 0xED4CB1A4   # "Controller - Pregnancy", in the expecting Sim's (or pet's) inventory
+
+
+def pregnancy(tokens, inst_to_guid):
+    """("a baby" | "twins" | "3 babies", father GUID or "") while a Sim or pet is expecting, else None.
+    The token's values: [1] the father's Sim instance, [3] how many babies. Checked on a copy saved just before
+    a birth: Stella Roth by Morty (instance 0x1D), 1 baby (Ada); also a townie expecting twins and a dog
+    expecting 3 puppies by the dog in her household."""
+    for tg, vals in tokens:
+        if tg == TOKEN_PREGNANCY and len(vals) >= 4 and 1 <= vals[3] <= 8:
+            n = vals[3]
+            father = inst_to_guid.get(vals[1])
+            return ("a baby" if n == 1 else "twins" if n == 2 else "%d babies" % n), ("%08x" % father if father else "")
+    return None
 
 
 def _secondary_aspiration(tokens):
@@ -957,7 +985,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         if guid is None:
             continue
         first, last = names.get(guid, ("", ""))
-        career_guid = _u32(d, O_CAREER)
+        career_guid = career_guid_of(ver, _u32(d, O_CAREER))
         level = _u16(d, O_LEVEL)
         career = job = ""
         lvl = ""
@@ -965,7 +993,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             career, lvl, job = _career(career_guid, level)
         else:
             rc = _u32(d, O_RETIRED_CAREER)
-            if rc:
+            if rc and (ver > 0x20 or "%08x" % rc in CAREERS):
                 career, lvl, _ = _career(rc, _u16(d, O_RETIRED_LEVEL))
                 job = "Retired"
         hobby = ""
@@ -1011,6 +1039,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             "life": " and ".join(life_states(d)),
             "wants": [],
             "fears": [],
+            "expecting": "",   # "a baby" / "twins" / "3 babies" while pregnant (see pregnancy())
             **_safe_extra_fields(d, ver, career_guid, fam),
         }
         if not sims[guid]["species"] and sims[guid].get("group") in PET_GROUPS:
@@ -1023,7 +1052,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             try:
                 swaf = p.data(e)
                 sims[g]["ltw"] = _ltw(swaf)[0]
-                sims[g]["wants"], sims[g]["fears"] = _wants_fears(swaf)
+                sims[g]["wants"], sims[g]["fears"] = _wants_fears(swaf, e[2])
             except Exception:
                 pass
 
@@ -1079,6 +1108,9 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                     sims[g]["memories"] = mems[-60:]
                 if told:
                     past[g] = told
+                preg = pregnancy(tokens, inst_to_guid)
+                if preg:
+                    sims[g]["expecting"], sims[g]["expecting_by"] = preg
                 name, raw = _secondary_aspiration(tokens)
                 sims[g]["asp2"] = name
                 if raw is not None:

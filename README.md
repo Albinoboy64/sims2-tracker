@@ -60,7 +60,10 @@ The tracker finds every copy of The Sims 2 on your PC by itself: the Ultimate
 Collection, the original game and expansion packs, the Legacy Collection (Steam
 or EA app), OneDrive copies, backups and other drives. Each one is kept separate
 with its own neighborhoods, so copies of the same neighborhood never get mixed
-up. Custom neighborhoods are picked up like any other.
+up. Custom neighborhoods are picked up like any other. A save folder it finds
+whose name says it's a backup (say `TS2UC_backup_20261202`) is listed as "(a
+copy)" and hidden, so its neighborhoods don't show up twice; show it from the
+game folder menu if you want it.
 
 For the Legacy Collection on Steam, the tracker looks in every Steam library
 (including ones on other drives) for `steamapps\common\The Sims 2 Legacy
@@ -131,7 +134,9 @@ Family Funds, Talent Badges) and **Love & family** (partner, legacy role,
 turn-ons and turn-off, an estimate of what their children with their partner
 could look like, and their genes). Below that: what they still need for their
 **next promotion**, their 7 skills, 5 personality traits, and current Wants &
-Fears.
+Fears. A Sim (or pet) who is pregnant shows **🤰 Expecting a baby** (or twins!),
+with the father on hover; the history notes when a pregnancy starts and when
+the baby is born.
 
 ### History from before the tracker
 
@@ -706,8 +711,14 @@ data folder.
   yet; the newest
   supernatural turn-ons aren't read. The lightning bolts themselves aren't stored
   (the tracker shows the game's stored chemistry figure instead), and grave
-  locations aren't stored in a way the tracker can read. Wants and fears are only stored for
-  households that have been played.
+  locations aren't stored in a way the tracker can read. Wants and fears are
+  stored for most Sims (each entry carries its Sim's own number: until v6.71 the
+  tracker only recognised one Sim's). Pregnancy: the "Controller - Pregnancy"
+  token (0xED4CB1A4) in the expecting Sim's inventory holds the father's Sim
+  number (value 2) and how many babies (value 4), checked on a save made just
+  before a birth. Base-game records (version 0x20, the Legacy Collection's
+  untouched premade townies) don't keep a career at 0xBE (it holds a running
+  number there), so those Sims show no career.
 </details>
 
 ## Licence

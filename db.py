@@ -20,19 +20,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "tracker.db")
 # Bump when the decoder starts reading something new, so stored neighborhoods
 # are re-read once on start-up (3 = family trees + life-stage portraits).
-DECODER_VERSION = 23  # 23 = raw genes for the game-exact Baby Planner, "passes on no genes"; 22 = skin tone range genes, alien eyes, game skin names; 21 = reputation, grilled cheese; 20 = hidden skills, fitness, influence, witch magic, learned abilities; 19 = life stories (memories, births, deaths) told once per neighborhood; 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
+DECODER_VERSION = 24  # 24 = wants and fears for every Sim (not just one), pregnancies, base-game careers; 23 = raw genes for the game-exact Baby Planner, "passes on no genes"; 22 = skin tone range genes, alien eyes, game skin names; 21 = reputation, grilled cheese; 20 = hidden skills, fitness, influence, witch magic, learned abilities; 19 = life stories (memories, births, deaths) told once per neighborhood; 18 = life states (vampire, werewolf, PlantSim, zombie, witch); 17 = lots, memories and witches; 16 = pets told apart from Sims (species); 15 = light and dark blue eyes the right way round; 14 = attraction, grades, job performance, interests, college, groups; 13 = where each household lives (University, Downtown...), 12 = Young Adults at college, 11 = turn-ons from pre-Apartment Life records, 10 = hobby enthusiasm and stored chemistry, 9 = talent badges, 8 = turn-ons and genes; 4 = neighborhood pictures, 5 = birthdays + Seasons household fix + health check,
                      # 6 = skills, personality, relationships, wants, lot save times, 7 = aspiration points
 
 # Fields whose changes are written to the history log.
 TRACKED = ["first", "last", "age", "aspiration", "asp2", "ltw", "career", "level", "job",
-           "hobby", "partner", "household", "dead", "grade", "major", "attracted_to"]
+           "hobby", "partner", "household", "dead", "grade", "major", "attracted_to", "expecting"]
 # Details read since tracker 6.7. They're only logged as a change when the old record has them too
 # (so the first save after updating doesn't log a "change" for every Sim), and a grade or major only
 # while the Sim still has one (growing up out of school isn't a grade change).
-SOFT_TRACKED = {"grade", "major", "attracted_to"}
+SOFT_TRACKED = {"grade", "major", "attracted_to", "expecting"}
+# Of those, the ones whose change to or from nothing is news ("" -> "twins" is a pregnancy, back to "" a birth).
+EMPTY_IS_NEWS = {"attracted_to", "expecting"}
 LABELS = {"first": "First name", "last": "Last name", "age": "Life stage", "aspiration": "Aspiration",
           "asp2": "Secondary Aspiration", "ltw": "Lifetime Want", "career": "Career", "level": "Level", "job": "Job",
-          "hobby": "Hobby", "partner": "Partner", "household": "Household", "dead": "Died",
+          "hobby": "Hobby", "partner": "Partner", "expecting": "Expecting", "household": "Household", "dead": "Died",
           "funds": "Family Funds", "gone": "Left the save", "new": "First seen",
           "rotation": "Rotation", "role": "Role", "subhobby": "Sub-Hobby",
           "generation": "Generation", "notes": "Notes", "custom_ltw": "Custom goal",
@@ -212,7 +214,7 @@ def diff_snapshots(a, b):
             continue
         for field in TRACKED:
             x, y = p.get(field), s.get(field)
-            if field in SOFT_TRACKED and (field not in p or field not in s or (field != "attracted_to" and not (x and y))):
+            if field in SOFT_TRACKED and (field not in p or field not in s or (field not in EMPTY_IS_NEWS and not (x and y))):
                 continue
             if _fmt(x) != _fmt(y):
                 log.append((g, field, x, y))
@@ -249,6 +251,12 @@ def _stats_row(data):
     return {"pop": pop, "households": households, "members": members, "townies": townies,
             "dead": sum(1 for s in people if s["dead"]), "funds": funds, "skills": round(skill_pts, 1),
             "ages": ages, "pets": sum(1 for s in data["sims"] if s.get("species") and s.get("playable") and not s["dead"])}
+
+
+def looks_like_copy(path):
+    """True for a save folder whose own name says it's a backup ("TS2UC_backup_20261202_075847", "Backup of
+    The Sims 2"): a copy of a game's saves rather than a game the owner plays."""
+    return "backup" in os.path.basename(os.path.normpath(path)).lower()
 
 
 class Store:
@@ -290,8 +298,13 @@ class Store:
         if r:
             return r["id"]
         label = os.path.basename(os.path.normpath(path)).replace("™", "").replace("  ", " ").strip() or path
-        cur = self.conn.execute("INSERT INTO instances (path, label, enabled, hidden, source, found) VALUES (?,?,1,0,?,?)",
-                                (path, label, source, time.time()))
+        # A save folder found by itself whose name says it's a backup (e.g. "TS2UC_backup_20261202") is a copy of
+        # a game's saves, not a game: kept hidden so its neighborhoods don't show twice (the owner can show it).
+        copy = source != "manual" and looks_like_copy(path)
+        if copy:
+            label += " (a copy)"
+        cur = self.conn.execute("INSERT INTO instances (path, label, enabled, hidden, source, found) VALUES (?,?,1,?,?,?)",
+                                (path, label, 1 if copy else 0, source, time.time()))
         return cur.lastrowid
 
     def add_instance(self, path, source="auto"):
@@ -576,7 +589,7 @@ class Store:
                 for field in (() if stray else TRACKED):
                     a, b = before.get(field), s.get(field)
                     if field in SOFT_TRACKED and (field not in before or field not in s
-                                                  or (field != "attracted_to" and not (a and b))):
+                                                  or (field not in EMPTY_IS_NEWS and not (a and b))):
                         continue
                     if _fmt(a) != _fmt(b):
                         log.append((g, field, a, b))

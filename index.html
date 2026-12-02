@@ -1258,6 +1258,7 @@ const TOURS = {
     {go: tourPanel({kind: "baby"}), at: "#f3dBig, .f3d-hero, #dBody", title: "⤢ A bigger 3D face", text: "Once the 3D faces are showing, <b>⤢ Bigger view</b> (or the ⤢ on any face, or a double-click) opens one face large. Drag it to turn it sideways or up and down, scroll to zoom, and switch between the parents and each age."},
     {go: tourPanel({kind: "baby"}), at: "#f3dExpr, .f3d-hero, #dBody", title: "😄 Expressions", text: "With the 3D faces showing, choose an expression here: a smile, a laugh, a wink, surprise, anger and more, the same faces the game's Sims pull. Every face changes at once (toddlers have no expressions in the game, so they keep a resting face)."},
     {go: tourPanel({kind: "baby"}), at: "#f3dPose, .f3d-hero, #dBody", title: "🙇 Head poses", text: "Next to it, choose a head pose: looking down, or the head tilted one way or the other, as the game poses Sims for their portraits. Every face turns at once, hair and collar included."},
+    {go: tourPanel({kind: "baby"}), at: ".baby-card, #dBody", title: "🤰 Pregnancies", text: "The tracker now reads pregnancies from your save: a Sim (or pet) who is expecting shows <b>🤰 Expecting a baby</b> (or twins!) on their page, the Baby Planner mentions it, and the history notes the pregnancy and the birth."},
     {at: "#partnerBtn", title: "💍 Find a Partner", text: "For a single Sim: who's free, turn-on matches, and what their children could look like."}]},
   hood: {icon: "🏘", title: "Your neighborhood", about: "Album, stats, guides, lots, the map and iconic Sims", steps: [
     {at: "#picsBtn", title: "📷 Album", text: "Your Storytelling snapshots and family albums, all in one place, with your notes."},
@@ -1282,6 +1283,12 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.71", ["🤰 Pregnancies: a Sim or pet who is expecting shows it on their page (with how many babies and the father), the Baby Planner mentions it, and the history notes the pregnancy and the birth.",
+            "💭 Wants and fears now show for almost every Sim. The tracker used to read them for only one Sim per neighborhood.",
+            "🧾 The base game's own townies no longer show an \"Unknown\" career.",
+            "🗂 A save folder named as a backup is listed as a copy and kept hidden, so its neighborhoods don't show twice.",
+            "🎮 The custom content check lists game mods (like TS2 Extender) even when you have no Downloads folder."],
+    [{go: tourPanel({kind: "baby"}), at: ".baby-card, #dBody", title: "🤰 Pregnancies", text: "The tracker now reads pregnancies from your save: a Sim (or pet) who is expecting shows <b>🤰 Expecting a baby</b> (or twins!) on their page, the Baby Planner mentions it, and the history notes the pregnancy and the birth."}]],
   ["6.70", ["🎯 The Baby Planner's chances are now exact: the game's own genetics, read from its program and checked against a real birth. Custom hair, eye and skin colours follow their own strength, the Sim carrying the baby counts as the game does, and face parts show who they come from (with the game's 67% rule for dominant parts).",
             "👶 The 3D children start as babies and are made from the parents' saved faces exactly the way the game blends them. 📌 Choose who a face part comes from, see possible twins, and for two men choose who's carrying (alien pregnancy).",
             "🍼 First-Born fix check: the planner says whether TS2 Extender or Sims2RPC is installed in your game. Without one, First-Born mode shows the likely copy of the couple's first child. Also in Health Check, and the custom content check lists these game mods.",
@@ -2536,7 +2543,7 @@ function renderSimPanel() {
   if (!s) return closePanel(true);
   const fam = s.family_id != null ? famById(s.family_id) : null;
   const sub = [s.age, s.zodiac, whereText(s)].filter(Boolean).join(" · ");
-  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}</h2><p>${esc(sub)}</p></div>` + closeBtn;
+  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}</h2><p>${esc(sub)}</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<span class="lk-bar" role="group" aria-label="Your rating of their looks">${looksButtons(s, true)}</span>`
     + `<button class="btn small" data-lookalikes="${s.guid}" title="Find Sims with a face like ${esc(s.first)}'s, to rate them all at once">👯 Similar faces</button>`
     + `<button class="btn small" data-act="tree">🌳 Family tree</button>`
@@ -3219,7 +3226,8 @@ function ccAffectsHtml(files) {
 function ccEmpty(st) {
   return `<div class="banner good">✅ <div><b>No custom content in this game.</b> There's no Downloads folder in ${esc(st.game)}, so nothing to check.</div></div>`
     + `<p class="hint">Custom content (.package files, often downloaded as .zip or .rar) goes in a folder called <b>Downloads</b> here: <code>${esc(st.folder)}</code>. Once there's some, this page checks it all, says what each file is, and helps you tidy and update it safely.</p>`
-    + `<p><button class="btn small" type="button" data-cc-tour>🎓 Take the custom content tour</button></p>`;
+    + `<p><button class="btn small" type="button" data-cc-tour>🎓 Take the custom content tour</button></p>`
+    + ccGameModsHtml(st.game_mods);   // mods next to the game's program are there with or without a Downloads folder
 }
 document.addEventListener("click", e => { if (e.target.closest("[data-cc-tour]")) { $("#ccClose")?.click(); startTour("cc"); } });
 function renderCc() {
@@ -4289,6 +4297,10 @@ function babyFactsHtml(a, b) {
   const fam = mum && mum.family_id != null ? famById(mum.family_id) : null;
   const size = fam ? fam.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length : null;   // (pets aren't in the Sims list)
   const ch = babyChances(a, b);
+  for (const x of [a, b].filter(x => x.expecting)) {
+    const dad = x.expecting_by && simsByGuid().get(x.expecting_by);
+    facts.push(`<li><b>Already expecting:</b> ${esc(x.first)} is expecting ${esc(x.expecting)}${dad ? ` by ${esc(dad.first)}` : ""} (in your last save). The game has already decided how many; the genes are rolled at the birth.</li>`);
+  }
   facts.push(`<li><b>Twins:</b> 11% (the game's own figure)${size != null && size > 6 ? ` — <b>but not now</b>: the ${esc(fam.name)} household already has ${size} Sims, and the game only allows twins in a household of 6 or fewer` : ", as long as the mother's household has 6 Sims or fewer"}. A Family Sim with the game's "more twins" perk gets a 50% chance. Never triplets. Twins aren't identical: each gets their own genes.</li>`);
   facts.push(`<li><b>Boy or girl:</b> ${ch.single ? `always a ${ch.single.from.gender === "Female" ? "boy" : "girl"} (the opposite of ${esc(ch.single.from.first)}, who the baby is made from)` : "50/50, decided at the birth, separately from the genes"}.</li>`);
   facts.push(`<li><b>Personality:</b> random at birth: the game doesn't pass personality down.</li>`);
@@ -4621,6 +4633,12 @@ function f3dSave(out, d, A, B) {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     toast("📷 Saved to your Downloads folder");
   });
+}
+/* A Sim's page: "🤰 Expecting twins!" (from the pregnancy the game keeps in their inventory). */
+function expectingTag(s) {
+  if (!s?.expecting || s.dead) return "";
+  const dad = s.expecting_by && simsByGuid().get(s.expecting_by);
+  return ` <span class="tag" title="${dad ? `By ${esc(fullName(dad))}. ` : ""}Read from your last save">🤰 Expecting ${esc(s.expecting)}${s.expecting === "twins" ? "!" : ""}</span>`;
 }
 /* "a toddler", "an adult", "an elder" */
 function aAge(age) { const w = String(age).toLowerCase(); return (/^[aeiou]/.test(w) ? "an " : "a ") + w; }
@@ -5426,6 +5444,7 @@ function describe(c) {
     case "level": return c.new && c.old && Number(c.new) > Number(c.old) ? `⬆ Promoted to level ${v(c.new)}` : `Career level ${v(c.old)}<span class="arrow">→</span>${v(c.new)}`;
     case "age": return `🎂 Grew up: ${v(c.old)}<span class="arrow">→</span>${v(c.new)}`;
     case "partner": return c.new ? `💕 Partner: ${v(c.new)}` : `💔 No longer with ${v(c.old)}`;
+    case "expecting": return c.new ? `🤰 Expecting ${esc(c.new)}${c.new === "twins" ? "!" : ""}` : `👶 No longer expecting (${c.old === "a baby" ? "the baby was born" : "born"}, or the pregnancy ended)`;
     case "funds": { const d = Number(c.new) - Number(c.old);
       return `Family Funds ${money(c.old)}<span class="arrow">→</span>${money(c.new)} <span class="hint">(${d >= 0 ? "+" : "−"}${money(Math.abs(d))})</span>`; }
   }
