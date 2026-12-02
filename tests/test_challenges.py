@@ -105,8 +105,8 @@ def legacy_family():
         row(E, 350, "memory", "Family - Social Worker", ""),
         row(F, 400, "new", "", "Fay Anders"),
     ]
-    fams = [{"id": 1, "name": "Anders", "household": True, "funds": 250_000, "members": [B, C, D, F, I]},
-            {"id": 2, "name": "Gil", "household": True, "funds": 100, "members": [G, H]}]
+    fams = [{"id": 1, "name": "Anders", "household": True, "funds": 250_000, "members": [B, C, D, F, I], "lot": 1},
+            {"id": 2, "name": "Gil", "household": True, "funds": 100, "members": [G, H], "lot": 2}]
     notes = {B: {"heir": "Yes"}, D: {"heir": "Yes"}}
     return ch.Ctx(sims=sims, changes=changes, families=fams, notes=notes, packs=0, now=1000.0)
 
@@ -392,11 +392,27 @@ class GameEventTests(unittest.TestCase):
 
     def test_events_of_another_household_dont_count(self):
         self.ctx.changes += [game("family:2", 500, "shrink"), game(G, 510, "aspiration", "Knowledge → Fortune")]
-        self.ctx.loads = [{"t": 1000, "family": 2, "end": 1500}]
+        self.ctx.loads = [{"t": 1000, "family": 2, "lot": 2, "end": 1500}]
         r = scored(self.ctx, item("game_event", points=-1, opts={"event": "shrink"}),
                    item("game_event", points=-1, opts={"event": "reload"}),
                    item("game_event", points=-1, opts={"event": "aspiration"}))
         self.assertEqual(r["total"], 0)
+
+    def test_events_hours_apart_are_different_points(self):
+        """Review C1: two events a few hours apart must not share an id (unticking one would untick both)."""
+        self.ctx.changes += [game("family:1", 1764700000.0, "shrink"), game("family:1", 1764703000.0, "shrink")]
+        self.ctx.loads = [{"t": 1764700100.0, "family": 1, "lot": 1, "end": 1764700500.0},
+                          {"t": 1764702000.0, "family": 1, "lot": 1, "end": 1764702900.0}]
+        for ev in ("shrink", "reload"):
+            aw = scored(self.ctx, item("game_event", points=-1, opts={"event": ev}))["items"][0]["awards"]
+            self.assertEqual(len({a["id"] for a in aw}), 2, ev)
+            r = scored(self.ctx, item("game_event", points=-1, opts={"event": ev}), off=[aw[0]["id"]])
+            self.assertEqual(r["total"], -1, ev)
+
+    def test_visits_to_other_lots_arent_reloads(self):
+        """Review I1: a community or vacation lot visit doesn't rewrite the home lot's file: not a reload."""
+        self.assertEqual(self.reload([{"t": 1000, "family": 1, "lot": 99, "end": 1500}])["total"], 0)
+        self.assertEqual(self.reload([{"t": 1000, "family": 1, "lot": 1, "end": 1500}])["total"], -1)
 
     def test_events_after_the_end_dont_count(self):
         self.ctx.changes += [game("family:1", 500, "shrink"), game("family:1", 900, "shrink")]
@@ -407,7 +423,7 @@ class GameEventTests(unittest.TestCase):
         return scored(self.ctx, item("game_event", points=-1, opts={"event": "reload"}))
 
     def test_reload_found_and_saved_visit_isnt(self):
-        r = self.reload([{"t": 1000, "family": 1, "end": 1500}, {"t": 2000, "family": 1, "end": 2600}], [(1, 2300)])
+        r = self.reload([{"t": 1000, "family": 1, "lot": 1, "end": 1500}, {"t": 2000, "family": 1, "lot": 1, "end": 2600}], [(1, 2300)])
         self.assertEqual(ch.reloads(self.ctx, 1), [(1000, 1500)])
         aw = r["items"][0]["awards"]
         self.assertEqual([(a["when"], a["check"]) for a in aw], [(1000, False)])
@@ -416,15 +432,15 @@ class GameEventTests(unittest.TestCase):
 
     def test_reload_after_save_then_load_isnt(self):
         # saved just before leaving, saved as the lot was left (the file written a little after), a short visit
-        loads = [{"t": 1000, "family": 1, "end": 1400}, {"t": 2000, "family": 1, "end": 2400},
-                 {"t": 3000, "family": 1, "end": 3030}]
+        loads = [{"t": 1000, "family": 1, "lot": 1, "end": 1400}, {"t": 2000, "family": 1, "lot": 1, "end": 2400},
+                 {"t": 3000, "family": 1, "lot": 1, "end": 3030}]
         self.assertEqual(self.reload(loads, [(1, 1390), (1, 2500)])["total"], 0)
         self.assertEqual(ch.reloads(self.ctx, 1), [])
         # another household's save doesn't cover this one's visit
-        self.assertEqual(self.reload([{"t": 1000, "family": 1, "end": 1400}], [(2, 1390)])["total"], -1)
+        self.assertEqual(self.reload([{"t": 1000, "family": 1, "lot": 1, "end": 1400}], [(2, 1390)])["total"], -1)
 
     def test_still_on_the_lot_isnt_a_reload(self):
-        self.assertEqual(self.reload([{"t": 1000, "family": 1, "end": None}])["total"], 0)
+        self.assertEqual(self.reload([{"t": 1000, "family": 1, "lot": 1, "end": None}])["total"], 0)
 
     def asp(self, **extra):
         return scored(self.ctx, item("aspiration_change", points=-1), **extra)
@@ -446,10 +462,21 @@ class GameEventTests(unittest.TestCase):
         self.assertEqual([(a["sim"], a["when"]) for a in aw], [(F, 600)])
 
     def test_sophomore_change_not_counted(self):
-        self.ctx.sims[I]["college"] = {"major": "", "semester": 3}
-        self.ctx.changes += [saved(I, 700, "aspiration", "Family", "Romance"),
-                             game(I, 650, "aspiration", "Family → Romance")]
+        """Decided when the change was seen (review I3): still not counted after the Sim moves on to semester 5."""
+        self.ctx.sims[I]["college"] = {"major": "", "semester": 5}
+        self.ctx.changes += [saved(I, 700, "aspiration", "Family", "Romance"), saved(I, 700, "sophomore", "", "Yes"),
+                             game(I, 650, "aspiration_free", "Family → Romance")]
         self.assertEqual(self.asp()["items"][0]["awards"], [])
+        live = scored(self.ctx, item("game_event", points=-1, opts={"event": "aspiration"}))
+        self.assertEqual(live["items"][0]["awards"], [])
+
+    def test_renuyou_in_semester_3_today_still_counts(self):
+        """A Re-Nu-You from before college counts even while the Sim is in semester 3 now (review I3)."""
+        self.ctx.sims[I]["college"] = {"major": "", "semester": 3}
+        self.ctx.changes += [saved(I, 700, "aspiration", "Family", "Romance"), game(D, 650, "aspiration", "Knowledge → Fortune")]
+        self.ctx.sims[D]["college"] = {"major": "", "semester": 3}
+        aw = self.asp()["items"][0]["awards"]
+        self.assertEqual([(a["sim"], a["check"]) for a in aw], [(D, False), (I, True)])
 
 
 class UpgradeTests(unittest.TestCase):

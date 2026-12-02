@@ -208,7 +208,8 @@ local function scan()
             if type(nid) == "number" and nid > 0 then
               if nsims < 40 then sims[id] = nid; nsims = nsims + 1; check_npc(id, nid) end
             else
-              check_npc(id, nid)   -- a visitor without a neighbour id (a Sim Shrink) still counts
+              -- a person without a neighbour id (0) is still looked at; anything that didn't answer isn't asked again
+              if type(nid) == "number" then check_npc(id, nid) end
               notsim[id] = true
             end
           end

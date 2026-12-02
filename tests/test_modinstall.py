@@ -394,7 +394,7 @@ class GameEventsIntoHistory(helpers.TempCase):
             self.store.conn.execute("INSERT INTO hoods (id, name, stamp, ingested_at) VALUES (?,?,?,?)", (self.hood, "Pleasantview", 1.0, 1.0))
             self.store.conn.execute("INSERT INTO sims (hood, guid, data, first_seen, last_seen) VALUES (?,?,?,?,?)",
                                     (self.hood, "aaaa0001", json.dumps({"guid": "aaaa0001", "instance": 24, "first": "Don"}), 1, 1))
-        self.add_family(self.hood, 7, "Lothario", ["aaaa0001"])
+        self.add_family(self.hood, 7, "Lothario", ["aaaa0001"], lot=11)
         self.folder = os.path.join(self.instd["path"], bridge.FOLDER)
         os.makedirs(self.folder, exist_ok=True)
 
@@ -416,6 +416,57 @@ class GameEventsIntoHistory(helpers.TempCase):
         self.assertEqual(got, [("aaaa0001", "aspiration", "Knowledge → Fortune", "game", round(t + 60)),
                                ("family:7", "shrink", "", "game", round(t))])
         self.assertIn("event", {r["field"] for r in self.store.challenge_rows(self.hood)})
+
+    def test_shrink_on_another_lot_isnt_recorded(self):
+        """Review I1: only a Shrink visit to the household's own lot counts (the spec)."""
+        t = time.time() - 300
+        self.put([{"t": t, "event": "npc", "family": 7, "lot": 40, "type": 32, "nid": 70, "name": "N001_User00070 - Shrink"}])
+        self.w._bridge_events()
+        self.assertEqual(self.rows(), [])
+
+    def test_sophomore_marked_when_seen(self):
+        """Review I3: a change seen live for a Sim at college going into semester 3 is University's free one, and
+        so is one a save shows for a Sim in semester 3; both are marked then, not worked out later."""
+        with self.store.lock, self.store.conn:
+            self.store.conn.execute("UPDATE sims SET data=? WHERE guid='aaaa0001'", (json.dumps(
+                {"guid": "aaaa0001", "instance": 24, "first": "Don", "age": "Young Adult", "college": {"major": "", "semester": 2}}),))
+        t = time.time() - 300
+        self.put([{"t": t, "event": "aspiration", "family": 7, "lot": 11, "nid": 24, "name": "N001_User00011 - Don",
+                   "old": 32, "new": 4, "age": 64}])
+        self.w._bridge_events()
+        self.assertEqual([r["old"] for r in self.rows()], ["aspiration_free"])
+        base = {"id": self.hood, "name": "Pleasantview", "families": [{"id": 7, "name": "Lothario", "lot": 11, "funds": 0,
+                                                                        "household": True, "members": ["aaaa0001"]}]}
+        don = {"guid": "aaaa0001", "instance": 24, "first": "Don", "last": "", "age": "Young Adult", "aspiration": "Knowledge",
+               "college": {"major": "", "semester": 2}, "skills": {}, "personality": {}, "family_id": 7, "playable": True,
+               "dead": False, "household": "Lothario", "gender": "Male", "funds": 0, "family_friends": 0, "memories": [],
+               "tree": {"parents": [], "children": [], "spouses": [], "siblings": []}}
+        self.store.ingest(dict(base, stamp=2.0, sims=[don]))
+        self.store.ingest(dict(base, stamp=3.0, sims=[dict(don, aspiration="Fortune", college={"major": "", "semester": 3})]))
+        rows = [(r["field"], round(r["stamp"])) for r in self.store.challenge_rows(self.hood)
+                if r["field"] in ("aspiration", "sophomore") and r["stamp"] >= 2.5]
+        self.assertEqual(sorted(rows), [("aspiration", 3), ("sophomore", 3)])
+
+    def test_events_wait_for_the_save_that_knows_them(self):
+        """Review I4: an event for a Sim (or neighborhood) the tracker hasn't stored yet waits for the next save,
+        and a second event in the same second as one already read still counts."""
+        t = round(time.time()) - 300
+        asp = {"t": t, "event": "aspiration", "family": 7, "lot": 11, "nid": 31, "name": "N001_User00031 - Dina",
+               "old": 1, "new": 4, "age": 19}
+        shrink = {"t": t, "event": "npc", "family": 7, "lot": 11, "type": 32, "nid": 70, "name": "N001_User00070 - Shrink"}
+        self.put([shrink])
+        self.w._bridge_events()
+        self.put([shrink, asp])        # Dina's change, written in the same second, after the first read
+        self.w._bridge_events()
+        self.assertEqual([r["subject"] for r in self.rows()], ["family:7"], "Dina isn't in the stored neighborhood yet")
+        with self.store.lock, self.store.conn:   # the next save has her
+            self.store.conn.execute("INSERT INTO sims (hood, guid, data, first_seen, last_seen) VALUES (?,?,?,?,?)",
+                                    (self.hood, "aaaa0031", json.dumps({"guid": "aaaa0031", "instance": 31, "first": "Dina"}), 2, 2))
+            self.store.conn.execute("UPDATE hoods SET stamp=2.0 WHERE id=?", (self.hood,))
+        self.w._bridge_events()
+        self.assertEqual(sorted(r["subject"] for r in self.rows()), ["aaaa0031", "family:7"])
+        self.w._bridge_events()
+        self.assertEqual(len(self.rows()), 2)
 
     def test_events_read_once(self):
         t = time.time() - 300

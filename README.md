@@ -215,12 +215,14 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   twins?). Points from before the tracker say **before the tracker**, because
   the game keeps no date for them.
 - **🎮 Seen in the game:** with TS2 Extender and the tracker bridge (🧵 Custom
-  Content → Game mods → Update the bridge), Sim Shrink visits, reloads (a lot
-  left without saving, after a minute or more there) and Re-Nu-You aspiration
-  changes count by themselves as you play, even when the tracker isn't open.
-  A game that closed unexpectedly also looks like a reload: untick it. Growing
-  up and University's free sophomore change aren't counted. Counts you kept by
-  hand before still count beside them.
+  Content → Game mods → Update the bridge), Sim Shrink visits to the
+  household's lot, reloads (the household's own lot left without saving,
+  after a minute or more there) and Re-Nu-You aspiration changes count by
+  themselves as you play, even when the tracker isn't open. A game that closed
+  unexpectedly also looks like a reload, and so can a visit saved more than
+  once while the tracker was closed (only the lot's last save time is kept):
+  untick those. Growing up and University's free sophomore change aren't
+  counted. Counts you kept by hand before still count beside them.
 - **You keep track** of what neither the saves nor the game show (Kaching and
   Motherlode, since the tracker can't see money change while you play; ghost
   colours…) with − and + or a tick. **Edit items** changes the

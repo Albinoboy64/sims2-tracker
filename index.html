@@ -5649,7 +5649,9 @@ function describe(c) {
     case "event":   // seen in the game through the tracker bridge (bridge 3)
       if (c.old === "shrink") return `🛋 Sim Shrink visit${c.new ? ` at ${esc(c.new)}` : ""} <span class="hint">(seen in the game)</span>`;
       if (c.old === "aspiration") return `🧪 Re-Nu-You? ${esc(c.new)} <span class="hint">(aspiration changed in the game)</span>`;
+      if (c.old === "aspiration_free") return `🎓 Aspiration changed: ${esc(c.new)} <span class="hint">(University's free sophomore change)</span>`;
       return `🎮 ${esc(c.old)}${c.new ? ": " + esc(c.new) : ""}`;
+    case "sophomore": return "🎓 Sophomore year: University's free aspiration change";
     case "goal": return `🏆 Achieved their custom goal: <b>${esc(c.new)}</b>`;
     case "custom_ltw": return c.new ? `🎯 Custom goal set: ${esc(c.new)}` : `Custom goal removed (was ${esc(c.old)})`;
     case "best": return c.new ? `⭐ Became best friends with ${esc(c.new)}` : `No longer best friends with ${esc(c.old)}`;
@@ -7553,13 +7555,14 @@ function chalItemHtml(it, x, d) {
   let ctl = "", note = "";
   if (it.kind === "manual_count" || it.kind === "game_event") ctl = `<span class="chal-count"><button class="btn small" data-chal-count="${it.id}" data-d="-1" aria-label="One less">−</button> <b>${chalNum(d.manual[it.id] || 0)}</b> <button class="btn small" data-chal-count="${it.id}" data-d="1" aria-label="One more">+</button></span>`;
   if (it.kind === "manual_check") ctl = `<label><input type="checkbox" data-chal-tick="${it.id}" ${d.checks[it.id] ? "checked" : ""}> done</label>`;
-  const game = it.kind === "game_event", from = game ? "seen in the game" : "from your saves";
+  const game = it.kind === "game_event", from = game ? "seen in the game" : it.kind === "aspiration_change" ? "from your saves and the game" : "from your saves";
+  const counted = it.awards.filter(a => !a.id.endsWith(":count")).length, mine = it.awards.length > counted;
   if (game) {   // seen through the tracker bridge (bridge 3); − / + keeps a count by hand beside it (from before the bridge)
     const br = fbState[current]?.bridge;
     if (br && !(br.installed && br.current)) note = `<small class="hint">This needs the tracker bridge (Update the bridge in 🧵 Custom Content → Game mods). Until then, count with − / +.</small>`;
   }
   if (it.kind === "manual_count" && /kaching|motherlode/i.test(it.label)) note = `<small class="hint">The tracker can't see money change while you play (only at a save), so you keep this count.</small>`;
-  const aws = it.auto ? (it.awards.length ? `<details><summary>${it.awards.length} ${from}</summary><ul class="chal-awards">${it.awards.map(a => chalAwardHtml(a, d)).join("")}</ul></details>` : `<small class="hint">Nothing ${game ? "seen in the game" : "in your saves"} yet</small>`) : "";
+  const aws = it.auto ? (it.awards.length ? `<details><summary>${counted} ${from}${mine ? ", and your count" : ""}</summary><ul class="chal-awards">${it.awards.map(a => chalAwardHtml(a, d)).join("")}</ul></details>` : `<small class="hint">Nothing ${game ? "seen in the game" : "in your saves"} yet</small>`) : "";
   return `<div class="chal-item${x.on === false ? " off" : ""}"><div class="chal-row"><span>${esc(it.label)}${x.on === false ? " (switched off)" : ""}</span>${ctl}<b class="chal-pts">${pts}</b></div>${note}${aws}</div>`;
 }
 function chalAwardHtml(a, d) {

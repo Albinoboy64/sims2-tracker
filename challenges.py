@@ -483,21 +483,19 @@ def memories_of(ctx, g):
 
 
 def reloads(ctx, fam_id):
-    """[(t, end)]: the household's lot visits of a minute or more that ended without the game saving their lot
-    (a save up to two minutes after leaving counts: the file is written as the lot closes). A visit still going
-    isn't one; a game that closed unexpectedly looks like one (the player unticks it)."""
+    """[(t, end)]: the household's visits of a minute or more to its own lot that ended without the game saving
+    that lot (a save up to two minutes after leaving counts: the file is written as the lot closes). A visit still
+    going isn't one; a game that closed unexpectedly looks like one (the player unticks it). Visits to other lots
+    (community, downtown, vacation) aren't: their saves don't show in the home lot's file."""
+    home = (_family(ctx, fam_id) or {}).get("lot")
     saves = [t for f, t in ctx.plays if f == fam_id]
     return [(v["t"], v["end"]) for v in ctx.loads
-            if v["family"] == fam_id and v["end"] is not None and v["end"] - v["t"] >= 60
+            if v["family"] == fam_id and home is not None and v.get("lot") == home
+            and v["end"] is not None and v["end"] - v["t"] >= 60
             and not any(v["t"] < t <= v["end"] + 120 for t in saves)]
 
 
 GROWN = ("Teen", "Young Adult", "Adult", "Elder")
-
-
-def _sophomore(sim):
-    """At college in the 3rd semester: University's free aspiration change (the official rules don't count it)."""
-    return ((sim or {}).get("college") or {}).get("semester") == 3
 
 
 def _award(item, key, sim, text, when=None, units=1, check=False):
@@ -743,7 +741,7 @@ class _Run:
         """Aspiration changes the bridge saw in the game (Re-Nu-You), of Sims living here then."""
         return [r for r in self.ctx.changes
                 if r["field"] == "event" and r["old"] == "aspiration" and self._in_time(r["stamp"])
-                and _lived(self.spans, r["subject"], _when(r["stamp"])) and not _sophomore(self.ctx.sims.get(r["subject"]))]
+                and _lived(self.spans, r["subject"], _when(r["stamp"]))]   # "aspiration_free": University's, not counted
 
     def _asp_award(self, it, r, check):
         detail = r["new"] if r["field"] == "event" else f"{r['old']} to {r['new']}"
@@ -756,13 +754,15 @@ class _Run:
         was seen making (a live event of that Sim since the save before) is the same one, counted once."""
         live = self._live_asp()
         saves = sorted({r["stamp"] for r in self.ctx.changes if r.get("source", "save") == "save"})
+        # University's free sophomore change, marked by the save that showed it (db.ingest): not counted
+        free = {(r["subject"], r["stamp"]) for r in self.ctx.changes if r["field"] == "sophomore"}
         out = [self._asp_award(it, r, False) for r in live]
         for r in self.ctx.changes:
             if (r["field"] != "aspiration" or r.get("source", "save") != "save" or not r["old"] or r["old"] == "Grow Up"
                     or not self._in_time(r["stamp"]) or not _lived(self.spans, r["subject"], _when(r["stamp"]))):
                 continue
             sim = self.ctx.sims.get(r["subject"]) or {}
-            if sim.get("age") not in GROWN or _sophomore(sim):
+            if sim.get("age") not in GROWN or (r["subject"], r["stamp"]) in free:
                 continue
             prior = [t for t in saves if t < r["stamp"]]
             before = max(prior) if prior else None
@@ -780,12 +780,12 @@ class _Run:
         out = []
         if ev == "shrink":
             subj = f"family:{self.c['fam']}"
-            out = [_award(it, f"t{r['stamp']:g}", None, "Sim Shrink visit" + (f" at {r['new']}" if r["new"] else ""),
+            out = [_award(it, f"t{r['stamp']!r}", None, "Sim Shrink visit" + (f" at {r['new']}" if r["new"] else ""),
                           _when(r["stamp"]))
                    for r in self.ctx.changes
                    if r["field"] == "event" and r["old"] == "shrink" and r["subject"] == subj and self._in_time(r["stamp"])]
         elif ev == "reload":
-            out = [_award(it, f"t{t:g}", None, "Lot left without saving (untick if you quit for a glitch)", _when(t))
+            out = [_award(it, f"t{t!r}", None, "Lot left without saving (untick if you quit for a glitch)", _when(t))
                    for t, _ in reloads(self.ctx, self.c["fam"]) if self._in_time(t)]
         elif ev == "aspiration":
             out = [self._asp_award(it, r, False) for r in self._live_asp()]

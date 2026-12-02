@@ -43,7 +43,7 @@ LABELS = {"memory": "Memory", "first": "First name", "last": "Last name", "age":
           "undo": "Save restored from backup (older tracker)",
           "note_added": "Note added", "note_edited": "Note edited", "note_deleted": "Note deleted",
           "heir": "Heir", "grade": "School grade", "major": "College major", "attracted_to": "Attracted to", "rotation_order": "Rotation order", "best": "Best friends", "crush": "Crush", "love": "In love", "enemy": "Enemies",
-          "event": "In the game"}
+          "event": "In the game", "sophomore": "Sophomore year"}
 
 # Relationship states logged in the history (bit in the game's relationship flags -> field)
 REL_EVENTS = {"crush": 1 << 0, "love": 1 << 1, "best": 1 << 5, "enemy": 1 << 7}
@@ -622,6 +622,9 @@ class Store:
                         continue
                     if _fmt(a) != _fmt(b):
                         log.append((g, field, a, b))
+                if (not stray and _fmt(before.get("aspiration")) != _fmt(s.get("aspiration"))
+                        and (s.get("college") or {}).get("semester") == 3):
+                    log.append((g, "sophomore", "", "Yes"))   # University's free aspiration change (challenges)
                 if "memories" in before and not stray:
                     log.extend((g, "memory", kind, other) for kind, other in new_memories(before["memories"], s.get("memories") or []))
                 if prev["gone"] and not stray:
@@ -788,7 +791,7 @@ class Store:
         with self.lock:
             return [dict(r) for r in self.conn.execute(
                 "SELECT subject, stamp, field, old, new, source FROM changes WHERE hood=? AND field IN "
-                "('household', 'new', 'dead', 'past', 'memory', 'aspiration', 'event') AND source IN ('save', 'past', 'game') "
+                "('household', 'new', 'dead', 'past', 'memory', 'aspiration', 'event', 'sophomore') AND source IN ('save', 'past', 'game') "
                 "ORDER BY stamp, id", (hood,))]
 
     def add_game_events(self, hood, rows):

@@ -351,7 +351,7 @@
         openPanel({kind: "challenge", id: "c0ffee03", tab: "score"});
         await until(() => q('#dBody [data-chal-count="00000001"][data-d="1"]'), "− / + on a game event item");
         const body = q("#dBody").textContent;
-        ok(/2 seen in the game/.test(body), "awards say where they came from: " + body.slice(0, 300));
+        ok(/1 seen in the game, and your count/.test(body), "awards say where they came from: " + body.slice(0, 300));
         ok(/untick if you quit for a glitch/.test(body), "the reload award");
         ok(/needs the tracker bridge \(Update the bridge in 🧵 Custom Content → Game mods\)/.test(body), "the bridge note when the bridge is old");
         ok(/can't see money change/.test(body), "Kaching says why it's counted by hand");

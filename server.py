@@ -223,11 +223,18 @@ class Watcher(threading.Thread):
             if done > seen:
                 self.store.set_setting(key, done)
 
-    def _bridge_events(self):
+    EVENTS_WAIT = 2 * 86400   # how long an event waits for a save that knows its neighborhood, household or Sim
+
+    def _bridge_events(self, now=None):
         """Bridge 3's events (a Sim Shrink arriving, an aspiration changing on the lot) become History rows
         (source "game", field "event") in their neighborhood, found by the folder code in a Sim's name. A household
-        event's subject is "family:<id>"; an aspiration change's is the Sim (by neighbour id in the stored
-        neighborhood). Events of a neighborhood or Sim the tracker hasn't stored yet are passed over."""
+        event's subject is "family:<id>" and counts only on the household's own lot; an aspiration change's subject
+        is the Sim (by neighbour id in the stored neighborhood). An event for a neighborhood, household or Sim the
+        tracker hasn't stored yet (new since the last save) waits for a save that has it, up to two days. Events in
+        the same second as the last one read are read too; add_game_events keeps them from doubling."""
+        now = now or time.time()
+        done = self.__dict__.setdefault("_events_done", set())
+        cache = self.__dict__.setdefault("_events_hoods", {})
         for inst in self.store.instances():
             if not inst["enabled"] or not inst["available"]:
                 continue
@@ -235,29 +242,46 @@ class Watcher(threading.Thread):
                 continue
             key = f"events_seen:{inst['id']}"
             seen = self.store.setting(key, 0) or 0
-            fresh = [e for e in bridge.read_events(inst["path"]) if e["t"] > seen]
+            ek = lambda e: (inst["id"], e["t"], e["event"], e["nid"], e["name"])   # noqa: E731
+            fresh = [e for e in bridge.read_events(inst["path"]) if e["t"] >= seen and ek(e) not in done]
             if not fresh:
                 continue
-            by_hood, hoods = {}, {}
+            by_hood, waiting = {}, []
             for e in fresh:
                 hood = f"{inst['id']}~{e['folder']}"
-                if hood not in hoods:
-                    hoods[hood] = self.store.hood(hood) if self.store.stamp(hood) is not None else None
-                h = hoods[hood]
-                if not h:
-                    continue
+                stamp = self.store.stamp(hood)
+                if stamp is not None and (hood not in cache or cache[hood][0] != stamp):
+                    cache[hood] = (stamp, self.store.hood(hood))
+                h = cache[hood][1] if stamp is not None else None
+                row = None
                 if e["event"] == "npc":
-                    lot = next((l.get("name") or "" for l in h.get("lots") or [] if l.get("id") == e["lot"]), "")
-                    by_hood.setdefault(hood, []).append((f"family:{e['family']}", e["t"], "shrink", lot))
+                    fam = next((f for f in h["families"] if f["id"] == e["family"]), None) if h else None
+                    if fam and (e["lot"] is None or fam.get("lot") != e["lot"]):
+                        done.add(ek(e))
+                        continue   # only a visit to the household's own lot counts
+                    if fam:
+                        lot = next((l.get("name") or "" for l in h.get("lots") or [] if l.get("id") == e["lot"]), "")
+                        row = (f"family:{e['family']}", e["t"], "shrink", lot)
                 else:
-                    sim = next((s for s in h["sims"] if s.get("instance") == e["nid"]), None)
+                    sim = next((s for s in h["sims"] if s.get("instance") == e["nid"]), None) if h else None
                     if sim:
                         names = sims2data.ASPIRATIONS
                         detail = f"{names.get(e['old'], e['old'])} → {names.get(e['new'], e['new'])}"
-                        by_hood.setdefault(hood, []).append((sim["guid"], e["t"], "aspiration", detail))
+                        # at college going into (or in) semester 3: University's free sophomore change, not Re-Nu-You
+                        sem = (sim.get("college") or {}).get("semester")
+                        row = (sim["guid"], e["t"], "aspiration_free" if sem in (2, 3) else "aspiration", detail)
+                if row:
+                    by_hood.setdefault(hood, []).append(row)
+                    done.add(ek(e))
+                elif now - e["t"] > self.EVENTS_WAIT:
+                    done.add(ek(e))       # waited long enough: never placed
+                else:
+                    waiting.append(e["t"])
             for hood, rows in by_hood.items():
                 self.store.add_game_events(hood, rows)
-            self.store.set_setting(key, max(e["t"] for e in fresh))
+            mark = min(waiting) if waiting else max(e["t"] for e in fresh)
+            if mark != seen:
+                self.store.set_setting(key, mark)
 
     # ---------- locations ----------
     def find_locations(self):

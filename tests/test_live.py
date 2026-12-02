@@ -400,7 +400,7 @@ class BridgeEventsTest(unittest.TestCase):
         where it stopped, so the whole lot is covered; a Shrink that gives no neighbour id still counts."""
         crowd = list(range(1000, 4000))          # 3,000 things on the first tiles
         far = {(9, 9): [400]}
-        self.sims[400] = {"name": "NPC - Unique - Therapist - AspirationFailure", 31: None, 155: self.SHRINK}   # no 31
+        self.sims[400] = {"name": "NPC - Unique - Therapist - AspirationFailure", 31: 0, 155: self.SHRINK}   # id 0
         tiles = self.world_tiles = {}
         for i, o in enumerate(crowd):
             tiles.setdefault((0, i % 10), []).append(o)
@@ -409,7 +409,9 @@ class BridgeEventsTest(unittest.TestCase):
         self.frames(200)
         e = self.events("npc")
         self.assertEqual(len(e), 1, e)
-        self.assertIsNone(e[0]["nid"])
+        self.assertEqual(e[0]["nid"], 0)
+        # review I5: things that aren't people (no answer to the neighbour id) are never asked anything else
+        self.assertEqual([c for c in self.calls if c[0] == "person" and c[1] in crowd and c[2] != 31], [])
 
     def test_live_json_says_what_the_scan_saw(self):
         """For finding out in the game why a visitor wasn't noted: scans so far, the row reached, objects seen,
