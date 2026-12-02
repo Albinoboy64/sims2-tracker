@@ -30,13 +30,14 @@ CSC = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
 # Parts of Python the tracker never uses (keeps the download small). The tracker has no
 # windows of its own (the page runs in Edge; the folder picker is Windows' own), so the
-# Tk toolkit goes too, as do test, packaging, async and debugging modules.
+# Tk toolkit goes too, as do test, packaging, async and debugging modules. (concurrent and multiprocessing
+# stay: the 3D faces read the game's files with helper processes the first time; see face3d.Install._build.)
 SKIP_DIRS = {"test", "tests", "idlelib", "turtledemo", "ensurepip", "site-packages", "__pycache__", "lib2to3",
              "pydoc_data", "Doc", "Scripts", "include", "libs", "Tools", "demos", "tzdata", "tcl", "tkinter",
-             "venv", "unittest", "asyncio", "concurrent", "multiprocessing", "_pyrepl", "xmlrpc", "wsgiref",
+             "venv", "unittest", "asyncio", "_pyrepl", "xmlrpc", "wsgiref",
              "curses", "dbm", "zoneinfo", "tomllib", "sysconfigdata"}
 SKIP_FILES = {"python_d.exe", "pythonw_d.exe", "NEWS.txt", "_tkinter.pyd", "tcl86t.dll", "tk86t.dll",
-              "_asyncio.pyd", "_multiprocessing.pyd", "_overlapped.pyd", "_zstd.pyd", "winsound.pyd", "_ctypes_test.pyd",
+              "_asyncio.pyd", "_overlapped.pyd", "_zstd.pyd", "winsound.pyd", "_ctypes_test.pyd",
               # never loaded (checked with a full run of every feature, 2026-12-01)
               "_decimal.pyd", "_zoneinfo.pyd", "_remote_debugging.pyd", "_wmi.pyd", "_uuid.pyd",
               "turtle.py", "pydoc.py", "doctest.py", "_pydecimal.py", "pdb.py", "py.ico", "pyc.ico", "pyd.ico"}

@@ -49,7 +49,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.60"
+VERSION = "6.61"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -1027,19 +1027,19 @@ class Handler(BaseHTTPRequestHandler):
         with app.planner_lock:
             app.planner_used = time.time()
             if app.planner is None:
-                app.planner = face3d.Planner(self.watcher.data_dir)
+                app.planner = face3d.Planner(self.watcher.data_dir, self.watcher.game_started)
             return app.planner
 
     def _face3d(self, path, qs):
         planner = self._get_planner()
         if path == "/api/face3d/status":
             return self._send(200, self._planner_start(planner, "retry" in qs))
-        m = re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.png", path)
-        if m:
-            img = planner.texture_png(m.group(1))
-            if not img:
+        m = re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.bin", path)
+        if m:   # a texture as the game stores it; the page decodes it (see f3dTex in index.html)
+            data = planner.texture(m.group(1))
+            if not data:
                 return self._send(404, {"error": "no picture"})
-            return self._send(200, img, "image/png", {"Cache-Control": "private, max-age=86400"})
+            return self._send(200, data, "application/octet-stream", {"Cache-Control": "private, max-age=86400"})
         m = re.fullmatch(r"/api/face3d/([^/]+)/([0-9a-f]{8})/([0-9a-f]{8})\.json", path)
         if not m:
             return self._send(404, {"error": "not found"})

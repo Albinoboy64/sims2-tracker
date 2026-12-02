@@ -1264,6 +1264,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.61", ["👶 No more gaps under the hair: each hairstyle's solid base is drawn solid, as in the game, with only the strands on top soft-edged. Dark hair now looks as dark as in the game's portraits.",
+            "⚡ Much faster 3D faces: the first time takes seconds instead of half a minute (several processor cores read the game's files, at the lowest priority so a running game is never slowed), and each new child or outfit appears in about half a second. The game's textures are now unpacked by the tracker's window itself, which takes moments.",
+            "Rating similar faces for a whole neighborhood is faster too."], []],
   ["6.60", ["👕 Necks and shoulders on every 3D face in the Baby Planner, dressed like the game: the parents in their own outfits as the game saved them, the child in one of the game's outfits at every age.",
             "Choose the kind of outfit (everyday, formal, pyjamas, swimwear, athletic or outerwear) and press 👕 Other outfits for different ones. The parents switch to their own saved outfit of that kind.",
             "Framed like the game's portraits, with the skin at the neck matching the face."],
@@ -4332,9 +4335,11 @@ void main() {
 const F3D_FS = `precision mediump float; uniform sampler2D tex; uniform float cut; varying vec2 vt; varying vec3 vn;
 void main() {
   vec4 c = texture2D(tex, vt);
-  if (c.a < cut - 0.12) discard;   // hair: the edge band left is smoothed by alpha-to-coverage (see f3dView)
+  // cut < 0: solid (skin, outfits, the hair's solid base); cut = 0: soft hair strands, blended by their own
+  // transparency (the game's "blend" hair materials); cut > 0: cut out there (alpha-tested materials)
+  if (cut >= 0.0 && c.a < max(cut - 0.12, 0.04)) discard;
   vec3 n = normalize(vn);
-  if (cut > 0.0 && n.y < -0.2) n = -n;
+  if (cut >= 0.0 && n.y < -0.2) n = -n;
   vec3 v = vec3(0.0, 1.0, 0.0), dif = vec3(0.0), spec = vec3(0.0);
   vec3 L[5]; vec3 K[5];
   L[0] = normalize(vec3(0.60, 0.80, 0.05));  K[0] = 1.6 * vec3(1.0, 1.0, 0.88);   // key
@@ -4344,11 +4349,65 @@ void main() {
   L[4] = normalize(vec3(-0.23, 0.92, -0.31)); K[4] = 0.3 * vec3(0.88, 0.9, 1.0);  // eye fill
   for (int i = 0; i < 5; i++) {
     dif += K[i] * max(dot(n, L[i]), 0.0);
-    spec += K[i] * 0.099 * pow(max(dot(n, normalize(L[i] + v)), 0.0), 2.0);
+    if (i == 0) spec += K[i] * 0.099 * pow(max(dot(n, normalize(L[i] + v)), 0.0), 2.0);   // shine from the key light only: matches the game's portraits (dark hair stays dark)
   }
   vec3 col = min(c.rgb * min(F3D_EXPOSURE * dif, vec3(1.0)) + F3D_EXPOSURE * spec, vec3(1.0));
-  gl_FragColor = vec4(col, cut > 0.0 ? clamp((c.a - cut) / 0.24 + 0.5, 0.0, 1.0) : 1.0);
+  gl_FragColor = vec4(col, cut > 0.0 ? clamp((c.a - cut) / 0.24 + 0.5, 0.0, 1.0) : cut == 0.0 ? c.a : 1.0);
 }`.replace(/F3D_EXPOSURE/g, "0.8");   // overall brightness, matched by eye to the game's own portraits of the same Sims
+/* A game texture as a canvas: fetched once as the game stores it (DXT1/3/5 blocks or plain RGBA, see
+   Planner._png in face3d.py), decoded here (in the browser, off the tracker's own process) and shared by every
+   face that uses it. Null if it can't be had. */
+const F3D_TEX = new Map();
+function f3dTex(id) {
+  if (!F3D_TEX.has(id)) {
+    if (F3D_TEX.size > 80) F3D_TEX.delete(F3D_TEX.keys().next().value);   // about 80 MB at most
+    F3D_TEX.set(id, fetch(`/api/face3d/tex/${encodeURIComponent(id)}.bin`).then(r => r.ok ? r.arrayBuffer() : null).then(buf => {
+      if (!buf || buf.byteLength < 16) return null;
+      const v = new DataView(buf);
+      if (v.getUint32(0, true) !== 0x58543253) return null;   // "S2TX"
+      const w = v.getUint32(4, true), h = v.getUint32(8, true), fmt = v.getUint32(12, true);
+      const data = new Uint8Array(buf, 16), rgba = fmt ? f3dDxt(data, w, h, fmt) : new Uint8ClampedArray(buf, 16, w * h * 4);
+      const cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      cv.getContext("2d").putImageData(new ImageData(rgba, w, h), 0, 0);
+      return cv;
+    }).catch(() => null));
+  }
+  return F3D_TEX.get(id);
+}
+/* DXT1 (4), DXT3 (5) and DXT5 (8) blocks to RGBA: the same as face3d.dxt_decode. */
+function f3dDxt(d, w, h, fmt) {
+  const out = new Uint8ClampedArray(w * h * 4), bs = fmt === 4 ? 8 : 16;
+  const c565 = c => [((c >> 11) & 31) * 255 / 31 | 0, ((c >> 5) & 63) * 255 / 63 | 0, (c & 31) * 255 / 31 | 0];
+  let o = 0;
+  for (let by = 0; by < h; by += 4) for (let bx = 0; bx < w; bx += 4) {
+    const co = fmt === 4 ? o : o + 8;
+    const c0 = d[co] | d[co + 1] << 8, c1 = d[co + 2] | d[co + 3] << 8;
+    const bits = (d[co + 4] | d[co + 5] << 8 | d[co + 6] << 16 | d[co + 7] << 24) >>> 0;
+    const a = c565(c0), b = c565(c1);
+    let pal, tr = -1;
+    if (c0 > c1 || fmt !== 4) pal = [a, b, a.map((x, i) => (2 * x + b[i]) / 3 | 0), a.map((x, i) => (x + 2 * b[i]) / 3 | 0)];
+    else { pal = [a, b, a.map((x, i) => (x + b[i]) / 2 | 0), [0, 0, 0]]; tr = 3; }
+    const alpha = new Array(16);
+    if (fmt === 5) for (let k = 0; k < 16; k++) alpha[k] = ((d[o + (k >> 1)] >> (4 * (k & 1))) & 15) * 17;
+    else if (fmt === 8) {
+      const a0 = d[o], a1 = d[o + 1], ap = [a0, a1];
+      if (a0 > a1) for (let k = 0; k < 6; k++) ap.push(((6 - k) * a0 + (k + 1) * a1) / 7 | 0);
+      else { for (let k = 0; k < 4; k++) ap.push(((4 - k) * a0 + (k + 1) * a1) / 5 | 0); ap.push(0, 255); }
+      let lo = d[o + 2] | d[o + 3] << 8 | d[o + 4] << 16, hi = d[o + 5] | d[o + 6] << 8 | d[o + 7] << 16;
+      for (let k = 0; k < 16; k++) alpha[k] = ap[k < 8 ? (lo >> (3 * k)) & 7 : (hi >> (3 * (k - 8))) & 7];
+    } else for (let k = 0; k < 16; k++) alpha[k] = ((bits >>> (2 * k)) & 3) === tr ? 0 : 255;
+    for (let k = 0; k < 16; k++) {
+      const x = bx + (k & 3), y = by + (k >> 2);
+      if (x < w && y < h) {
+        const c = pal[(bits >>> (2 * k)) & 3], q = 4 * (y * w + x);
+        out[q] = c[0]; out[q + 1] = c[1]; out[q + 2] = c[2]; out[q + 3] = alpha[k];
+      }
+    }
+    o += bs;
+  }
+  return out;
+}
 /* A face's width and height in the game's units (metres): a toddler's face is about 0.13 x 0.16, an adult's
    0.17 x 0.24 (the game's own head meshes). */
 function f3dSize(stage) {
@@ -4406,7 +4465,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     }
     const buf = data => { const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return bb; };
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tri, gl.STATIC_DRAW);
-    return {pos, p: buf(pos), t: buf(uv), n: buf(nor), i: ib, count: tri.length, tex: null};
+    return {pos, p: buf(pos), t: buf(uv), n: buf(nor), i: ib, count: tri.length, tex: null, solid: m.solid};
   };
   // drawn in this order: the outfit (neck and shoulders), the face over the top of its neck, then the hair
   const face = Object.assign(build(stage.face), {kind: "face"});
@@ -4445,11 +4504,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   const texFor = (part, ids) => {
     const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
     if (!list.length) return;
-    Promise.all(list.map(id => new Promise(ok => {
-      const img = new Image();
-      img.onload = () => ok(img); img.onerror = () => ok(null);
-      img.src = `/api/face3d/tex/${encodeURIComponent(id)}.png`;
-    }))).then(imgs => {
+    Promise.all(list.map(f3dTex)).then(imgs => {
       if (!imgs[0] || gl.isContextLost()) return;
       if (imgs.length === 1) return upload(part, imgs[0]);
       // the face's layers painted over the skin in the game's order, each stretched to the skin's size
@@ -4469,14 +4524,22 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     gl.uniform4f(loc.rot, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
     parts.forEach(pt => {
       if (!pt.tex) return;
-      const hair = pt.kind === "hair";
-      gl.uniform1f(loc.cut, hair ? 0.5 : -1.0);
-      if (hair) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);   // smooth hair edges
       gl.bindTexture(gl.TEXTURE_2D, pt.tex);
       for (const [a, b, size] of [[loc.p, pt.p, 3], [loc.t, pt.t, 2], [loc.n, pt.n, 3]]) {
         gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
       }
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i); gl.drawElements(gl.TRIANGLES, pt.count, gl.UNSIGNED_SHORT, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i);
+      // the hair's solid base (its first `solid` indices) like skin, then its strands soft-edged with
+      // alpha-to-coverage; with no split known, the whole hairstyle is cut out as before
+      const solid = pt.kind === "hair" ? Math.min(pt.solid ?? 0, pt.count) : pt.count;
+      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.uniform1f(loc.cut, -1.0);
+      if (solid) gl.drawElements(gl.TRIANGLES, solid, gl.UNSIGNED_SHORT, 0);
+      if (solid < pt.count) {
+        gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        gl.uniform1f(loc.cut, pt.solid == null ? 0.5 : 0.0);
+        gl.drawElements(gl.TRIANGLES, pt.count - solid, gl.UNSIGNED_SHORT, solid * 2);
+      }
     });
   }, close() { gl.getExtension("WEBGL_lose_context")?.loseContext(); }};
   texFor(face, stage.tex);

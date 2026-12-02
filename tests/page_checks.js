@@ -252,6 +252,15 @@
       eq(missing.filter(m => !/#locMenu/.test(m)), [], "steps pointing at nothing");
     });
 
+    await check("3D faces: the page decodes the game's textures exactly as face3d.dxt_decode does", async () => {
+      // blocks and the RGBA face3d.dxt_decode gives for them (DXT1 with 4 colours, DXT1 with see-through, DXT5, DXT3)
+      const cases = {"d1":[[0,248,31,0,228,27,170,85],[255,0,0,255,0,0,255,255,170,0,85,255,85,0,170,255,85,0,170,255,170,0,85,255,0,0,255,255,255,0,0,255,170,0,85,255,170,0,85,255,170,0,85,255,170,0,85,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255]],"d1t":[[31,0,0,248,228,255,0,0],[0,0,255,255,255,0,0,255,127,0,127,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255]],"d5":[[255,0,136,198,250,0,0,0,0,248,31,0,228,27,170,85],[255,0,0,255,0,0,255,0,170,0,85,218,85,0,170,182,85,0,170,145,170,0,85,109,0,0,255,72,255,0,0,36,170,0,85,255,170,0,85,255,170,0,85,255,170,0,85,255,0,0,255,255,0,0,255,255,0,0,255,255,0,0,255,255]],"d3":[[16,50,84,118,152,186,220,254,0,248,31,0,228,27,170,85],[255,0,0,0,0,0,255,17,170,0,85,34,85,0,170,51,85,0,170,68,170,0,85,85,0,0,255,102,255,0,0,119,170,0,85,136,170,0,85,153,170,0,85,170,170,0,85,187,0,0,255,204,0,0,255,221,0,0,255,238,0,0,255,255]]};
+      for (const [name, fmt] of [["d1", 4], ["d1t", 4], ["d5", 8], ["d3", 5]]) {
+        const [block, want] = cases[name];
+        eq([...f3dDxt(new Uint8Array(block), 4, 4, fmt)], want, `${name} decoded differently`);
+      }
+    });
+
     await check("What's new lists every version since the one last used, and has this version", async () => {
       ok(WHATS_NEW.some(([v]) => v === pageVersion), `no WHATS_NEW entry for version ${pageVersion}: add one with each release`);
       ok(WHATS_NEW.every(([v], i) => !i || vCmp(WHATS_NEW[i - 1][0], v) > 0), "WHATS_NEW isn't newest first");

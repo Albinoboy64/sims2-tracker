@@ -589,6 +589,14 @@ data folder.
   that age and kind (no parts flagged hidden from Create-a-Sim, no costumes or
   uniforms, no university-only clothes for adults). Fatness and fitness aren't
   shown.
+- Speed: the first time, the game's 3D files are read by up to 8 helper processes
+  at Windows' idle priority (2 while The Sims 2 runs; one core if helpers can't
+  start), so it takes seconds; the game only ever gets processor time they
+  don't. Textures are sent as the game stores them (DXT blocks) and unpacked in
+  the page, and each face's fit to the game's templates and sliders reuses one
+  solved matrix, so a new child takes about half a second. Hairstyles are drawn
+  as the game's materials say: the solid base (no blending) solid, the strands
+  blended by their own transparency.
 - Known gaps: the secondary aspiration hasn't been checked against a real one
   yet; the newest
   supernatural turn-ons aren't read. The lightning bolts themselves aren't stored

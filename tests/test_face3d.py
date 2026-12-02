@@ -78,10 +78,10 @@ class Face3dTests(unittest.TestCase):
     def test_server_rejects_bad_input(self):
         import server
         self.assertTrue(server.Handler._face3d)
-        for bad in ("/api/face3d/1~E001/zz/00000000.json", "/api/face3d/tex/../../x.png"):
+        for bad in ("/api/face3d/1~E001/zz/00000000.json", "/api/face3d/tex/../../x.bin"):
             import re
             self.assertIsNone(re.fullmatch(r"/api/face3d/([^/]+)/([0-9a-f]{8})/([0-9a-f]{8})\.json", bad) if "tex" not in bad
-                              else re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.png", bad))
+                              else re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.bin", bad))
 
     def test_blue_eyes_named_right(self):
         # matched to the eye texture the game draws for ~1,100 Sims (2026-12-01)
@@ -166,6 +166,34 @@ class Face3dTests(unittest.TestCase):
         V = face3d.place(h, [(0.5, 0, 0)] * 6)
         self.assertEqual(V[:3], [[1, 0, 0], [0, 1, 0], [-1, 0, 0]], "the ring at the bottom of the neck doesn't move")
         self.assertEqual(V[3], [1.5, 0, 1])
+
+    def test_hair_solid_base_first(self):
+        self.assertTrue(face3d.solid_group("hair") and face3d.solid_group("noblend"))
+        self.assertFalse(any(face3d.solid_group(n) for n in ("alpha5", "hair_alpha3", "hairalpha11", "bangs_l1")))
+        m = face3d.Mesh(gmdc_bytes([(0, 0, 0), (1, 0, 0), (0, 0, 1)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]))
+        m.groups, m.group_sizes, m.t, m.n = ["alpha5", "hair"], [1, 1], [(0, 1, 2), (2, 1, 0)], []
+        j = face3d.hair_json(m)
+        self.assertEqual(j["solid"], 3)
+        import base64
+        self.assertEqual(struct.unpack("<6H", base64.b64decode(j["tri"])), (2, 1, 0, 0, 1, 2), "the solid base comes first")
+
+    def test_index_batches_join_like_one_pass(self):
+        a = {"gmdc": {"head": [3, 10, 5, 0]}, "tex": {}, "gzps": {"g:1": ["hair_a", 3, "", 1]}, "tgi": {}, "idr": {}, "outfits": {}}
+        b = {"gmdc": {"head": [1, 99, 5, 0]}, "tex": {}, "gzps": {"g:1": ["hair_b", 7, "", 1]}, "tgi": {}, "idr": {}, "outfits": {}}
+        idx = face3d._merge_index([a, b], ["p"] * 8, "sig")
+        self.assertEqual(idx["gmdc"]["head"], [1, 99, 5, 0], "meshes: the first package wins")
+        self.assertEqual(idx["gzps"]["g:1"][0], "hair_b", "catalog parts: the last package wins")
+        self.assertEqual(face3d._merge_index([b, a], ["p"] * 8, "sig"), idx, "whatever order the batches finish in")
+
+    def test_face_fit_solves_the_ridge_system(self):
+        model = face3d.FaceModel(None)
+        cols = [[1.0, 0.0, 0.0, 1.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0, 1.0, 1.0]]
+        G = [[sum(x * y for x, y in zip(a, b)) for b in cols] for a in cols]
+        model.bases[(3, "f")] = (["x", "y"], cols, G)
+        w = model.settings("f", [(2.0, 3.0, 0.0), (2.0, 3.0, 3.0)])
+        t = (G[0][0] + G[1][1]) / 2 * 1e-3   # the ridge: fit x = (col.y) / (col.col + ridge)
+        self.assertAlmostEqual(w["x"], 4.0 / (2.0 + t), places=12)
+        self.assertAlmostEqual(w["y"], 9.0 / (3.0 + t), places=12)
 
     def test_face_layers_in_the_games_order(self):
         def prop(name, value):
