@@ -1169,6 +1169,40 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 @keyframes tabin { from { opacity: 0; } to { opacity: 1; } }
 .d-body.tab-in { animation: tabin .12s var(--ease-in); }
 
+/* ---- R4: the table ---- */
+:root { --row: 40px; } :root[data-density="32"] { --row: 32px; } :root[data-density="48"] { --row: 48px; }
+#grid { --clamp: 2; }
+:root[data-density="32"] #grid { --clamp: 1; }
+#grid th, #grid td { width: 1px; padding-block: 0; height: var(--row); border-bottom-color: color-mix(in srgb, var(--line) 65%, transparent); }
+#grid th.grow, #grid td.grow { width: auto; }
+#grid td.wrapcell { min-width: 200px; white-space: normal; }
+#grid .clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp); overflow: hidden; max-width: 60ch; line-height: 1.3; }
+#grid .note-btn { max-width: 40ch; }
+#grid .face { width: calc(var(--row) - 10px); height: calc(var(--row) - 10px); }
+:root[data-density="32"] #grid .face { border-width: 1px; }
+tbody tr:not(.hh):hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+#grid td.sk, #grid td.num, #grid th.sk, #grid th.num { text-align: right; }
+#grid tr.hh td { position: sticky; top: var(--headh, 40px); z-index: 1; height: 40px; padding-block: 0; }
+.hh-name { letter-spacing: .02em; font-variant-caps: small-caps; font-size: .9375rem; }
+:root[data-read-easy] .hh-name { font-variant-caps: normal; }
+.hh-pos { width: 24px; height: 24px; }
+#grid tr.hh .tag { min-height: 24px; display: inline-flex; align-items: center; }
+#grid tr.hh .note-btn { min-height: 24px; }
+.note-btn.add { opacity: .72; }   /* faint, but 3:1 or more against the row */
+td.looks { display: table-cell; }
+td.looks .lk + .lk { margin-left: 4px; }
+.lk { min-width: 24px; min-height: 24px; padding: 2px 4px; opacity: .6; border: 1px solid var(--line); background: var(--panel); }
+tr:hover .lk, .lk:focus-visible { opacity: .85; }
+.lk.on { border-color: transparent; background: none; }
+.lk.on.like { opacity: .75; }
+.chg { position: absolute; left: 0; top: 50%; width: 12px; height: 12px; margin-top: -6px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; }
+.chg::before { content: ""; position: absolute; left: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.chg:hover::before { box-shadow: 0 0 0 3px var(--accent-soft); }
+#grid tbody tr:not(.hh) td.changed::before { content: none; }
+.rot.hi { animation: rothi 2.4s var(--ease-out); }
+@keyframes rothi { 0%, 40% { box-shadow: 0 0 0 3px var(--accent); background: var(--accent-soft); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (forced-colors: active) { .chg::before { background: Highlight; } }
+
 /* ---- R3: the frame ---- */
 .view-panel { width: 280px; }
 .view-row { display: flex; align-items: center; gap: 2px; }
@@ -1335,6 +1369,7 @@ dialog.ask { box-shadow: var(--elev-dialog); }
     root.dataset.themeChoice = theme;
     root.style.setProperty("--ts", get("textSize", 100, [100, 115, 130, 150]) / 100);
     root.toggleAttribute("data-read-easy", get("readEasy", false));
+    root.dataset.density = get("density", 40, [32, 40, 48]);
     root.toggleAttribute("data-cb", get("cbSafe", false));
   };
   window.applyLook = apply;
@@ -1473,8 +1508,7 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 <div class="tablebox" id="tablebox">
   <main class="wrap" id="main"></main>
   <span class="edge l" id="edgeL"></span><span class="edge r" id="edgeR"></span>
-  <button class="morecols l" id="moreL" hidden title="Scroll back to the first columns">‹ Back</button>
-  <button class="morecols" id="moreR" hidden title="Some columns don't fit in the window. Select to scroll right (or hold Shift and use your mouse wheel).">More Columns ›</button>
+  <button class="morecols l" id="moreL" hidden title="Scroll back to the first columns">⇤ First columns</button>
 </div>
   </div>
 </div>
@@ -1692,7 +1726,7 @@ const TOURS = {
     {at: "#verBtn", title: "Versions & Backups", text: "Keeps your neighborhoods safe: automatic backups after you play, copies you can switch between, and a fresh copy of the game's own neighborhoods."},
     {at: "#toursBtn", title: "More tours, any time", text: "That's the basics! <b>🎓 Tours</b> has a short tour for every part of the tracker, and <b>? Help</b> explains everything in words. After an update, a window shows what's new."}]},
   table: {icon: "📋", title: "The table", about: "Columns, your own notes and goals, rating looks, and moving columns", steps: [
-    {at: "#grid tr.hh", title: "Households", text: "Each household starts with its name in capitals, its place in your rotation (the round number), when you last played it and its money. Click the name for the whole family."},
+    {at: "#grid tr.hh", title: "Households", text: "Each household starts with its name, its place in your rotation (click the number to find them in Rotation), when you last played it and its money. Click the name for the whole family."},
     {at: "#grid thead", title: "Columns", text: "The usual order: who they are, their life stage and next birthday, their partner, what they want, their work, then the rest. <b>Drag a heading</b> to move a column wherever you like (or select it and press Alt + arrow keys)."},
     {at: '#grid th[data-col="looks"]', title: "💖 Looks", text: "Your own rating: 💖 pretty or 👎 ugly, one click (click again to clear). Handy for going through townies to find ones to play with. Ratings stay in the tracker; the game never sees them."},
     {at: '#grid th[data-col="notes"]', title: "Notes", text: "Notes for any Sim or household, with pictures if you like. They're kept in the tracker and searchable."},
@@ -3033,7 +3067,7 @@ function renderInner(flashChanges) {
   const sb = sortNow();
   const headHtml = "<tr>" + C.map(c => {
     const dir = sb?.col === c[0] ? sb.dir : null;
-    return `<th class="${c[2]}${c[0] === "first" ? " stick" : ""}${dir ? " sorted" : ""}" data-col="${c[0]}" draggable="true" scope="col" aria-sort="${dir === "up" ? "ascending" : dir === "down" ? "descending" : "none"}">`
+    return `<th class="${c[2]}${c[0] === "first" ? " stick" : ""}${c[0] === "ltw" || c[0] === "notes" ? " grow" : ""}${dir ? " sorted" : ""}" data-col="${c[0]}" draggable="true" scope="col" aria-sort="${dir === "up" ? "ascending" : dir === "down" ? "descending" : "none"}">`
       + `<span class="th-in"><span class="grip" aria-hidden="true" title="Drag to move this column (or Alt + arrow keys)">⠿</span>`
       + `<button class="th-sort" type="button" data-sort="${c[0]}" title="Sort the Sims in each household by ${esc(c[1])}${dir === "down" ? ". Click again for rotation order" : dir === "up" ? ". Click again to reverse" : ""}">${esc(c[1])}<span class="sort-ic" aria-hidden="true">${dir === "up" ? "▲" : dir === "down" ? "▼" : ""}</span></button>`
       + `<button class="th-more" type="button" data-col-more="${c[0]}" aria-label="About ${esc(c[1])}, and its options" title="About this column, and its options">⋯</button></span></th>`;
@@ -3051,15 +3085,15 @@ function renderInner(flashChanges) {
     const fundsFlash = isChanged(fkey, String(fam.funds)) ? " changed" : "";
     const pos = real ? (rot().order || []).indexOf(fam.id) + 1 : 0;
     html += `<tr class="hh"><td colspan="${fundsAt >= 1 ? fundsAt : C.length}"><span class="hh-lead">`
-      + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open title="Number ${pos} in your rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn finished this round" : ""}. Click to change the order: drag households in Rotation.">${pos}</button>` : "")
-      + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name.toUpperCase())}</button>`
-                                     : `<span class="hh-name">${esc(fam.name.toUpperCase())}</span>`) + `</span>`
+      + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open="${fam.id}" title="Number ${pos} in your rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn finished this round" : ""}. Click to see them in Rotation.">${pos}</button>` : "")
+      + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name)}</button>`
+                                     : `<span class="hh-name">${esc(fam.name)}</span>`) + `</span>`
       + (real ? challengeBadge(fam.id) : "")
       + (real && !fam.lot ? `<span class="tag">Family bin</span>` : "")
       + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. The game saves these households with the rest of the neighborhood, so the tracker follows them as usual.">${icon} ${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
-      + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open title="You played another household while this one was up next. Click to choose what to do.">⏭ Skipped · choose…</button>` : "")
-      + (real && rot().skipped?.includes(fam.id) ? `<button class="tag grey" data-rot-open title="Sitting out this round. Click to undo it in Rotation.">⏭ Sitting out this round</button>` : "")
-      + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open title="Not in the rotation until you add them back. Click to open Rotation.">🚫 Left out of the rotation</button>` : "")
+      + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open="${fam.id}" title="You played another household while this one was up next. Click to choose what to do.">⏭ Skipped · choose…</button>` : "")
+      + (real && rot().skipped?.includes(fam.id) ? `<button class="tag grey" data-rot-open="${fam.id}" title="Sitting out this round. Click to undo it in Rotation.">⏭ Sitting out this round</button>` : "")
+      + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open="${fam.id}" title="Not in the rotation until you add them back. Click to open Rotation.">🚫 Left out of the rotation</button>` : "")
       + `<span class="hh-meta">${shown.length} Sim${shown.length === 1 ? "" : "s"}${real && fam.household && lastPlayed(fam) ? ` · played ${ago(lastPlayed(fam).at)}${lastPlayed(fam).secs ? ` for ${dur(lastPlayed(fam).secs).replace("about ", "")}` : ""}` : ""}${real && rot().up_next === fam.id ? ` · <b>▶ up next</b>` : ""}</span>`
       + (fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="Household notes">📝 <span class="count">${fnotes}</span></button>`
                 : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes">＋ Household Note</button>` : "")
@@ -3082,7 +3116,7 @@ function renderInner(flashChanges) {
           + `${s.dead ? '<span class="tag grey">died</span>' : ""}${s.gone ? '<span class="tag grey">left</span>' : ""}</span></td>`;
         if (key === "notes") {
           const ns = notesFor(s.guid);
-          return `<td>${ns.length
+          return `<td class="grow">${ns.length
             ? `<button class="note-btn" data-sim="${s.guid}" data-tab="notes" title="${esc(ns[0].text)}">📝 <span class="note-snip">${esc(ns[0].text.split("\n")[0])}</span>${ns.length > 1 ? `<span class="count">${ns.length}</span>` : ""}</button>`
             : `<button class="note-btn add" data-sim="${s.guid}" data-tab="notes">＋ Add Note</button>`}</td>`;
         }
@@ -3105,8 +3139,9 @@ function cell(s, key, v, flashChanges, next) {
   const id = s.guid + ":" + key;
   next.set(id, String(v));
   const changed = isChanged(id, String(v));
-  const cls = [key === "ltw" ? "wrapcell" : "", key === "level" ? "num" : "", changed ? "changed" : ""].filter(Boolean).join(" ");
-  return `<td class="${cls}"${changed ? ` title="Changed in the last save (was ${esc(changedWas(id))})"` : ""}>${esc(v)}</td>`;
+  const cls = [key === "ltw" ? "wrapcell grow" : "", key === "level" ? "num" : "", changed ? "changed" : ""].filter(Boolean).join(" ");
+  const dot = changed ? `<button class="chg" data-sim="${s.guid}" data-tab="history" title="Changed in the last save (was ${esc(changedWas(id))}). Select to see their History."><span class="sr">Changed in the last save, was ${esc(changedWas(id))}. Open their History</span></button>` : "";
+  return `<td class="${cls}">${dot}${key === "ltw" && v ? `<span class="clip" title="${esc(v)}">${esc(v)}</span>` : esc(v)}</td>`;
 }
 const changedFrom = new Map();
 /* Changed in the last save: worked out when a save arrives, and kept (as a dot) until the next one. */
@@ -3116,8 +3151,22 @@ function isChanged(id, v) {
   return false;
 }
 const changedWas = id => changedFrom.get(id) || "empty";
+/* Rotation, scrolled to one household and lit up for a moment. */
+function rotOpenAt(famId) {
+  openPanel({kind: "rotation", tab: "now"});
+  if (famId == null) return;
+  const until = Date.now() + 3000;
+  const find = () => {
+    const el = panel?.kind === "rotation" && document.querySelector(`#dBody [data-rot-fam="${famId}"]`);
+    if (!el) return Date.now() < until && setTimeout(find, 50);
+    el.scrollIntoView({block: "center", behavior: "auto"});
+    el.classList.remove("hi"); void el.offsetWidth; el.classList.add("hi");
+  };
+  requestAnimationFrame(find);
+}
 $("#main").addEventListener("click", e => {
-  if (e.target.closest("[data-rot-open]")) return openPanel({kind: "rotation", tab: "now"});
+  const ro = e.target.closest("[data-rot-open]");
+  if (ro) return rotOpenAt(ro.dataset.rotOpen === "" ? null : +ro.dataset.rotOpen);
   const ch = e.target.closest("[data-chal]");
   if (ch) return openPanel({kind: "challenge", id: ch.dataset.chal, tab: "score"});
   const s = e.target.closest("[data-sim]");
@@ -6815,6 +6864,7 @@ async function renderSettingsPanel() {
 const LOOK_PREFS = [
   ["theme", "Colours", [["auto", "Match Windows"], ["light", "Light"], ["dark", "Dark"], ["contrast", "High contrast"]], "auto"],
   ["textSize", "Text size", [[100, "Normal"], [115, "Larger (115%)"], [130, "Large (130%)"], [150, "Largest (150%)"]], 100],
+  ["density", "Table rows", [[40, "Comfortable (40 px)"], [32, "Compact (32 px)"], [48, "Roomy (48 px)"]], 40],
   ["toastLen", "Messages at the bottom stay", [[1, "The usual time"], [2, "Twice as long"], [0, "Until I close them"]], 1],
   ["keysOn", "Single-key shortcuts (/ to search, R, B, T…)", [["on", "On"], ["alt", "Only with Alt held"], ["off", "Off"]], "on"],
 ];
@@ -8838,9 +8888,10 @@ function updateEdges() {
   const m = $("#main"), over = m.scrollWidth - m.clientWidth, x = m.scrollLeft;
   const sbW = m.offsetWidth - m.clientWidth, sbH = m.offsetHeight - m.clientHeight;
   const right = over > 4 && x < over - 4, left = x > 4;
-  $("#moreR").hidden = !right; $("#moreL").hidden = !left;
-  $("#moreR").style.right = (sbW + 16) + "px";
-  $("#moreR").style.bottom = $("#moreL").style.bottom = (sbH + 16) + "px";
+  $("#moreL").hidden = !left;
+  $("#moreL").style.bottom = (sbH + 16) + "px";
+  const head = $("#grid thead");
+  if (head) m.style.setProperty("--headh", head.offsetHeight + "px");   // household rows stick just under the headings
   $("#edgeR").style.right = sbW + "px";
   $("#edgeR").style.bottom = $("#edgeL").style.bottom = sbH + "px";
   $("#edgeR").classList.toggle("on", right); $("#edgeL").classList.toggle("on", left);
@@ -8850,7 +8901,6 @@ $("#main").addEventListener("scroll", updateEdges, {passive: true});
 addEventListener("resize", updateEdges);
 new ResizeObserver(updateEdges).observe($("#main"));
 const smooth = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-$("#moreR").onclick = () => $("#main").scrollBy({left: $("#main").clientWidth * .7, behavior: smooth()});
 $("#moreL").onclick = () => $("#main").scrollTo({left: 0, behavior: smooth()});
 
 /* ================= TS2 Extender: the main-screen note, install / update / undo (modinstall.py) ================= */

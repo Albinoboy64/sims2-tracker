@@ -86,7 +86,7 @@
 
     await check("names from the save are shown as text, never run", async () => {
       ok(qa("#grid .simlink").some(b => b.textContent.startsWith("<img")), "the trap name isn't shown as text");
-      ok(qa("#grid .hh-name").some(b => b.textContent.includes("<B>BOLD</B>")), "the trap household isn't shown as text");
+      ok(qa("#grid .hh-name").some(b => /<b>bold<\/b>/i.test(b.textContent)), "the trap household isn't shown as text");
       ok(!q("img[src='x']") && !window.__pwned, "a name ran as HTML");
     });
 
@@ -395,6 +395,39 @@
       q(`#dBody [data-goal-del="${g.item}"]`).click();
       await until(() => simGoals(s.guid).length === before, "the goal removed");
       await until(() => q("#toast [data-toast-act], #toast button")?.textContent.includes("Undo"), "Undo after removing a goal");
+      await closeAll();
+    });
+
+    await check("v6.85: row controls are big enough, rows follow the row height setting, households stick and find their place in Rotation", async () => {
+      const box = el => el.getBoundingClientRect();
+      const lk = q("#grid .lk:not(.on)");
+      ok(lk && box(lk).width >= 24 && box(lk).height >= 24 && +getComputedStyle(lk).opacity >= .6, "an unrated Looks button is small or too faint");
+      ok(getComputedStyle(lk).borderTopStyle !== "none", "an unrated Looks button has no outline");
+      const add = q("#grid .note-btn.add");
+      ok(!add || +getComputedStyle(add).opacity >= .7, "Add note is too faint");
+      const pos = q("#grid .hh-pos");
+      ok(pos && box(pos).width >= 24, "the rotation number is smaller than 24 px");
+      const td = q("#grid tr.hh td");
+      eq(getComputedStyle(td).position, "sticky", "household rows don't stick");
+      const name = q("#grid tr.hh .hh-name"), fam = data.families.find(f => f.name === name.textContent);
+      ok(fam, "a household's name isn't written as it is in the game");
+      ok(!q("#moreR") && q("#moreL").textContent.includes("First columns"), "the More Columns pill is still there");
+      ok(q('#grid th[data-col="ltw"]')?.classList.contains("grow") ?? true, "Lifetime Want doesn't take the spare width");
+      const was = store.get("density", 40);
+      for (const d of [32, 48, 40]) {
+        store.set("density", d); window.applyLook(); await settle();
+        const h = box(q("#grid tbody tr:not(.hh)")).height;
+        ok(Math.abs(h - d) <= 2, `rows at ${d} px are ${h} px`);
+      }
+      store.set("density", was); window.applyLook();
+      const s = simsByGuid().get(q("#grid .simlink").dataset.sim);
+      changedIds = new Set([s.guid + ":age"]); render(); await settle();
+      const chg = q(`#grid .chg[data-sim="${s.guid}"]`);
+      ok(chg && chg.dataset.tab === "history", "the change dot doesn't lead to the Sim's History");
+      changedIds = new Set(); render(); await settle();
+      const pos2 = q("#grid .hh-pos"), fid = +pos2.dataset.rotOpen;   // the table was drawn again since
+      pos2.click();
+      await until(() => q(`#dBody [data-rot-fam="${fid}"].hi`), "Rotation with that household lit up");
       await closeAll();
     });
 
