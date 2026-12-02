@@ -293,6 +293,12 @@
       fbState[current] = saved; renderModsNote();
     });
 
+    await check("v6.76: new memories in History read like the ones from before the tracker", async () => {
+      const t = describe({field: "memory", old: "Family - Social Worker", new: "0000a002", subject: "0000a001", label: "Memory"});
+      const shown = t.replace(/<[^>]*>/g, "");
+      ok(/Social Worker/.test(shown) && /Beatrice/.test(shown) && !/0000a002/.test(shown), "memory row: " + shown);
+    });
+
     await check("v6.75: live data from the game (needs, details, relationships, the status line)", async () => {
       const was = [data.status, progress];
       data.status = "live"; progress = null; gameOpen = true; playingNow = {where: "lot", since: Date.now() / 1000};

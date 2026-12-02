@@ -10,6 +10,7 @@ Stored versions of a neighborhood (see hoodversions.py) are keyed "shelf~<versio
 """
 import bisect
 import re
+import collections
 import json
 import os
 import sqlite3
@@ -32,7 +33,7 @@ TRACKED = ["first", "last", "age", "aspiration", "asp2", "ltw", "career", "level
 SOFT_TRACKED = {"grade", "major", "attracted_to", "expecting"}
 # Of those, the ones whose change to or from nothing is news ("" -> "twins" is a pregnancy, back to "" a birth).
 EMPTY_IS_NEWS = {"attracted_to", "expecting"}
-LABELS = {"first": "First name", "last": "Last name", "age": "Life stage", "aspiration": "Aspiration",
+LABELS = {"memory": "Memory", "first": "First name", "last": "Last name", "age": "Life stage", "aspiration": "Aspiration",
           "asp2": "Secondary Aspiration", "ltw": "Lifetime Want", "career": "Career", "level": "Level", "job": "Job",
           "hobby": "Hobby", "partner": "Partner", "expecting": "Expecting", "household": "Household", "dead": "Died",
           "funds": "Family Funds", "gone": "Left the save", "new": "First seen",
@@ -145,6 +146,27 @@ def _fmt(v):
     if v is True:
         return "Yes"
     return str(v)
+
+
+def new_memories(old, new):
+    """Memories in `new` that weren't in `old` (both in the game's order, each [kind, other Sim]). The save reader
+    keeps each Sim's latest 60, so the oldest may have dropped off the front: find where the old list carries on
+    in the new one; whatever follows is new. If they don't line up at all, count by kind instead."""
+    old, new = [tuple(m) for m in old], [tuple(m) for m in new]
+    for d in range(len(old)):
+        k = len(old) - d
+        if new[:k] == old[d:]:
+            return [list(m) for m in new[k:]]
+    if not old:
+        return [list(m) for m in new]
+    left = collections.Counter(old)
+    out = []
+    for m in new:
+        if left[m]:
+            left[m] -= 1
+        else:
+            out.append(list(m))
+    return out
 
 
 def _rel_changes(old, new, sims):
@@ -596,6 +618,8 @@ class Store:
                         continue
                     if _fmt(a) != _fmt(b):
                         log.append((g, field, a, b))
+                if "memories" in before and not stray:
+                    log.extend((g, "memory", kind, other) for kind, other in new_memories(before["memories"], s.get("memories") or []))
                 if prev["gone"] and not stray:
                     log.append((g, "gone", "Yes", ""))
                 new = json.dumps(s)

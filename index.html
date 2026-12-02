@@ -5607,7 +5607,7 @@ document.addEventListener("click", e => { if (e.target.closest("[data-old-copies
 function describe(c) {
   const v = x => x === "" ? "—" : esc(x);
   switch (c.field) {
-    case "past": return pastText(c);
+    case "past": case "memory": return pastText(c);
     case "picture": return `📷 ${c.new ? esc(c.new) : "A picture"}<br><img class="feed-pic" src="/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(c.old)}?thumb=1" alt="${esc(c.new || "A picture from the album")}" loading="lazy" data-pic="${esc(c.old)}" role="button" tabindex="0">`;
     case "new": return "Appeared in your save";
     case "gone": return c.new ? "Left the save (moved away, deleted or merged)" : "Came back to the save";
