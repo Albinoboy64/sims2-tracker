@@ -9534,6 +9534,11 @@ function renderTodayPanel() {
     + soon.map(({s, b, fam}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button>`
       + `<small>${esc(s.age)} → ${esc(b.next)} · ${esc(fam.name)} household</small></div><span class="bd-days">${b.days}<small> day${b.days === 1 ? "" : "s"}</small></span></div>`).join("")
     + `</section>`);
+  const near = goalsNearlyDone();
+  if (near.length) parts.push(`<section class="card today-card" id="todayGoals"><h3 class="sec">Goals close to done</h3>`
+    + near.map(({s, g, p}) => `<div class="bd-row">${faceHtml(s)}<div><button class="simlink" data-goal-sim="${s.guid}">${esc(fullName(s))}</button>`
+      + `<small>${esc(g.title)} · ${esc(p.text)}</small></div><span class="goal-bar"><span class="bar"><i style="width:${p.pct}%"></i></span></span></div>`).join("")
+    + `</section>`);
   parts.unshift(`<div class="today-backup" id="todayBackup"></div>`);
   parts.push(`<section class="card today-card" id="todayLast" hidden></section>`);
   const warn = (healthSummary.hoods[current] || {}).warn || 0;
@@ -9541,6 +9546,20 @@ function renderTodayPanel() {
     + `<button class="btn small" data-today="health">Open the Health Check</button></p></section>`);
   queueMicrotask(todayExtras);
   $("#dBody").innerHTML = parts.length > 2 ? parts.join("") : parts.join("") + `<div class="empty"><h2>Nothing needs you today</h2>No one is up next in the rotation, no birthdays are close, and the health check found nothing.</div>`;
+}
+/* Goals at 60% or more that haven't come true yet, closest first (at most 5). */
+function goalsNearlyDone() {
+  const sims = simsByGuid(), out = [];
+  for (const guid of Object.keys(data.goals || {})) {
+    const s = sims.get(guid);
+    if (!s || s.dead || s.gone) continue;
+    for (const g of simGoals(guid)) {
+      if (g.achieved_at) continue;
+      const p = goalProgress(s, g.rule);
+      if (p?.pct != null && p.pct >= 60 && p.pct < 100) out.push({s, g, p});
+    }
+  }
+  return out.sort((a, b) => b.p.pct - a.p.pct).slice(0, 5);
 }
 $("#todayBtn").onclick = () => data && openPanel({kind: "today"});
 /* After the panel is drawn: when this neighbourhood was last backed up, and what happened in the last session. */
@@ -9571,6 +9590,10 @@ $("#dBody").addEventListener("click", e => {
   if (e.target.closest('[data-today="backup"]')) verAction({dataset: {verAct: "backup-live", key: current}}).then(() => setTimeout(todayExtras, 1500));
 });
 $("#dBody").addEventListener("click", e => { if (e.target.closest('[data-today="health"]')) $("#healthBtn").click(); });
+$("#dBody").addEventListener("click", e => {   // a goal on Today opens the Sim at their goal card
+  const b = e.target.closest("[data-goal-sim]");
+  if (b) openPanel({kind: "sim", guid: b.dataset.goalSim, tab: "goal"});
+});
 
 /* ================= the quick finder (Ctrl+K) ================= */
 const FINDER_TABS = [
@@ -9798,12 +9821,14 @@ const VIEW_KEYS = ["showBin", "showTownies", "showDead", "showGone", "hideUgly",
 const ONLY = {
   single: ["Only single townies", s => !s.playable && canDate(s) && !s.partner],
   heirs: ["Only heirs", s => isHeir(s)],
-  dead: ["Only Sims who died", s => !!s.dead]};
+  dead: ["Only Sims who died", s => !!s.dead],
+  chal: ["Only households in a challenge", s => s.family_id != null && !!challengeFor(s.family_id)]};
 const VIEW_STARTERS = [
   {id: "s-mine", name: "My households", s: {showBin: true, showTownies: false, showDead: false, showGone: false, only: null, sortBy: null, q: ""}},
   {id: "s-single", name: "Single townies", s: {showBin: false, showTownies: true, showDead: false, showGone: false, hideUgly: false, only: "single", sortBy: {col: "age", dir: "up"}, q: ""}},
   {id: "s-heirs", name: "Heirs", s: {showBin: true, showTownies: false, showDead: true, showGone: false, only: "heirs", sortBy: null, q: ""}},
-  {id: "s-dead", name: "Sims who died", s: {showBin: true, showTownies: true, showDead: true, showGone: false, only: "dead", sortBy: null, q: ""}}];
+  {id: "s-dead", name: "Sims who died", s: {showBin: true, showTownies: true, showDead: true, showGone: false, only: "dead", sortBy: null, q: ""}},
+  {id: "s-chal", name: "In a challenge", s: {showBin: true, showTownies: false, showDead: false, showGone: false, only: "chal", sortBy: null, q: ""}}];
 const viewOnly = () => { const v = store.get("viewOnly", ""); return ONLY[v] ? v : null; };
 const myViews = () => (store.get("views", []) || []).filter(v => v && v.id && v.name && v.s);
 /* What a view keeps: everything that decides what the table shows. */

@@ -431,6 +431,32 @@
       await closeAll();
     });
 
+    await check("v6.87: Today lists goals close to done, and the In a challenge view shows only those households", async () => {
+      const f = data.families.find(x => x.household && x.lot && x.members.length && x.members.some(g => +simsByGuid().get(g)?.funds > 0));
+      ok(f, "no household with money in the scratch saves");
+      const s = simsByGuid().get(f.members.find(g => +simsByGuid().get(g).funds > 0)), amount = Math.ceil(+s.funds / 0.8);
+      await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: "Nearly rich", rule: {kind: "funds", amount}});
+      await refresh(true);
+      const g = simGoals(s.guid).find(x => x.title === "Nearly rich");
+      ok(g, "the goal didn't save");
+      ok(goalsNearlyDone().some(x => x.g.item === g.item), "an 80% goal isn't close to done");
+      openPanel({kind: "today"});
+      await until(() => q(`#todayGoals [data-goal-sim="${s.guid}"]`), "Goals close to done on Today");
+      q(`#todayGoals [data-goal-sim="${s.guid}"]`).click();
+      await until(() => panel?.kind === "sim" && panel.guid === s.guid && q("#goalCard"), "the Sim's goal card from Today");
+      await closeAll();
+      loadChallenges();
+      await until(() => challengeFor(s.family_id), "the household's challenge");
+      viewApply(VIEW_STARTERS.find(v => v.id === "s-chal")); await settle();
+      const shown = qa("#grid .simlink[data-sim]").map(b => simsByGuid().get(b.dataset.sim)).filter(Boolean);
+      const bad = !shown.length || !shown.every(x => challengeFor(x.family_id));
+      viewApply({id: "s-mine", name: "My households", s: VIEW_STARTERS[0].s}); await settle();
+      ok(!bad, `the In a challenge view shows ${shown.length ? "Sims outside a challenge" : "no one"}`);
+      viewApply({id: "s-mine", name: "My households", s: VIEW_STARTERS[0].s}); await settle();
+      await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title: "", rule: g.rule, item: g.item});
+      await refresh(true);
+    });
+
     await check("v6.86: row controls are big enough, rows follow the row height setting, households stick and find their place in Rotation", async () => {
       const box = el => el.getBoundingClientRect();
       const lk = q("#grid .lk:not(.on)");
