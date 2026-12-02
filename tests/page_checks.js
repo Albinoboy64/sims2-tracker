@@ -327,6 +327,44 @@
       } finally { window.fetch = realFetch; chal = was; render(); }
     });
 
+    await check("v6.77: game events on a challenge (seen in the game, − / +, reloads to untick, the bridge note)", async () => {
+      const it = (id, kind, label, opts) => ({id, kind, label, mode: "points", points: -1, cap: null, round: null, category: null, on: true, opts});
+      const d = {v: 1, preset: "custom", fam: 1, founder: null, started: 1, ended: null, manual: {"00000001": 2}, checks: {}, off: [], confirm: [],
+                 friends_max: null, mini: [], packs: null,
+                 items: [it("00000001", "game_event", "Sim Shrink visits", {event: "shrink"}), it("00000002", "game_event", "Reloads", {event: "reload"}),
+                         it("00000003", "manual_count", "Kaching or Motherlode", {})]};
+      const aw = (id, text, units = 1) => ({id, sim: null, text, when: units === 1 ? 1700000000 : null, units, check: false, off: false});
+      const c = {id: "c0ffee03", fam_id: 1, family: "Roseland", ended: null, created: 1, data: d,
+                 score: {total: -5, max: null, percent: null, categories: null, overflow: null, items: [
+                   {id: "00000001", kind: "game_event", label: "Sim Shrink visits", auto: true, score: -3, done: null, category: null,
+                    awards: [aw("00000001:t1", "Sim Shrink visit at 1 Rose Lane"), aw("00000001:count", "You counted 2", 2)]},
+                   {id: "00000002", kind: "game_event", label: "Reloads", auto: true, score: -1, done: null, category: null,
+                    awards: [aw("00000002:t2", "Lot left without saving (untick if you quit for a glitch)")]},
+                   {id: "00000003", kind: "manual_count", label: "Kaching or Motherlode", auto: false, score: -1, done: null, category: null, awards: []}]}};
+      const was = [chal, fbState[current]], realFetch = window.fetch, sent = [];
+      chal = {hood: current, challenges: [c], presets: {custom: "Custom challenge"}, rules_url: {},
+              kinds: {game_event: {label: "Seen in the game (needs the tracker bridge)", auto: true, opts: {event: "str"}},
+                      manual_count: {label: "You keep count", auto: false, opts: {}}}};
+      window.fetch = async (url, opts) => { sent.push(JSON.parse(opts.body)); return new Response(JSON.stringify(chal), {status: 200}); };
+      try {
+        fbState[current] = {...(fbState[current] || {}), bridge: {installed: true, current: false}};
+        openPanel({kind: "challenge", id: "c0ffee03", tab: "score"});
+        await until(() => q('#dBody [data-chal-count="00000001"][data-d="1"]'), "− / + on a game event item");
+        const body = q("#dBody").textContent;
+        ok(/2 seen in the game/.test(body), "awards say where they came from: " + body.slice(0, 300));
+        ok(/untick if you quit for a glitch/.test(body), "the reload award");
+        ok(/needs the tracker bridge \(Update the bridge in 🧵 Custom Content → Game mods\)/.test(body), "the bridge note when the bridge is old");
+        ok(/can't see money change/.test(body), "Kaching says why it's counted by hand");
+        q('#dBody [data-chal-count="00000001"][data-d="1"]').click();
+        await until(() => sent.length, "a save");
+        eq(sent[0].data.manual["00000001"], 3, "+ on a game event item adds to the hand count");
+        fbState[current] = {...fbState[current], bridge: {installed: true, current: true}};
+        renderPanel();
+        ok(!/needs the tracker bridge \(/.test(q("#dBody").textContent), "no bridge note with bridge 3 in");
+        await closeAll();
+      } finally { window.fetch = realFetch; [chal, fbState[current]] = was; if (fbState[current] === undefined) delete fbState[current]; render(); }
+    });
+
     await check("v6.76: quick − / + clicks all count (each save starts from the one before)", async () => {
       const d0 = {v: 1, preset: "custom", fam: 1, founder: null, started: 1, ended: null, manual: {"00000001": 1}, checks: {}, off: [], confirm: [],
                   friends_max: null, mini: [], packs: null,

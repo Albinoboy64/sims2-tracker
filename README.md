@@ -214,8 +214,16 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   need you to **confirm** them (was that grave platinum? were those two
   twins?). Points from before the tracker say **before the tracker**, because
   the game keeps no date for them.
-- **You keep track** of what no save shows (Sim Shrink visits, Kaching,
-  reloads, ghost colours…) with − and + or a tick. **Edit items** changes the
+- **🎮 Seen in the game:** with TS2 Extender and the tracker bridge (🧵 Custom
+  Content → Game mods → Update the bridge), Sim Shrink visits, reloads (a lot
+  left without saving, after a minute or more there) and Re-Nu-You aspiration
+  changes count by themselves as you play, even when the tracker isn't open.
+  A game that closed unexpectedly also looks like a reload: untick it. Growing
+  up and University's free sophomore change aren't counted. Counts you kept by
+  hand before still count beside them.
+- **You keep track** of what neither the saves nor the game show (Kaching and
+  Motherlode, since the tracker can't see money change while you play; ghost
+  colours…) with − and + or a tick. **Edit items** changes the
   points, makes an item a goal, caps it, switches it off or adds your own.
 - The presets are your own copies of the official rules (linked from the
   challenge), so change them as you like. Advanced Legacy shows its
@@ -703,7 +711,7 @@ data folder.
   the bridge uses only these: `nWorld.GetObjectsOnTile` over every tile to find
   the Sims (objects for which `GetPersonData(id, 31)` gives a neighbour id, kept
   until the game stops answering for them, as busy Sims drop off the tiles),
-  then every 5 s `GetPersonData` (54 values), `GetPersonMotive` (0-15),
+  then every 5 s `GetPersonData` (55 values), `GetPersonMotive` (0-15),
   `GetNeighborRelationship` (index 0 daily, 1 flags, 2 lifetime, as in the save's
   relationship records) and `GetSimulatorGlobal`. The labels are the game's own
   Lua tables (`PersonData`, `MotiveIndex`, `SimulatorGlobal`, `RelFlags`):
@@ -714,7 +722,21 @@ data folder.
   while it starts closed it in a test, so the bridge waits for a lot. It never
   calls a `Set…` function (a test checks), writes only in its own folder, and
   reads `want.txt` there, which the tracker writes: the lot Sims' other ties to
-  follow. `live.json` is ignored once it's 30 s old.
+  follow. `live.json` is ignored once it's 30 s old. Bridge 3 (challenges)
+  also writes `events.jsonl`: a Sim Shrink arriving (person data 155, the NPC
+  type, is 32 for the Shrink, whose object name is "NPC - Unique - Therapist -
+  AspirationFailure"; one line per arrival, a Sim the game stops answering for
+  and answers again within 10 minutes isn't a new one) and a Sim's aspiration
+  (46) changing between two reads from one real aspiration to another at Teen
+  or older (age 58: 0x10 teen, 0x13 adult, 0x33 elder, 0x40 young adult), plus
+  a `lot_ready` line in `session.jsonl` with the household and lot once the
+  Sims are found. A reload is a lot visit of a minute or more with no save of
+  that household's lot between `lot_ready` and the next lot, neighborhood or
+  game start (the lot file's time, up to 2 minutes after). Checked in game
+  (2026-12-02): no read function gives the household's money while playing
+  (`GetLastSavedFunds` with guessed arguments closed the game, and no simulator
+  global 0-63 moved with `kaching`), so the bridge never calls a money
+  function.
 - The 3D viewer copies how the game draws a head: the five lights of its
   "UIPersonHead" portrait light rig, the faint broad shine of its skin and hair
   materials, hair cut at half transparency, the hair meshes' own normals, the

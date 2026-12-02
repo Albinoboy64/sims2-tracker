@@ -1281,7 +1281,8 @@ const TOURS = {
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#rotExport, #dBody", title: "💭 Wants and the rotation sheet", text: "The household up next shows each Sim's wants and fears from their last save, so you can plan their turn. At the bottom, <b>⬇ Rotation spreadsheet</b> downloads every household laid out like PleasantSims' popular rotation sheet, with a cemetery tab."},
     {at: "#recentBtn", title: "🕘 What's New", text: "Everything that changed in this neighborhood since you last looked, newest first: births, deaths, promotions, new couples, moves and more, plus your album pictures on the day they were taken. Played before the tracker? <b>📥 Add history from old copies</b> at the bottom fills in the past."},
     {at: "#bdayBtn", title: "🎂 Birthdays", text: "Who grows up next. Sims only age while their household is played, so this shows Sim days left on each age bar."},
-    {at: "#chalBtn", title: "🏆 Challenges", text: "Run the Legacy Challenge (Core or Advanced) or one of your own for a household, and the tracker keeps the score from your saves, from the family's first day. Every point says where it came from, and you can leave any out. The few things the saves can't show, like Sim Shrink visits, you count with − and +."},
+    {at: "#chalBtn", title: "🏆 Challenges", text: "Run the Legacy Challenge (Core or Advanced) or one of your own for a household, and the tracker keeps the score from your saves, from the family's first day. Every point says where it came from, and you can leave any out. The few things the saves can't show, like Kaching, you count with − and +."},
+    {at: "#chalBtn", title: "🎮 Challenges from the game", text: "With the tracker bridge (🧵 Custom Content → Game mods), Sim Shrink visits, reloads (a lot left without saving) and Re-Nu-You aspiration changes count by themselves as you play. Untick a reload if you quit for a glitch."},
     {at: "#status", title: "🎮 Playing now, live", text: "With TS2 Extender and the tracker bridge (🧵 Custom Content → Game mods), this line shows which household you're playing, on which lot, and the game's clock. Open a Sim on that lot to see their needs and mood right now, with their skills and relationships updating as you play."}]},
   family: {icon: "🌳", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
     {at: "#treeBtn", title: "🌳 Family Tree", text: "Anyone's family tree, and <b>Legacy</b> mode for following a legacy family: pick a founder and mark heirs, and the table shows each Sim's generation and role."},
@@ -1319,6 +1320,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.77", ["🎮 Challenges from the game: with TS2 Extender and the tracker bridge, Sim Shrink visits, reloads (a lot left without saving) and Re-Nu-You aspiration changes now count on a challenge by themselves, as you play. Untick a reload if you quit for a glitch.",
+            "Counts you kept by hand still count, next to what the game showed. Kaching and Motherlode stay yours to count: the game doesn't let the tracker see money change while you play.",
+            "🕘 History shows Sim Shrink visits and aspiration changes seen in the game. Press Update the bridge in 🧵 Custom Content → Game mods to get them."],
+    [{at: "#chalBtn", title: "🎮 Challenges from the game", text: "Open a challenge: Sim Shrink visits, reloads and Re-Nu-You now come from the game through the tracker bridge."}]],
   ["6.76", ["🏆 Challenges: start the Legacy Challenge (Core or Advanced) or your own for a household, and the tracker keeps the score from your saves: generations, money, family friends, lifetime wants, graves, babies of close relatives and more. Every point says where it came from, and you can leave any out.",
             "Things the saves can't show (Sim Shrink visits, Kaching, reloads…) you keep with − and + or a tick. Points from before the tracker say so, for you to check.",
             "🕘 History now lists each new memory a Sim gets, like the ones from before the tracker."],
@@ -7498,12 +7503,21 @@ function chalSave(c, change) {
   chalQueue = chalQueue.then(run, run);
   return chalQueue;
 }
+const chalBridgeAsked = new Set();   // neighborhoods whose tracker bridge state the challenge panel has asked for
 function renderChallengePanel() {
   if (panel.start != null) return renderChallengeStart();
   const c = panel.id ? chalList().find(x => x.id === panel.id) : null;
   if (!c) return renderChallengeList();
   const d = c.data, s = c.score;
   if (!d) { $("#dBody").innerHTML = `<p class="hint">This challenge couldn't be read.</p>`; return; }
+  if (!fbState[current] && !chalBridgeAsked.has(current) && d.items.some(i => i.kind === "game_event")) {   // is the tracker bridge in and up to date?
+    const hood = current;
+    chalBridgeAsked.add(hood);
+    api(`/api/hood/${encodeURIComponent(hood)}/firstborn`).then(st => {
+      fbState[hood] = st;
+      if (current === hood && panel?.kind === "challenge" && panel.id === c.id) renderPanel();
+    }).catch(() => {});
+  }
   const founder = d.founder ? simsByGuid().get(d.founder) : null;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏆</span><div class="d-title"><h2 id="dName">${esc(c.family || "A household")} · ${esc(chalName(c))}</h2>`
     + `<p>${c.ended ? "Ended " + esc(when(c.ended)) : "Started " + esc(when(d.started))}${founder ? " · founder " + esc(fullName(founder)) : ""}</p></div>` + closeBtn;
@@ -7536,11 +7550,17 @@ function renderChallengePanel() {
 }
 function chalItemHtml(it, x, d) {
   const pts = x.mode === "goal" ? (it.done ? `✓ ${chalNum(it.score)}` : `goal: ${chalNum(x.points)}`) : chalNum(it.score);
-  let ctl = "";
-  if (it.kind === "manual_count") ctl = `<span class="chal-count"><button class="btn small" data-chal-count="${it.id}" data-d="-1" aria-label="One less">−</button> <b>${chalNum(d.manual[it.id] || 0)}</b> <button class="btn small" data-chal-count="${it.id}" data-d="1" aria-label="One more">+</button></span>`;
+  let ctl = "", note = "";
+  if (it.kind === "manual_count" || it.kind === "game_event") ctl = `<span class="chal-count"><button class="btn small" data-chal-count="${it.id}" data-d="-1" aria-label="One less">−</button> <b>${chalNum(d.manual[it.id] || 0)}</b> <button class="btn small" data-chal-count="${it.id}" data-d="1" aria-label="One more">+</button></span>`;
   if (it.kind === "manual_check") ctl = `<label><input type="checkbox" data-chal-tick="${it.id}" ${d.checks[it.id] ? "checked" : ""}> done</label>`;
-  const aws = it.auto ? (it.awards.length ? `<details><summary>${it.awards.length} from your saves</summary><ul class="chal-awards">${it.awards.map(a => chalAwardHtml(a, d)).join("")}</ul></details>` : `<small class="hint">Nothing in your saves yet</small>`) : "";
-  return `<div class="chal-item${x.on === false ? " off" : ""}"><div class="chal-row"><span>${esc(it.label)}${x.on === false ? " (switched off)" : ""}</span>${ctl}<b class="chal-pts">${pts}</b></div>${aws}</div>`;
+  const game = it.kind === "game_event", from = game ? "seen in the game" : "from your saves";
+  if (game) {   // seen through the tracker bridge (bridge 3); − / + keeps a count by hand beside it (from before the bridge)
+    const br = fbState[current]?.bridge;
+    if (br && !(br.installed && br.current)) note = `<small class="hint">This needs the tracker bridge (Update the bridge in 🧵 Custom Content → Game mods). Until then, count with − / +.</small>`;
+  }
+  if (it.kind === "manual_count" && /kaching|motherlode/i.test(it.label)) note = `<small class="hint">The tracker can't see money change while you play (only at a save), so you keep this count.</small>`;
+  const aws = it.auto ? (it.awards.length ? `<details><summary>${it.awards.length} ${from}</summary><ul class="chal-awards">${it.awards.map(a => chalAwardHtml(a, d)).join("")}</ul></details>` : `<small class="hint">Nothing ${game ? "seen in the game" : "in your saves"} yet</small>`) : "";
+  return `<div class="chal-item${x.on === false ? " off" : ""}"><div class="chal-row"><span>${esc(it.label)}${x.on === false ? " (switched off)" : ""}</span>${ctl}<b class="chal-pts">${pts}</b></div>${note}${aws}</div>`;
 }
 function chalAwardHtml(a, d) {
   return `<li><label title="Untick to leave this out"><input type="checkbox" data-chal-off="${esc(a.id)}" ${a.off ? "" : "checked"}> ${a.sim ? `<button class="simlink" data-open-sim="${esc(a.sim)}">${esc(a.text)}</button>` : esc(a.text)}</label> `
