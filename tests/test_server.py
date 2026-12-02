@@ -227,10 +227,12 @@ class ServerTests(TempCase):
         csp = r.getheader("Content-Security-Policy")
         self.assertNotIn("'unsafe-inline'", csp.split("script-src", 1)[1].split(";")[0])
         scripts = re.findall(rb"<script>(.*?)</script>", page, re.S)
-        self.assertEqual(len(scripts), 1, "one script block, so one hash")
-        text = scripts[0].replace(b"\r\n", b"\n").replace(b"\r", b"\n")   # what the browser hashes
-        digest = base64.b64encode(hashlib.sha256(text).digest()).decode()
-        self.assertIn(f"'sha256-{digest}'", csp)
+        # the main script, and the small one in <head> that applies the chosen colours before the page is drawn
+        self.assertEqual(len(scripts), 2, "two script blocks, each with its own hash")
+        for s in scripts:
+            text = s.replace(b"\r\n", b"\n").replace(b"\r", b"\n")   # what the browser hashes
+            digest = base64.b64encode(hashlib.sha256(text).digest()).decode()
+            self.assertIn(f"'sha256-{digest}'", csp)
         self.assertIsNone(re.search(rb"\son[a-z]+=", page), "inline event handlers would be blocked by the policy")
 
     def test_typed_folder_paths_are_ignored(self):
