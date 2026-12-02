@@ -24,8 +24,16 @@ ts2gen/genetics.py): each parent passes one of their two genes; for hair and eye
 tone between the tones picked from the parents' shown skin genes.
 
 How the game draws a face (for the page's viewer, checked in the install):
-- Skin and hair materials have a faint, very broad shine (stdMatSpecCoef 0.099, stdMatSpecPower 2);
-  hair is alpha-tested at 127 of 255 and blended.
+- Shading normals: the average of the unit normals of the triangles round each point (unweighted); points the
+  rig's "normals" mask touches keep the plain head's own normal. Checked bit for bit against the faces the game
+  stored (a born child at every age and both parents, 2026-12-02). Face meshes carry no normal moves for
+  expressions, so an expression moves points only and the normals stay.
+- A Sim's stored face for their current age (and later ages) is the game's own; faces stored for ages already
+  past are stale, so parents are drawn from their current one.
+- Portraits use the fixed-function path: lit per point, colour = min(2 x texture x min(0.4 x lights, 1), 1),
+  no shine (the specular settings in the materials are unused there).
+- Hair: each group follows its own material. "blend" groups are alpha-blended without writing depth, with
+  an alpha test only when the material turns one on; the others are solid, some alpha-tested (127, 110 or 90).
 - The face texture is the skin with layers painted on in order (the face material's baseTexture0..N:
   eyes, stubble, beard, make-up, brows); textures are 512 x 512.
 - Sim portraits are lit by the "UIPersonHead" light rig (Sims3D/LightRigs.package): five directional
@@ -257,15 +265,32 @@ def _txmt_texture(d):
     return (d[k + 1:k + 1 + d[k]].decode("latin1").strip().lower()) or None
 
 
+def _txmt_value(d, name):
+    """A material property's value as text ("" if it hasn't got it): its name, then a length byte and the value."""
+    k = d.find(name.encode())
+    if k < 0 or k + len(name) + 1 > len(d):
+        return ""
+    k += len(name)
+    return d[k + 1:k + 1 + d[k]].decode("latin1").strip()
+
+
 def _txmt_blended(d):
     """Does a material blend by its texture's transparency (stdMatAlphaBlendMode "blend": a hair's strand
-    layers) rather than draw solid ("none": its base, a hat)? Checked on the game's hair materials: none of
-    them turns alpha testing on, so these two are the only ways they're drawn."""
-    k = d.find(b"stdMatAlphaBlendMode")
-    if k < 0 or k + 21 > len(d):
-        return False
-    k += 20
-    return d[k + 1:k + 1 + d[k]].decode("latin1").strip().lower() not in ("", "none")
+    layers) rather than draw solid ("none": its base, a hat)? The game's sim materials (its SimStandardMaterial
+    shader) draw a blended one without writing depth, so it never hides what's drawn after it."""
+    return _txmt_value(d, "stdMatAlphaBlendMode").lower() not in ("", "none")
+
+
+def _txmt_alpha_test(d):
+    """The transparency below which the game leaves a material's pixels out (0 to 255, the shader's
+    "alphaTest ... acceptIfGreaterOrEqual" with stdMatAlphaRefValue), or 0 if it doesn't test. Most hair
+    materials don't; about 1 in 30 do (some hats, ribbons and solid hair cut-outs, at 127, 110 or 90)."""
+    if _txmt_value(d, "stdMatAlphaTestEnabled") not in ("1", "true"):
+        return 0
+    try:
+        return max(0, min(255, int(float(_txmt_value(d, "stdMatAlphaRefValue") or 127))))
+    except ValueError:
+        return 127
 
 
 def _rcol_link(d, typ):
@@ -1118,21 +1143,34 @@ def turn_head(mesh, V, N, turns):
     return V2, (N2 if have_n else N)
 
 
-def face_normals(head, V):
-    """Shading directions for a reshaped face: the game's own normals for the plain head (they differ a lot
-    from ones worked out from the triangles around the eyes and mouth, where about 1 in 10 point another
-    way), turned by however much the reshaping turned the surface. None if the head has no normals."""
-    if not head.n or len(head.n) != len(head.v) or len(V) != len(head.v):
+def face_normals(head, V, keep=None):
+    """The game's shading directions for a face it has built, exactly as it stores them (checked on every Sim's
+    stored face meshes in two neighborhoods: 213,371 points of 401 faces, all alike): each point's is the
+    average of the unit normals of the triangles it's in, except the points of the face rig's "normals" mask
+    (`keep`, a set of point numbers: the rim where the face meets the scalp and neck, and around the eyes and
+    mouth), which keep the plain head's own normal. A point only in triangles of no size gets none (0, 0, 0),
+    as in the game. Without the mask, or a head without normals, every point is worked out."""
+    if len(V) != len(head.v):
         return None
-    base = head.__dict__.get("_tri_normals")
-    if base is None:
-        base = head._tri_normals = vertex_normals(head.v, head.t)
-    now = vertex_normals(V, head.t)
+    acc = [[0.0, 0.0, 0.0] for _ in V]
+    for t in head.t:
+        a, b, c = V[t[0]], V[t[1]], V[t[2]]
+        e1 = [b[k] - a[k] for k in range(3)]
+        e2 = [c[k] - a[k] for k in range(3)]
+        n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
+        ln = math.sqrt(sum(x * x for x in n))
+        if ln:
+            for i in t:
+                for k in range(3):
+                    acc[i][k] += n[k] / ln
+    own = head.n if head.n and len(head.n) == len(V) else None
     out = []
-    for g, b, c in zip(head.n, base, now):
-        n = [g[i] + c[i] - b[i] for i in range(3)]
-        ln = math.sqrt(sum(x * x for x in n)) or 1.0
-        out.append([x / ln for x in n])
+    for i, n in enumerate(acc):
+        if own and keep and i in keep:
+            out.append(list(own[i]))
+            continue
+        ln = math.sqrt(sum(x * x for x in n))
+        out.append([x / ln for x in n] if ln else [0.0, 0.0, 0.0])
     return out
 
 
@@ -1544,37 +1582,48 @@ def _layer_order(name):
 
 
 def hair_json(hm, turns=None, mats=None, tex=None):
-    """A hairstyle's mesh with its solid base triangles first ("solid": how many indices), then its see-through
-    layers in the game's order ("layers": [start index, count] for each, drawn one after another).
-    mats ({group: (texture, blended)}, the game's own materials, see Planner._hair_materials) says how each group
-    is drawn; without one a group goes by its name (solid_group). Groups whose material has another texture
-    than `tex` (a hat) come apart: "more" = [[texture, mesh like this one], ...], drawn before the hair."""
+    """A hairstyle's mesh with its solid base triangles first ("solid": how many indices), then its solid groups
+    that cut out their see-through pixels ("tested": [start index, count, alpha test 1-255] each), then its
+    see-through layers in order ("layers": [start index, count] each, or [start, count, alpha test] for one that
+    also tests), drawn one after another.
+    mats ({group: (texture, blended[, alpha test])}, the game's own materials, see Planner._hair_materials) says
+    how each group is drawn; without one a group goes by its name (solid_group). Groups whose material has
+    another texture than `tex` (a hat) come apart: "more" = [[texture, mesh like this one], ...], drawn before
+    the hair."""
     mats = mats or {}
-    pieces = {}   # texture (None = the hair's own) -> (solid triangles, [(order, n, triangles)])
+    pieces = {}   # texture (None = the hair's own) -> (solid triangles, [(test, triangles)], [(order, n, test, triangles)])
     at = 0
     for name, n in zip(hm.groups, hm.group_sizes):
         mat = mats.get(name.lower())
         key = mat[0] if mat and tex and mat[0] != tex else None
-        solid, layers = pieces.setdefault(key, ([], []))
+        test = mat[2] if mat and len(mat) > 2 else 0
+        solid, tested, layers = pieces.setdefault(key, ([], [], []))
         if (not mat[1]) if mat else solid_group(name):
-            solid.extend(hm.t[at:at + n])
+            if test:
+                tested.append((test, hm.t[at:at + n]))
+            else:
+                solid.extend(hm.t[at:at + n])
         else:
-            layers.append((_layer_order(name), len(layers), hm.t[at:at + n]))
+            layers.append((_layer_order(name), len(layers), test, hm.t[at:at + n]))
         at += n
     if at != len(hm.t):   # couldn't split it: all see-through, as before
-        pieces = {None: ([], [(0, 0, list(hm.t))])}
+        pieces = {None: ([], [], [(0, 0, 0, list(hm.t))])}
     V, N = turn_head(hm, hm.v, hm.n, turns)   # a head pose turns the hair with the head (its own bone weights)
 
-    def one(solid, layers):
-        layers = sorted(layers)
-        tris, spans = list(solid), []
-        for _, _, t in layers:
-            spans.append([3 * len(tris), 3 * len(t)])
+    def one(solid, tested, layers):
+        tris, cut, spans = list(solid), [], []
+        for test, t in tested:
+            cut.append([3 * len(tris), 3 * len(t), test])
+            tris.extend(t)
+        for _, _, test, t in sorted(layers, key=lambda x: x[:2]):
+            spans.append([3 * len(tris), 3 * len(t)] + ([test] if test else []))
             tris.extend(t)
         out = mesh_json(V, hm.uv, tris, N)
         out["solid"], out["layers"] = 3 * len(solid), spans
+        if cut:
+            out["tested"] = cut
         return out
-    main = one(*pieces.pop(None, ([], [])))
+    main = one(*pieces.pop(None, ([], [], [])))
     main["more"] = [[t, one(*p)] for t, p in sorted(pieces.items())]
     return main
 
@@ -1634,7 +1683,8 @@ class Planner:
         return self._hair_materials(key)[:2]
 
     def _hair_materials(self, key):
-        """(mesh name, texture name, {mesh group: (texture name, blended)}) for a catalog hair part. The groups'
+        """(mesh name, texture name, {mesh group: (texture name, blended, alpha test 0-255 or 0)}) for a catalog
+        hair part. The groups'
         materials are the game's own: the part's "override<N>subset" properties name each mesh group's material
         (a hat on hair has its own texture; strand layers blend, the base doesn't: stdMatAlphaBlendMode). The
         texture name is the hair's own (its "hair" group's), used for any group without a material."""
@@ -1656,7 +1706,7 @@ class Planner:
                 r = self.install.ref(*refs[k][:3])
                 t = _txmt_texture(r) if r else None
                 if t:
-                    mats[sub] = (self._texname(t), _txmt_blended(r))
+                    mats[sub] = (self._texname(t), _txmt_blended(r), _txmt_alpha_test(r))
             own = mats.get("hair") or next((v for s, v in mats.items() if not v[1] and "hair" in s), None)
             if own:
                 tex = own[0]
@@ -1949,6 +1999,18 @@ class Planner:
             log.warning("3D faces: couldn't keep the face rig: %s", e)
         return raw
 
+    @staticmethod
+    def _keep_normals(rig, age, sex01):
+        """The points of a stage's face that keep the plain head's normal when the game builds a face: its rig's
+        "normals" mask (see face_normals), or None if the rig hasn't got one."""
+        key = "%d|%d|0|0" % (age, sex01)
+        cache = (rig or {}).setdefault("_keep", {}) if rig is not None else {}
+        if key not in cache:
+            w = ((rig or {}).get("masks", {}).get(key) or {}).get("normals")
+            idx = (rig or {}).get("corners", {}).get(key)
+            cache[key] = {v for c, v in enumerate(idx) if w[c] > 0} if w and idx and len(w) == len(idx) else None
+        return cache[key]
+
     def _check_rig(self, rig):
         """The rig's stage faces must be the heads the tracker draws (the same points in the same order): a stage
         where they differ (a custom content default replacement, say) is drawn on the rig's own mesh instead."""
@@ -1986,7 +2048,7 @@ class Planner:
                     except (ValueError, KeyError, IndexError, struct.error) as e:   # damaged: the fitted face instead
                         log.warning("3D faces: couldn't read the stored face shapes in %s: %s", os.path.basename(charfile), e)
                     break
-        p = {"sex": sex, "shapes": shapes, "fit": None, "own": None,
+        p = {"sex": sex, "shapes": shapes, "fit": None, "own": None, "file": charfile,
              "tex": info["faces"].get(3) or info["faces"].get(4)
              or next(iter(info["faces"].values()), None), "style": None, "outfits": info.get("outfits", {}),
              "outfits_by_age": info.get("outfits_by_age", {}), "skin_guid": info.get("skin_guid", "")}
@@ -2375,10 +2437,11 @@ class Planner:
             fp = "af" if fp == "tf" else fp       # the game has no teen-girl skin; it uses the adult one
             hcol = "grey" if age == 4 else colour
             names = ["%sface-s%d" % (fp, tone), "uuface-eye-" + eye_tex, "uuface-brow%s-%s" % (brow, hcol)]
+            N = face_normals(href, V, self._keep_normals(rig, age, sex01))
             try:
-                Vp, Np = turn_head(href, V, face_normals(href, V), self.__dict__.get("_turns"))
+                Vp, Np = turn_head(href, V, N, self.__dict__.get("_turns"))
             except Exception:  # noqa: BLE001 - a head without bone data: shown straight on
-                Vp, Np = V, face_normals(href, V)
+                Vp, Np = V, N
             try:
                 morph = face_morphs(href, V, self.__dict__.get("_turns"))
             except Exception:  # noqa: BLE001
@@ -2467,7 +2530,18 @@ class Planner:
                 off = own if own and len(own) == len(href.v) else self.model.project(P["fit"], 3, sex) if P.get("fit") else None
                 V = place(href, off) if off and len(off) == len(href.v) else [list(v) for v in href.v]
             V = [list(v) for v in V]
-            Vp, Np = turn_head(href, V, face_normals(href, V), self.__dict__.get("_turns"))
+            N = None
+            # The game keeps the face it shows for the Sim's age in their file: drawn as it is (points and normals)
+            # when it's the same face as their stored shapes (they differ by up to 0.1 mm, the shapes' rounding).
+            # A face from an age they've since left differs more and isn't used.
+            for m in [stored_faces(P["file"]).get(a) for a in ((3, 7) if age == 3 else (age,))] if P.get("file") else []:
+                if m and len(m.v) == len(V) and len(m.n) == len(V) and \
+                        max(abs(a - b) for p, q in zip(m.v, V) for a, b in zip(p, q)) < 1e-4:
+                    V, N = [list(v) for v in m.v], [list(n) for n in m.n]
+                    break
+            if N is None:
+                N = face_normals(href, V, self._keep_normals(rig, age, 1 if sex == "f" else 0))
+            Vp, Np = turn_head(href, V, N, self.__dict__.get("_turns"))
             entry = {"age": "Parent", "face": dict(mesh_json(Vp, href.uv, href.t, Np), morph=face_morphs(href, V, self.__dict__.get("_turns"))),
                      "tex": self._layers(names), "hair": None}
             colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
@@ -2504,6 +2578,35 @@ class Planner:
             return entry
         except Exception:  # noqa: BLE001 - the children still show without their parents
             return None
+
+
+_STORED = {}   # (character file, time, size) -> its stored face meshes (see stored_faces)
+
+
+def stored_faces(charfile):
+    """{life stage: Mesh} of the face meshes the game keeps in a character file ("...!age<N>_0_gmdc": 5 baby,
+    0 toddler... 7 young adult), the faces it shows. Those of the Sim's age and later match their stored face
+    shapes; one from an age they've left is the face they had then. {} if the file can't be read."""
+    try:
+        st = os.stat(charfile)
+    except OSError:
+        return {}
+    key = (charfile, st.st_mtime_ns, st.st_size)
+    if key not in _STORED:
+        out = {}
+        try:
+            for t, g, i, i2, off, size, comp in _package_index(charfile):
+                if t == T_GMDC:
+                    d = read_res(charfile, off, size, comp)
+                    m = re.search(rb"!age(\d)_0_gmdc", d[:400])
+                    if m:
+                        out[int(m.group(1))] = Mesh(d)
+        except (OSError, ValueError, struct.error, IndexError, KeyError):
+            out = {}
+        while len(_STORED) > 40:
+            _STORED.pop(next(iter(_STORED)))
+        _STORED[key] = out
+    return _STORED[key]
 
 
 _CHAR_FILES = {}   # hood folder -> {guid: character file}, from the last full look (see character_file)

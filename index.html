@@ -1557,6 +1557,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.82", ["👶 Baby Planner: the 3D faces are now shaded exactly the way the game draws its portraits: the same light on the skin, no extra shine, and each hair piece cut out as the game cuts it. Smiles and other expressions no longer change the face's shading.",
+            "👪 The parents' 3D faces are drawn from the faces the game saved for them, point for point."], []],
   ["6.81", ["🎨 Look and comfort (⚙ Settings): light, dark or high contrast colours, bigger text, an easier-to-read mode, colour-blind friendly colours, and single-key shortcuts that can be turned off or need Alt.",
             "🧭 A fresh, calmer look: the same buttons, cards and tabs everywhere, clearer icons, and text that grows with Windows' text size.",
             "💾 When a save arrives while you're typing or choosing in the table, it waits for you (New save · show) and you keep your place. A small dot marks what changed in the last save.",
@@ -5245,45 +5247,42 @@ function expectingTag(s) {
 /* "a toddler", "an adult", "an elder" */
 function aAge(age) { const w = String(age).toLowerCase(); return (/^[aeiou]/.test(w) ? "an " : "a ") + w; }
 function f3dEye(t) { return {dkbrown: "dark brown", dkblue: "dark blue", ltblue: "light blue", gray: "grey", green: "green", alien: "alien"}[t] || t; }
-/* How the game lights and shades a Sim's head (read from its own files; see face3d.py):
-   - the "UIPersonHead" portrait light rig: five directional lights with these strengths and colours,
-     pointing the way their orientations in the rig point (the head faces +y, up is +z, and the
-     camera's right is -x, so the key light comes from the viewer's left as in the game's portraits);
-   - skin and hair materials: a faint, very broad shine (strength 0.099, power 2);
-   - hair: alpha-tested at 127 of 255 (0.5) and blended. */
+/* How the game lights and shades a Sim in its portraits, from its own files (the shader scripts in
+   Materials.package, the light rig in LightRigs.package; see face3d.py):
+   - the "UIPersonHead" light rig: five directional lights with these strengths and colours (its red, green and
+     blue lights have strength 0), from the directions their orientations in the rig point (the head faces +y,
+     up is +z, the camera's right is -x, so the key light comes from the viewer's left);
+   - portraits draw every Sim material (face, hair, clothes) the "fixed function" way: lit at each point of
+     the mesh (then blended across each triangle), the material taking 0.4 of the light (simMaterialLightingScale
+     0.8, halved), capped at full light, then the texture times twice that ("multiplyScale2"), capped at white;
+   - no shine: "no sim material can have specular" (SimMaterialSetup sets its power to 0);
+   - a material that blends ("blend") is laid over what's behind by its texture's transparency and doesn't hide
+     what comes after; one with an alpha test leaves out its pixels below the test (cut), the rest solid. */
 const F3D_VS = `attribute vec3 p; attribute vec2 t; attribute vec3 n; uniform vec4 frame; uniform vec4 rot;
-varying vec2 vt; varying vec3 vn;
+varying vec2 vt; varying vec3 vc;
 vec3 turn(vec3 q) {   // yaw about the up axis, then tilt about the sideways axis
   float x = q.x * rot.x - q.y * rot.y, y = q.x * rot.y + q.y * rot.x;
   return vec3(x, y * rot.z - q.z * rot.w, y * rot.w + q.z * rot.z);
 }
 void main() {
-  vec3 q = turn(p - vec3(0.0, 0.0, frame.y));
-  vn = turn(n); vt = t;
-  gl_Position = vec4(-(q.x - frame.x) * frame.z, q.z * frame.w, -q.y * 2.0, 1.0);
-}`;
-const F3D_FS = `precision mediump float; uniform sampler2D tex; uniform float cut; varying vec2 vt; varying vec3 vn;
-void main() {
-  vec4 c = texture2D(tex, vt);
-  // cut < 0: solid (skin, outfits, the hair's solid base); cut = 0: soft hair strands, blended by their own
-  // transparency (the game's "blend" hair materials); cut > 0: cut out there (alpha-tested materials)
-  if (cut >= 0.0 && c.a < max(cut - 0.12, 0.04)) discard;
-  vec3 n = normalize(vn);
-  if (cut >= 0.0 && n.y < -0.2) n = -n;
-  vec3 v = vec3(0.0, 1.0, 0.0), dif = vec3(0.0), spec = vec3(0.0);
+  vec3 q = turn(p - vec3(0.0, 0.0, frame.y)), m = turn(n), dif = vec3(0.0);
   vec3 L[5]; vec3 K[5];
   L[0] = normalize(vec3(0.60, 0.80, 0.05));  K[0] = 1.6 * vec3(1.0, 1.0, 0.88);   // key
   L[1] = normalize(vec3(-0.98, 0.0, 0.19));  K[1] = 0.7 * vec3(1.0, 0.95, 0.85);  // right fill
   L[2] = vec3(0.0, 0.0, -1.0);               K[2] = 0.8 * vec3(0.9, 0.9, 1.0);    // bottom fill
   L[3] = normalize(vec3(-0.24, -0.97, 0.0)); K[3] = 0.5 * vec3(0.88, 0.9, 1.0);   // rim
   L[4] = normalize(vec3(-0.23, 0.92, -0.31)); K[4] = 0.3 * vec3(0.88, 0.9, 1.0);  // eye fill
-  for (int i = 0; i < 5; i++) {
-    dif += K[i] * max(dot(n, L[i]), 0.0);
-    if (i == 0) spec += K[i] * 0.099 * pow(max(dot(n, normalize(L[i] + v)), 0.0), 2.0);   // shine from the key light only: matches the game's portraits (dark hair stays dark)
-  }
-  vec3 col = min(c.rgb * min(F3D_EXPOSURE * dif, vec3(1.0)) + F3D_EXPOSURE * spec, vec3(1.0));
-  gl_FragColor = vec4(col, cut > 0.0 ? clamp((c.a - cut) / 0.24 + 0.5, 0.0, 1.0) : cut == 0.0 ? c.a : 1.0);
-}`.replace(/F3D_EXPOSURE/g, "0.8");   // overall brightness, matched by eye to the game's own portraits of the same Sims
+  for (int i = 0; i < 5; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
+  vc = min(0.4 * dif, vec3(1.0)); vt = t;
+  gl_Position = vec4(-(q.x - frame.x) * frame.z, q.z * frame.w, -q.y * 2.0, 1.0);
+}`;
+// cut: the material's alpha test (0 to 1, 0 = none); blend: 1 for a blended material (its transparency kept)
+const F3D_FS = `precision mediump float; uniform sampler2D tex; uniform float cut; uniform float blend; varying vec2 vt; varying vec3 vc;
+void main() {
+  vec4 c = texture2D(tex, vt);
+  if (cut > 0.0 && c.a < cut) discard;
+  gl_FragColor = vec4(min(2.0 * c.rgb * vc, vec3(1.0)), blend > 0.5 ? c.a : 1.0);
+}`;
 /* A game texture ({w, h, rgba}): fetched once as the game stores it (DXT1/3/5 blocks or plain RGBA, see
    Planner._png in face3d.py), decoded here (in the browser, off the tracker's own process) and shared by every
    face that uses it. Null if it can't be had. */
@@ -5398,7 +5397,8 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   gl.attachShader(prog, sh(gl.VERTEX_SHADER, F3D_VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, F3D_FS)); gl.linkProgram(prog);
   gl.useProgram(prog);
   const loc = {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
-               frame: gl.getUniformLocation(prog, "frame"), rot: gl.getUniformLocation(prog, "rot"), cut: gl.getUniformLocation(prog, "cut")};
+               frame: gl.getUniformLocation(prog, "frame"), rot: gl.getUniformLocation(prog, "rot"), cut: gl.getUniformLocation(prog, "cut"),
+               blend: gl.getUniformLocation(prog, "blend")};
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
   const build = m => {
     // big custom content meshes come with 32-bit indices: drawn with them where the graphics card can, else left out
@@ -5427,7 +5427,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     }
     const buf = data => { const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return bb; };
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tri, gl.STATIC_DRAW);
-    return {pos, p: buf(pos), t: buf(uv), n: buf(nor), nor, tri, i: ib, count: tri.length, tex: null, solid: m.solid, layers: m.layers, morph: m.morph,
+    return {pos, p: buf(pos), t: buf(uv), n: buf(nor), nor, tri, i: ib, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
             type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2};
   };
   // drawn in this order: the outfit (neck and shoulders), the face over the top of its neck, then the hair
@@ -5482,21 +5482,11 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   };
   // Expressions: each point of the face moves by up to 4 of the game's blend shapes, as much as the expression
   // sets each (only the adult-style face rig: its "faceblends" and teeth; toddlers keep a resting face).
-  // Shading follows the change in shape (the game's normals turned by it, as for the face itself).
-  const triNormals = p => {
-    const n = new Float32Array(p.length), t = face.tri;
-    for (let i = 0; i < t.length; i += 3) {
-      const [a, b, c] = [t[i] * 3, t[i + 1] * 3, t[i + 2] * 3];
-      const e1 = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], e2 = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
-      const x = e1[1] * e2[2] - e1[2] * e2[1], y = e1[2] * e2[0] - e1[0] * e2[2], z = e1[0] * e2[1] - e1[1] * e2[0];
-      for (const k of [a, b, c]) { n[k] += x; n[k + 1] += y; n[k + 2] += z; }
-    }
-    for (let k = 0; k < n.length; k += 3) { const l = Math.hypot(n[k], n[k + 1], n[k + 2]) || 1; n[k] /= l; n[k + 1] /= l; n[k + 2] /= l; }
-    return n;
-  };
+  // Only the points move: the face's meshes carry no blend-shape normal moves (the game's "normdelta"), so the
+  // game shades an expression with the face's own normals, as here.
   const rig = face.morph && {idx: Uint8Array.from(atob(face.morph.idx), ch => ch.charCodeAt(0)),
                              d: new Float32Array(bytes(face.morph.d)), names: face.morph.names, groups: face.morph.groups,
-                             base: face.pos.slice(), baseNor: face.nor.slice(), baseTri: null};
+                             base: face.pos.slice()};
   const express = pose => {
     if (!rig || gl.isContextLost()) return;
     const w = rig.names.map((n, k) => pose && /^(faceblends|topteethblends|botteethblends)$/.test(rig.groups[k]) ? pose[n] || 0 : 0);
@@ -5505,14 +5495,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
       const k = w[rig.idx[4 * v + s]];
       if (k) for (let c = 0; c < 3; c++) p[3 * v + c] += k * rig.d[12 * v + 3 * s + c];
     }
-    rig.baseTri ||= triNormals(rig.base);
-    const now = pose ? triNormals(p) : rig.baseTri, n = new Float32Array(p.length);
-    for (let k = 0; k < n.length; k += 3) {
-      const x = rig.baseNor[k] + now[k] - rig.baseTri[k], y = rig.baseNor[k + 1] + now[k + 1] - rig.baseTri[k + 1], z = rig.baseNor[k + 2] + now[k + 2] - rig.baseTri[k + 2];
-      const l = Math.hypot(x, y, z) || 1; n[k] = x / l; n[k + 1] = y / l; n[k + 2] = z / l;
-    }
     gl.bindBuffer(gl.ARRAY_BUFFER, face.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p);
-    gl.bindBuffer(gl.ARRAY_BUFFER, face.n); gl.bufferSubData(gl.ARRAY_BUFFER, 0, n);
   };
   const view = {yaw: 0, tilt: 0, zoom: 1, gl, express, draw(yaw, tilt = 0, zoom = 1) {
     Object.assign(view, {yaw, tilt, zoom});
@@ -5530,26 +5513,34 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
         gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
       }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i);
-      // the hair's solid base (its first `solid` indices) like skin; then its see-through layers in the game's
-      // order, inner first, each blended over what's behind it by its own transparency (back faces first, then
-      // front ones), as the game draws its "blend" hair materials
+      // the hair's solid base (its first `solid` indices) like skin; its solid parts with an alpha test, their
+      // see-through pixels left out; then its see-through layers in order, inner first, each blended over what's
+      // behind it by its own transparency (back faces first, then front ones), as the game draws its "blend"
+      // hair materials
       const solid = pt.kind === "hair" ? Math.min(pt.solid ?? 0, pt.count) : pt.count;
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       // hair lies just on the scalp: nudged towards the viewer by a hair's breadth of depth, so where the two
       // meet the scalp never flickers through (the points themselves don't move)
       if (pt.kind === "hair") { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); } else gl.disable(gl.POLYGON_OFFSET_FILL);
-      gl.uniform1f(loc.cut, -1.0);
+      gl.uniform1f(loc.cut, 0.0); gl.uniform1f(loc.blend, 0.0);
       if (solid) gl.drawElements(gl.TRIANGLES, solid, pt.type, 0);
-      if (solid < pt.count) {
-        const layers = pt.layers?.length ? pt.layers : [[solid, pt.count - solid]];
+      const tested = pt.kind === "hair" ? pt.tested || [] : [];
+      for (const [start, count, test] of tested) {
+        gl.uniform1f(loc.cut, test / 255);
+        gl.drawElements(gl.TRIANGLES, count, pt.type, start * pt.size);
+      }
+      const done = tested.reduce((m, [start, count]) => Math.max(m, start + count), solid);
+      if (done < pt.count) {
+        // (a mesh sent without the split: blended, cut at half transparency)
+        const layers = pt.layers?.length ? pt.layers : [[done, pt.count - done, pt.solid == null ? 127 : 0]];
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.uniform1f(loc.cut, pt.solid == null ? 0.5 : 0.0);
+        gl.uniform1f(loc.blend, 1.0);
         gl.enable(gl.CULL_FACE);
-        // See-through layers don't hide what's drawn after them: they're laid on in order, inner first. (When they
-        // did, a strand's nearly clear edge blocked the strands behind it, so the dark backdrop showed through as
-        // black outlines along the hair.) They're still hidden behind the face and the solid hair.
+        // Blended layers don't hide what's drawn after them (the game's sim materials don't write depth for a
+        // "blend" material): they're laid on in order, inner first, still hidden behind the face and solid hair.
         gl.depthMask(false);
-        for (const [start, count] of layers) for (const side of [gl.FRONT, gl.BACK]) {
+        for (const [start, count, test] of layers) for (const side of [gl.FRONT, gl.BACK]) {
+          gl.uniform1f(loc.cut, (test || 0) / 255);
           gl.cullFace(side);
           gl.drawElements(gl.TRIANGLES, count, pt.type, start * pt.size);
         }

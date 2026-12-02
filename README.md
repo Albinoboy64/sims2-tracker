@@ -323,8 +323,9 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   has of them. **3D faces** shows one possible child as a toddler, child, teen,
   adult and elder, made from the two parents' saved faces exactly the way
   the game blends them at birth (checked point for point against a real baby),
-  with the game's own skin, eyes, eyebrows and hairstyles, lit like the game's
-  own portraits. Every newborn has the same face in the game, so the baby is shown
+  with the game's own skin, eyes, eyebrows and hairstyles, shaded and lit the
+  way the game draws its own portraits (the parents are drawn from the faces the
+  game saved for them, unchanged). Every newborn has the same face in the game, so the baby is shown
   as its skin and eye colours instead. **📌 Choose who a face part comes from** shows children with,
   say, their mum's nose, and **Show possible twins** adds a second child. The
   parents show their stubble, beards and make-up as the game paints them. Drag a
@@ -781,14 +782,20 @@ data folder.
   global 0-63 moved with `kaching`), so the bridge never calls a money
   function.
 - The 3D viewer copies how the game draws a head: the five lights of its
-  "UIPersonHead" portrait light rig, the faint broad shine of its skin and hair
-  materials, hair cut at half transparency, the hair meshes' own normals, the
-  head meshes' own normals (turned to follow each face's shape; normals worked
-  out from the triangles alone point another way at about 1 in 10 points around
-  the eyes and mouth), the heads' real sizes for each age, and
-  the face's layers (skin, eyes, stubble, beard, make-up, brows) at the game's
-  full 512-pixel size. The overall brightness was matched by eye to the game's
-  portraits of the same Sims.
+  "UIPersonHead" portrait light rig, lit per point the fixed-function way
+  (colour = min(2 x texture x min(0.4 x lights, 1), 1), no shine: the
+  materials' specular settings are unused there), each hair group drawn by its
+  own material (blended groups without writing depth; alpha tests at 127, 110
+  or 90 only where the material turns one on), the hair meshes' own normals,
+  the heads' real sizes for each age, and the face's layers (skin, eyes,
+  stubble, beard, make-up, brows) at the game's full 512-pixel size. Face
+  normals follow the game's rule, checked bit for bit against the faces it
+  stored for a born child and both parents (2026-12-02): the average of the
+  unit normals of the triangles round each point, except points the rig's
+  "normals" mask touches, which keep the plain head's own. Face meshes carry no
+  normal moves for expressions, so an expression moves only the points. A
+  Sim's stored face for their current age is the game's own and is drawn as
+  is; faces stored for ages already past are stale.
 - Necks and shoulders: a Sim's character file has one record per life stage
   (AGED) whose outfit lists are keyed category << 16 | part (part 4 top, 8
   whole outfit; category 1 everyday, 8 swimwear, 16 pyjamas, 32 formal, 512

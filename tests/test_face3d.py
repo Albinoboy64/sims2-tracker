@@ -86,18 +86,28 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(g["skin_range"], ["Light", "Medium-Dark"])
         self.assertEqual(g["eyes"], ["Alien", "Light Blue"])
 
-    def test_face_normals_start_from_the_games_own(self):
+    def test_face_normals_are_the_games(self):
+        # the game's rule for a face it builds: each point's normal is the average of its triangles' UNIT normals
+        # (not weighted by size), except the rig's "normals" mask points, which keep the plain head's normal
         class Head:
-            v = [(0, 0, 0), (1, 0, 0), (0, 0, 1), (1, 0, 0)]   # a seam: corner 1 kept twice
-            t = [(0, 1, 2), (3, 2, 0)]
-            n = [(0, 1, 0), (0, 0.8, 0.6), (0, 1, 0), (0, 0.8, 0.6)]
+            v = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 2), (5, 5, 5)]
+            t = [(0, 1, 2), (0, 3, 1), (4, 4, 4)]   # a small triangle in the floor, a big one in a wall, one of no size
+            n = [(9, 9, 9), (0.6, 0.8, 0), (9, 9, 9), (9, 9, 9), (9, 9, 9)]
         h = Head()
-        same = face3d.face_normals(h, [list(p) for p in h.v])
-        for got, want in zip(same, h.n):   # unchanged shape: exactly the game's normals
-            self.assertAlmostEqual(sum(a * b for a, b in zip(got, want)), 1.0, places=6)
-        nor = face3d.vertex_normals(h.v, h.t)
-        self.assertEqual(nor[1], nor[3], "copies of a corner share their shading")
-        self.assertIsNone(face3d.face_normals(type("H", (), {"v": h.v, "t": h.t, "n": []})(), h.v))
+        N = face3d.face_normals(h, h.v)
+        r = round(math.sqrt(0.5), 9)
+        self.assertEqual([[round(c, 9) for c in p] for p in N[:4]],
+                         [[0, r, r], [0, r, r], [0, 0, 1], [0, 1, 0]], "each triangle counts the same, whatever its size")
+        self.assertEqual(N[4], [0.0, 0.0, 0.0], "only in a triangle of no size: no normal, as in the game")
+        kept = face3d.face_normals(h, h.v, {1})
+        self.assertEqual(kept[1], [0.6, 0.8, 0], "a point of the normals mask keeps the plain head's own")
+        self.assertEqual(kept[0], N[0])
+        self.assertEqual(face3d.face_normals(type("H", (), {"v": h.v, "t": h.t, "n": []})(), h.v, {1})[1], N[1],
+                         "a head without normals: worked out everywhere")
+        self.assertIsNone(face3d.face_normals(h, h.v[:3]))
+        rig = {"masks": {"3|1|0|0": {"normals": [0, 1, 0, 0, 1, 0]}}, "corners": {"3|1|0|0": [0, 1, 2, 0, 3, 1]}}
+        self.assertEqual(face3d.Planner._keep_normals(rig, 3, 1), {1, 3}, "the mask is per triangle corner")
+        self.assertIsNone(face3d.Planner._keep_normals(rig, 0, 1))
 
     def test_property_sets_read(self):
         def prop(kind, name, value):
@@ -164,6 +174,22 @@ class Face3dTests(unittest.TestCase):
         self.assertTrue(face3d._txmt_blended(b"..stdMatAlphaBlendMode\x05blend.."))
         self.assertFalse(face3d._txmt_blended(b"..stdMatAlphaBlendMode\x04none.."))
         self.assertFalse(face3d._txmt_blended(b"no such property"))
+
+    def test_hair_alpha_tests_follow_their_materials(self):
+        # a solid group with an alpha test is cut out at its own value; a blended one keeps its test too
+        m = face3d.Mesh(gmdc_bytes([(0, 0, 0), (1, 0, 0), (0, 0, 1)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]))
+        m.groups, m.group_sizes, m.n = ["hair", "ribbon", "alpha2", "alpha1"], [1, 1, 1, 1], []
+        m.t = [(0, 1, 2), (1, 2, 0), (2, 0, 1), (0, 2, 1)]
+        mats = {"hair": ("h", False, 0), "ribbon": ("h", False, 110), "alpha2": ("h", True, 0), "alpha1": ("h", True, 60)}
+        j = face3d.hair_json(m, None, mats, "h")
+        self.assertEqual(j["solid"], 3)
+        self.assertEqual(j["tested"], [[3, 3, 110]])
+        self.assertEqual(j["layers"], [[6, 3, 60], [9, 3]], "inner layer first, its test kept")
+        self.assertNotIn("tested", face3d.hair_json(m, None, {"hair": ("h", False)}, "h"), "old two-part materials still work")
+        txmt = lambda on, ref: b"..stdMatAlphaTestEnabled" + bytes([len(on)]) + on + b"..stdMatAlphaRefValue" + bytes([len(ref)]) + ref
+        self.assertEqual(face3d._txmt_alpha_test(txmt(b"1", b"110")), 110)
+        self.assertEqual(face3d._txmt_alpha_test(txmt(b"0", b"127")), 0, "the game's usual hair: no test")
+        self.assertEqual(face3d._txmt_alpha_test(b"nothing"), 0)
 
     def test_index_joined_in_the_games_load_order(self):
         def found(mesh_off, hair, idr=None):
