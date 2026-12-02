@@ -226,20 +226,24 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   saves its lot. Households are numbered in the order you play them (or drag
   them into your own order). **Up next** shows who's due, with a **📝 Plan for the next
     session** (birthdays due, promotions, goals, wants) you can save as a picture. Choose how many Sim
-  days each household plays per turn, for everyone or one household. **Age
-  Balance** shows when a household drifts ahead or behind in age, and the **Play
-  Log** lists every session with its real time and Sim days.
+  days each household plays per turn, for everyone or one household. **Keeping
+  in step** shows when a household drifts ahead or behind in age, and the **Play
+  log** lists every session with its real time and Sim days. Turn length, households
+  living away, the automatic order, a new round and the spreadsheet are on its
+  **Settings** tab.
   - **Skipping:** if you play someone else while a household is up next, the
     tracker notices and flags it **⏭ Skipped**. You choose: keep it up next,
-    play it last, skip it this round, or leave it out.
+    move it to the end, skip it this round, or leave it out.
   - **Households living away from home** (at a University, Downtown, a shopping
     district or another attached area) can stay in the rotation, have a rotation
-    of their own, or be left out: choose at the top of 🔄 Rotation.
-  - **⏭ Skip Round** (on any household) sits it out of this round only; it comes
-    back to its usual place next round. **🚫 Leave Out** takes it out of the
-    rotation until you choose **↩ Add Back**. Both can be undone at any time.
-- A household's panel shows **Last turn** (what happened the last time you
-  played them) and **While you were away** (what happened to them since).
+    of their own, or be left out: choose on 🔄 Rotation's Settings tab.
+  - Each household's **⋯** menu (in Rotation, and **Rotation ⋯** on its
+    Household page) has **Skip this round** (it comes back next round), **Move
+    to the end**, **Leave out** (until you choose **Add back**) and its own turn
+    length. Each can be undone straight away.
+- A household's panel lists its Sims first, with **Plan**, **Last turn** (what
+  happened the last time you played them) and **While you were away** (what
+  happened to them since) folded below.
 - **🕘 What's New:** promotions, birthdays, new partners, deaths, money and
   your own notes, newest first.
 - **🎂 Birthdays:** who grows up next, from each Sim's age bar.

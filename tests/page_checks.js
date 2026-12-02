@@ -457,6 +457,35 @@
       await refresh(true);
     });
 
+    await check("v6.87: Rotation has a Settings tab and a menu on each row; the Household page lists Sims first with its turn folded", async () => {
+      openPanel({kind: "rotation", tab: "now"});
+      await until(() => q("#rotList .rot-more"), "a ⋯ menu on Rotation's rows");
+      eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["now", "bdays", "step", "log", "settings"], "Rotation's tabs");
+      ok(!q("#dBody #turnDays") && !q("#dBody #rotBreak"), "turn length or New round is still on This round");
+      const row = q("#rotList [data-rot-fam]"), fid = +row.dataset.rotFam;
+      ok(row.querySelector(".grip") && row.querySelector("[data-rot-move]") && row.querySelector(".rot-more [data-rot-out]") && row.querySelector(".rot-more [data-turn-fam]"), "a row is missing its grip, arrows or menu items");
+      const order = JSON.stringify(rot().order);
+      row.querySelector(".rot-more summary").click();
+      row.querySelector("[data-rot-later]").click();
+      await until(() => qa("#toast .toast-act").some(b => b.textContent === "Undo"), "Undo after Move to the end");
+      qa("#toast .toast-act").find(b => b.textContent === "Undo").click();
+      await until(() => JSON.stringify(rot().order) === order, "Undo putting the order back");
+      panel.tab = "settings"; renderPanel();
+      await until(() => q("#dBody #turnDays"), "turn length on the Settings tab");
+      ok(q("#dBody #rotExport") && /How rounds work/.test(q("#dBody").textContent), "the spreadsheet or how rounds work went missing");
+      const f = famById(fid);
+      openPanel({kind: "family", id: f.id, tab: "members"});
+      await until(() => q("#dActions .rot-more") && q("#dBody .members"), "the Household page");
+      ok(q("#dActions [data-act='tree']") && q("#dActions [data-fam-plan]") && (q("#dActions [data-chal]") || q("#dActions [data-chal-start]")), "a Household action is missing");
+      ok(!f.lot || q(`#dActions [data-map-lot="${f.lot}"]`), "Show on map is missing");
+      const kids = [...q("#dBody").children];
+      ok(kids.indexOf(q("#dBody .members")) < kids.indexOf(q("#famPlan")), "the members don't come first");
+      ok(!q("#famPlan").open && !q("#turnFold").open && !q("#awayFold").open, "Plan, Last turn or While you were away isn't folded");
+      q("#dActions [data-fam-plan]").click();
+      ok(q("#famPlan").open && q("#famPlan [data-plan-save]"), "Plan didn't open the plan");
+      await closeAll();
+    });
+
     await check("v6.86: row controls are big enough, rows follow the row height setting, households stick and find their place in Rotation", async () => {
       const box = el => el.getBoundingClientRect();
       const lk = q("#grid .lk:not(.on)");

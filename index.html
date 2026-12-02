@@ -1165,6 +1165,12 @@ dialog.ask { box-shadow: var(--elev-dialog); }
 .d-body.tab-in { animation: tabin .12s var(--ease-in); }
 
 /* ---- R5: people panels ---- */
+.promo .promo { border: 0; padding: 0; background: none; margin: 10px 0 0 !important; }
+.promo .next-wants { margin-top: 8px; }
+.rot .mv { display: flex; align-items: center; gap: 2px; }
+.rot-more > summary { min-width: 28px; min-height: 28px; display: inline-grid; place-items: center; }
+.menu-panel .menu-turn { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px; border-top: 1px solid var(--line); margin-top: 4px; border-radius: 0; cursor: default; }
+.menu-panel .menu-turn:hover { background: none; }
 .d-title h2 { font-size: 1.25rem; font-weight: 600; }
 .d-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .d-chips .chip { font-weight: 500; }
@@ -3297,6 +3303,7 @@ $("#drawer").addEventListener("click", e => {
   const cs = e.target.closest("[data-chal-start]");
   if (cs) return openPanel({kind: "challenge", start: +cs.dataset.chalStart});
   if (e.target.closest("[data-open-settings]")) return openPanel({kind: "settings"});
+  if (e.target.closest("[data-fam-plan]")) { const d = $("#famPlan"); if (d) { d.open = true; d.scrollIntoView({block: "start", behavior: "smooth"}); } return; }
   if (e.target.closest("[data-open-versions]")) return openPanel({kind: "versions", home: current});
   const mt = e.target.closest("[data-match]");
   if (mt) return openPanel({kind: "match", guid: mt.dataset.match});
@@ -3305,7 +3312,7 @@ $("#drawer").addEventListener("click", e => {
   if (bo) { const [a, b] = bo.dataset.babyOpen.split(","); return openPanel({kind: "baby", a, b}); }
   const a = e.target.closest("[data-act]");
   if (!a) return;
-  if (a.dataset.act === "tree") { const g = panel.guid; closePanel(); treeMode = "legacy"; setTreeMode("family"); openTree(g); }
+  if (a.dataset.act === "tree") { const g = a.dataset.guid || panel.guid; closePanel(); treeMode = "legacy"; setTreeMode("family"); openTree(g); }
   if (a.dataset.act === "family") openPanel({kind: "family", id: +a.dataset.id, tab: "members"});
   if (a.dataset.act === "notes") { panel.tab = "notes"; renderPanel(); }
 });
@@ -4903,18 +4910,27 @@ function renderFamilyPanel() {
   const fkey = "family:" + f.id;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏠</span><div class="d-title"><h2 id="dName">${esc(f.name)} household</h2>`
     + `<p>${members.filter(m => !m.dead).length} Sims · ${money(f.funds)} · ${f.lot ? "Living on a lot" : "In the family bin"}</p></div>` + closeBtn;
-  $("#dActions").innerHTML = "";
+  const head = members.find(m => !m.dead && !m.gone) || members[0], c = f.household ? challengeFor(f.id) : null;
+  $("#dActions").innerHTML = rotMenuHtml(f, "Rotation")
+    + (head ? `<button class="btn small" data-act="tree" data-guid="${head.guid}">Family tree</button>` : "")
+    + (!f.household ? "" : c ? `<button class="btn small" data-chal="${c.id}" title="${esc(chalName(c))}: open it">Challenge</button>`
+      : `<button class="btn small" data-chal-start="${f.id}" title="Legacy Core, Advanced Legacy or your own rules, scored from your saves">Start a challenge</button>`)
+    + (f.household && f.lot ? `<button class="btn small" data-fam-plan>Plan</button>` : "")
+    + (f.lot ? `<button class="btn small" data-map-lot="${f.lot}">Show on map</button>` : "");
   const fpics = (data.pictures || []).filter(p => p.family === f.id);
   setTabs([["members", "Members"], ["pics", "Album", fpics.length], ["notes", "Notes", notesFor(fkey).length], ["history", "History"]]);
   const body = $("#dBody");
   if (panel.tab === "members") {
     const rpos = (rot().order || []).indexOf(f.id) + 1;
     body.innerHTML = (f.about ? `<p class="about-text">📖 ${esc(f.about)}</p>` : "") + `<p class="hint">🏠 ${rpos ? `Number ${rpos} in your <button class="btn link" data-rot-open>rotation</button> · ` : ""}${lastPlayedText(f, true)}${driftTxt(rot().fams[f.id]?.drift)}${rot().up_next === f.id ? " · <b>▶ up next in the rotation</b>" : ""}</p>`
-      + challengeLine(f) + familyPromoHtml(f) + familyBabiesHtml(members) + `<div id="turnBox"></div><div id="awayBox"></div>`
       + `<div class="members">${members.map(m => `<div class="member">${faceHtml(m)}<div><button class="simlink" data-open-sim="${m.guid}">${esc(fullName(m))}</button>`
       + `<small>${esc([m.age, m.job || m.career, m.dead ? "died" : ""].filter(Boolean).join(" · "))}</small></div>`
       + (notesFor(m.guid).length ? `<span class="count" title="Notes">📝 ${notesFor(m.guid).length}</span>` : "") + `</div>`).join("") || `<p class="hint">No members.</p>`}</div>`
-      + (petsOf(f).length ? `<h3 class="sec">Pets</h3><ul class="pets">${petsOf(f).map(p => `<li>${petLine(p)}</li>`).join("")}</ul>` : "");
+      + (petsOf(f).length ? `<h3 class="sec">Pets</h3><ul class="pets">${petsOf(f).map(p => `<li>${petLine(p)}</li>`).join("")}</ul>` : "")
+      + challengeLine(f) + familyPromoHtml(f) + familyBabiesHtml(members)
+      + (f.household && f.lot ? `<details class="fold" id="famPlan"><summary>Plan for their next turn</summary>${sessionPlanHtml(f)}${nextWantsHtml(f)}</details>` : "")
+      + `<details class="fold" id="turnFold" hidden><summary>Last turn</summary><div id="turnBox"></div></details>`
+      + `<details class="fold" id="awayFold" hidden><summary>While you were away</summary><div id="awayBox"></div></details>`;
     loadAway(f);
   } else if (panel.tab === "pics") {
     body.innerHTML = fpics.length ? `<div class="pics">${fpics.map(p => picHtml(p)).join("")}</div><p class="hint">Photos from Storytelling mode and the family album. Select one to see it larger. The tracker keeps its own copy, so they stay here even if the game removes them.</p>`
@@ -4936,11 +4952,14 @@ async function loadAway(f) {
   let changes;
   try { ({changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=800`)); } catch { return; }
   if (panel?.kind !== "family" || panel.id !== fid || panel.tab !== "members" || !$("#awayBox")) return;
-  $("#turnBox").innerHTML = lastTurnHtml(f, changes, subjects);
+  const turn = lastTurnHtml(f, changes, subjects, true);
+  if (turn) { $("#turnBox").innerHTML = turn.html; $("#turnFold summary").textContent = `Last turn · ${turn.when}`; $("#turnFold").hidden = false; }
   const away = changes.filter(c => subjects.has(c.subject) && c.stamp > lp.at + 90 && c.source !== "you" && c.field !== "funds");
-  $("#awayBox").innerHTML = `<h3 class="sec">While you were away</h3>` + (away.length
+  $("#awayBox").innerHTML = away.length
     ? feedHtml(away.slice(0, 20), true) + (away.length > 20 ? `<p class="hint">And ${away.length - 20} more in their History tab.</p>` : "")
-    : `<p class="hint" style="margin-top:0">Nothing has changed for them since you last played them ${esc(ago(lp.at))}.</p>`);
+    : `<p class="hint" style="margin-top:0">Nothing has changed for them since you last played them ${esc(ago(lp.at))}.</p>`;
+  $("#awayFold summary").textContent = `While you were away · ${away.length ? `${away.length} change${away.length === 1 ? "" : "s"}` : "nothing new"}`;
+  $("#awayFold").hidden = false;
 }
 
 /* Couples in a household and what their children could look like. */
@@ -4958,7 +4977,7 @@ function familyBabiesHtml(members) {
 }
 /* Last turn: what happened while you played this household last time (from its last play
    session the tracker saw), so you can pick up the story where you left off. */
-function lastTurnHtml(f, changes, subjects) {
+function lastTurnHtml(f, changes, subjects, parts) {
   const log = rot().log || [];
   const i = log.findIndex(x => x.fam === f.id);
   if (i < 0) return "";
@@ -4970,10 +4989,10 @@ function lastTurnHtml(f, changes, subjects) {
   const events = inTurn.filter(c => c.field !== "funds");
   const bits = [ses.days != null ? daysTxt(ses.days) : "", ses.secs ? `${Math.round(ses.secs / 60)} minutes of real time` : "",
     delta ? `${delta > 0 ? "earned" : "spent"} ${money(Math.abs(delta))}` : ""].filter(Boolean);
-  return `<h3 class="sec">Last turn <small class="hint" style="font-weight:400">${esc(when(ses.end))}</small></h3>`
-    + (bits.length ? `<p class="hint" style="margin-top:0">${esc(bits.join(" · "))}</p>` : "")
+  const body = (bits.length ? `<p class="hint" style="margin-top:0">${esc(bits.join(" · "))}</p>` : "")
     + (events.length ? feedHtml(events.slice(0, 15), true) + (events.length > 15 ? `<p class="hint">And ${events.length - 15} more in their History tab.</p>` : "")
                      : `<p class="hint" style="margin-top:0">No big life events last turn.</p>`);
+  return parts ? {html: body, when: when(ses.end)} : `<h3 class="sec">Last turn <small class="hint" style="font-weight:400">${esc(when(ses.end))}</small></h3>` + body;
 }
 
 /* ---------- partner finder ---------- */
@@ -7609,12 +7628,12 @@ function renderHelpPanel() {
     <h2 class="help-group" id="hg1">Playing</h2>
     <h3>🔄 Rotation</h3>
     <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
-    <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use Automatic Order</b> goes back to the automatic numbering. Family-bin households are left out until they move in.</p>
-    <p><b>Households living away from home</b> (at a University, Downtown, a shopping district or another attached area) are labelled in the main table, for example <b>🎓 At university</b>, and Show ▾ → <b>Where they live</b> shows one area at a time. At the top of Rotation, choose whether they stay in the rotation, take turns in a rotation of their own, or are left out while they're away.</p>
-    <p><b>Skipping:</b> if you play someone else while a household is up next, the tracker notices and flags it <span class="tag warn">⏭ Skipped</span> in Rotation and the main table. You can keep them up next, play them last, skip them this round, or leave them out. In any household's row, <b>⏭ Skip Round</b> sits it out of this round only (it comes back by itself next round), and <b>🚫 Leave Out</b> takes it out of the rotation until you choose <b>↩ Add Back</b>. Both move it to the bottom with a note, and both can be undone at any time. Without this, a skipped household would hold up the round forever.</p>
-    <p><b>Age Balance:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play Log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
-    <p>A household's <span class="chip">Members</span> tab has <b>While you were away</b>: everything that happened to its Sims while you were playing other households. <b>Last turn</b> above it recaps what happened the last time you played them, so you can pick up the story.</p>
-    <p><b>Turn length:</b> choose how many Sim days each household plays per round (⏱ at the top of This Round), and change it for any one household in its row. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done. A ring round the number in the main table means that household's turn is finished.</p>
+    <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use the automatic order</b> on Rotation's <span class="chip">Settings</span> tab goes back to the automatic numbering. Family-bin households are left out until they move in.</p>
+    <p><b>Households living away from home</b> (at a University, Downtown, a shopping district or another attached area) are labelled in the main table, for example <b>🎓 At university</b>, and Show ▾ → <b>Where they live</b> shows one area at a time. On Rotation's <span class="chip">Settings</span> tab, choose whether they stay in the rotation, take turns in a rotation of their own, or are left out while they're away.</p>
+    <p><b>Skipping:</b> if you play someone else while a household is up next, the tracker notices and flags it <span class="tag warn">⏭ Skipped</span> in Rotation and the main table. You can keep them up next, move them to the end, skip them this round, or leave them out. Each household's ⋯ menu in Rotation (and the <b>Rotation ⋯</b> button on its Household page) has the same choices: <b>Skip this round</b> sits it out of this round only (it comes back by itself next round), <b>Move to the end</b> plays it last, and <b>Leave out</b> takes it out of the rotation until you choose <b>Add back</b>. Each one can be undone straight away. Without this, a skipped household would hold up the round forever.</p>
+    <p><b>Keeping in step:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
+    <p>A household's <span class="chip">Members</span> tab lists its Sims first. Below them, folded away until you open them: <b>Plan for their next turn</b>, <b>Last turn</b> (what happened the last time you played them, so you can pick up the story) and <b>While you were away</b> (everything that happened to its Sims while you were playing other households). The buttons at the top open its rotation choices, the family tree, its challenge, the plan and the map.</p>
+    <p><b>Turn length:</b> choose how many Sim days each household plays per round (on Rotation's <span class="chip">Settings</span> tab), and change it for any one household in its ⋯ menu. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done. A ring round the number in the main table means that household's turn is finished.</p>
     <h3>🕘 What's New</h3>
     <p>🕘 <b>What's New</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money, with the date and time.</p>
     <h3>🎂 Birthdays</h3>
@@ -7858,7 +7877,7 @@ function sessionPlanHtml(f) {
   return `<div class="promo plan" style="margin-bottom:14px"><b>📝 Plan for the next session</b>`
     + (items.length ? `<ul>${items.map(([n, b]) => `<li><b>${esc(n)}</b>: ${esc(b.join(" · "))}</li>`).join("")}</ul>`
       : `<p class="hint" style="margin:4px 0">Nothing urgent for the ${esc(f.name)}s: no birthdays due, promotions or goals close.</p>`)
-    + `<button class="btn small" id="planSave" type="button">📷 Save as a picture</button></div>`;
+    + `<button class="btn small" data-plan-save="${f.id}" type="button">Save as a picture</button></div>`;
 }
 function planSave(f) {
   const items = planItems(f), W = 860, pad = 24, lines = [];
@@ -8205,7 +8224,7 @@ function turnBoxHtml() {
   const def = data.prefs?.turn_days || 0;
   return `<div class="turn-box"><label for="turnDays">⏱ Each household's turn:</label> <select id="turnDays">${opt(0, "no set length", !def)}`
     + TURN_CHOICES.map(n => opt(n, daysTxt(n), n === def)).join("") + `</select>`
-    + `<span class="hint" style="margin:0">${def ? "Change it for one household in its row below." : "Choose how many Sim days to play each household per round."}</span></div>`;
+    + `<span class="hint" style="margin:0">${def ? "Change it for one household in its ⋯ menu on This round." : "Choose how many Sim days to play each household per round."}</span></div>`;
 }
 function turnHtml(f, info) {
   if (!info.target) return "";
@@ -8219,9 +8238,7 @@ function rotRow(f, r, i) {
   const played = r.round.played?.includes(f.id), next = r.up_next === f.id;
   const skipped = r.skipped?.includes(f.id), passed = r.passed?.includes(f.id);
   const short = played && info.target && !info.turn_done;
-  const status = skipped ? `<span class="tag grey">⏭ Sitting out this round</span>` : (passed ? `<span class="tag warn" title="You played another household while this one was up next">⏭ Skipped</span> ` : "") + (short ? `<span class="tag">${next ? "Up Next · " : ""}Turn not finished</span>` : played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up Next</span>` : `<span class="tag grey">Waiting</span>`);
-  const own = data.prefs?.turn_days_fam?.[f.id] || 0;
-  const turnSel = data.prefs?.turn_days || own ? `<label class="turn-own" title="This household's turn length">Turn <select data-turn-fam="${f.id}" aria-label="Turn length for ${esc(f.name)}">${opt(0, "usual", !own)}${TURN_CHOICES.map(n => opt(n, daysTxt(n), n === own)).join("")}</select></label>` : "";
+  const status = skipped ? `<span class="tag grey">⏭ Sitting out this round</span>` : (passed ? `<span class="tag warn" title="You played another household while this one was up next">⏭ Skipped</span> ` : "") + (short ? `<span class="tag">${next ? "Up next · " : ""}Turn not finished</span>` : played ? `<span class="tag">✓ Played</span>` : next ? `<span class="tag">Up next</span>` : `<span class="tag grey">Waiting</span>`);
   const line = skipped ? `<span class="rot-note">Skipped this round. Back in the rotation when the next round starts.</span>` : played
     ? "This round: " + ([info.round_days != null ? daysTxt(info.round_days) : "", info.round_secs ? shortDur(info.round_secs) : ""].filter(Boolean).join(" · ") || "played")
     : lastPlayedText(f);
@@ -8230,16 +8247,89 @@ function rotRow(f, r, i) {
     + `<span class="grip" title="Drag to change the order" aria-hidden="true">⠿</span>`
     + `<span class="rot-n" title="Number ${i + 1} in the rotation">${i + 1}</span>`
     + `<div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> ${status}`
-    + `<small>${line}</small>` + (info.target ? `<small>${turnHtml(f, info)}</small>` : "") + turnSel
+    + `<small>${line}</small>` + (info.target ? `<small>${turnHtml(f, info)}</small>` : "")
     + `<small>${bd ? `🎂 Next birthday in ${bd.days} day${bd.days === 1 ? "" : "s"}` : ""}${behind ? (bd ? behind : behind.replace(/^ · /, "")) : ""}</small></div>`
     + `<span class="faces">${members.slice(0, 6).map(m => faceHtml(m)).join("")}</span>`
     + `<span class="mv"><span class="arrows"><button class="btn link small" data-rot-move="-1" title="Move up" aria-label="Move ${esc(f.name)} up">▲</button>`
     + `<button class="btn link small" data-rot-move="1" title="Move down" aria-label="Move ${esc(f.name)} down">▼</button></span>`
-    + (skipped ? `<button class="btn link small" data-rot-unskip="${f.id}" title="Put ${esc(f.name)} back into this round">↩ Undo Skip</button>`
-       : played ? "" : `<button class="btn link small" data-rot-skip="${f.id}" title="Sit this round out. ${esc(f.name)} comes back by itself next round.">⏭ Skip Round</button>`)
-    + `<button class="btn link small" data-rot-out="${f.id}" title="Take ${esc(f.name)} out of the rotation until you add it back">🚫 Leave Out</button></span>`
-    + `</div>`;
+    + rotMenuHtml(f) + `</span></div>`;
 }
+/* What you can do with a household in the rotation: the same menu on Rotation's rows and the Household page. */
+function rotMenuHtml(f, label) {
+  if (!f || !f.household || !f.lot) return "";
+  const r = rot(), info = r.fams[f.id] || {}, out = !!r.fams[f.id] && !info.in;
+  const skipped = r.skipped?.includes(f.id), played = r.round?.played?.includes(f.id), away = (r.away?.order || []).includes(f.id);
+  const own = data.prefs?.turn_days_fam?.[f.id] || 0, def = data.prefs?.turn_days || 0;
+  const item = (attr, t, sub) => `<button type="button" class="menu-item" ${attr}="${f.id}">${t}<small>${sub}</small></button>`;
+  const items = out ? item("data-rot-in", "Add back to the rotation", "They count towards rounds again")
+    : (skipped ? item("data-rot-unskip", "Undo skip", "Put them back into this round")
+      : played ? "" : item("data-rot-skip", "Skip this round", "They come back by themselves next round"))
+      + (away ? "" : item("data-rot-later", "Move to the end", "Played last this round"))
+      + item("data-rot-out", "Leave out", "Out of the rotation until you add them back")
+      + `<label class="menu-turn">Turn length <select data-turn-fam="${f.id}" aria-label="Turn length for ${esc(f.name)}">`
+      + `${opt(0, def ? `usual (${daysTxt(def)})` : "no set length", !own)}${TURN_CHOICES.map(n => opt(n, daysTxt(n), n === own)).join("")}</select></label>`;
+  return `<details class="menu rot-more"><summary class="btn ${label ? "small" : "link small"}" aria-label="Rotation choices for ${esc(f.name)}" title="Rotation choices">${label ? esc(label) + " ⋯" : "⋯"}</summary>`
+    + `<div class="menu-panel menu-right">${items}</div></details>`;
+}
+/* The rotation actions, from any panel. Each says what it did, with Undo. */
+const famNameOf = id => famById(id)?.name || "That household";
+async function rotRedo() { await refresh(true); if (panel) renderPanel(); }
+async function rotLeaveOut(id) {
+  try {
+    const was = data.prefs?.rotation_out || [];
+    await setPref("rotation_out", [...new Set(was.concat(id))]); await rotRedo();
+    undoToast(`${famNameOf(id)} left out of the rotation`, async () => { await setPref("rotation_out", was.length ? was : null); await rotRedo(); toast(`${famNameOf(id)} is back in the rotation`); });
+  } catch (e) { toast(e.message, true); }
+}
+async function rotAddBack(id) {
+  try { await setPref("rotation_out", (data.prefs?.rotation_out || []).filter(x => x !== id)); await rotRedo(); toast(`${famNameOf(id)} is back in the rotation`); }
+  catch (e) { toast(e.message, true); }
+}
+/* "skip" sits a household out of this round, "keep" says a skipped household is fine where it is, null undoes either. */
+async function rotChoose(id, kind) {
+  const start = rot().round?.start || 0, all = data.prefs?.round_skips || [], list = all.filter(c => !(c.fam === id && c.at >= start));
+  if (kind) list.push({fam: id, kind, at: Date.now() / 1000});
+  try { await setPref("round_skips", list.slice(-400)); await rotRedo(); return all; } catch (e) { toast(e.message, true); return null; }
+}
+async function rotSkip(id, kind) {
+  const was = await rotChoose(id, kind);
+  if (!was) return;
+  const put = async () => { await setPref("round_skips", was.length ? was : null); await rotRedo(); };
+  if (kind === "skip") undoToast(`${famNameOf(id)} will sit this round out`, put);
+  else if (kind === "keep") undoToast(`${famNameOf(id)} stays up next`, put);
+  else toast(`${famNameOf(id)} is back in this round`);
+}
+async function rotToEnd(id) {
+  const r = rot(), was = r.order || [], ord = was.filter(x => x !== id), sk = r.skipped || [];
+  await saveOrder([...ord.filter(x => !sk.includes(x)), id, ...ord.filter(x => sk.includes(x))], null);
+  const own = r.fixed?.length ? was : [];   // the automatic order stays automatic after Undo
+  undoToast(`${famNameOf(id)} moved to the end of the order`, () => saveOrder(own, "Order put back"));
+}
+async function rotTurnLen(id, v) {
+  const own = {...(data.prefs?.turn_days_fam || {})};
+  if (+v) own[id] = +v; else delete own[id];
+  try { await setPref("turn_days_fam", Object.keys(own).length ? own : null); await rotRedo(); toast(+v ? `${famNameOf(id)}'s turn is now ${daysTxt(+v)}` : `${famNameOf(id)} has the usual turn length`); }
+  catch (e) { toast(e.message, true); }
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-rot-skip], [data-rot-unskip], [data-rot-later], [data-rot-out], [data-rot-in], [data-skip-do], [data-plan-save]");
+  if (!b) return;
+  b.closest("details.menu")?.removeAttribute("open");
+  const d = b.dataset;
+  if (d.planSave) return planSave(famById(+d.planSave));
+  if (d.rotSkip) return rotSkip(+d.rotSkip, "skip");
+  if (d.rotUnskip) return rotSkip(+d.rotUnskip, null);
+  if (d.rotLater) return rotToEnd(+d.rotLater);
+  if (d.rotOut) return rotLeaveOut(+d.rotOut);
+  if (d.rotIn) return rotAddBack(+d.rotIn);
+  const id = +d.id;
+  if (d.skipDo === "out") return rotLeaveOut(id);
+  if (d.skipDo === "later") return rotToEnd(id);
+  return rotSkip(id, d.skipDo);
+});
+document.addEventListener("change", e => { const sel = e.target.closest("[data-turn-fam]"); if (sel) rotTurnLen(+sel.dataset.turnFam, sel.value); });
+/* A menu in the side panel closes when you click anywhere else. */
+document.addEventListener("click", e => { for (const m of document.querySelectorAll("#drawer details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
 /* Your own order: drag a household (or use ▲▼) and the whole order is saved at once. */
 async function saveOrder(ids, msg) {
   try { await api(`/api/rotation/${encodeURIComponent(current)}`, {order: ids}); await refresh(true); renderPanel(); if (msg) toast(msg); }
@@ -8283,22 +8373,24 @@ function wireRotationDrag(list) {
   });
 }
 /* Households living in an attached area (University, Downtown...): in this rotation, their own, or left out. */
-function awayChoiceHtml(r) {
+function awayChoiceHtml(r, listOnly) {
   const away = (r.away_fams || []).map(famById).filter(Boolean);
   if (!away.length) return "";
   const mode = r.away_mode || "together";
   const names = away.map(f => esc(f.name)).join(", ");
-  let html = `<div class="turn-box"><label for="awayMode">🎓 Households living away from home</label> <select id="awayMode">`
+  if (listOnly && mode !== "separate") return "";
+  let html = listOnly ? "" : `<div class="turn-box"><label for="awayMode">🎓 Households living away from home</label> <select id="awayMode">`
     + opt("together", "are in this rotation", mode === "together") + opt("separate", "have a rotation of their own", mode === "separate")
     + opt("out", "are left out", mode === "out") + `</select>`
     + `<span class="hint" style="margin:0">${names} ${away.length === 1 ? "lives" : "live"} at a University, Downtown or another area of the neighborhood.</span></div>`;
+  if (!listOnly) return html + (mode === "out" ? `<p class="hint" style="margin:-4px 0 10px">${names} ${away.length === 1 ? "isn't" : "aren't"} counted in the rotation while living away.</p>` : "");
   if (mode === "separate" && r.away) {
     const a = r.away, order = (a.order || []).map(famById).filter(Boolean), next = famById(a.up_next);
     html += `<div class="away-box"><h3 class="sec" style="margin-top:0">🎓 Away-from-home rotation</h3>`
       + (next ? `<p style="margin:0 0 8px"><b>▶ Up next here: <button class="simlink" data-act="family" data-id="${next.id}">${esc(next.name)}</button></b> <span class="hint">${lastPlayedText(next)}</span></p>` : "")
       + order.map((f, i) => rotRow(f, a, i).replace(/<span class="arrows">[\s\S]*?<\/span>/, "")).join("")
       + `<p class="hint" style="margin-bottom:0">These households take turns among themselves, so playing them doesn't hold up the main round.</p></div>`;
-  } else if (mode === "out") html += `<p class="hint" style="margin:-4px 0 10px">${names} ${away.length === 1 ? "isn't" : "aren't"} counted in the rotation while living away. Change it above any time.</p>`;
+  }
   return html;
 }
 /* The wants and fears each Sim of the next household had when the game last saved them: what they'll want
@@ -8324,8 +8416,8 @@ function renderRotationPanel() {
   const next = famById(r.up_next);
   const done = (rd.played || []).filter(id => order.some(f => f.id === id)).length;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🔄</span><div class="d-title"><h2 id="dName">Rotation</h2><p>Who to play next in ${esc(data.name)}, worked out from your saves</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([["now", "This Round"], ["bdays", "Birthdays", upcomingBirthdays().filter(x => x.b.days <= 2).length || undefined], ["step", "Age Balance"], ["log", "Play Log", (r.log || []).length]]);
-  if (!panel.tab || !["now", "bdays", "step", "log"].includes(panel.tab)) panel.tab = "now";
+  $("#dActions").innerHTML = ""; setTabs([["now", "This round"], ["bdays", "Birthdays", upcomingBirthdays().filter(x => x.b.days <= 2).length || undefined], ["step", "Keeping in step"], ["log", "Play log", (r.log || []).length], ["settings", "Settings"]]);
+  if (!panel.tab || !["now", "bdays", "step", "log", "settings"].includes(panel.tab)) panel.tab = "now";
   if (panel.tab === "bdays") return birthdaysBody();
   const body = $("#dBody");
   if (panel.tab === "now") {
@@ -8334,31 +8426,38 @@ function renderRotationPanel() {
       : `<b>Round ${rd.n}</b>${rd.start ? ` · started ${esc(when(rd.start))}` : ""} · ${done} of ${order.length - (r.skipped || []).length} played${r.skipped?.length ? ` · ${r.skipped.length} sitting out` : ""}`;
     const nextInfo = next ? r.fams[next.id] || {} : null;
     const passedHtml = (r.passed || []).map(famById).filter(Boolean).map(f => `<div class="skip-card" role="status">`
-      + `<p>⏭ <b>${esc(f.name)}</b> was skipped: you played another household while they were up next. What would you like to do?</p>`
-      + `<div class="ver-btns"><button class="btn small" data-skip-do="keep" data-id="${f.id}" title="Leave them where they are. They stay up next.">▶ Keep Them Up Next</button>`
-      + `<button class="btn small" data-skip-do="later" data-id="${f.id}" title="Move them to the end of the order, so they're played last this round">⤵ Play Them Last</button>`
-      + `<button class="btn small" data-skip-do="skip" data-id="${f.id}" title="They sit this round out and come back by themselves next round">⏭ Skip This Round</button>`
-      + `<button class="btn small" data-skip-do="out" data-id="${f.id}" title="Out of the rotation until you add them back">🚫 Leave Out</button></div></div>`).join("");
+      + `<p><b>${esc(f.name)}</b> was passed over: you played another household while they were up next. What would you like to do?</p>`
+      + `<div class="ver-btns"><button class="btn small" data-skip-do="keep" data-id="${f.id}" title="Leave them where they are. They stay up next.">Keep them up next</button>`
+      + `<button class="btn small" data-skip-do="later" data-id="${f.id}" title="Played last this round">Move to the end</button>`
+      + `<button class="btn small" data-skip-do="skip" data-id="${f.id}" title="They come back by themselves next round">Skip this round</button>`
+      + `<button class="btn small" data-skip-do="out" data-id="${f.id}" title="Out of the rotation until you add them back">Leave out</button></div></div>`).join("");
     body.innerHTML = passedHtml + `<div class="banner good" style="margin-bottom:12px">🔄 <div>${roundLine}`
       + (rd.typical_days != null ? `<br>Households played <b>${daysTxt(rd.typical_days)}</b> each so far this round.` : "") + `</div></div>`
       + (next ? `<div class="promo" style="margin-bottom:14px"><b style="font-size:15px">▶ Up next: <button class="simlink" data-act="family" data-id="${next.id}">${esc(next.name)}</button></b>`
         + `<div class="hint" style="margin-top:4px">${lastPlayedText(next, true)}`
         + (nextInfo.target ? ` · play <b>${daysTxt(Math.max(1, nextInfo.target - (nextInfo.round_days || 0)))}</b>${nextInfo.round_days ? " more" : ""} this turn`
-           : rd.typical_days ? ` · play about <b>${daysTxt(Math.max(1, rd.typical_days - (nextInfo.drift || 0)))}</b> to keep in step` : driftTxt(nextInfo.drift)) + `</div></div>` : "")
-      + (next ? sessionPlanHtml(next) + nextWantsHtml(next) : "")
-      + turnBoxHtml() + awayChoiceHtml(r)
+           : rd.typical_days ? ` · play about <b>${daysTxt(Math.max(1, rd.typical_days - (nextInfo.drift || 0)))}</b> to keep in step` : driftTxt(nextInfo.drift)) + `</div>`
+        + sessionPlanHtml(next) + nextWantsHtml(next) + `</div>` : "")
+      + awayChoiceHtml(r, true)
       + (order.length > 1 ? `<div class="draghint">✋ <span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
-        + (r.fixed?.length ? ` You're using your own order. <button class="btn link small" id="rotAuto" style="padding:0">Use Automatic Order</button>` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
+        + (r.fixed?.length ? ` You're using your own order. Settings can go back to the automatic one.` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
       + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
       + (out.length ? `<h3 class="sec">🚫 Left out of the rotation <span class="count">${out.length}</span></h3><p class="hint" style="margin-top:0">They don't count towards rounds until you add them back.</p>`
-        + out.map(f => `<div class="rot left-out"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> <span class="tag grey">Left out</span><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}" title="Put ${esc(f.name)} back in the rotation">↩ Add Back</button></div>`).join("") : "")
-      + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "")
-      + `<p class="hint"><b>All automatic:</b> a household counts as played when the game saves its lot. A round ends once every household has been played (or skipped), and the next one starts by itself. `
-      + `If you play someone else while a household is up next, the tracker notices and asks what to do. Drag a household by the ⠿ grip to change the order.</p>`
-      + (r.tracked ? `<p class="hint"><button class="btn link small" id="rotBreak" style="padding:0">Start a New Round</button> (if you want to begin again before everyone has had a turn)</p>` : "")
-      + `<p class="hint">⬇ <a href="/api/export/${encodeURIComponent(current)}.xlsx?layout=pleasantsims" id="rotExport">Rotation spreadsheet</a>: every household in rotation order, laid out like PleasantSims' popular rotation sheet, with a cemetery tab.</p>`;
+        + out.map(f => `<div class="rot left-out"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> <span class="tag grey">Left out</span><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}" title="Put ${esc(f.name)} back in the rotation">Add back</button></div>`).join("") : "")
+      + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "");
     wireRotationDrag($("#rotList"));
-    $("#planSave")?.addEventListener("click", () => planSave(next));
+  } else if (panel.tab === "settings") {
+    body.innerHTML = `<h3 class="sec" style="margin-top:0">Turns</h3>` + turnBoxHtml()
+      + (awayChoiceHtml(r) ? `<h3 class="sec">Households living away</h3>` + awayChoiceHtml(r) : "")
+      + `<h3 class="sec">Order</h3>`
+      + (r.fixed?.length ? `<p class="hint" style="margin-top:0">You're using your own order. <button class="btn small" id="rotAuto">Use the automatic order</button></p>`
+        : `<p class="hint" style="margin-top:0">Households are numbered in the order you play them, until you drag one on This round.</p>`)
+      + (r.tracked ? `<p class="hint"><button class="btn small" id="rotBreak">Start a new round</button> if you want to begin again before everyone has had a turn.</p>` : "")
+      + `<h3 class="sec">Spreadsheet</h3><p class="hint" style="margin-top:0"><a href="/api/export/${encodeURIComponent(current)}.xlsx?layout=pleasantsims" id="rotExport">Rotation spreadsheet</a>: every household in rotation order, laid out like PleasantSims' popular rotation sheet, with a cemetery tab.</p>`
+      + `<h3 class="sec">How rounds work</h3><p class="hint" style="margin-top:0">A household counts as played when the game saves its lot. A round ends once every household has been played (or skipped), and the next one starts by itself. `
+      + `If you play someone else while a household is up next, the tracker notices and asks what to do.</p>`;
+  }
+  if (panel.tab === "now" || panel.tab === "settings") {
     $("#awayMode")?.addEventListener("change", async e => {
       const v = e.target.value;
       try { await setPref("rotation_away", v === "together" ? null : v); await refresh(true); renderPanel();
@@ -8369,18 +8468,14 @@ function renderRotationPanel() {
       const v = +e.target.value;
       try { await setPref("turn_days", v || null); await refresh(true); renderPanel(); toast(v ? `Each turn is now ${daysTxt(v)}` : "Turn length off"); } catch (err) { toast(err.message, true); }
     });
-    body.querySelectorAll("[data-turn-fam]").forEach(sel => sel.onchange = async () => {
-      const own = {...(data.prefs?.turn_days_fam || {})};
-      if (+sel.value) own[sel.dataset.turnFam] = +sel.value; else delete own[sel.dataset.turnFam];
-      try { await setPref("turn_days_fam", Object.keys(own).length ? own : null); await refresh(true); renderPanel(); toast("Saved ✓"); } catch (err) { toast(err.message, true); }
-    });
     $("#rotAuto")?.addEventListener("click", async () => { if (await sure("Go back to the automatic order?", "Households will be numbered in the order you play them. Your own order is forgotten.", "Use the automatic order")) saveOrder([], "Using the automatic order"); });
     $("#rotBreak")?.addEventListener("click", async () => {
       if (!await sure("Start a new round now?", "Every household goes back to “waiting”, and this round's ticks are cleared.", "Start a new round")) return;
       try { await setPref("round_breaks", (data.prefs?.round_breaks || []).concat(Date.now() / 1000)); await refresh(true); toast("🔄 New round started"); }
       catch (e) { toast(e.message, true); }
     });
-  } else if (panel.tab === "step") {
+  }
+  if (panel.tab === "step") {
     const list = order.map(f => ({f, i: r.fams[f.id] || {}}));
     const max = Math.max(1, ...list.map(x => x.i.total_days || 0));
     body.innerHTML = `<p style="margin-top:0">Sims only age while their household is being played, so households drift apart in age. Here's how many <b>Sim days</b> each household has played since the tracker started watching.</p>`
@@ -8394,7 +8489,7 @@ function renderRotationPanel() {
       + `<h3 class="sec">Real time played</h3>` + `<div class="bars" style="grid-template-columns:max-content 1fr max-content">`
       + list.map(({f, i}) => `<span class="lbl">${esc(f.name)}</span><span class="bar"><i style="width:${(i.total_secs || 0) / Math.max(1, ...list.map(x => x.i.total_secs || 0)) * 100}%;background:var(--s7)"></i></span><span class="val">${i.total_secs ? shortDur(i.total_secs) : "–"}</span>`).join("") + `</div>`
       + `<p class="hint">Sim days come from each household's age bars before and after you play them. Real time is measured while the tracker is running: from when the game opened, or from when you last saved another household, to this household's save. It includes loading screens.</p>`;
-  } else {
+  } else if (panel.tab === "log") {
     const log = r.log || [];
     let day = "";
     body.innerHTML = log.length ? `<ul class="feed">` + log.map(x => {
@@ -8405,38 +8500,6 @@ function renderRotationPanel() {
         + `<div class="when">${x.start ? `${clock(x.start)} – ` : "saved "}${clock(x.end)}${x.round ? ` · round ${x.round}` : ""}</div></div></li>`;
     }).join("") + `</ul>` : `<div class="empty"><h2>No play sessions yet</h2>Each time you play a household and save, it's logged here: when, for how long, and how many Sim days.</div>`;
   }
-  const famName = id => famById(id)?.name || "That household";
-  const leaveOut = async id => {
-    try {
-      const was = data.prefs?.rotation_out || [];
-      await setPref("rotation_out", [...new Set(was.concat(id))]); await refresh(true); renderPanel();
-      undoToast(`🚫 ${famName(id)} left out of the rotation`, async () => { await setPref("rotation_out", was.length ? was : null); await refresh(true); renderPanel(); toast(`↩ ${famName(id)} is back in the rotation`); });
-    } catch (e) { toast(e.message, true); }
-  };
-  // "skip" sits a household out of this round; "keep" says a skipped household is fine where it is.
-  const choose = async (id, kind) => {
-    const start = r.round?.start || 0, list = (data.prefs?.round_skips || []).filter(c => !(c.fam === id && c.at >= start));
-    if (kind) list.push({fam: id, kind, at: Date.now() / 1000});
-    try { await setPref("round_skips", list.slice(-400)); await refresh(true); renderPanel(); } catch (e) { toast(e.message, true); return false; }
-    return true;
-  };
-  body.querySelectorAll("[data-rot-out]").forEach(b => b.onclick = () => leaveOut(+b.dataset.rotOut));
-  body.querySelectorAll("[data-rot-skip]").forEach(b => b.onclick = async () => { const id = +b.dataset.rotSkip; if (await choose(id, "skip")) toast(`⏭ ${famName(id)} will sit this round out`); });
-  body.querySelectorAll("[data-rot-unskip]").forEach(b => b.onclick = async () => { const id = +b.dataset.rotUnskip; if (await choose(id, null)) toast(`↩ ${famName(id)} is back in this round`); });
-  body.querySelectorAll("[data-skip-do]").forEach(b => b.onclick = async () => {
-    const id = +b.dataset.id, what = b.dataset.skipDo;
-    if (what === "out") return leaveOut(id);
-    if (what === "later") {
-      const was = r.order || [], ord = was.filter(x => x !== id), sk = r.skipped || [];
-      await saveOrder([...ord.filter(x => !sk.includes(x)), id, ...ord.filter(x => sk.includes(x))], null);
-      return undoToast(`⤵ ${famName(id)} moved to the end of the order`, () => saveOrder(was, "Order put back"));
-    }
-    if (await choose(id, what)) toast(what === "skip" ? `⏭ ${famName(id)} will sit this round out` : `▶ ${famName(id)} stays up next`);
-  });
-  body.querySelectorAll("[data-rot-in]").forEach(b => b.onclick = async () => {
-    const id = +b.dataset.rotIn;
-    try { await setPref("rotation_out", (data.prefs?.rotation_out || []).filter(x => x !== id)); await refresh(true); renderPanel(); toast(`↩ ${famName(id)} is back in the rotation`); } catch (e) { toast(e.message, true); }
-  });
 }
 /* ================= challenges ================= */
 /* A household's challenge (Legacy Core, Advanced Legacy or the player's own): challenges.py scores it from the
@@ -8481,8 +8544,7 @@ function challengeBadge(famId) {
 function challengeLine(f) {
   if (!f.household) return "";
   const c = challengeFor(f.id);
-  return c ? `<p class="hint">🏆 <button class="simlink" data-chal="${c.id}">${esc(chalName(c))}: ${chalScore(c)}</button></p>`
-    : `<p><button class="btn small" data-chal-start="${f.id}" title="Legacy Core, Advanced Legacy or your own rules, scored from your saves">🏆 Start a challenge</button></p>`;
+  return c ? `<p class="hint">🏆 <button class="simlink" data-chal="${c.id}">${esc(chalName(c))}: ${chalScore(c)}</button></p>` : "";
 }
 const chalUrl = () => `/api/challenges/${encodeURIComponent(chal.hood)}`;
 async function chalPost(body) {
@@ -9598,7 +9660,8 @@ $("#dBody").addEventListener("click", e => {   // a goal on Today opens the Sim 
 /* ================= the quick finder (Ctrl+K) ================= */
 const FINDER_TABS = [
   ["Birthdays", "Rotation", () => openPanel({kind: "rotation", tab: "bdays"}), "D"],
-  ["Age balance", "Rotation", () => openPanel({kind: "rotation", tab: "step"})],
+  ["Keeping in step", "Rotation", () => openPanel({kind: "rotation", tab: "step"})],
+  ["Rotation settings", "Rotation", () => openPanel({kind: "rotation", tab: "settings"})],
   ["Play log", "Rotation", () => openPanel({kind: "rotation", tab: "log"})],
   ["Graveyard", "Guides", () => openPanel({kind: "guides", tab: "graves"})],
   ["Careers", "Guides", () => openPanel({kind: "guides", tab: "careers"})],
