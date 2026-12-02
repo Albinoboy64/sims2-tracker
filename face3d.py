@@ -70,7 +70,7 @@ EYE_GENETIC = {"Dark Brown": 1, "Dark Blue": 1, "Alien": 1, "Light Blue": 2, "Gr
 EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
 SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
 SKIN_NAME = {1: "Light", 2: "Medium", 3: "Medium-Dark", 4: "Dark"}
-INDEX_VERSION = 5   # 5: outfits (body and top parts, their meshes and textures) for necks and shoulders
+INDEX_VERSION = 6   # 6: custom content from Downloads, kept per package; 5: outfits for necks and shoulders
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder
 # Outfit categories: the catalog's "category" bits (everyday parts carry 1, 2 and 4) and the keys of a Sim's
@@ -154,12 +154,27 @@ def _read_from(f, off, size, comp, limit=None):
     return d[:limit] if limit else d
 
 
+def bare(name):
+    """A resource name as the game matches it: lower case, without the "##0x1c050000!" group prefix custom
+    content tools put in front (the game ignores it when one resource names another)."""
+    return re.sub(r"^##0x[0-9a-f]{1,8}!", "", (name or "").strip().lower())
+
+
 def _sgname(d):
     k = d.find(b"cSGResource")
     if k < 0 or k + 20 > len(d):
         return None
     k += 19; n = d[k]
-    return d[k + 1:k + 1 + n].decode("latin1").lower()
+    return bare(d[k + 1:k + 1 + n].decode("latin1")) or None
+
+
+def _txmt_texture(d):
+    """The texture a material names (stdMatBaseTextureName), bare, or None."""
+    k = d.find(b"stdMatBaseTextureName")
+    if k < 0 or k + 22 > len(d):
+        return None
+    k += 21
+    return bare(d[k + 1:k + 1 + d[k]].decode("latin1")) or None
 
 
 # ---------------------------------------------------------------- GMDC meshes
@@ -254,30 +269,36 @@ class Mesh:
 # ---------------------------------------------------------------- the install index
 
 def _scan_packages(jobs, owner=None, total=None):
-    """What a batch of (package number, path) pairs holds: where each head, template, slider, texture, catalog
-    part and outfit is. Module-level, so helper processes can run it."""
-    gmdc, tex, gzps, tgi, idr, outfits = {}, {}, {}, {}, {}, {}
+    """What each of a batch of (path, is custom content) packages holds: where each head, template, slider,
+    texture, catalog part and outfit is. {path: findings}, the package number in each place left as 0 (it's
+    set when everything is joined, so a package's findings can be kept and reused while it doesn't change).
+    Custom content keeps everything that could be a Sim's part (its names follow no pattern), and its
+    materials and shapes by type and instance too, as its own references often give no group.
+    Module-level, so helper processes can run it."""
     keep_mesh = re.compile(r"(face|hair|arch|mask|mod|body|top)")
     keep_tex = re.compile(r"(face|hair|eye|brow|body|top)")
-    for n, (pi, path) in enumerate(jobs):
+    found = {}
+    for n, (path, cc) in enumerate(jobs):
         if owner is not None:
             owner.progress = n / max(1, total or len(jobs))
+        gmdc, tex, gzps, tgi, idr, outfits, ti = {}, {}, {}, {}, {}, {}, {}
+        found[path] = {"gmdc": gmdc, "tex": tex, "gzps": gzps, "tgi": tgi, "idr": idr, "outfits": outfits, "ti": ti}
         try:
             entries = _package_index(path)
             fh = open(path, "rb", buffering=0)   # one handle per package, not one per resource
-        except (OSError, struct.error):
-            continue
+        except (OSError, struct.error, ValueError, MemoryError):
+            continue   # damaged or unreadable: it just adds nothing
         with fh:
             for t, g, i, i2, off, size, comp in entries:
                 if t not in (T_GMDC, T_TXTR, T_LIFO, T_GZPS, T_SHPE, T_TXMT, T_3IDR):
                     continue
-                loc = [pi, off, size, comp]
+                loc = [0, off, size, comp]
                 if t == T_3IDR:
-                    idr["%d:%08x:%08x" % (pi, g, i)] = loc
+                    idr["%08x:%08x" % (g, i)] = loc
                     continue
                 try:
                     head = _read_from(fh, off, size, comp, limit=3000 if t == T_GZPS else 400)
-                except (ValueError, IndexError, OSError):
+                except Exception:  # noqa: BLE001 - one damaged resource (often in custom content) is skipped
                     continue
                 if t == T_GZPS:
                     s = [x.decode("latin1") for x in re.findall(rb"[ -~]{2,}", head)]
@@ -285,42 +306,49 @@ def _scan_packages(jobs, owner=None, total=None):
                         fam = s[s.index("family$") + 1] if "family$" in s and s.index("family$") + 1 < len(s) else ""
                         am = re.search(rb"\x03\x00\x00\x00age(....)", head)
                         ages = struct.unpack("<I", am.group(1))[0] if am else 0
-                        gzps["%08x:%08x" % (g, i)] = [s[s.index("name") + 1].lower(), pi, fam.lower(), ages]
+                        gzps["%08x:%08x" % (g, i)] = [bare(s[s.index("name") + 1]), 0, fam.lower(), ages]
                     elif "skin" in s:
                         pr = gz_props(head)
                         if pr.get("outfit") in (4, 8) and isinstance(pr.get("name"), str):
                             # [name, package, ages, gender bits, category bits, 4 top / 8 body, flags, shape idx, material idx]
-                            outfits["%08x:%08x" % (g, i)] = [pr["name"].lower(), pi, pr.get("age", 0), pr.get("gender", 0),
+                            outfits["%08x:%08x" % (g, i)] = [bare(pr["name"]), 0, pr.get("age", 0), pr.get("gender", 0),
                                                              pr.get("category", 0), pr["outfit"], pr.get("flags", 0) or 0,
                                                              pr.get("shapekeyidx", 1), pr.get("override0resourcekeyidx", 2)]
                     continue
                 name = _sgname(head)
                 if not name:
                     continue
-                if t == T_GMDC and keep_mesh.search(name):
+                if t == T_GMDC and (cc or keep_mesh.search(name)):
                     gmdc.setdefault(name, loc)
-                elif t in (T_TXTR, T_LIFO) and keep_tex.search(name):
+                elif t in (T_TXTR, T_LIFO) and (cc or keep_tex.search(name)):
                     tex.setdefault(name, loc)
-                elif t in (T_SHPE, T_TXMT) and re.search(r"hair|body|top", name):
+                elif t in (T_SHPE, T_TXMT) and (cc or re.search(r"hair|body|top", name)):
                     tgi["%08x:%08x:%08x" % (t, g, i)] = loc
-    return {"gmdc": gmdc, "tex": tex, "gzps": gzps, "tgi": tgi, "idr": idr, "outfits": outfits}
+                    if cc:
+                        ti["%08x:%08x" % (t, i)] = loc
+    return found
 
 
-def _merge_index(parts, pkgs, sig):
-    """The batches' findings joined as one pass in package order would: the first package wins for meshes and
-    textures (they were kept with setdefault), the last for catalog parts, outfits and materials."""
-    best = {}
-    for part in parts:
-        for kind, items in part.items():
+def _merge_index(found, pkgs, cc_from, sig):
+    """Every package's findings joined in the order the game loads them: among the game's own packages the
+    first wins for meshes and textures and the last for parts and materials (as one pass always did); custom
+    content (pkgs[cc_from:]) comes after and wins over the game and over earlier custom content, as in the
+    game (it loads Downloads last, in alphabetical order)."""
+    out = {kind: {} for kind in ("gmdc", "tex", "gzps", "tgi", "idr", "outfits", "ti")}
+    for pi, path in enumerate(pkgs):
+        parts = found.get(path) or {}
+        cc = pi >= cc_from
+        for kind, items in parts.items():
+            dest = out.setdefault(kind, {})
+            slot = 1 if kind in ("gzps", "outfits") else 0
             for k, v in items.items():
-                pi = v[1] if kind in ("gzps", "outfits") else v[0]
-                old = best.get((kind, k))
-                if old is None or (pi < old[0] if kind in ("gmdc", "tex") else pi > old[0]):
-                    best[(kind, k)] = (pi, v)
-    out = {kind: {} for kind in ("gmdc", "tex", "gzps", "tgi", "idr", "outfits")}
-    for (kind, k), (_, v) in best.items():
-        out[kind][k] = v
-    return {"version": INDEX_VERSION, "sig": sig, "pkgs": pkgs, **out}
+                if kind == "idr":
+                    k = "%d:%s" % (pi, k)
+                if kind in ("gmdc", "tex") and not cc and k in dest:
+                    continue   # the game's own: the first package wins
+                v = list(v); v[slot] = pi
+                dest[k] = v
+    return {"version": INDEX_VERSION, "sig": sig, "pkgs": pkgs, "cc_from": cc_from, **out}
 
 
 def free_memory_mb():
@@ -351,6 +379,7 @@ HELPER_MB = {"index": 60, "shapes": 90}
 # most this wide; the tracker keeps at most TEXTURE_BUDGET bytes of them ready.
 TEXTURE_SIZE = 1024
 TEXTURE_BUDGET = 192 * 2**20
+TEXTURE_MAX_BYTES = 24 * 2**20   # one texture: a 2048-pixel picture with no smaller copies is 16 MB
 KEEP_FREE_MB, KEEP_FREE_GAME_MB = 1024, 2048
 
 
@@ -389,11 +418,14 @@ class Install:
 
     def __init__(self, data_dir, game_running=None):
         self.cache = os.path.join(data_dir, "face3d_index.json")
+        self.parts_cache = os.path.join(data_dir, "face3d_packages.json")   # each package's findings, by its time and size
         self.game_running = game_running or (lambda: False)
         self.idx = None
         self.error = None
         self.building = False
         self.progress = 0.0      # 0..1 while the index is being built
+        self.downloads = None    # the Downloads folder whose custom content is in the index
+        self._checked = 0.0
         self._lock = threading.Lock()
 
     def _packages(self):
@@ -407,6 +439,16 @@ class Install:
         return sorted(out)
 
     @staticmethod
+    def _cc_packages(folder):
+        """Every .package in a Downloads folder and its subfolders, in the order the game loads them."""
+        out = []
+        if folder and os.path.isdir(folder):
+            for dp, dn, fn in os.walk(folder):
+                dn.sort(key=str.lower)
+                out += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
+        return sorted(out, key=lambda p: os.path.relpath(p, folder).lower())
+
+    @staticmethod
     def _sig(pkgs):
         sig = []
         for p in pkgs:
@@ -416,61 +458,107 @@ class Install:
                 pass
         return sig
 
-    def ready(self):
-        """The index, loading or building it if needed (call from a worker thread)."""
+    def ready(self, downloads=None):
+        """The index (the game's files and, if given, the custom content in a Downloads folder), loading or
+        bringing it up to date if needed (call from a worker thread). Only packages added or changed since the
+        last time are read again, so a big custom content collection costs a while once, then moments."""
         with self._lock:
-            if self.idx is not None:
+            folder = os.path.normcase(os.path.abspath(downloads)) if downloads else self.downloads
+            now = __import__("time").time()
+            if self.idx is not None and folder == self.downloads and now - self._checked < 120:   # new custom content: looked for every 2 minutes
                 return self.idx
-            self.building = True
+            self.building = self.idx is None
             try:
                 pkgs = self._packages()
-                sig = self._sig(pkgs)
+                if not pkgs:
+                    raise RuntimeError("The tracker couldn't find The Sims 2's install folder.")
+                cc = self._cc_packages(folder)
+                sig = self._sig(pkgs + cc) + [[folder or "", 0, 0]]
+                self._checked = now
+                if self.idx is not None and self.idx.get("sig") == sig:
+                    self.downloads = folder
+                    return self.idx
                 try:
                     with open(self.cache, encoding="utf-8") as f:
                         cached = json.load(f)
                     if cached.get("version") == INDEX_VERSION and cached.get("sig") == sig:
-                        self.idx = cached
+                        self.idx, self.downloads = cached, folder
                         return self.idx
                 except (OSError, ValueError):
                     pass
-                if not pkgs:
-                    raise RuntimeError("The tracker couldn't find The Sims 2's install folder.")
+                self.building = True
                 self.progress = 0.0
-                self.idx = self._build(pkgs, sig, self, self.workers())
-                safefile.write_json(self.cache, self.idx)
+                idx = self._refresh(pkgs, cc, sig)
+                safefile.write_json(self.cache, idx)
+                self.idx, self.downloads = idx, folder
                 return self.idx
             finally:
                 self.building = False
+
+    def _refresh(self, pkgs, cc, sig):
+        """Read the packages that are new or changed (on helper processes when there are many), reuse the rest."""
+        try:
+            with open(self.parts_cache, encoding="utf-8") as f:
+                kept = json.load(f)
+            kept = kept.get("packages", {}) if kept.get("version") == INDEX_VERSION else {}
+        except (OSError, ValueError, AttributeError):
+            kept = {}
+        stamp = {p: [size, mtime] for p, size, mtime in self._sig(pkgs + cc)}
+        all_pkgs = [p for p in pkgs + cc if p in stamp]
+        game = set(pkgs)
+        todo = [(p, p not in game) for p in all_pkgs if p not in kept or kept[p][:2] != stamp[p]]
+        found = {p: kept[p][2] for p in all_pkgs if p in kept and kept[p][:2] == stamp[p]}
+        if todo:
+            found.update(self._scan(todo, self.workers()))
+        keep = {p: stamp[p] + [found.get(p, {})] for p in all_pkgs}
+        try:
+            safefile.write_json(self.parts_cache, {"version": INDEX_VERSION, "packages": keep})
+        except OSError as e:
+            log.warning("3D faces: couldn't keep the package list: %s", e)
+        game_list = [p for p in pkgs if p in stamp]
+        return _merge_index(found, game_list + [p for p in cc if p in stamp], len(game_list), sig)
 
     def workers(self):
         """Helper processes for reading the install the first time (see helper_count)."""
         return helper_count(self.game_running, "index")
 
-    @staticmethod
-    def _build(pkgs, sig, owner=None, workers=1):
-        """The index of the install. With workers > 1, helper processes at Windows' lowest priority read the
-        packages (they only use spare processor time, so a running game never waits for them); if that fails
-        for any reason, it's read here on one core. The result is the same either way."""
-        if workers > 1 and len(pkgs) > 20:
+    def _scan(self, todo, workers=1):
+        """{path: findings} for the packages in todo, on helper processes at Windows' lowest priority when
+        there are many (they only use spare processor time, so a running game never waits for them); if that
+        fails for any reason, they're read here on one core. The result is the same either way."""
+        if workers > 1 and len(todo) > 20:
             try:
-                return Install._build_parallel(pkgs, sig, owner, workers)
+                import concurrent.futures
+                import multiprocessing
+                jobs = [todo[k::workers * 4] for k in range(workers * 4)]   # small batches, mixed sizes
+                found, done = {}, 0
+                with concurrent.futures.ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"),
+                                                            initializer=_lowest_priority) as pool:
+                    for part in pool.map(_scan_packages, [j for j in jobs if j], timeout=1800):
+                        found.update(part)
+                        done += 1
+                        self.progress = done / len([j for j in jobs if j])
+                return found
             except Exception as e:  # noqa: BLE001 - one core always works
                 log.warning("3D faces: reading the game's files on one core instead (%s)", e)
-        return _merge_index([_scan_packages(list(enumerate(pkgs)), owner, len(pkgs))], pkgs, sig)
+        return _scan_packages(todo, self, len(todo))
 
     @staticmethod
-    def _build_parallel(pkgs, sig, owner, workers):
-        import concurrent.futures
-        import multiprocessing
-        jobs = [list(enumerate(pkgs))[k::workers * 4] for k in range(workers * 4)]   # small batches, mixed sizes
-        parts = []
-        with concurrent.futures.ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"),
-                                                    initializer=_lowest_priority) as pool:
-            for part in pool.map(_scan_packages, jobs, timeout=600):
-                parts.append(part)
-                if owner is not None:
-                    owner.progress = len(parts) / len(jobs)
-        return _merge_index(parts, pkgs, sig)
+    def _build(pkgs, sig, owner=None, workers=1):
+        """The index of a list of the game's own packages, read in one go (kept for the tests and tools)."""
+        ins = Install.__new__(Install)
+        ins.progress = 0.0
+        found = ins._scan([(p, False) for p in pkgs], workers)
+        return _merge_index(found, pkgs, len(pkgs), sig)
+
+    def ref(self, t, g, i):
+        """A shape or material by type, group and instance (custom content's own references often give no
+        group, so by type and instance as a last resort), or None."""
+        loc = self.idx["tgi"].get("%08x:%08x:%08x" % (t, g, i)) or self.idx.get("ti", {}).get("%08x:%08x" % (t, i))
+        if not loc:
+            return None
+        pi, off, size, comp = loc
+        return read_res(self.idx["pkgs"][pi], off, size, comp)
 
     def get(self, kind, key, limit=None):
         loc = self.idx[kind].get(key)
@@ -926,9 +1014,12 @@ def character_info(charfile):
                 parts = re.findall(rb"[a-z]{2}face-s\d|uuface-eye-[a-z]+|uuface-brow[a-z]+-[a-z]+", d[:m.start()])
                 names = list(dict.fromkeys(x.decode() for x in parts))
             if m:
-                skin = next((n for n in names if "face-s" in n), None)
+                skin = next((n for n in names if "face-s" in n), None) or (names[0] if names else None)
                 if skin:
                     age = {"pu": 0, "cu": 1, "tm": 2, "tf": 2, "am": 3, "af": 3, "em": 4, "ef": 4}.get(skin[:2])
+                    if age is None:   # a custom skin: the age is in the material's own name ("..._3_0_cmpm")
+                        am = re.search(rb"_(\d)_\d+_cmpm", d[:300])
+                        age = int(am.group(1)) if am and int(am.group(1)) in (0, 1, 2, 3, 4) else None
                     if age is not None and len(names) >= 2:
                         info["faces"][age] = [skin] + [n for n in names if n != skin]
         elif t == T_3IDR:
@@ -959,7 +1050,7 @@ def character_info(charfile):
                 cat, part = int(lk) >> 16, int(lk) & 0xFFFF
             except (TypeError, ValueError):
                 continue
-            if part not in (4, 8):
+            if part not in (1, 4, 8):
                 continue
             e = aged.get("le%d_0" % k)
             if isinstance(e, int) and 0 <= e < len(refs) and refs[e]:
@@ -988,9 +1079,12 @@ def face_layers(d):
         n = d[k]
         v = d[k + 1:k + 1 + n]
         if n and re.fullmatch(rb"[ -~]+", v):
-            layers.setdefault(int(m.group(1)), v.decode("latin1").lower())
+            layers.setdefault(int(m.group(1)), bare(v.decode("latin1")))
     names = [layers[k] for k in sorted(layers) if count is None or k < count]
-    return names if names and re.match(r"[a-z]{2}face-s\d", names[0]) else []
+    # a face: the game's face skin first, or (custom skins) any skin with eyes painted on it
+    if names and (re.match(r"[a-z]{2}face-s\d", names[0]) or (len(names) > 1 and any("eye" in n for n in names[1:]))):
+        return names
+    return []
 
 
 def pass_on(rnd, mine, theirs, genetic, fallback):
@@ -1147,8 +1241,11 @@ def hair_json(hm):
 
 
 def mesh_json(V, uv, tris, normals=None):
+    big = len(V) > 65535   # big custom content meshes: 32-bit indices (the page draws them with them)
     out = {"pos": _b64("f", [c for p in V for c in p]), "uv": _b64("f", [c for p in uv for c in p]),
-           "tri": _b64("H", [i for t in tris for i in t]), "n": len(V)}
+           "tri": _b64("I" if big else "H", [i for t in tris for i in t]), "n": len(V)}
+    if big:
+        out["tri32"] = True
     if normals and len(normals) == len(V):
         out["nor"] = _b64("f", [c for p in normals for c in p])
     return out
@@ -1205,15 +1302,13 @@ class Planner:
         for t, gg, ii, _ in refs:
             if t not in (T_SHPE, T_TXMT):
                 continue
-            r = self.install.get("tgi", "%08x:%08x:%08x" % (t, gg, ii))
+            r = self.install.ref(t, gg, ii)
             if not r:
                 continue
             if t == T_SHPE:
-                gm += [m.decode("latin1").lower().replace("_gmnd", "_gmdc") for m in re.findall(rb"([A-Za-z0-9_]+_tslocator_gmnd)", r)]
-            else:
-                k = r.find(b"stdMatBaseTextureName")
-                if k >= 0:
-                    k += 21; n = r[k]; tx.append(r[k + 1:k + 1 + n].decode("latin1").lower())
+                gm += [m.decode("latin1").lower().replace("_gmnd", "_gmdc") for m in re.findall(rb"([A-Za-z0-9_\-]+_tslocator_gmnd)", r)]
+            elif _txmt_texture(r):
+                tx.append(_txmt_texture(r))
         m = re.match(r"^(?:casie_)?([a-z]{2}hair[a-z]+?)(?:_ep\d+)?_([a-z]+)", name)
         colour = m.group(2) if m else ""
         spell = {"grey": ("grey", "gray"), "blond": ("blond", "blonde")}.get(colour, (colour,))
@@ -1222,16 +1317,29 @@ class Planner:
         if m and not gm:
             gm = [m.group(1) + "_tslocator_gmdc"]
         for c in (spell if m and not tx else ()):
-            suffix = m.group(1)[2:] + "-" + c + "_txtr"
-            tx = sorted((k[:-5] for k in self.install.idx["tex"] if k.endswith(suffix)), key=lambda k: (k[:2] != m.group(1)[:2], k))[:1]
+            suffix = m.group(1)[2:] + "-" + c
+            tx = sorted(self._hair_textures().get(suffix, []), key=lambda k: (k[:2] != m.group(1)[:2], k))[:1]
             if tx:
                 break
         for c in (spell if m and not tx else ()):   # looser: any texture of this style in this colour ("uuhairdreadsband-gray")
             stem = re.sub(r"(dark|light|long|short)$", "", m.group(1)[2:])
-            tx = sorted(k[:-5] for k in self.install.idx["tex"] if k.endswith("-" + c + "_txtr") and k[2:].startswith(stem))[:1]
+            tx = sorted(k for k in self._hair_textures().get("-" + c, []) if k[2:].startswith(stem))[:1]
             if tx:
                 break
         return (gm[0] if gm else None), (tx[0] if tx else None)
+
+    def _hair_textures(self):
+        """The game's hair textures by the ends of their names ("...hairlong-black" under "hairlong-black" and
+        "-black"), made once: looking one up doesn't go through every texture, however much custom content."""
+        if self.__dict__.get("_hair_tex") is None:
+            out = {}
+            for k in self.install.idx["tex"]:
+                if k.endswith("_txtr") and "hair" in k and "-" in k:
+                    name = k[:-5]
+                    out.setdefault(name[2:], []).append(name)
+                    out.setdefault(name[name.rindex("-"):], []).append(name)
+            self._hair_tex = out
+        return self._hair_tex
 
     def _hair_db(self):
         """Hair parts grouped into styles. The game links one style across ages with a shared
@@ -1361,7 +1469,12 @@ class Planner:
         """A texture for the page, kept ready by id: "S2TX", width, height, format, then the game's own data
         (the page decodes it; see f3dTex in index.html)."""
         if key not in self.pngs:
-            r = maker()
+            try:
+                r = maker()
+            except Exception:  # noqa: BLE001 - a damaged or unusual texture (custom content) is left out
+                r = None
+            if r and len(r[3]) > TEXTURE_MAX_BYTES:
+                r = None   # far bigger than any the game uses (custom content can be): left out rather than slow everything
             data = (b"S2TX" + struct.pack("<3I", *r[:3]) + r[3]) if r else None
             # oldest first, keeping at most TEXTURE_BUDGET bytes (a 1024-pixel body skin is 4 MB): textures a
             # reply just pointed to are the newest, so they stay available
@@ -1378,13 +1491,22 @@ class Planner:
         [] if even the skin is missing."""
         out = []
         for k, name in enumerate(names):
-            tid = "t-" + name
-            tid = tid if size == TEXTURE_SIZE else "%s-%d" % (tid, size)
-            if re.fullmatch(r"[a-z0-9_\-]{1,150}", name) and self._png(tid, lambda: self.tex.raw(name, size)):
+            tid = self._tid("t", name, size)
+            if self._png(tid, lambda: self.tex.raw(name, size)):
                 out.append(tid)
             elif k == 0:
                 return []
         return out
+
+    @staticmethod
+    def _tid(kind, name, size=TEXTURE_SIZE):
+        """A texture's id for the page: its name where it's plain (the game's), else a safe form of it with a
+        checksum (custom content names hold "!", "#", spaces...)."""
+        if re.fullmatch(r"[a-z0-9_\-]{1,140}", name):
+            tid = "%s-%s" % (kind, name)
+        else:
+            tid = "%s-%s-%08x" % (kind, re.sub(r"[^a-z0-9_\-]+", "_", name.lower())[:100], zlib.crc32(name.encode("utf-8", "replace")))
+        return tid if size == TEXTURE_SIZE else "%s-%d" % (tid, size)
 
     # -- outfits (necks and shoulders)
     def outfit_choices(self, age, sex, cat):
@@ -1418,7 +1540,11 @@ class Planner:
         ck = (okey, age, sex, round(cut, 3))
         cache = self.__dict__.setdefault("_bodies", {})
         if ck not in cache:
-            cache[ck] = self._body_mesh(v, okey, cut)
+            try:
+                cache[ck] = self._body_mesh(v, okey, cut)
+            except Exception as e:  # noqa: BLE001 - an odd outfit (often custom content): another one is used
+                log.info("3D faces: outfit %s couldn't be shown: %s", v[0], e)
+                cache[ck] = None
             while len(cache) > 60:
                 cache.pop(next(iter(cache)), None)
         made = cache[ck]
@@ -1442,18 +1568,16 @@ class Planner:
         shp, mat = pickref(v[7], T_SHPE), pickref(v[8], T_TXMT)
         if not shp or not mat:
             return None
-        sd = self.install.get("tgi", "%08x:%08x:%08x" % shp[:3])
-        md = self.install.get("tgi", "%08x:%08x:%08x" % mat[:3])
+        sd = self.install.ref(*shp[:3])
+        md = self.install.ref(*mat[:3])
         if not sd or not md:
             return None
-        names = [m.decode("latin1").lower() for m in re.findall(rb"([A-Za-z0-9_]+)_tslocator_gmnd", sd)]
+        names = [m.decode("latin1").lower() for m in re.findall(rb"([A-Za-z0-9_\-]+)_tslocator_gmnd", sd)]
         names = sorted(names, key=lambda n: "lod" in n)
         mesh = self.model.mesh(names[0]) if names else None
-        k = md.find(b"stdMatBaseTextureName")
-        if not mesh or not mesh.v or not mesh.uv or k < 0:
+        cloth = _txmt_texture(md)
+        if not mesh or not mesh.v or not mesh.uv or not cloth:
             return None
-        k += 21
-        cloth = md[k + 1:k + 1 + md[k]].decode("latin1").lower()
         V, Nm = posed(mesh)   # arms down, as Sims stand in the game, then cut off below the chest
         keep = [t for t in mesh.t if min(V[t[0]][2], V[t[1]][2], V[t[2]][2]) > cut]
         used = sorted({j for t in keep for j in t})
@@ -1476,7 +1600,9 @@ class Planner:
 
     def _children(self, file_a, file_b, genes_a, genes_b, seed, sex, style, outfit="everyday", oseed=0):
         self.job = {"pct": 2, "text": "Reading the game's 3D files"}
-        self.install.ready()
+        # the custom content of this game: Downloads, beside the Neighborhoods folder the parents are in
+        game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(file_a)))))
+        self.install.ready(os.path.join(game, "Downloads"))
         self.job = {"pct": 8, "text": "Reading the parents' faces"}
         A = self.parent(file_a)
         self.job = {"pct": 16, "text": "Reading the parents' faces"}
@@ -1519,10 +1645,13 @@ class Planner:
             names = ["%sface-s%d" % (fp, skin), eye, "uuface-browcombed-" + hcol]
             stage = {"age": label, "face": mesh_json(V, href.uv, href.t, face_normals(href, V)), "tex": self._layers(names), "hair": None}
             for part in plan.get(age, [])[:12]:
-                mname, tname = self._hair_parts(self.hair_names()[part])
-                hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+                try:
+                    mname, tname = self._hair_parts(self.hair_names()[part])
+                    hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+                except Exception:  # noqa: BLE001 - an odd hair part: the next one is tried
+                    continue
                 if hm and hm.v and hm.uv and tname:
-                    htid = "h-" + tname
+                    htid = self._tid("h", tname)
                     if self._png(htid, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
                         stage["hair"] = {"mesh": hair_json(hm), "tex": htid, "style": part}
                         break
@@ -1557,22 +1686,33 @@ class Planner:
             colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
             # an elder's saved face is the elder one (wrinkled skin, grey brows): grey hair to match, as in the game
             age = 4 if names[0][:2] in ("ef", "em") else 3
-            for part in self.hair_plan(sex, colour, P["style"], random.Random(seed)).get(age, [])[:12]:
-                mname, tname = self._hair_parts(self.hair_names()[part])
-                hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
-                if hm and hm.v and hm.uv and tname and self._png("h-" + tname, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
-                    entry["hair"] = {"mesh": hair_json(hm), "tex": "h-" + tname, "style": part}
-                    break
-            # their own outfit for this category as the game saved it (else their everyday one, else one picked)
             # the outfits saved for the life stage shown (an elder's saved face is shown with their elder clothes)
             want = 16 if age == 4 else 8 | 64
             own = next((v for a, v in (P.get("outfits_by_age") or {}).items() if a & want and v), None) or P.get("outfits") or {}
+            # their own hair as the game saved it (custom hair too); else one of the game's in their colour
+            saved = [t.get(1) for t in (own.get(OUTFIT_CATS.get(outfit, 1), {}), own.get(1, {})) if t.get(1)]
+            tries = [("own", k) for k in saved if k in self.install.idx["gzps"]]
+            tries += [("plan", part) for part in self.hair_plan(sex, colour, P["style"], random.Random(seed)).get(age, [])[:12]]
+            for how, part in tries:
+                try:
+                    mname, tname = self._hair_parts(part if how == "own" else self.hair_names()[part])
+                    hm = self.model.mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+                    htid = self._tid("h", tname) if tname else None
+                    if hm and hm.v and hm.uv and tname and self._png(htid, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
+                        entry["hair"] = {"mesh": hair_json(hm), "tex": htid, "style": self.install.idx["gzps"][part][0] if how == "own" else part,
+                                         "own": how == "own"}
+                        break
+                except Exception:  # noqa: BLE001 - an odd hair part (custom content): the next one is tried
+                    continue
             tries = [own.get(OUTFIT_CATS.get(outfit, 1), {}), own.get(1, {})]
             keys = [t.get(8) or t.get(4) for t in tries if t]
             choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
             rng = orng or random.Random(seed)
             keys += [choices[rng.randrange(len(choices))]] if choices else []
-            tone = int(names[0].split("-s")[1][0]) if re.match(r"[a-z]{2}face-s\d", names[0]) else 2
+            if re.match(r"[a-z]{2}face-s\d", names[0]):
+                tone = int(names[0].split("-s")[1][0])
+            else:   # a custom skin: the body skin of the game's tone nearest it, from their genes
+                tone = SKIN_NUM.get((genes.get("skin") or ["Medium"])[0], 2)
             for okey in keys:
                 entry["body"] = self.body(okey, age, sex, tone, href) if okey else None
                 if entry["body"]:

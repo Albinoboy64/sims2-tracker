@@ -609,6 +609,19 @@ data folder.
   solved matrix, so a new child takes about half a second. Hairstyles are drawn
   as the game's materials say: the solid base (no blending) solid, the strands
   blended by their own transparency.
+- Custom content in the 3D faces: the game folder's Downloads folder (and its
+  subfolders) is read too, in the game's own load order, so custom content
+  replaces the game's parts as it does in the game. Each package's findings are
+  kept in `face3d_packages.json` by its size and time, so only new or changed
+  packages are read again (tested with 5,122 custom content packages, 4.7 GB:
+  6 seconds the first time with helpers, 21 on one core; about a second after
+  that). Custom content names drop the "##0x1c050000!" group prefix (as the game
+  does), its shapes and materials are also found by type and instance (its own
+  references often give no group), meshes over 65,535 points use 32-bit indices,
+  textures far bigger than the game's (over 24 MB) are left out, and a damaged
+  package, part or texture is skipped. Parents wear their own hairstyle and
+  outfit as saved (custom skins: the body skin is the game's nearest tone, from
+  their genes).
 - Known gaps: the secondary aspiration hasn't been checked against a real one
   yet; the newest
   supernatural turn-ons aren't read. The lightning bolts themselves aren't stored

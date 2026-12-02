@@ -179,13 +179,60 @@ class Face3dTests(unittest.TestCase):
         import base64
         self.assertEqual(struct.unpack("<6H", base64.b64decode(j["tri"])), (2, 1, 0, 0, 1, 2), "the solid base comes first")
 
-    def test_index_batches_join_like_one_pass(self):
-        a = {"gmdc": {"head": [3, 10, 5, 0]}, "tex": {}, "gzps": {"g:1": ["hair_a", 3, "", 1]}, "tgi": {}, "idr": {}, "outfits": {}}
-        b = {"gmdc": {"head": [1, 99, 5, 0]}, "tex": {}, "gzps": {"g:1": ["hair_b", 7, "", 1]}, "tgi": {}, "idr": {}, "outfits": {}}
-        idx = face3d._merge_index([a, b], ["p"] * 8, "sig")
-        self.assertEqual(idx["gmdc"]["head"], [1, 99, 5, 0], "meshes: the first package wins")
-        self.assertEqual(idx["gzps"]["g:1"][0], "hair_b", "catalog parts: the last package wins")
-        self.assertEqual(face3d._merge_index([b, a], ["p"] * 8, "sig"), idx, "whatever order the batches finish in")
+    def test_index_joined_in_the_games_load_order(self):
+        def found(mesh_off, hair, idr=None):
+            return {"gmdc": {"head": [0, mesh_off, 5, 0]}, "tex": {}, "gzps": {"g:1": [hair, 0, "", 1]}, "tgi": {},
+                    "idr": idr or {}, "outfits": {}, "ti": {}}
+        pkgs = ["ep1.package", "ep2.package", "Downloads/a.package", "Downloads/b.package"]
+        f = {"ep1.package": found(10, "hair_ep1", {"g:1": [0, 1, 2, 0]}), "ep2.package": found(20, "hair_ep2"),
+             "Downloads/a.package": found(30, "hair_cc_a"), "Downloads/b.package": {}}
+        idx = face3d._merge_index(f, pkgs, 2, "sig")
+        self.assertEqual(idx["gmdc"]["head"], [2, 30, 5, 0], "custom content replaces the game's own (as the game loads it last)")
+        self.assertEqual(idx["gzps"]["g:1"], ["hair_cc_a", 2, "", 1], "and the package number is filled in")
+        self.assertEqual(idx["idr"], {"0:g:1": [0, 1, 2, 0]}, "part lists are kept per package")
+        game_only = face3d._merge_index(f, pkgs[:2], 2, "sig")
+        self.assertEqual(game_only["gmdc"]["head"], [0, 10, 5, 0], "among the game's packages, the first wins for meshes")
+        self.assertEqual(game_only["gzps"]["g:1"][0], "hair_ep2", "and the last for catalog parts")
+
+    def test_only_new_or_changed_packages_are_read_again(self):
+        import tempfile, time
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            files = []
+            for name in ("game1.package", "game2.package", os.path.join("Downloads", "cc1.package")):
+                p = os.path.join(d, name); os.makedirs(os.path.dirname(p), exist_ok=True)
+                open(p, "wb").write(b"DBPF"); files.append(p)
+            read = []
+            def scan(jobs, owner=None, total=None):
+                read.extend(p for p, _ in jobs)
+                return {p: {"gmdc": {}, "tex": {}, "gzps": {}, "tgi": {}, "idr": {}, "outfits": {}, "ti": {}} for p, _ in jobs}
+            with mock.patch.object(face3d.Install, "_packages", lambda self: files[:2]), mock.patch.object(face3d, "_scan_packages", scan):
+                face3d.Install(d).ready(os.path.join(d, "Downloads"))
+                same = lambda ps: sorted(os.path.normcase(x) for x in ps)
+                self.assertEqual(same(read), same(files), "the first time, everything")
+                read.clear()
+                face3d.Install(d).ready(os.path.join(d, "Downloads"))
+                self.assertEqual(read, [], "nothing changed: nothing read")
+                os.utime(files[2], (time.time() + 10, time.time() + 10))
+                face3d.Install(d).ready(os.path.join(d, "Downloads"))
+                self.assertEqual(same(read), same(files[2:]), "one custom content file changed: only it is read")
+
+    def test_custom_content_names(self):
+        self.assertEqual(face3d.bare("##0x1C050000!AfHairMine_TXTR"), "afhairmine_txtr")
+        self.assertEqual(face3d.bare("afhairlong-black"), "afhairlong-black")
+        self.assertEqual(face3d.Planner._tid("t", "afface-s1"), "t-afface-s1")
+        tid = face3d.Planner._tid("h", "my hair! (pink)")
+        import re
+        self.assertTrue(re.fullmatch(r"[a-z0-9_\-]{1,160}", tid), tid)
+        self.assertNotEqual(tid, face3d.Planner._tid("h", "my hair! (blue)"), "different names, different ids")
+
+    def test_big_meshes_use_32_bit_indices(self):
+        V = [(0.0, 0.0, 0.0)] * 70000
+        j = face3d.mesh_json(V, [(0.0, 0.0)] * 70000, [(0, 1, 69999)])
+        self.assertTrue(j["tri32"])
+        import base64
+        self.assertEqual(struct.unpack("<3I", base64.b64decode(j["tri"])), (0, 1, 69999))
+        self.assertNotIn("tri32", face3d.mesh_json(V[:10], [(0.0, 0.0)] * 10, [(0, 1, 2)]))
 
     def test_face_fit_solves_the_ridge_system(self):
         model = face3d.FaceModel(None)
