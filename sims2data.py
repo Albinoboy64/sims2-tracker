@@ -125,6 +125,10 @@ def _extra_fields(d, ver, career_guid, fam):
     """Details added in 6.7: attraction, school grade, job performance, interests, college, group."""
     stage = life_stage(d, ver)
     out = {"interests": [round(min(_u16(d, O_INTERESTS + 2 * i), 1000) / 100, 1) for i in range(len(INTERESTS))]}
+    if len(d) >= O_NO_GENES + 2 and _u16(d, O_NO_GENES):
+        # Person data 0xA5: the newborn code makes a baby with one parent like this from the OTHER parent alone
+        # (both genetic slots, opposite sex). In the saves only the Unsavory Charlatans have it set.
+        out["no_genes"] = 1
     if stage in ("Teen", "Young Adult", "Adult", "Elder"):
         out["attracted_to"] = attracted_to(_s16(d, O_PREF_MALE), _s16(d, O_PREF_FEMALE))
     if stage in ("Child", "Teen"):
@@ -284,6 +288,7 @@ EYE_GENES = {"32dee745": "Dark Brown", "e43f3360": "Light Blue", "2d6839c5": "Da
 # Skin tone names are the game's own (its "skintone" catalog records, Catalog\Skins\Skins.package).
 SKIN_GENES = {"00000001": "Light", "00000002": "Medium", "00000003": "Medium-Dark", "00000004": "Dark"}
 GUID_OFFSET = {0x20: 0x162, 0x2C: 0x19E, 0x33: 0x1D6, 0x36: 0x1DC}
+O_NO_GENES = 0x156   # person data index 0xA5 (offset 0x0C + 2 x index): "passes on no genes"
 
 # Skills and personality, stored as 0-1000 (the game shows 0-10). Skill offsets were
 # matched against the game's own career requirements (career townies are created
@@ -658,6 +663,15 @@ def _genes(xml):
         pair = [table.get((kv.get(str(k)) or "")[:8]) for k in (key, 0x10000000 + key)]
         if all(pair):
             out[name] = pair
+    # The genes exactly as stored, for the Baby Planner's game rules (custom colours keep their own IDs, which
+    # the names above leave out): 1 hair, 2 skin range, 3 eyes, 5 dominant face parts, 6 skin shown.
+    raw = {}
+    for k in (1, 2, 3, 5, 6):
+        if str(k) in kv or str(0x10000000 + k) in kv:
+            raw[str(k)] = [(kv.get(str(k)) or "").strip()[:200], (kv.get(str(0x10000000 + k)) or "").strip()[:200]]
+    if raw:
+        out["raw"] = raw
+        out["dominant"] = [r for r in (raw.get("5", [""])[0]).lower().split(",") if r.strip()]
     return out
 
 

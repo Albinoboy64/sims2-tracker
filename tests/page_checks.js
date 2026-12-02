@@ -206,11 +206,37 @@
       eq([!!isTaken({partner: "X (Steady)"}), !!isTaken({partner: "X (Married)"}), !!isTaken({partner: ""})], [false, true, false], "isTaken");
     });
 
-    await check("baby odds follow the game's dominant genes", async () => {
-      const A = {genes: {hair: ["Black", "Blond"], eyes: ["Dark Brown", "Blue"]}}, B = {genes: {hair: ["Blond", "Blond"], eyes: ["Blue", "Blue"]}};
-      eq(forecast(A, B, "hair", HAIR_RANK), "Black 50%, Blond 50%", "hair");
-      eq(odds(A, B, "eyes", EYE_RANK), [["Blue", 50], ["Dark Brown", 50]], "eyes");
-      eq(forecast(A, {genes: {}}, "hair", HAIR_RANK), null, "no genes, no forecast");
+    await check("baby chances are the game's own, the same as the Python engine (ts2gen/genetics.py)", async () => {
+      // expected values from ts2gen.genetics for the same raw genes (Beatrice carries the baby: parent 1)
+      const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002");
+      eq(odds(A, B, "hair"), [["Black", 50], ["Brown", 50]], "hair");
+      eq(odds(A, B, "eyes"), [["Dark Brown", 50], ["Light Blue", 37.5], ["Green", 12.5]], "eyes");
+      eq(skinOdds(A, B), [["Light", 50], ["Medium", 50]], "skin");
+      const ch = babyChances(A, B);
+      eq(ch.p1.first, "Beatrice", "the mother is parent 1");
+      ok(Math.abs(ch.regions.nose.parent2 - 0.67) < 1e-6, "only parent 2's dominant nose gets the 67%");
+      eq([ch.regions.brow.parent1, ch.regions.cheekbones.dominant], [0.5, null], "the other parts are 50/50");
+      eq(odds(A, {genes: {}}, "hair"), [], "no genes, no chances");
+      const charlatan = {...B, no_genes: 1}, one = babyChances(A, charlatan);
+      eq([one.single?.from.first, one.s1.first, one.s2.first], ["Arthur", "Arthur", "Arthur"], "a Charlatan passes on nothing");
+      eq(odds(A, charlatan, "hair"), [["Black", 50], ["Brown", 50]], "made from Arthur alone");
+    });
+
+    await check("the Baby Planner's First-Born note shows each state, and First-Born mode only with a shared child", async () => {
+      const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002");
+      const links = {extender: "https://github.com/LazyDuchess/TS2-Extender", rpc: "https://db.modthesims.info/d/648220"};
+      const base = {install: "C:/Games/The Sims 2 Legacy Collection", tsbin: "C:/x/EP9/TSBin", links, confirmed: false};
+      ok(/TS2 Extender found/.test(fbNoteHtml({...base, fix: "extender"}, A, B)), "extender");
+      ok(/Sims2RPC found/.test(fbNoteHtml({...base, fix: "rpc"}, A, B)), "rpc");
+      ok(/fixed in your game's version/.test(fbNoteHtml({...base, fix: "official", version: "1.2"}, A, B)), "official");
+      const none = fbNoteHtml({...base, fix: null}, A, B);
+      ok(/No First-Born fix found/.test(none) && /github\.com\/LazyDuchess\/TS2-Extender/.test(none), "no fix: the warning with the links");
+      ok(/id="fbMode"/.test(none) && /a copy of Clara/.test(none), "First-Born mode is offered with their first child");
+      ok(!/id="fbMode"/.test(fbNoteHtml({...base, fix: "extender"}, A, B)), "no First-Born mode with a fix");
+      const rick = simsByGuid().get("0000b001");
+      ok(!/id="fbMode"/.test(fbNoteHtml({...base, fix: null}, A, rick)), "no First-Born mode without a shared child");
+      eq(fbNoteHtml({install: null, links}, A, B), "", "no game found: no note");
+      eq(fbEldest(A, B)?.first, "Clara", "the eldest shared child");
     });
 
     await check("the neighborhood's relationships are read the right way round", async () => {
@@ -250,6 +276,37 @@
         ok(!overlayOpen(), `the ${name} tour left something open`);
       }
       eq(missing.filter(m => !/#locMenu/.test(m)), [], "steps pointing at nothing");
+    });
+
+    await check("3D faces: parent 1, pins, twins and First-Born mode show as the server sends them", async () => {
+      const A = simsByGuid().get("0000a001"), B = simsByGuid().get("0000a002");
+      openPanel({kind: "baby"});
+      await until(() => q("#babyA"), "the Baby Planner");
+      [panel.a, panel.b] = [A.guid, B.guid]; renderPanel();
+      await until(() => /No First-Born fix found/.test(q("#fbNote")?.textContent || ""), "the First-Born note (no fix in the test game)");
+      ok(q("#fbMode"), "First-Born mode isn't offered");
+      const kid = (sex, extra = {}) => ({seed: 5, sex, hair: "Black", eyes: "dkbrown", eye_name: "Dark Brown", skin: 1, skin_name: "Light", brow: "combed",
+        custom: {}, carries: {hair: "Blond", eyes: ""}, style: null, regions: {nose: "B", brow: "A", mouth: "A", eyes: "B", jaw: "A", ears: "A", cheekbones: "B", cheeks: "A"},
+        dominant: ["nose"], dna: {}, stages: [], ...extra});
+      panel.f3d.data = {...kid("f"), parents: [null, null], styles: [], expressions: {}, poses: [], outfit: "everyday", parent1: "B",
+        single_parent: {on: false}, first_born: false, twin: kid("m")};
+      panel.f3d.twins = true; renderPanel();
+      await until(() => q(".f3d-desc"), "the 3D results");
+      const out = q("#f3dOut").textContent;
+      ok(/Parent 1 · carries the baby/.test(out), "Beatrice isn't shown as carrying the baby");
+      ok(/a possible twin \(a boy\)/.test(out), "the twin isn't shown");
+      ok(/Dominant face parts.*nose/.test(out) && /From Arthur/.test(out) && /From Beatrice/.test(out), "face parts aren't shown by parent");
+      eq(qa("[data-f3d-pin]").length, 6, "six face parts to pin");
+      ok(q("#f3dTwins")?.checked, "the twins box isn't ticked");
+      panel.f3d.pins = {0: B.guid, 4: A.guid};
+      eq(f3dPinParam(panel.f3d, A, B), "1---2-", "pins are sent as the game's parent 1 / parent 2");
+      panel.f3d.firstborn = "0000a003";
+      panel.f3d.data = {...panel.f3d.data, first_born: true, twin: null, regions: {}};
+      renderPanel();
+      await until(() => /a copy of Clara/.test(q(".f3d-hero")?.textContent || ""), "the First-Born label");
+      ok(!q("#f3dRoll") && !q("#f3dTwins") && !q("[data-f3d-pin]"), "no rolls, twins or pins for the First-Born copy");
+      panel.f3d = null;
+      await closeAll();
     });
 
     await check("3D faces: the page decodes the game's textures exactly as face3d.dxt_decode does", async () => {

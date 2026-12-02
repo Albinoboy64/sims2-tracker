@@ -190,5 +190,31 @@ class ServerTests(TempCase):
         self.assertEqual((first, second), (True, False))
 
 
+    def test_first_born_fix_check(self):
+        """v6.70: the First-Born Syndrome fix check reads the game's program folder only; the owner's own tick is
+        kept per install."""
+        import os
+        import face3d
+        import gamemods
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley", "families": [], "sims": [], "rels": []})
+        install = os.path.join(self.tmp, "The Sims 2 Legacy Collection")
+        os.makedirs(os.path.join(install, "EP9", "TSBin"))
+        with open(os.path.join(install, "EP9", "TSBin", "Sims2EP9.exe"), "wb") as f:
+            f.write(b"MZ")
+        real = face3d.install_for
+        face3d.install_for = lambda location: install
+        self.addCleanup(setattr, face3d, "install_for", real)
+        self.addCleanup(gamemods._cache.clear)
+        code, body = self.req("GET", f"/api/hood/{self.home}/firstborn")
+        self.assertEqual((code, body["fix"], body["kind"]), (200, None, "legacy-ea"))
+        self.assertEqual(self.req("POST", f"/api/hood/{self.home}/firstborn", {"confirmed": "yes"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/hood/9~X999/firstborn", {"confirmed": True})[0], 400)
+        code, body = self.req("POST", f"/api/hood/{self.home}/firstborn", {"confirmed": True})
+        self.assertEqual((code, body["fix"]), (200, "manual"))
+        self.assertEqual(self.req("GET", f"/api/hood/{self.home}/firstborn")[1]["fix"], "manual")
+        self.assertEqual(self.req("POST", f"/api/hood/{self.home}/firstborn", {"confirmed": False})[1]["fix"], None)
+        # First-Born mode only for a child of both Sims
+        self.assertEqual(self.req("GET", f"/api/face3d/{self.home}/0000a001/0000a002.json?firstborn=zz")[0], 400)
+
 if __name__ == "__main__":
     unittest.main()

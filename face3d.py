@@ -1,33 +1,27 @@
 """3D faces for the Baby Planner: a couple's possible children at every life stage.
 
 Read-only: reads the game's install (head meshes, face templates, sliders, skin, eye, brow and hair
-textures) and the parents' character files. Never writes to game files; the only file it writes is
-its own index of the install, in the tracker's data folder.
+textures) and the parents' character files. Never writes to game files; the only files it writes are
+its own (the install index, the face rig, the colour catalog), in the tracker's data folder.
 
-How it works (checked against the game, 2026-12-01):
-- Each Sim's character file holds the game's own 3D face for their current and later ages
-  ("!age<N>_0_gmdc": 0 toddler, 1 child, 2 teen, 3 adult, 4 elder, 7 young adult).
-- A face is very nearly the age's plain head plus a mix of the game's 27 face templates (CASFace
-  "<age><sex>Arch<name>") and its 59 face sliders ("uuMod..."). Fitting that mix on a parent's adult
-  face and applying it to another age's head gives the game's own face for that age within ~1 mm.
-- Children take each face region (brow, cheeks, cheekbones, ears, eyes, jaw, mouth, nose, as the
-  game's "uuMask" meshes outline them) from one parent or a blend; Make a Child often copies one
-  parent's whole face.
-- Elders keep the adult face shape; aging is in the skin texture and grey hair.
+How a newborn is made (the game's own code, decoded from Sims2EP9.exe and checked on a real birth, 2026-12-02;
+the rules are in ts2gen/genetics.py, the full write-up in the README):
+- Every Sim's character file stores their face shapes for every age (baby, toddler, child, teen, adult, elder)
+  and for BOTH sexes (resource 0xCCCEF852, ts2gen/lxnr.py): what the game blends a baby of either sex from.
+- At birth the game draws the genes and then, with the same dice, picks each face part (nose, brow, mouth,
+  eyes, jaw, ears; cheekbones go with the eyes, cheeks with the mouth) from one parent: 50/50, or 67% from
+  the father when only his DNA lists that part as dominant. No blends, no whole-face copies (those were
+  Create-a-Sim's "Make a Child").
+- It then builds the face at every age by copying each part from that parent with the game's soft region masks
+  and moving parts up or down where two end up too far apart (ts2gen/rig.py reads all of this from the install).
+  Baby, toddler and child faces come out bit for bit the same as the game's; older ones to within a float step.
+- Every Sim's stored baby face is the plain baby head, so all newborns share one face; the baby's colours differ.
+- The brow style is picked at birth (not inherited); a baby's face has only its skin and eyes.
 
-Colours follow the game's own genes and rules (checked 2026-12-02):
-- Each parent passes on one of their two genes (the "Sim DNA" record) for hair, eyes and skin range.
-- Which hair or eye colour shows is the catalog's "genetic" value: lower wins, equal is 50/50.
-  Hair (the "hairtone" records in Catalog/Skins): black 1, brown 1, blond 2, red 2. Eyes (the eye
-  overlays): dark brown 1, dark blue 1, alien 1, light blue 2, green 2, grey 2. In three neighborhoods'
-  saves, 61 Sims carry two different eye genes and 60 two different hair genes, and a gene with a higher
-  value never shows over a lower one. (Of 12 Sims carrying blond and red, 10 show blond: the game's
-  values say these two are equal, so the tracker treats them as a coin toss.)
-- Skin: the "skintone" records put light at 0.1, medium 0.3, medium-dark 0.6 and dark 0.9; a child's
-  tone falls between the two skin range genes it got (all 135 children with both parents in the saves).
-- Not confirmed: each Sim's DNA also lists "dominant" face parts (key 5, e.g. "nose,brow,mouth,"), but in
-  the saves that list doesn't tell which parent a child's face part came from (most children with
-  recorded parents are EA's ready-made families, whose faces were made by hand), so it isn't used.
+Colours follow the game's own genes (the "Sim DNA" record) and its catalog's "genetic" values (see
+ts2gen/genetics.py): each parent passes one of their two genes; for hair and eyes the lower value shows (equal is
+50/50, a colour not in the catalog is a coin toss, genetic 0 beats everything); the skin shown is any catalog skin
+tone between the tones picked from the parents' shown skin genes.
 
 How the game draws a face (for the page's viewer, checked in the install):
 - Skin and hair materials have a faint, very broad shine (stdMatSpecCoef 0.099, stdMatSpecPower 2);
@@ -75,17 +69,17 @@ E_POS, E_NORM, E_UV = 0x5B830781, 0x3B83078B, 0xBB8307AB
 ARCH = ["Alien", "Heart", "Cara", "Caus", "Cban", "Ccel", "Ceth", "Cind", "Cino", "Cmas", "Cmay", "Cmed", "Cper",
         "Cpla", "Cpol", "Csla", "Cteu", "Eafr", "Easi", "Ecer", "Eeas", "Eelf", "Eeng", "Emed", "Erus", "Este", "Etge"]
 REGIONS = ["Brow", "Cheekbones", "Cheeks", "Ears", "Eyes", "Jaw", "Mouth", "Nose"]
-STAGES = [(0, "Toddler"), (1, "Child"), (2, "Teen"), (3, "Adult"), (4, "Elder")]
-HEAD_PFX = {0: "pu", 1: "cu", 2: "t", 3: "a", 7: "a", 4: "e"}
-# The game's "genetic" values (lower shows over higher, equal is 50/50); see the notes at the top.
-HAIR_GENETIC = {"Black": 1, "Brown": 1, "Blond": 2, "Red": 2}
-EYE_GENETIC = {"Dark Brown": 1, "Dark Blue": 1, "Alien": 1, "Light Blue": 2, "Green": 2, "Grey": 2}
+STAGES = [(5, "Baby"), (0, "Toddler"), (1, "Child"), (2, "Teen"), (3, "Adult"), (4, "Elder")]   # the game's face ages
+HAIR_STAGES = [s for s in STAGES if s[0] != 5]   # babies have no hairstyle: the game's bald baby cap in their skin tone
+HEAD_PFX = {5: "bu", 0: "pu", 1: "cu", 2: "t", 3: "a", 7: "a", 4: "e"}
+T_LXNR = 0xCCCEF852   # a Sim's stored face shapes, every age and both sexes (ts2gen/lxnr.py)
+BROW_STYLES = ["combed", "bushy", "tweased"]   # the game picks one at birth; it isn't inherited (the install spells "tweased")
+# The eye colours' face textures, by the colour's name in the game's catalog.
 EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
 SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
-SKIN_NAME = {1: "Light", 2: "Medium", 3: "Medium-Dark", 4: "Dark"}
-INDEX_VERSION = 7   # 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
+INDEX_VERSION = 8   # 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
-AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder
+AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16, 5: 32}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder, baby
 # Outfit categories: the catalog's "category" bits (everyday parts carry 1, 2 and 4) and the keys of a Sim's
 # outfit lists in their character file (category << 16 | part: part 1 hair, 2 face, 4 top, 8 body, 16 bottom).
 # Checked on the catalog's own names (swimwear, pyjamas, tuxedos, tracksuits, parkas...).
@@ -122,6 +116,59 @@ def gz_props(d):
         except struct.error:
             break
         out.setdefault(name.decode(), val)
+    return out
+
+
+# The colour catalogs the game's genetics use (Catalog/Skins and custom content): hair colours ("hairtone"),
+# skin tones and eye colours (face overlays of subtype 3). Each has a GUID ("family") and a "genetic" strength:
+# for hair and eyes the lower shows, for skin it places the tone on the light-to-dark scale.
+T_HAIRTONE, T_SKINTONE, T_OVERLAY = 0x8C1580B5, 0x4C158081, 0x2C1FD8A1
+GENETIC_TYPES = {T_HAIRTONE: "hair", T_SKINTONE: "skin", T_OVERLAY: "eye"}
+GUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def _genetic_item(t, d):
+    """(guid, kind, name, genetic, subtype) of a hair colour, skin tone or eye colour record, or None."""
+    from ts2gen.rig import read_props
+    pr = read_props(d) if d else None
+    if not pr:
+        return None
+    guid = str(pr.get("family") or "").strip().lower()
+    if not GUID_RE.fullmatch(guid):
+        return None
+    kind = GENETIC_TYPES[t]
+    try:
+        sub = int(pr.get("subtype") or 0)
+        genetic = float(pr.get("genetic") or 0.0)
+    except (TypeError, ValueError):
+        return None
+    if kind == "eye" and (sub != 3 or str(pr.get("type", "")).lower() != "textureoverlay"):
+        return None   # other face overlays (make-up, brows...) aren't genes
+    if not math.isfinite(genetic):
+        return None
+    return guid, kind, str(pr.get("name") or "")[:80], genetic, sub
+
+
+def genetics_catalog(idx=None):
+    """{"hair": [...], "eye": [...], "skin": [...]} of {"id", "name", "genetic", "type"} for the genetics rules:
+    the install's and custom content's records when the index has them, the base game's own values otherwise
+    (and for any base colour the index lacks)."""
+    from ts2gen.genetics import GAME_CATALOG
+    out = {k: [dict(it) for it in v] for k, v in GAME_CATALOG.items()}
+    found = (idx or {}).get("genetics") or {}
+    for kind in out:
+        known = {it["id"].lower(): it for it in out[kind]}
+        for guid, (k, name, genetic, sub) in sorted(found.items()):
+            if k != kind:
+                continue
+            if guid in known:
+                known[guid]["genetic"] = genetic
+            else:
+                item = {"id": guid, "name": name or "Custom", "genetic": genetic, "custom": 1}
+                if kind == "eye":
+                    item["type"] = sub
+                out[kind].append(item)
+                known[guid] = item
     return out
 
 
@@ -356,9 +403,9 @@ def _scan_packages(jobs, owner=None, total=None):
     for n, (path, cc) in enumerate(jobs):
         if owner is not None:
             owner.progress = n / max(1, total or len(jobs))
-        gmdc, tex, gzps, tgi, idr, outfits, ti, gmnd, gmdc_gi = {}, {}, {}, {}, {}, {}, {}, {}, {}
+        gmdc, tex, gzps, tgi, idr, outfits, ti, gmnd, gmdc_gi, genetics = {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
         found[path] = {"gmdc": gmdc, "tex": tex, "gzps": gzps, "tgi": tgi, "idr": idr, "outfits": outfits, "ti": ti,
-                       "gmnd": gmnd, "gmdc_gi": gmdc_gi}
+                       "gmnd": gmnd, "gmdc_gi": gmdc_gi, "genetics": genetics}
         try:
             entries = _package_index(path)
             fh = open(path, "rb", buffering=0)   # one handle per package, not one per resource
@@ -367,6 +414,14 @@ def _scan_packages(jobs, owner=None, total=None):
             continue   # damaged or unreadable: it just adds nothing
         with fh:
             for t, g, i, i2, off, size, comp in entries:
+                if t in GENETIC_TYPES:
+                    try:
+                        item = _genetic_item(t, _read_from(fh, off, size, comp, total=total) if size < 65536 else b"")
+                    except Exception:  # noqa: BLE001 - one damaged record is skipped
+                        item = None
+                    if item:
+                        genetics.setdefault(item[0], item[1:])   # [kind, name, genetic, subtype]
+                    continue
                 if t not in (T_GMDC, T_TXTR, T_LIFO, T_GZPS, T_SHPE, T_TXMT, T_3IDR, T_GMND) or (t == T_GMND and not cc):
                     continue   # (geometry nodes matter only for custom content: the game's share their meshes' names)
                 loc = [0, off, size, comp]
@@ -425,12 +480,17 @@ def _merge_index(found, pkgs, cc_from, sig):
     first wins for meshes and textures and the last for parts and materials (as one pass always did); custom
     content (pkgs[cc_from:]) comes after and wins over the game and over earlier custom content, as in the
     game (it loads Downloads last, in alphabetical order)."""
-    out = {kind: {} for kind in ("gmdc", "tex", "gzps", "tgi", "idr", "outfits", "ti", "gmnd", "gmdc_gi")}
+    out = {kind: {} for kind in ("gmdc", "tex", "gzps", "tgi", "idr", "outfits", "ti", "gmnd", "gmdc_gi", "genetics")}
     for pi, path in enumerate(pkgs):
         parts = found.get(path) or {}
         cc = pi >= cc_from
         for kind, items in parts.items():
             dest = out.setdefault(kind, {})
+            if kind == "genetics":   # a colour's genetic strength: the game's own first, then custom content's
+                for k, v in items.items():
+                    if cc or k not in dest:
+                        dest[k] = list(v)
+                continue
             slot = 1 if kind in ("gzps", "outfits") else 0
             for k, v in items.items():
                 if kind == "idr":
@@ -504,6 +564,35 @@ def _lowest_priority():
             pass
 
 
+def kept_catalog(data_dir, downloads=None):
+    """The colour catalog Install._keep_catalog kept for a Downloads folder (or for the game alone), else the
+    base game's own values. Never raises."""
+    try:
+        with open(os.path.join(data_dir, "genetics_catalog.json"), encoding="utf-8") as f:
+            kept = json.load(f)
+        folders = kept.get("folders") or {}
+        key = os.path.normcase(os.path.abspath(downloads)) if downloads else ""
+        cat = folders.get(key) or folders.get("")
+        if isinstance(cat, dict) and all(isinstance(cat.get(k), list) for k in ("hair", "eye", "skin")):
+            return cat
+    except (OSError, ValueError, AttributeError):
+        pass
+    return genetics_catalog(None)
+
+
+def install_for(location):
+    """The game install that plays a save location's games: the Legacy Collection for its "The Sims 2 Legacy"
+    folder, the Ultimate Collection for its own, otherwise the first install found. None if there isn't one."""
+    installs = discovery.game_installs()
+    name = os.path.basename(os.path.normpath(location or "")).lower()
+    for word in ("legacy", "ultimate"):
+        if word in name:
+            hit = [p for p in installs if word in p.lower()]
+            if hit:
+                return hit[0]
+    return installs[0] if installs else None
+
+
 class Install:
     """Where each head, template, slider, texture and catalog hair part lives in the game's install."""
 
@@ -574,6 +663,7 @@ class Install:
                         cached = json.load(f)
                     if cached.get("version") == INDEX_VERSION and cached.get("sig") == sig:
                         self.idx, self.downloads = cached, folder
+                        self._keep_catalog(folder)
                         return self.idx
                 except (OSError, ValueError):
                     pass
@@ -582,9 +672,32 @@ class Install:
                 idx = self._refresh(pkgs, cc, sig)
                 safefile.write_json(self.cache, idx)
                 self.idx, self.downloads = idx, folder
+                self._keep_catalog(folder)
                 return self.idx
             finally:
                 self.building = False
+
+    def _keep_catalog(self, folder):
+        """Keep the colour catalog (with this Downloads folder's custom colours) where the rest of the tracker
+        can read it without the 3D index: genetics_catalog.json, one entry per Downloads folder."""
+        path = os.path.join(os.path.dirname(self.cache), "genetics_catalog.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                kept = json.load(f)
+            if not isinstance(kept, dict) or kept.get("version") != INDEX_VERSION:
+                kept = {}
+        except (OSError, ValueError):
+            kept = {}
+        folders = kept.get("folders") if isinstance(kept.get("folders"), dict) else {}
+        cat = genetics_catalog(self.idx)
+        if folders.get(folder or "") == cat:
+            return
+        folders[folder or ""] = cat
+        try:
+            safefile.write_json(path, {"version": INDEX_VERSION, "folders": folders})
+        except OSError as e:
+            log.warning("3D faces: couldn't keep the colour catalog: %s", e)
+
 
     def _refresh(self, pkgs, cc, sig):
         """Read the packages that are new or changed (on helper processes when there are many), reuse the rest."""
@@ -1185,32 +1298,6 @@ class FaceModel:
         p = [math.sumprod(r, x) for r in rows[key]]
         return [p[i:i + 3] for i in range(0, len(p), 3)]
 
-    def region_weights(self, age, sex):
-        age = 3 if age in (4, 7) else age
-        with self._lock:
-            if (age, sex) in self.regions:
-                return self.regions[(age, sex)]
-            af = self.head(3, "f"); key = {}
-            for j, (a, b) in enumerate(af.uv):
-                key.setdefault(_key(a, b), []).append(j)
-            member = [dict() for _ in af.uv]
-            for r in REGIONS:
-                m = self.mesh("uuMask" + r)
-                for a, b in (m.uv if m else []):
-                    for j in key.get(_key(a, b), []):
-                        member[j][r] = 1.0
-
-            def norm(vs):
-                lo = [min(c) for c in zip(*vs)]; hi = [max(c) for c in zip(*vs)]
-                return [[(p[i] - lo[i]) / ((hi[i] - lo[i]) or 1) for i in range(3)] for p in vs]
-            A = norm(af.v); out = []
-            for p in norm(self.head(age, sex).v):
-                j = min(range(len(A)), key=lambda q: math.dist(A[q], p))
-                m = member[j]; s = sum(m.values())
-                out.append({r: v / s for r, v in m.items()} if s else {})
-            self.regions[(age, sex)] = out
-            return out
-
     def baked(self, charfile, sex):
         """{age: offsets from the plain head} for the faces the game stored in a character file."""
         out = {}
@@ -1321,43 +1408,6 @@ def face_layers(d):
     if names and (re.match(r"[a-z]{2}face-s\d", names[0]) or (len(names) > 1 and any("eye" in n for n in names[1:]))):
         return names
     return []
-
-
-def pass_on(rnd, mine, theirs, genetic, fallback):
-    """A child's [shows, hidden] genes for one trait: each parent passes one of their two genes at random;
-    the one with the lower "genetic" value shows, and two equal ones are a coin toss."""
-    a, b = rnd.choice(mine or [fallback]), rnd.choice(theirs or [fallback])
-    ga, gb = genetic.get(a, 2), genetic.get(b, 2)
-    first = a if ga < gb else b if gb < ga else rnd.choice((a, b))
-    return [first, b if first == a else a]
-
-
-def skin_tone(rnd, range_a, range_b):
-    """The child's skin tone (1 light .. 4 dark): one skin range gene from each parent, then any tone from
-    one to the other, each as likely (the game's skin range rule)."""
-    a, b = SKIN_NUM.get(rnd.choice(range_a), 2), SKIN_NUM.get(rnd.choice(range_b), 2)
-    return rnd.randint(min(a, b), max(a, b))
-
-
-def roll(seed):
-    """Face region -> share from parent A (1 all A, 0 all B, between = a blend)."""
-    rnd = random.Random(seed)
-    x = rnd.random()
-    if x < 0.4:   # Make a Child copied one parent's whole face for 3 of 6 children (in game, 2026-12-01)
-        return {r: 1.0 if x < 0.2 else 0.0 for r in REGIONS}
-    out = {}
-    for r in REGIONS:   # born children: one parent ~half the time per region, a blend ~a quarter
-        y = rnd.random()
-        out[r] = 1.0 if y < 0.37 else 0.0 if y < 0.74 else rnd.uniform(0.3, 0.7)
-    return out
-
-
-def mix(pa, pb, choice, rw):
-    out = []
-    for a, b, m in zip(pa, pb, rw):
-        t = sum(share * choice[r] for r, share in m.items()) if m else 0.5
-        out.append([t * a[i] + (1 - t) * b[i] for i in range(3)])
-    return out
 
 
 def _b64(fmt, values):
@@ -1517,6 +1567,7 @@ class Planner:
         self.job = None           # {"pct": 0-100, "text": ...} while a child is being made
         self._lookalikes = None
         self._lookalikes_dir = data_dir
+        self.rig_file = os.path.join(data_dir, "face_rig.json")   # the game's face rig, read once (see rig)
 
     def lookalikes(self):
         if self._lookalikes is None:
@@ -1719,14 +1770,14 @@ class Planner:
         many of the missing ages as possible (so the hair doesn't jump around from age to age)."""
         db = self._hair_db()
         cand = {}
-        for age, _ in STAGES:
+        for age, _ in HAIR_STAGES:
             want = "grey" if age == 4 else colour
             c = {}
             for p in db["parts"]:
                 if p["ages"] & AGE_BITS[age] and p["sex"] in (sex, "u") and p["colour"] == want:
                     c.setdefault(p["group"], []).append(p)
             cand[age] = c
-        plan, missing = {}, [a for a, _ in STAGES]
+        plan, missing = {}, [a for a, _ in HAIR_STAGES]
         if prefer:
             for a in list(missing):
                 if prefer in cand[a]:
@@ -1746,7 +1797,7 @@ class Planner:
                     plan[a] = g; missing.remove(a)
         out = {}
         order = lambda ps: [p["name"] for p in sorted(ps, key=lambda p: (p["clone"], p["sex"] == "u", len(p["name"])))]
-        for a, _ in STAGES:
+        for a, _ in HAIR_STAGES:
             first = order(cand[a][plan[a]]) if a in plan else []
             others = sorted(g for g in cand[a] if g != plan.get(a))
             rnd2 = random.Random(rnd.random())
@@ -1760,21 +1811,103 @@ class Planner:
         groups = {p["group"] for p in db["parts"] if p["ages"] & AGE_BITS[1] and p["sex"] in (sex, "u")}
         return sorted({db["label"][g] for g in groups})
 
+    # -- the game's face rig (ts2gen/rig.py): the stage faces, region masks and rules a newborn's face is built with
+    def rig(self, location=None):
+        """(the engine's face rig, how its mask weights are rounded) for the game that plays this location's saves.
+        The rig is read from the install once and kept in rig_file (about 1 MB); the rounding depends on which
+        game program it is (the Legacy Collection's divides, the Ultimate Collection's multiplies). (None, why)
+        if there's no install to read it from."""
+        from ts2gen import rig as R
+        inst = install_for(location)
+        res = R.res_folder(inst) if inst else None
+        if not res:
+            return None, "The game's face files weren't found."
+        exe = R.game_exe(inst)
+        try:
+            st = os.stat(exe) if exe else None
+            ek = (exe, st.st_size, int(st.st_mtime)) if st else None
+        except OSError:
+            ek = None
+        rules = self.__dict__.setdefault("_weight_rules", {})
+        if ek not in rules:
+            rules[ek] = R.detect_weight_rule(exe if ek else None)
+        rule, why = rules[ek]
+        cache = self.__dict__.setdefault("_rigs", {})
+        if (res, rule) not in cache:
+            cache[(res, rule)] = R.for_engine(self._rig_raw(res), rule)
+            self._check_rig(cache[(res, rule)])
+        return cache[(res, rule)], why
+
+    def _rig_raw(self, res):
+        """The rig's contents for an install's base Res folder: from rig_file if it was made from the same files,
+        else read from the install (under a second) and kept."""
+        import hashlib
+        from ts2gen import rig as R
+        files = [os.path.join(res, *p) for p in (("Sims3D", "Sims03.package"), ("Sims3D", "CASFace.package"),
+                                                  ("Catalog", "Skins", "Skins.package"), ("Catalog", "Skins", "FaceInfo.package"))]
+        key = hashlib.sha256(json.dumps([R.RIG_FORMAT, Install._sig(files)]).encode()).hexdigest()
+        try:
+            with open(self.rig_file, encoding="utf-8") as f:
+                kept = json.load(f)
+            if kept.get("key") == key and isinstance(kept.get("rig"), dict):
+                return kept["rig"]
+        except (OSError, ValueError, AttributeError):
+            pass
+        self.job = {"pct": 4, "text": "Reading how the game builds a baby's face (only the first time)"}
+        raw = R.build_rig(res, lambda f: self.__dict__.__setitem__("job", {"pct": 4 + round(3 * f), "text": "Reading how the game builds a baby's face (only the first time)"}))
+        try:
+            safefile.write_json(self.rig_file, {"key": key, "rig": raw})
+        except OSError as e:
+            log.warning("3D faces: couldn't keep the face rig: %s", e)
+        return raw
+
+    def _check_rig(self, rig):
+        """The rig's stage faces must be the heads the tracker draws (the same points in the same order): a stage
+        where they differ (a custom content default replacement, say) is drawn on the rig's own mesh instead."""
+        rig["heads"] = {}
+        for key, vb in rig["vertexBase"].items():
+            age, sex = int(key.split("|")[0]), "f" if key.split("|")[1] == "1" else "m"
+            h = self.model.head(age, sex)
+            same = bool(h) and [list(map(float, v)) for v in h.v] == vb and [c for t in h.t for c in t] == rig["corners"][key]
+            if not same:
+                log.warning("3D faces: the game's %s face isn't the one the tracker draws; using the rig's own", key)
+                tris = rig["corners"][key]
+                h = type("RigHead", (), {})()
+                h.v, h.uv, h.t = [tuple(v) for v in vb], [tuple(u) for u in rig["vertexUv"][key]], \
+                    [tuple(tris[k:k + 3]) for k in range(0, len(tris) - 2, 3)]
+                h.n, h.groups, h.group_sizes, h._g = [], [], [], None
+            rig["heads"][(age, sex)] = h
+
     # -- parents
-    def parent(self, charfile):
+    def parent(self, charfile, rig=None):
+        """A parent's sex, faces, face texture layers, hairstyle and outfits from their character file. Their faces
+        are the game's own stored face shapes (every age, both sexes: what the game blends a baby from); a Sim
+        without them gets a face fitted to their stored adult face (see _shape)."""
         st = os.stat(charfile); key = (charfile, st.st_mtime_ns, st.st_size)
         if key in self.parents:
             return self.parents[key]
         info = character_info(charfile)
         sex = info["sex"] or "m"
-        faces = self.model.baked(charfile, sex)
-        age = 3 if 3 in faces else 7 if 7 in faces else 4 if 4 in faces else None
-        if age is None:
-            raise ValueError("no stored adult face")
-        p = {"sex": sex, "w": self.model.settings(sex, faces[age], 3), "own": faces.get(3) or faces.get(7),
+        shapes = None
+        if rig:
+            from ts2gen import genetics as G
+            for t, g, i, i2, off, size, comp in _package_index(charfile):
+                if t == T_LXNR:
+                    try:
+                        shapes = G.parent_faces(read_res(charfile, off, size, comp), rig) or None
+                    except (ValueError, KeyError, IndexError, struct.error) as e:   # damaged: the fitted face instead
+                        log.warning("3D faces: couldn't read the stored face shapes in %s: %s", os.path.basename(charfile), e)
+                    break
+        p = {"sex": sex, "shapes": shapes, "fit": None, "own": None,
              "tex": info["faces"].get(3) or info["faces"].get(4)
              or next(iter(info["faces"].values()), None), "style": None, "outfits": info.get("outfits", {}),
              "outfits_by_age": info.get("outfits_by_age", {}), "skin_guid": info.get("skin_guid", "")}
+        if not shapes:
+            faces = self.model.baked(charfile, sex)
+            age = 3 if 3 in faces else 7 if 7 in faces else None   # an elder's face has other points: not fitted
+            if age is None:
+                raise ValueError("no stored adult face")
+            p["fit"], p["own"] = self.model.settings(sex, faces[age], 3), faces[age]
         db = self._hair_db()
         for key2 in info["hair"]:
             hit = db["by_key"].get(key2)
@@ -1784,6 +1917,25 @@ class Planner:
             self.parents.pop(next(iter(self.parents)), None)
         self.parents[key] = p
         return p
+
+    def _shape(self, P, age, sex01, rig):
+        """A parent's face at one stage and sex (points in the stage head's order): the game's stored one, else
+        (no stored shapes) the plain baby head for babies (every Sim's stored baby face is the plain head) or
+        their fitted face on that head. None if neither can be made."""
+        got = (P.get("shapes") or {}).get((age, sex01))
+        if got:
+            return got
+        key = "%d|%d|0|0" % (age, sex01)
+        if age == 5 and rig and key in rig["vertexBase"]:
+            return [list(v) for v in rig["vertexBase"][key]]
+        if P.get("fit") is None:
+            return None
+        sex = "f" if sex01 else "m"
+        href = self.model.head(age, sex)
+        off = self.model.project(P["fit"], age, sex)
+        if not href or len(off) != len(href.v):
+            return None   # (an elder woman's head has fewer points than the adult one the fit is made on)
+        return place(href, off)
 
     def _png(self, key, maker):
         """A texture for the page, kept ready by id: "S2TX", width, height, format, then the game's own data
@@ -1836,7 +1988,7 @@ class Planner:
         key = (age, sex, cat)
         cache = self.__dict__.setdefault("_outfit_choices", {})
         if key not in cache:
-            bit, letter = OUTFIT_CATS.get(cat, 1), "pctae"[age]
+            bit, letter = OUTFIT_CATS.get(cat, 1), "pctaeb"[age]
             out = []
             for k, v in self.install.idx.get("outfits", {}).items():
                 name, ages, gender, category, flags = v[0], v[2] or 0, v[3] or 0, v[4] or 0, v[6] or 0
@@ -1955,64 +2107,199 @@ class Planner:
         return self.pngs.get(tid)
 
     # -- children
-    def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None, outfit="everyday", oseed=0, pose=""):
+    def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None, outfit="everyday", oseed=0, pose="",
+                 carrier=None, pin="", twins=False, copy_of=None):
         # one family at a time: two quick clicks never build the same caches at once or share the progress bar
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
                 self._turns = self.head_poses().get(pose) if pose else None
-                return self._children(file_a, file_b, genes_a, genes_b, seed, sex, style, outfit, oseed)
+                return self._children(file_a, file_b, genes_a, genes_b, seed, sex, style, outfit, oseed, carrier, pin, twins,
+                                      copy_of)
             finally:
                 self.job = None
 
-    def _children(self, file_a, file_b, genes_a, genes_b, seed, sex, style, outfit="everyday", oseed=0):
+    def _load_parent(self, f, genes, rig):
+        try:
+            return self.parent(f, rig)
+        except ValueError:
+            if genes.get("no_genes"):   # an Unsavory Charlatan: passes on no genes, so their face isn't needed
+                return {"sex": character_sex(f) or "m", "shapes": None, "fit": None, "own": None, "tex": None,
+                        "style": None, "outfits": {}, "outfits_by_age": {}, "skin_guid": "", "no_face": True}
+            raise
+
+    def _children(self, file_a, file_b, genes_a, genes_b, seed, sex, style, outfit="everyday", oseed=0, carrier=None,
+                  pin="", twins=False, copy_of=None):
+        """One possible child of two Sims (two with twins=True), the game's way (see ts2gen/genetics.py):
+        - parent 1 is the Sim who carries the baby (the woman; with two men, `carrier` "a" or "b": an alien
+          pregnancy); a parent who passes on no genes (an Unsavory Charlatan) leaves the other as both parents;
+        - the genes and face parts are drawn with the game's own dice and rules from a starting point (`seed`);
+          the game's real starting point can't be known, so this is one possible baby, not a prediction;
+        - the faces at every age are the game's own blend of the parents' stored faces (bit for bit for baby,
+          toddler and child against a real birth);
+        - `pin`: six of "1", "2" or "-" (nose, brow, mouth, eyes, jaw, ears) fixes those parts to parent 1 or 2;
+        - `copy_of` (character file, genes) of the couple's eldest child: First-Born mode. Without a First-Born
+          Syndrome fix the game's genetics dice restart at every load, so the first baby of a play session repeats
+          that child's genes and face parts (only the sex is rolled again): shown from that child's own DNA and its
+          stored faces, which the game keeps for both sexes."""
+        from ts2gen import genetics as G
         self.job = {"pct": 2, "text": "Reading the game's 3D files"}
         # the custom content of this game: Downloads, beside the Neighborhoods folder the parents are in
         game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(file_a)))))
         self.install.ready(os.path.join(game, "Downloads"))
+        rig, rule_why = self.rig(game)
+        catalog = genetics_catalog(self.install.idx)
         self.job = {"pct": 8, "text": "Reading the parents' faces"}
-        A = self.parent(file_a)
+        A = self._load_parent(file_a, genes_a, rig)
         self.job = {"pct": 16, "text": "Reading the parents' faces"}
-        B = self.parent(file_b)
-        rnd = random.Random(seed)
-        sex = sex if sex in ("m", "f") else rnd.choice("mf")
-        choice = roll(seed)
-        hair_genes = pass_on(rnd, genes_a.get("hair"), genes_b.get("hair"), HAIR_GENETIC, "Brown")
-        hair_c = hair_genes[0]
-        colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get(hair_c, "brown")
-        ta, tb = A["tex"], B["tex"]
-        if genes_a.get("skin_range") and genes_b.get("skin_range"):
-            skin = skin_tone(rnd, genes_a["skin_range"], genes_b["skin_range"])
-        else:   # no genes recorded: between the tones the parents show
-            tone = lambda names: min(4, int(names[0].split("-s")[1][0]))
-            tones = sorted((tone(ta), tone(tb))) if ta and tb else [2, 2]
-            skin = rnd.randint(tones[0], tones[1])
-        eye_genes = None
-        if genes_a.get("eyes") and genes_b.get("eyes"):
-            eye_genes = pass_on(rnd, genes_a["eyes"], genes_b["eyes"], EYE_GENETIC, "Dark Brown")
-            eye = "uuface-eye-" + EYE_TEX.get(eye_genes[0], "dkbrown")
-        else:   # no genes recorded: one parent's eyes
-            eyes = [n for n in ((ta or []) + (tb or [])) if n.startswith("uuface-eye-")] or ["uuface-eye-dkbrown"]
-            eye = rnd.choice(eyes)
+        B = self._load_parent(file_b, genes_b, rig)
+        # parent 1 = the Sim who carries the baby; only parent 2's dominant face parts are favoured
+        if A["sex"] == "m" and B["sex"] == "m":
+            p1_is_a = carrier != "b"
+        else:
+            p1_is_a = not (A["sex"] != "f" and B["sex"] == "f")
+        P1, P2 = ((A, genes_a, "A"), (B, genes_b, "B")) if p1_is_a else ((B, genes_b, "B"), (A, genes_a, "A"))
+        s1, s2, opposite = G.birth_parents(bool(P1[1].get("no_genes")), bool(P2[1].get("no_genes")),
+                                           os.path.normcase(file_a) == os.path.normcase(file_b))
+        pick = {1: P1, 2: P2}
+        slots = {1: pick[s1], 2: pick[s2]}
+        single = None   # the game makes the baby from one parent alone: who, and why
+        if s1 == s2:
+            gone = P2 if s1 == 1 else P1
+            single = {"on": True, "from": pick[s1][2], "why": "no_genes" if gone[1].get("no_genes") else "same"}
+        if rig is None:
+            raise ValueError(rule_why)
+        if any(slots[k][0].get("no_face") for k in (1, 2)):
+            raise ValueError("The game hasn't saved a face for this Sim.")
         db = self._hair_db()
-        prefer = db["by_stem"].get(style) if style else (A["style"] if A["sex"] == sex else B["style"] if B["sex"] == sex else None)
-        plan = self.hair_plan(sex, colour, prefer, rnd)
         outfit = outfit if outfit in OUTFIT_CATS else "everyday"
+        copy = None
+        if copy_of:
+            self.job = {"pct": 18, "text": "Reading their first child's face"}
+            C = self.parent(copy_of[0], rig)
+            if not C.get("shapes"):
+                raise ValueError("The game hasn't saved this child's face shapes, so the copy can't be shown.")
+            copy, twins = (C, copy_of[1]), False
+        kids = []
+        for k in range(2 if twins else 1):
+            self.job = {"pct": 20 + 35 * k, "text": "Making the %s" % ("second twin" if k else "baby")}
+            kids.append(self._one_child(seed + k, slots, opposite, sex if k == 0 else None, rig, catalog, style, outfit,
+                                        oseed + k if oseed else 0, pin, db, A, B, 20 + 35 * k, 35 if twins else 70, copy))
+        self.job = {"pct": 95, "text": "Adding the parents"}
+        orng = random.Random(oseed or seed * 7 + 1)
+        parents = [None if P.get("no_face") else self._parent_face(P, genes, seed, outfit, orng, rig)
+                   for P, genes in ((A, genes_a), (B, genes_b))]
+        out = dict(kids[0], parents=parents, outfit=outfit, styles=self.styles(kids[0]["sex"]),
+                   expressions=self.expressions(), poses=sorted(self.head_poses()),
+                   parent1=P1[2], single_parent=single or {"on": False}, first_born=bool(copy),
+                   weight_rule=rig.get("weightRule"), weight_rule_why=rule_why,
+                   assumptions=["Parent 1 is the Sim who carries the baby (the mother; in an alien pregnancy, the man who was abducted).",
+                                "The game's dice can't be read from a save, so this is one possible baby, made with the game's own rules."])
+        if twins and len(kids) > 1:
+            out["twin"] = kids[1]
+        return out
+
+    def _one_child(self, seed, slots, opposite, sex_choice, rig, catalog, style, outfit, oseed, pin, db, A, B, pct0, pct_span,
+                   copy=None):
+        from ts2gen import genetics as G
+        from ts2gen.reference import ci_find
+        (Q1, g1, w1), (Q2, g2, w2) = slots[1], slots[2]
+        srnd = random.Random(seed ^ 0x5EED)    # its own dice: choosing a sex never changes the colours or face
+        if opposite and not copy:
+            sex = "m" if slots[opposite][0]["sex"] == "f" else "f"
+        elif sex_choice in ("m", "f"):
+            sex = sex_choice
+        else:
+            sex = srnd.choice("mf")
+        sex01 = 1 if sex == "f" else 0
+
+        def dna(g):
+            out = {}
+            for k, v in (g.get("raw") or {}).items():
+                if str(k).isdigit() and isinstance(v, list) and len(v) == 2:
+                    out[int(k)] = [str(v[0] or ""), str(v[1] or "")]
+            return out
+        d1, d2 = dna(g1), dna(g2)
+        if copy:   # First-Born mode: the eldest child's own genes (its face parts are in its stored faces)
+            baby = {str(k): v for k, v in dna(copy[1]).items()}
+            from1 = {r: True for r in G.REGION_TABLE}
+        else:
+            sim = G.simulate(seed & 0xFFFFFFFF, d1, d2, catalog=catalog)
+            baby, from1 = sim["dna"], dict(sim["from_parent1"])
+        pinned = False
+        for i, r in enumerate(G.REGION_TABLE if not copy else ()):
+            if pin and len(pin) == 6 and pin[i] in "12":
+                from1[r] = pin[i] == "1"; pinned = True
+        dom1, dom2 = (d1.get(5) or [""])[0], (d2.get(5) or [""])[0]
+        if pinned:   # a part is the baby's dominant one when the parent it came from had it dominant
+            cur = baby.get("5") or ["", ""]
+            baby["5"] = ["".join(r + "," for r in G.REGION_TABLE
+                                 if (ci_find(dom1, r) >= 0 if from1[r] else ci_find(dom2, r) >= 0)), cur[1]]
+        items = {k: {it["id"].lower(): it for it in v} for k, v in catalog.items()}
+        item = lambda kind, gid: items[kind].get((gid or "").lower())
+        name = lambda kind, gid, dflt: (item(kind, gid) or {}).get("name") or ("Custom" if gid else dflt)
+        hair = baby.get("1") or ["", ""]
+        eyes = baby.get("3") or ["", ""]
+        shown = (baby.get("6") or [""])[0]
+        custom = {}
+        hair_name = name("hair", hair[0], "Brown")
+        colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red", "Grey": "grey"}.get(hair_name)
+        if not colour:
+            colour, custom["hair"] = "brown", True     # a custom colour: drawn brown
+        eye_name = name("eye", eyes[0], "Dark Brown")
+        eye_tex = EYE_TEX.get(eye_name)
+        if not eye_tex:
+            eye_tex, custom["eyes"] = "dkbrown", True
+        sk = item("skin", shown)
+        skin_name = (sk or {}).get("name") or ("Custom" if shown else "Medium")
+        m = re.fullmatch(r"0000000([1-4])-0000-0000-0000-000000000000", (shown or "").lower())
+        if m:
+            tone = int(m.group(1))
+        else:
+            if shown:
+                custom["skin"] = True
+            g = (sk or {}).get("genetic") or 0.0
+            tone = min((1, 2, 3, 4), key=lambda t: abs((0.1, 0.3, 0.6, 0.9)[t - 1] - g)) if g > 0 else 2
+            for P in (Q1, Q2):   # a parent's own custom skin: their face skin's tone
+                if shown and P.get("skin_guid") == shown.lower() and P.get("tex") and re.match(r"[a-z]{2}face-s\d", P["tex"][0]):
+                    tone = min(4, int(P["tex"][0].split("-s")[1][0]))
+        brow = random.Random(seed ^ 0xB80).choice(BROW_STYLES)   # the game's brow style isn't inherited
+        need = [a for a, _ in STAGES]
+        f1 = {(a, sex01): self._shape(Q1, a, sex01, rig) for a in need}
+        f2 = {(a, sex01): self._shape(Q2, a, sex01, rig) for a in need}
+        if copy:
+            faces = {a: copy[0]["shapes"][(a, sex01)] for a in need if (a, sex01) in copy[0]["shapes"]}
+            logs = {}
+        else:
+            faces, logs = G.child_faces(rig, {k: v for k, v in f1.items() if v}, {k: v for k, v in f2.items() if v}, from1, sex01)
+        prefer = db["by_stem"].get(style) if style else (A["style"] if A["sex"] == sex else B["style"] if B["sex"] == sex else None)
+        plan = self.hair_plan(sex, colour if colour != "grey" else "brown", prefer, srnd)
         orng = random.Random(oseed or seed * 7 + 1)   # its own roll, so new outfits keep the same child
         stages = []
         for k, (age, label) in enumerate(STAGES):
-            self.job = {"pct": 25 + 15 * k, "text": "Making the %s" % label.lower()}
-            href = self.model.head(3 if age == 4 else age, sex)
-            pa = self.model.project(A["w"], age, sex); pb = self.model.project(B["w"], age, sex)
-            off = mix(pa, pb, choice, self.model.region_weights(age, sex))
-            V = place(href, off)
-            fp = HEAD_PFX[age] if age < 2 else HEAD_PFX[age] + sex
+            self.job = {"pct": pct0 + round(pct_span * k / len(STAGES)), "text": "Making the %s" % label.lower()}
+            href = rig["heads"].get((age, sex)) if rig.get("heads") else self.model.head(age, sex)
+            V = faces.get(age)
+            if not href or V is None or len(V) != len(href.v):
+                continue
+            V = [list(v) for v in V]
+            fp = HEAD_PFX[age] if age in (0, 1, 5) else HEAD_PFX[age] + sex
             fp = "af" if fp == "tf" else fp       # the game has no teen-girl skin; it uses the adult one
             hcol = "grey" if age == 4 else colour
-            names = ["%sface-s%d" % (fp, skin), eye, "uuface-browcombed-" + hcol]
-            Vp, Np = turn_head(href, V, face_normals(href, V), self.__dict__.get("_turns"))
-            stage = {"age": label, "face": dict(mesh_json(Vp, href.uv, href.t, Np), morph=face_morphs(href)),
+            names = ["%sface-s%d" % (fp, tone), "uuface-eye-" + eye_tex]
+            if age != 5:                          # a baby's face has skin and eyes only
+                names.append("uuface-brow%s-%s" % (brow, hcol))
+            try:
+                Vp, Np = turn_head(href, V, face_normals(href, V), self.__dict__.get("_turns"))
+            except Exception:  # noqa: BLE001 - a head without bone data: shown straight on
+                Vp, Np = V, face_normals(href, V)
+            try:
+                morph = face_morphs(href) if age != 5 else None
+            except Exception:  # noqa: BLE001
+                morph = None
+            stage = {"age": label, "face": dict(mesh_json(Vp, href.uv, href.t, Np), morph=morph),
                      "tex": self._layers(names), "hair": None}
-            for part in plan.get(age, [])[:12]:
+            parts = ["buhairbald_s%d" % tone if tone < 5 else "buhairbald_skin_s5"] if age == 5 else plan.get(age, [])[:12]
+            for part in parts:
                 try:
                     mname, tname = self._hair_parts(self.hair_names()[part])
                     hm = self._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
@@ -2023,40 +2310,83 @@ class Planner:
                     if self._png(htid, lambda: self.tex.raw(tname, TEXTURE_SIZE)):
                         stage["hair"] = {"mesh": hair_json(hm, self.__dict__.get("_turns")), "tex": htid, "style": part}
                         break
-            choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
-            for okey in ([choices[orng.randrange(len(choices))]] if choices else []) + choices[:3]:
-                stage["body"] = self.body(okey, age, sex, skin, href)
-                if stage["body"]:
-                    break
+            if age == 5:
+                stage["body"] = self._baby_body(tone, href)
+            else:
+                choices = self.outfit_choices(age, sex, outfit) or self.outfit_choices(age, sex, "everyday")
+                for okey in ([choices[orng.randrange(len(choices))]] if choices else []) + choices[:3]:
+                    try:
+                        stage["body"] = self.body(okey, age, sex, tone, href)
+                    except Exception:  # noqa: BLE001 - an outfit that can't be drawn: the next one is tried
+                        stage["body"] = None
+                    if stage["body"]:
+                        break
             stages.append(stage)
-        self.job = {"pct": 95, "text": "Adding the parents"}
-        parents = [self._parent_face(P, genes, seed, outfit, orng) for P, genes in ((A, genes_a), (B, genes_b))]
-        who = {1.0: "A", 0.0: "B"}
-        return {"seed": seed, "sex": sex, "hair": hair_c, "eyes": eye.split("-")[-1], "skin": skin,
-                "skin_name": SKIN_NAME.get(skin, ""), "carries": {"hair": hair_genes[1] if hair_genes[1] != hair_c else "",
-                                                                  "eyes": eye_genes[1] if eye_genes and eye_genes[1] != eye_genes[0] else ""},
+        who = {True: w1, False: w2}
+        regions = {} if copy else {r: who[v] for r, v in from1.items()}
+        if regions:
+            regions["cheekbones"], regions["cheeks"] = regions["eyes"], regions["mouth"]
+        carried = lambda kind, pair, dflt: name(kind, pair[1], dflt) if pair[1] and pair[1].lower() != pair[0].lower() else ""
+        rng2 = baby.get("2") or ["", ""]
+        return {"seed": seed, "sex": sex, "hair": hair_name, "eyes": eye_tex, "eye_name": eye_name, "skin": tone,
+                "skin_name": skin_name, "brow": brow, "custom": custom,
+                "carries": {"hair": carried("hair", hair, ""), "eyes": carried("eye", eyes, "")},
                 "style": db["label"].get(prefer) if style else None,
-                "regions": {r.lower(): who.get(v, "both") for r, v in choice.items()},
-                "styles": self.styles(sex), "stages": stages, "parents": parents, "outfit": outfit,
-                "expressions": self.expressions(), "poses": sorted(self.head_poses())}
+                "regions": regions, "region_slots": {} if copy else {r: 1 if v else 2 for r, v in from1.items()},
+                "dominant": [r for r in (baby.get("5") or [""])[0].lower().split(",") if r],
+                "dna": {"hair": [hair_name, name("hair", hair[1], "")], "eyes": [eye_name, name("eye", eyes[1], "")],
+                        "skin": skin_name, "skin_range": [name("skin", rng2[0], ""), name("skin", rng2[1], "")]},
+                "stages": stages, "log": {str(a): v for a, v in logs.items()}}
 
-    def _parent_face(self, P, genes, seed, outfit="everyday", orng=None):
-        """A parent's own adult face (from their face settings as the game stored them), skin, eyes,
-        brows and hairstyle, to show beside the children. None if it can't be made."""
+    def _baby_body(self, tone, head):
+        """A baby's body from the chest up: the game's bare baby body in their skin tone (babies wear a nappy
+        lower down, out of the picture). None if the install hasn't got it."""
+        try:
+            mesh = self._mesh("bubodynaked")
+            if not mesh or not mesh.v or not mesh.uv:
+                return None
+            tex = self._layers(["bubodynaked-nude-s%d" % max(1, min(5, tone))])
+            if not tex:
+                return None
+            zs = [p[2] for p in head.v]
+            cut = min(zs) - 1.6 * (max(zs) - min(zs))
+            V, Nm = [list(p) for p in mesh.v], [list(n) for n in mesh.n] if len(mesh.n) == len(mesh.v) else None
+            try:
+                V, Nm = turn_head(mesh, V, Nm or face_normals(mesh, V), self.__dict__.get("_turns"))
+            except Exception:  # noqa: BLE001 - no bones to turn: straight on
+                pass
+            keep = [t for t in mesh.t if min(V[t[0]][2], V[t[1]][2], V[t[2]][2]) > cut]
+            used = sorted({j for t in keep for j in t})
+            if not used:
+                return None
+            new = {j: n for n, j in enumerate(used)}
+            nor = [Nm[j] for j in used] if Nm and len(Nm) == len(V) else None
+            part = mesh_json([V[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in keep], nor)
+            return {"parts": [{"mesh": part, "tex": tex}], "outfit": "bubodynaked"}
+        except Exception as e:  # noqa: BLE001
+            log.info("3D faces: the baby's body couldn't be shown: %s", e)
+            return None
+
+    def _parent_face(self, P, genes, seed, outfit="everyday", orng=None, rig=None):
+        """A parent's own face as the game stored it for their age (an elder's elder face), skin, eyes, brows and
+        hairstyle, to show beside the children. None if it can't be made."""
         try:
             sex = P["sex"]
-            href = self.model.head(3, sex)
-            # the game's own saved adult face (exact); the fit to templates and sliders only if there isn't one
-            own = P.get("own")
-            off = own if own and len(own) == len(href.v) else self.model.project(P["w"], 3, sex)
-            V = place(href, off)
             names = list(P["tex"] or ["a%sface-s3" % sex, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
+            # an elder's saved face is the elder one (wrinkled skin, grey brows): grey hair to match, as in the game
+            age = 4 if names[0][:2] in ("ef", "em") else 3
+            href = (rig or {}).get("heads", {}).get((age, sex)) or self.model.head(age, sex)
+            V = self._shape(P, age, 1 if sex == "f" else 0, rig) if rig else None
+            if not V or len(V) != len(href.v):
+                href = self.model.head(3, sex)
+                own = P.get("own")
+                off = own if own and len(own) == len(href.v) else self.model.project(P["fit"], 3, sex) if P.get("fit") else None
+                V = place(href, off) if off and len(off) == len(href.v) else [list(v) for v in href.v]
+            V = [list(v) for v in V]
             Vp, Np = turn_head(href, V, face_normals(href, V), self.__dict__.get("_turns"))
             entry = {"age": "Parent", "face": dict(mesh_json(Vp, href.uv, href.t, Np), morph=face_morphs(href)),
                      "tex": self._layers(names), "hair": None}
             colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
-            # an elder's saved face is the elder one (wrinkled skin, grey brows): grey hair to match, as in the game
-            age = 4 if names[0][:2] in ("ef", "em") else 3
             # the outfits saved for the life stage shown (an elder's saved face is shown with their elder clothes)
             want = 16 if age == 4 else 8 | 64
             own = next((v for a, v in (P.get("outfits_by_age") or {}).items() if a & want and v), None) or P.get("outfits") or {}
@@ -2140,9 +2470,10 @@ class Lookalikes:
     Each Sim's stored adult face is fitted as a mix of the game's 27 face templates and 59 sliders, as for
     the Baby Planner's parents, then turned into a "shape": numbers whose distance apart is how far apart
     the two faces are in 3D (the root of the summed squared vertex differences, on one head for everyone,
-    so men's and women's faces compare too). Shapes are kept per character file (path, time, size) in
+    so men's and women's faces compare too). The adult face is the one the game stores for every Sim, elders
+    included. Shapes are kept per character file (path, time, size) in
     the tracker's data folder, so only new or changed Sims are worked out again."""
-    VERSION = 2
+    VERSION = 3   # 3: from the game's stored face shapes (elder women's faces were left out before)
 
     def __init__(self, model, data_dir, game_running=None):
         self.model = model
@@ -2188,14 +2519,35 @@ class Lookalikes:
         x = [w.get(nm, 0.0) for nm in names]
         return [round(1000 * math.sumprod(r, x), 3) for r in rows]   # in thousandths, so rounding keeps the detail
 
+    def _stored_adult(self, charfile, sex):
+        """A Sim's adult face offsets from the plain adult head, from the face shapes the game stores for every age
+        (so elders compare by their adult face too), or None if the file hasn't got them."""
+        from ts2gen import lxnr
+        href = self.model.head(3, sex)
+        sex01 = 1 if sex == "f" else 0
+        key = "3|%d|0|0" % sex01
+        mini = {"vertexBase": {key: [list(v) for v in href.v]}, "vertexUv": {key: [list(u) for u in href.uv]},
+                "corners": {key: [c for t in href.t for c in t]}}
+        for t, g, i, i2, off, size, comp in _package_index(charfile):
+            if t == T_LXNR:
+                v = lxnr.face_vertices(lxnr.parse(read_res(charfile, off, size, comp))["shapes"], mini, 3, sex01)
+                return [[p[k] - h[k] for k in range(3)] for p, h in zip(v, href.v)] if v else None
+        return None
+
     def _one(self, charfile):
         try:
             sex = character_sex(charfile)
-            faces = self.model.baked(charfile, sex)
-            age = 3 if 3 in faces else 7 if 7 in faces else 4 if 4 in faces else None
-            if age is None:
-                return None
-            return self.shape(self.model.settings(sex, faces[age], 3))
+            try:
+                off = self._stored_adult(charfile, sex)
+            except ValueError:   # damaged face shapes: the stored face meshes instead
+                off = None
+            if off is None:
+                faces = self.model.baked(charfile, sex)
+                age = 3 if 3 in faces else 7 if 7 in faces else None   # an elder's face has other points
+                if age is None:
+                    return None
+                off = faces[age]
+            return self.shape(self.model.settings(sex, off, 3))
         except Exception:  # noqa: BLE001 - one odd character file shouldn't stop the rest
             return None
 

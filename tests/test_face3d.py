@@ -1,4 +1,4 @@
-"""Baby Planner 3D faces: the parts that don't need the game installed (decoders, mixing, rolls,
+"""Baby Planner 3D faces: the parts that don't need the game installed (decoders, the birth rules,
 mesh reading) and the server's input checks."""
 import math
 import os
@@ -62,21 +62,6 @@ class Face3dTests(unittest.TestCase):
         stream = struct.pack("<I", 0) + b"\x10\xfb" + (4).to_bytes(3, "big") + bytes([0xE0]) + b"abcd" + bytes([0xFC])
         self.assertEqual(face3d._qfs(stream), b"abcd")
 
-    def test_rolls(self):
-        rolls = [face3d.roll(s) for s in range(400)]
-        for r in rolls:
-            self.assertEqual(set(r), set(face3d.REGIONS))
-            self.assertTrue(all(0.0 <= v <= 1.0 for v in r.values()))
-        whole = sum(1 for r in rolls if len(set(r.values())) == 1)
-        self.assertTrue(100 < whole < 220, whole)       # about 40% copy one parent's whole face
-        self.assertEqual(face3d.roll(7), face3d.roll(7), "the same seed gives the same child")
-
-    def test_mix_follows_regions(self):
-        pa, pb = [[1.0, 0, 0], [1.0, 0, 0], [1.0, 0, 0]], [[0, 0, 0]] * 3
-        rw = [{"Nose": 1.0}, {"Eyes": 1.0}, {}]
-        out = face3d.mix(pa, pb, {"Nose": 1.0, "Eyes": 0.0}, rw)
-        self.assertEqual([round(p[0], 3) for p in out], [1.0, 0.0, 0.5])
-
     def test_server_rejects_bad_input(self):
         import server
         self.assertTrue(server.Handler._face3d)
@@ -100,26 +85,6 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(g["skin"], ["Medium", "Medium"])
         self.assertEqual(g["skin_range"], ["Light", "Medium-Dark"])
         self.assertEqual(g["eyes"], ["Alien", "Light Blue"])
-
-    def test_dominant_colours_follow_the_games_values(self):
-        import random
-        rnd = random.Random(3)
-        for _ in range(200):   # dark blue (1) always shows over light blue or green (2)
-            shown, hidden = face3d.pass_on(rnd, ["Dark Blue", "Light Blue"], ["Green", "Light Blue"], face3d.EYE_GENETIC, "Dark Brown")
-            self.assertEqual(shown == "Dark Blue", "Dark Blue" in (shown, hidden))
-        tally = {"Blond": 0, "Red": 0}
-        for _ in range(2000):  # blond and red are equally strong: a coin toss
-            tally[face3d.pass_on(rnd, ["Blond"], ["Red"], face3d.HAIR_GENETIC, "Brown")[0]] += 1
-        self.assertTrue(800 < tally["Blond"] < 1200, tally)
-        self.assertEqual(face3d.pass_on(rnd, ["Black"], ["Red"], face3d.HAIR_GENETIC, "Brown"), ["Black", "Red"])
-
-    def test_skin_falls_between_the_range_genes(self):
-        import random
-        rnd = random.Random(5)
-        seen = {face3d.skin_tone(rnd, ["Light", "Light"], ["Dark", "Dark"]) for _ in range(400)}
-        self.assertEqual(seen, {1, 2, 3, 4})
-        self.assertEqual({face3d.skin_tone(rnd, ["Medium"], ["Medium"]) for _ in range(50)}, {2})
-        self.assertEqual({face3d.skin_tone(rnd, ["Tan"], ["Dark"]) for _ in range(200)}, {3, 4})
 
     def test_face_normals_start_from_the_games_own(self):
         class Head:
@@ -426,9 +391,6 @@ class Face3dTests(unittest.TestCase):
                              db["by_key"][next(k for k, v in gz.items() if v[0] == "tfhairbraidsup_black")]["group"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class LookalikeTests(unittest.TestCase):
     """v6.43: how alike two faces are, in the face's own units (whatever mix of templates and sliders)."""
@@ -496,3 +458,88 @@ class SavedBasesTests(unittest.TestCase):
         damaged = self.model([["a.package", 1, 2]])
         damaged._load_saved()
         self.assertEqual(damaged._saved, {})
+
+
+
+class BirthTests(unittest.TestCase):
+    """The Planner's child, with the drawing parts left out (no heads in the fake rig, so no stages are drawn):
+    which genes, colours, face parts and sex the game's rules give."""
+    from ts2gen import genetics as G
+    H = {it["name"]: it["id"] for it in G.GAME_CATALOG["hair"]}
+    E = {it["name"]: it["id"] for it in G.GAME_CATALOG["eye"]}
+    S = {it["name"]: it["id"] for it in G.GAME_CATALOG["skin"]}
+
+    def setUp(self):
+        class Model:
+            head = staticmethod(lambda age, sex: None)
+        self.p = face3d.Planner.__new__(face3d.Planner)
+        self.p.model = Model()
+        self.p.hair_plan = lambda *a: {}
+        self.rig = {"heads": {}, "vertexBase": {}, "corners": {}}
+        self.cat = {k: [dict(it) for it in v] for k, v in self.G.GAME_CATALOG.items()}
+        self.db = {"by_stem": {}, "label": {}}
+
+    def sim(self, sex, hair, eyes, skin, dom=""):
+        P = {"sex": sex, "shapes": None, "fit": None, "own": None, "tex": None, "style": None, "skin_guid": ""}
+        genes = {"raw": {"1": [self.H[hair[0]], self.H[hair[1]]], "3": [self.E[eyes[0]], self.E[eyes[1]]],
+                         "2": [self.S[skin], self.S[skin]], "6": [self.S[skin], self.S[skin]], "5": [dom, ""]}}
+        return P, genes
+
+    def child(self, seed, a, b, sex=None, opposite=None, copy=None, pin=""):
+        slots = {1: (a[0], a[1], "A"), 2: (b[0], b[1], "A" if b is a else "B")}   # one Sim twice: both slots are them
+        return self.p._one_child(seed, slots, opposite, sex, self.rig, self.cat, None, "everyday", 0, pin, self.db,
+                                 a[0], b[0], 0, 10, copy)
+
+    def test_choosing_the_sex_keeps_the_colours_and_face(self):
+        mum = self.sim("f", ["Black", "Blond"], ["Green", "Dark Blue"], "Light", "nose,")
+        dad = self.sim("m", ["Red", "Blond"], ["Grey", "Light Blue"], "Dark", "jaw,")
+        for seed in range(1, 40):
+            boy, girl = self.child(seed, mum, dad, "m"), self.child(seed, mum, dad, "f")
+            self.assertEqual((boy["sex"], girl["sex"]), ("m", "f"))
+            for k in ("hair", "eyes", "skin", "regions", "dna", "dominant"):
+                self.assertEqual(boy[k], girl[k], (seed, k))
+
+    def test_pins_fix_a_face_part(self):
+        mum = self.sim("f", ["Black", "Black"], ["Green", "Green"], "Light")
+        dad = self.sim("m", ["Red", "Red"], ["Grey", "Grey"], "Dark")
+        for seed in range(1, 20):
+            kid = self.child(seed, mum, dad, pin="21----")
+            self.assertEqual((kid["regions"]["nose"], kid["regions"]["brow"]), ("B", "A"))
+
+    def test_charlatan_makes_the_opposite_sex(self):
+        mum = self.sim("f", ["Black", "Black"], ["Green", "Green"], "Light")
+        for seed in range(1, 20):
+            kid = self.child(seed, mum, mum, opposite=1)
+            self.assertEqual(kid["sex"], "m")
+            self.assertEqual(set(kid["regions"].values()), {"A"})
+
+    def test_first_born_mode_copies_the_first_child(self):
+        mum = self.sim("f", ["Black", "Blond"], ["Green", "Dark Blue"], "Light")
+        dad = self.sim("m", ["Red", "Blond"], ["Grey", "Light Blue"], "Dark")
+        first = self.sim("f", ["Blond", "Red"], ["Dark Blue", "Grey"], "Medium", "eyes,")
+        faces = {(a, s): [[float(a), float(s), 0.0]] for a in (5, 0, 1, 2, 3, 4) for s in (0, 1)}
+        copy = (dict(first[0], shapes=faces), first[1])
+        for sex in ("m", "f"):
+            kid = self.child(7, mum, dad, sex, copy=copy)
+            self.assertEqual(kid["sex"], sex)
+            self.assertEqual(kid["hair"], "Blond")
+            self.assertEqual(kid["eye_name"], "Dark Blue")
+            self.assertEqual(kid["skin_name"], "Medium")
+            self.assertEqual(kid["dna"]["hair"], ["Blond", "Red"])
+            self.assertEqual(kid["dominant"], ["eyes"])
+            self.assertEqual(kid["regions"], {})
+
+    def test_stored_faces_used_for_every_age_and_sex(self):
+        elder_woman = {"shapes": {(4, 1): [[1.0, 2.0, 3.0]]}, "fit": None}
+        self.assertEqual(self.p._shape(elder_woman, 4, 1, self.rig), [[1.0, 2.0, 3.0]])
+        self.assertIsNone(self.p._shape(elder_woman, 3, 1, self.rig))     # no stored face and nothing to fit
+        plain = {"vertexBase": {"5|0|0|0": [[0.5, 0.5, 0.5]]}}
+        self.assertEqual(self.p._shape({"shapes": None, "fit": None}, 5, 0, plain), [[0.5, 0.5, 0.5]])
+
+    def test_baby_stage(self):
+        self.assertEqual(face3d.STAGES[0], (5, "Baby"))
+        self.assertEqual(face3d.HEAD_PFX[5], "bu")
+
+
+if __name__ == "__main__":
+    unittest.main()

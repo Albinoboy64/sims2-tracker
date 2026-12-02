@@ -188,17 +188,36 @@ Fears.
   heir, and save the tree as a picture.
 - **💞 Relationships:** couples, crushes, love triangles, best friends, enemies
   and Sims without friends.
-- **👶 Baby Planner:** pick any two Sims, townies included, and see the chances
-  for their children's hair and eye colours and skin tone, worked out with the
-  game's own genetics (which colours win, and how skin falls between the
-  parents' skin genes), the hidden colours they could carry, whether the two can try for a baby by the game's rules, children
-  they already have together, how they get on and how much room their household
-  has. **Who they might take after** shows, for each likely look, the relatives
-  who share it (the parents, their own children, grandparents, aunts and
-  uncles), with every life-stage picture the tracker has of them. **3D faces**
-  shows one possible child as a toddler, child, teen, adult and elder, built
-  from the two parents' faces the way the game mixes them, with the game's own
-  skin, eyes, eyebrows and hairstyles, lit like the game's own portraits. The
+- **👶 Baby Planner:** pick any two Sims, townies included, and see the exact
+  chances for their children's hair and eye colours, skin tone and face parts.
+  They are the game's own rules, read from its program and checked against a
+  real birth: which colours win (by the strength the game gives each colour,
+  custom colours included), how the skin tone falls between the parents' skin,
+  and which parent each face part (nose, brow, mouth, eyes, jaw, ears) comes
+  from. The Sim carrying the baby is the game's "parent 1": the mother, or, for
+  two men, the one abducted by aliens (you choose which). The Unsavory
+  Charlatans pass on no genes, so a baby with one is made from the other parent
+  alone and is always the opposite sex. It also shows the hidden colours they
+  could carry, whether the two can try for a baby by the game's rules, twins
+  (11%, never in a household of more than 6), children they already have
+  together, how they get on and how much room their household has.
+  **First-Born fix check:** without a fix, the game restarts its genetics dice
+  every time it loads, so the first baby born in each play session copies the
+  couple's first child. The planner looks in your game's program folder for
+  TS2 Extender or Sims2RPC, the mods that fix it (it only reads the file names
+  and changes nothing), says whether one is there, and links to both. Without a
+  fix, **First-Born mode** shows the likely copy in 3D: their first child's own
+  genes and face, as a girl or a boy. A tick box covers a fix the tracker can't
+  see. The same check is a row in 🩺 Health Check, and the custom content check
+  lists these game mods too. **Who they might take after** shows, for each
+  likely look, the relatives who share it (the parents, their own children,
+  grandparents, aunts and uncles), with every life-stage picture the tracker
+  has of them. **3D faces** shows one possible child as a baby, toddler, child,
+  teen, adult and elder, made from the two parents' saved faces exactly the way
+  the game blends them at birth (checked point for point against a real baby),
+  with the game's own skin, eyes, eyebrows and hairstyles, lit like the game's
+  own portraits. **📌 Choose who a face part comes from** shows children with,
+  say, their mum's nose, and **Show possible twins** adds a second child. The
   parents show their stubble, beards and make-up as the game paints them. Drag a
   face to turn it, roll again for another child, and choose a girl or a boy and a
   hairstyle. **⤢ Bigger view** (or the ⤢ on any face, or a double-click) opens
@@ -559,17 +578,41 @@ data folder.
   talent badges are inventory tokens at 333/666/1000 for bronze/silver/gold.
   Each was checked in game on test Sims. Skill offsets were matched against the
   game's career requirements; personality order against zodiac signs.
-- Baby Planner genetics, from the game's own files: which hair or eye colour
-  shows is the catalog's "genetic" value, lower winning and equal a coin toss
-  (hair: black 1, brown 1, blond 2, red 2; eyes: dark brown, dark blue and alien
-  1, light blue, green and grey 2). A child's skin falls anywhere between the
-  two skin range genes it gets, one from each parent (the game's skin tones sit
-  at 0.1, 0.3, 0.6 and 0.9). Checked against the saves: no Sim shows a weaker
-  colour over a stronger one it carries, and every child's skin lies between
-  its two range genes. Not confirmed: each Sim's DNA also lists "dominant" face
-  parts, but the saves can't show how the game uses that list, so face parts
-  are still picked as before; and of 12 Sims carrying blond and red, 10 show
-  blond, though the game's values call them equal.
+- Baby Planner genetics (`ts2gen\`), decoded from the game's program
+  (Sims2EP9.exe) and checked against a real birth: parent 1 is the Sim carrying
+  the baby. Each parent passes one of their two genes, 50/50. Hair (gene 1) and
+  eyes (gene 3, eye overlays of subtype 3): the colour with the lower "genetic"
+  value in the catalog shows (hair: black and brown 1, blond and red 2, grey 0;
+  eyes: dark brown, dark blue and alien 1, light blue, green and grey 2); equal
+  values, or a colour the catalog hasn't got, are a coin toss, and a value of 0
+  beats everything. The catalog is read from the install and Downloads (hair
+  tones 0x8C1580B5, skin tones 0x4C158081, overlays 0x2C1FD8A1), so custom
+  colours follow their own values. Skin: the tone shown (gene 6) is any catalog
+  tone between the tones picked from the two parents' shown tones; gene 2 (the
+  "skin range") is passed on as it is. Face parts: each of nose, brow, mouth,
+  eyes, jaw and ears comes whole from one parent (cheekbones go with the eyes,
+  cheeks with the mouth), 50/50, except 67% from parent 2 when only parent 2's
+  gene 5 lists that part as dominant. Person data 0xA5 (SDSC 0x156) set means a
+  Sim passes on no genes (only the Unsavory Charlatans have it): with exactly
+  one such parent, the other fills both places and the baby is the opposite sex
+  to them. Boy or girl comes from separate dice. Twins: 11%, none in a household
+  of more than 6, 50% with the Family "more twins" perk.
+- The 3D children are made from each parent's stored face shapes (resource
+  0xCCCEF852 in their character file: every age, both sexes) with the game's
+  face rules (FaceInfo, 0x46414345) and region masks (the alpha of the CASFace
+  meshes, found through Skins.package's property sets): the same float32 steps
+  as the game, so a real baby's baby, toddler and child faces come out bit for
+  bit (teen and older differ by at most one float step). The masks' weights are
+  alpha / 255 in the Legacy Collection's program and alpha × (1/255) in the
+  Ultimate Collection's; the tracker reads which from the program's code, or its
+  layout when the code is packed. The face rig is kept in `face_rig.json` in the
+  data folder (about a second to make). First-Born Syndrome: the game seeds its
+  genetics dice from the clock only when it starts, so the first genetics event
+  of each session repeats; Legacy Collection patches up to Patch Notes #8 (April
+  2025) don't change that. `gamemods.py` lists the file names in the `TSBin`
+  folder next to Sims2EP9.exe: `TS2Extender.ini` or an `.asi` with "extender" in
+  its name means TS2 Extender, `Sims2RPC.exe` means Sims2RPC. A loader DLL alone
+  (dsound.dll) doesn't count.
 - The 3D viewer copies how the game draws a head: the five lights of its
   "UIPersonHead" portrait light rig, the faint broad shine of its skin and hair
   materials, hair cut at half transparency, the hair meshes' own normals, the

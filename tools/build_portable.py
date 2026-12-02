@@ -25,6 +25,8 @@ if "--out" in sys.argv:   # a clean build somewhere else, e.g. for a GitHub rele
     DIST = os.path.abspath(sys.argv[sys.argv.index("--out") + 1])
 OUT = os.path.join(DIST, "Sims 2 Tracker")
 APP_FILES = ["server.py", "phone.py", "ccdeps.py", "modchanges.py", "ccsources.py", "modarchive.py", "oldcopies.py", "qr.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "ccscan.py", "discovery.py", "health.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "hoodversions.py",
+             "gamemods.py", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
+             "ts2gen/faceinfo.py", "ts2gen/rig.py",
              "index.html", "phone.html"]   # careers.json / wants.json are built from the player's own game on first start
 CSC = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
@@ -593,6 +595,7 @@ def main():
         shutil.move(kept, os.path.join(OUT, "data"))
         print("kept the existing data folder")
     for f in APP_FILES:
+        os.makedirs(os.path.dirname(os.path.join(OUT, "app", f)), exist_ok=True)   # ts2gen/ is a folder of its own
         shutil.copy2(os.path.join(ROOT, f), os.path.join(OUT, "app", f))
     print("app copied")
     embed = newest_embed()

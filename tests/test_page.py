@@ -43,18 +43,29 @@ def fixture(stamp, later=False):
                  personality={"neat": 6, "outgoing": 4, "active": 3, "playful": 5, "nice": 7},
                  turn_ons=["Glasses", "Logical"], turn_offs=["Stink"], hobbies={"Science": 6.0}, hobby="Science",
                  attracted_to="Women", interests=[5.0] * 18, wants=["Gain a point of Skill"], fears=["Get fired"],
-                 genes={"hair": ["Brown", "Black"], "eyes": ["Blue", "Brown"], "skin": ["Medium", "Medium"]},
+                 genes={"hair": ["Brown", "Black"], "eyes": ["Light Blue", "Dark Brown"], "skin": ["Medium", "Medium"],
+                        "raw": {"1": ["00000002-0000-0000-0000-000000000000", "00000001-0000-0000-0000-000000000000"],
+                                "3": ["e43f3360-3a08-4755-8b83-a0d37a6c424b", "32dee745-b6ce-419f-9e86-ae93802d2682"],
+                                "2": ["00000002-0000-0000-0000-000000000000", "00000004-0000-0000-0000-000000000000"],
+                                "6": ["00000002-0000-0000-0000-000000000000", "00000002-0000-0000-0000-000000000000"],
+                                "5": ["nose,", ""]}},
                  tree={"parents": ["0000a009"], "spouses": ["0000a002"], "siblings": [], "children": ["0000a003"] + (["0000a005"] if later else [])},
                  partner="Beatrice Roseland (Married)", age_days_left=20)
     beatrice = sim(guid="0000a002", first="Beatrice", last="Roseland", age="Adult", gender="Female", household="Roseland",
                    family_id=1, aspiration="Family", zodiac="Cancer", ltw="Raise 6 Children to Adult", life="Witch",
                    turn_ons=["Logical"], turn_offs=["Fatness"], attracted_to="Men",
-                   genes={"hair": ["Red", "Blond"], "eyes": ["Green", "Blue"], "skin": ["Light", "Medium"]},
+                   genes={"hair": ["Red", "Blond"], "eyes": ["Green", "Light Blue"], "skin": ["Light", "Light"],
+                          "raw": {"1": ["00000004-0000-0000-0000-000000000000", "00000003-0000-0000-0000-000000000000"],
+                                  "3": ["51c4a750-c9f4-4cfe-801c-898efc360cb7", "e43f3360-3a08-4755-8b83-a0d37a6c424b"],
+                                  "2": ["00000001-0000-0000-0000-000000000000", "00000002-0000-0000-0000-000000000000"],
+                                  "6": ["00000001-0000-0000-0000-000000000000", "00000001-0000-0000-0000-000000000000"],
+                                  "5": ["", ""]}},
                    tree={"parents": [], "spouses": ["0000a001"], "siblings": [], "children": ["0000a003"] + (["0000a005"] if later else [])},
                    partner="Arthur Roseland (Married)", badges={"Cosmetology": "Gold"})
     clara = sim(guid="0000a003", first="Clara", last="Roseland", age="Child", gender="Female", household="Roseland",
                 family_id=1, grade="B", zodiac="Leo", tree={"parents": ["0000a001", "0000a002"], "spouses": [], "siblings": [], "children": []},
-                age_days_left=1)
+                age_days_left=1, genes={"hair": ["Black", "Red"], "eyes": ["Dark Brown", "Green"], "skin": ["Light", "Light"],
+                                        "raw": {"1": ["00000001-0000-0000-0000-000000000000", "00000004-0000-0000-0000-000000000000"]}})
     dog = sim(guid="0000a004", first="Porthos", last="Roseland", age="Adult", gender="Male", household="Roseland",
               family_id=1, species="Small dog")
     rick = sim(guid="0000b001", first="Rick", last="Contrary", age="Young Adult", household="Contrary", family_id=2,
@@ -98,6 +109,13 @@ class PageTests(TempCase):
             package(os.path.join(self.game, "Downloads", name), [(T["BCON"], 0x7F17E3A4, 0x2002, bhav("Tuning", value), False)])
         self._packages = cc.GameParts._packages
         cc.GameParts._packages = staticmethod(lambda: [])          # never read the real install in tests
+        import face3d
+        install = os.path.join(self.tmp, "The Sims 2 Legacy Collection")   # a game with no First-Born fix
+        os.makedirs(os.path.join(install, "EP9", "TSBin"))
+        with open(os.path.join(install, "EP9", "TSBin", "Sims2EP9.exe"), "wb") as f:
+            f.write(b"MZ")
+        self._install_for = face3d.install_for
+        face3d.install_for = lambda location: install
         t = time.time() - 3600
         for i, later in enumerate((False, True)):
             d = fixture(t + i * 600, later)
@@ -142,6 +160,8 @@ class PageTests(TempCase):
     def tearDown(self):
         server.page, server.webbrowser.open, server.show_in_explorer = self._page, self._webopen, self._explorer
         cc.GameParts._packages = self._packages
+        import face3d
+        face3d.install_for = self._install_for
         if self._startfile:
             server.os.startfile = self._startfile
         for _ in range(20):   # Edge lets go of its profile a moment after it closes

@@ -39,6 +39,7 @@ import qr
 import modchanges
 import phone
 import face3d
+import gamemods
 import health
 import hoodmap
 import hoodversions
@@ -49,7 +50,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_xlsx
 
-VERSION = "6.69"
+VERSION = "6.70"
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -1030,6 +1031,27 @@ class Handler(BaseHTTPRequestHandler):
                 app.planner = face3d.Planner(self.watcher.data_dir, self.watcher.game_started)
             return app.planner
 
+    @staticmethod
+    def _copy_of(hood_dir, kid):
+        """First-Born mode: (character file, genes) of the child the next first baby copies, or None."""
+        if not kid:
+            return None
+        f = face3d.character_file(hood_dir, kid["guid"])
+        if not f:
+            raise ValueError("The game hasn't saved a 3D face for %s yet." % (kid.get("first") or "their first child"))
+        return f, dict(kid.get("genes") or {})
+
+    def _first_born(self, hood=None, location=None):
+        """The First-Born fix state for the install that plays this neighborhood (or save location), with the mod
+        files in its program folder ({"install": None} if there's no install)."""
+        if hood is not None:
+            hood_dir = self.watcher.hood_path(hood)
+            location = os.path.dirname(os.path.dirname(hood_dir)) if hood_dir else None
+        install = face3d.install_for(location)
+        if not install:
+            return {"install": None, "fix": None, "links": gamemods.LINKS}
+        return gamemods.scan(install, bool(self.store.setting(gamemods.setting_key(install), False)))
+
     def _face3d(self, path, qs):
         planner = self._get_planner()
         if path == "/api/face3d/status":
@@ -1058,8 +1080,13 @@ class Handler(BaseHTTPRequestHandler):
             oseed = int(qs.get("oseed", ["0"])[0] or 0) % 2_000_000_000
         except ValueError:
             return self._send(400, {"error": "bad request"})
+        pin = qs.get("pin", [""])[0]
+        carrier = qs.get("carrier", [""])[0]
+        twins = qs.get("twins", ["0"])[0]
+        firstborn = qs.get("firstborn", [""])[0]
         if sex not in ("", "m", "f") or not re.fullmatch(r"[a-z]{0,40}", style) or outfit not in face3d.OUTFIT_CATS \
-                or pose not in [""] + face3d.HEAD_POSES:
+                or pose not in [""] + face3d.HEAD_POSES or not re.fullmatch(r"(?:[12-]{6})?", pin) \
+                or not re.fullmatch(r"(?:[0-9a-f]{8})?", carrier) or twins not in ("0", "1")                 or not re.fullmatch(r"(?:[0-9a-f]{8})?", firstborn):
             return self._send(400, {"error": "bad request"})
         hood_dir = self.watcher.hood_path(hood)
         h = self.store.hood(hood)
@@ -1067,11 +1094,24 @@ class Handler(BaseHTTPRequestHandler):
         a, b = sims.get(m.group(2)), sims.get(m.group(3))
         if not hood_dir or not a or not b:
             return self._send(404, {"error": "Those Sims aren't in this neighborhood any more."})
+        if carrier and carrier not in (a["guid"], b["guid"]):
+            return self._send(400, {"error": "bad request"})
+        kid = sims.get(firstborn) if firstborn else None   # First-Born mode: only a child of both of them
+        if firstborn and (not kid or any(firstborn not in ((x.get("tree") or {}).get("children") or []) for x in (a, b))):
+            return self._send(400, {"error": "bad request"})
         try:
             fa, fb = face3d.character_file(hood_dir, a["guid"]), face3d.character_file(hood_dir, b["guid"])
             if not fa or not fb:
                 return self._send(200, {"error": "The game hasn't saved a 3D face for one of these Sims yet."})
-            out = planner.children(fa, fb, a.get("genes") or {}, b.get("genes") or {}, seed, sex or None, style or None, outfit, oseed, pose)
+            # a Sim who passes on no genes (person data 0xA5: the Unsavory Charlatans) changes who the baby comes from
+            ga = dict(a.get("genes") or {}, no_genes=a.get("no_genes", 0))
+            gb = dict(b.get("genes") or {}, no_genes=b.get("no_genes", 0))
+            out = planner.children(fa, fb, ga, gb, seed, sex or None, style or None, outfit, oseed, pose,
+                                   carrier="a" if carrier == a["guid"] else "b" if carrier == b["guid"] else None,
+                                   pin=pin, twins=twins == "1", copy_of=self._copy_of(hood_dir, kid))
+        except ValueError as e:   # something the player can act on (a Sim the game hasn't saved a face for...)
+            log.warning("3D faces for %s + %s: %s", a.get("first"), b.get("first"), e)
+            return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "The tracker couldn't build 3D faces for these two Sims."})
         except Exception as e:   # one odd save or pack file shouldn't break the panel
             log.warning("3D faces for %s + %s failed: %s", a.get("first"), b.get("first"), e)
             return self._send(200, {"error": "The tracker couldn't build 3D faces for these two Sims."})
@@ -1547,7 +1587,8 @@ class Handler(BaseHTTPRequestHandler):
             return 404, {"error": "That game folder isn't known to the tracker."}
         job = self.app.ccjobs.get(inst_id) or {"state": "idle"}
         return 200, {"game": inst.get("label") or os.path.basename(inst["path"]), "folder": folder,
-                     "exists": os.path.isdir(folder), **{k: v for k, v in job.items() if k != "stop"}}
+                     "exists": os.path.isdir(folder), "game_mods": self._first_born(location=inst["path"]),
+                     **{k: v for k, v in job.items() if k != "stop"}}
 
     # ---------- neighborhood map (read-only; see hoodmap.py) ----------
     AREA_LABEL = {"university": "University", "downtown": "Downtown", "vacation": "Vacation spot", "shopping": "Shopping district",
@@ -1936,6 +1977,12 @@ class Handler(BaseHTTPRequestHandler):
                 except (OSError, ValueError, zipfile.BadZipFile, struct.error):
                     img = None
                 return self._image(img)
+            m = re.fullmatch(r"/api/hood/([^/]+)/firstborn", path)
+            if m:   # is a First-Born Syndrome fix installed in the game that plays this neighborhood? (gamemods.py)
+                hood = self._hood(m.group(1))
+                if not hood:
+                    return self._send(404, {"error": "no such neighborhood"})
+                return self._send(200, self._first_born(hood))
             m = re.fullmatch(r"/api/hood/([^/]+)(?:/(stamp|history|image\.png|health|stats))?", path)
             if m:
                 hood = self._hood(m.group(1))
@@ -1969,6 +2016,11 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.store.hood(hood)
                 data["status"] = self.watcher.status.get(hood, "missing")
                 data["warning"] = self.watcher.errors.get(hood)
+                # the game's colour strengths for the Baby Planner's chances (with this game's custom colours, once
+                # the 3D faces have read them; the base game's own values until then)
+                hood_dir = self.watcher.hood_path(hood)
+                data["genetics_catalog"] = face3d.kept_catalog(
+                    self.watcher.data_dir, os.path.join(os.path.dirname(os.path.dirname(hood_dir)), "Downloads") if hood_dir else None)
                 return self._send(200, data)
             m = re.fullmatch(r"/api/export/([^/]+)\.xlsx", path)
             if m:
@@ -2243,6 +2295,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "count": len(made)})
             if path == "/api/oldcopies":   # history from old copies of a neighborhood (see oldcopies.py)
                 return self._old_copies(body)
+            m = re.fullmatch(r"/api/hood/([^/]+)/firstborn", path)
+            if m:   # the owner's own "I've fixed this another way" tick (the tracker changes nothing in the game)
+                hood = self._hood(m.group(1))
+                if not hood or not isinstance(body.get("confirmed"), bool):
+                    return self._send(400, {"error": "bad request"})
+                state = self._first_born(hood)
+                if not state.get("install"):
+                    return self._send(400, {"error": "No Sims 2 install was found on this PC."})
+                self.store.set_setting(gamemods.setting_key(state["install"]), body["confirmed"])
+                return self._send(200, self._first_born(hood))
             if path == "/api/rescan":
                 started = self.watcher.start_deep_scan()
                 return self._send(200, {"ok": True, "started": started})

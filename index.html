@@ -717,6 +717,20 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-big-looks { margin: 0; font-size: 13px; }
 .f3d-desc .looks { font-weight: 600; }
 .f3d-desc .from b { font-weight: 700; }
+.f3d-twins { font-size: 13px; display: inline-flex; gap: 4px; align-items: center; }
+.f3d-pins { margin: 0 0 8px; font-size: 13px; }
+.f3d-pins summary { cursor: pointer; }
+.f3d-pinrow { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.f3d-pinrow label { display: inline-flex; gap: 4px; align-items: center; text-transform: capitalize; }
+.f3d-pinrow select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; }
+.f3d-twinhead { font-size: 12.5px; margin: 10px 0 4px; font-weight: 600; }
+.fb-note { margin: 8px 0; font-size: 13px; }
+.fb-note:empty { display: none; }
+.fb-note > p { margin: 4px 0; }
+.fb-note .banner p { margin: 6px 0; }
+.fb-mode, .fb-tick { display: inline-flex; gap: 6px; align-items: center; }
+.fb-mode { margin: 4px 0; }
+.fb-what summary { cursor: pointer; font-size: 12.5px; color: var(--muted, inherit); }
 .odds > b { display: block; margin-bottom: 4px; }
 .odd { display: grid; grid-template-columns: 14px 90px 1fr 42px; gap: 8px; align-items: center; font-size: 13px; margin: 3px 0; }
 .odd .sw { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); }
@@ -1238,7 +1252,9 @@ const TOURS = {
   family: {icon: "🌳", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
     {at: "#treeBtn", title: "🌳 Family Tree", text: "Anyone's family tree, and <b>Legacy</b> mode for following a legacy family: pick a founder and mark heirs, and the table shows each Sim's generation and role."},
     {at: "#relBtn", title: "💞 Relationships", text: "Couples, crushes, best friends and enemies across the whole neighborhood."},
-    {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "👶 Baby Planner", text: "Pick any two Sims (townies too) to see their children: likely hair, eyes and skin, and <b>3D faces</b> of one possible child at every age, laid out like a family tree, made from the parents' faces the way the game mixes them."},
+    {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "👶 Baby Planner", text: "Pick any two Sims (townies too) to see their children: the exact chances for hair, eyes, skin and face parts, by the game's own rules, and <b>3D faces</b> of one possible child at every age from baby to elder, made from the parents' saved faces exactly the way the game blends them."},
+    {go: tourPanel({kind: "baby"}), at: "#fbNote, .baby-card, #dBody", title: "🍼 First-Born fix check", text: "Without a fix, the game restarts its genetics dice every time it loads, so the first baby of each play session copies the couple's first child. This note says whether TS2 Extender or Sims2RPC (the mods that fix it) is in your game's program folder, with links. Without one, <b>First-Born mode</b> shows the likely copy."},
+    {go: tourPanel({kind: "baby"}), at: ".f3d-pins, .f3d-hero, #dBody", title: "📌 Face parts and twins", text: "With the 3D faces showing, <b>📌 Choose who a face part comes from</b> shows children with, say, their mum's nose, and <b>Show possible twins</b> adds a second child. Each face part comes whole from one parent, as in the game."},
     {go: tourPanel({kind: "baby"}), at: "#f3dBig, .f3d-hero, #dBody", title: "⤢ A bigger 3D face", text: "Once the 3D faces are showing, <b>⤢ Bigger view</b> (or the ⤢ on any face, or a double-click) opens one face large. Drag it to turn it sideways or up and down, scroll to zoom, and switch between the parents and each age."},
     {go: tourPanel({kind: "baby"}), at: "#f3dExpr, .f3d-hero, #dBody", title: "😄 Expressions", text: "With the 3D faces showing, choose an expression here: a smile, a laugh, a wink, surprise, anger and more, the same faces the game's Sims pull. Every face changes at once (toddlers have no expressions in the game, so they keep a resting face)."},
     {go: tourPanel({kind: "baby"}), at: "#f3dPose, .f3d-hero, #dBody", title: "🙇 Head poses", text: "Next to it, choose a head pose: looking down, or the head tilted one way or the other, as the game poses Sims for their portraits. Every face turns at once, hair and collar included."},
@@ -1266,6 +1282,11 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.70", ["🎯 The Baby Planner's chances are now exact: the game's own genetics, read from its program and checked against a real birth. Custom hair, eye and skin colours follow their own strength, the Sim carrying the baby counts as the game does, and face parts show who they come from (with the game's 67% rule for dominant parts).",
+            "👶 The 3D children start as babies and are made from the parents' saved faces exactly the way the game blends them. 📌 Choose who a face part comes from, see possible twins, and for two men choose who's carrying (alien pregnancy).",
+            "🍼 First-Born fix check: the planner says whether TS2 Extender or Sims2RPC is installed in your game. Without one, First-Born mode shows the likely copy of the couple's first child. Also in Health Check, and the custom content check lists these game mods.",
+            "🦹 Unsavory Charlatans pass on no genes: a baby with one comes from the other parent alone, as in the game."],
+    [{go: tourPanel({kind: "baby"}), at: "#fbNote, .baby-card, #dBody", title: "🍼 First-Born fix check", text: "Without a fix, the game restarts its genetics dice every time it loads, so the first baby of each play session copies the couple's first child. This note says whether TS2 Extender or Sims2RPC (the mods that fix it) is in your game's program folder, with links. Without one, <b>First-Born mode</b> shows the likely copy."}, {go: tourPanel({kind: "baby"}), at: ".f3d-pins, .f3d-hero, #dBody", title: "📌 Face parts and twins", text: "With the 3D faces showing, <b>📌 Choose who a face part comes from</b> shows children with, say, their mum's nose, and <b>Show possible twins</b> adds a second child. Each face part comes whole from one parent, as in the game."}]],
   ["6.69", ["🙇 Head poses for the Baby Planner's 3D faces: looking down, looking down to one side, or the head tilted either way, the same poses the game uses for its Sim portraits. The hair and the outfit's collar move with the head."],
     [{go: tourPanel({kind: "baby"}), at: "#f3dPose, .f3d-hero, #dBody", title: "🙇 Head poses", text: "With the 3D faces showing, choose a head pose here: looking down, or the head tilted one way or the other, as the game poses Sims for their portraits. Every face turns at once, hair and collar included."}]],
   ["6.68", ["😄 Expressions for the Baby Planner's 3D faces: smile, laugh, shy smile, wink, kiss, surprise, anger, sadness, fear and more (18 in all), made from the game's own facial expressions, on the parents and the child at every age. Changing it is instant."],
@@ -2550,7 +2571,7 @@ function renderSimPanel() {
           + fact("Legacy", autoValue(s.guid, "role") ? `${autoValue(s.guid, "role")} · generation ${autoValue(s.guid, "generation")}` : "")
           + fact("Life state", lifeText(s.life))
           + fact("Turn-ons", (s.turn_ons || []).join(", ")) + fact("Turn-off", (s.turn_offs || []).join(", "))
-          + (partner && babyLine(s, partner) ? fact(`👶 Children with ${esc(partner.first)} (estimate)`, babyLine(s, partner), true) : "")
+          + (partner && babyLine(s, partner) ? fact(`👶 Children with ${esc(partner.first)} (chances)`, babyLine(s, partner), true) : "")
           + fact("Genes", genesText(s), true))
       + promoHtml(s) + skillsHtml(s) + personalityHtml(s) + hiddenHtml(s) + interestsHtml(s) + wantsHtml(s)
       + (s.dead || s.gone ? "" : `<h3 class="sec">Legacy</h3>`
@@ -3211,7 +3232,7 @@ function renderCc() {
     && (!q || [f.detail, ...f.files, ...(f.items || [])].some(x => String(x).toLowerCase().includes(q))));
   const groups = {};
   shown.forEach(f => (groups[f.kind] ||= []).push(f));
-  let html = ccModsHtml() + ccUpdatesHtml() + `<div class="tiles">`
+  let html = ccModsHtml() + ccUpdatesHtml() + ccGameModsHtml(st.game_mods) + `<div class="tiles">`
     + `<div class="tile"><b>Files in Downloads</b><span>${r.packages.toLocaleString()}</span><small>packages · ${size(r.size)}${r.files > r.packages ? ` · ${r.files - r.packages} other files` : ""}</small></div>`
     + `<div class="tile"><b>Problems</b><span>${c.problem || 0}</span><small>stop things working</small></div>`
     + `<div class="tile"><b>Worth a look</b><span>${c.note || 0}</span><small>may slow the game or look odd</small></div>`
@@ -3935,7 +3956,7 @@ function familyBabiesHtml(members) {
     const line = babyLine(m, p);
     if (line) rows.push(`<li><b>${esc(m.first)} &amp; ${esc(p.first)}</b>: ${esc(line)}</li>`);
   }
-  return rows.length ? `<h3 class="sec">👶 Future children (estimate)</h3><ul class="babies">${rows.join("")}</ul>` : "";
+  return rows.length ? `<h3 class="sec">👶 Future children (chances)</h3><ul class="babies">${rows.join("")}</ul>` : "";
 }
 /* Last turn: what happened while you played this household last time (from its last play
    session the tracker saw), so you can pick up the story where you left off. */
@@ -3997,38 +4018,162 @@ function turnHits(list, o) {
   }
   return out;
 }
-/* Baby forecast: each parent passes one of their two genes (50/50). Which one shows is the game's own
-   "genetic" value for each colour (from its catalog): black and brown hair beat blond and red; dark brown,
-   dark blue and alien eyes beat light blue, green and grey. Two colours of the same strength are a coin
-   toss. An estimate, not a promise. */
-const HAIR_RANK = {Black: 2, Brown: 2, Blond: 1, Red: 1};
-const EYE_RANK = {"Dark Brown": 2, "Dark Blue": 2, Alien: 2};
-/* Skin: each parent passes one of their two "skin range" genes, and the child's tone is any tone from one
-   to the other, each as likely (the game's rule, true for every child with both parents in the saves). */
-const SKIN_ORDER = ["Light", "Medium", "Medium-Dark", "Dark"];
-const skinNum = t => t === "Tan" ? 2 : SKIN_ORDER.indexOf(t);   // "Tan": the old name for medium-dark
-function skinOdds(a, b) {
-  const ra = a.genes?.skin_range || a.genes?.skin, rb = b.genes?.skin_range || b.genes?.skin;
-  if (!ra || !rb) return [];
-  const odds = {};
-  for (const x of ra) for (const y of rb) {
-    const i = skinNum(x), j = skinNum(y);
-    if (i < 0 || j < 0) continue;
-    const lo = Math.min(i, j), hi = Math.max(i, j);
-    for (let k = lo; k <= hi; k++) odds[k] = (odds[k] || 0) + 25 / (hi - lo + 1);
-  }
-  return Object.entries(odds).sort((p, q) => p[0] - q[0]).map(([k, n]) => [SKIN_ORDER[k], Math.round(n)]);
+/* ---- The game's genetics, exactly: a line-for-line port of ts2gen/genetics.py (which follows Sims2EP9.exe's own
+   code; the page checks compare the two). Each parent passes one of their two genes (50/50). Hair and eyes: the
+   colour with the LOWER "genetic" value in the game's catalog shows; equal values, or a colour the catalog hasn't
+   got, are a coin toss; a catalog colour with genetic 0 (grey hair, most custom colours) beats everything. Skin:
+   the tone shown is any catalog skin tone between the tones picked from the parents' SHOWN skin genes. Face parts:
+   50/50 each, but 67% from parent 2 when only parent 2's DNA lists that part as dominant. Parent 1 is the Sim who
+   carries the baby. The game's dice can't be read from a save, so these are exact chances, not one baby. ---- */
+const GEN_HALF = 0.5, GEN_67 = Math.ceil(67 * 2 ** 32 / 100) / 2 ** 32;   // rand(100) <= 66 with the game's dice
+const GEN_REGIONS = ["nose", "brow", "mouth", "eyes", "jaw", "ears"], GEN_FOLLOWS = {eyes: "cheekbones", mouth: "cheek"};
+const GEN_CATALOG = {   // the base game's own values (the tracker reads the install's and custom content's when it can)
+  hair: [["00000001-0000-0000-0000-000000000000", "Black", 1], ["00000002-0000-0000-0000-000000000000", "Brown", 1],
+         ["00000003-0000-0000-0000-000000000000", "Blond", 2], ["00000004-0000-0000-0000-000000000000", "Red", 2],
+         ["00000005-0000-0000-0000-000000000000", "Grey", 0], ["00000006-0000-0000-0000-000000000000", "Other", 0]],
+  eye: [["32dee745-b6ce-419f-9e86-ae93802d2682", "Dark Brown", 1], ["2d6839c5-0b7c-48a1-9c55-4bd9cc873b0f", "Dark Blue", 1],
+        ["12d4f3e1-fdbe-4fe7-ace3-46dd9ff52b51", "Alien", 1], ["0758508c-7111-40f9-b33b-706464626ac9", "Grey", 2],
+        ["51c4a750-c9f4-4cfe-801c-898efc360cb7", "Green", 2], ["e43f3360-3a08-4755-8b83-a0d37a6c424b", "Light Blue", 2]],
+  skin: [["00000001-0000-0000-0000-000000000000", "Light", 0.1], ["00000002-0000-0000-0000-000000000000", "Medium", 0.3],
+         ["00000003-0000-0000-0000-000000000000", "Medium-Dark", 0.6], ["00000004-0000-0000-0000-000000000000", "Dark", 0.9]]};
+function genCatalog() {
+  const c = typeof data !== "undefined" && data?.genetics_catalog;
+  if (c && Array.isArray(c.hair) && Array.isArray(c.eye) && Array.isArray(c.skin)) return c;
+  const out = {};
+  for (const [k, list] of Object.entries(GEN_CATALOG)) out[k] = list.map(([id, name, genetic]) => ({id, name, genetic, type: 3}));
+  return out;
 }
-function forecast(a, b, key, rank) {
-  const pa = a.genes?.[key], pb = b.genes?.[key];
-  if (!pa || !pb) return null;
-  const odds = {};
-  for (const x of pa) for (const y of pb) {
-    const rx = rank[x] || 1, ry = rank[y] || 1;
-    const shown = x === y ? [x] : rx > ry ? [x] : ry > rx ? [y] : [x, y];
-    for (const c of shown) odds[c] = (odds[c] || 0) + 25 / shown.length;
+/* A GUID as the game compares them (no braces or dashes, lower case), or null (matches nothing). */
+function genKey(s) {
+  if (typeof s !== "string") return null;
+  const h = s.trim().replace(/^[{}]+|[{}]+$/g, "").replace(/-/g, "").toLowerCase();
+  return /^[0-9a-f]{32}$/.test(h) ? h : null;
+}
+const genLower = s => String(s).replace(/[A-Z]/g, c => c.toLowerCase());   // the C library's: A-Z only
+const genFind = (hay, needle) => genLower(hay).indexOf(genLower(needle));
+const genItems = list => list.map(it => ({id: it.id, name: it.name, g: Math.fround(Number(it.genetic) || 0), type: it.type ?? 3}));
+function genFindTwo(items, a, b, tf) {   // the game's "search until both are found"
+  const ka = genKey(a), kb = genKey(b);
+  let ma = null, mb = null;
+  for (const it of items) {
+    if (ma && mb) break;
+    if (tf != null && it.type !== tf) continue;
+    const k = genKey(it.id);
+    if (k !== null && k === ka) ma = it;
+    if (k !== null && k === kb) mb = it;
   }
-  return Object.entries(odds).sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0])).map(([c, n]) => `${c} ${Math.round(n)}%`).join(", ");
+  return [ma, mb];
+}
+const genPicks = pair => [[pair[0], GEN_HALF], [pair[1], 1 - GEN_HALF]];
+const genAdd = (o, k, p) => { if (p) o[k] = (o[k] || 0) + p; };
+function genCompare(items, a, b, tf) {
+  const [ia, ib] = genFindTwo(items, a, b, tf);
+  let na = 0, nb = 0;
+  if (ia && ib) { na = -ia.g; nb = -ib.g; }
+  if (na <= nb) return nb <= na ? [[[a, b], GEN_HALF], [[b, a], 1 - GEN_HALF]] : [[[b, a], 1]];
+  return [[[a, b], 1]];
+}
+/* Hair (gene 1) or eyes (gene 3, catalog subtype 3): {JSON [shown, carried]: chance}. */
+function genGeneOdds(pair1, pair2, list, tf = null) {
+  const items = genItems(list), out = {};
+  for (const [a, pa] of genPicks(pair1)) for (const [b, pb] of genPicks(pair2))
+    for (const [pair, pc] of genCompare(items, a, b, tf)) genAdd(out, JSON.stringify(pair), pa * pb * pc);
+  return out;
+}
+/* Skin: {JSON [shown tone (or null: the game leaves it as it was), [skin range gene from parent 1, from parent 2]]: chance}. */
+function genSkinOdds(range1, range2, shown1, shown2, list) {
+  const r1 = range1 ? [...range1] : ["", ""], r2 = range2 ? [...range2] : ["", ""];
+  const s1 = (shown1 ? [...shown1] : ["", ""]).map((x, i) => x || r1[i]), s2 = (shown2 ? [...shown2] : ["", ""]).map((x, i) => x || r2[i]);
+  const items = genItems(list), out = {}, key = (s, p) => JSON.stringify([s, p]);
+  for (const [a, pa] of genPicks(r1)) for (const [b, pb] of genPicks(r2))
+    for (const [t1, q1] of genPicks(s1)) for (const [t2, q2] of genPicks(s2)) {
+      const p = pa * pb * q1 * q2, [i1, i2] = genFindTwo(items, t1, t2);
+      if (!i1 || !i2) { genAdd(out, key(null, [a, b]), p * GEN_HALF); genAdd(out, key(null, [b, a]), p * (1 - GEN_HALF)); continue; }
+      if (i1.g === 0 || i2.g === 0) {   // a "pure" custom skin (genetic 0)
+        const pure1 = genLower(s1[0]) === genLower(s1[1]) && i1.g === 0, pure2 = genLower(s2[0]) === genLower(s2[1]) && i2.g === 0;
+        if (pure1 === pure2) { genAdd(out, key(a, [a, b]), p * GEN_HALF); genAdd(out, key(b, [b, a]), p * (1 - GEN_HALF)); }
+        else { const pair = pure1 ? [a, b] : [b, a]; genAdd(out, key(pair[0], pair), p); }
+        continue;
+      }
+      const lo = Math.min(i1.g, i2.g), hi = Math.max(i1.g, i2.g), cands = items.filter(it => lo <= it.g && it.g <= hi).map(it => it.id);
+      if (!cands.length) { genAdd(out, key(null, ["", ""]), p); continue; }
+      for (const c of cands) genAdd(out, key(c, [a, b]), p / cands.length);
+    }
+  return out;
+}
+/* Face parts: {region: {parent1, parent2, dominant}} (dominant: the chance the baby's own DNA lists it; null for the
+   two parts that just follow another). */
+function genRegionOdds(regions1, regions2, useDominance = true) {
+  const out = {};
+  for (const reg of GEN_REGIONS) {
+    const d1 = genFind(regions1 || "", reg) >= 0, d2 = genFind(regions2 || "", reg) >= 0;
+    let p1, dom;
+    if (!useDominance || d1 || !d2) { p1 = GEN_HALF; dom = p1 * d1 + (1 - p1) * d2; }
+    else { p1 = 1 - GEN_67; dom = GEN_67; }   // only parent 2 has it: 67% from parent 2
+    out[reg] = {parent1: p1, parent2: 1 - p1, dominant: dom};
+    if (GEN_FOLLOWS[reg]) out[GEN_FOLLOWS[reg]] = {parent1: p1, parent2: 1 - p1, dominant: null};
+  }
+  return out;
+}
+/* ---- The Baby Planner's use of it ---- */
+let babyCarrier = {};   // two men: who's carrying (an alien pregnancy), per couple
+/* The two Sims the game makes a couple's baby from. Parent 1 carries the baby (the woman; with two men, the one
+   abducted). If exactly one of them passes on no genes (the game's Unsavory Charlatans), the other is used twice
+   and the baby is always the opposite sex to them. */
+function babyParents(a, b) {
+  let p1 = a, p2 = b;
+  if (a.gender !== "Female" && b.gender === "Female") [p1, p2] = [b, a];
+  else if (a.gender === "Male" && b.gender === "Male" && babyCarrier[[a.guid, b.guid].sort().join()] === b.guid) [p1, p2] = [b, a];
+  let s1 = p1, s2 = p2, single = null;
+  if (!p1.no_genes && p2.no_genes) { s2 = p1; single = {from: p1, gone: p2}; }
+  else if (p1.no_genes && !p2.no_genes) { s1 = p2; single = {from: p2, gone: p1}; }
+  return {p1, p2, s1, s2, single};
+}
+const genRaw = (s, k) => { const v = s?.genes?.raw?.[k]; return Array.isArray(v) && v.length === 2 ? v : null; };
+/* Every exact chance for a couple: {p1, p2, s1, s2, single, hair, eyes, skin, regions} (null where genes are missing). */
+function babyChances(a, b) {
+  const who = babyParents(a, b), cat = genCatalog(), {s1, s2} = who;
+  const both = k => genRaw(s1, k) && genRaw(s2, k);
+  return {...who, cat,
+    hair: both("1") ? genGeneOdds(genRaw(s1, "1"), genRaw(s2, "1"), cat.hair) : null,
+    eyes: both("3") ? genGeneOdds(genRaw(s1, "3"), genRaw(s2, "3"), cat.eye, 3) : null,
+    skin: (genRaw(s1, "6") || genRaw(s1, "2")) && (genRaw(s2, "6") || genRaw(s2, "2"))
+      ? genSkinOdds(genRaw(s1, "2"), genRaw(s2, "2"), genRaw(s1, "6"), genRaw(s2, "6"), cat.skin) : null,
+    regions: genRegionOdds(genRaw(s1, "5")?.[0] || "", genRaw(s2, "5")?.[0] || "")};
+}
+/* A colour's name from the catalog ("Custom" for one it hasn't got). */
+function genName(cat, kind, id) {
+  if (!id) return "None";
+  const k = genKey(id), it = (cat[kind] || []).find(x => genKey(x.id) === k);
+  return it ? (it.custom ? `Custom (${it.name || "?"})` : it.name) : "Custom";
+}
+const genPct = p => { const n = p * 100; return Math.abs(n - Math.round(n)) < 0.05 ? Math.round(n) : Math.round(n * 10) / 10; };
+/* [[colour, percent]] of what shows, most likely first (skin: light to dark). */
+function babyShown(ch, key) {
+  const odds = ch[key];
+  if (!odds) return [];
+  const kind = {hair: "hair", eyes: "eye", skin: "skin"}[key], tally = new Map();
+  for (const [k, p] of Object.entries(odds)) {
+    const shown = JSON.parse(k)[0], name = shown === null ? "As before (custom skin)" : genName(ch.cat, kind, shown);
+    tally.set(name, (tally.get(name) || 0) + p);
+  }
+  const list = [...tally].map(([c, p]) => [c, genPct(p)]);
+  if (key === "skin") {
+    const order = n => (ch.cat.skin.find(x => x.name === n)?.genetic ?? 9);
+    return list.sort((x, y) => order(x[0]) - order(y[0]));
+  }
+  return list.sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+}
+/* Chances as a list of [colour, percent], for the Baby Planner's bars (rank: no longer used). */
+function odds(a, b, key, rank) { return babyShown(babyChances(a, b), key); }
+function skinOdds(a, b) { return babyShown(babyChances(a, b), "skin"); }
+/* Plain text: "hair Black 50%, Brown 50% · eyes Grey 100% · skin medium" (or "" if genes are missing). */
+function babyLine(a, b) {
+  const ch = babyChances(a, b), fmt = list => list.map(([c, n]) => `${c} ${n}%`).join(", ");
+  const hair = babyShown(ch, "hair"), eyes = babyShown(ch, "eyes"), skin = babyShown(ch, "skin");
+  if (!hair.length && !eyes.length) return "";
+  return [hair.length ? `hair ${fmt(hair)}` : "", eyes.length ? `eyes ${fmt(eyes)}` : "",
+    skin.length ? `skin ${skin.length === 1 ? skin[0][0].toLowerCase() : skin.map(([t, n]) => `${t.toLowerCase()} ${n}%`).join(", ")}` : ""].filter(Boolean).join(" · ");
 }
 /* The Sim's spouse, fiancé(e) or steady partner (alive), from the relationship flags. */
 function partnerOf(s) {
@@ -4054,41 +4199,50 @@ function whereTag(x) {
   const tip = {hh: "Lives in one of your households, on a lot", bin: "In a household waiting in the Family Bin", town: "A townie or other Sim who isn't in one of your households"}[k];
   return `<span class="where ${k}" title="${tip}">${icon} ${esc(whereText(x))}</span>`;
 }
-/* Plain text: "hair Black 50%, Brown 50% · eyes Grey 100% · skin medium" (or "" if genes are missing). */
-function babyLine(a, b) {
-  const hair = forecast(a, b, "hair", HAIR_RANK), eyes = forecast(a, b, "eyes", EYE_RANK);
-  if (!hair && !eyes) return "";
-  const skin = skinOdds(a, b);
-  return [hair ? `hair ${hair}` : "", eyes ? `eyes ${eyes}` : "",
-    skin.length ? `skin ${skin.length === 1 ? skin[0][0].toLowerCase() : skin.map(([t, n]) => `${t.toLowerCase()} ${n}%`).join(", ")}` : ""].filter(Boolean).join(" · ");
-}
-/* Chances as a list of [colour, percent], for the Baby Planner's bars. */
-function odds(a, b, key, rank) {
-  const line = forecast(a, b, key, rank);
-  return line ? line.split(", ").map(x => { const i = x.lastIndexOf(" "); return [x.slice(0, i), parseInt(x.slice(i + 1), 10)]; }) : [];
-}
 const COLOR_SWATCH = {Black: "#1b1b1b", Brown: "#6b4226", Blond: "#e2c36b", Red: "#c4502b", Grey: "#a5a5a5",
   "Dark Brown": "#5a3a1e", "Dark Blue": "#1f4fa3", "Light Blue": "#7fb6e6", Green: "#3f9b4a", Alien: "#2f2f2f",
   Light: "#f1d0b4", Medium: "#d6a47c", "Medium-Dark": "#a46c48", Dark: "#6a432d"};
-/* The gene pairs a child could get: what shows and what it carries hidden (for later generations). */
+/* The gene pairs a child could get: what shows and what it carries hidden (for later generations), skin included. */
 function carriesHtml(a, b) {
-  const row = (key, rank, word) => {
-    const pa = a.genes?.[key], pb = b.genes?.[key];
-    if (!pa || !pb) return "";
+  const ch = babyChances(a, b);
+  const row = (key, kind, word) => {
+    if (!ch[key]) return "";
     const tally = {};
-    for (const x of pa) for (const y of pb) {
-      const rx = rank[x] || 1, ry = rank[y] || 1;
-      const shows = x === y ? [x] : rx > ry ? [x] : ry > rx ? [y] : [x, y];
-      for (const sh of shows) {
-        const hidden = sh === x ? y : x;
-        const label = hidden === sh ? `${sh} only` : `${sh}, carries ${hidden.toLowerCase()}`;
-        tally[label] = (tally[label] || 0) + 25 / shows.length;
-      }
+    for (const [k, p] of Object.entries(ch[key])) {
+      const [sh, hid] = JSON.parse(k), s = genName(ch.cat, kind, sh), h = genName(ch.cat, kind, hid);
+      const label = s === h ? `${s} only` : `${s}, carries ${h.toLowerCase()}`;
+      tally[label] = (tally[label] || 0) + p;
     }
-    return `<li><b>${word}:</b> ${Object.entries(tally).sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0])).map(([l, n]) => `${esc(l)} ${Math.round(n)}%`).join(" · ")}</li>`;
+    return `<li><b>${word}:</b> ${Object.entries(tally).sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0])).map(([l, n]) => `${esc(l)} ${genPct(n)}%`).join(" · ")}</li>`;
   };
-  const rows = row("hair", HAIR_RANK, "Hair") + row("eyes", EYE_RANK, "Eyes");
-  return rows ? `<p class="hint" style="margin-top:0">A child shows one colour but can carry another, which may show up in their own children.</p><ul class="babies">${rows}</ul>` : "";
+  let skin = "";
+  if (ch.skin) {   // the two "skin range" genes the baby keeps, one from each parent: they decide its own children's tones
+    const tally = {};
+    for (const [k, p] of Object.entries(ch.skin)) {
+      const pair = JSON.parse(k)[1].map(x => genName(ch.cat, "skin", x)).sort();
+      const label = pair[0] === pair[1] ? `${pair[0]} only` : `${pair[0]} and ${pair[1].toLowerCase()}`;
+      tally[label] = (tally[label] || 0) + p;
+    }
+    skin = `<li><b>Skin genes:</b> ${Object.entries(tally).sort((p, q) => q[1] - p[1]).map(([l, n]) => `${esc(l)} ${genPct(n)}%`).join(" · ")}</li>`;
+  }
+  const rows = row("hair", "hair", "Hair") + row("eyes", "eye", "Eyes") + skin;
+  return rows ? `<p class="hint" style="margin-top:0">A child shows one colour but can carry another, which may show up in their own children. Their skin genes decide which tones their own children can have.</p><ul class="babies">${rows}</ul>` : "";
+}
+/* Face parts: which parent each comes from, the game's way, and the dominant parts. */
+function facePartsHtml(a, b) {
+  const ch = babyChances(a, b), {p1, p2, s1, s2, single} = ch;
+  const dom = s => (s?.genes?.dominant || []).filter(r => GEN_REGIONS.includes(r));
+  const label = {nose: "Nose", brow: "Brow", mouth: "Mouth (and cheeks)", eyes: "Eyes (and cheekbones)", jaw: "Jaw", ears: "Ears"};
+  if (single) return `<p class="hint" style="margin:0">Every face part comes from ${esc(single.from.first)}: ${esc(single.gone.first)} passes on no genes.</p>`;
+  const rows = GEN_REGIONS.map(r => {
+    const o = ch.regions[r], biased = o.parent2 > 0.6;
+    const parts = biased ? `${esc(s2.first)} <b>${genPct(o.parent2)}%</b> <span class="hint">(${gw(s2, "his", "her", "their")} ${r} is dominant)</span> · ${esc(s1.first)} ${genPct(o.parent1)}%`
+      : `${esc(s1.first)} ${genPct(o.parent1)}% · ${esc(s2.first)} ${genPct(o.parent2)}%`;
+    return `<li><b>${label[r]}:</b> ${parts}${o.dominant ? ` <span class="hint">· dominant in the baby ${genPct(o.dominant)}%</span>` : ""}</li>`;
+  }).join("");
+  const domLine = s => `${esc(s.first)}: ${dom(s).length ? esc(dom(s).join(", ")) : "none"}`;
+  return `<p class="hint" style="margin-top:0">The game takes each face part whole from one parent. It's 50/50, except that a part only ${esc(s2.first)}'s DNA lists as dominant comes from ${gw(s2, "him", "her", "them")} 67% of the time (the game favours only the parent who didn't carry the baby). The baby's own dominant parts are the ones it got from a parent who had them dominant.</p>`
+    + `<ul class="babies">${rows}</ul><p class="hint" style="margin:0">Dominant face parts: ${domLine(s1)} · ${domLine(s2)}</p>`;
 }
 /* Can these two have a baby by the game's rules, children they already have, their relationship and household room. */
 function babyCan(a, b) {
@@ -4130,8 +4284,85 @@ function babyFactsHtml(a, b) {
     const pets = petsOf(f).length, n = f.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length + pets;
     facts.push(`<li data-fam-room="${x.family_id}"><b>Room in the ${esc(f.name)} household:</b> ${n} of 8${pets ? ` (${pets} pet${pets > 1 ? "s" : ""} count too)` : " Sims"}${n >= 8 ? " — it's full, so a baby or adoption isn't possible until someone moves out" : ` — room for ${8 - n} more`}</li>`);
   }
+  // the game's own birth rules (decoded from its program; see the README)
+  const mum = [a, b].find(x => x.gender === "Female");
+  const fam = mum && mum.family_id != null ? famById(mum.family_id) : null;
+  const size = fam ? fam.members.map(g => sims.get(g)).filter(m => m && !m.dead && !m.gone).length : null;   // (pets aren't in the Sims list)
+  const ch = babyChances(a, b);
+  facts.push(`<li><b>Twins:</b> 11% (the game's own figure)${size != null && size > 6 ? ` — <b>but not now</b>: the ${esc(fam.name)} household already has ${size} Sims, and the game only allows twins in a household of 6 or fewer` : ", as long as the mother's household has 6 Sims or fewer"}. A Family Sim with the game's "more twins" perk gets a 50% chance. Never triplets. Twins aren't identical: each gets their own genes.</li>`);
+  facts.push(`<li><b>Boy or girl:</b> ${ch.single ? `always a ${ch.single.from.gender === "Female" ? "boy" : "girl"} (the opposite of ${esc(ch.single.from.first)}, who the baby is made from)` : "50/50, decided at the birth, separately from the genes"}.</li>`);
+  facts.push(`<li><b>Personality:</b> random at birth: the game doesn't pass personality down.</li>`);
+  facts.push(`<li><b>As a baby:</b> every newborn in the game has the same baby face; babies differ only in skin, eyes and (hidden under the cap) hair colour. The face parts show from toddler on.</li>`);
   return `<ul class="babies">${facts.join("")}</ul>`
     + `<p class="hint" style="margin:0">Tip: eating cheesecake once pregnant is widely reported to give twins (Open for Business). See 📚 Guides → Checklists.</p>`;
+}
+/* ---- First-Born Syndrome: is a fix installed in the game? (gamemods.py: it only lists the game's program folder)
+   Without a fix the game restarts its genetics dice at every load, so the first baby born in each play session
+   repeats the couple's first child. Read once per neighborhood; "Check again" reads it afresh. */
+const fbState = {};
+const FB_NAME = {extender: "TS2 Extender", rpc: "Sims2RPC"};
+function fbEldest(A, B) {   // the couple's eldest child together: the one the next first baby probably copies
+  const sims = simsByGuid(), bs = new Set(B.tree?.children || []);
+  return (A.tree?.children || []).filter(g => bs.has(g)).map(g => sims.get(g)).filter(k => k && k.genes?.raw)
+    .sort((x, y) => AGE_ORDER_JS.indexOf(y.age) - AGE_ORDER_JS.indexOf(x.age) || (x.age_days_left || 99) - (y.age_days_left || 99))[0] || null;
+}
+function fbLinks(st) {
+  const a = (url, t) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a> <small class="hint">(${esc(url)})</small>`;
+  return `<b>Fix:</b> install ${a(st.links.extender, "TS2 Extender")} (Legacy Collection and Ultimate Collection), or ${a(st.links.rpc, "Sims2RPC")} for the Ultimate Collection (it only works when you start the game with Sims2RPC.exe).`;
+}
+function firstBornHtml(A, B) {
+  const st = fbState[current];
+  return `<div id="fbNote" class="fb-note">${st ? fbNoteHtml(st, A, B) : ""}</div>`;
+}
+function fbNoteHtml(st, A, B) {
+  if (!st.install) return "";
+  const what = `<details class="fb-what"><summary>What's this?</summary><p class="hint">Without a fix, The Sims 2 restarts its genetics dice from the same point every time it loads.
+    So the first baby born in each play session repeats the couple's first child: same colours, same face parts, same personality (only boy or girl is rolled again).
+    The tracker only looks for the mod's files in your game's program folder (<code>${esc(st.tsbin || "TSBin")}</code>) and changes nothing.</p></details>`;
+  const tick = `<label class="fb-tick"><input type="checkbox" id="fbManual"${st.confirmed ? " checked" : ""}> I've fixed this another way</label>`;
+  if (st.fix === "official") return `<p>✅ <b>First-Born fix: fixed in your game's version</b> (${esc(st.version || "")}). Every baby gets fresh dice, so these chances hold.</p>` + what;
+  if (st.fix === "extender") return `<p>✅ <b>First-Born fix: TS2 Extender found</b>${st.extender_version ? ` (version ${esc(st.extender_version)})` : ""}: every baby gets fresh dice, so these chances hold.</p>` + what;
+  if (st.fix === "rpc") return `<p>✅ <b>First-Born fix: Sims2RPC found</b>. It only works when you start the game with Sims2RPC.exe.</p>` + what;
+  if (st.fix === "manual") return `<p>✅ <b>First-Born fix: you've told the tracker it's fixed.</b> ${tick}</p>` + what;
+  const kid = fbEldest(A, B), mode = !!(kid && panel?.f3d?.firstborn === kid.guid);
+  return `<div class="banner" role="status">⚠️ <div><p style="margin-top:0"><b>No First-Born fix found.</b> These chances are right for the <b>second and later</b> babies born in one play session.
+      The <b>first</b> baby born after you load the game will probably be a genetic copy of this couple's first child${kid ? ` (${esc(kid.first)})` : ""}: same colours, same face parts, same personality. Only boy or girl is rolled again.</p>
+      <p>${fbLinks(st)}</p>
+      <p><b>No mod?</b> Before the birth, in the same play session, press Randomize in Create-a-Sim a few times.</p>
+      ${kid ? `<label class="fb-mode"><input type="checkbox" id="fbMode"${mode ? " checked" : ""}> <b>First-Born mode:</b> show the likely first baby of your next play session, a copy of ${esc(kid.first)}</label>` : ""}
+      <p style="margin-bottom:0"><button class="btn small" id="fbAgain" type="button">🔎 Check again</button> ${tick}</p></div></div>` + what
+    + (kid ? `<details class="fb-what"><summary>When First-Born mode doesn't apply</summary><p class="hint">It says "probably", never "will": the copy only happens when this birth is the first thing in the play session that uses the genetics dice.
+      It doesn't apply if ${esc(kid.first)} wasn't the first genetics event of their own session, or if something used the dice earlier in this session: another birth,
+      pressing Randomize or the pacifier in Create-a-Sim, or the game making new townies. Rolling the pacifier is exactly the workaround players use.
+      Before a couple's first child, their first baby can't be predicted.</p></details>` : "");
+}
+async function firstBornWire(A, B, fresh) {
+  const box = $("#fbNote");
+  if (!box || !A || !B || A.guid === B.guid) return;
+  const hood = current;
+  if (!fbState[hood] || fresh) {
+    try { fbState[hood] = await api(`/api/hood/${encodeURIComponent(hood)}/firstborn`); } catch { return; }
+    if (current !== hood || panel?.kind !== "baby") return;
+  }
+  const st = fbState[hood], el = $("#fbNote");
+  if (!el) return;
+  el.innerHTML = fbNoteHtml(st, A, B);
+  $("#fbAgain") && ($("#fbAgain").onclick = () => firstBornWire(A, B, true).then(() => toast("Checked your game's program folder again.")));
+  $("#fbManual") && ($("#fbManual").onchange = async e => {
+    try { fbState[hood] = await api(`/api/hood/${encodeURIComponent(hood)}/firstborn`, {confirmed: e.target.checked}); } catch (err) { toast(err.message, true); }
+    renderPanel();
+  });
+  $("#fbMode") && ($("#fbMode").onchange = e => {
+    const kid = fbEldest(A, B), f = panel.f3d;
+    if (!f) return;
+    f.firstborn = e.target.checked && kid ? kid.guid : "";
+    const had = !!f.data;
+    f.data = null;
+    renderPanel();
+    if (had || f.firstborn) f3dLoad(A, B);
+  });
+  // with a fix, or no shared child, First-Born mode is off
+  if (panel.f3d?.firstborn && (st.fix || !fbEldest(A, B))) { panel.f3d.firstborn = ""; panel.f3d.data = null; renderPanel(); }
 }
 function renderBabyPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">👶</span><div class="d-title"><h2 id="dName">Baby Planner</h2><p>See two Sims' children in 3D at every age, and their likely hair, eyes and skin: any Sims, townies included</p></div>` + closeBtn;
@@ -4161,23 +4392,30 @@ function renderBabyPanel() {
   let result = "";
   if (A && B && A.guid !== B.guid) {
     const kin = closeFamily(A.guid).has(B.guid);
-    const looks = A.genes?.hair && B.genes?.hair ? odds(A, B, "hair", HAIR_RANK).length * odds(A, B, "eyes", EYE_RANK).length : 0;
+    const looks = A.genes?.hair && B.genes?.hair ? odds(A, B, "hair").length * odds(A, B, "eyes").length : 0;
+    const ch = babyChances(A, B), men = A.gender === "Male" && B.gender === "Male";
+    const pairKey = [A.guid, B.guid].sort().join();
     result = `<div class="baby-card">` + (kin ? `<div class="banner" role="status">⚠ <div>${esc(A.first)} and ${esc(B.first)} are close family.</div></div>` : "")
+      + (ch.single ? `<div class="banner" role="status">ℹ️ <div>${esc(ch.single.gone.first)} passes on no genes (in the game only the Unsavory Charlatans do), so a baby with ${gw(ch.single.gone, "him", "her", "them")} is made from ${esc(ch.single.from.first)} alone: every colour and face part comes from ${gw(ch.single.from, "him", "her", "them")}, and the baby is always a ${ch.single.from.gender === "Female" ? "boy" : "girl"}.</div></div>` : "")
       + `<div class="parents">${parent(A)}<span class="plus">+</span>${parent(B)}</div>`
       + babyStatusHtml(A, B)
+      + (men ? `<div class="baby-carrier"><label>👽 Alien pregnancy: who's carrying? <select id="babyCarrier">${[A, B].map(x => `<option value="${x.guid}"${(babyCarrier[pairKey] || A.guid) === x.guid ? " selected" : ""}>${esc(x.first)}</option>`).join("")}</select></label>`
+        + `<span class="hint"> Two men can't try for a baby, but a man abducted by aliens can come back pregnant. The Sim carrying the baby is the game's "parent 1".</span></div>` : "")
+      + firstBornHtml(A, B)
       + f3dHtml(A, B)
       + `<h3 class="sec">Their children's colours</h3>`
-      + `<div class="looks-grid">${bars("Hair", odds(A, B, "hair", HAIR_RANK))}${bars("Eyes", odds(A, B, "eyes", EYE_RANK))}</div>`
+      + `<div class="looks-grid">${bars("Hair", odds(A, B, "hair"))}${bars("Eyes", odds(A, B, "eyes"))}</div>`
       + (skinOdds(A, B).length ? `<div class="looks-grid">${bars("Skin", skinOdds(A, B))}</div>` : "")
       + `<div style="margin-top:10px">`
       + fold("take", "👪 Who they might take after", looks ? "relatives with each likely look" : "", lookalikesHtml(A, B))
-      + fold("hidden", "🧬 Hidden colours they could carry", "", carriesHtml(A, B))
+      + fold("parts", "👃 Face parts: who they come from", "", facePartsHtml(A, B))
+      + fold("hidden", "🧬 Hidden colours and skin genes they could carry", "", carriesHtml(A, B))
       + fold("facts", "ℹ️ Good to know", "", babyFactsHtml(A, B))
-      + fold("how", "❓ How these estimates work", "", `<p class="hint" style="margin:0">These follow the game's own rules, read from its files. Each parent passes on one of their two genes for hair, eyes and skin, chosen at random. Which hair or eye colour shows depends on how strong the game makes each colour: black and brown hair beat blond and red, and dark brown, dark blue and alien eyes beat light blue, green and grey. Two colours of the same strength are a coin toss. Skin can be any tone between the two skin genes the baby gets, so a light and a dark parent can have a medium child. Dyed hair doesn't count, and elders' grey hair isn't passed on. EA's premade families don't always follow these rules. For more variety between brothers and sisters, roll the pacifier in Create-a-Sim before the birth.</p>`)
+      + fold("how", "❓ How these chances work", "", `<p class="hint" style="margin:0">These are the game's own rules, read from its program and checked against a real birth, so the chances are exact. Each parent passes on one of their two genes for hair, eyes and skin, at random. Which hair or eye colour shows depends on the strength the game gives each colour: black and brown hair beat blond and red; dark brown, dark blue and alien eyes beat light blue, green and grey. Two colours of the same strength are a coin toss, and custom colours follow their own strength. The skin is any tone between the tones picked from the two parents' skin. Each face part comes whole from one parent. Dyed hair doesn't count, and elders' grey hair isn't passed on. The mother counts as the game's "parent 1". What the game can't tell you in advance is which of these possibilities it will roll: that depends on its dice at the moment of birth.</p>`)
       + `</div></div>`;
   } else result = `<p class="hint">Choose two different Sims.</p>`;
   const chip = ([x, y]) => `<button class="chip-btn${x.guid === panel.a && y.guid === panel.b ? " on" : ""}" data-baby="${x.guid},${y.guid}">${esc(x.first)} &amp; ${esc(y.first)}</button>`;
-  $("#dBody").innerHTML = `<div class="baby-pick"><label>Parent 1 ${pick("babyA", panel.a)}</label><label>Parent 2 ${pick("babyB", panel.b)}</label></div>`
+  $("#dBody").innerHTML = `<div class="baby-pick"><label>One parent ${pick("babyA", panel.a)}</label><label>The other parent ${pick("babyB", panel.b)}</label></div>`
     + (couples.length ? `<div class="chips" aria-label="Couples in your households">${couples.slice(0, 6).map(chip).join("")}</div>`
       + (couples.length > 6 ? `<details class="more-couples"${couples.slice(6, 30).some(([x, y]) => x.guid === panel.a && y.guid === panel.b) ? " open" : ""}><summary>+ ${couples.length - 6} more couples</summary><div class="chips">${couples.slice(6, 30).map(chip).join("")}</div></details>` : "") : "")
     + result;
@@ -4185,6 +4423,8 @@ function renderBabyPanel() {
   $("#babyA").value = panel.a; $("#babyB").value = panel.b;
   $("#babyA").onchange = e => { panel.a = e.target.value; renderPanel(); };
   $("#babyB").onchange = e => { panel.b = e.target.value; renderPanel(); };
+  $("#babyCarrier") && ($("#babyCarrier").onchange = e => { babyCarrier[[panel.a, panel.b].sort().join()] = e.target.value; if (panel.f3d) panel.f3d.data = null; renderPanel(); });
+  firstBornWire(A, B);
   $("#dBody").querySelectorAll("[data-baby]").forEach(b => b.onclick = () => { [panel.a, panel.b] = b.dataset.baby.split(","); renderPanel(); });
   if (A && B && A.guid !== B.guid) f3dWire(A, B);
 }
@@ -4197,10 +4437,11 @@ function f3dHtml(A, B) {
   const sexSel = `<select id="f3dSex" aria-label="Girl or boy"><option value="">Girl or boy</option><option value="f"${st?.sex === "f" ? " selected" : ""}>Girl</option><option value="m"${st?.sex === "m" ? " selected" : ""}>Boy</option></select>`;
   return `<section class="f3d-hero" aria-label="3D faces">`
     + `<h3>👶 See their children in 3D</h3>`
-    + (st?.data ? `<p class="lead">${esc(A.first)} and ${esc(B.first)} on top, one of their possible children below at every age. Drag any face to turn them all.</p>`
-      : `<p class="lead">One possible child as a toddler, child, teen, adult and elder, made from ${esc(A.first)}'s and ${esc(B.first)}'s faces the way the game mixes them, with the game's own skin, eyes and hairstyles.</p>`)
+    + (st?.data?.first_born ? `<p class="lead"><b>Likely first baby of your next play session (First-Born Syndrome): a copy of ${esc(simsByGuid().get(st.firstborn)?.first || "their first child")}</b>, drawn from that child's own genes and saved faces. Only boy or girl is rolled again: use the switch to see either.</p>`
+      : st?.data ? `<p class="lead">${esc(A.first)} and ${esc(B.first)} on top, one of their possible children below at every age. Drag any face to turn them all.</p>`
+      : `<p class="lead">One possible child as a baby, toddler, child, teen, adult and elder, made from ${esc(A.first)}'s and ${esc(B.first)}'s saved faces the way the game mixes them, with the game's own skin, eyes and hairstyles.</p>`)
     + `<div class="f3d-bar">`
-    + (st?.data ? `<button class="btn primary" id="f3dRoll" title="Another possible child of the same parents">🎲 Another child</button>` : `<button class="btn primary big" id="f3dGo">Show 3D faces</button>`)
+    + (st?.data ? (st.data.first_born ? "" : `<button class="btn primary" id="f3dRoll" title="Another possible child of the same parents">🎲 Another child</button>`) : `<button class="btn primary big" id="f3dGo">Show 3D faces</button>`)
     + sexSel
     + (st?.data ? `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>`
       + `<button class="btn small" id="f3dBig" type="button" data-f3d-big="k3" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
@@ -4210,7 +4451,14 @@ function f3dHtml(A, B) {
     + (st?.data ? `<select id="f3dPose" aria-label="Head pose">${F3D_POSES.filter(([k]) => !k || st.data.poses?.includes(k)).map(([k, t]) => `<option value="${k}"${(st.pose || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>` : "")
     + (st?.data ? `<span class="f3d-outfit"><select id="f3dOutfit" aria-label="Outfits">${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${(st.outfit || "everyday") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
       + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind for the child at every age (the parents keep their own)">👕 Other outfits</button></span>` : "")
-    + `</div><div id="f3dProg"></div><div id="f3dOut">${st?.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`;
+    + (st?.data && !st.data.first_born ? `<label class="f3d-twins"><input type="checkbox" id="f3dTwins"${st.twins ? " checked" : ""}> Show possible twins</label>` : "")
+    + `</div>`
+    + (st?.data && !st.data.first_born ? `<details class="f3d-pins"${(st.pin || "").replace(/-/g, "") ? " open" : ""}><summary>📌 Choose who a face part comes from</summary>`
+      + `<p class="hint">Each face part comes whole from one parent. Pick one to see the children where it comes from that parent; the rest stay as rolled.</p><div class="f3d-pinrow">`
+      + GEN_REGIONS.map((r, i) => `<label>${esc(r === "brow" ? "brow" : r)} <select data-f3d-pin="${i}"><option value="-">Either</option>`
+        + [A, B].map(x => `<option value="${x.guid}"${f3dPinOf(st, i) === x.guid ? " selected" : ""}>${esc(x.first)}</option>`).join("") + `</select></label>`).join("")
+      + `</div></details>` : "")
+    + `<div id="f3dProg"></div><div id="f3dOut">${st?.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`;
 }
 /* Outfit kinds for the 3D faces: the child wears one picked from the game's catalog at each age (the same
    kind of outfit the game offers in Create-a-Sim), the parents wear their own as the game saved them. */
@@ -4226,10 +4474,19 @@ const F3D_POSES = [["", "🙂 Facing ahead"], ["down", "⤵ Looking down"], ["do
   ["tiltleft", "↖ Head tilted one way"], ["tiltright", "↗ Head tilted the other way"]];
 const F3D_OUTFITS = [["everyday", "👕 Everyday clothes"], ["formal", "🤵 Formal wear"], ["pyjamas", "😴 Pyjamas"],
   ["swimwear", "🩱 Swimwear"], ["athletic", "🏃 Athletic wear"], ["outerwear", "🧥 Outerwear"]];
+/* Pins are kept by Sim (guid per face part), and sent as the game's parent 1 / parent 2. */
+function f3dPinOf(st, i) { return st?.pins?.[i] || "-"; }
+function f3dPinParam(st, A, B) {
+  // parent 1 is the Sim carrying the baby: the woman, else (two men) the one chosen, as face3d.py decides
+  const p1 = A.gender === "Female" ? A.guid : B.gender === "Female" ? B.guid : babyCarrier[[A.guid, B.guid].sort().join()] || A.guid;
+  return GEN_REGIONS.map((r, i) => { const g = f3dPinOf(st, i); return g === "-" ? "-" : g === p1 ? "1" : "2"; }).join("");
+}
 function f3dWire(A, B) {
   const pair = A.guid + B.guid;
-  if (!panel.f3d || panel.f3d.pair !== pair) panel.f3d = {pair, seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: ""};
+  if (!panel.f3d || panel.f3d.pair !== pair) panel.f3d = {pair, seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: "", pins: {}, twins: false, firstborn: ""};
   const st = panel.f3d;
+  $("#f3dTwins") && ($("#f3dTwins").onchange = e => { st.twins = e.target.checked; f3dLoad(A, B); });
+  $("#dBody").querySelectorAll("[data-f3d-pin]").forEach(sel => sel.onchange = () => { st.pins[+sel.dataset.f3dPin] = sel.value; f3dLoad(A, B); });
   const go = () => f3dLoad(A, B);
   $("#f3dGo") && ($("#f3dGo").onclick = go);
   $("#f3dRoll") && ($("#f3dRoll").onclick = () => { st.seed = 1 + Math.floor(Math.random() * 1e9); st.style = ""; st.oseed = 0; go(); });
@@ -4271,7 +4528,11 @@ async function f3dLoad(A, B) {
       if (s.state === "ready") break;
       await new Promise(r => setTimeout(r, 700));
     }
-    const q = new URLSearchParams({seed: st.seed, sex: st.sex, style: st.style, outfit: st.outfit || "everyday", oseed: st.oseed || 0, pose: st.pose || ""});
+    const men = A.gender === "Male" && B.gender === "Male";
+    const pin = st.firstborn ? "" : f3dPinParam(st, A, B);
+    const q = new URLSearchParams({seed: st.seed, sex: st.sex, style: st.style, outfit: st.outfit || "everyday", oseed: st.oseed || 0, pose: st.pose || "",
+      carrier: men ? babyCarrier[[A.guid, B.guid].sort().join()] || A.guid : "", pin: /[12]/.test(pin) ? pin : "",
+      twins: st.twins && !st.firstborn ? 1 : 0, firstborn: st.firstborn || ""});
     const d = await api(`/api/face3d/${encodeURIComponent(current)}/${A.guid}/${B.guid}.json?${q}`);
     if (d.error) throw new Error(d.error);
     done = true; await poll;
@@ -4292,23 +4553,33 @@ function f3dShow(d, A, B) {
   const by = {};
   for (const [r, w] of Object.entries(d.regions)) (by[w] ||= []).push(r);
   const reg = ["A", "B", "both"].filter(w => by[w]).map(w => `<div class="from"><b>${w === "both" ? "A mix of both" : "From " + esc(who[w])}:</b> ${esc(by[w].join(", "))}</div>`).join("");
+  const nogenes = x => x.no_genes ? "passes on no genes" : "";
+  const role = i => [d.parent1 === "AB"[i] ? "Parent 1 · carries the baby" : "Parent 2", nogenes([A, B][i])].filter(Boolean).join(" · ");
   const big = (key, label) => `<button type="button" class="f3d-zoom" data-f3d-big="${key}" title="Bigger view" aria-label="Bigger view of ${esc(label)}">⤢</button>`;
   const parent = (p, i) => `<figure>${d.parents?.[i] ? `<canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(p.first)}, from their saved face"></canvas>${big("p" + i, p.first)}`
-      : faceHtml(p, "big", true)}<figcaption><b>${esc(p.first)}</b><br>${i ? "Parent 2" : "Parent 1"}</figcaption></figure>`;
+      : faceHtml(p, "big", true)}<figcaption><b>${esc(p.first)}</b><br>${esc(role(i))}</figcaption></figure>`;
   const kid = d.sex === "f" ? "daughter" : "son";
   out.innerHTML = `<div class="f3d-tree">`
     + `<div class="f3d-par" role="group" aria-label="The parents">${parent(A, 0)}<div class="wed" aria-hidden="true"><span>♥</span></div>${parent(B, 1)}</div>`
     + `<div class="f3d-down" aria-hidden="true"></div>`
     + `<div class="f3d-kids" role="list" style="--n:${d.stages.length}">` + d.stages.map((s, i) =>
       `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="Their ${kid} as ${esc(aAge(s.age))}"></canvas>${big("k" + i, `their ${kid} as ${aAge(s.age)}`)}<figcaption>${esc(s.age)}</figcaption></figure>`).join("")
-    + `</div></div>`
+    + `</div>`
+    + (d.twin ? `<p class="f3d-twinhead">👯 And a possible twin (${d.twin.sex === "f" ? "a girl" : "a boy"}): ${esc(d.twin.hair.toLowerCase())} hair · ${esc(f3dEye(d.twin.eyes))} eyes · ${esc((d.twin.skin_name || "tone " + d.twin.skin).toLowerCase())} skin</p>`
+      + `<div class="f3d-kids" role="list" style="--n:${d.twin.stages.length}">` + d.twin.stages.map((s, i) =>
+        `<figure role="listitem"><canvas width="264" height="320" data-f3dt="${i}" aria-label="The twin as ${esc(aAge(s.age))}"></canvas><figcaption>${esc(s.age)}</figcaption></figure>`).join("") + `</div>` : "")
+    + `</div>`
     + `<div class="f3d-desc"><div class="looks">${d.sex === "f" ? "👧 Their daughter" : "👦 Their son"}, at every age · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · ${esc((d.skin_name || "tone " + d.skin).toLowerCase())} skin</div>`
     + (d.carries?.hair || d.carries?.eyes ? `<div class="hint">Also carries ${[d.carries.hair ? `${esc(d.carries.hair.toLowerCase())} hair` : "", d.carries.eyes ? `${esc(d.carries.eyes.toLowerCase())} eyes` : ""].filter(Boolean).join(" and ")} (hidden, for their own children)</div>` : "")
     + reg
-    + `<small class="hint">An estimate: the game picks at random when the baby is born.</small></div>`;
+    + (d.dominant?.length ? `<div class="hint">Dominant face parts (favoured in their own children): ${esc(d.dominant.join(", "))}</div>` : "")
+    + (d.custom && Object.keys(d.custom).length ? `<div class="hint">Custom ${esc(Object.keys(d.custom).join(" and "))} colour: drawn with the nearest game colour.</div>` : "")
+    + `<small class="hint">${d.first_born ? "A copy of their first child's genes and face; boy or girl is still 50/50."
+      : "The game's real baby will be one of these possibilities: it rolls them with its own dice at the birth. 🎲 Another child shows another."}</small></div>`;
   const ref = f3dRef(d);
   const views = f3dViews = [...out.querySelectorAll("canvas[data-f3d]")].map((c, i) => f3dView(c, d.stages[i], ref))
-    .concat([...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp], ref)));
+    .concat([...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp], ref)))
+    .concat([...out.querySelectorAll("canvas[data-f3dt]")].map(c => f3dView(c, d.twin.stages[+c.dataset.f3dt], ref)));
   f3dExpress();
   $("#f3dSave").onclick = () => f3dSave(out, d, A, B);
   $("#f3dReal").onclick = () => { store.set("f3dReal", !store.get("f3dReal", false)); renderPanel(); };
@@ -4722,7 +4993,7 @@ function f3dBig(d, A, B, key) {
    share that look, nearest family first, shown at every life stage the tracker has a picture of.
    Real portraits from the save; the game builds the face itself, so this is a family resemblance. */
 function lookalikesHtml(A, B) {
-  const sims = simsByGuid(), hair = odds(A, B, "hair", HAIR_RANK), eyes = odds(A, B, "eyes", EYE_RANK);
+  const sims = simsByGuid(), hair = odds(A, B, "hair"), eyes = odds(A, B, "eyes");
   if (!hair.length || !eyes.length) return "";
   const looks = [];
   for (const [h, hp] of hair) for (const [e, ep] of eyes) looks.push({h, e, p: hp * ep / 100});
@@ -4774,7 +5045,7 @@ function lookalikesHtml(A, B) {
 }
 function babyHtml(a, b) {
   const line = babyLine(a, b);
-  return line ? `<div class="baby">👶 <b>Their children (estimate):</b> ${esc(line)} <button class="btn link small" data-baby-open="${a.guid},${b.guid}" style="padding:0">Baby Planner ›</button></div>` : "";
+  return line ? `<div class="baby">👶 <b>Their children (chances):</b> ${esc(line)} <button class="btn link small" data-baby-open="${a.guid},${b.guid}" style="padding:0">Baby Planner ›</button></div>` : "";
 }
 let pickQ = "";
 function renderMatchPicker() {
@@ -5246,13 +5517,15 @@ async function renderHealthPanel() {
   $("#dActions").innerHTML = ""; setTabs([]);
   $("#dBody").innerHTML = `<p class="hint">Checking…</p>`;
   let res;
-  let bk = null;
-  try { [res, , bk] = await Promise.all([api(`/api/hood/${encodeURIComponent(current)}/health`), loadHealth(),
-                                          api(`/api/hood/${encodeURIComponent(current)}/backups`).catch(() => null)]); }
+  let bk = null, fb = null;
+  try { [res, , bk, fb] = await Promise.all([api(`/api/hood/${encodeURIComponent(current)}/health`), loadHealth(),
+                                          api(`/api/hood/${encodeURIComponent(current)}/backups`).catch(() => null),
+                                          api(`/api/hood/${encodeURIComponent(current)}/firstborn`).catch(() => null)]); }
   catch (e) { $("#dBody").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
   if (panel?.kind !== "health") return;
   const findings = res.findings;
-  const loc = healthSummary.locations[curLoc] || [];
+  if (fb) fbState[current] = fb;
+  const loc = (healthSummary.locations[curLoc] || []).concat(fb?.install ? [fbFinding(fb)] : []);
   const warns = (findings || []).filter(f => f.level === "warn").concat(loc.filter(f => f.level === "warn"));
   let html = findings === null
     ? `<div class="banner">ℹ <div>This neighborhood hasn't been checked yet. It's checked each time you save it in the game.</div></div>`
@@ -5277,6 +5550,24 @@ async function renderHealthPanel() {
   $("#dBody").innerHTML = html;
 }
 $("#healthBtn").onclick = () => data && openPanel({kind: "health"});
+/* One Health Check row: is a First-Born Syndrome fix installed in the game that plays this neighborhood? */
+function fbFinding(fb) {
+  const found = fb.fix ? (fb.fix === "official" ? "fixed in your game's version" : fb.fix === "manual" ? "you've said it's fixed another way" : FB_NAME[fb.fix] + " found") : "";
+  return {level: "info", title: `First-Born fix: ${found ? "found" : "not found"}`, names: [],
+    detail: found ? `${found[0].toUpperCase() + found.slice(1)}, so every baby gets fresh genetics dice.`
+      : "Without a fix, the first baby born each time you load the game copies the couple's first child (same colours and face).",
+    advice: found ? "" : "Install TS2 Extender (github.com/LazyDuchess/TS2-Extender) or Sims2RPC. The 👶 Baby Planner has the links and shows the likely copy."};
+}
+/* The custom content panel's "Game mods" list: mod files in the game's own program folder (not Downloads). */
+function ccGameModsHtml(gm) {
+  if (!gm?.install) return "";
+  const fix = gm.fix ? `✅ First-Born fix: ${gm.fix === "official" ? "fixed in your game's version" : gm.fix === "manual" ? "you've said it's fixed another way" : FB_NAME[gm.fix] + " found"}`
+    : "☐ First-Born fix not found (see 👶 Baby Planner)";
+  return `<section class="cc-group"><h3>🎮 Game mods (in the game folder) <span class="count">${gm.mod_files.length}</span></h3>`
+    + `<p>Mods that go next to the game's program instead of in Downloads. ${esc(fix)}.</p>`
+    + (gm.mod_files.length ? `<ul>${gm.mod_files.map(f => `<li><code>${esc(f.name)}</code> <small class="hint">${esc(when(f.modified))}</small></li>`).join("")}</ul>` : `<p class="hint">None found.</p>`)
+    + `<p class="hint">Listed from <code>${esc(gm.tsbin || "")}</code>: the tracker only reads the file names there.</p></section>`;
+}
 function ccHtml(r) {
   const d = r.downloads, size = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
   const lines = [!d.exists ? "There's no Downloads folder, so no custom content is installed in this game."
@@ -6081,7 +6372,7 @@ function renderHelpPanel() {
     <p><b>Hidden skills &amp; abilities</b>: each Sim's Overview also shows what the game keeps out of sight: fitness, dance skill, influence, Apartment Life reputation, painting, writing, meditation, homework and pool practice, alien abductions, grilled cheese eaten, Tai Chi, breakdancing, fire dancing, a witch's good or evil magic, and what they've learned (from their memories). Fitness and the learned list match the game; the others can't be seen anywhere in the game, so they couldn't be compared.</p>
     <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a Partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
     <h3>👶 Baby Planner</h3>
-    <p>Click <b>👶 Baby Planner</b> in the toolbar, pick any two Sims, townies included (or one of your couples), and see the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). Colour chances are an estimate based on the genes in your save.</p>
+    <p>Click <b>👶 Baby Planner</b> in the toolbar, pick any two Sims, townies included (or one of your couples), and see the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). The chances are exact: the game's own rules, read from its program and checked against a real birth, applied to the genes in your save (including which parent each face part comes from, and custom colours). What no one can know in advance is which of them the game's dice will land on. The <b>First-Born fix</b> note says whether a mod that fixes First-Born Syndrome (TS2 Extender or Sims2RPC) is in your game's program folder; without one, <b>First-Born mode</b> shows the likely copy of the couple's first child. <b>See their children in 3D</b> shows one possible child at every age from baby to elder; 📌 chooses who a face part comes from, and <b>Show possible twins</b> adds a second.</p>
     <p><b>Who they might take after</b> shows, for each likely look (hair and eye colour, with its chance), the relatives who share it: the couple's own children first, then the parents, half-brothers and sisters, grandparents, aunts and uncles. You see every life-stage picture the tracker has of them; click one to see it bigger. The game shapes each baby's face from both parents itself, so this is a family resemblance rather than a photo of the baby.</p>
     <h2 class="help-group" id="hg3">Neighborhood</h2>
     <h3>📷 Album</h3>
