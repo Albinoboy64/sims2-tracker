@@ -47,6 +47,7 @@ local GROWN = {[16] = true, [19] = true, [51] = true, [64] = true}
 
 local every, since_lot, next_live, next_scan, next_want = 5, nil, 0, 0, 0
 local sims, nsims, notsim = {}, 0, {}     -- object id -> neighbour id (Sims on this lot); objects that aren't Sims
+local people0, npeople0 = {}, 0           -- people with no neighbour id on this lot (a Shrink can be one): asked again each scan
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
 -- for this lot visit: last aspiration per neighbour id, when each Shrink was last seen, the lot_ready line
 local asp_seen, npc_seen, ready_name = {}, {}, nil
@@ -187,6 +188,8 @@ end
 -- row where the last one stopped (game test 2: the Sim Shrink stood past the first 2,000).
 local scan_x = 0
 local function scan()
+  -- a person with no neighbour id may not be a Shrink yet when first seen (still arriving): look again each scan
+  for id in pairs(people0) do check_npc(id, 0) end
   local tiles = world("GetObjectsOnTile")
   local X = ask(world("GetNumTilesX")) or 0
   local Y = ask(world("GetNumTilesY")) or 0
@@ -209,7 +212,10 @@ local function scan()
               if nsims < 40 then sims[id] = nid; nsims = nsims + 1; check_npc(id, nid) end
             else
               -- a person without a neighbour id (0) is still looked at; anything that didn't answer isn't asked again
-              if type(nid) == "number" then check_npc(id, nid) end
+              if type(nid) == "number" then
+                check_npc(id, nid)
+                if npeople0 < 20 then people0[id] = true; npeople0 = npeople0 + 1 end
+              end
               notsim[id] = true
             end
           end
@@ -361,7 +367,7 @@ end
 local function event(name)
   where = name
   append("session.jsonl", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":' .. esc(name .. "_loaded") .. '}')
-  sims, nsims, notsim = {}, 0, {}
+  sims, nsims, notsim, people0, npeople0 = {}, 0, {}, {}, 0
   asp_seen, npc_seen, ready_name, scan_x = {}, {}, nil, 0
   scans, scan_seen, scan_err, visitors, nvisitors = 0, 0, nil, {}, 0
   next_live, next_scan, next_want = 0, 0, 0
@@ -387,6 +393,7 @@ if Delegates ~= nil then
     if since_lot >= next_scan or since_lot >= next_live then
       local paused, mode = ask(GetSimulatorGlobal, 17), ask(GetSimulatorGlobal, 19)
       if paused ~= 0 or mode ~= 0 then        -- paused, another mode, leaving the lot, or no answer: wait
+        for k in pairs(npc_seen) do npc_seen[k] = up end   -- time paused doesn't end a Shrink's visit
         next_live = since_lot + 2
         if next_scan < next_live then next_scan = next_live end
         return

@@ -367,6 +367,23 @@ class Bridge(unittest.TestCase):
         self.write("session.jsonl", '{"t":1764680000,"event":"lot_loaded"}\n{"t":1764680000,"event":"rm -rf"}\n')
         self.assertEqual(bridge.read_sessions(self.tmp), [{"t": 1764680000.0, "event": "lot_loaded"}])
 
+    def test_sessions_read_once_until_the_file_changes(self):
+        """Review M5: every challenge request reads session.jsonl; it's read again only when it changes."""
+        self.write("session.jsonl", '{"t":1764680000,"event":"lot_loaded"}\n')
+        reads = []
+        real = bridge._lines
+        bridge._lines = lambda p: reads.append(p) or real(p)
+        try:
+            a, b = bridge.read_sessions(self.tmp), bridge.read_sessions(self.tmp)
+            self.assertEqual((a, len(reads)), (b, 1))
+            a.append("changed by a caller")
+            self.assertEqual(len(bridge.read_sessions(self.tmp)), 1, "a caller's change reached the kept copy")
+            self.write("session.jsonl", '{"t":1764680000,"event":"lot_loaded"}\n{"t":1764680100,"event":"hood_loaded"}\n')
+            self.assertEqual([x["event"] for x in bridge.read_sessions(self.tmp)], ["lot_loaded", "hood_loaded"])
+            self.assertEqual(len(reads), 2)
+        finally:
+            bridge._lines = real
+
     def test_events_read_strictly(self):
         T = 1764680000
         lines = [

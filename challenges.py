@@ -891,10 +891,13 @@ class _Run:
         return self.c["ended"] is None or t <= self.c["ended"]
 
     def _live_asp(self):
-        """Aspiration changes the bridge saw in the game (Re-Nu-You), of Sims living here then."""
+        """Aspiration changes the bridge saw in the game (Re-Nu-You), of Sims living here then. A change made during a
+        lot visit the game didn't save (a reload) was undone with it, so it doesn't count."""
+        undone = [w for f in {v["family"] for v in self.ctx.loads} for w in reloads(self.ctx, f)]
         return [r for r in self.ctx.of_field("event")
                 if r["old"] == "aspiration" and self._in_time(r["stamp"])
-                and _lived(self.spans, r["subject"], _when(r["stamp"]))]   # "aspiration_free": University's, not counted
+                and _lived(self.spans, r["subject"], _when(r["stamp"]))   # "aspiration_free": University's, not counted
+                and not any(t <= r["stamp"] <= end for t, end in undone)]
 
     def _asp_award(self, it, r, check):
         detail = r["new"] if r["field"] == "event" else f"{r['old']} to {r['new']}"

@@ -137,11 +137,24 @@ def _id(x):
     return int(n) if n is not None and n == int(n) else None
 
 
+_SESSIONS = {}   # session.jsonl path -> (size, modified, lines read): read again only when the file changes
+
+
 def read_sessions(user_dir):
     """[{"t", "event"}] with real times, from session.jsonl. Bridge 3's "lot_ready" lines also carry
-    "family", "lot" and "folder" (the neighborhood folder code from a household Sim's name)."""
+    "family", "lot" and "folder" (the neighborhood folder code from a household Sim's name). Every challenge
+    request asks for these, so the lines are kept until the file's size or modified time changes."""
+    path = os.path.join(user_dir, FOLDER, "session.jsonl")
+    try:
+        st = os.stat(path)
+        key = (st.st_size, st.st_mtime_ns)
+    except OSError:
+        key = None
+    got = _SESSIONS.get(path)
+    if key is not None and got and got[0] == key:
+        return list(got[1])
     out = []
-    for d in _lines(os.path.join(user_dir, FOLDER, "session.jsonl")):
+    for d in _lines(path):
         ev = d.get("event")
         t = _time(d.get("t"))
         if ev in ("game_started", "hood_loaded", "lot_loaded") and t:
@@ -149,7 +162,11 @@ def read_sessions(user_dir):
         elif ev == "lot_ready" and t:
             out.append({"t": t, "event": ev, "family": _id(d.get("family")), "lot": _id(d.get("lot")),
                         "folder": folder_of(d.get("name"))})
-    return out
+    if key is not None:
+        if len(_SESSIONS) > 8:
+            _SESSIONS.clear()
+        _SESSIONS[path] = (key, out)
+    return list(out)
 
 
 def lot_visits(sessions, folder):

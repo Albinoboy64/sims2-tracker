@@ -454,6 +454,16 @@ class GameEventTests(unittest.TestCase):
         live_only = scored(self.ctx, item("game_event", points=-1, opts={"event": "aspiration"}))
         self.assertEqual([(a["sim"], a["when"]) for a in live_only["items"][0]["awards"]], [(D, 500)])
 
+    def test_renuyou_undone_by_a_reload_doesnt_count(self):
+        """Review M3: a Re-Nu-You seen live in a lot visit that ended without a save was undone by the reload."""
+        self.ctx.changes += [game(D, 1200, "aspiration", "Knowledge → Fortune"),     # in the unsaved visit
+                             game(D, 2200, "aspiration", "Fortune → Family")]        # in the saved one
+        self.ctx.loads = [{"t": 1000, "family": 1, "lot": 1, "end": 1500}, {"t": 2000, "family": 1, "lot": 1, "end": 2600}]
+        self.ctx.plays = [(1, 2300)]
+        self.assertEqual([a["when"] for a in self.asp()["items"][0]["awards"]], [2200])
+        live_only = scored(self.ctx, item("game_event", points=-1, opts={"event": "aspiration"}))
+        self.assertEqual([a["when"] for a in live_only["items"][0]["awards"]], [2200])
+
     def test_renuyou_teens_count_and_growing_up_doesnt(self):
         self.ctx.sims[F]["age"] = "Teen"
         self.ctx.changes += [saved(F, 500, "aspiration", "Grow Up", "Knowledge"),

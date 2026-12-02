@@ -395,6 +395,42 @@ class BridgeEventsTest(unittest.TestCase):
         self.frames(10)
         self.assertEqual([x["nid"] for x in self.events("aspiration")], [24, 22])
 
+    def test_shrink_lost_then_paused_counts_once(self):
+        """Review M1: the game stops answering for the Shrink, then the player pauses for over 10 minutes. Time paused
+        doesn't end the visit, so the Shrink answering again afterwards is the same visit."""
+        self.sims[400] = {"name": "NPC - Unique - Therapist - AspirationFailure", 31: 70, 155: self.SHRINK}
+        self.fire("lot")
+        self.frames(40)
+        self.assertEqual(len(self.events("npc")), 1)
+        self.away.add(400)
+        self.frames(35)
+        self.glob[17] = 1                  # paused for 12 minutes
+        self.frames(720)
+        self.glob[17] = 0
+        self.away.discard(400)
+        self.frames(70)
+        self.assertEqual(len(self.events("npc")), 1, "counted again after a pause")
+        # a real second visit, later in the same lot visit, still counts
+        self.away.add(400)
+        self.frames(700)
+        self.away.discard(400)
+        self.frames(70)
+        self.assertEqual(len(self.events("npc")), 2)
+
+    def test_shrink_without_a_neighbour_id_is_looked_at_again(self):
+        """Review M2: a person with neighbour id 0 whose visitor type isn't the Shrink's yet when first seen (still
+        arriving) is asked again at each scan, so the Shrink is noted once it is one."""
+        self.sims[402] = {"name": "NPC - Unique - Therapist - AspirationFailure", 31: 0, 155: 0}
+        self.fire("lot")
+        self.frames(40)
+        self.assertEqual(self.events("npc"), [])
+        self.sims[402][155] = self.SHRINK
+        self.frames(35)
+        e = self.events("npc")
+        self.assertEqual([x["nid"] for x in e], [0])
+        self.frames(100)
+        self.assertEqual(len(self.events("npc")), 1, "noted once")
+
     def test_shrink_found_on_a_crowded_lot(self):
         """Game test 2: a big lot has more than 2,000 objects, and the Shrink stood past them. The scan goes on from
         where it stopped, so the whole lot is covered; a Shrink that gives no neighbour id still counts."""
