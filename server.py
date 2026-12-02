@@ -39,6 +39,7 @@ import qr
 import modchanges
 import phone
 import face3d
+from challenges import legacy_roles
 import bridge
 import gamemods
 import live
@@ -672,33 +673,6 @@ def college_text(s):
         return ""
     return ", ".join(x for x in (c.get("major") and c["major"] + " major",
                                   c.get("semester") and "semester %d of 8" % c["semester"]) if x)
-
-
-def legacy_roles(sims, founder, notes):
-    """{guid: (role, generation)} for a legacy family, the same way the tracker's page works
-    it out: the founder's descendants generation by generation, plus spouses who married in."""
-    out = {}
-    if founder not in sims:
-        return out
-    gens, seen = [[founder]], {founder}
-    while len(gens) < 12:
-        nxt = []
-        for g in gens[-1]:
-            for c in (sims[g].get("tree") or {}).get("children", []):
-                if c in sims and c not in seen:
-                    seen.add(c)
-                    nxt.append(c)
-        if not nxt:
-            break
-        gens.append(nxt)
-    for i, gen in enumerate(gens):
-        for g in gen:
-            heir = (notes.get(g) or {}).get("heir") == "Yes"
-            out[g] = ("Founder" if i == 0 else "Heir" if heir else "Spare", i + 1)
-            for sp in (sims[g].get("tree") or {}).get("spouses", []):
-                if sp in sims and sp not in seen and sp not in out:
-                    out[sp] = ("Spouse", i + 1)
-    return out
 
 
 # The layout of PleasantSims' widely shared Sims 2 rotation spreadsheet (pleasantsims.com): one row per Sim,
