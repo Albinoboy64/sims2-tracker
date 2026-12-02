@@ -21,6 +21,12 @@ from ts2gen import rig as _rig
 # still lists the bug). If EA ever ships a fix, one line here makes the note say so for those installs.
 OFFICIAL_FBS_FIX = {}
 
+# Install kind -> why TS2 Extender isn't offered there. Checked in the owner's game on 2 Dec 2026: with TS2 Extender
+# 1.0.0 (TS2ExtenderUC.asi + dsound.dll) the EA app's Ultimate Collection quit at start, before its window opened, and
+# started again once the tracker's Undo had put the files back. The Legacy Collection runs it fine.
+NO_EXTENDER = {"ultimate-ea": "TS2 Extender stops the EA app's Ultimate Collection from starting (tried in the game on "
+                              "2 December 2026), so the tracker doesn't offer it for this edition."}
+
 LINKS = {"extender": "https://github.com/LazyDuchess/TS2-Extender",
          "rpc": "https://db.modthesims.info/d/648220"}
 
@@ -133,6 +139,7 @@ def scan(install, confirmed=False, exe=None):
     else:
         out["fix"] = None
     out["confirmed"] = bool(confirmed)
+    out["blocked"] = NO_EXTENDER.get(base["kind"])
     out["links"] = LINKS
     return out
 
@@ -193,6 +200,10 @@ def note(state, record=None, bridge_version=None, latest=None):
     An update is only suggested when both versions are known for sure."""
     out = {"kind": None, "installed": None, "version_from": None, "latest": (latest or {}).get("version")}
     if not state.get("install"):
+        return out
+    if state.get("blocked"):   # TS2 Extender stops this edition starting: never suggested; if it's there, say to undo it
+        if state.get("extender"):
+            out["kind"] = "remove"
         return out
     if state.get("extender"):
         rec = record if record and record.get("version") and state.get("tsbin") else None

@@ -303,6 +303,17 @@ class Note(unittest.TestCase):
         self.assertIsNone(gamemods.note(ext, None, "0.9.2", None)["kind"])                      # latest not looked up yet
         self.assertIn("First-Born Syndrome (the game's broken random number generator)", gamemods.FIXES["extender"]["fixes"])
 
+    def test_not_offered_where_it_stops_the_game(self):
+        """v6.79: TS2 Extender stopped the EA app's Ultimate Collection from starting (tried in game): never offered there,
+        and if it's there the note says to undo it. The Legacy Collection and the disc game are unchanged."""
+        st = {"install": "x", "extender": False, "rpc": False, "fix": None, "tsbin": None, "mod_files": [],
+              "blocked": gamemods.NO_EXTENDER["ultimate-ea"]}
+        self.assertIsNone(gamemods.note(st)["kind"])
+        self.assertEqual(gamemods.note({**st, "extender": True, "fix": "extender"}, None, "0.9", {"version": "1.0.0"})["kind"], "remove")
+        self.assertEqual(gamemods.install_kind(r"C:\Program Files\EA Games\The Sims 2 Ultimate Collection"), "ultimate-ea")
+        for kind in ("legacy-steam", "legacy-ea", "disc"):
+            self.assertNotIn(kind, gamemods.NO_EXTENDER)
+
 
 class Bridge(unittest.TestCase):
     def setUp(self):

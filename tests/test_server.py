@@ -283,6 +283,41 @@ class ServerTests(TempCase):
         # First-Born mode only for a child of both Sims
         self.assertEqual(self.req("GET", f"/api/face3d/{self.home}/0000a001/0000a002.json?firstborn=zz")[0], 400)
 
+    def test_ts2_extender_isnt_offered_for_the_ea_app_ultimate_collection(self):
+        """v6.79: it stopped that edition from starting in the owner's game. No note, no install (and no download);
+        if it's there anyway, the note says to undo it."""
+        import os
+        import face3d
+        import gamemods
+        import modinstall
+        import server
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley", "families": [], "sims": [], "rels": []})
+        os.makedirs(os.path.join(self.hoods_dir, "N001"))
+        open(os.path.join(self.hoods_dir, "N001", "N001_Neighborhood.package"), "wb").close()
+        install = os.path.join(self.tmp, "EA Games", "The Sims 2 Ultimate Collection")
+        tsbin = os.path.join(install, "Fun with Pets", "SP9", "TSBin")
+        os.makedirs(tsbin)
+        with open(os.path.join(tsbin, "Sims2EP9.exe"), "wb") as f:
+            f.write(b"MZ")
+
+        def no_network(*a, **k):
+            raise AssertionError("downloaded for an edition it isn't offered for")
+        for mod, name, new in ((face3d, "install_for", lambda location: install), (modinstall, "_get", no_network),
+                               (server, "game_start_time", lambda: None)):
+            self.addCleanup(setattr, mod, name, getattr(mod, name))
+            setattr(mod, name, new)
+        self.addCleanup(gamemods._cache.clear)
+        st = self.req("GET", f"/api/hood/{self.home}/firstborn")[1]
+        self.assertIsNone(st["note"]["kind"])
+        self.assertIn("Ultimate Collection from starting", st["blocked"])
+        code, res = self.req("POST", "/api/gamemods", {"hood": self.home, "action": "prepare"})
+        self.assertEqual(code, 409)
+        self.assertIn("starting", res["error"])
+        with open(os.path.join(tsbin, "TS2Extender.ini"), "w") as f:
+            f.write("[General]\n")
+        gamemods._cache.clear()
+        self.assertEqual(self.req("GET", f"/api/hood/{self.home}/firstborn")[1]["note"]["kind"], "remove")
+
     def test_ts2_extender_note_install_undo_and_bridge(self):
         """v6.74: the main-screen note, "Do it for me" (download stubbed, fake game folder), Undo, the bridge, Not now."""
         import os

@@ -291,6 +291,12 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   deleted), and 🧵 Custom Content → Game mods has **↩ Undo**, which puts your game
   back exactly. If the game is in Program Files, Windows asks your permission
   (the prompt names Python, which the tracker runs on). The game must be closed.
+  **Not on the EA app's Ultimate Collection:** tried in the game on 2 December
+  2026, TS2 Extender stopped that edition from starting (it closed before its
+  window opened, and started again after **↩ Undo**). The tracker doesn't offer
+  it there, and if it finds it installed, it says so and points you to Undo.
+  That edition has no tracker bridge either; for the First-Born fix, Sims2RPC
+  works with it. The Legacy Collection runs TS2 Extender fine.
   **Tracker bridge:** an optional small script for TS2 Extender (TS2Tracker.lua)
   that only reads: the status line shows whether you're on a lot or in the
   neighborhood view, and typing `trackernote` and a note in the cheat console
@@ -714,7 +720,10 @@ data folder.
   (dsound.dll) doesn't count. `modinstall.py` installs TS2 Extender: GitHub's
   API names the latest release and each zip's SHA-256 (`digest`); the zip for
   the Legacy Collection (`.LC.zip`: `TS2Extender.asi`, `wininet.dll`) or the
-  Ultimate Collection (`.UC.zip`: `TS2ExtenderUC.asi`, `dsound.dll`) is checked,
+  Ultimate Collection (`.UC.zip`: `TS2ExtenderUC.asi`, `dsound.dll`; not offered
+  for the EA app's Ultimate Collection, `gamemods.NO_EXTENDER`: with 1.0.0 its
+  Sims2EP9.exe cleared its logs and quit before making its window, with no crash
+  report, until Undo put the files back) is checked,
   unpacked (only `TSBin`, `TSData`, `Documents`), then `TSBin`/`TSData` go in the
   folder holding the real Sims2EP9.exe (Legacy `EP9`, Ultimate `Fun with
   Pets\SP9`) and `Documents` into the game's save folder. Backups go to

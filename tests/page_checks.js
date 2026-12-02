@@ -701,6 +701,24 @@
       finally { instances = was; }
     });
 
+    await check("v6.79: TS2 Extender isn't offered for the EA app's Ultimate Collection, and if it's there, Undo is", async () => {
+      const blocked = "TS2 Extender stops the EA app's Ultimate Collection from starting.";
+      const base = {install: "C:/EA Games/The Sims 2 Ultimate Collection", location: "C:/Docs/UC", tsbin: "C:/EA Games/The Sims 2 Ultimate Collection/Fun with Pets/SP9/TSBin",
+                    fixes: {}, links: {extender: "e", rpc: "r"}, mod_files: [], bridge: {installed: false}, backups: [], blocked, edition: "Ultimate Collection · EA app"};
+      const saved = fbState[current];
+      try {
+        fbState[current] = {...base, fix: null, note: {kind: null}}; renderModsNote();
+        eq(q("#modsNote").innerHTML, "", "no install note");
+        ok(!/Install it for me/.test(gmManageHtml(fbState[current])) && /stops the EA app/.test(gmManageHtml(fbState[current])), "Game mods offers it");
+        ok(!/data-gm="doit"/.test(fbNoteHtml(fbState[current], {}, {})) && /Sims2RPC/.test(fbNoteHtml(fbState[current], {}, {})), "the Baby Planner offers it");
+        ok(/Sims2RPC/.test(fbFinding(fbState[current]).advice), "the Health Check suggests it");
+        fbState[current] = {...base, fix: "extender", extender: true, note: {kind: "remove"}, backups: [{name: "20261202-145716", version: "1.0.0"}]}; renderModsNote();
+        ok(/stops this edition/.test(q("#modsNote").textContent) && q('#modsNote [data-gm="manage"]'), "the note doesn't say to undo it");
+        ok(/data-gm="undo"/.test(gmManageHtml(fbState[current])) && !/Reinstall/.test(gmManageHtml(fbState[current])), "Game mods: Undo only");
+        eq(fbFinding(fbState[current]).level, "warn", "the Health Check warns");
+      } finally { fbState[current] = saved; renderModsNote(); }
+    });
+
     await check("nothing on the page ran from a name", async () => {
       ok(!q("img[src='x']") && !window.__pwned, "a name ran as HTML somewhere");
     });
