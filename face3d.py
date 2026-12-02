@@ -108,9 +108,21 @@ HAIR_BAD = ("hat", "bald", "cap", "helmet", "hood", "bandana", "scarf", "costume
 def gz_props(d):
     """{name: value} from a binary property set (catalog parts, a Sim's AGED record): u32 type, u32 name
     length, name, value (u32 length + text, a float, or a u32). Each name is read exactly by its length (the
-    byte after it can look like part of a name: a 36-character ID's length byte is "$")."""
+    byte after it can look like part of a name: a 36-character ID's length byte is "$").
+    The XML form (Maxis's own Sims that the game hasn't saved again, e.g. in the Legacy Collection's first
+    neighborhoods: <AnyUint32 key="gender" ...>1</AnyUint32>) is read too."""
     out = {}
-    types = {b"\x18\xea\x8b\x0b": "s", b"\x08\x87\xc7\xab": "f", b"\xf7\xe4\x61\xeb": "u"}
+    if d[:64].lstrip().startswith(b"<"):
+        for m in re.finditer(rb'<Any(\w+)\s+key="([a-z][a-z0-9_$?]*)"[^>]*>([^<]*)</Any\w+>', d):
+            kind, name, raw = m.group(1).decode().lower(), m.group(2).decode(), m.group(3).decode("latin1", "replace").strip()
+            try:
+                val = int(raw, 0) if kind.startswith(("uint", "sint", "int")) else float(raw) if kind.startswith("float") \
+                    else raw.lower() == "true" if kind.startswith("bool") else raw
+            except ValueError:
+                val = raw
+            out.setdefault(name, val)
+        return out
+    types ={b"\x18\xea\x8b\x0b": "s", b"\x08\x87\xc7\xab": "f", b"\xf7\xe4\x61\xeb": "u"}
     for m in re.finditer(rb"(\x18\xea\x8b\x0b|\x08\x87\xc7\xab|\xf7\xe4\x61\xeb)([\x01-\x40])\x00\x00\x00", d):
         n_len = m.group(2)[0]
         v = m.end() + n_len
@@ -1384,10 +1396,11 @@ def character_info(charfile):
     ageds, refs = [], []
     for t, g, i, i2, off, size, comp in _package_index(charfile):
         if t == T_AGED:
-            d = read_res(charfile, off, size, comp); k = d.find(b"gender")
-            if k >= 0:
-                info["sex"] = "f" if struct.unpack_from("<I", d, k + 6)[0] == 1 else "m"
+            d = read_res(charfile, off, size, comp)
             ageds.append(gz_props(d))   # one per life stage the game has made for the Sim (adult, elder...)
+            sex = _aged_sex(d, ageds[-1])
+            if sex:
+                info["sex"] = sex
             if isinstance(ageds[-1].get("skincolor"), str):
                 info["skin_guid"] = ageds[-1]["skincolor"].lower()
         elif t == T_MATD:
@@ -2048,6 +2061,7 @@ class Planner:
                     except (ValueError, KeyError, IndexError, struct.error) as e:   # damaged: the fitted face instead
                         log.warning("3D faces: couldn't read the stored face shapes in %s: %s", os.path.basename(charfile), e)
                     break
+            _mend_shapes(shapes, rig, charfile)
         p = {"sex": sex, "shapes": shapes, "fit": None, "own": None, "file": charfile,
              "tex": info["faces"].get(3) or info["faces"].get(4)
              or next(iter(info["faces"].values()), None), "style": None, "outfits": info.get("outfits", {}),
@@ -2580,6 +2594,23 @@ class Planner:
             return None
 
 
+def _mend_shapes(shapes, rig, charfile=""):
+    """A few of Maxis's own Sims (two elder women in the Legacy Collection's saves, checked 2026-12-02) store one
+    face shape (their young-adult one) with points saved at exactly 0, 0, 0: offsets that cancel the plain head,
+    which no real face has. Those points would pull a child's face to the floor, so they are put back where the
+    plain head has them (an unchanged point); the rest of the shape stays as the game saved it."""
+    for key, pts in (shapes or {}).items():
+        base = (rig or {}).get("vertexBase", {}).get("%d|%d|0|0" % key)
+        if not pts or not base or len(base) != len(pts):
+            continue
+        bad = [j for j, p in enumerate(pts) if p[0] == 0.0 and p[1] == 0.0 and p[2] == 0.0]
+        if bad:
+            log.info("3D faces: %s: %d points of its stored %s face are at 0, 0, 0; the plain head's used there",
+                     os.path.basename(charfile), len(bad), key)
+            for j in bad:
+                pts[j] = [float(c) for c in base[j]]
+
+
 _STORED = {}   # (character file, time, size) -> its stored face meshes (see stored_faces)
 
 
@@ -2640,12 +2671,23 @@ def hood_characters(hood_dir):
     return out
 
 
+def _aged_sex(d, props=None):
+    """"f" or "m" from a Sim's AGED record (its "gender": 1 female, 2 male), binary or XML; None if it has none."""
+    if d[:64].lstrip().startswith(b"<"):
+        g = (props if props is not None else gz_props(d)).get("gender")
+        return None if not isinstance(g, int) else "f" if g == 1 else "m"
+    k = d.find(b"gender")
+    if k < 0 or k + 10 > len(d):
+        return None
+    return "f" if struct.unpack_from("<I", d, k + 6)[0] == 1 else "m"
+
+
 def character_sex(charfile):
     for t, g, i, i2, off, size, comp in _package_index(charfile):
         if t == T_AGED:
-            d = read_res(charfile, off, size, comp); k = d.find(b"gender")
-            if k >= 0:
-                return "f" if struct.unpack_from("<I", d, k + 6)[0] == 1 else "m"
+            sex = _aged_sex(read_res(charfile, off, size, comp))
+            if sex:
+                return sex
     return "m"
 
 

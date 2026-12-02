@@ -795,7 +795,16 @@ data folder.
   "normals" mask touches, which keep the plain head's own. Face meshes carry no
   normal moves for expressions, so an expression moves only the points. A
   Sim's stored face for their current age is the game's own and is drawn as
-  is; faces stored for ages already past are stale.
+  is; faces stored for ages already past are stale (some even have the other
+  sex's point order). Checked on every Sim in both games' saves (2026-12-02):
+  every stored current face has the drawn head's triangles and the game's
+  normals rule, every hair's most detailed mesh is drawn whole, and every child
+  the game made from two parents rebuilds to within 0.06 mm. Maxis's own Sims
+  that the game hasn't saved again keep their life-stage records (AGED) as XML
+  text, not binary (317 in the Legacy Collection's saves); their sex, skin and
+  outfits are read from that form too. Two of them store a young-adult face
+  shape with points at exactly 0, 0, 0; those points are drawn where the plain
+  head has them.
 - Necks and shoulders: a Sim's character file has one record per life stage
   (AGED) whose outfit lists are keyed category << 16 | part (part 4 top, 8
   whole outfit; category 1 everyday, 8 swimwear, 16 pyjamas, 32 formal, 512

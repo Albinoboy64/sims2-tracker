@@ -116,6 +116,26 @@ class Face3dTests(unittest.TestCase):
             return head + struct.pack("<I", len(name)) + name + body
         d = b"\xe0\x50\xe7\xcb" + prop("u", b"age", 8) + prop("s", b"name", b"ambodycordjacket_brown") + prop("f", b"stretch", 1.0) + prop("u", b"lk2", 65544)
         self.assertEqual(face3d.gz_props(d), {"age": 8, "name": "ambodycordjacket_brown", "stretch": 1.0, "lk2": 65544})
+        self.assertEqual(face3d._aged_sex(d), None)
+        g = b"\xe0\x50\xe7\xcb" + prop("u", b"gender", 1)
+        self.assertEqual(face3d._aged_sex(g), "f")
+
+    def test_xml_property_sets_read(self):
+        # Maxis's own Sims the game hasn't saved again keep their life-stage records as XML (Legacy Collection)
+        d = (b'<?xml version="1.0" encoding="UTF-8"?>\n<cGZPropertySetString>\n'
+             b'  <AnyUint32 key="age" type="0xeb61e4f7">16</AnyUint32>\n'
+             b'  <AnyUint32 key="gender" type="0xeb61e4f7">1</AnyUint32>\n'
+             b'  <AnyString key="skincolor" type="0x0b8bea18">00000003-0000-0000-0000-000000000000</AnyString>\n'
+             b'  <AnyFloat32 key="stretch" type="0xabc78708">0.5</AnyFloat32>\n</cGZPropertySetString>')
+        self.assertEqual(face3d.gz_props(d), {"age": 16, "gender": 1, "skincolor": "00000003-0000-0000-0000-000000000000", "stretch": 0.5})
+        self.assertEqual(face3d._aged_sex(d), "f")
+        self.assertEqual(face3d._aged_sex(d.replace(b">1</AnyUint32>", b">2</AnyUint32>")), "m")
+
+    def test_points_saved_at_zero_are_mended(self):
+        rig = {"vertexBase": {"3|1|0|0": [[0.1, 0.2, 1.6], [0.0, 0.1, 1.7]]}}
+        shapes = {(3, 1): [[0.0, 0.0, 0.0], [0.01, 0.11, 1.71]]}
+        face3d._mend_shapes(shapes, rig)
+        self.assertEqual(shapes[(3, 1)], [[0.1, 0.2, 1.6], [0.01, 0.11, 1.71]])
 
     def test_outfit_choices_follow_create_a_sim(self):
         import tempfile
