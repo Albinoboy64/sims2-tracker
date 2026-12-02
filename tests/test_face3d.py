@@ -195,6 +195,48 @@ class Face3dTests(unittest.TestCase):
         self.assertFalse(face3d._txmt_blended(b"..stdMatAlphaBlendMode\x04none.."))
         self.assertFalse(face3d._txmt_blended(b"no such property"))
 
+    def test_hair_materials_drawn_the_games_way(self):
+        # Materials.package: a "SimSkin" base has the bare scalp painted under it; a plain "StandardMaterial"
+        # isn't dimmed like the Sim materials (0.5 of the light, not 0.4) and is culled unless it says "none"
+        def mat(kind, cull=b""):
+            return (b"cSGResource" + bytes(8) + b"\x04name\x04desc" + bytes([len(kind)]) + kind
+                    + (b"stdMatCullMode" + bytes([len(cull)]) + cull if cull else b""))
+        self.assertEqual([face3d._txmt_kind(mat(k)) for k in (b"SimSkin", b"SimStandardMaterial", b"StandardMaterial")],
+                         ["skin", "", "plain"])
+        self.assertEqual(face3d._txmt_kind(mat(b"StandardMaterial", b"none")), "plain-both")
+        self.assertEqual(face3d._txmt_kind(b"no header"), "")
+        m = face3d.Mesh(gmdc_bytes([(0, 0, 0), (1, 0, 0), (0, 0, 1)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]))
+        m.groups, m.group_sizes, m.n = ["hair", "hair_alpha3", "flower", "band"], [1, 1, 1, 1], []
+        m.t = [(0, 1, 2), (1, 2, 0), (2, 0, 1), (0, 2, 1)]
+        mats = {"hair": ("h", False, 0, False, "skin"), "hair_alpha3": ("h", True, 0, False, ""),
+                "flower": ("h", False, 0, False, "plain"), "band": ("h", True, 0, False, "plain-both")}
+        j = face3d.hair_json(m, None, mats, "h")
+        self.assertEqual((j["solid"], j["layers"]), (0, [[0, 3]]), "the hair's own: its strands")
+        self.assertNotIn("light", j)
+        more = {tuple(sorted(k for k in p if k in ("skin", "light", "oneside"))): (t, p) for t, p in j["more"]}
+        self.assertEqual(sorted(more), [("light",), ("light", "oneside"), ("skin",)])
+        t, base = more[("skin",)]
+        self.assertEqual((t, base["solid"], base["layers"]), ("h", 3, []), "the base: solid, with the scalp under it")
+        self.assertEqual(more[("light", "oneside")][1]["light"], 0.5)
+        self.assertEqual(more[("light",)][1]["layers"], [[0, 3]], "drawn both sides, blended")
+        self.assertEqual(j["more"][-1][1].get("skin"), True, "the base is drawn last of them, just before the strands")
+        self.assertEqual([face3d.scalp_texture(a, s, 2) for a, s in ((0, "f"), (1, "f"), (2, "f"), (2, "m"), (3, "f"), (4, "m"))],
+                         ["umhairbald-skin-s2", "umhairbald-skin-s2", "ufhairbald-skin-s2", "umhairbald-skin-s2",
+                          "ufhairbald-skin-s2", "emhairbald-skin-s2"], "as the game's own bald hairstyles")
+
+        # the page gets the scalp and the hair's texture for the base, to paint one over the other
+        class P:
+            _tid = staticmethod(face3d.Planner._tid)
+            tex = type("T", (), {"raw": staticmethod(lambda name, size: None if "s9" in name else (4, 4, 4, bytes(8)))})()
+            _hair_materials = staticmethod(lambda key: ("x_tslocator_gmdc", "h", mats))
+            _mesh = staticmethod(lambda name: m)
+            _png = staticmethod(lambda key, maker: maker())
+        e = face3d.Planner._hair_entry(P(), "k", "style", scalp="umhairbald-skin-s2")
+        self.assertIn(["h-umhairbald-skin-s2", "h-h"], [x["tex"] for x in e["more"]])
+        self.assertFalse(any("skin" in x["mesh"] for x in e["more"]), "the mark isn't sent")
+        e = face3d.Planner._hair_entry(P(), "k", "style", scalp="umhairbald-skin-s9")
+        self.assertEqual(sorted(x["tex"] for x in e["more"]), ["h-h"] * 3, "no scalp to be had: the hair's own texture")
+
     def test_hair_alpha_tests_follow_their_materials(self):
         # a solid group with an alpha test is cut out at its own value; a blended one keeps its test too
         m = face3d.Mesh(gmdc_bytes([(0, 0, 0), (1, 0, 0), (0, 0, 1)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]))
@@ -593,6 +635,19 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(made, ["h-amfacebeardfull-grey"])
         self.assertEqual((got[0]["mesh"]["solid"], got[0]["mesh"]["layers"]), (0, [[0, 3, 61, 1]]),
                          "blended, cut at the game's 60 and writing depth")
+        self.assertNotIn("light", got[0]["mesh"], "a Sim material: the usual 0.4 of the light")
+        # a full beard's material is a plain "StandardMaterial": simHairFlag doesn't count there (no depth, no
+        # cut), it takes 0.5 of the light and shows its side facing the camera only
+        plain = beard[:2] + (beard[2].replace(s7(b"cMaterialDefinition"), s7(b"cMaterialDefinition") + s7(b"cSGResource")
+                                             + bytes(8) + s7(b"name") + s7(b"desc") + s7(b"StandardMaterial")),)
+        with tempfile.TemporaryDirectory() as d:
+            f = helpers.package(os.path.join(d, "N001_User00003.package"),
+                                [(face3d.T_GMDC, 1, 10, plain[0], False), (face3d.T_SHPE, 1, 20, plain[1], False),
+                                 (face3d.T_MATD, 1, 30, plain[2], False)])
+            got = face3d.Planner._face_pieces(P(), f, 4)
+        self.assertEqual(len(got), 1)
+        m = got[0]["mesh"]
+        self.assertEqual((m["solid"], m["layers"], m["light"], m["oneside"]), (0, [[0, 3]], 0.5, True))
 
     def test_only_the_neck_ring_is_held(self):
         class Head:   # a short tube: the neck ring at the bottom, and a "mouth" opening only 4 cm above it
