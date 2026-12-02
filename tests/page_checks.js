@@ -302,10 +302,34 @@
       swOpen(false);
     });
 
+    await check("v6.85: sorting a column sorts the Sims within each household, and a third click brings rotation order back", async () => {
+      const groups = () => { const out = []; for (const tr of qa("#grid tbody tr")) { if (tr.classList.contains("hh")) out.push([]); else if (out.length) out.at(-1).push(tr.querySelector(".simlink")?.dataset.sim); } return out; };
+      const hhs = () => qa("#grid tr.hh .hh-name").map(b => b.textContent);
+      const before = groups(), hhBefore = hhs();
+      const age = () => q('#grid th[data-col="age"]');
+      ok(age(), "no Life Stage column");
+      q('#grid th[data-col="age"] .th-sort').click(); await settle();
+      eq(age().getAttribute("aria-sort"), "ascending", "first click");
+      eq(hhs(), hhBefore, "households moved out of rotation order");
+      const rank = g => AGE_ORDER_JS.indexOf(simsByGuid().get(g).age);
+      ok(groups().every(gr => gr.every((g, i) => !i || rank(gr[i - 1]) <= rank(g))), "Sims aren't youngest first in each household");
+      q('#grid th[data-col="age"] .th-sort').click(); await settle();
+      eq(age().getAttribute("aria-sort"), "descending", "second click");
+      ok(groups().every(gr => gr.every((g, i) => !i || rank(gr[i - 1]) >= rank(g))), "Sims aren't oldest first in each household");
+      q('#grid th[data-col="age"] .th-sort').click(); await settle();
+      eq(age().getAttribute("aria-sort"), "none", "third click");
+      eq(groups(), before, "rotation order didn't come back");
+      q('#grid th[data-col="age"] .th-more').click();
+      await until(() => !q("#colCtx").hidden, "the column's ⋯ menu");
+      ok(/Life Stage/.test(q("#colCtx").textContent) && q('#colCtx [data-cc="hide"]'), "the menu says what it is and can hide it");
+      key("Escape", q("#colCtx button"));
+      ok(q("#colCtx").hidden, "Esc closes the column menu");
+    });
+
     await check("v6.85: Show ▾ and Columns ▾, one Name column, a tick for each column, and the suggested set with Undo", async () => {
       const heads = () => qa("#grid thead th").map(th => th.dataset.col);
       ok(q("#grid .simlink .ln"), "the Name column doesn't show last names");
-      eq(q('#grid th[data-col="first"]').textContent.trim().startsWith("Name"), true, "the first heading isn't Name");
+      eq(q('#grid th[data-col="first"] .th-sort').textContent.trim().startsWith("Name"), true, "the first heading isn't Name");
       ok(q("#hideUgly").disabled === !q("#showTownies").checked, "Hide ugly isn't greyed out without townies");
       q("#colMenu summary").click();
       await until(() => q("#colMenu").open && q('#colMenu [data-col-tick="ltw"]'), "the Columns menu with ticks");
@@ -322,8 +346,9 @@
       ok(heads().includes("zodiac"), "every column with nothing unticked");
       q("#colSuggest").click(); await settle();
       ok(!heads().includes("zodiac") && heads().includes("aspiration"), "the suggested columns");
-      await until(() => qa("#toast button").some(b => b.textContent === "Undo"), "Undo for the suggested columns");
-      qa("#toast button").find(b => b.textContent === "Undo").click();
+      const undo = () => qa("#toast .toast").find(t => /suggested columns/.test(t.textContent))?.querySelector(".toast-act");
+      await until(undo, "Undo for the suggested columns");
+      undo().click();
       await until(() => heads().includes("zodiac"), "Undo putting the columns back");
       store.set("colHide", hideWas); render(); await settle();
       eq(heads(), before, "the columns as they were");
