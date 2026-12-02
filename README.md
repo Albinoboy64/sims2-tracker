@@ -245,7 +245,9 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   happened the last time you played them) and **While you were away** (what
   happened to them since) folded below.
 - **🕘 What's New:** promotions, birthdays, new partners, deaths, money and
-  your own notes, newest first.
+  your own notes, newest first, grouped by the save they came from (game events
+  by the play session they happened in). A couple's changes in one save make one
+  line. Chips filter by kind of change, and a list picks one household.
 - **🎂 Birthdays:** who grows up next, from each Sim's age bar.
 - **💭 Wants before a turn:** the household up next in 🔄 Rotation lists each
   Sim's wants and fears from their last save. **⬇ Rotation spreadsheet** (at
@@ -297,11 +299,15 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
 
 ### Family & love
 
-- **🌳 Family Tree:** grandparents down to grandchildren. Switch to
-  **👑 Legacy**, pick a founder and see every generation, mark each generation's
-  heir, and save the tree as a picture.
-- **💞 Relationships:** couples, crushes, love triangles, best friends, enemies
-  and Sims without friends.
+- **🌳 Family Tree:** grandparents down to grandchildren, opening on the last
+  Sim you looked at; each card's **⋯** opens, centres, shows life stages or marks
+  the heir. Switch to **👑 Legacy**, pick a founder and see every generation, mark
+  each generation's heir, and save the tree as a picture.
+- **⭐ Legacy:** your legacy family in one place: every generation, each
+  generation's heir, and the score of its household's challenge.
+- **💞 Relationships:** couples first, then crushes, love triangles, best
+  friends, enemies and Sims without friends, with jump chips, a household filter,
+  the Baby Planner for each couple and Find a partner for Sims with no friends.
 - **👶 Baby Planner:** pick any two Sims, townies included, and see the exact
   chances for their children's hair and eye colours, skin tone and face parts.
   They are the game's own rules, read from its program and checked against a
@@ -400,7 +406,8 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   included) and textures that stay crisp when small.
 - **💍 Find a Partner:** choose any single Sim (from your households, the
   Family Bin or a townie) to see everyone the right age they could date or marry,
-  with close family left out. Tags show where each Sim lives: 🏠 household,
+  with close family left out. Sort by best match, who already likes them or name,
+  or show only turn-on matches; each row opens for details. Tags show where each Sim lives: 🏠 household,
   📦 Family Bin, 🚶 townie. ⚡ shows the
   turn-ons they share, 💬 topics they both like talking about, and 👶 what their
   children could look like. Sims who wouldn't be attracted to each other (from the
