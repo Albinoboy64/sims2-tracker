@@ -109,10 +109,12 @@ def read(user_dir, now=None):
             if a and b and a != b and vals[0] is not None and vals[2] is not None:
                 rels.append([a, b] + vals)
     ms = d.get("ms")
+    every = d.get("every")
     return {"seen": st.st_mtime, "age": age, "fresh": age < STALE,
             "where": d.get("where") if d.get("where") in ("start", "hood", "lot") else None,
             "bridge": _int(d.get("bridge"), 0, 1000), "clock": _values(d.get("clock"), 64),
-            "sims": sims, "rels": rels, "ms": round(ms, 2) if _int(ms, 0, 100_000) is not None else None}
+            "sims": sims, "rels": rels, "ms": round(ms, 2) if _int(ms, 0, 100_000) is not None else None,
+            "every": _int(every, 2, 60)}
 
 
 def sim_fields(person, motives, saved=None):

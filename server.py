@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.06"
+VERSION = "7.07"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -209,10 +209,22 @@ def game_for_key(location):
     return "game_for:" + os.path.normcase(os.path.abspath(location))
 
 
+def picture_type(img):
+    """A picture's type from its first bytes (Mod The Sims has PNG and GIF pictures as well as JPEG: audit SV10)."""
+    if img[1:4] == b"PNG":
+        return "image/png"
+    if img[:4] == b"GIF8":
+        return "image/gif"
+    if img[:4] == b"RIFF" and img[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/jpeg"
+
+
 def forget_game_caches(app=None):
     """After a game folder is added or removed: everything that remembers the list of games looks again."""
     discovery._installs_cache = (None, 0.0, [])
     health._templates.clear()
+    health._baseline_cache.clear()   # audit GH3
     gamemods._cache.clear()
     if app is not None:
         app.packs_cache = (0.0, None)
@@ -385,6 +397,8 @@ class Watcher(threading.Thread):
             mark = min(waiting) if waiting else max(e["t"] for e in fresh)
             if mark != seen:
                 self.store.set_setting(key, mark)
+            # only events at or after the mark can be read again: forget the rest (audit SV8)
+            done.difference_update({k for k in done if k[0] == inst["id"] and k[1] < mark})
 
     # ---------- locations ----------
     def find_locations(self):
@@ -1614,7 +1628,9 @@ class Handler(BaseHTTPRequestHandler):
             view = live.for_hood(snap, inst["id"], self._live_hood)
             if view["hood"]:
                 try:
-                    live.write_want(inst["path"], live.want_pairs(view, self._live_hood(view["hood"])))
+                    # the bridge slows down by itself on a big lot: want.txt keeps its pace (audit EX7)
+                    live.write_want(inst["path"], live.want_pairs(view, self._live_hood(view["hood"])),
+                                    every=min(25, max(5, snap.get("every") or 5)))
                 except OSError:
                     log.warning("Couldn't write the bridge's want.txt")
             return view
@@ -2101,8 +2117,10 @@ class Handler(BaseHTTPRequestHandler):
         with self.app.update_lock:
             job = self.app.updates.get(inst_id) or {}
             if action == "cancel":
-                if job.get("state") != "running":
-                    self._update_cleanup(inst_id)
+                if job.get("state") == "running":   # stopped at the next step, and tidied (audit SV14)
+                    job["stop"] = True
+                    return self._send(200, {"ok": True, "stopping": True})
+                self._update_cleanup(inst_id)
                 return self._send(200, {"ok": True})
             if action == "install":
                 if job.get("state") != "ready":
@@ -2149,6 +2167,16 @@ class Handler(BaseHTTPRequestHandler):
         work = tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=incoming)   # its own folder, even in the same second
         job["_work"] = work
         items, skipped = [], []
+
+        def stopped():
+            """Cancel was pressed: the update goes, with its work folder."""
+            if not job.get("stop"):
+                return False
+            with self.app.update_lock:
+                if self.app.updates.get(inst_id) is job:
+                    self.app.updates.pop(inst_id, None)
+            shutil.rmtree(work, ignore_errors=True)
+            return True
         try:
             sources = self.app.sources.all(inst_id)
             if picked:
@@ -2158,6 +2186,8 @@ class Handler(BaseHTTPRequestHandler):
                 rels = sorted(r for r, e in sources.items() if src and e.get("page") == src.get("page")) or [file_rel]
                 items.append(self._update_plan(os.path.basename(picked), None, None, rels, pkgs, every=True))
             for k, number in enumerate(pages):
+                if stopped():
+                    return
                 job["text"] = f"Downloading from Mod The Sims ({k + 1} of {len(pages)})…"
                 job["progress"] = 0.6 * k / max(1, len(pages))
                 rels = sorted(r for r, e in sources.items() if e.get("page") == number)
@@ -2181,6 +2211,8 @@ class Handler(BaseHTTPRequestHandler):
                         items.append(plan)
                     else:
                         skipped.append(f"{f['name']} ({page['title']}): none of its files are ones you have, so it isn't installed (a version you didn't choose, perhaps)")
+            if stopped():
+                return
             job["text"] = "Checking your custom content with the update in it…"
             job["progress"] = 0.7
             overlay = {rel: pkg for it in items for rel, pkg in it["replace"] + it["add"]}
@@ -2191,6 +2223,8 @@ class Handler(BaseHTTPRequestHandler):
                 after = ccscan.scan(folder, game, overlay=overlay)
                 problems = [f for f in after["findings"] if f["level"] == "problem" and (f["kind"], tuple(f["files"])) not in before
                             and set(f["files"]) & set(overlay)]
+            if stopped():
+                return
             job.update(state="ready", progress=1.0, text="", items=[{k: v for k, v in it.items() if k != "_page"} for it in items],
                        skipped=skipped, problems=problems, _items=items)
         except (OSError, ValueError, zipfile.BadZipFile) as e:
@@ -2528,7 +2562,7 @@ class Handler(BaseHTTPRequestHandler):
     def _image(self, img):
         if not img:
             return self._send(404, {"error": "no picture"})
-        ctype = "image/png" if img[1:4] == b"PNG" else "image/jpeg"
+        ctype = picture_type(img)
         # URLs carry ?v=<save time>, so a new save gets a fresh URL.
         return self._send(200, img, ctype, {"Cache-Control": "private, max-age=86400"})
 
@@ -2675,7 +2709,8 @@ class Handler(BaseHTTPRequestHandler):
                     number = int(qs.get("page", [""])[0])
                     pics = []
                     for url in ccsources.read_page(number)["images"][:6]:
-                        pics.append("data:image/jpeg;base64," + base64.b64encode(ccsources._get(url, 3_000_000)).decode())
+                        img = ccsources._get(url, 3_000_000)
+                        pics.append(f"data:{picture_type(img)};base64," + base64.b64encode(img).decode())
                 except (ValueError, OSError) as e:
                     return self._send(200, {"pictures": [], "error": friendly(e, "get the pictures from Mod The Sims")})
                 return self._send(200, {"pictures": pics})
@@ -2999,22 +3034,33 @@ class Handler(BaseHTTPRequestHandler):
             d = w.data_dir
             root = os.path.join(d, savebackup.ROOT_NAME)
             known = self._known_backup_dirs()
-            moved = 0
+            moved, failed = 0, 0
+
+            def recycle(p):   # one file that can't be moved doesn't stop the rest (audit SV12)
+                nonlocal moved, failed
+                try:
+                    hoodversions.recycle(p)
+                    moved += 1
+                except OSError as e:
+                    failed += 1
+                    log_once("tidy", "Couldn't move %s to the Recycle Bin: %s", p, e)
             for e in (os.scandir(root) if os.path.isdir(root) else []):
                 if not e.is_dir() or e.name.startswith("_"):
                     continue
                 if what == "orphans" and e.name not in known:
-                    hoodversions.recycle(e.path)
-                    moved += 1
+                    recycle(e.path)
                 elif what == "kept":
                     zips = sorted((z for z in os.scandir(e.path) if savebackup.is_kept(z.name)),
                                   key=lambda z: savebackup._made(z.name, 0), reverse=True)
                     for z in zips[1:]:
-                        hoodversions.recycle(z.path)
-                        moved += 1
-            log.info("Tidied %d %s to the Recycle Bin", moved, what)
+                        recycle(z.path)
+            log.info("Tidied %d %s to the Recycle Bin (%d couldn't be moved)", moved, what, failed)
             self._space(fresh=True)
-            return self._send(200, {"ok": True, "moved": moved})
+            reply = {"ok": True, "moved": moved, "failed": failed}
+            if failed:
+                reply["error"] = (f"{failed} couldn't be moved to the Recycle Bin (open in another program, perhaps). "
+                                  "The rest were.")
+            return self._send(200, reply)
         finally:
             w._backup_lock.release()
 
@@ -3225,12 +3271,11 @@ class Handler(BaseHTTPRequestHandler):
                         os.startfile(match[0]["path"])  # opens the folder in File Explorer
                     return self._send(200, {"ok": bool(match)})
                 fields = {}
-                if "label" in body:
-                    fields["label"] = str(body["label"]).strip()[:80] or None
+                if "label" in body:   # an empty name puts the folder's own name back (audit SV11)
+                    fields["label"] = str(body["label"] or "").strip()[:80] or None
                 for k in ("enabled", "hidden"):
                     if k in body:
                         fields[k] = 1 if body[k] else 0
-                fields = {k: v for k, v in fields.items() if v is not None}
                 self.store.update_instance(inst, **fields)
                 return self._send(200, {"ok": True})
 
@@ -3299,11 +3344,13 @@ class Handler(BaseHTTPRequestHandler):
                     if not chosen:
                         return self._send(200, {"ok": False, "cancelled": True})
                     real = os.path.normcase(os.path.realpath(chosen))
-                    games = [os.path.normcase(os.path.realpath(i["path"])) for i in self.store.instances()]
-                    if any(real == g or real.startswith(g + os.sep) for g in games):
+                    games = [os.path.normcase(os.path.realpath(p)) for p in
+                             [i["path"] for i in self.store.instances()] + list(discovery.cached_installs())]
+                    if any(real == g or real.startswith(g + os.sep) for g in games):   # saves and installs (audit SV9)
                         return self._send(400, {"error": "Please choose a folder outside your Sims 2 game folders. "
                                                          "Backups are kept apart from the game so they stay safe."})
-                    if real.startswith(os.path.normcase(os.path.realpath(self.watcher.data_dir))):
+                    own = os.path.normcase(os.path.realpath(self.watcher.data_dir))
+                    if real == own or real.startswith(own + os.sep):
                         return self._send(400, {"error": "That's inside the tracker's own folder. Choose somewhere else, "
                                                          "ideally another drive."})
                     self.store.set_setting("backup_copy_dir", chosen)

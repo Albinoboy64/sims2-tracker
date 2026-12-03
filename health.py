@@ -265,9 +265,12 @@ _baseline_cache = {}
 def _template_index(roots=None):
     """The game's original copies of its premade neighbourhoods in these installs (default every one):
     {folder: path, name: path}."""
-    key = tuple(roots) if roots is not None else None
+    # keyed by the installs themselves, so a game found or gone since is looked at again (audit GH3)
+    key = tuple(roots) if roots is not None else ("auto",) + tuple(_install_roots())
     with _templates_lock:
         if key not in _templates:
+            if len(_templates) > 8:
+                _templates.clear()
             _templates[key] = _find_templates(roots)
     return _templates[key]
 
@@ -327,6 +330,8 @@ def check_with_baseline(hood_dir, name=None):
     if not tpl or os.path.normcase(os.path.abspath(tpl)) == os.path.normcase(os.path.abspath(hood_dir)):
         return findings
     if tpl not in _baseline_cache:
+        if len(_baseline_cache) > 100:
+            _baseline_cache.clear()
         try:
             _baseline_cache[tpl] = {f["title"]: f.get("count", 1) for f in check_neighborhood(tpl)}
         except Exception:  # noqa: BLE001

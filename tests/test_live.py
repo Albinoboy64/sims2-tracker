@@ -93,6 +93,12 @@ class LiveTest(unittest.TestCase):
         self.assertTrue(s and s["sims"], "the Sims are still read")
         self.assertTrue(s["sims"][0]["first"].startswith("Ren"))
 
+    def test_the_bridges_own_pace_is_read(self):
+        """Audit EX7: the bridge slows down on a big lot, and the tracker kept setting it back to every 5 s."""
+        for every, want in ((15, 15), (90, None), ("x", None)):
+            self.put(snapshot(every=every))
+            self.assertEqual(live.read(self.tmp)["every"], want, every)
+
     def test_bad_files_are_ignored(self):
         for text in ("", "{", '{"v":1,"sims":[NaN]}', "[1,2]", '{"v":2}', "x" * 10, '{"v":1}' + " " * live.MAX_BYTES):
             self.put(text)

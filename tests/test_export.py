@@ -15,6 +15,19 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(xlsx.sheet_title(""), "Sheet1")
         self.assertEqual(len(xlsx.sheet_title("x" * 50)), 31)
 
+    def test_same_long_names_get_numbers_and_never_loop(self):
+        """Audit FE6: a taken name of 28 or more characters made the numbering loop for ever."""
+        import zipfile
+        import io as _io
+        import xlsx
+        long = "A very long neighbourhood name here"
+        data = xlsx.write_workbook([(long, [["x"]], [10]), (long, [["y"]], [10]), (long, [["z"]], [10])])
+        wb = zipfile.ZipFile(_io.BytesIO(data)).read("xl/workbook.xml").decode()
+        names = __import__("re").findall(r'<sheet name="([^"]+)"', wb)
+        self.assertEqual(len(set(n.lower() for n in names)), 3, names)
+        self.assertTrue(all(len(n) <= 31 for n in names))
+        self.assertTrue(names[1].endswith(" 2") and names[2].endswith(" 3"), names)
+
     def test_control_characters_never_reach_the_file(self):
         blob = xlsx.write_xlsx([["Name"], ["Bad\x01Name\x1f"]], sheet_name="A/B")
         with zipfile.ZipFile(io.BytesIO(blob)) as z:

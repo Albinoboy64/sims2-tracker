@@ -12,12 +12,14 @@ a group the game's own parts use, so only parts from groups the game never uses 
 import json
 import os
 import threading
+import time
 
 import discovery
 import face3d
 import safefile
 
 PARTS_VERSION = 1
+RECHECK = 600   # seconds between looks at the game's packages for one that was added or patched
 LOCAL_GROUP = 0xFFFFFFFF   # a part stored in the Sim's own file
 
 
@@ -29,6 +31,7 @@ class GameParts:
         self.cache = os.path.join(data_dir, "parts_index.json")
         self.parts, self.groups = None, None
         self._lock = threading.Lock()
+        self._sig, self._checked = None, 0.0
 
     @staticmethod
     def _packages():
@@ -44,10 +47,16 @@ class GameParts:
 
     def ready(self, progress=None):
         with self._lock:
-            if self.parts is not None:
+            # the game's packages are looked at again every 10 minutes, so a pack added or patched while the tracker
+            # runs is noticed (audit CC7)
+            if self.parts is not None and time.time() - self._checked < RECHECK:
                 return self.parts, self.groups
             pkgs = self._packages()
             sig = face3d.Install._sig(pkgs)
+            self._checked = time.time()
+            if self.parts is not None and sig == self._sig:
+                return self.parts, self.groups
+            self._sig = sig
             try:
                 with open(self.cache, encoding="utf-8") as f:
                     c = json.load(f)
@@ -66,8 +75,11 @@ class GameParts:
                 except (OSError, ValueError, IndexError):
                     continue
             groups = {g for g, _ in parts}
-            safefile.write_json(self.cache, {"version": PARTS_VERSION, "sig": sig, "parts": ["%08x:%08x" % k for k in sorted(parts)],
-                                             "groups": ["%08x" % g for g in sorted(groups)]})
+            try:   # a cache that can't be written is read again next time; the check goes on (audit CC7)
+                safefile.write_json(self.cache, {"version": PARTS_VERSION, "sig": sig, "parts": ["%08x:%08x" % k for k in sorted(parts)],
+                                                 "groups": ["%08x" % g for g in sorted(groups)]})
+            except OSError:
+                pass
             self.parts, self.groups = parts, groups
             return parts, groups
 

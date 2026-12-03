@@ -185,6 +185,32 @@ class Installer:
         self.fetch, self.elevate = fetch, elevate   # None: the module's own, looked up when used (tests stub those)
         self.plans = {}
 
+    def tidy(self, keep=(), days=30):
+        """Old TS2 Extender downloads and unpacked copies, and job files over a month old, go (audit EX8). Kept: the
+        versions in `keep` and in plans waiting for the owner's click, and every job file while a job is unfinished."""
+        keep = set(keep) | {(p.get("version"), p.get("edition")) for p in self.plans.values()}
+        names = {f"ts2.extender.{v}.{e}.zip".lower() for v, e in keep}
+        dirs = {f"{v}-{e}".lower() for v, e in keep}
+        for sub, kept in (("downloads", names), ("staging", dirs)):
+            folder = os.path.join(self.root, sub)
+            for e in (os.scandir(folder) if os.path.isdir(folder) else []):
+                if e.name.lower() in kept:
+                    continue
+                try:
+                    shutil.rmtree(e.path) if e.is_dir() else os.remove(e.path)
+                except OSError:
+                    pass
+        jobs = os.path.join(self.root, "jobs")
+        if not os.path.isdir(jobs) or self.pending():
+            return
+        old = time.time() - days * 86400
+        for e in os.scandir(jobs):
+            try:
+                if e.is_file() and e.name.endswith(".json") and e.stat().st_mtime < old:
+                    os.remove(e.path)
+            except OSError:
+                pass
+
     # ----- step 1: get ready (nothing in the game changes) -----
     def prepare(self, install, exe, user_dir, release, record=None):
         """Download (if not already here), check and unpack the release, and work out exactly what would change.
@@ -212,6 +238,7 @@ class Installer:
             safefile.write_bytes(zpath, data)
         staging = os.path.join(self.root, "staging", f"{asset['version']}-{ed}")
         files = unpack(zpath, staging)
+        self.tidy(keep={(asset["version"], ed)})
 
         changes, questions = [], []
         have = {n.lower(): n for n in (os.listdir(tsbin) if os.path.isdir(tsbin) else [])}

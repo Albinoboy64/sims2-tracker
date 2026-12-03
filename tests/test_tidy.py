@@ -27,6 +27,26 @@ class SafeWriteTests(TempCase):
             self.assertEqual(json.load(f), {"a": 1})
         self.assertEqual([n for n in os.listdir(self.data) if n.endswith(safefile.TEMP)], [])
 
+    def test_two_writers_at_once_dont_spoil_each_other(self):
+        """Audit SV13: every writer to one file used the same temporary name."""
+        p = os.path.join(self.tmp, "same.json")
+        errors = []
+
+        def go(n):
+            try:
+                for i in range(20):
+                    safefile.write_json(p, {"n": n, "i": i})
+            except OSError as e:   # Windows can refuse a replace while another is mid-way: never a torn file
+                errors.append(e)
+        ts = [threading.Thread(target=go, args=(n,)) for n in range(8)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        with open(p, encoding="utf-8") as f:
+            self.assertEqual(set(json.load(f)), {"n", "i"})
+        self.assertEqual([n for n in os.listdir(self.tmp) if n.endswith(safefile.TEMP)], [], "no temp files left")
+
     def test_a_failed_write_keeps_the_old_file(self):
         path = os.path.join(self.data, "x.json")
         safefile.write_json(path, {"old": True})
@@ -35,6 +55,30 @@ class SafeWriteTests(TempCase):
         with open(path, encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"old": True})
         self.assertFalse(os.path.exists(path + safefile.TEMP))
+
+
+class HealthCacheTests(TempCase):
+    def test_the_original_neighbourhoods_follow_the_list_of_games(self):
+        """Audit GH3: the game's original neighbourhoods were looked up once per run, so a game found or removed
+        since kept its old answer; and a game folder change didn't clear the comparison cache."""
+        seen = []
+        real_roots, real_find = health._install_roots, health._find_templates
+        health._install_roots = lambda: list(roots)
+        health._find_templates = lambda r: seen.append(tuple(roots)) or {}
+        roots = ["A"]
+        try:
+            health._templates.clear()
+            health._template_index()
+            health._template_index()
+            roots = ["A", "B"]
+            health._template_index()
+            self.assertEqual(seen, [("A",), ("A", "B")])
+            health._baseline_cache["x"] = {}
+            server.forget_game_caches()
+            self.assertEqual((health._templates, health._baseline_cache), ({}, {}))
+        finally:
+            health._install_roots, health._find_templates = real_roots, real_find
+            health._templates.clear()
 
 
 class LeftoverTests(TempCase):

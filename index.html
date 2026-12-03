@@ -1915,6 +1915,13 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.07", ["Tidy carries on past a file it can't move to the Recycle Bin and says how many were left.",
+            "Clearing a game folder's name puts the folder's own name back.",
+            "Cancel now stops an update of your Mod The Sims downloads while it is being got ready.",
+            "A pack added while the tracker is open is noticed by the custom content check within ten minutes.",
+            "Two mod-list backups made in the same second are both kept, and old TS2 Extender downloads are tidied away.",
+            "The Live link follows the bridge's own pace on big lots instead of speeding it back up."],
+    []],
   ["7.06", ["The Store Edition is recognised, and a copy of the game made of pack folders alone is no longer mistaken for the Legacy Collection.",
             "If the tracker stops by itself while its window is open, Sims 2 Tracker.exe now says so and where the details are.",
             "The phone view reads the list of neighbourhoods again every few minutes, so one added on the PC shows up, and one removed is swapped for another.",
@@ -8264,11 +8271,12 @@ $("#dBody").addEventListener("focusout", async e => {
   const n = e.target.closest?.("[data-inst-label]");
   if (!n) return;
   const v = n.value.trim();
-  if (!v) { renderPanel(); return; }
-  if (v === (instances.find(i => i.id === +n.dataset.instLabel)?.label || "")) return;   // not changed
-  try { await api(`/api/locations/${n.dataset.instLabel}`, {label: v}); }
+  if (v === (instances.find(i => i.id === +n.dataset.instLabel)?.label || "")) { if (!v) renderPanel(); return; }   // not changed
+  try { await api(`/api/locations/${n.dataset.instLabel}`, {label: v}); }   // empty: the folder's own name again
   catch (err) { toast(err.message, true); renderPanel(); return; }
-  toast("Renamed"); instances = instances.map(i => i.id === +n.dataset.instLabel ? {...i, label: v} : i); renderHoods();
+  toast(v ? "Renamed" : "Folder name put back"); instances = instances.map(i => i.id === +n.dataset.instLabel ? {...i, label: v || null} : i);
+  if (!v) renderPanel();
+  renderHoods();
 });
 $("#dBody").addEventListener("keydown", e => { if (e.target.closest?.("[data-inst-label]") && e.key === "Enter") e.target.blur(); });
 $("#dBody").addEventListener("click", async e => {

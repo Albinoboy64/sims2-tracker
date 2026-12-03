@@ -65,9 +65,11 @@ def write_workbook(sheets, bold_rows=(0,)):
     n = len(sheets)
     names, seen = [], set()
     for name, _, _ in sheets:
-        t = sheet_title(name)
-        while t.lower() in seen:   # tab names must differ
-            t = sheet_title(t[:28] + " %d" % (len(seen) + 1))
+        t = first = sheet_title(name)
+        k = 1
+        while t.lower() in seen:   # tab names must differ: "Name 2", "Name 3"... (audit FE6)
+            k += 1
+            t = sheet_title(first[:31 - len(" %d" % k)].rstrip() + " %d" % k)
         seen.add(t.lower())
         names.append(t)
     files = {

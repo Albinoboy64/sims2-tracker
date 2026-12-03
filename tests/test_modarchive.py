@@ -99,6 +99,20 @@ class BackupTests(TempCase):
                 self.bk.extract(self.inst, info["name"], rels, dest)
         self.assertFalse(os.path.exists(dest), "nothing was written")
 
+    def test_two_backups_in_the_same_second_are_both_kept(self):
+        """Audit CC8: a second mod-list backup in the same second failed and left its work folder."""
+        import time as _time
+        real = modarchive.time.time
+        modarchive.time.time = lambda: 1767261600.0
+        try:
+            a = self.bk.make(self.inst, self.dl, {})
+            b = self.bk.make(self.inst, self.dl, {})
+        finally:
+            modarchive.time.time = real
+        self.assertNotEqual(a["name"], b["name"])
+        self.assertEqual(len(self.bk.list(self.inst)), 2)
+        self.assertFalse([n for n in os.listdir(self.bk._dir(self.inst)) if n.endswith(".tracker-part")])
+
     def test_list_only_and_delete(self):
         info = self.bk.make(self.inst, self.dl, {"a.package": {"title": "A mod"}}, with_files=False)
         self.assertFalse(info["with_files"])

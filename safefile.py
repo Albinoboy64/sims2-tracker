@@ -2,6 +2,7 @@
 import json
 import os
 import shutil
+import threading
 
 # Half-written files and folders end in this while they're being made, so a crash or power cut never
 # leaves something that looks finished, and leftovers are easy to recognise as the tracker's own.
@@ -15,7 +16,7 @@ def write_json(path, obj, **dump_args):
 
 def write_bytes(path, data):
     """Write a file so a crash or power cut leaves the old file or the new one, never half of one."""
-    tmp = path + TEMP
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}{TEMP}"   # one per writer (audit SV13); still ends in TEMP
     try:
         with open(tmp, "wb") as f:
             f.write(data)

@@ -64,13 +64,13 @@ class PageTests(unittest.TestCase):
             src.link(1, ["b.package"], "https://modthesims.info/d/2")
             r = src.check(1)
         self.assertEqual((r["checked"], len(r["failed"])), (2, 1))
-        real = ccsources.urllib.request.urlopen
-        ccsources.urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(http.client.BadStatusLine("x"))
+        real = ccsources._open
+        ccsources._open = lambda *a, **k: (_ for _ in ()).throw(http.client.BadStatusLine("x"))
         try:
             with self.assertRaises(OSError):
                 ccsources._get("https://modthesims.info/d/1")
         finally:
-            ccsources.urllib.request.urlopen = real
+            ccsources._open = real
 
     def test_mod_the_sims_own_hosts(self):
         for host in ("modthesims.info", "chii.modthesims.info", "skuld.modthesims2.com", "SKULD.MODTHESIMS2.COM."):
@@ -91,12 +91,22 @@ class PageTests(unittest.TestCase):
 
             def geturl(self):
                 return "http://skuld.modthesims2.com/file.zip"
-        real, urllib.request.urlopen = urllib.request.urlopen, lambda *a, **k: Reply(b"data")
+        real, ccsources._open = ccsources._open, lambda *a, **k: Reply(b"data")
         try:
             with self.assertRaises(ValueError):
                 ccsources._get("https://modthesims.info/d/1")
         finally:
-            urllib.request.urlopen = real
+            ccsources._open = real
+
+    def test_each_redirect_is_checked_before_it_is_followed(self):
+        """Audit CC6: a redirect to another site (or to plain http) was fetched first and refused afterwards."""
+        import urllib.request
+        h = ccsources._Redirects()
+        req = urllib.request.Request("https://modthesims.info/d/1")
+        for bad in ("http://example.com/x", "https://example.com/x", "http://modthesims.info/d/2"):
+            with self.assertRaises(ValueError, msg=bad):
+                h.redirect_request(req, None, 302, "Found", {}, bad)
+        self.assertIsNotNone(h.redirect_request(req, None, 302, "Found", {}, "https://thumbs.modthesims.info/x.png"))
 
     def test_only_mod_the_sims_is_fetched(self):
         for url in ("https://example.com/x", "http://modthesims.info/d/1", "https://modthesims.info.evil.com/d/1"):
@@ -303,6 +313,32 @@ class UpdateRouteTests(TempCase):
         with open(os.path.join(self.dl, rel), "rb") as f:
             self.assertNotEqual(f.read(), self.new_pkg, "Undo brings the old version back")
         self.assertTrue(all("modthesims.info" in u for u in self.fetched))
+
+    def test_cancel_while_an_update_is_got_ready_stops_it(self):
+        """Audit SV14: Cancel while an update was being got ready said ok and did nothing."""
+        import threading as _threading
+        gate, real = _threading.Event(), ccsources._get
+
+        def slow(url, limit=0):
+            gate.wait(10)
+            return real(url, limit)
+        ccsources._get = slow
+        try:
+            self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "prepare", "pages": [289442]})[0], 200)
+            code, r = self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "cancel"})
+            self.assertEqual((code, r), (200, {"ok": True, "stopping": True}))
+            work = self.httpd.app.updates[self.inst]["_work"]
+            gate.set()
+            for _ in range(100):
+                job = self.req("GET", f"/api/ccsources?instance={self.inst}")[1]["update"]
+                if job["state"] == "idle":
+                    break
+                time.sleep(0.05)
+        finally:
+            gate.set()
+            ccsources._get = real
+        self.assertEqual(job["state"], "idle")
+        self.assertFalse(os.path.exists(work), "its work folder went too")
 
     def test_bad_requests(self):
         for body in ({"instance": self.inst, "action": "link", "files": ["Hacks\\\\sofa.package"], "url": "javascript:alert(1)"},

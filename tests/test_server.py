@@ -263,6 +263,67 @@ class ServerTests(TempCase):
         code, body = self.req("POST", "/api/versions", {"action": "tidy", "what": "orphans"})
         self.assertEqual((code, body["moved"], os.path.exists(lost), os.path.exists(dest)), (200, 1, False, True))
 
+    def test_tidy_goes_on_past_a_file_it_cant_move(self):
+        """Audit SV12: the first file that couldn't go to the Recycle Bin stopped Tidy with a server error."""
+        import os
+        import zipfile
+        import hoodversions
+        import savebackup
+        from helpers import make_hood
+        make_hood(self.hoods_dir, self.CODE)
+        dest = savebackup.folder_for(self.data, self.home)
+        os.makedirs(dest)
+        for day in (1, 2, 3):
+            with zipfile.ZipFile(os.path.join(dest, f"T 2026-01-0{day} 10.00 (kept).zip"), "w") as z:
+                z.writestr("x", "y")
+        calls = []
+
+        def recycle(p):
+            calls.append(p)
+            if len(calls) == 1:
+                raise PermissionError(32, "in use")
+            os.remove(p)
+        real, hoodversions.recycle = hoodversions.recycle, recycle
+        try:
+            code, body = self.req("POST", "/api/versions", {"action": "tidy", "what": "kept"})
+        finally:
+            hoodversions.recycle = real
+        self.assertEqual((code, body["moved"], body["failed"], len(calls)), (200, 1, 1, 2))
+        self.assertIn("couldn't be moved", body["error"])
+
+    def test_an_empty_folder_name_puts_the_folders_own_back(self):
+        """Audit SV11: an empty name was dropped without a word, so a folder could never go back to its own name."""
+        self.assertEqual(self.req("POST", f"/api/locations/{self.inst}", {"label": "My game"})[0], 200)
+        self.assertEqual(next(i for i in self.store.instances() if i["id"] == self.inst)["label"], "My game")
+        self.assertEqual(self.req("POST", f"/api/locations/{self.inst}", {"label": ""})[0], 200)
+        self.assertIsNone(next(i for i in self.store.instances() if i["id"] == self.inst)["label"])
+
+    def test_the_second_backup_folder_is_never_a_game_install_or_the_trackers_own(self):
+        """Audit SV9: a folder inside the game's install was accepted, and a folder beside the tracker's data
+        folder whose name started the same ("data2") was refused."""
+        import os
+        import discovery
+        import server
+        install = os.path.join(self.tmp, "Program Files", "The Sims 2")
+        os.makedirs(os.path.join(install, "Backups"))
+        beside = self.data.rstrip("\\/") + "2"
+        os.makedirs(beside)
+        real_pick, real_inst = server.pick_folder, discovery.cached_installs
+        discovery.cached_installs = lambda: [install]
+        try:
+            for chosen, want in ((os.path.join(install, "Backups"), 400), (os.path.join(self.data, "x"), 400), (beside, 200)):
+                os.makedirs(chosen, exist_ok=True)
+                server.pick_folder = lambda *a, c=chosen, **k: c
+                self.assertEqual(self.req("POST", "/api/backup-settings", {"copy_dir": "pick"})[0], want, chosen)
+        finally:
+            server.pick_folder, discovery.cached_installs = real_pick, real_inst
+
+    def test_pictures_are_sent_as_what_they_are(self):
+        """Audit SV10: every Mod The Sims picture was called a JPEG."""
+        import server
+        self.assertEqual([server.picture_type(b) for b in (b"\x89PNG\r\n", b"GIF89a", b"RIFF1234WEBP", b"\xff\xd8\xff")],
+                         ["image/png", "image/gif", "image/webp", "image/jpeg"])
+
     # ---- v6.12 safety fixes ----
     def raw(self, data, wait=5):
         import socket
@@ -347,6 +408,7 @@ class ServerTests(TempCase):
 
     def test_two_quick_rescans_start_one_search(self):
         import discovery
+        import server
         real = discovery.deep_scan
         discovery.deep_scan = lambda *a, **k: __import__("time").sleep(0.5) or ([], True)
         try:

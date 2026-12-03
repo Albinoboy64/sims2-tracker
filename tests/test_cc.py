@@ -22,6 +22,29 @@ def package(path, parts):
         f.write(bytes(head) + body)
 
 
+class GamePartsTests(TempCase):
+    def test_a_pack_added_while_running_is_noticed_and_a_cache_that_cant_be_written_is_ok(self):
+        """Audit CC7: the game's parts were read once per run, and a cache that couldn't be written stopped the check."""
+        pkgs = []
+        real_pk, real_idx = cc.GameParts._packages, face3d._package_index
+        cc.GameParts._packages = staticmethod(lambda: list(pkgs))
+        face3d._package_index = lambda p: [(face3d.T_GZPS, 1, int(os.path.basename(p)[1:].split(".")[0]))]
+        try:
+            for n in (1, 2):
+                p = os.path.join(self.tmp, f"p{n}.package")
+                with open(p, "wb") as f:
+                    f.write(b"x" * n)
+            pkgs.append(os.path.join(self.tmp, "p1.package"))
+            gp = cc.GameParts(os.path.join(self.tmp, "no such folder"))   # the cache can't be written there
+            self.assertEqual(gp.ready()[0], {(1, 1)})
+            pkgs.append(os.path.join(self.tmp, "p2.package"))
+            self.assertEqual(gp.ready()[0], {(1, 1)}, "not looked at again within 10 minutes")
+            gp._checked -= cc.RECHECK + 1
+            self.assertEqual(gp.ready()[0], {(1, 1), (1, 2)}, "the new pack is noticed")
+        finally:
+            cc.GameParts._packages, face3d._package_index = real_pk, real_idx
+
+
 class CustomContentTests(TempCase):
     def setUp(self):
         super().setUp()

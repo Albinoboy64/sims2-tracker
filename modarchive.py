@@ -119,7 +119,11 @@ class Backups:
     def make(self, inst, downloads, sources=None, with_files=False, progress=None):
         """A new backup of Downloads: its list (load order, sizes, SHA-256, sources) and, if asked, the files."""
         made = time.time()
-        name = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(made))
+        stem = name = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(made))
+        k = 1
+        while os.path.exists(os.path.join(self._dir(inst), name)) or os.path.exists(os.path.join(self._dir(inst), name + safefile.TEMP)):
+            k += 1   # another backup in the same second (audit CC8)
+            name = f"{stem} ({k})"
         work = os.path.join(self._dir(inst), name + safefile.TEMP)
         files = modchanges.snapshot(downloads)
         if with_files:   # the zip can be as big as the mods themselves: keep the space the game needs
@@ -127,11 +131,10 @@ class Backups:
         os.makedirs(work, exist_ok=True)
         try:
             self._fill(work, downloads, files, sources, with_files, made, progress)
+            os.replace(work, os.path.join(self._dir(inst), name))
         except BaseException:
             shutil.rmtree(work, ignore_errors=True)   # nothing half-made is left behind
             raise
-        final = os.path.join(self._dir(inst), name)
-        os.replace(work, final)
         return self.info(inst, name)
 
     @staticmethod

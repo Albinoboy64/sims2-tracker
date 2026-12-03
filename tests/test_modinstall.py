@@ -359,6 +359,28 @@ class InstallAndUndo(Base):
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "Windows", "evil.dll")))
 
 
+class Tidy(Base):
+    def test_old_downloads_unpacked_copies_and_job_files_go(self):
+        """Audit EX8: every TS2 Extender download, unpacked copy and job file was kept for good."""
+        inst = self.installer(None)
+        root = os.path.join(self.data, "Game Mods")
+        root = inst.root
+        for rel in ("downloads/TS2.Extender.0.9.0.LC.zip", "downloads/TS2.Extender.1.0.0.LC.zip", "staging/0.9.0-LC/x",
+                    "staging/1.0.0-LC/x", "jobs/old.json", "jobs/old.result.json", "jobs/new.json"):
+            self.write(os.path.join(root, *rel.split("/")), b"x")
+        past = time.time() - 40 * 86400
+        for n in ("old.json", "old.result.json"):
+            os.utime(os.path.join(root, "jobs", n), (past, past))
+        inst.tidy(keep={("1.0.0", "LC")})
+        left = sorted(os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/") for dp, _, fs in os.walk(root) for f in fs)
+        self.assertEqual(left, ["downloads/TS2.Extender.1.0.0.LC.zip", "jobs/new.json", "staging/1.0.0-LC/x"])
+        self.write(os.path.join(root, "jobs", "x.journal.json"), b"{}")
+        self.write(os.path.join(root, "jobs", "older.json"), b"x")
+        os.utime(os.path.join(root, "jobs", "older.json"), (past, past))
+        inst.tidy(keep={("1.0.0", "LC")})
+        self.assertTrue(os.path.exists(os.path.join(root, "jobs", "older.json")), "nothing goes while a job is unfinished")
+
+
 class Note(unittest.TestCase):
     def test_variants(self):
         st = {"install": "x", "extender": False, "rpc": False, "fix": None, "tsbin": None, "mod_files": []}
@@ -536,6 +558,17 @@ class GameEventsIntoHistory(helpers.TempCase):
         self.assertEqual(got, [("aaaa0001", "aspiration", "Knowledge → Fortune", "game", round(t + 60)),
                                ("family:7", "shrink", "", "game", round(t))])
         self.assertIn("event", {r["field"] for r in self.store.challenge_rows(self.hood)})
+
+    def test_events_already_read_are_forgotten(self):
+        """Audit SV8: every event read was remembered for the whole run."""
+        t = time.time() - 300
+        self.put([{"t": t + i, "event": "aspiration", "family": 7, "lot": 11, "nid": 24, "name": "N001_User00011 - Don",
+                   "old": 32, "new": 4, "age": 19} for i in range(50)])
+        self.w._bridge_events()
+        self.assertEqual(len(self.rows()), 50)
+        self.assertLessEqual(len(self.w._events_done), 1, "only the events at the newest time are kept")
+        self.w._bridge_events()
+        self.assertEqual(len(self.rows()), 50, "nothing read twice")
 
     def test_shrink_on_another_lot_isnt_recorded(self):
         """Review I1: only a Shrink visit to the household's own lot counts (the spec)."""

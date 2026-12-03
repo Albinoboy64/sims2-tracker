@@ -48,12 +48,28 @@ def page_number(url):
     return int(m.group(1) or m.group(2)) if m else None
 
 
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    """Each redirect is checked before it's followed, not only where it ends (audit CC6)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urllib.parse.urlparse(newurl or "")
+        if u.scheme != "https" or not mts_host(u.hostname):
+            raise ValueError("Mod The Sims sent the download somewhere else, so it wasn't fetched.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_Redirects)
+
+
+def _open(req, timeout=30):
+    return _opener.open(req, timeout=timeout)
+
+
 def _get(url, limit=MAX_DOWNLOAD):
     if urllib.parse.urlparse(url).scheme != "https" or not mts_host(urllib.parse.urlparse(url).hostname):
         raise ValueError("The tracker only fetches from Mod The Sims.")
     req = urllib.request.Request(url, headers={"User-Agent": AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with _open(req, timeout=30) as r:
             final = urllib.parse.urlparse(r.geturl())
             if final.scheme != "https" or not mts_host(final.hostname):
                 raise ValueError("Mod The Sims sent the download somewhere else, so it wasn't fetched.")
