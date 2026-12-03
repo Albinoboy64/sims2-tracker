@@ -780,9 +780,20 @@ save made while the tracker happens to be reading can't be held up by it.
   visits): with the Live link in, the household you were playing counts as played,
   not the one whose home it was. Without the Live link, the tracker can only go by
   which lot the game saved.
+  The same goes for travel mods that take a household to another home or lot
+  (Visit Other Sims Alone, Community Bus, Walk To Lot, Call Taxi for children, Lot
+  Visit Mod, Local Walk-bys, Simlogical's Keys Expansion).
+- **Clock and time mods** (Time Controller, Time Control Clock, Freezer Clock, Day
+  Setter, Timing Fix, Go Out, No College Time Progression on Community Lots,
+  Seasons and Weather Controller): the tracker goes by what the saves say, not by
+  how long you played, so a stopped, faster or reset clock doesn't confuse it. The
+  Live link shows the clock the game reports.
 - **Mods that only change the game** (Apartments and Shopping on the Same Lot,
-  Fix Subhood Selection, Visible Hood FX, clean subhood templates, open-world lots)
-  don't change what the tracker reads, so nothing needs to be set up for them.
+  Fix Subhood Selection, Visible Hood FX, clean subhood templates, open-world lots,
+  community lot skilling, sleeping on community lots, Visitor Controller, the
+  Phonebook and Coworkers Phonebook mods) don't change what the tracker reads, so
+  nothing needs to be set up for them. Widespot, Polgannon and Tumbleton are read
+  like any other downloaded neighbourhood or subhood.
 
 ## Known issues
 
