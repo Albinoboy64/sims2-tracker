@@ -26,6 +26,7 @@ import struct
 import dbpf
 from dbpf import qfs_decompress
 import face3d
+import knownmods
 
 T = {"BHAV": 0x42484156, "BCON": 0x42434F4E, "TTAB": 0x54544142, "TTAs": 0x54544173, "TRCN": 0x5452434E,
      "OBJf": 0x4F424A66, "OBJD": 0x4F424A44, "STR#": 0x53545223, "GLOB": 0x474C4F42, "TPRP": 0x54505250,
@@ -611,6 +612,22 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=()):
 
     def copies_only(files):
         return len(files) > 1 and len({twin.get(f, ("own", f)) for f in files}) == 1
+    # ---- mods the tracker knows by their contents (audit TM1; knownmods.py)
+    per_file = {rel: (set(), set()) for rel in pkgs}
+    for (t, g, i), owners in behaviour.items():
+        for o in owners:
+            per_file[o[0]][0].add((t, g, i))
+    for guid, owners in guids.items():
+        for o in owners:
+            per_file[o[0]][1].add(guid)
+    rep["known"] = knownmods.find(per_file, game)
+    same_job = []   # file sets two known mods doing the same job cover: their clash is told once, in plain words
+    for kind, level, files, detail, what, extra in knownmods.findings(rep["known"], order):
+        if kind == "same_job":
+            same_job.append(set(files))
+            extra = {**extra, **winner(files)}
+        add(kind, level, files, detail, what, **extra)
+    known_files = {f for e in rep["known"] for f in e["files"]}
     # ---- mods changing the same game behaviour
     by_files = {}
     for (t, g, i), owners in behaviour.items():
@@ -622,7 +639,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=()):
         entry = by_files.setdefault(tuple(sorted(files, key=lambda f: order.get(f, 0))), {"differ": [], "same": []})
         entry["same" if same else "differ"].append(item)
     for files, e in by_files.items():
-        if copies_only(files):
+        if copies_only(files) or any(set(files) <= sj for sj in same_job):
             continue
         n = len(e["differ"])
         if n:
@@ -668,6 +685,8 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=()):
             for o in owners:
                 changed.setdefault(o[0], set()).add((t, g, i))
     for rel, keys in changed.items():
+        if rel in known_files:   # already told about by name
+            continue
         add("global_mod", "info", [rel], f"Changes {len(keys)} of the game's own behaviour{'s' if len(keys) > 1 else ''} (a global mod or hack).",
             "Hacks are made for particular packs and patches: if your Sims act oddly, check the mod's page says it works with your game.")
     # ---- two objects with one ID

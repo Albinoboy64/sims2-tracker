@@ -264,11 +264,13 @@ def _stats_row(data):
             skill_pts += sum((s.get("skills") or {}).values())
             if s.get("age_days_left"):
                 ages[s["guid"]] = [s["age"], s["age_days_left"]]
+    away = sorted(s["guid"] for s in sims.values() if s.get("away"))   # out with a community-time mod (audit TM4)
     people = list(sims.values())
     townies = sum(1 for s in people if not s["playable"] and not s["dead"] and (s["first"] or s["last"]))
     return {"pop": pop, "households": households, "members": members, "townies": townies,
             "dead": sum(1 for s in people if s["dead"]), "funds": funds, "skills": round(skill_pts, 1),
-            "ages": ages, "pets": sum(1 for s in data["sims"] if s.get("species") and s.get("playable") and not s["dead"])}
+            "ages": ages, "pets": sum(1 for s in data["sims"] if s.get("species") and s.get("playable") and not s["dead"]),
+            **({"away": away} if away else {})}
 
 
 def looks_like_copy(path):
@@ -668,6 +670,7 @@ class Store:
             # Sims
             old_sims = {r["guid"]: r for r in c.execute("SELECT guid, data, gone FROM sims WHERE hood=?", (hood,))}
             seen = set()
+            away = {s["guid"] for s in data["sims"] if s.get("away")}   # out with a community-time mod (audit TM3)
             for s in data["sims"]:
                 g = s["guid"]
                 seen.add(g)
@@ -679,6 +682,8 @@ class Store:
                     c.execute("INSERT INTO sims VALUES (?,?,?,?,?,0)", (hood, g, json.dumps(s), stamp, stamp))
                     continue
                 before = json.loads(prev["data"])
+                if before.get("away"):
+                    away.add(g)
                 if mem_unread:   # not read this time: keep what was stored rather than log it as gone
                     for k in self.MEMORY_FIELDS:
                         if k in before:
@@ -736,11 +741,22 @@ class Store:
             if restored:   # older than what was stored: no changes, plays or off-screen marks from this reading
                 log = []
                 c.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:restored",))
-            off = _offscreen(log, data, settled - played) if known else set()
+            # A household whose Sims were out with a community-time mod in this save or the one before was being
+            # played, though its own lot wasn't saved: their ageing or a baby while out isn't someone else's doing.
+            away_fams = {f["id"] for f in data["families"] if away & set(f["members"])}
+            off = _offscreen(log, data, settled - played - away_fams) if known else set()
             c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, offscreen) VALUES (?,?,?,?,?,?,?)",
                           [(hood, subj, stamp, field, _fmt(a), _fmt(b), int(k in off)) for k, (subj, field, a, b) in enumerate(log)])
             if any(log[k][1] in ("new", "age") for k in off):   # something the unmodded game can't do: remember it
                 c.execute("INSERT OR IGNORE INTO settings VALUES (?,?)", (f"hood:{hood}:offscreen_seen", json.dumps(stamp)))
+            if data.get("time_mods"):   # known time mods seen in this neighbourhood's saves, with when first seen
+                key = f"hood:{hood}:time_mods"
+                r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+                had = json.loads(r["value"]) if r else {}
+                had = had if isinstance(had, dict) else {}
+                now = {**{m: stamp for m in data["time_mods"]}, **had}
+                if now != had:
+                    c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(now)))
             data["_mem_unread"] = mem_unread
             self._tell_the_past(c, hood, data)
             # The current portrait is picked from the life-stage ones when asked (see face()), so it isn't stored twice.
@@ -1234,8 +1250,9 @@ class Store:
                 "faces": self.face_ids(hood), "face_stages": self.face_stage_ids(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
                 "about": info.get("about", ""), "saved_by": info.get("saved_by"),
-                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored")},   # tracker-only flags stay here
+                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored", "time_mods")},   # tracker-only flags stay here
                 "offscreen_seen": prefs.get("offscreen_seen"),   # when something besides the player was first seen changing it
+                "time_mods_seen": prefs.get("time_mods") or {},   # known time mods seen in its saves (knownmods.py)
                 "rotation": self._safe(self.rotation, hood, [s for s in sims if not s.get("species")], notes)}
 
     @staticmethod
@@ -1571,7 +1588,7 @@ class Store:
         return r
 
     def _age_rows(self, hood):
-        """[(stamp, age bars)] of every save, oldest first, for the rotation. Read again only when the stats
+        """[(stamp, age bars, Sims away from home)] of every save, oldest first, for the rotation. Read again only when the stats
         rows change (checked by a cheap fingerprint), not on every refresh: a keen player saves thousands of
         times a year, and re-reading every row each time added up."""
         with self.lock:
@@ -1579,11 +1596,18 @@ class Store:
             hit = self._ages.get(hood)
             if hit and hit[0] == sig:
                 return hit[1]
-            rows = [(r["stamp"], json.loads(r["data"]).get("ages")) for r in
-                    self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp", (hood,))]
-            rows = [(t, a) for t, a in rows if a is not None]
+            rows = [(r["stamp"], d.get("ages"), frozenset(d.get("away") or ())) for r in
+                    self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp", (hood,))
+                    for d in (json.loads(r["data"]),)]
+            rows = [(t, a, w) for t, a, w in rows if a is not None]
             self._ages[hood] = (sig, rows)
             return rows
+
+    def away_saves(self, hood):
+        """[(save time, frozenset of Sims away from home)] for every save, if a community-time mod had Sims out in
+        any of them; else [] (audit TM5: the reload rule only changes in a game with such a mod)."""
+        rows = self._age_rows(hood)
+        return [(t, w) for t, _a, w in rows] if any(w for *_x, w in rows) else []
 
     def _rotation(self, hood, sims, notes, only=None, skip=()):
         """Everything the Rotation view needs, worked out automatically from play sessions:
@@ -1617,7 +1641,7 @@ class Store:
         if only is not None or skip:   # a rotation of part of the neighborhood: only those households' plays count
             fams = {f: v for f, v in fams.items() if f not in skip and (only is None or f in only)}
 
-        stamps = [st for st, _ in rows]
+        stamps = [st for st, *_ in rows]
 
         def row_before(t):
             i = bisect.bisect_left(stamps, t - 2)
@@ -1627,10 +1651,24 @@ class Store:
             i = bisect.bisect_left(stamps, t - 2)
             return rows[i][1] if i < len(rows) else None
 
+        def from_row(ses, last_end):
+            """The age bars a session's days count from: the save before it, or with a community-time mod, the save
+            before the household went out (audit TM4): Sims age while they're out, and the game doesn't save their
+            own lot then, so that time belongs to the household's next session at home. Never back past the end of
+            its last session, so no day is counted twice."""
+            i = bisect.bisect_left(stamps, ses["first"] - 2)
+            members = set(fams[ses["fam"]]["members"])
+            while (i > 1 and rows[i - 1][2] & members
+                   and (last_end is None or rows[i - 2][0] >= last_end - 2)):
+                i -= 1
+            return rows[i - 1][1] if i > 0 else None
+
         sessions = [x for x in self.sessions() if x["hood"] == hood and x["fam"] in fams]
+        ended = {}
         for ses in sessions:
             ses["secs"] = ses["end"] - ses["start"] if ses["start"] is not None else None
-            b, a = row_before(ses["first"]), row_after(ses["end"])
+            b, a = from_row(ses, ended.get(ses["fam"])), row_after(ses["end"])
+            ended[ses["fam"]] = ses["end"]
             ses["days"] = self._days_between(b, a, fams[ses["fam"]]["members"]) if b and a else None
 
         # rounds

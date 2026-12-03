@@ -11,6 +11,7 @@ import struct
 import threading
 
 from dbpf import Package, open_cached
+import knownmods
 
 T_SDSC, T_FAMI, T_SREL, T_SWAF = 0xAACE2EFB, 0x46414D49, 0xCC364C2A, 0xCD95548E
 T_NGBH = 0x4E474248
@@ -1310,6 +1311,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
     for s in sims.values():
         s["asp2"] = ""
     past = {}   # guid -> every memory worth telling, in the game's order (for life stories; see db.Store.ingest)
+    time_mods = set()   # known time mods whose tokens Sims carry in this save (audit TM2, TM6)
     try:
         ngbh = p.of_type(T_NGBH)
         by_inst = _sim_tokens(p.data(ngbh[0])) if ngbh else {}
@@ -1357,6 +1359,14 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                 status = token_status(tokens, TOKEN_NAMES)
                 if status:
                     sims[g]["status"] = status
+                # Away from home with a community-time mod (audit TM2): the mod's token is on the Sim while they're
+                # out. Only "away" and which mod: the token's values aren't decoded (no game test proves their order).
+                for tg, _vals in tokens:
+                    if tg in knownmods.AWAY_TOKENS:
+                        sims[g]["away"] = knownmods.AWAY_TOKENS[tg]
+                        time_mods.add(knownmods.AWAY_TOKENS[tg])
+                    elif tg in knownmods.TIMESYNC_TOKENS:
+                        time_mods.add("ld_timesync")
                 name, raw = _secondary_aspiration(tokens)
                 sims[g]["asp2"] = name
                 if raw is not None:
@@ -1455,6 +1465,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         "sims": list(sims.values()),
         "rels": rels,
         "past": {"%08x" % g: v for g, v in past.items()},
+        "time_mods": sorted(time_mods),   # known time mods seen in this save (their tokens on Sims): knownmods.py
         "lots": lot_records(p, areas=attached_lot_names(hood_dir, prefix)),
         "skipped": skipped[0],   # damaged records left out
         "unread": unread,        # Sim and household records that couldn't be read, and parts left out

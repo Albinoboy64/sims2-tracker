@@ -540,6 +540,16 @@ shows its description, and Lots shows the neighbourhood's own story.
   with a switch for whether those births count in challenge scores (they don't,
   unless you turn it off). History labels any change that happened "while their
   household wasn't being played", and a notice says so once per neighbourhood.
+  Time mods (7.16): Community Time by Nopke or CJH puts a token on Sims while
+  they're out on a community lot, and the tracker reads it from the save. A
+  household with that token in a save, or the save before, counts as played, so
+  ageing or a baby while out isn't put down to a story mod, and the time out
+  counts towards its next session's Sim days. A visit to its own lot while it
+  was out isn't counted as a reload. With TimeSync by LD, History adds that a
+  lost job or a jump in money while the household wasn't being played may be
+  TimeSync's doing. The custom content check names these mods (from what's
+  inside the files, not their names), warns when two that do the same job are
+  both in Downloads, and the Health check has a line for a game with one.
   Findings are split into
   **Problems** and **Worth knowing**; **I know, hide this** moves one you've already
   dealt with out of the way (**Show again** brings it back). **Check Sims' missing
@@ -1129,6 +1139,12 @@ data folder.
   unless that's turned off for the neighbourhood. Several households on one lot
   are all kept on the map (`homes_more`), and a Sim on another household's lot
   shows as visiting in the Live link.
+- Known mods (7.16, `knownmods.py`): the one table that recognises mods by their
+  contents (object GUIDs and resource keys only they have), never by file name.
+  Each entry lists the game resources it replaces, so a copy of the game without
+  them gets "made for a pack this copy doesn't have", which other mods do the
+  same job, and the files it comes with. The away tokens are 0x008ED409 (Nopke)
+  and 0xEC191A3C (CJH); their values aren't decoded, only that a Sim carries one.
 </details>
 
 ## Licence

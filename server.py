@@ -49,6 +49,7 @@ import gamemods
 import live
 import modinstall
 import health
+import knownmods
 import hoodmap
 import hoodversions
 import safefile
@@ -58,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.15"
+VERSION = "7.16"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -1560,7 +1561,7 @@ class Handler(BaseHTTPRequestHandler):
         if inst and inst["available"]:
             loads = bridge.lot_visits(bridge.read_sessions(inst["path"]), hood.split("~", 1)[1].upper())
         ctx = challenges.Ctx(sims=sims, changes=rows, families=fams, notes=self.store.notes(hood), packs=0, now=time.time(),
-                             plays=self.store.plays_of(hood), loads=loads)
+                             plays=self.store.plays_of(hood), loads=loads, away=self.store.away_saves(hood) if loads else [])
         if loads and not _again:
             new = challenges.reload_rows(ctx, self.store.stamp(hood))   # kept for good: the bridge trims its file
             if new and self.store.add_game_events(hood, new):
@@ -2460,6 +2461,25 @@ class Handler(BaseHTTPRequestHandler):
     def _cc_saved(self, inst_id):
         return os.path.join(self.watcher.data_dir, "cc-checks", f"{int(inst_id)}.json")
 
+    def _time_mods(self, inst_id, hood=None):
+        """Known time mods in one copy of the game (audit TM1, E1): from its last custom content check, and from
+        tokens Sims carried in its saves (one neighbourhood's, or any of this copy's). {"names", "community",
+        "timesync"}: empty for a copy without any."""
+        ids = set()
+        try:
+            with open(self._cc_saved(inst_id), encoding="utf-8") as f:
+                ids |= {e.get("id") for e in (json.load(f).get("report") or {}).get("known") or [] if isinstance(e, dict)}
+        except (OSError, ValueError, AttributeError):
+            pass
+        hoods = [hood] if hood else [h["id"] for h in self.store.hoods() if h.get("instance") == inst_id]
+        for h in hoods:
+            seen = self.store.hood_prefs(h).get("time_mods")
+            if isinstance(seen, dict):
+                ids |= set(seen)
+        mods = [knownmods.BY_ID[i] for i in sorted(ids, key=str) if i in knownmods.BY_ID and knownmods.BY_ID[i].get("time_mod")]
+        return {"names": [m["name"] for m in mods], "community": any(m.get("job") == "community time" for m in mods),
+                "timesync": any(m.get("timesync") for m in mods)}
+
     def _cc_last_took(self, inst_id, job):
         """Seconds the last finished check took (for the time-left estimate while the next one runs), or None."""
         if not (job and job.get("state") == "done"):
@@ -2681,6 +2701,9 @@ class Handler(BaseHTTPRequestHandler):
                 for inst in self.store.instances():
                     if inst["available"] and not inst["hidden"]:
                         locations[inst["id"]] = health.check_location(inst["path"])
+                        tm = self._time_mods(inst["id"])
+                        if tm["names"]:   # audit TM1: one line, so odd-looking History has an explanation
+                            locations[inst["id"]].append(health.time_mod_finding(tm["names"]))
                 return self._send(200, {"hoods": summary, "locations": locations,
                                         "waiting": sorted(self.watcher._deferred)})   # checks held until the game closes
             if path == "/api/options":
@@ -2957,6 +2980,8 @@ class Handler(BaseHTTPRequestHandler):
                 if data is None:   # removed since the check above
                     return self._send(404, {"error": "no such neighbourhood"})
                 data["status"] = self.watcher.status.get(hood, "missing")
+                inst_id = next((i["id"] for i in self.store.instances() if hood.startswith(f"{i['id']}~")), None)
+                data["time_mods"] = self._time_mods(inst_id, hood) if inst_id is not None else {"names": [], "community": False, "timesync": False}
                 data["warning"] = self.watcher.errors.get(hood)
                 data["read_fails"] = self.watcher.read_fails.get(hood, 0)
                 # the game's colour strengths for the Baby Planner's chances (with this game's custom colours, once

@@ -303,6 +303,16 @@ def _find_templates(roots=None):
     return _templates
 
 
+def time_mod_finding(names):
+    """The Health check's line for a copy of the game with a known time mod (audit TM1; knownmods.py)."""
+    return {"level": "info", "title": "A time mod is installed", "count": len(names),
+            "detail": f"This game has {', '.join(names)}. Sims can age, have babies or change jobs while you're "
+                      "playing another household or they're out on a community lot.",
+            "advice": "Nothing to do. The tracker counts time Sims spend out with a community-time mod as their "
+                      "household's own, and History says when a change may be the mod's doing.",
+            "names": []}
+
+
 def unread_findings(unread):
     """Health Check info for the records the last read had to leave out (an unusual or damaged save)."""
     if not unread:

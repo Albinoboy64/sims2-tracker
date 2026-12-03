@@ -1915,6 +1915,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.16", ["The custom content check now knows some time mods by what's inside them (Community Time by Nopke or CJH, and TimeSync by LD), says what each does, and warns when two that do the same job are both installed.",
+            "With a community-time mod, Sims who age or have a baby while out on a community lot are no longer put down to a story mod, and that time counts towards their household's Sim days.",
+            "With TimeSync, History says when a lost job or a jump in money while the household wasn't being played may be TimeSync's doing."],
+    [{at: "#ccBtn", title: "Time mods", text: "<b>Custom content</b> now recognises some time mods and says how the tracker handles each one. The Health check has a line when a game has one."}]],
   ["7.15", ["Two neighbourhood folders whose names differ only in letters such as Ä and Ö no longer share one backup folder, so keeping the newest backups of one can't remove the other's.",
             "An old shared backup folder stays where it is: both neighbourhoods still list its backups, and it's never cleared out."],
     []],
@@ -4180,6 +4184,7 @@ const CC_KIND = {
   sims2pack: ["📦", "Not installed", "A .sims2pack file has to be installed; the game doesn't read it from Downloads."],
   archive: ["🗜", "Still packed", "Zip and rar files have to be unpacked: the game can't read inside them."],
   program: ["⚙️", "Program files in Downloads", "Game fixes and programs don't work from Downloads."],
+  same_job: ["⚔️", "Two mods doing the same job", "Mods the tracker knows that do the same thing: keep one."],
   conflict: ["⚔️", "Mods that clash", "Two mods change the same part of the game in different ways, so only one of them works."],
   replace_conflict: ["⚔️", "Replacements that clash", "Two files replace the same game item, so only one shows."],
   guid: ["🆔", "Objects that share an ID", "Two objects with the same ID can disappear from the catalogue or swap with each other."],
@@ -4192,7 +4197,9 @@ const CC_KIND = {
   big_texture: ["🐘", "Very large textures", "Large textures use a lot of graphics memory."],
   big_mesh: ["🐘", "Very detailed meshes", "Very detailed meshes slow the game down."],
   long_path: ["📏", "Very long file paths", "Old Windows programs can skip files with very long paths."],
+  known_part: ["🧩", "Part of a mod on its own", "A file that belongs with a mod the tracker knows, without the rest of it."],
   many: ["📚", "A big Downloads folder", ""],
+  known_mod: ["🕰", "Mods the tracker knows", "Mods recognised from what's inside them, and what the tracker does about each."],
   global_mod: ["🛠", "Mods that change the game", "Global mods and hacks: they're made for particular packs and patches."],
   replaces_game: ["🎨", "Default replacements", "Files that replace something the game comes with."],
   off: ["💤", "Turned-off files", "Files the game skips because of their name."]};
@@ -4510,7 +4517,7 @@ $("#offNote").addEventListener("click", e => {
 function offscreenHtml() {
   if (!data?.offscreen_seen) return "";
   const on = data.prefs?.offscreen_changes !== "off";
-  return `<h3 class="sec">Changes while nobody was playing</h3><p style="margin-top:0">On ${esc(when(data.offscreen_seen))} the tracker first saw a household in ${esc(data.name)} have a baby or grow up while nobody was playing it. The game doesn't do that by itself, so a mod (such as story progression) is probably changing your neighbourhood.</p>`
+  return `<h3 class="sec">Changes while nobody was playing</h3><p style="margin-top:0">On ${esc(when(data.offscreen_seen))} the tracker first saw a household in ${esc(data.name)} have a baby or grow up while nobody was playing it. The game doesn't do that by itself, so a mod (such as story progression) is probably changing your neighbourhood.${data.time_mods?.names?.length ? ` This game has ${esc(data.time_mods.names.join(" and "))}, which can do it too.` : ""}</p>`
     + `<label class="switch"><input type="checkbox" data-offscreen-switch ${on ? "checked" : ""}> Leave births in households nobody was playing out of challenge scores</label>`
     + `<p class="hint">Either way, History labels changes that happened while a household wasn't being played.</p>`;
 }
@@ -7234,6 +7241,13 @@ function pairRows(rows, sims) {
   }
   return out;
 }
+/* Only in a game with a known time mod (audit TM6): a hint at what may have done a change nobody played. */
+function timeModNote(c) {
+  const tm = data?.time_mods || {};
+  if (tm.timesync && ["career", "job"].includes(c.field) && c.old && !c.new) return " (TimeSync can fire Sims who miss work)";
+  if (tm.timesync && c.field === "funds") return " (may be a TimeSync payout)";
+  return tm.names?.length ? " (a time mod can do this)" : "";
+}
 function feedRow(c, withNames, sims, inSave) {
   if (c.pair) {
     const [a, b] = c.pair;
@@ -7244,7 +7258,7 @@ function feedRow(c, withNames, sims, inSave) {
   const who = !withNames ? "" : s ? `<button class="who" data-open-sim="${s.guid}">${esc(fullName(s))}</button> · ` : `<b>${esc(subjectName(c.subject))}</b> · `;
   const pic = !withNames ? "" : s ? faceHtml(s) : `<span class="face" aria-hidden="true">${c.subject.startsWith("family:") ? "🏠" : "🏘"}</span>`;
   const when = c.source === "past" || inSave ? "" : clock(c.stamp);
-  return `<li${c.source === "past" ? ' class="past"' : ""}>${pic}<div class="what">${who}${describe(c)}${c.offscreen ? ' <span class="hint offscreen">· while their household wasn\'t being played</span>' : ""}${c.source === "you" ? '<span class="you">you</span>' : ""}${when ? `<div class="when">${when}</div>` : ""}</div></li>`;
+  return `<li${c.source === "past" ? ' class="past"' : ""}>${pic}<div class="what">${who}${describe(c)}${c.offscreen ? ` <span class="hint offscreen">· while their household wasn't being played${timeModNote(c)}</span>` : ""}${c.source === "you" ? '<span class="you">you</span>' : ""}${when ? `<div class="when">${when}</div>` : ""}</div></li>`;
 }
 function feedHtml(changes, withNames, limit = Infinity) {
   if (!changes.length) return `<div class="empty"><h2>Nothing yet</h2>Changes appear here each time you save in the game.</div>`;

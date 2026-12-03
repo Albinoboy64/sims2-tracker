@@ -433,6 +433,8 @@ class Ctx:
     now: float
     plays: list = dataclasses.field(default_factory=list)   # [(family id, time the game saved its lot)]
     loads: list = dataclasses.field(default_factory=list)   # lot visits [{"t", "family", "end"}] (end None: still there)
+    # [(save time, Sims away from home)] when a community-time mod had Sims out in any save, else empty (audit TM5)
+    away: list = dataclasses.field(default_factory=list)
 
     def _index(self):
         """History rows grouped by field and by subject, built once per list (scoring asks per Sim many times: a
@@ -640,7 +642,18 @@ def _seen_reloads(ctx, fam_id):
     return [(v["t"], v["end"]) for v in ctx.loads
             if v["family"] == fam_id and home is not None and v.get("lot") == home
             and v["end"] is not None and v["end"] - v["t"] >= 60
-            and not any(v["t"] < t <= v["end"] + 120 for t in saves)]
+            and not any(v["t"] < t <= v["end"] + 120 for t in saves)
+            and not _was_away(ctx, fam_id, v["t"])]
+
+
+def _was_away(ctx, fam_id, t):
+    """True if the last save before `t` had the household's Sims out with a community-time mod (audit TM5): its own
+    lot loaded then is the mod keeping it while they're out, not a reload. Only in a game with such a mod."""
+    if not ctx.away:
+        return False
+    k = bisect.bisect_right([s for s, _ in ctx.away], t) - 1
+    members = set((_family(ctx, fam_id) or {}).get("members") or ())
+    return k >= 0 and bool(ctx.away[k][1] & members)
 
 
 def _reload_minutes(detail):
