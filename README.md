@@ -760,7 +760,8 @@ save made while the tracker happens to be reading can't be held up by it.
 ## Custom neighbourhoods and gameplay mods
 
 - **Downloaded neighbourhoods** (Perfectwood, Open Pleasantview, Binwood, Binwood:
-  Unleashed, Tinywood, Uber-Megahood and others) are read like any other, whatever
+  Unleashed, Tinywood, Uber-Megahood and others; Tinywood and Uber-Megahood were
+  tried with the real downloads for 7.31) are read like any other, whatever
   their folder number (N373, N777 and so on). Households in shopping districts and
   other attached areas are in the rotation and on the map, and several households
   on one lot (apartments, or a whole neighbourhood on one lot) all show.
@@ -819,10 +820,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Apartments:** which files the game saves when an apartment household is
   played hasn't been checked in the game. With the Live link in, the household the
   game was playing counts as played; without it, each unit's own lot file is used.
-- **Gameplay mods by name:** Story Progression, Visit Other Sims, Apartments and
-  Shopping on the Same Lot and Fix Subhood Selection aren't named in the custom
-  content check yet. Recognising a mod means reading its files once, and that
-  needs each one downloaded.
+- **Gameplay mods by name:** the custom content check names Apartments and
+  Shopping on the Same Lot (since 7.31), but not yet Story Progression or Visit
+  Other Sims. Recognising a mod means reading its files once, and that needs each
+  one downloaded. Fix Subhood Selection only changes the game's menus, which the
+  check doesn't look at.
 - **Recommended fixes:** the tracker can't see mods in Downloads, so it can't say
   whether Object Limit Fix, Sim Shadow Fix or Abduction Reaction Fix is installed,
   or spot a fix made for the other edition. It can't yet tell whether Body Shop

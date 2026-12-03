@@ -118,6 +118,9 @@ class QuitTests(TempCase):
             return True
         self.store.compact = slow_compact
         w.started = 0
+        real = server.running_game
+        server.running_game = lambda: None   # the game closed, even if it's open on this PC (it waits for the game)
+        self.addCleanup(setattr, server, "running_game", real)
         w._hk_game(10 * 86400)   # returns while the compaction is still running
         self.assertTrue(inside.wait(5))
         self.assertEqual(server.busy_with(w), "tidying the tracker's data")

@@ -19,8 +19,8 @@ file by file (say what the file is, where it comes from and roughly how big it i
   probably leaves a Body Shop folder (CSBin) in the Legacy Collection; check on a copy that has it.
 
 - **Gameplay mods by name:** recognise Story Progression (LazyDuchess; from her Discord), Visit Other Sims (Chris
-  Hatch), Apartments and Shopping on the Same Lot (MogHughson), Fix Subhood Selection (Mootilda) and Visible Hood FX
-  (Spockthewok) in `knownmods.py`, by their contents. None of them changes what the tracker reads, so this only adds
+  Hatch) and Visible Hood FX (Spockthewok) in `knownmods.py`, by their contents. (Apartments and Shopping on the Same
+  Lot is known since 7.31; Fix Subhood Selection is UI files only, which the check doesn't read.) None of them changes what the tracker reads, so this only adds
   their names and notes to the custom content check.
 
 ## Parked by the owner

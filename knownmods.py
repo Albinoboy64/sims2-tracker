@@ -15,7 +15,8 @@ Other mods (Part 3's game fixes) add entries here instead of keeping a list of t
 """
 BHAV, BCON = 0x42484156, 0x42434F4E
 
-# How to spot each part: "guids" are OBJD GUIDs (offset 0x5C), "keys" are (type, group, instance) only that part has.
+# How to spot each part: "guids" are OBJD GUIDs (offset 0x5C), "keys" are (type, group, instance) only that part has,
+# "keys_most" game resources it changes, of which a file must have at least four in five (a mod with none of its own).
 # "changes" are the game's own resources it replaces (checked against the Legacy Collection with every pack: the rest
 # of each mod's resources in the game's groups are new ones), with a few words when one belongs to a single pack.
 KNOWN = [
@@ -52,6 +53,16 @@ KNOWN = [
     {"id": "cj_ep_check", "name": "Smarter EP Check by CJ", "kind": "game fix", "keys": {(BHAV, 0x7FD46CD0, 0x0808)},
      "what": "Makes the game's check for which packs are installed work with any set of packs. TimeSync comes with it.",
      "tracker": "Nothing to do."},
+    # MogHughson's "Apartments and Shopping, on the same Lot!" (2009-06-15; read 3 Dec 2026 from Mod The Sims, d/352602):
+    # 15 changed behaviours of community objects, none of its own, so it's known by most of those together.
+    {"id": "mog_apt_shop", "name": "Apartments and Shopping on the Same Lot by MogHughson", "kind": "gameplay mod",
+     "keys_most": {(BHAV, g, i) for g, i in ((0x7F35AEAD, 0x1001), (0x7F35AEAD, 0x1002), (0x7F2C536A, 0x1001),
+                                             (0x7F2C536A, 0x1002), (0x7FE10572, 0x200F), (0x7FA083E3, 0x2001),
+                                             (0x7FA083E3, 0x2022), (0x7FE94D23, 0x1001), (0x7FA77411, 0x100D),
+                                             (0x7F157590, 0x1001), (0x7F157590, 0x1002), (0x7FDFFE55, 0x20A4),
+                                             (0x7F67FE05, 0x2026), (0x7F67FE05, 0x2035), (0x7F2C2FB1, 0x100D))},
+     "what": "Lets shop objects such as cash registers and clothes racks work on apartment lots, with their staff.",
+     "tracker": "Nothing to do: the lot stays an apartment lot in the save, and the tracker shows it that way."},
 ]
 BY_ID = {m["id"]: m for m in KNOWN}
 
@@ -69,7 +80,8 @@ def find(files, game=None):
     out = []
     for m in KNOWN:
         hit = [f for f, (keys, guids) in files.items()
-               if (m.get("guids") and guids & m["guids"]) or (m.get("keys") and keys & m["keys"])]
+               if (m.get("guids") and guids & m["guids"]) or (m.get("keys") and keys & m["keys"])
+               or (m.get("keys_most") and len(keys & m["keys_most"]) * 5 >= len(m["keys_most"]) * 4)]
         if not hit:
             continue
         e = {"id": m["id"], "name": m["name"], "kind": m["kind"], "files": hit, "time_mod": bool(m.get("time_mod")),

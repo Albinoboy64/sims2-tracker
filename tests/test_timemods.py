@@ -109,9 +109,22 @@ class KnownMods(TempCase):
         self.assertEqual(rep["known"], [])
         self.assertEqual(self.kinds(rep), [("global_mod", "info")])
 
+    def test_a_mod_with_no_resources_of_its_own_is_known_by_most_of_its_changes(self):
+        """MogHughson's Apartments and Shopping changes 15 community object behaviours: all of them (or nearly) make it
+        that mod; one or two of the same, from another mod, don't."""
+        keys = sorted(knownmods.BY_ID["mog_apt_shop"]["keys_most"])
+        dl = os.path.join(self.tmp, "Downloads")
+        package(os.path.join(dl, "apartments-and-shopping.package"),
+                [(t, g, i, bhav("Shop - Test"), False) for t, g, i in keys[:13]])
+        package(os.path.join(dl, "other register fix.package"), [(t, g, i, bhav("Fix"), False) for t, g, i in keys[:2]])
+        rep = self.scan()
+        [e] = [e for e in rep["known"] if e["id"] == "mog_apt_shop"]
+        self.assertEqual(e["files"], ["apartments-and-shopping.package"])
+        self.assertFalse(e["time_mod"])
+
     def test_every_entry_is_well_formed(self):
         for m in knownmods.KNOWN:
-            self.assertTrue(m.get("guids") or m.get("keys"), m["id"])
+            self.assertTrue(m.get("guids") or m.get("keys") or m.get("keys_most"), m["id"])
             for k in ("id", "name", "kind", "what", "tracker"):
                 self.assertTrue(m.get(k), (m["id"], k))
             for n in m.get("needs", []) + ([m["part_of"]] if m.get("part_of") else []):
