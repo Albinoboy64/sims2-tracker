@@ -1881,6 +1881,14 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.88", ["What's New is now called the Timeline (key N still opens it), and these notes are \"What's new in the tracker\".",
+            "3D faces: the two parents line up in the Baby Planner, the row of children has a little more room, and the bigger view keeps its buttons in groups beside the face, with Save picture at the bottom. The faces themselves are drawn exactly as before.",
+            "The tracker bridge is now called the Live link. Update it in Custom Content → Game mods: a Sim Shrink seen again after a long pause now counts once, and one that wasn't recognised straight away is still noted.",
+            "Challenges: a Re-Nu-You that a reload undid no longer counts, and challenge scores load faster.",
+            "Calmer wording everywhere: fewer decorative emoji, no exclamation marks, buttons in plain sentence case (Back up, New version, Save as picture), and Reward points instead of Asp. Points."],
+    [{at: "#recentBtn", title: "Timeline", text: "What's New is now the <b>Timeline</b>: everything that changed in this neighbourhood, grouped by save. Key N still opens it."},
+     {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "A tidier 3D view", text: "With the 3D faces showing, the parents line up side by side, and <b>⤢</b> on any face opens the bigger view, where the buttons are grouped beside the face."},
+     {at: "#ccBtn", title: "The Live link", text: "The tracker bridge is now called the <b>Live link</b>. If you use it, open Custom Content → Game mods and choose <b>Update the Live link</b> for two small Sim Shrink fixes."}]],
   ["6.87", ["👤 A Sim's page is simpler: Overview, Relationships, Notes and History. Their goals are a card at the top of Overview, with progress bars worked out from your saves (career level, money, life stage). Story is a view inside History. Chips under the name show their life stage, next birthday, heir and goal, and 👑 Heir is a button at the top.",
             "📅 Today lists goals close to done, and Views ▾ has a new view: In a challenge.",
             "🏠 A household's page lists its Sims first. Plan, Last turn and While you were away are folded below them, and the buttons at the top open its rotation choices, family tree, challenge, plan and map.",

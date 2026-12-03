@@ -73,5 +73,8 @@ touches their real game or their own copy of the tracker.
   about this" for the rest.
 - **Jargon:** "Reward points", "the Sim carrying the baby"; mesh and ID details go behind Details; folder codes only
   in tooltips; URLs become named links.
+- **Tone:** calm and plain. No decorative emoji on headings, buttons, messages or What's new lines; keep only the
+  ones that carry meaning (💖/👎 Looks, 👑 heir, 🏆 challenge, 🎯 goal, ⚠ warning). No sparkles, party emoji,
+  exclamation marks or "Show me".
 - **Messages:** "Saved" / "Renamed". Errors read "Couldn't <do it>: <reason>. Try again." Messages at the bottom
   never carry the only copy of something important: errors stay until closed.
