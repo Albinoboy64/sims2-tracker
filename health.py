@@ -293,8 +293,10 @@ def _find_templates(roots=None):
     _templates = {}
     import discovery
     for root in discovery.game_folders(_install_roots() if roots is None else roots):
-        for pattern in ("**/UserData/Neighborhoods/*/*_Neighborhood.package", "**/NeighborhoodTemplate/*/*_Neighborhood.package"):
-            for pkg in glob.glob(os.path.join(root, pattern), recursive=True):
+        ts = discovery.tsdata_folders(root)   # each pack's TSData\Res holds them (7.33: not a search of every folder)
+        for pattern in (("UserData", "Neighborhoods", "*", "*_Neighborhood.package"), ("NeighborhoodTemplate", "*", "*_Neighborhood.package")):
+            pkgs = [p for t in ts for p in glob.glob(os.path.join(t, "Res", *pattern))]
+            for pkg in pkgs or glob.glob(os.path.join(root, "**", *pattern), recursive=True):   # an odd layout: in full
                 folder = os.path.dirname(pkg)
                 _templates.setdefault("id:" + os.path.basename(folder).upper(), folder)
                 name = S.neighborhood_name(pkg)

@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.32"
+VERSION = "7.33"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -226,6 +226,7 @@ def picture_type(img):
 def forget_game_caches(app=None):
     """After a game folder is added or removed: everything that remembers the list of games looks again."""
     discovery._installs_cache = (None, 0.0, [])
+    discovery._found_cache = (None, 0.0, [])
     health._templates.clear()
     health._baseline_cache.clear()   # audit GH3
     gamemods._cache.clear()

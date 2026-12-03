@@ -672,6 +672,11 @@ class Store:
         hood, stamp = data["id"], data["stamp"]
         faces = data.pop("faces", None) or {}
         image = data.pop("image", None)
+        # Portrait files are written before the database is locked, several at once: a first reading of a big
+        # neighbourhood has a thousand of them, and writing them one by one under the lock held up every page
+        # request for seconds (7.33).
+        stage_rows = [(g, st, img) for g, f in faces.items() for st, img in f.get("stages", {}).items()]
+        stage_refs = self._blobs_or_refs([img for _, _, img in stage_rows])
         with self.lock, self.conn:
             c = self.conn
             known = c.execute("SELECT 1 FROM hoods WHERE id=?", (hood,)).fetchone() is not None
@@ -811,8 +816,7 @@ class Store:
             # The current portrait is picked from the life-stage ones when asked (see face()), so it isn't stored twice.
             # Every life-stage portrait ever seen is kept, even if the game later drops it.
             c.executemany("INSERT OR REPLACE INTO face_stages (hood, guid, stage, img, img_ref, seen) VALUES (?,?,?,?,?,?)",
-                          [(hood, g, st, *self._blob_or_ref(img), stamp)
-                           for g, f in faces.items() for st, img in f.get("stages", {}).items()])
+                          [(hood, g, st, *ref, stamp) for (g, st, _), ref in zip(stage_rows, stage_refs)])
             if image:
                 c.execute("INSERT OR REPLACE INTO hood_images VALUES (?,?)", (hood, sqlite3.Binary(image)))
             current = {s["guid"]: s for s in data["sims"]}
@@ -1555,6 +1559,18 @@ class Store:
         with self.lock:
             return [dict(r) for r in self.conn.execute(
                 "SELECT name, family, album, lot, caption, taken FROM pictures WHERE hood=? ORDER BY taken DESC", (hood,))]
+
+    def _blobs_or_refs(self, images, workers=8):
+        """_blob_or_ref for many images, in order. Writing a file is mostly waiting for the disk (and on Windows for
+        the virus scanner), so a few threads at once cut a first reading's thousand portraits from ~4.5 s to ~1 s."""
+        unique = list(dict.fromkeys(bytes(d) for d in images))   # Sims often share a picture: write it once
+        if len(unique) < 8:
+            done = {d: self._blob_or_ref(d) for d in unique}
+        else:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="pictures") as pool:
+                done = dict(zip(unique, pool.map(self._blob_or_ref, unique)))
+        return [done[bytes(d)] for d in images]
 
     def _blob_or_ref(self, data):
         """(blob, file name) for a new image: its file name, or (if the file can't be written) the bytes as before."""

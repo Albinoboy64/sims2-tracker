@@ -59,6 +59,68 @@ class Pictures(TempCase):
             c.execute("INSERT INTO pictures (hood, name, family, album, lot, caption, taken, seen, img, thumb) VALUES (?,?,?,?,?,?,?,?,?,?)",
                       (self.home, "p1", 1, "", "", "", 1, 1, sqlite3.Binary(JPG2), sqlite3.Binary(THUMB)))
 
+    def test_many_portraits_are_written_together_and_outside_the_lock(self):
+        """7.33: a first reading's thousand portraits were written one by one with the database locked (4.5 s)."""
+        import shutil
+        import threading
+        n = 40
+        sims = [{"guid": "%08x" % k, "first": "S%d" % k, "last": "X", "age": "Adult", "dead": False, "gone": False,
+                 "playable": True, "household": "X", "family_id": 1, "tree": {}} for k in range(1, n + 1)]
+        fams = [{"id": 1, "name": "X", "lot": 10, "funds": 1, "household": True, "members": [s["guid"] for s in sims],
+                 "lot_saved": None, "area": ""}]
+        faces = {s["guid"]: {"stages": {"Adult": JPG + s["guid"].encode(), "Child": JPG2}} for s in sims}   # one shared, one each
+        real, locked = self.store.pics.put, []
+        lock = self.store.lock
+
+        def put(data):
+            got = lock.acquire(blocking=False)   # the store's lock is free while files are written
+            if got:
+                lock.release()
+            else:
+                locked.append(threading.current_thread().name)
+            return real(data)
+        self.store.pics.put = put
+        shutil.rmtree(os.path.join(self.data, "pictures"), ignore_errors=True)
+        self.store.pics._made.add(os.path.join(self.data, "pictures", "ab"))   # remembered, but gone: made again
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "V", "families": fams, "sims": sims, "rels": [], "faces": faces})
+        self.assertEqual(locked, [])
+        for s in sims:
+            for stage in ("Adult", "Child"):
+                with self.store.lock:
+                    r = self.store.conn.execute("SELECT img, img_ref FROM face_stages WHERE guid=? AND stage=?",
+                                                (s["guid"], stage)).fetchone()
+                self.assertIsNone(r["img"])
+                self.assertEqual(self.store.pics.get(r["img_ref"]), faces[s["guid"]]["stages"][stage], "each row has its own picture")
+
+    def test_the_same_picture_stored_by_many_threads_at_once(self):
+        """7.33's testing: two threads writing one file made Windows refuse a rename, and the picture went to the database."""
+        import threading
+        ps, got, errors = self.store.pics, [], []
+        start = threading.Barrier(16)
+
+        def one(k):
+            start.wait()
+            try:
+                got.append(ps.put(JPG2 + bytes([k % 2])))
+            except OSError as e:
+                errors.append(e)
+        threads = [threading.Thread(target=one, args=(k,)) for k in range(16)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(len(set(got)), 2)
+        self.assertEqual(sorted(ps.get(n) for n in set(got)), sorted([JPG2 + b"\x00", JPG2 + b"\x01"]))
+
+    def test_a_picture_folder_deleted_meanwhile_is_made_again(self):
+        ps = self.store.pics
+        name = ps.put(JPG)
+        import shutil
+        shutil.rmtree(os.path.dirname(ps.path(name)))
+        self.assertEqual(ps.put(JPG), name)
+        self.assertEqual(ps.get(name), JPG)
+
     def test_an_older_database_moves_over_a_few_at_a_time(self):
         self.old_rows()
         self.assertEqual(self.store.face_stage(self.home, "00000001", "Adult"), JPG, "read from the database before the move")

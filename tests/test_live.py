@@ -105,6 +105,29 @@ class LiveTest(unittest.TestCase):
             self.assertIsNone(live.read(self.tmp), text[:20])
         self.assertIsNone(live.read(os.path.join(self.tmp, "nothing")))
 
+    def test_a_file_caught_half_written_shows_the_last_good_one_for_a_moment(self):
+        """7.33: the page asks every 3 s; a full lot's file is ~40 KB, so a read could land mid-write and blank the view."""
+        good = snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": {"9": 90}, "m": {"7": 2}}])
+        self.put(good)
+        first = live.read(self.tmp)
+        self.assertTrue(first and first["sims"])
+        text = json.dumps(good)
+        self.put(text[: len(text) // 2])                       # the game is writing it
+        self.assertEqual(live.read(self.tmp)["sims"], first["sims"])
+        p, (raw, d, when) = self.p, live._LAST[self.p]
+        live._LAST[p] = (raw, d, when - live.HALF_WRITTEN - 1)   # but not for long
+        self.assertIsNone(live.read(self.tmp))
+        self.put(dict(good, every=7))   # one it hasn't seen
+        parses = []
+        real = live._strict
+        live._strict = lambda s: parses.append(1) or real(s)
+        self.addCleanup(setattr, live, "_strict", real)
+        live.read(self.tmp)
+        live.read(self.tmp)
+        self.assertEqual(len(parses), 1, "an unchanged file is parsed once")
+        self.put(dict(good, every=10))
+        self.assertEqual(live.read(self.tmp)["every"], 10, "and a changed one again, even within the same clock tick")
+
     def test_bad_values_are_dropped(self):
         self.put(snapshot(sims=[{"nid": "24", "p": {}}, {"nid": 0}, {"nid": 5, "name": 7, "p": {"x": 1, "2": True, "3": 1e99, "5": 300},
                                                                   "m": {"99": 1, "7": "a", "8": 50}}, "junk"] + [{"nid": 6}] * 100,
@@ -484,6 +507,61 @@ class BridgeEventsTest(unittest.TestCase):
         nids = self.crowd(keep=[147, 148, 149])
         self.assertEqual(len(nids), 40, "still 40 at most")
         self.assertLessEqual({147, 148, 149}, nids)
+
+    def full_lot_of_strangers(self):
+        """50 Sims, one a tile; only one pair in seven knows each other. Counts every question to the game a frame."""
+        self.sims = {1000 + k: {"name": f"N001_User{k:05d} - Sim {k}", 31: 100 + k, 46: 4, 58: 0x13, 155: 0} for k in range(50)}
+        self.world_tiles = {(k // 10, k % 10): [1000 + k] for k in range(50)}
+        self.asked = {"rel": 0, "motive": 0}
+
+        def rel(a, b, i, *_):
+            self.asked["rel"] += 1
+            if (int(a) + int(b)) % 7:
+                raise Exception("no relationship")
+            return 0
+
+        def motive(*_):
+            self.asked["motive"] += 1
+            return 0
+        self.L.globals().GetNeighborRelationship = self.fn(rel)
+        self.L.globals().GetPersonMotive = self.fn(motive)
+        self.fire("hood")
+        self.fire("lot")
+
+    def questions_per_frame(self, n):
+        out = []
+        for _ in range(n):
+            k, before = len(self.calls), sum(self.asked.values())
+            self.fire("frame", 1.0)
+            out.append(len(self.calls) - k + sum(self.asked.values()) - before)
+        return out
+
+    def test_a_full_lot_is_read_over_several_frames(self):
+        """Bridge 7: a full lot asked up to 8,400 questions in one frame (40 Sims x 73, then 1,560 pairs x 4); now about
+        600 a frame, with the same Sims and relationships in the end."""
+        self.full_lot_of_strangers()
+        per = self.questions_per_frame(40)
+        self.assertLessEqual(max(per), 700, per)
+        with open(os.path.join(self.tmp, "TS2Tracker", "live.json"), encoding="utf-8") as f:
+            raw = json.load(f)
+        self.assertEqual(len(raw["sims"]), 40)
+        self.assertEqual(len(raw["rels"]), 200, "every pair is still tried until 200 are found")
+        self.assertGreater(raw["job"]["slices"], 5)
+        self.assertTrue(all(len(r) == 6 for r in raw["rels"]))
+
+    def test_pausing_halfway_through_a_full_lot_stops_the_questions(self):
+        """Leaving the lot (paused, mode 3) closed the game in a test: a job half done must not go on."""
+        self.full_lot_of_strangers()
+        self.frames(6)   # the pass, then the job's first frames
+        live_json = os.path.join(self.tmp, "TS2Tracker", "live.json")
+        self.glob[17] = 1
+        k = len(self.calls)
+        self.frames(5)
+        self.assertFalse([c for c in self.calls[k:] if c[0] in ("person", "name")], "no Sim asked about while paused")
+        self.glob[17] = 0
+        self.frames(30)
+        with open(live_json, encoding="utf-8") as f:
+            self.assertEqual(len(json.load(f)["sims"]), 40, "started again once play went on")
 
     def test_bridge_writes_lot_ready(self):
         self.fire("hood")

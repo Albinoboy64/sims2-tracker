@@ -80,6 +80,33 @@ class SteamTests(unittest.TestCase):
         self.assertEqual(os.path.normcase(originals["N001"]), os.path.normcase(self.new))
         self.assertNotIn("U001", originals, "sub-neighborhood templates are never whole neighborhoods")
 
+    def test_originals_found_in_every_layout_without_searching_inside_tsdata(self):
+        """7.33: the search went through every folder of the install (~0.7 s on each start). Pack folders one, two or
+        three down are found straight away; an odd layout still gets the full search."""
+        def original(*parts):
+            folder = os.path.join(self.tmp, *parts)
+            make_hood(os.path.dirname(folder), os.path.basename(folder), "x")
+            return folder
+        disc = original("Disc", "TSData", "Res", "UserData", "Neighborhoods", "N002")
+        uc = original("UC", "Double Deluxe", "Base", "TSData", "Res", "UserData", "Neighborhoods", "N003")
+        odd = original("Odd", "Stuff", "UserData", "Neighborhoods", "G001")
+        looked = []
+        real = hoodversions.os.scandir
+
+        def scandir(p):
+            looked.append(os.path.normcase(p))
+            return real(p)
+        hoodversions.os.scandir = scandir
+        self.addCleanup(setattr, hoodversions.os, "scandir", real)
+        for root, code, want in (("Disc", "N002", disc), ("UC", "N003", uc), ("Odd", "G001", odd)):
+            looked.clear()
+            got = hoodversions.find_maxis_originals([os.path.join(self.tmp, root)])
+            self.assertEqual(os.path.normcase(got[code]), os.path.normcase(want))
+            if root != "Odd":
+                self.assertFalse([p for p in looked if os.sep + "tsdata" + os.sep in p + os.sep and not p.endswith("tsdata")
+                                  and os.path.join("userdata", "neighborhoods") not in p],
+                                 "nothing else inside TSData is listed to find it")
+
     def test_packs_in_the_legacy_collection(self):
         [found] = discovery.installed_packs([self.install])
         self.assertEqual(found["packs"], ["BASE", "EP1", "SP8", "SP9"], "EP9 is Mansion & Garden Stuff in the Legacy Collection")

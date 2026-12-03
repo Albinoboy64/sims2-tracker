@@ -819,6 +819,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   (30 by 30 tiles) in about 1 ms, and keeps the played household first on a full
   lot. The gain on a very big lot is worked out, not measured, and which files the
   game saves for visits and apartments hasn't been checked in the game yet.
+  Live link 7 (7.33) reads the Sims on a busy lot over several frames; that has
+  been tested only in a pretend game so far, not in The Sims 2 itself.
 - **Apartments:** which files the game saves when an apartment household is
   played hasn't been checked in the game. With the Live link in, the household the
   game was playing counts as played; without it, each unit's own lot file is used.
@@ -1035,6 +1037,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   60): bridges 4 and 5 had 34 in one function and never loaded, with no message
   (found in game on 3 December 2026). Bridge 6 (7.32) is the same with that
   function split, and `tests/test_live.py` counts every function's upvalues.
+  Bridge 7 (7.33) reads the Sims and their relationships the same way, as one
+  job over several frames: about 600 questions to the game a frame and about
+  2 ms, where bridge 6 asked up to 8,400 in one frame on a full lot (40 Sims x 73
+  values, then up to 1,560 pairs x 4). A pair whose daily relationship gets no
+  answer isn't asked for the other three. A small lot is still read in one frame;
+  `live.json` is written once the job is done and says how it went (`job`:
+  frames, longest frame's share in ms, pairs tried). A pause or leaving the lot
+  drops a half-done job, and it starts again when play goes on.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of

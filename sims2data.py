@@ -3,6 +3,7 @@
 Field offsets were worked out against the premade Pleasantview / Strangetown
 Sims (whose values are known) and checked on game-upgraded saves (version 0x36).
 """
+import functools
 import glob
 import json
 import os
@@ -817,6 +818,12 @@ def want_marker(inst):
     return b"\x0a\x00\x00\x00" + struct.pack("<H", inst & 0xFFFF)
 
 
+@functools.lru_cache(maxsize=4096)
+def _want_marker_re(inst16):
+    """The pattern that starts one Sim's want entries (compiled once per instance, not for every Sim on every read)."""
+    return re.compile(rb"[\x07-\x0b]\x00\x00\x00" + re.escape(struct.pack("<H", inst16)))
+
+
 def _wants_fears(d, inst):
     """Current wants and fears from the wants/fears record of the Sim with SDSC instance `inst`.
 
@@ -833,7 +840,7 @@ def _wants_fears(d, inst):
     if has_ltw and len(d) < 19:
         return [], []
     starts = []
-    marker = re.compile(rb"[\x07-\x0b]\x00\x00\x00" + re.escape(struct.pack("<H", inst & 0xFFFF)))
+    marker = _want_marker_re(inst & 0xFFFF)
     m = marker.search(d, 8)
     while m and len(starts) < 12:
         starts.append(m.start())

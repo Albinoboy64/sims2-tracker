@@ -9,6 +9,7 @@ Nothing here deletes a picture: a file nobody refers to any more just stays (the
 import hashlib
 import os
 import re
+import threading
 
 import safefile
 
@@ -18,6 +19,8 @@ NAME_RE = re.compile(r"[0-9a-f]{64}\.jpg")
 class PictureStore:
     def __init__(self, folder):
         self.folder = folder
+        self._made = set()   # sub-folders known to exist (skips a makedirs per picture)
+        self._locks = [threading.Lock() for _ in range(64)]
 
     def path(self, name):
         if not isinstance(name, str) or not NAME_RE.fullmatch(name):
@@ -30,12 +33,26 @@ class PictureStore:
         data = bytes(data)
         name = hashlib.sha256(data).hexdigest() + ".jpg"
         path = self.path(name)
+        # One writer per file at a time: two threads storing the same picture made Windows refuse the second
+        # rename, or one read the file back while the other was replacing it (seen in 7.33's testing).
+        with self._locks[int(name[:2], 16) % len(self._locks)]:
+            self._write(path, name, data)
+        return name
+
+    def _write(self, path, name, data):
         if not self._matches(path, name):
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            safefile.write_bytes(path, data)
+            sub = os.path.dirname(path)
+            if sub not in self._made:
+                os.makedirs(sub, exist_ok=True)
+                self._made.add(sub)
+            try:
+                safefile.write_bytes(path, data)
+            except FileNotFoundError:   # the folder went (someone tidied data\pictures): make it again
+                self._made.discard(sub)
+                os.makedirs(sub, exist_ok=True)
+                safefile.write_bytes(path, data)
             if not self._matches(path, name):
                 raise OSError(f"{path} didn't read back the same")
-        return name
 
     def get(self, name):
         """The picture's bytes, or None if its file is missing or damaged."""

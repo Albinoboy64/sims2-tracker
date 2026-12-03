@@ -31,11 +31,11 @@ class Games(TempCase):
         super().setUp()
         self.ea = os.path.join(self.tmp, "Program Files", "EA GAMES")
         self._found, self._added, self._for = discovery._found_installs, discovery.added_folders, discovery.choose_for
-        discovery._installs_cache = (None, 0.0, [])
+        discovery._installs_cache = discovery._found_cache = (None, 0.0, [])
 
     def tearDown(self):
         discovery._found_installs, discovery.added_folders, discovery.choose_for = self._found, self._added, self._for
-        discovery._installs_cache = (None, 0.0, [])
+        discovery._installs_cache = discovery._found_cache = (None, 0.0, [])
         super().tearDown()
 
     def disc(self, n, parent=None):
@@ -51,6 +51,27 @@ class Games(TempCase):
 
     def same(self, a, b, msg=None):
         self.assertEqual(os.path.normcase(a), os.path.normcase(b), msg)
+
+    def test_the_search_for_installs_is_remembered_briefly_but_added_folders_are_always_current(self):
+        """7.33: every 3D face searched the registry and the drives twice (~70 ms each)."""
+        import server
+        searches, added = [], []
+
+        def found(extra=()):
+            searches.append(1)
+            return [r"C:\Games\A"]
+        discovery._found_installs = found
+        discovery.added_folders = lambda: list(added)
+        self.assertEqual(discovery.game_installs(), [r"C:\Games\A"])
+        added.append(self.disc(1)[0])
+        self.assertEqual(len(discovery.game_installs()), 2, "a folder added by hand shows straight away")
+        self.assertEqual(len(searches), 1)
+        server.forget_game_caches()
+        discovery.game_installs()
+        self.assertEqual(len(searches), 2, "adding or removing a game folder searches again")
+        discovery._found_cache = (discovery._found_cache[0], discovery._found_cache[1] - discovery.FOUND_FOR - 1, discovery._found_cache[2])
+        discovery.game_installs()
+        self.assertEqual(len(searches), 3, "and so does time passing")
 
     def test_a_disc_install_is_one_game_under_its_base_folder(self):
         for n in (1, 4, 17):

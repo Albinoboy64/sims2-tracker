@@ -100,7 +100,13 @@ def find_maxis_originals(installs=None):
     for root in discovery.game_folders(discovery.game_installs() if installs is None else installs):
         # Only UserData/Neighborhoods: "NeighborhoodTemplate" folders hold sub-neighborhoods
         # (downtowns, vacation spots), which are never whole neighborhoods of their own.
-        for pkg in glob.glob(os.path.join(root, "**", "UserData", "Neighborhoods", "*", "*_Neighborhood.package"), recursive=True):
+        # Each pack's TSData\Res holds them: found without looking through the ~3,700 folders inside TSData (the
+        # search took ~0.7 s, on every start). A layout where that finds none is searched in full, as before.
+        pkgs = [p for ts in discovery.tsdata_folders(root) for p in
+                glob.glob(os.path.join(ts, "Res", "UserData", "Neighborhoods", "*", "*_Neighborhood.package"))]
+        if not pkgs:
+            pkgs = glob.glob(os.path.join(root, "**", "UserData", "Neighborhoods", "*", "*_Neighborhood.package"), recursive=True)
+        for pkg in pkgs:
             folder = os.path.dirname(pkg)
             code = os.path.basename(folder)
             if os.path.basename(pkg).upper() != f"{code}_NEIGHBORHOOD.PACKAGE".upper():

@@ -262,10 +262,25 @@ def _registry_installs():
     return found
 
 
+FOUND_FOR = 30
+_found_cache = (None, 0.0, [])   # (key, when, the installs found by themselves)
+_found_lock = __import__("threading").Lock()
+
+
 def game_installs(extra_steam_libraries=()):
     """Folders where The Sims 2 is installed (any edition): the ones found by themselves, then the ones the owner
-    added by hand (Health Check > Add a game folder)."""
-    out = _found_installs(extra_steam_libraries)
+    added by hand (Health Check > Add a game folder). The search of the registry and the drives is remembered for
+    FOUND_FOR seconds (it took ~70 ms, and a 3D face asked twice); the folders added by hand are always current."""
+    global _found_cache
+    key = (_found_installs, tuple(extra_steam_libraries))
+    with _found_lock:
+        k, t, got = _found_cache
+        fresh = k == key and 0 <= time.time() - t < FOUND_FOR
+    if not fresh:
+        got = _found_installs(extra_steam_libraries)
+        with _found_lock:
+            _found_cache = (key, time.time(), got)
+    out = list(got)
     for p in (added_folders() if added_folders else []):
         root = normalise_root(p)
         if root and not any(same_path(root, o) for o in out):
@@ -743,6 +758,22 @@ def same_path(a, b):
 
 
 _installs_cache = (None, 0.0, [])
+
+
+def tsdata_folders(root, depth=4):
+    """The TSData folders in a game folder, up to `depth` folders down (packs: <root>\\TSData, <root>\\EP5\\TSData,
+    <root>\\Double Deluxe\\Base\\TSData), without looking inside them."""
+    try:
+        entries = [e for e in os.scandir(root) if e.is_dir()]
+    except OSError:
+        return []
+    out = []
+    for e in entries:
+        if e.name.lower() == "tsdata":
+            out.append(e.path)
+        elif depth > 1:
+            out += tsdata_folders(e.path, depth - 1)
+    return out
 
 
 def cached_installs(max_age=300):

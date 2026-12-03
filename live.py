@@ -20,6 +20,8 @@ import sims2data as sd
 FOLDER = "TS2Tracker"
 MAX_BYTES = 262_144
 STALE = 30            # seconds: the bridge writes every 5 s on a lot; older than this, the game has left the lot
+HALF_WRITTEN = 15     # seconds the last good live.json stands in for one that can't be read (being written)
+_LAST = {}            # live.json path -> ((size, modified), its JSON, when read)
 MAX_SIMS, MAX_VALUES, MAX_RELS = 40, 64, 400
 
 
@@ -80,11 +82,23 @@ def read(user_dir, now=None):
         st = os.stat(p)
         if st.st_size > MAX_BYTES:
             return None
-        # "replace": a name the game gave in another code page mustn't blank the whole Live view (audit EX5);
-        # read shared, so the bridge can always write its next copy
-        d = _strict(safefile.read_shared(p, MAX_BYTES + 1).decode("utf-8", "replace"))
-    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+    except OSError:
         return None
+    last = _LAST.get(p)
+    try:
+        raw = safefile.read_shared(p, MAX_BYTES + 1)   # read shared, so the bridge can always write its next copy
+        if last and last[0] == raw:   # unchanged since the last ask (the page asks every 3 s, the bridge writes every 5)
+            d = last[1]
+        else:
+            # "replace": a name the game gave in another code page mustn't blank the whole Live view (audit EX5)
+            d = _strict(raw.decode("utf-8", "replace"))
+            _LAST[p] = (raw, d, time.monotonic())
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+        # caught while the game was writing it (a full lot's file is ~40 KB): the last good one for a moment, so the
+        # Live view doesn't blank between two writes (7.33)
+        if not last or time.monotonic() - last[2] > HALF_WRITTEN:
+            return None
+        d = last[1]
     if not isinstance(d, dict) or d.get("v") != 1:
         return None
     age = (now if now is not None else time.time()) - st.st_mtime
