@@ -111,6 +111,121 @@ class Partial(TempCase):
             discovery.added_folders = was
 
 
+class DamagedFiles(TempCase):
+    """Audit batch A2.5: a cut-short package or compressed block is an error, not zeros (SR1); a wants record that
+    can't be read keeps the stored wants (SR3); tables made with a file left out are read again (SR5)."""
+    def test_a_cut_short_compressed_block_is_refused(self):
+        import dbpf
+        from helpers import qfs_literal
+        block = qfs_literal(b"Pleasantview " * 10)
+        self.assertEqual(dbpf.qfs_decompress(block), b"Pleasantview " * 10)
+        for bad in (block[:-5], block[:-1]):
+            with self.assertRaises(dbpf.Damaged):
+                dbpf.qfs_decompress(bad)
+        before_start = bytes.fromhex("00000000" "10fb000003" "0005")   # copy 3 bytes from 6 back, at the start
+        with self.assertRaises(ValueError):
+            dbpf.qfs_decompress(before_start)
+        self.assertEqual(len(dbpf.qfs_decompress(block[:-5], limit=10)) >= 10, True, "a header read stays lenient")
+        import struct
+        self.assertTrue(issubclass(dbpf.Damaged, (struct.error)) and issubclass(dbpf.Damaged, IndexError))
+
+    def test_a_package_that_points_past_its_end_is_refused(self):
+        import dbpf
+        from helpers import package
+        path = package(os.path.join(self.tmp, "p", "a.package"), [(0x1234, 1, 1, b"x" * 40, False)])
+        with open(path, "rb") as f:
+            raw = f.read()
+        with self.assertRaises(dbpf.Damaged):
+            dbpf.Package(path, raw=raw[:-8])
+        big = bytearray(raw)
+        big[-4:] = (10 ** 6).to_bytes(4, "little")    # the one resource's size: far past the end
+        p = dbpf.Package(path, raw=bytes(big))
+        with self.assertRaises(dbpf.Damaged):
+            p.data(p.entries[0])
+
+    def test_an_unread_wants_record_keeps_the_stored_wants(self):
+        Partial.save(self, [sim()], 1000.0)
+        Partial.save(self, [sim(ltw="")], 2000.0, unread={"sims": 0, "households": 0, "sections": ["wants and fears of 1 Sim"],
+                                                         "wants_of": ["00000001"]})
+        self.assertEqual(Partial.logged(self), [])
+        self.assertEqual(self.store.hood(self.home)["sims"][0]["ltw"], "Become a Hall of Famer")
+
+    def test_tables_with_a_file_left_out_are_read_again(self):
+        import build_tables
+        import json
+        root = os.path.join(self.tmp, "Game")
+        os.makedirs(os.path.join(root, "TSData", "Res", "Objects"))
+        with open(os.path.join(root, "TSData", "Res", "Objects", "objects.package"), "wb") as f:
+            f.write(b"not a package")
+        old = build_tables.HERE
+        build_tables.HERE = self.tmp
+        try:
+            build_tables.scan_wants = lambda path, wants: wants.update(x={"name": "Kiss", "folder": ""}) or 1
+            os.makedirs(os.path.join(root, "TSData", "Res", "Wants"))
+            open(os.path.join(root, "TSData", "Res", "Wants", "Wants.package"), "wb").close()
+            self.assertTrue(build_tables.build([root], say=lambda m: None))
+        finally:
+            build_tables.HERE = old
+            import importlib
+            importlib.reload(build_tables)
+        with open(os.path.join(self.tmp, "careers.json"), encoding="utf-8") as f:
+            self.assertEqual(len(json.load(f)["_skipped"]), 1)
+        import sims2data
+        was = sims2data.TABLES_SKIPPED
+        try:
+            sims2data.TABLES_SKIPPED = ["x"]
+            self.assertIs(server.Watcher._tables_partial(), os.path.getmtime(os.path.join(server.HERE, "careers.json")) < time.time() - 86400)
+            sims2data.TABLES_SKIPPED = []
+            self.assertFalse(server.Watcher._tables_partial())
+        finally:
+            sims2data.TABLES_SKIPPED = was
+
+
+class Database(TempCase):
+    """Audit batch A2.5: migrations run once per database (D7); compacting needs room for a full copy (D4)."""
+    def test_migrations_run_once(self):
+        import db
+        path = os.path.join(self.tmp, "m.db")
+        first = db.Store(path)
+        self.assertEqual(first.conn.execute("PRAGMA user_version").fetchone()[0], db.SCHEMA_VERSION)
+        first.conn.close()
+        was = db.Store._migrate
+        db.Store._migrate = lambda self: (_ for _ in ()).throw(AssertionError("ran again"))
+        try:
+            db.Store(path).conn.close()
+        finally:
+            db.Store._migrate = was
+
+    def test_an_older_database_gets_its_columns(self):
+        import db
+        import sqlite3
+        path = os.path.join(self.tmp, "old.db")
+        c = sqlite3.connect(path)
+        c.execute("CREATE TABLE changes (id INTEGER PRIMARY KEY AUTOINCREMENT, hood TEXT, subject TEXT, stamp REAL, field TEXT, old TEXT, new TEXT, source TEXT)")
+        c.commit()
+        c.close()
+        s = db.Store(path)
+        self.assertIn("offscreen", {r["name"] for r in s.conn.execute("PRAGMA table_info(changes)")})
+
+    def test_every_neighbourhood_table_is_versioned(self):
+        import db
+        tables = [r[0] for r in self.store.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        loose = [t for t in tables if "hood" in {r[1] for r in self.store.conn.execute(f"PRAGMA table_info({t})")}
+                 and t not in db.VERSIONED_TABLES]
+        self.assertEqual(loose, [], "a table with a hood column must move, copy and delete with its neighbourhood")
+
+    def test_compacting_waits_for_room(self):
+        import collections
+        import db
+        was = db.shutil.disk_usage
+        db.shutil.disk_usage = lambda p: collections.namedtuple("u", "total used free")(10, 10, 1000)
+        try:
+            self.assertFalse(self.store.compact())
+        finally:
+            db.shutil.disk_usage = was
+        self.assertTrue(self.store.compact())
+
+
 class Spreadsheet(TempCase):
     def test_a_quote_in_a_neighbourhood_name_keeps_the_workbook_valid(self):
         """Audit FE5: the sheet name is an XML attribute, so its quotes must be escaped."""

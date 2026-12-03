@@ -113,6 +113,7 @@ def build(roots=None, say=print):
         say("Couldn't find the game folder.")
         return False
     careers, wants, majors, tokens = {}, {}, {}, {}
+    skipped = []   # files that couldn't be read this time: the tables are read again later (SR5)
     for root in roots:
         for path in sorted(glob.glob(os.path.join(root, "**", "objects.package"), recursive=True)):
             if "Locale" not in path:
@@ -120,16 +121,20 @@ def build(roots=None, say=print):
                     say(f"{scan_careers(path, careers, majors, tokens):4d} careers  {path}")
                 except Exception as e:  # noqa: BLE001  one damaged file shouldn't stop the rest
                     say(f"skipped {path}: {e}")
+                    skipped.append(path)
         for path in sorted(glob.glob(os.path.join(root, "**", "Wants", "Wants.package"), recursive=True)):
             try:
                 say(f"{scan_wants(path, wants):4d} wants    {path}")
             except Exception as e:  # noqa: BLE001
                 say(f"skipped {path}: {e}")
+                skipped.append(path)
     if not careers and not wants:
         return False
     careers["_version"] = TABLES_VERSION
     careers["_majors"] = majors   # college majors, {guid: "Biology"}
     careers["_tokens"] = tokens   # {guid: "Memory - Love - Very First Kiss", "Disease - Token", ...}
+    if skipped:
+        careers["_skipped"] = skipped   # partly read: read again at a later start (server.ensure_tables)
     for name, table in (("careers.json", careers), ("wants.json", wants)):
         safefile.write_json(os.path.join(HERE, name), table, indent=1, ensure_ascii=False, sort_keys=True)
         say(f"wrote {len(table)} entries to {name}")

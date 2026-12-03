@@ -157,7 +157,18 @@ class Journal:
             try:
                 with open(self.path, encoding="utf-8") as f:
                     items = json.load(f)
-            except (OSError, ValueError):
+                if not isinstance(items, list):
+                    raise ValueError("not a list")
+            except OSError:
+                items = []
+            except ValueError:   # damaged: kept aside for a look, never written over (audit D5)
+                aside = f"{os.path.splitext(self.path)[0]}.damaged-{int(time.time())}.json"
+                try:
+                    os.replace(self.path, aside)
+                    log.error("The list of folder moves in progress was damaged; it's kept as %s. Check the neighbourhoods "
+                              "in Versions & Backups.", aside)
+                except OSError:
+                    log.exception("The list of folder moves in progress is damaged and couldn't be set aside")
                 items = []
             if add is not None:
                 items.append(add)
@@ -208,10 +219,17 @@ def move_tree(src, dst, progress=None, journal=_no_journal):
     try:
         copy_tree(aside, dst, progress)
     except BaseException:
-        os.rename(aside, src)
-        journal(remove=entry)
+        try:
+            os.rename(aside, src)
+        except OSError:   # left in the journal: put back at the next start; the copy's own error is the one raised
+            log.exception("Couldn't put %s back after a failed copy; it will be put back at the next start", src)
+        else:
+            journal(remove=entry)
         raise
     shutil.rmtree(aside, ignore_errors=True)
+    if os.path.isdir(aside):   # a file was held open: the journal keeps it, so the next start removes it (VB5)
+        log.warning("Couldn't remove all of %s yet; it will be tidied at the next start", aside)
+        return
     journal(remove=entry)
 
 
@@ -221,6 +239,7 @@ def recover(journal):
     done = []
     for item in journal():
         try:
+            settled = None   # None: not this function's kind (a version step: Manager.recover)
             if item.get("kind") == "move":
                 src, aside, dst = item["src"], item["aside"], item["dst"]
                 if is_hood_folder(dst) and os.path.isdir(aside):
@@ -230,6 +249,7 @@ def recover(journal):
                     shutil.rmtree(dst + safefile.TEMP, ignore_errors=True)
                     os.rename(aside, src)
                     done.append(f"put back {src}")
+                settled = not os.path.isdir(aside)
             elif item.get("kind") == "restore":
                 path, work = item["path"], item["work"]
                 replaced = os.path.join(work, "_replaced", os.path.basename(path))
@@ -238,7 +258,11 @@ def recover(journal):
                     done.append(f"put back {path} (a restore was cut short)")
                 if os.path.isdir(path):
                     shutil.rmtree(work, ignore_errors=True)
-            journal(remove=item)
+                settled = os.path.isdir(path)
+            if settled:
+                journal(remove=item)
+            elif settled is False:   # kept, so nothing is lost; tried again later (audit D5)
+                log.warning("An interrupted folder move couldn't be finished yet, so it's kept for later: %s", item)
         except Exception:  # noqa: BLE001 - keep it for next time, and tell the log
             log.exception("Couldn't finish an interrupted folder move: %s", item)
     return done
@@ -343,18 +367,63 @@ class Manager:
                 self._originals[installs] = self._find_originals(installs=list(installs) if installs is not None else None)
             return self._originals[installs]
 
+    RETRY = 600   # seconds between tries at something recovery couldn't finish
+
     def needs_recovery(self):
-        return self.journal.pending()
+        return self.journal.pending() and time.time() >= getattr(self, "_next_try", 0)
 
     def recover(self):
-        """At start (with the game closed): finish anything a crash left halfway."""
+        """At start (with the game closed): finish anything a crash left halfway: folder moves first, then the
+        version steps around them (VB3)."""
         if self.game_open() or not self._lock.acquire(blocking=False):
             return
         try:
             for what in recover(self.journal):
                 log.warning("Versions: %s", what)
+            for item in self.journal():
+                if item.get("kind") in ("store", "put"):
+                    try:
+                        what = self._settle(item)
+                    except Exception:  # noqa: BLE001 - kept for next time
+                        log.exception("Couldn't finish an interrupted version change: %s", item)
+                        continue
+                    if what:
+                        log.warning("Versions: %s", what)
+                        self.journal(remove=item)
+            self._next_try = time.time() + self.RETRY if self.journal.pending() else 0
         finally:
             self._lock.release()
+
+    def _has_data(self, key):
+        with self.store.lock:
+            return self.store.conn.execute("SELECT 1 FROM hoods WHERE id=? UNION ALL SELECT 1 FROM families WHERE hood=? "
+                                           "UNION ALL SELECT 1 FROM sims WHERE hood=? LIMIT 1", (key, key, key)).fetchone() is not None
+
+    def _settle(self, item):
+        """Make the tracker's records match where a version's folder really is, after a crash in the middle of
+        storing it or putting it in the game. Returns what was done, or None if the folder is in neither place."""
+        vid, home = item["vid"], item["home"]
+        v = self.store.version(vid)
+        if not v:
+            return f"forgot an unfinished change of a version that's gone ({vid})"
+        shelf = shelf_key(vid)
+        in_game, stored = is_hood_folder(item["live"]), is_hood_folder(item["stored"])
+        if stored and not in_game:
+            if self._has_data(home) and not self._has_data(shelf):
+                self.store.rekey(home, shelf)
+                self._move_backups(home, shelf)
+            self.store.update_version(vid, state="stored", size=folder_size(item["stored"])[0])
+            self._write_about(vid)
+            return f"“{v['name']}” is stored (a change was cut short)"
+        if in_game and not stored:
+            if self._has_data(shelf):
+                if self._has_data(home):   # read afresh before this ran: only that one reading, no history
+                    self.store.delete_hood_data(home)
+                self.store.rekey(shelf, home)
+                self._move_backups(shelf, home)
+            self.store.update_version(vid, state="live", size=None)
+            return f"“{v['name']}” is in your game (a change was cut short)"
+        return None
 
     # ---------- where things are ----------
     def _instance(self, home):
@@ -528,19 +597,31 @@ class Manager:
         v = self.store.version(vid)
         size, _ = folder_size(path)
         self._step(f"Storing “{v['name']}”…")
-        move_tree(path, self.stored_path(v), self._progress, journal=self.journal)
+        step = {"kind": "store", "vid": vid, "home": home, "live": path, "stored": self.stored_path(v)}
+        self.journal(add=step)   # a crash before the end is put right at the next start (VB3)
+        try:
+            move_tree(path, self.stored_path(v), self._progress, journal=self.journal)
+        except BaseException:
+            self.journal(remove=step)
+            raise
         rekeyed = False
         try:
             self.store.rekey(home, shelf_key(vid))
             rekeyed = True
             self._move_backups(home, shelf_key(vid))
         except BaseException:   # put everything back as it was: the tracker's data, then the folder
-            if rekeyed:
-                self.store.rekey(shelf_key(vid), home)
-            move_tree(self.stored_path(v), path, journal=self.journal)
+            try:
+                if rekeyed:
+                    self.store.rekey(shelf_key(vid), home)
+                move_tree(self.stored_path(v), path, journal=self.journal)
+            except Exception:  # noqa: BLE001 - the journal keeps the step; the first error is the one raised
+                log.exception("Couldn't undo storing %s; it will be put right at the next start", home)
+            else:
+                self.journal(remove=step)
             raise
         self.store.update_version(vid, state="stored", size=size,
                                   made_from=f"Taken out of your game on {time.strftime('%d %b %Y, %H:%M')}")
+        self.journal(remove=step)
         self._history(shelf_key(vid), "Taken out of your game and stored in the tracker")
         self._write_about(vid)
         return vid
@@ -551,18 +632,30 @@ class Manager:
         if os.path.exists(target):
             raise ValueError(f"There's already a {os.path.basename(target)} folder in your game. Nothing was changed.")
         self._step(f"Putting “{v['name']}” in your game…")
-        move_tree(self.stored_path(v), target, self._progress, journal=self.journal)
+        step = {"kind": "put", "vid": vid, "home": v["home"], "live": target, "stored": self.stored_path(v)}
+        self.journal(add=step)   # a crash before the end is put right at the next start (VB3)
+        try:
+            move_tree(self.stored_path(v), target, self._progress, journal=self.journal)
+        except BaseException:
+            self.journal(remove=step)
+            raise
         rekeyed = False
         try:
             self.store.rekey(shelf_key(vid), v["home"])
             rekeyed = True
             self._move_backups(shelf_key(vid), v["home"])
         except BaseException:   # put everything back as it was: the tracker's data, then the folder
-            if rekeyed:
-                self.store.rekey(v["home"], shelf_key(vid))
-            move_tree(target, self.stored_path(v), journal=self.journal)
+            try:
+                if rekeyed:
+                    self.store.rekey(v["home"], shelf_key(vid))
+                move_tree(target, self.stored_path(v), journal=self.journal)
+            except Exception:  # noqa: BLE001 - the journal keeps the step; the first error is the one raised
+                log.exception("Couldn't undo putting %s in the game; it will be put right at the next start", v["home"])
+            else:
+                self.journal(remove=step)
             raise
         self.store.update_version(vid, state="live", size=None)
+        self.journal(remove=step)
         self._history(v["home"], "Put in your game")
         try:
             os.remove(os.path.join(self.shelf(vid), "version.json"))

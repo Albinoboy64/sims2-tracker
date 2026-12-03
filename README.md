@@ -516,7 +516,9 @@ shows its description, and Lots shows the neighbourhood's own story.
   genes (a sign the First-Born fix isn't working). If a Sim or household
   record is damaged or in a layout the tracker can't read, it's left out and
   Worth knowing says how many, while the rest of the neighbourhood reads as
-  normal. If a household has a baby or grows up while nobody was playing it
+  normal. The same goes for a part of the file that's cut short (it's never read
+  as zeros) and for wants or genes that couldn't be read: the Sim keeps the ones
+  the tracker had (since 7.01). If a household has a baby or grows up while nobody was playing it
   (only a mod such as story progression does that), the Health check says so,
   with a switch for whether those births count in challenge scores (they don't,
   unless you turn it off). History labels any change that happened "while their
@@ -625,7 +627,9 @@ each version and backup is kept.
   the newest 3 kept and 3 before-restore backups stay, and older ones go to the
   Recycle Bin. If the tracker or the PC stops halfway through moving or restoring
   a neighbourhood, it finishes or undoes that the next time it starts (with the
-  game closed), and clears away any half-made copies of its own files.
+  game closed), and clears away any half-made copies of its own files. Since
+  7.01 that includes its records of which version is where, so a version stored
+  or swapped when the PC stopped is listed in the right place with its history.
   **What's using space** lists backups, stored versions, the tracker's
   own data and more, with tidy-up buttons for older kept backups and backups of
   neighbourhoods that are gone (to the Recycle Bin).

@@ -48,6 +48,8 @@ class FlagMigrationTests(TempCase):
         """v6.48: flags kept as "past_told:<hood>" / "map_read:<hood>" move to "hood:<hood>:..." once."""
         self.store.set_setting(f"past_told:{self.home}", 123.0)
         self.store.set_setting(f"map_read:{self.home}", ["a.zip"])
+        with self.store.lock, self.store.conn:   # as a database from before 6.48 would be (migrations run once: D7)
+            self.store.conn.execute("PRAGMA user_version=0")
         store = db.Store(self.store.path)
         self.assertEqual(store.setting(f"hood:{self.home}:past_told"), 123.0)
         self.assertEqual(store.setting(f"hood:{self.home}:map_read"), ["a.zip"])

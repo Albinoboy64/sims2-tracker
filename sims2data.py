@@ -511,6 +511,7 @@ def _careers():
 
 
 CAREERS, TABLES_VERSION = _careers()
+TABLES_SKIPPED = CAREERS.pop("_skipped", [])   # game files that couldn't be read when the tables were made
 MAJORS = CAREERS.pop("_majors", {})
 TOKEN_NAMES = {int(k, 16): v for k, v in CAREERS.pop("_tokens", {}).items()}
 WANTS = load_table("wants.json")
@@ -519,8 +520,9 @@ WANTS = load_table("wants.json")
 def reload_tables():
     """Pick up careers.json / wants.json after they've been (re)built."""
     global CAREERS, WANTS, TABLES_VERSION
-    global MAJORS, TOKEN_NAMES
+    global MAJORS, TOKEN_NAMES, TABLES_SKIPPED
     (CAREERS, TABLES_VERSION), WANTS = _careers(), load_table("wants.json")
+    TABLES_SKIPPED = CAREERS.pop("_skipped", [])
     MAJORS = CAREERS.pop("_majors", {})
     TOKEN_NAMES = {int(k, 16): v for k, v in CAREERS.pop("_tokens", {}).items()}
 
@@ -666,7 +668,7 @@ def _sim_guid(d, version, known, guessed=None):
     remembered, so one chance match can't spread to other records or neighbourhoods)."""
     off = GUID_OFFSET.get(version)
     if off is not None:
-        return _u32(d, off) if off + 4 <= len(d) else None   # cut short: no ID to read
+        return (_u32(d, off) or None) if off + 4 <= len(d) else None   # cut short (or zeros): no ID to read
     if guessed is not None and version in guessed:
         off = guessed[version]
         if off is None or off + 4 > len(d):
@@ -823,6 +825,8 @@ def _wants_fears(d, inst):
         return [], []
 
     def entry(pos):
+        if pos + 13 > len(d):
+            raise ValueError("a want runs past the end of its record")
         g = _u32(d, pos + 6)
         val = _u16(d, pos + 11) if d[pos + 10] in (1, 3, 4) else None
         return want_name(g, val)
@@ -1249,16 +1253,23 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                 swaf = p.data(e)
                 sims[g]["ltw"] = _ltw(swaf)[0]
                 sims[g]["wants"], sims[g]["fears"] = _wants_fears(swaf, e[2])
-            except Exception:
-                pass
+            except Exception:  # noqa: BLE001 - counted, and the stored wants are kept (db.Store.ingest)
+                sims[g]["ltw"], sims[g]["wants"], sims[g]["fears"] = "", [], []
+                unread.setdefault("wants_of", []).append(g)
 
+    genes_unread = 0
     for e in p.of_type(T_SDNA):
         g = inst_to_guid.get(e[2])
         if g in sims:
             try:
                 sims[g]["genes"] = _genes(p.data(e).decode("latin-1"))
-            except Exception:
-                pass  # genes are a bonus; never break the rest
+            except Exception:  # noqa: BLE001 - genes are a bonus; never break the rest, but count it
+                genes_unread += 1
+    if unread.get("wants_of"):
+        n = len(unread["wants_of"])
+        unread["sections"].append(f"wants and fears of {n} Sim{'s' if n != 1 else ''}")
+    if genes_unread:
+        unread["sections"].append(f"genes of {genes_unread} Sim{'s' if genes_unread != 1 else ''}")
 
     for s in sims.values():
         s["asp2"] = ""

@@ -215,3 +215,82 @@ class VersionTests(TempCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CrashTests(VersionTests):
+    """Audit batch A2.5: a damaged journal is kept aside (D5), a move that can't be settled stays listed (D5), and a
+    crash between moving a version's folder and updating the tracker's records is put right (VB3)."""
+    def test_a_damaged_journal_is_kept_aside(self):
+        path = self.vm.journal.path
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("{not json")
+        self.assertEqual(self.vm.journal(), [])
+        kept = [n for n in os.listdir(os.path.dirname(path)) if ".damaged-" in n]
+        self.assertEqual(len(kept), 1)
+        self.vm.journal(add={"kind": "move", "src": "a", "aside": "b", "dst": "c"})
+        self.assertEqual(len([n for n in os.listdir(os.path.dirname(path)) if ".damaged-" in n]), 1, "never written over")
+
+    def test_a_move_that_cant_be_settled_stays_listed(self):
+        aside = self.live + ".moving"
+        make_hood(os.path.dirname(aside), os.path.basename(aside), "half")   # both the folder and its moving copy
+        entry = {"kind": "move", "src": self.live, "aside": aside, "dst": os.path.join(self.tmp, "elsewhere", self.CODE)}
+        self.vm.journal(add=entry)
+        self.vm.recover()
+        self.assertEqual(self.vm.journal(), [entry])
+        self.assertFalse(self.vm.needs_recovery(), "tried again later, not every few seconds")
+
+    def crash_storing(self):
+        """Storing the version in the game, cut off just after its folder moved."""
+        vid = hoodversions.new_id()
+        self.store.add_version(vid, self.home, "Main", "Was in your game", state="live")
+        v = self.store.version(vid)
+        self.vm.journal(add={"kind": "store", "vid": vid, "home": self.home, "live": self.live, "stored": self.vm.stored_path(v)})
+        hoodversions.move_tree(self.live, self.vm.stored_path(v))
+        return vid
+
+    def test_a_crash_while_storing_is_put_right(self):
+        vid = self.crash_storing()
+        self.assertEqual(self.store.version(vid)["state"], "live", "the folder moved, the records didn't")
+        vm = self.manager()
+        vm.recover()
+        self.assertEqual(self.store.version(vid)["state"], "stored")
+        self.assertEqual(self.families(hoodversions.shelf_key(vid)), ["Goth"], "its history went with it")
+        self.assertEqual(self.families(self.home), [])
+        self.assertEqual(vm.journal(), [])
+
+    def test_a_crash_while_putting_it_back_is_put_right(self):
+        vid = self.crash_storing()
+        self.manager().recover()
+        v = self.store.version(vid)
+        self.vm.journal(add={"kind": "put", "vid": vid, "home": self.home, "live": self.live, "stored": self.vm.stored_path(v)})
+        hoodversions.move_tree(self.vm.stored_path(v), self.live)
+        self.store.ingest({"id": self.home, "stamp": 5.0, "name": "Fresh", "families": [], "sims": []})   # read afresh meanwhile
+        vm = self.manager()
+        vm.recover()
+        self.assertEqual(self.store.version(vid)["state"], "live")
+        self.assertEqual(self.families(self.home), ["Goth"], "the history came back, not the fresh reading")
+        self.assertEqual(vm.journal(), [])
+
+    def test_a_failed_undo_keeps_the_first_error(self):
+        def boom(old, new):
+            raise ValueError("first problem")
+        self.store.rekey = boom
+        real = hoodversions.move_tree
+        calls = []
+        def move(src, dst, *a, **k):
+            calls.append(src)
+            if len(calls) > 1:
+                raise OSError("undo failed too")
+            return real(src, dst, *a, **k)
+        hoodversions.move_tree = move
+        try:
+            with self.assertRaisesRegex(ValueError, "first problem"):
+                self.vm._store_live(self.home, "Main")
+        finally:
+            hoodversions.move_tree = real
+            del self.store.rekey
+        self.assertEqual([i["kind"] for i in self.vm.journal()], ["store"], "kept for the next start")
+        self.manager().recover()
+        self.assertEqual([v["state"] for v in self.store.versions(self.home)], ["stored"])
+

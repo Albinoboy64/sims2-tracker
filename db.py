@@ -14,6 +14,7 @@ import collections
 import json
 import logging
 import os
+import shutil
 import sqlite3
 import threading
 import time
@@ -113,6 +114,12 @@ CREATE TABLE IF NOT EXISTS versions (
 
 # Every table that holds one neighborhood's tracker data (column "hood"). A stored neighborhood
 # version keeps its data under the key "shelf~<version id>", so notes and history go with it.
+SCHEMA_VERSION = 1   # PRAGMA user_version once Store._migrate has run (raise it when a migration step is added)
+MIGRATED_COLUMNS = (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT"), ("families", "area", "TEXT"),
+                    ("game_runs", "install", "TEXT"),   # v6.78: which install ran (None: older rows)
+                    ("changes", "offscreen", "INTEGER DEFAULT 0"),   # 6.96: happened while the household wasn't played
+                    ("pictures", "img_ref", "TEXT"), ("pictures", "thumb_ref", "TEXT"),   # 6.98: the image files' names
+                    ("face_stages", "img_ref", "TEXT"))   # (pictures.py), the blobs emptied once moved
 VERSIONED_TABLES = ("families", "sims", "changes", "notes", "journal", "hood_images", "faces", "face_stages",
                     "rels", "stats", "pictures", "plays", "goals", "health", "lots", "map_states", "hood_info",
                     "challenges")
@@ -301,20 +308,10 @@ class Store:
         self.conn.execute("PRAGMA synchronous=NORMAL")
         self.conn.execute("PRAGMA busy_timeout=10000")
         self.conn.executescript(SCHEMA)
-        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(hoods)")}
-        if "decoder" not in cols:
-            self.conn.execute("ALTER TABLE hoods ADD COLUMN decoder INTEGER DEFAULT 0")
+        if self.conn.execute("PRAGMA user_version").fetchone()[0] < SCHEMA_VERSION:   # D7: once, not at every start
+            self._migrate()
+            self.conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             self.conn.commit()
-        for table, col, kind in (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT"), ("families", "area", "TEXT"),
-                                  ("game_runs", "install", "TEXT"),   # v6.78: which install ran (None: older rows)
-                                  ("changes", "offscreen", "INTEGER DEFAULT 0"),   # 6.96: happened while the household wasn't played
-                                  ("pictures", "img_ref", "TEXT"), ("pictures", "thumb_ref", "TEXT"),   # 6.98: the image files' names
-                                  ("face_stages", "img_ref", "TEXT")):   # (pictures.py), the blobs emptied once moved
-            if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
-                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
-                self.conn.commit()
-        self._migrate_notes_column()
-        self._migrate_hood_flags()
         self._migrate_goals()
         self.install_of_hood = None   # set by the server: hood -> the install that plays it (play sessions per edition)
         self._ages = {}   # hood -> (fingerprint of its stats rows, [(stamp, age bars)]): see _age_rows
@@ -324,12 +321,33 @@ class Store:
                 self.conn.execute("DELETE FROM faces WHERE EXISTS (SELECT 1 FROM face_stages s WHERE s.hood=faces.hood AND s.guid=faces.guid)")
             self.set_setting("faces_from_stages", True)
 
+    def _migrate(self):
+        """Columns added since the first version, and data moved to where newer versions keep it. Runs when the
+        database's user_version is below SCHEMA_VERSION (a new database, or one from an older tracker); each step
+        checks first, so running it again changes nothing. A new step means raising SCHEMA_VERSION."""
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(hoods)")}
+        if "decoder" not in cols:
+            self.conn.execute("ALTER TABLE hoods ADD COLUMN decoder INTEGER DEFAULT 0")
+            self.conn.commit()
+        for table, col, kind in MIGRATED_COLUMNS:
+            if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
+                self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+                self.conn.commit()
+        self._migrate_notes_column()
+        self._migrate_hood_flags()
+
     def compact(self):
-        """Give back the space of deleted rows and empty the write-ahead log (weekly, game closed)."""
+        """Give back the space of deleted rows and empty the write-ahead log (weekly, game closed). VACUUM writes a
+        whole new copy of the database first, so it's skipped (False) when the drive hasn't room for that (D4)."""
+        need = 2 * os.path.getsize(self.path) + 64 * 2 ** 20
+        if shutil.disk_usage(os.path.dirname(os.path.abspath(self.path))).free < need:
+            log.warning("Didn't compact the tracker's data: the drive needs %d MB free for it.", need // 2 ** 20)
+            return False
         with self.lock:
             self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             self.conn.execute("VACUUM")
             self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        return True
 
     # ---------- Sims 2 locations ----------
     def _ensure_instance(self, path, source):
@@ -603,11 +621,13 @@ class Store:
         `unread` is what the save reader couldn't read ({"sims", "households", "sections"}). What it left out isn't
         logged as a change (audit DB1): with memories unread, each Sim keeps their stored memories, secondary
         aspiration and the rest of MEMORY_FIELDS; with a Sim or household record unread (or `skipped`), missing Sims
-        aren't marked gone and household, partner and lifetime-want changes wait for a complete reading. After a
+        aren't marked gone and household, partner and lifetime-want changes wait for a complete reading; a Sim whose
+        wants record couldn't be read ("wants_of") keeps their stored lifetime want, wants and fears. After a
         backup was put back (mark_restored), the reading replaces the stored state without logging anything (VB2)."""
         unread = unread or {}
         mem_unread = any("memories" in s for s in unread.get("sections") or [])
         records_unread = bool(unread.get("sims") or unread.get("households") or skipped)
+        wants_unread = set(unread.get("wants_of") or ())   # SR3: their wants record couldn't be read this time
         hood, stamp = data["id"], data["stamp"]
         faces = data.pop("faces", None) or {}
         image = data.pop("image", None)
@@ -665,6 +685,10 @@ class Store:
                             s[k] = before[k]
                         else:
                             s.pop(k, None)
+                if g in wants_unread:
+                    for k in ("ltw", "wants", "fears"):
+                        if k in before:
+                            s[k] = before[k]
                 for field in (() if stray else TRACKED):
                     if records_unread and field in ("household", "partner", "ltw"):
                         continue

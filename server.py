@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.00"
+VERSION = "7.01"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -670,11 +670,23 @@ class Watcher(threading.Thread):
             pass
         return False
 
+    @staticmethod
+    def _tables_partial():
+        """True if a game file couldn't be read when the tables were made and that was more than a day ago: try
+        again (at most once a day, so a file that stays damaged doesn't slow every start)."""
+        if not sims2data.TABLES_SKIPPED:
+            return False
+        try:
+            return time.time() - os.path.getmtime(os.path.join(HERE, "careers.json")) > 86400
+        except OSError:
+            return False
+
     def ensure_tables(self):
         """Career and want names come from the player's own game (first start, or if missing)."""
         import build_tables
         have = all(os.path.exists(os.path.join(HERE, f)) for f in ("careers.json", "wants.json"))
-        if have and sims2data.TABLES_VERSION >= build_tables.TABLES_VERSION and not self._packs_added():
+        if (have and sims2data.TABLES_VERSION >= build_tables.TABLES_VERSION and not self._packs_added()
+                and not self._tables_partial()):
             return
         self.progress = {"busy": True, "message": "Reading career and want names from your game…"}
         try:

@@ -9,10 +9,16 @@ import struct
 T_DIR = 0xE86B1EEF
 
 
+class Damaged(ValueError, IndexError, struct.error):
+    """A package or compressed block that's cut short or doesn't add up. A ValueError, and also the IndexError and
+    struct.error a damaged file used to cause, so every caller that coped with those copes with this."""
+
+
 def qfs_decompress(data, limit=None):
     """Decompress a Sims 2 QFS (RefPack) block. `data` starts at the 9-byte
     header: uint32 compressed size, 0x10FB magic, 24-bit BE uncompressed size.
-    With `limit`, stop once about that many bytes are out (for reading just a header)."""
+    With `limit`, stop once about that many bytes are out (for reading just a header). Without it, a block that
+    is cut short or points outside itself raises Damaged rather than giving bytes padded with zeros."""
     if len(data) < 9 or data[4] != 0x10 or data[5] != 0xFB:
         raise ValueError("not QFS")
     out_len = (data[6] << 16) | (data[7] << 8) | data[8]
@@ -21,8 +27,14 @@ def qfs_decompress(data, limit=None):
     o = 0
     i = 9
     n = len(data)
+    strict = not limit
     while i < n and o < stop:
         c0 = data[i]
+        need = 2 if c0 < 0x80 else 3 if c0 < 0xC0 else 4 if c0 < 0xE0 else 1
+        if i + need > n:
+            if strict:
+                raise Damaged("compressed block cut short")
+            break
         if c0 < 0x80:
             c1 = data[i + 1]
             plain = c0 & 3
@@ -51,6 +63,8 @@ def qfs_decompress(data, limit=None):
             copy = 0
             off = 0
             i += 1
+        if strict and (i + plain > n or (copy and off > o + plain)):
+            raise Damaged("compressed block cut short" if i + plain > n else "compressed block points before its start")
         if plain:
             out[o:o + plain] = data[i:i + plain]
             i += plain
@@ -65,6 +79,8 @@ def qfs_decompress(data, limit=None):
             o += copy
         if c0 >= 0xFC:
             break
+    if strict and o != out_len:
+        raise Damaged(f"compressed block gives {o} bytes, not {out_len}")
     return bytes(out[:o]) if limit else bytes(out)
 
 
@@ -83,6 +99,8 @@ class Package:
         idx_minor = struct.unpack_from("<I", raw, 0x3C)[0]
         self.has_inst2 = idx_minor >= 2
         esz = 24 if self.has_inst2 else 20
+        if idx_off + idx_count * esz > len(raw):
+            raise Damaged(f"{path}: its index runs past the end of the file")
         self.entries = []  # (type, group, inst, inst2, offset, size)
         for k in range(idx_count):
             p = idx_off + k * esz
@@ -107,6 +125,8 @@ class Package:
 
     def data(self, e):
         t, g, i, i2, off, sz = e
+        if off + sz > len(self.raw):
+            raise Damaged("a resource runs past the end of the file")
         if (t, g, i, i2) not in self.compressed:
             return self.raw[off:off + sz]
         d = self._unpacked.get(off)
