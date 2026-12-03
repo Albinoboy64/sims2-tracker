@@ -629,8 +629,9 @@ each version and backup is kept.
     - **New version:** a second, separate copy you can swap in and play,
       made from now or from a backup. Your game isn't changed.
     - **Fresh Maxis start:** swaps the one in your game for a brand-new copy.
-  - **Fresh Maxis start** (for neighbourhoods that came with the game)
-    stores the version you're playing, then copies a brand-new one into your
+  - **Fresh Maxis start** (for neighbourhoods that came with the game, and
+    since 7.17 only when its name matches the game's own, so a custom
+    neighbourhood saved as N001 isn't offered Pleasantview) stores the version you're playing, then copies a brand-new one into your
     game from the game's own original files, just as it came. (The game itself
     only does this when the whole Neighborhoods folder is new, not for one
     neighbourhood, so the tracker does it for you.)
@@ -789,7 +790,9 @@ data folder.
   (the page).
 - How the map is read (worked out on three saves and the game's 13 neighbourhood
   templates, every one read to its last byte): the land is resource `0xABCB5DA4`
-  (water level, terrain type, then 129 × 129 heights 10 units apart); trees,
+  (water level, terrain type, then 129 × 129 heights 10 units apart; since 7.17
+  the map takes its size from this record, up to 1025 points, for neighbourhoods
+  other tools made bigger); trees,
   decorations, road tiles (124 bytes each) and bridges (165 bytes) are sections of
   `0xABD0DC63`; each lot record (`0x0BF999E7`, SimPE's LTXT layout) gives a corner
   in 10-unit tiles and the side its road is on, which places 299 of 306 lots beside
@@ -1139,6 +1142,14 @@ data folder.
   unless that's turned off for the neighbourhood. Several households on one lot
   are all kept on the map (`homes_more`), and a Sim on another household's lot
   shows as visiting in the Live link.
+- Custom neighbourhoods (7.17): neighbourhood files are found in any letter case
+  (`n001_neighborhood.package` from a Mac or zip copy); a neighbourhood's file
+  prefix comes from its own file (`sims2data.file_prefix`), not the folder's name;
+  the Live link reads any prefix in a Sim's name but matches it only against
+  neighbourhoods the tracker lists; a Sim carrying thousands of things no longer
+  makes the memories section unreadable (the limits are the record's own length);
+  careers and majors from custom content are named from Downloads by the custom
+  content check, else shown as "Custom career" (the stored value doesn't change).
 - Known mods (7.16, `knownmods.py`): the one table that recognises mods by their
   contents (object GUIDs and resource keys only they have), never by file name.
   Each entry lists the game resources it replaces, so a copy of the game without

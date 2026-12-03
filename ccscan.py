@@ -612,6 +612,12 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=()):
 
     def copies_only(files):
         return len(files) > 1 and len({twin.get(f, ("own", f)) for f in files}) == 1
+    # ---- careers and majors from custom content, by name (audit WC8): the page shows these in place of "Unknown"
+    rep["custom_names"] = {}
+    for guid, owners in guids.items():
+        name = next((o[1] for o in owners if o[1]), "")
+        if name.startswith(("JobData", "Major - ")) and len(rep["custom_names"]) < 500:
+            rep["custom_names"]["%08x" % guid] = name.split(" - ")[-1].strip()[:60]
     # ---- mods the tracker knows by their contents (audit TM1; knownmods.py)
     per_file = {rel: (set(), set()) for rel in pkgs}
     for (t, g, i), owners in behaviour.items():

@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.16"
+VERSION = "7.17"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -386,7 +386,8 @@ class Watcher(threading.Thread):
                 continue
             by_hood, waiting = {}, []
             for e in fresh:
-                hood = f"{inst['id']}~{e['folder']}"
+                hood = next((k for k in map(lambda f: self.hood_key_for(inst["id"], f), e.get("folders") or [e["folder"]]) if k),
+                            f"{inst['id']}~{e['folder']}")
                 stamp = self.store.stamp(hood)
                 if stamp is not None and (hood not in cache or cache[hood][0] != stamp):
                     cache[hood] = (stamp, self.store.hood(hood))
@@ -577,6 +578,30 @@ class Watcher(threading.Thread):
         with self.scan_lock:
             self._scan()
 
+    def hood_key_for(self, inst_id, code):
+        """The key of one of this copy's neighbourhoods from the file prefix in a Sim's name ("N001", or any other a
+        tool gave it), or None (audit WC6). Only folders the tracker lists match; their own file's prefix first, then
+        the folder's name, then one it has stored by that name. Looked up again at most every 30 seconds."""
+        if not code:
+            return None
+        now = time.monotonic()
+        codes = self.__dict__.setdefault("_codes", {})
+        got = codes.get(inst_id)
+        if not got or now - got[0] > 30:
+            found, by_name = {}, {}
+            for key, folder, path in self._hood_dirs():
+                if key.startswith(f"{inst_id}~"):
+                    found.setdefault(sims2data.file_prefix(path).upper(), key)
+                    by_name.setdefault(folder.upper(), key)
+            got = codes[inst_id] = (now, {**by_name, **found})
+        key = f"{inst_id}~{code}"   # else a neighbourhood the tracker has stored under exactly that name, as before
+        return got[1].get(str(code).upper()) or (key if self.store.stamp(key) is not None else None)
+
+    def code_of(self, key):
+        """The file prefix the Live link sees in a neighbourhood's Sims' names (its folder's name if unknown)."""
+        path = self.hood_path(key)
+        return (sims2data.file_prefix(path) if path else key.split("~", 1)[1]).upper()
+
     def _hood_dirs(self):
         """(key, folder, path) for every neighbourhood in every watched location."""
         out = []
@@ -591,7 +616,7 @@ class Watcher(threading.Thread):
             for e in entries:
                 try:
                     if e.is_dir() and not e.name.lower().endswith((".moving", ".tracker-part")) \
-                            and any(f.endswith("_Neighborhood.package") for f in os.listdir(e.path)):   # not the tracker's own half-done folders
+                            and any(f.lower().endswith("_neighborhood.package") for f in os.listdir(e.path)):   # not the tracker's own half-done folders
                         out.append((f"{inst['id']}~{e.name}", e.name, e.path))
                 except OSError:
                     continue
@@ -1559,7 +1584,7 @@ class Handler(BaseHTTPRequestHandler):
         inst = next((i for i in self.store.instances() if hood.startswith(f"{i['id']}~")), None)
         loads = []
         if inst and inst["available"]:
-            loads = bridge.lot_visits(bridge.read_sessions(inst["path"]), hood.split("~", 1)[1].upper())
+            loads = bridge.lot_visits(bridge.read_sessions(inst["path"]), self.watcher.code_of(hood))
         ctx = challenges.Ctx(sims=sims, changes=rows, families=fams, notes=self.store.notes(hood), packs=0, now=time.time(),
                              plays=self.store.plays_of(hood), loads=loads, away=self.store.away_saves(hood) if loads else [])
         if loads and not _again:
@@ -1661,7 +1686,8 @@ class Handler(BaseHTTPRequestHandler):
             snap = live.read(inst["path"])
             if not snap or not snap["fresh"] or snap["where"] != "lot" or not snap["sims"]:
                 continue
-            view = live.for_hood(snap, inst["id"], self._live_hood)
+            view = live.for_hood(snap, inst["id"], self._live_hood,
+                                 lambda code, i=inst["id"]: self.watcher.hood_key_for(i, code))
             if view["hood"]:
                 try:
                     # the bridge slows down by itself on a big lot: want.txt keeps its pace (audit EX7)
@@ -2461,6 +2487,15 @@ class Handler(BaseHTTPRequestHandler):
     def _cc_saved(self, inst_id):
         return os.path.join(self.watcher.data_dir, "cc-checks", f"{int(inst_id)}.json")
 
+    def _custom_names(self, inst_id):
+        """{GUID hex: name} of careers and majors from this copy's custom content, from its last check (audit WC8)."""
+        try:
+            with open(self._cc_saved(inst_id), encoding="utf-8") as f:
+                names = (json.load(f).get("report") or {}).get("custom_names") or {}
+        except (OSError, ValueError, AttributeError):
+            return {}
+        return {k: v for k, v in names.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(names, dict) else {}
+
     def _time_mods(self, inst_id, hood=None):
         """Known time mods in one copy of the game (audit TM1, E1): from its last custom content check, and from
         tokens Sims carried in its saves (one neighbourhood's, or any of this copy's). {"names", "community",
@@ -2525,7 +2560,7 @@ class Handler(BaseHTTPRequestHandler):
                 return None, None
         else:
             folder = self.watcher.hood_path(hood)
-        return (folder, os.path.basename(folder)) if folder else (None, None)
+        return (folder, sims2data.file_prefix(folder)) if folder else (None, None)
 
     def _map_areas(self, hood, folder, prefix):
         names = {a["file"]: a for a in sims2data.attached_areas(folder, prefix) if a.get("file")}
@@ -2672,7 +2707,7 @@ class Handler(BaseHTTPRequestHandler):
                         continue
                     row = self.store.live_version(h["id"])
                     hoods.append({**h, "status": self.watcher.status.get(h["id"], "missing"), "version": row["name"] if row else None,
-                                  "stored": stored.get(h["id"], 0), "maxis": h["folder"].upper() in self.watcher.versions.maxis_originals(h["instance"]),
+                                  "stored": stored.get(h["id"], 0), "maxis": self.watcher.versions.is_maxis(h["instance"], h["folder"], h.get("name") if h.get("name") != h["folder"] else None),
                                   "backups": len(bks := savebackup.list_backups(self.watcher.data_dir, h["id"])),
                                   "last_backup": bks[0]["made"] if bks else None,
                                   "areas": self._areas(h, paths.get(h["id"]))})
@@ -2687,7 +2722,7 @@ class Handler(BaseHTTPRequestHandler):
                     newest = max((v for v in self.store.versions(home) if v["state"] == "stored"), key=lambda v: v["created"])
                     name = self.store.hood_summary(hoodversions.shelf_key(newest["id"]))["name"] or home.split("~", 1)[1]
                     stored_only.append({"home": home, "instance": inst["id"], "folder": home.split("~", 1)[1], "name": name,
-                                        "versions": n, "maxis": home.split("~", 1)[1].upper() in self.watcher.versions.maxis_originals(inst["id"])})
+                                        "versions": n, "maxis": self.watcher.versions.is_maxis(inst["id"], home.split("~", 1)[1], name if name != home.split("~", 1)[1] else None)})
                 return self._send(200, {"hoods": hoods, "stored_only": stored_only, "instances": list(insts.values()),
                                         "progress": self.watcher.progress, "space": self._drives(insts),
                                         "packs": sorted({p for i in self._packs() for p in i["packs"]})})
@@ -2982,6 +3017,7 @@ class Handler(BaseHTTPRequestHandler):
                 data["status"] = self.watcher.status.get(hood, "missing")
                 inst_id = next((i["id"] for i in self.store.instances() if hood.startswith(f"{i['id']}~")), None)
                 data["time_mods"] = self._time_mods(inst_id, hood) if inst_id is not None else {"names": [], "community": False, "timesync": False}
+                data["custom_names"] = self._custom_names(inst_id) if inst_id is not None else {}
                 data["warning"] = self.watcher.errors.get(hood)
                 data["read_fails"] = self.watcher.read_fails.get(hood, 0)
                 # the game's colour strengths for the Baby Planner's chances (with this game's custom colours, once

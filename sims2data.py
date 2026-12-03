@@ -892,12 +892,15 @@ def _sim_tokens(d):
         def items(q):
             n = _u32(d, q)
             q += 4
-            if n > 5000:
+            # Limited by what's left of the record, not by a fixed number (audit WC5): a Sim carrying thousands of
+            # things (a big custom game) once made the whole section unreadable, losing every Sim's memories. A
+            # damaged record still fails here or at the end check, as before.
+            if n > (len(d) - q) // (10 + extra):
                 raise ValueError("bad list")
             out = []
             for _ in range(n):
                 cnt = _u32(d, q + 6 + extra)
-                if cnt > 20000 or q + 10 + extra + 2 * cnt > len(d):
+                if q + 10 + extra + 2 * cnt > len(d):
                     raise ValueError("bad item")
                 out.append((_u32(d, q), list(struct.unpack_from("<%dH" % cnt, d, q + 10 + extra))))
                 q += 10 + extra + 2 * cnt
@@ -1118,10 +1121,23 @@ def storytelling(hood_dir):
 PAST_NOISE = {"Reputation - Met Someone", "Love - Kissed Sim"}
 
 
+def file_prefix(hood_dir):
+    """The prefix the neighbourhood's own files start with ("N001" in N001_Neighborhood.package and
+    Lots\\N001_Lot12.package), from its real file (audit WC3): a folder renamed by hand or by another tool keeps
+    the old prefix inside. The folder's name when there's no file yet."""
+    f = hood_file(hood_dir)
+    if f:
+        return os.path.basename(f)[:-len("_Neighborhood.package")]
+    return os.path.basename(os.path.normpath(hood_dir))
+
+
 def hood_file(hood_dir):
     """The neighbourhood file in a folder, or None. With more than one (a stray "Copy of ..." beside it), the one
     named after the folder, else the one saved last (audit SR8)."""
-    found = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))
+    try:   # any letter case (audit WC2): Mac and zip copies can have "n001_neighborhood.package"
+        found = [os.path.join(hood_dir, f) for f in sorted(os.listdir(hood_dir)) if f.lower().endswith("_neighborhood.package")]
+    except OSError:
+        found = []
     if len(found) <= 1:
         return found[0] if found else None
     own = os.path.basename(os.path.normpath(hood_dir)).lower() + "_neighborhood.package"

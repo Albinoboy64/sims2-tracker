@@ -40,7 +40,7 @@ MOOD = 3
 # The game's simulator globals (its SimulatorGlobal table).
 G_HOUR, G_DAY, G_MINUTE, G_MONTH, G_YEAR, G_FAMILY, G_HOUSE = 0, 1, 5, 7, 8, 9, 10
 G_SPEED, G_PAUSED, G_WEEKDAY, G_HOOD = 16, 17, 34, 40
-NAME = re.compile(r"^([A-Za-z]\d{3})_[A-Za-z]+\d+ - (.{1,40})$")   # "N001_User00011 - Don"
+NAME = re.compile(r"^([^\x00-\x1f/\\:]{1,40}?)_[A-Za-z]+\d+ - (.{1,40})$")   # "N001_User00011 - Don"; any prefix (audit WC6)
 
 
 def _strict(text):
@@ -159,12 +159,13 @@ def clock_text(c):
             "paused": bool(c.get(G_PAUSED)), "speed": c.get(G_SPEED)}
 
 
-def for_hood(snap, inst_id, hood_of):
+def for_hood(snap, inst_id, hood_of, key_of=None):
     """The page's view of a snapshot: which neighbourhood (by the Sims' character names), and their live fields by
-    GUID. `hood_of(key)` gives the stored neighbourhood ({"sims", "families", "lots"}) or None."""
-    folders = [s["hood"] for s in snap["sims"] if s["hood"]]
-    folder = max(set(folders), key=folders.count) if folders else None
-    key = f"{inst_id}~{folder}" if folder else None
+    GUID. `hood_of(key)` gives the stored neighbourhood ({"sims", "families", "lots"}) or None; `key_of(prefix)` the
+    neighbourhood key a name's file prefix belongs to, or None if the tracker doesn't know it."""
+    key_of = key_of or (lambda code: f"{inst_id}~{code}")
+    keys = [k for k in (key_of(s["hood"]) for s in snap["sims"] if s["hood"]) if k]
+    key = max(set(keys), key=keys.count) if keys else None
     h = hood_of(key) if key else None
     out = {"hood": key if h else None, "where": snap["where"], "age": round(snap["age"], 1), "ms": snap["ms"],
            "clock": clock_text(snap["clock"]), "sims": {}, "rels": [], "new": [], "household": None, "lot": None}
@@ -173,7 +174,7 @@ def for_hood(snap, inst_id, hood_of):
     by_nid = {s.get("instance"): s for s in h["sims"]}
     for s in snap["sims"]:
         saved = by_nid.get(s["nid"])
-        if s["hood"] != folder:
+        if not s["hood"] or key_of(s["hood"]) != key:
             continue
         if not saved:
             out["new"].append(s["first"] or "A Sim")   # born or moved in since the last save

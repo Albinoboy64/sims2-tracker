@@ -123,11 +123,14 @@ def _lines(path):
     return out
 
 
-FOLDER_CODE = re.compile(r"^([A-Za-z]\d{3})_[A-Za-z]+\d+ - ")   # "N001_User00011 - Don" -> N001
+# "N001_User00011 - Don" -> N001. Any prefix, not only the game's own N001-style codes (audit WC6): a neighbourhood
+# made or renamed by another tool has its own. It's only ever matched against folders the tracker lists, never
+# used to build a path.
+FOLDER_CODE = re.compile(r"^([^\x00-\x1f/\\:]{1,40}?)_[A-Za-z]+\d+ - ")
 
 
 def folder_of(name):
-    """The neighbourhood folder code in a Sim's object name, or None (NPCs' names have none)."""
+    """The neighbourhood's file prefix in a Sim's object name (upper case), or None (NPCs' names have none)."""
     m = FOLDER_CODE.match(name) if isinstance(name, str) else None
     return m.group(1).upper() if m else None
 
@@ -214,14 +217,16 @@ def read_events(user_dir):
             e.update(old=_id(d.get("old")), new=_id(d.get("new")), age=_id(d.get("age")))
             if None in (e["old"], e["new"], e["age"]):
                 continue
-        folder = folder_of(e["name"]) or folder_of(d.get("near"))
-        if folder is None:
-            k = bisect.bisect_right(times, t)
-            if k and ready[latest[k - 1]]["event"] == "lot_ready":
-                folder = ready[latest[k - 1]]["folder"]
-        if folder is None:
+        # Every place the neighbourhood can come from, best first: the server takes the first it knows (audit WC6:
+        # any prefix reads now, so an NPC's own name may give one that isn't a neighbourhood).
+        folders = [folder_of(e["name"]), folder_of(d.get("near"))]
+        k = bisect.bisect_right(times, t)
+        if k and ready[latest[k - 1]]["event"] == "lot_ready":
+            folders.append(ready[latest[k - 1]]["folder"])
+        folders = list(dict.fromkeys(f for f in folders if f))
+        if not folders:
             continue
-        e["folder"] = folder
+        e["folder"], e["folders"] = folders[0], folders
         out.append(e)
     out.sort(key=lambda e: e["t"])
     return out

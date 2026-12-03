@@ -220,7 +220,7 @@ def check_location(location_path):
             files = os.listdir(e.path)
         except OSError:
             continue
-        has_pkg = any(f.endswith("_Neighborhood.package") for f in files)
+        has_pkg = any(f.lower().endswith("_neighborhood.package") for f in files)
         if not has_pkg and e.name.lower() not in ("tutorial",) and (os.path.isdir(os.path.join(e.path, "Characters")) or not files):
             premade = e.name.upper() in ("N001", "N002", "N003")   # a game neighbourhood you removed: worth knowing, not a problem
             findings.append({"level": "info" if premade else "warn", "title": f"Empty neighbourhood folder: {e.name}",

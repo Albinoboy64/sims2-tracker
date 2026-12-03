@@ -58,7 +58,7 @@ def folder_size(path):
 
 def is_hood_folder(path):
     try:
-        return os.path.isdir(path) and any(f.endswith("_Neighborhood.package") for f in os.listdir(path))
+        return os.path.isdir(path) and any(f.lower().endswith("_neighborhood.package") for f in os.listdir(path))
     except OSError:
         return False
 
@@ -370,6 +370,24 @@ class Manager:
                 self._originals[installs] = self._find_originals(installs=list(installs) if installs is not None else None)
             return self._originals[installs]
 
+    def is_maxis(self, inst_id, folder, name=None):
+        """True if a neighbourhood is the game's own one with this folder code (audit WC7): a custom neighbourhood
+        another tool saved as N001 isn't Pleasantview, so a Fresh Maxis start would replace it with a different one.
+        Compared by the neighbourhood's name when it has one (the same rule as the Health check's baseline)."""
+        original = self.maxis_originals(inst_id).get(str(folder).upper())
+        if not original:
+            return False
+        if not name:
+            return True
+        names = self.__dict__.setdefault("_original_names", {})
+        if original not in names:
+            try:
+                import sims2data
+                names[original] = sims2data.neighborhood_name(sims2data.hood_file(original)) or ""
+            except Exception:  # noqa: BLE001 - can't tell: by folder code, as before
+                names[original] = ""
+        return not names[original] or names[original].strip().lower() == str(name).strip().lower()
+
     RETRY = 600   # seconds between tries at something recovery couldn't finish
 
     def needs_recovery(self):
@@ -502,7 +520,6 @@ class Manager:
         homes = set(names)
         allv = [v for v in self.store.versions() if v["home"].startswith(prefix)]
         homes |= {v["home"] for v in allv}
-        maxis = self.maxis_originals(inst_id)
         out = []
         for home in homes:
             folder = home.split("~", 1)[1]
@@ -526,7 +543,7 @@ class Manager:
                         "summary": summary, "backups": savebackup.list_backups(self.data_dir, home),
                         "busy": self.w.backing_up == home, "path": live_path, "size": folder_size(live_path)[0],
                         "history": self.store.version_history(home)}
-            out.append({"home": home, "folder": folder, "hood": hood_name, "maxis": folder.upper() in maxis,
+            out.append({"home": home, "folder": folder, "hood": hood_name, "maxis": self.is_maxis(inst_id, folder, hood_name if hood_name != folder else None),
                         "live": live, "stored": sorted(stored, key=lambda s: -s["created"])})
         out.sort(key=lambda h: (h["live"] is None and not h["stored"], h["hood"].lower()))
         return out

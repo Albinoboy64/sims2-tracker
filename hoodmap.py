@@ -31,8 +31,9 @@ from dbpf import Package
 
 T_TERRAIN, T_DECOR, T_LOT_INFO = 0xABCB5DA4, 0xABD0DC63, 0x0BF999E7
 T_FAMI, T_SDSC, T_STR, T_IMG = 0x46414D49, 0xAACE2EFB, 0x53545223, 0x856DDBAC
-TILES = 128          # a neighborhood is 128 x 128 tiles of 10 world units
+TILES = 128          # a neighborhood is 128 x 128 tiles of 10 world units (129 x 129 height points)...
 WORLD = TILES * 10.0
+MAX_POINTS = 1025    # ...unless a tool made it bigger (audit WC4): its own terrain record says, up to this
 # Lot corner -> lot rectangle, by the side of the lot the road is on (in the file's own axes).
 LOT_SIDE = {0: (1, 0, "left"), 1: (0, -1, "bottom"), 2: (-1, 0, "right"), 3: (0, 1, "top")}
 FLIP_SIDE = {"left": "right", "right": "left", "top": "top", "bottom": "bottom"}
@@ -56,8 +57,8 @@ def terrain(d):
     o += 12 + _u32(d, o + 8)          # block id, version, "c2DArray"
     w, h = struct.unpack_from("<II", d, o)
     o += 8
-    if w * h > 600 * 600:
-        raise ValueError("terrain too big")
+    if not (2 <= w <= MAX_POINTS and 2 <= h <= MAX_POINTS) or o + 4 * w * h > len(d):   # the record must hold it all
+        raise ValueError("terrain size doesn't fit its record")
     vals = struct.unpack_from("<%df" % (w * h), d, o)
     lo, hi = min(vals), max(vals)
     step = max((hi - lo) / 65000.0, 1e-3)
@@ -70,13 +71,13 @@ def terrain(d):
             "h": base64.b64encode(bytes(q)).decode("ascii")}
 
 
-def _box(r, o):
+def _box(r, o, world=WORLD):
     """Centre and box of a record, with x reversed: [cx, cy, x0, y0, x1, y1] rounded to 0.1."""
     cx, cy, _z, x0, y0, x1, y1 = struct.unpack_from("<7f", r, o + 1)
-    return [round(WORLD - cx, 1), round(cy, 1), round(WORLD - x1, 1), round(y0, 1), round(WORLD - x0, 1), round(y1, 1)]
+    return [round(world - cx, 1), round(cy, 1), round(world - x1, 1), round(y0, 1), round(world - x0, 1), round(y1, 1)]
 
 
-def decorations(r):
+def decorations(r, world=WORLD):
     """{"trees": [[x, y, size]], "things": [[x0, y0, x1, y1]], "roads": [[x0, y0, x1, y1]], "bridges": [...]}
     (trees are the first section of plants; a big one is a clump of them)"""
     out = {"trees": [], "things": [], "roads": [], "bridges": []}
@@ -86,7 +87,7 @@ def decorations(r):
         o += 6
         if kind == 8:
             for k in range(n):
-                b = _box(r, o + 38 * k)
+                b = _box(r, o + 38 * k, world)
                 size = max(b[4] - b[2], b[5] - b[3])
                 if kind8 == 0:       # plants: single trees, and clumps of them (the big ones)
                     out["trees"].append([b[0], b[1], round(size, 1)])
@@ -106,7 +107,7 @@ def decorations(r):
                 break   # a layout not seen yet: keep what was read so far
             dest = out["roads"] if size == 124 else out["bridges"]
             for k in range(n):
-                dest.append(_box(r, o + size * k)[2:])
+                dest.append(_box(r, o + size * k, world)[2:])
             o += size * n
         else:
             break
@@ -115,7 +116,7 @@ def decorations(r):
 
 # ---------------------------------------------------------------- lots
 
-def _lot(d, inst):
+def _lot(d, inst, tiles=TILES):
     v1, v2, w, dep = struct.unpack_from("<HHii", d, 0)
     typ, rot, flags = d[12], d[14], _u32(d, 15)
     q = 19
@@ -143,15 +144,15 @@ def _lot(d, inst):
     ww, hh = (front, deep) if side in ("top", "bottom") else (deep, front)
     x0, y0 = x + ax, y + ay
     return {"id": inst, "name": name, "type": typ, "kind": LOT_TYPES.get(typ, "Lot"), "lw": w, "ld": dep, "rot": rot,
-            "x": TILES - (x0 + ww), "y": y0, "w": ww, "h": hh, "size": "%d×%d" % (w, dep),
+            "x": tiles - (x0 + ww), "y": y0, "w": ww, "h": hh, "size": "%d×%d" % (w, dep),
             "road": FLIP_SIDE[side], "hidden": bool(flags & 0x10), "base": base if typ == 9 else 0}
 
 
-def lots(p):
+def lots(p, tiles=TILES):
     out = []
     for e in p.of_type(T_LOT_INFO):
         try:
-            out.append(_lot(p.data(e), e[2]))
+            out.append(_lot(p.data(e), e[2], tiles))
         except (struct.error, ValueError, IndexError):
             continue
     return out
@@ -174,9 +175,11 @@ def read_map(path):
     p = Package(path)
     t = p.of_type(T_TERRAIN)
     r = p.of_type(T_DECOR)
-    out = {"terrain": terrain(p.data(t[0])) if t else None,
-           **(decorations(p.data(r[0])) if r else {"trees": [], "things": [], "roads": [], "bridges": []}),
-           "lots": lots(p)}
+    land = terrain(p.data(t[0])) if t else None
+    tiles = land["size"][0] - 1 if land else TILES   # a square of points, one more than the tiles across
+    out = {"terrain": land, "tiles": tiles,
+           **(decorations(p.data(r[0]), tiles * 10.0) if r else {"trees": [], "things": [], "roads": [], "bridges": []}),
+           "lots": lots(p, tiles)}
     with _CACHE_LOCK:
         if len(_CACHE) >= 8:
             _CACHE.pop(next(iter(_CACHE)))
@@ -547,7 +550,7 @@ def state_from_backup(zip_path):
     """Who lived where in a backup zip (only the neighbourhood's own files are read, in memory)."""
     with zipfile.ZipFile(zip_path) as z:
         names = z.namelist()
-        main = next((n for n in names if n.count("/") == 1 and n.endswith("_Neighborhood.package")), None)
+        main = next((n for n in names if n.count("/") == 1 and n.lower().endswith("_neighborhood.package")), None)
         if not main:
             return None
         prefix = main.split("/")[1][:-len("_Neighborhood.package")]

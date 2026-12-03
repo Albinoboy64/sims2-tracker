@@ -12,6 +12,7 @@ Before a mod is put aside, the tracker says who would notice:
   lot's table is reported as "on the lot, or was": for a warning before taking a file out, the safe side.
 """
 import os
+import re
 import struct
 
 import face3d
@@ -54,7 +55,8 @@ def _lot_names(hood_dir, prefix):
     """{lot id: lot name} from the neighbourhood file (empty if it can't be read)."""
     try:
         import hoodmap
-        return {lot["id"]: lot["name"] for lot in hoodmap.read_map(os.path.join(hood_dir, f"{prefix}_Neighborhood.package"))["lots"]}
+        import sims2data
+        return {lot["id"]: lot["name"] for lot in hoodmap.read_map(sims2data.hood_file(hood_dir) or os.path.join(hood_dir, f"{prefix}_Neighborhood.package"))["lots"]}
     except Exception:  # noqa: BLE001 - a lot's name is a nicety
         return {}
 
@@ -111,10 +113,8 @@ def dependents(location, index, hood_names=None):
                                 if d.count(gb) >= 2:   # an entry starts and ends with the object's ID
                                     if names is None:
                                         names = _lot_names(hood_dir, code)
-                                    try:
-                                        lot_id = int(f.rsplit("_Lot", 1)[1].split(".")[0])
-                                    except (IndexError, ValueError):
-                                        lot_id = None
+                                    m = re.search(r"_lot(\d+)\.package$", f, re.I)   # any letter case (audit WC2)
+                                    lot_id = int(m.group(1)) if m else None
                                     lot = names.get(lot_id) or f"Lot {lot_id}"
                                     for rel, obj in owners:
                                         entry = out.setdefault(rel, {"sims": [], "lots": []})

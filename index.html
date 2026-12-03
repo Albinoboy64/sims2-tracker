@@ -1737,7 +1737,17 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 /* ================= basics ================= */
 const $ = s => document.querySelector(s);
 /* Pets are stored in the save like Sims. They're shown with their household, never as Sims. */
-function splitPets(d) { const all = d.sims || []; d.pets = all.filter(s => s.species); d.sims = all.filter(s => !s.species); return d; }
+function splitPets(d) {
+  const all = d.sims || [];
+  for (const s of all) { s.career = customName(s.career, d.custom_names); s.ltw = customName(s.ltw, d.custom_names); }
+  d.pets = all.filter(s => s.species); d.sims = all.filter(s => !s.species); return d;
+}
+/* Careers and wants the game's own files don't name, such as ones from custom content (audit WC8): named from
+   Downloads once the custom content check has read them, else "Custom career" or "Custom want". */
+function customName(v, names) {
+  const m = /^Unknown (want )?\(([0-9a-f]{8})\)$/.exec(v || "");
+  return m ? (names || data?.custom_names || {})[m[2]] || (m[1] ? "Custom want" : "Custom career") : v;
+}
 const LIFE_ICON = {Witch: "🧙", PlantSim: "🌱", Werewolf: "🐺", Vampire: "🧛", Zombie: "🧟"};
 const lifeText = life => (life || "").split(" and ").filter(Boolean).map(x => `${LIFE_ICON[x] || ""} ${x}`.trim()).join(" and ");
 const PET_ICON = {"Large dog": "🐕", "Small dog": "🐶", "Cat": "🐈", "Pet": "🐾"};
@@ -1915,6 +1925,11 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.17", ["Neighbourhoods made or renamed by other tools work better: files named in lower case are found, the map and lots use the neighbourhood's own file names and size, and the Live link knows any neighbourhood, not just N001-style ones.",
+            "A Fresh Maxis start is only offered for the game's own neighbourhood, not a custom one saved under the same folder name.",
+            "Careers from custom content show their name once the custom content check has read them, or \"Custom career\", instead of \"Unknown\".",
+            "A Sim carrying thousands of things no longer hides every Sim's memories."],
+    []],
   ["7.16", ["The custom content check now knows some time mods by what's inside them (Community Time by Nopke or CJH, and TimeSync by LD), says what each does, and warns when two that do the same job are both installed.",
             "With a community-time mod, Sims who age or have a baby while out on a community lot are no longer put down to a story mod, and that time counts towards their household's Sim days.",
             "With TimeSync, History says when a lost job or a jump in money while the household wasn't being played may be TimeSync's doing."],
@@ -4733,7 +4748,8 @@ $("#ccClose").onclick = closeCc;
    (each save that moved someone, plus the tracker's backups). */
 const MAP = {hood: null, areas: [], area: "main", states: [], idx: 0, geo: {}, base: {}, z: 1, tx: 0, ty: 0, sel: null,
              story: {}, pics: {}, play: null, poll: null, pic: null};
-const MPX = 8, MSIZE = 128 * MPX;   // map pixels per neighbourhood tile; the whole map
+const MSIZE = 1024;   // the whole map in pixels; 8 per tile for the game's own 128-tile neighbourhoods
+const mpx = g => MSIZE / (g?.tiles || 128);   // map pixels per tile: a bigger neighbourhood (audit WC4) gets smaller tiles
 const LOT_COLORS = {home: ["#f0a64a", "#8a4f0e"], empty: ["#f7e8cc", "#9c7a48"], apartments: ["#b48ddc", "#5e3496"],
   community: ["#5aa7e6", "#1b5a93"], college: ["#ec8e6c", "#97391a"], special: ["#59c3ad", "#1c7262"]};
 const LOT_WHAT = {home: "Home", empty: "Empty home", apartments: "Apartment building", community: "Community lot",
@@ -4841,7 +4857,7 @@ function drawMapBase(g) {
       }
     }
     const img = c.createImageData(W, W), px = img.data, ramp = TERRAIN_RAMP[t.kind] || TERRAIN_RAMP.Temperate;
-    const span = Math.max(20, top - t.water), cell = 1280 / (n - 1);   // world units between grid points
+    const span = Math.max(20, top - t.water), cell = (g.tiles || 128) * 10 / (n - 1);   // world units between grid points
     const L = [-0.55, -0.55, 0.63], lightG = new Float32Array(n * m);
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {   // light on the grid, then blended between points (no blocky hills)
       const dx = (hv[j * n + Math.min(n - 1, i + 1)] - hv[j * n + Math.max(0, i - 1)]) / (2 * cell);
@@ -4887,7 +4903,7 @@ function drawMapBase(g) {
     }
     c.putImageData(img, 0, 0);
   } else { c.fillStyle = "#9cc777"; c.fillRect(0, 0, MSIZE, MSIZE); }
-  const s = MPX / 10, r = v => v * s;
+  const s = mpx(g) / 10, r = v => v * s;
   c.fillStyle = "#cfccc2";   // pavements
   for (const b of [...g.roads, ...g.bridges]) c.fillRect(r(b[0]) - 1, r(b[1]) - 1, r(b[2] - b[0]) + 2, r(b[3] - b[1]) + 2);
   c.fillStyle = "#7d7467";
@@ -4928,7 +4944,7 @@ function drawLots() {
     const then = st.lots[l.id], name = (then?.[0] || l.name || "A lot");
     const future = MAP.states.length && !then;   // built after this point in time
     const changed = prev && homesOn(l, prev, g).map(sig).join("|") !== homes.map(sig).join("|");
-    const x = l.x * MPX, y = l.y * MPX, w = l.w * MPX, h = l.h * MPX;
+    const P = mpx(g), x = l.x * P, y = l.y * P, w = l.w * P, h = l.h * P;
     const who = homes.map(h => h[1]).filter(Boolean);
     const label = `${name}, ${LOT_WHAT[cat]}${who.length ? ", " + who.join(" and ") : ""}${future ? ", not there yet at this time" : ""}`;
     const above = MAP.above && !future ? `<image href="/api/hood/${mapKey()}/lot/${l.id}/above.png?area=${encodeURIComponent(MAP.area)}&amp;v=${MAP.v}" x="${x + 1}" y="${y + 1}" width="${w - 2}" height="${h - 2}" preserveAspectRatio="none"/>` : "";
@@ -5207,7 +5223,7 @@ async function mapPng() {
   c.drawImage(base, 0, head);
   for (const l of g.lots.filter(x => x.type !== 9)) {
     const homes = homesOn(l, st, g), [fill, line] = LOT_COLORS[lotCat(l, homes)];
-    const x = l.x * MPX, y = l.y * MPX + head, w = l.w * MPX, h = l.h * MPX;
+    const P = mpx(g), x = l.x * P, y = l.y * P + head, w = l.w * P, h = l.h * P;
     c.globalAlpha = st.lots[l.id] || !MAP.states.length ? 0.88 : 0.25;
     const pic = pics.get(l.id), alpha = c.globalAlpha;
     c.globalAlpha = pic ? alpha * .57 : alpha;
@@ -7171,6 +7187,7 @@ document.addEventListener("click", e => { if (e.target.closest("[data-old-copies
 
 function describe(c) {
   const v = x => x === "" ? "—" : esc(x);
+  if (c.field === "career" || c.field === "ltw") c = {...c, old: customName(c.old), new: customName(c.new)};
   switch (c.field) {
     case "past": case "memory": return pastText(c);
     case "picture": return `📷 ${c.new ? esc(c.new) : "A picture"}<br><img class="feed-pic" src="/api/pic/${encodeURIComponent(current)}/${encodeURIComponent(c.old)}?thumb=1" alt="${esc(c.new || "A picture from the album")}" loading="lazy" data-pic="${esc(c.old)}" role="button" tabindex="0">`;

@@ -352,11 +352,11 @@ def read_backup(zip_path, work_dir):
             names = z.namelist()
             # the neighbourhood's own folder, from its _Neighborhood.package (not just the first entry, which may be
             # a readme or a folder another tool added)
-            hood = next((n for n in names if n.count("/") == 1 and n.endswith("_Neighborhood.package")), "")
+            hood = next((n for n in names if n.count("/") == 1 and n.lower().endswith("_neighborhood.package")), "")
             top = hood.split("/")[0]
-            want = [n for n in names if n.count("/") == 1 and n.endswith("_Neighborhood.package")
+            want = [n for n in names if n.count("/") == 1 and n.lower().endswith("_neighborhood.package")
                     or n.startswith(top + "/Characters/") and n.endswith(".package") and n.count("/") == 2]
-            if not any(n.endswith("_Neighborhood.package") for n in want):
+            if not any(n.lower().endswith("_neighborhood.package") for n in want):
                 raise ValueError("That backup doesn't look like a neighbourhood.")
             for n in want:
                 if ".." in n.split("/") or ":" in n or n.startswith("/"):
