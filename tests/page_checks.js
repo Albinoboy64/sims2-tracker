@@ -654,6 +654,22 @@
       ok(!q("#hovercard").classList.contains("show"), "a peek card showed over the table");
     });
 
+    await check("R7: every side bar tool closes with Esc and puts focus back on its button", async () => {
+      await closeAll();
+      const skip = new Set(["toursBtn", "exportBtn", "railFold"]);   // a native dialog, a menu and the fold button
+      const items = qa("#rail .rail-item, #rail .rail-icon").filter(b => /Btn$/.test(b.id) && b.getClientRects().length && !skip.has(b.id) && !b.closest("[hidden]"));
+      ok(items.length >= 15, `only ${items.length} side bar tools found`);
+      for (const b of items) {
+        b.focus(); b.click();
+        await until(() => document.activeElement !== b, `${b.id} opening something`);
+        await sleep(50);
+        key("Escape");
+        await until(() => document.activeElement === b, `focus back on ${b.id} after Esc (now ${document.activeElement?.id || document.activeElement?.tagName})`);
+      }
+      await closeAll();
+      openPanel({kind: "versions", home: current, tab: "versions"}); await sleep(100); await closeAll();   // leave Versions on its first tab
+    });
+
     await check("Tab stays inside an open panel", async () => {
       q("#helpBtn").click();
       await until(() => panel?.kind === "help", "help");
