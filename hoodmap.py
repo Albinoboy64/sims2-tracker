@@ -577,8 +577,16 @@ def rebuilt_from_log(first, changes):
     """Earlier map states, worked back from the first real one (a save or backup) through the tracker's change
     log: each Sim who joined, left or changed household before it. Households are taken to have stayed on the
     lot they had then (moves between lots aren't in the log). [{stamp, source: "log", lots, homes}] oldest first."""
-    homes = {lot: [h[0], h[1], list(h[2])] for lot, h in first["homes"].items()}
-    by_name = {h[1]: lot for lot, h in homes.items()}
+    # Every household, sharing a lot or not (audit FE4: shared-lot households used to vanish from earlier states).
+    fams = [(lot, [h[0], h[1], list(h[2])]) for lot, h in first["homes"].items()]
+    fams += [(lot, [h[0], h[1], list(h[2])]) for lot, hs in (first.get("homes_more") or {}).items() for h in hs]
+
+    def named(name, g, holding):
+        """The household with this name that holds (or doesn't hold) the Sim; None when there's no telling which
+        (two households can share a name: a spare who moves out keeps the family name)."""
+        hits = [h for _, h in fams if name and h[1] == name and (g in h[2]) == holding]
+        return hits[0] if len(hits) == 1 else None
+
     steps = sorted((c for c in changes if c["stamp"] < first["stamp"]), key=lambda c: c["stamp"], reverse=True)
     out = []
     k = 0
@@ -590,23 +598,26 @@ def rebuilt_from_log(first, changes):
             k += 1
             g = c["subject"]
             if c["field"] == "household":
-                leave, join = by_name.get(c["new"]), by_name.get(c["old"])
+                leave, join = named(c["new"], g, True), named(c["old"], g, False)
             elif c["field"] == "new":           # before it, the Sim wasn't in the save
-                leave, join = next((lot for lot, h in homes.items() if g in h[2]), None), None
+                leave, join = next((h for _, h in fams if g in h[2]), None), None
             elif c["field"] == "gone" and c["new"] == "Yes":   # before it, they were still at home
-                leave, join = None, by_name.get(c.get("household") or "")
+                leave, join = None, named(c.get("household") or "", g, False)
             else:
                 continue
-            if leave and g in homes[leave][2]:
-                homes[leave][2].remove(g)
+            if leave and g in leave[2]:
+                leave[2].remove(g)
                 changed = True
-            if join and g not in homes[join][2]:
-                homes[join][2].append(g)
+            if join and g not in join[2]:
+                join[2].append(g)
                 changed = True
         if changed:   # how things were from the save before this one (or just before it, for the oldest)
             start = steps[k]["stamp"] if k < len(steps) else t - 1
-            out.append({"stamp": start, "source": "log", "lots": first["lots"],
-                        "homes": {lot: [h[0], h[1], sorted(h[2])] for lot, h in homes.items() if h[2]}})
+            homes, more = {}, {}
+            for lot, h in fams:
+                if h[2]:
+                    _add_home(homes, more, lot, [h[0], h[1], sorted(h[2])])
+            out.append({"stamp": start, "source": "log", **_state(first["lots"], homes, more)})
     return out[::-1]
 
 

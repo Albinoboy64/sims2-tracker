@@ -10,6 +10,7 @@ screen (hoodversions.py) swaps neighbourhood folders in and out of the game when
 """
 import argparse
 import base64
+import concurrent.futures
 import secrets
 import gzip
 import hashlib
@@ -57,7 +58,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.08"
+VERSION = "7.09"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -75,6 +76,7 @@ LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along 
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
 POLL_SECONDS = 2.0
 SETTLE_SECONDS = 1.5          # wait until the game has finished writing a save
+CC_WAIT = 600   # s a second request waits for a running custom content check before giving up (audit S2)
 DEEP_SCAN_EVERY = 7 * 86400   # search the whole PC again weekly
 SUBJECT_RE = re.compile(r"(family:\d+|[0-9a-f]{8})")
 HOOD_KEY_RE = re.compile(r"\d+~(?![. ])[^/\\:*?\"<>|]{1,80}(?<![. ])")
@@ -296,6 +298,7 @@ class Watcher(threading.Thread):
         self.game_running = False
         self.backing_up = None     # hood key being backed up right now
         self.copying_data = False  # the hourly/daily copy of tracker.db is being made
+        self.compacting = False    # the weekly compaction is running (audit SV4)
         self.unread = {}           # hood key -> records and parts the last read couldn't read (sims2data "unread")
         self.backup_result = {}    # hood key -> {"ok", "message", "at"} of the last backup
         self._backup_lock = threading.Lock()
@@ -798,12 +801,22 @@ class Watcher(threading.Thread):
             log_once("versions recover", "Couldn't finish a version change a crash left halfway")
         if not self.game_running and now - (self.store.setting("vacuum_last", 0) or 0) > 7 * 86400                 and now - self.started > 120 and not self.backing_up:
             self.store.set_setting("vacuum_last", now)
-            try:
-                self.store.compact()   # weekly: give back the space of deleted rows
-            except Exception:  # noqa: BLE001
-                log.exception("Couldn't compact the tracker's data")
+            self.compacting = True   # on its own thread, so finding saves never waits behind it (audit SV4)
+            threading.Thread(target=self._compact, name="compact", daemon=True).start()
         if not self.game_running and now - self.started > 60 and not self.backing_up and not self.copying_data                 and not self.store.setting("pictures_moved"):
             self._move_pictures()
+
+    def _compact(self):
+        """The weekly compaction: give back the space of deleted rows. It holds the database for its whole run (the
+        tracker has one connection), measured at 0.1 s for a 14 MB tracker.db and 0.6 s for 94 MB on an NVMe drive."""
+        try:
+            t = time.monotonic()
+            if self.store.compact():
+                log.info("Compacted the tracker's data in %.1f s", time.monotonic() - t)
+        except Exception:  # noqa: BLE001
+            log.exception("Couldn't compact the tracker's data")
+        finally:
+            self.compacting = False
 
     def _hk_planner(self, now):
         app = getattr(self, "app", None)
@@ -907,6 +920,8 @@ def busy_with(w, reads=False):
             return "a backup of your mod list"
     if UPDATER.state.get("busy"):
         return "the update"
+    if getattr(w, "compacting", False):   # cut short, SQLite rolls it back, but it would only start again
+        return "tidying the tracker's data"
     if not reads:
         return None
     if getattr(w, "copying_data", False):
@@ -1241,6 +1256,7 @@ class App:
         # key (e.g. "cc:1~N001", "mts:1", "update") -> {"pct": 0-100 or None when it can't be known, "text"}.
         self.progress = {}
         self.parts, self.cc_lock = None, threading.Lock()   # the game's hair and clothes, for the custom content check
+        self.cc_done = {}   # hood -> (time.monotonic() when it finished, result): handed to a page that asked while it ran
         self.quitting, self.quit_lock = False, threading.Lock()   # request_quit: closing once nothing is busy
         self.must_close = False   # closing for an update: a reopened window doesn't call it off
         self.ccjobs, self.ccjob_lock = {}, threading.Lock()   # game folder (instance id) -> its latest full check
@@ -2654,8 +2670,16 @@ class Handler(BaseHTTPRequestHandler):
                 folder = self.watcher.hood_path(hood) if hood else None
                 if not folder:
                     return self._send(404, {"error": "That neighbourhood isn't in your game's save folder right now."})
+                asked = time.monotonic()
                 if not self.app.cc_lock.acquire(blocking=False):
-                    return self._send(409, {"error": "A check is already running. Try again in a moment."})
+                    # A page reloaded mid-check, or a second window: wait for the running check and share its
+                    # result rather than turning the page away (audit S2).
+                    if not self.app.cc_lock.acquire(timeout=CC_WAIT):
+                        return self._send(409, {"error": "A check is already running. Try again in a moment."})
+                    done = self.app.cc_done.get(hood)
+                    if done and done[0] >= asked:
+                        self.app.cc_lock.release()
+                        return self._send(200, done[1])
                 key = "cc:" + hood
                 try:
                     if self.app.parts is None:
@@ -2666,7 +2690,9 @@ class Handler(BaseHTTPRequestHandler):
                     def prog(part, f, text):   # the game's parts (first time only) are the first 60%
                         self.app.progress[key] = {"pct": round(60 * f if part == "game" else 60 + 40 * f), "text": text}
                     game = self.app.parts.ready(lambda f: prog("game", f, "Listing the game's own parts (only the first time)"))
-                    return self._send(200, cc.check(folder, location, game, names, lambda f: prog("sims", f, "Checking each Sim's clothes and hair")))
+                    result = cc.check(folder, location, game, names, lambda f: prog("sims", f, "Checking each Sim's clothes and hair"))
+                    self.app.cc_done = {hood: (time.monotonic(), result)}   # only the latest is kept
+                    return self._send(200, result)
                 finally:
                     self.app.progress.pop(key, None)
                     self.app.cc_lock.release()
@@ -2707,10 +2733,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/ccsources/pictures":   # a page's pictures, fetched from Mod The Sims only when asked
                 try:
                     number = int(qs.get("page", [""])[0])
-                    pics = []
-                    for url in ccsources.read_page(number)["images"][:6]:
-                        img = ccsources._get(url, 3_000_000)
-                        pics.append(f"data:{picture_type(img)};base64," + base64.b64encode(img).decode())
+                    urls = ccsources.read_page(number)["images"][:6]
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:   # all at once (audit S2)
+                        imgs = list(pool.map(lambda u: ccsources._get(u, 3_000_000), urls))
+                    pics = [f"data:{picture_type(img)};base64," + base64.b64encode(img).decode() for img in imgs]
                 except (ValueError, OSError) as e:
                     return self._send(200, {"pictures": [], "error": friendly(e, "get the pictures from Mod The Sims")})
                 return self._send(200, {"pictures": pics})

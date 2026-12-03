@@ -105,6 +105,30 @@ class BackupOrderTests(TempCase):
 
 
 class QuitTests(TempCase):
+    def test_the_weekly_compaction_runs_on_its_own_and_holds_off_closing(self):
+        """Audit SV4: compacting held up finding saves; quitting halfway through it only meant doing it again."""
+        import threading
+        w = server.Watcher(self.store, self.data, [])
+        w.versions = self.manager(w)
+        inside, done = threading.Event(), threading.Event()
+
+        def slow_compact():
+            inside.set()
+            done.wait(5)
+            return True
+        self.store.compact = slow_compact
+        w.started = 0
+        w._hk_game(10 * 86400)   # returns while the compaction is still running
+        self.assertTrue(inside.wait(5))
+        self.assertEqual(server.busy_with(w), "tidying the tracker's data")
+        done.set()
+        for _ in range(500):
+            if not w.compacting:
+                break
+            time.sleep(0.01)
+        self.assertFalse(w.compacting)
+        self.assertIsNone(server.busy_with(w))
+
     def test_closing_waits_for_a_backup(self):
         w = server.Watcher(self.store, self.data, [])
         w.versions = self.manager(w)

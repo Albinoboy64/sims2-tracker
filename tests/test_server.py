@@ -1,6 +1,8 @@
 """The tracker's web server: only its own page may use it, and bad requests are refused."""
 import http.client
 import json
+import os
+import time
 import unittest
 
 from helpers import TempCase
@@ -104,6 +106,58 @@ class ServerTests(TempCase):
         finally:
             server.HERE = here
             server.UPDATER.state["installed"] = None
+
+    def test_a_second_ask_during_a_cc_check_gets_the_same_result(self):
+        """Audit S2: a page reloaded during the custom content check was turned away until it ended."""
+        import threading
+        from unittest import mock
+        import server
+        app = self.httpd.app
+        app.watcher.hood_path = lambda hood: os.path.join(self.hoods_dir, "N001")
+        app.parts = mock.Mock(ready=lambda prog: {})
+        self.store.stamp = lambda hood: 1   # a neighbourhood the tracker knows
+        inside, go, calls, got = threading.Event(), threading.Event(), [], []
+
+        def slow_check(*a):
+            calls.append(1)
+            inside.set()
+            go.wait(5)
+            return {"sims": [], "ok": len(calls)}
+        with mock.patch.object(server.cc, "check", slow_check):
+            first = threading.Thread(target=lambda: got.append(self.req("GET", f"/api/cc/{self.home}")))
+            first.start()
+            self.assertTrue(inside.wait(5), got)
+            second = threading.Thread(target=lambda: got.append(self.req("GET", f"/api/cc/{self.home}")))
+            second.start()
+            time.sleep(0.2)   # the second ask is now waiting on the first
+            go.set()
+            first.join(5)
+            second.join(5)
+        self.assertEqual(len(calls), 1, "the check ran once")
+        self.assertEqual([g[0] for g in got], [200, 200])
+        self.assertEqual([g[1]["ok"] for g in got], [1, 1])
+
+    def test_mod_the_sims_pictures_are_fetched_together(self):
+        """Audit S2: the six pictures of a page were fetched one after another inside the request."""
+        import threading
+        from unittest import mock
+        import server
+        png = bytes([0x89]) + b"PNG" + bytes([13, 10, 26, 10]) + b"0" * 20
+        at_once, lock, peak = [0], threading.Lock(), [0]
+
+        def get(url, limit):
+            with lock:
+                at_once[0] += 1
+                peak[0] = max(peak[0], at_once[0])
+            time.sleep(0.1)
+            with lock:
+                at_once[0] -= 1
+            return png
+        with mock.patch.object(server.ccsources, "read_page", lambda n: {"images": [f"https://x/{i}.png" for i in range(8)]}),                 mock.patch.object(server.ccsources, "_get", get):
+            code, body = self.req("GET", "/api/ccsources/pictures?page=5")
+        self.assertEqual((code, len(body["pictures"])), (200, 6))
+        self.assertGreater(peak[0], 1)
+        self.assertTrue(body["pictures"][0].startswith("data:image/png;base64,"))
 
     def test_errors_read_in_plain_words(self):
         """Audit SV7: raw Python or Windows text ("[WinError 32] ...", "'with_files'") reached the page."""

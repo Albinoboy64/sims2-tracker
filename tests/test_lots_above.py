@@ -141,6 +141,24 @@ class HistoryFromLogTests(unittest.TestCase):
                          [(650, ["a", "d"]), (700, ["a"]), (800, ["a", "b"])])   # 650: the save before (any change marks one)
         self.assertEqual({s["source"] for s in got}, {"log"})
 
+    def test_shared_lots_and_same_names_are_kept_apart(self):
+        """Audit FE4: households sharing a lot vanished from earlier states, and two households with the same name
+        put Sims on the wrong lot."""
+        first = {"stamp": 1000, "source": "save", "lots": {"11": ["Flats", 0], "12": ["2 Oak Road", 0]},
+                 "homes": {"11": [1, "Roseland", ["a", "b"]], "12": [3, "Oakes", ["o"]]},
+                 "homes_more": {"11": [[2, "Roseland", ["s"]]]}}   # a spare who moved out kept the family name
+        changes = [{"subject": "b", "stamp": 900, "field": "new", "old": "", "new": "Baby Roseland"},
+                   {"subject": "s", "stamp": 800, "field": "household", "old": "Oakes", "new": "Roseland"},
+                   {"subject": "x", "stamp": 700, "field": "household", "old": "Roseland", "new": "Oakes"}]
+        got = hoodmap.rebuilt_from_log(first, changes)
+        before_baby = next(s for s in got if s["stamp"] == 800)
+        self.assertEqual(before_baby["homes"]["11"], [1, "Roseland", ["a"]])
+        self.assertEqual(before_baby["homes_more"]["11"], [[2, "Roseland", ["s"]]], "the shared-lot household is still there")
+        before_move = next(s for s in got if s["stamp"] == 700)
+        self.assertEqual(before_move["homes"]["12"], [3, "Oakes", ["o", "s"]], "s goes back to the Oakes")
+        self.assertNotIn("11", before_move.get("homes_more", {}), "and the spare's household was empty then")
+        self.assertEqual(before_move["homes"]["11"], [1, "Roseland", ["a"]], "x isn't put in a Roseland: two have that name")
+
     def test_nothing_to_rebuild(self):
         first = {"stamp": 1000, "source": "save", "lots": {}, "homes": {}}
         self.assertEqual(hoodmap.rebuilt_from_log(first, []), [])

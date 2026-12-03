@@ -935,7 +935,7 @@ class _Run:
         for g in sorted(self.ctx.sims):
             s = self.ctx.sims[g]
             when = _when(self.died.get(g, 0))
-            if not s.get("dead") or not _lived(self.spans, g, when):
+            if not s.get("dead") or not _lived(self.spans, g, when, saved=True):   # the save may move them out too (FE3)
                 continue
             what = " and ".join(x for x, on in (("platinum", o.get("platinum")), ("old age", o.get("old_age"))) if on)
             out.append(_award(it, g, g, f"{_name(self.ctx, g)} died" + (f" (check: {what}?)" if what else ""),
