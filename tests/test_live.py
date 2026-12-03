@@ -231,7 +231,10 @@ class BridgeScriptTest(unittest.TestCase):
         world = L.eval("{}")
         world.GetNumTilesX = fn(lambda *_: 40)
         world.GetNumTilesY = fn(lambda *_: 30)
-        world.GetObjectsOnTile = fn(lambda x, y, *_: L.table(49, 197, 500) if (x, y) == (3, 4) else L.table())
+        def tile(x, y, *_):
+            calls.append(("tile", (x, y)))
+            return L.table(49, 197, 500) if (x, y) == (38, 4) else L.table()
+        world.GetObjectsOnTile = fn(tile)
         g.nWorld = world
         with open(LUA, encoding="utf-8") as f:
             L.execute(f.read())
@@ -248,8 +251,18 @@ class BridgeScriptTest(unittest.TestCase):
         for _ in range(4):
             fire("frame", 1.0)
         self.assertFalse([c for c in calls if c[0] == "person"], "no game calls in the first 5 seconds")
-        for _ in range(6):
+        per_frame = []
+        for _ in range(10):   # bridge 4: the 1,200 tiles are looked at 256 a frame, then the Sims are written
+            n = len(calls)
             fire("frame", 1.0)
+            per_frame.append(sum(1 for c in calls[n:] if c[0] == "tile"))
+        self.assertLessEqual(max(per_frame), 256, per_frame)
+        self.assertEqual(sum(per_frame), 1200, "every tile once")
+        self.assertGreater(sum(1 for n in per_frame if n), 1, "over several frames")
+        with open(os.path.join(tmp, "TS2Tracker", "live.json"), encoding="utf-8") as f:
+            raw = json.load(f)   # strict JSON, with how the last pass went (for checking in the game)
+        self.assertEqual({k: raw["scan"]["pass"][k] for k in ("slices", "tiles", "seen")}, {"slices": 5, "tiles": 1200, "seen": 3})
+        self.assertIn("frame_max", raw)
         s = live.read(tmp)
         self.assertEqual(s["where"], "lot")
         self.assertEqual(sorted(x["nid"] for x in s["sims"]), [1, 24])
@@ -331,12 +344,13 @@ class BridgeEventsTest(unittest.TestCase):
         self.world_tiles = None    # {(x, y): [object ids]} instead of everyone on tile (3, 4)
 
         def tile(x, y, *_):
-            self.calls.append(("tile", x))
+            self.calls.append(("tile", x, y))
             if self.world_tiles is not None:
                 return L.table(*[o for o in self.world_tiles.get((x, y), []) if o not in self.away])
             return L.table(*[o for o in self.sims if o not in self.away], 500) if (x, y) == (3, 4) else L.table()
         world.GetObjectsOnTile = fn(tile)
         g.nWorld = world
+        self.L, self.fn, self.world = L, fn, world
         with open(LUA, encoding="utf-8") as f:
             L.execute(f.read())
 
@@ -357,6 +371,60 @@ class BridgeEventsTest(unittest.TestCase):
 
     def events(self, kind=None):
         return [e for e in self.lines("events.jsonl") if kind is None or e["event"] == kind]
+
+    def tiles_per_frame(self, n):
+        out = []
+        for _ in range(n):
+            k = len(self.calls)
+            self.fire("frame", 1.0)
+            out.append([c[1:] for c in self.calls[k:] if c[0] == "tile"])
+        return out
+
+    def test_a_big_lot_is_looked_at_a_slice_a_frame(self):
+        """Bridge 4: never more than 256 tiles in one frame (it was up to 16,384, 128 x 128, in one go)."""
+        self.world.GetNumTilesX = self.fn(lambda *_: 200)   # capped at 128
+        self.world.GetNumTilesY = self.fn(lambda *_: 128)
+        self.world_tiles = {(127, 127): [49]}               # Don is on the very last tile
+        self.fire("hood")
+        self.fire("lot")
+        per = self.tiles_per_frame(80)
+        self.assertLessEqual(max(len(t) for t in per), 256)
+        seen = [t for f in per for t in f]
+        self.assertEqual(len(seen), 128 * 128, "every tile once in the pass")
+        self.assertEqual(len(set(seen)), 128 * 128)
+        self.frames(6)
+        with open(os.path.join(self.tmp, "TS2Tracker", "live.json"), encoding="utf-8") as f:
+            raw = json.load(f)
+        self.assertEqual([x["nid"] for x in raw["sims"]], [24], "found on the last tile")
+        self.assertEqual(raw["scan"]["pass"]["slices"], 64)
+
+    def test_a_slice_stops_after_about_2_ms(self):
+        """A slow game: each tile takes 0.5 ms, so a slice stops at the first clock check past 2 ms (16 tiles)."""
+        t = {"now": 0.0}
+        self.L.globals().os.clock = self.fn(lambda: t["now"])
+        old = self.world.GetObjectsOnTile
+
+        def slow(x, y, *_):
+            t["now"] += 0.0005
+            return old(x, y)
+        self.world.GetObjectsOnTile = self.fn(slow)
+        self.fire("hood")
+        self.fire("lot")
+        per = self.tiles_per_frame(20)
+        busy = [len(f) for f in per if f]
+        self.assertTrue(busy and max(busy) == 16, busy)
+        self.assertEqual(sum(busy), 100, "the 10 x 10 lot still looked at in full")
+
+    def test_a_crowded_lot_goes_on_where_the_last_pass_stopped(self):
+        """2,000 objects a pass at most, as before; the next pass starts at the next tile."""
+        self.world_tiles = {(x, y): list(range(1000 + 100 * x + 10 * y, 1000 + 100 * x + 10 * y + 30))
+                            for x in range(10) for y in range(10)}
+        self.fire("hood")
+        self.fire("lot")
+        first = [t for f in self.tiles_per_frame(10) for t in f]
+        self.assertEqual(len(first), 67, "30 objects a tile: past 2,000 on the 67th")
+        second = [t for f in self.tiles_per_frame(35) for t in f]
+        self.assertEqual(second[0], (6, 7), "goes on from the next tile")
 
     def test_bridge_writes_lot_ready(self):
         self.fire("hood")

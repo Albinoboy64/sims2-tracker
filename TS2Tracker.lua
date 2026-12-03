@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 3).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 4).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -15,9 +15,11 @@
 -- And only about Sims and objects while the game runs in live mode: leaving a lot (the game paused, mode 3) closed
 -- the game in a test, so then it only reads the clock until play goes on.
 -- Every call to the game is inside pcall, and every list is capped (40 Sims, 64 values, 200 pairs).
+-- Looking over the lot for Sims is spread over many frames, about 2 ms of each at most (bridge 4): done in one go,
+-- a big lot meant up to 16,000 questions to the game in a single frame every 30 seconds, a possible stutter.
 if TS2Extender == nil then return end
 
-local BRIDGE = 3
+local BRIDGE = 4
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -53,6 +55,12 @@ local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
 local asp_seen, npc_seen, ready_name = {}, {}, nil
 -- what the scans saw this visit, written in live.json (to find out in the game why a visitor wasn't noted)
 local scans, scan_seen, scan_err, visitors, nvisitors = 0, 0, nil, {}, 0
+-- a scan in progress (bridge 4): tiles looked at and objects seen in this pass, its time so far, its slices
+local scanning, pass_tiles, pass_seen, pass_ms, pass_max, pass_slices = false, 0, 0, 0, 0, 0
+local last_pass = nil                     -- the last finished pass, for live.json: {ms, max, slices, tiles, seen}
+local fmax, fpass, sliced = 0, 0, false   -- the longest frame since the last live.json, and in this pass (s); a
+                                          -- slice ran last frame (its time shows in this frame's length)
+local TILE_BUDGET, MS_BUDGET = 256, 2     -- at most per frame: tiles asked about, milliseconds
 
 local function now()
   local ok, t = pcall(function() return os.time() end)
@@ -184,49 +192,64 @@ end
 
 -- Finds the Sims on the lot: every object on every tile, kept when the game gives it a neighbour id.
 -- Sims busy with something aren't always on a tile, so the ones found stay known until the game stops
--- answering for them. A big lot has more objects than one scan looks at (2,000), so each scan goes on from the
--- row where the last one stopped (game test 2: the Sim Shrink stood past the first 2,000).
-local scan_x = 0
-local function scan()
-  -- a person with no neighbour id may not be a Shrink yet when first seen (still arriving): look again each scan
-  for id in pairs(people0) do check_npc(id, 0) end
+-- answering for them. A big lot has more objects than one pass looks at (2,000), so each pass goes on from the
+-- tile where the last one stopped (game test 2: the Sim Shrink stood past the first 2,000). A pass is done a slice
+-- at a time, one slice a frame: at most TILE_BUDGET tiles and about MS_BUDGET milliseconds each (bridge 4).
+local scan_x, scan_y = 0, 0
+
+local function look_at(id)
+  pass_seen = pass_seen + 1
+  scan_seen = scan_seen + 1
+  if type(id) ~= "number" or sims[id] ~= nil or notsim[id] then return end
+  local nid = ask(GetPersonData, id, NID)
+  if type(nid) == "number" and nid > 0 then
+    if nsims < 40 then sims[id] = nid; nsims = nsims + 1; check_npc(id, nid) end
+  else
+    -- a person without a neighbour id (0) is still looked at; anything that didn't answer isn't asked again
+    if type(nid) == "number" then
+      check_npc(id, nid)
+      if npeople0 < 20 then people0[id] = true; npeople0 = npeople0 + 1 end
+    end
+    notsim[id] = true
+  end
+end
+
+-- one slice of a pass; true when the pass is over (the whole lot looked at, 2,000 objects seen, or no lot)
+local function scan_slice(t0)
+  -- a person with no neighbour id may not be a Shrink yet when first seen (still arriving): look again each pass
+  if pass_slices == 1 then for id in pairs(people0) do check_npc(id, 0) end end
   local tiles = world("GetObjectsOnTile")
   local X = ask(world("GetNumTilesX")) or 0
   local Y = ask(world("GetNumTilesY")) or 0
-  if type(X) ~= "number" or type(Y) ~= "number" then return end
+  if type(X) ~= "number" or type(Y) ~= "number" or X < 1 or Y < 1 then return true end
   if X > 128 then X = 128 end
   if Y > 128 then Y = 128 end
   if scan_x >= X then scan_x = 0 end
-  local seen, rows = 0, 0
-  while rows < X do
-    local x = scan_x
-    for y = 0, Y - 1 do
-      local list = ask(tiles, x, y)
-      if type(list) == "table" then
-        for _, id in pairs(list) do
-          seen = seen + 1
-          scan_seen = scan_seen + 1
-          if type(id) == "number" and sims[id] == nil and not notsim[id] then
-            local nid = ask(GetPersonData, id, NID)
-            if type(nid) == "number" and nid > 0 then
-              if nsims < 40 then sims[id] = nid; nsims = nsims + 1; check_npc(id, nid) end
-            else
-              -- a person without a neighbour id (0) is still looked at; anything that didn't answer isn't asked again
-              if type(nid) == "number" then
-                check_npc(id, nid)
-                if npeople0 < 20 then people0[id] = true; npeople0 = npeople0 + 1 end
-              end
-              notsim[id] = true
-            end
-          end
-        end
-      end
+  if scan_y >= Y then scan_y = 0 end
+  local n, k = 0, 0   -- tiles this slice; tiles since the clock was last read (Lua 5.0 has no % operator)
+  while pass_tiles < X * Y do
+    local list = ask(tiles, scan_x, scan_y)
+    if type(list) == "table" then
+      for _, id in pairs(list) do look_at(id) end
     end
-    rows = rows + 1
-    scan_x = scan_x + 1
-    if scan_x >= X then scan_x = 0 end
-    if seen > 2000 then return end   -- the rest of the lot next time
+    n = n + 1
+    pass_tiles = pass_tiles + 1
+    scan_y = scan_y + 1
+    if scan_y >= Y then
+      scan_y = 0
+      scan_x = scan_x + 1
+      if scan_x >= X then scan_x = 0 end
+    end
+    if pass_seen > 2000 or pass_tiles >= X * Y then return true end   -- (past 2,000: the rest of the lot next time)
+    if n >= TILE_BUDGET then return false end
+    k = k + 1
+    if t0 and k >= 16 then
+      k = 0
+      local t = clock()
+      if t and (t - t0) * 1000 >= MS_BUDGET then return false end
+    end
   end
+  return true
 end
 
 -- the person data as JSON, and the aspiration and age read on the way
@@ -285,6 +308,14 @@ end
 -- where the game is (no game calls): at start, in the neighbourhood view, and every minute there
 local function live()
   pcall(WriteFile, dir .. "/live.json", base() .. "}")
+end
+
+-- the last finished pass, for live.json: its time in all and its longest slice (ms), and the longest frame in it
+local function pass_json()
+  local p = last_pass
+  if p == nil then return "" end
+  return ',"pass":{"ms":' .. num(p[1]) .. ',"max":' .. num(p[2]) .. ',"slices":' .. int(p[3]) .. ',"tiles":' .. int(p[4])
+    .. ',"seen":' .. int(p[5]) .. ',"frame_max":' .. num(fpass * 1000) .. '}'
 end
 
 -- on a lot: the clock, the Sims there and their relationships
@@ -359,16 +390,18 @@ local function live_lot()
     vis = vis .. '"' .. int(id) .. '":' .. int(t)
   end
   local sc = '{"n":' .. int(scans) .. ',"x":' .. int(scan_x) .. ',"seen":' .. int(scan_seen) .. ',"err":'
-    .. (scan_err and esc(scan_err) or "null") .. ',"visitors":{' .. vis .. '}}'
+    .. (scan_err and esc(scan_err) or "null") .. ',"visitors":{' .. vis .. '}' .. pass_json() .. '}'
   pcall(WriteFile, dir .. "/live.json", base() .. ',"scan":' .. sc .. ',"every":' .. int(every) .. ',"ms":' .. num(ms)
-    .. ',"clock":{' .. g .. '},"sims":[' .. list .. '],"rels":[' .. rels .. ']}')
+    .. ',"frame_max":' .. num(fmax * 1000) .. ',"clock":{' .. g .. '},"sims":[' .. list .. '],"rels":[' .. rels .. ']}')
+  fmax = 0
 end
 
 local function event(name)
   where = name
   append("session.jsonl", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":' .. esc(name .. "_loaded") .. '}')
   sims, nsims, notsim, people0, npeople0 = {}, 0, {}, {}, 0
-  asp_seen, npc_seen, ready_name, scan_x = {}, {}, nil, 0
+  asp_seen, npc_seen, ready_name, scan_x, scan_y = {}, {}, nil, 0, 0
+  scanning, last_pass, fmax, fpass, sliced = false, nil, 0, 0, false
   scans, scan_seen, scan_err, visitors, nvisitors = 0, 0, nil, {}, 0
   next_live, next_scan, next_want = 0, 0, 0
   if name == "lot" then since_lot = 0 else since_lot = nil end
@@ -388,9 +421,12 @@ if Delegates ~= nil then
     end
     since_lot = since_lot + delta
     if since_lot < 5 then return end
+    if delta > fmax then fmax = delta end
+    if sliced and delta > fpass then fpass = delta end
+    sliced = false
     -- one job per frame at most, so a frame never waits long
     if since_lot >= next_want then next_want = since_lot + 30; pcall(read_want); return end
-    if since_lot >= next_scan or since_lot >= next_live then
+    if scanning or since_lot >= next_scan or since_lot >= next_live then
       local paused, mode = ask(GetSimulatorGlobal, 17), ask(GetSimulatorGlobal, 19)
       if paused ~= 0 or mode ~= 0 then        -- paused, another mode, leaving the lot, or no answer: wait
         for k in pairs(npc_seen) do npc_seen[k] = up end   -- time paused doesn't end a Shrink's visit
@@ -399,11 +435,26 @@ if Delegates ~= nil then
         return
       end
     end
-    if since_lot >= next_scan then
-      next_scan = since_lot + 30
-      scans = scans + 1
-      local ok, err = pcall(scan)
-      if not ok then scan_err = string.sub(tostring(err), 1, 200) end
+    if not scanning and since_lot >= next_scan then   -- a new pass: its first slice now
+      scanning, scans = true, scans + 1
+      pass_tiles, pass_seen, pass_ms, pass_max, pass_slices, fpass = 0, 0, 0, 0, 0, 0
+    end
+    if scanning then
+      pass_slices = pass_slices + 1
+      local t0 = clock()
+      local ok, done = pcall(scan_slice, t0)
+      local t1 = clock()
+      if t0 and t1 then
+        local ms = (t1 - t0) * 1000
+        pass_ms = pass_ms + ms
+        if ms > pass_max then pass_max = ms end
+      end
+      if not ok then scan_err = string.sub(tostring(done), 1, 200); done = true end
+      sliced = true
+      if done or pass_slices >= 400 then   -- (400 slices: a lot that never ends isn't looked at for ever)
+        scanning, next_scan = false, since_lot + 30
+        last_pass = {pass_ms, pass_max, pass_slices, pass_tiles, pass_seen}
+      end
       return
     end
     if since_lot >= next_live then next_live = since_lot + every; pcall(live_lot) end

@@ -774,6 +774,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   was tried on the EA app's Ultimate Collection on 2 December 2026, the game
   closed before its window opened (**↩ Undo** put it right); the Live link went
   in at the same time, so it isn't known which caused it.
+- **Live link 4** (7.30) spreads its look over the lot across many frames. It has
+  been checked in a pretend game in the tests, but not yet timed in the real game.
 - **Recommended fixes:** the tracker can't see mods in Downloads, so it can't say
   whether Object Limit Fix, Sim Shadow Fix or Abduction Reaction Fix is installed,
   or spot a fix made for the other edition. It can't yet tell whether Body Shop
@@ -972,7 +974,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   a `lot_ready` line in `session.jsonl` with the household and lot once the
   Sims are found. A reload is a lot visit of a minute or more with no save of
   that household's lot between `lot_ready` and the next lot, neighbourhood or
-  game start (the lot file's time, up to 2 minutes after). Checked in game
+  game start (the lot file's time, up to 2 minutes after). Bridge 4 (7.30)
+  looks over the lot for Sims a slice at a time, one slice a frame: at most 256
+  tiles and about 2 ms each, where bridge 3 asked about every tile (up to
+  128 x 128) in a single frame every 30 seconds. `live.json` then also has the
+  last pass's time (`scan.pass`: in all and its longest slice, in ms) and the
+  longest frame since the last write (`frame_max`). Checked in game
   (2026-12-02): no read function gives the household's money while playing
   (`GetLastSavedFunds` with guessed arguments closed the game, and no simulator
   global 0-63 moved with `kaching`), so the bridge never calls a money

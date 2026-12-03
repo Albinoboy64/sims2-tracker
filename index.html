@@ -1967,6 +1967,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.30", ["The Live link no longer looks over a whole lot in a single frame every 30 seconds, which could make play stutter on a big lot: it now looks a little each frame. To get it, open Custom content, Game mods and press Update the Live link."],
+    [{at: "#ccBtn", title: "Update the Live link", text: "If you use the Live link, open <b>Custom content → Game mods</b> and press <b>Update the Live link</b>. The new one stops a possible stutter on big lots. It starts working the next time you start the game."}]],
   ["7.29", ["The tracker takes much less of your computer's time while it's open: the neighbourhood list it refreshes every few seconds is about eight times quicker.",
             "While the tracker reads a save file, the game can still rename or delete it, so a save made at that very moment can't be held up.",
             "Previews of very big custom content textures are quicker again, and the table's headings are in the same plain style as the rest of the tracker.",
@@ -7765,7 +7767,7 @@ function gmManageHtml(gm) {
       + (gm.latest ? ` Latest: ${esc(gm.latest.version)} <small class="hint">(checked ${esc(when(gm.latest.checked))})</small>.` : "") + `</p>`
       + `<p>${b("latest", "Check for the latest version")} ${n.kind === "update" ? b("doit", `⬆ Update to ${esc(n.latest)}…`) : ""}
          <details style="display:inline-block"><summary class="btn small">More</summary> ${b("doit", "Reinstall the latest…")}</details></p>`;
-    h += `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.current === false ? `<b>A newer Live link comes with this tracker</b> (it adds live needs and details). ${b("bridge-on", "Update the Live link")} ` : ""}${b("bridge-off", "Turn off")}`
+    h += `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.current === false ? `<b>A newer Live link comes with this tracker.</b> ${b("bridge-on", "Update the Live link")} ` : ""}${b("bridge-off", "Turn off")}`
       : `off. ${b("bridge-on", "Add the Live link")}`}
       <br><small class="hint">A small read-only script (TS2Tracker.lua) for TS2 Extender: the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships as you play; you can also type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
   } else {
