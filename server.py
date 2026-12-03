@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.04"
+VERSION = "7.05"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -308,16 +308,23 @@ class Watcher(threading.Thread):
             if not os.path.isfile(p):
                 continue
             key = f"bridge_notes:{inst['id']}"
-            seen = self.store.setting(key, 0) or 0
-            done = seen
-            for n in sorted((n for n in bridge.read_notes(inst["path"]) if n["t"] > seen), key=lambda n: n["t"]):
+            got = self.store.setting(key, 0) or 0
+            # the time of the last note taken, and the notes taken at exactly that time: two notes in the same second
+            # are both kept (audit S6; an older tracker stored the time alone)
+            seen, at_seen = (got.get("t", 0), set(got.get("texts") or [])) if isinstance(got, dict) else (got, None)
+            new = (n for n in bridge.read_notes(inst["path"])
+                   if n["t"] > seen or (at_seen is not None and n["t"] == seen and n["text"] not in at_seen))
+            done, done_texts = seen, set(at_seen or ())
+            for n in sorted(new, key=lambda n: n["t"]):
                 where = self.store.play_near(f"{inst['id']}~", n["t"])
                 if where is None:
                     break   # not saved yet: wait for the game to save that household
                 self.store.add_note(where[0], f"family:{where[1]}", "🎮 " + n["text"], created=n["t"])
-                done = n["t"]
-            if done > seen:
-                self.store.set_setting(key, done)
+                if n["t"] != done:
+                    done, done_texts = n["t"], set()
+                done_texts.add(n["text"])
+            if done != seen or done_texts != set(at_seen or ()):
+                self.store.set_setting(key, {"t": done, "texts": sorted(done_texts)[:50]})
 
     EVENTS_WAIT = 2 * 86400   # how long an event waits for a save that knows its neighborhood, household or Sim
 

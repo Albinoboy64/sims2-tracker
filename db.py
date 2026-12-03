@@ -958,11 +958,14 @@ class Store:
                 except (ValueError, TypeError):
                     rule = {"kind": "manual", "done": bool(r["achieved_at"])}
                 fam = self._sim_household(hood, guid)
-                if fam is None:
-                    done = f" ✓ came true {time.strftime('%d %b %Y', time.localtime(r['achieved_at']))}" if r["achieved_at"] else ""
+                done = f" ✓ came true {time.strftime('%d %b %Y', time.localtime(r['achieved_at']))}" if r["achieved_at"] else ""
+
+                def as_note():
                     now = time.time()
                     self.conn.execute("INSERT INTO journal (hood, subject, text, created, updated) VALUES (?,?,?,?,?)",
                                       (hood, guid, f"Old goal: {title}{done}", now, now))
+                if fam is None:
+                    as_note()
                     continue
                 try:
                     cid, data = self._goal_challenge(hood, fam)
@@ -972,7 +975,8 @@ class Store:
                         data.setdefault("met", {})[iid] = r["achieved_at"]
                     data = _chal.validate(data)
                 except (ValueError, TypeError, KeyError):
-                    continue   # a challenge that can't take it (full, or unreadable): the goal stays in the old table
+                    as_note()   # a challenge that can't take it (full, or unreadable): kept as a note, never lost (DB3)
+                    continue
                 self.conn.execute("UPDATE challenges SET data=? WHERE hood=? AND id=?", (json.dumps(data), hood, cid))
             self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", ("goals_in_challenges", json.dumps(True)))
 

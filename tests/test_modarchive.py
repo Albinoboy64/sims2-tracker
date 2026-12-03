@@ -90,6 +90,15 @@ class BackupTests(TempCase):
         got = self.bk.extract(self.inst, info["name"], [r[0] for r in miss], os.path.join(self.tmp, "x"))
         self.assertEqual(modchanges.sha256(got[os.path.join("Hair", "b.package")]), miss[0][2])
 
+    def test_putting_back_checks_the_list_before_writing(self):
+        """Audit C1: a file not in the backup's list was written first and only then refused (or raised KeyError)."""
+        info = self.bk.make(self.inst, self.dl, {}, with_files=True)
+        dest = os.path.join(self.tmp, "x")
+        for rels in ([os.path.join("..", "evil.package")], ["nothere.package"]):
+            with self.assertRaisesRegex(ValueError, "nothing was put back"):
+                self.bk.extract(self.inst, info["name"], rels, dest)
+        self.assertFalse(os.path.exists(dest), "nothing was written")
+
     def test_list_only_and_delete(self):
         info = self.bk.make(self.inst, self.dl, {"a.package": {"title": "A mod"}}, with_files=False)
         self.assertFalse(info["with_files"])

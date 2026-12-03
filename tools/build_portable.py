@@ -126,6 +126,26 @@ static class Program
     // test copy of the tracker (another data folder) that happens to have the port is never opened as ours.
     static string MyHome = HomeId(Path.Combine(Root, "data"));
 
+    // data\launcher.log: what the launcher did when something went wrong, so a "won't open" can be worked out
+    // from the player's folder (audit S8). Past 256 KB it becomes launcher.old.log and a new one starts.
+    static string LogFile = Path.Combine(Root, "data", "launcher.log");
+
+    static void Log(string msg)
+    {
+        try
+        {
+            var fi = new FileInfo(LogFile);
+            if (fi.Exists && fi.Length > (256 << 10))
+            {
+                string old = Path.Combine(Root, "data", "launcher.old.log");
+                File.Copy(LogFile, old, true);
+                File.Delete(LogFile);
+            }
+            File.AppendAllText(LogFile, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + msg + "\r\n", Encoding.UTF8);
+        }
+        catch { }
+    }
+
     static string HomeId(string data)
     {
         using (var sha = System.Security.Cryptography.SHA256.Create())
@@ -190,12 +210,12 @@ static class Program
                     return 0;
                 }
                 port = FreePort();
-                try { File.WriteAllText(portFile, port.ToString()); } catch { }
+                try { File.WriteAllText(portFile, port.ToString()); } catch (Exception e) { Log("Couldn't write port.txt: " + e.Message); }
                 win = OpenWindow(port, data, true);   // at once, on the "Starting Sims 2 Tracker..." page
                 string problem = Start(py, server, ref port, data, out srv, out token, true);
                 if (problem != null)
                 {
-                    if (win != null) try { if (!win.HasExited) win.CloseMainWindow(); } catch { }
+                    if (win != null) try { if (!win.HasExited) win.CloseMainWindow(); } catch (Exception e) { Log("Couldn't close the window: " + e.Message); }
                     Fail(problem);
                     return 1;
                 }
@@ -250,12 +270,14 @@ static class Program
         string problem = StartServer(py, server, port, data, out srv, out token, out busy);
         if (problem != null && busy)
         {
+            Log("Port " + port + " is in use by another program; " + (canMove ? "trying another port" : "trying again"));
             if (canMove) port = FreePort(); else Thread.Sleep(3000);
             problem = StartServer(py, server, port, data, out srv, out token, out busy);
             if (problem != null && busy)
                 return "Another program is using the tracker's port (" + port + "). Close it or restart the PC, then open Sims 2 Tracker again.";
             return problem;
         }
+        if (problem != null) Log(problem.Replace("\n", " "));
         if (problem != null && Ping(port) == null && RollBack(data))
             problem = StartServer(py, server, port, data, out srv, out token, out busy);
         return problem;
@@ -307,7 +329,8 @@ static class Program
             if (srv.HasExited)
             {
                 up = Ping(port);   // another copy started at the same moment and is already answering: use that one
-                try { busy = up == null && srv.ExitCode == 3; } catch { }   // server.PORT_BUSY_EXIT
+                try { busy = up == null && srv.ExitCode == 3; Log("The tracker stopped while starting (exit code " + srv.ExitCode + ")"); }
+                catch (Exception e) { Log("The tracker stopped while starting: " + e.Message); }   // 3 = server.PORT_BUSY_EXIT
                 srv = null;
                 if (up == null) return "The tracker stopped while starting. Details are in:\n" + Path.Combine(data, "tracker.log");
                 break;
@@ -316,7 +339,7 @@ static class Program
         }
         if (up == null)
         {
-            try { srv.Kill(); } catch { }
+            try { srv.Kill(); } catch (Exception e) { Log("Couldn't stop the tracker that took too long: " + e.Message); }
             srv = null;
             return "The tracker is taking too long to start. Details are in:\n" + Path.Combine(data, "tracker.log");
         }
@@ -332,10 +355,12 @@ static class Program
         try
         {
             if (Directory.Exists(app)) return;
-            if (Directory.Exists(nw) && File.Exists(Path.Combine(nw, "server.py"))) Directory.Move(nw, app);
-            else if (Directory.Exists(prev)) Directory.Move(prev, app);
+            Log("The app folder is missing (an update was cut short)");
+            if (Directory.Exists(nw) && File.Exists(Path.Combine(nw, "server.py"))) { Directory.Move(nw, app); Log("Finished the update: app.new is now app"); }
+            else if (Directory.Exists(prev)) { Directory.Move(prev, app); Log("Put the previous version back: app.previous is now app"); }
+            else Log("Neither app.new nor app.previous is there");
         }
-        catch { }
+        catch (Exception e) { Log("Couldn't put the app folder back: " + e.Message); }
     }
 
     // The new version didn't start after an update: put the previous version back. The page says so once
@@ -348,15 +373,19 @@ static class Program
         try
         {
             string version = "";
-            try { version = File.ReadAllText(marker).Trim(); } catch { }
-            if (Directory.Exists(failed)) Directory.Delete(failed, true);
+            try { version = File.ReadAllText(marker).Trim(); } catch (Exception e) { Log("Couldn't read update-pending.txt: " + e.Message); }
+            Log("Version " + version + " didn't start: putting the previous version back");
+            if (Directory.Exists(failed)) { Directory.Delete(failed, true); Log("Removed the old app.failed"); }
             Directory.Move(app, failed);
+            Log("Moved app to app.failed");
             Directory.Move(prev, app);
+            Log("Moved app.previous to app");
             File.Delete(marker);
-            try { File.WriteAllText(Path.Combine(data, "rolled-back.txt"), version); } catch { }
+            try { File.WriteAllText(Path.Combine(data, "rolled-back.txt"), version); } catch (Exception e) { Log("Couldn't write rolled-back.txt: " + e.Message); }
+            Log("Rolled back");
             return true;
         }
-        catch { return false; }
+        catch (Exception e) { Log("The rollback stopped part way: " + e.Message); return false; }
     }
 
     static bool ProfileInUse(string profile)
@@ -404,6 +433,7 @@ static class Program
 
     static void Fail(string msg)
     {
+        Log("Told the player: " + msg.Replace("\n", " "));
         MessageBox.Show(msg, "Sims 2 Tracker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
@@ -461,7 +491,7 @@ static class Program
             using (var s = req.GetRequestStream()) s.Write(body, 0, body.Length);
             req.GetResponse().Close();
         }
-        catch { }
+        catch (Exception e) { Log("Couldn't close the tracker on port " + port + ": " + e.Message); }
     }
 
     static string FindBrowser(string exe, string[] fallbacks)
@@ -516,13 +546,13 @@ static class Program
             File.WriteAllText(page, STARTING_HTML, Encoding.UTF8);
             return new Uri(page).AbsoluteUri;
         }
-        catch { return null; }
+        catch (Exception e) { Log("Couldn't write the starting page: " + e.Message); return null; }
     }
 
     static void MarkReady(string data, int port)
     {
         try { File.WriteAllText(Path.Combine(data, "starting-port.js"), "window.TRACKER_PORT=" + port + ";window.TRACKER_READY=1;"); }
-        catch { }
+        catch (Exception e) { Log("Couldn't tell the starting page the tracker is ready: " + e.Message); }
     }
 
     const string STARTING_HTML = @"<!DOCTYPE html><html lang=""en-GB""><head><meta charset=""utf-8""><title>Sims 2 Tracker</title>
@@ -533,18 +563,20 @@ height:100vh;margin:0;background:Canvas;color:CanvasText}p{margin:.4em;text-alig
 <body><div><p><span class=""dot""></span>Starting Sims 2 Tracker&hellip;</p><p class=""hint"" id=""hint""></p></div>
 <script>
 var t0 = Date.now();
+function wait() {
+  if (Date.now() - t0 > 60000) document.getElementById('hint').textContent =
+    'This is taking longer than usual. If nothing happens, close this window and open Sims 2 Tracker again.';
+  setTimeout(next, 400);
+}
 function next() {
   var s = document.createElement('script');
   s.src = 'starting-port.js?' + Date.now();
-  s.onload = s.onerror = function () {
+    s.onload = s.onerror = function () {
     s.remove();
-    var url = 'http://127.0.0.1:' + (window.TRACKER_PORT || 8722) + '/';
+    if (!window.TRACKER_PORT) { wait(); return; }
+    var url = 'http://127.0.0.1:' + window.TRACKER_PORT + '/';
     if (window.TRACKER_READY) { location.replace(url); return; }
-    fetch(url + 'api/ping', {mode: 'no-cors', cache: 'no-store'}).then(function () { location.replace(url); }, function () {
-      if (Date.now() - t0 > 60000) document.getElementById('hint').textContent =
-        'This is taking longer than usual. If nothing happens, close this window and open Sims 2 Tracker again.';
-      setTimeout(next, 400);
-    });
+    fetch(url + 'api/ping', {mode: 'no-cors', cache: 'no-store'}).then(function () { location.replace(url); }, wait);
   };
   document.head.appendChild(s);
 }
@@ -571,9 +603,10 @@ next();
                           "--no-default-browser-check --disable-background-timer-throttling --disable-renderer-backgrounding " +
                           "--disable-features=msEdgeStartupBoost,Translate --disable-sync --disable-component-update";
             try { return Process.Start(new ProcessStartInfo(browser, args) { UseShellExecute = false }); }
-            catch { }
+            catch (Exception e) { Log("Couldn't open " + browser + ": " + e.Message); }
         }
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception e) { Log("Couldn't open the default browser: " + e.Message); }
         return null;  // default browser: the tracker closes itself once the page has been closed for a while
     }
 }

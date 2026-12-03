@@ -198,6 +198,65 @@ class PortTests(unittest.TestCase):
         self.assertLess(src.index("MarkReady(data, port);", start), src.index("finally { if (mine) one.ReleaseMutex(); }", start))
         self.assertIn("if (shown) MarkReady(data, port);", src)   # a second launcher's window, while the first starts it
 
+    def test_the_launcher_logs_what_went_wrong(self):
+        """Audit S8: the launcher swallowed every error, so a "won't open" left nothing to go on. Rollback and
+        recovery now log each step to data\\launcher.log (kept small), and the starting page no longer guesses
+        port 8722, which could be another copy's tracker."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "tools", "build_portable.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('Path.Combine(Root, "data", "launcher.log")', src)
+        self.assertIn("fi.Length > (256 << 10)", src)
+        for name in ("static void RecoverApp()", "static bool RollBack(", "static void Fail(", "static void Quit("):
+            body = src[src.index(name):]
+            body = body[:body.index("\n    }\n")]
+            self.assertIn("Log(", body, name)
+            self.assertNotIn("catch { }", body, name)
+        self.assertNotIn("|| 8722", src)
+        self.assertIn("if (!window.TRACKER_PORT) { wait(); return; }", src)
+
+    def test_the_build_ships_every_module_the_server_imports(self):
+        """Audit S8: a module the tracker imports but the build leaves out only shows up once it's installed."""
+        import ast
+        import importlib.util
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("bp_for_test", os.path.join(root, "tools", "build_portable.py"))
+        bp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bp)
+        shipped = {f[:-3].replace("/", ".").replace(".__init__", "") for f in bp.APP_FILES if f.endswith(".py")}
+        own = {f[:-3] for f in os.listdir(root) if f.endswith(".py")}
+
+        def path_of(mod):
+            parts = mod.split(".")
+            p = os.path.join(root, *parts)
+            return os.path.join(p, "__init__.py") if os.path.isdir(p) else p + ".py"
+        todo, seen = ["server"], set()
+        while todo:
+            mod = todo.pop()
+            if mod in seen:
+                continue
+            seen.add(mod)
+            with open(path_of(mod), encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    found = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    base = node.module or ""
+                    if node.level:   # "from . import x" inside ts2gen
+                        base = "ts2gen" + ("." + base if base else "")
+                    found = [base] + [base + "." + a.name for a in node.names]
+                else:
+                    continue
+                for n in found:
+                    if n.split(".")[0] == "ts2gen":
+                        if os.path.exists(path_of(n)):
+                            todo.append(n)
+                    elif n.split(".")[0] in own:
+                        todo.append(n.split(".")[0])
+        self.assertIn("ts2gen.lxnr", seen, "follows the 3D faces' imports")
+        self.assertTrue(seen <= shipped, sorted(seen - shipped))
+
     def test_home_id_ignores_case_slashes_and_a_trailing_slash(self):
         self.assertEqual(server.home_id("C:\\Owner\\Sims 2 Tracker\\data\\"), server.home_id("c:/owner/sims 2 tracker/DATA"))
         self.assertNotEqual(server.home_id(r"C:\Owner\data"), server.home_id(r"C:\Owner\data2"))

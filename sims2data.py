@@ -394,6 +394,8 @@ def attached_lot_names(hood_dir, prefix):
 
 
 _AREA_CACHE = {}   # area file path -> ((mtime_ns, size), lots, title, lot info)
+_AREA_LOCK = threading.Lock()
+AREA_CACHE_MAX = 400   # area files kept (a few per neighbourhood); past this the oldest go first (audit D10)
 
 
 def _area_info(path):
@@ -401,14 +403,19 @@ def _area_info(path):
     The neighbourhood list asks every few seconds, so this must not re-read the files each time."""
     st = os.stat(path)
     key = (st.st_mtime_ns, st.st_size)
-    hit = _AREA_CACHE.get(path)
+    with _AREA_LOCK:
+        hit = _AREA_CACHE.get(path)
     if hit and hit[0] == key:
         return hit[1], hit[2], hit[3]
     p = Package(path)   # not open_cached: that small cache is kept for the main neighborhood file
     info = {r["id"]: {k: v for k, v in r.items() if k not in ("id", "area")} for r in lot_records(p)}
     lots = set(info)
     title = neighborhood_name(p) or ""
-    _AREA_CACHE[path] = (key, lots, title, info)
+    with _AREA_LOCK:
+        _AREA_CACHE.pop(path, None)
+        _AREA_CACHE[path] = (key, lots, title, info)   # newest last, so the oldest is first to go
+        while len(_AREA_CACHE) > AREA_CACHE_MAX:
+            del _AREA_CACHE[next(iter(_AREA_CACHE))]
     return lots, title, info
 
 

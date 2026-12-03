@@ -101,6 +101,28 @@ class MoveOldGoalsTests(TempCase):
         finally:
             store.conn.close()
 
+    def test_a_goal_no_challenge_can_take_is_kept_as_a_note(self):
+        """Audit DB3: a goal its household's challenge couldn't take was dropped without a word."""
+        GoalTests.save(self)
+        now = time.time()
+        c = self.store.conn
+        c.execute("INSERT INTO goals VALUES (?,?,?,?,?,?)", (self.home, RICK, "Top of Science", json.dumps({"kind": "manual"}), now, None))
+        c.execute("DELETE FROM settings WHERE key='goals_in_challenges'")
+        c.commit()
+        real = ch.validate
+
+        def refuse(data):
+            raise ValueError("full")
+        ch.validate = refuse
+        try:
+            store = db.Store(self.store.path)
+        finally:
+            ch.validate = real
+        try:
+            self.assertEqual([n["text"] for n in store.journal(self.home).get(RICK, [])], ["Old goal: Top of Science"])
+        finally:
+            store.conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

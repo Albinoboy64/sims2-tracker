@@ -181,6 +181,32 @@ class DamagedFiles(TempCase):
             sims2data.TABLES_SKIPPED = was
 
 
+class AreaCacheTests(TempCase):
+    def test_the_area_cache_has_a_limit(self):
+        """Audit D10: the area cache grew with every area file ever read."""
+        import sims2data
+        was = dict(sims2data._AREA_CACHE)
+        try:
+            sims2data._AREA_CACHE.clear()
+            for i in range(sims2data.AREA_CACHE_MAX + 50):
+                with sims2data._AREA_LOCK:
+                    sims2data._AREA_CACHE[f"p{i}"] = ((0, 0), set(), "", {})
+            real = sims2data.Package
+            sims2data.Package = lambda path: None
+            real_lots, real_name = sims2data.lot_records, sims2data.neighborhood_name
+            sims2data.lot_records, sims2data.neighborhood_name = (lambda p: []), (lambda p: "x")
+            try:
+                sims2data._area_info(__file__)
+            finally:
+                sims2data.Package, sims2data.lot_records, sims2data.neighborhood_name = real, real_lots, real_name
+            self.assertEqual(len(sims2data._AREA_CACHE), sims2data.AREA_CACHE_MAX)
+            self.assertIn(__file__, sims2data._AREA_CACHE, "the newest is kept")
+            self.assertNotIn("p0", sims2data._AREA_CACHE, "the oldest went first")
+        finally:
+            sims2data._AREA_CACHE.clear()
+            sims2data._AREA_CACHE.update(was)
+
+
 class Database(TempCase):
     """Audit batch A2.5: migrations run once per database (D7); compacting needs room for a full copy (D4)."""
     def test_migrations_run_once(self):

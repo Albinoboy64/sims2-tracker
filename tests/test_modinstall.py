@@ -630,6 +630,27 @@ class NotesIntoJournal(helpers.TempCase):
         self.assertEqual([n["text"] for n in notes], ["🎮 Daniel flirted with the maid"])
         self.assertAlmostEqual(notes[0]["created"], t, places=0)
 
+    def test_two_notes_in_the_same_second_are_both_kept(self):
+        """Audit S6: a second note with the same time as the last one taken was skipped for good."""
+        import server
+        w = server.Watcher(self.store, self.data, [])
+        inst = self.store.instances()[0]
+        hood = f"{inst['id']}~N001"
+        self.add_family(hood, 7, "Pleasant", [])
+        t = float(int(time.time() - 600))
+        self.add_play(hood, 7, t + 300)
+        path = os.path.join(inst["path"], bridge.FOLDER, "notes.jsonl")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"t": t, "text": "First"}) + "\n")
+        w._bridge_notes()
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": t, "text": "Second, same second"}) + "\n")
+        w._bridge_notes()
+        w._bridge_notes()
+        self.assertEqual(sorted(n["text"] for n in self.store.journal(hood).get("family:7", [])),
+                         ["🎮 First", "🎮 Second, same second"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -225,6 +225,12 @@ def copy_out(zip_path, copy_root, key, keep=1):
     free = free_space(dest)
     if free is not None and free < os.path.getsize(zip_path) + 300_000_000:
         raise OSError("not enough free space on that drive")
+    for e in os.scandir(dest):   # half-made copies left by a crash or a drive pulled out (audit S7)
+        if e.name.endswith(".zip.part"):
+            try:
+                os.remove(e.path)
+            except OSError:
+                pass
     final = os.path.join(dest, os.path.basename(zip_path))
     tmp = final + ".part"
     try:
@@ -253,7 +259,10 @@ def read_backup(zip_path, work_dir):
     try:
         with zipfile.ZipFile(zip_path) as z:
             names = z.namelist()
-            top = names[0].split("/")[0] if names else ""
+            # the neighbourhood's own folder, from its _Neighborhood.package (not just the first entry, which may be
+            # a readme or a folder another tool added)
+            hood = next((n for n in names if n.count("/") == 1 and n.endswith("_Neighborhood.package")), "")
+            top = hood.split("/")[0]
             want = [n for n in names if n.count("/") == 1 and n.endswith("_Neighborhood.package")
                     or n.startswith(top + "/Characters/") and n.endswith(".package") and n.count("/") == 2]
             if not any(n.endswith("_Neighborhood.package") for n in want):

@@ -54,6 +54,23 @@ class SteamTests(unittest.TestCase):
         discovery.documents_folders = lambda: [self.docs]
         self.assertEqual([os.path.normcase(p) for p in discovery.quick_scan()], [os.path.normcase(os.path.realpath(self.saves))])
 
+    def test_one_unreadable_folder_doesnt_hide_the_saves(self):
+        """Audit GH2: a locked neighbourhood folder (or a OneDrive placeholder) hid the whole save location."""
+        nb = os.path.join(self.saves, "Neighborhoods")
+        locked = os.path.join(nb, "A000")
+        os.makedirs(locked, exist_ok=True)
+        real = discovery.os.listdir
+
+        def listdir(p):
+            if os.path.normcase(p) == os.path.normcase(locked):
+                raise PermissionError(5, "Access is denied")
+            return real(p)
+        discovery.os.listdir = listdir
+        try:
+            self.assertTrue(discovery.is_location(self.saves))
+        finally:
+            discovery.os.listdir = real
+
     def test_install_templates_are_not_mistaken_for_saves(self):
         self.assertFalse(discovery.is_location(os.path.join(self.install, "Base", "TSData", "Res", "UserData")))
 

@@ -82,8 +82,13 @@ def is_location(folder):
             for entry in entries:
                 if entry.is_dir() and os.path.isfile(os.path.join(entry.path, entry.name + "_Neighborhood.package")):
                     return True
-                if entry.is_dir() and any(f.endswith("_Neighborhood.package") for f in os.listdir(entry.path)):
-                    return True
+                if not entry.is_dir():
+                    continue
+                try:   # one folder that can't be read (locked, or a OneDrive placeholder) mustn't hide the rest (GH2)
+                    if any(f.endswith("_Neighborhood.package") for f in os.listdir(entry.path)):
+                        return True
+                except OSError:
+                    continue
     except OSError:
         return False
     return False

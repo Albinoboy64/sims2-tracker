@@ -25,6 +25,51 @@ class BackupTests(TempCase):
     def names(self):
         return sorted(b["name"] for b in savebackup.list_backups(self.data, self.home))
 
+    def test_a_cut_short_second_copy_is_tidied_next_time(self):
+        """Audit S7: a .part left in the second backup folder by a crash or a pulled-out drive stayed for good."""
+        copy_root = os.path.join(self.tmp, "usb")
+        name = self.backup()
+        dest = savebackup.copy_folder_for(copy_root, self.home)
+        os.makedirs(dest)
+        with open(os.path.join(dest, "Old 2026-01-01 10.00.zip.part"), "wb") as f:
+            f.write(b"half")
+        savebackup.copy_out(os.path.join(self.folder, name), copy_root, self.home)
+        self.assertEqual(os.listdir(dest), [name])
+
+    def test_too_many_safety_backups_go_to_the_recycle_bin(self):
+        import hoodversions
+        for i in range(5):
+            p = os.path.join(self.folder, f"Pleasantview 2026-01-0{i + 1} 10.00{savebackup.KEPT_MARK}.zip")
+            os.makedirs(self.folder, exist_ok=True)
+            with open(p, "wb") as f:
+                f.write(b"PK")
+            os.utime(p, (1000 + i, 1000 + i))
+        gone = []
+        real, hoodversions.recycle = hoodversions.recycle, gone.append
+        try:
+            savebackup._trim_safety(self.data, self.home)
+        finally:
+            hoodversions.recycle = real
+        self.assertEqual(len(gone), 5 - savebackup.SAFETY_KEEP)
+        self.assertTrue(all("01-01" in g or "01-02" in g for g in gone), "the oldest go first")
+
+    def test_reading_a_backup_finds_the_neighbourhood_whatever_comes_first(self):
+        """A zip whose first entry is a readme still reads the neighbourhood folder."""
+        import zipfile
+        import sims2data
+        z = os.path.join(self.tmp, "b.zip")
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("readme.txt", "hi")
+            f.writestr("N001/N001_Neighborhood.package", b"DBPF")
+            f.writestr("N001/Characters/N001_User00001.package", b"DBPF")
+        seen = []
+        real, sims2data.load_neighborhood = sims2data.load_neighborhood, lambda folder, **k: seen.append(sorted(os.listdir(folder))) or {"sims": []}
+        try:
+            savebackup.read_backup(z, self.tmp)
+        finally:
+            sims2data.load_neighborhood = real
+        self.assertEqual(seen, [["Characters", "N001_Neighborhood.package"]])
+
     def test_keeps_only_the_newest(self):
         self.backup()
         newest = self.backup()

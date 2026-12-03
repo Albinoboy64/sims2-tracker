@@ -187,7 +187,14 @@ class Backups:
         with open(os.path.join(folder, "list.json"), encoding="utf-8") as f:
             sums = {r[0]: r[2] for r in json.load(f)["files"]}
         out = {}
+        unknown = [rel for rel in rels if rel not in sums]   # checked against the list before anything is written (C1)
+        if unknown:
+            raise ValueError(f"{unknown[0]} isn't in that backup, so nothing was put back.")
         with zipfile.ZipFile(os.path.join(folder, "files.zip")) as z:
+            names = set(z.namelist())
+            gone = [rel for rel in rels if rel.replace(os.sep, "/") not in names]
+            if gone:
+                raise ValueError(f"{gone[0]} is missing from that backup's zip, so nothing was put back.")
             for rel in rels:
                 target = os.path.join(dest, str(len(out)), os.path.basename(rel))
                 os.makedirs(os.path.dirname(target), exist_ok=True)
