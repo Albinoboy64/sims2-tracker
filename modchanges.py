@@ -13,6 +13,7 @@ player clicks, with the game closed (the server checks both):
 Each step is written to the set's state file before it's done, so a crash or power cut halfway is put
 right the next time (see recover()).
 """
+import errno
 import hashlib
 import json
 import os
@@ -51,9 +52,15 @@ def _move_checked(src, dst):
     """Move a file, copying and checking it first when it goes to another drive. The temporary copy ends in
     safefile.TEMP, so a crash never leaves something that looks finished."""
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    if os.path.splitdrive(os.path.abspath(src))[0].lower() == os.path.splitdrive(os.path.abspath(dst))[0].lower():
-        os.replace(src, dst)
-        return
+    # real paths: Downloads is often a junction to another drive, which Windows won't rename across (audit CC2)
+    drive = lambda p: os.path.splitdrive(os.path.realpath(p))[0].lower()   # noqa: E731
+    if drive(src) == drive(os.path.dirname(dst)):
+        try:
+            os.replace(src, dst)
+            return
+        except OSError as e:
+            if e.errno != errno.EXDEV and getattr(e, "winerror", None) != 17:   # 17: not the same drive after all
+                raise
     tmp = dst + safefile.TEMP
     shutil.copy2(src, tmp)
     if sha256(tmp) != sha256(src):
@@ -187,11 +194,12 @@ class Changes:
             state = self._state(folder)
             downloads = state["downloads"]
             restored = 0
-            for entry in reversed(state["actions"]):
+            for n in range(len(state["actions"]) - 1, -1, -1):
+                entry = state["actions"][n]   # n in the paths below: one file changed twice keeps both copies (CC4)
                 if entry["kind"] == "install":   # taken out again (kept in the set, not deleted)
                     target = os.path.join(downloads, entry["rel"])
                     if os.path.exists(target) and sha256(target) == entry["sha256"]:
-                        _move_checked(target, os.path.join(folder, "installed, then undone", entry["rel"]))
+                        _move_checked(target, os.path.join(folder, "installed, then undone", str(n), entry["rel"]))
                         restored += 1
                 elif entry["kind"] == "aside":
                     kept = self._kept(folder, entry)
@@ -201,7 +209,7 @@ class Changes:
                     if os.path.exists(target):
                         if sha256(target) == entry["sha256"]:
                             continue          # already back
-                        _move_checked(target, os.path.join(folder, "replaced on undo", entry["rel"]))
+                        _move_checked(target, os.path.join(folder, "replaced on undo", str(n), entry["rel"]))
                     _move_checked(kept, target)
                     restored += 1
             with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
@@ -270,8 +278,9 @@ class Changes:
                 if os.path.exists(half):
                     os.remove(half)
             if os.path.exists(kept) and sha256(kept) == entry["sha256"]:
-                if os.path.exists(src):
+                if os.path.exists(src) and sha256(src) == entry["sha256"]:
                     os.remove(src)    # the copy is safe: finish the move
+                # a different file there now (put back by the player since the crash) is theirs: left alone (CC3)
                 state["actions"].append(entry)
             state["pending"] = None
             self._save(folder, state)

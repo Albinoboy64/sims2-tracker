@@ -99,6 +99,64 @@ class ChangeSetTests(TempCase):
         self.changes.undo(self.inst)
         self.assertEqual(len(self.files()), 3)
 
+    def test_crash_recovery_leaves_a_different_file_alone(self):
+        """Audit CC3: recovery deleted the Downloads file without checking it was the one that was being moved."""
+        self.changes.put_aside(self.inst, self.dl, ["a.package"])
+        folder = os.path.dirname(self.changes.status(self.inst)["folder"])
+        st = self.changes._state(folder)
+        rel = os.path.join("Hair", "b.package")
+        src = os.path.join(self.dl, rel)
+        st["pending"] = {"kind": "aside", "rel": rel, "sha256": modchanges.sha256(src), "size": 1, "reason": "", "at": 0}
+        safefile.write_json(os.path.join(folder, "state.json"), st)
+        kept = os.path.join(folder, "files", "Hair", "b.package")
+        os.makedirs(os.path.dirname(kept))
+        with open(src, "rb") as a, open(kept, "wb") as b:
+            b.write(a.read())
+        package(src, [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("a newer one"), False)])   # put there after the crash
+        newer = modchanges.sha256(src)
+        self.changes.recover(self.inst)
+        self.assertTrue(os.path.exists(src) and modchanges.sha256(src) == newer, "the player's newer file is kept")
+
+    def test_one_file_installed_twice_keeps_both_copies_on_undo(self):
+        """Audit CC4: undo moved both installed copies to the same name, so the newer one was overwritten."""
+        v2 = package(os.path.join(self.tmp, "v2", "a.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("v2"), False)])
+        v3 = package(os.path.join(self.tmp, "v3", "a.package"), [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("v3"), False)])
+        h2, h3 = modchanges.sha256(v2), modchanges.sha256(v3)
+        self.changes.install(self.inst, self.dl, v2, "a.package", "update")
+        self.changes.install(self.inst, self.dl, v3, "a.package", "update again")
+        folder = os.path.dirname(self.changes.status(self.inst)["folder"])
+        moved = []
+        import hoodversions
+        recycle, hoodversions.recycle = hoodversions.recycle, lambda path: moved.append(path)
+        try:
+            self.changes.undo(self.inst)
+        finally:
+            hoodversions.recycle = recycle
+        undone = os.path.join(folder, "installed, then undone")
+        got = {modchanges.sha256(os.path.join(dp, f)) for dp, _, fs in os.walk(undone) for f in fs}
+        self.assertEqual(got, {h2, h3}, "both installed copies are kept")
+
+    def test_a_move_across_drives_through_a_junction_is_copied(self):
+        """Audit CC2: Downloads as a junction to another drive: Windows refused the rename and Undo stopped."""
+        src = os.path.join(self.dl, "a.package")
+        dst = os.path.join(self.tmp, "elsewhere", "a.package")
+        want = modchanges.sha256(src)
+        real = os.replace
+        calls = []
+
+        def replace(a, b):
+            calls.append(a)
+            if a == src:
+                raise OSError(18, "Invalid cross-device link")
+            return real(a, b)
+        modchanges.os.replace = replace
+        try:
+            modchanges._move_checked(src, dst)
+        finally:
+            modchanges.os.replace = real
+        self.assertFalse(os.path.exists(src))
+        self.assertEqual(modchanges.sha256(dst), want)
+
     def test_a_half_made_set_is_tidied_at_start(self):
         work = os.path.join(self.data, modchanges.ROOT_NAME, f"game-{self.inst}", "2026-12-01 10.00.00" + safefile.TEMP)
         os.makedirs(work)

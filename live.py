@@ -81,7 +81,8 @@ def read(user_dir, now=None):
         if st.st_size > MAX_BYTES:
             return None
         with open(p, "rb") as f:
-            d = _strict(f.read(MAX_BYTES + 1).decode("utf-8"))
+            # "replace": a name the game gave in another code page mustn't blank the whole Live view (audit EX5)
+            d = _strict(f.read(MAX_BYTES + 1).decode("utf-8", "replace"))
     except (OSError, ValueError, UnicodeDecodeError, RecursionError):
         return None
     if not isinstance(d, dict) or d.get("v") != 1:

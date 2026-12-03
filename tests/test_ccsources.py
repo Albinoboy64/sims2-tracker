@@ -47,6 +47,31 @@ class PageTests(unittest.TestCase):
         self.assertEqual([f["file"] for f in ccsources.updates_on(page, {"1001": 500})], [1002], "a new file")
         self.assertEqual(ccsources.updates_on(page, {"1001": 500, "1002": 600}), [])
 
+    def test_a_reply_cut_short_fails_that_page_only(self):
+        """Audit CC5: http.client errors aren't OSErrors, so one page cut short ended the whole update check."""
+        import tempfile
+        html = page_html("Sofa", [(1001, 500, "Sofa.zip")])
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            if "/d/2" in url and len(calls) > 2:
+                raise http.client.IncompleteRead(b"")
+            return html.replace(b"Sofa", b"Sofa 2") if "/d/2" in url else html
+        with tempfile.TemporaryDirectory() as tmp:
+            src = ccsources.Sources(tmp, fetch)
+            src.link(1, ["a.package"], "https://modthesims.info/d/1")
+            src.link(1, ["b.package"], "https://modthesims.info/d/2")
+            r = src.check(1)
+        self.assertEqual((r["checked"], len(r["failed"])), (2, 1))
+        real = ccsources.urllib.request.urlopen
+        ccsources.urllib.request.urlopen = lambda *a, **k: (_ for _ in ()).throw(http.client.BadStatusLine("x"))
+        try:
+            with self.assertRaises(OSError):
+                ccsources._get("https://modthesims.info/d/1")
+        finally:
+            ccsources.urllib.request.urlopen = real
+
     def test_mod_the_sims_own_hosts(self):
         for host in ("modthesims.info", "chii.modthesims.info", "skuld.modthesims2.com", "SKULD.MODTHESIMS2.COM."):
             self.assertTrue(ccsources.mts_host(host), host)

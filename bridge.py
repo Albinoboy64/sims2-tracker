@@ -10,6 +10,7 @@ The bridge writes only into its own folder there, TS2Tracker\\ (see the script's
 - notes.jsonl: notes typed in the game's cheat console as "trackernote <text>".
 The tracker treats these files as untrusted: size limits, strict JSON, only the known keys with checked types.
 """
+import bisect
 import json
 import re
 import os
@@ -90,7 +91,7 @@ def read_live(user_dir, now=None):
         if st.st_size > MAX_LIVE:
             return None
         with open(p, "rb") as f:
-            d = _strict(f.read(MAX_LIVE).decode("utf-8"))
+            d = _strict(f.read(MAX_LIVE).decode("utf-8", "replace"))   # one odd byte in a name: not the whole file (EX5)
     except (OSError, ValueError, UnicodeDecodeError):
         return None
     if not isinstance(d, dict) or d.get("v") != 1:
@@ -172,12 +173,13 @@ def read_sessions(user_dir):
 def lot_visits(sessions, folder):
     """[{"t", "family", "lot", "end"}]: each lot visit in one neighbourhood (its folder code), from its lot_ready line to the
     next lot, neighbourhood or game start (end None: no such line yet, the game may still be on that lot)."""
-    out = []
-    for i, s in enumerate(sessions):
-        if s["event"] != "lot_ready" or s["folder"] != folder or s["family"] is None:
-            continue
-        end = next((x["t"] for x in sessions[i + 1:] if x["event"] in ("lot_loaded", "hood_loaded", "game_started")), None)
-        out.append({"t": s["t"], "family": s["family"], "lot": s["lot"], "end": end})
+    out, end = [], None
+    for s in reversed(sessions):   # one pass from the end, remembering the next ending line (audit EX6: was one scan per visit)
+        if s["event"] in ("lot_loaded", "hood_loaded", "game_started"):
+            end = s["t"]
+        elif s["event"] == "lot_ready" and s["folder"] == folder and s["family"] is not None:
+            out.append({"t": s["t"], "family": s["family"], "lot": s["lot"], "end": end})
+    out.reverse()
     return out
 
 
@@ -188,6 +190,13 @@ def read_events(user_dir):
     neighbourhood's folder code: from the Sim's name, else from the household Sim named with it ("near"), else from
     the lot_ready line of that lot visit. Oldest first."""
     ready = [s for s in read_sessions(user_dir) if s["event"] in ("lot_loaded", "lot_ready", "hood_loaded", "game_started")]
+    # The last line (in file order) at or before a time, found with bisect instead of a scan per event (audit EX6):
+    # times sorted, and for each the latest file position among the lines up to it.
+    order = sorted(range(len(ready)), key=lambda i: ready[i]["t"])
+    times, latest, top = [ready[i]["t"] for i in order], [], -1
+    for i in order:
+        top = max(top, i)
+        latest.append(top)
     out = []
     for d in _lines(os.path.join(user_dir, FOLDER, "events.jsonl")):
         t, ev = _time(d.get("t")), d.get("event")
@@ -207,9 +216,9 @@ def read_events(user_dir):
                 continue
         folder = folder_of(e["name"]) or folder_of(d.get("near"))
         if folder is None:
-            before = [s for s in ready if s["t"] <= t]
-            if before and before[-1]["event"] == "lot_ready":
-                folder = before[-1]["folder"]
+            k = bisect.bisect_right(times, t)
+            if k and ready[latest[k - 1]]["event"] == "lot_ready":
+                folder = ready[latest[k - 1]]["folder"]
         if folder is None:
             continue
         e["folder"] = folder

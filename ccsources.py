@@ -12,6 +12,7 @@ Nothing is fetched unless the player presses a button; the only sites contacted 
 download and picture hosts, and the tracker says who it is ("Sims 2 Tracker"), never who the player is.
 """
 import html
+import http.client
 import os
 import re
 import shutil
@@ -51,11 +52,14 @@ def _get(url, limit=MAX_DOWNLOAD):
     if urllib.parse.urlparse(url).scheme != "https" or not mts_host(urllib.parse.urlparse(url).hostname):
         raise ValueError("The tracker only fetches from Mod The Sims.")
     req = urllib.request.Request(url, headers={"User-Agent": AGENT})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        final = urllib.parse.urlparse(r.geturl())
-        if final.scheme != "https" or not mts_host(final.hostname):
-            raise ValueError("Mod The Sims sent the download somewhere else, so it wasn't fetched.")
-        data = r.read(limit + 1)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            final = urllib.parse.urlparse(r.geturl())
+            if final.scheme != "https" or not mts_host(final.hostname):
+                raise ValueError("Mod The Sims sent the download somewhere else, so it wasn't fetched.")
+            data = r.read(limit + 1)
+    except http.client.HTTPException as e:   # a reply cut short isn't an OSError: treated as one, like a dropped line (CC5)
+        raise OSError(f"Mod The Sims' reply was cut short ({type(e).__name__})") from e
     if len(data) > limit:
         raise ValueError("That download is too big.")
     return data
@@ -158,7 +162,7 @@ class Sources:
                 progress(k, len(pages), info["entry"].get("title") or f"page {number}")
             try:
                 page = read_page(number, self.fetch)
-            except (OSError, ValueError) as e:
+            except (OSError, ValueError, http.client.HTTPException) as e:
                 failed.append({"page": number, "title": info["entry"]["title"], "error": str(e)})
                 continue
             new = updates_on(page, info["entry"].get("known") or {})

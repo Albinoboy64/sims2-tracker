@@ -84,6 +84,15 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(s["sims"][0]["first"], "Don")
         self.assertEqual(s["rels"], [[24, 1, 47, 49152, 15, 1]])   # the empty one is dropped
 
+    def test_a_name_that_isnt_utf8_doesnt_blank_the_view(self):
+        """Audit EX5: one byte from another code page (an é given as 0xE9) made every snapshot from that lot unreadable."""
+        text = json.dumps(snapshot(sims=[{"obj": 49, "nid": 24, "name": "N001_User00011 - RENE", "p": person(), "m": {}}]))
+        with open(self.p, "wb") as f:
+            f.write(text.encode("utf-8").replace(b"RENE", bytes([0x52, 0x65, 0x6E, 0xE9])))
+        s = live.read(self.tmp)
+        self.assertTrue(s and s["sims"], "the Sims are still read")
+        self.assertTrue(s["sims"][0]["first"].startswith("Ren"))
+
     def test_bad_files_are_ignored(self):
         for text in ("", "{", '{"v":1,"sims":[NaN]}', "[1,2]", '{"v":2}', "x" * 10, '{"v":1}' + " " * live.MAX_BYTES):
             self.put(text)

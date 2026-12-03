@@ -454,6 +454,28 @@ class Bridge(unittest.TestCase):
         finally:
             bridge._lines = real
 
+    def test_long_logs_are_read_quickly_and_the_same_way(self):
+        """Audit EX6: lot visits and events scanned the whole log once per line."""
+        import time as _t
+        T = 1764680000
+        sess = []
+        for i in range(3000):
+            sess.append({"t": T + 10 * i, "event": "lot_ready", "family": 7, "lot": 11, "name": "N001_User00011 - Don"})
+            sess.append({"t": T + 10 * i + 5, "event": "lot_loaded"})
+        self.write("session.jsonl", "\n".join(json.dumps(x) for x in sess) + "\n")
+        evs = [{"t": T + 10 * i + 2, "event": "npc", "family": 7, "lot": 11, "type": 32, "nid": 70, "name": "NPC - Shrink"} for i in range(3000)]
+        self.write("events.jsonl", "\n".join(json.dumps(x) for x in evs) + "\n")
+        bridge._SESSIONS.clear()
+        t0 = _t.perf_counter()
+        visits = bridge.lot_visits(bridge.read_sessions(self.tmp), "N001")
+        got = bridge.read_events(self.tmp)
+        took = _t.perf_counter() - t0
+        self.assertEqual(len(visits), 3000)
+        self.assertEqual((visits[0]["end"], visits[-1]["end"]), (T + 5, T + 29995))
+        self.assertEqual(len(got), 3000)
+        self.assertTrue(all(e["folder"] == "N001" for e in got), "each event finds the lot_ready line before it")
+        self.assertLess(took, 2.0, f"took {took:.2f} s")
+
     def test_events_read_strictly(self):
         T = 1764680000
         lines = [

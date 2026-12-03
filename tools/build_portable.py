@@ -757,7 +757,7 @@ def run_tests():
     others = sorted(f[:-3] for f in os.listdir(tests) if f.startswith("test_") and f.endswith(".py") and f != "test_page.py")
     others = [m for m in slow if m in others] + [m for m in others if m not in slow]
     groups = [[f"test_page.PageTests.test_part_{k}"] for k in (1, 2, 3, 4)] + [others[0::2], others[1::2]]
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")   # matches the decoding below
     runs = [subprocess.Popen([sys.executable, "-B", "-m", "unittest", *mods], cwd=tests, env=env, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
             for mods in groups if mods]
@@ -768,7 +768,8 @@ def run_tests():
         ran += sum(int(line.split()[1]) for line in lines if line.startswith("Ran "))
         if r.returncode:
             failed = True
-            print("\n".join(lines[-40:]))
+            enc = sys.stdout.encoding or "utf-8"   # a console in an older code page can't print every character
+            print("\n".join(lines[-40:]).encode(enc, "backslashreplace").decode(enc))
     if failed:
         sys.exit("Some tests failed, so nothing was built.")
     print(f"tests: OK - {ran} tests")
