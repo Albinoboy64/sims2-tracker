@@ -408,6 +408,14 @@ shows its description, and Lots shows the neighbourhood's own story.
   tried with, **Also add the Live link** starts unticked, so TS2 Extender can be
   tried on its own first; add the Live link later from Game mods. A copy without Mansion & Garden's program (Sims2EP9.exe)
   can't have it; for the First-Born fix, Sims2RPC works there.
+  **Recommended fixes:** Game mods also links to the fixes most players use,
+  picked from the Mod The Sims essential mods list for your copy of the game:
+  Object Limit Fix and Sim Shadow Fix (Ultimate Collection and disc copies),
+  Abduction Reaction Fix and Sims2Pack Clean Installer (every copy), and Body
+  Shop Installer (Legacy Collection only: its page warns it stops other editions
+  from starting). The tracker doesn't download or install these. It can't see
+  mods in your Downloads folder, so it never says one of them is installed; Sim
+  Shadow Fix is marked not needed when DXVK is next to the game.
   **Live link:** an optional small script for TS2 Extender (TS2Tracker.lua)
   that only reads: the status line shows whether you're on a lot or in the
   neighbourhood view, and typing `trackernote` and a note in the cheat console
@@ -1200,6 +1208,13 @@ data folder.
   cut) leaves a mark: its half-copied files are removed at the next start and a
   note offers to finish it. A preview of a big texture stored at one size only
   reads the pixels it shows (a 4096-pixel texture: 0.6 s instead of 9 s).
+- Recommended fixes (7.26): `gamemods.RECOMMENDED` lists each fix's page, the
+  editions it suits and why not the others, checked on 3 December 2026 against
+  the Mod The Sims "Essential Mods Masterlist" and each fix's own page, without
+  downloading anything. The separate First-Born, pink flashing, make-up lag and
+  "too many iterations" fixes aren't listed because TS2 Extender covers them.
+  Object Limit Fix's page was archived on 24 November 2026. When the edition
+  can't be told, only fixes for every edition are listed.
 - The Legacy Collection Fixer (7.21): on a Legacy Collection, Game mods links to
   this community installer, which puts back IKEA Home Stuff and the radio songs
   EA cut. The tracker never runs it: it can't be undone (it keeps no copies of

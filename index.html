@@ -1958,7 +1958,7 @@ const TOURS = {
   cc: {icon: "puzzle_piece", title: "Custom content", about: "Checking, tidying and updating your mods safely", steps: [
     {at: "#ccBtn", title: "Custom content", text: "Checks everything in your Downloads folder: damaged files, mods that clash, missing meshes or textures and duplicates, each in plain words."},
     {go: () => openCc(), at: "#ccview", title: "Safe changes, only on your click", text: "<b>Put aside</b> moves a file out of Downloads (never deleted), with the game closed, and <b>Undo</b> puts everything back. The page opens on the last check; <b>Check again</b> is at the top."},
-    {at: "#ccview", title: "Game mods and the Live link", text: "<b>Game mods</b> lists mods next to the game's program. It can install, update or undo TS2 Extender for you, and turn the Live link on or off."}]},
+    {at: "#ccview", title: "Game mods and the Live link", text: "<b>Game mods</b> lists mods next to the game's program. It can install, update or undo TS2 Extender for you, and turn the Live link on or off. <b>Recommended fixes</b> links to the fixes that suit your copy of the game."}]},
   extras: {icon: "settings", title: "Settings, phone & export", about: "Settings, the phone view, updates and Excel", steps: [
     {at: "#exportBtn", title: "Export", text: "This neighbourhood as an Excel spreadsheet, or the rotation sheet in play order."},
     {go: tourPanel({kind: "settings"}), at: ".set-toc, #dBody", title: "Settings", text: "The list on the left jumps to each section: appearance, comfort, updates, reminders, the phone view, game folders, packs and your data."},
@@ -1967,6 +1967,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.26", ["Custom content, Game mods now lists recommended fixes for your copy of the game, with links: Object Limit Fix, Sim Shadow Fix, Abduction Reaction Fix, Sims2Pack Clean Installer, and Body Shop Installer on the Legacy Collection.",
+            "Each one is shown only for the editions it suits."],
+    []],
   ["7.25", ["Memories from before the tracker show the game day they happened on, where the game kept it, and each household's are in day order.",
             "A Sim's History says roughly when they grew up before the tracker, in Sim days.",
             "For a neighbourhood that came with the game, the Timeline lists what changed between the game's own copy and the tracker's first reading."],
@@ -7732,7 +7735,7 @@ function ccGameModsHtml(gm) {
   return `<section class="cc-group" id="ccGm"><h3>Game mods (in the game folder) <span class="count">${gm.mod_files.length}</span></h3>`
     + `<p>Mods that go next to the game's program instead of in Downloads. ${esc(fix)}.</p>`
     + (gm.mod_files.length ? `<ul>${gm.mod_files.map(f => `<li><code>${esc(f.name)}</code> <small class="hint">${esc(when(f.modified))}</small></li>`).join("")}</ul>` : `<p class="hint">None found.</p>`)
-    + gmManageHtml(gm)
+    + gmManageHtml(gm) + gmRecommendedHtml(gm)
     + `<p class="hint">Listed from <code>${esc(gm.tsbin || "")}</code>: the tracker only reads the file names there, except when you ask it to install, update or undo TS2 Extender.</p></section>`;
 }
 /* TS2 Extender: what the tracker can do for this game (install, update, undo, the bridge). */
@@ -7759,6 +7762,19 @@ function gmManageHtml(gm) {
   const undo = (gm.backups || []).filter(x => !x.undone);
   if (undo.length) h += `<p>${undo.map(x => b("undo", `↩ Undo the install of ${esc(x.version || "TS2 Extender")} (${esc(when(gmTime(x.name)))})…`, ` data-backup="${esc(x.name)}"`)).join(" ")}</p>`;
   return h + gmFixerHtml(gm);
+}
+/* Recommended fixes for this copy's edition: links only (the tracker installs none of them but TS2 Extender). */
+function gmRecommendedHtml(gm) {
+  const all = gm?.recommended || [];
+  if (!all.length) return "";
+  const link = r => `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.name)}</a>`;
+  const mine = all.filter(r => r.status !== "not_for"), other = all.filter(r => r.status === "not_for");
+  const tag = r => r.status === "found" ? ` <span class="tag">found</span>` : r.status === "not_needed" ? ` <span class="tag grey">not needed here</span>` : "";
+  return `<h4>Recommended fixes</h4><p class="hint">Fixes most players use, for ${esc(gm.edition || "this copy")}, from the Mod The Sims essential mods list. `
+    + `These are links: you download and install them yourself. The tracker can't see mods in Downloads, so only TS2 Extender can show as found.</p>`
+    + (mine.length ? `<ul class="gm-rec">${mine.map(r => `<li data-rec="${esc(r.id)}">${link(r)} by ${esc(r.author)}${tag(r)}: ${esc(r.what)}`
+      + `${r.status === "not_needed" ? ` <small class="hint">${esc(r.why[0].toUpperCase() + r.why.slice(1))}.</small>` : r.note ? ` <small class="hint">${esc(r.note)}</small>` : ""}</li>`).join("")}</ul>` : "")
+    + (other.length ? `<p class="hint">Not for this copy: ${other.map(r => `${esc(r.name)} (${esc(r.why)})`).join("; ")}.</p>` : "");
 }
 /* The Legacy Collection Fixer: a link only (it can't be undone), then putting TS2 Extender right after it. */
 function gmFixerHtml(gm) {

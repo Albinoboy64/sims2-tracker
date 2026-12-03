@@ -207,6 +207,7 @@ def scan(install, confirmed=False, exe=None):
     out["legacy"] = base["kind"].startswith("legacy")
     out["fixer"] = out["legacy"] and fixer_found(install)
     out["ikea"] = discovery.has_ikea(install) if out["legacy"] else None
+    out["recommended"] = recommended(out)
     return out
 
 
@@ -224,6 +225,60 @@ def extender_feasible(install, exe=None, kind=None):
     z = extender_zip(kind)
     reason = CANT_TELL if not z else None if exe and os.path.basename(exe).lower() == "sims2ep9.exe" else NEEDS_EP9
     return {"ok": not reason, "reason": reason, "zip": z, "edition": discovery.edition_of(install) if install else None}
+
+
+# Recommended fixes (owner's list, 3 Dec 2026): from the Mod The Sims "Essential Mods Masterlist" (edited 12 May
+# 2026) and each fix's own page, read but never downloaded. Links only: the tracker installs none of them (TS2
+# Extender has its own Install above). "editions" are the ones each page says it suits; Body Shop Installer is never
+# offered outside the Legacy Collection, because its page says it stops any other edition from starting. The tracker
+# can only see a fix that sits next to the game's program; mods in Downloads are never marked found.
+EVERY = ("legacy", "ultimate", "disc")
+RECOMMENDED = [
+    {"id": "extender", "name": "TS2 Extender", "author": "LazyDuchess", "url": LINKS["extender"], "editions": EVERY,
+     "what": "First-Born Syndrome, pink flashing, slow make-up in Create-a-Sim and \"too many iterations\" errors, and more.",
+     "note": "Install, update and Undo are above."},
+    {"id": "objlimit", "name": "Object Limit Fix", "author": "spockthewok", "url": "https://github.com/spockthewok/TS2ObjectLimitFix",
+     "editions": ("ultimate", "disc"), "what": "Build and Buy crashes once a game has a lot of custom content.",
+     "note": "Its page was archived on 24 November 2026: it still downloads, but won't be updated.",
+     "not_for": "it's made for the Ultimate Collection and disc copies"},
+    {"id": "shadow", "name": "Sim Shadow Fix", "author": "Nopke", "url": "https://modthesims.info/d/569585/sim-shadow-fix-updated-2-jan-16.html",
+     "editions": ("ultimate", "disc"), "what": "Sims' and pets' shadows indoors showing as black boxes on newer graphics cards.",
+     "note": "It comes in four shades: use only one.", "not_for": "the Legacy Collection doesn't need it"},
+    {"id": "abduction", "name": "Abduction Reaction Fix", "author": "kestrellyn", "url": "https://modthesims.info/d/634378/abduction-reaction-fix.html",
+     "editions": EVERY, "what": "After an alien abduction, the household being woken and left standing about.",
+     "note": "EA's February 2025 patch for the Legacy Collection eased this, but the fix still helps."},
+    {"id": "s2pci", "name": "Sims2Pack Clean Installer", "author": "Mootilda",
+     "url": "https://modthesims.info/d/409950/sims2pack-clean-installer-v1-6-22-updated-aug-2-2014.html", "editions": EVERY,
+     "what": "Installing .sims2pack files, and choosing what goes in. The Legacy Collection has no installer of its own.",
+     "note": "A program rather than a fix. It needs .NET Framework 2.0."},
+    {"id": "bodyshop", "name": "Body Shop Installer", "author": "CroconawSims", "url": "https://modthesims.info/d/690428/",
+     "editions": ("legacy",), "what": "Puts Body Shop back into the Legacy Collection (copying it in by hand makes it crash).",
+     "note": "It changes Windows registry settings and comes with an uninstaller. Its author says the installer's code was written with AI.",
+     "not_for": "its page warns it stops any other edition from starting"},
+]
+
+
+def recommended(state):
+    """The recommended fixes for one install's edition: [{id, name, author, url, what, note, status, why}], where
+    status is "found" (TS2 Extender seen next to the game), "for" (suits this copy), "not_needed" (Sim Shadow Fix with
+    DXVK's d3d9.dll next to the game) or "not_for" (another edition's, or the edition is unknown). Never "found" for a
+    fix the tracker can't see."""
+    ed = (state.get("kind") or "unknown").split("-")[0]
+    names = {f["name"].lower() for f in state.get("files") or []}
+    out = []
+    for r in RECOMMENDED:
+        item = {k: r[k] for k in ("id", "name", "author", "url", "what", "note")}
+        if ed not in r["editions"] and set(r["editions"]) != set(EVERY):   # an unknown edition: only those for every one
+            item["status"], item["why"] = "not_for", (r.get("not_for") if ed in EVERY
+                                                      else "the tracker can't tell which edition this copy is")
+        elif r["id"] == "extender" and state.get("extender"):
+            item["status"], item["why"] = "found", "found next to the game"
+        elif r["id"] == "shadow" and "d3d9.dll" in names:
+            item["status"], item["why"] = "not_needed", "DXVK (d3d9.dll) is next to the game, and the fix isn't needed with it"
+        else:
+            item["status"], item["why"] = "for", None
+        out.append(item)
+    return out
 
 
 def setting_key(install):

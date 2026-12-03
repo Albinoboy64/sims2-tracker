@@ -41,6 +41,34 @@ class FixCheck(unittest.TestCase):
         self.assertEqual([f["name"] for f in loader["mod_files"]], ["dsound.dll"])
         self.assertIsNone(gamemods.scan(os.path.join(self.tmp, "ext_asi"))["extender_version"])   # never guessed
 
+    def test_recommended_fixes_suit_the_edition(self):
+        """I-GF1/3/6: every entry is complete and linked; each edition sees its own; Body Shop Installer never outside
+        the Legacy Collection; only TS2 Extender can show as found; Sim Shadow Fix isn't needed with DXVK."""
+        for r in gamemods.RECOMMENDED:
+            self.assertTrue(all(r.get(k) for k in ("id", "name", "author", "url", "what", "note", "editions")), r["id"])
+            self.assertTrue(r["url"].startswith("https://"), r["id"])
+            self.assertTrue(set(r["editions"]) <= set(gamemods.EVERY), r["id"])
+            if set(r["editions"]) != set(gamemods.EVERY):
+                self.assertTrue(r.get("not_for"), r["id"])
+        self.assertEqual(len({r["id"] for r in gamemods.RECOMMENDED}), len(gamemods.RECOMMENDED))
+
+        def status(st):
+            return {r["id"]: r["status"] for r in st["recommended"]}
+        lc = self.install(os.path.join("steamapps", "common", "The Sims 2 Legacy Collection"), {"TS2Extender.ini": "x", "d3d9.dll": "x"})
+        uc = self.install("The Sims 2 Ultimate Collection", {})
+        disc = self.install("The Sims 2", {"d3d9.dll": "x"})
+        self.assertEqual(status(gamemods.scan(lc)), {"extender": "found", "objlimit": "not_for", "shadow": "not_for",
+                                                    "abduction": "for", "s2pci": "for", "bodyshop": "for"})
+        self.assertEqual(status(gamemods.scan(uc)), {"extender": "for", "objlimit": "for", "shadow": "for",
+                                                    "abduction": "for", "s2pci": "for", "bodyshop": "not_for"})
+        self.assertEqual(status(gamemods.scan(disc)), {"extender": "for", "objlimit": "for", "shadow": "not_needed",
+                                                      "abduction": "for", "s2pci": "for", "bodyshop": "not_for"})
+        unknown = gamemods.recommended({"kind": "unknown-added", "files": [], "extender": False})
+        self.assertEqual({r["id"] for r in unknown if r["status"] == "for"}, {"extender", "abduction", "s2pci"})
+        self.assertIn("can't tell", next(r for r in unknown if r["id"] == "bodyshop")["why"])
+        bs = next(r for r in gamemods.scan(uc)["recommended"] if r["id"] == "bodyshop")
+        self.assertIn("stops any other edition", bs["why"])
+
     def test_steam_legacy_without_a_mod_still_warns(self):
         root = self.install(os.path.join("steamapps", "common", "The Sims 2 Legacy Collection"), {})
         st = gamemods.scan(root)

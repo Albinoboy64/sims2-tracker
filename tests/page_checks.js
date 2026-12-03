@@ -843,6 +843,15 @@
       const lc = {...fbState[current], legacy: true, ikea: false, links: {fixer: "https://github.com/x/The-Sims-2-Legacy-Collection-Fixer"}, backups: []};
       ok(/can't be undone/.test(gmManageHtml(lc)) && /IKEA Home Stuff isn't in this copy/.test(gmManageHtml(lc)) && /Legacy-Collection-Fixer/.test(gmManageHtml(lc)), "Game mods: the Fixer, linked with its warnings");
       ok(!/Legacy Collection Fixer/.test(gmManageHtml({...lc, legacy: false})), "the Fixer only for the Legacy Collection");
+      const rec = (id, status, why) => ({id, name: id + " fix", author: "someone", url: "https://example.org/" + id, what: "does a thing", note: "a note", status, why});
+      const box = document.createElement("div");
+      box.innerHTML = gmRecommendedHtml({edition: "Ultimate Collection · EA app", recommended: [rec("extender", "found", "found next to the game"),
+        rec("shadow", "not_needed", "DXVK is next to the game"), rec("objlimit", "for", null), rec("bodyshop", "not_for", "its page warns it stops any other edition from starting")]});
+      eq([...box.querySelectorAll("li[data-rec]")].map(li => li.dataset.rec), ["extender", "shadow", "objlimit"], "7.26: only this copy's fixes are listed");
+      ok(/found/.test(box.querySelector('[data-rec="extender"]').textContent) && /DXVK/.test(box.querySelector('[data-rec="shadow"]').textContent), "found and not needed say so");
+      ok(/Not for this copy: bodyshop fix \(its page warns/.test(box.textContent), "another edition's, with why");
+      ok([...box.querySelectorAll("a")].every(a => a.target === "_blank" && /noopener/.test(a.rel)), "links open outside");
+      eq(gmRecommendedHtml({}), "", "nothing to list");
       ok(/Put TS2 Extender right/.test(gmManageHtml({...lc, fixer: true, note: {kind: "fixer", loaders: ["wininet.dll", "winmm.dll"]}})), "after the Fixer: put TS2 Extender right");
       fbState[current] = {...base, fix: "extender", extender: true, note: {kind: "fixer", loaders: ["wininet.dll", "winmm.dll"]}}; renderModsNote();
       ok(/second loader/.test(q("#modsNote").textContent), "the main-screen note after the Fixer");
