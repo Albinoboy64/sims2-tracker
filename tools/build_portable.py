@@ -16,6 +16,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 import zipfile
 import zlib
 
@@ -814,6 +815,20 @@ def check_sources():
     print("source files: ok")
 
 
+TEST_LIMIT = 300   # seconds for every test group together; a whole run takes about half a minute
+
+
+def _kill_tree(proc):
+    """Stop a test process and everything it started (Edge windows, servers), then wait for it."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+    proc.kill()
+    try:
+        proc.wait(10)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 def run_tests():
     """Every build runs the tests in tests\\ first; a failing test stops the build. They run in seven processes at
     once: the page test's four parts (each mostly waiting on its own invisible Edge window) and the rest in three
@@ -830,18 +845,30 @@ def run_tests():
         min(halves, key=lambda g: sum(took.get(x, 0.5) for x in g)).append(m)
     groups = [[f"test_page.PageTests.test_part_{k}"] for k in (1, 2, 3, 4)] + halves
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")   # matches the decoding below
-    runs = [subprocess.Popen([sys.executable, "-B", "-m", "unittest", *mods], cwd=tests, env=env, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    # A stuck test mustn't hold the build (and a release) for ever (audit X2): every group has TEST_LIMIT seconds
+    # (S2T_TEST_LIMIT changes it). Shortly before that, a group prints where each of its threads is; at the limit it's
+    # stopped with everything it started (the page test's invisible Edge windows too) and the build fails.
+    limit = float(os.environ.get("S2T_TEST_LIMIT") or TEST_LIMIT)
+    start = ("import faulthandler, sys, unittest; faulthandler.dump_traceback_later(%r, exit=False); "
+             "unittest.main(module=None, argv=['unittest'] + sys.argv[1:])") % max(1.0, limit - 10)
+    runs = [(mods, subprocess.Popen([sys.executable, "-B", "-c", start, *mods], cwd=tests, env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace"))
             for mods in groups if mods]
-    ran, failed = 0, False
-    for r in runs:
-        out = r.communicate()[0]
+    ran, failed, began = 0, False, time.monotonic()
+    for mods, r in runs:
+        try:
+            out = r.communicate(timeout=max(1.0, began + limit - time.monotonic()))[0]
+        except subprocess.TimeoutExpired:
+            _kill_tree(r)
+            out = (r.communicate()[0] or "") + (f"\nStopped after {limit:.0f} seconds: these tests didn't finish "
+                                                f"({', '.join(mods)}). Where they were is printed above.")
+            r.returncode = r.returncode or 1
         lines = [line for line in out.strip().splitlines() if not line.startswith("Map: couldn't read")]
         ran += sum(int(line.split()[1]) for line in lines if line.startswith("Ran "))
         if r.returncode:
             failed = True
             enc = sys.stdout.encoding or "utf-8"   # a console in an older code page can't print every character
-            print("\n".join(lines[-40:]).encode(enc, "backslashreplace").decode(enc))
+            print("\n".join(lines[-80:]).encode(enc, "backslashreplace").decode(enc))
     if failed:
         sys.exit("Some tests failed, so nothing was built.")
     print(f"tests: OK - {ran} tests")

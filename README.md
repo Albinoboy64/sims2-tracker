@@ -755,7 +755,7 @@ data folder.
   includes it). If `dist\_runtime` holds Python's official Windows embeddable zip
   (for example `python-3.14.10-embed-amd64.zip` from python.org), the app's private
   Python is made from it; otherwise from the Python installed on the PC. The build runs the tests in `tests\` first and stops if any
-  fail (it first checks the source files, then runs the tests in seven processes at once, about 22 seconds); run them yourself with `py -m unittest discover -s tests`. `py tools\release.py --notes "..."` releases the committed version: it builds and tests, checks the zip, pushes, uploads it as a draft, checks GitHub's copy matches, and only then publishes it. They use
+  fail (it first checks the source files, then runs the tests in seven processes at once, about 22 seconds; since 7.20 each process has 5 minutes, set by `S2T_TEST_LIMIT`, and one that is stuck prints where it was and is stopped with any Edge windows it opened); run them yourself with `py -m unittest discover -s tests`. `py tools\release.py --notes "..."` releases the committed version: it first stops if GitHub's main has commits this one lacks, then builds and tests, checks the zip, pushes, uploads it as a draft, checks GitHub's copy matches, and only then publishes it. They use
   temporary fake neighbourhoods, never real saves. `tests\test_page.py` also
   checks the page itself: it opens it in an invisible Microsoft Edge window with a
   made-up neighbourhood, and `tests\page_checks.js` clicks every button, panel and

@@ -1,6 +1,8 @@
 """Release the committed version in one step:  py tools\\release.py --notes "What's new, in plain words."
 
-1. Checks nothing is left uncommitted, the branch is main, and vVERSION (from server.py) isn't released yet.
+1. Checks nothing is left uncommitted, the branch is main, GitHub's main has nothing this one lacks (another
+   session may have released: the push would be refused after a whole build), and vVERSION (from server.py)
+   isn't released yet.
 2. Builds (tools\\build_portable.py: source checks, every test, the app and its zip).
 3. Checks the zip: every app file is in it, no tests or data, and its server.py says the same version.
 4. Pushes main to GitHub (only now: a build or test that fails leaves nothing pushed).
@@ -60,6 +62,11 @@ def main():
         sys.exit("Commit (or put aside) your changes first: the release must match a commit.")
     if run("git", "branch", "--show-current").stdout.strip() != "main":
         sys.exit("Release from main.")
+    run("git", "fetch", "-q", "origin")
+    behind = run("git", "rev-list", "--count", "main..origin/main").stdout.strip()
+    if behind != "0":
+        sys.exit(f"GitHub's main has {behind} commit(s) this main doesn't. Merge them first (git pull --ff-only), "
+                 "pick the next free version, and build again. Nothing was built or pushed.")
     if run("gh", "release", "view", tag, check=False).returncode == 0:
         sys.exit(f"{tag} is already released: raise VERSION in server.py.")
     sys.argv = [sys.argv[0]]
