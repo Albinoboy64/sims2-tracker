@@ -183,6 +183,20 @@ class PortTests(unittest.TestCase):
         self.assertIn("int first = 8722, n;", src)
         self.assertIn("p < first + 78", src)   # 8722..8799: the range scratch trackers keep off
 
+    def test_the_starting_page_moves_on_without_asking_the_tracker(self):
+        """6.90: Edge 158 won't let the "Starting..." page (a file on disk) read the tracker's /api/ping answer
+        (Cross-Origin-Resource-Policy), so the window waited for ever. The launcher now writes "ready" into
+        starting-port.js once its tracker answers, and the page goes on when it sees it. Checked by hand in Edge 158:
+        without "ready" the page stays put, with it the tracker page opens."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "tools", "build_portable.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("if (window.TRACKER_READY) { location.replace(url); return; }", src)
+        self.assertIn('"window.TRACKER_PORT=" + port + ";window.TRACKER_READY=1;"', src)
+        start = src.index('string problem = Start(py, server, port, data, out srv, out token);')
+        self.assertLess(src.index("MarkReady(data, port);", start), src.index("finally { if (mine) one.ReleaseMutex(); }", start))
+        self.assertIn("if (shown) MarkReady(data, port);", src)   # a second launcher's window, while the first starts it
+
     def test_home_id_ignores_case_slashes_and_a_trailing_slash(self):
         self.assertEqual(server.home_id("C:\\Owner\\Sims 2 Tracker\\data\\"), server.home_id("c:/owner/sims 2 tracker/DATA"))
         self.assertNotEqual(server.home_id(r"C:\Owner\data"), server.home_id(r"C:\Owner\data2"))

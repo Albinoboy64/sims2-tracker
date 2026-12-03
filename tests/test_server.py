@@ -215,6 +215,20 @@ class ServerTests(TempCase):
         self.assertEqual(self.req("GET", "/api/ping", headers={"Sec-Fetch-Site": "same-origin"})[0], 200)
         self.assertEqual(self.req("GET", "/api/ping", headers={"Sec-Fetch-Site": "none"})[0], 200)
 
+    def test_the_window_can_open_the_page_from_the_starting_page(self):
+        """6.90: the "Starting..." page is a file on disk, so Edge sends its move to the tracker as cross-site. Opening
+        the page as a whole window is allowed (no data in it); anything else from there is still refused."""
+        nav = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+        code, body = self.req("GET", "/", headers=nav)
+        self.assertEqual(code, 200)
+        self.assertIn(b"<html", body[:2000].lower())
+        self.assertEqual(self.req("GET", "/index.html", headers=nav)[0], 200)
+        for path, h in (("/", {**nav, "Sec-Fetch-Dest": "iframe"}), ("/", {**nav, "Sec-Fetch-Mode": "no-cors"}),
+                        ("/", {"Sec-Fetch-Site": "cross-site"}), ("/api/ping", nav), ("/api/hoods", nav),
+                        ("/", {**nav, "Host": "evil.example:80"})):
+            self.assertEqual(self.req("GET", path, headers=h)[0], 403, (path, h))
+        self.assertEqual(self.req("POST", "/api/rescan", body={}, headers=nav)[0], 403)
+
     def test_error_pages_have_the_safety_headers(self):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         c.request("OPTIONS", "/api/quit", headers={"Host": f"127.0.0.1:{self.port}"})

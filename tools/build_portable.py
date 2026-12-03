@@ -179,10 +179,13 @@ static class Program
                 {
                     // already running (or another launcher is still starting it): just show it
                     if (up == null) port = ReadPort(portFile);
-                    if (OpenWindow(port, data, up == null) == null && up == null)
+                    bool shown = OpenWindow(port, data, up == null) != null;
+                    if (up == null)
                     {
+                        // the other launcher's tracker is still starting: wait for it, then tell the starting page
+                        // (opening it here wrote a fresh starting-port.js, without the other launcher's "ready")
                         for (int i = 0; i < 150 && Ping(port) == null; i++) Thread.Sleep(200);
-                        OpenWindow(port, data, false);
+                        if (shown) MarkReady(data, port); else OpenWindow(port, data, false);
                     }
                     return 0;
                 }
@@ -196,6 +199,7 @@ static class Program
                     Fail(problem);
                     return 1;
                 }
+                MarkReady(data, port);   // the starting page moves on to the tracker
             }
             finally { if (mine) one.ReleaseMutex(); }
             if (win == null)
@@ -486,7 +490,10 @@ static class Program
     }
 
     // A small page in the data folder that shows "Starting Sims 2 Tracker..." and moves on to the tracker as soon as
-    // it answers, so a window appears at once. It reads the address from starting-port.js each try.
+    // it's ready, so a window appears at once. It re-reads starting-port.js every moment: the address, and "ready",
+    // which the launcher adds once its tracker answers (MarkReady). Edge 158 and later won't let a page on disk read
+    // the tracker's answer (its Cross-Origin-Resource-Policy header), so the page can't find out by asking it
+    // (it still tries, for older browsers); the window used to wait on "Starting..." for ever (2026-12-03).
     static string StartingPage(string data, int port)
     {
         string page = Path.Combine(data, "starting.html");
@@ -497,6 +504,12 @@ static class Program
             return new Uri(page).AbsoluteUri;
         }
         catch { return null; }
+    }
+
+    static void MarkReady(string data, int port)
+    {
+        try { File.WriteAllText(Path.Combine(data, "starting-port.js"), "window.TRACKER_PORT=" + port + ";window.TRACKER_READY=1;"); }
+        catch { }
     }
 
     const string STARTING_HTML = @"<!DOCTYPE html><html lang=""en-GB""><head><meta charset=""utf-8""><title>Sims 2 Tracker</title>
@@ -513,6 +526,7 @@ function next() {
   s.onload = s.onerror = function () {
     s.remove();
     var url = 'http://127.0.0.1:' + (window.TRACKER_PORT || 8722) + '/';
+    if (window.TRACKER_READY) { location.replace(url); return; }
     fetch(url + 'api/ping', {mode: 'no-cors', cache: 'no-store'}).then(function () { location.replace(url); }, function () {
       if (Date.now() - t0 > 60000) document.getElementById('hint').textContent =
         'This is taking longer than usual. If nothing happens, close this window and open Sims 2 Tracker again.';

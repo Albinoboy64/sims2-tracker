@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.89"
+VERSION = "6.90"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -1212,6 +1212,17 @@ class Handler(BaseHTTPRequestHandler):
         except (ConnectionError, OSError):
             pass  # the window closed or reloaded mid-reply; nothing to do
 
+    def _opening_the_page(self, path):
+        """The tracker's window opening its page from the "Starting Sims 2 Tracker..." page, a file on disk: Edge
+        counts that as coming from another site, so _trusted says no and the window showed "forbidden" (Edge 158,
+        2026-12-03). Opening the page itself is allowed from anywhere, like following a link: only the page (no
+        data), only as a whole window (navigate + document; it can't be framed, X-Frame-Options), and only by the
+        tracker's own address (Host). Everything the page then asks for is checked by _trusted as before."""
+        port = self.server.server_address[1]
+        h = self.headers
+        return (path in ("/", "/index.html") and h.get("Host", "") in {f"localhost:{port}", f"127.0.0.1:{port}"}
+                and h.get("Sec-Fetch-Mode") == "navigate" and h.get("Sec-Fetch-Dest") == "document")
+
     def _trusted(self, write):
         """Only the tracker's own page may use it, so other websites you have open
         can't read your data or send it commands (Host check stops DNS rebinding;
@@ -2177,7 +2188,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         path, qs = url.path, parse_qs(url.query)
-        if not self._trusted(write=False):
+        if not self._trusted(write=False) and not self._opening_the_page(path):
             return self._send(403, {"error": "forbidden"})
         self.watcher.last_contact = time.time()
         try:

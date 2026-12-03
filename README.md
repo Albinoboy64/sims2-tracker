@@ -676,7 +676,11 @@ data folder.
   program already uses that one) and only answers requests from its own page on
   this computer. Each tracker says which data folder it belongs to (`home` in
   `/api/ping`), so Sims 2 Tracker.exe only ever opens its own folder's tracker,
-  never another copy of the tracker that happens to have the port.
+  never another copy of the tracker that happens to have the port. The window
+  opens on a small "Starting Sims 2 Tracker..." page on disk, which moves on
+  once the launcher marks the tracker ready in `data\starting-port.js` (Edge 158
+  and later won't let that page read the tracker's answers itself). Opening the
+  tracker's page from there is the one request allowed from outside its own page.
 - Files: `server.py` (web page and save watcher), `phone.py` and `phone.html`
   (the phone view: a separate, read-only server on port 8780 or the next free one,
   answering only home-network addresses, asked for by IP, with its key in the
