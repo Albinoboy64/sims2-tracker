@@ -157,8 +157,8 @@ def clock_text(c):
 
 
 def for_hood(snap, inst_id, hood_of):
-    """The page's view of a snapshot: which neighborhood (by the Sims' character names), and their live fields by
-    GUID. `hood_of(key)` gives the stored neighborhood ({"sims", "families", "lots"}) or None."""
+    """The page's view of a snapshot: which neighbourhood (by the Sims' character names), and their live fields by
+    GUID. `hood_of(key)` gives the stored neighbourhood ({"sims", "families", "lots"}) or None."""
     folders = [s["hood"] for s in snap["sims"] if s["hood"]]
     folder = max(set(folders), key=folders.count) if folders else None
     key = f"{inst_id}~{folder}" if folder else None

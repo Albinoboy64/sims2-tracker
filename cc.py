@@ -98,7 +98,7 @@ def scan_downloads(folder):
 
 
 def check(hood_dir, location, game, names=None, progress=None):
-    """Custom content in one neighborhood. `game` = (parts, groups) from GameParts.ready().
+    """Custom content in one neighbourhood. `game` = (parts, groups) from GameParts.ready().
     `names` = {guid: (first, last)}. Returns a summary for the page."""
     parts, groups = game
     dl = scan_downloads(os.path.join(location, "Downloads"))

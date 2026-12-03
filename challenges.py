@@ -403,7 +403,7 @@ _INDEXES = {}     # id(History list) -> (list, length, by field, by subject, sav
 
 @dataclasses.dataclass
 class Ctx:
-    """What scoring reads: the neighborhood's Sims {guid: sim}, its History rows (past rows included), households,
+    """What scoring reads: the neighbourhood's Sims {guid: sim}, its History rows (past rows included), households,
     the player's notes {guid: {field: value}}, installed packs and the time now."""
     sims: dict
     changes: list

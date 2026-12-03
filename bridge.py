@@ -126,7 +126,7 @@ FOLDER_CODE = re.compile(r"^([A-Za-z]\d{3})_[A-Za-z]+\d+ - ")   # "N001_User0001
 
 
 def folder_of(name):
-    """The neighborhood folder code in a Sim's object name, or None (NPCs' names have none)."""
+    """The neighbourhood folder code in a Sim's object name, or None (NPCs' names have none)."""
     m = FOLDER_CODE.match(name) if isinstance(name, str) else None
     return m.group(1).upper() if m else None
 
@@ -142,7 +142,7 @@ _SESSIONS = {}   # session.jsonl path -> (size, modified, lines read): read agai
 
 def read_sessions(user_dir):
     """[{"t", "event"}] with real times, from session.jsonl. Bridge 3's "lot_ready" lines also carry
-    "family", "lot" and "folder" (the neighborhood folder code from a household Sim's name). Every challenge
+    "family", "lot" and "folder" (the neighbourhood folder code from a household Sim's name). Every challenge
     request asks for these, so the lines are kept until the file's size or modified time changes."""
     path = os.path.join(user_dir, FOLDER, "session.jsonl")
     try:
@@ -170,7 +170,7 @@ def read_sessions(user_dir):
 
 
 def lot_visits(sessions, folder):
-    """[{"t", "family", "lot", "end"}]: each lot visit in one neighborhood (its folder code), from its lot_ready line to the
+    """[{"t", "family", "lot", "end"}]: each lot visit in one neighbourhood (its folder code), from its lot_ready line to the
     next lot, neighbourhood or game start (end None: no such line yet, the game may still be on that lot)."""
     out = []
     for i, s in enumerate(sessions):
@@ -185,7 +185,7 @@ def read_events(user_dir):
     """Bridge 3's events.jsonl, checked line by line (a bad line is skipped): a Sim Shrink arriving
     {"t", "event": "npc", "type", "nid", "name", "family", "lot", "folder"} and an aspiration change on the lot
     {"t", "event": "aspiration", "nid", "name", "old", "new", "age", "family", "lot", "folder"}. "folder" is the
-    neighborhood's folder code: from the Sim's name, else from the household Sim named with it ("near"), else from
+    neighbourhood's folder code: from the Sim's name, else from the household Sim named with it ("near"), else from
     the lot_ready line of that lot visit. Oldest first."""
     ready = [s for s in read_sessions(user_dir) if s["event"] in ("lot_loaded", "lot_ready", "hood_loaded", "game_started")]
     out = []

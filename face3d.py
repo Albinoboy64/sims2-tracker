@@ -112,7 +112,7 @@ def gz_props(d):
     length, name, value (u32 length + text, a float, or a u32). Each name is read exactly by its length (the
     byte after it can look like part of a name: a 36-character ID's length byte is "$").
     The XML form (Maxis's own Sims that the game hasn't saved again, e.g. in the Legacy Collection's first
-    neighborhoods: <AnyUint32 key="gender" ...>1</AnyUint32>) is read too."""
+    neighbourhoods: <AnyUint32 key="gender" ...>1</AnyUint32>) is read too."""
     out = {}
     if d[:64].lstrip().startswith(b"<"):
         for m in re.finditer(rb'<Any(\w+)\s+key="([a-z][a-z0-9_$?]*)"[^>]*>([^<]*)</Any\w+>', d):
@@ -1204,7 +1204,7 @@ def turn_head(mesh, V, N, turns):
 
 def face_normals(head, V, keep=None):
     """The game's shading directions for a face it has built, exactly as it stores them (checked on every Sim's
-    stored face meshes in two neighborhoods: 213,371 points of 401 faces, all alike): each point's is the
+    stored face meshes in two neighbourhoods: 213,371 points of 401 faces, all alike): each point's is the
     average of the unit normals of the triangles it's in, except the points of the face rig's "normals" mask
     (`keep`, a set of point numbers: the rim where the face meets the scalp and neck, and around the eyes and
     mouth), which keep the plain head's own normal. A point only in triangles of no size gets none (0, 0, 0),
@@ -1383,7 +1383,7 @@ class FaceModel:
     def settings(self, sex, offsets, age=3):
         """Fit a face's offsets from its plain head as a mix of templates and sliders (ridge). The matrix to
         solve is the same for every face of an age and sex, so it's inverted once and kept: each fit is then
-        one sum per template or slider (a whole neighborhood's faces fit several times faster)."""
+        one sum per template or slider (a whole neighbourhood's faces fit several times faster)."""
         names, cols, G = self.basis(age, sex)
         key = (3 if age in (4, 7) else age, sex)
         inv = self.__dict__.setdefault("_inverse", {})
@@ -3087,7 +3087,7 @@ def _file_guid(f):
 
 
 def hood_characters(hood_dir):
-    """{guid (8 hex digits): character file} for every Sim in a neighborhood."""
+    """{guid (8 hex digits): character file} for every Sim in a neighbourhood."""
     out = {}
     for f in glob.glob(os.path.join(hood_dir, "Characters", "*.package")):
         try:
@@ -3212,7 +3212,7 @@ class Lookalikes:
             return None
 
     def shapes(self, hood_dir, progress=None):
-        """{guid: shape} for every Sim in the neighborhood with a stored adult face."""
+        """{guid: shape} for every Sim in the neighbourhood with a stored adult face."""
         with self.lock:
             if self._cache is None:
                 self._load()
@@ -3308,7 +3308,7 @@ def _fill_shapes_in_parallel(self, files, progress=None):
 
 def nearest(shapes, guid, limit=60):
     """[[guid, distance]] of the faces nearest this Sim's, nearest first, and the distances that count as
-    very alike / alike / a bit alike in this neighborhood (the closest 2%, 6% and 15% of all pairs)."""
+    very alike / alike / a bit alike in this neighbourhood (the closest 2%, 6% and 15% of all pairs)."""
     me = shapes.get(guid)
     if me is None:
         return None, None

@@ -1,6 +1,6 @@
-"""Read-only neighborhood health check.
+"""Read-only neighbourhood health check.
 
-Looks for the usual warning signs of a damaged ("corrupted") Sims 2 neighborhood,
+Looks for the usual warning signs of a damaged ("corrupted") Sims 2 neighbourhood,
 most often left behind by deleting Sims or households with outside tools:
 household members with no character file, the same Sim twice, broken family-tree
 links, leftover relationships to Sims who no longer exist, and data that can't
@@ -28,14 +28,14 @@ def check_neighborhood(hood_dir):
     findings = []
     pkg_paths = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))
     if not pkg_paths:
-        return [{"level": "warn", "title": "No neighborhood file", "detail": "This folder has no neighborhood file.",
-                 "advice": "If the game can't open this neighborhood, restore it from a backup.", "names": []}]
+        return [{"level": "warn", "title": "No neighbourhood file", "detail": "This folder has no neighbourhood file.",
+                 "advice": "If the game can't open this neighbourhood, restore it from a backup.", "names": []}]
     try:
         p = open_cached(pkg_paths[0])
     except Exception as e:  # noqa: BLE001
-        return [{"level": "warn", "title": "The neighborhood file can't be opened",
+        return [{"level": "warn", "title": "The neighbourhood file can't be opened",
                  "detail": f"The tracker couldn't read it ({e}).",
-                 "advice": "Don't play this neighborhood until you've made a backup. If the game also struggles with it, restore it from a backup.",
+                 "advice": "Don't play this neighbourhood until you've made a backup. If the game also struggles with it, restore it from a backup.",
                  "names": []}]
 
     # 1. data that can't be read
@@ -49,7 +49,7 @@ def check_neighborhood(hood_dir):
     if bad:
         findings.append({"level": "warn", "title": "Some data can't be read",
                          "count": sum(bad.values()), "detail": "Unreadable records: " + ", ".join(f"{n} {k}" for k, n in bad.items()) + ".",
-                         "advice": "This can mean the file is damaged. Back up the neighborhood before playing, and watch for odd behaviour in game.",
+                         "advice": "This can mean the file is damaged. Back up the neighbourhood before playing, and watch for odd behaviour in game.",
                          "names": []})
 
     # character files
@@ -67,7 +67,7 @@ def check_neighborhood(hood_dir):
     if dupes:
         findings.append({"level": "warn", "title": "The same Sim appears more than once", "count": len(dupes),
                          "detail": f"{len(dupes)} Sim{'s have' if len(dupes) > 1 else ' has'} more than one character file.",
-                         "advice": "Duplicate Sims are a known sign of neighborhood damage. Keep a backup and avoid moving these Sims in or out until you've checked them in game.",
+                         "advice": "Duplicate Sims are a known sign of neighbourhood damage. Keep a backup and avoid moving these Sims in or out until you've checked them in game.",
                          "names": [_name(names, g) for g in dupes][:20]})
 
     # Sim records
@@ -89,8 +89,8 @@ def check_neighborhood(hood_dir):
     twice = [g for g, insts in guid_to_inst.items() if len(insts) > 1]
     if twice:
         findings.append({"level": "warn", "title": "A Sim has two records", "count": len(twice),
-                         "detail": f"{len(twice)} Sim{'s have' if len(twice) > 1 else ' has'} two separate records in the neighborhood.",
-                         "advice": "This is a known corruption sign. Keep a backup of this neighborhood before playing on.",
+                         "detail": f"{len(twice)} Sim{'s have' if len(twice) > 1 else ' has'} two separate records in the neighbourhood.",
+                         "advice": "This is a known corruption sign. Keep a backup of this neighbourhood before playing on.",
                          "names": [_name(names, g) for g in twice][:20]})
 
     # households
@@ -115,13 +115,13 @@ def check_neighborhood(hood_dir):
                 no_file.append(g)
     if missing_members:
         findings.append({"level": "warn", "title": "A household lists a Sim who doesn't exist", "count": len(missing_members),
-                         "detail": f"{len(missing_members)} household member{'s are' if len(missing_members) > 1 else ' is'} missing from the neighborhood.",
+                         "detail": f"{len(missing_members)} household member{'s are' if len(missing_members) > 1 else ' is'} missing from the neighbourhood.",
                          "advice": "Usually caused by deleting a Sim outside the game. The household may behave oddly. Back up before playing it.",
                          "names": []})
     if no_file:
         findings.append({"level": "warn", "title": "A household member has no character file", "count": len(no_file),
                          "detail": f"{len(no_file)} Sim{'s' if len(no_file) > 1 else ''} in households have no character file.",
-                         "advice": "The game needs these files to load the Sim. Back up the neighborhood and check these Sims in game.",
+                         "advice": "The game needs these files to load the Sim. Back up the neighbourhood and check these Sims in game.",
                          "names": [_name(names, g) for g in no_file][:20]})
     in_two = [g for g, fams in member_of.items() if len(set(fams)) > 1]
     if in_two:
@@ -149,8 +149,8 @@ def check_neighborhood(hood_dir):
             tree_unreadable = True
     if tree_unreadable and "family tree" not in bad:   # readable, but not laid out as expected
         findings.append({"level": "warn", "title": "The family tree can't be read",
-                         "count": 1, "detail": "The neighborhood's family-tree record isn't laid out the way the game normally writes it.",
-                         "advice": "This can mean the file is damaged. Back up the neighborhood before playing, and check family links in game.",
+                         "count": 1, "detail": "The neighbourhood's family-tree record isn't laid out the way the game normally writes it.",
+                         "advice": "This can mean the file is damaged. Back up the neighbourhood before playing, and check family links in game.",
                          "names": []})
     if broken_ties:
         findings.append({"level": "warn", "title": "Broken family-tree links", "count": broken_ties,
@@ -170,7 +170,7 @@ def check_neighborhood(hood_dir):
         # Not damage as such (the game may use a layout the tracker hasn't seen), but say so rather than
         # quietly showing no memories, inventories, badges or pregnancies for anyone here.
         findings.append({"level": "info", "title": "Memories and inventories can't be read",
-                         "detail": f"The tracker couldn't read this neighborhood's memories and inventories ({e}).",
+                         "detail": f"The tracker couldn't read this neighbourhood's memories and inventories ({e}).",
                          "advice": "Nothing is wrong with your game because of this, but the tracker can't show memories, "
                                    "talent badges, secondary aspirations or pregnancies here. Please report it on the "
                                    "tracker's GitHub page so it can learn this layout.",
@@ -178,7 +178,7 @@ def check_neighborhood(hood_dir):
     if left_rel or left_wants or left_mem:
         parts = [f"{n} {label}" for n, label in ((left_rel, "relationships"), (left_wants, "wants records"), (left_mem, "memory records")) if n]
         findings.append({"level": "info", "title": "Leftovers from Sims who are gone", "count": left_rel + left_wants + left_mem,
-                         "detail": "Found " + ", ".join(parts) + " belonging to Sims who are no longer in the neighborhood.",
+                         "detail": "Found " + ", ".join(parts) + " belonging to Sims who are no longer in the neighbourhood.",
                          "advice": "Usually harmless. These are typically left when Sims are removed outside the game.",
                          "names": []})
 
@@ -186,21 +186,21 @@ def check_neighborhood(hood_dir):
     orphans = [g for g in char_guids if g not in guid_to_inst]
     if orphans:
         findings.append({"level": "info", "title": "Spare character files", "count": len(orphans),
-                         "detail": f"{len(orphans)} character file{'s have' if len(orphans) > 1 else ' has'} no Sim in the neighborhood.",
+                         "detail": f"{len(orphans)} character file{'s have' if len(orphans) > 1 else ' has'} no Sim in the neighbourhood.",
                          "advice": "Usually harmless leftovers from Sims who were removed.",
                          "names": [_name(names, g) for g in orphans][:20]})
 
     # size
     if len(sims) > 1200:
-        findings.append({"level": "info", "title": "A very big neighborhood", "count": len(sims),
-                         "detail": f"This neighborhood has {len(sims)} Sims.",
-                         "advice": "Very large neighborhoods can make the game slower to load and save.",
+        findings.append({"level": "info", "title": "A very big neighbourhood", "count": len(sims),
+                         "detail": f"This neighbourhood has {len(sims)} Sims.",
+                         "advice": "Very large neighbourhoods can make the game slower to load and save.",
                          "names": []})
     return findings
 
 
 def check_location(location_path):
-    """Problems with neighborhood folders themselves (e.g. an empty Pleasantview folder)."""
+    """Problems with neighbourhood folders themselves (e.g. an empty Pleasantview folder)."""
     findings = []
     nb = os.path.join(location_path, "Neighborhoods")
     try:
@@ -217,19 +217,19 @@ def check_location(location_path):
         has_pkg = any(f.endswith("_Neighborhood.package") for f in files)
         if not has_pkg and e.name.lower() not in ("tutorial",) and (os.path.isdir(os.path.join(e.path, "Characters")) or not files):
             premade = e.name.upper() in ("N001", "N002", "N003")   # a game neighbourhood you removed: worth knowing, not a problem
-            findings.append({"level": "info" if premade else "warn", "title": f"Empty neighborhood folder: {e.name}",
-                             "detail": f"The folder {e.name} has no neighborhood file in it.",
+            findings.append({"level": "info" if premade else "warn", "title": f"Empty neighbourhood folder: {e.name}",
+                             "detail": f"The folder {e.name} has no neighbourhood file in it.",
                              # Checked in game (2026-12-01): The Sims 2 doesn't set up one removed neighborhood again by
                              # itself (only a whole new Neighborhoods folder), so moving the folder away doesn't bring it back.
-                             "advice": "If you don't play this neighborhood, the empty folder does no harm. If it's one that came with "
+                             "advice": "If you don't play this neighbourhood, the empty folder does no harm. If it's one that came with "
                                        "the game (Pleasantview is N001, Strangetown N002, Veronaville N003) and you want it back, put it "
-                                       "back from a backup: the game won't set up a single missing neighborhood again by itself. "
+                                       "back from a backup: the game won't set up a single missing neighbourhood again by itself. "
                                        "(The tracker never changes your files itself.)",
                              "names": []})
         elif has_pkg and not os.path.isdir(os.path.join(e.path, "Characters")):
             findings.append({"level": "warn", "title": f"Missing Characters folder: {e.name}",
-                             "detail": f"The neighborhood in {e.name} has no Characters folder.",
-                             "advice": "The game keeps every Sim's character file there. Restore this neighborhood from a backup if Sims are missing.",
+                             "detail": f"The neighbourhood in {e.name} has no Characters folder.",
+                             "advice": "The game keeps every Sim's character file there. Restore this neighbourhood from a backup if Sims are missing.",
                              "names": []})
     games = {}
     for e in entries:
@@ -244,9 +244,9 @@ def check_location(location_path):
     if len(games) > 1:
         main = max(games, key=lambda g: len(games[g]))
         odd = [f"{n} ({g})" for g, ns in games.items() if g != main for n in ns]
-        findings.append({"level": "warn", "title": "Neighborhoods last saved by different games",
-                         "detail": f"Most neighborhoods here were last saved by {main}, but " + ", ".join(odd) + ".",
-                         "advice": "A neighborhood copied in from another copy of the game can be missing that game's packs "
+        findings.append({"level": "warn", "title": "Neighbourhoods last saved by different games",
+                         "detail": f"Most neighbourhoods here were last saved by {main}, but " + ", ".join(odd) + ".",
+                         "advice": "A neighbourhood copied in from another copy of the game can be missing that game's packs "
                                    "or custom content. If you moved it on purpose and it plays fine, there's nothing to do.",
                          "names": []})
     return findings
@@ -263,7 +263,7 @@ _baseline_cache = {}
 
 
 def _template_index(roots=None):
-    """The game's original copies of its premade neighborhoods in these installs (default every one):
+    """The game's original copies of its premade neighbourhoods in these installs (default every one):
     {folder: path, name: path}."""
     key = tuple(roots) if roots is not None else None
     with _templates_lock:
@@ -273,7 +273,7 @@ def _template_index(roots=None):
 
 
 def _own_roots(hood_dir):
-    """The installs of a neighborhood's own edition (its save folder is two folders up), so the Ultimate
+    """The installs of a neighbourhood's own edition (its save folder is two folders up), so the Ultimate
     Collection's saves compare with its originals, not the Legacy Collection's."""
     import discovery
     location = os.path.dirname(os.path.dirname(os.path.normpath(hood_dir)))
@@ -294,7 +294,7 @@ def _find_templates(roots=None):
 
 
 def check_with_baseline(hood_dir, name=None):
-    """Findings for a neighborhood, marking anything the game's own original copy
+    """Findings for a neighbourhood, marking anything the game's own original copy
     already had as "came with the game" (EA's premades ship with some leftovers)."""
     findings = check_neighborhood(hood_dir)
     idx = _template_index(_own_roots(hood_dir))
@@ -318,7 +318,7 @@ def check_with_baseline(hood_dir, name=None):
         if f.get("count", 1) <= had:
             f["level"] = "info"
             f["shipped"] = True
-            f["advice"] = ("The game's own copy of this neighborhood already has this, so it came with the game and "
+            f["advice"] = ("The game's own copy of this neighbourhood already has this, so it came with the game and "
                            "isn't something you did. It's normal and safe to ignore.")
         else:
             f["detail"] += f" (The game's original copy has {had}; this one has {f.get('count')}.)"

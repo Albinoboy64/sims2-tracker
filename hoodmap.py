@@ -1,10 +1,10 @@
-"""Neighborhood map (read-only): the land, water, roads, bridges, trees and lots of a neighborhood,
+"""Neighbourhood map (read-only): the land, water, roads, bridges, trees and lots of a neighbourhood,
 and who lived where over time.
 
-Everything a map needs is in the neighborhood's own file, the same way for main neighborhoods, the
+Everything a map needs is in the neighbourhood's own file, the same way for main neighbourhoods, the
 areas attached to them (University, Downtown, shopping districts, vacation spots, the secret society,
-the magic realm) and custom neighborhoods. Worked out on 2026-12-01 from three saves and the game's 13
-neighborhood templates, every one read to its last byte:
+the magic realm) and custom neighbourhoods. Worked out on 2026-12-01 from three saves and the game's 13
+neighbourhood templates, every one read to its last byte:
 
 - 0xABCB5DA4, the land: version, 128, 128, water level (float), terrain type ("Temperate", "Desert",
   "Concrete"...), then 129 x 129 heights (floats, 10 world units apart, x changing fastest).
@@ -14,8 +14,8 @@ neighborhood templates, every one read to its last byte:
   then the tile's corners.
 - 0x0BF999E7, one record per lot (SimPE's "LTXT" layout): size, type, the road's side in the lot's own
   frame, name, description ... then a corner x, y (in 10-unit tiles), elevation, lot number and which
-  side of the lot the road is on in the neighborhood. With the corner rule in LOT_SIDE, 299 of the 306
-  lots in those neighborhoods sit beside their road without crossing one (the rest cross a road end).
+  side of the lot the road is on in the neighbourhood. With the corner rule in LOT_SIDE, 299 of the 306
+  lots in those neighbourhoods sit beside their road without crossing one (the rest cross a road end).
 
 Shown the way the game's camera looks at it: Belladonna Cove's sea at the bottom and its "East" lots
 on the right (checked against teoalida.com's area list), which is the file's x axis reversed.
@@ -164,7 +164,7 @@ _CACHE_LOCK = threading.Lock()
 
 
 def read_map(path):
-    """Everything to draw one neighborhood or area file, read again only when the game changes the file."""
+    """Everything to draw one neighbourhood or area file, read again only when the game changes the file."""
     st = os.stat(path)
     key = (st.st_mtime_ns, st.st_size)
     with _CACHE_LOCK:
@@ -188,7 +188,7 @@ AREA_FILE = re.compile(r"_(University|Downtown|Vacation|Suburb)(\d*)\.package$",
 
 
 def area_files(hood_dir, prefix):
-    """[(key, file name)]: "main" for the neighborhood itself, then each attached area that has lots."""
+    """[(key, file name)]: "main" for the neighbourhood itself, then each attached area that has lots."""
     out = [("main", f"{prefix}_Neighborhood.package")]
     import sims2data
     for a in sims2data.attached_areas(hood_dir, prefix):
@@ -463,7 +463,7 @@ def state_from_data(data):
 
 
 def _state_from_package(p, area_pkgs):
-    """The same from a neighborhood file (e.g. out of a backup): lots, and households with their members."""
+    """The same from a neighbourhood file (e.g. out of a backup): lots, and households with their members."""
     lots_now = {}
     for q in [p] + area_pkgs:
         for e in q.of_type(T_LOT_INFO):
@@ -521,7 +521,7 @@ def _state_from_package(p, area_pkgs):
 
 
 def state_from_backup(zip_path):
-    """Who lived where in a backup zip (only the neighborhood's own files are read, in memory)."""
+    """Who lived where in a backup zip (only the neighbourhood's own files are read, in memory)."""
     with zipfile.ZipFile(zip_path) as z:
         names = z.namelist()
         main = next((n for n in names if n.count("/") == 1 and n.endswith("_Neighborhood.package")), None)

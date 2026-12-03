@@ -180,7 +180,7 @@ HISTORY = 200   # changes sent to the phone; it shows 50 at a time with Show old
 
 
 def slim(data, history, labels):
-    """What the phone page shows of one neighborhood: households and their Sims, up next, and recent changes."""
+    """What the phone page shows of one neighbourhood: households and their Sims, up next, and recent changes."""
     sims = {s["guid"]: s for s in data.get("sims", [])}
     fams = []
     for f in data.get("families", []):
@@ -302,7 +302,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
             if m:
                 key = unquote(m.group(1))
                 if key not in {h["id"] for h in shown}:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 data = ph.store.hood(key)
                 import db
                 return self._send(200, slim(data, ph.store.history(key, None, HISTORY), db.LABELS))

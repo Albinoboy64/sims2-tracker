@@ -325,11 +325,11 @@ class FolderCheckTests(TempCase):
         with open(os.path.join(self.hoods_dir, "N003", "N003_Neighborhood.package"), "w") as f:
             f.write("x")                                                      # no Characters folder
         found = {f["title"]: f for f in health.check_location(self.game)}
-        self.assertEqual(sorted(found), ["Empty neighborhood folder: N002", "Missing Characters folder: N003"])
+        self.assertEqual(sorted(found), ["Empty neighbourhood folder: N002", "Missing Characters folder: N003"])
         # checked in game: removing one neighborhood's folder does not make the game set it up again
-        self.assertNotIn("set up the original", found["Empty neighborhood folder: N002"]["advice"])
+        self.assertNotIn("set up the original", found["Empty neighbourhood folder: N002"]["advice"])
         # a game neighbourhood's empty folder is worth knowing, not a problem (it doesn't count on the badge)
-        self.assertEqual(found["Empty neighborhood folder: N002"]["level"], "info")
+        self.assertEqual(found["Empty neighbourhood folder: N002"]["level"], "info")
         self.assertEqual(found["Missing Characters folder: N003"]["level"], "warn")
 
 

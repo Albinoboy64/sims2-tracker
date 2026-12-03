@@ -949,7 +949,7 @@
                  rels: [["0000a001", "0000a002", 77, 66, 0]], new: []};
       liveChanged(); setStatus();
       ok(/Playing now: the Test household at 1 Test Lane$/.test(q("#status").textContent), "status: " + q("#status").textContent);
-      ok(/🕐 5:02 pm/.test(q("#stClock").textContent) && !q("#stClock").closest("[role=status], [aria-live]"), "the game clock is beside the status, not announced: " + q("#stClock").textContent);
+      ok(/· 5:02 pm/.test(q("#stClock").textContent) && !q("#stClock").closest("[role=status], [aria-live]"), "the game clock is beside the status, not announced: " + q("#stClock").textContent);
       openPanel({kind: "sim", guid: "0000a001"});
       await until(() => /Live from the game/.test(q("#dBody").textContent), "the live section");
       ok(q("#dBody .bar.need.low") && /live from the game/.test(q("#dHead").textContent), "a low need is marked, and the header says live");

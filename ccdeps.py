@@ -51,7 +51,7 @@ def downloads_index(folder):
 
 
 def _lot_names(hood_dir, prefix):
-    """{lot id: lot name} from the neighborhood file (empty if it can't be read)."""
+    """{lot id: lot name} from the neighbourhood file (empty if it can't be read)."""
     try:
         import hoodmap
         return {lot["id"]: lot["name"] for lot in hoodmap.read_map(os.path.join(hood_dir, f"{prefix}_Neighborhood.package"))["lots"]}
@@ -60,8 +60,8 @@ def _lot_names(hood_dir, prefix):
 
 
 def dependents(location, index, hood_names=None):
-    """{Downloads file: {"sims": [(neighborhood, Sim)], "lots": [(neighborhood, lot, object)]}} for every
-    neighborhood in a game's save folder. `hood_names` maps a neighborhood folder to its name."""
+    """{Downloads file: {"sims": [(neighbourhood, Sim)], "lots": [(neighbourhood, lot, object)]}} for every
+    neighbourhood in a game's save folder. `hood_names` maps a neighbourhood folder to its name."""
     from dbpf import qfs_decompress
     import sims2data
     out = {}

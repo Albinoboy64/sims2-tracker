@@ -1,11 +1,11 @@
-"""Old copies of a neighborhood, to fill in its history from before the tracker started.
+"""Old copies of a neighbourhood, to fill in its history from before the tracker started.
 
-Many players keep copies of their saves: a copied neighborhood folder, a copied Neighborhoods folder, or a
-zip of either. Each copy is a snapshot of the neighborhood on the day it was made. Read in date order and
+Many players keep copies of their saves: a copied neighbourhood folder, a copied Neighborhoods folder, or a
+zip of either. Each copy is a snapshot of the neighbourhood on the day it was made. Read in date order and
 compared one after another (the same comparison the tracker makes after each save), they give the History
 tab real dates, the Stats charts earlier points and the map's time slider earlier steps.
 
-Read-only: copies are only read. A zipped copy's neighborhood file and character files are unpacked into a
+Read-only: copies are only read. A zipped copy's neighbourhood file and character files are unpacked into a
 work folder in the tracker's data folder (removed afterwards); nothing is ever written where the copy is.
 """
 import os
@@ -29,8 +29,8 @@ def _code_re(code):
 
 
 def find_copies(root, code):
-    """Every copy of neighborhood `code` (e.g. "E001") in a folder or zip: [{"kind": "folder"|"zip", "path",
-    "entry" (zip: the neighborhood file's path inside it), "date", "label"}], oldest first."""
+    """Every copy of neighbourhood `code` (e.g. "E001") in a folder or zip: [{"kind": "folder"|"zip", "path",
+    "entry" (zip: the neighbourhood file's path inside it), "date", "label"}], oldest first."""
     want, out = _code_re(code), []
 
     def from_zip(path):
@@ -74,7 +74,7 @@ def _forget(prefix):
 
 
 def read_copy(copy, work):
-    """The neighborhood as it was in this copy (sims2data.load_neighborhood's result)."""
+    """The neighbourhood as it was in this copy (sims2data.load_neighborhood's result)."""
     if copy["kind"] == "folder":
         try:
             return sims2data.load_neighborhood(copy["path"])

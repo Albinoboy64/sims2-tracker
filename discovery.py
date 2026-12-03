@@ -1,7 +1,7 @@
 """Find every Sims 2 "location" on this PC.
 
 A location is a Sims 2 user folder: the folder that holds a `Neighborhoods`
-folder with at least one saved neighborhood (`<id>/<id>_Neighborhood.package`).
+folder with at least one saved neighbourhood (`<id>/<id>_Neighborhood.package`).
 People can have several: the Ultimate Collection, the original game, the Legacy
 Collection, OneDrive copies, backups on another drive, or folders made with the
 game's -userdir switch.
@@ -72,7 +72,7 @@ def documents_folders():
 
 
 def is_location(folder):
-    """True if `folder` holds a Neighborhoods folder with at least one saved neighborhood."""
+    """True if `folder` holds a Neighborhoods folder with at least one saved neighbourhood."""
     nb = os.path.join(folder, "Neighborhoods")
     if not os.path.isdir(nb) or _is_template(folder):
         return False
@@ -94,7 +94,7 @@ def _is_template(path):
 
 
 def location_for(path):
-    """Accept a location folder, its Neighborhoods folder, or one neighborhood folder."""
+    """Accept a location folder, its Neighborhoods folder, or one neighbourhood folder."""
     path = os.path.abspath(path)
     for cand in (path, os.path.dirname(path), os.path.dirname(os.path.dirname(path))):
         if is_location(cand):
@@ -370,7 +370,7 @@ def cached_installs(max_age=300):
 
 
 def own_installs(location, installs=None):
-    """The installs whose original neighborhoods belong with a save location: its own edition's install
+    """The installs whose original neighbourhoods belong with a save location: its own edition's install
     (install_for), or every install when its edition isn't installed."""
     installs = cached_installs() if installs is None else installs
     own = install_for(location, installs)

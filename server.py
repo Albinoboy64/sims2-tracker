@@ -2,11 +2,11 @@
 
 Usage:  server.py [extra Sims 2 folder ...] [--port 8722] [--data DIR] [--no-browser] [--exit-when-idle SECONDS]
 
-Finds every Sims 2 location on this PC by itself, watches their neighborhoods,
+Finds every Sims 2 location on this PC by itself, watches their neighbourhoods,
 and keeps everything in tracker.db (in the data folder): the latest state of
 every Sim, what you type in, your notes, and a history of what changed.
 The tracker only READS game files, with one exception you control: the Versions & Backups
-screen (hoodversions.py) swaps neighborhood folders in and out of the game when you ask it to.
+screen (hoodversions.py) swaps neighbourhood folders in and out of the game when you ask it to.
 """
 import argparse
 import base64
@@ -211,7 +211,7 @@ def game_open_error(what="the game reads these files while it runs"):
 
 
 def hood_stamp(hood_dir):
-    """Changes whenever the game writes the neighborhood or its characters."""
+    """Changes whenever the game writes the neighbourhood or its characters."""
     stamp = 0.0
     for name in os.listdir(hood_dir):
         # the main file, and the files of attached areas (University, Downtown, ...): the game rewrites
@@ -283,9 +283,9 @@ class Watcher(threading.Thread):
 
     def _bridge_events(self, now=None):
         """Bridge 3's events (a Sim Shrink arriving, an aspiration changing on the lot) become History rows
-        (source "game", field "event") in their neighborhood, found by the folder code in a Sim's name. A household
+        (source "game", field "event") in their neighbourhood, found by the folder code in a Sim's name. A household
         event's subject is "family:<id>" and counts only on the household's own lot; an aspiration change's subject
-        is the Sim (by neighbour id in the stored neighborhood). An event for a neighborhood, household or Sim the
+        is the Sim (by neighbour id in the stored neighbourhood). An event for a neighbourhood, household or Sim the
         tracker hasn't stored yet (new since the last save) waits for a save that has it, up to two days. Events in
         the same second as the last one read are read too; add_game_events keeps them from doubling."""
         now = now or time.time()
@@ -380,10 +380,10 @@ class Watcher(threading.Thread):
         return next((path for k, _, path in self._hood_dirs() if k == key), None)
 
     def backup_hood(self, key, path=None, auto=False):
-        """Back up one neighborhood now (waits for it). Returns (ok, message)."""
+        """Back up one neighbourhood now (waits for it). Returns (ok, message)."""
         path = path or self.hood_path(key)
         if not path:
-            return False, "That neighborhood isn't in your game's save folder right now."
+            return False, "That neighbourhood isn't in your game's save folder right now."
         if not self._backup_lock.acquire(blocking=False):
             return False, "A backup is already being made."
         self.backing_up = key
@@ -394,7 +394,7 @@ class Watcher(threading.Thread):
         Returns None if it started, or a message saying why not."""
         path = self.hood_path(key)
         if not path:
-            return "That neighborhood isn't in your game's save folder right now."
+            return "That neighbourhood isn't in your game's save folder right now."
         if not self._backup_lock.acquire(blocking=False):
             return "A backup is already being made."
         self.backing_up = key
@@ -429,7 +429,7 @@ class Watcher(threading.Thread):
             made = savebackup.make_backup(path, self.data_dir, key, name, keep=keep, check=check,
                                           should_stop=self.game_started if auto else None)
             self.store.set_setting("backup_stamp:" + key, stamp)
-            log.info("Neighborhood backup made: %s", made)
+            log.info("Neighbourhood backup made: %s", made)
             result = {"ok": True, "message": made, "at": time.time()}
             if kept:
                 result["kept"] = (f"{name}: {kept[0]} from your previous backup aren't there any more, so that backup "
@@ -452,7 +452,7 @@ class Watcher(threading.Thread):
             self.backup_result[key] = {"ok": False, "message": str(e), "at": time.time()}
             return False, str(e)
         except Exception:  # noqa: BLE001
-            log.exception("Neighborhood backup failed for %s", key)
+            log.exception("Neighbourhood backup failed for %s", key)
             self.backup_result[key] = {"ok": False, "message": "The backup couldn't be made. Details are in tracker.log.", "at": time.time()}
             return False, self.backup_result[key]["message"]
         finally:
@@ -460,7 +460,7 @@ class Watcher(threading.Thread):
             self._backup_lock.release()
 
     def _auto_backup(self):
-        """After you play (game closed), back up each neighborhood that has a save newer than its last backup."""
+        """After you play (game closed), back up each neighbourhood that has a save newer than its last backup."""
         if not self._auto_lock.acquire(blocking=False):
             return
         try:
@@ -494,7 +494,7 @@ class Watcher(threading.Thread):
             self._scan()
 
     def _hood_dirs(self):
-        """(key, folder, path) for every neighborhood in every watched location."""
+        """(key, folder, path) for every neighbourhood in every watched location."""
         out = []
         for inst in self.store.instances():
             if not inst["enabled"] or inst["hidden"] or not inst["available"]:
@@ -531,7 +531,7 @@ class Watcher(threading.Thread):
                 continue  # the game is probably still writing; catch it next round
             first_time = self.store.stamp(key) is None
             if first_time or len(todo) > 1:
-                self.progress = {"busy": True, "message": f"Reading neighborhood {n} of {len(todo)}…", "pct": round(100 * (n - 1) / len(todo))}
+                self.progress = {"busy": True, "message": f"Reading neighbourhood {n} of {len(todo)}…", "pct": round(100 * (n - 1) / len(todo))}
             try:
                 since = 0.0 if (first_time or self.store.outdated(key)) else (self.store.stamp(key) or 0.0)
                 data = sims2data.load_neighborhood(path, with_faces=True, faces_since=since)
@@ -1188,7 +1188,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
         if code == 400 and getattr(self, "_unknown_hood", False):   # the request named a neighborhood the tracker doesn't know
-            code, body = 404, {"error": "no such neighborhood"}   # the page knows this one
+            code, body = 404, {"error": "no such neighbourhood"}   # the page knows this one
         if code >= 400 and getattr(self, "_reading_body", False):
             self.close_connection = True   # a reply before the whole body was read: don't reuse the connection
         if isinstance(body, (dict, list)):
@@ -1246,7 +1246,7 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def _hood(self, raw):
-        """The neighborhood key in a request, or None if the tracker doesn't know it (the reply is then 404)."""
+        """The neighbourhood key in a request, or None if the tracker doesn't know it (the reply is then 404)."""
         key = unquote(raw)
         if not HOOD_KEY_RE.fullmatch(key) or self.store.stamp(key) is None:
             self._unknown_hood = True
@@ -1283,7 +1283,7 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def _live_hood(self, key):
-        """The stored neighborhood, for matching live data to its Sims (kept until the game saves it again)."""
+        """The stored neighbourhood, for matching live data to its Sims (kept until the game saves it again)."""
         stamp = self.store.stamp(key)
         got = self.app.live_hoods.get(key)
         if not got or got[0] != stamp:
@@ -1351,9 +1351,9 @@ class Handler(BaseHTTPRequestHandler):
             fam, founder = body.get("fam"), body.get("founder")
             ctx = self._challenge_ctx(hood)
             if not any(f["id"] == fam and f["household"] for f in ctx.families) or isinstance(fam, bool):
-                return 400, {"error": "That household isn't in this neighborhood."}
+                return 400, {"error": "That household isn't in this neighbourhood."}
             if founder is not None and founder not in ctx.sims:
-                return 400, {"error": "The founder isn't a Sim in this neighborhood."}
+                return 400, {"error": "The founder isn't a Sim in this neighbourhood."}
             try:
                 data = challenges.validate(challenges.new_challenge(fam, body.get("preset"), founder, time.time()))
             except ValueError as e:
@@ -1406,7 +1406,7 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def _first_born(self, hood=None, location=None):
-        """The First-Born fix state for the install that plays this neighborhood (or save location), with the mod
+        """The First-Born fix state for the install that plays this neighbourhood (or save location), with the mod
         files in its program folder ({"install": None} if there's no install)."""
         if hood is not None:
             hood_dir = self.watcher.hood_path(hood)
@@ -1451,7 +1451,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "bad request"})
         state = self._first_born(hood)
         if not state.get("install") or not state.get("location"):
-            return self._send(400, {"error": "No Sims 2 install was found on this PC for this neighborhood."})
+            return self._send(400, {"error": "No Sims 2 install was found on this PC for this neighbourhood."})
         mi = self.app.modinstall
         if action == "latest":
             try:
@@ -1539,7 +1539,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"error": "not found"})
         hood = self._hood(m.group(1))
         if not hood:
-            return self._send(404, {"error": "no such neighborhood"})
+            return self._send(404, {"error": "no such neighbourhood"})
         try:
             seed = int(qs.get("seed", ["1"])[0]) % 2_000_000_000
         except ValueError:
@@ -1565,7 +1565,7 @@ class Handler(BaseHTTPRequestHandler):
         sims = {s["guid"]: s for s in (h or {}).get("sims", [])}
         a, b = sims.get(m.group(2)), sims.get(m.group(3))
         if not hood_dir or not a or not b:
-            return self._send(404, {"error": "Those Sims aren't in this neighborhood any more."})
+            return self._send(404, {"error": "Those Sims aren't in this neighbourhood any more."})
         if carrier and carrier not in (a["guid"], b["guid"]):
             return self._send(400, {"error": "bad request"})
         kid = sims.get(firstborn) if firstborn else None   # First-Born mode: only a child of both of them
@@ -1590,7 +1590,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, out)
 
     def _old_copies(self, body):
-        """Read old copies of a neighborhood (a folder or zip the player picks in Windows' own picker; a typed
+        """Read old copies of a neighbourhood (a folder or zip the player picks in Windows' own picker; a typed
         path is never accepted) into its history, or take that history out again."""
         hood = self._hood(str(body.get("hood") or ""))
         action = body.get("action")
@@ -1601,14 +1601,14 @@ class Handler(BaseHTTPRequestHandler):
         if action == "forget":
             return self._send(200, {"removed": self.store.forget_copies(hood)})
         code = hood.split("~", 1)[1]
-        root = pick_folder("Choose the folder with your old copies of this neighborhood (copied folders or zips; it looks inside)") \
-            if action == "folder" else pick_file("Choose a zip with an old copy of this neighborhood", "Zip files (*.zip)\0*.zip\0\0")
+        root = pick_folder("Choose the folder with your old copies of this neighbourhood (copied folders or zips; it looks inside)") \
+            if action == "folder" else pick_file("Choose a zip with an old copy of this neighbourhood", "Zip files (*.zip)\0*.zip\0\0")
         if not root:
             return self._send(200, {"cancelled": True})
         key = "copies:" + hood
         prog = lambda pct, text: self.app.progress.__setitem__(key, {"pct": pct, "text": text})
         try:
-            prog(None, "Looking for copies of this neighborhood")
+            prog(None, "Looking for copies of this neighbourhood")
             name = (self.store.hood(hood) or {}).get("name", "")
             start = self.store.tracking_start(hood) or time.time()
             found = [c for c in oldcopies.find_copies(root, code) if c["date"] < start - 60]
@@ -1657,7 +1657,7 @@ class Handler(BaseHTTPRequestHandler):
         return {"state": state, "error": planner.install.error, "progress": planner.progress()}
 
     def _lookalikes(self, path):
-        """Sims whose faces look like this Sim's (read-only). Works out every face in the neighborhood the
+        """Sims whose faces look like this Sim's (read-only). Works out every face in the neighbourhood the
         first time (a few seconds with helper processes, about 12 for 400 Sims on one core), then only new or
         changed ones."""
         m = re.fullmatch(r"/api/lookalikes/([^/]+)/([0-9a-f]{8})\.json", path)
@@ -1666,7 +1666,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, {"error": "not found"})
         hood_dir = self.watcher.hood_path(hood)
         if not hood_dir:
-            return self._send(404, {"error": "This neighborhood isn't in your game folder right now."})
+            return self._send(404, {"error": "This neighbourhood isn't in your game folder right now."})
         planner = self._get_planner()
         st = self._planner_start(planner, True)
         if st["error"]:
@@ -1694,7 +1694,7 @@ class Handler(BaseHTTPRequestHandler):
         shapes = job.get("shapes")
         if shapes is None:
             if job["state"] == "error":
-                return self._send(200, {"state": "error", "error": "The tracker couldn't compare the faces in this neighborhood."})
+                return self._send(200, {"state": "error", "error": "The tracker couldn't compare the faces in this neighbourhood."})
             return self._send(200, {"state": "working", "pct": job["pct"], "text": "Comparing everyone's faces (only slow the first time)"})
         near, levels = face3d.nearest(shapes, m.group(2))
         if near is None:
@@ -2063,7 +2063,7 @@ class Handler(BaseHTTPRequestHandler):
             index = {"parts": {k: v for k, v in index["parts"].items() if v}, "objects": {k: v for k, v in index["objects"].items() if v}}
             used = ccdeps.dependents(os.path.dirname(folder), index, names) if index["parts"] or index["objects"] else {}
             if used:
-                return self._send(409, {"error": "Your neighborhoods use some of these files.", "used": used})
+                return self._send(409, {"error": "Your neighbourhoods use some of these files.", "used": used})
         try:
             moved = self.app.changes.put_aside(inst_id, folder, files, str(body.get("reason") or "")[:200])
         except OSError as e:
@@ -2111,7 +2111,7 @@ class Handler(BaseHTTPRequestHandler):
                   "secret": "Secret society", "magic": "Magic realm"}
 
     def _map_folder(self, hood):
-        """(folder, file prefix) of a neighborhood in the game, or of a stored version."""
+        """(folder, file prefix) of a neighbourhood in the game, or of a stored version."""
         if hood.startswith("shelf~"):
             try:
                 folder = self.watcher.versions.owner(hood)[0]
@@ -2155,7 +2155,7 @@ class Handler(BaseHTTPRequestHandler):
     def _map_summary(self, hood):
         folder, prefix = self._map_folder(hood)
         if not folder:
-            return 404, {"error": "That neighborhood's folder can't be found right now."}
+            return 404, {"error": "That neighbourhood's folder can't be found right now."}
         states = self.store.map_states(hood)
         if not states:   # tracked before the map existed: start from what the tracker knows now
             data = self.store.hood(hood)
@@ -2300,7 +2300,7 @@ class Handler(BaseHTTPRequestHandler):
                 hood = self._hood(m.group(1))
                 folder = self.watcher.hood_path(hood) if hood else None
                 if not folder:
-                    return self._send(404, {"error": "That neighborhood isn't in your game's save folder right now."})
+                    return self._send(404, {"error": "That neighbourhood isn't in your game's save folder right now."})
                 if not self.app.cc_lock.acquire(blocking=False):
                     return self._send(409, {"error": "A check is already running. Try again in a moment."})
                 key = "cc:" + hood
@@ -2415,7 +2415,7 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 hood = self._hood(m.group(1))
                 if not hood:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 if m.group(3):
                     return self._image(self.store.face_stage(hood, m.group(2), unquote(m.group(3))))
                 return self._image(self.store.face(hood, m.group(2)))
@@ -2423,7 +2423,7 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 hood = self._hood(m.group(1))
                 if not hood:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 return self._image(self.store.picture(hood, m.group(2), thumb="thumb" in qs))
             if path == "/api/versions":
                 try:
@@ -2443,7 +2443,7 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 hood = self._hood(m.group(1))
                 if not hood:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 return self._send(200, {"backups": savebackup.list_backups(self.watcher.data_dir, hood),
                                         "busy": self.watcher.backing_up == hood, "available": bool(self.watcher.hood_path(hood)),
                                         "auto": self.store.setting("backup_auto", True), "keep": self.store.setting("backup_keep", 1),
@@ -2453,7 +2453,7 @@ class Handler(BaseHTTPRequestHandler):
             if m:   # the neighborhood map: areas and who lived where over time, or one area's land and lots
                 hood = self._hood(m.group(1))
                 if not hood:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 if not m.group(2):
                     code, body = self._map_summary(hood)
                     return self._send(code, body)
@@ -2470,7 +2470,7 @@ class Handler(BaseHTTPRequestHandler):
             if m:   # a lot seen from above, for the map (from the lot's own file; drawn once per change of the file)
                 hood = self._hood(m.group(1))
                 if not hood:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 folder, prefix = self._map_folder(hood)
                 key = qs.get("area", ["main"])[0]
                 area = next((a for a in self._map_areas(hood, folder, prefix) if a["key"] == key), None) if folder else None
@@ -2489,7 +2489,7 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 hood = self._hood(m.group(1))
                 if not hood:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 lot = int(m.group(2))
                 if m.group(3) == "pictures":
                     return self._send(200, {"pictures": self._lot_pictures(hood, lot)})
@@ -2511,19 +2511,19 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 hood = self._hood(m.group(1))
                 if not hood:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 return self._send(200, self._challenges(hood))
             m = re.fullmatch(r"/api/hood/([^/]+)/firstborn", path)
             if m:   # is a First-Born Syndrome fix installed in the game that plays this neighborhood? (gamemods.py)
                 hood = self._hood(m.group(1))
                 if not hood:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 return self._send(200, self._first_born(hood))
             m = re.fullmatch(r"/api/hood/([^/]+)(?:/(stamp|history|image\.png|health|stats))?", path)
             if m:
                 hood = self._hood(m.group(1))
                 if not hood:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 part = m.group(2)
                 if part == "stamp":
                     return self._send(200, {"stamp": self.store.stamp(hood), "progress": self.watcher.progress,
@@ -2552,7 +2552,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"changes": changes})
                 data = self.store.hood(hood)
                 if data is None:   # removed since the check above
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 data["status"] = self.watcher.status.get(hood, "missing")
                 data["warning"] = self.watcher.errors.get(hood)
                 data["read_fails"] = self.watcher.read_fails.get(hood, 0)
@@ -2566,10 +2566,10 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 hood = self._hood(m.group(1))
                 if not hood:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 data = self.store.hood(hood)
                 if data is None:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 if qs.get("layout", [""])[0] == "pleasantsims":
                     blob = write_workbook(pleasant_sheets(data))
                     fname = re.sub(r"[^A-Za-z0-9 _-]", "", data["name"]) or "Neighborhood"
@@ -2596,7 +2596,7 @@ class Handler(BaseHTTPRequestHandler):
         return val
 
     def _areas(self, h, folder):
-        """Areas attached to a neighborhood (University, Downtown...), from the files next to its main file."""
+        """Areas attached to a neighbourhood (University, Downtown...), from the files next to its main file."""
         if not folder:
             return None
         return [{"kind": a["kind"], "name": a["name"]} for a in sims2data.attached_areas(folder, h["folder"])]
@@ -2618,7 +2618,7 @@ class Handler(BaseHTTPRequestHandler):
         return {"drives": list(drives.values()), "reserve": savebackup.RESERVE}
 
     def _known_backup_dirs(self):
-        """Backup folder names that belong to a neighborhood the tracker knows: in its data, in a
+        """Backup folder names that belong to a neighbourhood the tracker knows: in its data, in a
         watched game folder right now, or a stored version. Anything else is "gone"."""
         d = self.watcher.data_dir
         keys = [h["id"] for h in self.store.hoods()] + [k for k, _, _ in self.watcher._hood_dirs()]             + [hoodversions.shelf_key(v["id"]) for v in self.store.versions()]
@@ -2672,7 +2672,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _tidy(self, what):
         """Clear out copies nobody needs, to the Recycle Bin: older "kept" backups (the newest of each
-        neighborhood stays), or backup folders of neighborhoods the tracker no longer has."""
+        neighbourhood stays), or backup folders of neighbourhoods the tracker no longer has."""
         w = self.watcher
         if not w._backup_lock.acquire(blocking=False):
             return self._send(400, {"error": "A backup is being made right now. Try again in a moment."})
@@ -2700,7 +2700,7 @@ class Handler(BaseHTTPRequestHandler):
             w._backup_lock.release()
 
     def _versions_action(self, body):
-        """Neighborhood versions: rename, swap into the game, Maxis original, copies, backups, delete."""
+        """Neighbourhood versions: rename, swap into the game, Maxis original, copies, backups, delete."""
         vm, action = self.watcher.versions, body.get("action")
         key = str(body.get("key") or "")
         vid = str(body.get("id") or "")
@@ -2887,7 +2887,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": False, "cancelled": True})
                 loc = discovery.location_for(chosen)
                 if not loc:
-                    return self._send(400, {"error": "That folder doesn't contain a Sims 2 Neighborhoods folder with any saved neighborhoods."})
+                    return self._send(400, {"error": "That folder doesn't contain a Sims 2 Neighborhoods folder with any saved neighbourhoods."})
                 inst, new = self.store.add_instance(loc, "manual")
                 threading.Thread(target=self.watcher.scan_once, daemon=True).start()
                 return self._send(200, {"ok": True, "id": inst, "new": new, "path": loc})
@@ -2969,7 +2969,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(400, {"error": "bad request"})
                     self.store.set_setting("data_copies", body["data_copies"])
                 if body.get("copy_dir") == "pick":
-                    chosen = pick_folder("Choose a second place for neighborhood backups, such as another drive, "
+                    chosen = pick_folder("Choose a second place for neighbourhood backups, such as another drive, "
                                          "a USB stick or your OneDrive folder.", new_folder=True)
                     if not chosen:
                         return self._send(200, {"ok": False, "cancelled": True})
@@ -2990,14 +2990,14 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 hood = self._hood(m.group(1))
                 if not hood:
-                    return self._send(404, {"error": "no such neighborhood"})
+                    return self._send(404, {"error": "no such neighbourhood"})
                 return self._send(*self._challenge_post(hood, body))
             m = re.fullmatch(r"/api/(notes|looks|goal|journal|prefs|rotation|backup)/([^/]+)", path)
             if not m:
                 return self._send(404, {"error": "not found"})
             action, hood = m.group(1), self._hood(m.group(2))
             if not hood:
-                return self._send(404, {"error": "no such neighborhood"})
+                return self._send(404, {"error": "no such neighbourhood"})
             if action == "backup":
                 if body.get("compare"):
                     name = str(body["compare"])
@@ -3011,7 +3011,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(400, {"error": str(e) if isinstance(e, ValueError) else "That backup file is damaged."})
                     now = self.store.hood(hood)
                     if now is None:
-                        return self._send(404, {"error": "no such neighborhood"})
+                        return self._send(404, {"error": "no such neighbourhood"})
                     return self._send(200, savebackup.compare(old, now["sims"], now["families"]))
                 if self.watcher.game_running and not body.get("anyway"):
                     return self._send(200, {"ok": False, "game": True})
@@ -3133,7 +3133,7 @@ def claim_port(port=None, first=DEFAULT_PORT, tries=78, home=None):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Live Sims 2 neighborhood tracker")
+    ap = argparse.ArgumentParser(description="Live Sims 2 neighbourhood tracker")
     ap.add_argument("folders", nargs="*", help="extra Sims 2 folders to watch (found automatically otherwise)")
     ap.add_argument("--port", type=int, help="default 8722, or the next free one if another program has it")
     ap.add_argument("--data", help="folder for tracker.db, logs and backups")

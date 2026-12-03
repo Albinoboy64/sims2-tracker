@@ -1,8 +1,8 @@
-"""Neighborhood backups: zip copies of a neighborhood folder, kept in the tracker's own
+"""Neighbourhood backups: zip copies of a neighbourhood folder, kept in the tracker's own
 data folder. Read-only towards the game: files are only ever read from the game's folder.
 
 To restore one, close the game and unzip it into the game's Neighborhoods folder
-(the zip holds the neighborhood's own folder, e.g. "N001")."""
+(the zip holds the neighbourhood's own folder, e.g. "N001")."""
 import os
 import re
 import shutil
@@ -26,7 +26,7 @@ def _newest_change(folder):
 
 
 def folder_for(data_dir, key):
-    """Each neighborhood (in each game folder) gets its own backup folder."""
+    """Each neighbourhood (in each game folder) gets its own backup folder."""
     return os.path.join(data_dir, ROOT_NAME, re.sub(r"[^A-Za-z0-9_-]", "-", key))
 
 
@@ -121,7 +121,7 @@ def _trim_safety(data_dir, key):
 
 
 def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progress=None, should_stop=None):
-    """Zip the neighborhood folder. Returns the backup's file name. Raises ValueError with a
+    """Zip the neighbourhood folder. Returns the backup's file name. Raises ValueError with a
     friendly message if it can't be done (e.g. the game saved while copying).
 
     check(previous_zip_path) -> a reason, or None: asked before older backups are cleared out.
@@ -129,7 +129,7 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progres
     kept, renamed with "(kept)", so a save that went wrong can't push out the last good copy."""
     before, count, size = _newest_change(hood_path)
     if not count:
-        raise ValueError("That neighborhood folder is empty.")
+        raise ValueError("That neighbourhood folder is empty.")
     dest = folder_for(data_dir, key)
     os.makedirs(dest, exist_ok=True)
     for e in os.scandir(dest):   # half-made copies left by a crash or power cut
@@ -257,7 +257,7 @@ def read_backup(zip_path, work_dir):
             want = [n for n in names if n.count("/") == 1 and n.endswith("_Neighborhood.package")
                     or n.startswith(top + "/Characters/") and n.endswith(".package") and n.count("/") == 2]
             if not any(n.endswith("_Neighborhood.package") for n in want):
-                raise ValueError("That backup doesn't look like a neighborhood.")
+                raise ValueError("That backup doesn't look like a neighbourhood.")
             for n in want:
                 if ".." in n.split("/") or ":" in n or n.startswith("/"):
                     raise ValueError("That backup doesn't look right.")
@@ -270,7 +270,7 @@ def read_backup(zip_path, work_dir):
 
 
 def compare(old, now_sims, now_fams):
-    """What's different between a backup (`old`) and the neighborhood now. Looks for signs of
+    """What's different between a backup (`old`) and the neighbourhood now. Looks for signs of
     damage: Sims or households that disappeared and family links that broke."""
     name = lambda s: f"{s['first']} {s['last']}".strip()
     now = {s["guid"]: s for s in now_sims}

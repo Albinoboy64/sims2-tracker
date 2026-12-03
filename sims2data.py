@@ -1,4 +1,4 @@
-"""Decode Sims 2 neighborhood saves into tracker rows.
+"""Decode Sims 2 neighbourhood saves into tracker rows.
 
 Field offsets were worked out against the premade Pleasantview / Strangetown
 Sims (whose values are known) and checked on game-upgraded saves (version 0x36).
@@ -373,7 +373,7 @@ def _lot(d):
 
 
 def lot_records(p, areas=None):
-    """[{id, name, kind, type, desc, area}] for every lot in a neighborhood package (+ attached areas)."""
+    """[{id, name, kind, type, desc, area}] for every lot in a neighbourhood package (+ attached areas)."""
     out = []
     for e in p.of_type(T_LOT_INFO):
         try:
@@ -386,7 +386,7 @@ def lot_records(p, areas=None):
 
 
 def attached_lot_names(hood_dir, prefix):
-    """{area kind: {lot id: lot}} for University, Downtown, shopping districts... next to a neighborhood."""
+    """{area kind: {lot id: lot}} for University, Downtown, shopping districts... next to a neighbourhood."""
     out = {}
     for a in attached_areas(hood_dir, prefix):
         out.setdefault(a["kind"], {}).update(a.get("lot_info") or {})
@@ -398,7 +398,7 @@ _AREA_CACHE = {}   # area file path -> ((mtime_ns, size), lots, title, lot info)
 
 def _area_info(path):
     """(lot ids, name) of an area file, read again only when the game has changed the file.
-    The neighborhood list asks every few seconds, so this must not re-read the files each time."""
+    The neighbourhood list asks every few seconds, so this must not re-read the files each time."""
     st = os.stat(path)
     key = (st.st_mtime_ns, st.st_size)
     hit = _AREA_CACHE.get(path)
@@ -413,7 +413,7 @@ def _area_info(path):
 
 
 def attached_areas(hood_dir, prefix):
-    """[{kind, name, lots}] for each area attached to a neighborhood (background pools left out)."""
+    """[{kind, name, lots}] for each area attached to a neighbourhood (background pools left out)."""
     out = []
     try:
         names = sorted(os.listdir(hood_dir))
@@ -439,7 +439,7 @@ def attached_areas(hood_dir, prefix):
 
 
 def lot_areas(hood_dir, prefix):
-    """{lot id: area kind} for lots in the areas attached to a neighborhood."""
+    """{lot id: area kind} for lots in the areas attached to a neighbourhood."""
     out = {}
     for a in attached_areas(hood_dir, prefix):
         for lot in a["lots"]:
@@ -691,7 +691,7 @@ def _genes(xml):
     """{"hair": [shows, hidden], "eyes": [...], "skin": [...], "skin_range": [...]} from a Sim DNA record.
 
     Key 6 is the skin tone the Sim shows (both copies are always the same: 2,065 Sims in three
-    neighborhoods). Key 2 holds the two "skin tone range" genes: a child gets one from each parent and
+    neighbourhoods). Key 2 holds the two "skin tone range" genes: a child gets one from each parent and
     its own tone falls between its two (true for all 135 children with both parents in the saves)."""
     kv = dict(re.findall(r'key="(\d+)"[^>]*>([^<]*)<', xml))
     out = {}
@@ -765,7 +765,7 @@ def want_name(guid, value=None):
 def want_marker(inst):
     """The bytes each want/fear entry starts with: 0x0A, then the owning Sim's instance number (the wants/fears
     record's instance, the same as their SDSC's). Before v6.71 this was fixed at instance 0x18, so only one Sim
-    per neighborhood had wants (Riverblossom Hills: 1 -> 338 of 440 Sims with the fix)."""
+    per neighbourhood had wants (Riverblossom Hills: 1 -> 338 of 440 Sims with the fix)."""
     return b"\x0a\x00\x00\x00" + struct.pack("<H", inst & 0xFFFF)
 
 
@@ -778,7 +778,7 @@ def _wants_fears(d, inst):
 
     The base game's records (version 1, kept by Pleasantview, Strangetown and Veronaville until they're played
     in a newer game) have no lifetime want: the wants' count is at offset 4, and each entry starts with its own
-    version 7 or 8 instead of 0x0A (checked 2026-12-02 on the Legacy Collection's untouched neighborhoods)."""
+    version 7 or 8 instead of 0x0A (checked 2026-12-02 on the Legacy Collection's untouched neighbourhoods)."""
     if len(d) < 12:
         return [], []
     has_ltw = _u32(d, 0) >= 6
@@ -827,15 +827,15 @@ NGBH_LAYOUTS = ((True, 8), (False, 0), (True, 0), (False, 8))
 
 
 def _sim_tokens(d):
-    """Parse the neighborhood memory/inventory block (NGBH).
+    """Parse the neighbourhood memory/inventory block (NGBH).
 
     Layout: "HBGN", u32 version, then a header ending in the climate's name (u32 length + text) and 28 more
-    bytes; then one neighborhood slot and three sections (lots, families, Sims), each a u32 count of slots. A
+    bytes; then one neighbourhood slot and three sections (lots, families, Sims), each a u32 count of slots. A
     slot is: u32 instance, (u32 marker,) then two item lists (u32 count + items). An item is: u32 GUID, u16
     flags, (8 bytes,) u32 value count, u16 values[count].
     Returns {sim instance: [(guid, [values])]}. Raises ValueError if no layout reads the record."""
     if len(d) < 0x18 or d[:4] != b"HBGN":   # "NGBH" stored backwards
-        raise ValueError("not a neighborhood memory record")
+        raise ValueError("not a neighbourhood memory record")
     start = 0x18 + _u32(d, 0x14) + 28
 
     def parse(marker, extra):
@@ -880,7 +880,7 @@ def _sim_tokens(d):
             return parse(marker, extra)
         except (ValueError, struct.error):
             continue
-    raise ValueError("unknown neighborhood memory layout (version 0x%X)" % _u32(d, 4))
+    raise ValueError("unknown neighbourhood memory layout (version 0x%X)" % _u32(d, 4))
 
 
 # What else a Sim carries in their inventory, named from the game's own object names (build_tables keeps them).
@@ -929,7 +929,7 @@ def token_status(tokens, names):
 
 
 def neighborhood_story(p):
-    """The neighborhood's description (the text in the game's neighborhood chooser), or ""."""
+    """The neighbourhood's description (the text in the game's neighbourhood chooser), or ""."""
     try:
         for e in p.of_type(T_CTSS):
             s = english(read_strings(p.data(e)))
@@ -944,7 +944,7 @@ T_VERS = 0xEBFEE342
 
 
 def saved_by(p):
-    """{"game", "version"}: the game that last saved this neighborhood, from its version record (a list of
+    """{"game", "version"}: the game that last saved this neighbourhood, from its version record (a list of
     (u32 kind, key, value) strings: key "0" the game's name, "1" its version, e.g. "The Sims™ 2 Legacy",
     "1.18.0.187"). None if it can't be read."""
     try:
@@ -997,7 +997,7 @@ def _secondary_aspiration(tokens):
 
 
 def _hood_image(pkg_path):
-    """The neighborhood's picture the game shows in its neighborhood chooser."""
+    """The neighbourhood's picture the game shows in its neighbourhood chooser."""
     png = pkg_path[:-len(".package")] + ".png"
     try:
         with open(png, "rb") as f:
@@ -1011,7 +1011,7 @@ SNAPSHOT_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
 
 
 def storytelling(hood_dir):
-    """Pictures from the neighborhood's Storytelling folder.
+    """Pictures from the neighbourhood's Storytelling folder.
 
     Each album has a webentry_<id>.xml naming its household (FamilyId), lot and
     captions, and listing its snapshot_*.jpg / thumbnail_*.jpg files.
@@ -1067,10 +1067,10 @@ PAST_NOISE = {"Reputation - Met Someone", "Love - Kissed Sim"}
 
 
 def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
-    """Return {"families": [...], "sims": [...]} for one neighborhood folder."""
+    """Return {"families": [...], "sims": [...]} for one neighbourhood folder."""
     found = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))
     if not found:
-        raise ValueError("That folder has no neighborhood file in it.")
+        raise ValueError("That folder has no neighbourhood file in it.")
     pkg_path = found[0]
     p = open_cached(pkg_path)
     faces = {} if with_faces else None

@@ -4,9 +4,9 @@ Holds the latest known state of every Sim and household, everything you type
 in, and a change log built by comparing each save with the one before it.
 Sims that disappear from the save are kept and marked as gone.
 
-Neighborhoods are keyed "<location id>~<folder>", e.g. "1~N001", so the same
-neighborhood in two Sims 2 locations (or two copies of Pleasantview) never mix.
-Stored versions of a neighborhood (see hoodversions.py) are keyed "shelf~<version id>".
+Neighbourhoods are keyed "<location id>~<folder>", e.g. "1~N001", so the same
+neighbourhood in two Sims 2 locations (or two copies of Pleasantview) never mix.
+Stored versions of a neighbourhood (see hoodversions.py) are keyed "shelf~<version id>".
 """
 import bisect
 import re
@@ -198,8 +198,8 @@ def keep_copies(names, keep="auto"):
 
 
 def diff_snapshots(a, b):
-    """What changed between two readings of a neighborhood ({"sims", "families", "rels"}), as ingest logs it:
-    [(subject, field, old, new)]. Used for old copies of a neighborhood (see oldcopies.py)."""
+    """What changed between two readings of a neighbourhood ({"sims", "families", "rels"}), as ingest logs it:
+    [(subject, field, old, new)]. Used for old copies of a neighbourhood (see oldcopies.py)."""
     log = []
     fams = {f["id"]: f for f in a.get("families") or []}
     for f in b.get("families") or []:
@@ -232,7 +232,7 @@ def diff_snapshots(a, b):
 
 
 def _stats_row(data):
-    """A small summary of the neighborhood at this save, for the stats page."""
+    """A small summary of the neighbourhood at this save, for the stats page."""
     sims = {s["guid"]: s for s in data["sims"] if not s.get("species")}   # pets aren't Sims in the stats
     pop = {a: 0 for a in AGE_KEYS}
     funds, households, skill_pts, members, ages = {}, 0, 0.0, 0, {}
@@ -400,7 +400,7 @@ class Store:
 
     def _migrate_hood_flags(self):
         """v6.48: "past_told:<hood>" and "map_read:<hood>" became "hood:<hood>:past_told" / "...:map_read", so they
-        move, copy and go with the rest of a neighborhood's settings (stored versions, Fresh Maxis Start)."""
+        move, copy and go with the rest of a neighbourhood's settings (stored versions, Fresh Maxis Start)."""
         with self.lock, self.conn:
             for old in ("past_told", "map_read"):
                 for r in self.conn.execute("SELECT key, value FROM settings WHERE substr(key, 1, ?)=?", (len(old) + 1, old + ":")).fetchall():
@@ -502,7 +502,7 @@ class Store:
 
     # ---------- ingesting a save ----------
     def outdated(self, hood):
-        """True if this neighborhood was stored by an older tracker that lacked newer fields
+        """True if this neighbourhood was stored by an older tracker that lacked newer fields
         (e.g. family trees), so it should be re-read even without a new save."""
         with self.lock:
             r = self.conn.execute("SELECT decoder FROM hoods WHERE id=?", (hood,)).fetchone()
@@ -551,7 +551,7 @@ class Store:
         return r["stamp"] if r else None
 
     def ingest(self, data):
-        """Store a freshly decoded neighborhood and log what changed since the last save."""
+        """Store a freshly decoded neighbourhood and log what changed since the last save."""
         hood, stamp = data["id"], data["stamp"]
         faces = data.pop("faces", None) or {}
         image = data.pop("image", None)
@@ -656,7 +656,7 @@ class Store:
             return len(log)
 
     def _tell_the_past(self, c, hood, data):
-        """Once per neighborhood: each Sim's life before the tracker, from the save itself (the game keeps
+        """Once per neighbourhood: each Sim's life before the tracker, from the save itself (the game keeps
         every Sim's memories in order, with who was involved, but no dates): born to their parents, the
         memories worth telling, and their death. Stored as undated history (source 'past', stamp 0, in
         order of id) and shown under "Before the tracker started"; What's New leaves them out."""
@@ -680,7 +680,7 @@ class Store:
 
     # ---------- old copies of a neighborhood (see oldcopies.py) ----------
     def tracking_start(self, hood):
-        """When the tracker first saw this neighborhood (its first own reading), or None."""
+        """When the tracker first saw this neighbourhood (its first own reading), or None."""
         copies = {c["date"] for c in self.hood_prefs(hood).get("old_copies") or []}
         with self.lock:
             rows = self.conn.execute("SELECT stamp FROM stats WHERE hood=? ORDER BY stamp", (hood,)).fetchall()
@@ -699,7 +699,7 @@ class Store:
 
     def add_copies(self, hood, snaps, now):
         """Store old copies ([(date, label, data)], oldest first, all before the tracker started) as history:
-        each copy compared with the one before, and the last with the neighborhood as the tracker knows it now
+        each copy compared with the one before, and the last with the neighbourhood as the tracker knows it now
         (`now`, dated just before the tracker started). Anything the tracker already logged itself isn't
         repeated. Replaces copies read before. Returns how many changes were added."""
         import hoodmap
@@ -925,7 +925,7 @@ class Store:
         return rows
 
     def last_game_event(self, hood):
-        """The id of the newest game event row of a neighborhood (0 if none): challenge scores follow it."""
+        """The id of the newest game event row of a neighbourhood (0 if none): challenge scores follow it."""
         with self.lock:
             r = self.conn.execute("SELECT MAX(id) AS m FROM changes WHERE hood=? AND source='game'", (hood,)).fetchone()
         return r["m"] or 0
@@ -971,7 +971,7 @@ class Store:
             self.conn.execute("DELETE FROM versions WHERE id=?", (vid,))
 
     def _settings_move(self, old, new, copy=False):
-        """Per-neighborhood settings ("hood:<key>:..." and "backup_stamp:<key>") moved or copied to another key."""
+        """Per-neighbourhood settings ("hood:<key>:..." and "backup_stamp:<key>") moved or copied to another key."""
         a, b = f"hood:{old}:", f"hood:{new}:"
         for r in self.conn.execute("SELECT key, value FROM settings WHERE substr(key, 1, ?)=?", (len(a), a)).fetchall():
             self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (b + r["key"][len(a):], r["value"]))
@@ -981,7 +981,7 @@ class Store:
             self.conn.execute("UPDATE OR REPLACE settings SET key=? WHERE key=?", (f"backup_stamp:{new}", f"backup_stamp:{old}"))
 
     def rekey(self, old, new):
-        """Move a neighborhood's tracker data to another key (when a version goes into or out of the game)."""
+        """Move a neighbourhood's tracker data to another key (when a version goes into or out of the game)."""
         with self.lock, self.conn:
             if self.conn.execute("SELECT 1 FROM hoods WHERE id=?", (new,)).fetchone():
                 raise ValueError(f"The tracker already has data for {new}.")
@@ -992,7 +992,7 @@ class Store:
             self._settings_move(old, new)
 
     def copy_hood_data(self, src, dst, until=None):
-        """Copy a neighborhood's tracker data (notes, history, photos...) to a new key, for a new version.
+        """Copy a neighbourhood's tracker data (notes, history, photos...) to a new key, for a new version.
         With `until`, history after that time is left out (a version made from an older backup)."""
         with self.lock, self.conn:
             for t in VERSIONED_TABLES:
@@ -1065,7 +1065,7 @@ class Store:
                 (key, limit))]
 
     def hood_summary(self, key):
-        """Name, last save and head counts of a neighborhood (live or stored), from the tracker's data."""
+        """Name, last save and head counts of a neighbourhood (live or stored), from the tracker's data."""
         with self.lock:
             h = self.conn.execute("SELECT name, stamp FROM hoods WHERE id=?", (key,)).fetchone()
             st = self.conn.execute("SELECT stamp, data FROM stats WHERE hood=? ORDER BY stamp DESC LIMIT 1", (key,)).fetchone()
@@ -1121,7 +1121,7 @@ class Store:
 
     @staticmethod
     def _safe(fn, *args):
-        """Extras like Rotation must never stop the neighborhood from loading."""
+        """Extras like Rotation must never stop the neighbourhood from loading."""
         try:
             return fn(*args)
         except Exception:  # noqa: BLE001
@@ -1130,7 +1130,7 @@ class Store:
             return None
 
     def search(self, text, hoods, limit=30):
-        """Sims (not pets) whose name contains `text`, in the given neighborhoods: [{hood, guid, first, last, age, household, gone}]."""
+        """Sims (not pets) whose name contains `text`, in the given neighbourhoods: [{hood, guid, first, last, age, household, gone}]."""
         like = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"   # "!" escapes LIKE wildcards
         marks = ",".join("?" * len(hoods))
         if not hoods:
