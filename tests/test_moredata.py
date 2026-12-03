@@ -152,6 +152,19 @@ class NeighborhoodMemories(unittest.TestCase):
             S._sim_tokens(b"not a record at all, not even close")
 
 
+class NeighborhoodMemoriesCutShort(unittest.TestCase):
+    def test_a_record_read_past_its_end_never_matches(self):
+        """Audit SR4: a layout that ran past the end read zeros and still counted as a match."""
+        for new in (True, False):
+            for cut in (1, 4, 20):
+                d = ngbh(new, NeighborhoodMemories.SIMS)[:-cut]
+                try:
+                    got = S._sim_tokens(d)
+                except ValueError:
+                    continue
+                self.assertEqual(got, NeighborhoodMemories.SIMS, "a match must be the real thing, not zeros past the end")
+
+
 class BaseGameWants(unittest.TestCase):
     def test_version_1_records(self):
         meet, marry = 0x0D9ACDBC, 0x0D9ACDD3   # from wants.json, as in test_saveparts

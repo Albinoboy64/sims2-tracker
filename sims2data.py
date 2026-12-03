@@ -564,7 +564,9 @@ def _character_names(hood_dir, faces=None, faces_since=0.0):
     Character files are cached by (modified time, size), so a save that only
     touched a few Sims re-reads only those few files."""
     names = {}
-    for f in glob.glob(os.path.join(hood_dir, "Characters", "*.package")):
+    files = glob.glob(os.path.join(hood_dir, "Characters", "*.package"))
+    CHARACTERS.keep_only(os.path.join(hood_dir, "Characters"), files)
+    for f in files:
         try:
             st = os.stat(f)
         except OSError:
@@ -607,6 +609,13 @@ class CharacterCache:
     def who(self, path):
         """(guid, (first, last)) of a character file: remembered, or read now."""
         return self.get(path) or _read_character(path)[:2]
+
+    def keep_only(self, folder, paths):
+        """Forget the files in one folder that aren't among `paths` any more (deleted Sims, moved folders: SR7)."""
+        prefix, keep = os.path.join(folder, ""), set(paths)
+        with self._lock:
+            for k in [k for k in self._items if k.startswith(prefix) and k not in keep]:
+                del self._items[k]
 
     def forget(self, prefix):
         """Drop the files under a folder (e.g. a backup unpacked for checking)."""
@@ -911,6 +920,8 @@ def _sim_tokens(d):
                 q, inst, its = slot(q)
                 sec[inst] = its
             sections.append(sec)
+        if q > len(d):   # a layout that only matched by reading zeros past the end (audit SR4)
+            raise ValueError("ran past the end")
         if len(d) - q > 16:   # the record ends a few bytes after the Sims (1 in version 0x6F, 5 in 0xCB)
             raise ValueError("unread data at the end")
         return sections[2]
@@ -1106,12 +1117,30 @@ def storytelling(hood_dir):
 PAST_NOISE = {"Reputation - Met Someone", "Love - Kissed Sim"}
 
 
+def hood_file(hood_dir):
+    """The neighbourhood file in a folder, or None. With more than one (a stray "Copy of ..." beside it), the one
+    named after the folder, else the one saved last (audit SR8)."""
+    found = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))
+    if len(found) <= 1:
+        return found[0] if found else None
+    own = os.path.basename(os.path.normpath(hood_dir)).lower() + "_neighborhood.package"
+    for f in found:
+        if os.path.basename(f).lower() == own:
+            return f
+
+    def saved(f):
+        try:
+            return os.path.getmtime(f)
+        except OSError:
+            return 0
+    return max(found, key=saved)
+
+
 def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
     """Return {"families": [...], "sims": [...]} for one neighbourhood folder."""
-    found = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))
-    if not found:
+    pkg_path = hood_file(hood_dir)
+    if not pkg_path:
         raise ValueError("That folder has no neighbourhood file in it.")
-    pkg_path = found[0]
     p = open_cached(pkg_path)
     faces = {} if with_faces else None
     names = _character_names(hood_dir, faces, faces_since)

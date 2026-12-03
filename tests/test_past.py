@@ -107,6 +107,29 @@ class CopiesTests(TempCase):
         self.assertFalse(os.path.exists(os.path.join(os.getcwd(), "evil.package")))
         self.assertFalse(any(k.startswith(work) for k in sims2data.CHARACTERS._items))
 
+    def test_only_the_files_read_need_room_and_each_read_has_its_own_folder(self):
+        """Audit SR9: a neighbourhood at the top of a big zip was refused for room it didn't need, and every
+        read shared one work folder."""
+        import savebackup
+        zp = os.path.join(self.tmp, "big.zip")
+        with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("N001_Neighborhood.package", b"DBPF" + b"x" * 96)
+            z.writestr("Characters/Sim1.package", b"DBPF" + b"y" * 46)
+            z.writestr("a big video.avi", b"\0" * 5_000_000)
+        asked, folders = [], []
+        real_space, real_load = savebackup.check_space, oldcopies.sims2data.load_neighborhood
+        savebackup.check_space = lambda folder, size, what: asked.append(size)
+        oldcopies.sims2data.load_neighborhood = lambda folder: folders.append(folder) or {}
+        work = os.path.join(self.tmp, "work")
+        try:
+            for _ in range(2):
+                oldcopies.read_copy({"kind": "zip", "path": zp, "entry": "N001_Neighborhood.package"}, work)
+        finally:
+            savebackup.check_space, oldcopies.sims2data.load_neighborhood = real_space, real_load
+        self.assertEqual(asked, [150, 150], "only the neighbourhood's own files")
+        self.assertNotEqual(folders[0], folders[1])
+        self.assertEqual(os.listdir(work), [], "each work folder is cleared after its read")
+
     def test_finds_folders_and_zips_inside_a_folder(self):
         root = os.path.join(self.tmp, "old")
         os.makedirs(os.path.join(root, "a", "N001"))

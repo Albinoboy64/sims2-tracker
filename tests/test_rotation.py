@@ -152,6 +152,54 @@ class RotationTests(TempCase):
                 self.store.set_hood_pref(self.home, "round_skips", bad)
 
 
+class SessionSpeedTests(TempCase):
+    def test_sessions_are_the_same_as_walking_every_run(self):
+        """Audit D11: sessions() walked every game run for every lot save (3.4 s for four years of play). The quick
+        way must give exactly what the slow way gave, overlapping runs and other copies of the game included."""
+        import random
+        rnd = random.Random(7)
+        t0 = 1_700_000_000
+        runs, k = [], t0
+        for _ in range(300):
+            k += rnd.randint(200, 9000)
+            runs.append((k, k + rnd.randint(-50, 12000), rnd.choice([None, None, "C:/Games/A", "C:/Games/B"])))
+        with self.store.conn:
+            self.store.conn.executemany("INSERT INTO game_runs (start, seen, install) VALUES (?,?,?)", runs)
+            for _ in range(2000):
+                self.store.conn.execute("INSERT INTO plays VALUES (?,?,?)",
+                                        (rnd.choice([self.home, "1~N002"]), rnd.randint(1, 6), rnd.randint(t0, k + 12000)))
+        self.store.install_of_hood = lambda hood: "C:/Games/A" if hood == self.home else None
+        got = self.store.sessions()
+
+        def slow():   # sessions() as it was before 7.08
+            with self.store.lock:
+                events = self.store.conn.execute("SELECT hood, fam_id, stamp FROM plays ORDER BY stamp").fetchall()
+                rs = self.store.conn.execute("SELECT start, seen, install FROM game_runs ORDER BY start").fetchall()
+
+            def run_of(t, hood):
+                own = self.store.install_of_hood(hood)
+                for r in rs:
+                    if r["start"] - 5 <= t <= r["seen"] + 180 and (own is None or r["install"] is None or r["install"] == own):
+                        return r["start"]
+                return None
+            out, prev = [], None
+            for e in events:
+                run = run_of(e["stamp"], e["hood"])
+                if prev and out and (prev["hood"], prev["fam_id"]) == (e["hood"], e["fam_id"]) and run is not None                         and run == run_of(prev["stamp"], prev["hood"]):
+                    out[-1]["end"] = e["stamp"]
+                else:
+                    start = None
+                    if run is not None:
+                        start = run
+                        if prev and run_of(prev["stamp"], prev["hood"]) == run:
+                            start = max(start, prev["stamp"])
+                    out.append({"hood": e["hood"], "fam": e["fam_id"], "start": start, "first": e["stamp"], "end": e["stamp"]})
+                prev = e
+            return out
+        self.assertEqual(got, slow())
+        self.assertTrue(any(s["start"] is not None for s in got) and any(s["start"] is None for s in got))
+
+
 if __name__ == "__main__":
     unittest.main()
 

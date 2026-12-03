@@ -14,6 +14,52 @@ class Damaged(ValueError, IndexError, struct.error):
     struct.error a damaged file used to cause, so every caller that coped with those copes with this."""
 
 
+MAX_ENTRIES = 2_000_000   # far more than any real package holds
+
+
+def read_index(read, total, bad_entry="raise"):
+    """The index of a package: (entries, compressed, has_inst2). The one reader every part of the tracker uses
+    (audit D9). `read(offset, size)` gives bytes of the file and `total` is its length. Every size and place the
+    index claims is checked against the file first. An entry that runs past the end of the file raises Damaged
+    (bad_entry="raise"), is left out ("skip"), or is kept for the caller to check when it reads it ("keep").
+    entries: [(type, group, inst, inst2, offset, size)]; compressed: the (type, group, inst, inst2) of every
+    resource listed in the DIR record (QFS-compressed)."""
+    h = read(0, 96)
+    if len(h) < 96 or h[:4] != b"DBPF":
+        raise Damaged("not a DBPF package, or cut short before its index")
+    cnt, off = struct.unpack_from("<2I", h, 0x24)
+    has_inst2 = struct.unpack_from("<I", h, 0x3C)[0] >= 2
+    esz = 24 if has_inst2 else 20
+    if cnt > MAX_ENTRIES or off > total or cnt * esz > total - off:
+        raise Damaged("its index runs past the end of the file")
+    raw = read(off, cnt * esz)
+    if len(raw) < cnt * esz:
+        raise Damaged("its index runs past the end of the file")
+    entries = []
+    for k in range(cnt):
+        if has_inst2:
+            t, g, i, i2, o, s = struct.unpack_from("<6I", raw, k * esz)
+        else:
+            t, g, i, o, s = struct.unpack_from("<5I", raw, k * esz)
+            i2 = 0
+        if o + s > total and bad_entry != "keep":
+            if bad_entry == "raise":
+                raise Damaged("a resource runs past the end of the file")
+            continue
+        entries.append((t, g, i, i2, o, s))
+    compressed = set()
+    rs = 20 if has_inst2 else 16
+    for e in entries:
+        if e[0] == T_DIR and e[4] + e[5] <= total:
+            d = read(e[4], e[5])
+            for q in range(0, len(d) - rs + 1, rs):
+                if has_inst2:
+                    compressed.add(struct.unpack_from("<4I", d, q))
+                else:
+                    compressed.add(struct.unpack_from("<3I", d, q) + (0,))
+    return entries, compressed, has_inst2
+
+
 def qfs_decompress(data, limit=None):
     """Decompress a Sims 2 QFS (RefPack) block. `data` starts at the 9-byte
     header: uint32 compressed size, 0x10FB magic, 24-bit BE uncompressed size.
@@ -95,33 +141,10 @@ class Package:
         raw = self.raw
         if raw[:4] != b"DBPF":
             raise ValueError(f"{path}: not a DBPF package")
-        idx_count, idx_off = struct.unpack_from("<2I", raw, 0x24)   # index entry count and offset
-        idx_minor = struct.unpack_from("<I", raw, 0x3C)[0]
-        self.has_inst2 = idx_minor >= 2
-        esz = 24 if self.has_inst2 else 20
-        if idx_off + idx_count * esz > len(raw):
-            raise Damaged(f"{path}: its index runs past the end of the file")
-        self.entries = []  # (type, group, inst, inst2, offset, size)
-        for k in range(idx_count):
-            p = idx_off + k * esz
-            if self.has_inst2:
-                t, g, i, i2, off, sz = struct.unpack_from("<6I", raw, p)
-            else:
-                t, g, i, off, sz = struct.unpack_from("<5I", raw, p)
-                i2 = 0
-            self.entries.append((t, g, i, i2, off, sz))
-        self.compressed = set()
-        for e in self.entries:
-            if e[0] == T_DIR:
-                d = raw[e[4]:e[4] + e[5]]
-                rs = 20 if self.has_inst2 else 16
-                for q in range(0, len(d) - rs + 1, rs):
-                    if self.has_inst2:
-                        t, g, i, i2, _ = struct.unpack_from("<5I", d, q)
-                    else:
-                        t, g, i, _ = struct.unpack_from("<4I", d, q)
-                        i2 = 0
-                    self.compressed.add((t, g, i, i2))
+        try:   # entries past the end are kept: data() refuses them when asked, so the rest still reads
+            self.entries, self.compressed, self.has_inst2 = read_index(lambda o, n: raw[o:o + n], len(raw), bad_entry="keep")
+        except Damaged as e:
+            raise Damaged(f"{path}: {e}") from None
 
     def data(self, e):
         t, g, i, i2, off, sz = e

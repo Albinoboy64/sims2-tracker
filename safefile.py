@@ -46,7 +46,8 @@ def tidy_leftovers(data_dir, app_dir):
     """Remove half-written files and work folders a crash or power cut left in the tracker's own folders
     (call at start, before anything else runs). Returns what was removed, for the log."""
     gone = []
-    for folder in (data_dir, os.path.join(data_dir, "backups"), app_dir):   # the data folder, daily copies of tracker.db, the app
+    # the data folder, daily copies of tracker.db, old copies being read (SR9), the app
+    for folder in (data_dir, os.path.join(data_dir, "backups"), os.path.join(data_dir, "_old copies"), app_dir):
         try:
             names = os.listdir(folder)
         except OSError:

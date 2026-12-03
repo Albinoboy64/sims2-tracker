@@ -11,6 +11,7 @@ work folder in the tracker's data folder (removed afterwards); nothing is ever w
 import os
 import re
 import shutil
+import tempfile
 import time
 import zipfile
 
@@ -80,18 +81,18 @@ def read_copy(copy, work):
             return sims2data.load_neighborhood(copy["path"])
         finally:
             _forget(copy["path"])
-    folder = os.path.join(work, "copy" + safefile.TEMP)
-    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(work, exist_ok=True)
+    # Its own work folder each time, so two reads at once never clear each other's files (audit SR9).
+    folder = tempfile.mkdtemp(prefix="copy-", suffix=safefile.TEMP, dir=work)
     os.makedirs(os.path.join(folder, "Characters"))
     entry = copy["entry"].replace("\\", "/")
     top = entry.rsplit("/", 1)[0] + "/" if "/" in entry else ""
     try:
         with zipfile.ZipFile(copy["path"]) as z:
-            mine = [i for i in z.infolist() if i.filename.replace("\\", "/").startswith(top)]
-            savebackup.check_space(work, sum(i.file_size for i in mine), "reading an old copy")
-            for i in mine:
+            mine = []   # (entry, where it goes): only the files that are read, so only their size counts (SR9)
+            for i in z.infolist():
                 n = i.filename.replace("\\", "/")
-                if i.file_size > MAX_ENTRY or n.endswith("/") or ":" in n:   # "C:x" would land on another drive's folder
+                if not n.startswith(top) or i.file_size > MAX_ENTRY or n.endswith("/") or ":" in n:   # "C:x": another drive
                     continue
                 rest = n[len(top):]
                 # the neighborhood's own files (main file, attached areas) and its Sims' character files
@@ -103,6 +104,9 @@ def read_copy(copy, work):
                     continue
                 if os.path.commonpath([os.path.realpath(folder), os.path.realpath(dest)]) != os.path.realpath(folder):
                     continue   # never anywhere but the work folder
+                mine.append((i, dest))
+            savebackup.check_space(work, sum(i.file_size for i, _ in mine), "reading an old copy")
+            for i, dest in mine:
                 with z.open(i) as src, open(dest, "wb") as dst:
                     shutil.copyfileobj(src, dst)
         return sims2data.load_neighborhood(folder)

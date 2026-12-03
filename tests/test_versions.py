@@ -117,6 +117,28 @@ class VersionTests(TempCase):
         self.assertEqual(self.stored(), [])
         self.assertEqual(self.families(self.home), ["Goth"])
 
+    def test_a_half_copy_into_the_game_is_cleared_at_the_next_start(self):
+        """Audit VB5: a crash while copying a brand-new neighbourhood into the game left its half-copy there."""
+        self.game_original()
+        real = hoodversions.copy_tree
+        target = os.path.join(self.hoods_dir, self.CODE)
+
+        def cut_short(src, dst, progress=None):
+            os.makedirs(dst + hoodversions.safefile.TEMP)
+            raise KeyboardInterrupt   # the power going off, as near as a test gets
+        hoodversions.copy_tree = cut_short
+        try:
+            with self.assertRaises(KeyboardInterrupt):
+                self.vm.maxis(self.home, store_as="Mine")
+        finally:
+            hoodversions.copy_tree = real
+        half = target + hoodversions.safefile.TEMP
+        self.assertTrue(os.path.isdir(half))
+        self.assertTrue(any(i.get("kind") == "copy-in" for i in self.vm.journal()))
+        self.vm.recover()
+        self.assertFalse(os.path.exists(half))
+        self.assertFalse(any(i.get("kind") == "copy-in" for i in self.vm.journal()))
+
     def test_a_failed_backup_folder_move_puts_the_data_back_too(self):
         """v6.48: the neighborhood went back to the game but its notes and history stayed under the stored key."""
         self.game_original()

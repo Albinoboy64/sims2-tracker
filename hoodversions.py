@@ -250,6 +250,9 @@ def recover(journal):
                     os.rename(aside, src)
                     done.append(f"put back {src}")
                 settled = not os.path.isdir(aside)
+            elif item.get("kind") == "copy-in":   # a copy into the game cut short: its half-copy goes (VB5)
+                shutil.rmtree(item["tmp"], ignore_errors=True)
+                settled = not os.path.exists(item["tmp"])
             elif item.get("kind") == "restore":
                 path, work = item["path"], item["work"]
                 replaced = os.path.join(work, "_replaced", os.path.basename(path))
@@ -691,11 +694,16 @@ class Manager:
             os.rmdir(target)   # an empty leftover folder (from removing a neighborhood by hand)
         vid = self._store_live(home, store_as) if self.live_path(home) else None
         self._step("Copying a brand-new neighbourhood from the game's original…")
+        step = {"kind": "copy-in", "tmp": target + safefile.TEMP}
+        self.journal(add=step)   # a crash mid-copy leaves a half-copy in the game folder: removed at the next start (VB5)
         try:
             copy_tree(original, target, self._progress)
+            self.journal(remove=step)
             _make_writable(target)
             self._history(home, "Brand-new copy put in your game, from the game's own original files")
         except BaseException:
+            if not os.path.exists(step["tmp"]):
+                self.journal(remove=step)
             if vid and not os.path.exists(target):
                 self._put_live(vid)   # couldn't copy the fresh one: put theirs straight back
             raise

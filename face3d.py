@@ -56,6 +56,7 @@ import zlib
 import discovery
 import safefile
 from dbpf import qfs_decompress as _qfs   # one decompressor for the whole tracker
+import dbpf as _dbpf
 
 log = logging.getLogger("tracker")
 
@@ -204,37 +205,14 @@ def _package_index(path):
     and place the file claims is checked against its real length first (a damaged or made-up package could
     otherwise claim gigabytes), and entries that point outside the file are left out."""
     with open(path, "rb") as f:
-        total = os.fstat(f.fileno()).st_size
-        h = f.read(96)
-        if len(h) < 96 or h[:4] != b"DBPF":
+        def read(o, n):
+            f.seek(o)
+            return f.read(n)
+        try:   # dbpf's one index reader (audit D9); entries that point outside the file are left out
+            entries, comp, _ = _dbpf.read_index(read, os.fstat(f.fileno()).st_size, bad_entry="skip")
+        except _dbpf.Damaged:
             return []
-        cnt, off = struct.unpack_from("<2I", h, 0x24)
-        minor = struct.unpack_from("<I", h, 0x3C)[0]
-        esz = 24 if minor >= 2 else 20
-        if off > total or cnt * esz > total - off:
-            return []   # an index bigger than the file: damaged
-        f.seek(off)
-        raw = f.read(cnt * esz)
-        entries = []
-        for k in range(cnt):
-            if esz == 24:
-                t, g, i, i2, o, s = struct.unpack_from("<6I", raw, k * esz)
-            else:
-                t, g, i, o, s = struct.unpack_from("<5I", raw, k * esz); i2 = 0
-            if o + s <= total:
-                entries.append([t, g, i, i2, o, s, False])
-        comp = set()
-        for e in entries:
-            if e[0] == T_DIR:
-                f.seek(e[4]); d = f.read(e[5]); rs = 20 if esz == 24 else 16
-                for q in range(0, len(d) - rs + 1, rs):
-                    if esz == 24:
-                        comp.add(struct.unpack_from("<4I", d, q))
-                    else:
-                        t, g, i = struct.unpack_from("<3I", d, q); comp.add((t, g, i, 0))
-        for e in entries:
-            e[6] = (e[0], e[1], e[2], e[3]) in comp
-        return entries
+    return [[t, g, i, i2, o, s, (t, g, i, i2) in comp] for t, g, i, i2, o, s in entries]
 
 
 def read_res(path, off, size, comp, limit=None):

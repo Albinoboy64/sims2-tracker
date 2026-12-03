@@ -23,6 +23,7 @@ import os
 import re
 import struct
 
+import dbpf
 from dbpf import qfs_decompress
 import face3d
 
@@ -744,35 +745,16 @@ def file_in(folder, rel):
 
 
 def _entries(raw):
+    """The package's index through dbpf's one reader (audit D9), with the scan's own plain words for damage."""
     if len(raw) < 96:
         raise ValueError("The file is cut short.")
-    cnt, off = struct.unpack_from("<2I", raw, 0x24)
-    esz = 24 if struct.unpack_from("<I", raw, 0x3C)[0] >= 2 else 20
-    if off + cnt * esz > len(raw) or cnt > 2_000_000:
-        raise ValueError("Its list of contents is cut short or damaged.")
-    entries = []
-    for k in range(cnt):
-        if esz == 24:
-            t, g, i, i2, o, s = struct.unpack_from("<6I", raw, off + k * esz)
-        else:
-            (t, g, i, o, s), i2 = struct.unpack_from("<5I", raw, off + k * esz), 0
-        if o + s > len(raw):
-            raise ValueError("Some of its parts are missing (the file is cut short).")
-        entries.append([t, g, i, i2, o, s, False])
-    comp = set()
-    for e in entries:
-        if e[0] == T["DIR"]:
-            d = raw[e[4]:e[4] + e[5]]
-            rs = 20 if esz == 24 else 16
-            for q in range(0, len(d) - rs + 1, rs):
-                if esz == 24:
-                    comp.add(struct.unpack_from("<4I", d, q))
-                else:
-                    t, g, i = struct.unpack_from("<3I", d, q)
-                    comp.add((t, g, i, 0))
-    for e in entries:
-        e[6] = (e[0], e[1], e[2], e[3]) in comp
-    return entries
+    try:
+        entries, comp, _ = dbpf.read_index(lambda o, n: raw[o:o + n], len(raw), bad_entry="raise")
+    except dbpf.Damaged as e:
+        if "runs past the end of the file" in str(e) and "resource" in str(e):
+            raise ValueError("Some of its parts are missing (the file is cut short).") from None
+        raise ValueError("Its list of contents is cut short or damaged.") from None
+    return [[t, g, i, i2, o, s, (t, g, i, i2) in comp] for t, g, i, i2, o, s in entries]
 
 
 def _inspect(t, g, i, i2, stored, comp, rel, guids, needs, big_tex, big_mesh):

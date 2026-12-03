@@ -26,7 +26,7 @@ def _name(names, guid):
 
 def check_neighborhood(hood_dir):
     findings = []
-    pkg_paths = glob.glob(os.path.join(hood_dir, "*_Neighborhood.package"))
+    pkg_paths = [S.hood_file(hood_dir)] if S.hood_file(hood_dir) else []
     if not pkg_paths:
         return [{"level": "warn", "title": "No neighbourhood file", "detail": "This folder has no neighbourhood file.",
                  "advice": "If the game can't open this neighbourhood, restore it from a backup.", "names": []}]
@@ -234,9 +234,9 @@ def check_location(location_path):
     games = {}
     for e in entries:
         if e.is_dir() and e.name.lower() != "tutorial":   # the tutorial is never saved: it keeps the shipped version
-            pkg = glob.glob(os.path.join(e.path, "*_Neighborhood.package"))
+            pkg = S.hood_file(e.path)
             try:
-                who = S.saved_by(open_cached(pkg[0])) if pkg else None
+                who = S.saved_by(open_cached(pkg)) if pkg else None
             except Exception:  # noqa: BLE001
                 who = None
             if who:
@@ -324,7 +324,7 @@ def check_with_baseline(hood_dir, name=None):
     idx = _template_index(_own_roots(hood_dir))
     folder = os.path.basename(os.path.normpath(hood_dir)).upper()
     tpl = idx.get("id:" + folder)
-    if tpl and name and S.neighborhood_name(glob.glob(os.path.join(tpl, "*_Neighborhood.package"))[0]) != name:
+    if tpl and name and S.neighborhood_name(S.hood_file(tpl)) != name:
         tpl = None  # same folder id but a different neighborhood (custom or replaced)
     tpl = tpl or (idx.get("name:" + name.lower()) if name else None)
     if not tpl or os.path.normcase(os.path.abspath(tpl)) == os.path.normcase(os.path.abspath(hood_dir)):
