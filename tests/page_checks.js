@@ -1725,6 +1725,190 @@
       await closeAll();
     });
 
+    await check("audit P1: a backup's Check compares it with now, and Restore asks first", async () => {
+      const real = window.api, sent = [], made = Math.floor(Date.now() / 1000) - 86400;
+      window.api = async (path, body) => {
+        if (/^\/api\/versions\?/.test(path)) {
+          const r = await real(path, body);
+          const h = r.hoods.find(x => x.home === current);
+          if (h?.live) h.live.backups = [{name: "N001 2026-12-02.zip", made, size: 2e6}];
+          return r;
+        }
+        if (path === "/api/versions") { sent.push(body); return {started: false}; }
+        if (/^\/api\/backup\//.test(path) && body?.compare) {
+          sent.push(body);
+          return {then: {sims: 5, households: 2}, now: {sims: 4, households: 2}, new: 0, links: [], lost_households: [], died: [],
+                  missing: [{name: "Old Roseland", age: "Elder", household: "Roseland"}]};
+        }
+        return real(path, body);
+      };
+      try {
+        openPanel({kind: "versions", home: current});
+        await until(() => q('#dTabs [data-tab="backups"]'), "the Backups tab");
+        q('#dTabs [data-tab="backups"]').click();
+        await until(() => q("#dBody [data-ver-check]"), "a backup with Check");
+        q("#dBody [data-ver-check]").click();
+        await until(() => /Sims missing now/.test(q("#bkCheck")?.textContent || ""), "the comparison");
+        ok(/Old Roseland/.test(q("#bkCheck").textContent) && /In the backup: 5 Sims/.test(q("#bkCheck").textContent), "what's missing: " + q("#bkCheck").textContent);
+        q('#dBody [data-ver-act="restore"]').click();
+        await until(() => q("#ask").open && /Restore this backup/.test(q("#ask").textContent), "the restore question");
+        q("#askNo").click();
+        await sleep(80);
+        ok(!sent.some(b => b.action === "restore"), "Cancel still restored");
+        q('#dBody [data-ver-act="restore"]').click();
+        await until(() => q("#ask").open, "the restore question again");
+        q("#askOk").click();
+        await until(() => sent.some(b => b.action === "restore"), "the restore sent");
+        eq(sent.find(b => b.action === "restore").backup, "N001 2026-12-02.zip", "the backup restored");
+      } finally { window.api = real; }
+      await closeAll();
+    });
+
+    await check("audit P1: TS2 Extender's install and Undo confirms list the files and send the answers", async () => {
+      const real = window.api, sent = [], st = gmState();
+      ok(st, "no TS2 Extender state for this neighbourhood");
+      window.api = async (path, body) => {
+        if (path !== "/api/gamemods") return real(path, body);
+        sent.push(body);
+        if (body.action === "prepare") return {id: "plan1", version: "1.0.0", edition: "LC", game_root: "C:\\Games\\LC", user_dir: "C:\\Docs\\LC",
+          changes: [{op: "add", path: "C:\\Games\\LC\\EP9\\TSBin\\TS2Extender.asi"}, {op: "replace", path: "C:\\Games\\LC\\EP9\\TSBin\\dsound.dll", why: "a newer loader"}],
+          questions: [], needs_admin: false};
+        if (body.action === "apply") return {ok: true, state: st};
+        if (body.action === "undo") return {ok: true, state: st, left: []};
+        return {...st};
+      };
+      try {
+        const doing = gmDoIt();
+        await until(() => q("#ask").open && /TS2 Extender 1\.0\.0\?/.test(q("#askTitle")?.textContent || ""), "the install question");
+        ok(/TS2Extender\.asi/.test(q("#ask").textContent) && /dsound\.dll/.test(q("#ask").textContent), "the files aren't listed");
+        q("#askOk").click();
+        await until(() => q("#ask").open && /is in/.test(q("#askTitle")?.textContent || ""), "the done message");
+        const apply = sent.find(b => b.action === "apply");
+        eq([apply.plan, apply.bridge], ["plan1", true], "what was sent");
+        q("#askOk").click();
+        await doing;
+        gmAct("undo", {dataset: {backup: "extender-2026-12-02"}});
+        await until(() => q("#ask").open && /Undo the TS2 Extender install/.test(q("#ask").textContent), "the Undo question");
+        q("#askOk").click();
+        await until(() => [...qa("#toast .toast")].some(t => /Undone/.test(t.textContent)), "Undone");
+        eq(sent.find(b => b.action === "undo").backup, "extender-2026-12-02", "the backup undone");
+      } finally { window.api = real; gmBusy = false; renderModsNote(); }
+      qa("#toast .toast-x").forEach(x => x.click());
+    });
+
+    await check("audit P1: after an update the page waits for the new version, then says if it's slow", async () => {
+      const realFetch = window.fetch;
+      let reloaded = 0, asks = 0;
+      window.fetch = async url => /\/api\/ping/.test(String(url))
+        ? new Response(JSON.stringify({version: ++asks < 3 ? "7.00" : "7.99"}), {status: 200}) : realFetch(url);
+      const box = document.createElement("div");
+      box.className = "page-gone"; box.innerHTML = "<p>Restarting.</p>"; box.hidden = true;
+      document.body.append(box);
+      try {
+        await waitForNewVersion("7.00", () => reloaded++, 10, 5);
+        eq([reloaded, asks], [1, 3], "reloaded once the new version answered");
+        window.fetch = async () => { throw new TypeError("not answering"); };
+        await waitForNewVersion("7.00", () => reloaded++, 3, 5);
+        eq(reloaded, 1, "no reload while nothing answers");
+        ok(/taking longer than usual/.test(box.textContent), "the slow message: " + box.textContent);
+      } finally { window.fetch = realFetch; box.remove(); }
+    });
+
+    await check("audit P1: Undo for put-aside mods, and the Mod Archive's put back and delete", async () => {
+      const real = window.api, sent = [], at = Math.floor(Date.now() / 1000) - 3600;
+      let open = {made: at, folder: "C:\\Tracker\\data\\mod changes\\1", actions: [{kind: "aside", file: "Hacks\\school tuning.package"}]};
+      window.api = async (path, body) => {
+        if (/^\/api\/mods\?/.test(path)) return {open, played: false};
+        if (path === "/api/mods") { sent.push(body); open = null; return {restored: 1, differences: []}; }
+        if (/^\/api\/ccarchive\?/.test(path)) return {choice: "no", job: null, backups: [],
+          archive: [{id: "a1", name: "old chair.package", size: 4000, at, source: null, reason: "from another site"}]};
+        if (path === "/api/ccarchive") { sent.push(body); return {ok: true, installed: ["old chair.package"]}; }
+        return real(path, body);
+      };
+      try {
+        openCc(instances[0].id);
+        await until(() => q("#ccBody [data-cc-undo]") && q("#ccBody [data-arch-restore]"), "the change and the archive", 15000);
+        q("#ccBody [data-cc-undo]").click();
+        await until(() => q("#ask").open && /Put everything back/.test(q("#ask").textContent), "the Undo question");
+        q("#askOk").click();
+        await until(() => sent.some(b => b.action === "undo"), "Undo sent");
+        await until(() => [...qa("#toast .toast")].some(t => /Put back 1 file/.test(t.textContent)), "what Undo did");
+        q("#ccBody [data-arch-restore]").click();
+        await until(() => sent.some(b => b.action === "archive_restore" && b.id === "a1"), "put back sent");
+        await until(() => q("#ccBody [data-arch-delete]"), "the archive again");
+        q("#ccBody [data-arch-delete]").click();
+        await until(() => q("#ask").open && /Delete old chair\.package/.test(q("#ask").textContent), "the delete question");
+        q("#askOk").click();
+        await until(() => sent.some(b => b.action === "archive_delete" && b.id === "a1"), "delete sent");
+      } finally { window.api = real; }
+      qa("#toast .toast-x").forEach(x => x.click());
+      await closeAll();
+    });
+
+    await check("audit TS4: the map's time slider steps through history", async () => {
+      openMap();
+      await until(() => q("#mapview").classList.contains("show") && MAP.states, "the map");
+      await until(() => MAP.states.length, "a state of the map");
+      const now = MAP.states.at(-1), was = MAP.states;
+      MAP.states = [{...structuredClone(now), stamp: now.stamp - 86400, source: "log"}, now];
+      MAP.idx = 1; setupTime();
+      try {
+        ok(!q("#mapSlider").disabled && !q("#mapTime").classList.contains("empty"), "the slider is off with two steps");
+        ok(/Step 2 of 2/.test(q("#mapWhen").textContent) && /now/.test(q("#mapWhen").textContent), "the latest step: " + q("#mapWhen").textContent);
+        const sl = q("#mapSlider");
+        sl.value = 0; sl.dispatchEvent(new Event("input", {bubbles: true}));
+        ok(/Step 1 of 2/.test(q("#mapWhen").textContent) && /rebuilt from the tracker/.test(q("#mapWhen").textContent), "the earlier step: " + q("#mapWhen").textContent);
+        q("#mapNext").click();
+        eq(MAP.idx, 1, "Later goes forward");
+        q("#mapPrev").click();
+        eq(+q("#mapSlider").value, 0, "Earlier moves the slider");
+      } finally { MAP.states = was; MAP.idx = Math.max(0, was.length - 1); setupTime(); }
+      await closeAll();
+    });
+
+    await check("audit TS4: removing a challenge item, and Undo putting it back in its place", async () => {
+      const core = {id: "c0ffee02", fam_id: 1, family: "Roseland", ended: null, created: 1,
+        data: {v: 1, preset: "custom", fam: 1, founder: "0000a001", started: 1, ended: null, manual: {}, checks: {}, off: [], confirm: [], friends_max: null, mini: [], packs: null,
+               items: [{id: "00000001", kind: "manual_count", label: "Parties", mode: "points", points: 1, cap: null, round: null, category: null, on: true, opts: {}},
+                       {id: "00000002", kind: "manual_count", label: "Sim Shrink visits", mode: "points", points: -1, cap: null, round: null, category: null, on: true, opts: {}},
+                       {id: "00000003", kind: "manual_count", label: "Fires", mode: "points", points: -1, cap: null, round: null, category: null, on: true, opts: {}}]},
+        score: {total: 0, max: null, percent: null, categories: null, overflow: null, items: []}};
+      const was = chal, realFetch = window.fetch, sent = [];
+      chal = {hood: current, challenges: [core], presets: {custom: "Custom challenge"}, rules_url: {}, kinds: {manual_count: {label: "You keep count", auto: false, opts: {}}}};
+      window.fetch = async (url, opts) => {
+        const body = opts && JSON.parse(opts.body);
+        sent.push(body);
+        if (body?.action === "save") core.data = body.data;
+        return new Response(JSON.stringify(chal), {status: 200});
+      };
+      try {
+        openPanel({kind: "challenge", id: core.id});
+        await until(() => panel?.kind === "challenge", "the challenge");
+        panel.tab = "edit"; renderPanel();
+        await until(() => q('#dBody [data-chal-del="00000002"]'), "the item's ✕");
+        q('#dBody [data-chal-del="00000002"]').click();
+        await until(() => sent.length === 1, "the save");
+        eq(sent[0].data.items.map(i => i.id), ["00000001", "00000003"], "the item removed");
+        const undo = await until(() => [...qa("#toast .toast-act")].find(b => /Undo/.test(b.textContent) && /Removed “Sim Shrink visits”/.test(b.parentElement.textContent)), "Undo");
+        undo.click();
+        await until(() => sent.length === 2, "Undo saved");
+        eq(sent[1].data.items.map(i => i.id), ["00000001", "00000002", "00000003"], "back in its place");
+      } finally { window.fetch = realFetch; chal = was; render(); }
+      qa("#toast .toast-x").forEach(x => x.click());
+      await closeAll();
+    });
+
+    await check("audit TS4: leaving a household out of the rotation, and Undo", async () => {
+      const before = data.prefs?.rotation_out || null;
+      await rotLeaveOut(1);
+      ok((data.prefs?.rotation_out || []).includes(1), "left out: " + JSON.stringify(data.prefs?.rotation_out));
+      const undo = await until(() => [...qa("#toast .toast-act")].find(b => /Undo/.test(b.textContent) && /left out of the rotation/.test(b.parentElement.textContent)), "Undo");
+      undo.click();
+      await until(() => [...qa("#toast .toast")].some(t => /is back in the rotation/.test(t.textContent)), "back in");
+      eq(data.prefs?.rotation_out || null, before, "the rotation as it was");
+      qa("#toast .toast-x").forEach(x => x.click());
+    });
+
     await check("audit P2: Timeline lines show odd text from a save as text", async () => {
       const bad = '<img src=x onerror="window.__pwned=1">';
       for (const c of [{field: "event", old: bad, new: bad}, {field: "event", old: "shrink", new: bad}, {field: "custom_ltw", old: bad, new: ""},

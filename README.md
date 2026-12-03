@@ -587,9 +587,9 @@ shows its description, and Lots shows the neighbourhood's own story.
   file you downloaded yourself. Updates are part of the same change, so **↩
   Undo** and the question after playing cover them too.
 
-### Versions & Backups
+### Versions & backups
 
-**Versions & Backups** (in the side bar, or press **V**) keeps
+**Versions & backups** (in the side bar, or press **V**) keeps
 every copy of your neighbourhoods in one place, on four tabs: Versions, Backups,
 Storage and Settings. **Point at any neighbourhood** to
 see how many backups and other versions it has (and jump straight to them), or
@@ -602,7 +602,7 @@ each version and backup is kept.
   its backups. Click a version's name to rename it (for example "Legacy
   challenge" or "Fresh start"). Each version keeps its own notes, history and
   backups.
-  - **▶ Put in My Game…** swaps a stored version in. The one that was there is
+  - **▶ Put in my game…** swaps a stored version in. The one that was there is
     stored first, so nothing is lost.
   - The three choices are named the same everywhere, each with what it does
     to your game:

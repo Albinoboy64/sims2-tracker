@@ -1,0 +1,35 @@
+"""Audit PG10-PG13: the words rules in CLAUDE.md, checked in the page's source."""
+import os
+import re
+import unittest
+
+import helpers  # noqa: F401  (puts the app folder on the path)
+
+import server
+
+
+class PageWordsTests(unittest.TestCase):
+    """Audit PG10-PG13: the words rules in CLAUDE.md, checked in the page's source (What's new keeps its old wording)."""
+
+    def setUp(self):
+        with open(os.path.join(server.HERE, "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        start = page.index("const WHATS_NEW = [")
+        self.page = page[:start] + page[page.index("\n];", start):]
+
+    def test_labels_are_in_sentence_case(self):
+        for old in ("Add Note", "Put in My Game", "Choose a Different Founder", ">Close Family<", "Wants &amp; Fears",
+                    "Versions &amp; Backups", "Versions & Backups"):
+            self.assertNotIn(old, self.page)
+
+    def test_no_ticks_or_decorative_emoji_in_these_messages_and_titles(self):
+        for old in ('"Note added ✓"', '"Note saved ✓"', "🔍 Searching", "⬇ Installed", "title: `📦", 'title: "📦', "title: `🏭",
+                    "title: `✅", "🔎 Also in", "✓ Shortcut"):
+            self.assertNotIn(old, self.page)
+        self.assertNotIn("\"Couldn't save: \" + e.message", self.page, "errors end with Try again.")
+
+    def test_screen_readers_hear_the_same_word(self):
+        self.assertNotIn('aria-label="Neighborhood', self.page)
+
+    def test_one_handler_for_the_slash_key(self):
+        self.assertEqual(len(re.findall(r'key === "/"', self.page)), 1)

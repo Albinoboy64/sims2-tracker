@@ -1565,7 +1565,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
     <div class="rail-group" role="group" aria-label="Look after"><div class="rail-head" aria-hidden="true">Look after</div>
       <button class="rail-item" id="healthBtn" type="button" title="Checks this neighbourhood's save for signs of damage. It only looks and never changes anything."><span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span><span class="lbl">Health check</span><span class="badge" id="healthBadge"></span><kbd aria-hidden="true">H</kbd></button>
       <button class="rail-item" id="ccBtn" type="button" title="Custom content (key C): check everything in your game's Downloads folder, tidy it and update mods. Checking only reads the files; changes happen only when you click, with the game closed, and can be undone."><span class="ic-slot" data-ic="puzzle_piece" aria-hidden="true"></span><span class="lbl">Custom content</span><kbd aria-hidden="true">C</kbd></button>
-      <button class="rail-item" id="verBtn" type="button" title="Versions &amp; Backups: back up a neighbourhood, make a new version to swap in, put a backup back, or start fresh with the Maxis original. Tip: point at a neighbourhood for the same choices."><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
+      <button class="rail-item" id="verBtn" type="button" title="Versions &amp; backups: back up a neighbourhood, make a new version to swap in, put a backup back, or start fresh with the Maxis original. Tip: point at a neighbourhood for the same choices."><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
     </div>
     <div class="rail-foot">
       <button class="rail-icon" id="exportBtn" type="button" title="Export: download this neighbourhood as a spreadsheet" aria-label="Export" aria-haspopup="menu" aria-expanded="false" aria-controls="exportMenu"><span class="ic-slot" data-ic="arrow_download" aria-hidden="true"></span><span class="lbl">Export</span></button>
@@ -1582,7 +1582,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   <div class="sw-panel" id="swPanel" hidden>
     <div class="sw-head">Neighbourhoods</div>
     <label class="sr" for="swFind">Find a neighbourhood</label><input id="swFind" class="sw-find" type="search" placeholder="Find a neighbourhood…" autocomplete="off" hidden>
-    <nav class="hoods" id="hoods" aria-label="Neighborhoods"></nav>
+    <nav class="hoods" id="hoods" aria-label="Neighbourhoods"></nav>
     <details class="menu" id="locMenu" hidden>
       <summary class="btn loc-btn" title="Switch between your Sims 2 games and save folders"><span class="loc-lbl">Game</span> <span id="locName">Game</span> <span class="sw-chev" aria-hidden="true">▾</span></summary>
       <div class="menu-panel loc-panel" id="locPanel"></div>
@@ -1679,7 +1679,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 <section class="treeview" id="treeview" aria-label="Family tree">
   <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button>
     <h2 id="treeTitle">Family tree</h2>
-    <div class="tv-modes" role="group" aria-label="View"><button id="modeFamily" aria-pressed="true" title="Parents, grandparents, children and grandchildren of one Sim">Close Family</button><button id="modeLegacy" aria-pressed="false" title="Every generation of a founder's descendants, with heirs">👑 Legacy</button></div>
+    <div class="tv-modes" role="group" aria-label="View"><button id="modeFamily" aria-pressed="true" title="Parents, grandparents, children and grandchildren of one Sim">Close family</button><button id="modeLegacy" aria-pressed="false" title="Every generation of a founder's descendants, with heirs">👑 Legacy</button></div>
     <label class="sr" for="treePick">Show the family of</label>
     <select id="treePick"></select>
     <label><input type="checkbox" id="treeFaces" checked> Faces</label>
@@ -1915,6 +1915,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.11", ["Labels follow one style: \"Add note\", \"Put in my game…\", \"Close family\", \"Wants & fears\" and \"Versions & backups\".",
+            "Fewer decorative symbols in messages and pop-up titles, and \"Couldn't save\" messages end with \"Try again\".",
+            "Screen readers now hear \"Neighbourhoods\" for the neighbourhood list, as it's spelt on screen."],
+    []],
   ["7.10", ["The tracker now finds copies of the game installed through the Epic Games launcher, or in a Games folder on any drive, without being told.",
             "Settings > Copies of the game says when a copy has no save folder yet, and when a Legacy Collection has no IKEA Home Stuff.",
             "It also says when Windows' record of a copy's packs doesn't match the pack folders that are there."],
@@ -2527,7 +2531,7 @@ async function searchElsewhere() {
   try { found = (await api(`/api/search?q=${encodeURIComponent(q)}`)).sims.filter(s => s.hood !== current); } catch {}
   if (elsewhereFor !== q) return;   // typed more meanwhile
   box.hidden = !found.length;
-  box.innerHTML = found.length ? `<span>🔎 Also in your other neighbourhoods:</span> ` + found.slice(0, 12).map(s =>
+  box.innerHTML = found.length ? `<span>Also in your other neighbourhoods:</span> ` + found.slice(0, 12).map(s =>
     `<button class="chip-btn" data-else-hood="${esc(s.hood)}" data-else-sim="${esc(s.guid)}">${esc(`${s.first || ""} ${s.last || ""}`.trim() || "A Sim")}`
     + ` <small>${esc([s.hood_name, s.dead ? "died" : s.gone ? "left the save" : s.household ? s.household + " household" : s.age].filter(Boolean).join(" · "))}</small></button>`).join("")
     + (found.length > 12 ? ` <small>and ${found.length - 12} more: type more of the name</small>` : "") : "";
@@ -2542,7 +2546,6 @@ $("#elsewhere").addEventListener("click", async e => {
   searchElsewhere();
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "/" && store.get("keysOn", "on") === "on" && !e.ctrlKey && !e.altKey && !e.target.closest("input, textarea, select, [contenteditable]")) { e.preventDefault(); $("#q").focus(); }
 });
 document.addEventListener("click", e => { for (const m of [$("#showMenu"), $("#colMenu"), $("#viewMenu")]) if (m.open && !m.contains(e.target)) m.open = false; });
 $("#showMenu").addEventListener("toggle", () => { if ($("#showMenu").open) closeMenus("showMenu"); });
@@ -2730,7 +2733,7 @@ async function openHoodMenu(id, x, y) {
   const head = `<div class="ctx-head">${h.has_image ? `<img class="ver-thumb" src="/api/hood/${encodeURIComponent(id)}/image.png?v=${h.stamp}" alt="">` : `<span aria-hidden="true">🏘</span>`}`
     + `<div><b>${esc(hoodLabel(h))}</b><small>${h.version && h.version !== h.name ? `Version in your game: ${esc(h.version)}` : `Folder ${esc(h.folder)}`}</small></div></div>`;
   const top = (id !== current ? `<button role="menuitem" data-hm="show"><span>👁</span><span>Show This Neighbourhood</span></button>` : "")
-    + `<button role="menuitem" data-hm="panel"><span>🗂</span><span>Versions &amp; Backups…<small>Everything for this neighbourhood in one place</small></span></button>`;
+    + `<button role="menuitem" data-hm="panel"><span>🗂</span><span>Versions &amp; backups…<small>Everything for this neighbourhood in one place</small></span></button>`;
   m.innerHTML = head + top + `<p class="hint" style="margin:6px 8px"><span class="spinner"></span> Looking for backups…</p>`;
   m.hidden = false; placeHoodMenu(x, y);
   m.querySelector("button")?.focus();
@@ -2784,7 +2787,7 @@ function kindWhy(k, {live, maxis, busy}) {
 /* A Fresh Maxis Start for a neighbourhood that's only stored (nothing in the game to store first). */
 async function hoodFresh(home) {
   const x = storedOnly.find(s => s.home === home) || {}, nm = esc(x.name || "this neighbourhood");
-  const ok = await ask({title: `🏭 Fresh Maxis start for ${x.name || "this neighbourhood"}`, ok: "Copy in a fresh one",
+  const ok = await ask({title: `Fresh Maxis start for ${x.name || "this neighbourhood"}`, ok: "Copy in a fresh one",
     html: `<p>The tracker copies a brand-new ${nm} into your game from the game's own original files, exactly as it came with the game.</p>
            <p class="safe-note">✓ Your stored versions aren't changed. You can put one back any time.</p>`});
   if (ok) verRun({action: "maxis", home});
@@ -2939,7 +2942,7 @@ async function addLocation() {
   } catch (e) { toast(e.message, true); }
 }
 async function rescan() {
-  try { const r = await api("/api/rescan", {}); toast(r.started ? "🔍 Searching this PC for Sims 2 games…" : "Already searching…"); if (panel?.kind === "settings") setTimeout(renderPanel, 300); }
+  try { const r = await api("/api/rescan", {}); toast(r.started ? "Searching this PC for Sims 2 games…" : "Already searching…"); if (panel?.kind === "settings") setTimeout(renderPanel, 300); }
   catch (e) { toast(e.message, true); }
 }
 
@@ -3469,7 +3472,7 @@ function renderInner(flashChanges) {
           const ns = notesFor(s.guid);
           return `<td class="grow">${ns.length
             ? `<button class="note-btn" data-sim="${s.guid}" data-tab="notes" title="${esc(ns[0].text)}">📝 <span class="note-snip">${esc(ns[0].text.split("\n")[0])}</span>${ns.length > 1 ? `<span class="count">${ns.length}</span>` : ""}</button>`
-            : `<button class="note-btn add" data-sim="${s.guid}" data-tab="notes">＋ Add Note</button>`}</td>`;
+            : `<button class="note-btn add" data-sim="${s.guid}" data-tab="notes">＋ Add note</button>`}</td>`;
         }
         if (key === "bday") {
           const b = bday(s);
@@ -3895,7 +3898,7 @@ async function setLooks(guids, value) {
     render();
     if (panel?.kind === "sim") renderPanel();
     return true;
-  } catch (e) { toast("Couldn't save: " + e.message, true); return false; }   // the caller's Undo is only for a saved change
+  } catch (e) { toast(couldnt("save", e), true); return false; }   // the caller's Undo is only for a saved change
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-look]");
@@ -4330,7 +4333,7 @@ async function ccUpdateRun(body) {
   if (!ok) { await api("/api/ccupdate", {instance: ccInst, action: "cancel"}).catch(() => {}); ccRefresh(false); return; }
   let r;
   try { r = await api("/api/ccupdate", {instance: ccInst, action: "install"}); } catch (e) { return toast(e.message, true); }
-  toast(`⬇ Installed ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}${r.errors.length ? `; ${r.errors.length} couldn't be: ${r.errors.join(" · ")}` : ""}. ↩ Undo is at the top.`, !!r.errors.length, 8000);
+  toast(`Installed ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}${r.errors.length ? `; ${r.errors.length} couldn't be: ${r.errors.join(" · ")}` : ""}. ↩ Undo is at the top.`, !!r.errors.length, 8000);
   ccCheck = null;
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
@@ -6860,7 +6863,7 @@ function notesHtml(subject, who, famId) {
     + `<div class="pics" id="notePicked" style="margin-top:8px"></div>`
     + `<div class="row"><span class="hint" style="margin:0">Tip: press Ctrl + Enter to add it.</span><span class="spacer"></span>`
     + (anyPics ? `<button class="btn" id="notePicsBtn" title="Add photos from Storytelling mode and family albums">Add photos</button>` : "")
-    + `<button class="btn primary" id="noteAdd">Add Note</button></div><div id="notePicker"></div></div>`
+    + `<button class="btn primary" id="noteAdd">Add note</button></div><div id="notePicker"></div></div>`
     + (list.length ? `<ul class="notes">${list.map(noteItem).join("")}</ul>`
                    : `<div class="empty" style="padding:30px 10px">No notes yet.<br>Notes are kept in the tracker, never in your game.</div>`);
 }
@@ -6891,7 +6894,7 @@ function wireNotes(subject, famId) {
   const add = oneAtATime(async () => {
     const text = ta.value.trim();
     if (!text && !picked.length) { ta.focus(); return toast("Write something first", true); }
-    try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, text, pics: picked}); await reload("Note added ✓"); }
+    try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, text, pics: picked}); await reload("Note added"); }
     catch (e) { toast("Couldn't save the note: " + e.message, true); }
   }, () => $("#noteAdd"));
   noteCounter(ta);
@@ -6942,8 +6945,8 @@ function wireNotes(subject, famId) {
     } else if (act === "save") {
       const text = li.querySelector("textarea").value.trim();
       if (!text && !note.pics?.length) return toast("A note can't be empty. Use Delete to remove it.", true);
-      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, text, pics: note.pics || []}); await reload("Note saved ✓"); }
-      catch (e) { toast("Couldn't save: " + e.message, true); }
+      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, text, pics: note.pics || []}); await reload("Saved"); }
+      catch (e) { toast(couldnt("save", e), true); }
     } else if (act === "delete") {
       const meta = b.parentElement;
       meta.querySelectorAll("[data-note-act]").forEach(x => x.hidden = true);
@@ -6997,7 +7000,7 @@ function goalFormHtml(s, editing) {
 function wireGoal(s) {
   const send = oneAtATime(async (title, rule, item, msg) => {
     try { await api(`/api/goal/${encodeURIComponent(current)}`, {guid: s.guid, title, rule, item}); panelDirty = false; panel.goalItem = null; panel.goalForm = false; toast(msg); await refresh(true); renderPanel(); loadChallenges(); }
-    catch (e) { toast("Couldn't save: " + e.message, true); }
+    catch (e) { toast(couldnt("save", e), true); }
   }, () => $("#gSave"));
   goalSim = s; goalSend = send;
   wireGoalForm(s, send);
@@ -7984,7 +7987,7 @@ function verHoodHtml(h, r) {
       + (h.maxis ? `<div class="kind-grid">${kindHtml("maxis", `data-ver-act="maxis-fresh" data-home="${esc(h.home)}"`, {why: locked ? (r.game ? "Close The Sims 2 first" : "Another change is running") : "",
           what: "Copies a brand-new one into your game, as it came with the game.", game: "Your stored versions aren't changed", fx: "ok"})}</div>` : "") + `</div>`;
   html += `<h3 class="sec">Stored in the tracker <span class="count">${h.stored.length}</span></h3>`;
-  html += h.stored.length ? `<p class="hint ver-stored-note">Waiting safely in the tracker. Choose <b>▶ Put in My Game…</b> to play one; the version in your game is stored in its place.</p>` + h.stored.map(v => verCard(h, v, false, locked)).join("")
+  html += h.stored.length ? `<p class="hint ver-stored-note">Waiting safely in the tracker. Choose <b>▶ Put in my game…</b> to play one; the version in your game is stored in its place.</p>` + h.stored.map(v => verCard(h, v, false, locked)).join("")
     : `<p class="hint" style="margin-top:0">None yet. Choose <b>New version</b> above to make one${h.maxis ? `. <b>Fresh Maxis start</b> also stores the one you're playing here` : ""}.</p>`;
   return html + verHowHtml(h);
 }
@@ -8022,7 +8025,7 @@ function verCard(h, v, live, locked) {
     ? `<div class="kind-q" style="flex-basis:100%">What would you like to do with it?</div><div class="kind-grid" style="flex-basis:100%">`
       + ["backup", "version", "maxis"].map(k => kindHtml(k, `data-ver-act="${{backup: "backup-live", version: "newver", maxis: "maxis"}[k]}" data-key="${esc(v.key)}"`,
           {why: why(k), name: k === "backup" && v.busy ? "Backing up…" : null})).join("") + `</div>`
-    : `<button class="btn small primary" data-ver-act="switch" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="Swap this version into your game. The one there now is stored first.">▶ Put in My Game…</button>`
+    : `<button class="btn small primary" data-ver-act="switch" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="Swap this version into your game. The one there now is stored first.">▶ Put in my game…</button>`
       + `<button class="btn small" data-ver-act="backup-stored" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="A safety snapshot of this stored version. Nothing is changed.">Back up</button>`
       + `<span class="spacer" style="flex:1"></span><details class="menu bk-more"><summary class="btn small" aria-label="More for ${esc(v.name)}" title="More">⋯</summary><div class="menu-panel">`
       + `<button type="button" class="menu-item danger" data-ver-act="delete" data-key="${esc(v.key)}"${r_jobRunning() ? " disabled" : ""}>Delete this version…<small>You'll be asked to type its name</small></button></div></details>`;
@@ -8068,7 +8071,7 @@ async function watchVersionJob() {
   try { r = await api(`/api/versions?inst=${curLoc}`); verJobFails = 0; }
   catch {   // the tracker is busy or restarting: keep asking for a while, then stop
     if (++verJobFails < 60) verJobTimer = setTimeout(watchVersionJob, 1500);
-    else { verJobFails = 0; toast("⚠ The tracker stopped answering. Open Versions & Backups again to see how the change went.", true, 9000); }
+    else { verJobFails = 0; toast("⚠ The tracker stopped answering. Open Versions & backups again to see how the change went.", true, 9000); }
     return;
   }
   if (panel?.kind === "versions") { verData = r; renderVersionsBody(); }
@@ -8124,7 +8127,7 @@ async function verAction(btn) {
     const safety = n => /\(before restoring\)/.test(n) ? " · made before a restore" : "";
     const opt = (val, title, sub, on) => `<label class="ask-opt"><input type="radio" name="nvFrom" value="${esc(val)}"${on ? " checked" : ""}><span><b>${esc(title)}</b><small>${esc(sub)}</small></span></label>`;
     const sp = spaceCheck(v.size || 0);
-    const done = ask({title: `📦 New version of ${h.hood}`, ok: "Make the new version", blocked: sp.blocked,
+    const done = ask({title: `New version of ${h.hood}`, ok: "Make the new version", blocked: sp.blocked,
       html: `<p>A second, separate copy of ${hoodName} that you can swap into your game and play whenever you like. It gets its own notes, history and backups.</p>
              <p class="safe-note">✓ <b>${esc(v.name)}</b> isn't changed or deleted, and stays in your game. Nothing is swapped.</p>
              <div class="ask-label">Make it from:</div><div class="ask-list">`
@@ -8142,11 +8145,11 @@ async function verAction(btn) {
     return;
   }
   if (act === "maxis") {
-    const name = await ask({title: `🏭 Fresh Maxis start for ${h.hood}`, ok: "Store mine and start fresh",
+    const name = await ask({title: `Fresh Maxis start for ${h.hood}`, ok: "Store mine and start fresh",
       html: `<p>This gives you a brand-new ${hoodName}, exactly as it came with the game. What happens:</p>
              <ol style="margin:0 0 10px;padding-left:20px"><li><b>${esc(v.name)}</b> is taken out of your game and stored here as a version, with its notes, history and backups. <b>It isn't deleted.</b></li>
              <li>A brand-new ${hoodName} is copied into your game from the game's own original files.</li>
-             <li>To go back, choose <b>▶ Put in My Game</b> on the stored version.</li></ol>
+             <li>To go back, choose <b>▶ Put in my game</b> on the stored version.</li></ol>
              <p class="warnbox" style="margin-bottom:0">⇄ This swaps the neighbourhood in your game. If you only want a safety copy, cancel and choose 💾 Back up; to keep a copy alongside, choose 📦 New version.</p>`,
       input: {label: "Name for the version being stored", value: v.name === h.hood ? `${v.name} (my game, ${today})` : v.name}});
     if (name) verRun({action: "maxis", home: key, store_as: name});
@@ -8191,7 +8194,7 @@ async function verAction(btn) {
   }
   if (act === "frombk") {
     const sp = spaceCheck(b.size * 2.5);
-    const name = await ask({title: "📦 New version from this backup", ok: "Make the new version", blocked: sp.blocked,
+    const name = await ask({title: "New version from this backup", ok: "Make the new version", blocked: sp.blocked,
       html: `<p>The backup from <b>${esc(when(b.made))}</b> becomes a second, separate version of ${hoodName} that you can swap in and play, with the notes and history from up to then.</p>
              <p class="safe-note">✓ <b>${esc(v.name)}</b> isn't changed or deleted${live ? ", and stays in your game" : ""}. The backup is kept too.</p>` + spaceCheck(b.size * 2.5).html,
       input: {label: "Name for the new version", value: `${h.hood} (backup ${vDate(b.made)})`}});
@@ -8312,7 +8315,7 @@ $("#dBody").addEventListener("click", async e => {
     if (t.dataset.act2 === "rescan") rescan();
     if (t.dataset.act2 === "quit") quitTracker();
     if (t.dataset.act2 === "open-data") await api("/api/versions", {action: "open", what: "data"});
-    if (t.dataset.act2 === "shortcuts") { const r = await api("/api/shortcuts", {}); toast(r.count > 1 ? "✓ Shortcuts added to your desktop and Start menu" : "✓ Shortcut added"); }
+    if (t.dataset.act2 === "shortcuts") { const r = await api("/api/shortcuts", {}); toast(r.count > 1 ? "Shortcuts added to your desktop and Start menu" : "Shortcut added"); }
   } catch (err) { toast(err.message, true); }
 });
 $("#settingsBtn").onclick = () => openPanel({kind: "settings"});
@@ -8366,7 +8369,7 @@ function renderHelpPanel() {
     </section>
     <section class="help-topic"><h3>When the tracker changes your game's files</h3>
     <p>Reading your saves, checking custom content and the Health check never change anything. The tracker changes your game's files only when you press one of these, and each asks first:</p>
-    <ul><li><b>Restore…</b>, <b>▶ Put in My Game…</b> and <b>Fresh Maxis start</b> in Versions &amp; backups change a neighbourhood folder (what was there is backed up or stored first).</li>
+    <ul><li><b>Restore…</b>, <b>▶ Put in my game…</b> and <b>Fresh Maxis start</b> in Versions &amp; backups change a neighbourhood folder (what was there is backed up or stored first).</li>
       <li><b>Put aside</b>, <b>Update</b> and <b>Put back</b> in Custom content move files in your Downloads folder (nothing is deleted, and Undo puts them back).</li>
       <li><b>Install</b>, <b>Update</b> or <b>Undo</b> for TS2 Extender, and turning the <b>Live link</b> on or off, change files next to the game's program (backed up first).</li></ul>
     <p>Swapping, restoring and putting files aside only work while The Sims 2 is closed.</p>
@@ -8473,7 +8476,7 @@ function renderHelpPanel() {
     <p>A version is a whole, separate copy of a neighbourhood. One version of each neighbourhood is in your game; any others are kept safely in the tracker's <b>Neighborhood Versions</b> folder (next to its backups) until you want them. Each version keeps its own notes, history and backups, and you can give each one a name, like “Legacy challenge” or “Fresh start”, by clicking its name.</p>
     <p>Open <b>Versions &amp; backups</b> from the toolbar (key V). <b>Point at any neighbourhood</b> (or Tab to it, or press and hold on a touch screen) to see how many backups and other versions it has, or right-click it for quick actions. Each version also keeps a short <b>History</b>: when it was made, swapped in or out, restored or renamed. The small text under each neighbourhood's name shows how many backups and other versions it has. Making a new version never deletes or changes the old one.</p>
     <ul>
-      <li><b>▶ Put in My Game…</b> swaps a stored version into the game. The version that was there is stored first, so nothing is lost.</li>
+      <li><b>▶ Put in my game…</b> swaps a stored version into the game. The version that was there is stored first, so nothing is lost.</li>
       <li><b>Back up</b> makes a safety snapshot. Your game isn't changed. A backup isn't playable by itself: you restore it, or make a new version from it.</li>
       <li><b>New version</b> makes a second, separate copy you can swap in and play, from your game as it is now or from any backup. Your game isn't changed.</li>
       <li><b>Fresh Maxis start</b> (for neighbourhoods that came with the game, like Pleasantview) stores the version you're playing as a version, then copies a brand-new one into your game from the game's own original files, just as it came.</li>
@@ -8500,7 +8503,7 @@ function renderHelpPanel() {
     <p>Everything in the table comes from your saved game. <b>Role</b> and <b>Generation</b> appear once you choose a legacy founder in 🌳 Family Tree → 👑 Legacy, and follow the heirs you mark there.</p>
     </section>
     <section class="help-topic"><h3>Notes</h3>
-    <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add Note</b> in the Notes column, or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
+    <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add note</b> in the Notes column, or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
     </section>
     <section class="help-topic"><h3>Goals</h3>
     <p>A Sim's goals are kept in their household's challenge, with any others you give the family. Press <b>＋ Goal for …</b> on the goal card at the top of the Sim's Overview and pick one, like “Reach the top of the Science career” or “Family Funds of §100,000”, or write your own. If the household has no challenge, a Custom one starts for them. The tracker ticks a goal off ✓ when it happens in your game. Goals are worth no points unless you give them some, so they never change a legacy score. They're kept in the tracker only: they don't appear in The Sims 2 and don't change the Sim's Lifetime Want.</p>
@@ -8876,7 +8879,7 @@ function perfHtml(s) {
 }
 function wantsHtml(s) {
   if (!s.wants?.length && !s.fears?.length) return "";
-  return `<h3 class="sec">Wants &amp; Fears</h3>`
+  return `<h3 class="sec">Wants &amp; fears</h3>`
     + (s.wants?.length ? `<div class="chips">${s.wants.map(w => `<span class="chip2">⭐ ${esc(w)}</span>`).join("")}</div>` : "")
     + (s.fears?.length ? `<div class="chips" style="margin-top:6px">${s.fears.map(w => `<span class="chip2 fear">⚡ ${esc(w)}</span>`).join("")}</div>` : "")
     + `<p class="hint">As they were the last time this household was played.</p>`;
@@ -8884,7 +8887,7 @@ function wantsHtml(s) {
 async function setHeir(guid, on) {
   try { await api(`/api/notes/${encodeURIComponent(current)}`, {key: guid, field: "heir", value: on ? "Yes" : ""});
     (data.notes[guid] = data.notes[guid] || {}).heir = on ? "Yes" : ""; toast(on ? "👑 Marked as heir" : "No longer an heir"); render(); if (panel && ["sim", "legacy"].includes(panel.kind)) renderPanel(); if (treeFocus) renderTree(); }
-  catch (e) { toast("Couldn't save: " + e.message, true); }
+  catch (e) { toast(couldnt("save", e), true); }
 }
 
 /* ================= relationships ================= */
@@ -9190,6 +9193,8 @@ function rotMenuHtml(f, label) {
     + `<div class="menu-panel menu-right">${items}</div></details>`;
 }
 /* The rotation actions, from any panel. Each says what it did, with Undo. */
+/* "Couldn't save: <reason>. Try again." (the words rule for errors) */
+const couldnt = (what, e) => `Couldn't ${what}: ${String(e?.message || e).replace(/[.\s]*$/, "")}. Try again.`;
 const famNameOf = id => famById(id)?.name || "That household";
 async function rotRedo() { await refresh(true); if (panel) renderPanel(); }
 async function rotLeaveOut(id) {
@@ -9761,7 +9766,7 @@ function renderLegacy() {
     }).join("");
     return `<div class="gen"><p class="gen-label">${genName(i)}</p><div class="gen-row">${inner}</div></div>`;
   }).join("");
-  html += `<p class="legacy-sum" style="margin-top:22px"><button class="btn link" id="clearFounder">Choose a Different Founder</button><br>`
+  html += `<p class="legacy-sum" style="margin-top:22px"><button class="btn link" id="clearFounder">Choose a different founder</button><br>`
     + `<small>Select 👑 on a card to make that Sim their generation's heir. Spouses who married in are shown next to their partner.<br>`
     + `Generation and Role are filled in for everyone in this family automatically.</small></p>`;
   $("#tree").innerHTML = chalBar + html;
@@ -10302,7 +10307,7 @@ async function gmDoIt() {
   liveLinkChanged(hood);
   if (r.declined) { await ask({title: "Nothing was changed", html: `<p>Windows' permission prompt was declined, so the tracker didn't touch your game. You can copy the files yourself instead:</p>` + gmHowHtml(fbState[hood]), ok: "Done", no: "Close"}); return; }
   if (!r.ok) { await ask({title: "TS2 Extender wasn't installed", html: `<p>${esc(r.error || "Something went wrong.")}</p><p>Your game is as it was.</p>`, ok: "OK", no: "Close"}); return; }
-  await ask({title: `✅ TS2 Extender ${plan.version} is in`, ok: "Got it", no: "Close", html: `<ul>
+  await ask({title: `TS2 Extender ${plan.version} is in`, ok: "Got it", no: "Close", html: `<ul>
     <li>To check in the game: press <b>Ctrl+Shift+C</b> and type <code>ts2extender</code>. It shows the version. A new splash screen also appears as the game starts.</li>
     <li>If Steam's "Verify integrity" or the EA app's "Repair" runs, it can undo mods. The note on the main screen comes back if so.</li>
     <li>Antivirus tools sometimes flag the .asi file. That's expected for this kind of mod (TS2 Extender's own page says so).</li>
@@ -10415,15 +10420,16 @@ async function updAction(what) {
     }
   } catch (e) { toast(e.message, true); }
 }
-async function waitForNewVersion(old) {
-  for (let i = 0; i < 120; i++) {   // up to about two minutes
-    await new Promise(r => setTimeout(r, 1000));
+async function waitForNewVersion(old, reload = () => location.reload(), tries = 120, every = 1000) {
+  for (let i = 0; i < tries; i++) {   // up to about two minutes
+    await new Promise(r => setTimeout(r, every));
     try {
       const r = await fetch("/api/ping", {cache: "no-store"});
-      if (r.ok && (await r.json()).version !== old) return location.reload();
+      if (r.ok && (await r.json()).version !== old) return reload();
     } catch {}
   }
-  document.querySelector(".page-gone p").textContent = "It's taking longer than usual. Close this window and open Sims 2 Tracker again.";
+  const p = document.querySelector(".page-gone p");
+  if (p) p.textContent = "It's taking longer than usual. Close this window and open Sims 2 Tracker again.";
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-upd]"); if (b) updAction(b.dataset.upd); });
 document.addEventListener("change", e => { const c = e.target.closest?.("[data-upd-auto]"); if (c) api("/api/update", {action: "auto", value: c.checked}).then(() => { UPD.auto = c.checked; toast(c.checked ? "Will check for updates daily" : "Won't check for updates automatically"); }).catch(err => toast(err.message, true)); });
