@@ -32,13 +32,13 @@ class ArchiveTests(TempCase):
     def test_the_same_mod_from_two_games_is_listed_for_both(self):
         """Audit CC1: the same bytes put aside from a second game stay in that game's archive, with its own path."""
         arch = modarchive.Archive(self.data)
-        one = arch.add(1, package(os.path.join(self.tmp, "a", "mod.package"), [(T["BHAV"], 1, 1, bhav("A"), False)]), "Hacks\mod.package")
+        one = arch.add(1, package(os.path.join(self.tmp, "a", "mod.package"), [(T["BHAV"], 1, 1, bhav("A"), False)]), os.path.join("Hacks", "mod.package"))
         src = package(os.path.join(self.tmp, "b", "mod.package"), [(T["BHAV"], 1, 1, bhav("A"), False)])
-        two = arch.add(2, src, "Other\mod.package", {"url": "https://example.com/x", "title": "X"})
+        two = arch.add(2, src, os.path.join("Other", "mod.package"), {"url": "https://example.com/x", "title": "X"})
         self.assertFalse(os.path.exists(src))
         self.assertNotEqual(one["id"], two["id"])
         [mine] = arch.list(2)
-        self.assertEqual((mine["rel"], mine["source"]["title"]), ("Other\mod.package", "X"))
+        self.assertEqual((mine["rel"], mine["source"]["title"]), (os.path.join("Other", "mod.package"), "X"))
         self.assertEqual(arch.list(2)[0]["path"], arch.list(1)[0]["path"], "the bytes are stored once")
         self.assertTrue(os.path.isfile(mine["path"]))
         self.assertTrue(arch.delete(one["id"]))
