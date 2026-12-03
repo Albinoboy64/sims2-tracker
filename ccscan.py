@@ -350,7 +350,8 @@ def _shrunk(data, lw, lh, fmt, step):
                     return None
                 picked += data[b:b + bs]
         small, w4 = face3d.dxt_decode(bytes(picked), 4 * sw, 4 * sh, fmt), 4 * sw
-        rgba = b"".join(small[4 * ((4 * y + (y * step) % 4) * w4 + 4 * x + (x * step) % 4):][:4] for y in range(sh) for x in range(sw))
+        at = lambda y, x: 4 * ((4 * y + (y * step) % 4) * w4 + 4 * x + (x * step) % 4)   # noqa: E731
+        rgba = b"".join(small[at(y, x):at(y, x) + 4] for y in range(sh) for x in range(sw))
     else:
         bpp = len(data) // max(1, lw * lh)
         if bpp not in (3, 4):

@@ -455,8 +455,38 @@ class Game:
     edition: str = "unknown"
 
 
+_roots_cache = {}
+
+
+def _root_stamp(root):
+    """What would change if a pack were added or taken away: the times of the folder, the one it's in (a disc
+    game's packs sit side by side) and each folder inside it (a bundle's packs are one level down)."""
+    try:
+        parent = os.path.dirname(os.path.normpath(root))
+        return (os.stat(root).st_mtime_ns, os.stat(parent).st_mtime_ns,
+                tuple(sorted((e.name, e.stat().st_mtime_ns) for e in os.scandir(root) if e.is_dir())))
+    except OSError:
+        return None
+
+
 def game_from_root(root):
-    """What's in a game folder, read from its contents (folder names, TSData, the game programs). Read-only."""
+    """What's in a game folder, read from its contents (folder names, TSData, the game programs). Read-only.
+    Remembered until a folder in it changes: reading it looks into every pack folder, and the neighbourhood list
+    asks several times a refresh."""
+    key, stamp = os.path.normcase(os.path.abspath(root)), _root_stamp(root)
+    hit = _roots_cache.get(key)
+    if stamp is not None and hit and hit[0] == stamp:
+        g = hit[1]
+        return Game(root=root, folders=dict(g.folders), edition=g.edition)
+    g = _read_root(root)
+    if stamp is not None:
+        if len(_roots_cache) > 64:
+            _roots_cache.clear()
+        _roots_cache[key] = (stamp, Game(root=root, folders=dict(g.folders), edition=g.edition))
+    return g
+
+
+def _read_root(root):
     g = Game(root=root)
     if _own_tsdata(root):   # a CD/DVD pack folder: its packs are the folders beside it with their own TSData
         parent = os.path.dirname(os.path.normpath(root))

@@ -753,6 +753,10 @@ for updates, show pictures, update), and then the tracker only tells Mod The
 Sims which page it wants, as "Sims 2 Tracker"; the links you make stay in your
 data folder.
 
+The tracker reads your saves without ever changing them. Since 7.29 it reads them
+in a way that still lets the game rename or delete a file at that moment, so a
+save made while the tracker happens to be reading can't be held up by it.
+
 ## Known issues
 
 Things the tracker can't do yet, or can only guess. Ideas left for later are in

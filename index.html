@@ -434,7 +434,7 @@ body.panel-open .drawer { transform: none; visibility: visible; transition: tran
 .x:hover { background: var(--hh); color: var(--ink); }
 .d-actions { display: flex; gap: 8px; padding: 0 18px 4px; flex-wrap: wrap; }
 .d-actions:empty { display: none; }
-.tabs { display: flex; gap: 2px; padding: 8px 14px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 14px 0; border-bottom: 1px solid var(--line); }   /* big text: a second row, never hidden tabs */
 .tabs:empty { display: none; }
 .tab { background: none; border: 0; padding: 9px 12px; border-bottom: 3px solid transparent; color: var(--muted); font-weight: 600; white-space: nowrap; }
 .tab:hover { color: var(--ink); }
@@ -1833,9 +1833,6 @@ async function api(path, body) {
   if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), {status: r.status, body: j});
   return j;
 }
-/* Messages at the bottom. Each stays about 1 s per 10 words and at least 4 s (times the Look and comfort setting;
-   "until I close them" keeps them), pauses while pointed at or focused, and up to three stack. Errors stay until
-   closed. opts.action = {label, run} adds a button such as Undo. Returns the message's element. */
 /* What couldn't load, in its place, with Try again (I-PG1). retry runs only from its own button, once. */
 const RETRY = new Map();
 let retryN = 0;
@@ -1854,6 +1851,9 @@ document.addEventListener("click", e => {
   b.disabled = true; b.textContent = "Trying again…";
   run();
 });
+/* Messages at the bottom. Each stays about 1 s per 10 words and at least 4 s (times the Look and comfort setting;
+   "until I close them" keeps them), pauses while pointed at or focused, and up to three stack. Errors stay until
+   closed. opts.action = {label, run} adds a button such as Undo. Returns the message's element. */
 function toastMs(msg, bad, ms) {
   const len = store.get("toastLen", 1);
   if (bad || len === 0) return 0;   // 0: until closed
@@ -1967,6 +1967,11 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.29", ["The tracker takes much less of your computer's time while it's open: the neighbourhood list it refreshes every few seconds is about eight times quicker.",
+            "While the tracker reads a save file, the game can still rename or delete it, so a save made at that very moment can't be held up.",
+            "Previews of very big custom content textures are quicker again, and the table's headings are in the same plain style as the rest of the tracker.",
+            "Undo for a deleted note puts it back in the right neighbourhood, even if you switched in between."],
+    []],
   ["7.28", ["3D faces: the progress bar shown while the tracker reads the game's files no longer sometimes sits near 0% until the end.",
             "3D faces: two pictures asked for at the same moment can no longer stop each other from showing."],
     []],
@@ -3233,15 +3238,15 @@ function setStatus() {
 const COLS = [
   ["household", "Household", "", "The household this Sim lives in."],
   ["first", "Name", "", "Select a name to see everything about this Sim."],
-  ["last", "Last Name", "", "The family name on its own (the Name column shows it too)."],
+  ["last", "Last name", "", "The family name on its own (the Name column shows it too)."],
   ["role", "Role", "", "Founder, Heir, Spouse or Spare in your legacy family. Shown once you choose a founder in Family Tree → Legacy."],
   ["generation", "Generation", "", "Generation in your legacy family (founder = 1). Shown once you choose a founder in Family Tree → Legacy."],
   ["looks", "Looks", "", "Your own rating of this Sim's looks (tracker only): 💖 pretty or 👎 ugly. Click to rate; click again to clear. On a Sim's page, 👯 Similar faces rates everyone with a face like theirs at once."],
-  ["age", "Life Stage", "", "From your saved game."],
-  ["bday", "Grows Up In", "", "Sim days until this Sim's next birthday, from their age bar. Sims only age while their household is being played."],
+  ["age", "Life stage", "", "From your saved game."],
+  ["bday", "Grows up in", "", "Sim days until this Sim's next birthday, from their age bar. Sims only age while their household is being played."],
   ["partner", "Partner", "", "Spouse, fiancé(e) or steady partner, from your saved game."],
   ["aspiration", "Aspiration", "", "From your saved game."],
-  ["asp2", "2nd Aspiration", "", "Secondary aspiration (Free Time), from your saved game. Shown when a Sim in this neighbourhood has one."],
+  ["asp2", "2nd aspiration", "", "Secondary aspiration (Free Time), from your saved game. Shown when a Sim in this neighbourhood has one."],
   ["ltw", "Lifetime Want", "", "From your saved game."],
   ["career", "Career", "", "From your saved game."],
   ["level", "Level", "", "Career level."],
@@ -4529,7 +4534,7 @@ async function ccArchiveClick(e) {
   const t = e.target;
   const restore = t.closest("[data-arch-restore]");
   if (restore) {
-    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "archive_restore", id: restore.dataset.archRestore}); toast(`↩ Put back ${r.installed.join(", ")}. ↩ Undo is at the top.`); }
+    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "archive_restore", id: restore.dataset.archRestore}); toast(`Put back ${r.installed.join(", ")}. ↩ Undo is at the top.`); }
     catch (err) { return toast(err.message, true); }
     try { await api("/api/ccscan", {instance: ccInst}); } catch {}
     ccRefresh(false); return true;
@@ -4568,7 +4573,7 @@ async function ccArchiveClick(e) {
     }
     if (!await ask({title: `Put back ${miss.length} file${miss.length === 1 ? "" : "s"}?`, ok: "Put back",
         html: `<ul class="ask-list">${list}</ul><p>From the backup of ${esc(bkRes.dataset.bkRestore)}. A file there now with the same name is put aside first, so <b>↩ Undo</b> reverses this too. The game must be closed.</p>`})) return true;
-    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "restore_backup", name: bkRes.dataset.bkRestore}); toast(`↩ Put back ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}. ↩ Undo is at the top.`); }
+    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "restore_backup", name: bkRes.dataset.bkRestore}); toast(`Put back ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}. ↩ Undo is at the top.`); }
     catch (err) { return toast(err.message, true); }
     try { await api("/api/ccscan", {instance: ccInst}); } catch {}
     ccRefresh(false); return true;
@@ -4712,19 +4717,19 @@ async function modsAnswer(works, finish) {
   try {
     if (finish) {
       const r = await api("/api/mods", {instance: p.instance, action: "undo"});
-      toast(`↩ Finished: put back ${r.restored} more file${r.restored === 1 ? "" : "s"}.`, false, 6000);
+      toast(`Finished: put back ${r.restored} more file${r.restored === 1 ? "" : "s"}.`, false, 6000);
       return;
     }
     if (works) {
       const r = await api("/api/mods", {instance: p.instance, action: "confirm"});
-      toast(r.kept ? `Done. ${r.kept} file${r.kept === 1 ? " that can't" : "s that can't"} be downloaded again ${r.kept === 1 ? "is" : "are"} kept in the 🗄 Mod Archive (in 🧵 Custom content).` : "✅ Backups cleared (to the Recycle Bin)", false, 7000);
+      toast(r.kept ? `Done. ${r.kept} file${r.kept === 1 ? " that can't" : "s that can't"} be downloaded again ${r.kept === 1 ? "is" : "are"} kept in the Mod Archive (in Custom content).` : "Backups cleared (to the Recycle Bin)", false, 7000);
       return;
     }
-    const back = await ask({title: "Put everything back?", ok: "Put everything back", no: "Ask Me After Next Time",
+    const back = await ask({title: "Put everything back?", ok: "Put everything back", no: "Ask me after next time",
       html: "<p>Every file you put aside goes back into Downloads, exactly as it was.</p>"});
     if (back) {
       const r = await api("/api/mods", {instance: p.instance, action: "undo"});
-      toast(`↩ Put back ${r.restored} file${r.restored === 1 ? "" : "s"}.`, false, 6000);
+      toast(`Put back ${r.restored} file${r.restored === 1 ? "" : "s"}.`, false, 6000);
     } else {
       await api("/api/mods", {instance: p.instance, action: "later"});
     }
@@ -7143,9 +7148,11 @@ function wireNotes(subject, famId) {
       try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, delete: true}); }
       catch (e) { return toast(couldnt("delete the note", e), true); }
       panelDirty = false; await refresh(true); renderPanel(); $("#noteText")?.focus();
+      const hood = current;   // put back where it was, even after switching neighbourhood
       undoToast("Note deleted", async () => {
-        await api(`/api/journal/${encodeURIComponent(current)}`, {subject, text: note.text, pics: note.pics || [], created: note.created});
-        await refresh(true); renderPanel(); toast("Note put back");
+        await api(`/api/journal/${encodeURIComponent(hood)}`, {subject, text: note.text, pics: note.pics || [], created: note.created});
+        if (current === hood) { await refresh(true); renderPanel(); }
+        toast("Note put back");
       });
     }
     } finally { noteBusy = false; }
@@ -7290,7 +7297,7 @@ function pastText(c) {
   const sims = simsByGuid();
   const others = (c.new || "").split(",").filter(g => g && g !== c.subject).map(g => sims.get(g)).filter(Boolean);   // the game sometimes names the Sim themselves
   const o = others.map(x => `<button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button>`).join(" and ");
-  let [icon, text] = PAST[key] || ["✨", null];
+  let [icon, text] = PAST[key] || ["•", null];
   if (!text) {   // a memory without its own words: the game's name for it, tidied
     const m = key.match(/^EP\d+ - (?:Hobby Enthusiasm - Maximum - (.+)|Secret Lot - Membership - (.+))$/);
     text = m ? (m[1] ? `Became a ${m[1]} fanatic` : `Joined the ${m[2]} hobby club`) : key.replace(/^(EP\d+|Love|Family|Knowledge|Wealth|Reputation|Grow Up|Weather) - /, "").replace(/ - /g, " · ") + "{ with o}";
@@ -7970,7 +7977,7 @@ async function renderSettingsPanel() {
     + sec("setData", "Your data")
     + `<p style="margin:0">Your notes, heirs, goals, history and photos are kept in:</p>
     <p class="hint" style="overflow-wrap:anywhere;margin-top:4px">${esc(st.data)}</p>
-    <p><button class="btn small" data-act2="open-data">📂 Open data folder</button> <button class="btn small" data-open-versions>Versions &amp; backups</button></p>
+    <p><button class="btn small" data-act2="open-data">Open data folder</button> <button class="btn small" data-open-versions>Versions &amp; backups</button></p>
     <p class="hint">If something goes wrong, tracker.log in that folder says what happened.</p>` + copies
     + sec("setQuit", "Close the tracker")
     + `<p style="margin:0 0 8px">The tracker uses very little power, but you can close it when you're done playing.</p>
@@ -8705,7 +8712,7 @@ function renderHelpPanel() {
     <p><b>Challenges</b> (key E) scores Legacy and your own challenges from your saves. Each household can run one challenge; pick a ready-made one or build your own from goals. Points count up as you save, and a goal the tracker can't see in the save can be ticked off by hand. With the <b>Live link</b> on, things the game shows but doesn't save (like a Sim Shrink visit or a Re-Nu-You) count too; without it, those goals say they need the Live link.</p>
     </section>
     <section class="help-topic"><h3>Birthdays</h3>
-    <p>The <b>Grows Up In</b> column shows how many Sim days are left on each Sim's age bar. 🎂 <b>Birthdays</b> lists who grows up next, and the badge counts birthdays in the next 2 days. Sims only age while their household is being played.</p>
+    <p>The <b>Grows up in</b> column shows how many Sim days are left on each Sim's age bar. 🎂 <b>Birthdays</b> lists who grows up next, and the badge counts birthdays in the next 2 days. Sims only age while their household is being played.</p>
     </section></section>
     <section class="help-sec" aria-labelledby="hg2"><h2 class="help-group" id="hg2">Family &amp; love</h2>
     <section class="help-topic"><h3>Family tree</h3>
@@ -8928,7 +8935,7 @@ function renderTree() {
 }
 function hoverHtml(s) {
   const n = notesFor(s.guid).length;
-  const rows = [["Life Stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} in ${bday(s).days} day${bday(s).days === 1 ? "" : "s"}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary Asp.", s.asp2], ["Lifetime Want", s.ltw],
+  const rows = [["Life stage", s.age], ["Birthday", bday(s) ? `${an(bday(s).next)} in ${bday(s).days} day${bday(s).days === 1 ? "" : "s"}` : ""], ["Household", s.household], ["Aspiration", s.aspiration], ["Secondary Asp.", s.asp2], ["Lifetime Want", s.ltw],
     ["Job", s.job ? `${s.job}${s.career ? ` (${s.career}${s.level !== "" ? " " + s.level : ""})` : ""}` : ""], ["Hobby", s.hobby],
     ["Partner", s.partner], ["Role", autoValue(s.guid, "role")], ["Generation", autoValue(s.guid, "generation")], ["Notes", n ? `${n} note${n > 1 ? "s" : ""}` : ""],
     ["Status", s.dead ? "Died" : s.gone ? "Left the save" : ""]].filter(([, v]) => v);

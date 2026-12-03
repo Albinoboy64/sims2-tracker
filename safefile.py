@@ -9,6 +9,36 @@ import threading
 TEMP = ".tracker-part"
 
 
+def open_shared(path):
+    """Open a file to read it, letting another program delete or rename it meanwhile. Python's own open() doesn't
+    allow that on Windows, so a save the game made at the very moment the tracker was reading a file could fail. Used for the game's files (saves, the Live link's files); the tracker only ever reads them."""
+    if os.name != "nt":
+        return open(path, "rb")
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+    h = k32.CreateFileW(os.path.abspath(path), 0x80000000, 0x1 | 0x2 | 0x4, None, 3, 0x80, None)   # GENERIC_READ;
+    if h in (None, wintypes.HANDLE(-1).value):   # share read, write and delete; OPEN_EXISTING; FILE_ATTRIBUTE_NORMAL
+        err = ctypes.get_last_error()
+        raise OSError(None, ctypes.FormatError(err).strip(), path, err)
+    try:
+        fd = msvcrt.open_osfhandle(h, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+    except OSError:
+        k32.CloseHandle(wintypes.HANDLE(h))
+        raise
+    return os.fdopen(fd, "rb")
+
+
+def read_shared(path, limit=-1):
+    """A file's bytes, read with open_shared."""
+    with open_shared(path) as f:
+        return f.read(limit)
+
+
 def write_json(path, obj, **dump_args):
     """Write a JSON file so a crash or power cut leaves the old file or the new one, never half of one."""
     write_bytes(path, json.dumps(obj, **dump_args).encode("utf-8"))

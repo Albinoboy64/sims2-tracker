@@ -5,6 +5,7 @@ Read-only: the tracker never writes to game files.
 Handles index versions 7.0 and 7.1 and QFS/RefPack-compressed resources.
 """
 import struct
+import safefile
 
 T_DIR = 0xE86B1EEF
 
@@ -134,8 +135,7 @@ class Package:
     def __init__(self, path, raw=None):
         """A package read from a file, or from bytes already in memory (`raw`, e.g. out of a backup zip)."""
         if raw is None:
-            with open(path, "rb") as f:
-                raw = f.read()
+            raw = safefile.read_shared(path)   # the game can still delete or rename the file while it's read
         self.raw = raw
         self._unpacked = {}   # offset -> decompressed resource (each is unpacked only once)
         raw = self.raw

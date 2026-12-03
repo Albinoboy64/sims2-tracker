@@ -223,3 +223,28 @@ class BigTexturePreview(TempCase):
 
     def test_too_short(self):
         self.assertIsNone(ccscan.texture_picture(texture(1024, 1024, 4, b"\x00" * 100)))
+
+
+class SharedReadTests(TempCase):
+    """The game can delete or rename a save file while the tracker is reading it."""
+
+    def test_a_file_being_read_can_be_renamed_and_deleted(self):
+        import safefile
+        path = self._write(b"DBPF" + bytes(200))
+        with safefile.open_shared(path) as f:
+            head = f.read(4)
+            os.rename(path, path + ".old")     # Python's own open() makes Windows refuse this (error 32)
+            self.assertEqual(f.read(), bytes(200), "the copy being read is still whole")
+            os.remove(path + ".old")
+        self.assertEqual(head, b"DBPF")
+        self.assertFalse(os.path.exists(path + ".old"))
+        self.assertEqual(safefile.read_shared(self._write(b"abc")), b"abc")
+        self.assertEqual(safefile.read_shared(self._write(b"abcdef"), 2), b"ab")
+        with self.assertRaises(OSError):
+            safefile.read_shared(os.path.join(self.tmp, "missing.package"))
+
+    def _write(self, data):
+        p = os.path.join(self.tmp, "N001_Neighborhood.package")
+        with open(p, "wb") as f:
+            f.write(data)
+        return p

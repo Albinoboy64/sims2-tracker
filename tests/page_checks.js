@@ -341,7 +341,7 @@
       const hhs = () => qa("#grid tr.hh .hh-name").map(b => b.textContent);
       const before = groups(), hhBefore = hhs();
       const age = () => q('#grid th[data-col="age"]');
-      ok(age(), "no Life Stage column");
+      ok(age(), "no Life stage column");
       q('#grid th[data-col="age"] .th-sort').click(); await settle();
       eq(age().getAttribute("aria-sort"), "ascending", "first click");
       eq(hhs(), hhBefore, "households moved out of rotation order");
@@ -355,7 +355,7 @@
       eq(groups(), before, "rotation order didn't come back");
       q('#grid th[data-col="age"] .th-more').click();
       await until(() => !q("#colCtx").hidden, "the column's ⋯ menu");
-      ok(/Life Stage/.test(q("#colCtx").textContent) && q('#colCtx [data-cc="hide"]'), "the menu says what it is and can hide it");
+      ok(/Life stage/.test(q("#colCtx").textContent) && q('#colCtx [data-cc="hide"]'), "the menu says what it is and can hide it");
       key("Escape", q("#colCtx button"));
       ok(q("#colCtx").hidden, "Esc closes the column menu");
     });

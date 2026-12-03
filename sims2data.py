@@ -1068,8 +1068,8 @@ def _hood_image(pkg_path):
     """The neighbourhood's picture the game shows in its neighbourhood chooser."""
     png = pkg_path[:-len(".package")] + ".png"
     try:
-        with open(png, "rb") as f:
-            data = f.read()
+        import safefile
+        data = safefile.read_shared(png)
         return data if data[1:4] == b"PNG" else None  # PNG files start with 0x89 then "PNG"
     except OSError:
         return None

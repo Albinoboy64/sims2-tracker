@@ -80,9 +80,9 @@ def read(user_dir, now=None):
         st = os.stat(p)
         if st.st_size > MAX_BYTES:
             return None
-        with open(p, "rb") as f:
-            # "replace": a name the game gave in another code page mustn't blank the whole Live view (audit EX5)
-            d = _strict(f.read(MAX_BYTES + 1).decode("utf-8", "replace"))
+        # "replace": a name the game gave in another code page mustn't blank the whole Live view (audit EX5);
+        # read shared, so the bridge can always write its next copy
+        d = _strict(safefile.read_shared(p, MAX_BYTES + 1).decode("utf-8", "replace"))
     except (OSError, ValueError, UnicodeDecodeError, RecursionError):
         return None
     if not isinstance(d, dict) or d.get("v") != 1:
