@@ -113,12 +113,18 @@ counts as part of the same game, keyed by the base game's folder), copies in
 other languages (packs are told apart by their program, such as `Sims2EP3.exe`,
 not by their folder names), and copies whose folder names use dots or
 underscores (`The.Sims.2.Legacy.Collection`), including one with a `game`
-folder inside. A copy of the game the tracker didn't find by itself can be
+folder inside. Copies installed through the Epic Games launcher, or kept in a
+`Games` folder or straight in Program Files on any drive, are found by their
+contents whatever they're called. A copy of the game the tracker didn't find by itself can be
 added in **Settings → Copies of the game → Add a copy of the game…** with a
 folder picker (it needs the base game's files and a `Sims2*.exe` program); a
 typed path is never accepted, and **Remove from the list** never touches its
 files. That section lists every copy with its packs, whether it was found
-automatically or added by you, and when the tracker last saw it running. If more
+automatically or added by you, and when the tracker last saw it running. It also
+says when a copy has no save folder yet (the game makes one the first time it
+starts), when a Legacy Collection has no IKEA Home Stuff (EA leaves it out; the
+tracker tells by the pack's own files, not its folder number), and when the
+installer's list of packs in Windows doesn't match the pack folders. If more
 than one copy could play a save folder, it also asks which one you play.
 
 Switch neighbourhoods from the neighbourhood switcher at the top of the side

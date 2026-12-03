@@ -198,6 +198,73 @@ class Games(TempCase):
         self.assertEqual(os.path.basename(discovery.game_exe(base)), "Sims2.exe", "the base game's program comes first")
         self.assertEqual(discovery._exe_pack(os.path.join(self.ea, "The Sims 2 Store Edition")), "STORE")
 
+    def lc(self, where, packs=("Base", "EP1", "EP9", "SP1")):
+        for sub in packs:
+            os.makedirs(os.path.join(where, sub, "TSData"), exist_ok=True)
+        touch(where, "EP9", "TSBin", "Sims2EP9.exe", data=b"MZ")
+        return where
+
+    def test_copies_from_epic_and_in_a_games_folder_are_found(self):
+        """Audit GH7: copies outside Program Files, Steam and the registry were only found when added by hand."""
+        epic_game = self.lc(os.path.join(self.tmp, "Epic", "TheSims2LegacyCollection"))
+        manifests = os.path.join(self.tmp, "Manifests")
+        touch(manifests, "A1B2.item", data=json.dumps({"DisplayName": "The Sims 2 Legacy Collection", "InstallLocation": epic_game}).encode())
+        touch(manifests, "C3D4.item", data=json.dumps({"DisplayName": "Another Game", "InstallLocation": self.tmp}).encode())
+        touch(manifests, "broken.item", data=b"{not json")
+        self.same(discovery._epic_installs(manifests)[0], epic_game)
+        self.assertEqual(len(discovery._epic_installs(manifests)), 1)
+        games = os.path.join(self.tmp, "D", "Games")
+        named_oddly = self.lc(os.path.join(games, "TS2 LC", "game"))   # a wrapper folder, and a name that isn't the game's
+        disc = self.disc(3, os.path.join(games, "Sims"))
+        os.makedirs(os.path.join(games, "Photos", "2024"))
+        os.makedirs(os.path.join(games, "Half copied", "Base", "TSData"))   # no game program: not a game
+        found = discovery._by_contents([games])
+        self.assertEqual(sorted(os.path.normcase(f) for f in found),
+                         sorted(os.path.normcase(f) for f in (named_oddly, disc[0])))
+
+    def test_a_legacy_copy_without_ikea_is_noted_by_its_contents(self):
+        """Audit GH6: EA's Legacy Collection has no IKEA Home Stuff. Told by the pack's own files, not its number."""
+        lc = self.lc(os.path.join(self.tmp, "LC"))
+        self.assertFalse(discovery.has_ikea(lc))
+        os.makedirs(os.path.join(lc, "SP8", "TSData"))   # an empty SP8 folder isn't IKEA
+        self.assertFalse(discovery.has_ikea(lc))
+        touch(lc, "Extra", discovery.IKEA_FILE)   # put back under another name
+        self.assertTrue(discovery.has_ikea(lc))
+        uc = os.path.join(self.tmp, "UC")
+        touch(uc, "University Life", "SP8", discovery.IKEA_FILE)
+        os.makedirs(os.path.join(uc, "Double Deluxe", "Base", "TSData"))
+        self.assertTrue(discovery.has_ikea(uc))
+
+    def test_the_registry_pack_list_is_matched_to_its_copy(self):
+        """Audit GH10: the installers' own pack list (EPsInstalled) against the pack folders."""
+        self.assertEqual(discovery.packs_from_list("Sims2EP1.exe,Sims2SP8.exe,,Sims2EP9.exe,junk"), {"EP1", "SP8", "SP9"})
+        uc = os.path.join(self.tmp, "UC")
+        lists = [(os.path.join(uc, "Double Deluxe", "Base"), "The Sims 2 Ultimate Collection", {"EP1", "SP8"}),
+                 (None, "The Sims 2 Legacy", {"EP1", "SP9"})]
+        self.assertEqual(discovery.registry_packs(uc, "ultimate", True, lists), {"EP1", "SP8"})
+        self.assertEqual(discovery.registry_packs(os.path.join(self.tmp, "LC"), "legacy", True, lists), {"EP1", "SP9"})
+        self.assertIsNone(discovery.registry_packs(os.path.join(self.tmp, "LC"), "legacy", False, lists), "not for a copy added by hand")
+        self.assertIsNone(discovery.registry_packs(os.path.join(self.tmp, "UCX"), "ultimate", True, lists), "a folder name that only starts the same")
+
+    def test_health_check_says_which_copies_have_no_saves_ikea_or_listed_packs(self):
+        """Audit GH6, GH9, GH10 in the game folders list."""
+        lc = self.lc(os.path.join(self.tmp, "LC"))
+        disc = self.disc(2)
+        discovery._found_installs = lambda extra=(): [lc, disc[0]]
+        discovery.added_folders = lambda: []
+        real = discovery._registry_pack_lists
+        discovery._registry_pack_lists = lambda: [(None, "The Sims 2 Legacy", {"EP1", "SP1", "SP9", "EP2"})]
+        try:
+            got = {g["edition"]: g for g in server.games_list(self.store)}
+        finally:
+            discovery._registry_pack_lists = real
+        self.assertFalse(got["legacy"]["saves"], "the save folder here is plain \"The Sims 2\", not the Legacy one")
+        self.assertTrue(got["disc"]["saves"])
+        self.assertFalse(got["legacy"]["ikea"])
+        self.assertNotIn("ikea", got["disc"])
+        self.assertEqual(got["legacy"]["registry"], {"not_listed": [], "missing": ["Nightlife"]})
+        self.assertNotIn("registry", got["disc"])
+
     def test_steam_and_ea_app_layouts_read_as_before(self):
         uc = os.path.join(self.tmp, "EA Games", "The Sims 2 Ultimate Collection")
         for sub in ("Seasons", os.path.join("Double Deluxe", "Base"), os.path.join("Fun with Pets", "SP9")):

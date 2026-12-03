@@ -1915,6 +1915,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.10", ["The tracker now finds copies of the game installed through the Epic Games launcher, or in a Games folder on any drive, without being told.",
+            "Settings > Copies of the game says when a copy has no save folder yet, and when a Legacy Collection has no IKEA Home Stuff.",
+            "It also says when Windows' record of a copy's packs doesn't match the pack folders that are there."],
+    []],
   ["7.09", ["A death counts for challenges even when the same save also moves the Sim out of the household.",
             "The map's earlier states keep households that share a lot, and no longer mix up two households with the same name.",
             "The weekly tidy-up of the tracker's data runs in the background, so new saves are read straight away.",
@@ -7698,7 +7702,11 @@ async function renderCopiesBox(r) {
   if (!$("#copiesBox")) return;
   const row = g => `<div class="loc-row${g.exists ? "" : " off"}"><div class="loc-name"><b>${esc(g.name)}</b></div>
       <div class="path">${g.exists ? esc(packWords(g.packs)) + " · " : "Not found right now (a drive that isn't plugged in?) · "}${g.found === "added" ? "added by you" : "found automatically"}`
-      + ` · ${g.last_seen ? "seen running " + esc(when(g.last_seen)) : "not seen running yet"}<br>${esc(g.root)}</div>`
+      + ` · ${g.last_seen ? "seen running " + esc(when(g.last_seen)) : "not seen running yet"}`
+      + (g.exists && g.saves === false ? " · no save folder yet (the game makes it the first time it starts)" : "") + `<br>${esc(g.root)}</div>`
+      + (g.ikea === false ? `<p class="hint" style="margin:4px 0 0">IKEA Home Stuff isn't in this copy. EA leaves it out of the Legacy Collection.</p>` : "")
+      + (g.registry?.missing?.length ? `<p class="hint" style="margin:4px 0 0">Windows' record of this copy lists ${esc(g.registry.missing.join(", "))}, but the tracker can't find ${g.registry.missing.length === 1 ? "its folder" : "their folders"}.</p>` : "")
+      + (g.registry?.not_listed?.length ? `<p class="hint" style="margin:4px 0 0">${esc(g.registry.not_listed.join(", "))} ${g.registry.not_listed.length === 1 ? "is" : "are"} here but not in Windows' record of this copy's packs.</p>` : "")
       + (g.folders?.length > 1 ? `<details><summary class="hint" style="cursor:pointer">${g.folders.length} folders</summary>${g.folders.map(f => `<div class="path">${esc(f)}</div>`).join("")}</details>` : "")
       + (g.found === "added" ? `<p class="hint" style="margin:4px 0 0">TS2 Extender isn't offered for this copy: it only works with the Steam Legacy Collection.</p>` : "")
       + (g.found === "added" ? `<div class="btns"><span class="spacer"></span><button class="btn small" type="button" data-copy-remove="${esc(g.root)}" title="Takes it off this list. No files are touched.">Remove from the list</button></div>` : "")

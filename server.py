@@ -58,7 +58,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.09"
+VERSION = "7.10"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -236,12 +236,31 @@ def games_list(store):
     """Every copy of the game, for Health Check: found by itself or added by the owner (kept even when missing)."""
     added = list(store.setting("game_folders", []) or [])
     out = []
-    for root in discovery.cached_installs():
+    installs = discovery.cached_installs()
+    locations = [i["path"] for i in store.instances() if i.get("available", True)]
+    try:
+        reg_lists = discovery._registry_pack_lists()
+    except Exception:  # noqa: BLE001
+        reg_lists = []
+    for root in installs:
         is_added = gamemods.added(root)
         g = discovery.game_from_root(root)
-        out.append({"root": root, "name": gamemods.edition_name(root), "edition": discovery.edition_of(root),
-                    "packs": sorted(g.folders), "folders": sorted(set(g.folders.values())), "found": "added" if is_added else "auto",
-                    "exists": True, "exe": discovery.game_exe(root), "last_seen": store.game_last_seen(root)})
+        edition = discovery.edition_of(root)
+        item = {"root": root, "name": gamemods.edition_name(root), "edition": edition,
+                "packs": sorted(g.folders), "folders": sorted(set(g.folders.values())), "found": "added" if is_added else "auto",
+                "exists": True, "exe": discovery.game_exe(root), "last_seen": store.game_last_seen(root),
+                # a save folder this copy plays (none until the game has been started once; audit GH9)
+                "saves": any(root in discovery.same_edition(loc, installs) for loc in locations)}
+        if edition == "legacy":   # EA's Legacy Collection has no IKEA Home Stuff (audit GH6)
+            item["ikea"] = discovery.has_ikea(root)
+        listed = discovery.registry_packs(root, edition, not is_added, reg_lists)
+        if listed is not None:   # the installer's own list of packs against the folders (audit GH10)
+            here = set(g.folders) - {"BASE", "STORE"}
+            if discovery.has_ikea(root):
+                here.add("SP8")
+            item["registry"] = {"not_listed": [discovery.PACK_NAMES.get(p, p) for p in sorted(here - listed)],
+                                "missing": [discovery.PACK_NAMES.get(p, p) for p in sorted(listed - here)]}
+        out.append(item)
     for p in added:
         if not any(gamemods.added(o["root"]) and discovery.same_path(discovery.normalise_root(p) or p, o["root"]) for o in out):
             out.append({"root": p, "name": "The Sims 2 · added by you", "edition": None, "packs": [], "folders": [],

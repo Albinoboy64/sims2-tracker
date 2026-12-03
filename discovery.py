@@ -291,6 +291,7 @@ def _found_installs(extra_steam_libraries=()):
             cands += [e.path for e in os.scandir(common) if e.is_dir() and _game_name(e.name)]
         except OSError:
             pass
+    cands += _epic_installs() + _by_contents(_plain_game_places())
     # Keep only real installs: they contain the game's TSData folders somewhere inside.
     out = []
     for c in _dedupe_dirs(cands):
@@ -303,6 +304,66 @@ def _found_installs(extra_steam_libraries=()):
     keys = [os.path.normcase(p) + os.sep for p in out]
     out = [p for p, k in zip(out, keys) if not any(k != o and k.startswith(o) for o in keys)]
     return _group_disc_folders(out)
+
+
+EPIC_MANIFESTS = os.path.join(os.environ.get("ProgramData") or r"C:\ProgramData", "Epic", "EpicGamesLauncher", "Data", "Manifests")
+
+
+def _epic_installs(folder=None):
+    """Install folders the Epic Games launcher lists for The Sims 2 (EA sells the Legacy Collection there too;
+    audit GH7). Each installed game has a small JSON .item file; only its name and folder are read."""
+    import json
+    folder = folder or EPIC_MANIFESTS
+    out = []
+    for e in _safe_scandir(folder):
+        if not e.name.lower().endswith(".item"):
+            continue
+        try:
+            if e.stat().st_size > 1_000_000:
+                continue
+            with open(e.path, encoding="utf-8-sig", errors="replace") as f:
+                item = json.load(f)
+        except (OSError, ValueError):
+            continue
+        loc = item.get("InstallLocation") if isinstance(item, dict) else None
+        if isinstance(loc, str) and loc and (_game_name(item.get("DisplayName")) or _game_name(os.path.basename(os.path.normpath(loc)))
+                                             or "sims 2" in _words(item.get("DisplayName"))):
+            out.append(os.path.normpath(loc))
+    return out
+
+
+def _plain_game_places():
+    """Folders people install games into by hand: a Games folder on every fixed drive, and Program Files."""
+    places = [os.path.join(d, "Games") for d in fixed_drives()]
+    places += [p for p in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")) if p]
+    return places
+
+
+def _by_contents(places):
+    """Game folders straight inside these folders, told by their contents whatever they're called: the base game's
+    TSData and a game program (Sims2*.exe), as for a copy the owner adds (audit GH7). Read-only, a few levels deep."""
+    out = []
+    for place in _dedupe_dirs(places):
+        for e in _safe_scandir(place):
+            try:
+                if not e.is_dir() or e.name.startswith((".", "$")):
+                    continue
+            except OSError:
+                continue
+            # cheap first look: the folder or one inside it has its own TSData, or (for a small wrapper folder such as
+            # a download's "game") one a level further down
+            kids = [k.path for k in _safe_scandir(e.path) if k.is_dir()]
+            if not (_own_tsdata(e.path) or any(_own_tsdata(k) for k in kids)
+                    or (len(kids) <= 3 and any(_own_tsdata(g.path) for k in kids for g in _safe_scandir(k) if g.is_dir()))):
+                continue
+            root, _ = game_from_folder(e.path)
+            if not root:
+                continue
+            kids = [k.path for k in _safe_scandir(root) if k.is_dir() and _own_tsdata(k.path) and _game_name(k.name)]
+            if not _own_tsdata(root) and kids and game_from_root(root).edition not in ("legacy", "ultimate"):
+                root = _group_disc_folders(kids)[0]   # CD/DVD packs side by side: keyed by the base game, as always
+            out.append(root)
+    return out
 
 
 # Set by the server: function() -> the game folders the owner added by hand (setting "game_folders"), or None.
@@ -462,6 +523,87 @@ def game_folders(roots):
             if not any(same_path(p, o) for o in out):
                 out.append(p)
     return out
+
+
+IKEA_FILE = os.path.join("TSData", "Res", "UserData", "Collections", "IKEA_Stuff.package")
+
+
+def has_ikea(root):
+    """Whether a copy has IKEA Home Stuff, told by the pack's own collection file wherever it is (EA's Legacy
+    Collection doesn't include it; some copies have it put back under another folder number; audit GH6)."""
+    g = game_from_root(root)
+    folders = set(g.folders.values())
+    if g.edition != "disc":
+        for e in _safe_scandir(root):
+            if e.is_dir():
+                folders.add(e.path)
+                folders.update(k.path for k in _safe_scandir(e.path) if k.is_dir())
+    return any(os.path.isfile(os.path.join(f, IKEA_FILE)) for f in folders)
+
+
+PACK_NAMES = {pid: name for pid, name, _ in PACKS}
+
+
+def _registry_pack_lists():
+    """[(install folder or None, display name, {pack ids})] from the game's own registry keys: the installers keep
+    the packs they installed in "EPsInstalled" (Sims2EP1.exe,Sims2SP8.exe,...). Read-only (audit GH10)."""
+    out = []
+    try:
+        import winreg
+    except ImportError:
+        return out
+    bases = [(winreg.HKEY_LOCAL_MACHINE, b) for b in (r"SOFTWARE\WOW6432Node\EA Games", r"SOFTWARE\EA Games",
+                                                       r"SOFTWARE\WOW6432Node\Electronic Arts", r"SOFTWARE\Electronic Arts")]
+    bases.append((winreg.HKEY_CURRENT_USER, r"Software\Electronic Arts"))
+    for hive, base in bases:
+        try:
+            with winreg.OpenKey(hive, base) as k:
+                for i in range(winreg.QueryInfoKey(k)[0]):
+                    sub = winreg.EnumKey(k, i)
+                    if "sims 2" not in sub.lower() and "sims™ 2" not in sub.lower():
+                        continue
+                    vals = {}
+                    try:
+                        with winreg.OpenKey(k, sub) as s:
+                            for j in range(winreg.QueryInfoKey(s)[1]):
+                                n, v, _ = winreg.EnumValue(s, j)
+                                vals[n.lower()] = v
+                    except OSError:
+                        continue
+                    listed = vals.get("epsinstalled")
+                    if not isinstance(listed, str):
+                        continue
+                    folder = vals.get("install dir") or vals.get("folder")
+                    out.append((os.path.normpath(folder) if isinstance(folder, str) and folder else None,
+                                str(vals.get("displayname") or sub), packs_from_list(listed)))
+        except OSError:
+            pass
+    return out
+
+
+def packs_from_list(listed):
+    """The packs in an EPsInstalled value: Sims2EPn.exe is expansion n (Sims2EP9.exe is Mansion & Garden)."""
+    out = set()
+    for name in str(listed).split(","):
+        m = re.fullmatch(r"sims2(ep|sp)(\d)\.exe", name.strip().lower())
+        if m:
+            out.add("SP9" if (m.group(1), m.group(2)) == ("ep", "9") else (m.group(1) + m.group(2)).upper())
+    return out
+
+
+def registry_packs(root, edition, found_by_itself, lists=None):
+    """The registry's pack list for one copy, or None: a key whose install folder is in the copy, else (for an
+    automatically found Legacy Collection) the Legacy key, which records no folder."""
+    lists = _registry_pack_lists() if lists is None else lists
+    k = os.path.normcase(os.path.normpath(root))
+    for folder, _, packs in lists:
+        if folder and (os.path.normcase(folder) == k or os.path.normcase(folder).startswith(k + os.sep)):
+            return packs
+    if edition == "legacy" and found_by_itself:
+        for folder, name, packs in lists:
+            if not folder and "legacy" in _words(name):
+                return packs
+    return None
 
 
 EXE_ORDER = ["SP9", "EP8", "EP7", "EP6", "EP5", "EP4", "EP3", "EP2", "EP1", "SP8", "SP7", "SP6", "SP5", "SP4", "SP3",
