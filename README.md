@@ -753,6 +753,31 @@ for updates, show pictures, update), and then the tracker only tells Mod The
 Sims which page it wants, as "Sims 2 Tracker"; the links you make stay in your
 data folder.
 
+## Known issues
+
+Things the tracker can't do yet, or can only guess. Ideas left for later are in
+[docs/PARKED.md](docs/PARKED.md).
+
+- **Days before the tracker:** about a third of the game's memories have no
+  date, so they show without a day. Days are only compared within one household,
+  since it isn't known whether every household counts days the same way.
+- **Growing up before the tracker** is worked out from the game's usual life
+  stage lengths, so it's roughly right, not exact. It isn't shown for young
+  adults, elders, or Sims who don't age.
+- **Since the neighbourhood was new** leaves out Sims who moved in: they can't
+  be told apart from the families the expansion packs add.
+- **TS2 Extender** is only known to run on the Steam Legacy Collection. When it
+  was tried on the EA app's Ultimate Collection on 2 December 2026, the game
+  closed before its window opened (**↩ Undo** put it right); the Live link went
+  in at the same time, so it isn't known which caused it.
+- **Recommended fixes:** the tracker can't see mods in Downloads, so it can't say
+  whether Object Limit Fix, Sim Shadow Fix or Abduction Reaction Fix is installed,
+  or spot a fix made for the other edition. It can't yet tell whether Body Shop
+  Installer has been run either.
+- **Object Limit Fix on the Legacy Collection:** the Mod The Sims list points to
+  TS2 Extender for this, but TS2 Extender's own notes never mention it, so the
+  tracker doesn't say it's covered.
+
 ## If something isn't right
 
 - **The page says the tracker has stopped:** open Sims 2 Tracker again.

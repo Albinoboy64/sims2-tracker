@@ -1,0 +1,47 @@
+# Parked ideas and work left for later
+
+Ideas that aren't being built now, and why. Known problems a player might meet are in the README's
+**Known issues** section instead. When something here is built, take it off this list in the same commit; when an
+idea is turned down, move it to "Not doing" with the reason, so it isn't suggested again.
+
+Last checked: 3 December 2026, at 7.27.
+
+## Waiting on downloads
+
+Each of these needs every fix it covers downloaded once, to read its fingerprint. Downloads need the owner's OK,
+file by file (say what the file is, where it comes from and roughly how big it is).
+
+- **I-CC9: fixes made for the other edition.** Warn when a fix made for the other edition (Ultimate or Legacy) is
+  in Downloads, using the masterlist's per-edition fixes and the known-mods list (`knownmods.py`).
+- **I-GF2: spot the recommended fixes.** Recognise each fix in `gamemods.RECOMMENDED` by its contents, including
+  the wrong version for the game. Sim Shadow Fix and Abduction Reaction Fix are Downloads packages, so they would go
+  in `knownmods.py`. Object Limit Fix is an `.asi` file in TSBin whose name isn't published. Body Shop Installer
+  probably leaves a Body Shop folder (CSBin) in the Legacy Collection; check on a copy that has it.
+
+## Parked by the owner
+
+- **I-GF4: corruption fixes and the lot cleaner** (left out on 3 December 2026). If wanted later: install a file the
+  owner downloaded, checked against its fingerprint, into Downloads, with Undo. Most of these fixes are on
+  moreawesomethanyou.com, which was down when checked.
+- **X4: checks on GitHub** (left for now on 3 December 2026). Run the source checks and tests on GitHub on every
+  push, and GitHub's CodeQL security scan for the Python code and the page. Releases would still be made on the
+  owner's PC.
+
+## Not doing
+
+Checked against 7.21 on 3 December 2026.
+
+| Idea | Why not |
+|---|---|
+| I-DB3: index plays by time | Only used once per console note; a full scan takes a few milliseconds |
+| I-SR3: drop unpacked resources after reading | The health check reuses that data straight after; at most two packages are held |
+| I-SR1: one strict reader for record loops | Already covered: every record loop has its own bounds checks |
+| I-SV1: keep the compressed page | 11 ms, and only when a window opens |
+| I-SV2: swap the page cache in one step | Already done |
+| I-SV3: cache the neighbourhood list's reads | The slow part is already cached; the rest is a few folder listings |
+| I-SV6: tidy the old-copies work folder | Already done |
+| I-SV7: one claim helper for background jobs | Every job is already claimed safely under a lock, and the rules differ |
+| I-EX2: check the admin helper's checksum | A check by the same writable code protects nothing; Windows' permission prompt is the real gate |
+| I-GH2: warn about an unpatched disc copy | Needs an unchecked table of patch versions, where a wrong entry would warn falsely |
+| I-FE2: the 2,000-entry limit | Needs 2,000 separate clicks; not reachable in practice |
+| I-PG2: neighbourhood name in Undo | Undo already names the neighbourhood when it matters (after a switch) |

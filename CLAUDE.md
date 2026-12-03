@@ -61,6 +61,9 @@ touches their real game or their own copy of the tracker.
 
 ## Know-how
 
+- Open work lives in the repo: known problems in the README's **Known issues**, ideas and parked work in
+  `docs/PARKED.md`. Update both in the same commit as the change that adds, fixes or parks something.
+
 - How the save files are read (offsets, formats, what was checked in game) is in the README's "For the
   technically curious" section and in comments next to the code. Add new findings there.
 - Windows paths in Python strings: use raw strings or `os.path.join`; the build refuses SyntaxWarnings and tab or
