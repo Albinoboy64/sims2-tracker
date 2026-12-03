@@ -969,6 +969,8 @@ button.tile:hover { border-color: var(--accent); }
 .cc-bad { color: var(--danger); }
 .cc-changes code { overflow-wrap: anywhere; }
 .cc-change-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.cc-busy { display: flex; gap: 10px; align-items: center; margin: 0 0 12px; }
+.cc-busy .prog { flex: 1; }
 .ask-list { margin: 0 0 8px; padding-left: 20px; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
 .cc-affects { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); }
 .cc-affects ul { margin: 4px 0 0; padding-left: 18px; }
@@ -1925,6 +1927,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.18", ["The custom content check is much faster the second time: files that haven't changed since the last check aren't read again.",
+            "A very big merged file no longer stops the check. If one is too big to look inside, it's listed as \"Too big to check\".",
+            "Putting files aside and Undo show how far they've got, and putting aside can be stopped until a file moves. Mod-list backups can be stopped too."],
+    []],
   ["7.17", ["Neighbourhoods made or renamed by other tools work better: files named in lower case are found, the map and lots use the neighbourhood's own file names and size, and the Live link knows any neighbourhood, not just N001-style ones.",
             "A Fresh Maxis start is only offered for the game's own neighbourhood, not a custom one saved under the same folder name.",
             "Careers from custom content show their name once the custom content check has read them, or \"Custom career\", instead of \"Unknown\".",
@@ -4196,6 +4202,7 @@ $("#dBody").addEventListener("click", e => {
 const CC_KIND = {
   broken: ["💥", "Damaged files", "The game can't read these properly. A damaged file can crash the game."],
   wrong_game: ["🎮", "Made for another Sims game", "Packages for The Sims 3 or 4 don't work in The Sims 2."],
+  too_big: ["🐘", "Too big to check", "Files too big for the tracker to look inside, so they weren't checked."],
   sims2pack: ["📦", "Not installed", "A .sims2pack file has to be installed; the game doesn't read it from Downloads."],
   archive: ["🗜", "Still packed", "Zip and rar files have to be unpacked: the game can't read inside them."],
   program: ["⚙️", "Program files in Downloads", "Game fixes and programs don't work from Downloads."],
@@ -4289,6 +4296,27 @@ async function ccRefresh(autoStart) {
   const a = document.activeElement;   // not while another box in the report is being typed in
   if (a && $("#ccBody").contains(a) && a.matches("input:not(#ccQ), textarea, select")) return;
   renderCc();
+  if (arch?.job?.state === "running") ccBackupPoll(inst);
+}
+/* While a mod-list backup is being made, only its section is redrawn (every 1.5 s) until it ends. */
+let ccBkTimer = null;
+function ccBackupPoll(inst) {
+  clearTimeout(ccBkTimer);
+  ccBkTimer = setTimeout(async () => {
+    if (!ccOpen() || inst !== ccInst) return;
+    let arch;
+    try { arch = await api(`/api/ccarchive?instance=${inst}`); } catch { return; }
+    if (!ccOpen() || inst !== ccInst) return;
+    ccArch = arch;
+    const old = $("#ccArchive");
+    if (old) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = ccArchiveHtml();
+      old.nextElementSibling?.id === "ccBackups" && old.nextElementSibling.replaceWith(tmp.querySelector("#ccBackups"));
+      old.replaceWith(tmp.querySelector("#ccArchive"));
+    }
+    if (arch.job?.state === "running") ccBackupPoll(inst);
+  }, 1500);
 }
 /* A finding's files, each with a button to see it in File Explorer. Files that clash are listed in the
    order the game reads them, the last one marked as the one that probably wins. */
@@ -4396,7 +4424,8 @@ function ccArchiveHtml() {
         + ` <button class="btn link small" data-arch-restore="${esc(e.id)}" title="Copy it back into Downloads (the kept copy stays; Undo takes it out again)">↩ Put back in Downloads</button>`
         + ` <button class="btn link small" data-arch-delete="${esc(e.id)}" data-arch-name="${esc(e.name)}">Delete</button></li>`).join("") + `</ul>` : `<p class="hint">Nothing here yet.</p>`)
     + `</section><section class="cc-group cc-keep" id="ccBackups"><h3>Mod-list backups <span class="count">${b.length}</span></h3>`
-    + (job?.state === "running" ? progHtml(job.pct ?? null, job.files ? "Making a backup of your mods and their list" : "Making a backup of your mod list") : job?.state === "error" ? `<p class="cc-bad">⚠ ${esc(job.error)}</p>` : "")
+    + (job?.state === "running" ? `<div class="cc-busy">${progHtml(job.pct ?? null, job.files ? "Making a backup of your mods and their list" : "Making a backup of your mod list")}<button class="btn small" data-bk-stop>Stop</button></div>`
+       : job?.state === "error" ? `<p class="cc-bad">⚠ ${esc(job.error)}</p>` : job?.state === "stopped" ? `<p class="hint">The backup was stopped. Nothing was kept from it.</p>` : "")
     + (b.length ? `<ul class="cc-keep-list">` + b.map(x => `<li><b>${esc(when(x.made))}</b> <small class="hint">${x.count} files · ${x.with_files ? `mods and list, ${mb(x.size)}` : "the list only"}</small>`
         + ` <button class="btn link small" data-bk-restore="${esc(x.name)}" data-bk-files="${x.with_files ? 1 : ""}">${x.with_files ? "Put back what's missing" : "🔍 What's missing now?"}</button>`
         + ` <button class="btn link small" data-bk-delete="${esc(x.name)}">Delete</button></li>`).join("") + `</ul>` : `<p class="hint">No backups yet.</p>`)
@@ -4423,6 +4452,11 @@ async function ccArchiveClick(e) {
   if (bkNew) {
     try { await api("/api/ccarchive", {instance: ccInst, action: "backup", files: bkNew.dataset.bkNew === "files"}); } catch (err) { return toast(err.message, true); }
     toast("Making a backup…"); setTimeout(() => ccRefresh(false), 1500); return true;
+  }
+  if (t.closest("[data-bk-stop]")) {
+    t.closest("[data-bk-stop]").disabled = true;
+    try { await api("/api/ccarchive", {instance: ccInst, action: "backup_stop"}); } catch (err) { toast(err.message, true); }
+    return true;
   }
   const bkDel = t.closest("[data-bk-delete]");
   if (bkDel) {
@@ -4456,13 +4490,28 @@ function ccFixHtml(f) {
     return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.files))}" data-cc-why="${esc(CC_KIND[f.kind]?.[1] || f.kind)}">Put ${f.files.length === 1 ? "it" : `all ${f.files.length}`} aside</button></p>`;
   return "";
 }
+/* While put aside or Undo runs (the first change records every file in Downloads, which takes a while in a big
+   folder): a bar at the top of the report, and for put aside a Stop that works until the first file moves. */
+async function ccBusy(first, promise, stoppable) {
+  const inst = ccInst, box = document.createElement("div"), bar = document.createElement("div");
+  box.className = "cc-busy";
+  box.append(bar);
+  if (stoppable) {
+    const b = document.createElement("button");
+    b.className = "btn small"; b.textContent = "Stop";
+    b.addEventListener("click", () => { b.disabled = true; api("/api/mods", {instance: inst, action: "stop"}).catch(() => {}); });
+    box.append(b);
+  }
+  $("#ccBody")?.prepend(box);
+  try { return await withProgress(`mods:${inst}`, bar, first, promise); } finally { box.remove(); }
+}
 /* Put files aside: only on a click, only with the game closed; a file a neighbourhood uses needs a second, clear yes. */
 async function ccAside(files, why) {
   const list = files.slice(0, 12).map(x => `<li>${esc(x)}</li>`).join("") + (files.length > 12 ? `<li>…and ${files.length - 12} more</li>` : "");
   if (!await ask({title: `Put aside ${files.length === 1 ? "this file" : `${files.length} files`}?`,
       html: `<ul class="ask-list">${list}</ul><p>${files.length === 1 ? "It moves" : "They move"} out of your Downloads folder into the tracker's backup folder: nothing is deleted. Before the first change the tracker records every file in Downloads, so <b>↩ Undo</b> puts everything back exactly. The game must be closed.</p>`,
       ok: "Put aside"})) return;
-  const aside = more => api("/api/mods", {instance: ccInst, action: "aside", files, reason: why || "", ...more})
+  const aside = more => ccBusy("Putting files aside…", api("/api/mods", {instance: ccInst, action: "aside", files, reason: why || "", ...more}), true)
     .catch(e => { if (e.status === 409 && e.body?.used) return {used: e.body.used}; toast(e.message || "That didn't work.", true); return null; });
   let j = await aside({});
   if (!j) return;
@@ -4473,6 +4522,7 @@ async function ccAside(files, why) {
     j = await aside({confirm_used: true});
     if (!j || j.used) return;
   }
+  if (j.stopped) return toast("Stopped. Nothing was moved.");
   toast(`Put aside ${j.moved} file${j.moved === 1 ? "" : "s"}`, false, 9000, {action: {label: "Undo", run: () => ccUndo(true)}});
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
@@ -4490,7 +4540,7 @@ function ccModsHtml() {
 async function ccUndo(now) {
   if (!now && !await ask({title: "Put everything back?", ok: "Undo", html: "<p>Every file this change put aside goes back into Downloads, exactly as it was. The game must be closed.</p>"})) return;
   let r;
-  try { r = await api("/api/mods", {instance: ccInst, action: "undo"}); } catch (e) { return toast(e.message, true); }
+  try { r = await ccBusy("Putting everything back…", api("/api/mods", {instance: ccInst, action: "undo"})); } catch (e) { return toast(e.message, true); }
   toast(`Put back ${r.restored} file${r.restored === 1 ? "" : "s"}` + (r.differences.length ? `. ${r.differences.join(" · ")}` : ". Downloads is exactly as it was."), r.differences.some(x => /missing|changed/.test(x)), 9000);
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
@@ -4657,7 +4707,7 @@ $("#ccBody").addEventListener("click", async e => {
   const f = e.target.closest("[data-ccf]"); if (f) { ccFilter = ccFilter === f.dataset.ccf ? "all" : f.dataset.ccf; return renderCc(); }
   const jump = e.target.closest("[data-cc-jump]"); if (jump) { $("#" + jump.dataset.ccJump)?.scrollIntoView({block: "start", behavior: "smooth"}); return; }
   const bc = e.target.closest("[data-cc-bkchoice]"); if (bc) return ccBackupChoice(bc.dataset.ccBkchoice);
-  if (e.target.closest("[data-arch-restore], [data-arch-delete], [data-bk-new], [data-bk-delete], [data-bk-restore]")) return ccArchiveClick(e);
+  if (e.target.closest("[data-arch-restore], [data-arch-delete], [data-bk-new], [data-bk-delete], [data-bk-restore], [data-bk-stop]")) return ccArchiveClick(e);
   const srcBtn = e.target.closest("[data-cc-src]");
   if (srcBtn) {
     srcBtn.closest("details")?.removeAttribute("open");

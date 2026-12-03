@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.17"
+VERSION = "7.18"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -1324,6 +1324,7 @@ class App:
         self.archive = modarchive.Archive(watcher.data_dir) if watcher is not None else None
         self.backups = modarchive.Backups(watcher.data_dir) if watcher is not None else None
         self.backup_jobs = {}   # game folder -> a backup being made
+        self.mods_jobs = {}     # game folder -> the put aside or Undo running now ({"stop"}), one at a time
 
     def recover_writes(self, game_open=None):
         """Finish or undo a custom content move or a TS2 Extender change a crash cut short (their journals). Run in
@@ -2115,7 +2116,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             prog(0.01)
             game = ccscan.GameIndex(cc.GameParts._packages).ready(lambda p: prog(0.15 * p))
-            rep = ccscan.scan(folder, game, prog, stop=lambda: job.get("stop"))
+            rep = ccscan.scan(folder, game, prog, stop=lambda: job.get("stop"),
+                              cache=self._cc_cache(inst_id, folder), save=self._cc_cache_saver(inst_id, folder))
             if rep.get("exists"):   # who'd notice if a file went: Sims wearing its parts, lots with its objects
                 prog(0.95)
                 location = os.path.dirname(folder)
@@ -2285,14 +2287,18 @@ class Handler(BaseHTTPRequestHandler):
             problems = []
             if overlay:
                 game = ccscan.GameIndex(cc.GameParts._packages).ready()
-                before = {(f["kind"], tuple(f["files"])) for f in ccscan.scan(folder, game)["findings"] if f["level"] == "problem"}
-                after = ccscan.scan(folder, game, overlay=overlay)
+                cache = self._cc_cache(inst_id, folder)   # only the update's own files are read (audit CS3)
+                before = {(f["kind"], tuple(f["files"])) for f in ccscan.scan(folder, game, stop=stopped, cache=cache)["findings"]
+                          if f["level"] == "problem"}
+                after = ccscan.scan(folder, game, overlay=overlay, stop=stopped, cache=cache)
                 problems = [f for f in after["findings"] if f["level"] == "problem" and (f["kind"], tuple(f["files"])) not in before
                             and set(f["files"]) & set(overlay)]
             if stopped():
                 return
             job.update(state="ready", progress=1.0, text="", items=[{k: v for k, v in it.items() if k != "_page"} for it in items],
                        skipped=skipped, problems=problems, _items=items)
+        except InterruptedError:   # Cancel during the check: stopped() has already tidied up
+            return
         except (OSError, ValueError, zipfile.BadZipFile) as e:
             log.warning("Getting a custom content update ready failed: %s", e)
             job.update(state="error", error=friendly(e, "get the update ready"))
@@ -2359,7 +2365,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _archive_action(self, body):
         inst_id, action = body.get("instance"), body.get("action")
-        if not isinstance(inst_id, int) or action not in ("choice", "backup", "delete_backup", "restore_backup", "archive_restore", "archive_delete"):
+        if not isinstance(inst_id, int) or action not in ("choice", "backup", "backup_stop", "delete_backup", "restore_backup", "archive_restore", "archive_delete"):
             return self._send(400, {"error": "bad request"})
         inst, folder = self._cc_folder(inst_id)
         if not inst:
@@ -2375,6 +2381,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if action == "backup":
             self._backup_start(inst_id, folder, bool(body.get("files")))
+            return self._send(200, {"ok": True})
+        if action == "backup_stop":   # only reads and writes the tracker's own folder: fine with the game open
+            job = self.app.backup_jobs.get(inst_id) or {}
+            if job.get("state") == "running":
+                job["stop"] = True
             return self._send(200, {"ok": True})
         if action == "delete_backup":
             try:
@@ -2415,13 +2426,15 @@ class Handler(BaseHTTPRequestHandler):
         with self.app.ccjob_lock:   # checked and claimed together: two clicks make one backup
             if (self.app.backup_jobs.get(inst_id) or {}).get("state") == "running" or not os.path.isdir(folder):
                 return
-            self.app.backup_jobs[inst_id] = {"state": "running", "files": with_files, "pct": 0}
+            job = self.app.backup_jobs[inst_id] = {"state": "running", "files": with_files, "pct": 0}
 
         def run():
             try:
                 self.app.backups.make(inst_id, folder, self.app.sources.all(inst_id), with_files,
-                                      lambda f: self.app.backup_jobs[inst_id].update(pct=round(100 * f)))
+                                      lambda f: job.update(pct=round(100 * f)), stop=lambda: job.get("stop"))
                 self.app.backup_jobs[inst_id] = {"state": "done", "at": time.time()}
+            except InterruptedError:
+                self.app.backup_jobs[inst_id] = {"state": "stopped", "at": time.time()}
             except (OSError, ValueError) as e:
                 log.warning("A mod-list backup failed: %s", e)
                 self.app.backup_jobs[inst_id] = {"state": "error", "error": friendly(e, "make the backup")}
@@ -2442,8 +2455,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _mods_action(self, body):
         inst_id, action = body.get("instance"), body.get("action")
-        if not isinstance(inst_id, int) or action not in ("aside", "undo", "confirm", "later") or not self.app.changes:
+        if not isinstance(inst_id, int) or action not in ("aside", "undo", "confirm", "later", "stop") or not self.app.changes:
             return self._send(400, {"error": "bad request"})
+        if action == "stop":   # Stop while files are being put aside: honoured until the first one moves
+            job = self.app.mods_jobs.get(inst_id)
+            if job:
+                job["stop"] = True
+            return self._send(200, {"ok": True})
         inst, folder = self._cc_folder(inst_id)
         if not inst:
             return self._send(404, {"error": "That game folder isn't known to the tracker."})
@@ -2456,9 +2474,26 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": kept is not None, "kept": kept or 0})
         if self.watcher.game_running or game_start_time() is not None:
             return self._send(409, {"error": game_open_error()})
+        with self.app.ccjob_lock:   # one put aside or Undo at a time per game folder
+            if inst_id in self.app.mods_jobs:
+                return self._send(409, {"error": "The tracker is already changing this Downloads folder. Wait for it to finish."})
+            job = self.app.mods_jobs[inst_id] = {"stop": False}
+        key = f"mods:{inst_id}"
+
+        def prog(f, text):
+            self.app.progress[key] = {"pct": round(100 * f), "text": text}
+        try:
+            return self._mods_change(inst_id, folder, action, body, prog, lambda: job["stop"])
+        finally:
+            self.app.progress.pop(key, None)
+            with self.app.ccjob_lock:
+                self.app.mods_jobs.pop(inst_id, None)
+
+    def _mods_change(self, inst_id, folder, action, body, prog, stop):
+        """Put aside or Undo, with the game closed (checked by the caller). The page waits and shows prog()."""
         if action == "undo":
             try:
-                return self._send(200, self.app.changes.undo(inst_id))
+                return self._send(200, self.app.changes.undo(inst_id, prog))
             except OSError as e:
                 log.exception("Undo of custom content changes failed")
                 return self._send(500, {"error": f"Windows wouldn't let the tracker move a file back ({e.strerror or e}). Nothing else was changed."})
@@ -2468,6 +2503,7 @@ class Handler(BaseHTTPRequestHandler):
         if any(not ccscan.file_in(folder, f) for f in files):
             return self._send(400, {"error": "Some of those files aren't in the Downloads folder any more. Check again first."})
         if body.get("confirm_used") is not True:   # never move what a neighborhood uses without a clear yes
+            prog(0, "Checking whether your neighbourhoods use these files")
             names = {h["folder"]: h["name"] for h in self.store.hoods() if h["instance"] == inst_id}
             index = ccdeps.downloads_index(folder)
             wanted = {os.path.normcase(f) for f in files}
@@ -2477,8 +2513,12 @@ class Handler(BaseHTTPRequestHandler):
             used = ccdeps.dependents(os.path.dirname(folder), index, names) if index["parts"] or index["objects"] else {}
             if used:
                 return self._send(409, {"error": "Your neighbourhoods use some of these files.", "used": used})
+        if stop():
+            return self._send(200, {"moved": 0, "stopped": True, **self._mods_status(inst_id)})
         try:
-            moved = self.app.changes.put_aside(inst_id, folder, files, str(body.get("reason") or "")[:200])
+            moved = self.app.changes.put_aside(inst_id, folder, files, str(body.get("reason") or "")[:200], prog, stop)
+        except InterruptedError:   # stopped before anything moved
+            return self._send(200, {"moved": 0, "stopped": True, **self._mods_status(inst_id)})
         except OSError as e:
             log.exception("Putting custom content aside failed")
             return self._send(500, {"error": f"Windows wouldn't let the tracker move a file ({e.strerror or e}). Close anything using it and try again."})
@@ -2486,6 +2526,37 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cc_saved(self, inst_id):
         return os.path.join(self.watcher.data_dir, "cc-checks", f"{int(inst_id)}.json")
+
+    def _cc_cache_file(self, inst_id):
+        return os.path.join(self.watcher.data_dir, f"ccscan_cache-{int(inst_id)}.json")
+
+    @staticmethod
+    def _cc_cache_sign(folder):
+        return os.path.normcase(os.path.realpath(folder))
+
+    def _cc_cache(self, inst_id, folder):
+        """What the last custom content check read from each package in this copy's Downloads (audit CS1), or {}.
+        A throwaway cache: one for another folder, another reader version or anything unreadable is ignored, and
+        each entry is still checked against its file's size and modified time (and its shape) before it's used."""
+        try:
+            with open(self._cc_cache_file(inst_id), encoding="utf-8") as f:
+                saved = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        if (not isinstance(saved, dict) or saved.get("v") != ccscan.CACHE_VERSION
+                or saved.get("folder") != self._cc_cache_sign(folder) or not isinstance(saved.get("files"), dict)):
+            return {}
+        return saved["files"]
+
+    def _cc_cache_saver(self, inst_id, folder):
+        path, sign = self._cc_cache_file(inst_id), self._cc_cache_sign(folder)
+
+        def save(files):
+            try:
+                safefile.write_json(path, {"v": ccscan.CACHE_VERSION, "folder": sign, "files": files}, separators=(",", ":"))
+            except (OSError, TypeError, ValueError) as e:   # only a cache: the check itself still stands
+                log.warning("Couldn't keep the custom content check's cache: %s", e)
+        return save
 
     def _custom_names(self, inst_id):
         """{GUID hex: name} of careers and majors from this copy's custom content, from its last check (audit WC8)."""
@@ -2768,10 +2839,12 @@ class Handler(BaseHTTPRequestHandler):
                     names = {int(s["guid"], 16): (s["first"], s["last"]) for s in (self.store.hood(hood) or {}).get("sims", [])}
                     location = os.path.dirname(os.path.dirname(folder))
 
-                    def prog(part, f, text):   # the game's parts (first time only) are the first 60%
-                        self.app.progress[key] = {"pct": round(60 * f if part == "game" else 60 + 40 * f), "text": text}
+                    def prog(part, f, text):   # the game's parts (first time only), Downloads, then each Sim
+                        start, size = {"game": (0, 50), "dl": (50, 25), "sims": (75, 25)}[part]
+                        self.app.progress[key] = {"pct": round(start + size * f), "text": text}
                     game = self.app.parts.ready(lambda f: prog("game", f, "Listing the game's own parts (only the first time)"))
-                    result = cc.check(folder, location, game, names, lambda f: prog("sims", f, "Checking each Sim's clothes and hair"))
+                    result = cc.check(folder, location, game, names, lambda f: prog("sims", f, "Checking each Sim's clothes and hair"),
+                                      lambda f: prog("dl", f, "Reading your Downloads folder (only files that changed since last time)"))
                     self.app.cc_done = {hood: (time.monotonic(), result)}   # only the latest is kept
                     return self._send(200, result)
                 finally:

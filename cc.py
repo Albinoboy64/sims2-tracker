@@ -84,36 +84,64 @@ class GameParts:
             return parts, groups
 
 
-def scan_downloads(folder):
-    """What a Downloads folder holds: {"files", "size", "parts": {key: [file names]}, "unreadable"}."""
+# What scan_downloads read from each package, by Downloads folder: {folder: {path: (size, mtime, keys or None)}}.
+# Only the latest look at each folder is kept (a few folders at most), so it never grows past what's on disk.
+_DL_SEEN, _DL_LOCK, _DL_FOLDERS = {}, threading.Lock(), 8
+
+
+def scan_downloads(folder, progress=None):
+    """What a Downloads folder holds: {"files", "size", "parts": {key: [file names]}, "unreadable"}.
+    A file whose size and modified time haven't changed since the last look isn't read again (audit CS4).
+    `progress(fraction)` is told how far it's got."""
     out = {"folder": folder, "exists": os.path.isdir(folder), "files": 0, "size": 0, "parts": {}, "unreadable": 0}
     if not out["exists"]:
         return out
-    for dp, _, fn in os.walk(folder):
-        for f in fn:
-            if not f.lower().endswith(".package"):
-                continue
-            path = os.path.join(dp, f)
-            out["files"] += 1
+    paths = [os.path.join(dp, f) for dp, _, fn in os.walk(folder) for f in fn if f.lower().endswith(".package")]
+    key = os.path.normcase(os.path.realpath(folder))
+    with _DL_LOCK:
+        seen = dict(_DL_SEEN.get(key, {}))
+    now = {}
+    for n, path in enumerate(paths):
+        if progress and n % 50 == 0:
+            progress(n / max(1, len(paths)))
+        out["files"] += 1
+        try:
+            st = os.stat(path)
+        except OSError:
+            out["unreadable"] += 1
+            continue
+        out["size"] += st.st_size
+        old = seen.get(path)
+        if old and old[0] == st.st_size and old[1] == st.st_mtime_ns:
+            keys = old[2]
+        else:
             try:
-                out["size"] += os.path.getsize(path)
                 with open(path, "rb") as fh:
-                    if fh.read(4) != b"DBPF":   # damaged, or not a Sims 2 package at all
-                        out["unreadable"] += 1
-                        continue
-                for e in face3d._package_index(path):
-                    if e[0] == face3d.T_GZPS:
-                        out["parts"].setdefault((e[1], e[2]), []).append(os.path.relpath(path, folder))
+                    good = fh.read(4) == b"DBPF"   # else damaged, or not a Sims 2 package at all
+                keys = [(e[1], e[2]) for e in face3d._package_index(path) if e[0] == face3d.T_GZPS] if good else None
             except (OSError, ValueError, IndexError):
                 out["unreadable"] += 1
+                continue                         # not kept: it may be readable next time
+        now[path] = (st.st_size, st.st_mtime_ns, keys)
+        if keys is None:
+            out["unreadable"] += 1
+            continue
+        for k in keys:
+            out["parts"].setdefault(k, []).append(os.path.relpath(path, folder))
+    with _DL_LOCK:
+        _DL_SEEN.pop(key, None)
+        _DL_SEEN[key] = now
+        while len(_DL_SEEN) > _DL_FOLDERS:
+            _DL_SEEN.pop(next(iter(_DL_SEEN)))
     return out
 
 
-def check(hood_dir, location, game, names=None, progress=None):
+def check(hood_dir, location, game, names=None, progress=None, dl_progress=None):
     """Custom content in one neighbourhood. `game` = (parts, groups) from GameParts.ready().
-    `names` = {guid: (first, last)}. Returns a summary for the page."""
+    `names` = {guid: (first, last)}. Returns a summary for the page. `dl_progress(fraction)` while Downloads is
+    read, `progress(fraction)` while each Sim is checked."""
     parts, groups = game
-    dl = scan_downloads(os.path.join(location, "Downloads"))
+    dl = scan_downloads(os.path.join(location, "Downloads"), dl_progress)
     missing, using, checked = [], 0, 0
     import sims2data
     chars = sorted(os.listdir(os.path.join(hood_dir, "Characters")) if os.path.isdir(os.path.join(hood_dir, "Characters")) else [])

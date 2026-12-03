@@ -1879,6 +1879,8 @@
         q("#askOk").click();
         await until(() => sent.some(b => b.action === "undo"), "Undo sent");
         await until(() => [...qa("#toast .toast")].some(t => /Put back 1 file/.test(t.textContent)), "what Undo did");
+        // the report is drawn again after Undo (a new check runs first): click the button once it's back
+        await until(() => q("#ccBody [data-arch-restore]"), "the archive after Undo", 15000);
         q("#ccBody [data-arch-restore]").click();
         await until(() => sent.some(b => b.action === "archive_restore" && b.id === "a1"), "put back sent");
         await until(() => q("#ccBody [data-arch-delete]"), "the archive again");
@@ -1886,6 +1888,40 @@
         await until(() => q("#ask").open && /Delete old chair\.package/.test(q("#ask").textContent), "the delete question");
         q("#askOk").click();
         await until(() => sent.some(b => b.action === "archive_delete" && b.id === "a1"), "delete sent");
+      } finally { window.api = real; }
+      qa("#toast .toast-x").forEach(x => x.click());
+      await closeAll();
+    });
+
+    await check("audit CS3/CS5: put aside and backups show progress and can be stopped", async () => {
+      const real = window.api, sent = [];
+      let job = {state: "running", files: true, pct: 20}, release;
+      window.api = async (path, body) => {
+        if (/^\/api\/ccarchive\?/.test(path)) return {choice: "no", job, backups: [], archive: []};
+        if (path === "/api/ccarchive") { sent.push(body); if (body.action === "backup_stop") job = {state: "stopped"}; return {ok: true}; }
+        if (/^\/api\/mods\?/.test(path)) return {open: null};
+        if (path === "/api/mods") {
+          sent.push(body);
+          if (body.action === "stop") { release?.(); return {ok: true}; }
+          return new Promise(r => { release = () => r({moved: 0, stopped: true}); });
+        }
+        return real(path, body);
+      };
+      try {
+        openCc(instances[0].id);
+        await until(() => q("#ccBody [data-bk-stop]"), "the backup's Stop", 15000);
+        q("#ccBody [data-bk-stop]").click();
+        await until(() => sent.some(b => b.action === "backup_stop"), "Stop sent for the backup");
+        await until(() => /backup was stopped/.test(q("#ccBackups")?.textContent || ""), "the backup section redraws by itself", 6000);
+        const aside = ccAside(["hack.package"], "test");
+        await until(() => q("#ask").open, "the put aside question");
+        q("#askOk").click();
+        await until(() => q("#ccBody .cc-busy button"), "the bar with Stop while files are put aside");
+        q("#ccBody .cc-busy button").click();
+        await aside;
+        ok(sent.some(b => b.action === "stop"), "Stop sent for put aside");
+        await until(() => [...qa("#toast .toast")].some(t => /Nothing was moved/.test(t.textContent)), "what Stop did");
+        ok(!q("#ccBody .cc-busy"), "the bar goes when it's done");
       } finally { window.api = real; }
       qa("#toast .toast-x").forEach(x => x.click());
       await closeAll();

@@ -1142,6 +1142,19 @@ data folder.
   unless that's turned off for the neighbourhood. Several households on one lot
   are all kept on the map (`homes_more`), and a Sim on another household's lot
   shows as visiting in the Live link.
+- Big custom content collections (7.18): the custom content check reads each
+  package by seeking (header, index, then only the parts it looks at), hashes
+  whole files 1 MB at a time and doesn't look inside a part over 64 MB, so a
+  multi-gigabyte merged file can't run it out of memory (one it still can't hold is
+  listed as "too big to check"). What it read from each file is kept in
+  `data\ccscan_cache-<n>.json` (by path, size and modified time) and reused while
+  the file is unchanged, saved every 30 seconds so Stop keeps what's done; the
+  update preview reads only the update's own files. The record of Downloads that
+  put aside, Undo and mod-list backups make reuses each unchanged file's SHA-256
+  (`data\sha256_cache-<n>.json`). Put aside and Undo show progress, put aside can
+  be stopped until the first file moves (Undo can't: halfway, Downloads would be
+  neither as it was nor as it is), and backups show their progress and can be
+  stopped. Both caches are throwaway: anything unexpected in them is ignored.
 - Custom neighbourhoods (7.17): neighbourhood files are found in any letter case
   (`n001_neighborhood.package` from a Mac or zip copy); a neighbourhood's file
   prefix comes from its own file (`sims2data.file_prefix`), not the folder's name;

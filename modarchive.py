@@ -112,12 +112,14 @@ class Archive:
 class Backups:
     def __init__(self, data_dir):
         self.root = os.path.join(data_dir, BACKUPS)
+        self.data_dir = data_dir
 
     def _dir(self, inst):
         return os.path.join(self.root, f"game-{int(inst)}")
 
-    def make(self, inst, downloads, sources=None, with_files=False, progress=None):
-        """A new backup of Downloads: its list (load order, sizes, SHA-256, sources) and, if asked, the files."""
+    def make(self, inst, downloads, sources=None, with_files=False, progress=None, stop=None):
+        """A new backup of Downloads: its list (load order, sizes, SHA-256, sources) and, if asked, the files.
+        `progress(fraction)`; `stop()` returning True ends it (InterruptedError) with nothing left behind (audit CS5)."""
         made = time.time()
         stem = name = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(made))
         k = 1
@@ -125,12 +127,14 @@ class Backups:
             k += 1   # another backup in the same second (audit CC8)
             name = f"{stem} ({k})"
         work = os.path.join(self._dir(inst), name + safefile.TEMP)
-        files = modchanges.snapshot(downloads)
+        share = 0.3 if with_files else 1.0   # hashing, then (with the files) zipping them
+        files = modchanges.snapshot(downloads, progress and (lambda f: progress(share * f)), stop,
+                                    modchanges.hash_cache(self.data_dir, inst))
         if with_files:   # the zip can be as big as the mods themselves: keep the space the game needs
             savebackup.check_space(self.root, sum(r[1] for r in files), "a backup of your mods")
         os.makedirs(work, exist_ok=True)
         try:
-            self._fill(work, downloads, files, sources, with_files, made, progress)
+            self._fill(work, downloads, files, sources, with_files, made, progress and (lambda f: progress(share + (1 - share) * f)), stop)
             os.replace(work, os.path.join(self._dir(inst), name))
         except BaseException:
             shutil.rmtree(work, ignore_errors=True)   # nothing half-made is left behind
@@ -138,13 +142,15 @@ class Backups:
         return self.info(inst, name)
 
     @staticmethod
-    def _fill(work, downloads, files, sources, with_files, made, progress):
+    def _fill(work, downloads, files, sources, with_files, made, progress, stop=None):
         listing = {"made": made, "downloads": downloads, "files": files, "sources": sources or {}, "with_files": bool(with_files)}
         safefile.write_json(os.path.join(work, "list.json"), listing, indent=1)
         if with_files:
             with zipfile.ZipFile(os.path.join(work, "files.zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
                 total, done = sum(r[1] for r in files) or 1, 0
                 for rel, size, _ in files:
+                    if stop and stop():
+                        raise InterruptedError("stopped")
                     z.write(os.path.join(downloads, rel), rel.replace(os.sep, "/"))
                     done += size
                     if progress:
@@ -181,7 +187,7 @@ class Backups:
         """Files in a backup that aren't in Downloads now (or differ): [[path inside Downloads, size, sha256]]."""
         with open(os.path.join(self._folder(inst, name), "list.json"), encoding="utf-8") as f:
             listing = json.load(f)
-        now = {r[0].lower(): r[2] for r in modchanges.snapshot(downloads)}
+        now = {r[0].lower(): r[2] for r in modchanges.snapshot(downloads, cache=modchanges.hash_cache(self.data_dir, inst))}
         return [r for r in listing["files"] if now.get(r[0].lower()) != r[2]]
 
     def extract(self, inst, name, rels, dest):

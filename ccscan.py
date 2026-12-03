@@ -22,6 +22,7 @@ import hashlib
 import os
 import re
 import struct
+import time
 
 import dbpf
 from dbpf import qfs_decompress
@@ -48,6 +49,11 @@ OFF = (".noload", ".disabled", ".off", ".bak", ".old")
 BIG_TEXTURE = 2048        # the r/sims2help wiki calls 2K textures a big cause of pink flashing
 DETAILED_MESH = 20000     # triangles; the game's own hair and clothes are a few thousand
 LONG_PATH = 250           # Windows' classic limit is 260 characters for a whole path
+CHUNK = 1 << 20           # whole files are hashed this much at a time (audit CS2)
+MAX_PART = 64 << 20       # a part bigger than this is hashed but not looked inside: no real one comes near it
+CACHE_VERSION = 1         # raise when read_package's record changes: older cached records are then read again
+SAVE_EVERY = 30           # seconds between saves of the per-file cache during a check (a Stop keeps what's done)
+STATES = ("ok", "broken", "wrong_game", "too_big")
 
 
 # ---------------------------------------------------------------- names -> resource IDs
@@ -449,10 +455,13 @@ def _files(folder):
     return sorted(out, key=lambda p: os.path.relpath(p, folder).lower())
 
 
-def scan(folder, game, progress=None, stop=None, overlay=None, without=()):
+def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache=None, save=None):
     """A report on one Downloads folder. `game` is a ready GameIndex (or None to skip the game checks).
     A preview of the folder after an update: `overlay` {path inside Downloads: file elsewhere} adds files
-    (or stands in for ones there) and `without` leaves files out, without changing anything on disk."""
+    (or stands in for ones there) and `without` leaves files out, without changing anything on disk.
+    `cache` {path inside Downloads: {"size", "mtime", "rec"}} holds what an earlier check read from each package;
+    one whose size and modified time still match isn't read again (audit CS1). `save(cache)` is called every
+    SAVE_EVERY seconds, on Stop and at the end with the records for this folder (never for a preview)."""
     rep = {"folder": folder, "exists": os.path.isdir(folder), "files": 0, "packages": 0, "size": 0, "findings": []}
     if not rep["exists"]:
         return rep
@@ -477,19 +486,30 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=()):
     guids = {}                              # object GUID -> [(file, name)]
     needs = []                              # (file, type, group, instance, instance2, label)
     big_tex, big_mesh = [], []
-    broken, wrong_game = [], []
+    broken, wrong_game, too_big = [], [], []
     pkgs = []
+    cache = cache if isinstance(cache, dict) else {}
+    if overlay or without:
+        save = None                      # a preview: what's cached stays as the real folder has it
+    from_elsewhere = {os.path.normcase(p) for p in (overlay or {}).values()}
+    kept, saved_at = {}, time.monotonic()
     for n, path in enumerate(paths):
         if stop and stop():
+            if save:
+                save({**cache, **kept})
             raise InterruptedError("stopped")
+        if save and time.monotonic() - saved_at > SAVE_EVERY:
+            save({**cache, **kept})
+            saved_at = time.monotonic()
         if progress and n % 20 == 0:
             progress(0.15 + 0.75 * n / max(1, len(paths)))
         rel = rels[path]
         low = rel.lower()
         try:
-            size = os.path.getsize(path)
+            st = os.stat(path)
         except OSError:
             continue
+        size = st.st_size
         rep["size"] += size
         if len(path) >= LONG_PATH:
             add("long_path", "note", [rel], f"The whole path is {len(path)} characters long.",
@@ -513,59 +533,57 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=()):
             continue
         rep["packages"] += 1
         order[rel] = len(order)
-        if size == 0:
-            broken.append((rel, "The file is empty."))
+        mine = os.path.normcase(path) not in from_elsewhere
+        rec = None
+        old = cache.get(rel) if mine else None
+        if isinstance(old, dict) and old.get("size") == size and old.get("mtime") == st.st_mtime_ns:
+            try:
+                rec = _record(old.get("rec"))
+            except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+                rec = None               # a damaged or unexpected cache entry: read the file again
+        if rec is None:
+            try:
+                raw_rec = read_package(path)
+            except MemoryError:
+                raw_rec = {"state": "too_big"}
+            except OSError as e:         # locked or gone for now: not cached, so the next check tries again
+                broken.append((rel, f"Windows couldn't read it ({e.strerror or e})."))
+                continue
+            rec = _record(raw_rec)
+            if mine:
+                kept[rel] = {"size": size, "mtime": st.st_mtime_ns, "rec": raw_rec}
+        elif mine:
+            kept[rel] = old
+        state, why, digest, r = rec
+        if digest:
+            digests.setdefault(digest, []).append(rel)
+        if state == "broken":
+            broken.append((rel, why))
             continue
-        try:
-            with open(path, "rb") as f:
-                raw = f.read()
-        except OSError as e:
-            broken.append((rel, f"Windows couldn't read it ({e.strerror or e})."))
-            continue
-        digests.setdefault(hashlib.blake2b(raw, digest_size=16).digest(), []).append(rel)
-        if raw[:4] != b"DBPF":
-            broken.append((rel, "It isn't a Sims package at all (damaged, or renamed from something else)."))
-            continue
-        major = struct.unpack_from("<I", raw, 4)[0]
-        if major in (2, 3):     # The Sims 2 writes version 1; The Sims 3 and 4 write 2 (Spore too)
+        if state == "wrong_game":
             wrong_game.append(rel)
             continue
-        try:
-            entries = _entries(raw)
-        except ValueError as e:
-            broken.append((rel, str(e)))
+        if state == "too_big":
+            too_big.append(rel)
             continue
         pkgs.append(rel)
         loc = local.setdefault(rel, set())
-        bad = 0
-        for t, g, i, i2, off, sz, comp in entries:
-            if t not in WANTED and t != T["3IDR"]:
-                continue
-            stored = raw[off:off + sz]
-            if comp and stored[4:6] != b"\x10\xfb":
-                bad += 1
-                continue
+        for t, i in r["loose"]:
             keys_loose2.add((t, i))
-            if g == LOCAL:
-                loc.add((t, i, i2))
-            digest = hashlib.blake2b(stored, digest_size=12).digest()
-            if t in BEHAVIOUR and g != LOCAL:
-                name = ""
-                if t != T["STR#"]:
-                    try:
-                        name = _resource_name(qfs_decompress(stored, 64) if comp else stored)
-                    except (ValueError, IndexError):
-                        bad += 1
-                behaviour.setdefault((t, g, i), []).append((rel, digest, name))
-            elif t in SCENE and t not in (T["GZPS"], T["XOBJ"], T["XMOL"]):
-                scene.setdefault((t, g, i, i2), []).append((rel, digest))
-            try:
-                _inspect(t, g, i, i2, stored, comp, rel, guids, needs, big_tex, big_mesh)
-            except (ValueError, IndexError, struct.error, UnicodeError):
-                if t in (T["TXMT"], T["3IDR"]):
-                    bad += 1
-        if bad:
-            broken.append((rel, f"{bad} of its parts can't be read."))
+        loc.update(r["local"])
+        for t, g, i, d, name in r["beh"]:
+            behaviour.setdefault((t, g, i), []).append((rel, d, name))
+        for t, g, i, i2, d in r["scene"]:
+            scene.setdefault((t, g, i, i2), []).append((rel, d))
+        for guid, name in r["guids"]:
+            guids.setdefault(guid, []).append((rel, name))
+        needs.extend((rel, *x) for x in r["needs"])
+        big_tex.extend((rel, *x) for x in r["tex"])
+        big_mesh.extend((rel, *x) for x in r["mesh"])
+        if r["bad"]:
+            broken.append((rel, f"{r['bad']} of its parts can't be read."))
+    if save:
+        save(kept)                       # only files still there: the cache never grows past the folder
 
     if progress:
         progress(0.92)
@@ -574,6 +592,9 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=()):
         add("broken", "problem", [rel], why, "Download it again from where you got it, or remove it. A damaged package can crash the game.")
     for rel in wrong_game:
         add("wrong_game", "problem", [rel], "This package was made for The Sims 3 or The Sims 4, so The Sims 2 can't use it.", "Remove it.")
+    for rel in too_big:
+        add("too_big", "note", [rel], "This file is too big for the tracker to look inside, so it wasn't checked.",
+            "Nothing to do if the game runs fine with it. Very big merged files can be slow to load: unmerging it (with the tool that merged it) lets the tracker check each part.")
     # ---- the same file twice (anything else these copies share follows from that, so it isn't listed again)
     twin = {}
     by_folders = {}   # copies spread over the same folders (a set installed twice) make one finding
@@ -769,12 +790,122 @@ def file_in(folder, rel):
     return full if inside and os.path.isfile(full) else None
 
 
+def read_package(path):
+    """What the check needs from one package, as a record that can be kept as JSON (audit CS1/CS2). The file is
+    never read whole: its hash is taken 1 MB at a time, then the header, the index and only the parts the check
+    looks at are read by seeking. Every place and size comes from dbpf's checked index reader, and a part over
+    MAX_PART is hashed but not looked inside, so a damaged or made-up file can't make it use much memory."""
+    rec = {"state": "ok", "why": "", "digest": "", "beh": [], "scene": [], "loose": [], "local": [], "guids": [],
+           "needs": [], "tex": [], "mesh": [], "bad": 0}
+    with open(path, "rb", buffering=0) as f:
+        total = os.fstat(f.fileno()).st_size
+        if total == 0:
+            return {**rec, "state": "broken", "why": "The file is empty."}
+        h = hashlib.blake2b(digest_size=16)
+        while True:
+            chunk = f.read(CHUNK)
+            if not chunk:
+                break
+            h.update(chunk)
+        rec["digest"] = h.hexdigest()
+
+        def read(o, n):
+            f.seek(o)
+            return f.read(n)
+        head = read(0, 8)
+        if head[:4] != b"DBPF":
+            return {**rec, "state": "broken", "why": "It isn't a Sims package at all (damaged, or renamed from something else)."}
+        if len(head) >= 8 and struct.unpack_from("<I", head, 4)[0] in (2, 3):   # The Sims 2 writes 1; 3 and 4 write 2
+            return {**rec, "state": "wrong_game"}
+        try:
+            entries = _index(read, total)
+        except ValueError as e:
+            return {**rec, "state": "broken", "why": str(e)}
+        guids, needs, big_tex, big_mesh = {}, [], [], []
+        for t, g, i, i2, off, sz, comp in entries:
+            if t not in WANTED and t != T["3IDR"]:
+                continue
+            if sz > MAX_PART:
+                if comp:                 # a compressed part holds at most 16 MB: this one can't be real
+                    rec["bad"] += 1
+                    continue
+                d = hashlib.blake2b(digest_size=12)
+                for o in range(off, off + sz, CHUNK):
+                    d.update(read(o, min(CHUNK, off + sz - o)))
+                stored, digest, look = read(off, 64), d.hexdigest(), False
+            else:
+                stored = read(off, sz)
+                digest, look = hashlib.blake2b(stored, digest_size=12).hexdigest(), True
+            if comp and stored[4:6] != b"\x10\xfb":
+                rec["bad"] += 1
+                continue
+            rec["loose"].append([t, i])
+            if g == LOCAL:
+                rec["local"].append([t, i, i2])
+            if t in BEHAVIOUR and g != LOCAL:
+                name = ""
+                if t != T["STR#"]:
+                    try:
+                        name = _resource_name(qfs_decompress(stored, 64) if comp else stored)
+                    except (ValueError, IndexError):
+                        rec["bad"] += 1
+                rec["beh"].append([t, g, i, digest, name])
+            elif t in SCENE and t not in (T["GZPS"], T["XOBJ"], T["XMOL"]):
+                rec["scene"].append([t, g, i, i2, digest])
+            if not look:
+                continue
+            try:
+                _inspect(t, g, i, i2, stored, comp, "", guids, needs, big_tex, big_mesh)
+            except (ValueError, IndexError, struct.error, UnicodeError):
+                if t in (T["TXMT"], T["3IDR"]):
+                    rec["bad"] += 1
+    rec["guids"] = [[guid, name] for guid, owners in guids.items() for _, name in owners]
+    rec["needs"] = [list(x[1:]) for x in needs]
+    rec["tex"] = [list(x[1:]) for x in big_tex]
+    rec["mesh"] = [list(x[1:]) for x in big_mesh]
+    return rec
+
+
+def _record(rec):
+    """(state, why, digest, parts) from a read_package record, checked field by field: a cached record is only
+    trusted as far as it has the right shape (anything else raises, and the file is read again)."""
+    state = rec["state"]
+    if state not in STATES:
+        raise ValueError("unknown state")
+    why = str(rec.get("why") or "")[:300]
+    digest = rec.get("digest") or ""
+    if not isinstance(digest, str) or len(digest) > 64:
+        raise ValueError("bad digest")
+    if state != "ok":
+        return state, why or "The file can't be read.", digest, None
+    n = int
+    o = lambda x: None if x is None else int(x)   # a name without a group prefix gives no group
+    s = lambda x, cap=300: x[:cap] if isinstance(x, str) else str(x)[:cap]
+    parts = {
+        "loose": [(n(t), n(i)) for t, i in rec["loose"]],
+        "local": {(n(t), n(i), n(i2)) for t, i, i2 in rec["local"]},
+        "beh": [(n(t), n(g), n(i), s(d, 64), s(nm, 120)) for t, g, i, d, nm in rec["beh"]],
+        "scene": [(n(t), n(g), n(i), n(i2), s(d, 64)) for t, g, i, i2, d in rec["scene"]],
+        "guids": [(n(guid), s(nm, 120)) for guid, nm in rec["guids"]],
+        "needs": [(n(t), o(g), n(i), o(i2), s(label)) for t, g, i, i2, label in rec["needs"]],
+        "tex": [(s(nm, 120), n(w), n(h)) for nm, w, h in rec["tex"]],
+        "mesh": [(s(nm, 120), n(tris)) for nm, tris in rec["mesh"]],
+        "bad": n(rec["bad"]),
+    }
+    return state, why, digest, parts
+
+
 def _entries(raw):
     """The package's index through dbpf's one reader (audit D9), with the scan's own plain words for damage."""
-    if len(raw) < 96:
+    return _index(lambda o, n: raw[o:o + n], len(raw))
+
+
+def _index(read, total):
+    """_entries for a file read by seeking: `read(offset, size)` gives bytes, `total` is the file's length."""
+    if total < 96:
         raise ValueError("The file is cut short.")
     try:
-        entries, comp, _ = dbpf.read_index(lambda o, n: raw[o:o + n], len(raw), bad_entry="raise")
+        entries, comp, _ = dbpf.read_index(read, total, bad_entry="raise")
     except dbpf.Damaged as e:
         if "runs past the end of the file" in str(e) and "resource" in str(e):
             raise ValueError("Some of its parts are missing (the file is cut short).") from None
@@ -784,8 +915,14 @@ def _entries(raw):
 
 def _inspect(t, g, i, i2, stored, comp, rel, guids, needs, big_tex, big_mesh):
     """Read what one resource needs or what it weighs."""
+    whole = []
+
     def data(limit=None):
-        return qfs_decompress(stored, limit) if comp else (stored[:limit] if limit else stored)
+        if limit:
+            return qfs_decompress(stored, limit) if comp else stored[:limit]
+        if not whole:                    # a mesh is looked at twice (triangles, then links): decompress it once
+            whole.append(qfs_decompress(stored) if comp else stored)
+        return whole[0]
     if t == T["OBJD"]:
         d = data(0x80)
         if len(d) >= 0x60:

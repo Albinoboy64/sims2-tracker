@@ -34,17 +34,68 @@ def sha256(path):
     return h.hexdigest()
 
 
-def snapshot(downloads):
-    """Every file in Downloads, in the order the game reads them: [[path inside Downloads, size, sha256]]."""
-    out = []
+HASHES_VERSION = 1
+
+
+def hash_cache(data_dir, inst):
+    """Where one game folder's file hashes are kept between records of its Downloads (audit CS3)."""
+    return os.path.join(data_dir, f"sha256_cache-{int(inst)}.json")
+
+
+def _load_hashes(cache, downloads):
+    try:
+        with open(cache, encoding="utf-8") as f:
+            saved = json.load(f)
+    except (OSError, ValueError, TypeError):
+        return {}
+    ok = (isinstance(saved, dict) and saved.get("v") == HASHES_VERSION and isinstance(saved.get("files"), dict)
+          and saved.get("folder") == os.path.normcase(os.path.realpath(downloads)))
+    return saved["files"] if ok else {}
+
+
+def _save_hashes(cache, downloads, files):
+    try:
+        safefile.write_json(cache, {"v": HASHES_VERSION, "folder": os.path.normcase(os.path.realpath(downloads)), "files": files},
+                            separators=(",", ":"))
+    except (OSError, TypeError, ValueError):
+        pass   # only a cache: the record itself is complete without it
+
+
+def snapshot(downloads, progress=None, stop=None, cache=None):
+    """Every file in Downloads, in the order the game reads them: [[path inside Downloads, size, sha256]].
+    `cache`: a file (see hash_cache) keeping each file's hash with its size and modified time, so a file that
+    hasn't changed isn't read again (audit CS3). A throwaway: damaged, another folder's or the wrong shape, it's
+    ignored. `progress(fraction)` is told how far it's got; `stop()` returning True raises InterruptedError."""
+    found = []
     for dp, dirs, files in os.walk(downloads):
         dirs.sort(key=str.lower)
-        for f in files:
-            full = os.path.join(dp, f)
-            try:
-                out.append([os.path.relpath(full, downloads), os.path.getsize(full), sha256(full)])
-            except OSError:
-                continue
+        found.extend(os.path.join(dp, f) for f in files)
+    known = _load_hashes(cache, downloads) if cache else {}
+    out, fresh = [], {}
+    for k, full in enumerate(found):
+        if stop and stop():
+            if cache:
+                _save_hashes(cache, downloads, {**known, **fresh})
+            raise InterruptedError("stopped")
+        if progress and k % 25 == 0:
+            progress(k / max(1, len(found)))
+        rel = os.path.relpath(full, downloads)
+        try:
+            st = os.stat(full)
+            old = known.get(rel)
+            if (isinstance(old, list) and len(old) == 3 and old[0] == st.st_size and old[1] == st.st_mtime_ns
+                    and isinstance(old[2], str) and len(old[2]) == 64):
+                digest = old[2]
+            else:
+                digest = sha256(full)
+        except OSError:
+            continue
+        out.append([rel, st.st_size, digest])
+        fresh[rel] = [st.st_size, st.st_mtime_ns, digest]
+    if cache:
+        _save_hashes(cache, downloads, fresh)
+    if progress:
+        progress(1.0)
     return sorted(out, key=lambda r: r[0].lower())
 
 
@@ -75,6 +126,7 @@ class Changes:
 
     def __init__(self, data_dir):
         self.root = os.path.join(data_dir, ROOT_NAME)
+        self.data_dir = data_dir
         self.lock = threading.Lock()
 
     # ---------- where things are
@@ -109,28 +161,33 @@ class Changes:
         return st
 
     # ---------- changes
-    def _start(self, inst, downloads):
+    def _start(self, inst, downloads, progress=None, stop=None):
         folder = self._open_dir(inst)
         if folder:
             return folder, self._state(folder)
         made = time.time()
         folder = os.path.join(self._game_dir(inst), time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(made)))
         work = folder + safefile.TEMP
+        # the record first: a Stop while it's made leaves nothing behind, and nothing has moved yet
+        files = snapshot(downloads, progress, stop, hash_cache(self.data_dir, inst))
         os.makedirs(work, exist_ok=True)
-        files = snapshot(downloads)
         safefile.write_json(os.path.join(work, "snapshot.json"), {"downloads": downloads, "made": made, "files": files})
         state = {"made": made, "downloads": downloads, "actions": [], "pending": None, "asked_after": None}
         safefile.write_json(os.path.join(work, "state.json"), state, indent=1)
         os.replace(work, folder)   # the set only exists once its record of Downloads is complete
         return folder, state
 
-    def put_aside(self, inst, downloads, rels, reason=""):
-        """Move these files (paths inside Downloads) into the change set. Returns how many moved."""
+    def put_aside(self, inst, downloads, rels, reason="", progress=None, stop=None):
+        """Move these files (paths inside Downloads) into the change set. Returns how many moved.
+        `progress(fraction, text)`; `stop()` is honoured while Downloads is being recorded, before anything moves
+        (InterruptedError). Once files start moving, it finishes, so a set is never left half made."""
         import ccscan
         with self.lock:
-            folder, state = self._start(inst, downloads)
+            folder, state = self._start(inst, downloads, progress and (lambda f: progress(0.9 * f, "Recording every file in Downloads first, so Undo can put it all back")), stop)
             moved = 0
-            for rel in rels:
+            for k, rel in enumerate(rels):
+                if progress:
+                    progress(0.9 + 0.1 * k / max(1, len(rels)), "Moving the files")
                 full = ccscan.file_in(downloads, rel)
                 if full:
                     self._aside(folder, state, full, os.path.relpath(full, os.path.realpath(downloads)), reason)
@@ -183,9 +240,10 @@ class Changes:
             self._save(folder, state)
             return rel
 
-    def undo(self, inst):
+    def undo(self, inst, progress=None):
         """Put back everything the open set moved, then compare Downloads with its record.
-        Returns {"restored": n, "differences": [...]} and closes the set (its folder goes to the Recycle Bin)."""
+        Returns {"restored": n, "differences": [...]} and closes the set (its folder goes to the Recycle Bin).
+        `progress(fraction, text)`. There's no Stop: halfway, Downloads would be neither as it was nor as it is."""
         import hoodversions
         with self.lock:
             folder = self._open_dir(inst)
@@ -195,6 +253,8 @@ class Changes:
             downloads = state["downloads"]
             restored = 0
             for n in range(len(state["actions"]) - 1, -1, -1):
+                if progress:
+                    progress(0.5 * (len(state["actions"]) - n) / len(state["actions"]), "Putting the files back")
                 entry = state["actions"][n]   # n in the paths below: one file changed twice keeps both copies (CC4)
                 if entry["kind"] == "install":   # taken out again (kept in the set, not deleted)
                     target = os.path.join(downloads, entry["rel"])
@@ -214,7 +274,8 @@ class Changes:
                     restored += 1
             with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
                 before = {r[0].lower(): r for r in json.load(f)["files"]}
-            now = {r[0].lower(): r for r in snapshot(downloads)}
+            now = {r[0].lower(): r for r in snapshot(downloads, progress and (lambda f: progress(0.5 + 0.5 * f, "Comparing Downloads with how it was")),
+                                                      cache=hash_cache(self.data_dir, inst))}
             diffs = [f"{before[k][0]} is missing" for k in sorted(set(before) - set(now))]
             diffs += [f"{now[k][0]} is new (added since; left as it is)" for k in sorted(set(now) - set(before))]
             diffs += [f"{now[k][0]} has changed" for k in sorted(set(now) & set(before)) if now[k][2] != before[k][2]]

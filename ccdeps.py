@@ -61,6 +61,21 @@ def _lot_names(hood_dir, prefix):
         return {}
 
 
+def _found(d, guid_bytes):
+    """(GUID bytes, owners) of each GUID that appears at least twice in a lot's object list (d.count(g) >= 2).
+    Many GUIDs (a whole Downloads folder's objects): one pass over the list, not one per GUID (audit CS3). Counted
+    the way bytes.count counts (no overlapping matches of one GUID), so both ways find the same."""
+    if len(guid_bytes) <= 32:
+        return [(gb, owners) for gb, owners in guid_bytes.items() if d.count(gb) >= 2]
+    count, after = {}, {}
+    for k in range(len(d) - 3):
+        b = d[k:k + 4]
+        if b in guid_bytes and k >= after.get(b, 0):
+            count[b] = count.get(b, 0) + 1
+            after[b] = k + 4
+    return [(gb, owners) for gb, owners in guid_bytes.items() if count.get(gb, 0) >= 2]
+
+
 def dependents(location, index, hood_names=None):
     """{Downloads file: {"sims": [(neighbourhood, Sim)], "lots": [(neighbourhood, lot, object)]}} for every
     neighbourhood in a game's save folder. `hood_names` maps a neighbourhood folder to its name."""
@@ -109,8 +124,7 @@ def dependents(location, index, hood_names=None):
                             fh.seek(off)
                             raw = fh.read(size)
                             d = qfs_decompress(raw) if comp else raw
-                            for gb, owners in guid_bytes.items():
-                                if d.count(gb) >= 2:   # an entry starts and ends with the object's ID
+                            for gb, owners in _found(d, guid_bytes):   # an entry starts and ends with the object's ID
                                     if names is None:
                                         names = _lot_names(hood_dir, code)
                                     m = re.search(r"_lot(\d+)\.package$", f, re.I)   # any letter case (audit WC2)
