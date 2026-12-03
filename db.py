@@ -651,7 +651,7 @@ class Store:
     # When the save reader couldn't read the memories section, these come back empty for every Sim: keep the stored ones.
     MEMORY_FIELDS = ("asp2", "memories", "expecting", "badges", "hidden", "status", "life")
 
-    def ingest(self, data, unread=None, skipped=0):
+    def ingest(self, data, unread=None, skipped=0, visits=None):
         """Store a freshly decoded neighbourhood and log what changed since the last save.
 
         `unread` is what the save reader couldn't read ({"sims", "households", "sections"}). What it left out isn't
@@ -659,7 +659,12 @@ class Store:
         aspiration and the rest of MEMORY_FIELDS; with a Sim or household record unread (or `skipped`), missing Sims
         aren't marked gone and household, partner and lifetime-want changes wait for a complete reading; a Sim whose
         wants record couldn't be read ("wants_of") keeps their stored lifetime want, wants and fears. After a
-        backup was put back (mark_restored), the reading replaces the stored state without logging anything (VB2)."""
+        backup was put back (mark_restored), the reading replaces the stored state without logging anything (VB2).
+
+        `visits` are the Live link's lot visits in this neighbourhood (bridge.lot_visits: which household the game
+        was playing on which lot). With them, a household whose lot was saved while another household was played
+        there (a mod such as Visit Other Sims) isn't counted as played, and the household that was played away from
+        its own lot is (also an apartment household when only the building's file was saved)."""
         unread = unread or {}
         mem_unread = any("memories" in s for s in unread.get("sections") or [])
         records_unread = bool(unread.get("sims") or unread.get("households") or skipped)
@@ -679,6 +684,7 @@ class Store:
             prev_stamp = r0["stamp"] if r0 else None
             seen_fams = set()
             played, settled = set(), set()   # households whose lot was saved this time; households on the same lot as before
+            visits = [v for v in (visits or []) if prev_stamp and v.get("t") and v["t"] > prev_stamp]   # since the last reading
             for f in data["families"]:
                 seen_fams.add(f["id"])
                 prev = old_fams.get(f["id"])
@@ -689,8 +695,10 @@ class Store:
                 since = prev["lot_saved"] if prev is not None and prev["lot_saved"] else prev_stamp
                 if (f["household"] and prev is not None and since and f.get("lot_saved") and not restored
                         and f["lot_saved"] > since + (1 if prev["lot_saved"] else 120)):
-                    c.execute("INSERT OR IGNORE INTO plays VALUES (?,?,?)", (hood, f["id"], f["lot_saved"]))
-                    played.add(f["id"])
+                    there = [v for v in visits if v["lot"] == f["lot"] and v["t"] <= f["lot_saved"] + 5]
+                    if not there or any(v["family"] == f["id"] for v in there):   # else only visited by another household
+                        c.execute("INSERT OR IGNORE INTO plays VALUES (?,?,?)", (hood, f["id"], f["lot_saved"]))
+                        played.add(f["id"])
                 if (f["household"] and f["lot"] and prev is not None and prev["lot"] == f["lot"] and prev["present"]
                         and f.get("lot_saved") and prev["lot_saved"]):   # only when its lot file can be seen both times
                     settled.add(f["id"])
@@ -700,6 +708,12 @@ class Store:
                            json.dumps(f["members"]), f.get("lot_saved"), f.get("area") or ""))
             for fam_id in set(old_fams) - seen_fams:
                 c.execute("UPDATE families SET present=0, members='[]' WHERE hood=? AND fam_id=?", (hood, fam_id))
+            # Played away from its own lot (visiting, or an apartment whose own file wasn't saved): played all the same.
+            homes = {f["id"]: f["lot"] for f in data["families"] if f["household"] and f["id"] in old_fams}
+            for v in visits:
+                if not restored and v["family"] in homes and v["family"] not in played and homes[v["family"]] != v["lot"] and v["t"] <= stamp:
+                    c.execute("INSERT OR IGNORE INTO plays VALUES (?,?,?)", (hood, v["family"], v["t"]))
+                    played.add(v["family"])
 
             # Sims
             old_sims = {r["guid"]: r for r in c.execute("SELECT guid, data, gone FROM sims WHERE hood=?", (hood,))}

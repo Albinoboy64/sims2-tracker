@@ -1,0 +1,55 @@
+"""Plays when one household is played on another's lot (Visit Other Sims, Story Progression's visits) or in an
+apartment: the Live link's lot visits say which household the game was really playing (bridge.lot_visits)."""
+from helpers import TempCase
+
+
+def sim(guid, fam, first):
+    return {"guid": guid, "first": first, "last": "", "age": "Adult", "dead": False, "gone": False, "playable": True,
+            "household": "", "family_id": fam, "tree": {}}
+
+
+class Visits(TempCase):
+    def save(self, t, saved, visits=None, ages=None):
+        """Two households: the Altos on lot 10, the Bakers on lot 20. `saved` = {lot: time its file was saved}."""
+        ages = ages or {}
+        fams = [{"id": 1, "name": "Alto", "lot": 10, "funds": 1, "household": True, "members": ["00000001"],
+                 "lot_saved": saved.get(10), "area": ""},
+                {"id": 2, "name": "Baker", "lot": 20, "funds": 1, "household": True, "members": ["00000002"],
+                 "lot_saved": saved.get(20), "area": ""}]
+        sims = [dict(sim("00000001", 1, "Ann"), age=ages.get(1, "Adult")), dict(sim("00000002", 2, "Bo"), age=ages.get(2, "Adult"))]
+        self.store.ingest({"id": self.home, "stamp": t, "name": "V", "families": fams, "sims": sims, "rels": []}, visits=visits)
+
+    def plays(self):
+        """[(household, time)] recorded as plays (not the lots' current save times plays_of adds)."""
+        return sorted(tuple(r) for r in self.store.conn.execute("SELECT fam_id, stamp FROM plays WHERE hood=?", (self.home,)))
+
+    def test_without_the_live_link_a_saved_lot_is_a_play(self):
+        self.save(1000.0, {10: 900.0, 20: 900.0})
+        self.save(2000.0, {10: 900.0, 20: 1900.0})
+        self.assertEqual([f for f, _ in self.plays()], [2])
+
+    def test_a_visit_counts_for_the_visitor_not_the_host(self):
+        """The Altos visit the Bakers: the game saves the Bakers' lot, but it was the Altos being played."""
+        self.save(1000.0, {10: 900.0, 20: 900.0})
+        self.save(2000.0, {10: 900.0, 20: 1900.0}, visits=[{"t": 1500.0, "family": 1, "lot": 20, "end": 1950.0}],
+                  ages={1: "Elder", 2: "Elder"})
+        self.assertEqual([f for f, _ in self.plays()], [1])
+        off = dict(self.store.conn.execute("SELECT subject, offscreen FROM changes WHERE field='age'").fetchall())
+        self.assertEqual(off.get("00000001"), 0, "the visitor was played: growing up is theirs")
+
+    def test_the_host_played_at_home_still_counts(self):
+        self.save(1000.0, {10: 900.0, 20: 900.0})
+        self.save(2000.0, {10: 900.0, 20: 1900.0}, visits=[{"t": 1200.0, "family": 2, "lot": 20, "end": 1300.0},
+                                                           {"t": 1500.0, "family": 1, "lot": 20, "end": 1950.0}])
+        self.assertEqual([f for f, _ in self.plays()], [1, 2])
+
+    def test_an_apartment_played_when_only_the_building_was_saved(self):
+        """The Altos' unit is lot 10 in building 30: only the building's file changed."""
+        self.save(1000.0, {10: 900.0, 20: 900.0})
+        self.save(2000.0, {10: 900.0, 20: 900.0}, visits=[{"t": 1500.0, "family": 1, "lot": 30, "end": None}])
+        self.assertEqual(self.plays(), [(1, 1500.0)])
+
+    def test_visits_from_before_the_last_reading_are_ignored(self):
+        self.save(1000.0, {10: 900.0, 20: 900.0})
+        self.save(2000.0, {10: 900.0, 20: 1900.0}, visits=[{"t": 800.0, "family": 1, "lot": 20, "end": 850.0}])
+        self.assertEqual([f for f, _ in self.plays()], [2])

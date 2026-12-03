@@ -118,3 +118,33 @@ class HealthCheck(TempCase):
             [f] = health.check_with_baseline(folder)
             self.assertFalse(f.get("shipped"), "the original has none, so it's this neighbourhood's own")
         health._baseline_cache.clear()
+
+    def test_a_neighbourhood_only_named_after_a_premade_isnt_compared_with_it(self):
+        """template_for: a premade found by name in another folder counts only if most Sims living in its households
+        come from it (an Uber-Megahood called "Pleasantview" with every premade's families, or a remake, isn't the
+        game's copy). Townies don't count: every expansion pack adds its own to each neighbourhood."""
+        def home(members):
+            d = bytearray(fami(members))
+            d[0x0C] = 7   # it has a lot
+            return bytes(d)
+        original = os.path.join(self.tmp, "Game", "N001")
+        package(os.path.join(original, "N001_Neighborhood.package"),
+                [(S.T_SDSC, 1, i + 1, sdsc(0x1000 + i), False) for i in range(10)])
+        idx = {"id:N001": original, "name:pleasantview": original}
+        townies = [sdsc(0x9000 + i) for i in range(40)]
+        health._same_cache.clear()
+        with mock.patch.object(health, "_template_index", lambda roots: idx),                 mock.patch.object(health, "_own_roots", lambda hood_dir: []):
+            # a real copy in another folder: its households are the premade's, plus a baby; lots of new townies
+            copy = self.hood([sdsc(0x1000 + i) for i in range(10)] + [sdsc(0x5000)] + townies,
+                             fams=[home([0x1000, 0x1001, 0x5000]), home([0x1002, 0x1003])])
+            self.assertEqual(health.template_for(copy, "Pleasantview"), original)
+            # a megahood: one household from it among five from elsewhere
+            mega = self.hood([sdsc(0x1000 + i) for i in range(10)] + [sdsc(0x6000 + i) for i in range(10)],
+                             fams=[home([0x1000, 0x1001])] + [home([0x6000 + 2 * k, 0x6001 + 2 * k]) for k in range(5)])
+            self.assertIsNone(health.template_for(mega, "Pleasantview"))
+            # no households at all, no name to go by, or a name no premade has
+            empty = self.hood([sdsc(0x1000)])
+            self.assertIsNone(health.template_for(empty, "Pleasantview"))
+            self.assertIsNone(health.template_for(copy, None))
+            self.assertIsNone(health.template_for(copy, "Perfectwood"))
+        health._same_cache.clear()

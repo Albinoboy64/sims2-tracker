@@ -757,6 +757,33 @@ The tracker reads your saves without ever changing them. Since 7.29 it reads the
 in a way that still lets the game rename or delete a file at that moment, so a
 save made while the tracker happens to be reading can't be held up by it.
 
+## Custom neighbourhoods and gameplay mods
+
+- **Downloaded neighbourhoods** (Perfectwood, Open Pleasantview, Binwood, Binwood:
+  Unleashed, Tinywood, Uber-Megahood and others) are read like any other, whatever
+  their folder number (N373, N777 and so on). Households in shopping districts and
+  other attached areas are in the rotation and on the map, and several households
+  on one lot (apartments, or a whole neighbourhood on one lot) all show.
+- **A neighbourhood named after one of the game's own** (Uber-Megahood is called
+  Pleasantview) is only compared with the game's original copy if most of its Sims
+  come from it, so a remake or a megahood doesn't get a long false list under
+  "Since the neighbourhood was new".
+- **Lots and apartment buildings with a lot of Sims:** the Live link follows up to
+  40 Sims on a lot. Since 7.31 the household you're playing always comes first.
+- **Story Progression and other mods that change households you aren't playing:**
+  History marks those changes, and the Health check has a switch for leaving such
+  births out of challenge scores.
+- **Community Time** (Nopke's or CJH's) and **TimeSync** are recognised by their
+  contents, so time Sims spend out on a community lot counts towards their own
+  household.
+- **Visits to another household's home** (Visit Other Sims, or Story Progression's
+  visits): with the Live link in, the household you were playing counts as played,
+  not the one whose home it was. Without the Live link, the tracker can only go by
+  which lot the game saved.
+- **Mods that only change the game** (Apartments and Shopping on the Same Lot,
+  Fix Subhood Selection, Visible Hood FX, clean subhood templates, open-world lots)
+  don't change what the tracker reads, so nothing needs to be set up for them.
+
 ## Known issues
 
 Things the tracker can't do yet, or can only guess. Ideas left for later are in
@@ -776,6 +803,15 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   in at the same time, so it isn't known which caused it.
 - **Live link 4** (7.30) spreads its look over the lot across many frames. It has
   been checked in a pretend game in the tests, but not yet timed in the real game.
+  The same goes for Live link 5 (7.31), which keeps the played household first on
+  a lot with more than 40 Sims.
+- **Apartments:** which files the game saves when an apartment household is
+  played hasn't been checked in the game. With the Live link in, the household the
+  game was playing counts as played; without it, each unit's own lot file is used.
+- **Gameplay mods by name:** Story Progression, Visit Other Sims, Apartments and
+  Shopping on the Same Lot and Fix Subhood Selection aren't named in the custom
+  content check yet. Recognising a mod means reading its files once, and that
+  needs each one downloaded.
 - **Recommended fixes:** the tracker can't see mods in Downloads, so it can't say
   whether Object Limit Fix, Sim Shadow Fix or Abduction Reaction Fix is installed,
   or spot a fix made for the other edition. It can't yet tell whether Body Shop
@@ -979,7 +1015,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   tiles and about 2 ms each, where bridge 3 asked about every tile (up to
   128 x 128) in a single frame every 30 seconds. `live.json` then also has the
   last pass's time (`scan.pass`: in all and its longest slice, in ms) and the
-  longest frame since the last write (`frame_max`). Checked in game
+  longest frame since the last write (`frame_max`). Bridge 5 (7.31) reads a
+  `keep` line in `want.txt`: the neighbour ids of the household being played
+  (simulator global 9), which on a lot already holding 40 Sims take the place of
+  another Sim. The tracker also uses the `lot_ready` lines when it counts plays:
+  a household whose lot was saved while only another household was played there
+  isn't counted, and a household played on a lot that isn't its own is. Checked in game
   (2026-12-02): no read function gives the household's money while playing
   (`GetLastSavedFunds` with guessed arguments closed the game, and no simulator
   global 0-63 moved with `kaching`), so the bridge never calls a money

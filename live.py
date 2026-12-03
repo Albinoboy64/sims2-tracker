@@ -219,12 +219,25 @@ def want_pairs(view, h, limit=200):
     return out
 
 
-def write_want(user_dir, pairs, every=5):
+def want_keep(view, h, limit=40):
+    """Neighbour ids of the household being played, which the bridge keeps first on a lot with more than 40 Sims
+    (a whole neighbourhood on one lot, such as Perfectwood or Tinywood)."""
+    fam = (view.get("household") or {}).get("id")
+    if fam is None or not h:
+        return []
+    members = set(next((f.get("members") or [] for f in h.get("families") or [] if f.get("id") == fam), []))
+    return sorted(s["instance"] for s in h["sims"]
+                  if s["guid"] in members and s.get("instance") and not s.get("gone"))[:limit]
+
+
+def write_want(user_dir, pairs, every=5, keep=()):
     """want.txt for the bridge (only if its folder is there and the content changed). Returns True if written."""
     folder = os.path.join(user_dir, FOLDER)
     if not os.path.isdir(folder):
         return False
     text = f"every {int(every)}\npairs " + " ".join(f"{int(a)} {int(b)}" for a, b in pairs[:200]) + "\n"
+    if keep:
+        text += "keep " + " ".join(str(int(n)) for n in list(keep)[:40]) + "\n"
     p = os.path.join(folder, "want.txt")
     try:
         with open(p, encoding="ascii") as f:

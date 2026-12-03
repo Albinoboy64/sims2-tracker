@@ -170,6 +170,17 @@ class LiveTest(unittest.TestCase):
             self.assertEqual(f.read(), "every 5\npairs 24 99 99 1 99 24\n")
         self.assertFalse(live.write_want(os.path.join(self.tmp, "nothing"), pairs))   # no bridge folder: nothing written
 
+    def test_want_keeps_the_household_being_played(self):
+        """want.txt's "keep" line: the played household's neighbour ids, for a lot with more than 40 Sims."""
+        h = {"sims": [{"guid": "a", "instance": 24}, {"guid": "b", "instance": 1}, {"guid": "c", "instance": 99},
+                      {"guid": "d", "instance": 7, "gone": True}],
+             "families": [{"id": 1, "members": ["a", "b", "d"]}, {"id": 2, "members": ["c"]}]}
+        self.assertEqual(live.want_keep({"household": {"id": 1, "name": "Goth"}}, h), [1, 24])
+        self.assertEqual(live.want_keep({"household": None}, h), [])
+        self.assertTrue(live.write_want(self.tmp, [(24, 99)], keep=[1, 24]))
+        with open(os.path.join(self.tmp, "TS2Tracker", "want.txt"), encoding="ascii") as f:
+            self.assertEqual(f.read(), "every 5\npairs 24 99\nkeep 1 24\n")
+
 
 class BridgeScriptTest(unittest.TestCase):
     def test_bridge_only_reads(self):
@@ -425,6 +436,31 @@ class BridgeEventsTest(unittest.TestCase):
         self.assertEqual(len(first), 67, "30 objects a tile: past 2,000 on the 67th")
         second = [t for f in self.tiles_per_frame(35) for t in f]
         self.assertEqual(second[0], (6, 7), "goes on from the next tile")
+
+    def crowd(self, keep=None):
+        """50 Sims on a 10 x 10 lot, one a tile; the household being played (neighbour ids 147-149) stands last."""
+        self.sims = {1000 + k: {"name": f"N001_User{k:05d} - Sim {k}", 31: 100 + k, 46: 4, 58: 0x13, 155: 0} for k in range(50)}
+        self.world_tiles = {(k // 10, k % 10): [1000 + k] for k in range(50)}
+        if keep:
+            os.makedirs(os.path.join(self.tmp, "TS2Tracker"), exist_ok=True)
+            with open(os.path.join(self.tmp, "TS2Tracker", "want.txt"), "w", encoding="ascii") as f:
+                f.write("every 5\npairs \nkeep " + " ".join(map(str, keep)) + "\n")
+        self.fire("hood")
+        self.fire("lot")
+        self.frames(12)
+        with open(os.path.join(self.tmp, "TS2Tracker", "live.json"), encoding="utf-8") as f:
+            return {x["nid"] for x in json.load(f)["sims"]}
+
+    def test_a_lot_with_more_than_40_sims_follows_the_first_40(self):
+        nids = self.crowd()
+        self.assertEqual(len(nids), 40)
+        self.assertFalse(nids & {147, 148, 149}, "the last ten found aren't followed")
+
+    def test_a_full_lot_keeps_the_household_being_played(self):
+        """Bridge 5: a whole neighbourhood on one lot (Perfectwood, Tinywood): the played household is kept first."""
+        nids = self.crowd(keep=[147, 148, 149])
+        self.assertEqual(len(nids), 40, "still 40 at most")
+        self.assertLessEqual({147, 148, 149}, nids)
 
     def test_bridge_writes_lot_ready(self):
         self.fire("hood")

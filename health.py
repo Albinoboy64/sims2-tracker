@@ -344,6 +344,67 @@ def unread_findings(unread):
     return out
 
 
+def _sim_guids(hood_dir):
+    """The GUIDs of every Sim record in a neighbourhood file (empty if it can't be read)."""
+    out = set()
+    try:
+        p = open_cached(S.hood_file(hood_dir))
+        for e in p.of_type(S.T_SDSC):
+            try:
+                d = p.data(e)
+                g = S._sim_guid(d, S._u32(d, 4), {})
+            except Exception:  # noqa: BLE001
+                continue
+            if g is not None:
+                out.add(g)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _household_guids(hood_dir):
+    """The GUIDs of the Sims living in a household with a home (not townies, NPCs or the packs' added pools)."""
+    out = set()
+    try:
+        p = open_cached(S.hood_file(hood_dir))
+        for e in p.of_type(S.T_FAMI):
+            try:
+                d = p.data(e)
+                if d[:4] != b"IMAF" or not 0 < e[2] < 0x7000 or not S._u32(d, 0x0C):
+                    continue
+                ver, o = S._u32(d, 4), 0x10
+                o += 4 if ver >= 0x4F else 0
+                o += 4 if ver >= 0x55 else 0
+                out.update(S._u32(d, o + 20 + 4 * k) for k in range(min(S._u32(d, o + 16), 64)))
+            except Exception:  # noqa: BLE001
+                continue
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+_same_cache = {}   # (hood file stamp, template folder) -> is the neighbourhood a copy of it
+
+
+def _copy_of(hood_dir, tpl):
+    """Is this neighbourhood, found only by its name, really a copy of the game's own? Most Sims living in its
+    households must come from it (townies don't count: every expansion pack adds its own to each neighbourhood). A
+    neighbourhood made by someone else under a premade's name (Uber-Megahood is "Pleasantview" with every other
+    premade's families added) isn't the game's copy, so it has no "since new"."""
+    f = S.hood_file(hood_dir)
+    try:
+        st = os.stat(f)
+        key = (os.path.normcase(f), st.st_mtime_ns, st.st_size, tpl)
+    except (OSError, TypeError):
+        return False
+    if key not in _same_cache:
+        if len(_same_cache) > 50:
+            _same_cache.clear()
+        mine, theirs = _household_guids(hood_dir), _sim_guids(tpl)
+        _same_cache[key] = bool(mine and theirs) and len(mine & theirs) * 2 >= len(mine)
+    return _same_cache[key]
+
+
 def template_for(hood_dir, name=None):
     """The game's own original copy of this neighbourhood (its folder), or None for one the player made."""
     idx = _template_index(_own_roots(hood_dir))
@@ -351,7 +412,10 @@ def template_for(hood_dir, name=None):
     tpl = idx.get("id:" + folder)
     if tpl and name and S.neighborhood_name(S.hood_file(tpl)) != name:
         tpl = None  # same folder id but a different neighborhood (custom or replaced)
-    tpl = tpl or (idx.get("name:" + name.lower()) if name else None)
+    if not tpl and name:   # in another folder: only if it really is that premade, not one named after it
+        tpl = idx.get("name:" + name.lower())
+        if tpl and not _copy_of(hood_dir, tpl):
+            tpl = None
     if not tpl or os.path.normcase(os.path.abspath(tpl)) == os.path.normcase(os.path.abspath(hood_dir)):
         return None
     return tpl

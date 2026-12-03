@@ -4,7 +4,7 @@ Ideas that aren't being built now, and why. Known problems a player might meet a
 **Known issues** section instead. When something here is built, take it off this list in the same commit; when an
 idea is turned down, move it to "Not doing" with the reason, so it isn't suggested again.
 
-Last checked: 3 December 2026, at 7.27.
+Last checked: 3 December 2026, at 7.31.
 
 ## Waiting on downloads
 
@@ -17,6 +17,11 @@ file by file (say what the file is, where it comes from and roughly how big it i
   the wrong version for the game. Sim Shadow Fix and Abduction Reaction Fix are Downloads packages, so they would go
   in `knownmods.py`. Object Limit Fix is an `.asi` file in TSBin whose name isn't published. Body Shop Installer
   probably leaves a Body Shop folder (CSBin) in the Legacy Collection; check on a copy that has it.
+
+- **Gameplay mods by name:** recognise Story Progression (LazyDuchess; from her Discord), Visit Other Sims (Chris
+  Hatch), Apartments and Shopping on the Same Lot (MogHughson), Fix Subhood Selection (Mootilda) and Visible Hood FX
+  (Spockthewok) in `knownmods.py`, by their contents. None of them changes what the tracker reads, so this only adds
+  their names and notes to the custom content check.
 
 ## Parked by the owner
 

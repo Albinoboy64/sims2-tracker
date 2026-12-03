@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.30"
+VERSION = "7.31"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -621,6 +621,17 @@ class Watcher(threading.Thread):
         key = f"{inst_id}~{code}"   # else a neighbourhood the tracker has stored under exactly that name, as before
         return got[1].get(str(code).upper()) or (key if self.store.stamp(key) is not None else None)
 
+    def _visits(self, key):
+        """The Live link's lot visits in this neighbourhood (which household was played on which lot), or []."""
+        inst = next((i for i in self.store.instances() if key.startswith(f"{i['id']}~")), None)
+        if not inst or not inst["available"]:
+            return []
+        try:
+            return bridge.lot_visits(bridge.read_sessions(inst["path"]), self.code_of(key))
+        except Exception:  # noqa: BLE001
+            log.exception("Couldn't read the Live link's lot visits")
+            return []
+
     def code_of(self, key):
         """The file prefix the Live link sees in a neighbourhood's Sims' names (its folder's name if unknown)."""
         path = self.hood_path(key)
@@ -676,7 +687,7 @@ class Watcher(threading.Thread):
                 data["id"], data["stamp"] = key, after
                 skipped = data.pop("skipped", 0)
                 self.unread[key] = data.pop("unread", None)
-                changes = self.store.ingest(data, unread=self.unread[key], skipped=skipped)
+                changes = self.store.ingest(data, unread=self.unread[key], skipped=skipped, visits=self._visits(key))
                 self.errors.pop(key, None)
                 self._read_failed.pop(key, None)
                 self.read_fails.pop(key, None)
@@ -1742,8 +1753,9 @@ class Handler(BaseHTTPRequestHandler):
             if view["hood"]:
                 try:
                     # the bridge slows down by itself on a big lot: want.txt keeps its pace (audit EX7)
-                    live.write_want(inst["path"], live.want_pairs(view, self._live_hood(view["hood"])),
-                                    every=min(25, max(5, snap.get("every") or 5)))
+                    h = self._live_hood(view["hood"])
+                    live.write_want(inst["path"], live.want_pairs(view, h), every=min(25, max(5, snap.get("every") or 5)),
+                                    keep=live.want_keep(view, h))
                 except OSError:
                     log.warning("Couldn't write the bridge's want.txt")
             return view

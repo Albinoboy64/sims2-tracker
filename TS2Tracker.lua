@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 4).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 5).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -17,9 +17,10 @@
 -- Every call to the game is inside pcall, and every list is capped (40 Sims, 64 values, 200 pairs).
 -- Looking over the lot for Sims is spread over many frames, about 2 ms of each at most (bridge 4): done in one go,
 -- a big lot meant up to 16,000 questions to the game in a single frame every 30 seconds, a possible stutter.
+-- On a lot with more than 40 Sims (a whole neighbourhood on one lot), the household being played is kept first (bridge 5).
 if TS2Extender == nil then return end
 
-local BRIDGE = 4
+local BRIDGE = 5
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -51,6 +52,7 @@ local every, since_lot, next_live, next_scan, next_want = 5, nil, 0, 0, 0
 local sims, nsims, notsim = {}, 0, {}     -- object id -> neighbour id (Sims on this lot); objects that aren't Sims
 local people0, npeople0 = {}, 0           -- people with no neighbour id on this lot (a Shrink can be one): asked again each scan
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
+local keep_want = {}                      -- neighbour ids of the household being played (want.txt), kept on a full lot
 -- for this lot visit: last aspiration per neighbour id, when each Shrink was last seen, the lot_ready line
 local asp_seen, npc_seen, ready_name = {}, {}, nil
 -- what the scans saw this visit, written in live.json (to find out in the game why a visitor wasn't noted)
@@ -165,7 +167,7 @@ end
 -- want.txt, written by the tracker: "pairs 1 15 15 1" (neighbour ids, two by two), "every 5" (seconds).
 local function read_want()
   local ok, text = pcall(ReadFile, dir .. "/want.txt")
-  pairs_want, npairs_want = {}, 0
+  pairs_want, npairs_want, keep_want = {}, 0, {}
   if not ok or type(text) ~= "string" or string.len(text) > 20000 then return end
   for line in each(text, "[^\n]+") do
     local key = string.sub(line, 1, 5)
@@ -186,6 +188,10 @@ local function read_want()
         pairs_want[npairs_want] = {nums[i], nums[i + 1]}
         i = i + 2
       end
+    elseif string.sub(line, 1, 4) == "keep" then
+      for i = 1, n do
+        if i <= 40 and nums[i] then keep_want[nums[i]] = true end
+      end
     end
   end
 end
@@ -203,6 +209,11 @@ local function look_at(id)
   if type(id) ~= "number" or sims[id] ~= nil or notsim[id] then return end
   local nid = ask(GetPersonData, id, NID)
   if type(nid) == "number" and nid > 0 then
+    if nsims >= 40 and keep_want[nid] then   -- a full lot: make room for the household being played
+      for other, onid in pairs(sims) do
+        if not keep_want[onid] then sims[other] = nil; nsims = nsims - 1; break end
+      end
+    end
     if nsims < 40 then sims[id] = nid; nsims = nsims + 1; check_npc(id, nid) end
   else
     -- a person without a neighbour id (0) is still looked at; anything that didn't answer isn't asked again
