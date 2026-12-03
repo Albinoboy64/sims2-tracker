@@ -54,8 +54,10 @@ touches their real game or their own copy of the tracker.
    percentage where the tracker can tell, via `App.progress` and `withProgress` for slow requests).
 2. Commit as `git -c user.email=358524009+Albinoboy64@users.noreply.github.com -c user.name=Albinoboy64 commit`,
    the message ending with the `Co-Authored-By` line. Never put the owner's real email anywhere.
-3. `py tools\release.py --notes "What's new, in plain words."` pushes, builds, checks the zip and publishes,
-   then checks GitHub's copy matches the zip built here.
+3. `py tools\release.py --notes "What's new, in plain words."` checks GitHub has nothing this copy lacks, builds
+   and runs every test (each test group has 5 minutes), checks the zip, and only then pushes. It uploads the zip
+   as a draft, checks GitHub's copy matches the zip built here, and then publishes. A failure at any step leaves
+   nothing pushed or published.
 
 ## Know-how
 
