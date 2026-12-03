@@ -813,11 +813,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   was tried on the EA app's Ultimate Collection on 2 December 2026, the game
   closed before its window opened (**↩ Undo** put it right); the Live link went
   in at the same time, so it isn't known which caused it.
-- **Live link 6** (7.32) spreads its look over the lot across many frames and keeps
-  the played household first on a lot with more than 40 Sims. It has been checked
-  in a pretend game in the tests, but not yet timed in the real game. The Live link
-  in 7.30 and 7.31 (versions 4 and 5) didn't start in the game at all: if you
-  updated it in one of those, update it again.
+- **The Live link in 7.30 and 7.31** (versions 4 and 5) didn't start in the game
+  at all: if you updated it in one of those, update it again. Live link 6 (7.32)
+  was checked in the game on 3 December 2026: it starts, looks over a family lot
+  (30 by 30 tiles) in about 1 ms, and keeps the played household first on a full
+  lot. The gain on a very big lot is worked out, not measured, and which files the
+  game saves for visits and apartments hasn't been checked in the game yet.
 - **Apartments:** which files the game saves when an apartment household is
   played hasn't been checked in the game. With the Live link in, the household the
   game was playing counts as played; without it, each unit's own lot file is used.
