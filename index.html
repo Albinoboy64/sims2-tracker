@@ -1915,7 +1915,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
-  ["7.14", ["On a copy of the game TS2 Extender hasn't been tried with, it now goes in without the Live link at first, so if the game won't start you know which one to blame. Add the Live link later from Custom content > Game mods."],
+  ["7.14", ["On a copy of the game TS2 Extender hasn't been tried with, it now goes in without the Live link at first, so if the game won't start you know which one to blame. Add the Live link later from Custom content > Game mods.",
+            "A backup's Check answer in Versions & backups no longer disappears when the panel refreshes itself."],
     []],
   ["7.13", ["TS2 Extender can now be installed on other copies of the game too, such as the Ultimate Collection or a disc copy with Mansion & Garden Stuff, from Custom content > Game mods.",
             "The tracker says first that it hasn't been tried with that copy, and that Undo takes it out if the game crashes or won't start."],
@@ -8022,10 +8023,11 @@ function verBkList(h, v, live, locked) {
         + `<details class="menu bk-more"><summary class="btn small" aria-label="More for the backup from ${esc(when(b.made))}" title="More">⋯</summary><div class="menu-panel">`
         + `<button type="button" class="menu-item" data-ver-act="frombk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>New version from this…<small>${esc(v.name)} isn't changed</small></button>`
         + `<button type="button" class="menu-item danger" data-ver-act="delbk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>Delete this backup<small>It goes to the Recycle Bin</small></button></div></details></div></li>`).join("")}</ul>`
-      + (canCheck ? `<div id="bkCheck"></div>` : "")
+      + (canCheck ? `<div id="bkCheck">${verChecked?.hood === current ? verChecked.html : ""}</div>` : "")
     : `<p class="hint" style="margin:4px 0 0">No backups of this version yet.${live ? " Back up now, or turn on automatic backups in the Settings tab." : ""}</p>`;
 }
 let verRenamed = null;   // {key, at}: "Saved" next to a name just changed
+let verChecked = null;   // {hood, html}: a backup Check's answer, kept when the Versions panel redraws itself
 function verCard(h, v, live, locked) {
   const dis = locked ? " disabled" : "";
   const meta = live ? verMeta(v.summary) : [verMeta(v.summary, false), vSize(v.size)].filter(Boolean).join(" · ");
@@ -8237,10 +8239,11 @@ $("#dBody").addEventListener("click", async e => {
   if (op) return api("/api/versions", {action: "open", what: op.dataset.verOpen, key: op.dataset.key || "", home: op.dataset.home || ""}).catch(err => toast(err.message, true));
   const chk = e.target.closest("[data-ver-check]");
   if (chk) {
-    const box = $("#bkCheck"), name = chk.dataset.verCheck, made = verFind(current).v?.backups.find(x => x.name === name)?.made;
-    box.innerHTML = progHtml(null, `Reading the backup from ${when(made)} and comparing it with your save`);
-    try { const r = await api(`/api/backup/${encodeURIComponent(current)}`, {compare: name}); if ($("#bkCheck")) $("#bkCheck").innerHTML = backupCheckHtml(r, made); }
-    catch (err) { if ($("#bkCheck")) box.innerHTML = `<p class="hint">${esc(err.message)}</p>`; }
+    const hood = current, name = chk.dataset.verCheck, made = verFind(current).v?.backups.find(x => x.name === name)?.made;
+    const show = html => { verChecked = {hood, html}; if (current === hood && $("#bkCheck")) $("#bkCheck").innerHTML = html; };
+    show(progHtml(null, `Reading the backup from ${when(made)} and comparing it with your save`));
+    try { show(backupCheckHtml(await api(`/api/backup/${encodeURIComponent(hood)}`, {compare: name}), made)); }
+    catch (err) { show(`<p class="hint">${esc(err.message)}</p>`); }
   }
 });
 $("#dBody").addEventListener("change", async e => {

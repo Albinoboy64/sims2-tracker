@@ -1793,6 +1793,8 @@
         await until(() => q("#dBody [data-ver-check]"), "a backup with Check");
         q("#dBody [data-ver-check]").click();
         await until(() => /Sims missing now/.test(q("#bkCheck")?.textContent || ""), "the comparison");
+        renderVersionsBody();   // the panel redrawing itself (it does on its own timer) keeps the answer
+        await until(() => /Sims missing now/.test(q("#bkCheck")?.textContent || ""), "the comparison after a redraw");
         ok(/Old Roseland/.test(q("#bkCheck").textContent) && /In the backup: 5 Sims/.test(q("#bkCheck").textContent), "what's missing: " + q("#bkCheck").textContent);
         q('#dBody [data-ver-act="restore"]').click();
         await until(() => q("#ask").open && /Restore this backup/.test(q("#ask").textContent), "the restore question");
