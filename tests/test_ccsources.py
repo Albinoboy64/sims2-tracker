@@ -317,14 +317,16 @@ class UpdateRouteTests(TempCase):
     def test_cancel_while_an_update_is_got_ready_stops_it(self):
         """Audit SV14: Cancel while an update was being got ready said ok and did nothing."""
         import threading as _threading
-        gate, real = _threading.Event(), ccsources._get
+        gate, inside, real = _threading.Event(), _threading.Event(), ccsources._get
 
         def slow(url, limit=0):
+            inside.set()
             gate.wait(10)
             return real(url, limit)
         ccsources._get = slow
         try:
             self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "prepare", "pages": [289442]})[0], 200)
+            self.assertTrue(inside.wait(10), "the download started")
             code, r = self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "cancel"})
             self.assertEqual((code, r), (200, {"ok": True, "stopping": True}))
             work = self.httpd.app.updates[self.inst]["_work"]
