@@ -654,6 +654,23 @@
       ok(!q("#hovercard").classList.contains("show"), "a peek card showed over the table");
     });
 
+    await check("R9: 3D Faces opens from the side bar and from a Sim's page, with the Baby Planner's menus", async () => {
+      q("#facesBtn").click();
+      await until(() => q("#facesA"), "the Sim picker");
+      ok(/Choose a Sim/.test(q("#dBody").textContent), "no prompt before a Sim is chosen");
+      const adult = data.sims.find(x => f3dAble(x)), child = data.sims.find(x => !x.dead && x.age === "Child");
+      ok(adult, "no adult in the test neighbourhood");
+      ok(![...q("#facesA").options].some(o => o.value === child?.guid), "a child is offered");
+      await closeAll();
+      openPanel({kind: "sim", guid: adult.guid, tab: "overview"});
+      await until(() => q(`#dActions [data-faces3d="${adult.guid}"]`), "See in 3D");
+      q(`#dActions [data-faces3d="${adult.guid}"]`).click();
+      await until(() => panel?.kind === "faces" && q("#facesA").value === adult.guid, "3D Faces with that Sim");
+      const st = {outfit: "formal", expr: "smile", pose: "down", data: {expressions: {smile: {}}, poses: ["down"]}};
+      ok(/value="formal" selected/.test(f3dOutfitSel(st)) && /value="smile" selected/.test(f3dExprSel(st)) && /value="down" selected/.test(f3dPoseSel(st)), "the shared menus");
+      await closeAll();
+    });
+
     await check("R8: a custom content check says how long it has run and roughly how long is left", async () => {
       eq(ccTimeText({elapsed: 3, progress: 0.05}), "3 s so far", "start, nothing to go on yet");
       eq(ccTimeText({elapsed: 20, progress: 0.1}), "20 s so far · working out how long it'll take", "still listing the game's files");
@@ -1055,7 +1072,7 @@
       ok(WHATS_NEW.some(([v]) => v === pageVersion), `no WHATS_NEW entry for version ${pageVersion}: add one with each release`);
       ok(WHATS_NEW.every(([v], i) => !i || vCmp(WHATS_NEW[i - 1][0], v) > 0), "WHATS_NEW isn't newest first");
       // three versions skipped (whatever the newest is): all three listed, and not the one last used
-      const seen = WHATS_NEW[3][0], has = v => new RegExp(`Version ${v.replace(".", "\\.")}(?!\\d)`).test(q("#ask").textContent);
+      const seen = WHATS_NEW[3][0], has = v => new RegExp(`Version ${v.replace(".", "\\.")}(?!\\d)`).test(q("#ask").innerText);   // innerText: "Version 6.94" and "3D Faces…" on separate lines
       store.set("seenVersion", seen);
       whatsNewCheck(pageVersion);
       await until(() => q("#ask").open, "the What's new window");

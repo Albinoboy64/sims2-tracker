@@ -390,6 +390,24 @@ class ServerTests(TempCase):
         self.req("POST", "/api/gamemods", {"action": "snooze"})
         self.assertTrue(self.req("GET", f"/api/hood/{self.home}/firstborn")[1]["snoozed"])
 
+    def test_one_sims_3d_face(self):
+        """v6.94 3D Faces: one adult's or elder's saved face; younger Sims, strangers and odd requests are turned away
+        (the face itself is built by the Baby Planner's own code, tested in test_face3d)."""
+        sim = lambda g, n, first, age: {"guid": g, "instance": n, "first": first, "last": "Goth", "age": age, "skills": {},
+                                        "personality": {}, "family_id": 1, "playable": True, "dead": False, "household": "Goth",
+                                        "gender": "Male", "funds": 5}
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley",
+                           "families": [{"id": 1, "name": "Goth", "lot": 11, "funds": 5, "household": True, "members": ["0000a001", "0000a002"]}],
+                           "sims": [sim("0000a001", 1, "Mortimer", "Adult"), sim("0000a002", 2, "Alexander", "Child")], "rels": []})
+        url = f"/api/face3d/{self.home}/%s.json"
+        self.assertEqual(self.req("GET", url % "0000a001" + "?outfit=ballgown")[0], 400)
+        self.assertEqual(self.req("GET", url % "0000a001" + "?pose=upside")[0], 400)
+        self.assertEqual(self.req("GET", url % "0000a001" + "?oseed=x")[0], 400)
+        self.assertEqual(self.req("GET", "/api/face3d/9~X999/0000a001.json")[0], 404)
+        self.assertEqual(self.req("GET", url % "0000ffff")[0], 404)
+        self.assertIn("adults and elders", self.req("GET", url % "0000a002")[1]["error"])
+        self.assertIn("hasn't saved a 3D face", self.req("GET", url % "0000a001")[1]["error"])   # no character file here
+
     def test_live_data_from_the_bridge(self):
         """v6.75: /api/live matches the bridge's live.json to the stored Sims, and tells it which ties to follow."""
         import os

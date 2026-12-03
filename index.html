@@ -747,6 +747,8 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-par .wed-down { grid-column: 2; grid-row: 2; align-self: stretch; justify-self: center; width: 0; border-left: 2px solid var(--line3d); }
 .f3d-par .wed::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--line3d); z-index: 0; }
 .f3d-par .wed::after { content: ""; position: absolute; left: calc(50% - 1px); top: 50%; bottom: 0; border-left: 2px solid var(--line3d); }
+.f3d-par.faces-row { display: flex; justify-content: center; gap: var(--sp4); }   /* 3D Faces: one or two Sims, bigger */
+.faces-row figure { flex: 0 1 240px; min-width: 0; grid-template-rows: auto auto; }
 .f3d-par .wed span { position: relative; z-index: 1; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); padding: 0 2px; }
 .f3d-down { height: 10px; width: 0; margin: 0 auto; border-left: 2px solid var(--line3d); }
 .f3d-kids { --n: 5; --gap: 8px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--gap); position: relative; padding-top: 14px; }
@@ -1549,6 +1551,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
       <button class="rail-item" id="legacyBtn" type="button" title="Your legacy family: its tree, each generation's heir and its score"><span class="ic-slot" data-ic="star" aria-hidden="true"></span><span class="lbl">Legacy</span></button>
       <button class="rail-item" id="relBtn" type="button" title="Couples, crushes, best friends and enemies"><span class="ic-slot" data-ic="people" aria-hidden="true"></span><span class="lbl">Relationships</span><kbd aria-hidden="true">O</kbd></button>
       <button class="rail-item" id="babyBtn" type="button" title="Pick any two Sims and see what their children's hair, eyes and skin could be"><span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Baby Planner</span><kbd aria-hidden="true">B</kbd></button>
+      <button class="rail-item" id="facesBtn" type="button" title="See any adult or elder Sim's face in 3D, as the game saved it"><span class="ic-slot" data-ic="eye" aria-hidden="true"></span><span class="lbl">3D Faces</span><kbd aria-hidden="true">F</kbd></button>
       <button class="rail-item" id="partnerBtn" type="button" title="Find a boyfriend, girlfriend or spouse for a single Sim, with turn-on matches and what their children could look like"><span class="ic-slot" data-ic="heart" aria-hidden="true"></span><span class="lbl">Find a Partner</span><kbd aria-hidden="true">P</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Neighbourhood"><div class="rail-head" aria-hidden="true">Neighbourhood</div>
@@ -1911,6 +1914,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.94", ["3D Faces: see any adult or elder's face in 3D, as the game saved it, from the side bar (key F) or See in 3D on a Sim's page. Put two Sims side by side and See their children takes you to the Baby Planner with their children in 3D. It uses the Baby Planner's own 3D drawing and menus, so faces look the same in both.",
+            "Tidier throughout: the panel headings use the same icons as the side bar, decorative emoji are gone from headings, buttons and messages, buttons use plain sentence case, and neighbourhood is spelt the UK way everywhere.",
+            "Behind the scenes, leftover styling from the tracker's old look has been removed. Nothing on screen changes."],
+    [{at: "#facesBtn", title: "3D Faces", text: "Any adult or elder's face in 3D. Pick a second Sim to see them side by side, or go on to their children."}]],
   ["6.93", ["The neighbourhood list at the top left is tidier: plain rows with the one you're in marked, pictures the same shape as the button, the first letter of the name when a neighbourhood has no picture, and the game below with its full name. A long name now wraps onto a second line instead of being cut off.",
             "While custom content is being checked, it shows how long it has been running and roughly how long is left, based on how long your last check took."],
     [{at: "#switchBtn", title: "Neighbourhoods", text: "Click here to switch neighbourhood or game. The one you're in is marked in the list."}]],
@@ -3492,6 +3499,8 @@ $("#drawer").addEventListener("click", e => {
   const mt = e.target.closest("[data-match]");
   if (mt) return openPanel({kind: "match", guid: mt.dataset.match});
   if (e.target.closest("[data-match-pick]")) return openPanel({kind: "match"});
+  const fo = e.target.closest("[data-faces3d]");
+  if (fo) { const [a, b] = fo.dataset.faces3d.split(","); return openPanel({kind: "faces", a, b: b || ""}); }
   const bo = e.target.closest("[data-baby-open]");
   if (bo) { const [a, b] = bo.dataset.babyOpen.split(","); return openPanel({kind: "baby", a, b}); }
   const a = e.target.closest("[data-act]");
@@ -3513,7 +3522,7 @@ function renderPanel() {
 function renderPanelInner() {
   return ({sim: renderSimPanel, family: renderFamilyPanel, recent: renderRecentPanel, help: renderHelpPanel, settings: renderSettingsPanel,
     health: renderHealthPanel, rels: renderRelsPanel, rotation: renderRotationPanel,
-    pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel,
+    pictures: renderPicturesPanel, match: renderMatchPanel, guides: renderGuidesPanel, baby: renderBabyPanel, faces: renderFacesPanel,
     versions: renderVersionsPanel, lots: renderLotsPanel, challenge: renderChallengePanel, today: renderTodayPanel, legacy: renderLegacyPanel})[panel.kind]();
 }
 /* Hidden skills and abilities: what the game keeps but doesn't show (and the Personality panel's fitness). */
@@ -3568,6 +3577,7 @@ function renderSimPanel() {
   $("#dActions").innerHTML = `<span class="lk-bar" role="group" aria-label="Your rating of their looks">${looksButtons(s, true)}</span>`
     + (s.dead || s.gone ? "" : `<button class="btn small" type="button" data-heir="${s.guid}" aria-pressed="${isHeir(s)}" title="${isHeir(s) ? "Their generation's heir. Click to unmark them" : "Mark them as their generation's heir"}">👑 Heir</button>`)
     + (canDate(s) && !isTaken(s) ? `<button class="btn small" data-match="${s.guid}">Find a partner</button>` : "")
+    + (f3dAble(s) ? `<button class="btn small" data-faces3d="${s.guid}" title="${esc(s.first)}'s face in 3D, as the game saved it">See in 3D</button>` : "")
     + (fam && fam.household ? `<button class="btn small" data-act="family" data-id="${fam.id}">${esc(fam.name)} household</button>` : "")
     + `<details class="menu sim-more"><summary class="btn small" aria-label="More for ${esc(s.first || "this Sim")}" title="More">⋯</summary><div class="menu-panel">`
     + `<button type="button" class="menu-item" data-lookalikes="${s.guid}">Similar faces<small>Sims with a face like ${esc(s.first)}'s, to rate them all at once</small></button>`
@@ -5754,7 +5764,7 @@ function renderBabyPanel() {
   firstBornWire(A, B);
   $("#persRoll") && ($("#persRoll").onclick = () => { $("#persRolled").innerHTML = persRollHtml(A, B); });
   $("#dBody").querySelectorAll("[data-baby]").forEach(b => b.onclick = () => { [panel.a, panel.b] = b.dataset.baby.split(","); renderPanel(); });
-  if (A && B && A.guid !== B.guid) f3dWire(A, B);
+  if (A && B && A.guid !== B.guid) { f3dWire(A, B); if (panel.f3dGo) { panel.f3dGo = false; f3dLoad(A, B); } }
 }
 /* ---- 3D faces: possible children at every life stage, built from the game's own face data ----
    The server (face3d.py) reads the parents' stored 3D faces and the game's heads, templates, skin,
@@ -5772,13 +5782,12 @@ function f3dHtml(A, B) {
       : `<div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGChild"><span class="f3d-glabel" id="f3dGChild">Child</span>`
         + sexSel
         + `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>`
-        + `<span class="f3d-outfit"><select id="f3dOutfit" aria-label="Outfits">${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${(st.outfit || "everyday") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
+        + `<span class="f3d-outfit">${f3dOutfitSel(st)}`
         + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind for the child at every age (the parents keep their own)">Other outfits</button></span>`
         + (st.data.first_born ? "" : `<button class="btn primary" id="f3dRoll" title="Another possible child of the same parents (a hairstyle you chose stays)">Another child</button>`)
         + (!st.data.first_born ? `<label class="f3d-twins"><input type="checkbox" id="f3dTwins"${st.twins ? " checked" : ""}> Show possible twins</label>` : "")
         + `</div><div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGView"><span class="f3d-glabel" id="f3dGView">View</span>`
-        + `<select id="f3dExpr" aria-label="Expression">${F3D_EXPRESSIONS.filter(([k]) => !k || st.data.expressions?.[k]).map(([k, t]) => `<option value="${k}"${(st.expr || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
-        + `<select id="f3dPose" aria-label="Head pose">${F3D_POSES.filter(([k]) => !k || st.data.poses?.includes(k)).map(([k, t]) => `<option value="${k}"${(st.pose || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
+        + f3dExprSel(st) + f3dPoseSel(st)
         + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Show every age at its real size, as in the game (a toddler's head is about two-thirds the size of an adult's)">Real sizes</button>`
         + `<button class="btn small" id="f3dBig" type="button" data-f3d-big="k3" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
         + `<button class="btn small" id="f3dSave" type="button" title="Save all these faces as one picture in your Downloads folder">Save picture</button></div>`)
@@ -5803,6 +5812,10 @@ const F3D_POSES = [["", "Facing ahead"], ["down", "Looking down"], ["downright",
   ["tiltleft", "Head tilted one way"], ["tiltright", "Head tilted the other way"]];
 const F3D_OUTFITS = [["everyday", "Everyday clothes"], ["formal", "Formal wear"], ["pyjamas", "Pyjamas"],
   ["swimwear", "Swimwear"], ["athletic", "Athletic wear"], ["outerwear", "Outerwear"]];
+/* The outfit, expression and head-pose menus, shared by the Baby Planner and 3D Faces. */
+const f3dOutfitSel = st => `<select id="f3dOutfit" aria-label="Outfits">${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${(st.outfit || "everyday") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+const f3dExprSel = st => `<select id="f3dExpr" aria-label="Expression">${F3D_EXPRESSIONS.filter(([k]) => !k || st.data.expressions?.[k]).map(([k, t]) => `<option value="${k}"${(st.expr || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+const f3dPoseSel = st => `<select id="f3dPose" aria-label="Head pose">${F3D_POSES.filter(([k]) => !k || st.data.poses?.includes(k)).map(([k, t]) => `<option value="${k}"${(st.pose || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`;
 /* Pins are kept by Sim (guid per face part), and sent as the game's parent 1 / parent 2. */
 function f3dPinOf(st, i) { return st?.pins?.[i] || "-"; }
 function f3dPinParam(st, A, B) {
@@ -5877,6 +5890,103 @@ async function f3dLoad(A, B) {
   } catch (e) { done = true; st.msg = e.message || "Couldn't make the 3D faces."; }
   st.busy = false;
   if (panel?.f3d === st && panel.f3d.pair === pair) renderPanel();
+}
+/* ================= 3D Faces =================
+   Any adult or elder Sim's face as the game saved it, made by the same server code as the parents beside the
+   Baby Planner's children and drawn by the same viewer (f3dView, and f3dBig for the bigger view), with the same
+   outfit, expression and pose menus. Two Sims side by side can go straight on to their children in the Baby
+   Planner. Teens, children and toddlers come later. */
+const F3D_AGES = ["Young Adult", "Adult", "Elder"];
+const f3dAble = s => !s.dead && !s.gone && F3D_AGES.includes(s.age);
+function renderFacesPanel() {
+  const sims = simsByGuid(), A = sims.get(panel.a || ""), B = panel.b ? sims.get(panel.b) : null;
+  const key = [A?.guid || "", B?.guid || ""].join();
+  if (!panel.f3d || panel.f3d.pair !== "faces:" + key) panel.f3d = {pair: "faces:" + key, outfit: panel.f3d?.outfit || "everyday", pose: panel.f3d?.pose || "", expr: panel.f3d?.expr || "", oseed: 0};
+  const st = panel.f3d;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("eye")}</span><div class="d-title"><h2 id="dName">3D Faces</h2>`
+    + `<p>Any adult or elder, as the game saved them. Drag a face to turn it.</p></div>` + closeBtn;
+  $("#dActions").innerHTML = ""; setTabs([]);
+  const able = data.sims.filter(f3dAble).sort((x, y) => (y.playable - x.playable) || fullName(x).localeCompare(fullName(y)));
+  const opts = (sel, none) => (none ? `<option value="">${none}</option>` : `<option value="" disabled${sel ? "" : " selected"}>Choose a Sim</option>`)
+    + `<optgroup label="In your households">` + able.filter(x => x.playable).map(x => `<option value="${x.guid}"${x.guid === sel ? " selected" : ""}>${esc(fullName(x))} · ${esc(x.age)}</option>`).join("") + `</optgroup>`
+    + `<optgroup label="Townies &amp; other Sims">` + able.filter(x => !x.playable).map(x => `<option value="${x.guid}"${x.guid === sel ? " selected" : ""}>${esc(fullName(x))} · ${esc(x.age)}</option>`).join("") + `</optgroup>`;
+  const d = st.data;
+  $("#dBody").innerHTML = `<div class="baby-pick faces-pick"><label>Sim <select id="facesA">${opts(A?.guid)}</select></label>`
+    + `<label>Beside them (optional) <select id="facesB">${opts(B?.guid, "Nobody")}</select></label></div>`
+    + (!A ? `<p class="hint">Choose a Sim to see their face in 3D.</p>`
+      : `<section class="f3d-hero" aria-label="3D faces">`
+        + (d ? `<div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGView"><span class="f3d-glabel" id="f3dGView">View</span>`
+            + f3dOutfitSel(st) + f3dExprSel(st) + f3dPoseSel(st)
+            + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind (their own outfit is used when the game saved one)">Other outfits</button>`
+            + `<button class="btn small" type="button" data-f3d-big="p0" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
+            + (B ? `<button class="btn primary small" type="button" id="facesKids" title="Their possible children in 3D, in the Baby Planner">See their children</button>` : "") + `</div>` : "")
+        + `<div id="f3dProg"></div><div id="f3dOut">${st.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`);
+  $("#facesA").onchange = e => { panel.a = e.target.value; if (panel.b === panel.a) panel.b = ""; renderPanel(); };
+  $("#facesB").onchange = e => { panel.b = e.target.value === panel.a ? "" : e.target.value; renderPanel(); };
+  if (!A) return;
+  $("#facesKids") && ($("#facesKids").onclick = () => openPanel({kind: "baby", a: A.guid, b: B.guid, f3dGo: true}));
+  if (d) {
+    $("#f3dOutfit").onchange = e => { st.outfit = e.target.value; st.oseed = 0; facesLoad(A, B); };
+    $("#f3dDress").onclick = () => { st.oseed = 1 + Math.floor(Math.random() * 1e9); facesLoad(A, B); };
+    $("#f3dPose").onchange = e => { st.pose = e.target.value; facesLoad(A, B); };
+    $("#f3dExpr").onchange = e => { st.expr = e.target.value; f3dExpress(); };
+    facesShow(d, A, B);
+  } else if (!st.busy && !st.msg) facesLoad(A, B);
+  if (st.busy) f3dBar(st.pct || 0, st.text || "");
+}
+async function facesLoad(A, B) {
+  const st = panel.f3d;
+  if (st.busy) return;
+  st.busy = true; st.msg = "";
+  const show = (pct, text) => { st.pct = pct; st.text = text; if (panel?.f3d === st) f3dBar(pct, text); };
+  show(1, "Starting");
+  try {
+    const first = await api("/api/face3d/status?retry=1");
+    if (first.error) throw new Error(first.error);
+    st.firstUse = first.state !== "ready";
+    for (let t0 = Date.now(), s = first; s.state !== "ready";) {   // the very first time: the game's 3D files are read once
+      if (panel?.f3d !== st) throw new Error("");
+      if (Date.now() - t0 > 10 * 60e3) throw new Error("Reading the game's 3D files is taking too long. Try again later.");
+      await new Promise(r => setTimeout(r, 700));
+      s = await api("/api/face3d/status");
+      if (s.error) throw new Error(s.error);
+      if (s.progress) show(s.progress.pct, s.progress.text);
+    }
+    const q = new URLSearchParams({outfit: st.outfit || "everyday", oseed: st.oseed || 0, pose: st.pose || ""});
+    const faces = [];
+    for (const [i, x] of [A, B].filter(Boolean).entries()) {
+      show(30 + 35 * i, `Making ${x.first}'s face`);
+      const r = await api(`/api/face3d/${encodeURIComponent(current)}/${x.guid}.json?${q}`);
+      if (r.error) throw new Error(B ? `${x.first}: ${r.error}` : r.error);
+      faces.push(r);
+    }
+    st.firstUse = false;
+    st.data = {parents: [faces[0].face, faces[1]?.face || null], stages: [], portrait: faces[0].portrait,
+               expressions: faces[0].expressions, poses: faces[0].poses, outfit: faces[0].outfit};
+  } catch (e) { st.msg = e.message || "Couldn't make the 3D face."; st.data = null; }
+  st.busy = false;
+  if (panel?.f3d === st) renderPanel();
+}
+function facesShow(d, A, B) {
+  F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
+  const who = [A, B].filter(Boolean), out = $("#f3dOut");
+  const words = x => [genesText(x), x.age === "Elder" ? "hair grey with age" : ""].filter(Boolean).join(" · ");
+  out.innerHTML = `<div class="f3d-tree"><div class="f3d-par faces-row" role="group" aria-label="Their faces">` + who.map((x, i) =>
+      `<figure><canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(x.first)}, from their saved face"></canvas>`
+      + `<button type="button" class="f3d-zoom" data-f3d-big="p${i}" title="Bigger view" aria-label="Bigger view of ${esc(x.first)}">⤢</button>`
+      + `<figcaption><b>${esc(fullName(x))}</b><br>${esc(words(x))}</figcaption></figure>`).join("") + `</div></div>`;
+  const ref = f3dRef(d);
+  for (const v of f3dViews) try { v.close(); } catch {}
+  const views = f3dViews = [...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp], ref));
+  f3dExpress();
+  $("#dBody").querySelectorAll("[data-f3d-big]").forEach(b => b.onclick = () => f3dBig(d, A, B || A, b.dataset.f3dBig));
+  let yaw = 0, drag = null;
+  out.querySelectorAll("canvas").forEach(c => {
+    c.onpointerdown = e => { drag = e.clientX; c.setPointerCapture(e.pointerId); };
+    c.onpointermove = e => { if (drag === null) return; yaw = Math.max(-1.4, Math.min(1.4, yaw + (e.clientX - drag) * 0.012)); drag = e.clientX; views.forEach(v => v && v.draw(yaw)); };
+    c.ondblclick = () => f3dBig(d, A, B || A, "p" + c.dataset.f3dp);
+    c.onpointerup = c.onpointercancel = () => { drag = null; };
+  });
 }
 /* The chosen expression on every face shown (the family tree and the bigger view), straight away. */
 let f3dViews = [];
@@ -7273,6 +7383,7 @@ $("#dBody").addEventListener("click", async e => {
 $("#guidesBtn").onclick = () => data && openPanel({kind: "guides", tab: "graves"});
 $("#partnerBtn").onclick = () => data && openPanel({kind: "match"});
 $("#babyBtn").onclick = () => data && openPanel({kind: "baby"});
+$("#facesBtn").onclick = () => data && openPanel({kind: "faces"});
 
 /* ================= guides: graveyard, careers, Iconic Sims ================= */
 function renderGuidesPanel() {
@@ -8105,6 +8216,10 @@ function renderHelpPanel() {
     <section class="help-topic"><h3>Baby Planner</h3>
     <p>Click <b>Baby Planner</b> in the side bar, pick any two Sims, townies included (or one of your couples), and see the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). The chances are exact: the game's own rules, read from its program and checked against a real birth, applied to the genes in your save (including which parent each face part comes from, and custom colours). What no one can know in advance is which of them the game's dice will land on. The <b>First-Born fix</b> note says whether a mod that fixes First-Born Syndrome (TS2 Extender or Sims2RPC) is in your game's program folder; without one, <b>First-Born mode</b> shows the likely copy of the couple's first child. <b>See their children in 3D</b> shows one possible child at every age from baby to elder; 📌 chooses who a face part comes from, and <b>Show possible twins</b> adds a second.</p>
     <p><b>Who they might take after</b> shows, for each likely look (hair and eye colour, with its chance), the relatives who share it: the couple's own children first, then the parents, half-brothers and sisters, grandparents, aunts and uncles. You see every life-stage picture the tracker has of them; click one to see it bigger. The game shapes each baby's face from both parents itself, so this is a family resemblance rather than a photo of the baby.</p>
+    </section>
+    <section class="help-topic"><h3>3D Faces</h3>
+    <p>Click <b>3D Faces</b> in the side bar (key F), or <b>See in 3D</b> on a Sim's page, to see an adult or elder's face as the game saved it, with their own hairstyle and outfit when the game kept them. Drag a face to turn it, or open the <b>Bigger view</b> to turn and zoom it. The outfit, expression and head pose menus are the same as in the Baby Planner.</p>
+    <p>Pick a second Sim to see them side by side, then <b>See their children</b> opens the Baby Planner with their possible children in 3D. Teens, children and toddlers aren't shown yet.</p>
     </section>
     <section class="help-topic"><h3>Find a partner</h3>
     <p>Click <b>Find a Partner</b> in the side bar and choose any single Sim, from your households or a townie (or use the button on any Sim's panel). Tags show where each Sim lives: 🏠 one of your households, 📦 the Family Bin, 🚶 a townie. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first. 💬 shows topics both Sims like talking about, and Sims who wouldn't be attracted to each other (from the attraction scores in your save) go further down.</p>
@@ -10205,7 +10320,7 @@ document.addEventListener("click", e => { if (!$("#exportMenu").hidden && !e.tar
 
 /* The open window's tabs, listed under its place in the rail as well. */
 const KIND_BTN = {legacy: "legacyBtn", today: "todayBtn", rotation: "rotBtn", birthdays: "bdayBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
-  baby: "babyBtn", match: "partnerBtn", pictures: "picsBtn", guides: "guidesBtn", lots: "mapBtn", famous: "guidesBtn",
+  baby: "babyBtn", faces: "facesBtn", match: "partnerBtn", pictures: "picsBtn", guides: "guidesBtn", lots: "mapBtn", famous: "guidesBtn",
   health: "healthBtn", versions: "verBtn", settings: "settingsBtn", help: "helpBtn"};
 function syncRail() {
   for (const el of $("#rail").querySelectorAll(".rail-tabs")) el.remove();
@@ -10709,7 +10824,7 @@ setTimeout(() => {
 }, 4000);
 /* Keyboard shortcuts (not while typing): / search, ? help, and a letter for each tool. */
 $("#main").tabIndex = -1;   // so "Skip to the table" moves the keyboard there
-const KEYS = {y: "todayBtn", d: "bdayBtn", e: "chalBtn", o: "relBtn", v: "verBtn", r: "rotBtn", n: "recentBtn", b: "babyBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", m: "mapBtn", i: "famousBtn", c: "ccBtn", "?": "helpBtn"};
+const KEYS = {y: "todayBtn", d: "bdayBtn", e: "chalBtn", o: "relBtn", v: "verBtn", r: "rotBtn", n: "recentBtn", b: "babyBtn", f: "facesBtn", t: "treeBtn", p: "partnerBtn", s: "statsBtn", h: "healthBtn", a: "picsBtn", g: "guidesBtn", l: "lotsBtn", m: "mapBtn", i: "famousBtn", c: "ccBtn", "?": "helpBtn"};
 for (const [k, id] of Object.entries(KEYS)) document.getElementById(id)?.setAttribute("aria-keyshortcuts", k.toUpperCase());
 /* Settings → Look and comfort can turn them off, or make them need Alt (WCAG 2.1.4: single-key shortcuts). */
 const keyMode = () => store.get("keysOn", "on");

@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.93"
+VERSION = "6.94"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -1534,6 +1534,9 @@ class Handler(BaseHTTPRequestHandler):
             if not data:
                 return self._send(404, {"error": "no picture"})
             return self._send(200, data, "application/octet-stream", {"Cache-Control": "private, max-age=86400"})
+        m = re.fullmatch(r"/api/face3d/([^/]+)/([0-9a-f]{8})\.json", path)
+        if m:
+            return self._face3d_one(planner, m.group(1), m.group(2), qs)
         m = re.fullmatch(r"/api/face3d/([^/]+)/([0-9a-f]{8})/([0-9a-f]{8})\.json", path)
         if not m:
             return self._send(404, {"error": "not found"})
@@ -1587,6 +1590,42 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:   # one odd save or pack file shouldn't break the panel
             log.warning("3D faces for %s + %s failed: %s", a.get("first"), b.get("first"), e)
             return self._send(200, {"error": "The tracker couldn't build 3D faces for these two Sims."})
+        return self._send(200, out)
+
+    FACE3D_AGES = ("Young Adult", "Adult", "Elder")
+
+    def _face3d_one(self, planner, hood_key, guid, qs):
+        """One Sim's saved face for the 3D Faces view (adults and elders: younger Sims come later)."""
+        hood = self._hood(hood_key)
+        if not hood:
+            return self._send(404, {"error": "no such neighbourhood"})
+        outfit = qs.get("outfit", ["everyday"])[0] or "everyday"
+        pose = qs.get("pose", [""])[0]
+        try:
+            oseed = int(qs.get("oseed", ["0"])[0] or 0) % 2_000_000_000
+        except ValueError:
+            return self._send(400, {"error": "bad request"})
+        if outfit not in face3d.OUTFIT_CATS or pose not in [""] + face3d.HEAD_POSES:
+            return self._send(400, {"error": "bad request"})
+        hood_dir = self.watcher.hood_path(hood)
+        sim = next((s for s in (self.store.hood(hood) or {}).get("sims", []) if s["guid"] == guid), None)
+        if not sim:
+            return self._send(404, {"error": "That Sim isn't in this neighbourhood any more."})
+        if sim.get("age") not in self.FACE3D_AGES:
+            return self._send(200, {"error": "3D faces are for adults and elders for now. Teens, children and toddlers come later."})
+        if not hood_dir:
+            return self._send(200, {"error": "The game hasn't saved a 3D face for this Sim yet."})
+        try:
+            f = face3d.character_file(hood_dir, guid)
+            if not f:
+                return self._send(200, {"error": "The game hasn't saved a 3D face for this Sim yet."})
+            out = planner.sim_face(f, dict(sim.get("genes") or {}), outfit, oseed, pose)
+        except ValueError as e:
+            log.warning("3D face for %s: %s", sim.get("first"), e)
+            return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "The tracker couldn't build a 3D face for this Sim."})
+        except Exception as e:  # noqa: BLE001 - one odd save or pack file shouldn't break the view
+            log.warning("3D face for %s failed: %s", sim.get("first"), e)
+            return self._send(200, {"error": "The tracker couldn't build a 3D face for this Sim."})
         return self._send(200, out)
 
     def _old_copies(self, body):

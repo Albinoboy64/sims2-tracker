@@ -2605,6 +2605,30 @@ class Planner:
             finally:
                 self.job = None
 
+    def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose=""):
+        """One adult or elder Sim's own face as the game saved it, for the 3D Faces view: made by the same code as
+        the parents beside the Baby Planner's children (_parent_face), so it looks the same in both places."""
+        with self.__dict__.setdefault("_work", threading.Lock()):
+            try:
+                self._turns = self.head_poses().get(pose) if pose else None
+                self.job = {"pct": 5, "text": "Reading the game's 3D files"}
+                game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(charfile)))))
+                self.install.ready(os.path.join(game, "Downloads"))
+                rig, rule_why = self.rig(game)
+                if rig is None:
+                    raise ValueError(rule_why)
+                self.job = {"pct": 40, "text": "Reading their face"}
+                P = self.parent(charfile, rig)
+                outfit = outfit if outfit in OUTFIT_CATS else "everyday"
+                self.job = {"pct": 70, "text": "Making the face"}
+                face = self._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig)
+                if not face:
+                    raise ValueError("The tracker couldn't make a 3D face for this Sim.")
+                return {"face": face, "outfit": outfit, "expressions": self.expressions(), "poses": sorted(self.head_poses()),
+                        "portrait": self.portrait(game)}
+            finally:
+                self.job = None
+
     def _load_parent(self, f, genes, rig):
         try:
             return self.parent(f, rig)
