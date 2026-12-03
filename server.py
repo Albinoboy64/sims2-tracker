@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.97"
+VERSION = "6.98"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -546,7 +546,8 @@ class Watcher(threading.Thread):
                 continue
             for e in entries:
                 try:
-                    if e.is_dir() and any(f.endswith("_Neighborhood.package") for f in os.listdir(e.path)):
+                    if e.is_dir() and not e.name.lower().endswith((".moving", ".tracker-part")) \
+                            and any(f.endswith("_Neighborhood.package") for f in os.listdir(e.path)):   # not the tracker's own half-done folders
                         out.append((f"{inst['id']}~{e.name}", e.name, e.path))
                 except OSError:
                     continue
@@ -581,7 +582,7 @@ class Watcher(threading.Thread):
                 data["id"], data["stamp"] = key, after
                 skipped = data.pop("skipped", 0)
                 self.unread[key] = data.pop("unread", None)
-                changes = self.store.ingest(data)
+                changes = self.store.ingest(data, unread=self.unread[key], skipped=skipped)
                 self.errors.pop(key, None)
                 self._read_failed.pop(key, None)
                 self.read_fails.pop(key, None)
@@ -700,6 +701,20 @@ class Watcher(threading.Thread):
                 log.exception("Watcher error")
             self.stop_event.wait(POLL_SECONDS)
 
+    def _move_pictures(self):
+        """6.98 (audit D1): photos and portraits move from tracker.db to the pictures folder, a few each tick so nothing
+        waits on it. When they're all out, the next weekly compact is brought forward to give the space back."""
+        try:
+            if self.store.move_pictures_out(100):
+                return
+            if self.store.pictures_left():
+                return   # some couldn't be written: try again later (they stay in the database meanwhile)
+            self.store.set_setting("pictures_moved", time.time())
+            self.store.set_setting("vacuum_last", 0)
+            log.info("Photos and portraits now live in the pictures folder.")
+        except Exception:  # noqa: BLE001
+            log.exception("Couldn't move pictures out of the tracker's data")
+
     def _housekeeping(self):
         now = time.time()
         last = self.store.setting("update_checked", 0) or 0
@@ -740,6 +755,8 @@ class Watcher(threading.Thread):
                     self.store.compact()   # weekly: give back the space of deleted rows
                 except Exception:  # noqa: BLE001
                     log.exception("Couldn't compact the tracker's data")
+            if not self.game_running and now - self.started > 60 and not self.backing_up and not self.copying_data                     and not self.store.setting("pictures_moved"):
+                self._move_pictures()
         app = getattr(self, "app", None)
         if app is not None:   # 3D faces: let their memory go after 10 minutes without use (decided under the lock,
             with app.planner_lock:   # so a request that has just asked for the planner keeps the same one)

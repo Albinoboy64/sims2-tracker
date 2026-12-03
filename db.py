@@ -12,10 +12,15 @@ import bisect
 import re
 import collections
 import json
+import logging
 import os
 import sqlite3
 import threading
 import time
+
+from pictures import PictureStore
+
+log = logging.getLogger("tracker")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "tracker.db")
@@ -67,6 +72,7 @@ CREATE TABLE IF NOT EXISTS changes (
   field TEXT, old TEXT, new TEXT, source TEXT DEFAULT 'save');
 CREATE INDEX IF NOT EXISTS changes_by_subject ON changes (hood, subject, stamp);
 CREATE INDEX IF NOT EXISTS changes_by_time ON changes (hood, stamp);
+CREATE INDEX IF NOT EXISTS changes_by_field ON changes (hood, field);
 CREATE TABLE IF NOT EXISTS notes (
   hood TEXT, key TEXT, field TEXT, value TEXT, PRIMARY KEY (hood, key, field));
 CREATE TABLE IF NOT EXISTS journal (
@@ -301,7 +307,9 @@ class Store:
             self.conn.commit()
         for table, col, kind in (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT"), ("families", "area", "TEXT"),
                                   ("game_runs", "install", "TEXT"),   # v6.78: which install ran (None: older rows)
-                                  ("changes", "offscreen", "INTEGER DEFAULT 0")):   # 6.96: happened while the household wasn't played
+                                  ("changes", "offscreen", "INTEGER DEFAULT 0"),   # 6.96: happened while the household wasn't played
+                                  ("pictures", "img_ref", "TEXT"), ("pictures", "thumb_ref", "TEXT"),   # 6.98: the image files' names
+                                  ("face_stages", "img_ref", "TEXT")):   # (pictures.py), the blobs emptied once moved
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
                 self.conn.commit()
@@ -310,6 +318,7 @@ class Store:
         self._migrate_goals()
         self.install_of_hood = None   # set by the server: hood -> the install that plays it (play sessions per edition)
         self._ages = {}   # hood -> (fingerprint of its stats rows, [(stamp, age bars)]): see _age_rows
+        self.pics = PictureStore(os.path.join(os.path.dirname(os.path.abspath(path)), "pictures"))
         if not self.setting("faces_from_stages"):   # v6.15: current portraits came from face_stages, so drop the copies
             with self.lock, self.conn:
                 self.conn.execute("DELETE FROM faces WHERE EXISTS (SELECT 1 FROM face_stages s WHERE s.hood=faces.hood AND s.guid=faces.guid)")
@@ -536,24 +545,33 @@ class Store:
         """A Sim's current portrait: picked from their life-stage portraits by their age (the same rule
         the save reader uses), or, for Sims stored by older trackers, the separate copy."""
         with self.lock:
-            stages = {r["stage"]: r["img"] for r in self.conn.execute(
-                "SELECT stage, img FROM face_stages WHERE hood=? AND guid=?", (hood, guid))}
+            stages = {r["stage"]: (r["img"], r["img_ref"]) for r in self.conn.execute(
+                "SELECT stage, img, img_ref FROM face_stages WHERE hood=? AND guid=?", (hood, guid))}
             if not stages:
                 r = self.conn.execute("SELECT img FROM faces WHERE hood=? AND guid=?", (hood, guid)).fetchone()
                 return bytes(r["img"]) if r else None
             r = self.conn.execute("SELECT data FROM sims WHERE hood=? AND guid=?", (hood, guid)).fetchone()
         age = (json.loads(r["data"]).get("age") or "") if r else ""
         if age in stages:
-            return bytes(stages[age])
+            return self._img(*stages[age])
         if age == "Young Adult" and "Adult" in stages:
-            return bytes(stages["Adult"])
-        return bytes(next(stages[s] for s in reversed(self.STAGE_ORDER + sorted(set(stages) - set(self.STAGE_ORDER))) if s in stages))
+            return self._img(*stages["Adult"])
+        return self._img(*next(stages[s] for s in reversed(self.STAGE_ORDER + sorted(set(stages) - set(self.STAGE_ORDER))) if s in stages))
+
+    def _img(self, blob, ref):
+        """An image's bytes: from its file (pictures.py) when it has one, else (not moved yet) from the database."""
+        if ref:
+            data = self.pics.get(ref)
+            if data is not None:
+                return data
+            log.warning("Picture file %s is missing or damaged", ref)
+        return bytes(blob) if blob is not None else None
 
     def face_stage(self, hood, guid, stage):
         with self.lock:
-            r = self.conn.execute("SELECT img FROM face_stages WHERE hood=? AND guid=? AND stage=?",
+            r = self.conn.execute("SELECT img, img_ref FROM face_stages WHERE hood=? AND guid=? AND stage=?",
                                   (hood, guid, stage)).fetchone()
-        return bytes(r["img"]) if r else None
+        return self._img(r["img"], r["img_ref"]) if r else None
 
     def face_stage_ids(self, hood):
         out = {}
@@ -572,14 +590,31 @@ class Store:
             r = self.conn.execute("SELECT stamp FROM hoods WHERE id=?", (hood,)).fetchone()
         return r["stamp"] if r else None
 
-    def ingest(self, data):
-        """Store a freshly decoded neighbourhood and log what changed since the last save."""
+    def mark_restored(self, hood):
+        """A backup was put back (or a version made from one): the next reading of `hood` is older than what's stored."""
+        self.set_setting(f"hood:{hood}:restored", time.time())
+
+    # When the save reader couldn't read the memories section, these come back empty for every Sim: keep the stored ones.
+    MEMORY_FIELDS = ("asp2", "memories", "expecting", "badges", "hidden", "status", "life")
+
+    def ingest(self, data, unread=None, skipped=0):
+        """Store a freshly decoded neighbourhood and log what changed since the last save.
+
+        `unread` is what the save reader couldn't read ({"sims", "households", "sections"}). What it left out isn't
+        logged as a change (audit DB1): with memories unread, each Sim keeps their stored memories, secondary
+        aspiration and the rest of MEMORY_FIELDS; with a Sim or household record unread (or `skipped`), missing Sims
+        aren't marked gone and household, partner and lifetime-want changes wait for a complete reading. After a
+        backup was put back (mark_restored), the reading replaces the stored state without logging anything (VB2)."""
+        unread = unread or {}
+        mem_unread = any("memories" in s for s in unread.get("sections") or [])
+        records_unread = bool(unread.get("sims") or unread.get("households") or skipped)
         hood, stamp = data["id"], data["stamp"]
         faces = data.pop("faces", None) or {}
         image = data.pop("image", None)
         with self.lock, self.conn:
             c = self.conn
             known = c.execute("SELECT 1 FROM hoods WHERE id=?", (hood,)).fetchone() is not None
+            restored = c.execute("SELECT 1 FROM settings WHERE key=?", (f"hood:{hood}:restored",)).fetchone() is not None
             log = []
 
             # Households
@@ -596,7 +631,7 @@ class Store:
                 # The game saved this household's lot since last time: they were played.
                 # (Older trackers didn't store lot times: then compare with the previous save instead.)
                 since = prev["lot_saved"] if prev is not None and prev["lot_saved"] else prev_stamp
-                if (f["household"] and prev is not None and since and f.get("lot_saved")
+                if (f["household"] and prev is not None and since and f.get("lot_saved") and not restored
                         and f["lot_saved"] > since + (1 if prev["lot_saved"] else 120)):
                     c.execute("INSERT OR IGNORE INTO plays VALUES (?,?,?)", (hood, f["id"], f["lot_saved"]))
                     played.add(f["id"])
@@ -624,7 +659,15 @@ class Store:
                     c.execute("INSERT INTO sims VALUES (?,?,?,?,?,0)", (hood, g, json.dumps(s), stamp, stamp))
                     continue
                 before = json.loads(prev["data"])
+                if mem_unread:   # not read this time: keep what was stored rather than log it as gone
+                    for k in self.MEMORY_FIELDS:
+                        if k in before:
+                            s[k] = before[k]
+                        else:
+                            s.pop(k, None)
                 for field in (() if stray else TRACKED):
+                    if records_unread and field in ("household", "partner", "ltw"):
+                        continue
                     a, b = before.get(field), s.get(field)
                     if field in SOFT_TRACKED and (field not in before or field not in s
                                                   or (field not in EMPTY_IS_NEWS and not (a and b))):
@@ -642,7 +685,7 @@ class Store:
                 if new != prev["data"] or prev["gone"]:   # unchanged Sims aren't rewritten (only last_seen, below)
                     c.execute("UPDATE sims SET data=?, last_seen=?, gone=0 WHERE hood=? AND guid=?", (new, stamp, hood, g))
             for g, prev in old_sims.items():
-                if g not in seen and not prev["gone"]:
+                if g not in seen and not prev["gone"] and not records_unread:   # a record that couldn't be read isn't a Sim leaving
                     c.execute("UPDATE sims SET gone=1 WHERE hood=? AND guid=?", (hood, g))
                     was = json.loads(prev["data"])
                     if not (was.get("species") and not was.get("household")):
@@ -666,16 +709,20 @@ class Store:
                 self._add_map_state(c, hood, stamp, hoodmap.state_from_data(data), "save")
             c.execute("INSERT OR REPLACE INTO stats VALUES (?,?,?)", (hood, stamp, json.dumps(_stats_row(data))))
 
+            if restored:   # older than what was stored: no changes, plays or off-screen marks from this reading
+                log = []
+                c.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:restored",))
             off = _offscreen(log, data, settled - played) if known else set()
             c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, offscreen) VALUES (?,?,?,?,?,?,?)",
                           [(hood, subj, stamp, field, _fmt(a), _fmt(b), int(k in off)) for k, (subj, field, a, b) in enumerate(log)])
             if any(log[k][1] in ("new", "age") for k in off):   # something the unmodded game can't do: remember it
                 c.execute("INSERT OR IGNORE INTO settings VALUES (?,?)", (f"hood:{hood}:offscreen_seen", json.dumps(stamp)))
+            data["_mem_unread"] = mem_unread
             self._tell_the_past(c, hood, data)
             # The current portrait is picked from the life-stage ones when asked (see face()), so it isn't stored twice.
             # Every life-stage portrait ever seen is kept, even if the game later drops it.
-            c.executemany("INSERT OR REPLACE INTO face_stages VALUES (?,?,?,?,?)",
-                          [(hood, g, st, sqlite3.Binary(img), stamp)
+            c.executemany("INSERT OR REPLACE INTO face_stages (hood, guid, stage, img, img_ref, seen) VALUES (?,?,?,?,?,?)",
+                          [(hood, g, st, *self._blob_or_ref(img), stamp)
                            for g, f in faces.items() for st, img in f.get("stages", {}).items()])
             if image:
                 c.execute("INSERT OR REPLACE INTO hood_images VALUES (?,?)", (hood, sqlite3.Binary(image)))
@@ -691,6 +738,8 @@ class Store:
         memories worth telling, and their death. Stored as undated history (source 'past', stamp 0, in
         order of id) and shown under "Before the tracker started"; What's New leaves them out."""
         past = data.pop("past", None)
+        if past is not None and not past and data.get("_mem_unread"):
+            past = None   # the memories couldn't be read: tell the story at a later reading (audit DB2)
         key = f"hood:{hood}:past_told"   # with the neighborhood's other settings, so it travels with it
         if past is None or c.execute("SELECT 1 FROM settings WHERE key=?", (key,)).fetchone():
             return
@@ -719,10 +768,12 @@ class Store:
     def forget_copies(self, hood):
         """Take out everything read from old copies (history, chart points, map steps)."""
         copies = self.hood_prefs(hood).get("old_copies") or []
+        start = self.tracking_start(hood)   # copies are all dated before it: a real reading's chart point is never taken
         with self.lock, self.conn:
             c = self.conn
             c.execute("DELETE FROM changes WHERE hood=? AND source='copy'", (hood,))
-            c.executemany("DELETE FROM stats WHERE hood=? AND stamp=?", [(hood, x["date"]) for x in copies])
+            c.executemany("DELETE FROM stats WHERE hood=? AND stamp=?",
+                          [(hood, x["date"]) for x in copies if start is None or x["date"] < start])
             c.execute("DELETE FROM map_states WHERE hood=? AND source LIKE 'copy:%'", (hood,))
             c.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:old_copies",))
         return len(copies)
@@ -1154,7 +1205,7 @@ class Store:
                 "faces": self.face_ids(hood), "face_stages": self.face_stage_ids(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
                 "about": info.get("about", ""), "saved_by": info.get("saved_by"),
-                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen")},   # tracker-only flags stay here
+                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored")},   # tracker-only flags stay here
                 "offscreen_seen": prefs.get("offscreen_seen"),   # when something besides the player was first seen changing it
                 "rotation": self._safe(self.rotation, hood, [s for s in sims if not s.get("species")], self.notes(hood))}
 
@@ -1268,10 +1319,12 @@ class Store:
                 continue
             if img[:3] != b"\xff\xd8\xff":
                 continue
+            thumb = thumb if thumb and thumb[:3] == b"\xff\xd8\xff" else None
+            img_blob, img_ref = self._blob_or_ref(img)
+            thumb_blob, thumb_ref = self._blob_or_ref(thumb) if thumb else (None, None)
             with self.lock, self.conn:
-                self.conn.execute("INSERT OR REPLACE INTO pictures VALUES (?,?,?,?,?,?,?,?,?,?)",
-                                  (hood, name, *meta, time.time(), sqlite3.Binary(img),
-                                   sqlite3.Binary(thumb) if thumb and thumb[:3] == b"\xff\xd8\xff" else None))
+                self.conn.execute("INSERT OR REPLACE INTO pictures (hood, name, family, album, lot, caption, taken, seen, img, thumb, img_ref, thumb_ref) "
+                                  "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (hood, name, *meta, time.time(), img_blob, thumb_blob, img_ref, thumb_ref))
             added += 1
         if changed:   # album details that changed, in one go (not one write per picture per save)
             with self.lock, self.conn:
@@ -1284,12 +1337,55 @@ class Store:
             return [dict(r) for r in self.conn.execute(
                 "SELECT name, family, album, lot, caption, taken FROM pictures WHERE hood=? ORDER BY taken DESC", (hood,))]
 
+    def _blob_or_ref(self, data):
+        """(blob, file name) for a new image: its file name, or (if the file can't be written) the bytes as before."""
+        try:
+            return (None, self.pics.put(data))
+        except OSError:
+            log.warning("Couldn't write a picture file; keeping it in the database", exc_info=True)
+            return (sqlite3.Binary(data), None)
+
+    def pictures_left(self):
+        """How many photos and portraits are still inside the database (moved out by move_pictures_out)."""
+        with self.lock:
+            return sum(self.conn.execute(q).fetchone()[0] for q in (
+                "SELECT COUNT(*) FROM pictures WHERE img IS NOT NULL AND img_ref IS NULL",
+                "SELECT COUNT(*) FROM face_stages WHERE img IS NOT NULL AND img_ref IS NULL"))
+
+    def move_pictures_out(self, limit=100):
+        """Move up to `limit` photos and portraits from the database to files (6.98, audit D1). Each file is written
+        and read back before its database copy is emptied, so stopping at any moment loses nothing. Returns how many
+        were moved; 0 means none are left (or none could be written)."""
+        moved = 0
+        for table, key, cols in (("pictures", "name", ("img", "thumb")), ("face_stages", "stage", ("img",))):
+            if moved >= limit:
+                break
+            with self.lock:
+                rows = self.conn.execute(f"SELECT rowid, {', '.join(cols)} FROM {table} WHERE img IS NOT NULL AND img_ref IS NULL LIMIT ?",
+                                         (limit - moved,)).fetchall()
+            for r in rows:
+                try:
+                    refs = [self.pics.put(r[c]) if r[c] is not None else None for c in cols]
+                except OSError:
+                    log.warning("Couldn't move a picture out of the database (kept there)", exc_info=True)
+                    return moved
+                sets = ", ".join(f"{c}_ref=?, {c}=NULL" for c in cols)
+                with self.lock, self.conn:
+                    self.conn.execute(f"UPDATE {table} SET {sets} WHERE rowid=? AND img_ref IS NULL",
+                                      (*refs, r["rowid"]))
+                moved += 1
+        return moved
+
     def picture(self, hood, name, thumb=False):
         with self.lock:
-            r = self.conn.execute("SELECT img, thumb FROM pictures WHERE hood=? AND name=?", (hood, name)).fetchone()
+            r = self.conn.execute("SELECT img, thumb, img_ref, thumb_ref FROM pictures WHERE hood=? AND name=?", (hood, name)).fetchone()
         if not r:
             return None
-        return bytes(r["thumb"] if thumb and r["thumb"] else r["img"])
+        if thumb and (r["thumb"] is not None or r["thumb_ref"]):
+            got = self._img(r["thumb"], r["thumb_ref"])
+            if got is not None:
+                return got
+        return self._img(r["img"], r["img_ref"])
 
     # ---------- stats over time ----------
     def stats(self, hood):

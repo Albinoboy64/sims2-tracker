@@ -24,7 +24,7 @@ DIST = os.path.join(ROOT, "dist")
 if "--out" in sys.argv:   # a clean build somewhere else, e.g. for a GitHub release
     DIST = os.path.abspath(sys.argv[sys.argv.index("--out") + 1])
 OUT = os.path.join(DIST, "Sims 2 Tracker")
-APP_FILES = ["server.py", "challenges.py", "phone.py", "ccdeps.py", "modchanges.py", "ccsources.py", "modarchive.py", "oldcopies.py", "qr.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "ccscan.py", "discovery.py", "health.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "hoodversions.py",
+APP_FILES = ["server.py", "pictures.py", "challenges.py", "phone.py", "ccdeps.py", "modchanges.py", "ccsources.py", "modarchive.py", "oldcopies.py", "qr.py", "db.py", "sims2data.py", "dbpf.py", "face3d.py", "cc.py", "safefile.py", "hoodmap.py", "ccscan.py", "discovery.py", "health.py", "xlsx.py", "build_tables.py", "updater.py", "savebackup.py", "hoodversions.py",
              "gamemods.py", "modinstall.py", "bridge.py", "live.py", "TS2Tracker.lua", "ts2gen/__init__.py", "ts2gen/genetics.py", "ts2gen/reference.py", "ts2gen/lxnr.py",
              "ts2gen/faceinfo.py", "ts2gen/rig.py",
              "index.html", "phone.html"]   # careers.json / wants.json are built from the player's own game on first start
@@ -735,15 +735,15 @@ def check_sources():
 
 
 def run_tests():
-    """Every build runs the tests in tests\\ first; a failing test stops the build. They run in five processes at
-    once: the page test's three parts (each mostly waiting on its own invisible Edge window) and the rest in two
+    """Every build runs the tests in tests\\ first; a failing test stops the build. They run in six processes at
+    once: the page test's four parts (each mostly waiting on its own invisible Edge window) and the rest in two
     halves, the slowest files dealt out first. No __pycache__ folders are left behind."""
     print("running tests...")
     tests = os.path.join(ROOT, "tests")
     slow = ["test_phone", "test_server", "test_tidy", "test_ccscan", "test_map"]   # a second or more each
     others = sorted(f[:-3] for f in os.listdir(tests) if f.startswith("test_") and f.endswith(".py") and f != "test_page.py")
     others = [m for m in slow if m in others] + [m for m in others if m not in slow]
-    groups = [[f"test_page.PageTests.test_part_{k}"] for k in (1, 2, 3)] + [others[0::2], others[1::2]]
+    groups = [[f"test_page.PageTests.test_part_{k}"] for k in (1, 2, 3, 4)] + [others[0::2], others[1::2]]
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     runs = [subprocess.Popen([sys.executable, "-B", "-m", "unittest", *mods], cwd=tests, env=env, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")

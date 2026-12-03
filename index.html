@@ -1915,6 +1915,11 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.98", ["Album photos and Sims' portraits are now kept as picture files in the tracker's data folder instead of inside its database. The tracker moves them over by itself, a few at a time, and checks each one first. The database gets much smaller (on one tracker, 94 MB to 14 MB), and so does each daily copy of it.",
+            "Fixed: putting back a backup counted every household as played and could fill History with changes running backwards. The tracker now keeps the game's file times and reads the restored save as the new starting point.",
+            "Fixed: if part of a save couldn't be read, History could show false changes, such as secondary aspirations disappearing or a pregnancy ending. Those parts now keep what the tracker already knew until a complete save is read.",
+            "Safer neighbourhood versions: a version moved to another drive is fully written before the original is removed, and the tracker's half-finished folders are never read as neighbourhoods. A Steam copy of the game you added by hand counts as Steam again for TS2 Extender."],
+    []],
   ["6.97", ["Settings → Copies of the game lists every copy of The Sims 2 the tracker knows: its packs, whether it was found by itself or added by you, and when it was last seen running. Add a copy it didn't find with Add a copy of the game, and pick which copy plays a save folder when more than one could.",
             "History labels changes that happened while a household wasn't being played. If a household has a baby or grows up while nobody plays it (only a mod such as story progression does that), the tracker says so once, and the Health check has a switch for whether those births count in challenge scores.",
             "The Live link says when a Sim on the lot is visiting from another household, and the map shows every household on a lot when a mod puts more than one there."],

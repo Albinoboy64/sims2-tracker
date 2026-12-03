@@ -1326,11 +1326,15 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
             d = p.data(ft[0])
             q = 8
             kinds = {0: "parents", 1: "parents", 2: "spouses", 3: "siblings", 4: "children"}
-            for _ in range(_u32(d, 4)):
+            for _ in range(min(_u32(d, 4), 100000)):
+                if q + 10 > len(d):   # a damaged count: stop at the record's end instead of spinning
+                    raise ValueError("family tree record ends early")
                 inst, count = _u16(d, q), _u32(d, q + 6)
                 q += 10
                 me = sims.get(inst_to_guid.get(inst))
                 for _ in range(count):
+                    if q + 6 > len(d):
+                        raise ValueError("family tree record ends early")
                     t, other = _u32(d, q), _u16(d, q + 4)
                     q += 6
                     og = inst_to_guid.get(other)

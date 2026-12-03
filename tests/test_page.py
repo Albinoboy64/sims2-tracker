@@ -178,7 +178,7 @@ class PageTests(TempCase):
 
     # The checks come in PARTS parts, each its own Edge window and test, so the build can run them at the same time
     # (in separate processes); run one after another, they still cover everything.
-    PARTS = 3
+    PARTS = 4
 
     def test_part_1(self):
         self.run_part(1)
@@ -188,6 +188,9 @@ class PageTests(TempCase):
 
     def test_part_3(self):
         self.run_part(3)
+
+    def test_part_4(self):
+        self.run_part(4)
 
     def run_part(self, part):
         edge = subprocess.Popen([EDGE, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",

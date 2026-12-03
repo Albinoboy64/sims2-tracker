@@ -31,9 +31,12 @@ touches their real game or their own copy of the tracker.
 ## Checks
 
 - While working, run the test files for what you touched: `py -B -m unittest test_x` in `tests\` (the page test,
-  `test_page`, takes about 20 s on its own; run it when `index.html` changed).
-- Don't run the whole suite separately before building: the build runs it (source checks, then every test in five
-  processes, about 9 s) and stops on any failure.
+  `test_page`, takes about 55 s on its own, or 12-20 s for one of its four parts such as
+  `test_page.PageTests.test_part_1`; run it when `index.html` changed).
+- Don't run the whole suite separately before building: the build runs it (source checks, then every test in six
+  processes, about 21 s on the 8-core PC) and stops on any failure. Measured 3 Dec 2026: the page checks were the
+  slowest step, so they were split from three parts into four (28 s down to 21 s); the other test files take about
+  35 s one after another and run in two halves.
 - To try a change by hand on real-looking data: `py tools\scratch_server.py <scratch folder> --copy-saves` (copies
   the saves once, then runs the tracker on the copy at http://127.0.0.1:8801/ with its own data folder, no update
   check). Delete the scratch folder afterwards. Never run any copy of the tracker on ports 8722-8799 (the

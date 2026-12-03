@@ -658,6 +658,13 @@ backups and stored versions, mods you've put aside (until you confirm everything
 works), the Mod Archive and mod-list backups, so copying that folder copies
 everything. Sims who move away or are deleted from the game stay in the tracker.
 
+Since 6.98, Album photos and Sims' portraits are picture files in the `pictures`
+folder inside the data folder, each named by a checksum of its contents (so one
+picture used by several versions of a neighborhood is stored once). The database
+keeps only their names. A tracker updated from an older version moves them out
+of the database by itself, a few at a time, writing and checking each file before
+emptying its copy in the database. Picture files are never deleted.
+
 The tracker also makes a copy of its own data every day in `data\backups`,
 keeping the last 3 days and one a week for the month before (at most 7 copies,
 in case something is only noticed weeks later); **Settings → Your data** can keep
@@ -695,7 +702,7 @@ data folder.
   includes it). If `dist\_runtime` holds Python's official Windows embeddable zip
   (for example `python-3.14.10-embed-amd64.zip` from python.org), the app's private
   Python is made from it; otherwise from the Python installed on the PC. The build runs the tests in `tests\` first and stops if any
-  fail (it first checks the source files, then runs the tests in five processes at once, about 9 seconds); run them yourself with `py -m unittest discover -s tests`. `py tools\release.py --notes "..."` releases the committed version: it pushes, builds, checks the zip and publishes it, then checks GitHub's copy matches. They use
+  fail (it first checks the source files, then runs the tests in six processes at once, about 20 seconds); run them yourself with `py -m unittest discover -s tests`. `py tools\release.py --notes "..."` releases the committed version: it builds and tests, checks the zip, pushes, uploads it as a draft, checks GitHub's copy matches, and only then publishes it. They use
   temporary fake neighborhoods, never real saves. `tests\test_page.py` also
   checks the page itself: it opens it in an invisible Microsoft Edge window with a
   made-up neighborhood, and `tests\page_checks.js` clicks every button, panel and

@@ -109,6 +109,11 @@ def copy_tree(src, dst, progress=None):
 
     def copy_one(s, d):
         shutil.copy2(s, d)
+        try:   # on disk before the original can be removed (a move across drives deletes it next)
+            with open(d, "rb+") as f:
+                os.fsync(f.fileno())
+        except OSError:
+            pass
         if progress:
             try:
                 done[0] += os.path.getsize(s)
@@ -271,7 +276,13 @@ def extract_backup(zip_path, dst, progress=None):
         try:
             done = 0
             for info in z.infolist():
-                z.extract(info, tmp)
+                got = z.extract(info, tmp)
+                if not info.is_dir():   # keep the game's file times: a lot file's time is when its household was last played
+                    try:
+                        t = time.mktime(info.date_time + (0, 0, -1))
+                        os.utime(got, (t, t))
+                    except (OSError, OverflowError, ValueError):
+                        pass
                 done += info.file_size
                 if progress:
                     progress(done, total)
@@ -628,6 +639,7 @@ class Manager:
         self.store.add_version(vid, home, name, f"Made from the backup of {time.strftime('%d %b %Y, %H:%M', time.localtime(made))}",
                                size=folder_size(dst)[0])
         self.store.copy_hood_data(key, shelf_key(vid), until=made)
+        self.store.mark_restored(shelf_key(vid))
         self._history(shelf_key(vid), f"Made as a new version, from the backup of {time.strftime('%d %b %Y, %H:%M', time.localtime(made))}")
         self._write_about(vid)
         return f"Made a new version, “{name}”, from the backup. Your game wasn't changed."
@@ -666,6 +678,7 @@ class Manager:
                 log.error("Restore of %s stopped halfway; your neighbourhood is safe in %s", path, work)
         if v and v["state"] == "stored":
             self.store.update_version(v["id"], size=folder_size(path)[0])
+        self.store.mark_restored(key)   # its next reading replaces the stored state without logging it as changes
         self.store.log(key, "hood", "version", "", f"Put back the backup from {made}")
         return f"Put back the backup from {made}. What was there before is kept as a backup too ({safety[:-4]})."
 
