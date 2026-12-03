@@ -104,7 +104,7 @@ KINDS = {
     "career_top": {"label": "Top of a career", "auto": True, "opts": {"distinct": "bool"}},
     "death": {"label": "Deaths in the family", "auto": True, "opts": {"platinum": "bool", "old_age": "bool"}},
     "aspiration_change": {"label": "Aspiration changed (Re-Nu-You?)", "auto": True, "opts": {}},
-    "game_event": {"label": "Seen in the game (needs the tracker bridge)", "auto": True, "opts": {"event": "str"}},
+    "game_event": {"label": "Seen in the game (needs the Live link)", "auto": True, "opts": {"event": "str"}},
     "manual_count": {"label": "You keep count", "auto": False, "opts": {}},
     "manual_check": {"label": "You tick it", "auto": False, "opts": {}},
     "sim_goal": {"label": "A goal for one Sim", "auto": True, "opts": {"sim": "str", "rule": "rule"}},

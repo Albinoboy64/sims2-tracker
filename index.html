@@ -1483,7 +1483,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   <div class="status"><span class="dot idle" id="dot"></span><span id="status" role="status">Starting…</span><span id="stClock" class="st-more"></span>
       <button class="btn small" id="saveWait" type="button" hidden title="A new save arrived while you were busy in the table">New save · show</button></div>
 <div class="sr" id="saveSay" role="status" aria-live="polite"></div>
-  <button class="btn small upd-chip" id="updChip" type="button" hidden title="A new version of the tracker is ready. Click for what's new and to update.">✨ Update ready</button>
+  <button class="btn small upd-chip" id="updChip" type="button" hidden title="A new version of the tracker is ready. Click for what's new and to update.">Update ready</button>
 </header>
 <div class="app">
   <nav class="rail" id="rail" aria-label="Tracker">
@@ -1633,25 +1633,25 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
     <select id="treePick"></select>
     <label><input type="checkbox" id="treeFaces" checked> Faces</label>
     <button class="btn" id="treeBack">← Back</button>
-    <button class="btn" id="treePng" title="Save this tree as a picture in your Downloads folder">🖼 Save as Picture</button>
+    <button class="btn" id="treePng" title="Save this tree as a picture in your Downloads folder">Save as picture</button>
     <button class="btn primary" id="treeClose">Close</button>
   </div>
   <div class="tree" id="tree"></div>
 </section>
 <section class="fullview" id="statsview" aria-label="Stats">
-  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="statsTitle">📈 Stats</h2><button class="btn primary" id="statsClose">Close</button></div>
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="statsTitle">Stats</h2><button class="btn primary" id="statsClose">Close</button></div>
   <div class="fv-body" id="statsBody"></div>
 </section>
 <section class="fullview ccview" id="ccview" aria-label="Custom content check">
-  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="ccTitle">🧵 Custom content check</h2><select id="ccGame" aria-label="Game" hidden></select><button class="btn primary" id="ccClose">Close</button></div>
+  <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button><h2 id="ccTitle">Custom content check</h2><select id="ccGame" aria-label="Game" hidden></select><button class="btn primary" id="ccClose">Close</button></div>
   <div class="fv-body" id="ccBody"></div>
 </section>
 <section class="fullview mapview" id="mapview" aria-label="Neighborhood map">
   <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button>
-    <h2 id="mapTitle">🗺 Map</h2>
+    <h2 id="mapTitle">Map</h2>
     <div class="map-areas" id="mapAreas" role="tablist" aria-label="Areas"></div>
-    <button class="btn" id="mapLots" type="button" title="Every lot, and who lives where (L)">🏘 Lots</button>
-    <button class="btn" id="mapPng" title="Save this map as a picture in your Downloads folder">🖼 Save as Picture</button>
+    <button class="btn" id="mapLots" type="button" title="Every lot, and who lives where (L)">Lots</button>
+    <button class="btn" id="mapPng" title="Save this map as a picture in your Downloads folder">Save as picture</button>
     <button class="btn primary" id="mapClose">Close</button>
   </div>
   <div class="map-main">
@@ -1818,7 +1818,7 @@ const TOURS = {
     {at: ".search", title: "Search", text: "Find Sims by name, job, Lifetime Want, turn-on, talent badge or your notes. Sims with that name in your other neighborhoods show up too. Press <b>/</b> to jump here, or <b>Ctrl+K</b> to find any tool, tab, setting, Sim, household or lot."},
     {at: "#rail", title: "The side bar", text: "Everything the tracker can do, in groups: <b>Playing</b>, <b>Family &amp; love</b>, <b>Neighbourhood</b> and <b>Look after</b>. The letter beside each one is its key. When a window is open, its tabs are listed under it here too."},
     {at: "#verBtn", title: "Versions & Backups", text: "Keeps your neighborhoods safe: automatic backups after you play, copies you can switch between, and a fresh copy of the game's own neighborhoods."},
-    {at: "#toursBtn", title: "More tours, any time", text: "That's the basics! <b>🎓 Tours</b> has a short tour for every part of the tracker, and <b>? Help</b> explains everything in words. After an update, a window shows what's new."}]},
+    {at: "#toursBtn", title: "More tours, any time", text: "That's the basics. <b>Tours</b> has a short tour for every part of the tracker, and <b>? Help</b> explains everything in words. After an update, a window shows what's new."}]},
   table: {icon: "📋", title: "The table", about: "Views, sorting, columns, your own notes and rating looks", steps: [
     {at: "#grid tr.hh", title: "Households", text: "Each household starts with its name, its place in your rotation (click the number to find them in Rotation), when you last played it and its money. Click the name for the whole family."},
     {at: "#grid thead", title: "Columns", text: "<b>Click a heading</b> to sort the Sims in each household by it (again to reverse, a third time for rotation order). <b>Drag a heading</b> to move a column (or press Alt + arrow keys), and right-click it or its <b>⋯</b> to read what it is, move or hide it."},
@@ -1840,8 +1840,8 @@ const TOURS = {
     {at: "#recentBtn", title: "Timeline", text: "Everything that changed in this neighborhood since you last looked, newest first: births, deaths, promotions, new couples, moves and more, plus your album pictures on the day they were taken. Played before the tracker? <b>📥 Add history from old copies</b> at the bottom fills in the past."},
     {at: "#rotBtn", title: "🎂 Birthdays", text: "Who grows up next. Sims only age while their household is played, so this shows Sim days left on each age bar."},
     {at: "#chalBtn", title: "🏆 Challenges", text: "Run the Legacy Challenge (Core or Advanced) or one of your own for a household, and the tracker keeps the score from your saves, from the family's first day. Every point says where it came from, and you can leave any out. The few things the saves can't show, like Kaching, you count with − and +."},
-    {at: "#chalBtn", title: "🎮 Challenges from the game", text: "With the tracker bridge (🧵 Custom Content → Game mods), Sim Shrink visits, reloads (a lot left without saving) and Re-Nu-You aspiration changes count by themselves as you play. Untick a reload if you quit for a glitch."},
-    {at: "#status", title: "🎮 Playing now, live", text: "With TS2 Extender and the tracker bridge (🧵 Custom Content → Game mods), this line shows which household you're playing, on which lot, and the game's clock. Open a Sim on that lot to see their needs and mood right now, with their skills and relationships updating as you play."}]},
+    {at: "#chalBtn", title: "🎮 Challenges from the game", text: "With the Live link (🧵 Custom Content → Game mods), Sim Shrink visits, reloads (a lot left without saving) and Re-Nu-You aspiration changes count by themselves as you play. Untick a reload if you quit for a glitch."},
+    {at: "#status", title: "🎮 Playing now, live", text: "With TS2 Extender and the Live link (🧵 Custom Content → Game mods), this line shows which household you're playing, on which lot, and the game's clock. Open a Sim on that lot to see their needs and mood right now, with their skills and relationships updating as you play."}]},
   family: {icon: "🌳", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
     {at: "#legacyBtn", title: "⭐ Legacy", text: "Follow your legacy family: every generation, each generation's heir, and the score of its challenge."},
     {at: "#treeBtn", title: "🌳 Family Tree", text: "Anyone's family tree, and <b>Legacy</b> mode for following a legacy family: pick a founder and mark heirs, and the table shows each Sim's generation and role."},
@@ -1862,7 +1862,7 @@ const TOURS = {
     {at: "#guidesBtn", title: "📚 Guides", text: "The graveyard, every career's levels and what each promotion needs, and the Iconic Sims."},
     {at: "#mapBtn", title: "🏘 Lots", text: "Every lot: who lives where, community and hobby lots, apartments, and each lot's description."},
     {at: "#mapBtn", title: "🗺 Map", text: "The neighborhood drawn from your save, with houses from above. Click a lot for its picture and history; the time slider goes back through who lived where."},
-    {at: "#guidesBtn", title: "✨ Iconic", text: "The fan favourites (Bella Goth, Don Lothario, Goopy GilsCarbo and more) with their stories and the fan memes about them, plus your neighborhood's own stars."}]},
+    {at: "#guidesBtn", title: "Iconic Sims", text: "The fan favourites (Bella Goth, Don Lothario, Goopy GilsCarbo and more) with their stories and the fan memes about them, plus your neighborhood's own stars."}]},
   safety: {icon: "🛡", title: "Health & backups", about: "Checking your save, backups and versions of your neighborhoods", steps: [
     {at: "#healthBtn", title: "🩺 Health Check", text: "Looks for signs of damage in this neighborhood's save, in plain words, with what to do. It only looks; it never changes anything. The number shows how many things it found."},
     {at: "#verBtn", title: "🗂 Versions & Backups", text: "Automatic backups after you play, kept for as long as you choose. Make extra versions of a neighborhood (for a challenge, say), switch between them, or start fresh with the game's own copy."},
@@ -1870,13 +1870,13 @@ const TOURS = {
   cc: {icon: "🧵", title: "Custom content", about: "Checking, tidying and updating your mods safely", steps: [
     {at: "#ccBtn", title: "🧵 Custom Content", text: "Checks everything in your game's Downloads folder: damaged files, mods that clash, missing meshes or textures, duplicates and heavy items, each explained in plain words, with what it is and a picture."},
     {go: () => openCc(), at: "#ccview", title: "Safe changes, only on your click", text: "Put files aside (never deleted) with the game closed; a record of your Downloads is kept first, and <b>↩ Undo</b> puts everything back exactly. Files your Sims use need a second yes. After you play, the tracker asks if everything worked."},
-    {at: "#ccview", title: "🧩 Game mods and TS2 Extender", text: "At the bottom, <b>Game mods</b> lists mods next to the game's own program. It can install, update or undo TS2 Extender for you (backed up, with every file listed first), and turn the read-only tracker bridge on or off."},
+    {at: "#ccview", title: "🧩 Game mods and TS2 Extender", text: "At the bottom, <b>Game mods</b> lists mods next to the game's own program. It can install, update or undo TS2 Extender for you (backed up, with every file listed first), and turn the read-only Live link on or off."},
     {at: "#ccview", title: "Links and updates", text: "Link a mod to its Mod The Sims page and <b>🔄 Check for updates</b> (only when you press it). Updates are downloaded, unpacked and checked before anything changes. Mods that can't be downloaded again are kept for good in the <b>Mod Archive</b>, and mod-list backups keep a copy of your whole list."}]},
   extras: {icon: "⚙", title: "Settings, phone & export", about: "Backups settings, the phone view, updates and Excel", steps: [
     {at: "#exportBtn", title: "⬇ Export", text: "This neighborhood as an Excel spreadsheet, or the rotation sheet in play order."},
     {go: tourPanel({kind: "settings"}), at: "#lookBox", title: "Look and comfort", text: "Light, dark or high contrast colours (or match Windows), bigger text, easier reading, colour-blind safe colours, how long messages stay, and whether single keys open tools."},
     {at: "#phoneBox", title: "📱 Phone view", text: "See your neighborhood on your phone over your home Wi-Fi (read-only, with a private link): turn it on, then point your phone's camera at the QR code."},
-    {at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. When there is one, a window shows what's new and <b>✨ Update ready</b> stays in the top-right corner until you update. Your notes and history are always kept."},
+    {at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. When there is one, a window shows what's new and <b>Update ready</b> stays in the top-right corner until you update. Your notes and history are always kept."},
     {at: "#dBody", title: "Your Sims 2 folders and data", text: "Which game folders to watch, where backups go, reminders, and closing the tracker."}]}};
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
@@ -2060,7 +2060,7 @@ const WHATS_NEW = [
     [{at: '#grid th[data-col="looks"]', title: "💖 Looks", text: "Rate any Sim 💖 pretty or 👎 ugly with one click. On a Sim's page, 👯 Similar faces rates everyone with a face like theirs at once."},
      {at: "#grid thead", title: "Move columns", text: "Drag a heading to put the columns in your own order. ☰ Sims & Columns puts them back."}]],
   ["6.42", ["✨ Iconic replaces Famous: the fan favourites, each with their story and the fan memes about them."],
-    [{at: "#guidesBtn", title: "✨ Iconic", text: "Bella Goth, Don Lothario, Goopy GilsCarbo and the other fan favourites, with their stories and fan memes."}]],
+    [{at: "#guidesBtn", title: "Iconic Sims", text: "Bella Goth, Don Lothario, Goopy GilsCarbo and the other fan favourites, with their stories and fan memes."}]],
   ["6.41", ["Mods you put aside that can't be downloaded again are kept for good in the Mod Archive.", "Mod-list backups: a copy of the list of your mods (and the mods too, if you like)."], []],
   ["6.40", ["Link mods to their Mod The Sims page, check for updates on your click, and update several at once."], []],
   ["6.39", ["Custom content changes: put files aside safely with Undo, and after you play the tracker asks if everything worked."], []],
@@ -2092,7 +2092,7 @@ async function tourShow() {
   card.innerHTML = `<div class="tour-count">${esc(tour.title)} · ${tour.i + 1} of ${n}</div><h2 id="tourTitle">${esc(st.title)}</h2><p>${st.text}</p>`
     + `<div class="tour-btns"><button class="btn link small" id="tourEnd" type="button">${last ? "Close" : "End the tour"}</button><span class="spacer"></span>`
     + (tour.i ? `<button class="btn small" id="tourBack" type="button">‹ Back</button>` : "")
-    + (last ? `<button class="btn small" id="tourMore" type="button">🎓 More tours</button><button class="btn small primary" id="tourNext" type="button">Finish</button>`
+    + (last ? `<button class="btn small" id="tourMore" type="button">More tours</button><button class="btn small primary" id="tourNext" type="button">Finish</button>`
             : `<button class="btn small primary" id="tourNext" type="button">Next ›</button>`) + `</div>`;
   $("#tourNext").onclick = () => tourGo(1);
   $("#tourBack") && ($("#tourBack").onclick = () => tourGo(-1));
@@ -2168,7 +2168,7 @@ function endTour(tidy) {
 function tourMenu() {
   const d = $("#ask");
   if (d.open) d.close();
-  d.innerHTML = `<form method="dialog"><h2 id="askTitle">🎓 Guided tours</h2><div class="ask-body"><p class="hint" style="margin-top:0">Short tours that point at each part of the tracker. Use the arrow keys or the buttons; Esc stops.</p>`
+  d.innerHTML = `<form method="dialog"><h2 id="askTitle">Guided tours</h2><div class="ask-body"><p class="hint" style="margin-top:0">Short tours that point at each part of the tracker. Use the arrow keys or the buttons; Esc stops.</p>`
     + `<div class="tour-list">${Object.entries(TOURS).map(([k, t]) => `<button type="button" class="tour-pick" data-tour="${k}"><span aria-hidden="true">${t.icon}</span><span><b>${esc(t.title)}</b><small>${esc(t.about)}</small></span></button>`).join("")}`
     + `<button type="button" class="tour-pick" data-tour-new><span aria-hidden="true">🆕</span><span><b>What's new in the tracker</b><small>The latest versions' new features</small></span></button></div></div>`
     + `<div class="ask-btns"><button class="btn" id="askNo" type="submit">Close</button></div></form>`;
@@ -2218,13 +2218,13 @@ async function saveSummary(d) {
   try {
     const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=80`);
     const fresh = changes.filter(c => c.stamp === d.stamp && c.source !== "you");
-    if (!fresh.length) return toast(`✨ ${d.name} saved. Nothing new to note.`);
+    if (!fresh.length) return toast(`${d.name} saved. Nothing new to note.`);
     const sims = simsByGuid(), tmp = document.createElement("div");
     const line = c => { const s = sims.get(c.subject); tmp.innerHTML = describe(c); return `${s ? s.first || fullName(s) : subjectName(c.subject)}: ${tmp.textContent.trim()}`; };
     const say = `${d.name} saved · ` + fresh.slice(0, 3).map(line).join(" · ") + (fresh.length > 3 ? ` · and ${fresh.length - 3} more in the Timeline (N)` : "");
     $("#saveSay").textContent = say;
     toast(say, false, 7000);
-  } catch { toast(`✨ ${d.name} updated from your latest save`); }
+  } catch { toast(`${d.name} updated from your latest save`); }
 }
 const opt = (v, label, sel) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(label)}</option>`;
 
@@ -2559,7 +2559,7 @@ async function openHoodMenu(id, x, y) {
   const stored = vh?.stored || [];
   html += `<div class="menu-head">📦 Other versions · ${stored.length}</div>` + (stored.length ? `<p class="menu-note">Stored safely in the tracker. Pick one to see it or put it in your game.</p>` : "");
   html += stored.length ? stored.map(v => `<button role="menuitem" data-hm="ver" data-key="${esc(v.key)}"><span>📦</span><span>${esc(v.name)}<small>${esc([verMeta(v.summary, false), v.backups.length ? `${v.backups.length} backup${v.backups.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") || v.made_from || "")}</small></span></button>`).join("")
-    : `<p class="hint" style="margin:2px 8px 4px">None yet. Choose 📦 New Version above to make one.</p>`;
+    : `<p class="hint" style="margin:2px 8px 4px">None yet. Choose 📦 New version above to make one.</p>`;
   if (r.game) html += `<p class="ctx-note">🎮 The Sims 2 is open, so versions can't be swapped right now.</p>`;
   else html += `<p class="ctx-note">Making a new version never deletes or changes the old one.</p>`;
   m.innerHTML = html;
@@ -2569,8 +2569,8 @@ async function openHoodMenu(id, x, y) {
 /* The three things that are easy to mix up, named and explained the same way in every menu, button
    and pop-up: what each one makes, and what it does to the neighborhood in your game. */
 const KINDS = {
-  backup: {icon: "💾", name: "Back Up", what: "A safety snapshot of how it is now, to go back to if something goes wrong.", game: "Your game isn't changed", fx: "ok"},
-  version: {icon: "📦", name: "New Version", what: "A second, separate copy you can swap in and play, made from now or from a backup.", game: "Your game isn't changed", fx: "ok"},
+  backup: {icon: "💾", name: "Back up", what: "A safety snapshot of how it is now, to go back to if something goes wrong.", game: "Your game isn't changed", fx: "ok"},
+  version: {icon: "📦", name: "New version", what: "A second, separate copy you can swap in and play, made from now or from a backup.", game: "Your game isn't changed", fx: "ok"},
   maxis: {icon: "🏭", name: "Fresh Maxis Start", what: "A brand-new copy, as it came with the game. Yours is stored as a version first.", game: "Swaps the one in your game", fx: "swap"},
 };
 const effectHtml = (k, why, d = KINDS[k]) => why ? `<span class="effect no">${esc(why)}</span>` : `<span class="effect ${d.fx}">${d.fx === "ok" ? "✓" : "⇄"} ${d.game}</span>`;
@@ -2758,8 +2758,8 @@ function showWelcome(progress) {
     + (busy ? progHtml(progress.pct ?? null, progress.message || "Looking for your Sims 2 games…") + `<p>The first time takes a moment for each neighborhood.</p>`
     : `<p>The tracker looks for The Sims 2 on this PC by itself, but hasn't found any saved neighborhoods yet.</p>
       <ol><li>Start The Sims 2, open a neighborhood (for example Pleasantview), play for a moment and <b>save</b>. It appears here by itself.</li>
-      <li>Or, if your saves are somewhere unusual: <button class="btn small" data-act="add-loc">➕ Add a Sims 2 folder…</button></li>
-      <li>Or <button class="btn small" data-act="rescan">🔍 Search this PC again</button></li></ol>`) + `</div>`;
+      <li>Or, if your saves are somewhere unusual: <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button></li>
+      <li>Or <button class="btn small" data-act="rescan">Search this PC again</button></li></ol>`) + `</div>`;
 }
 $("#main").addEventListener("click", e => {
   const a = e.target.closest("[data-act]"); if (!a) return;
@@ -2907,7 +2907,7 @@ function colGroups() {
   if (!has(x => x.asp2)) hide.add("asp2");
   return [
     ["base", null, COLS.filter(c => !hide.has(c[0]))],
-    ["asp", "showAsp", [["asp_points", "Asp. Points", "num", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]]],
+    ["asp", "showAsp", [["asp_points", "Reward points", "num", "Aspiration reward points: what the Sim can spend in the Aspiration Rewards catalog. From your save."]]],
     ["sk", "showSkills", SKILLS.map(([k, n]) => ["sk_" + k, n, "sk", `${n} skill (0–10), from your save.`])],
     ["pe", "showPers", TRAITS.map(([k, n, o]) => ["pe_" + k, n, "sk", `${n} personality points (0 = ${o}, 10 = ${n}).`])],
     ["more", "showMore", MORE_COLS.filter(([k]) => has(x => moreValue(x, k)))],
@@ -3219,10 +3219,10 @@ function renderInner(flashChanges) {
       + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. The game saves these households with the rest of the neighborhood, so the tracker follows them as usual.">${icon} ${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
       + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open="${fam.id}" title="You played another household while this one was up next. Click to choose what to do.">⏭ Skipped · choose…</button>` : "")
       + (real && rot().skipped?.includes(fam.id) ? `<button class="tag grey" data-rot-open="${fam.id}" title="Sitting out this round. Click to undo it in Rotation.">⏭ Sitting out this round</button>` : "")
-      + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open="${fam.id}" title="Not in the rotation until you add them back. Click to open Rotation.">🚫 Left out of the rotation</button>` : "")
+      + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open="${fam.id}" title="Not in the rotation until you add them back. Click to open Rotation.">Left out of the rotation</button>` : "")
       + `<span class="hh-meta">${shown.length} Sim${shown.length === 1 ? "" : "s"}${real && fam.household && lastPlayed(fam) ? ` · played ${ago(lastPlayed(fam).at)}${lastPlayed(fam).secs ? ` for ${dur(lastPlayed(fam).secs).replace("about ", "")}` : ""}` : ""}${real && rot().up_next === fam.id ? ` · <b>▶ up next</b>` : ""}</span>`
       + (fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="Household notes">📝 <span class="count">${fnotes}</span></button>`
-                : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes">＋ Household Note</button>` : "")
+                : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes">＋ Household note</button>` : "")
       + (fundsAt >= 1 ? `</th><td class="num${fundsFlash}">${real ? money(fam.funds) : ""}</td>` + (C.length - fundsAt - 1 > 0 ? `<td colspan="${C.length - fundsAt - 1}"></td>` : "")
                       : `${real ? ` <span class="hh-meta">· ${money(fam.funds)}</span>` : ""}</th>`) + `</tr>`;
     for (const s of sortSims(shown)) {
@@ -3427,7 +3427,7 @@ async function loadHistory(subject, check, el = $("#dBody"), noOldLink = false) 
     const fam = subject.startsWith("family:");
     const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}&limit=600${fam ? "&pics=1" : "&past=1"}`);
     if (check()) el.innerHTML = feedHtml(changes, false)
-      + (noOldLink ? "" : `<p class="hint">Played before the tracker? <button class="btn link small" data-old-copies type="button">📥 Add history from old copies</button></p>`);
+      + (noOldLink ? "" : `<p class="hint">Played before the tracker? <button class="btn link small" data-old-copies type="button">Add history from old copies</button></p>`);
   } catch (e) { if (check()) el.innerHTML = `<p class="hint">Couldn't load the history: ${esc(e.message)} Try again in a moment.</p>`; }
 }
 
@@ -3604,18 +3604,18 @@ const NEEDS = [["hunger", "Hunger"], ["comfort", "Comfort"], ["bladder", "Bladde
 function liveHtml(s) {
   const l = liveFor(s.guid);
   if (!l?.needs) return gameOpen && playingNow?.where === "lot" && !liveNow && s.playable && !s.dead && !s.gone
-    ? `<p class="hint live-missing">Needs and mood while you play come from TS2 Extender and the tracker bridge (Custom content → Game mods).</p>` : "";
+    ? `<p class="hint live-missing">Needs and mood while you play come from TS2 Extender and the Live link (Custom content → Game mods).</p>` : "";
   const bar = (label, v) => v == null ? "" : `<span class="lbl">${label}</span><span class="bar need${v < -30 ? " low" : v < 20 ? " mid" : ""}" title="${v} on the game's scale from −100 to 100"><i style="width:${Math.round((v + 100) / 2)}%"></i></span><span class="val">${v < -30 ? "Low" : v < 60 ? "OK" : "Full"}</span>`;
   return `<h3 class="sec"><span class="live-dot" aria-hidden="true"></span>Live from the game</h3><div class="bars">`
     + bar("Mood", l.mood) + NEEDS.map(([k, label]) => bar(label, l.needs[k])).join("") + `</div>`
-    + `<p class="hint">Right now in your game, read every few seconds through the tracker bridge (TS2 Extender). While ${esc(s.first || "this Sim")} is on the lot, the skills, personality and other details below are live too; when you save, the save takes over again.</p>`;
+    + `<p class="hint">Right now in your game, read every few seconds through the Live link (TS2 Extender). While ${esc(s.first || "this Sim")} is on the lot, the skills, personality and other details below are live too; when you save, the save takes over again.</p>`;
 }
 /* Every lot in the neighborhood (and its attached areas): who lives where, and what each lot is. */
 $("#lotsBtn").onclick = () => data && openPanel({kind: "lots"});
 $("#mapLots").onclick = () => data && openPanel({kind: "lots"});
 function renderLotsPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">🏘</span><div class="d-title"><h2 id="dName">Lots</h2><p>Every lot in ${esc(data.name)}, and who lives where</p></div>` + closeBtn;
-  $("#dActions").innerHTML = `<button class="btn small" id="lotsMap">🗺 Open the map</button>`; setTabs([]);
+  $("#dActions").innerHTML = `<button class="btn small" id="lotsMap">Open the map</button>`; setTabs([]);
   $("#lotsMap").onclick = () => openMap();
   const lots = data.lots || [];
   const story = data.about ? `<p class="about-text">📖 ${esc(data.about)}</p>` : "";
@@ -3635,7 +3635,7 @@ function renderLotsPanel() {
     return list.length ? `<h3 class="sec">${title} <span class="count">${list.length}</span></h3><ul class="lot-list">` + list.map(l => `<li><b>${esc(l.name || "A lot")}</b>`
       + ` <small>${esc([l.kind, areaName(l.area)].filter(Boolean).join(" · "))}</small>`
       + (who(l).length ? `<div>${who(l).map(f => `<button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button>`).join(", ")}</div>` : "")
-      + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + (l.type !== 9 ? ` <button class="simlink" data-map-lot="${l.id}">📍 On the map</button>` : "") + `</li>`).join("") + `</ul>` : "";
+      + (l.desc ? `<div class="hint">${esc(l.desc)}</div>` : "") + (l.type !== 9 ? ` <button class="simlink" data-map-lot="${l.id}">On the map</button>` : "") + `</li>`).join("") + `</ul>` : "";
   }).join("") + `<p class="hint">Read from your save (lot names, types and descriptions). Lot values aren't stored in the save, so they can't be shown.</p>`;
 }
 /* ================= Looks: your own pretty / ugly rating ================= */
@@ -3695,7 +3695,7 @@ async function openLookalikes(guid) {
 function lookalikeHtml(s) {
   const st = panel.look;
   if (!st || st.guid !== s.guid) return "";
-  const head = `<section class="lookalike" aria-label="Sims with a similar face"><h3>👯 Sims with a face like ${esc(s.first)}'s</h3>`;
+  const head = `<section class="lookalike" aria-label="Sims with a similar face"><h3>Sims with a face like ${esc(s.first)}'s</h3>`;
   if (st.busy) return head + progHtml(st.pct || 0, st.text || "Comparing faces") + `<button class="btn small" data-lk-close>Cancel</button></section>`;
   const r = st.res || {};
   const close = `<button class="btn small link" data-lk-close>Close</button>`;
@@ -3869,7 +3869,7 @@ const iconicMemes = L => L[5].length ? `<ul class="memes">${L[5].map(m => `<li>$
 function iconicFact(s) {
   const L = iconicOf(s);
   if (!L) return "";
-  return `<div class="fact wide"><b>✨ Iconic</b><span><b>${esc(L[1])}</b> (${esc(L[0])}). ${L[4] === "game" ? "" : "<i>What fans make of them:</i> "}${esc(L[3])}`
+  return `<div class="fact wide"><b>Iconic</b><span><b>${esc(L[1])}</b> (${esc(L[0])}). ${L[4] === "game" ? "" : "<i>What fans make of them:</i> "}${esc(L[3])}`
     + (L[5].length ? `<br><small class="hint">Fan memes</small>${iconicMemes(L)}` : "") + `</span></div>`;
 }
 $("#famousBtn").onclick = () => data && openPanel({kind: "guides", tab: "legends"});
@@ -3911,7 +3911,7 @@ function renderLocalStars(body, sims) {
   // households living on a lot (not waiting in the Family Bin), richest first
   const rich = data.families.filter(f => f.household && f.lot && f.funds > 0).sort((a, b) => b.funds - a.funds).slice(0, 3);
   body.innerHTML = block("👥 Most friends", top(live, s => friends.get(s.guid) || 0), v => `${v} friend${v === 1 ? "" : "s"}`, "Sims who count the most others as friends.")
-    + (rich.length ? `<h3 class="sec">💰 Richest households</h3><div class="chips">` + rich.map(f => `<button class="who-chip" data-family="${f.id}"><span class="face icon" aria-hidden="true">🏠</span><span><b>The ${esc(f.name)} household</b><small>§${f.funds.toLocaleString()}</small></span></button>`).join("") + `</div>` : "")
+    + (rich.length ? `<h3 class="sec">Richest households</h3><div class="chips">` + rich.map(f => `<button class="who-chip" data-family="${f.id}"><span class="face icon" aria-hidden="true">🏠</span><span><b>The ${esc(f.name)} household</b><small>§${f.funds.toLocaleString()}</small></span></button>`).join("") + `</div>` : "")
     + block("🏆 At the top of their career", live.filter(s => +s.level >= 10 && !/retire/i.test(`${s.career} ${s.job}`)).map(s => [s, 1]).slice(0, 12), (v, s) => s.job || s.career || "Top of their career")
     + block("🌳 Biggest families", top(sims, s => desc.get(s.guid) || 0), v => `${v} descendant${v === 1 ? "" : "s"}`, "Founders whose children, grandchildren and beyond are in this neighborhood.")
     + block("⭐ Most aspiration points", top(live, s => +s.asp_points || 0), v => `${v.toLocaleString()} points`)
@@ -4009,37 +4009,37 @@ function ccFilesHtml(f) {
   return `<div class="files">` + files.map((x, k) => `<div class="cc-file">📄 <span>${esc(x)}</span>`
       + (f.order ? ` <small class="hint">${k === files.length - 1 ? "read last · probably wins" : `read ${nth(k + 1)}`}</small>` : "")
       + ccUsedChip(x)
-      + ` <button class="btn link small" data-cc-what="${esc(x)}" aria-expanded="false" title="A picture from the file's own texture, and what kind of item it is">👁 What is it?</button>`
-      + ` <button class="btn link small" data-cc-show="${esc(x)}" title="Open the folder with this file picked out">📂 Show in File Explorer</button>`
+      + ` <button class="btn link small" data-cc-what="${esc(x)}" aria-expanded="false" title="A picture from the file's own texture, and what kind of item it is">What is it?</button>`
+      + ` <button class="btn link small" data-cc-show="${esc(x)}" title="Open the folder with this file picked out">Show in File Explorer</button>`
       + ccSourceChip(x)
-      + ` <button class="btn link small" data-cc-aside="${esc(x)}" title="Move it out of Downloads into the tracker's backup folder (Undo puts it back)">📦 Put aside</button>`
-      + (f.order && files.length > 1 ? ` <button class="btn link small" data-cc-keep="${esc(x)}" title="Put aside the other files here, keep this one">✔ Keep only this one</button>` : "")
+      + ` <button class="btn link small" data-cc-aside="${esc(x)}" title="Move it out of Downloads into the tracker's backup folder (Undo puts it back)">Put aside</button>`
+      + (f.order && files.length > 1 ? ` <button class="btn link small" data-cc-keep="${esc(x)}" title="Put aside the other files here, keep this one">Keep only this one</button>` : "")
       + `<div class="cc-what" hidden></div><div class="cc-src" hidden></div></div>`).join("") + `</div>` + ccAffectsHtml(files) + ccFixHtml(f);
 }
 /* Where each file came from (ccsources.py): a page linked by the player, or remembered when the tracker installed it. */
 let ccSrc = {sources: {}, update: {state: "idle"}}, ccCheck = null;
 function ccSourceChip(x) {
   const e = ccSrc.sources[x];
-  return ` <button class="btn link small" data-cc-src="${esc(x)}" aria-expanded="false" title="${e ? esc("From " + e.title) : "Link it to the page you got it from, to check for updates"}">🔗 ${e ? (e.page ? "Mod The Sims" : "Linked") : "Where's it from?"}</button>`;
+  return ` <button class="btn link small" data-cc-src="${esc(x)}" aria-expanded="false" title="${e ? esc("From " + e.title) : "Link it to the page you got it from, to check for updates"}">${e ? (e.page ? "Mod The Sims" : "Linked") : "Where's it from?"}</button>`;
 }
 function ccSourcePanel(x) {
   const e = ccSrc.sources[x], stem = x.split(/[\\/]/).pop().replace(/\.package$/i, "").replace(/[_-]+/g, " ");
   const find = `https://duckduckgo.com/?q=${encodeURIComponent("site:modthesims.info " + stem)}`;
   return e ? `<p>From <a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>${e.page ? ` · linked ${esc(when(e.linked))}` : " (updates are only checked on Mod The Sims)"}</p>`
-      + `<p class="cc-src-btns">${e.page ? `<button class="btn small" data-cc-pics="${e.page}">🖼 Pictures from the page</button>` : ""}`
-      + `<button class="btn small" data-cc-manual="${esc(x)}" title="Pick an update you downloaded yourself: it's checked first, and this file is put aside (Undo puts it back)">📥 Install an update I downloaded…</button>`
+      + `<p class="cc-src-btns">${e.page ? `<button class="btn small" data-cc-pics="${e.page}">Pictures from the page</button>` : ""}`
+      + `<button class="btn small" data-cc-manual="${esc(x)}" title="Pick an update you downloaded yourself: it's checked first, and this file is put aside (Undo puts it back)">Install an update I downloaded…</button>`
       + `<button class="btn link small" data-cc-unlink="${esc(x)}">Unlink</button></p><div class="cc-pics"></div>`
     : `<label class="cc-link">The page you got it from <input type="url" placeholder="https://modthesims.info/d/…" data-cc-url="${esc(x)}"></label>`
-      + `<p class="cc-src-btns"><button class="btn small primary" data-cc-dolink="${esc(x)}">🔗 Link</button>`
+      + `<p class="cc-src-btns"><button class="btn small primary" data-cc-dolink="${esc(x)}">Link</button>`
       + `<a class="btn small" href="${esc(find)}" target="_blank" rel="noopener noreferrer" title="Searches the web for this file's name on Mod The Sims, in your browser">🔎 Find it on Mod The Sims</a>`
-      + `<button class="btn small" data-cc-manual="${esc(x)}">📥 Install an update I downloaded…</button></p>`
+      + `<button class="btn small" data-cc-manual="${esc(x)}">Install an update I downloaded…</button></p>`
       + `<p class="hint">Mod The Sims pages can be checked for updates. Files from other sites keep their link, so you can find them again.</p>`;
 }
 /* Updates: checked only when you press the button; got ready (downloaded, unpacked and checked) before anything changes. */
 function ccUpdatesHtml() {
   const links = Object.values(ccSrc.sources).filter(e => e.page);
   const u = ccSrc.update;
-  let out = links.length || ccCheck ? `<div class="cc-updates"><button class="btn small" data-cc-check>🔄 Check for updates</button> <small class="hint">${links.length ? `${new Set(links.map(e => e.page)).size} Mod The Sims page${new Set(links.map(e => e.page)).size === 1 ? "" : "s"} linked. Only checked when you press this.` : ""}</small>` : "";
+  let out = links.length || ccCheck ? `<div class="cc-updates"><button class="btn small" data-cc-check>Check for updates</button> <small class="hint">${links.length ? `${new Set(links.map(e => e.page)).size} Mod The Sims page${new Set(links.map(e => e.page)).size === 1 ? "" : "s"} linked. Only checked when you press this.` : ""}</small>` : "";
   if (u.state === "running") out += progHtml(u.progress != null ? u.progress * 100 : null, u.text || "Getting the update ready");
   if (u.state === "error") out += `<p class="cc-bad">⚠ ${esc(u.error)}</p>`;
   if (ccCheck) {
@@ -4098,17 +4098,17 @@ async function ccAskBackup() {
 function ccArchiveHtml() {
   if (!ccArch) return "";
   const a = ccArch.archive, b = ccArch.backups, job = ccArch.job;
-  let out = `<section class="cc-group cc-keep"><h3>🗄 Mod Archive <span class="count">${a.length}</span></h3>`
+  let out = `<section class="cc-group cc-keep"><h3>Mod Archive <span class="count">${a.length}</span></h3>`
     + `<p>Mods you put aside that can't be downloaded again (from another site, of unknown origin, or from a page that's gone) are kept here for good instead of being thrown away${a.length ? ` (${mb(a.reduce((n, e) => n + e.size, 0))})` : ""}.</p>`
     + (a.length ? `<ul class="cc-keep-list">` + a.map(e => `<li><b>${esc(e.name)}</b> <small class="hint">${esc(e.source ? e.source.title : "where it came from isn't known")} · kept ${esc(when(e.at))}${e.reason ? ` · ${esc(e.reason)}` : ""}</small>`
         + ` <button class="btn link small" data-arch-restore="${esc(e.id)}" title="Copy it back into Downloads (the kept copy stays; Undo takes it out again)">↩ Put back in Downloads</button>`
-        + ` <button class="btn link small" data-arch-delete="${esc(e.id)}" data-arch-name="${esc(e.name)}">🗑 Delete</button></li>`).join("") + `</ul>` : `<p class="hint">Nothing here yet.</p>`)
-    + `</section><section class="cc-group cc-keep"><h3>💾 Mod-list backups <span class="count">${b.length}</span></h3>`
+        + ` <button class="btn link small" data-arch-delete="${esc(e.id)}" data-arch-name="${esc(e.name)}">Delete</button></li>`).join("") + `</ul>` : `<p class="hint">Nothing here yet.</p>`)
+    + `</section><section class="cc-group cc-keep"><h3>Mod-list backups <span class="count">${b.length}</span></h3>`
     + (job?.state === "running" ? progHtml(job.pct ?? null, job.files ? "Making a backup of your mods and their list" : "Making a backup of your mod list") : job?.state === "error" ? `<p class="cc-bad">⚠ ${esc(job.error)}</p>` : "")
     + (b.length ? `<ul class="cc-keep-list">` + b.map(x => `<li><b>${esc(when(x.made))}</b> <small class="hint">${x.count} files · ${x.with_files ? `mods and list, ${mb(x.size)}` : "the list only"}</small>`
         + ` <button class="btn link small" data-bk-restore="${esc(x.name)}" data-bk-files="${x.with_files ? 1 : ""}">${x.with_files ? "↩ Put back what's missing" : "🔍 What's missing now?"}</button>`
-        + ` <button class="btn link small" data-bk-delete="${esc(x.name)}">🗑 Delete</button></li>`).join("") + `</ul>` : `<p class="hint">No backups yet.</p>`)
-    + `<p class="cc-src-btns"><button class="btn small" data-bk-new="files">💾 Back up my mods and the list now</button><button class="btn small" data-bk-new="list">📝 Back up the list only</button>`
+        + ` <button class="btn link small" data-bk-delete="${esc(x.name)}">Delete</button></li>`).join("") + `</ul>` : `<p class="hint">No backups yet.</p>`)
+    + `<p class="cc-src-btns"><button class="btn small" data-bk-new="files">Back up my mods and the list now</button><button class="btn small" data-bk-new="list">Back up the list only</button>`
     + `<small class="hint">${ccArch.choice === "no" ? "You chose no automatic backup. " : ""}Backups stay until you delete them.</small></p></section>`;
   return out;
 }
@@ -4130,7 +4130,7 @@ async function ccArchiveClick(e) {
   const bkNew = t.closest("[data-bk-new]");
   if (bkNew) {
     try { await api("/api/ccarchive", {instance: ccInst, action: "backup", files: bkNew.dataset.bkNew === "files"}); } catch (err) { return toast(err.message, true); }
-    toast("💾 Making a backup…"); setTimeout(() => ccRefresh(false), 1500); return true;
+    toast("Making a backup…"); setTimeout(() => ccRefresh(false), 1500); return true;
   }
   const bkDel = t.closest("[data-bk-delete]");
   if (bkDel) {
@@ -4143,7 +4143,7 @@ async function ccArchiveClick(e) {
     let miss;
     try { miss = (await api(`/api/ccarchive?instance=${ccInst}&missing=${encodeURIComponent(bkRes.dataset.bkRestore)}`)).missing; } catch (err) { return toast(err.message, true); }
     const list = miss.slice(0, 20).map(r => `<li>${esc(r[0])}</li>`).join("") + (miss.length > 20 ? `<li>…and ${miss.length - 20} more</li>` : "");
-    if (!miss.length) { toast("✅ Nothing's missing: everything in that backup is in Downloads."); return true; }
+    if (!miss.length) { toast("Nothing's missing: everything in that backup is in Downloads."); return true; }
     if (!bkRes.dataset.bkFiles) {
       await ask({title: `${miss.length} file${miss.length === 1 ? " is" : "s are"} missing or different now`, ok: "OK", html: `<ul class="ask-list">${list}</ul><p>This backup only has the list, so the tracker can't put them back, but it tells you what to look for.</p>`});
       return true;
@@ -4159,9 +4159,9 @@ async function ccArchiveClick(e) {
 }
 /* A one-click fix for the findings that have an obvious one (it only ever puts files aside; Undo puts them back). */
 function ccFixHtml(f) {
-  if (f.extra?.length) return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.extra))}" data-cc-why="extra copies">📦 Put aside the ${f.extra.length} extra cop${f.extra.length === 1 ? "y" : "ies"}</button></p>`;
+  if (f.extra?.length) return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.extra))}" data-cc-why="extra copies">Put aside the ${f.extra.length} extra cop${f.extra.length === 1 ? "y" : "ies"}</button></p>`;
   if (["broken", "wrong_game", "sims2pack", "archive", "program", "missing_mesh"].includes(f.kind) && f.files.length)
-    return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.files))}" data-cc-why="${esc(CC_KIND[f.kind]?.[1] || f.kind)}">📦 Put ${f.files.length === 1 ? "it" : `all ${f.files.length}`} aside</button></p>`;
+    return `<p class="cc-fix"><button class="btn small" data-cc-fix="${esc(JSON.stringify(f.files))}" data-cc-why="${esc(CC_KIND[f.kind]?.[1] || f.kind)}">Put ${f.files.length === 1 ? "it" : `all ${f.files.length}`} aside</button></p>`;
   return "";
 }
 /* Put files aside: only on a click, only with the game closed; a file a neighborhood uses needs a second, clear yes. */
@@ -4181,7 +4181,7 @@ async function ccAside(files, why) {
     j = await aside({confirm_used: true});
     if (!j || j.used) return;
   }
-  toast(`📦 Put aside ${j.moved} file${j.moved === 1 ? "" : "s"}. ↩ Undo is at the top.`);
+  toast(`Put aside ${j.moved} file${j.moved === 1 ? "" : "s"}. ↩ Undo is at the top.`);
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
 }
@@ -4193,7 +4193,7 @@ function ccModsHtml() {
   const n = o.actions.filter(a => a.kind === "aside").length, added = o.actions.filter(a => a.kind === "install").length;
   return `<div class="banner cc-changes" role="status">🗂 <div><b>${added ? `You installed ${added} file${added === 1 ? "" : "s"}${n ? ` and put aside ${n}` : ""}` : `You put aside ${n} file${n === 1 ? "" : "s"}`} on ${esc(when(o.made))}.</b> ${n === 1 ? "The file put aside is" : "Files put aside are"} kept in <code>${esc(o.folder)}</code>, so nothing is lost.`
     + ` ${ccMods.played ? "You've played since: if everything looked right, clear the backups." : "Play a little to check everything looks right, then come back here (the tracker asks when the game closes)."}`
-    + `<div class="cc-change-btns"><button class="btn small" data-cc-undo>↩ Undo: put everything back</button><button class="btn small primary" data-cc-works>✅ Everything works: clear the backups</button></div></div></div>`;
+    + `<div class="cc-change-btns"><button class="btn small" data-cc-undo>↩ Undo: put everything back</button><button class="btn small primary" data-cc-works>Everything works: clear the backups</button></div></div></div>`;
 }
 async function ccUndo() {
   if (!await ask({title: "Put everything back?", ok: "↩ Undo", html: "<p>Every file this change put aside goes back into Downloads, exactly as it was. The game must be closed.</p>"})) return;
@@ -4278,7 +4278,7 @@ function ccAffectsHtml(files) {
 function ccEmpty(st) {
   return `<div class="banner good">✅ <div><b>No custom content in this game.</b> There's no Downloads folder in ${esc(st.game)}, so nothing to check.</div></div>`
     + `<p class="hint">Custom content (.package files, often downloaded as .zip or .rar) goes in a folder called <b>Downloads</b> here: <code>${esc(st.folder)}</code>. Once there's some, this page checks it all, says what each file is, and helps you tidy and update it safely.</p>`
-    + `<p><button class="btn small" type="button" data-cc-tour>🎓 Take the custom content tour</button></p>`
+    + `<p><button class="btn small" type="button" data-cc-tour>Take the custom content tour</button></p>`
     + ccGameModsHtml(st.game_mods);   // mods next to the game's program are there with or without a Downloads folder
 }
 document.addEventListener("click", e => { if (e.target.closest("[data-cc-tour]")) { $("#ccClose")?.click(); startTour("cc"); } });
@@ -4311,7 +4311,7 @@ function renderCc() {
       + list.slice(0, 50).map(f => `<div class="cc-item ${f.level}">`
         + ccFilesHtml(f)
         + `<p>${esc(f.detail)}</p>`
-        + (f.why ? `<details class="cc-why"><summary>🏁 Why that one probably wins</summary><p>${esc(f.why)}</p><p>${esc(f.how)}</p></details>` : "")
+        + (f.why ? `<details class="cc-why"><summary>Why that one probably wins</summary><p>${esc(f.why)}</p><p>${esc(f.how)}</p></details>` : "")
         + `<p class="what">👉 ${esc(f.what)}</p>`
         + (f.items?.length ? `<details><summary>What exactly (${f.items.length})</summary><ul>${f.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "")
         + `</div>`).join("")
@@ -4319,7 +4319,7 @@ function renderCc() {
   }).join("") || (r.findings.length ? `<p class="hint">Nothing matches.</p>` : "");
   html += `<p class="hint" style="margin-top:18px">Read from <code>${esc(r.folder)}</code>${st.finished ? `, ${esc(when(st.finished))}` : ""}. Checking only reads these files. The tracker only moves one when you click 📦 Put aside, ⬇ Update or ↩ Put back, and never deletes one: you can undo each change.
     Files load in alphabetical order, and when two mods change the same thing the one loading last usually wins.</p>
-    <button class="btn small" data-cc="start">🔎 Check again</button>` + ccArchiveHtml();
+    <button class="btn small" data-cc="start">Check again</button>` + ccArchiveHtml();
   const hadFocus = document.activeElement?.id === "ccQ";
   $("#ccBody").innerHTML = html;
   if (hadFocus) { const i = $("#ccQ"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
@@ -4339,7 +4339,7 @@ $("#ccBody").addEventListener("click", async e => {
     const rel = dolink.dataset.ccDolink, url = dolink.closest(".cc-src").querySelector("[data-cc-url]").value.trim();
     if (!url) return toast("Paste the page's address first.", true);
     dolink.disabled = true;
-    try { const r = await api("/api/ccsources", {instance: ccInst, action: "link", files: [rel], url}); if (r.error) throw new Error(r.error); toast(`🔗 Linked to ${r.source.title}`); }
+    try { const r = await api("/api/ccsources", {instance: ccInst, action: "link", files: [rel], url}); if (r.error) throw new Error(r.error); toast(`Linked to ${r.source.title}`); }
     catch (err) { toast(err.message, true); }
     try { ccSrc = await api(`/api/ccsources?instance=${ccInst}`); } catch {}
     return renderCc();
@@ -4906,7 +4906,7 @@ async function mapPng() {
     a.download = `${(MAP.areas.find(x => x.key === MAP.area)?.name || data.name).replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Neighborhood"} map.png`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    toast("🖼 Saved to your Downloads folder");
+    toast("Saved to your Downloads folder");
   }, "image/png");
 }
 $("#mapPng").onclick = mapPng;
@@ -4940,7 +4940,7 @@ async function loadStory(s, body = $("#dBody")) {
         + s.memories.map(([m, o]) => `<li>${esc(m.replace(" - ", " · "))}${o && nm(o) && o !== s.guid ? ` <span>with ${esc(nm(o))}</span>` : ""}</li>`).join("") + `</ol>` : "")
     + `<h3 class="sec">Milestones</h3>` + (miles.length ? `<ol class="story-miles">${panel.story.miles.map(([d, l]) => `<li><span>${esc(d)}</span> ${esc(l)}</li>`).join("")}</ol>`
       : `<p class="hint">Milestones appear here as you play: birthdays, promotions, partners and more, from each save the tracker sees.</p>`)
-    + `<p><button class="btn small" id="storySave" type="button">📷 Save as a picture</button></p></div>`;
+    + `<p><button class="btn small" id="storySave" type="button">Save as a picture</button></p></div>`;
   $("#storySave").onclick = () => storySave(panel.story);
 }
 function storySave(st) {
@@ -5040,7 +5040,7 @@ function familyBabiesHtml(members) {
     const line = babyLine(m, p);
     if (line) rows.push(`<li><b>${esc(m.first)} &amp; ${esc(p.first)}</b>: ${esc(line)}</li>`);
   }
-  return rows.length ? `<h3 class="sec">👶 Future children (chances)</h3><ul class="babies">${rows.join("")}</ul>` : "";
+  return rows.length ? `<h3 class="sec">Future children (chances)</h3><ul class="babies">${rows.join("")}</ul>` : "";
 }
 /* Last turn: what happened while you played this household last time (from its last play
    session the tracker saw), so you can pick up the story where you left off. */
@@ -5419,7 +5419,7 @@ function persSuggestHtml(a, b) {
   return `<p class="hint" style="margin-top:0">The game gives each baby a random personality: it isn't inherited. If you like to set an inherited one yourself (with SimPE or a similar tool), here's what the parents suggest.</p>`
     + `<table class="pers-sug"><thead><tr><th>Trait</th><th>${esc(a.first)}</th><th>${esc(b.first)}</th><th>Range</th><th>Average</th></tr></thead><tbody>`
     + r.map(t => `<tr><td>${t.hi} / ${t.lo}</td><td>${persOf(a)[t.k] ?? 0}</td><td>${persOf(b)[t.k] ?? 0}</td><td>${t.min}–${t.max}</td><td>${t.avg}</td></tr>`).join("")
-    + `</tbody></table><p><button class="btn small" id="persRoll" type="button">🎲 Roll one within the range</button></p><div id="persRolled"></div>`
+    + `</tbody></table><p><button class="btn small" id="persRoll" type="button">Roll one within the range</button></p><div id="persRolled"></div>`
     + `<p class="hint">Range and Average work like the Range and Fixed modes of ModTheSims' Personality Inheritance Generator; a roll keeps the total between 25 and 35 points, as it does.</p>`;
 }
 function persRollHtml(a, b) {
@@ -5625,7 +5625,7 @@ function f3dHtml(A, B) {
         + `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>`
         + `<span class="f3d-outfit"><select id="f3dOutfit" aria-label="Outfits">${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${(st.outfit || "everyday") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
         + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind for the child at every age (the parents keep their own)">Other outfits</button></span>`
-        + (st.data.first_born ? "" : `<button class="btn primary" id="f3dRoll" title="Another possible child of the same parents (a hairstyle you chose stays)">🎲 Another child</button>`)
+        + (st.data.first_born ? "" : `<button class="btn primary" id="f3dRoll" title="Another possible child of the same parents (a hairstyle you chose stays)">Another child</button>`)
         + (!st.data.first_born ? `<label class="f3d-twins"><input type="checkbox" id="f3dTwins"${st.twins ? " checked" : ""}> Show possible twins</label>` : "")
         + `</div><div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGView"><span class="f3d-glabel" id="f3dGView">View</span>`
         + `<select id="f3dExpr" aria-label="Expression">${F3D_EXPRESSIONS.filter(([k]) => !k || st.data.expressions?.[k]).map(([k, t]) => `<option value="${k}"${(st.expr || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`
@@ -5633,7 +5633,7 @@ function f3dHtml(A, B) {
         + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Show every age at its real size, as in the game (a toddler's head is about two-thirds the size of an adult's)">Real sizes</button>`
         + `<button class="btn small" id="f3dBig" type="button" data-f3d-big="k3" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
         + `<button class="btn small" id="f3dSave" type="button" title="Save all these faces as one picture in your Downloads folder">Save picture</button></div>`)
-    + (st?.data && !st.data.first_born ? `<details class="f3d-pins"${(st.pin || "").replace(/-/g, "") ? " open" : ""}><summary>📌 Choose who a face part comes from</summary>`
+    + (st?.data && !st.data.first_born ? `<details class="f3d-pins"${(st.pin || "").replace(/-/g, "") ? " open" : ""}><summary>Choose who a face part comes from</summary>`
       + `<p class="hint">Each face part comes whole from one parent. Pick one to see the children where it comes from that parent; the rest stay as rolled.</p><div class="f3d-pinrow">`
       + GEN_REGIONS.map((r, i) => `<label>${esc(r === "brow" ? "brow" : r)} <select data-f3d-pin="${i}"><option value="-">Either</option>`
         + [A, B].map(x => `<option value="${x.guid}"${f3dPinOf(st, i) === x.guid ? " selected" : ""}>${esc(x.first)}</option>`).join("") + `</select></label>`).join("")
@@ -5767,18 +5767,18 @@ function f3dShow(d, A, B) {
     + `<div class="f3d-kids" role="list" style="--n:${d.stages.length}">` + d.stages.map((s, i) =>
       `<figure role="listitem"><canvas width="264" height="320" data-f3d="${i}" aria-label="Their ${kid} as ${esc(aAge(s.age))}"></canvas>${big("k" + i, `their ${kid} as ${aAge(s.age)}`)}<figcaption>${esc(s.age)}</figcaption></figure>`).join("")
     + `</div>`
-    + (d.twin ? `<p class="f3d-twinhead">👯 And a possible twin (${d.twin.sex === "f" ? "a girl" : "a boy"}): ${esc(d.twin.hair.toLowerCase())} hair · ${esc(f3dEye(d.twin.eyes))} eyes · ${esc((d.twin.skin_name || "tone " + d.twin.skin).toLowerCase())} skin</p>`
+    + (d.twin ? `<p class="f3d-twinhead">And a possible twin (${d.twin.sex === "f" ? "a girl" : "a boy"}): ${esc(d.twin.hair.toLowerCase())} hair · ${esc(f3dEye(d.twin.eyes))} eyes · ${esc((d.twin.skin_name || "tone " + d.twin.skin).toLowerCase())} skin</p>`
       + `<div class="f3d-kids" role="list" style="--n:${d.twin.stages.length}">` + d.twin.stages.map((s, i) =>
         `<figure role="listitem"><canvas width="264" height="320" data-f3dt="${i}" aria-label="The twin as ${esc(aAge(s.age))}"></canvas>${big("t" + i, `the twin as ${aAge(s.age)}`)}<figcaption>${esc(s.age)}</figcaption></figure>`).join("") + `</div>` : "")
     + `</div>`
-    + `<div class="f3d-desc"><div class="looks">${d.sex === "f" ? "👧 Their daughter" : "👦 Their son"}, at every age · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · ${esc((d.skin_name || "tone " + d.skin).toLowerCase())} skin</div>`
-    + (d.baby ? `<div class="hint">👶 As a baby: ${esc(babyWords(d))}. Every newborn has the same face in the game, so babies only differ by their colours; the faces start at toddler.</div>` : "")
+    + `<div class="f3d-desc"><div class="looks">${d.sex === "f" ? "Their daughter" : "Their son"}, at every age · ${esc(d.hair.toLowerCase())} hair · ${esc(f3dEye(d.eyes))} eyes · ${esc((d.skin_name || "tone " + d.skin).toLowerCase())} skin</div>`
+    + (d.baby ? `<div class="hint">As a baby: ${esc(babyWords(d))}. Every newborn has the same face in the game, so babies only differ by their colours; the faces start at toddler.</div>` : "")
     + (d.carries?.hair || d.carries?.eyes ? `<div class="hint">Also carries ${[d.carries.hair ? `${esc(d.carries.hair.toLowerCase())} hair` : "", d.carries.eyes ? `${esc(d.carries.eyes.toLowerCase())} eyes` : ""].filter(Boolean).join(" and ")} (hidden, for their own children)</div>` : "")
     + reg
     + (d.dominant?.length ? `<div class="hint">Dominant face parts (favoured in their own children): ${esc(d.dominant.join(", "))}</div>` : "")
     + (d.custom && Object.keys(d.custom).length ? `<div class="hint">Custom ${esc(Object.keys(d.custom).join(" and "))} colour: drawn with the nearest game colour.</div>` : "")
     + `<small class="hint">${d.first_born ? "A copy of their first child's genes and face; boy or girl is still 50/50."
-      : "The game's real baby will be one of these possibilities: it rolls them with its own dice at the birth. 🎲 Another child shows another."}</small></div>`;
+      : "The game's real baby will be one of these possibilities: it rolls them with its own dice at the birth. Another child shows another."}</small></div>`;
   const ref = f3dRef(d);
   for (const v of f3dViews) try { v.close(); } catch {}
   const views = f3dViews = [...out.querySelectorAll("canvas[data-f3d]")].map((c, i) => f3dView(c, d.stages[i], ref))
@@ -6331,7 +6331,7 @@ function lookalikesHtml(A, B) {
       + (note ? `<p class="hint" style="margin:4px 0 0">${note}</p>` : "")
       + (picks.length ? picks.map(c => `<div class="lookalike"><small>Like <button class="simlink" data-open-sim="${c.x.guid}">${esc(fullName(c.x))}</button>, ${c.why}`
           + `${c.x.genes.hair[0] === look.h && c.x.genes.eyes?.[0] === look.e ? "" : c.x.genes.hair[0] === look.h ? " (same hair)" : " (same eyes)"}</small>${strip(c.x)}</div>`).join("")
-        : `<p class="hint" style="margin:4px 0 0">Nobody in the family has this look yet. It would be a first!</p>`) + `</div>`;
+        : `<p class="hint" style="margin:4px 0 0">Nobody in the family has this look yet.</p>`) + `</div>`;
   }).join("");
   return body ? `<p class="hint" style="margin-top:0">Relatives who share each likely look, with every life-stage picture the tracker has of them (click one to see it bigger). It's a family resemblance: for the face itself, see the 3D faces above.</p>` + body : "";
 }
@@ -6389,7 +6389,7 @@ function renderMatchPanel() {
   if (!panel.guid) return renderMatchPicker();
   const s = simsByGuid().get(panel.guid);
   if (!s) return closePanel(true);
-  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">💍 A partner for ${esc(s.first || fullName(s))}</h2><p>${esc(whereText(s))} · single Sims ${esc(s.first)} could date or marry</p></div>` + closeBtn;
+  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">A partner for ${esc(s.first || fullName(s))}</h2><p>${esc(whereText(s))} · single Sims ${esc(s.first)} could date or marry</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" data-open-sim="${s.guid}">${esc(s.first || "This Sim")}'s details</button><button class="btn small" data-match-pick>Choose someone else</button>`;
   setTabs([]);
   if (!canDate(s)) { $("#dBody").innerHTML = `<div class="empty"><h2>Not old enough yet</h2>Teens can date teens, and young adults and older can date each other.</div>`; return; }
@@ -6462,7 +6462,7 @@ function notesHtml(subject, who, famId) {
     + `<textarea id="noteText" maxlength="20000" placeholder="Write a note about ${esc(who)}… stories, birthdays, plans, anything you like"></textarea>`
     + `<div class="pics" id="notePicked" style="margin-top:8px"></div>`
     + `<div class="row"><span class="hint" style="margin:0">Tip: press Ctrl + Enter to add it.</span><span class="spacer"></span>`
-    + (anyPics ? `<button class="btn" id="notePicsBtn" title="Add photos from Storytelling mode and family albums">📷 Add Photos</button>` : "")
+    + (anyPics ? `<button class="btn" id="notePicsBtn" title="Add photos from Storytelling mode and family albums">Add photos</button>` : "")
     + `<button class="btn primary" id="noteAdd">Add Note</button></div><div id="notePicker"></div></div>`
     + (list.length ? `<ul class="notes">${list.map(noteItem).join("")}</ul>`
                    : `<div class="empty" style="padding:30px 10px">No notes yet.<br>Notes are kept in the tracker, never in your game.</div>`);
@@ -6724,7 +6724,7 @@ async function oldCopies() {
       if (r.cancelled) return oldCopies();
       d.close();
       if (r.message) return toast(r.message, true);
-      toast(`📥 ${r.copies} cop${r.copies === 1 ? "y" : "ies"} read (${fmt(r.from)} to ${fmt(r.to)}): ${r.added.toLocaleString()} changes added to History`);
+      toast(`${r.copies} cop${r.copies === 1 ? "y" : "ies"} read (${fmt(r.from)} to ${fmt(r.to)}): ${r.added.toLocaleString()} changes added to History`);
       if (panel) renderPanel();
       if ($("#statsview").classList.contains("show")) openStats();
     } catch (e) { d.close(); toast(e.message, true); }
@@ -6751,7 +6751,7 @@ function describe(c) {
     case "new": return "Appeared in your save";
     case "gone": return c.new ? "Left the save (moved away, deleted or merged)" : "Came back to the save";
     case "dead": return c.new === "Yes" ? "Died 🕊" : "Came back to life";
-    case "event":   // seen in the game through the tracker bridge (bridge 3)
+    case "event":   // seen in the game through the Live link (bridge 3)
       if (c.old === "shrink") return `🛋 Sim Shrink visit${c.new ? ` at ${esc(c.new)}` : ""} <span class="hint">(seen in the game)</span>`;
       if (c.old === "aspiration") return `🧪 Re-Nu-You? ${esc(c.new)} <span class="hint">(aspiration changed in the game)</span>`;
       if (c.old === "aspiration_free") return `🎓 Aspiration changed: ${esc(c.new)} <span class="hint">(University's free sophomore change)</span>`;
@@ -6964,20 +6964,20 @@ async function renderHealthPanel() {
       ? `<div class="banner" role="status">⚠ <div><b>${warns.length} thing${warns.length > 1 ? "s" : ""} worth a look.</b> Nothing here stops you playing, but keep a backup before changing anything.</div></div>`
       : `<div class="banner good">✅ <div><b>All good.</b> Nothing worrying found in ${esc(data.name)}.</div></div>`;
   if (bk) html += `<p class="hint">💾 ${bk.backups.length ? `Last backup of ${esc(data.name)}: ${when(bk.backups[0].made)}.` : `No backup of ${esc(data.name)} yet.`} `
-    + `<button class="btn link small" data-open-versions style="padding:0">🗂 Versions &amp; Backups →</button></p>`;
+    + `<button class="btn link small" data-open-versions style="padding:0">Versions &amp; Backups →</button></p>`;
   if (data.saved_by) html += `<p class="hint">🎮 ${esc(data.name)} was last saved by ${esc(data.saved_by.game)}${data.saved_by.version ? ` (version ${esc(data.saved_by.version)})` : ""}.</p>`;
   if (findings && findings.length) html += `<h3 class="sec">${esc(data.name)}</h3>` + findings.map(findingHtml).join("");
   if (loc.length) html += `<h3 class="sec">Your game folder</h3>` + loc.map(findingHtml).join("");
-  html += `<h3 class="sec">🧵 Custom content</h3><div id="ccBox">${panel.cc ? ccHtml(panel.cc) : `<p class="hint" style="margin-top:0">Checks whether any Sim's hair,
+  html += `<h3 class="sec">Custom content</h3><div id="ccBox">${panel.cc ? ccHtml(panel.cc) : `<p class="hint" style="margin-top:0">Checks whether any Sim's hair,
     clothes or accessories come from custom content that's missing from your Downloads folder, and what that folder holds. It only reads files.</p>
-    <button class="btn small" id="ccRun" type="button">🔎 Check custom content</button>`}</div>
+    <button class="btn small" id="ccRun" type="button">Check custom content</button>`}</div>
     <p class="hint">For everything in your Downloads folder (damaged files, mods that clash, missing meshes and textures, duplicates, very large textures):</p>
-    <button class="btn small" id="ccAll" type="button">🧵 Check all my custom content</button>`;
+    <button class="btn small" id="ccAll" type="button">Check all my custom content</button>`;
   html += `<h3 class="sec">About the health check</h3>
     <p class="hint" style="margin-top:0">The tracker looks for the usual signs of a damaged Sims 2 neighborhood: missing or duplicate Sims, broken family trees and
     leftovers from Sims removed with outside tools. It only reads your files and never changes them. EA's own neighborhoods come with a few leftovers,
     so the tracker compares with the game's original copy and marks those as <i>came with the game</i>.</p>
-    <p class="hint">Before fixing anything yourself, close the game and make a backup (🗂 Versions &amp; Backups → 💾 Back Up). If a save does go wrong, you can put a backup back from there.</p>`
+    <p class="hint">Before fixing anything yourself, close the game and make a backup (🗂 Versions &amp; Backups → 💾 Back up). If a save does go wrong, you can put a backup back from there.</p>`
     + (res.checked ? `<p class="hint">Last checked ${when(res.checked)}.</p>` : "");
   $("#dBody").innerHTML = html;
 }
@@ -7026,7 +7026,7 @@ function ccGameModsHtml(gm) {
   if (!gm?.install) return "";
   const fix = gm.fix ? `✅ First-Born fix: ${gm.fix === "official" ? "fixed in your game's version" : gm.fix === "manual" ? "you've said it's fixed another way" : FB_NAME[gm.fix] + " found"}`
     : "☐ First-Born fix not found (see 👶 Baby Planner)";
-  return `<section class="cc-group"><h3>🎮 Game mods (in the game folder) <span class="count">${gm.mod_files.length}</span></h3>`
+  return `<section class="cc-group"><h3>Game mods (in the game folder) <span class="count">${gm.mod_files.length}</span></h3>`
     + `<p>Mods that go next to the game's program instead of in Downloads. ${esc(fix)}.</p>`
     + (gm.mod_files.length ? `<ul>${gm.mod_files.map(f => `<li><code>${esc(f.name)}</code> <small class="hint">${esc(when(f.modified))}</small></li>`).join("")}</ul>` : `<p class="hint">None found.</p>`)
     + gmManageHtml(gm)
@@ -7036,18 +7036,18 @@ function ccGameModsHtml(gm) {
 function gmManageHtml(gm) {
   if (!gm?.install || !gm.location) return "";
   const n = gm.note || {}, br = gm.bridge || {}, b = (act, t, extra = "") => `<button class="btn small" type="button" data-gm="${act}"${extra}>${t}</button>`;
-  let h = `<h4>🧩 TS2 Extender</h4>`;
+  let h = `<h4>TS2 Extender</h4>`;
   if (gm.interrupted) h += `<div class="banner" role="alert">⚠ <div>A TS2 Extender change was interrupted. ${b("finish", "Finish putting it back")}</div></div>`;
   if (gm.blocked) {   // this edition doesn't start with TS2 Extender: nothing to install, only Undo if it's there
     h += `<div class="banner" role="${gm.extender ? "alert" : "status"}">⚠ <div>${esc(gm.blocked)}${gm.extender ? " <b>It's installed here now: undo it below to get the game starting again.</b>" : ""}
-      Without it there's no tracker bridge (no live needs or game events) for this game. For the First-Born fix, Sims2RPC works with the Ultimate Collection.</div></div>`;
+      Without it there's no Live link (no live needs or game events) for this game. For the First-Born fix, Sims2RPC works with the Ultimate Collection.</div></div>`;
   } else if (gm.extender) {
     h += `<p>Installed${n.installed ? `: version <b>${esc(n.installed)}</b>${n.version_from === "tracker" ? " (installed by the tracker)" : ""}` : " (the tracker can't tell which version)"}.`
       + (gm.latest ? ` Latest: ${esc(gm.latest.version)} <small class="hint">(checked ${esc(when(gm.latest.checked))})</small>.` : "") + `</p>`
       + `<p>${b("latest", "Check for the latest version")} ${n.kind === "update" ? b("doit", `⬆ Update to ${esc(n.latest)}…`) : ""}
          <details style="display:inline-block"><summary class="btn small">More</summary> ${b("doit", "Reinstall the latest…")}</details></p>`;
-    h += `<p><b>Tracker bridge:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.current === false ? `<b>A newer bridge comes with this tracker</b> (it adds live needs and details). ${b("bridge-on", "Update the bridge")} ` : ""}${b("bridge-off", "Turn off")}`
-      : `off. ${b("bridge-on", "Add the tracker bridge")}`}
+    h += `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.current === false ? `<b>A newer Live link comes with this tracker</b> (it adds live needs and details). ${b("bridge-on", "Update the Live link")} ` : ""}${b("bridge-off", "Turn off")}`
+      : `off. ${b("bridge-on", "Add the Live link")}`}
       <br><small class="hint">A small read-only script (TS2Tracker.lua) for TS2 Extender: the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships as you play; you can also type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
   } else {
     h += `<p>${gm.rpc ? "You're using Sims2RPC. Its author now recommends TS2 Extender, which works without a launcher." : "Not installed."} ${b("doit", gm.rpc ? "Switch to TS2 Extender…" : "Install it for me…")} ${b("what", "What it fixes")}</p>`;
@@ -7070,7 +7070,7 @@ function ccHtml(r) {
       + `<ul>${miss.map(m => `<li>${m.guid && simsByGuid().get(m.guid) ? `<button class="simlink" data-open-sim="${esc(m.guid)}">${esc(m.name)}</button>` : esc(m.name)}`
       + ` <small class="hint">${m.parts.length} missing part${m.parts.length === 1 ? "" : "s"}</small></li>`).join("")}</ul>`
     : `<div class="banner good">✅ <div><b>No missing custom content.</b> Every part your Sims use is in the game or your Downloads folder.</div></div>`)
-    + `<p class="hint">${lines.map(esc).join("<br>")}</p><button class="btn small" id="ccRun" type="button">🔎 Check again</button>`;
+    + `<p class="hint">${lines.map(esc).join("<br>")}</p><button class="btn small" id="ccRun" type="button">Check again</button>`;
 }
 $("#dBody").addEventListener("click", e => { if (e.target.closest("#ccAll") && panel?.kind === "health") openCc(); });
 $("#dBody").addEventListener("click", async e => {
@@ -7200,26 +7200,26 @@ async function renderSettingsPanel() {
         <label class="sr" for="ln-${i.id}">Name</label><input class="name" id="ln-${i.id}" value="${esc(i.label)}" maxlength="80" data-inst-label="${i.id}" title="Click to rename">
         <div class="path">${esc(i.path)}<br>${(e => e ? esc(e) + " · " : "")(instances.find(x => x.id === i.id)?.edition)}${i.hood_count} neighborhood${i.hood_count === 1 ? "" : "s"} · ${i.available ? "folder found" : "⚠ folder not found right now"} · ${i.source === "manual" ? "added by you" : "found automatically"}</div>
         <div class="btns"><label class="switch"><input type="checkbox" data-inst-watch="${i.id}" ${i.enabled ? "checked" : ""}> Watch for new saves</label>
-        <span class="spacer"></span>${i.available ? `<button class="btn small" data-inst-open="${i.id}">📂 Open folder</button>` : ""}
+        <span class="spacer"></span>${i.available ? `<button class="btn small" data-inst-open="${i.id}">Open folder</button>` : ""}
         <button class="btn small" data-inst-hide="${i.id}" title="Hide this folder from the tracker. Nothing is deleted.">Hide</button></div></div>`).join("")
     + (hidden.length ? `<details style="margin:4px 0 12px"><summary class="hint" style="cursor:pointer">${hidden.length} hidden folder${hidden.length > 1 ? "s" : ""}</summary>`
         + hidden.map(i => `<div class="loc-row off"><b>${esc(i.label)}</b><div class="path">${esc(i.path)}</div><button class="btn small" data-inst-unhide="${i.id}">Show again</button></div>`).join("") + `</details>` : "")
-    + `<div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-act2="add-loc">➕ Add a Sims 2 folder…</button>
+    + `<div class="btns" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-act2="add-loc">Add a Sims 2 folder…</button>
        <button class="btn" data-act2="rescan" ${deep.running ? "disabled" : ""}>${deep.running ? "Searching this PC…" : "🔍 Search this PC again"}</button></div>${deep.running ? progHtml(null, "Searching this PC's drives for Sims 2 saves (a minute or two)") : ""}
        <p class="hint">${deep.last ? "Last full search: " + when(deep.last) + ". " : ""}The tracker searches your drives about once a week, reading folder names only.</p>`;
   $("#dBody").innerHTML = lookHtml() + `<h3 class="sec">Neighborhood backups &amp; versions</h3>
     <p style="margin:0 0 8px">Backups, their settings, and other versions of your neighborhoods now have their own screen.</p>
-    <button class="btn primary" data-open-versions>🗂 Open Versions &amp; Backups</button>
+    <button class="btn primary" data-open-versions>Open Versions &amp; Backups</button>
     <h3 class="sec">Updates</h3>
     <div id="updBox"><p class="hint" style="margin-top:0">Checking…</p></div>
     <h3 class="sec">Reminders</h3>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pacifierChk" ${store.get("pacifierOff", false) ? "" : "checked"}> 🍼 Remind me to roll the pacifier when the game opens</label>
     <p class="hint" style="margin:2px 0 0 26px">Helps new babies get their own looks instead of copying an older sibling.</p>
-    <h3 class="sec">📱 Phone view</h3>
+    <h3 class="sec">Phone view</h3>
     <div id="phoneBox"><p class="hint" style="margin-top:0">Checking…</p></div>
     ${st.portable ? `<h3 class="sec">Shortcuts</h3>
     <p style="margin:0 0 8px">Start the tracker from your desktop or the Start menu, without opening its folder.</p>
-    <button class="btn" data-act2="shortcuts">🖥 Add Desktop &amp; Start Menu Shortcuts</button>` : ""}`
+    <button class="btn" data-act2="shortcuts">Add desktop and Start menu shortcuts</button>` : ""}`
     + gamesHtml + packsHtml(st) + `
     <h3 class="sec">Your data</h3>
     <p style="margin:0">Your notes, heirs, custom goals, history and photos are kept in:</p>
@@ -7436,8 +7436,8 @@ function spaceHtml(sp) {
   const rows = [["💾", "Backups", sp.backups, [sp.kept && `${vSize(sp.kept)} kept because something went missing`, sp.safety && `${vSize(sp.safety)} made before a restore`].filter(Boolean).join(", ")],
     ["📦", "Stored versions", sp.versions, ""], ["🗃", "Your notes, history and pictures", sp.db, sp.daily ? `plus ${vSize(sp.daily)} of daily safety copies` : ""],
     ["🪟", "The tracker window's browser files", sp.window, ""], ["🧊", "3D faces index", sp.f3d, ""]];
-  const tidy = [sp.kept_extra > 0 && `<button class="btn small" data-ver-tidy="kept" data-size="${Number(sp.kept_extra)}">🧹 Clear older kept backups (${vSize(sp.kept_extra)})</button>`,
-    sp.orphans > 0 && `<button class="btn small" data-ver-tidy="orphans" data-size="${Number(sp.orphans)}">🧹 Clear backups of neighborhoods that are gone (${vSize(sp.orphans)})</button>`].filter(Boolean);
+  const tidy = [sp.kept_extra > 0 && `<button class="btn small" data-ver-tidy="kept" data-size="${Number(sp.kept_extra)}">Clear older kept backups (${vSize(sp.kept_extra)})</button>`,
+    sp.orphans > 0 && `<button class="btn small" data-ver-tidy="orphans" data-size="${Number(sp.orphans)}">Clear backups of neighborhoods that are gone (${vSize(sp.orphans)})</button>`].filter(Boolean);
   return `<div class="space-list"><h4>What's using space</h4>${rows.filter(r => r[2]).map(([ic, t, n, note]) =>
       `<div class="row"><span>${ic} ${t}${note ? `<small>${esc(note)}</small>` : ""}</span><b>${vSize(n)}</b></div>`).join("")}`
     + (sp.free != null ? `<div class="row"><span>Free on this drive</span><b>${vSize(sp.free)}</b></div>` : "")
@@ -7445,9 +7445,9 @@ function spaceHtml(sp) {
 }
 function verWhereHtml(r, h) {
   const row = (icon, title, path, what, extra = {}) => `<div class="row"><span>${icon} <b>${title}</b><small>${esc(path || "")}</small></span>`
-    + `<button class="btn small" data-ver-open="${what}"${extra.home ? ` data-home="${esc(extra.home)}"` : ""}>📂 Open</button></div>`;
+    + `<button class="btn small" data-ver-open="${what}"${extra.home ? ` data-home="${esc(extra.home)}"` : ""}>Open</button></div>`;
   const gh = h?.home || r.hoods.find(x => x.live)?.home;
-  return `<div class="ver-where"><h3>📍 Where everything is kept</h3>`
+  return `<div class="ver-where"><h3>Where everything is kept</h3>`
     + (r.game_folder && gh ? row("🎮", h ? `${esc(h.hood)} in your game` : "Your game's neighborhoods", h ? `${r.game_folder}\\${h.folder}` : r.game_folder, "game", {home: gh}) : "")
     + row("📦", "Stored versions", r.folder, "versions")
     + row("💾", "Backups", r.backups_folder, "backups")
@@ -7460,16 +7460,16 @@ function verHoodHtml(h, r) {
   let html = `<button class="btn link small" data-ver-home="" style="padding:0 0 8px">‹ All neighborhoods</button>`
     + `<h3 class="ver-title">${esc(h.hood)} <span class="tag grey" title="This neighborhood's folder in your game's Neighborhoods folder">${esc(h.folder)}</span></h3>`
     + verHowHtml(h)
-    + `<h3 class="sec">🎮 In your game now</h3>`;
+    + `<h3 class="sec">In your game now</h3>`;
   html += h.live ? verCard(h, h.live, true, locked)
     : `<div class="ver-card gone-card"><b>Nothing in your game right now.</b><p class="hint">${h.maxis
         ? `Get a brand-new ${esc(h.hood)}, as it came with the game, or put a stored version back below.`
         : "Put a stored version back below to play it again."}</p>`
       + (h.maxis ? `<div class="kind-grid">${kindHtml("maxis", `data-ver-act="maxis-fresh" data-home="${esc(h.home)}"`, {why: locked ? (r.game ? "Close The Sims 2 first" : "Another change is running") : "",
           what: "Copies a brand-new one into your game, as it came with the game.", game: "Your stored versions aren't changed", fx: "ok"})}</div>` : "") + `</div>`;
-  html += `<h3 class="sec">📦 Stored in the tracker <span class="count">${h.stored.length}</span></h3>`;
+  html += `<h3 class="sec">Stored in the tracker <span class="count">${h.stored.length}</span></h3>`;
   html += h.stored.length ? `<p class="hint ver-stored-note">Waiting safely in the tracker. Choose <b>▶ Put in My Game…</b> to play one; the version in your game is stored in its place.</p>` + h.stored.map(v => verCard(h, v, false, locked)).join("")
-    : `<p class="hint" style="margin-top:0">None yet. Choose <b>📦 New Version</b> above to make one${h.maxis ? `. <b>🏭 Fresh Maxis Start</b> also stores the one you're playing here` : ""}.</p>`;
+    : `<p class="hint" style="margin-top:0">None yet. Choose <b>New version</b> above to make one${h.maxis ? `. <b>Fresh Maxis Start</b> also stores the one you're playing here` : ""}.</p>`;
   return html;
 }
 function verCard(h, v, live, locked) {
@@ -7483,32 +7483,32 @@ function verCard(h, v, live, locked) {
       + ["backup", "version", "maxis"].map(k => kindHtml(k, `data-ver-act="${{backup: "backup-live", version: "newver", maxis: "maxis"}[k]}" data-key="${esc(v.key)}"`,
           {why: why(k), name: k === "backup" && v.busy ? "Backing up…" : null})).join("") + `</div>`
     : `<button class="btn small primary" data-ver-act="switch" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="Swap this version into your game. The one there now is stored first.">▶ Put in My Game…</button>`
-      + `<button class="btn small" data-ver-act="backup-stored" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="A safety snapshot of this stored version. Nothing is changed.">💾 Back Up</button>`
-      + `<span class="spacer" style="flex:1"></span><button class="btn small link danger" data-ver-act="delete" data-key="${esc(v.key)}"${r_jobRunning() ? " disabled" : ""} title="Delete this stored version (you'll be asked to type its name)">🗑 Delete…</button>`;
+      + `<button class="btn small" data-ver-act="backup-stored" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="A safety snapshot of this stored version. Nothing is changed.">Back up</button>`
+      + `<span class="spacer" style="flex:1"></span><button class="btn small link danger" data-ver-act="delete" data-key="${esc(v.key)}"${r_jobRunning() ? " disabled" : ""} title="Delete this stored version (you'll be asked to type its name)">Delete…</button>`;
   const bk = v.backups.length
     ? `<ul class="bk-list">${v.backups.map(b => `<li data-bk-row="${esc(b.name)}"><div class="bk-top"><b>${esc(when(b.made))}</b>${/\(before restoring\)/.test(b.name) ? ` <span class="tag grey" title="Made automatically just before a backup was put back. Never cleared out by itself.">before a restore</span>` : ""}${/ \(kept\)\.zip$/.test(b.name) ? ` <span class="tag warn" title="Kept because Sims or households in it were missing from the backup made after it. Never cleared out by itself.">🛡 kept</span>` : ""}`
         + `<span class="hint" style="margin:0 0 0 auto">${vSize(b.size)}</span></div><div class="bk-acts">`
         + (canCheck ? `<button class="btn link small" data-ver-check="${esc(b.name)}" title="See whether any Sims, households or family links in this backup are missing now">Check</button>` : "")
-        + `<button class="btn link small" data-ver-act="frombk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""} title="Makes a separate version from this backup. ${esc(v.name)} isn't changed.">📦 New Version from This…</button>`
+        + `<button class="btn link small" data-ver-act="frombk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""} title="Makes a separate version from this backup. ${esc(v.name)} isn't changed.">New version from this…</button>`
         + `<button class="btn link small" data-ver-act="restore" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${dis} title="Turns ${esc(v.name)} back to how it was then (a backup of how it is now is made first)">↩ Restore…</button>`
         + `<button class="btn link small danger" data-ver-act="delbk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""} title="Delete this backup (it goes to the Recycle Bin)" aria-label="Delete the backup from ${esc(when(b.made))}">🗑</button></div></li>`).join("")}</ul>`
       + (canCheck ? `<div id="bkCheck"></div>` : "")
-    : `<p class="hint" style="margin:4px 0 0">No backups of this version yet.${live ? " Choose 💾 Back Up above, or turn on automatic backups in Backup settings below." : ""}</p>`;
+    : `<p class="hint" style="margin:4px 0 0">No backups of this version yet.${live ? " Choose 💾 Back up above, or turn on automatic backups in Backup settings below." : ""}</p>`;
   return `<div class="ver-card${live ? " live" : ""}" data-ver-card="${esc(v.key)}">
     <div class="ver-head"><span class="ver-badge">${live ? "▶ In your game" : "📦 Stored"}</span>
       <label class="sr" for="vn-${esc(v.key)}">Name of this version</label><input class="vname" id="vn-${esc(v.key)}" value="${esc(v.name)}" maxlength="80" data-ver-rename="${esc(v.key)}" title="Click to rename this version"></div>
     <div class="ver-meta">${esc(meta)}${!live && v.made_from ? `<br>${esc(v.made_from)}` : ""}</div>
     ${!live && !v.present ? `<p class="hint" style="color:var(--danger)">⚠ This version's folder is missing from the tracker's Neighborhood Versions folder.</p>` : ""}
     <div class="ver-btns">${btns}</div>
-    ${v.history?.length ? `<details class="ver-bk" data-ver-bk="hist~${esc(v.key)}"><summary>🕘 History of this version <span class="count">${v.history.length}</span></summary>`
+    ${v.history?.length ? `<details class="ver-bk" data-ver-bk="hist~${esc(v.key)}"><summary>History of this version <span class="count">${v.history.length}</span></summary>`
       + `<ul class="ver-hist">${v.history.map(e => `<li>${esc(e.text)}<small>${esc(when(e.at))}</small></li>`).join("")}</ul></details>` : ""}
-    <details class="ver-bk" data-ver-bk="${esc(v.key)}"><summary>💾 Backups of this version <span class="count">${v.backups.length}</span></summary>${bk}
-      <div class="ver-btns" style="margin-top:6px">${v.present !== false ? `<button class="btn link small" data-ver-open="version" data-key="${esc(v.key)}" title="Show this version's neighborhood folder in File Explorer">📂 Version's Files</button>` : ""}<button class="btn link small" data-ver-open="backups" data-key="${esc(v.key)}" title="Show this version's backups folder in File Explorer">📂 Backups Folder</button></div></details></div>`;
+    <details class="ver-bk" data-ver-bk="${esc(v.key)}"><summary>Backups of this version <span class="count">${v.backups.length}</span></summary>${bk}
+      <div class="ver-btns" style="margin-top:6px">${v.present !== false ? `<button class="btn link small" data-ver-open="version" data-key="${esc(v.key)}" title="Show this version's neighborhood folder in File Explorer">Version's files</button>` : ""}<button class="btn link small" data-ver-open="backups" data-key="${esc(v.key)}" title="Show this version's backups folder in File Explorer">Backups Folder</button></div></details></div>`;
 }
 const r_jobRunning = () => !!verData?.job?.running;
 function verSettingsHtml(r) {
   const last = Object.values(r.last || {}).filter(x => x && Date.now() / 1000 - x.at < 3600 && (!x.ok || x.copy_error)).pop();
-  return `<details class="ver-bk" data-ver-bk="~settings" style="margin-top:18px"><summary>⚙ Backup settings</summary>
+  return `<details class="ver-bk" data-ver-bk="~settings" style="margin-top:18px"><summary>Backup settings</summary>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="bkAuto" ${r.auto ? "checked" : ""}> Back up automatically after you play</label>
     <p class="hint" style="margin:2px 0 10px 26px">Once the game is closed, for every neighborhood you saved.</p>
     <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Keep the newest <select id="bkKeep" class="bk-keep">${[1, 2, 3, 5, 10].map(n => `<option ${n === r.keep ? "selected" : ""}>${n}</option>`).join("")}</select> backup${r.keep === 1 ? "" : "s"} of each version</label>
@@ -7520,7 +7520,7 @@ function verSettingsHtml(r) {
     ${r.copy_dir ? `<p class="hint" style="margin:2px 0 0;overflow-wrap:anywhere">${esc(r.copy_dir)}</p>` : ""}
     <p class="hint" style="margin:2px 0 10px">Also keeps each new backup on another drive, a USB stick or OneDrive, in case this PC's drive ever fails.</p>
     ${last ? `<p class="hint" style="color:var(--danger)">⚠ ${esc(last.copy_error || last.message)}</p>` : ""}
-    <p class="hint" style="margin-bottom:0">Only the oldest automatic and 💾 Back Up backups are cleared out. Stored versions are never removed by themselves. Of the backups made before a restore, and the ones kept because something went missing, the newest 3 of each stay and older ones go to the Recycle Bin.</p></details>`;
+    <p class="hint" style="margin-bottom:0">Only the oldest automatic and 💾 Back up backups are cleared out. Stored versions are never removed by themselves. Of the backups made before a restore, and the ones kept because something went missing, the newest 3 of each stay and older ones go to the Recycle Bin.</p></details>`;
 }
 
 /* Start a change and follow it until it's done. */
@@ -7582,7 +7582,7 @@ async function verAction(btn) {
       let r = await api(`/api/backup/${encodeURIComponent(key)}`, {});
       if (r.game && await sure("Back up while the game is open?", "A backup is safest with the game closed, or at least not while it's saving.", "Back up anyway"))
         r = await api(`/api/backup/${encodeURIComponent(key)}`, {anyway: true});
-      if (r.started) toast("💾 Backing up… Your game isn't changed, and you can keep using the tracker");
+      if (r.started) toast("Backing up… Your game isn't changed, and you can keep using the tracker");
       if (r.busy) toast("A backup is already being made");
       if (panel?.kind === "versions") renderVersionsPanel();
     } catch (e) { toast(e.message, true); }
@@ -7593,7 +7593,7 @@ async function verAction(btn) {
     const safety = n => /\(before restoring\)/.test(n) ? " · made before a restore" : "";
     const opt = (val, title, sub, on) => `<label class="ask-opt"><input type="radio" name="nvFrom" value="${esc(val)}"${on ? " checked" : ""}><span><b>${esc(title)}</b><small>${esc(sub)}</small></span></label>`;
     const sp = spaceCheck(v.size || 0);
-    const done = ask({title: `📦 New version of ${h.hood}`, ok: "Make the New Version", blocked: sp.blocked,
+    const done = ask({title: `📦 New version of ${h.hood}`, ok: "Make the new version", blocked: sp.blocked,
       html: `<p>A second, separate copy of ${hoodName} that you can swap into your game and play whenever you like. It gets its own notes, history and backups.</p>
              <p class="safe-note">✓ <b>${esc(v.name)}</b> isn't changed or deleted, and stays in your game. Nothing is swapped.</p>
              <div class="ask-label">Make it from:</div><div class="ask-list">`
@@ -7616,7 +7616,7 @@ async function verAction(btn) {
              <ol style="margin:0 0 10px;padding-left:20px"><li><b>${esc(v.name)}</b> is taken out of your game and stored here as a version, with its notes, history and backups. <b>It isn't deleted.</b></li>
              <li>A brand-new ${hoodName} is copied into your game from the game's own original files.</li>
              <li>To go back, choose <b>▶ Put in My Game</b> on the stored version.</li></ol>
-             <p class="warnbox" style="margin-bottom:0">⇄ This swaps the neighborhood in your game. If you only want a safety copy, cancel and choose 💾 Back Up; to keep a copy alongside, choose 📦 New Version.</p>`,
+             <p class="warnbox" style="margin-bottom:0">⇄ This swaps the neighborhood in your game. If you only want a safety copy, cancel and choose 💾 Back up; to keep a copy alongside, choose 📦 New version.</p>`,
       input: {label: "Name for the version being stored", value: v.name === h.hood ? `${v.name} (my game, ${today})` : v.name}});
     if (name) verRun({action: "maxis", home: key, store_as: name});
     return;
@@ -7644,7 +7644,7 @@ async function verAction(btn) {
     const sp = spaceCheck((v.size || 0) * 0.7 + b.size * 2.5);
     const ok = await ask({title: "Restore this backup?", ok: "Restore the Backup", danger: true, blocked: sp.blocked,
       html: `<p class="warnbox">⚠ This replaces <b>${esc(v.name)}</b>${live ? " in your game" : ""} with the backup from <b>${esc(when(b.made))}</b>. Anything played in this version since then will be gone from it.</p>
-             <p>To be safe, the tracker first makes a backup of how it is now, so you can change your mind. If you'd rather keep both, cancel and choose <b>📦 New Version from This…</b> instead.</p>` + sp.html});
+             <p>To be safe, the tracker first makes a backup of how it is now, so you can change your mind. If you'd rather keep both, cancel and choose <b>New version from this…</b> instead.</p>` + sp.html});
     if (ok) verRun({action: "restore", key, backup: b.name});
     return;
   }
@@ -7654,13 +7654,13 @@ async function verAction(btn) {
       html: `<p>The backup of <b>${esc(v.name)}</b> from <b>${esc(when(b.made))}</b> goes to the Recycle Bin. Nothing in your game or in any version is changed.</p>`
         + (only ? `<p class="warnbox">⚠ It's the only backup of ${esc(v.name)}. Without it, there's nothing to go back to if something goes wrong.</p>` : "")});
     if (!ok) return;
-    try { await api("/api/versions", {action: "delete_backup", key, backup: b.name}); toast("🗑 Backup moved to the Recycle Bin"); renderVersionsPanel(); refreshHoodCounts(); }
+    try { await api("/api/versions", {action: "delete_backup", key, backup: b.name}); toast("Backup moved to the Recycle Bin"); renderVersionsPanel(); refreshHoodCounts(); }
     catch (e) { toast(e.message, true); }
     return;
   }
   if (act === "frombk") {
     const sp = spaceCheck(b.size * 2.5);
-    const name = await ask({title: "📦 New version from this backup", ok: "Make the New Version", blocked: sp.blocked,
+    const name = await ask({title: "📦 New version from this backup", ok: "Make the new version", blocked: sp.blocked,
       html: `<p>The backup from <b>${esc(when(b.made))}</b> becomes a second, separate version of ${hoodName} that you can swap in and play, with the notes and history from up to then.</p>
              <p class="safe-note">✓ <b>${esc(v.name)}</b> isn't changed or deleted${live ? ", and stays in your game" : ""}. The backup is kept too.</p>` + spaceCheck(b.size * 2.5).html,
       input: {label: "Name for the new version", value: `${h.hood} (backup ${vDate(b.made)})`}});
@@ -7681,7 +7681,7 @@ $("#dBody").addEventListener("click", async e => {
       html: kept ? `<p>For each neighborhood, the newest backup kept because something went missing stays. Older ones (${vSize(+td.dataset.size)}) go to the Recycle Bin.</p>`
                  : `<p>These backups belong to neighborhoods the tracker no longer has (${vSize(+td.dataset.size)}). They go to the Recycle Bin.</p>`});
     if (!ok) return;
-    try { const res = await api("/api/versions", {action: "tidy", what: td.dataset.verTidy}); toast(`🧹 ${res.moved} moved to the Recycle Bin`); renderVersionsBody(); }
+    try { const res = await api("/api/versions", {action: "tidy", what: td.dataset.verTidy}); toast(`${res.moved} moved to the Recycle Bin`); renderVersionsBody(); }
     catch (err) { toast(err.message, true); }
     return;
   }
@@ -7715,7 +7715,7 @@ $("#dBody").addEventListener("keydown", e => { if (panel?.kind === "versions" &&
 $("#dBody").addEventListener("click", async e => {
   if (panel?.kind !== "versions") return;
   if (e.target.closest("#bkCopyPick")) {
-    try { const r = await api("/api/backup-settings", {copy_dir: "pick"}); if (r.ok) toast("📁 New backups will also be copied there"); renderVersionsPanel(); }
+    try { const r = await api("/api/backup-settings", {copy_dir: "pick"}); if (r.ok) toast("New backups will also be copied there"); renderVersionsPanel(); }
     catch (err) { toast(err.message, true); }
   } else if (e.target.closest("#bkCopyOff")) {
     sure("Stop copying backups?", "New backups stay only in the tracker's own folder. Copies already made are kept.", "Stop copying").then(yes => yes && api("/api/backup-settings", {copy_dir: null}).then(() => { toast("Stopped copying backups"); renderVersionsPanel(); }).catch(err => toast(err.message, true)));
@@ -7737,7 +7737,7 @@ function backupCheckHtml(r, made) {
   const bad = r.missing.length + r.lost_households.length + links.length;
   const li = arr => `<ul class="bk-found">${arr.map(x => `<li>${x}</li>`).join("")}</ul>`;
   return `<div class="bk-result"><h4>Backup from ${esc(when(made))} compared with now</h4>`
-    + (bad ? `<div class="banner" role="status">⚠ <div><b>Some things in this backup are missing now.</b> If that's not what you expected, this backup still has them: use <b>↩ Restore…</b> to put it back, or <b>📦 New Version from This…</b> to keep it alongside.</div></div>`
+    + (bad ? `<div class="banner" role="status">⚠ <div><b>Some things in this backup are missing now.</b> If that's not what you expected, this backup still has them: use <b>↩ Restore…</b> to put it back, or <b>New version from this…</b> to keep it alongside.</div></div>`
            : `<div class="banner good">✅ <div><b>Nothing missing.</b> Every Sim and household in this backup is still in your neighborhood, and their family links match.</div></div>`)
     + `<p class="hint">In the backup: ${r.then.sims} Sims in ${r.then.households} households. Now: ${r.now.sims} Sims in ${r.now.households} households${r.new ? ` (${r.new} new since)` : ""}.</p>`
     + (r.missing.length ? `<h4>Sims missing now</h4>` + li(r.missing.map(x => `<b>${esc(x.name)}</b> <span class="hint">${esc([x.age, x.household && x.household + " household"].filter(Boolean).join(" · "))}</span>`)) : "")
@@ -7801,10 +7801,10 @@ function renderHelpPanel() {
   $("#dBody").innerHTML = `<div class="help">
     <nav class="help-toc" aria-label="Help topics"><button class="chip-btn" data-help-jump="hg0">Getting started</button><button class="chip-btn" data-help-jump="hg1">Playing</button><button class="chip-btn" data-help-jump="hg2">Family &amp; love</button><button class="chip-btn" data-help-jump="hg3">Neighborhood</button><button class="chip-btn" data-help-jump="hg4">Backups, data &amp; settings</button></nav>
     <h2 class="help-group" id="hg0">Getting started</h2>
-    <h3>📜 History from before the tracker</h3>
-    <p>The first time the tracker reads a neighborhood, it tells each Sim's life so far from the memories the game keeps (born to their parents, first kiss, best friends, weddings, babies, promotions, losses...), in the order they happened, under <b>Before the tracker started</b> in their History tab. The game doesn't keep dates for these, and it leaves out the filler memories it gives generated townies; ready-made families' backstories are marked as the game's own story. If you kept <b>old copies</b> of a neighborhood (copied folders or zips), <b>📥 Add history from old copies</b> (at the bottom of the Timeline and every History tab) reads them as dated snapshots: History gets real dates, Stats gets earlier points and the map earlier steps. Album pictures appear in the Timeline and each household's History on the day they were taken.</p>
-    <h3>🎓 Guided tours</h3>
-    <p>The first time, a short tour shows you around. <b>🎓 Tours</b> in the top-right corner has a tour for every part of the tracker, any time: each one dims the window and points at one part at a time (arrow keys or the buttons; Esc stops). After an update, a window shows what's new since the version you last used, even if you skipped a few, and can show you the new parts.</p>
+    <h3>History from before the tracker</h3>
+    <p>The first time the tracker reads a neighborhood, it tells each Sim's life so far from the memories the game keeps (born to their parents, first kiss, best friends, weddings, babies, promotions, losses...), in the order they happened, under <b>Before the tracker started</b> in their History tab. The game doesn't keep dates for these, and it leaves out the filler memories it gives generated townies; ready-made families' backstories are marked as the game's own story. If you kept <b>old copies</b> of a neighborhood (copied folders or zips), <b>Add history from old copies</b> (at the bottom of the Timeline and every History tab) reads them as dated snapshots: History gets real dates, Stats gets earlier points and the map earlier steps. Album pictures appear in the Timeline and each household's History on the day they were taken.</p>
+    <h3>Guided tours</h3>
+    <p>The first time, a short tour shows you around. <b>Tours</b> in the top-right corner has a tour for every part of the tracker, any time: each one dims the window and points at one part at a time (arrow keys or the buttons; Esc stops). After an update, a window shows what's new since the version you last used, even if you skipped a few, and can show you the new parts.</p>
     <h3>Progress bars</h3>
     <p>Anything that takes more than a moment (reading your neighborhoods the first time, 3D faces, comparing faces, checking custom content, backups, downloading an update) shows a bar saying what it's doing, with a percentage whenever the tracker can tell how far it has got, or a moving stripe when it can't.</p>
     <h3>It updates by itself</h3>
@@ -7814,18 +7814,18 @@ function renderHelpPanel() {
     <p>The tracker finds The Sims 2 on your PC by itself, including the Ultimate Collection, the Legacy Collection (Steam or EA app), older versions, backups and copies on other drives. Each one is a separate <b>game folder</b>. Switch between them with the 🎮 button at the top left.</p>
     <p>Switch neighborhoods with the round buttons next to it. Custom neighborhoods and copies are all picked up. If two have the same name, their folder name (like N004) is shown too. A greyed-out one isn't in your game folder right now, but the tracker still remembers it.</p>
     <p>Saves somewhere unusual? Use <b>🎮 ▾ → Add a Sims 2 folder…</b> and pick the folder that has a <i>Neighborhoods</i> folder inside.</p>
-    <p><button class="btn small primary" id="tourAgain" type="button">🎓 Guided tours</button> A short tour of every part of the tracker; also in the top-right corner, any time.</p>
+    <p><button class="btn small primary" id="tourAgain" type="button">Guided tours</button> A short tour of every part of the tracker; also in the top-right corner, any time.</p>
     <h3>Keyboard shortcuts</h3>
     <p>When you're not typing in a box: <b>/</b> search · <b>R</b> Rotation · <b>N</b> Timeline · <b>T</b> Family Tree · <b>B</b> Baby Planner · <b>P</b> Find a Partner · <b>A</b> Album · <b>L</b> Lots · <b>M</b> Map · <b>I</b> Iconic · <b>S</b> Stats · <b>G</b> Guides · <b>H</b> Health Check · <b>?</b> this help · <b>Esc</b> closes a panel. In a panel's tabs, the arrow keys move between them. Press <b>Tab</b> once on a new page for "Skip to the table". Hold <b>Ctrl</b> and press <b>+</b> or <b>−</b> to change the text size.</p>
-    <h3>🗺 Neighborhood map</h3>
-    <p><b>🗺 Map</b> draws the neighborhood from your save: its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Drag to move around, scroll or use <b>+</b> and <b>−</b> to zoom. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did. The <b>time slider</b> goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; earlier lot pictures come from your backups. <b>▶ Play</b> runs through it like a film.</p>
-    <h3>💖 Looks: rating Sims pretty or ugly</h3>
-    <p>The <b>Looks</b> column lets you rate any Sim <b>💖 pretty</b> or <b>👎 ugly</b> with one click (click again to clear), handy for going through townies to find ones you'd like to play with. On a Sim's page, <b>👯 Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save (not skin, hair or make-up: many townies share one of the game's ready-made face shapes), so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Show ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>
+    <h3>Neighborhood map</h3>
+    <p><b>Map</b> draws the neighborhood from your save: its land, water, roads, bridges, trees and every lot, the way the game's camera sees it. Areas attached to it (University, Downtown, shopping districts, holiday spots, the secret society, the magic realm) have their own tabs. Drag to move around, scroll or use <b>+</b> and <b>−</b> to zoom. Click a lot for the game's own picture of it, who lives there, and its whole history: every household that lived there and what happened while they did. The <b>time slider</b> goes back through each save that moved someone in or out (and your backups, for earlier ones), showing who lived where then; earlier lot pictures come from your backups. <b>▶ Play</b> runs through it like a film.</p>
+    <h3>Looks: rating Sims pretty or ugly</h3>
+    <p>The <b>Looks</b> column lets you rate any Sim <b>💖 pretty</b> or <b>👎 ugly</b> with one click (click again to clear), handy for going through townies to find ones you'd like to play with. On a Sim's page, <b>Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save (not skin, hair or make-up: many townies share one of the game's ready-made face shapes), so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Show ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>
     <h3>Sorting and moving columns</h3>
     <p>Click a column's heading to sort the Sims in each household by it: again to reverse, a third time for rotation order. Households stay in your rotation order. Drag a heading to put the column where you like (or select it and use <b>Alt</b> + the arrow keys). Right-click a heading, or its <b>⋯</b>, to read what the column is, sort, move or hide it. <b>Columns ▾ → Put the columns back in the usual order</b> undoes moves.</p>
     <p><b>Settings → Look and comfort → Table rows</b> makes the rows 32, 40 or 48 pixels tall. A small dot marks something that changed in the last save: select it for that Sim's History.</p>
-    <h3>✨ Iconic Sims</h3>
-    <p><b>✨ Iconic</b> lists the fan favourites by town: Bella Goth and the Pleasantview gang, Strangetown's oddballs, Tybalt and Mercutio, Natasha Una, Stella Terrano, and the townies fans love (Goopy GilsCarbo, Meadow Thayer, Mrs. CrumpleBottom, the Tricou family and more). Each has a short bio (the game's own story, or what fans make of them where the game gives none) and the fan memes about them. Any who live in this neighborhood can be clicked, and their own page says so too. <b>Local stars</b> works out this neighborhood's own celebrities from your save: most friends, richest households, Sims at the top of their career, the founders of the biggest families and the most aspiration points.</p>
+    <h3>Iconic Sims</h3>
+    <p><b>Iconic</b> lists the fan favourites by town: Bella Goth and the Pleasantview gang, Strangetown's oddballs, Tybalt and Mercutio, Natasha Una, Stella Terrano, and the townies fans love (Goopy GilsCarbo, Meadow Thayer, Mrs. CrumpleBottom, the Tricou family and more). Each has a short bio (the game's own story, or what fans make of them where the game gives none) and the fan memes about them. Any who live in this neighborhood can be clicked, and their own page says so too. <b>Local stars</b> works out this neighborhood's own celebrities from your save: most friends, richest households, Sims at the top of their career, the founders of the biggest families and the most aspiration points.</p>
     <h3>Sims and households</h3>
     <p>Click a <b>Sim's name</b> to see everything about them, in tabs: <span class="chip">Overview</span> <span class="chip">Relationships</span> <span class="chip">Notes</span> <span class="chip">History</span> (with a Story view). Their goals are at the top of Overview, and the header has buttons for Looks, Heir, Find a partner and their household; ⋯ has Similar faces and the family tree. Click a <b>household name</b> for the whole household.</p>
     <p>Click a Sim's <b>face</b> to see them at every life stage the tracker has a picture of.</p>
@@ -7840,10 +7840,10 @@ function renderHelpPanel() {
     <h3>Skills, personality and promotions</h3>
     <p>A Sim's <span class="chip">Overview</span> shows their skills, personality, current wants and fears, and exactly what they still need for their <b>next promotion</b> (skills and family friends, straight from the game's career rules). Turn on skill or personality columns for the whole table under <b>Columns ▾</b>.</p>
     <h2 class="help-group" id="hg1">Playing</h2>
-    <h3>🔄 Rotation</h3>
-    <p>🔄 <b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
+    <h3>Rotation</h3>
+    <p><b>Rotation</b> works by itself. A household counts as played when the game saves its lot. A <b>round</b> ends once every household on a lot has been played, and the next one starts with the next household you play. <b>Up next</b> is the next household that hasn't had its turn.</p>
     <p>The main table lists households in rotation order, with each one's number in a circle beside its name (click it to open Rotation). Households are numbered for you in the order you played them last round. To choose your own order, <b>drag households by the ⠿ grip</b> in Rotation (or use ▲▼). <b>Use the automatic order</b> on Rotation's <span class="chip">Settings</span> tab goes back to the automatic numbering. Family-bin households are left out until they move in.</p>
-    <p><b>Households living away from home</b> (at a University, Downtown, a shopping district or another attached area) are labelled in the main table, for example <b>🎓 At university</b>, and Show ▾ → <b>Where they live</b> shows one area at a time. On Rotation's <span class="chip">Settings</span> tab, choose whether they stay in the rotation, take turns in a rotation of their own, or are left out while they're away.</p>
+    <p><b>Households living away from home</b> (at a University, Downtown, a shopping district or another attached area) are labelled in the main table, for example <b>At university</b>, and Show ▾ → <b>Where they live</b> shows one area at a time. On Rotation's <span class="chip">Settings</span> tab, choose whether they stay in the rotation, take turns in a rotation of their own, or are left out while they're away.</p>
     <p><b>Skipping:</b> if you play someone else while a household is up next, the tracker notices and flags it <span class="tag warn">⏭ Skipped</span> in Rotation and the main table. You can keep them up next, move them to the end, skip them this round, or leave them out. Each household's ⋯ menu in Rotation (and the <b>Rotation ⋯</b> button on its Household page) has the same choices: <b>Skip this round</b> sits it out of this round only (it comes back by itself next round), <b>Move to the end</b> plays it last, and <b>Leave out</b> takes it out of the rotation until you choose <b>Add back</b>. Each one can be undone straight away. Without this, a skipped household would hold up the round forever.</p>
     <p><b>Keeping in step:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab lists its Sims first. Below them, folded away until you open them: <b>Plan for their next turn</b>, <b>Last turn</b> (what happened the last time you played them, so you can pick up the story) and <b>While you were away</b> (everything that happened to its Sims while you were playing other households). The buttons at the top open its rotation choices, the family tree, its challenge, the plan and the map.</p>
@@ -7852,61 +7852,61 @@ function renderHelpPanel() {
     <p>The <b>Timeline</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money. Changes are grouped by the save they came from (“Saved Today 14:02 · 6 changes”), and what the tracker saw in the game by the play session it happened in. A couple's changes in one save make one line. The chips at the top show only one kind of change, and <b>Household</b> shows one household's. <b>⋯ → Add history from old copies</b> fills in the time before the tracker.</p>
     <h3>⭐ Legacy</h3>
     <p>The <b>Legacy</b> page follows one family through the generations. Choose the founder (the tracker asks first, and you can undo it). <span class="chip">Tree</span> lists every generation, <span class="chip">Heirs</span> lets you mark each generation's heir, and <span class="chip">Score</span> shows the challenge its household runs, or starts one. The whole tree, with spouses who married in, is in 🌳 Family Tree → 👑 Legacy.</p>
-    <h3>🎂 Birthdays</h3>
+    <h3>Birthdays</h3>
     <p>The <b>Grows Up In</b> column shows how many Sim days are left on each Sim's age bar. 🎂 <b>Birthdays</b> lists who grows up next, and the badge counts birthdays in the next 2 days. Sims only age while their household is being played.</p>
     <h2 class="help-group" id="hg2">Family &amp; love</h2>
-    <h3>🌳 Family Tree and legacy</h3>
-    <p>🌳 <b>Family Tree</b> shows grandparents down to grandchildren. Point at anyone for a quick summary, click them for their details, or click ⤢ to see their own tree.</p>
-    <p>Switch to <b>👑 Legacy</b> and pick a founder to see every generation of their descendants. Select 👑 on a card to mark each generation's heir. Generation and Role then fill themselves in for the whole family. <b>🖼 Save as Picture</b> saves the tree you're looking at to your Downloads folder.</p>
-    <h3>💞 Relationships</h3>
-    <p>💞 <b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
-    <h3>💍 Find a Partner</h3>
-    <p>Click <b>💍 Find a Partner</b> in the toolbar and choose any single Sim, from your households or a townie (or use the button on any Sim's panel). Tags show where each Sim lives: 🏠 one of your households, 📦 the Family Bin, 🚶 a townie. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first. 💬 shows topics both Sims like talking about, and Sims who wouldn't be attracted to each other (from the attraction scores in your save) go further down.</p>
+    <h3>Family Tree and legacy</h3>
+    <p><b>Family Tree</b> shows grandparents down to grandchildren. Point at anyone for a quick summary, click them for their details, or click ⤢ to see their own tree.</p>
+    <p>Switch to <b>👑 Legacy</b> and pick a founder to see every generation of their descendants. Select 👑 on a card to mark each generation's heir. Generation and Role then fill themselves in for the whole family. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>
+    <h3>Relationships</h3>
+    <p><b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in What's new.</p>
+    <h3>Find a Partner</h3>
+    <p>Click <b>Find a Partner</b> in the toolbar and choose any single Sim, from your households or a townie (or use the button on any Sim's panel). Tags show where each Sim lives: 🏠 one of your households, 📦 the Family Bin, 🚶 a townie. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first. 💬 shows topics both Sims like talking about, and Sims who wouldn't be attracted to each other (from the attraction scores in your save) go further down.</p>
     <p><b>⚡ Chemistry in your game</b> is the game's own chemistry figure, read from your save, for pairs it has worked out: it's what shows as lightning bolts in the game's Relationships panel (<b>✗ Negative chemistry</b> is the crossed-out bolt). It also shows on each Sim's Relationships tab. For everyone else, the <b>✓ and ✗</b> lines show the game's attraction rules: zodiac signs that attract or repel, aspirations that suit or clash, and very similar or very different personalities. The game also counts outfits, makeup and scent, which aren't in the save, so treat them as a guide rather than a bolt count.</p>
     <p><b>Hobby enthusiasm</b> (Free Time): each Sim's Overview shows how keen they are on every hobby, as the game's 10-step bars, with 💚 on the hobby they were born to love.</p>
     <p><b>Hidden skills &amp; abilities</b>: each Sim's Overview also shows what the game keeps out of sight: fitness, dance skill, influence, Apartment Life reputation, painting, writing, meditation, homework and pool practice, alien abductions, grilled cheese eaten, Tai Chi, breakdancing, fire dancing, a witch's good or evil magic, and what they've learned (from their memories). Fitness and the learned list match the game; the others can't be seen anywhere in the game, so they couldn't be compared.</p>
     <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a Partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
-    <h3>👶 Baby Planner</h3>
-    <p>Click <b>👶 Baby Planner</b> in the toolbar, pick any two Sims, townies included (or one of your couples), and see the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). The chances are exact: the game's own rules, read from its program and checked against a real birth, applied to the genes in your save (including which parent each face part comes from, and custom colours). What no one can know in advance is which of them the game's dice will land on. The <b>First-Born fix</b> note says whether a mod that fixes First-Born Syndrome (TS2 Extender or Sims2RPC) is in your game's program folder; without one, <b>First-Born mode</b> shows the likely copy of the couple's first child. <b>See their children in 3D</b> shows one possible child at every age from baby to elder; 📌 chooses who a face part comes from, and <b>Show possible twins</b> adds a second.</p>
+    <h3>Baby Planner</h3>
+    <p>Click <b>Baby Planner</b> in the toolbar, pick any two Sims, townies included (or one of your couples), and see the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). The chances are exact: the game's own rules, read from its program and checked against a real birth, applied to the genes in your save (including which parent each face part comes from, and custom colours). What no one can know in advance is which of them the game's dice will land on. The <b>First-Born fix</b> note says whether a mod that fixes First-Born Syndrome (TS2 Extender or Sims2RPC) is in your game's program folder; without one, <b>First-Born mode</b> shows the likely copy of the couple's first child. <b>See their children in 3D</b> shows one possible child at every age from baby to elder; 📌 chooses who a face part comes from, and <b>Show possible twins</b> adds a second.</p>
     <p><b>Who they might take after</b> shows, for each likely look (hair and eye colour, with its chance), the relatives who share it: the couple's own children first, then the parents, half-brothers and sisters, grandparents, aunts and uncles. You see every life-stage picture the tracker has of them; click one to see it bigger. The game shapes each baby's face from both parents itself, so this is a family resemblance rather than a photo of the baby.</p>
     <h2 class="help-group" id="hg3">Neighborhood</h2>
-    <h3>📷 Album</h3>
-    <p>📷 <b>Album</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, select <b>📷 Add Photos</b> to put them in a note. The tracker keeps its own copy of every photo.</p>
-    <h3>📈 Stats</h3>
-    <p>📈 <b>Stats</b> shows how your neighborhood changes over time: household wealth, life events each week, the number of Sims, and neighborhood records like the richest household and the most skilled Sim. <b>Population</b> counts everyone by life stage, how many singles there are to marry, and which elders are near the end of their age bar. It fills in more each time you save.</p>
-    <h3>📚 Guides</h3>
-    <p>📚 <b>Guides</b> has four tabs. <b>Graveyard</b> lists every Sim who has died, with their parents, partners, children and legacy generation, so nobody's forgotten across rotations. <b>Careers</b> shows every career in your game, level by level: pay, hours, days a week, and the skills and family friends needed, with your Sims marked on their level. <b>Iconic Sims</b> and <b>Local stars</b> are the fan favourites and this neighborhood's own.</p>
+    <h3>Album</h3>
+    <p><b>Album</b> shows the snapshots from Storytelling mode and family albums, grouped by household. In any <span class="chip">Notes</span> tab, select <b>Add photos</b> to put them in a note. The tracker keeps its own copy of every photo.</p>
+    <h3>Stats</h3>
+    <p><b>Stats</b> shows how your neighborhood changes over time: household wealth, life events each week, the number of Sims, and neighborhood records like the richest household and the most skilled Sim. <b>Population</b> counts everyone by life stage, how many singles there are to marry, and which elders are near the end of their age bar. It fills in more each time you save.</p>
+    <h3>Guides</h3>
+    <p><b>Guides</b> has four tabs. <b>Graveyard</b> lists every Sim who has died, with their parents, partners, children and legacy generation, so nobody's forgotten across rotations. <b>Careers</b> shows every career in your game, level by level: pay, hours, days a week, and the skills and family friends needed, with your Sims marked on their level. <b>Iconic Sims</b> and <b>Local stars</b> are the fan favourites and this neighborhood's own.</p>
     <p>When the game opens, a 🍼 reminder suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks. Turn it off in ⚙ Settings.</p>
-    <h3>🩺 Health Check</h3>
-    <p>🩺 <b>Health Check</b> looks for the usual signs of a damaged neighborhood, like missing or duplicate Sims, broken family trees and empty neighborhood folders. It runs every time you save. A small orange dot on a neighborhood button means something is worth a look. It only reads your files, and things that came with EA's own neighborhoods are marked as harmless.</p>
-    <p><b>🧵 Custom Content</b> (on the toolbar, key C, and at the bottom of the Health Check) reads everything in your game's Downloads folder and lists, in plain words: damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only one can work, usually the one whose name comes last alphabetically); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies and items loaded twice; very large textures and very detailed meshes; and, for your information, which mods change the game itself. Each comes with what to do about it. If you have more than one game, pick which one at the top. Checking only reads them. If you choose, <b>📦 Put aside</b> moves a file into the tracker's backup folder (only with the game closed, and files your Sims or lots use need a second yes), <b>↩ Undo</b> puts everything back, and when you close the game the tracker asks whether everything worked. <b>🔗 Where's it from?</b> links a file to its page; <b>🔄 Check for updates</b> reads the linked Mod The Sims pages only when you press it, and <b>⬇ Update</b> checks an update before installing it. Mods that can't be downloaded again are kept for good in the <b>🗄 Mod Archive</b>, and <b>💾 Mod-list backups</b> keep your list of mods (and the files, if you choose) until you delete them.</p>
+    <h3>Health Check</h3>
+    <p><b>Health Check</b> looks for the usual signs of a damaged neighborhood, like missing or duplicate Sims, broken family trees and empty neighborhood folders. It runs every time you save. A small orange dot on a neighborhood button means something is worth a look. It only reads your files, and things that came with EA's own neighborhoods are marked as harmless.</p>
+    <p><b>Custom Content</b> (on the toolbar, key C, and at the bottom of the Health Check) reads everything in your game's Downloads folder and lists, in plain words: damaged files and files for another Sims game; .sims2pack files never installed and archives never unpacked; mods that change the same part of the game in different ways (only one can work, usually the one whose name comes last alphabetically); objects that share an ID; recolours whose mesh you don't have and materials whose texture is missing; exact copies and items loaded twice; very large textures and very detailed meshes; and, for your information, which mods change the game itself. Each comes with what to do about it. If you have more than one game, pick which one at the top. Checking only reads them. If you choose, <b>Put aside</b> moves a file into the tracker's backup folder (only with the game closed, and files your Sims or lots use need a second yes), <b>↩ Undo</b> puts everything back, and when you close the game the tracker asks whether everything worked. <b>Where's it from?</b> links a file to its page; <b>Check for updates</b> reads the linked Mod The Sims pages only when you press it, and <b>⬇ Update</b> checks an update before installing it. Mods that can't be downloaded again are kept for good in the <b>Mod Archive</b>, and <b>Mod-list backups</b> keep your list of mods (and the files, if you choose) until you delete them.</p>
     <h2 class="help-group" id="hg4">Backups, data &amp; settings</h2>
-    <h3>💾 Backups</h3>
-    <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the newest one of each, in its own folder; you can keep more in Backup settings. You can also click <b>💾 Back Up Now</b> in <b>🗂 Versions &amp; Backups</b> before trying something risky.</p>
-    <p>Open a backup's list (under any version) to <b>↩ Restore…</b> it, which turns the version back to how it was then (the tracker backs up what's there first, just in case), or <b>📦 New Version from This…</b>, which keeps it as a separate version and leaves the one you're playing alone.</p>
+    <h3>Backups</h3>
+    <p>After you play, once the game is closed, the tracker makes a full backup of every neighborhood you saved. It keeps the newest one of each, in its own folder; you can keep more in Backup settings. You can also click <b>Back up now</b> in <b>Versions &amp; Backups</b> before trying something risky.</p>
+    <p>Open a backup's list (under any version) to <b>↩ Restore…</b> it, which turns the version back to how it was then (the tracker backs up what's there first, just in case), or <b>New version from this…</b>, which keeps it as a separate version and leaves the one you're playing alone.</p>
     <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighborhood now. It's a quick way to spot damage and to know which backup to put back. The backup settings are at the bottom of the 🗂 Versions &amp; Backups screen.</p>
     <p>Before an old backup is cleared out, the tracker compares it with the new one. If Sims or households have disappeared since, it keeps the older backup too (marked <b>🛡 kept</b>) and tells you, so a save that went wrong can't push out your last good copy. If you removed them on purpose, delete the kept backup with 🗑.</p>
-    <h3>🗂 Neighborhood versions</h3>
+    <h3>Neighborhood versions</h3>
     <p>A version is a whole, separate copy of a neighborhood. One version of each neighborhood is in your game; any others are kept safely in the tracker's <b>Neighborhood Versions</b> folder (next to its backups) until you want them. Each version keeps its own notes, history and backups, and you can give each one a name, like “Legacy challenge” or “Fresh start”, by clicking its name.</p>
-    <p>Open it with the <b>🗂 Versions &amp; Backups</b> button next to your neighborhoods. <b>Point at any neighborhood</b> (or Tab to it, or press and hold on a touch screen) to see how many backups and other versions it has, or right-click it for quick actions. Each version also keeps a short <b>🕘 History</b>: when it was made, swapped in or out, restored or renamed. The small text under each neighborhood's name shows how many backups and other versions it has. Making a new version never deletes or changes the old one.</p>
+    <p>Open it with the <b>Versions &amp; Backups</b> button next to your neighborhoods. <b>Point at any neighborhood</b> (or Tab to it, or press and hold on a touch screen) to see how many backups and other versions it has, or right-click it for quick actions. Each version also keeps a short <b>History</b>: when it was made, swapped in or out, restored or renamed. The small text under each neighborhood's name shows how many backups and other versions it has. Making a new version never deletes or changes the old one.</p>
     <ul>
       <li><b>▶ Put in My Game…</b> swaps a stored version into the game. The version that was there is stored first, so nothing is lost.</li>
-      <li><b>💾 Back Up</b> makes a safety snapshot. Your game isn't changed. A backup isn't playable by itself: you restore it, or make a new version from it.</li>
-      <li><b>📦 New Version</b> makes a second, separate copy you can swap in and play, from your game as it is now or from any backup. Your game isn't changed.</li>
-      <li><b>🏭 Fresh Maxis Start</b> (for neighborhoods that came with the game, like Pleasantview) stores the version you're playing as a version, then copies a brand-new one into your game from the game's own original files, just as it came.</li>
-      <li><b>🗑 Delete…</b> is only for stored versions, and only after you type the version's name. It goes to the Recycle Bin with its backups.</li>
+      <li><b>Back up</b> makes a safety snapshot. Your game isn't changed. A backup isn't playable by itself: you restore it, or make a new version from it.</li>
+      <li><b>New version</b> makes a second, separate copy you can swap in and play, from your game as it is now or from any backup. Your game isn't changed.</li>
+      <li><b>Fresh Maxis Start</b> (for neighborhoods that came with the game, like Pleasantview) stores the version you're playing as a version, then copies a brand-new one into your game from the game's own original files, just as it came.</li>
+      <li><b>Delete…</b> is only for stored versions, and only after you type the version's name. It goes to the Recycle Bin with its backups.</li>
     </ul>
     <p>Swapping, restoring and putting back only work while The Sims 2 is closed.</p>
     <h3>Excel</h3>
     <p>⬇ <b>Export</b> downloads the neighborhood in the same layout as the original tracking spreadsheet, notes included. You don't need it, because everything is kept here.</p>
     <h3>Updates</h3>
-    <p>The tracker looks for a new version on its GitHub page each time it starts, and once a day while it runs. When there is one, a window pops up with what's new: click <b>Update Now</b> and it updates itself, keeping all your notes and history. Not now? <b>✨ Update ready</b> stays in the top-right corner until you update. You can also check by hand in <b>⚙ Settings → Updates</b>.</p>
+    <p>The tracker looks for a new version on its GitHub page each time it starts, and once a day while it runs. When there is one, a window pops up with what's new: click <b>Update now</b> and it updates itself, keeping all your notes and history. Not now? <b>Update ready</b> stays in the top-right corner until you update. You can also check by hand in <b>Settings → Updates</b>.</p>
     <h3>Where is my data?</h3>
     <p>In the tracker's <b>data</b> folder, next to Sims 2 Tracker.exe (⚙ Settings shows exactly where), with your neighborhood backups and stored versions. A backup copy is made every day. To move the tracker to another PC, copy the whole Sims 2 Tracker folder. Your data comes with it.</p>
     <h3>Desktop shortcuts</h3>
-    <p>In <b>⚙ Settings → Shortcuts</b>, one click adds Sims 2 Tracker to your desktop and Start menu.</p>
+    <p>In <b>Settings → Shortcuts</b>, one click adds Sims 2 Tracker to your desktop and Start menu.</p>
     <h3>Closing the tracker</h3>
-    <p>Just close the tracker window. It stops by itself shortly after. You can also use <b>⚙ Settings → Close the tracker</b>.</p>
+    <p>Just close the tracker window. It stops by itself shortly after. You can also use <b>Settings → Close the tracker</b>.</p>
     <h3>Keys and scrolling</h3>
     <p>If the window is too narrow for every column, a <b>More Columns ›</b> button appears at the bottom right. You can also hold <span class="chip">Shift</span> and use your mouse wheel to scroll sideways. Text too small or too large? Hold <span class="chip">Ctrl</span> and press <span class="chip">+</span> or <span class="chip">−</span> (<span class="chip">Ctrl</span> + <span class="chip">0</span> resets it).</p>
     <p><span class="chip">/</span> jumps to search · <span class="chip">Esc</span> closes whatever is open · <span class="chip">Ctrl + Enter</span> adds a note</p>
@@ -8124,7 +8124,7 @@ function planItems(f) {
 }
 function sessionPlanHtml(f) {
   const items = planItems(f);
-  return `<div class="promo plan" style="margin-bottom:14px"><b>📝 Plan for the next session</b>`
+  return `<div class="promo plan" style="margin-bottom:14px"><b>Plan for the next session</b>`
     + (items.length ? `<ul>${items.map(([n, b]) => `<li><b>${esc(n)}</b>: ${esc(b.join(" · "))}</li>`).join("")}</ul>`
       : `<p class="hint" style="margin:4px 0">Nothing urgent for the ${esc(f.name)}s: no birthdays due, promotions or goals close.</p>`)
     + `<button class="btn small" data-plan-save="${f.id}" type="button">Save as a picture</button></div>`;
@@ -8391,9 +8391,9 @@ function renderRelsPanel() {
       + (sims.get(a) && sims.get(b) && babyLine(sims.get(a), sims.get(b)) ? ` · children: ${esc(babyLine(sims.get(a), sims.get(b)))}` : ""),
       `<button class="btn link small" data-baby-open="${a},${b}">Baby Planner</button>`))],
     ["crushes", "💘 Crushes", "No crushes outside couples right now.", secret.filter(([a, b]) => keep(a, b)).map(([a, b, mutual]) => pairRow(a, b, mutual ? "💞" : "💘", mutual ? "They both feel it, but they're not a couple yet." : `${esc(sims.get(b)?.first)} doesn't feel the same way (yet).`))],
-    ["triangles", "Love triangles", "Nobody with a partner has eyes for someone else. For now!", triangles.filter(([a, b, p]) => keep(a, b, p)).map(([a, b, p]) => pairRow(a, b, (relOf(a, b)[4] & REL.love) ? "💕" : "💘", `${esc(sims.get(a)?.first)} is with ${esc(fullName(sims.get(p) || {}))}, but has feelings for ${esc(sims.get(b)?.first)}.`))],
+    ["triangles", "Love triangles", "Nobody with a partner has eyes for someone else.", triangles.filter(([a, b, p]) => keep(a, b, p)).map(([a, b, p]) => pairRow(a, b, (relOf(a, b)[4] & REL.love) ? "💕" : "💘", `${esc(sims.get(a)?.first)} is with ${esc(fullName(sims.get(p) || {}))}, but has feelings for ${esc(sims.get(b)?.first)}.`))],
     ["best", "⭐ Best friends", "No best friends yet.", best.filter(([a, b]) => keep(a, b)).map(([a, b]) => pairRow(a, b, "⭐"))],
-    ["enemies", "Enemies", "No enemies. A peaceful neighbourhood!", enemies.filter(([a, b]) => keep(a, b)).map(([a, b]) => pairRow(a, b, "⚡"))],
+    ["enemies", "Enemies", "No enemies.", enemies.filter(([a, b]) => keep(a, b)).map(([a, b]) => pairRow(a, b, "⚡"))],
     ["lonely", "No friends yet", "Everyone in a household has at least one friend.", lonely.filter(x => keep(x.guid)).map(x => `<div class="pair">${faceHtml(x)}${nm(x.guid)}<small>${esc(x.age)} · ${esc(x.household)} household</small>`
       + (canDate(x) && !isTaken(x) ? `<button class="btn link small" data-match="${x.guid}">Find a partner</button>` : "") + `</div>`)]];
   const empty = sections.filter(([, , , l]) => !l.length).length, showEmpty = !!panel.relEmpty;
@@ -8440,7 +8440,7 @@ function renderPicturesPanel() {
   const order = [...groups.keys()].sort((a, b) => (a === 0) - (b === 0) || (famById(a)?.name || "").localeCompare(famById(b)?.name || ""));
   $("#dBody").innerHTML = pics.length ? order.map(k => `<h3 class="sec">${k ? `<button class="btn link" data-act="family" data-id="${k}" style="padding:0">${esc(famById(k).name)} household</button>` : "Neighborhood stories"}</h3>`
       + `<div class="pics">${groups.get(k).map(p => picHtml(p)).join("")}</div>`).join("")
-      + `<p class="hint">Select a photo to see it larger. To add photos to a note, open a Sim or household, go to <b>Notes</b> and select <b>📷 Add Photos</b>. The tracker keeps its own copy of every photo.</p>`
+      + `<p class="hint">Select a photo to see it larger. To add photos to a note, open a Sim or household, go to <b>Notes</b> and select <b>Add photos</b>. The tracker keeps its own copy of every photo.</p>`
     : `<div class="empty"><h2>No photos yet</h2>Take snapshots in the game (the camera in Live mode, or Storytelling mode) and save. They appear here automatically.</div>`;
 }
 $("#picsBtn").onclick = () => data && openPanel({kind: "pictures"});
@@ -8648,7 +8648,7 @@ function awayChoiceHtml(r, listOnly) {
   if (!listOnly) return html + (mode === "out" ? `<p class="hint" style="margin:-4px 0 10px">${names} ${away.length === 1 ? "isn't" : "aren't"} counted in the rotation while living away.</p>` : "");
   if (mode === "separate" && r.away) {
     const a = r.away, order = (a.order || []).map(famById).filter(Boolean), next = famById(a.up_next);
-    html += `<div class="away-box"><h3 class="sec" style="margin-top:0">🎓 Away-from-home rotation</h3>`
+    html += `<div class="away-box"><h3 class="sec" style="margin-top:0">Away-from-home rotation</h3>`
       + (next ? `<p style="margin:0 0 8px"><b>▶ Up next here: <button class="simlink" data-act="family" data-id="${next.id}">${esc(next.name)}</button></b> <span class="hint">${lastPlayedText(next)}</span></p>` : "")
       + order.map((f, i) => rotRow(f, a, i).replace(/<span class="arrows">[\s\S]*?<\/span>/, "")).join("")
       + `<p class="hint" style="margin-bottom:0">These households take turns among themselves, so playing them doesn't hold up the main round.</p></div>`;
@@ -8664,7 +8664,7 @@ function nextWantsHtml(f) {
   // the same want about different Sims ("Make an Enemy" three times) is listed once, with how many
   const list = xs => { const n = new Map(); (xs || []).forEach(x => n.set(x, (n.get(x) || 0) + 1));
     return [...n].map(([x, k]) => k > 1 ? `${x} ×${k}` : x).join(", "); };
-  return `<details class="next-wants" open><summary>💭 Their wants and fears from the last save</summary><ul>`
+  return `<details class="next-wants" open><summary>Their wants and fears from the last save</summary><ul>`
     + rows.map(m => `<li><button class="simlink" data-open-sim="${m.guid}">${esc(m.first)}</button>: `
       + (m.wants?.length ? `wants ${esc(list(m.wants))}` : "") + (m.wants?.length && m.fears?.length ? "; " : "")
       + (m.fears?.length ? `fears ${esc(list(m.fears))}` : "") + `</li>`).join("") + `</ul></details>`;
@@ -8684,7 +8684,7 @@ function renderRotationPanel() {
   const body = $("#dBody");
   if (panel.tab === "now") {
     const roundLine = !r.tracked ? `Rounds start by themselves the first time you play a household with the tracker running.`
-      : rd.complete ? `<b>Round ${rd.n} complete! 🎉</b> Round ${rd.n + 1} starts when you play the next household.`
+      : rd.complete ? `<b>Round ${rd.n} complete.</b> Round ${rd.n + 1} starts when you play the next household.`
       : `<b>Round ${rd.n}</b>${rd.start ? ` · started ${esc(when(rd.start))}` : ""} · ${done} of ${order.length - (r.skipped || []).length} played${r.skipped?.length ? ` · ${r.skipped.length} sitting out` : ""}`;
     const nextInfo = next ? r.fams[next.id] || {} : null;
     const passedHtml = (r.passed || []).map(famById).filter(Boolean).map(f => `<div class="skip-card" role="status">`
@@ -8704,7 +8704,7 @@ function renderRotationPanel() {
       + (order.length > 1 ? `<div class="draghint">✋ <span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
         + (r.fixed?.length ? ` You're using your own order. Settings can go back to the automatic one.` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
       + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
-      + (out.length ? `<h3 class="sec">🚫 Left out of the rotation <span class="count">${out.length}</span></h3><p class="hint" style="margin-top:0">They don't count towards rounds until you add them back.</p>`
+      + (out.length ? `<h3 class="sec">Left out of the rotation <span class="count">${out.length}</span></h3><p class="hint" style="margin-top:0">They don't count towards rounds until you add them back.</p>`
         + out.map(f => `<div class="rot left-out"><div class="who2"><button class="simlink" data-act="family" data-id="${f.id}">${esc(f.name)}</button> <span class="tag grey">Left out</span><small>${lastPlayedText(f)}</small></div><button class="btn small" data-rot-in="${f.id}" title="Put ${esc(f.name)} back in the rotation">Add back</button></div>`).join("") : "")
       + (bin.length ? `<p class="hint">Family bin (not in the rotation until they move in): ${bin.map(f => esc(f.name)).join(", ")}.</p>` : "");
     wireRotationDrag($("#rotList"));
@@ -8733,7 +8733,7 @@ function renderRotationPanel() {
     $("#rotAuto")?.addEventListener("click", async () => { if (await sure("Go back to the automatic order?", "Households will be numbered in the order you play them. Your own order is forgotten.", "Use the automatic order")) saveOrder([], "Using the automatic order"); });
     $("#rotBreak")?.addEventListener("click", async () => {
       if (!await sure("Start a new round now?", "Every household goes back to “waiting”, and this round's ticks are cleared.", "Start a new round")) return;
-      try { await setPref("round_breaks", (data.prefs?.round_breaks || []).concat(Date.now() / 1000)); await refresh(true); toast("🔄 New round started"); }
+      try { await setPref("round_breaks", (data.prefs?.round_breaks || []).concat(Date.now() / 1000)); await refresh(true); toast("New round started"); }
       catch (e) { toast(e.message, true); }
     });
   }
@@ -8892,10 +8892,10 @@ function chalItemHtml(it, x, d) {
   if (it.kind === "manual_check") ctl = `<label><input type="checkbox" data-chal-tick="${it.id}" ${d.checks[it.id] ? "checked" : ""}> done</label>`;
   const game = it.kind === "game_event", from = game ? "seen in the game" : it.kind === "aspiration_change" ? "from your saves and the game" : "from your saves";
   const counted = it.awards.filter(a => !a.id.endsWith(":count")).length, mine = it.awards.length > counted;
-  if (game) {   // seen through the tracker bridge (bridge 3); − / + keeps a count by hand beside it (from before the bridge)
+  if (game) {   // seen through the Live link (bridge 3); − / + keeps a count by hand beside it (from before the bridge)
     const br = fbState[current]?.bridge;
     if (fbState[current]?.blocked) note = `<small class="hint">The game can't show these for this edition (TS2 Extender stops it starting), so count with − / +.</small>`;
-    else if (br && !(br.installed && br.current)) note = `<small class="hint">This needs the newer tracker bridge. <button class="btn link small" type="button" data-gm="bridge-on">Update the bridge</button> Until then, count with − / +.</small>`;
+    else if (br && !(br.installed && br.current)) note = `<small class="hint">This needs the newer Live link. <button class="btn link small" type="button" data-gm="bridge-on">Update the Live link</button> Until then, count with − / +.</small>`;
   }
   if (it.kind === "manual_count" && /kaching|motherlode/i.test(it.label)) note = `<small class="hint">The tracker can't see money change while you play (only at a save), so you keep this count.</small>`;
   const aws = it.auto ? (it.awards.length ? `<details><summary>${counted} ${from}${mine ? ", and your count" : ""}</summary><ul class="chal-awards">${it.awards.map(a => chalAwardHtml(a, d)).join("")}</ul></details>` : `<small class="hint">Nothing ${game ? "seen in the game" : "in your saves"} yet</small>`) : "";
@@ -9256,7 +9256,7 @@ async function treePng() {
     a.download = ($("#treeTitle").textContent.replace(/[^\p{L}\p{N} '-]/gu, "").trim() || "Family tree") + ".png";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    toast("🖼 Saved to your Downloads folder");
+    toast("Saved to your Downloads folder");
   }, "image/png");
 }
 $("#treePng").onclick = treePng;
@@ -9270,7 +9270,7 @@ const compact = v => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, "
 function lineChart(series, yfmt = compact, unit = "") {
   const W = 600, H = 230, L = 48, R = series.length <= 4 && series.length > 1 ? 92 : 14, T = 10, B = 26;
   const pts = series.flatMap(s => s.points);
-  if (new Set(pts.map(p => Math.round(p[0]))).size < 2) return `<p class="hint">Not enough saves yet. This chart fills in as you play and save, or right away from <button class="btn link small" data-old-copies type="button">📥 old copies of this neighborhood</button> if you kept any.</p>`;
+  if (new Set(pts.map(p => Math.round(p[0]))).size < 2) return `<p class="hint">Not enough saves yet. This chart fills in as you play and save, or right away from <button class="btn link small" data-old-copies type="button">old copies of this neighborhood</button> if you kept any.</p>`;
   let t0 = Math.min(...pts.map(p => p[0])), t1 = Math.max(...pts.map(p => p[0]));
   if (t1 === t0) t1 = t0 + 86400;
   const ymax = niceMax(Math.max(...pts.map(p => p[1]))), ymin = Math.min(0, ...pts.map(p => p[1]));
@@ -9480,7 +9480,7 @@ function renderModsNote() {
   el.innerHTML = `<div class="mods-note" role="status"><span aria-hidden="true">🧩</span><span class="mn-text">${text}</span><span class="mn-btns">
     <button class="btn small" type="button" data-gm="what">What it fixes</button>
     <button class="btn small primary" type="button" data-gm="doit">Do it for me</button>
-    <button class="btn small" type="button" data-gm="how">Show me how</button>
+    <button class="btn small" type="button" data-gm="how">How to do it</button>
     <button class="btn small" type="button" data-gm="snooze" title="Hide this note for 30 days">Not now</button></span></div>`;
 }
 function gmFixesHtml(st) {
@@ -9500,7 +9500,7 @@ function gmHowHtml(st) {
     <li>Copy what's inside its <b>Documents</b> folder into <code>${esc(st.location || "")}</code>.</li>
     <li>Start the game, press Ctrl+Shift+C and type <code>ts2extender</code>: it shows the version.</li></ol>
     <p class="hint">Windows may ask for permission to copy into Program Files. Antivirus tools sometimes flag the .asi file; that's expected for this kind of mod.</p>`
-    + (gmPlan ? `<p><button class="btn small" type="button" data-gm="show">📂 Open the files the tracker already downloaded and checked</button></p>` : "");
+    + (gmPlan ? `<p><button class="btn small" type="button" data-gm="show">Open the files the tracker already downloaded and checked</button></p>` : "");
 }
 const gmShort = (p, st, plan) => {
   const root = (plan?.game_root || "").toLowerCase(), docs = (plan?.user_dir || st.location || "").toLowerCase();
@@ -9517,7 +9517,7 @@ async function gmAct(act, btn) {
       await api("/api/gamemods", {hood, action: "copy", install: btn.dataset.install});
       fbState[hood] = await api(`/api/hood/${encodeURIComponent(hood)}/firstborn`);
       if (hood === current) { renderModsNote(); liveLinkChanged(hood); }
-      toast("✓ Noted: the tracker checks that copy of the game.");
+      toast("Noted: the tracker checks that copy of the game.");
       return;
     }
     if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; renderModsNote(); toast("Hidden for 30 days. 🧵 Custom Content → Game mods has it any time."); return; }
@@ -9534,11 +9534,11 @@ async function gmAct(act, btn) {
       toast(`TS2 Extender's latest version is ${fbState[hood].latest?.version}`);
     } else if (act === "doit") { return gmDoIt(); }
     else if (act === "bridge-on" || act === "bridge-off") {
-      if (act === "bridge-off" && !await sure("Turn the Live link off?", "The tracker bridge is taken out of the game, so Playing now and live details stop until you add it again.", "Turn it off")) return;
+      if (act === "bridge-off" && !await sure("Turn the Live link off?", "The Live link is taken out of the game, so Playing now and live details stop until you add it again.", "Turn it off")) return;
       fbState[hood] = await api("/api/gamemods", {hood, action: "bridge", on: act === "bridge-on"});
-      toast(act === "bridge-on" ? "Tracker bridge added or updated. It starts working the next time you start the game." : "Tracker bridge taken away.");
+      toast(act === "bridge-on" ? "Live link added or updated. It starts working the next time you start the game." : "Live link taken away.");
     } else if (act === "undo") {
-      if (!await ask({title: "Undo the TS2 Extender install?", html: "<p>The tracker puts back every file it replaced or set aside, and takes out the files it added (the tracker bridge too). Files changed since by something else are left alone and listed.</p>", ok: "↩ Undo", no: "Cancel"})) return;
+      if (!await ask({title: "Undo the TS2 Extender install?", html: "<p>The tracker puts back every file it replaced or set aside, and takes out the files it added (the Live link too). Files changed since by something else are left alone and listed.</p>", ok: "↩ Undo", no: "Cancel"})) return;
       const r = await api("/api/gamemods", {hood, action: "undo", backup: btn.dataset.backup});
       fbState[hood] = r.state;
       if (!r.ok) return toast(r.error || "Nothing was changed.", true);
@@ -9574,7 +9574,7 @@ async function gmDoIt() {
     + `<p class="hint" style="word-break:break-all">Game folder: <code>${esc(plan.game_root)}</code><br>Documents: <code>${esc(plan.user_dir)}</code></p>`
     + group(["add"], "Added") + group(["replace"], "Replaced (the old ones are backed up)") + group(["aside"], "Set aside (moved into the backup, not deleted)")
     + (q ? `<div class="gm-q"><p style="margin-top:0">${esc(q.text)}</p>${Object.entries(q.options).map(([k, t]) => `<label><input type="radio" name="gmLoader" value="${k}"${k === loader ? " checked" : ""}> ${esc(t)}</label>`).join(" &nbsp; ")}</div>` : "")
-    + `<p><label><input type="checkbox" id="gmBridge" checked> Also add the tracker bridge (TS2Tracker.lua, read-only: shows where you're playing and lets you jot notes from the cheat console)</label></p>`
+    + `<p><label><input type="checkbox" id="gmBridge" checked> Also add the Live link (TS2Tracker.lua, read-only: shows where you're playing and lets you jot notes from the cheat console)</label></p>`
     + (plan.needs_admin ? `<p>🔒 The game is in a protected folder, so <b>Windows will ask for permission</b>. The prompt names Python, the program the tracker runs on.</p>` : "")
     + (plan.rpc ? `<p>From now on, start the game the normal way (EA app, Steam or its shortcut), not with Sims2RPC.exe.</p>` : "")
     + `<p class="hint">Everything replaced or set aside is backed up first, and 🧵 Custom Content → Game mods can undo it all. Keep the game closed until it's done.</p>`;
@@ -9624,7 +9624,7 @@ document.addEventListener("click", e => {
 });
 let rollbackTold = false, updInstalling = false;
 /* A new version: a pop-up once each time the tracker starts (or when one turns up while it runs), and
-   "✨ Update ready" in the top-right corner for as long as it's waiting. */
+   "Update ready" in the top-right corner for as long as it's waiting. */
 let updPopped = false;
 function renderUpdBanner() {
   const chip = $("#updChip");
@@ -9643,11 +9643,11 @@ $("#updNote").addEventListener("click", e => { if (e.target.closest("[data-upd-p
 setTimeout(() => UPD && renderUpdBanner(), 125e3);   // the first calm moment after the tracker starts
 async function showUpdPopup() {
   if (!UPD?.available || $("#ask").open) return;
-  const yes = await ask({title: `✨ Version ${UPD.latest} of the tracker is ready`,
+  const yes = await ask({title: `Version ${UPD.latest} of the tracker is ready`,
     html: `<p>You have version ${esc(UPD.version)}.${UPD.portable ? " Updating takes a moment: the tracker downloads the new version from GitHub, then closes so it can start fresh. Your notes and history are kept." : ""}</p>`
       + (UPD.notes ? `<div class="relnotes">${esc(UPD.notes)}</div>` : "")
-      + `<p class="hint">Not now? The ✨ Update ready button in the top-right corner brings this back.</p>`,
-    ok: UPD.portable ? "Update Now" : "Download", no: "Not Now"});
+      + `<p class="hint">Not now? The Update ready button in the top-right corner brings this back.</p>`,
+    ok: UPD.portable ? "Update now" : "Download", no: "Not now"});
   if (yes) updAction(UPD.portable ? "install-now" : "page");
 }
 $("#updChip").onclick = () => showUpdPopup();
@@ -9661,7 +9661,7 @@ function renderUpdBox() {
   box.innerHTML = `<p style="margin:0 0 8px">${status}</p>`
     + (UPD.available && UPD.notes ? `<div class="relnotes">${esc(UPD.notes)}</div>` : "")
     + `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">`
-    + (UPD.available ? (UPD.portable ? `<button class="btn primary" data-upd="install">Update Now</button>` : `<button class="btn primary" data-upd="page">Download from GitHub</button>`) : "")
+    + (UPD.available ? (UPD.portable ? `<button class="btn primary" data-upd="install">Update now</button>` : `<button class="btn primary" data-upd="page">Download from GitHub</button>`) : "")
     + `<button class="btn" data-upd="check">Check for Updates</button><button class="btn link" data-upd="repo">Visit the Tracker's Website</button></div>`
     + `<label class="switch" style="margin-top:10px"><input type="checkbox" data-upd-auto ${UPD.auto ? "checked" : ""}> Check for new versions when the tracker starts and once a day</label>`
     + `<p class="hint">Updating only replaces the tracker's program files. Your notes, history and photos stay exactly as they are.</p>`;
@@ -9671,7 +9671,7 @@ async function updAction(what) {
     if (what === "later") { renderUpdBanner(); return; }
     if (what === "notes") { openPanel({kind: "settings"}); return; }
     if (what === "page" || what === "repo") { await api("/api/update", {action: "open", what: what === "page" ? "release" : "repo"}); toast("Opening GitHub in your browser…"); return; }
-    if (what === "check") { toast("Checking for updates…"); if (current) api("/api/gamemods", {hood: current, action: "latest"}).then(r => { fbState[current] = r; renderModsNote(); }).catch(() => {}); await api("/api/update", {action: "check"}); await loadUpdate(); toast(UPD.available ? `✨ Version ${UPD.latest} is available` : UPD.error ? UPD.error : "You have the latest version ✓", !!UPD.error); return; }
+    if (what === "check") { toast("Checking for updates…"); if (current) api("/api/gamemods", {hood: current, action: "latest"}).then(r => { fbState[current] = r; renderModsNote(); }).catch(() => {}); await api("/api/update", {action: "check"}); await loadUpdate(); toast(UPD.available ? `Version ${UPD.latest} is available` : UPD.error ? UPD.error : "You have the latest version ✓", !!UPD.error); return; }
     if (what === "install" || what === "install-now") {
       if (updInstalling) return;   // a second click while it's already installing
       if (what === "install" && !await sure(`Update the tracker to version ${UPD.latest}?`, "It downloads the new version from GitHub, then restarts. Your notes and history are kept.", "Update now")) return;
@@ -9685,10 +9685,10 @@ async function updAction(what) {
       if (!r.ok) return toast(r.message, true);
       trackerClosed = true; closePanel(true);
       if (r.restart) {   // the launcher starts the new version by itself: reload once it answers
-        document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>Updated to version ${esc(UPD.latest)} 🎉</h2><p>Sims 2 Tracker restarts by itself. This takes a few seconds. Your notes and history are all still there.</p></div>`;
+        document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>Updated to version ${esc(UPD.latest)}</h2><p>Sims 2 Tracker restarts by itself. This takes a few seconds. Your notes and history are all still there.</p></div>`;
         waitForNewVersion(UPD.version);
       } else
-        document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>Updated to version ${esc(UPD.latest)} 🎉</h2><p>Close this window and open <b>Sims 2 Tracker</b> again to start the new version. Your notes and history are all still there.</p></div>`;
+        document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>Updated to version ${esc(UPD.latest)}</h2><p>Close this window and open <b>Sims 2 Tracker</b> again to start the new version. Your notes and history are all still there.</p></div>`;
     }
   } catch (e) { toast(e.message, true); }
 }

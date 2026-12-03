@@ -768,7 +768,7 @@
       ok(/version unknown/.test(fbFinding({...base, fix: "extender", note: {}}).title), "never a guessed version");
       const gm = gmManageHtml({...fbState[current], bridge: {installed: true, live: {seen: Date.now() / 1000}}, backups: [{name: "20261202-101500", version: "1.0.0"}]});
       ok(/data-gm="undo"/.test(gm) && /data-gm="bridge-off"/.test(gm) && /Reinstall the latest/.test(gm), "Game mods: undo, the bridge and reinstall");
-      ok(/Update the bridge/.test(gmManageHtml({...fbState[current], bridge: {installed: true, current: false}, backups: []})), "an older bridge can be updated");
+      ok(/Update the Live link/.test(gmManageHtml({...fbState[current], bridge: {installed: true, current: false}, backups: []})), "an older bridge can be updated");
       fbState[current] = {...base, fix: null, note: {kind: "install"}, snoozed: true}; renderModsNote();
       eq(q("#modsNote").innerHTML, "", "Not now hides it");
       ok(/Ctrl\+Shift\+C/.test(gmHowHtml(base)) && /\.LC\.zip/.test(gmHowHtml(base)), "Show me how");
@@ -834,7 +834,7 @@
                    {id: "00000003", kind: "manual_count", label: "Kaching or Motherlode", auto: false, score: -1, done: null, category: null, awards: []}]}};
       const was = [chal, fbState[current]], realFetch = window.fetch, sent = [];
       chal = {hood: current, challenges: [c], presets: {custom: "Custom challenge"}, rules_url: {},
-              kinds: {game_event: {label: "Seen in the game (needs the tracker bridge)", auto: true, opts: {event: "str"}},
+              kinds: {game_event: {label: "Seen in the game (needs the Live link)", auto: true, opts: {event: "str"}},
                       manual_count: {label: "You keep count", auto: false, opts: {}}}};
       window.fetch = async (url, opts) => { sent.push(JSON.parse(opts.body)); return new Response(JSON.stringify(chal), {status: 200}); };
       try {
@@ -844,14 +844,14 @@
         const body = q("#dBody").textContent;
         ok(/1 seen in the game, and your count/.test(body), "awards say where they came from: " + body.slice(0, 300));
         ok(/untick if you quit for a glitch/.test(body), "the reload award");
-        ok(/needs the newer tracker bridge/.test(body) && q('#dBody [data-gm="bridge-on"]'), "the bridge note with its button when the bridge is old");
+        ok(/needs the newer Live link/.test(body) && q('#dBody [data-gm="bridge-on"]'), "the bridge note with its button when the bridge is old");
         ok(/can't see money change/.test(body), "Kaching says why it's counted by hand");
         q('#dBody [data-chal-count="00000001"][data-d="1"]').click();
         await until(() => sent.length, "a save");
         eq(sent[0].data.manual["00000001"], 3, "+ on a game event item adds to the hand count");
         fbState[current] = {...fbState[current], bridge: {installed: true, current: true}};
         renderPanel();
-        ok(!/needs the newer tracker bridge/.test(q("#dBody").textContent), "no bridge note with bridge 3 in");
+        ok(!/needs the newer Live link/.test(q("#dBody").textContent), "no bridge note with bridge 3 in");
         await closeAll();
       } finally { window.fetch = realFetch; [chal, fbState[current]] = was; if (fbState[current] === undefined) delete fbState[current]; render(); }
     });
@@ -1052,6 +1052,24 @@
       ok(!/\{|\}/.test(pastText({old: "Knowledge - Death - General", new: "", subject: "0000a001"})), "no other Sim: no leftover braces");
       ok(/the game's own story/.test(pastText({old: "*Love - In Love", new: "0000a002", subject: "0000a001"})), "EA's backstory is labelled");
       await closeAll();
+    });
+
+    await check("R6 words: Live link, Timeline, no unnamed buttons, no sparkles on buttons and headings", async () => {
+      const named = b => (b.textContent.trim() || b.getAttribute("aria-label") || b.title || "").trim();
+      const look = async (open, what) => {
+        open(); await sleep(250);
+        const nameless = qa("button").filter(b => b.offsetParent && !named(b)).map(b => b.outerHTML.slice(0, 80));
+        eq(nameless, [], `buttons with no name in ${what}`);
+        const text = document.body.innerText;
+        ok(!/tracker bridge/i.test(text) && !/What's New/.test(text), `old words in ${what}`);
+        const loud = qa("button, h2, h3, summary").filter(b => b.offsetParent && /^\s*[✨🎉]/u.test(b.textContent)).map(b => b.textContent.trim().slice(0, 40));
+        eq(loud, [], `sparkles in ${what}`);
+        await closeAll();
+      };
+      await look(() => {}, "the main window");
+      await look(() => openPanel({kind: "recent"}), "the Timeline");
+      await look(() => openPanel({kind: "help"}), "Help");
+      await look(() => openPanel({kind: "settings"}), "Settings");
     });
 
     await check("the tours menu opens from the corner and starts a tour", async () => {

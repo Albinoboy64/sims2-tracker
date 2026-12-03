@@ -6,9 +6,9 @@ updates within a few seconds: households, Sims, careers, relationships,
 birthdays, your rotation and more.
 
 The tracker only **looks at** your game. There are two exceptions, both only
-when you click, with the game closed, and always undoable: **🗂 Versions &
-Backups**, which swaps neighborhood folders in and out of the game, and **🧵
-Custom Content**, which can put mods aside (never deleting them) and install
+when you click, with the game closed, and always undoable: **Versions &
+Backups**, which swaps neighborhood folders in and out of the game, and **Custom
+Content**, which can put mods aside (never deleting them) and install
 updates in your Downloads folder.
 
 ## Download
@@ -26,7 +26,7 @@ Click **More info → Run anyway**.
 - **Start it:** double-click **Sims 2 Tracker.exe**. It opens in its own window,
   finds your games by itself and reads your neighborhoods (the first time takes
   a minute). Close the window and the tracker stops.
-- **Guided tours:** the first time, a short tour shows you around. **🎓 Tours**
+- **Guided tours:** the first time, a short tour shows you around. **Tours**
   (bottom of the side bar) has a tour for every part of the tracker (the table, a Sim's
   page, rotation, family and love, your neighborhood, health and backups, custom
   content, settings), any time. After an update, a window shows what's new since
@@ -41,9 +41,9 @@ Click **More info → Run anyway**.
   neighbourhood was last backed up. Click **‹** at the bottom to make the bar
   narrow; on smaller or scaled screens it is narrow by itself. On a screen at
   least 1280 pixels wide, windows open beside the table instead of over it.
-- **☀️ Today (key Y):** when you last backed up (with Back up now), what happened
+- **Today (key Y):** when you last backed up (with Back up now), what happened
   in the last session, who's up next with their plan, and birthdays coming up.
-- **🔎 Ctrl+K** finds anything: a tool, a window's tab, a Settings section, a Sim,
+- **Ctrl+K** finds anything: a tool, a window's tab, a Settings section, a Sim,
   a household or a lot. **/** jumps to Sim search.
 - **← Back** goes back through windows and the full views (map, family tree,
   stats, custom content), to the tab you were on (Alt+Left or the mouse's back
@@ -53,12 +53,12 @@ Click **More info → Run anyway**.
   typing or while the game is open; questions like "Did everything work in the
   game?" wait as notices above the table. Rest the mouse on a Sim's or
   household's name in a window for a short card about them.
-- **Shortcuts:** **⚙ Settings → Shortcuts** adds it to your desktop and Start menu.
+- **Shortcuts:** **Settings → Shortcuts** adds it to your desktop and Start menu.
 - **While you play:** keep it open. Each time you save in the game, it updates.
   While The Sims 2 is open the tracker rests: it drops to low priority, its window
   stops checking for changes while minimised, and the health check, new album
   pictures and automatic backups wait until you close the game.
-- **Look and comfort** (⚙ Settings): light, dark or high contrast colours, or
+- **Look and comfort** (Settings): light, dark or high contrast colours, or
   match Windows; text at 100, 115, 130 or 150%; easier reading (more space, no
   capital-letter labels); colour-blind safe colours (girls get a dashed ring,
   warning dots an "!"); how long messages at the bottom stay; and single-key
@@ -75,10 +75,10 @@ Click **More info → Run anyway**.
 - **Updates:** the tracker checks for a new version each time it starts (and
   once a day while it runs). When there is one, a notice above the table says so, and
   once things are quiet a window shows what's new:
-  click **Update Now** and it updates itself, keeping all your notes and history,
+  click **Update now** and it updates itself, keeping all your notes and history,
   then restarts by itself and the page comes back on the new version. If a new
   version ever fails to start, the one before is put back and the tracker says
-  so once. Not now? **✨ Update ready** stays at the top right until you update.
+  so once. Not now? **Update ready** stays at the top right until you update.
 
 ## Finding your games
 
@@ -110,7 +110,7 @@ with the round picture buttons next to it.
 Areas you attach to a neighborhood in the game (a University, Downtown, shopping
 districts, holiday spots) are part of the same neighborhood, so they share one
 table: Sims move between them without their history splitting. Households living
-in one get a label such as **🎓 At university**, college students show as
+in one get a label such as **At university**, college students show as
 **Young Adults**, and **Show ▾ → Where they live** shows one area at a
 time.
 
@@ -166,7 +166,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   that Sim's History.
 - **💖 Looks:** rate any Sim 💖 pretty or 👎 ugly with one click in the Looks
   column or on their page (click again to clear), handy for going through townies
-  to find ones to play with. On a Sim's page, **👯 Similar faces** lists everyone
+  to find ones to play with. On a Sim's page, **Similar faces** lists everyone
   whose face shape is like theirs, worked out from the 3D faces in your save (not
   skin, hair or make-up; most townies share one of the game's ready-made face
   shapes), so you can rate them all at once. A rating you give a Sim yourself is
@@ -194,7 +194,7 @@ Create-a-Sim, **illness** (and when they've just got better), their **hobby
 club**, **career rewards** and other things in their inventory, their
 **school** (public or private), a PlantSim's **sunshine**, and the personality
 the game stored for them at birth if it has changed since. A household's page
-shows its description, and 🏘 Lots shows the neighborhood's own story.
+shows its description, and Lots shows the neighborhood's own story.
 
 ### History from before the tracker
 
@@ -207,8 +207,8 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   It also gives generated townies filler memories with a Sim who doesn't exist
   (dated 15 June 1997); those are left out, and the ready-made families' backstories
   are marked as the game's own story. The Timeline only shows what happened since.
-- **📥 Old copies:** if you kept copies of a neighborhood (a copied neighborhood
-  or Neighborhoods folder, or a zip), **📥 Add history from old copies** (at the
+- **Old copies:** if you kept copies of a neighborhood (a copied neighborhood
+  or Neighborhoods folder, or a zip), **Add history from old copies** (at the
   bottom of the Timeline and every History tab) reads them. Choose the folder
   they're in (it looks inside for folders and zips) or a single zip. Each copy is
   dated by when it was made, and copies from after the tracker started are left
@@ -222,9 +222,9 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
 
 ### Playing
 
-- **🔄 Rotation:** works by itself. A household counts as played when the game
+- **Rotation:** works by itself. A household counts as played when the game
   saves its lot. Households are numbered in the order you play them (or drag
-  them into your own order). **Up next** shows who's due, with a **📝 Plan for the next
+  them into your own order). **Up next** shows who's due, with a **Plan for the next
     session** (birthdays due, promotions, goals, wants) you can save as a picture. Choose how many Sim
   days each household plays per turn, for everyone or one household. **Keeping
   in step** shows when a household drifts ahead or behind in age, and the **Play
@@ -236,7 +236,7 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
     move it to the end, skip it this round, or leave it out.
   - **Households living away from home** (at a University, Downtown, a shopping
     district or another attached area) can stay in the rotation, have a rotation
-    of their own, or be left out: choose on 🔄 Rotation's Settings tab.
+    of their own, or be left out: choose on Rotation's Settings tab.
   - Each household's **⋯** menu (in Rotation, and **Rotation ⋯** on its
     Household page) has **Skip this round** (it comes back next round), **Move
     to the end**, **Leave out** (until you choose **Add back**) and its own turn
@@ -248,10 +248,10 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   your own notes, newest first, grouped by the save they came from (game events
   by the play session they happened in). A couple's changes in one save make one
   line. Chips filter by kind of change, and a list picks one household.
-- **🎂 Birthdays:** who grows up next, from each Sim's age bar.
-- **💭 Wants before a turn:** the household up next in 🔄 Rotation lists each
+- **Birthdays:** who grows up next, from each Sim's age bar.
+- **Wants before a turn:** the household up next in Rotation lists each
   Sim's wants and fears from their last save. **⬇ Rotation spreadsheet** (at
-  the bottom of 🔄 Rotation) downloads every household laid out like
+  the bottom of Rotation) downloads every household laid out like
   PleasantSims' popular rotation sheet, with a cemetery tab.
 
 ### Challenges
@@ -277,8 +277,8 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   the game keeps no date for them. A memory from before the tracker of a Sim who
   moved in later counts from the day they moved in, marked to check, since it
   may be from before they joined.
-- **🎮 Seen in the game:** with TS2 Extender and the tracker bridge (🧵 Custom
-  Content → Game mods → Update the bridge), Sim Shrink visits to the
+- **🎮 Seen in the game:** with TS2 Extender and the Live link (Custom
+  Content → Game mods → Update the Live link), Sim Shrink visits to the
   household's lot, reloads (the household's own lot left without saving,
   after a minute or more there) and Re-Nu-You aspiration changes count by
   themselves as you play, even when the tracker isn't open. A game that closed
@@ -295,20 +295,20 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   categories out of 10, the Overflow and the final percentage, with your own
   mini-challenges. As the official rules say, Advanced money always gives at
   least 1 point.
-- **🕘 History** lists each new memory a Sim gets.
+- **History** lists each new memory a Sim gets.
 
 ### Family & love
 
-- **🌳 Family Tree:** grandparents down to grandchildren, opening on the last
+- **Family Tree:** grandparents down to grandchildren, opening on the last
   Sim you looked at; each card's **⋯** opens, centres, shows life stages or marks
   the heir. Switch to **👑 Legacy**, pick a founder and see every generation, mark
   each generation's heir, and save the tree as a picture.
 - **⭐ Legacy:** your legacy family in one place: every generation, each
   generation's heir, and the score of its household's challenge.
-- **💞 Relationships:** couples first, then crushes, love triangles, best
+- **Relationships:** couples first, then crushes, love triangles, best
   friends, enemies and Sims without friends, with jump chips, a household filter,
   the Baby Planner for each couple and Find a partner for Sims with no friends.
-- **👶 Baby Planner:** pick any two Sims, townies included, and see the exact
+- **Baby Planner:** pick any two Sims, townies included, and see the exact
   chances for their children's hair and eye colours, skin tone and face parts.
   They are the game's own rules, read from its program and checked against a
   real birth: which colours win (by the strength the game gives each colour,
@@ -322,8 +322,8 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   (11%, never in a household of more than 6), children they already have
   together, how they get on, how much room their household has, and **how
   they're related** (cousins, half-brother and sister, step-family, in-laws and
-  so on, from the family tree; 💍 Find a Partner marks relatives the same way).
-  **🎭 A personality like theirs** suggests a baby's personality from the
+  so on, from the family tree; Find a Partner marks relatives the same way).
+  **A personality like theirs** suggests a baby's personality from the
   parents': the game itself rolls a random one, so this is for players who set
   inherited personalities by hand (like ModTheSims' Personality Inheritance
   Generator: a range between the parents, or their average).
@@ -334,9 +334,9 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   and changes nothing), says whether one is there, and links to both. Without a
   fix, **First-Born mode** shows the likely copy in 3D: their first child's own
   genes and face, as a girl or a boy. A tick box covers a fix the tracker can't
-  see. The same check is a row in 🩺 Health Check, and the custom content check
+  see. The same check is a row in Health Check, and the custom content check
   lists these game mods too.
-  **🧩 TS2 Extender, done for you:** when your game has no First-Born fix, uses
+  **TS2 Extender, done for you:** when your game has no First-Born fix, uses
   Sims2RPC (its author now recommends TS2 Extender), or has an older TS2
   Extender, a note at the top of the main screen says so, with **What it fixes**,
   **Do it for me**, **Show me how** (the steps to do it yourself) and **Not now**
@@ -344,16 +344,16 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   own GitHub page (only then), checks it against GitHub's published checksum,
   and lists exactly which files it will add, replace or set aside before you say
   yes. Everything replaced is backed up first, Sims2RPC's files are set aside (not
-  deleted), and 🧵 Custom Content → Game mods has **↩ Undo**, which puts your game
+  deleted), and Custom Content → Game mods has **↩ Undo**, which puts your game
   back exactly. If the game is in Program Files, Windows asks your permission
   (the prompt names Python, which the tracker runs on). The game must be closed.
   **Not on the EA app's Ultimate Collection:** tried in the game on 2 December
   2026, TS2 Extender stopped that edition from starting (it closed before its
   window opened, and started again after **↩ Undo**). The tracker doesn't offer
   it there, and if it finds it installed, it says so and points you to Undo.
-  That edition has no tracker bridge either; for the First-Born fix, Sims2RPC
+  That edition has no Live link either; for the First-Born fix, Sims2RPC
   works with it. The Legacy Collection runs TS2 Extender fine.
-  **Tracker bridge:** an optional small script for TS2 Extender (TS2Tracker.lua)
+  **Live link:** an optional small script for TS2 Extender (TS2Tracker.lua)
   that only reads: the status line shows whether you're on a lot or in the
   neighborhood view, and typing `trackernote` and a note in the cheat console
   (Ctrl+Shift+C) adds it to the notes of the household you were playing (once
@@ -361,7 +361,7 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   line says which household, which lot and the game's time, and a Sim on that
   lot shows their needs and mood right now, with their skills, personality, job
   performance and relationships updating as you play (shown, never stored: when
-  you save, the save takes over). An older bridge gets an **Update the bridge**
+  you save, the save takes over). An older Live link gets an **Update the Live link**
   button in Game mods. **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker
@@ -372,7 +372,7 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   framed the way the game draws the portraits it saves (its own lights and
   camera, checked against 74 Sims' portraits; the parents are drawn from the
   faces the game saved for them, unchanged). The faces run from toddler to elder: every newborn has the same face in
-  the game, so the baby's skin and eye colours are written under the faces instead. **📌 Choose who a face part comes from** shows children with,
+  the game, so the baby's skin and eye colours are written under the faces instead. **Choose who a face part comes from** shows children with,
   say, their mum's nose, and **Show possible twins** adds a second child. The
   parents show their stubble, beards and make-up as the game paints them, and
   their full beards and moustaches (which the game makes in 3D, like hair). Drag a
@@ -380,8 +380,8 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   hairstyle. **⤢ Bigger view** (or the ⤢ on any face, or a double-click) opens
   one face large: drag it to turn it sideways or up and down, scroll or use ＋ and
   － to zoom (arrow keys and + and − work too), and switch between the parents and
-  each age. **↻ Turn slowly** turns it from side to side, as in Create-a-Sim, and
-  **📷 Save** keeps it as a picture. **📏 Real sizes** draws every age to the
+  each age. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
+  **Save picture** keeps it as a picture. **Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
   size of an adult's); otherwise each face is shown at an adult's size. Elder parents
   show their grey hair, as in the game. Every face has its neck and shoulders,
@@ -389,12 +389,12 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   outfits as the game saved them, and the child wears one of the game's outfits
   at every age. Choose everyday clothes, formal wear, pyjamas, swimwear,
   athletic wear or outerwear (the parents switch to their own saved outfit of
-  that kind), and **👕 Other outfits** for different ones. The faces can also
+  that kind), and **Other outfits** for different ones. The faces can also
   pull the game's own expressions (a smile, a laugh, a wink, anger and more) and
   take its portrait head poses (looking down, or the head tilted either way),
   hair and collar moving with the head. It's laid out like
   a family tree: the two parents on top, joined by a line to their child at every
-  age in one row, with which parts of the face come from whom underneath. 📷 saves
+  age in one row, with which parts of the face come from whom underneath. **Save picture** saves
   them all as one picture, laid out the same way. The game picks at
   random when the baby is born, so it shows what the child could look like, not
   a promise. The first time, the tracker takes about a minute to read the
@@ -404,7 +404,7 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   again only if the game's 3D files change). The faces are drawn by the
   graphics card at the size they show on screen, with smoothed edges (hair
   included) and textures that stay crisp when small.
-- **💍 Find a Partner:** choose any single Sim (from your households, the
+- **Find a Partner:** choose any single Sim (from your households, the
   Family Bin or a townie) to see everyone the right age they could date or marry,
   with close family left out. Sort by best match, who already likes them or name,
   or show only turn-on matches; each row opens for details. Tags show where each Sim lives: 🏠 household,
@@ -447,16 +447,16 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
 
 ### Neighborhood
 
-- **📷 Album:** snapshots from Storytelling mode and family albums, by
+- **Album:** snapshots from Storytelling mode and family albums, by
   household. The tracker keeps its own copy, and you can add them to notes.
-- **📈 Stats:** Family Funds over time, life events each week, population by
+- **Stats:** Family Funds over time, life events each week, population by
   life stage, singles to marry and neighborhood records.
-- **📚 Guides:** a **Graveyard** of every Sim who has died with their family;
+- **Guides:** a **Graveyard** of every Sim who has died with their family;
   **Careers** from your own game with pay, hours and what each promotion needs;
   and the **Iconic Sims** and this neighborhood's **Local stars**.
-- **🏘 Lots:** every lot in the neighborhood and its areas (homes, apartments,
+- **Lots:** every lot in the neighborhood and its areas (homes, apartments,
   community and hobby lots), who lives where, and each lot's description.
-- **✨ Iconic (I):** the fan favourites, by town: Bella, Mortimer, Cassandra and
+- **Iconic (I):** the fan favourites, by town: Bella, Mortimer, Cassandra and
   Alexander Goth, Don Lothario, the Caliente twins, the Brokes, the Pleasants and
   Darren Dreamer; Olive Specter, Nervous Subject, the Curious brothers, the Grunts,
   the Beakers, Crystal Vu and Knut Futa; Tybalt Capp and Mercutio Monty; Natasha
@@ -469,7 +469,7 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   top of their career, founders of the biggest families and the most aspiration
   points, from your save. Bios are from The Sims Wiki, TV Tropes and fan forums,
   in our own words; fan theories are called theories.
-- **🗺 Map:** the whole neighborhood drawn from your save (land, water, roads,
+- **Map:** the whole neighborhood drawn from your save (land, water, roads,
   bridges, trees and every lot, the way the game's camera sees it), with a tab for
   each area attached to it (University, Downtown, shopping districts, holiday
   spots, the secret society, the magic realm). It works for custom neighborhoods
@@ -481,18 +481,18 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   **time slider** steps back through each save that moved someone in or out (and
   your backups, for earlier times, and before those, worked back from the
   tracker's own history of who joined and left each household), showing who lived where then, with the lot's
-  picture from your backups. **▶ Play** runs through it. **🖼 Save as Picture**
+  picture from your backups. **▶ Play** runs through it. **Save as picture**
   saves the map.
-- **🩺 Health Check:** looks for the usual signs of a damaged neighborhood
+- **Health Check:** looks for the usual signs of a damaged neighborhood
   (missing or duplicate Sims, broken family trees and more) every time you save.
   It only looks and never changes anything. It also says which game last saved
   the neighborhood, warns if neighborhoods in one game folder were last saved by
   different games (one copied in from another copy of the game), and warns if
   brothers and sisters born since the tracker started watching have identical
-  genes (a sign the First-Born fix isn't working). **🧵 Custom content** (in the Health
+  genes (a sign the First-Born fix isn't working). **Custom content** (in the Health
   Check) lists Sims whose hair, clothes or accessories come from custom content
   missing from your Downloads folder, plus duplicate or unreadable files there.
-  **🧵 Custom Content** (in the side bar, key C, and at the bottom of the Health
+  **Custom Content** (in the side bar, key C, and at the bottom of the Health
   Check) reads the whole Downloads folder of the game you pick and explains,
   item by item (a set installed twice, or several recolours missing the same
   mesh, is one item): damaged files and packages for The Sims 3
@@ -503,15 +503,15 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   and materials whose material or texture is missing (checked against Downloads
   and the game's own files); exact copies and items loaded twice; very large
   (2048 px and up) textures and very detailed meshes; and which mods change or
-  replace the game itself. **👁 What is it?** shows a file's own texture and what
+  replace the game itself. **What is it?** shows a file's own texture and what
   kind of item it is (hair or clothing with its ages and gender, an object, a
   recolour, a mod and what it changes, a mesh). Files your neighborhoods use say
   so (**worn by** Sims, **on** lots now or before), with a warning before you take
-  them out. **📂 Show in File Explorer** opens the folder with that file picked
+  them out. **Show in File Explorer** opens the folder with that file picked
   out.
-  **📦 Put aside** (on any file, or one click for the obvious fixes: extra
+  **Put aside** (on any file, or one click for the obvious fixes: extra
   copies, damaged files, files for another game, recolours missing their mesh,
-  or **✔ Keep only this one** where mods clash) moves files out of Downloads into
+  or **Keep only this one** where mods clash) moves files out of Downloads into
   the tracker's own backup folder, only when you click and only with the game
   closed. Nothing is deleted. Before the first change the tracker records every
   file in Downloads (and so its load order); **↩ Undo** puts everything back
@@ -521,30 +521,30 @@ shows its description, and 🏘 Lots shows the neighborhood's own story.
   asks again next time). Clearing only sends a file to the Recycle Bin if its
   Mod The Sims page still offers it; anything that can't be downloaded again
   (from another site, of unknown origin, or from a page that's gone) is kept
-  for good in the **🗄 Mod Archive**, with where it came from, until you delete
+  for good in the **Mod Archive**, with where it came from, until you delete
   it there (**↩ Put back in Downloads** copies one back). The first time you
   open Custom Content with mods installed, the tracker asks whether to keep a
-  **💾 mod-list backup**: your mod files and the list (load order, sizes and
+  **mod-list backup**: your mod files and the list (load order, sizes and
   where each came from), just the list, or nothing. Backups stay until you
   delete them; **↩ Put back what's missing** brings files back from one (and
   can be undone), and a list-only backup tells you what's missing.
-  **🔗 Where's it from?** links a file to the page you got it from (package files
-  don't say where they came from): paste the address, or **🔎 Find it on Mod The
-  Sims**. For Mod The Sims pages, **🖼 Pictures from the page** shows its
-  screenshots and **🔄 Check for updates** reads the pages you linked (only when
+  **Where's it from?** links a file to the page you got it from (package files
+  don't say where they came from): paste the address, or **Find it on Mod The
+  Sims**. For Mod The Sims pages, **Pictures from the page** shows its
+  screenshots and **Check for updates** reads the pages you linked (only when
   you press it) and lists the mods with a new version. **⬇ Update** (or **Update
   all**) downloads them, unpacks .zip, .rar and .7z files (with Windows' own
   tools, or 7-Zip for the rest), works out which of your files each new one
   replaces (versions you didn't choose are left out), and runs the full check
   with the update in, all before anything changes; then it shows you the plan
   and any new problems, and installs only when you say so, putting the old
-  files aside first. **📥 Install an update I downloaded…** does the same with a
+  files aside first. **Install an update I downloaded…** does the same with a
   file you downloaded yourself. Updates are part of the same change, so **↩
   Undo** and the question after playing cover them too.
 
 ### Versions & Backups
 
-**🗂 Versions & Backups** (the button just left of your neighborhoods) keeps
+**Versions & Backups** (the button just left of your neighborhoods) keeps
 every copy of your neighborhoods in one place. **Point at any neighborhood** to
 see how many backups and other versions it has (and jump straight to them), or
 right-click it for quick actions. Making a new version never
@@ -560,26 +560,26 @@ each version and backup is kept.
     stored first, so nothing is lost.
   - The three choices are named the same everywhere, each with what it does
     to your game:
-    - **💾 Back Up:** a safety snapshot. Your game isn't changed.
-    - **📦 New Version:** a second, separate copy you can swap in and play,
+    - **Back up:** a safety snapshot. Your game isn't changed.
+    - **New version:** a second, separate copy you can swap in and play,
       made from now or from a backup. Your game isn't changed.
-    - **🏭 Fresh Maxis Start:** swaps the one in your game for a brand-new copy.
-  - **🏭 Fresh Maxis Start** (for neighborhoods that came with the game)
+    - **Fresh Maxis Start:** swaps the one in your game for a brand-new copy.
+  - **Fresh Maxis Start** (for neighborhoods that came with the game)
     stores the version you're playing, then copies a brand-new one into your
     game from the game's own original files, just as it came. (The game itself
     only does this when the whole Neighborhoods folder is new, not for one
     neighborhood, so the tracker does it for you.)
-  - **🗑 Delete…** is only for stored versions, and only once you type the
+  - **Delete…** is only for stored versions, and only once you type the
     version's name. It goes to the Recycle Bin, with its backups.
-- **💾 Backups:** after you play (once the game is closed), the tracker saves a
+- **Backups:** after you play (once the game is closed), the tracker saves a
   zip copy of every neighborhood you played, keeping the newest one of each (you can keep more). Open a
   version's backups to:
   - **Restore…** a backup in place of that version. The tracker backs up what's
     there first, just in case.
-  - **📦 New Version from This…**, which keeps the backup as a separate version.
+  - **New version from this…**, which keeps the backup as a separate version.
   - **Check** whether anything in it is missing now.
-  - **🗑** delete it (it goes to the Recycle Bin).
-  - Use **Back Up Now** before anything risky.
+  - **** delete it (it goes to the Recycle Bin).
+  - Use **Back up now** before anything risky.
 
   Before an old backup is cleared out, the tracker compares it with the new
   one. If Sims or households have disappeared since, the older backup is kept
@@ -598,12 +598,12 @@ each version and backup is kept.
   another drive or OneDrive) are at the bottom of the screen.
 - Swapping, restoring and storing only work while The Sims 2 is closed.
 - A neighborhood that's only stored in the tracker (for example right after a
-  Fresh Maxis Start) shows as a dashed **📦 only stored** button next to the
+  Fresh Maxis Start) shows as a dashed **only stored** button next to the
   others.
 
 ### Export and more
 
-- **📱 Phone view** (in ⚙ Settings, off until you turn it on): your households
+- **Phone view** (in Settings, off until you turn it on): your households
   (in rotation order, with who's up next), birthdays and what's new, on a phone or
   tablet on the same Wi-Fi as your PC: point the phone's camera at the QR code in
   Settings, or type the address shown under it. The QR code is made by the
@@ -616,7 +616,7 @@ each version and backup is kept.
 
 - **⬇ Export** downloads the neighborhood as an Excel spreadsheet, in the
   classic tracking-spreadsheet layout (or the PleasantSims rotation layout, from
-  🔄 Rotation).
+  Rotation).
 - A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
 - **? Help** explains everything inside the app.
 
@@ -630,7 +630,7 @@ everything. Sims who move away or are deleted from the game stay in the tracker.
 
 The tracker also makes a copy of its own data every day in `data\backups`,
 keeping the last 3 days and one a week for the month before (at most 7 copies,
-in case something is only noticed weeks later); **🗂 Versions & Backups → Backup
+in case something is only noticed weeks later); **Versions & Backups → Backup
 settings** can keep the last 3, 7 or 14 days instead.
 
 The tracker never sends your data anywhere (the phone view, if you turn it on,
