@@ -1,11 +1,11 @@
 """Release the committed version in one step:  py tools\\release.py --notes "What's new, in plain words."
 
 1. Checks nothing is left uncommitted, the branch is main, and vVERSION (from server.py) isn't released yet.
-2. Pushes main to GitHub.
-3. Builds (tools\\build_portable.py: source checks, every test, the app and its zip).
-4. Checks the zip: every app file is in it, no tests or data, and its server.py says the same version.
-5. Publishes the GitHub release with the zip, then checks GitHub's copy is byte-for-byte the one built here
-   (the SHA-256 GitHub reports, which is also what the tracker's updater checks before installing).
+2. Builds (tools\\build_portable.py: source checks, every test, the app and its zip).
+3. Checks the zip: every app file is in it, no tests or data, and its server.py says the same version.
+4. Pushes main to GitHub (only now: a build or test that fails leaves nothing pushed).
+5. Uploads the zip to a draft release (no tracker sees a draft), checks GitHub's copy is byte-for-byte the one
+   built here (the SHA-256 GitHub reports, which the tracker's updater also checks), and only then publishes it.
 
 It stops at the first problem, before anything is published. Commit first (with the usual name and email)."""
 import hashlib
@@ -62,24 +62,28 @@ def main():
         sys.exit("Release from main.")
     if run("gh", "release", "view", tag, check=False).returncode == 0:
         sys.exit(f"{tag} is already released: raise VERSION in server.py.")
-    run("git", "push", "-q", "origin", "main")
-    print("pushed main")
     sys.argv = [sys.argv[0]]
     build_portable.main()
     check_zip(ver)
     with open(ZIP, "rb") as f:
         digest = hashlib.sha256(f.read()).hexdigest()
-    url = run("gh", "release", "create", tag, f"{ZIP}#Sims-2-Tracker.zip", "--notes", notes).stdout.strip()
-    for _ in range(10):   # GitHub works the digest out a moment after the upload
-        rel = json.loads(run("gh", "api", f"repos/{{owner}}/{{repo}}/releases/tags/{tag}").stdout)
-        got = next((a.get("digest") or "" for a in rel.get("assets", []) if a["name"].endswith(".zip")), "")
+    run("git", "push", "-q", "origin", "main")
+    print("pushed main")
+    head = run("git", "rev-parse", "HEAD").stdout.strip()
+    run("gh", "release", "create", tag, f"{ZIP}#Sims-2-Tracker.zip", "--notes", notes, "--draft", "--target", head)
+    rel, got = None, ""
+    for _ in range(15):   # GitHub works the digest out a moment after the upload
+        drafts = json.loads(run("gh", "api", "repos/{owner}/{repo}/releases?per_page=20").stdout)
+        rel = next((r for r in drafts if r.get("tag_name") == tag and r.get("draft")), None)
+        got = next((a.get("digest") or "" for a in (rel or {}).get("assets", []) if a["name"].endswith(".zip")), "")
         if got:
             break
         time.sleep(2)
-    if got != "sha256:" + digest:
-        sys.exit(f"Released at {url}, but GitHub's copy doesn't match the zip built here ({got} vs sha256:{digest}). "
-                 f"Delete the release (gh release delete {tag}) and run this again.")
-    print(f"released {tag}: {url} (GitHub's copy matches, sha256:{digest[:16]}...)")
+    if not rel or got != "sha256:" + digest:
+        sys.exit(f"The draft release's copy doesn't match the zip built here ({got or 'no digest'} vs sha256:{digest}). "
+                 f"Nothing was published. Delete the draft (gh release delete {tag}) and run this again.")
+    pub = json.loads(run("gh", "api", "-X", "PATCH", f"repos/{{owner}}/{{repo}}/releases/{rel['id']}", "-F", "draft=false").stdout)
+    print(f"released {tag}: {pub.get('html_url')} (GitHub's copy matches, sha256:{digest[:16]}...)")
 
 
 if __name__ == "__main__":

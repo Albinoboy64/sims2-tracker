@@ -16,6 +16,8 @@ import urllib.request
 import zipfile
 from urllib.parse import urlparse
 
+import safefile
+
 REPO = "Albinoboy64/sims2-tracker"
 REPO_URL = f"https://github.com/{REPO}"
 RELEASES_URL = f"{REPO_URL}/releases/latest"
@@ -27,6 +29,22 @@ KEEP_FILES = ("careers.json", "wants.json")   # made on each PC from the player'
 PENDING = "update-pending.txt"                # in the data folder until the new version has served its page once
 ROLLED_BACK = "rolled-back.txt"               # written by the launcher when it put the previous version back
 log = logging.getLogger("tracker")
+
+
+def _free_old_name(exe):
+    """Where the running launcher goes during an update: .old.exe, or the next free .old-<n>.exe when an
+    earlier one can't be removed (still running)."""
+    base = exe[:-4]
+    for n in range(0, 100):
+        old = f"{base}.old.exe" if n == 0 else f"{base}.old-{n}.exe"
+        if not os.path.exists(old):
+            return old
+        try:
+            os.remove(old)
+            return old
+        except OSError:
+            continue
+    raise OSError("no free name for the old launcher")
 
 
 def version_tuple(v):
@@ -69,30 +87,35 @@ class Updater:
     def _swap_launcher(self, z):
         """Replace Sims 2 Tracker.exe too. It's running, but Windows allows renaming a running
         program: the old one becomes .old.exe and is deleted the next time the tracker starts.
+        An .old.exe that is itself still running (the launcher from an earlier update this session)
+        can't be deleted, so the old one then goes to the next free .old-<n>.exe instead.
         Optional: if anything goes wrong the old launcher simply stays."""
         name = LAUNCHER_ZIP_NAME
         if name not in z.namelist():
             return
         exe = os.path.join(os.path.dirname(self.app_dir), os.path.basename(name))
-        old = exe[:-4] + ".old.exe"
         try:
             data = z.read(name)
             if data[:2] != b"MZ":
                 return
-            if os.path.exists(old):
-                os.remove(old)
+            old = _free_old_name(exe)
             if os.path.exists(exe):
                 os.replace(exe, old)
-            with open(exe + ".part", "wb") as f:
-                f.write(data)
-            os.replace(exe + ".part", exe)
+            try:
+                with open(exe + ".part", "wb") as f:
+                    f.write(data)
+                os.replace(exe + ".part", exe)
+            except OSError:
+                if not os.path.exists(exe) and os.path.exists(old):
+                    os.replace(old, exe)
+                raise
         except OSError as e:
             log.info("Kept the old launcher (%s)", e)
-            if not os.path.exists(exe) and os.path.exists(old):
-                try:
-                    os.replace(old, exe)
-                except OSError:
-                    pass
+        finally:
+            try:
+                os.remove(exe + ".part")
+            except OSError:
+                pass
 
     def cleanup(self):
         """At start: remove the launcher left behind by the last update and half-made update folders. The
@@ -100,11 +123,13 @@ class Updater:
         can't serve its page is still put back. If the launcher put the previous version back, say so once
         (state["rolled_back"]: the version that didn't start); its folder (app.failed) is kept until then."""
         root = os.path.dirname(self.app_dir)
-        old = os.path.join(root, os.path.basename(LAUNCHER_ZIP_NAME)[:-4] + ".old.exe")
-        try:
-            os.remove(old)
-        except OSError:
-            pass
+        stem = os.path.basename(LAUNCHER_ZIP_NAME)[:-4]
+        for name in os.listdir(root):   # launchers left by earlier updates (one may still be running: skipped)
+            if re.fullmatch(re.escape(stem) + r"\.old(-\d+)?\.exe", name, re.I):
+                try:
+                    os.remove(os.path.join(root, name))
+                except OSError:
+                    pass
         marker = os.path.join(self.data_dir, ROLLED_BACK) if self.data_dir else None
         if marker and os.path.isfile(marker):
             try:
@@ -147,8 +172,10 @@ class Updater:
             if self.state.get("busy"):
                 return False, "The update is already being installed."
             self.state["busy"] = True
+            # What this install uses, fixed now: a check finishing meanwhile can't change it halfway.
+            asset, want, latest = self.state.get("asset"), self.state.get("digest"), self.state.get("latest")
         try:
-            with self._get(self.state["asset"], accept="application/octet-stream") as r:
+            with self._get(asset, accept="application/octet-stream") as r:
                 final = urlparse(r.geturl()).hostname or ""
                 if not (final == "github.com" or final.endswith(".githubusercontent.com")):
                     return False, "The download came from an unexpected place, so it wasn't installed."
@@ -166,8 +193,11 @@ class Updater:
                     progress(95, "Checking the download")
             if len(blob) > MAX_DOWNLOAD:
                 return False, "The download was unexpectedly large, so it wasn't installed."
-            want = str(self.state.get("digest") or "")
-            if want.startswith("sha256:") and hashlib.sha256(blob).hexdigest() != want[7:].lower():
+            want = str(want or "")
+            if not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", want):
+                log.warning("GitHub gave no checksum for the update, so it wasn't installed")
+                return False, "GitHub didn't say what the download should contain, so it wasn't installed. Try again later."
+            if hashlib.sha256(blob).hexdigest() != want[7:].lower():
                 log.warning("Update download didn't match GitHub's checksum")
                 return False, "The download was damaged or changed on the way, so it wasn't installed. Try again later."
             z = zipfile.ZipFile(io.BytesIO(blob))
@@ -182,7 +212,7 @@ class Updater:
             if "server.py" not in files or "index.html" not in files:
                 return False, "The download didn't look right, so it wasn't installed."
             inside = re.search(rb'^VERSION = "([^"]+)"', files["server.py"], re.M)
-            if not inside or version_tuple(inside.group(1).decode()) != version_tuple(self.state.get("latest")):
+            if not inside or version_tuple(inside.group(1).decode()) != version_tuple(latest):
                 return False, "The download isn't the version it should be, so it wasn't installed."
             root = os.path.dirname(self.app_dir)
             free = shutil.disk_usage(root).free
@@ -212,8 +242,7 @@ class Updater:
                     n += 1
                 os.rename(prev, f"{prev}.{n}")
             if self.data_dir:   # the mark goes first: a PC that stops after the swap still rolls back
-                with open(os.path.join(self.data_dir, PENDING), "w", encoding="utf-8") as f:
-                    f.write(str(self.state["latest"]))
+                safefile.write_bytes(os.path.join(self.data_dir, PENDING), str(latest).encode("utf-8"))
             os.rename(self.app_dir, prev)
             try:
                 os.rename(new, self.app_dir)
@@ -227,9 +256,9 @@ class Updater:
                 raise
             # 3. The launcher last: once the app folder is new, the new launcher matches it.
             self._swap_launcher(z)
-            self.state.update(installed=self.state["latest"], available=False)
-            log.info("Updated to version %s (%d files).", self.state["latest"], len(files))
-            return True, f"Updated to version {self.state['latest']}."
+            self.state.update(installed=latest, available=False)
+            log.info("Updated to version %s (%d files).", latest, len(files))
+            return True, f"Updated to version {latest}."
         except Exception as e:  # noqa: BLE001
             log.exception("Update failed")
             return False, ("The update couldn't be installed. Nothing was changed. You can download it from GitHub instead. "

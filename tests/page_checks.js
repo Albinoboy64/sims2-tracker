@@ -1529,6 +1529,18 @@
       ok(!q("img[src='x']") && !window.__pwned, "a name ran as HTML somewhere");
     });
 
+    // Last, because it replaces the page: what the page does after "Updated, restarting" or "The tracker is closed".
+    await check("audit M3: nothing errors once the page has been replaced (closed or updated)", async () => {
+      openPanel({kind: "settings"});
+      await sleep(150);
+      closePanel(true);
+      replacePage(`<h2>Updated</h2><p>Restarting.</p>`);
+      ok(q(".page-gone") && !q("#main").checkVisibility(), "the message shows and the page is hidden");
+      dispatchEvent(new Event("resize"));
+      updateEdges(); navTidy(); openView();
+      await sleep(300);
+    });
+
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"},
                                    body: JSON.stringify({checks, errors: rest})});

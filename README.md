@@ -80,6 +80,7 @@ Click **More info → Run anyway**.
   then restarts by itself and the page comes back on the new version. If a new
   version ever fails to start, the one before is put back and the tracker says
   so once. Not now? **Update ready** stays at the top right until you update.
+  It only installs a download that matches the checksum GitHub publishes for it.
 
 ## Finding your games
 

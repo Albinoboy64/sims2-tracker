@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.94"
+VERSION = "6.95"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -245,6 +245,7 @@ class Watcher(threading.Thread):
         self._last_save_backup = 0
         self.game_running = False
         self.backing_up = None     # hood key being backed up right now
+        self.copying_data = False  # the hourly/daily copy of tracker.db is being made
         self.backup_result = {}    # hood key -> {"ok", "message", "at"} of the last backup
         self._backup_lock = threading.Lock()
         self._auto_lock = threading.Lock()
@@ -713,21 +714,28 @@ class Watcher(threading.Thread):
             threading.Thread(target=self._auto_backup, daemon=True, name="auto-backup").start()
         if now - self._last_backup_check > 3600:
             self._last_backup_check = now
+            self.copying_data = True
             try:
                 made = self.store.backup(os.path.join(self.data_dir, "backups"), keep=self.store.setting("data_copies", "auto"))
                 if made:
                     log.info("Daily backup: %s", made)
             except Exception:  # noqa: BLE001
                 log.exception("Backup failed")
-        if self.idle_limit and now - self.last_contact > self.idle_limit:
+            finally:
+                self.copying_data = False
+        app = getattr(self, "app", None)
+        if self.idle_limit and now - self.last_contact > self.idle_limit and not (app is not None and app.quitting):
             log.info("No window open for %d s; closing.", self.idle_limit)
             request_quit(getattr(self, "app", None))
 
 
 
 
-def busy_with(w):
-    """What would be cut short by closing the watcher's tracker right now (a folder move, a backup), or None."""
+def busy_with(w, reads=False):
+    """What would be cut short by closing the watcher's tracker right now (a folder move, a backup), or None.
+    With reads=True, work that only reads also counts (a custom content check, the map reading backups, the
+    3D faces reading the game, the daily copy of the tracker's data): closing then loses nothing, but it's
+    kinder to let them finish."""
     if w is None:
         return None
     if (getattr(w, "versions", None) and w.versions.job.get("running")):
@@ -746,23 +754,50 @@ def busy_with(w):
             return "a backup of your mod list"
     if UPDATER.state.get("busy"):
         return "the update"
+    if not reads:
+        return None
+    if getattr(w, "copying_data", False):
+        return "the daily copy of the tracker's data"
+    if app is not None:
+        if any(j.get("state") == "running" for j in list(app.ccjobs.values())):
+            return "a custom content check"
+        if app.map_jobs:
+            return "the map reading backups"
+        planner = app.planner
+        if planner is not None and planner.install.building:
+            return "the 3D faces reading the game"
     return None
 
 
+READS_WAIT = 600   # seconds to wait for work that only reads; work that writes is always waited for
+
+
 def request_quit(app):
-    """Close the tracker (app's server) once nothing would be cut short."""
+    """Close the tracker (app's server) once nothing would be cut short. Asking again while it's already waiting
+    to close does nothing (the idle check asks every few seconds)."""
+    if app is not None:
+        with app.quit_lock:
+            if app.quitting:
+                return
+            app.quitting = True
+
     def _stop():
         time.sleep(0.3)
         waited = 0
         w = app.watcher if app else None
-        while busy_with(w) and waited < 600:   # never stop halfway through moving a neighborhood or a backup
-            if waited == 0:
-                log.info("Closing after %s finishes.", busy_with(w))
+        told = None
+        while True:   # never stop halfway through moving a neighbourhood, a backup or anything else that writes
+            busy = busy_with(w, reads=waited < READS_WAIT)
+            if not busy:
+                break
+            if busy != told or waited % 300 == 0:
+                log.info("Closing after %s finishes.", busy)
+                told = busy
             time.sleep(1)
             waited += 1
         if app and app.server:
             app.server.shutdown()
-    threading.Thread(target=_stop, daemon=True).start()
+    threading.Thread(target=_stop, daemon=True, name="quit").start()
 
 
 # ---------------------------------------------------------------- export
@@ -1036,6 +1071,7 @@ class App:
         # key (e.g. "cc:1~N001", "mts:1", "update") -> {"pct": 0-100 or None when it can't be known, "text"}.
         self.progress = {}
         self.parts, self.cc_lock = None, threading.Lock()   # the game's hair and clothes, for the custom content check
+        self.quitting, self.quit_lock = False, threading.Lock()   # request_quit: closing once nothing is busy
         self.ccjobs, self.ccjob_lock = {}, threading.Lock()   # game folder (instance id) -> its latest full check
         self.map_jobs, self.map_lock = {}, threading.Lock()   # hood -> [backups read, backups to read] for the map's history
         self.packs_cache, self.space_cache = (0, None), (0.0, None)

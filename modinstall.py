@@ -20,6 +20,7 @@ This is one of the few places the tracker writes into game folders (see CLAUDE.m
 """
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -30,6 +31,8 @@ import urllib.request
 import zipfile
 
 import safefile
+
+log = logging.getLogger("tracker")
 
 API_LATEST = "https://api.github.com/repos/LazyDuchess/TS2-Extender/releases/latest"
 PAGE = "https://github.com/LazyDuchess/TS2-Extender"
@@ -325,6 +328,10 @@ class Installer:
             code = (self.elevate or run_elevated)(path, sha256(path))
             if code == "declined":
                 return {"ok": False, "declined": True, "error": "Windows' permission prompt was declined, so nothing was changed."}
+            if code == "running":   # still working after 10 minutes: its result isn't there yet, so don't guess
+                log.warning("The TS2 Extender install step was still running after 10 minutes")
+                return {"ok": False, "still_running": True, "error": "The install step is still running. Leave the game closed. "
+                        "The tracker checks what it did when it next starts."}
             try:
                 with open(result_path, encoding="utf-8") as f:
                     return json.load(f)
@@ -416,13 +423,15 @@ def _check_job(job):
         raise ValueError("The job's backup folder isn't the tracker's own.")
 
 
-def run_job(job_path, recover=False):
-    """Carry out (or, after a crash, put back) one job. Writes <job>.result.json and returns the result."""
+def run_job(job_path, recover=False, job=None):
+    """Carry out (or, after a crash, put back) one job. Writes <job>.result.json and returns the result. `job`: the
+    job already read (the elevated helper passes the exact bytes it checked the hash of, never a second read)."""
     result_path = job_path[:-5] + ".result.json"
     journal_path = job_path[:-5] + ".journal.json"
     try:
-        with open(job_path, encoding="utf-8") as f:
-            job = json.load(f)
+        if job is None:
+            with open(job_path, encoding="utf-8") as f:
+                job = json.load(f)
         _check_job(job)
         if recover:
             res = _rollback(job, journal_path)
@@ -595,10 +604,13 @@ def run_elevated(job_path, job_sha, recover=False):
             return "declined"
         raise OSError("Windows couldn't start the install step.")
     k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
-    k32.WaitForSingleObject(sei.hProcess, 10 * 60 * 1000)
+    k32.WaitForSingleObject.restype = wintypes.DWORD
+    waited = k32.WaitForSingleObject(sei.hProcess, 10 * 60 * 1000)
     code = wintypes.DWORD()
     k32.GetExitCodeProcess(sei.hProcess, ctypes.byref(code))
     k32.CloseHandle(sei.hProcess)
+    if waited == 0x102 or code.value == 259:   # WAIT_TIMEOUT / STILL_ACTIVE: it hasn't finished
+        return "running"
     return code.value
 
 
@@ -610,10 +622,16 @@ def _main(argv):
         want = argv[argv.index("--sha") + 1]
     except (ValueError, IndexError):
         return 2
-    if not re.fullmatch(r"[0-9a-f]{64}", want) or _safe_sha(job_path) != want:
+    try:   # read once: the bytes whose hash is checked are the bytes that run (nothing can swap the file in between)
+        with open(job_path, "rb") as f:
+            raw = f.read()
+        job = json.loads(raw.decode("utf-8")) if re.fullmatch(r"[0-9a-f]{64}", want) and hashlib.sha256(raw).hexdigest() == want else None
+    except (OSError, ValueError):
+        job = None
+    if not isinstance(job, dict):
         safefile.write_json(job_path[:-5] + ".result.json", {"ok": False, "error": "The job file changed, so nothing was done."})
         return 3
-    res = run_job(job_path, recover="--recover" in argv)
+    res = run_job(job_path, recover="--recover" in argv, job=job)
     return 0 if res.get("ok") else 1
 
 

@@ -1914,6 +1914,12 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.95", ["Fixed: updating twice without closing the tracker could leave Sims 2 Tracker.exe on the older version. It's now replaced every time.",
+            "Fixed: closing or updating the tracker no longer leaves small errors in its log.",
+            "The tracker waits for a custom content check, the map's history or the 3D faces to finish before closing itself, and no longer piles up waiting tasks while it does.",
+            "Custom content updates: an archive that's damaged or needs a password is turned down after a while instead of leaving the update waiting.",
+            "Safer updates: an update is only installed when GitHub says what it should contain and the download matches. TS2 Extender's installer waits properly for Windows' permission step to finish."],
+    []],
   ["6.94", ["3D Faces: see any adult or elder's face in 3D, as the game saved it, from the side bar (key F) or See in 3D on a Sim's page. Put two Sims side by side and See their children takes you to the Baby Planner with their children in 3D. It uses the Baby Planner's own 3D drawing and menus, so faces look the same in both.",
             "Tidier throughout: the panel headings use the same icons as the side bar, decorative emoji are gone from headings, buttons and messages, buttons use plain sentence case, and neighbourhood is spelt the UK way everywhere.",
             "Behind the scenes, leftover styling from the tracker's old look has been removed. Nothing on screen changes."],
@@ -4076,7 +4082,7 @@ const CC_KIND = {
   off: ["💤", "Turned-off files", "Files the game skips because of their name."]};
 const CC_LEVEL = {problem: "Problem", note: "Worth a look", info: "For your information"};
 let ccReturn = null, ccInst = null, ccTimer = null, ccFilter = "all", ccQuery = "", ccLast = null;
-const ccOpen = () => $("#ccview").classList.contains("show");
+const ccOpen = () => !!$("#ccview")?.classList.contains("show");
 async function openCc(inst) {
   if (!ccOpen()) navRemember("cc");
   closeTree(); closePanel(true); closeStats(); closeMap();
@@ -4585,7 +4591,7 @@ const TERRAIN_RAMP = {
 let mapReturn = null;
 MAP.above = store.get("mapAbove", true);   // each lot as the game draws it from far away, or plain colours
 $("#mapAbove").onclick = () => { MAP.above = !MAP.above; store.set("mapAbove", MAP.above); $("#mapAbove").setAttribute("aria-pressed", String(MAP.above)); drawLots(); };
-const mapOpen = () => $("#mapview").classList.contains("show");
+const mapOpen = () => !!$("#mapview")?.classList.contains("show");   // ?.: the page may have been replaced (tracker closed)
 const mapKey = () => encodeURIComponent(MAP.hood);
 function lotCat(l, homes) {
   if (l.type === 1) return "community";
@@ -8128,6 +8134,17 @@ $("#dBody").addEventListener("change", e => {
   const t = e.target;
   api("/api/backup-settings", {data_copies: t.value === "auto" ? "auto" : +t.value}).then(() => toast("Saved. Older copies go at the next daily copy")).catch(err => toast(err.message, true));
 });
+/* The tracker has closed or is restarting: show a message instead of the page. The page is hidden, not removed,
+   so a timer, observer or late reply that still runs finds what it looks for (removing it made each one error). */
+function replacePage(html) {
+  trackerClosed = true;
+  for (const el of document.body.children) if (!el.classList.contains("page-gone")) el.style.display = "none";
+  document.querySelector(".page-gone")?.remove();
+  const d = document.createElement("div");
+  d.className = "welcome page-gone"; d.style.marginTop = "80px"; d.setAttribute("role", "status");
+  d.innerHTML = html;
+  document.body.append(d);
+}
 async function quitTracker() {
   if (!await sure("Close the Sims 2 Tracker?", "Start it again any time with Sims 2 Tracker.exe (or Start Tracker.bat).", "Close the tracker")) return;
   trackerClosed = true;
@@ -8136,7 +8153,7 @@ async function quitTracker() {
     await api("/api/quit", {instance: st.instance});
   } catch {}
   closePanel(true);
-  document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>The tracker is closed 👋</h2><p>Your notes and history are safe. Start it again any time with <b>Sims 2 Tracker.exe</b>. You can close this window.</p></div>`;
+  replacePage(`<h2>The tracker is closed</h2><p>Your notes and history are safe. Start it again any time with <b>Sims 2 Tracker.exe</b>. You can close this window.</p>`);
   setTimeout(() => window.close(), 1500);
 }
 
@@ -9931,6 +9948,7 @@ $("#statsClose").onclick = closeStats;
 
 /* ================= more columns than fit ================= */
 function updateEdges() {
+  if (trackerClosed || !$("#main")) return;   // the page was replaced by "closed" or "updated"
   const m = $("#main"), over = m.scrollWidth - m.clientWidth, x = m.scrollLeft;
   const sbW = m.offsetWidth - m.clientWidth, sbH = m.offsetHeight - m.clientHeight;
   const right = over > 4 && x < over - 4, left = x > 4;
@@ -10200,10 +10218,10 @@ async function updAction(what) {
       if (d.open) d.close();
       trackerClosed = true; closePanel(true);
       if (r.restart) {   // the launcher starts the new version by itself: reload once it answers
-        document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>Updated to version ${esc(UPD.latest)}</h2><p>Sims 2 Tracker restarts by itself. This takes a few seconds. Your notes and history are all still there.</p></div>`;
+        replacePage(`<h2>Updated to version ${esc(UPD.latest)}</h2><p>Sims 2 Tracker restarts by itself. This takes a few seconds. Your notes and history are all still there.</p>`);
         waitForNewVersion(UPD.version);
       } else
-        document.body.innerHTML = `<div class="welcome" style="margin-top:80px"><h2>Updated to version ${esc(UPD.latest)}</h2><p>Close this window and open <b>Sims 2 Tracker</b> again to start the new version. Your notes and history are all still there.</p></div>`;
+        replacePage(`<h2>Updated to version ${esc(UPD.latest)}</h2><p>Close this window and open <b>Sims 2 Tracker</b> again to start the new version. Your notes and history are all still there.</p>`);
     }
   } catch (e) { toast(e.message, true); }
 }
@@ -10215,7 +10233,7 @@ async function waitForNewVersion(old) {
       if (r.ok && (await r.json()).version !== old) return location.reload();
     } catch {}
   }
-  document.querySelector(".welcome p").textContent = "It's taking longer than usual. Close this window and open Sims 2 Tracker again.";
+  document.querySelector(".page-gone p").textContent = "It's taking longer than usual. Close this window and open Sims 2 Tracker again.";
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-upd]"); if (b) updAction(b.dataset.upd); });
 document.addEventListener("change", e => { const c = e.target.closest?.("[data-upd-auto]"); if (c) api("/api/update", {action: "auto", value: c.checked}).then(() => { UPD.auto = c.checked; toast(c.checked ? "Will check for updates daily" : "Won't check for updates automatically"); }).catch(err => toast(err.message, true)); });
@@ -10364,6 +10382,7 @@ const NAV_NAME = {legacy: "Legacy", sim: "the Sim", family: "the household", tod
   map: "the map", tree: "the family tree", stats: "Stats", cc: "Custom content"};
 /* Where you are now: the open window (with the full view under it, if any), or a full view on its own. */
 function openView() {
+  if (trackerClosed) return null;
   if (mapOpen()) return {view: "map"};
   if ($("#treeview").classList.contains("show")) return {view: "tree", guid: treeFocus};
   if ($("#statsview").classList.contains("show")) return {view: "stats"};
@@ -10386,7 +10405,7 @@ function navRemember(view) {
   navShow();
 }
 /* Called after something closes: once nothing is open, the history goes. */
-function navTidy() { setTimeout(() => { if (!navHere()) navStack = []; navShow(); }, 0); }
+function navTidy() { setTimeout(() => { if (trackerClosed) return; if (!navHere()) navStack = []; navShow(); }, 0); }
 function navShow() {
   const prev = navStack[navStack.length - 1];
   const name = prev ? NAV_NAME[prev.panel ? prev.panel.kind : prev.view] || "the last window" : "";

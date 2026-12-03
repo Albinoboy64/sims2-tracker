@@ -177,10 +177,34 @@ def _tool(name):
     return next((p for p in places if os.path.isfile(p)), None)
 
 
+LIST_TIMEOUT, UNPACK_TIMEOUT = 60, 300   # seconds: a damaged archive must never leave the tracker waiting for ever
+
+
+def _call(cmd, timeout):
+    """Run an archive tool without a window. Returns its CompletedProcess, or None if it failed to start or took
+    longer than `timeout` (it's stopped then)."""
+    try:
+        return subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout, creationflags=0x08000000)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+
+
 def _run(cmd):
     """The text a listing command prints (with plain line endings), or None if it failed."""
-    r = subprocess.run(cmd, capture_output=True, creationflags=0x08000000)
-    return r.stdout.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n") if r.returncode == 0 else None
+    r = _call(cmd, LIST_TIMEOUT)
+    if r is None or r.returncode != 0:
+        return None
+    return r.stdout.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _inside(path, folder):
+    """Whether `path` is inside `folder` (both real paths; Windows ignores upper and lower case)."""
+    return os.path.normcase(os.path.realpath(path)).startswith(os.path.normcase(os.path.realpath(folder)) + os.sep)
+
+
+def _empty(folder):
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder, exist_ok=True)
 
 
 def _parse_tar(text):
@@ -256,8 +280,7 @@ def unpack(archive, dest):
             if len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_UNPACKED:
                 raise ValueError("That archive unpacks to far more than any mod would, so it wasn't unpacked.")
             for n in z.namelist():
-                target = os.path.realpath(os.path.join(dest, n))
-                if not target.startswith(os.path.realpath(dest) + os.sep):
+                if not _inside(os.path.join(dest, n), dest):
                     raise ValueError("That archive tries to put files outside its folder, so it wasn't unpacked.")
             z.extractall(dest)
     elif low.endswith((".rar", ".7z")):
@@ -266,19 +289,24 @@ def unpack(archive, dest):
         tar, seven = _tool("tar"), _tool("7z")
         ok = False
         if tar and _safe_listing(_run([tar, "-tvf", archive]), _parse_tar):
-            ok = subprocess.run([tar, "-xf", archive, "-C", dest], capture_output=True, creationflags=0x08000000).returncode == 0
-        if not ok and seven and _safe_listing(_run([seven, "l", "-slt", archive]), _parse_7z):
-            ok = subprocess.run([seven, "x", "-y", "-o" + dest, archive], capture_output=True, creationflags=0x08000000).returncode == 0
+            r = _call([tar, "-xf", archive, "-C", dest], UNPACK_TIMEOUT)
+            ok = r is not None and r.returncode == 0
+            if not ok:
+                _empty(dest)   # nothing half-unpacked by tar is left for 7-Zip to unpack over
+        # -p-: never ask for a password (a protected archive just fails); -y: never ask anything else either
+        if not ok and seven and _safe_listing(_run([seven, "l", "-slt", "-p-", archive]), _parse_7z):
+            r = _call([seven, "x", "-y", "-p-", "-o" + dest, archive], UNPACK_TIMEOUT)
+            ok = r is not None and r.returncode == 0
         if not ok:
+            _empty(dest)
             raise ValueError("The tracker couldn't check and unpack that archive safely (Windows' own tar couldn't, and 7-Zip isn't installed or couldn't either). Unpack it yourself, then install the .package files.")
     else:
         raise ValueError("That isn't a .package file or an archive the tracker can unpack (.zip, .rar or .7z).")
     out, total, count = [], 0, 0
-    real = os.path.realpath(dest)
     for dp, _, fn in os.walk(dest):
         for f in fn:
             full = os.path.realpath(os.path.join(dp, f))
-            if not full.startswith(real + os.sep):
+            if not _inside(full, dest):
                 raise ValueError("That archive put files outside its folder, so nothing was installed.")
             total += os.path.getsize(full); count += 1
             if total > MAX_UNPACKED or count > MAX_FILES:   # .rar/.7z sizes are only known once unpacked

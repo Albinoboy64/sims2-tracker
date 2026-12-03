@@ -114,6 +114,65 @@ class UpdaterTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.root, "update-abc")))
         self.assertTrue(os.path.isdir(os.path.join(self.root, "app.previous")), "kept for a manual roll-back")
 
+    def test_a_missing_checksum_is_refused(self):
+        ok, msg = self.updater(release_zip(), digest=None).install()
+        self.assertFalse(ok)
+        self.assertIn("GitHub didn't say", msg)
+        self.assertEqual(self.read(self.app, "index.html"), "old")
+
+    def test_a_check_during_an_install_doesnt_change_what_is_installed(self):
+        blob = release_zip()
+        u = self.updater(blob)
+        real = u._get
+        def get(url, accept=None):
+            u.state.update(digest="sha256:" + "1" * 64, latest="10.0")   # a check finishing mid-download
+            return real(url, accept)
+        u._get = get
+        ok, msg = u.install()
+        self.assertTrue(ok, msg)
+        self.assertEqual(self.read(self.data, updater.PENDING), "9.9")
+
+    def launcher_zip(self):
+        return release_zip(extra={updater.LAUNCHER_ZIP_NAME: b"MZnew"})
+
+    def test_the_launcher_is_replaced_even_when_an_old_one_is_still_running(self):
+        exe = os.path.join(self.root, "Sims 2 Tracker.exe")
+        old = os.path.join(self.root, "Sims 2 Tracker.old.exe")
+        for path, data in ((exe, b"MZcur"), (old, b"MZrunning")):
+            with open(path, "wb") as f:
+                f.write(data)
+        held = open(old, "rb")   # Windows won't delete a file that is open, like a launcher still running
+        try:
+            ok, msg = self.updater(self.launcher_zip()).install()
+            self.assertTrue(ok, msg)
+            with open(exe, "rb") as f:
+                self.assertEqual(f.read(), b"MZnew")
+            with open(os.path.join(self.root, "Sims 2 Tracker.old-1.exe"), "rb") as f:
+                self.assertEqual(f.read(), b"MZcur")
+        finally:
+            held.close()
+        u = updater.Updater("9.9", self.app, True, self.data)
+        u.cleanup()
+        left = [n for n in os.listdir(self.root) if ".old" in n and n.endswith(".exe")]
+        self.assertEqual(left, [], "every old launcher goes once nothing holds it")
+
+    def test_two_updates_in_a_row_both_replace_the_launcher(self):
+        exe = os.path.join(self.root, "Sims 2 Tracker.exe")
+        with open(exe, "wb") as f:
+            f.write(b"MZfirst")
+        self.assertTrue(self.updater(self.launcher_zip()).install()[0])
+        held = open(os.path.join(self.root, "Sims 2 Tracker.old.exe"), "rb")
+        try:
+            shutil.rmtree(os.path.join(self.root, "app.previous"), ignore_errors=True)
+            with open(os.path.join(self.app, "server.py"), "w") as f:
+                f.write('VERSION = "6.15"\n')
+            blob = release_zip(extra={updater.LAUNCHER_ZIP_NAME: b"MZsecond"})
+            self.assertTrue(self.updater(blob).install()[0])
+            with open(exe, "rb") as f:
+                self.assertEqual(f.read(), b"MZsecond")
+        finally:
+            held.close()
+
     def test_the_check_reads_githubs_checksum(self):
         import json
         rel = {"tag_name": "v9.9", "assets": [{"name": "Sims.2.Tracker.zip", "browser_download_url": ASSET, "digest": "sha256:ab"}]}

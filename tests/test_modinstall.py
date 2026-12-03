@@ -270,6 +270,34 @@ class InstallAndUndo(Base):
         self.assertTrue(res["declined"])
         self.assertEqual(self.tree(), before)
 
+    def test_a_helper_still_running_after_the_wait_isnt_read_as_finished(self):
+        """Audit M5: after 10 minutes the result file may not exist yet; reading it as a failure while the helper
+        still changes the game folder could start a clashing recovery."""
+        orig = modinstall._writable
+        modinstall._writable = lambda folder: False
+        self.addCleanup(setattr, modinstall, "_writable", orig)
+        before = self.tree()
+        inst, plan, res = self.run_install(elevate=lambda job, sha, recover=False: "running")
+        self.assertFalse(res["ok"])
+        self.assertTrue(res.get("still_running"))
+        self.assertIn("still running", res["error"])
+        self.assertEqual(self.tree(), before)
+
+    def test_elevated_helper_runs_the_bytes_it_checked(self):
+        """Audit M6: the helper used to check the job file's hash, then open the file again to run it."""
+        seen = []
+        real = modinstall.run_job
+        def run_job(path, recover=False, job=None):
+            seen.append(job)
+            return {"ok": True}
+        modinstall.run_job = run_job
+        self.addCleanup(setattr, modinstall, "run_job", real)
+        job = os.path.join(self.data, "job.json")
+        with open(job, "w") as f:
+            json.dump({"kind": "install", "id": "same"}, f)
+        self.assertEqual(modinstall._main(["x", "--job", job, "--sha", modinstall.sha256(job)]), 0)
+        self.assertEqual(seen, [{"kind": "install", "id": "same"}], "the job came from the checked read, not a second one")
+
     def test_elevated_helper_refuses_a_changed_job(self):
         fake = Fake({"LC": make_zip(LC_FILES)})
         inst = self.installer(fake)

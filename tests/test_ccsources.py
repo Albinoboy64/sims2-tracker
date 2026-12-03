@@ -154,6 +154,31 @@ class UnpackTests(TempCase):
         if not tried:
             self.skipTest("neither tar nor 7-Zip is on this PC")
 
+    def test_a_tool_that_never_finishes_is_stopped(self):
+        """Audit M4: tar and 7-Zip had no time limit, so a damaged archive could leave the tracker waiting for ever."""
+        import sys
+        t0 = time.time()
+        self.assertIsNone(ccsources._call([sys.executable, "-c", "import time; time.sleep(30)"], 0.5))
+        self.assertLess(time.time() - t0, 10)
+
+    def test_a_password_protected_archive_is_refused_without_asking(self):
+        """Audit M4: 7-Zip waited for a password nobody could type. Made here with 7-Zip itself (no download)."""
+        import subprocess
+        seven = ccsources._tool("7z")
+        if not seven:
+            self.skipTest("7-Zip isn't on this PC")
+        src = os.path.join(self.tmp, "mod.package")
+        with open(src, "wb") as f:
+            f.write(b"DBPF" + b"\0" * 60)
+        arc = os.path.join(self.tmp, "locked.7z")
+        subprocess.run([seven, "a", "-pSECRET", "-mhe=on", arc, src], capture_output=True, check=True, creationflags=0x08000000)
+        out = os.path.join(self.tmp, "out")
+        t0 = time.time()
+        with self.assertRaises(ValueError):
+            ccsources.unpack(arc, out)
+        self.assertLess(time.time() - t0, 30)
+        self.assertEqual(os.listdir(out), [], "nothing half-unpacked is left")
+
     def test_other_files_are_refused(self):
         with self.assertRaises(ValueError):
             ccsources.unpack(os.path.join(self.tmp, "setup.exe"), os.path.join(self.tmp, "out"))

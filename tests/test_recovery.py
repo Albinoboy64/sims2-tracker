@@ -5,9 +5,9 @@ import time
 import unittest
 import zipfile
 
-import safefile
-
 from helpers import TempCase, make_hood, read_marker
+
+import safefile
 
 import hoodversions
 import savebackup
@@ -127,6 +127,47 @@ class QuitTests(TempCase):
             self.assertEqual(server.busy_with(w), "a TS2 Extender change")
         w.app.backup_jobs[1] = {"state": "running"}
         self.assertEqual(server.busy_with(w), "a backup of your mod list")
+
+    def test_work_that_only_reads_is_waited_for_when_asked(self):
+        """Audit M2: a custom content check, the map reading backups, the 3D index and the data copy count too."""
+        w = server.Watcher(self.store, self.data, [])
+        w.versions = self.manager(w)
+        w.app = server.App(self.store, w)
+        self.assertIsNone(server.busy_with(w, reads=True))
+        w.copying_data = True
+        self.assertIsNone(server.busy_with(w), "only reads: never blocks an update")
+        self.assertEqual(server.busy_with(w, reads=True), "the daily copy of the tracker's data")
+        w.copying_data = False
+        w.app.ccjobs["1"] = {"state": "running"}
+        self.assertEqual(server.busy_with(w, reads=True), "a custom content check")
+        w.app.ccjobs["1"] = {"state": "done"}
+        w.app.map_jobs["h"] = [0, 3]
+        self.assertEqual(server.busy_with(w, reads=True), "the map reading backups")
+
+    def test_asking_to_close_again_starts_no_second_wait(self):
+        """Audit M2: the idle check asked every 2 s and each ask started another waiting thread."""
+        w = server.Watcher(self.store, self.data, [])
+        w.versions = self.manager(w)
+        app = w.app = server.App(self.store, w)
+        app.watcher = w
+        w.backing_up = self.home   # keeps the first wait going
+        stops = []
+        class Srv:
+            def shutdown(self):
+                stops.append(1)
+        app.server = Srv()
+        import threading
+        before = sum(1 for t in threading.enumerate() if t.name == "quit")
+        for _ in range(5):
+            server.request_quit(app)
+        self.assertEqual(sum(1 for t in threading.enumerate() if t.name == "quit") - before, 1)
+        w.backing_up = None
+        for _ in range(40):
+            if stops:
+                break
+            import time
+            time.sleep(0.1)
+        self.assertEqual(stops, [1])
 
 
 class PortraitTests(TempCase):
