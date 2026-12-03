@@ -1445,9 +1445,24 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--elev-flyout); padding: var(--sp2); }
 .sw-head { font-size: .75rem; font-weight: 600; color: var(--muted); padding: 4px 6px 6px; }
 .sw-panel .hoods { flex-direction: column; overflow: visible; min-width: 0; -webkit-mask-image: none; mask-image: none; gap: 4px; }
-.sw-panel .hood { width: 100%; border-radius: var(--radius); }
-.sw-panel #locMenu { display: block; margin-top: var(--sp2); }
-.sw-panel #locMenu > summary { display: flex; width: 100%; box-sizing: border-box; }
+/* the list inside the switcher: plain rows (the old top-bar pills are gone), the chosen one tinted with a bar */
+.sw-panel .hood { width: 100%; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font-weight: 400;
+  padding: 6px 8px; gap: 10px; min-height: 44px; }
+.sw-panel .hood:hover { background: var(--hh); }
+.sw-panel .hood.on { background: var(--accent-soft); color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.sw-panel .hood.on .hood-sub { color: var(--muted); opacity: 1; }
+.sw-panel .hood .hood-txt { flex: 1; min-width: 0; line-height: 1.25; }
+.sw-panel .hood img, .sw-panel .hood .ph { width: 40px; height: 30px; border-radius: var(--r-sm); }
+.sw-panel .hood .warn-dot { margin-left: auto; }
+.sw-panel .hood.stored-only { border: 1px dashed var(--line); }
+.ph, .sw-img .ph { display: grid; place-items: center; font-weight: 700; font-size: .8125rem; color: var(--muted); }
+.sw-panel #locMenu { display: block; margin-top: var(--sp2); padding-top: var(--sp2); border-top: 1px solid var(--line); }
+.sw-panel #locMenu > summary.loc-btn { display: flex; align-items: center; gap: 6px; width: 100%; max-width: none; box-sizing: border-box;
+  border: 0; background: transparent; padding: 8px; border-radius: var(--radius); min-height: 40px; }
+.sw-panel #locMenu > summary.loc-btn:hover { background: var(--hh); }
+.loc-lbl { color: var(--muted); font-weight: 400; }
+.loc-btn #locName { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.sw-txt b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }   /* a long name (or big text) wraps once instead of being cut */
 .tablebar { display: flex; align-items: center; gap: var(--sp2); padding: 10px 20px 0; flex: none; }
 .notices { flex: none; }
 .notices .n-later { display: none; }
@@ -1568,7 +1583,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
     <label class="sr" for="swFind">Find a neighbourhood</label><input id="swFind" class="sw-find" type="search" placeholder="Find a neighbourhood…" autocomplete="off" hidden>
     <nav class="hoods" id="hoods" aria-label="Neighborhoods"></nav>
     <details class="menu" id="locMenu" hidden>
-      <summary class="btn loc-btn" title="Switch between your Sims 2 games and save folders">🎮 <span id="locName">Game</span> ▾</summary>
+      <summary class="btn loc-btn" title="Switch between your Sims 2 games and save folders"><span class="loc-lbl">Game</span> <span id="locName">Game</span> <span class="sw-chev" aria-hidden="true">▾</span></summary>
       <div class="menu-panel loc-panel" id="locPanel"></div>
     </details>
   </div>
@@ -1898,6 +1913,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.93", ["The neighbourhood list at the top left is tidier: plain rows with the one you're in marked, pictures the same shape as the button, the first letter of the name when a neighbourhood has no picture, and the game below with its full name. A long name now wraps onto a second line instead of being cut off.",
+            "While custom content is being checked, it shows how long it has been running and roughly how long is left, based on how long your last check took."],
+    [{at: "#switchBtn", title: "Neighbourhoods", text: "Click here to switch neighbourhood or game. The one you're in is marked in the list."}]],
   ["6.92", ["Phone view: the tabs are Households, Birthdays and Timeline, with the same colours as the tracker (light, dark or high contrast, from your phone's own setting). Households show their place in the rotation and when they were last played, and birthdays say today or tomorrow.",
             "The phone's Timeline is grouped by save, like the one on your PC, and game events and memories read the same way (\"Sim Shrink visit at 165 Sim Lane\"). It keeps the last 200 changes, 50 at a time with Show older.",
             "If your phone loses the PC for a moment, it keeps showing what it last had and says so, instead of going blank. Two neighbourhoods with the same name are told apart by their folder.",
@@ -2557,7 +2575,7 @@ function renderHoods() {
   $("#hoods").innerHTML = hoodsIn(curLoc).map(h => `<button class="hood${h.id === current ? " on" : ""}${h.status === "missing" ? " missing" : ""}" data-id="${esc(h.id)}"`
     + (h.id === current ? ` aria-current="page"` : "")
     + ` aria-description="${esc(hoodCounts(h, true))}. Right-click for quick actions.">`
-    + (h.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph"></span>`)
+    + (h.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph" aria-hidden="true">${esc([...(h.name || "")][0] || "")}</span>`)
     + `<span class="hood-txt">${esc(hoodLabel(h))}<span class="hood-sub">${esc(hoodCounts(h))}</span></span>${(healthSummary.hoods[h.id] || {}).warn ? '<span class="warn-dot" title="The health check found something worth a look"><span class="sr">health check: worth a look</span></span>' : ""}</button>`).join("")
     + storedOnly.filter(x => x.instance === curLoc).map(x => `<button class="hood stored-only" data-stored="${esc(x.home)}" aria-description="Not in your game right now. ${x.versions} version${x.versions === 1 ? "" : "s"} stored in the tracker.">`
       + `<span class="ph" aria-hidden="true">📦</span><span class="hood-txt">${esc(x.name)}<span class="hood-sub">only stored · not in your game</span></span></button>`).join("");
@@ -4066,6 +4084,23 @@ async function openCc(inst) {
 $("#ccBtn").onclick = () => openCc();
 $("#ccGame").addEventListener("change", e => { ccInst = +e.target.value; ccRefresh(true); });
 let ccGen = 0;
+/* "1 min 20 s so far · about 40 seconds left" while a check runs. The guess uses the last check's time when
+   there is one (the same folder takes about as long each time), otherwise how far along it is once past the
+   first part (listing the game's own files, which doesn't scale with your mods). */
+const ccSpan = sec => sec < 60 ? `${Math.round(sec)} s` : `${Math.floor(sec / 60)} min ${String(Math.round(sec % 60)).padStart(2, "0")} s`;
+function ccTimeText(st) {
+  const gone = Math.max(0, st.elapsed || 0), p = st.progress || 0;
+  let left = null;
+  if (st.last_took) left = st.last_took - gone;
+  else if (p >= 0.2 && gone >= 5) left = gone * (1 - p) / p;
+  const words = left == null ? (gone < 8 ? "" : "working out how long it'll take")
+    : left <= 0 ? "taking a little longer than last time"
+    : left < 15 ? "almost done"
+    : left < 60 ? `about ${Math.ceil(left / 10) * 10} seconds left`
+    : left < 90 ? "about a minute left"
+    : `about ${Math.round(left / 60)} minutes left`;
+  return `${ccSpan(gone)} so far${words ? " · " + words : ""}`;
+}
 async function ccRefresh(autoStart) {
   clearTimeout(ccTimer);
   if (!ccOpen()) return;
@@ -4084,8 +4119,9 @@ async function ccRefresh(autoStart) {
   if (st.state === "running") {
     const pct = Math.round((st.progress || 0) * 100);
     $("#ccBody").innerHTML = `<h3 style="margin-top:0">Checking your custom content…</h3>`
-      + `<p class="hint">${st.started && !ccLast ? "The first check takes a minute or two. After that this page opens on the last result, and checks again only when you ask." : "It only reads your files."}</p>`
+      + `<p class="hint">${st.started && !ccLast && !st.last_took ? "The first check takes a minute or two. After that this page opens on the last result, and checks again only when you ask." : "It only reads your files."}</p>`
       + progHtml(pct, pct < 15 ? "Listing the game's own files, so it can tell what's yours" : "Reading every file in your Downloads folder")
+      + `<p class="hint cc-time" aria-live="off">${ccTimeText(st)}</p>`
       + `<button class="btn small" data-cc="stop">Stop</button>`;
     ccTimer = setTimeout(() => ccRefresh(false), 900);
     return;
@@ -10121,7 +10157,7 @@ function swUpdate() {
   const h = hoodsIn(curLoc).find(x => x.id === current);
   $("#swName").textContent = h ? hoodLabel(h) : "Choose a neighbourhood";
   $("#swSub").textContent = h ? hoodCounts(h) : "";
-  $("#swImg").innerHTML = h?.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph"></span>`;
+  $("#swImg").innerHTML = h?.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph" aria-hidden="true">${esc([...(h?.name || "")][0] || "")}</span>`;
 }
 function swOpen(open, byKey) {
   swPanel.hidden = !open; swBtn.setAttribute("aria-expanded", String(open));

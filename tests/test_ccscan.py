@@ -308,6 +308,16 @@ class CheckRouteTests(TempCase):
         self.assertEqual((st["state"], st.get("saved")), ("done", True))
         self.assertEqual([f["kind"] for f in st["report"]["findings"]], ["conflict"])
         self.assertTrue(st["finished"] >= st["started"])
+        # the next check knows how long the last one took (for the time-left guess) and says how long it has run
+        took = st["finished"] - st["started"]
+        self.assertEqual(self.req("POST", "/api/ccscan", {"instance": self.inst})[0], 200)
+        self.assertAlmostEqual(self.httpd.app.ccjobs[self.inst]["last_took"], took, delta=0.11)
+        self.httpd.app.ccjobs[self.inst] = {"state": "running", "progress": 0.4, "started": time.time() - 12, "last_took": 30.0}
+        st = self.req("GET", f"/api/ccscan?instance={self.inst}")[1]
+        self.assertEqual((st["state"], st["last_took"]), ("running", 30.0))
+        self.assertTrue(11 <= st["elapsed"] <= 20, st["elapsed"])
+        self.httpd.app.ccjobs[self.inst]["state"] = "done"
+        self.assertNotIn("elapsed", self.req("GET", f"/api/ccscan?instance={self.inst}")[1])
 
     def test_show_a_file_in_file_explorer(self):
         shown = []

@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.92"
+VERSION = "6.93"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2074,6 +2074,20 @@ class Handler(BaseHTTPRequestHandler):
     def _cc_saved(self, inst_id):
         return os.path.join(self.watcher.data_dir, "cc-checks", f"{int(inst_id)}.json")
 
+    def _cc_last_took(self, inst_id, job):
+        """Seconds the last finished check took (for the time-left estimate while the next one runs), or None."""
+        if not (job and job.get("state") == "done"):
+            try:
+                with open(self._cc_saved(inst_id), encoding="utf-8") as f:
+                    job = json.load(f)
+            except (OSError, ValueError):
+                return None
+        try:
+            took = float(job["finished"]) - float(job["started"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        return round(took, 1) if 0 < took < 6 * 3600 else None
+
     def _cc_status(self, inst_id):
         inst, folder = self._cc_folder(inst_id)
         if not inst:
@@ -2089,7 +2103,8 @@ class Handler(BaseHTTPRequestHandler):
                 job = {"state": "idle"}
         return 200, {"game": inst.get("label") or os.path.basename(inst["path"]), "folder": folder,
                      "exists": os.path.isdir(folder), "game_mods": self._first_born(location=inst["path"]),
-                     **{k: v for k, v in job.items() if k != "stop"}}
+                     **{k: v for k, v in job.items() if k != "stop"},
+                     **({"elapsed": round(time.time() - job["started"], 1)} if job.get("state") == "running" and job.get("started") else {})}
 
     # ---------- neighborhood map (read-only; see hoodmap.py) ----------
     AREA_LABEL = {"university": "University", "downtown": "Downtown", "vacation": "Vacation spot", "shopping": "Shopping district",
@@ -2938,7 +2953,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(200, {"ok": True})
                     if job and job["state"] == "running":
                         return self._send(200, {"ok": True, "already": True})
-                    self.app.ccjobs[inst_id] = {"state": "running", "progress": 0.0, "started": time.time()}
+                    self.app.ccjobs[inst_id] = {"state": "running", "progress": 0.0, "started": time.time(),
+                                                "last_took": self._cc_last_took(inst_id, job)}
                 threading.Thread(target=self._cc_run, args=(inst_id, folder), daemon=True, name="cc-check").start()
                 return self._send(200, {"ok": True})
 

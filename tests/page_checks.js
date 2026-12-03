@@ -654,6 +654,28 @@
       ok(!q("#hovercard").classList.contains("show"), "a peek card showed over the table");
     });
 
+    await check("R8: a custom content check says how long it has run and roughly how long is left", async () => {
+      eq(ccTimeText({elapsed: 3, progress: 0.05}), "3 s so far", "start, nothing to go on yet");
+      eq(ccTimeText({elapsed: 20, progress: 0.1}), "20 s so far · working out how long it'll take", "still listing the game's files");
+      eq(ccTimeText({elapsed: 20, progress: 0.5}), "20 s so far · about 20 seconds left", "from how far along it is");
+      eq(ccTimeText({elapsed: 30, progress: 0.3, last_took: 200}), "30 s so far · about 3 minutes left", "from the last check's time");
+      eq(ccTimeText({elapsed: 95, progress: 0.9, last_took: 90}), "1 min 35 s so far · taking a little longer than last time", "past the last time");
+      eq(ccTimeText({elapsed: 80, progress: 0.9, last_took: 90}), "1 min 20 s so far · almost done", "nearly there");
+    });
+
+    await check("R8: the neighbourhood switcher lists plain rows, the chosen one marked, with a letter when there's no picture", async () => {
+      q("#switchBtn").click();
+      await until(() => !q("#swPanel").hidden, "the switcher");
+      const on = q("#swPanel .hood.on");
+      ok(on, "no chosen row");
+      const cs = getComputedStyle(on);
+      ok(cs.borderTopWidth === "0px" && cs.borderRadius !== "999px", "the chosen row still looks like a pill");
+      for (const ph of qa("#swPanel .hood:not(.stored-only) .ph")) ok(ph.textContent.trim().length === 1, "a placeholder has no letter");
+      ok(getComputedStyle(q("#swPanel .loc-btn")).maxWidth === "none", "the game row is cut short");
+      key("Escape", q("#swPanel"));
+      await until(() => q("#swPanel").hidden, "the switcher closed");
+    });
+
     await check("R7: every side bar tool closes with Esc and puts focus back on its button", async () => {
       await closeAll();
       const skip = new Set(["toursBtn", "exportBtn", "railFold"]);   // a native dialog, a menu and the fold button
