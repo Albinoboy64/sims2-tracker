@@ -2,16 +2,7 @@
 import time
 import unittest
 
-from helpers import TempCase
-
-
-def sim(**extra):
-    s = {"guid": "00000abc", "first": "Rick", "last": "Contrary", "age": "Teen", "dead": False, "gone": False,
-         "playable": True, "gender": "Male", "career": "", "job": "", "funds": 100, "household": "Contrary",
-         "family_id": 1, "skills": {}, "personality": {}, "asp_points": 0, "age_days_left": 5, "turn_ons": [],
-         "turn_offs": [], "hobbies": {}, "aspiration": "", "zodiac": "", "ltw": "", "tree": {}}
-    s.update(extra)
-    return s
+from helpers import TempCase, sim
 
 
 class HistoryTests(TempCase):

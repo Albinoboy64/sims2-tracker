@@ -4,10 +4,9 @@ import json
 import time
 import unittest
 
-from helpers import TempCase  # noqa: I001  (first: it puts the tracker's folder on the path)
+from helpers import TempCase, sim
 import challenges as ch  # noqa: E402
 import db  # noqa: E402
-from test_history import sim  # noqa: E402
 
 RICK, OPAL, TOWNIE = "00000abc", "00000abd", "00000f00"
 

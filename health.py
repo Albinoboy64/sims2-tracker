@@ -113,6 +113,8 @@ def check_neighborhood(hood_dir):
                 missing_members.append(g)
             elif g not in char_guids:
                 no_file.append(g)
+    # each Sim once, even when two households list them (that's its own finding below)
+    missing_members, no_file = list(dict.fromkeys(missing_members)), list(dict.fromkeys(no_file))
     if missing_members:
         findings.append({"level": "warn", "title": "A household lists a Sim who doesn't exist", "count": len(missing_members),
                          "detail": f"{len(missing_members)} household member{'s are' if len(missing_members) > 1 else ' is'} missing from the neighbourhood.",
@@ -138,8 +140,12 @@ def check_neighborhood(hood_dir):
             d = p.data(e)
             q = 8
             for _ in range(S._u32(d, 4)):
+                if q + 10 > len(d):   # the readers give 0 past the end, so a cut-short record would look fine
+                    raise ValueError("the family tree runs past the end of its record")
                 me, count = S._u16(d, q), S._u32(d, q + 6)
                 q += 10
+                if q + 6 * count > len(d):
+                    raise ValueError("the family tree runs past the end of its record")
                 for _ in range(count):
                     other = S._u16(d, q + 4)
                     q += 6

@@ -7,9 +7,7 @@ import os
 import time
 import unittest
 
-from helpers import TempCase, package
-from test_ccdeps import gzps, idr
-from test_ccscan import T, bhav
+from helpers import TempCase, T, bhav, gzps, idr, package
 
 import modchanges
 import safefile

@@ -5,14 +5,9 @@ import struct
 import unittest
 import zlib
 
-from helpers import TempCase, package
+from helpers import TempCase, package, pixels, s7, txtr
 
 import hoodmap
-
-
-def s7(text):
-    b = text.encode("latin1")
-    return bytes([len(b)]) + b
 
 
 def gmdc(parts):
@@ -46,26 +41,6 @@ def gmdc(parts):
         d += struct.pack("<II", 2, li) + s7(name) + struct.pack("<I", len(faces)) + struct.pack("<%dH" % len(faces), *faces)
         d += struct.pack("<II", 0, 0)
     return d + bytes(16)
-
-
-def txtr(name, w, h, bgra):
-    """A 32-bit texture kept in the lot file (format 1, one level), every pixel `bgra`."""
-    data = bytes(bgra) * (w * h)
-    return (struct.pack("<I", 0) + struct.pack("<II", 1, 0x1C4A276C) + s7("cImageData") + struct.pack("<II", 0x1C4A276C, 9)
-            + s7("cSGResource") + struct.pack("<II", 0, 2) + s7(name) + struct.pack("<4I", w, h, 1, 1) + bytes(12) + s7("")
-            + struct.pack("<I", 1) + b"\x00" + struct.pack("<I", len(data)) + data)
-
-
-def pixels(png):
-    w, h = struct.unpack(">II", png[16:24])
-    i, idat = 33, b""
-    while i < len(png):
-        n = struct.unpack(">I", png[i:i + 4])[0]
-        if png[i + 4:i + 8] == b"IDAT":
-            idat += png[i + 8:i + 8 + n]
-        i += 12 + n
-    raw = zlib.decompress(idat)
-    return w, h, lambda x, y: tuple(raw[y * (w * 4 + 1) + 1 + 4 * x:y * (w * 4 + 1) + 5 + 4 * x])
 
 
 def quad(x0, y0, x1, y1, z, uv):

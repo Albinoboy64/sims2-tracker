@@ -54,7 +54,9 @@ Click **More info → Run anyway**.
   be undone from the message at the bottom.
 - **Calm:** nothing pops up by itself in the first two minutes, while you're
   typing or while the game is open; questions like "Did everything work in the
-  game?" wait as notices above the table. Rest the mouse on a Sim's or
+  game?" wait as notices above the table. The two exceptions are What's new,
+  shown once when the page first opens after an update, and the basics tour the
+  very first time you open the tracker. Rest the mouse on a Sim's or
   household's name in a window for a short card about them.
 - **Shortcuts:** **Settings → Shortcuts** adds it to your desktop and Start menu.
 - **While you play:** keep it open. Each time you save in the game, it updates.
@@ -374,7 +376,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   own GitHub page (only then), checks it against GitHub's published checksum,
   and lists exactly which files it will add, replace or set aside before you say
   yes. Everything replaced is backed up first, Sims2RPC's files are set aside (not
-  deleted), and Custom Content → Game mods has **↩ Undo**, which puts your game
+  deleted), and Custom content → Game mods has **↩ Undo**, which puts your game
   back exactly. If the game is in Program Files, Windows asks your permission
   (the prompt names Python, which the tracker runs on). The game must be closed.
   **Not on the EA app's Ultimate Collection:** tried in the game on 2 December
@@ -536,7 +538,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   dealt with out of the way (**Show again** brings it back). **Check Sims' missing
   custom content** (in the Health check) lists Sims whose hair, clothes or accessories come from custom content
   missing from your Downloads folder, plus duplicate or unreadable files there.
-  **Custom Content** (in the side bar, key C, and at the top of the Health
+  **Custom content** (in the side bar, key C, and at the top of the Health
   Check) opens on the result of the last check and reads the whole Downloads folder of the game you pick and explains,
   item by item (a set installed twice, or several recolours missing the same
   mesh, is one item): damaged files and packages for The Sims 3
@@ -568,7 +570,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   for good in the **Mod Archive**, with where it came from, until you delete
   it there (**↩ Put back in Downloads** copies one back). The same mod kept
   from two copies of the game is stored once but listed in each copy's archive. The first time you
-  open Custom Content with mods installed, the tracker asks whether to keep a
+  open Custom content with mods installed, the tracker asks whether to keep a
   **mod-list backup**: your mod files and the list (load order, sizes and
   where each came from), just the list, or nothing. Backups stay until you
   delete them; **↩ Put back what's missing** brings files back from one (and
@@ -609,8 +611,8 @@ each version and backup is kept.
     - **Back up:** a safety snapshot. Your game isn't changed.
     - **New version:** a second, separate copy you can swap in and play,
       made from now or from a backup. Your game isn't changed.
-    - **Fresh Maxis Start:** swaps the one in your game for a brand-new copy.
-  - **Fresh Maxis Start** (for neighbourhoods that came with the game)
+    - **Fresh Maxis start:** swaps the one in your game for a brand-new copy.
+  - **Fresh Maxis start** (for neighbourhoods that came with the game)
     stores the version you're playing, then copies a brand-new one into your
     game from the game's own original files, just as it came. (The game itself
     only does this when the whole Neighborhoods folder is new, not for one
@@ -646,7 +648,7 @@ each version and backup is kept.
   another drive or OneDrive) are on the Settings tab.
 - Swapping, restoring and storing only work while The Sims 2 is closed.
 - A neighbourhood that's only stored in the tracker (for example right after a
-  Fresh Maxis Start) shows as a dashed **only stored** button next to the
+  Fresh Maxis start) shows as a dashed **only stored** button next to the
   others.
 
 ### Export and more
@@ -726,7 +728,7 @@ data folder.
   includes it). If `dist\_runtime` holds Python's official Windows embeddable zip
   (for example `python-3.14.10-embed-amd64.zip` from python.org), the app's private
   Python is made from it; otherwise from the Python installed on the PC. The build runs the tests in `tests\` first and stops if any
-  fail (it first checks the source files, then runs the tests in six processes at once, about 20 seconds); run them yourself with `py -m unittest discover -s tests`. `py tools\release.py --notes "..."` releases the committed version: it builds and tests, checks the zip, pushes, uploads it as a draft, checks GitHub's copy matches, and only then publishes it. They use
+  fail (it first checks the source files, then runs the tests in seven processes at once, about 22 seconds); run them yourself with `py -m unittest discover -s tests`. `py tools\release.py --notes "..."` releases the committed version: it builds and tests, checks the zip, pushes, uploads it as a draft, checks GitHub's copy matches, and only then publishes it. They use
   temporary fake neighbourhoods, never real saves. `tests\test_page.py` also
   checks the page itself: it opens it in an invisible Microsoft Edge window with a
   made-up neighbourhood, and `tests\page_checks.js` clicks every button, panel and

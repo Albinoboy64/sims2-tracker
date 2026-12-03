@@ -252,14 +252,14 @@ class WeightRule(unittest.TestCase):
 
 
 # The real birth the engine was checked on (SPEC 5c): only on a PC that has it; saves are never committed.
-REAL_RIG = os.environ.get('TS2_RIG', r'C:\Users\olive\Desktop\Claude\TS2_game_rig_UC\rig_game.json')
+REAL_RIG = os.environ.get('TS2_RIG', '')   # the rig's rig_game.json, given with TS2_REAL_BIRTH (audit T1: no path in the code)
 REAL_HOOD = os.path.join(os.path.expanduser('~'), 'Documents', 'EA Games', 'The Sims™ 2 Ultimate Collection',
                          'Neighborhoods', 'G001', 'Characters')
 
 
 @unittest.skipUnless(os.environ.get('TS2_REAL_BIRTH') and os.path.exists(REAL_RIG)
                      and os.path.exists(os.path.join(REAL_HOOD, 'G001_User00446.package')),
-                     'needs TS2_REAL_BIRTH=1, a game rig and the real-birth save (SPEC 5c)')
+                     'needs TS2_REAL_BIRTH=1, TS2_RIG=<rig_game.json> and the real-birth save (SPEC 5c)')
 class RealBirth(unittest.TestCase):
     def test_ada(self):
         import json

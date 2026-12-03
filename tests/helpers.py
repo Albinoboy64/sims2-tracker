@@ -6,14 +6,30 @@ import shutil
 import struct
 import sys
 import tempfile
+import time
 import unittest
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+import ccscan  # noqa: E402
 import db  # noqa: E402
 import hoodversions  # noqa: E402
+
+
+def wait_for(test, what="it", timeout=20.0, every=0.02):
+    """Wait until test() gives something true and return it; fail with `what` after `timeout` seconds. Long enough
+    for a loaded PC running the tests in parallel; it returns as soon as the thing has happened (audit T2)."""
+    end = time.monotonic() + timeout
+    while True:
+        got = test()
+        if got:
+            return got
+        if time.monotonic() > end:
+            raise AssertionError(f"waited {timeout:g} s for {what}")
+        time.sleep(every)
 
 
 def make_hood(parent, code, marker="v1"):
@@ -139,3 +155,75 @@ def package(path, resources):
     with open(path, "wb") as f:
         f.write(bytes(head) + bytes(body) + b"".join(struct.pack("<5I", *e) for e in index))
     return path
+
+
+# Builders for made-up game files and saves, shared by several test files (audit TS6).
+T = ccscan.T
+
+
+def bhav(name, body=b"\x01\x02"):
+    return name.encode().ljust(64, b"\0") + body
+
+
+def objd(name, guid):
+    d = bytearray(0x80)
+    d[:len(name)] = name.encode()
+    struct.pack_into("<I", d, 0x5C, guid)
+    return bytes(d)
+
+
+def sim(**extra):
+    s = {"guid": "00000abc", "first": "Rick", "last": "Contrary", "age": "Teen", "dead": False, "gone": False,
+         "playable": True, "gender": "Male", "career": "", "job": "", "funds": 100, "household": "Contrary",
+         "family_id": 1, "skills": {}, "personality": {}, "asp_points": 0, "age_days_left": 5, "turn_ons": [],
+         "turn_offs": [], "hobbies": {}, "aspiration": "", "zodiac": "", "ltw": "", "tree": {}}
+    s.update(extra)
+    return s
+
+
+def s7(text):
+    b = text.encode("latin1")
+    return bytes([len(b)]) + b
+
+
+def txtr(name, w, h, bgra):
+    """A 32-bit texture kept in the lot file (format 1, one level), every pixel `bgra`."""
+    data = bytes(bgra) * (w * h)
+    return (struct.pack("<I", 0) + struct.pack("<II", 1, 0x1C4A276C) + s7("cImageData") + struct.pack("<II", 0x1C4A276C, 9)
+            + s7("cSGResource") + struct.pack("<II", 0, 2) + s7(name) + struct.pack("<4I", w, h, 1, 1) + bytes(12) + s7("")
+            + struct.pack("<I", 1) + b"\x00" + struct.pack("<I", len(data)) + data)
+
+
+def pixels(png):
+    w, h = struct.unpack(">II", png[16:24])
+    i, idat = 33, b""
+    while i < len(png):
+        n = struct.unpack(">I", png[i:i + 4])[0]
+        if png[i + 4:i + 8] == b"IDAT":
+            idat += png[i + 8:i + 8 + n]
+        i += 12 + n
+    raw = zlib.decompress(idat)
+    return w, h, lambda x, y: tuple(raw[y * (w * 4 + 1) + 1 + 4 * x:y * (w * 4 + 1) + 5 + 4 * x])
+
+
+def page_html(title, files):
+    rows = "".join(f'<tr><td><strong> <a class="downloadlink" href="https://chii.modthesims.info/getfile.php?file={fid}&v={v}"> {name}</a> </strong></td></tr>'
+                   for fid, v, name in files)
+    return (f"<html><head><title>Mod The Sims - {title}</title></head><body><table>{rows}</table>"
+            '<img src="https://thumbs.modthesims.info/getimage.php?file=111"></body></html>').encode()
+
+
+def gzps(**fields):
+    """A binary property set with number fields (age, gender, outfit...) and text fields."""
+    d = bytearray(b"\xe0\x50\xe7\xcb") + struct.pack("<HI", 2, len(fields))
+    for k, v in fields.items():
+        if isinstance(v, str):
+            d += struct.pack("<II", 0x0B8BEA18, len(k)) + k.encode() + struct.pack("<I", len(v)) + v.encode()
+        else:
+            d += struct.pack("<II", 0xEB61E4F7, len(k)) + k.encode() + struct.pack("<I", v)
+    return bytes(d)
+
+
+def idr(keys):
+    """A character file's 3IDR list: (type, group, instance, instance2) for each part it uses."""
+    return struct.pack("<III", 0xFFFF0001, 0, len(keys)) + b"".join(struct.pack("<4I", T["GZPS"], g, i, 0) for g, i in keys)

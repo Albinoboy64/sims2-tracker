@@ -11,8 +11,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from helpers import TempCase
-from test_history import sim
+from helpers import TempCase, sim
 
 import phone
 import server

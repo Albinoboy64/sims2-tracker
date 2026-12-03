@@ -968,28 +968,6 @@ def _key(a, b):
     return (round(a, 4), round(b, 4))
 
 
-def vertex_normals(V, T):
-    """Unit normals worked out from the triangles, shared across the copies of a corner the game's meshes
-    keep where the texture is cut (so no crease shows along a seam)."""
-    nor = [[0.0, 0.0, 0.0] for _ in V]
-    for a, b, c in T:
-        e1 = [V[b][i] - V[a][i] for i in range(3)]
-        e2 = [V[c][i] - V[a][i] for i in range(3)]
-        n = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
-        for k in (a, b, c):
-            for i in range(3):
-                nor[k][i] += n[i]
-    same = {}
-    for k, p in enumerate(V):
-        same.setdefault(tuple(round(x * 2e4) for x in p), []).append(k)
-    for ks in same.values():
-        tot = [sum(nor[k][i] for k in ks) for i in range(3)]
-        ln = math.sqrt(sum(x * x for x in tot)) or 1.0
-        for k in ks:
-            nor[k] = [x / ln for x in tot]
-    return nor
-
-
 def neck_weights(head):
     """How much of a face's reshaping each vertex keeps: 0 on the open ring at the bottom of the neck (where
     the outfit's neck meets it, so the two stay joined with no gap), rising to 1 a little way up (2 cm on an
@@ -1962,10 +1940,6 @@ class Planner:
             for k, v in self.install.idx["gzps"].items():
                 self._hair_names.setdefault(v[0], k)
         return self._hair_names
-
-    def _hair_parts(self, key):
-        """(mesh name, texture name) for a catalog hair part, from its shape and material records."""
-        return self._hair_materials(key)[:2]
 
     def _hair_materials(self, key):
         """(mesh name, texture name, {mesh group: (texture name, blended, alpha test 0-255 or 0, False, kind)})
@@ -3334,19 +3308,3 @@ def character_file(hood_dir, guid):
     except (OSError, ValueError, struct.error):
         pass
     return hood_characters(hood_dir).get(guid)
-
-
-def _character_file_search(hood_dir, guid):
-    """The old way: look through every character file (kept for comparison in the tests)."""
-    want = int(guid, 16)
-    for f in glob.glob(os.path.join(hood_dir, "Characters", "*.package")):
-        try:
-            for t, g, i, i2, off, size, comp in _package_index(f):
-                if t == T_OBJD:
-                    d = read_res(f, off, size, comp, limit=0x80)
-                    if len(d) >= 0x60 and struct.unpack_from("<I", d, 0x5C)[0] == want:
-                        return f
-                    break
-        except (OSError, ValueError, struct.error):
-            continue
-    return None

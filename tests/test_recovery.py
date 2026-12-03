@@ -5,7 +5,7 @@ import time
 import unittest
 import zipfile
 
-from helpers import TempCase, make_hood, read_marker
+from helpers import TempCase, make_hood, read_marker, wait_for
 
 import safefile
 
@@ -122,11 +122,7 @@ class QuitTests(TempCase):
         self.assertTrue(inside.wait(5))
         self.assertEqual(server.busy_with(w), "tidying the tracker's data")
         done.set()
-        for _ in range(500):
-            if not w.compacting:
-                break
-            time.sleep(0.01)
-        self.assertFalse(w.compacting)
+        wait_for(lambda: not w.compacting, "the compaction")
         self.assertIsNone(server.busy_with(w))
 
     def test_closing_waits_for_a_backup(self):
@@ -186,11 +182,7 @@ class QuitTests(TempCase):
             server.request_quit(app)
         self.assertEqual(sum(1 for t in threading.enumerate() if t.name == "quit") - before, 1)
         w.backing_up = None
-        for _ in range(40):
-            if stops:
-                break
-            import time
-            time.sleep(0.1)
+        wait_for(lambda: stops, "the tracker to close")
         self.assertEqual(stops, [1])
 
 
@@ -216,11 +208,8 @@ class QuitTests(TempCase):
         time.sleep(1.6)
         w.last_contact = time.time()   # the new window asks for something
         w.backing_up = None
-        for _ in range(30):
-            if not app.quitting:
-                break
-            time.sleep(0.1)
-        time.sleep(0.5)
+        wait_for(lambda: not app.quitting, "closing to be called off")
+        time.sleep(0.5)   # and it stays open
         self.assertEqual((stops, app.quitting), ([], False))
 
     def test_closing_for_an_update_isnt_called_off(self):
@@ -231,10 +220,7 @@ class QuitTests(TempCase):
         time.sleep(1.6)
         w.last_contact = time.time()
         w.backing_up = None
-        for _ in range(30):
-            if stops:
-                break
-            time.sleep(0.1)
+        wait_for(lambda: stops, "the tracker to close")
         self.assertEqual(stops, [1])
 
 

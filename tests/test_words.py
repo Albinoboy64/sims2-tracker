@@ -33,3 +33,12 @@ class PageWordsTests(unittest.TestCase):
 
     def test_one_handler_for_the_slash_key(self):
         self.assertEqual(len(re.findall(r'key === "/"', self.page)), 1)
+
+    def test_tool_names_match_the_screen_in_the_readme_too(self):
+        """Audit DC5: one spelling for each tool, as the side bar writes it (folder names on disk keep theirs)."""
+        with open(os.path.join(server.HERE, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        for text in (self.page, readme):
+            for old in ("Custom Content →", "**Custom Content**", "open Custom Content", "🧵 Custom Content", "Health Check",
+                        "Fresh Maxis Start", "Versions & Backups"):
+                self.assertNotIn(old, text)

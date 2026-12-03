@@ -1,5 +1,7 @@
 # Challenges release 2: the bridge spots Shrink visits, reloads, Re-Nu-You and Kaching (design)
 
+> **Status (checked against the code for 7.12, 3 Dec 2026):** a record of how this was planned and built. It isn't kept up to date; `challenges.py` and its tests are the authority. Changed since: a Sim's own goal (`sim_goal`, R4), finished challenges keep their score (7.00), the death rule and reloads (7.00, 7.09), Kaching and Motherlode are not read live (they stay in "You keep track"), and the page uses UK spelling ("neighbourhood").
+
 Follows `2026-12-02-challenges-design.md` (release 1, shipped as v6.76). Owner's answers of 2026-12-02 are marked
 **(owner)**; everything else is the builder's call, open to correction.
 

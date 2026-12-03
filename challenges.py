@@ -4,7 +4,7 @@ A challenge is a list of items. Each item is one rule *kind* (a counter over the
 keeps) with its points. Scoring never changes anything: it reads the Sims, History and households the tracker
 already has, and gives each item a list of awards that say where every point came from. The player can switch any
 award off, confirm the ones that need checking, and keep the counts the saves can't show.
-See docs/superpowers/specs/2026-12-02-challenges-design.md, and for what the game shows through the tracker bridge
+The original design (a record, not kept up to date) is docs/superpowers/specs/2026-12-02-challenges-design.md, and for what the game shows through the tracker bridge
 (Sim Shrink visits, reloads, Re-Nu-You) docs/superpowers/specs/2026-12-02-challenges-bridge-design.md.
 """
 import bisect

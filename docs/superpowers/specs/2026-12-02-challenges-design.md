@@ -1,5 +1,7 @@
 # Challenges: design
 
+> **Status (checked against the code for 7.12, 3 Dec 2026):** a record of how this was planned and built. It isn't kept up to date; `challenges.py` and its tests are the authority. Changed since: a Sim's own goal (`sim_goal`, R4), finished challenges keep their score (7.00), the death rule and reloads (7.00, 7.09), Kaching and Motherlode are not read live (they stay in "You keep track"), and the page uses UK spelling ("neighbourhood").
+
 Date: 2026-12-02. Owner: the tracker's owner (plays The Sims 2, not a programmer). Replaces hand-off plan item
 B5.4 (Legacy scoring). Research notes: the side-session notes folder, `CHALLENGES_WISHES.md` and
 `CHALLENGES_RESEARCH.md`; official rules: simslegacychallenge.com, Sims 2 Legacy rules Core and Advanced (both read

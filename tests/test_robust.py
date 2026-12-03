@@ -1,6 +1,7 @@
 """v6.18: damaged data, other languages and editions, and background errors."""
 import logging
 import os
+import shutil
 import tempfile
 import threading
 import unittest
@@ -41,6 +42,7 @@ class LotTests(unittest.TestCase):
 class LegacyFolderTests(unittest.TestCase):
     def test_saves_under_electronic_arts_are_found(self):
         docs = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, docs, True)   # audit T1: it used to be left behind
         hood = os.path.join(docs, "Electronic Arts", "The Sims 2 Legacy", "Neighborhoods", "N001")
         os.makedirs(hood)
         open(os.path.join(hood, "N001_Neighborhood.package"), "w").close()

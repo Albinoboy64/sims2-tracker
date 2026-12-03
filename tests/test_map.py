@@ -8,7 +8,7 @@ import struct
 import time
 import zipfile
 
-from helpers import TempCase, make_hood, package
+from helpers import TempCase, make_hood, package, wait_for
 
 import hoodmap
 import sims2data
@@ -224,10 +224,7 @@ class MapRouteTests(TempCase):
         self.store.add_map_state(self.home, time.mktime((2025, 6, 1, 0, 0, 0, 0, 0, -1)), same, "save")   # nobody moved since
         before = len(self.store.map_states(self.home))
         self.assertTrue(self.req("GET", f"/api/hood/{self.home}/map")[1]["importing"])
-        for _ in range(100):
-            if not self.httpd.app.map_jobs:
-                break
-            time.sleep(0.05)
+        wait_for(lambda: not self.httpd.app.map_jobs, "the import")
         body = self.req("GET", f"/api/hood/{self.home}/map")[1]
         self.assertFalse(body["importing"], "the same backup was read again")
         self.assertEqual(len(self.store.map_states(self.home)), before, "nobody moved, so no new step: the case that used to loop")

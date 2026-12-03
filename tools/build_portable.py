@@ -815,15 +815,20 @@ def check_sources():
 
 
 def run_tests():
-    """Every build runs the tests in tests\\ first; a failing test stops the build. They run in six processes at
-    once: the page test's four parts (each mostly waiting on its own invisible Edge window) and the rest in two
-    halves, the slowest files dealt out first. No __pycache__ folders are left behind."""
+    """Every build runs the tests in tests\\ first; a failing test stops the build. They run in seven processes at
+    once: the page test's four parts (each mostly waiting on its own invisible Edge window) and the rest in three
+    groups of about the same length, the slowest files dealt out first. No __pycache__ folders are left behind."""
     print("running tests...")
     tests = os.path.join(ROOT, "tests")
-    slow = ["test_phone", "test_server", "test_tidy", "test_ccscan", "test_map"]   # a second or more each
     others = sorted(f[:-3] for f in os.listdir(tests) if f.startswith("test_") and f.endswith(".py") and f != "test_page.py")
-    others = [m for m in slow if m in others] + [m for m in others if m not in slow]
-    groups = [[f"test_page.PageTests.test_part_{k}"] for k in (1, 2, 3, 4)] + [others[0::2], others[1::2]]
+    # Seconds each file takes on its own (measured 3 Dec 2026, audit T3); a file not listed counts as half a second.
+    took = {"test_phone": 9.4, "test_server": 7.1, "test_recovery": 6.2, "test_live": 6.0, "test_tidy": 5.7, "test_genetics": 3.2,
+            "test_versions": 2.2, "test_modinstall": 2.2, "test_ccsources": 1.9, "test_modchanges": 1.7, "test_modarchive": 1.6,
+            "test_ccscan": 1.6, "test_routes": 1.4, "test_map": 1.2, "test_past": 1.1, "test_games": 1.0}
+    halves = [[], [], []]
+    for m in sorted(others, key=lambda m: -took.get(m, 0.5)):   # each to the group with the least so far
+        min(halves, key=lambda g: sum(took.get(x, 0.5) for x in g)).append(m)
+    groups = [[f"test_page.PageTests.test_part_{k}"] for k in (1, 2, 3, 4)] + halves
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")   # matches the decoding below
     runs = [subprocess.Popen([sys.executable, "-B", "-m", "unittest", *mods], cwd=tests, env=env, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")

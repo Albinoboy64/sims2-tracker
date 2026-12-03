@@ -5,28 +5,10 @@ import os
 import struct
 import unittest
 
-from helpers import TempCase, package
-from test_ccscan import T, bhav, objd
-from test_lots_above import pixels, txtr
+from helpers import TempCase, T, bhav, gzps, idr, objd, package, pixels, txtr
 
 import ccdeps
 import ccscan
-
-
-def gzps(**fields):
-    """A binary property set with number fields (age, gender, outfit...) and text fields."""
-    d = bytearray(b"\xe0\x50\xe7\xcb") + struct.pack("<HI", 2, len(fields))
-    for k, v in fields.items():
-        if isinstance(v, str):
-            d += struct.pack("<II", 0x0B8BEA18, len(k)) + k.encode() + struct.pack("<I", len(v)) + v.encode()
-        else:
-            d += struct.pack("<II", 0xEB61E4F7, len(k)) + k.encode() + struct.pack("<I", v)
-    return bytes(d)
-
-
-def idr(keys):
-    """A character file's 3IDR list: (type, group, instance, instance2) for each part it uses."""
-    return struct.pack("<III", 0xFFFF0001, 0, len(keys)) + b"".join(struct.pack("<4I", T["GZPS"], g, i, 0) for g, i in keys)
 
 
 def objt(guids):

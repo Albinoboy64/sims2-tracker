@@ -26,12 +26,14 @@
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
   }
   function ok(v, what) { if (!v) throw new Error(what); }
-  // "#part=2/3" in the address: this window runs every third check (from the second), so three windows can share
-  // the work at the same time. The first two checks set the page up, so every part runs them.
+  // "#part=2/4" in the address: this window runs the checks whose name falls in part 2 of 4, so four windows can
+  // share the work at the same time. The part comes from the check's name, so adding or removing a check never moves
+  // the others to another window (audit TS5). The first two checks set the page up, so every part runs them.
   const [PART, PARTS] = (location.hash.match(/part=(\d+)\/(\d+)/) || [0, 1, 1]).slice(1).map(Number);
+  const partOf = name => [...name].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % PARTS;
   let numbered = 0;
   async function check(name, fn) {
-    if (numbered++ >= 2 && (numbered - 3) % PARTS !== PART - 1) return;
+    if (numbered++ >= 2 && partOf(name) !== PART - 1) return;
     const before = errors.length, t0 = Date.now();
     let why = "";
     try { await fn(); await sleep(60); } catch (e) { why = String((e && e.message) || e); }
@@ -1018,6 +1020,19 @@
         ok(!overlayOpen(), `the ${name} tour left something open`);
       }
       eq(missing.filter(m => !/#locMenu/.test(m)), [], "steps pointing at nothing");
+    });
+
+    await check("audit TS7: the What's new tour's steps point at something on the page", async () => {
+      // The steps someone updating from an old version could be offered (whatsNew takes the newest 8 of these).
+      const steps = WHATS_NEW.slice(0, 60).flatMap(([v, , s]) => (s || []).map(st => [v, st])).filter(([, st]) => st.at);
+      const missing = [];
+      for (const [v, st] of steps) {
+        if (st.go) { await st.go(); await settle(); }   // a step that opens a panel first, as the tour does
+        if (!st.at.split(",").some(sel => document.querySelector(sel.trim()))) missing.push(`${v}: ${st.at}`);
+        if (st.go) await closeAll();
+      }
+      eq(missing, [], "steps pointing at nothing");
+      ok(steps.length >= 8, "fewer steps than expected: " + steps.length);
     });
 
     await check("3D faces: parent 1, pins, twins and First-Born mode show as the server sends them", async () => {

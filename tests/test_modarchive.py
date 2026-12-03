@@ -5,9 +5,7 @@ import os
 import time
 import unittest
 
-from helpers import TempCase, package
-from test_ccscan import T, bhav
-from test_ccsources import page_html
+from helpers import TempCase, T, bhav, package, page_html, wait_for
 
 import ccsources
 import modarchive
@@ -176,11 +174,7 @@ class RouteTests(TempCase):
     def test_the_choice_and_a_backup_put_back(self):
         self.assertIsNone(self.req("GET", f"/api/ccarchive?instance={self.inst}")[1]["choice"], "not asked yet")
         self.req("POST", "/api/ccarchive", {"instance": self.inst, "action": "choice", "value": "files"})
-        for _ in range(100):
-            st = self.req("GET", f"/api/ccarchive?instance={self.inst}")[1]
-            if st["backups"]:
-                break
-            time.sleep(0.05)
+        st = wait_for(lambda: (lambda s: s if s["backups"] else None)(self.req("GET", f"/api/ccarchive?instance={self.inst}")[1]), "the backup")
         self.assertEqual((st["choice"], st["backups"][0]["with_files"]), ("files", True))
         os.remove(os.path.join(self.dl, "linked.package"))
         code, r = self.req("POST", "/api/ccarchive", {"instance": self.inst, "action": "restore_backup", "name": st["backups"][0]["name"]})

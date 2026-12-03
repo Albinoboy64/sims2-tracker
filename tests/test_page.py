@@ -17,9 +17,7 @@ import time
 import unittest
 from urllib.parse import urlparse
 
-from helpers import TempCase, make_hood, package
-from test_ccscan import T, bhav
-from test_history import sim
+from helpers import TempCase, T, bhav, make_hood, package, sim
 
 import cc
 

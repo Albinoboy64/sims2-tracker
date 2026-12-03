@@ -1,5 +1,7 @@
 # Challenges (release 1, v6.76) Implementation Plan
 
+> **Status (checked against the code for 7.12, 3 Dec 2026):** a record of how this was planned and built. It isn't kept up to date; `challenges.py` and its tests are the authority. Changed since: a Sim's own goal (`sim_goal`, R4), finished challenges keep their score (7.00), the death rule and reloads (7.00, 7.09), Kaching and Motherlode are not read live (they stay in "You keep track"), and the page uses UK spelling ("neighbourhood").
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A Challenges page where a household's challenge (Custom, Legacy Core or Advanced Legacy) is scored automatically from the saves, from the family's first day, with every award explained and switchable off, and a "You keep track" part for what the saves can't show.

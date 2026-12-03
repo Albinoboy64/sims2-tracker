@@ -4,8 +4,7 @@ import struct
 import time
 import unittest
 
-from helpers import TempCase, make_hood
-from test_history import sim
+from helpers import TempCase, make_hood, sim
 
 import savebackup
 import server

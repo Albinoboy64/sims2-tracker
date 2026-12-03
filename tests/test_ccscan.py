@@ -7,13 +7,12 @@ import struct
 import time
 import unittest
 
-from helpers import TempCase, package
+from helpers import TempCase, T, bhav, objd, package, wait_for
 
 import cc
 import ccscan
 import server
 
-T = ccscan.T
 
 
 def s7(text):
@@ -50,17 +49,6 @@ def cpf(fields):
     d = bytearray(b"\xe0\x50\xe7\xcb") + struct.pack("<HI", 2, len(fields))
     for k, v in fields.items():
         d += struct.pack("<II", 0x0B8BEA18, len(k)) + k.encode() + struct.pack("<I", len(v)) + v.encode()
-    return bytes(d)
-
-
-def bhav(name, body=b"\x01\x02"):
-    return name.encode().ljust(64, b"\0") + body
-
-
-def objd(name, guid):
-    d = bytearray(0x80)
-    d[:len(name)] = name.encode()
-    struct.pack_into("<I", d, 0x5C, guid)
     return bytes(d)
 
 
@@ -295,11 +283,7 @@ class CheckRouteTests(TempCase):
     def test_a_check_runs_in_the_background(self):
         self.assertEqual(self.req("GET", f"/api/ccscan?instance={self.inst}")[1]["state"], "idle")
         self.assertEqual(self.req("POST", "/api/ccscan", {"instance": self.inst})[0], 200)
-        for _ in range(100):
-            code, st = self.req("GET", f"/api/ccscan?instance={self.inst}")
-            if st["state"] != "running":
-                break
-            time.sleep(0.05)
+        st = wait_for(lambda: (lambda s: s if s["state"] != "running" else None)(self.req("GET", f"/api/ccscan?instance={self.inst}")[1]), "the check")
         self.assertEqual(st["state"], "done")
         self.assertEqual([f["kind"] for f in st["report"]["findings"]], ["conflict"])
         # R6: the result is kept, so after a restart the page opens on it instead of checking again

@@ -8,20 +8,12 @@ import time
 import unittest
 import zipfile
 
-from helpers import TempCase, package
-from test_ccscan import T, bhav
+from helpers import TempCase, T, bhav, package, page_html, wait_for
 
 import cc
 import ccsources
 import modchanges
 import server
-
-
-def page_html(title, files):
-    rows = "".join(f'<tr><td><strong> <a class="downloadlink" href="https://chii.modthesims.info/getfile.php?file={fid}&v={v}"> {name}</a> </strong></td></tr>'
-                   for fid, v, name in files)
-    return (f"<html><head><title>Mod The Sims - {title}</title></head><body><table>{rows}</table>"
-            '<img src="https://thumbs.modthesims.info/getimage.php?file=111"></body></html>').encode()
 
 
 def zip_of(files):
@@ -295,11 +287,7 @@ class UpdateRouteTests(TempCase):
         found = self.req("POST", "/api/ccsources", {"instance": self.inst, "action": "check"})[1]["updates"]
         self.assertEqual([(u["page"], u["files"]) for u in found], [(289442, [rel])])
         self.assertEqual(self.req("POST", "/api/ccupdate", {"instance": self.inst, "action": "prepare", "pages": [289442]})[0], 200)
-        for _ in range(100):
-            job = self.req("GET", f"/api/ccsources?instance={self.inst}")[1]["update"]
-            if job["state"] != "running":
-                break
-            time.sleep(0.05)
+        job = wait_for(lambda: (lambda j: j if j["state"] != "running" else None)(self.req("GET", f"/api/ccsources?instance={self.inst}")[1]["update"]), "the update")
         self.assertEqual(job["state"], "ready", job)
         self.assertEqual([[r_ for r_, _ in it["replace"]] for it in job["items"]], [[rel]])
         with open(os.path.join(self.dl, rel), "rb") as f:
@@ -331,11 +319,7 @@ class UpdateRouteTests(TempCase):
             self.assertEqual((code, r), (200, {"ok": True, "stopping": True}))
             work = self.httpd.app.updates[self.inst]["_work"]
             gate.set()
-            for _ in range(100):
-                job = self.req("GET", f"/api/ccsources?instance={self.inst}")[1]["update"]
-                if job["state"] == "idle":
-                    break
-                time.sleep(0.05)
+            job = wait_for(lambda: (lambda j: j if j["state"] == "idle" else None)(self.req("GET", f"/api/ccsources?instance={self.inst}")[1]["update"]), "the cancel")
         finally:
             gate.set()
             ccsources._get = real

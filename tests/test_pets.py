@@ -3,8 +3,7 @@ import struct
 import time
 import unittest
 
-from helpers import TempCase
-from test_history import sim
+from helpers import TempCase, sim
 
 import db
 import sims2data
