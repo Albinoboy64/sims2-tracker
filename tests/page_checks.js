@@ -1352,7 +1352,7 @@
       // the first time there are mods, the page asks about a backup of them (in the page, not a pop-up)
       await until(() => q('#ccBody [data-cc-bkchoice="no"]'), "the backup question");
       ok(!q("#ask[open]"), "R6: no pop-up for the backup question");
-      ok(q("#ccBody .cc-sub [data-cc='start']") && /Last checked/.test(q("#ccBody .cc-sub").textContent), "R6: the sub-header has Check again and Last checked");
+      await until(() => q("#ccBody .cc-sub [data-cc='start']") && /Last checked/.test(q("#ccBody .cc-sub")?.textContent), "R6: the sub-header has Check again and Last checked");
       q('#ccBody [data-cc-bkchoice="no"]').click();
       await until(() => !q('#ccBody [data-cc-bkchoice]'), "the question goes once answered");
       q('#ccBody .tile[data-ccf="problem"]').click();
