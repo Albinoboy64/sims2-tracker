@@ -23,7 +23,7 @@ import savebackup
 
 
 def _same_drive(a, b):
-    return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
+    return safefile.same_volume(a, b)
 
 ARCHIVE = "Custom Content Archive"
 BACKUPS = "Custom Content Backups"

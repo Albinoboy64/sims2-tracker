@@ -104,8 +104,7 @@ def _move_checked(src, dst):
     safefile.TEMP, so a crash never leaves something that looks finished."""
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     # real paths: Downloads is often a junction to another drive, which Windows won't rename across (audit CC2)
-    drive = lambda p: os.path.splitdrive(os.path.realpath(p))[0].lower()   # noqa: E731
-    if drive(src) == drive(os.path.dirname(dst)):
+    if safefile.same_volume(src, os.path.dirname(dst)):
         try:
             os.replace(src, dst)
             return
@@ -252,6 +251,8 @@ class Changes:
             state = self._state(folder)
             downloads = state["downloads"]
             restored = 0
+            state["undoing"] = time.time()   # a crash halfway leaves this mark: the page offers to finish (I-CC3)
+            self._save(folder, state)
             for n in range(len(state["actions"]) - 1, -1, -1):
                 if progress:
                     progress(0.5 * (len(state["actions"]) - n) / len(state["actions"]), "Putting the files back")
@@ -321,6 +322,13 @@ class Changes:
             if not folder:
                 return None
             state = self._state(folder)
+            if state.get("undoing"):   # an Undo cut short: half-copied files go; Undo itself is finished from the page
+                for n, e in enumerate(state["actions"]):
+                    for half in (os.path.join(state["downloads"], e["rel"]) + safefile.TEMP,
+                                 os.path.join(folder, "installed, then undone", str(n), e["rel"]) + safefile.TEMP,
+                                 os.path.join(folder, "replaced on undo", str(n), e["rel"]) + safefile.TEMP):
+                        if os.path.exists(half):
+                            os.remove(half)
             entry = state.get("pending")
             if not entry:
                 return None

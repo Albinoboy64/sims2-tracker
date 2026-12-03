@@ -1927,6 +1927,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.22", ["The tracker checks its daily copy of your data before older copies are cleared, and Health check says if one fails.",
+            "If putting custom content back is cut short, a note offers to finish it.",
+            "Previews of very big custom content textures open much faster, and moving folders to another drive works through linked folders."],
+    []],
   ["7.21", ["On the Legacy Collection, Custom content, Game mods links to the Legacy Collection Fixer, which puts back IKEA Home Stuff and the cut radio songs, with what to know before you run it.",
             "After the Fixer, the tracker offers to put TS2 Extender right: the Fixer brings an older version and a second loader.",
             "A neighbourhood folder copied in Windows (such as \"N001 - Copy\") is labelled as probably a copy, since the game most likely doesn't load it."],
@@ -4615,18 +4619,26 @@ async function askAfterPlay() {
   const box = $("#modsAsk");
   if (!modsPending) { box.hidden = true; box.innerHTML = ""; box._asked = ""; return; }
   const n = modsPending.open.actions.length;
-  const html = `<span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span><b>Did everything work in the game?</b> `
+  const html = modsPending.undoing ? `<span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span><b>Putting your custom content back didn't finish.</b> `
+    + `The tracker stopped partway${instances.length > 1 ? ` in ${esc(modsPending.game)}` : ""}, so some files may still be set aside.</span>`
+    + `<button class="btn small primary" type="button" data-mods-ask="finish">Finish putting them back</button>`
+    : `<span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span><b>Did everything work in the game?</b> `
     + `You put aside ${n} custom content file${n === 1 ? "" : "s"} on ${esc(when(modsPending.open.made))}${instances.length > 1 ? ` in ${esc(modsPending.game)}` : ""}, and you've played since.</span>`
     + `<button class="btn small primary" type="button" data-mods-ask="yes">Yes, clear the backups</button><button class="btn small" type="button" data-mods-ask="no">No, or not sure…</button>`;
   if (box._asked !== html) { box.innerHTML = html; box._asked = html; drawIcons(box); }   // drawIcons changes innerHTML (PG6)
   box.hidden = false;
 }
-$("#modsAsk").addEventListener("click", e => { const b = e.target.closest("[data-mods-ask]"); if (b) modsAnswer(b.dataset.modsAsk === "yes"); });
-async function modsAnswer(works) {
+$("#modsAsk").addEventListener("click", e => { const b = e.target.closest("[data-mods-ask]"); if (b) modsAnswer(b.dataset.modsAsk === "yes", b.dataset.modsAsk === "finish"); });
+async function modsAnswer(works, finish) {
   const p = modsPending;
   if (!p || modsAsking) return;
   modsAsking = true;
   try {
+    if (finish) {
+      const r = await api("/api/mods", {instance: p.instance, action: "undo"});
+      toast(`↩ Finished: put back ${r.restored} more file${r.restored === 1 ? "" : "s"}.`, false, 6000);
+      return;
+    }
     if (works) {
       const r = await api("/api/mods", {instance: p.instance, action: "confirm"});
       toast(r.kept ? `Done. ${r.kept} file${r.kept === 1 ? " that can't" : "s that can't"} be downloaded again ${r.kept === 1 ? "is" : "are"} kept in the 🗄 Mod Archive (in 🧵 Custom content).` : "✅ Backups cleared (to the Recycle Bin)", false, 7000);

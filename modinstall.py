@@ -149,15 +149,62 @@ def unpack(zip_path, dest):
 
 
 def _writable(folder):
-    """Can this process create a file in `folder`? (Program Files can't be written without administrator rights.)"""
-    probe = os.path.join(folder, "tracker-write-check" + PART)
-    try:
-        fd = os.open(probe, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        os.close(fd)
-        os.remove(probe)
-        return True
-    except OSError:
+    """Can this process create a file in `folder`? (Program Files can't be written without administrator rights.)
+    Asked of Windows from the folder's permissions, so nothing is written there before the owner's click (I-EX4).
+    If Windows can't say, folders under Program Files count as needing administrator rights. A wrong answer only
+    means the install asks for permission (or tries without it and the change is rolled back)."""
+    if not os.path.isdir(folder):
         return False
+    if os.name != "nt":
+        return os.access(folder, os.W_OK)
+    try:
+        return _can_add_file(folder)
+    except Exception:  # noqa: BLE001 (ctypes.ArgumentError and the like: Windows couldn't say)
+        low = os.path.normcase(os.path.abspath(folder))
+        protected = [os.environ.get(k) for k in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "SystemRoot")]
+        return not any(p and (low + os.sep).startswith(os.path.normcase(os.path.abspath(p)) + os.sep) for p in protected)
+
+
+def _can_add_file(folder):
+    """Windows' own AccessCheck: may this process's token add a file to `folder`? Reads permissions only."""
+    import ctypes
+    from ctypes import wintypes
+    adv, k32 = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    H, D, P = wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER
+    adv.GetFileSecurityW.argtypes = [wintypes.LPCWSTR, D, ctypes.c_void_p, D, P(D)]
+    adv.OpenProcessToken.argtypes = [H, D, P(H)]
+    adv.DuplicateToken.argtypes = [H, ctypes.c_int, P(H)]
+    adv.AccessCheck.argtypes = [ctypes.c_void_p, H, D, ctypes.c_void_p, ctypes.c_void_p, P(D), P(D), P(wintypes.BOOL)]
+    k32.GetCurrentProcess.argtypes, k32.CloseHandle.argtypes = [], [H]
+    info = 0x1 | 0x2 | 0x4   # owner, group and DACL
+    need = wintypes.DWORD(0)
+    adv.GetFileSecurityW(folder, info, None, 0, ctypes.byref(need))
+    if not need.value:
+        raise OSError(ctypes.get_last_error(), "no security descriptor")
+    sd = ctypes.create_string_buffer(need.value)
+    if not adv.GetFileSecurityW(folder, info, sd, need, ctypes.byref(need)):
+        raise OSError(ctypes.get_last_error(), "GetFileSecurityW")
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    token, imp = wintypes.HANDLE(), wintypes.HANDLE()
+    if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0002 | 0x0008, ctypes.byref(token)):   # duplicate, query
+        raise OSError(ctypes.get_last_error(), "OpenProcessToken")
+    try:
+        if not adv.DuplicateToken(token, 2, ctypes.byref(imp)):   # SecurityImpersonation
+            raise OSError(ctypes.get_last_error(), "DuplicateToken")
+        try:
+            class Mapping(ctypes.Structure):
+                _fields_ = [("r", wintypes.DWORD), ("w", wintypes.DWORD), ("x", wintypes.DWORD), ("a", wintypes.DWORD)]
+            mapping = Mapping(0x120089, 0x120116, 0x1200A0, 0x1F01FF)   # FILE_GENERIC_READ/WRITE/EXECUTE, FILE_ALL_ACCESS
+            privs, plen = ctypes.create_string_buffer(256), wintypes.DWORD(256)
+            granted, status = wintypes.DWORD(0), wintypes.BOOL(False)
+            if not adv.AccessCheck(sd, imp, 0x0002, ctypes.byref(mapping), privs, ctypes.byref(plen),   # FILE_ADD_FILE
+                                   ctypes.byref(granted), ctypes.byref(status)):
+                raise OSError(ctypes.get_last_error(), "AccessCheck")
+            return bool(status.value)
+        finally:
+            k32.CloseHandle(imp)
+    finally:
+        k32.CloseHandle(token)
 
 
 def _inside(path, roots):

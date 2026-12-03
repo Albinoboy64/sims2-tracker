@@ -311,6 +311,9 @@ def texture_picture(d, want=128):
         if (lw > want or lh > want) and n:
             continue
         data = levels[n]
+        step = max(1, -(-max(lw, lh) // want))
+        if step > 1 and lw // step and lh // step:   # only one size stored, a big one (I-CC5): read just the pixels kept
+            return _shrunk(data, lw, lh, fmt, step)
         if fmt in (4, 5, 8):
             rgba = face3d.dxt_decode(data, lw, lh, fmt)
         else:
@@ -329,6 +332,36 @@ def texture_picture(d, want=128):
             lw, lh = sw, sh
         return face3d.png(lw, lh, rgba)
     return None
+
+
+def _shrunk(data, lw, lh, fmt, step):
+    """The nearest-pixel shrink of a texture (every `step`-th pixel), reading only those pixels: for DXT, only
+    the 4x4 blocks they're in are decoded (each block stands alone). Same pixels as decoding it all and then
+    shrinking. None for data that's too short or a format the tracker doesn't read."""
+    import face3d
+    sw, sh = lw // step, lh // step
+    if fmt in (4, 5, 8):
+        bs, bw = (8 if fmt == 4 else 16), (lw + 3) // 4
+        picked = bytearray()
+        for y in range(sh):
+            for x in range(sw):
+                b = ((y * step) // 4 * bw + (x * step) // 4) * bs
+                if b + bs > len(data):
+                    return None
+                picked += data[b:b + bs]
+        small, w4 = face3d.dxt_decode(bytes(picked), 4 * sw, 4 * sh, fmt), 4 * sw
+        rgba = b"".join(small[4 * ((4 * y + (y * step) % 4) * w4 + 4 * x + (x * step) % 4):][:4] for y in range(sh) for x in range(sw))
+    else:
+        bpp = len(data) // max(1, lw * lh)
+        if bpp not in (3, 4):
+            return None
+        out = bytearray()
+        for y in range(sh):
+            for x in range(sw):
+                b = ((y * step) * lw + x * step) * bpp
+                out += bytes((data[b + 2], data[b + 1], data[b], data[b + 3] if bpp == 4 else 255))
+        rgba = bytes(out)
+    return face3d.png(sw, sh, rgba)
 
 
 def describe(path):

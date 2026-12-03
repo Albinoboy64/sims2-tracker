@@ -425,10 +425,23 @@ class Store:
             src, out = sqlite3.connect(self.path, timeout=10), sqlite3.connect(tmp)
             try:
                 src.backup(out, pages=256, sleep=0.01)
+                # SQLite copies damaged pages as they are: a damaged copy mustn't push the good ones out (I-DB1)
+                ok = (out.execute("PRAGMA quick_check").fetchone() or [""])[0] == "ok"
             finally:
                 out.close()
                 src.close()
+            if not ok:
+                bad = os.path.join(folder, time.strftime("tracker-%Y-%m-%d-damaged.db"))
+                for f in os.listdir(folder):   # only the newest damaged copy is kept, for a look
+                    if re.fullmatch(r"tracker-\d{4}-\d{2}-\d{2}-damaged\.db", f):
+                        os.remove(os.path.join(folder, f))
+                os.replace(tmp, bad)
+                log.warning("Daily data copy failed its check (kept as %s); the older copies were left as they are", bad)
+                self.set_setting("db_copy_damaged", time.time())
+                return None
             os.replace(tmp, dest)
+            if self.setting("db_copy_damaged"):
+                self.set_setting("db_copy_damaged", None)
         except (sqlite3.Error, OSError) as e:
             log.warning("Daily data copy failed: %s", e)
             try:

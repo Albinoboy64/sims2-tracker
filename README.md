@@ -1143,6 +1143,19 @@ data folder.
   unless that's turned off for the neighbourhood. Several households on one lot
   are all kept on the map (`homes_more`), and a Sim on another household's lot
   shows as visiting in the Live link.
+- Safer behind the scenes (7.22): the daily copy of `tracker.db` is checked with
+  SQLite's `quick_check` before older copies are removed; a copy that fails is kept
+  as `tracker-<date>-damaged.db`, the older ones stay, and Health check says so.
+  Getting TS2 Extender ready asks Windows whether the game folder can be written
+  (its permissions, read only) instead of writing a test file there. The game
+  mods list is read fresh each time, so a TS2 Extender updated in place shows its
+  new version (from `TS2Extender.ini` too). Moves of neighbourhood folders and
+  mods follow junctions to the drive the files are really on, so a Documents
+  folder moved to another drive is copied instead of failing with "close the
+  game". An Undo of put-aside custom content that's cut short (a crash, a power
+  cut) leaves a mark: its half-copied files are removed at the next start and a
+  note offers to finish it. A preview of a big texture stored at one size only
+  reads the pixels it shows (a 4096-pixel texture: 0.6 s instead of 9 s).
 - The Legacy Collection Fixer (7.21): on a Legacy Collection, Game mods links to
   this community installer, which puts back IKEA Home Stuff and the radio songs
   EA cut. The tracker never runs it: it can't be undone (it keeps no copies of

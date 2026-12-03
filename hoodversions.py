@@ -12,6 +12,7 @@ while it's stored, and its own backups, so versions never mix."""
 import glob
 import json
 import logging
+import errno
 import os
 import re
 import secrets
@@ -115,7 +116,7 @@ def find_maxis_originals(installs=None):
 
 
 def _same_drive(a, b):
-    return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
+    return safefile.same_volume(a, os.path.dirname(b))
 
 
 def _need_space(where, size):
@@ -229,7 +230,9 @@ def move_tree(src, dst, progress=None, journal=_no_journal):
         os.rename(src, dst)
         return
     except OSError as e:
-        if _same_drive(src, dst):
+        # another drive after all (a junction, or a folder-mounted drive): copy instead (I-CC2)
+        other = e.errno == errno.EXDEV or getattr(e, "winerror", None) == 17
+        if not other and _same_drive(src, dst):
             raise ValueError("Windows wouldn't let the tracker move the neighbourhood's folder. Close The Sims 2 and "
                              "anything else that might be using it (SimPE, File Explorer windows), then try again.") from e
     aside = src.rstrip("\\/") + ".moving"

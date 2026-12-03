@@ -642,6 +642,12 @@
         q('#modsAsk [data-mods-ask="yes"]').click();
         await until(() => sent.length && q("#modsAsk").hidden, "Yes clearing the backups and the notice");
         eq(sent[0].action, "confirm", "the wrong answer was sent");
+        pending.pending = [{instance: "x", game: "Game", undoing: true, open: {made: 1700000000, actions: [{}, {}]}}];   // I-CC3
+        await askAfterPlay();
+        ok(!q("#modsAsk").hidden && /didn't finish/.test(q("#modsAsk").textContent), "an Undo cut short is shown");
+        q('#modsAsk [data-mods-ask="finish"]').click();
+        await until(() => sent.length > 1 && q("#modsAsk").hidden, "Finish putting them back");
+        eq(sent[1].action, "undo", "finishing runs Undo again");
       } finally { window.fetch = realFetch; }
       const f = data.families.find(x => x.household && x.members.length);
       openPanel({kind: "family", id: f.id, tab: "members"});

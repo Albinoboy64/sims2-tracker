@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.21"
+VERSION = "7.22"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -832,7 +832,8 @@ class Watcher(threading.Thread):
 
     def _hk_update(self, now):
         last = self.store.setting("update_checked", 0) or 0
-        if self.store.setting("update_auto", True) and now - self.started > 20                 and (now - last > UPDATE_EVERY or not self._update_checked_this_run):
+        if self.store.setting("update_auto", True) and now - self.started > 20 \
+                and (now - last > UPDATE_EVERY or not self._update_checked_this_run):
             self._update_checked_this_run = True
             self.store.set_setting("update_checked", now)
             threading.Thread(target=UPDATER.check, daemon=True, name="update-check").start()
@@ -868,11 +869,13 @@ class Watcher(threading.Thread):
                 versions.recover()   # a move or restore a crash left halfway
         except Exception:  # noqa: BLE001
             log_once("versions recover", "Couldn't finish a version change a crash left halfway")
-        if not self.game_running and now - (self.store.setting("vacuum_last", 0) or 0) > 7 * 86400                 and now - self.started > 120 and not self.backing_up:
+        if not self.game_running and now - (self.store.setting("vacuum_last", 0) or 0) > 7 * 86400 \
+                and now - self.started > 120 and not self.backing_up:
             self.store.set_setting("vacuum_last", now)
             self.compacting = True   # on its own thread, so finding saves never waits behind it (audit SV4)
             threading.Thread(target=self._compact, name="compact", daemon=True).start()
-        if not self.game_running and now - self.started > 60 and not self.backing_up and not self.copying_data                 and not self.store.setting("pictures_moved"):
+        if not self.game_running and now - self.started > 60 and not self.backing_up and not self.copying_data \
+                and not self.store.setting("pictures_moved"):
             self._move_pictures()
 
     def _compact(self):
@@ -893,14 +896,16 @@ class Watcher(threading.Thread):
             return
         with app.planner_lock:   # 3D faces: let their memory go after 10 minutes without use (decided under the lock,
             planner = app.planner   # so a request that has just asked for the planner keeps the same one)
-            idle = planner is not None and now - app.planner_used > 600 and not planner.install.building and not planner.job                 and not any(j.get("state") == "running" for j in list(app.look_jobs.values()))
+            idle = planner is not None and now - app.planner_used > 600 and not planner.install.building and not planner.job \
+                    and not any(j.get("state") == "running" for j in list(app.look_jobs.values()))
             if idle:
                 app.planner = None
         if idle:
             log.info("3D faces not used for 10 minutes: memory released.")
 
     def _hk_save_backup(self, now):
-        if now - self._last_save_backup > 60 and not self.game_running and not self.backing_up                 and self.store.setting("backup_auto", True) and now - self.started > 30:
+        if now - self._last_save_backup > 60 and not self.game_running and not self.backing_up \
+                and self.store.setting("backup_auto", True) and now - self.started > 30:
             self._last_save_backup = now
             threading.Thread(target=self._auto_backup, daemon=True, name="auto-backup").start()
 
@@ -937,7 +942,8 @@ def friendly(e, what):
     if isinstance(e, ValueError) and not isinstance(e, (UnicodeError, zipfile.BadZipFile)) and str(e)[:1].isupper():
         return str(e)
     if isinstance(e, OSError):
-        reason = WIN_REASONS.get(getattr(e, "winerror", None) or 0) or WIN_REASONS.get(e.errno or 0)             or {13: "Windows refused access to a file"}.get(e.errno or 0) or "Windows couldn't do it"
+        reason = WIN_REASONS.get(getattr(e, "winerror", None) or 0) or WIN_REASONS.get(e.errno or 0) \
+                or {13: "Windows refused access to a file"}.get(e.errno or 0) or "Windows couldn't do it"
     elif isinstance(e, zipfile.BadZipFile):
         reason = "the zip file is damaged"
     else:
@@ -1932,7 +1938,8 @@ class Handler(BaseHTTPRequestHandler):
         firstborn = qs.get("firstborn", [""])[0]
         if sex not in ("", "m", "f") or not re.fullmatch(r"[a-z]{0,40}", style) or outfit not in face3d.OUTFIT_CATS \
                 or pose not in [""] + face3d.HEAD_POSES or not re.fullmatch(r"(?:[12-]{6})?", pin) \
-                or not re.fullmatch(r"(?:[0-9a-f]{8})?", carrier) or twins not in ("0", "1")                 or not re.fullmatch(r"(?:[0-9a-f]{8})?", firstborn):
+                or not re.fullmatch(r"(?:[0-9a-f]{8})?", carrier) or twins not in ("0", "1") \
+                or not re.fullmatch(r"(?:[0-9a-f]{8})?", firstborn):
             return self._send(400, {"error": "bad request"})
         hood_dir = self.watcher.hood_path(hood)
         h = self.store.hood(hood)
@@ -2473,7 +2480,7 @@ class Handler(BaseHTTPRequestHandler):
         inst = next((i for i in self.store.instances() if i["id"] == inst_id), None)
         runs = self.store.game_runs_since(st["made"], install_of_location(inst["path"]) if inst else None)
         played = bool(runs) and not self.watcher.game_running
-        return {"open": {k: st[k] for k in ("made", "actions", "folder")}, "played": played,
+        return {"open": {k: st[k] for k in ("made", "actions", "folder")}, "played": played, "undoing": bool(st.get("undoing")),
                 "ask": played and runs[-1] != st.get("asked_after"), "last_run": runs[-1] if runs else None,
                 "game": self.watcher.game_running}
 
@@ -2834,6 +2841,8 @@ class Handler(BaseHTTPRequestHandler):
                         tm = self._time_mods(inst["id"])
                         if tm["names"]:   # audit TM1: one line, so odd-looking History has an explanation
                             locations[inst["id"]].append(health.time_mod_finding(tm["names"]))
+                        if self.store.setting("db_copy_damaged"):   # the tracker's own data: shown with every game folder
+                            locations[inst["id"]].append(health.data_copy_finding(self.store.setting("db_copy_damaged")))
                 return self._send(200, {"hoods": summary, "locations": locations,
                                         "waiting": sorted(self.watcher._deferred)})   # checks held until the game closes
             if path == "/api/options":
@@ -2944,7 +2953,7 @@ class Handler(BaseHTTPRequestHandler):
                 out = []
                 for inst in self.store.instances():
                     st = self._mods_status(inst["id"])
-                    if st.get("ask"):
+                    if st.get("ask") or st.get("undoing"):
                         out.append({"instance": inst["id"], "game": inst.get("label") or os.path.basename(inst["path"]), **st})
                 return self._send(200, {"pending": out})
             if path == "/api/ccscan":   # the custom content checker's progress and report for one game folder
@@ -3168,7 +3177,7 @@ class Handler(BaseHTTPRequestHandler):
         places = [("tracker", self.watcher.data_dir)] + [("game", i["path"]) for i in insts.values()
                                                          if i["available"] and not i["hidden"] and i["enabled"]]
         for kind, path in places:
-            drive = os.path.splitdrive(os.path.abspath(path))[0].upper() or path
+            drive = safefile.drive_of(path) or path   # junctions followed: a moved Documents folder is on its own drive
             if drive in drives:
                 if kind not in drives[drive]["kinds"]:
                     drives[drive]["kinds"].append(kind)
@@ -3182,7 +3191,8 @@ class Handler(BaseHTTPRequestHandler):
         """Backup folder names that belong to a neighbourhood the tracker knows: in its data, in a
         watched game folder right now, or a stored version. Anything else is "gone"."""
         d = self.watcher.data_dir
-        keys = [h["id"] for h in self.store.hoods()] + [k for k, _, _ in self.watcher._hood_dirs()]             + [hoodversions.shelf_key(v["id"]) for v in self.store.versions()]
+        keys = [h["id"] for h in self.store.hoods()] + [k for k, _, _ in self.watcher._hood_dirs()] \
+                + [hoodversions.shelf_key(v["id"]) for v in self.store.versions()]
         # a folder neighbourhoods shared before 7.15 is theirs too (audit WC1)
         return {n for k in keys for n in (savebackup.folder_name(k), savebackup._old_name(k))
                 if n == savebackup.folder_name(k) or savebackup.is_shared(os.path.join(d, savebackup.ROOT_NAME, n))}

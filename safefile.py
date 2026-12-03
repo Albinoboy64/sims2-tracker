@@ -42,6 +42,29 @@ def _drop(path, gone):
         pass
 
 
+def drive_of(path):
+    """The drive a path is really on: junctions and links followed (a Documents or Downloads folder moved to
+    another drive with a junction is on that drive), from the nearest folder that exists. "" if unknown."""
+    p = os.path.abspath(path)
+    while p and not os.path.exists(p):
+        up = os.path.dirname(p)
+        if up == p:
+            break
+        p = up
+    try:
+        p = os.path.realpath(p)
+    except (OSError, ValueError):
+        pass
+    if p.startswith("\\\\?\\"):
+        p = p[4:]
+    return os.path.splitdrive(p)[0].upper()
+
+
+def same_volume(a, b):
+    """Whether two paths are on one drive, so a rename moves between them (audit I-CC2)."""
+    return drive_of(a) == drive_of(b)
+
+
 def tidy_leftovers(data_dir, app_dir):
     """Remove half-written files and work folders a crash or power cut left in the tracker's own folders
     (call at start, before anything else runs). Returns what was removed, for the log."""

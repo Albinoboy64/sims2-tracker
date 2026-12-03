@@ -303,6 +303,17 @@ def _find_templates(roots=None):
     return _templates
 
 
+def data_copy_finding(when):
+    """Health check: the tracker's last daily copy of its own data failed SQLite's check (I-DB1)."""
+    return {"level": "warn", "title": "The tracker's daily copy of its data failed a check",
+            "count": 1, "when": when,
+            "detail": "The newest daily copy of the tracker's data (tracker.db) didn't pass SQLite's own check, so it "
+                      "was kept aside as a damaged copy and the older copies were left in place.",
+            "advice": "Your saves aren't affected. If this shows again tomorrow, the tracker's data itself may be "
+                      "damaged: in Settings, put back one of the older daily copies.",
+            "names": []}
+
+
 def time_mod_finding(names):
     """The Health check's line for a copy of the game with a known time mod (audit TM1; knownmods.py)."""
     return {"level": "info", "title": "A time mod is installed", "count": len(names),

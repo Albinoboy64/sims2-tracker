@@ -151,36 +151,39 @@ def is_mod_file(name):
     return bool(_MOD_RE.fullmatch(name))
 
 
-_cache = {}
+_cache = {}   # the game program's version, by (path, size, modified time): reading it means reading the whole file
+
+
+def _program_version(exe):
+    try:
+        st = os.stat(exe)
+    except OSError:
+        return None
+    key = (exe, st.st_size, st.st_mtime_ns)
+    if key not in _cache:
+        if len(_cache) > 64:
+            _cache.clear()
+        _cache[key] = exe_version(exe)
+    return _cache[key]
 
 
 def scan(install, confirmed=False, exe=None):
     """The First-Born fix state for one install:
     {install, kind, tsbin, files, fix: 'official' | 'extender' | 'rpc' | 'manual' | None, extender, rpc,
      extender_version, version, checked}.
-    `confirmed` is the owner's own "I've fixed this another way" tick. Cached on TSBin's modified time."""
+    `confirmed` is the owner's own "I've fixed this another way" tick. TSBin is listed every time (one folder: a
+    mod updated in place doesn't change the folder's time, I-GH1); only the program's version is cached."""
     exe = exe or _rig.game_exe(install) or discovery.game_exe(install)   # any other layout: its newest pack's program
     tsbin = os.path.dirname(exe) if exe else None
-    try:
-        stamp = (os.stat(tsbin).st_mtime_ns, os.stat(exe).st_mtime_ns) if tsbin else None
-    except OSError:
-        stamp = None
-    key = (install, tsbin)
-    hit = _cache.get(key)
-    if hit and stamp and hit[0] == stamp:
-        base = hit[1]
-    else:
-        files = _listing(tsbin) if tsbin else []
-        low = {f["name"].lower(): f["name"] for f in files}
-        extender = "ts2extender.ini" in low or any(n.endswith(".asi") and "extender" in n for n in low)
-        rpc = "sims2rpc.exe" in low
-        ver = exe_version(exe) if exe else None
-        base = {"install": install, "kind": install_kind(install), "tsbin": tsbin,
-                "files": files, "mod_files": [f for f in files if is_mod_file(f["name"])], "extender": extender, "rpc": rpc,
-                "extender_version": _ini_version(os.path.join(tsbin, low["ts2extender.ini"])) if "ts2extender.ini" in low else None,
-                "version": ".".join(map(str, ver)) if ver else None, "_ver": ver, "checked": int(time.time())}
-        if stamp:
-            _cache[key] = (stamp, base)
+    files = _listing(tsbin) if tsbin else []
+    low = {f["name"].lower(): f["name"] for f in files}
+    extender = "ts2extender.ini" in low or any(n.endswith(".asi") and "extender" in n for n in low)
+    rpc = "sims2rpc.exe" in low
+    ver = _program_version(exe) if exe else None
+    base = {"install": install, "kind": install_kind(install), "tsbin": tsbin,
+            "files": files, "mod_files": [f for f in files if is_mod_file(f["name"])], "extender": extender, "rpc": rpc,
+            "extender_version": _ini_version(os.path.join(tsbin, low["ts2extender.ini"])) if "ts2extender.ini" in low else None,
+            "version": ".".join(map(str, ver)) if ver else None, "_ver": ver, "checked": int(time.time())}
     out = {k: v for k, v in base.items() if k != "_ver"}
     fixed_in = OFFICIAL_FBS_FIX.get(base["kind"])
     if fixed_in and base["_ver"] and tuple(base["_ver"]) >= tuple(fixed_in):
@@ -288,7 +291,8 @@ def note(state, record=None, bridge_version=None, latest=None):
         rec = record if record and record.get("version") and state.get("tsbin") else None
         if rec and state.get("fixer") and not _record_holds(rec):   # the Fixer wrote its own TS2 Extender over the tracker's
             rec = None
-        for ver, src in ((rec and rec["version"], "tracker"), (asi_version(state), "file"), (bridge_version, "bridge")):
+        for ver, src in ((rec and rec["version"], "tracker"), (asi_version(state), "file"),
+                         (state.get("extender_version"), "ini"), (bridge_version, "bridge")):
             if ver:
                 out["installed"], out["version_from"] = ver, src
                 break
