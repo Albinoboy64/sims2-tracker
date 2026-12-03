@@ -226,7 +226,7 @@ class QuitTests(TempCase):
 
 class PortraitTests(TempCase):
     def test_current_portrait_comes_from_the_life_stages(self):
-        from test_history import sim
+        from helpers import sim
         fams = [{"id": 1, "name": "Contrary", "lot": 11, "funds": 100, "household": True, "members": ["00000abc"],
                  "lot_saved": None, "area": ""}]
         faces = {"00000abc": {"current": b"\xff\xd8\xffteen", "stages": {"Child": b"\xff\xd8\xffchild", "Teen": b"\xff\xd8\xffteen"}}}

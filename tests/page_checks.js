@@ -1447,22 +1447,50 @@
       finally { instances = was; }
     });
 
-    await check("v6.79: TS2 Extender isn't offered for the EA app's Ultimate Collection, and if it's there, Undo is", async () => {
-      const blocked = "TS2 Extender stops the EA app's Ultimate Collection from starting.";
+    await check("7.13: TS2 Extender on a copy it hasn't been tried with: offered, never pushed, warned about first", async () => {
+      const warn = "When TS2 Extender 1.0.0 was tried on this Ultimate Collection on 2 December 2026, the game quit as it started.";
       const base = {install: "C:/EA Games/The Sims 2 Ultimate Collection", location: "C:/Docs/UC", tsbin: "C:/EA Games/The Sims 2 Ultimate Collection/Fun with Pets/SP9/TSBin",
-                    fixes: {}, links: {extender: "e", rpc: "r"}, mod_files: [], bridge: {installed: false}, backups: [], blocked, edition: "Ultimate Collection · EA app"};
-      const saved = fbState[current];
+                    fixes: {}, links: {extender: "e", rpc: "r"}, mod_files: [], bridge: {installed: false}, backups: [], warn, blocked: null, edition: "Ultimate Collection · EA app"};
+      const saved = fbState[current], real = window.api, sent = [];
+      window.api = async (path, body) => {
+        if (path !== "/api/gamemods") return real(path, body);
+        sent.push(body);
+        if (body.action === "prepare") return {id: "plan2", version: "1.0.0", edition: "UC", game_root: "C:\\UC\\SP9", user_dir: "C:\\Docs\\UC",
+          changes: [{op: "add", path: "C:\\UC\\SP9\\TSBin\\TS2ExtenderUC.asi"}], questions: [], needs_admin: false};
+        if (body.action === "apply") return {ok: true, state: fbState[current]};
+        return {...fbState[current]};
+      };
       try {
         fbState[current] = {...base, fix: null, note: {kind: null}}; renderModsNote();
-        eq(q("#modsNote").innerHTML, "", "no install note");
-        ok(!/Install it for me/.test(gmManageHtml(fbState[current])) && /stops the EA app/.test(gmManageHtml(fbState[current])), "Game mods offers it");
-        ok(!/data-gm="doit"/.test(fbNoteHtml(fbState[current], {}, {})) && /Sims2RPC/.test(fbNoteHtml(fbState[current], {}, {})), "the Baby Planner offers it");
-        ok(/Sims2RPC/.test(fbFinding(fbState[current]).advice), "the Health Check suggests it");
-        fbState[current] = {...base, fix: "extender", extender: true, note: {kind: "remove"}, backups: [{name: "20261202-145716", version: "1.0.0"}]}; renderModsNote();
-        ok(/doesn't work with this edition/.test(q("#modsNote").textContent) && q('#modsNote [data-gm="manage"]'), "the note doesn't say to undo it");
+        eq(q("#modsNote").innerHTML, "", "no install note on the main screen");
+        const gm = gmManageHtml(fbState[current]);
+        ok(/Install it for me/.test(gm) && /hasn't been tried with this copy/.test(gm), "Game mods offers it and says it hasn't been tried");
+        ok(/data-gm="doit"/.test(fbNoteHtml(fbState[current], {}, {})) && /not tried with this copy/.test(fbNoteHtml(fbState[current], {}, {})), "the Baby Planner offers it");
+        let doing = gmDoIt();
+        await until(() => q("#ask").open && /hasn't been tried with this copy/.test(q("#askTitle")?.textContent || ""), "the warning");
+        ok(/2 December 2026/.test(q("#ask").textContent) && /Install at my own risk/.test(q("#askOk").textContent), "the warning's words");
+        q("#askNo").click();
+        await doing;
+        eq(sent.length, 0, "Cancel: nothing downloaded or changed");
+        doing = gmDoIt();
+        await until(() => q("#ask").open && /hasn't been tried/.test(q("#askTitle")?.textContent || ""), "the warning again");
+        q("#askOk").click();
+        await until(() => q("#ask").open && /TS2 Extender 1\.0\.0\?/.test(q("#askTitle")?.textContent || ""), "the install question");
+        ok(/Ultimate Collection and disc copies/.test(q("#ask").textContent), "which download");
+        q("#askOk").click();
+        await until(() => q("#ask").open && /is in/.test(q("#askTitle")?.textContent || ""), "the done message");
+        ok(/If the game crashes or won't start/.test(q("#ask").textContent), "says what to do if it crashes");
+        eq(sent.find(x => x.action === "apply").risk_ok, true, "the yes is sent");
+        q("#askOk").click();
+        await doing;
+        fbState[current] = {...base, fix: "extender", extender: true, note: {kind: null}};
+        ok(/hasn't been tried/.test(fbFinding(fbState[current]).title), "the Health check row");
+        ok(/2 December 2026/.test(gmManageHtml(fbState[current])) && /Installed/.test(gmManageHtml(fbState[current])), "Game mods keeps the warning above the installed version");
+        const cant = "TS2 Extender needs Mansion & Garden Stuff's program (Sims2EP9.exe), and this copy doesn't have it.";
+        fbState[current] = {...base, warn: null, blocked: cant, fix: "extender", extender: true, note: {kind: "remove"}, backups: [{name: "20261202-145716", version: "1.0.0"}]}; renderModsNote();
+        ok(q('#modsNote [data-gm="manage"]'), "can't be managed here: the note points to Game mods");
         ok(/data-gm="undo"/.test(gmManageHtml(fbState[current])) && !/Reinstall/.test(gmManageHtml(fbState[current])), "Game mods: Undo only");
-        eq(fbFinding(fbState[current]).level, "warn", "the Health Check warns");
-      } finally { fbState[current] = saved; renderModsNote(); }
+      } finally { window.api = real; gmBusy = false; fbState[current] = saved; renderModsNote(); }
     });
 
     await check("v6.81: themes and comfort settings are applied and saved", async () => {

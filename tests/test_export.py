@@ -47,7 +47,7 @@ class SettingsKeyTests(TempCase):
 
 class SearchTests(TempCase):
     def test_find_sims_by_name_in_every_neighborhood(self):
-        from test_history import sim
+        from helpers import sim
         other = f"{self.inst}~N002"
         for hood, sims in ((self.home, [sim(first="Rick", last="Contrary")]),
                            (other, [sim(guid="00000def", first="Ricky", last="100%_Real"), sim(guid="00000f01", first="Ricky", species="Cat")])):

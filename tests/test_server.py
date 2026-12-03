@@ -500,14 +500,15 @@ class ServerTests(TempCase):
         # First-Born mode only for a child of both Sims
         self.assertEqual(self.req("GET", f"/api/face3d/{self.home}/0000a001/0000a002.json?firstborn=zz")[0], 400)
 
-    def test_ts2_extender_isnt_offered_for_the_ea_app_ultimate_collection(self):
-        """v6.79: it stopped that edition from starting in the owner's game. No note, no install (and no download);
-        if it's there anyway, the note says to undo it."""
+    def test_ts2_extender_on_the_ultimate_collection_needs_a_yes_to_the_warning(self):
+        """7.13: offered on the EA app's Ultimate Collection (it stopped the game starting there once, so the warning
+        says so). No main-screen note; the UC download; nothing changes until the owner says yes to the warning."""
         import os
         import face3d
         import gamemods
         import modinstall
         import server
+        from helpers import LC_FILES, Fake, make_zip
         self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley", "families": [], "sims": [], "rels": []})
         os.makedirs(os.path.join(self.hoods_dir, "N001"))
         open(os.path.join(self.hoods_dir, "N001", "N001_Neighborhood.package"), "wb").close()
@@ -516,24 +517,30 @@ class ServerTests(TempCase):
         os.makedirs(tsbin)
         with open(os.path.join(tsbin, "Sims2EP9.exe"), "wb") as f:
             f.write(b"MZ")
-
-        def no_network(*a, **k):
-            raise AssertionError("downloaded for an edition it isn't offered for")
-        for mod, name, new in ((face3d, "install_for", lambda location: install), (modinstall, "_get", no_network),
+        uc = {k.replace("TS2Extender.asi", "TS2ExtenderUC.asi").replace("wininet.dll", "dsound.dll"): v for k, v in LC_FILES.items()}
+        fake = Fake({"LC": make_zip(LC_FILES), "UC": make_zip(uc)})
+        for mod, name, new in ((face3d, "install_for", lambda location: install), (modinstall, "_get", fake),
                                (server, "game_start_time", lambda: None)):
             self.addCleanup(setattr, mod, name, getattr(mod, name))
             setattr(mod, name, new)
         self.addCleanup(gamemods._cache.clear)
         st = self.req("GET", f"/api/hood/{self.home}/firstborn")[1]
-        self.assertIsNone(st["note"]["kind"])
-        self.assertIn("Ultimate Collection from starting", st["blocked"])
-        code, res = self.req("POST", "/api/gamemods", {"hood": self.home, "action": "prepare"})
+        self.assertEqual((st["note"]["kind"], st["blocked"], st["zip"]), (None, None, "UC"), "offered, never pushed")
+        self.assertEqual(st["warn"], gamemods.TRIED["ultimate-ea"])
+        code, plan = self.req("POST", "/api/gamemods", {"hood": self.home, "action": "prepare"})
+        self.assertEqual((code, plan["edition"]), (200, "UC"))
+        self.assertTrue(any(c["path"].endswith("TS2ExtenderUC.asi") for c in plan["changes"]))
+        code, res = self.req("POST", "/api/gamemods", {"hood": self.home, "action": "apply", "plan": plan["id"]})
         self.assertEqual(code, 409)
-        self.assertIn("starting", res["error"])
-        with open(os.path.join(tsbin, "TS2Extender.ini"), "w") as f:
-            f.write("[General]\n")
-        gamemods._cache.clear()
-        self.assertEqual(self.req("GET", f"/api/hood/{self.home}/firstborn")[1]["note"]["kind"], "remove")
+        self.assertIn("hasn't been tried", res["error"])
+        self.assertFalse(os.path.exists(os.path.join(tsbin, "TS2ExtenderUC.asi")), "nothing changed without a yes")
+        code, res = self.req("POST", "/api/gamemods", {"hood": self.home, "action": "apply", "plan": plan["id"], "risk_ok": True})
+        self.assertEqual((code, res["ok"]), (200, True))
+        self.assertTrue(os.path.isfile(os.path.join(tsbin, "TS2ExtenderUC.asi")))
+        self.assertEqual(res["state"]["warn"], gamemods.TRIED["ultimate-ea"], "the warning stays, with Undo below it")
+        code, res = self.req("POST", "/api/gamemods", {"hood": self.home, "action": "undo", "backup": plan["id"]})
+        self.assertEqual((code, res["ok"]), (200, True))
+        self.assertFalse(os.path.exists(os.path.join(tsbin, "TS2ExtenderUC.asi")), "Undo takes it out")
 
     def test_ts2_extender_note_install_undo_and_bridge(self):
         """v6.74: the main-screen note, "Do it for me" (download stubbed, fake game folder), Undo, the bridge, Not now."""
@@ -542,7 +549,7 @@ class ServerTests(TempCase):
         import gamemods
         import modinstall
         import server
-        from test_modinstall import LC_FILES, Fake, make_zip
+        from helpers import LC_FILES, Fake, make_zip
         self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley", "families": [], "sims": [], "rels": []})
         os.makedirs(os.path.join(self.hoods_dir, "N001"))
         open(os.path.join(self.hoods_dir, "N001", "N001_Neighborhood.package"), "wb").close()

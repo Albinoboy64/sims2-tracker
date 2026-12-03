@@ -379,14 +379,18 @@ shows its description, and Lots shows the neighbourhood's own story.
   deleted), and Custom content → Game mods has **↩ Undo**, which puts your game
   back exactly. If the game is in Program Files, Windows asks your permission
   (the prompt names Python, which the tracker runs on). The game must be closed.
-  **Not on the EA app's Ultimate Collection:** tried in the game on 2 December
-  2026, TS2 Extender stopped that edition from starting (it closed before its
-  window opened, and started again after **↩ Undo**). The tracker doesn't offer
-  it there, and if it finds it installed, it says so and points you to Undo.
-  That edition has no Live link either; for the First-Born fix, Sims2RPC
-  works with it. **Only the Steam Legacy Collection:** TS2 Extender works with
-  the Legacy Collection from Steam and no other copy (confirmed by the owner), so
-  the tracker only offers it there.
+  **Other copies of the game:** TS2 Extender has two downloads, one for the
+  Legacy Collection and one for the Ultimate Collection and fully patched disc
+  copies, and both need Mansion & Garden Stuff. It's known to run on the Steam
+  Legacy Collection. On any other copy the tracker offers it only from Custom
+  content → Game mods and the Baby Planner (never as a note on the main screen),
+  and first says it hasn't been tried with that copy: if the game crashes or
+  won't start, come back and use **↩ Undo** to take it out. Nothing changes
+  until you choose **Install at my own risk**. On the EA app's Ultimate
+  Collection the warning also says what happened when it was tried there on
+  2 December 2026: the game closed before its window opened, and started again
+  after **↩ Undo**. A copy without Mansion & Garden's program (Sims2EP9.exe)
+  can't have it; for the First-Born fix, Sims2RPC works there.
   **Live link:** an optional small script for TS2 Extender (TS2Tracker.lua)
   that only reads: the status line shows whether you're on a lot or in the
   neighbourhood view, and typing `trackernote` and a note in the cheat console

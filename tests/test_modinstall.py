@@ -8,51 +8,12 @@ import shutil
 import tempfile
 import time
 import unittest
-import zipfile
 
 import helpers  # noqa: F401 (puts the app folder on the import path)
+from helpers import LC_FILES, Fake, make_zip
 import bridge
 import gamemods
 import modinstall
-
-
-def make_zip(files):
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as z:
-        for name, data in files.items():
-            z.writestr(name, data)
-    return buf.getvalue()
-
-
-LC_FILES = {"TSBin/TS2Extender.asi": b"asi-1.0", "TSBin/TS2Extender.ini": b"[General]\n", "TSBin/wininet.dll": b"loader",
-            "TSBin/Splash/Legacy.png": b"png", "TSData/Res/ObjectScripts/ObjectScripts.package": b"DBPF-new",
-            "Documents/Lua/TS2Extender.lua": b"-- lua", "Documents/Downloads/ld_timingFix.package": b"DBPF-fix"}
-
-
-class Fake:
-    """GitHub, as far as the installer sees it."""
-
-    def __init__(self, zips, digest_ok=True):
-        self.zips, self.calls = zips, []
-        self.digest_ok = digest_ok
-
-    def release(self):
-        assets = []
-        for ed, data in self.zips.items():
-            sha = hashlib.sha256(data).hexdigest() if self.digest_ok else "0" * 64
-            assets.append({"name": f"TS2.Extender.1.0.0.{ed}.zip", "size": len(data), "digest": "sha256:" + sha,
-                           "browser_download_url": f"https://github.com/LazyDuchess/TS2-Extender/releases/download/1.0.0/TS2.Extender.1.0.0.{ed}.zip"})
-        return {"tag_name": "1.0.0", "html_url": "https://github.com/LazyDuchess/TS2-Extender/releases/tag/1.0.0",
-                "published_at": "2026-10-04T11:09:24Z", "assets": assets}
-
-    def __call__(self, url, limit, accept=None):
-        self.calls.append(url)
-        if url == modinstall.API_LATEST:
-            return json.dumps(self.release()).encode()
-        for ed, data in self.zips.items():
-            if url.endswith(f".{ed}.zip"):
-                return data
-        raise AssertionError("unexpected fetch " + url)
 
 
 class Base(unittest.TestCase):
@@ -395,16 +356,26 @@ class Note(unittest.TestCase):
         self.assertIsNone(gamemods.note(ext, None, "0.9.2", None)["kind"])                      # latest not looked up yet
         self.assertIn("First-Born Syndrome (the game's broken random number generator)", gamemods.FIXES["extender"]["fixes"])
 
-    def test_not_offered_where_it_stops_the_game(self):
-        """v6.79: TS2 Extender stopped the EA app's Ultimate Collection from starting (tried in game): never offered there,
-        and if it's there the note says to undo it. The Legacy Collection and the disc game are unchanged."""
+    def test_offered_with_a_warning_where_it_hasnt_been_tried(self):
+        """7.13 (owner, 3 Dec 2026): every copy with Sims2EP9.exe can have it. Only the Steam Legacy Collection goes
+        without a warning; the main-screen note never pushes it on any other copy. Can't be installed: no
+        Sims2EP9.exe, or an edition the tracker can't tell."""
         st = {"install": "x", "extender": False, "rpc": False, "fix": None, "tsbin": None, "mod_files": [],
-              "blocked": gamemods.NO_EXTENDER["ultimate-ea"]}
-        self.assertIsNone(gamemods.note(st)["kind"])
-        self.assertEqual(gamemods.note({**st, "extender": True, "fix": "extender"}, None, "0.9", {"version": "1.0.0"})["kind"], "remove")
+              "blocked": None, "warn": gamemods.UNTESTED}
+        self.assertIsNone(gamemods.note(st)["kind"], "not pushed on a copy it hasn't been tried with")
+        self.assertEqual(gamemods.note({**st, "warn": None})["kind"], "install")
+        self.assertEqual(gamemods.note({**st, "rpc": True, "fix": "rpc"})["kind"], "switch")
+        cant = {**st, "warn": None, "blocked": gamemods.NEEDS_EP9}
+        self.assertIsNone(gamemods.note(cant)["kind"])
+        self.assertEqual(gamemods.note({**cant, "extender": True, "fix": "extender"}, None, "0.9", {"version": "1.0.0"})["kind"], "remove")
         self.assertEqual(gamemods.install_kind(r"C:\Program Files\EA Games\The Sims 2 Ultimate Collection"), "ultimate-ea")
-        for kind in ("legacy-steam", "legacy-ea", "disc"):
-            self.assertNotIn(kind, gamemods.NO_EXTENDER)
+        self.assertEqual([gamemods.extender_zip(k) for k in ("legacy-steam", "legacy-ea", "legacy-added", "ultimate-ea",
+                                                              "ultimate-added", "disc", "disc-added", "unknown-added")],
+                         ["LC", "LC", "LC", "UC", "UC", "UC", "UC", None])
+        self.assertEqual(gamemods.extender_feasible(None, r"C:\G\TSBin\Sims2EP9.exe", "disc")["reason"], None)
+        self.assertEqual(gamemods.extender_feasible(None, r"C:\G\TSBin\Sims2.exe", "disc")["reason"], gamemods.NEEDS_EP9)
+        self.assertEqual(gamemods.extender_feasible(None, r"C:\G\TSBin\Sims2EP9.exe", "unknown-added")["reason"], gamemods.CANT_TELL)
+        self.assertIn("2 December 2026", gamemods.TRIED["ultimate-ea"], "what happened when it was tried there is said")
 
 
 class Bridge(unittest.TestCase):

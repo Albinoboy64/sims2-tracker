@@ -22,11 +22,25 @@ from ts2gen import rig as _rig
 # still lists the bug). If EA ever ships a fix, one line here makes the note say so for those installs.
 OFFICIAL_FBS_FIX = {}
 
-# Install kind -> why TS2 Extender isn't offered there. Checked in the owner's game on 2 Dec 2026: with TS2 Extender
-# 1.0.0 (TS2ExtenderUC.asi + dsound.dll) the EA app's Ultimate Collection quit at start, before its window opened, and
-# started again once the tracker's Undo had put the files back. The Legacy Collection runs it fine.
-NO_EXTENDER = {"ultimate-ea": "TS2 Extender stops the EA app's Ultimate Collection from starting (tried in the game on "
-                              "2 December 2026), so the tracker doesn't offer it for this edition."}
+# TS2 Extender ships two builds (1.0.0, 4 Oct 2026): "LC" for the Legacy Collection and "UC" for the Ultimate Collection
+# and fully patched disc copies; both need Mansion & Garden's Sims2EP9.exe. Its readme says it's tested with the Steam
+# Legacy Collection and the Ultimate Collection. The owner's choice (3 Dec 2026): offer it on every copy, and on any copy
+# but the Steam Legacy Collection (the one known to run it here) say first that it may stop the game from starting and
+# that Undo takes it out. The server asks for that confirmation (risk_ok) before it changes anything.
+TESTED = {"legacy-steam"}
+UNTESTED = ("TS2 Extender hasn't been tried with this copy of the game, so it may stop the game from starting. "
+            "If the game crashes or won't start after you install it, come back to Custom content, Game mods and use Undo "
+            "to take it out. Undo puts back every file it changed.")
+# Kind -> what happened when it was tried. In the owner's game on 2 Dec 2026, TS2 Extender 1.0.0 (TS2ExtenderUC.asi +
+# dsound.dll) made the EA app's Ultimate Collection quit at start, before its window opened; it started again once the
+# tracker's Undo had put the files back.
+TRIED = {"ultimate-ea": ("When TS2 Extender 1.0.0 was tried on this Ultimate Collection on 2 December 2026, the game "
+                         "quit as it started, until Undo put the files back. Install it again only if you want to try a "
+                         "newer version. If the game crashes or won't start, come back to Custom content, Game mods and "
+                         "use Undo to take it out.")}
+NEEDS_EP9 = ("TS2 Extender needs Mansion & Garden Stuff's program (Sims2EP9.exe), and this copy doesn't have it, so the "
+             "tracker can't install it here.")
+CANT_TELL = ("The tracker can't tell which edition this copy is, so it doesn't know which TS2 Extender download suits it.")
 
 LINKS = {"extender": "https://github.com/LazyDuchess/TS2-Extender",
          "rpc": "https://db.modthesims.info/d/648220"}
@@ -158,26 +172,29 @@ def scan(install, confirmed=False, exe=None):
     else:
         out["fix"] = None
     out["confirmed"] = bool(confirmed)
-    # TS2 Extender works only with the Steam Legacy Collection (confirmed by the owner, 3 Dec 2026)
-    out["blocked"] = NO_EXTENDER.get(base["kind"]) or (None if base["kind"] == "legacy-steam" else STEAM_ONLY)
+    feas = extender_feasible(install, exe, base["kind"])
+    out["blocked"], out["zip"] = feas["reason"], feas["zip"]
+    out["warn"] = None if feas["reason"] or base["kind"] in TESTED else TRIED.get(base["kind"], UNTESTED)
     out["links"] = LINKS
-    if base["kind"].endswith("-added"):   # a copy added by hand: only if a feasibility check says it can work
-        feas = extender_feasible(install, exe)
+    if base["kind"].endswith("-added"):
         out["added"], out["feasible"] = True, feas
-        if not feas["ok"]:
-            out["blocked"] = feas["reason"]
     return out
 
 
-STEAM_ONLY = ("TS2 Extender only works with the Steam version of the Legacy Collection (the owner confirmed it doesn't "
-              "work with any other copy), so the tracker doesn't offer it here.")
+def extender_zip(kind):
+    """Which of TS2 Extender's downloads suits an install kind: "LC", "UC" or None (can't tell)."""
+    ed = kind.split("-")[0]
+    return {"legacy": "LC", "ultimate": "UC", "disc": "UC"}.get(ed)
 
 
-def extender_feasible(install, exe=None):
-    """Whether TS2 Extender could be installed on a copy the owner added by hand. Read-only. It never can: TS2
-    Extender only works with the Steam Legacy Collection (owner, 3 Dec 2026), and a copy added by hand wasn't found
-    through Steam. {"ok": False, "reason", "edition"} (edition: what the copy looks like, for the Health Check)."""
-    return {"ok": False, "reason": STEAM_ONLY, "edition": discovery.edition_of(install) if install else None}
+def extender_feasible(install, exe=None, kind=None):
+    """Whether TS2 Extender can be installed on this copy, read-only: {"ok", "reason" (None when it can), "zip"
+    ("LC" | "UC" | None), "edition" (what the copy looks like, for Health check)}. It can when the edition is known
+    and Mansion & Garden's Sims2EP9.exe is the program found; whether it has been tried there is `warn` in scan()."""
+    kind = kind or install_kind(install)
+    z = extender_zip(kind)
+    reason = CANT_TELL if not z else None if exe and os.path.basename(exe).lower() == "sims2ep9.exe" else NEEDS_EP9
+    return {"ok": not reason, "reason": reason, "zip": z, "edition": discovery.edition_of(install) if install else None}
 
 
 def setting_key(install):
@@ -237,7 +254,7 @@ def note(state, record=None, bridge_version=None, latest=None):
     out = {"kind": None, "installed": None, "version_from": None, "latest": (latest or {}).get("version")}
     if not state.get("install"):
         return out
-    if state.get("blocked"):   # TS2 Extender stops this edition starting: never suggested; if it's there, say to undo it
+    if state.get("blocked"):   # the tracker can't install it here: never suggested; if it's there, say so
         if state.get("extender"):
             out["kind"] = "remove"
         return out
@@ -253,7 +270,7 @@ def note(state, record=None, bridge_version=None, latest=None):
         pass
     elif state.get("rpc"):
         out["kind"] = "switch"
-    else:
+    elif not state.get("warn"):   # not tried with this copy: offered in Game mods with a warning, never pushed
         out["kind"] = "install"
     return out
 

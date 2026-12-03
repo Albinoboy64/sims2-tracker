@@ -1,5 +1,7 @@
 """Shared pieces for the tests. Everything happens in a temporary folder: fake neighborhood folders,
 a fresh tracker database and data folder. Real saves are never touched."""
+import hashlib
+import io
 import json
 import os
 import shutil
@@ -8,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -227,3 +230,45 @@ def gzps(**fields):
 def idr(keys):
     """A character file's 3IDR list: (type, group, instance, instance2) for each part it uses."""
     return struct.pack("<III", 0xFFFF0001, 0, len(keys)) + b"".join(struct.pack("<4I", T["GZPS"], g, i, 0) for g, i in keys)
+
+
+# ---------- TS2 Extender's GitHub release, for the installer tests ----------
+
+def make_zip(files):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+LC_FILES = {"TSBin/TS2Extender.asi": b"asi-1.0", "TSBin/TS2Extender.ini": b"[General]\n", "TSBin/wininet.dll": b"loader",
+            "TSBin/Splash/Legacy.png": b"png", "TSData/Res/ObjectScripts/ObjectScripts.package": b"DBPF-new",
+            "Documents/Lua/TS2Extender.lua": b"-- lua", "Documents/Downloads/ld_timingFix.package": b"DBPF-fix"}
+
+
+class Fake:
+    """GitHub, as far as TS2 Extender's installer (modinstall.py) sees it."""
+
+    def __init__(self, zips, digest_ok=True):
+        self.zips, self.calls = zips, []
+        self.digest_ok = digest_ok
+
+    def release(self):
+        assets = []
+        for ed, data in self.zips.items():
+            sha = hashlib.sha256(data).hexdigest() if self.digest_ok else "0" * 64
+            assets.append({"name": f"TS2.Extender.1.0.0.{ed}.zip", "size": len(data), "digest": "sha256:" + sha,
+                           "browser_download_url": f"https://github.com/LazyDuchess/TS2-Extender/releases/download/1.0.0/TS2.Extender.1.0.0.{ed}.zip"})
+        return {"tag_name": "1.0.0", "html_url": "https://github.com/LazyDuchess/TS2-Extender/releases/tag/1.0.0",
+                "published_at": "2026-10-04T11:09:24Z", "assets": assets}
+
+    def __call__(self, url, limit, accept=None):
+        self.calls.append(url)
+        import modinstall
+        if url == modinstall.API_LATEST:
+            return json.dumps(self.release()).encode()
+        for ed, data in self.zips.items():
+            if url.endswith(f".{ed}.zip"):
+                return data
+        raise AssertionError("unexpected fetch " + url)

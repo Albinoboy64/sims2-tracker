@@ -212,11 +212,12 @@ class Installer:
                 pass
 
     # ----- step 1: get ready (nothing in the game changes) -----
-    def prepare(self, install, exe, user_dir, release, record=None):
+    def prepare(self, install, exe, user_dir, release, record=None, ed=None):
         """Download (if not already here), check and unpack the release, and work out exactly what would change.
         Returns the plan the owner confirms: {id, version, edition, game_root, user_dir, changes, questions,
-        needs_admin, space_needed, space_free}."""
-        ed = edition(install)
+        needs_admin, space_needed, space_free}. `ed`: which download ("LC" or "UC"), from the copy's contents
+        (gamemods.extender_zip); without it, from the folder's name."""
+        ed = ed or edition(install)
         asset = (release.get("assets") or {}).get(ed)
         if not asset:
             raise ValueError(f"TS2 Extender's latest release has no download for the {'Legacy' if ed == 'LC' else 'Ultimate'} Collection.")

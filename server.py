@@ -58,7 +58,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.12"
+VERSION = "7.13"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -1787,6 +1787,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(409, {"error": game_open_error("the game uses these files while it runs")})
         if action in ("prepare", "apply") and state.get("blocked"):
             return self._send(409, {"error": state["blocked"]})
+        if action == "apply" and state.get("warn") and body.get("risk_ok") is not True:   # not tried with this copy
+            return self._send(409, {"error": "TS2 Extender hasn't been tried with this copy of the game. Confirm that you "
+                                             "want to install it anyway, then try again."})
         if not self.app.mods_lock.acquire(blocking=False):
             return self._send(409, {"error": "The tracker is already working on TS2 Extender."})
         try:
@@ -1805,7 +1808,8 @@ class Handler(BaseHTTPRequestHandler):
                     latest = modinstall.latest_release()
                     self.store.set_setting("mods_latest", latest)
                 plan = mi.prepare(state["install"], os.path.join(state["tsbin"], "Sims2EP9.exe") if state.get("tsbin") else None,
-                                  state["location"], latest, self.store.setting(gamemods.record_key(state["install"])))
+                                  state["location"], latest, self.store.setting(gamemods.record_key(state["install"])),
+                                  state.get("zip"))
                 return self._send(200, {k: v for k, v in plan.items() if k not in ("staging", "source")}
                                   | {"changes": [{k: c[k] for k in ("op", "path", "size", "why") if k in c} for c in plan["changes"]]})
             if action == "apply":
