@@ -286,8 +286,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
         if len(parts) < 3 or not KEY_RE.fullmatch(parts[1]) or not hmac.compare_digest(parts[1], ph.key):
             ph.wrong_key(who)
             return self._send(404, {"error": "This link has changed. Ask for the new one in the tracker's Settings on your PC."})
-        rest = "/".join(parts[2:])
-        ph.contact()
+        rest = "/".join(parts[2:])   # a phone looking doesn't keep the PC's tracker open (audit S9): only the PC's window does
         try:
             if rest in ("", "index.html"):
                 body, csp = ph.page()
@@ -322,8 +321,8 @@ class PhoneHandler(BaseHTTPRequestHandler):
 class Phone:
     """The phone view's server: started and stopped from Settings."""
 
-    def __init__(self, store, contact=None, page=None, host="0.0.0.0"):
-        self.store, self._contact, self._page = store, contact, page
+    def __init__(self, store, page=None, host="0.0.0.0"):
+        self.store, self._page = store, page
         self.host = host            # every network on this PC (tests use 127.0.0.1: no firewall question)
         self.server = None
         self.error = None
@@ -342,10 +341,6 @@ class Phone:
         self.store.set_setting("phone_key", new_key())
         with self.lock:
             self.bad.clear()
-
-    def contact(self):
-        if self._contact:
-            self._contact()
 
     def page(self):
         return self._page()

@@ -74,8 +74,7 @@ class PhoneTests(TempCase):
         self.store.ingest({"id": self.home, "stamp": t, "name": "Test Valley", "families": fams, "sims": [s], "rels": []})
         self.store.ingest({"id": self.home, "stamp": t + 5, "name": "Test Valley", "families": fams, "sims": [dict(s, age="Adult")], "rels": []})
         self.store.add_note(self.home, "0000a001", "A private note")
-        self.contacts = []
-        self.ph = phone.Phone(self.store, contact=lambda: self.contacts.append(1), page=server.phone_page, host="127.0.0.1")
+        self.ph = phone.Phone(self.store, page=server.phone_page, host="127.0.0.1")
         self.assertTrue(self.ph.start())
         self.port = self.ph.server.server_address[1]
 
@@ -107,7 +106,7 @@ class PhoneTests(TempCase):
         self.assertNotIn("A private note", body.decode())
         self.assertIn(("Arthur Roseland", "Life stage"), {(c["who"], c["what"]) for c in d["changes"]})
         self.assertIn("Grew up: Teen → Adult", {c["text"] for c in d["changes"]})
-        self.assertTrue(self.contacts, "a phone looking keeps the tracker from closing for lack of a window")
+        self.assertFalse(hasattr(self.ph, "contact"), "a phone left open doesn't keep the PC's tracker from closing (audit S9)")
 
     def test_game_events_in_plain_words_and_up_to_200_changes(self):
         """v6.92: a Shrink visit reads as it does on the PC, and the phone gets the last 200 changes (it shows 50 at a time)."""

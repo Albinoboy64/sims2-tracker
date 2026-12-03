@@ -265,7 +265,12 @@ class Installer:
         free = _free(game_root)
         if free is not None and free < need + 50_000_000:
             raise ValueError("There isn't enough free space on the game's drive for TS2 Extender and its backup.")
-        plan_id = time.strftime("%Y%m%d-%H%M%S")
+        t = time.time()   # a new id (and so a new backup folder) for every plan, even two in one second
+        while True:
+            plan_id = time.strftime("%Y%m%d-%H%M%S", time.localtime(t))
+            if plan_id not in self.plans and not os.path.exists(os.path.join(self.backups, plan_id)):
+                break
+            t += 1
         plan = {"id": plan_id, "version": asset["version"], "edition": ed, "install": install, "game_root": game_root,
                 "tsbin": tsbin, "user_dir": user_dir, "staging": staging, "changes": changes, "questions": questions,
                 "needs_admin": not (_writable(tsbin) and _writable(game_root)), "space_needed": need,
@@ -277,9 +282,9 @@ class Installer:
     def apply(self, plan_id, answers=None):
         """Carry out a prepared plan. `answers`: {"loader": "keep"|"replace"}. Returns the result:
         {ok, backup, files:[{path, sha256}], error, declined}."""
-        plan = self.plans.get(plan_id)
+        plan = self.plans.pop(plan_id, None)   # a plan is carried out once: a second go would back up the new files (audit EX1)
         if not plan:
-            raise ValueError("That install wasn't got ready in this session. Start again.")
+            raise ValueError("That install wasn't got ready in this session, or it has already been done. Start again.")
         answers = answers or {}
         ops = []
         loader_q = next((q for q in plan["questions"] if q["id"] == "loader"), None)
@@ -453,6 +458,8 @@ def _entry_backup(backup, i, dst):
 
 def _back_up(backup, ops):
     """Copy every file the job replaces or sets aside into the backup (checked), before anything changes."""
+    if os.path.exists(os.path.join(backup, "manifest.json")) or os.path.isdir(os.path.join(backup, "files")):
+        raise ValueError("That install has already been done, so nothing was changed.")   # never overwrite an Undo backup
     os.makedirs(backup, exist_ok=True)
     entries = []
     for i, o in enumerate(ops):
@@ -509,7 +516,11 @@ def _install(job, journal_path):
 
 def _restore(backup, entries, roots):
     """Put the game back as the manifest says it was. Safe to repeat. Returns files left alone because they
-    were changed by something else since."""
+    were changed by something else since. Every path is checked first: a target outside the game folders, or a
+    backup copy outside the backup folder, stops it before anything changes (audit EX3)."""
+    for e in entries:
+        if not _inside(e["dst"], roots) or (e.get("backup") and not _inside(os.path.join(backup, e["backup"]), (backup,))):
+            raise ValueError("The backup lists a file outside the game's folders, so nothing was changed.")
     left = []
     for e in reversed(entries):
         dst, cur = e["dst"], _safe_sha(e["dst"])
@@ -525,7 +536,9 @@ def _restore(backup, entries, roots):
         else:
             if cur == e["sha_before"]:
                 continue
-            if cur is not None and cur != e.get("sha_after") and e["op"] == "put":
+            # Something else has changed it since (a file put there again by the owner, after it was set aside, counts):
+            # leave it as it is and say so, rather than overwrite it with the old copy (audit EX2).
+            if cur is not None and (e["op"] == "aside" or cur != e.get("sha_after")):
                 left.append(dst)
                 continue
             src = os.path.join(backup, e["backup"])
@@ -557,6 +570,8 @@ def _undo(job, journal_path):
     manifest_path = os.path.join(job["backup"], "manifest.json")
     with open(manifest_path, encoding="utf-8") as f:
         m = json.load(f)
+    if m.get("undone"):   # its files may belong to a later install by now (audit EX4)
+        raise ValueError("That install has already been undone.")
     for e in m["entries"]:   # the manifest's targets must be inside the game folders too
         if not _inside(e["dst"], (job["game_root"], job["user_dir"])):
             raise ValueError("The backup lists a file outside the game's folders.")

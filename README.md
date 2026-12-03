@@ -635,7 +635,9 @@ each version and backup is kept.
   (in rotation order, with who's up next and when each last played), birthdays
   and the Timeline (grouped by save, game events in plain words), on a phone or
   tablet on the same Wi-Fi as your PC. If the PC can't be reached for a moment,
-  the phone keeps showing what it last had and says so. To open it, point the phone's camera at the QR code in
+  the phone keeps showing what it last had and says so. A phone left open
+  doesn't keep the tracker running: it still closes by itself once no window is
+  open on the PC (since 6.99). To open it, point the phone's camera at the QR code in
   Settings, or type the address shown under it. The QR code is made by the
   tracker itself, so the private address never goes to any website. It only
   shows things (nothing can be changed from the phone, and notes stay on the PC),

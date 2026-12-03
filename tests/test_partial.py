@@ -109,3 +109,15 @@ class Partial(TempCase):
             self.assertEqual(gamemods.install_kind(elsewhere), "legacy-added")
         finally:
             discovery.added_folders = was
+
+
+class Spreadsheet(TempCase):
+    def test_a_quote_in_a_neighbourhood_name_keeps_the_workbook_valid(self):
+        """Audit FE5: the sheet name is an XML attribute, so its quotes must be escaped."""
+        import io
+        import xml.etree.ElementTree as ET
+        import xlsx
+        z = zipfile.ZipFile(io.BytesIO(xlsx.write_workbook([('The "Old" Town', [["x"]], None)])))
+        names = [s.get("name") for s in ET.fromstring(z.read("xl/workbook.xml")).iter(
+            "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}sheet")]
+        self.assertEqual(names, ['The "Old" Town'])

@@ -187,6 +187,47 @@ class InstallAndUndo(Base):
         inst.undo(res["backup"], self.root, self.docs)
         self.assertEqual(self.tree(), before)
 
+    def test_a_plan_is_carried_out_once(self):
+        """Audit EX1: applying the same plan again would back up the new files over the originals."""
+        inst, plan, res = self.run_install()
+        self.assertTrue(res["ok"], res)
+        with self.assertRaises(ValueError):
+            inst.apply(plan["id"])
+        inst.plans[plan["id"]] = plan   # even if it were offered again, the backup is never overwritten
+        again = inst.apply(plan["id"])
+        self.assertFalse(again.get("ok"), again)
+        before = self.tree()
+        self.assertTrue(inst.undo(res["backup"], self.root, self.docs)["ok"])
+        self.assertNotEqual(self.tree(), before)
+        self.assertFalse(os.path.exists(os.path.join(self.tsbin, "TS2Extender.asi")), "Undo still has the originals")
+
+    def test_undo_keeps_a_file_put_back_since(self):
+        """Audit EX2: Sims2RPC was set aside; the owner then put a newer one back. Undo leaves theirs."""
+        self.write(os.path.join(self.tsbin, "Sims2RPC.exe"), b"old rpc")
+        inst, plan, res = self.run_install()
+        self.assertTrue(res["ok"], res)
+        self.write(os.path.join(self.tsbin, "Sims2RPC.exe"), b"newer rpc")
+        undone = inst.undo(res["backup"], self.root, self.docs)
+        self.assertTrue(undone["ok"], undone)
+        self.assertEqual(self.read(os.path.join(self.tsbin, "Sims2RPC.exe")), b"newer rpc")
+        self.assertIn(os.path.join(self.tsbin, "Sims2RPC.exe"), undone["left"])
+
+    def test_an_undone_install_cant_be_undone_again(self):
+        """Audit EX4: after Undo and a new install, undoing the first again would remove the second's files."""
+        inst, plan, res = self.run_install()
+        self.assertTrue(inst.undo(res["backup"], self.root, self.docs)["ok"])
+        again = inst.undo(res["backup"], self.root, self.docs)
+        self.assertFalse(again.get("ok"), again)
+
+    def test_a_manifest_pointing_outside_the_game_is_refused(self):
+        """Audit EX3: the rollback checks every path in the manifest before changing anything."""
+        outside = os.path.join(self.data, "outside.txt")
+        self.write(outside, b"keep me")
+        with self.assertRaises(ValueError):
+            modinstall._restore(self.data, [{"dst": outside, "op": "put", "added": True, "sha_after": modinstall.sha256(outside)}],
+                                (self.root, self.docs))
+        self.assertEqual(self.read(outside), b"keep me")
+
     def test_foreign_loader_question(self):
         self.write(os.path.join(self.tsbin, "winmm.dll"), b"someone else's loader")
         fake = Fake({"LC": make_zip(LC_FILES)})

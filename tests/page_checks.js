@@ -1553,6 +1553,21 @@
       closePanel?.();
     });
 
+    await check("audit PG1: Undo only changes the neighbourhood it was done in", async () => {
+      const was = current;
+      let ran = 0;
+      undoToast("Changed something", () => { ran++; });
+      const btn = [...qa("#toast .toast-act")].pop();
+      try { current = "9~N999"; btn.click(); await new Promise(r => setTimeout(r, 50)); }
+      finally { current = was; }
+      eq(ran, 0, "not run in another neighbourhood");
+      ok([...qa("#toast .toast")].some(t => /Switch back to it/.test(t.textContent)), "it says why");
+      undoToast("Changed something else", () => { ran++; });
+      [...qa("#toast .toast-act")].pop().click();
+      await until(() => ran === 1, "run in the same neighbourhood");
+      qa("#toast .toast-x").forEach(x => x.click());
+    });
+
     // Last, because it replaces the page: what the page does after "Updated, restarting" or "The tracker is closed".
     await check("audit M3: nothing errors once the page has been replaced (closed or updated)", async () => {
       openPanel({kind: "settings"});

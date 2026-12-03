@@ -1915,6 +1915,11 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.99", ["Safer TS2 Extender Undo: the same install can't be carried out twice (which could have spoilt its backup), Undo leaves alone a file you've put back yourself since, and an install that's already been undone can't be undone again.",
+            "Fixed: Undo after switching to another neighbourhood could change the new one. It now only works in the neighbourhood where the change was made.",
+            "A phone left open on the phone view no longer keeps the tracker running on your PC.",
+            "Fixed: a neighbourhood name with quotation marks no longer spoils the spreadsheet export."],
+    []],
   ["6.98", ["Album photos and Sims' portraits are now kept as picture files in the tracker's data folder instead of inside its database. The tracker moves them over by itself, a few at a time, and checks each one first. The database gets much smaller (on one tracker, 94 MB to 14 MB), and so does each daily copy of it.",
             "Fixed: putting back a backup counted every household as played and could fill History with changes running backwards. The tracker now keeps the game's file times and reads the restored save as the new starting point.",
             "Fixed: if part of a save couldn't be read, History could show false changes, such as secondary aspirations disappearing or a pregnancy ending. Those parts now keep what the tracker already knew until a complete save is read.",
@@ -7731,7 +7736,11 @@ const leaveTyping = () => ask({title: "Leave without saving?", html: "<p>What yo
 /* A small helper for "are you sure?": the question, one line on what happens, and the button's words. */
 const sure = (title, line, ok, danger = false) => ask({title, html: `<p>${line}</p>`, ok, danger});
 /* A message with Undo, for quick changes that are easy to put back. */
-const undoToast = (msg, run) => toast(msg, false, 8000, {action: {label: "Undo", run: async () => { try { await run(); } catch (e) { toast(e.message, true); } }}});
+/* Undo belongs to the neighbourhood it was done in: after switching to another one it isn't run there (audit PG1). */
+const undoToast = (msg, run) => { const hoodThen = current, nameThen = data?.name || "the other neighbourhood";
+  toast(msg, false, 8000, {action: {label: "Undo", run: async () => {
+    if (current !== hoodThen) return toast(`That change was in ${nameThen}. Switch back to it to change it again.`, true);
+    try { await run(); } catch (e) { toast(e.message, true); } }}}); };
 function ask({title, html, ok, no, danger, input, mustType, blocked, info}) {
   return new Promise(resolve => {
     const d = $("#ask");

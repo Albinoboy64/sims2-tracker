@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.98"
+VERSION = "6.99"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -3371,7 +3371,7 @@ def main():
     if args.no_deep_scan:
         watcher.deep["last"] = time.time()
     watcher.idle_limit = args.exit_when_idle or None
-    ph = phone.Phone(store, contact=lambda: setattr(watcher, "last_contact", time.time()), page=phone_page)
+    ph = phone.Phone(store, page=phone_page)
     srv.app = watcher.app = App(store, watcher, ph, srv)
     # what a crash cut short is finished in the background: the window opens meanwhile, and the CC and Extender
     # locks keep their buttons waiting until it's done

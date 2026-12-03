@@ -7,8 +7,8 @@ from xml.sax.saxutils import escape as _escape
 _XML_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")   # not allowed in XML at all
 
 
-def escape(text):
-    return _escape(_XML_BAD.sub("", text))
+def escape(text, more=None):
+    return _escape(_XML_BAD.sub("", text), more or {})
 
 
 def sheet_title(name):
@@ -57,6 +57,9 @@ def _sheet_xml(rows, widths, bold_rows):
     return sheet
 
 
+QUOTE = {"\"": "&quot;"}   # sheet names go in an attribute: escape(), on its own, leaves " alone (audit FE5)
+
+
 def write_workbook(sheets, bold_rows=(0,)):
     """sheets: [(name, rows, widths)], one tab each. Returns bytes."""
     n = len(sheets)
@@ -86,7 +89,7 @@ def write_workbook(sheets, bold_rows=(0,)):
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
             'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-            '<sheets>' + "".join(f'<sheet name="{escape(t)}" sheetId="{i + 1}" r:id="rId{i + 1}"/>' for i, t in enumerate(names))
+            '<sheets>' + "".join(f'<sheet name="{escape(t, QUOTE)}" sheetId="{i + 1}" r:id="rId{i + 1}"/>' for i, t in enumerate(names))
             + '</sheets></workbook>'),
         "xl/_rels/workbook.xml.rels": (
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
