@@ -55,6 +55,27 @@ class UpdaterTests(unittest.TestCase):
         u._get = lambda url, accept=None: FakeResponse(blob)
         return u
 
+    def test_an_error_after_the_swap_still_says_updated(self):
+        """Audit LN2: a damaged launcher entry after the folders were swapped said "Nothing was changed"."""
+        import zipfile as zf
+        u = self.updater(release_zip())
+        u.data_dir = self.data
+
+        def broken(z):
+            raise zf.BadZipFile("damaged entry")
+        u._swap_launcher = broken
+        ok, msg = u.install()
+        self.assertTrue(ok, msg)
+        self.assertEqual(u.state["installed"], "9.9")
+        self.assertEqual(self.read(self.app, "index.html"), "<html>new</html>")
+
+    def test_a_damaged_launcher_in_the_zip_keeps_the_old_one(self):
+        u = self.updater(release_zip())
+        z = zipfile.ZipFile(io.BytesIO(release_zip()))
+        z.read = lambda name: (_ for _ in ()).throw(zipfile.BadZipFile("bad crc"))
+        z.namelist = lambda: [updater.LAUNCHER_ZIP_NAME]
+        u._swap_launcher(z)   # no error: the launcher is optional
+
     def read(self, *parts):
         with open(os.path.join(*parts)) as f:
             return f.read()

@@ -153,6 +153,16 @@ class RouteTests(TempCase):
         self.assertEqual((code, r["copies"]), (200, 0))
         self.assertIn("No copies", r["message"])
 
+    def test_two_imports_at_once_dont_share_the_work_folder(self):
+        """Audit SV6: a second import emptied the first one's work folder while it was reading."""
+        self.httpd.app.old_copies_lock.acquire()
+        try:
+            code, r = self.req("POST", "/api/oldcopies", {"hood": self.home, "action": "folder"})
+        finally:
+            self.httpd.app.old_copies_lock.release()
+        self.assertEqual((code, r["error"]), (409, "Old copies are already being read. Try again when that's finished."))
+        self.assertEqual(self.opened, [], "refused before the picker opens")
+
     def test_pictures_on_the_timeline(self):
         jpg = os.path.join(self.tmp, "p.jpg")
         with open(jpg, "wb") as f:

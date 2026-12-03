@@ -1,0 +1,91 @@
+"""Audit S1: every route the server answers, in one table. Its own page gets an answer (never a crash); another
+website gets "forbidden"; a neighbourhood the tracker doesn't know is "not found"; a body that isn't what the page
+sends is refused. A new route added to server.py must be added here too (the last test checks)."""
+import http.client
+import json
+import re
+
+from helpers import TempCase
+
+import server
+
+UNKNOWN = "9~X999"
+GET_ROUTES = ["/api/ccarchive", "/api/ccscan", "/api/ccscan/item", "/api/ccsources", "/api/ccsources/pictures", "/api/games",
+              "/api/health", "/api/hoods", "/api/live", "/api/mods", "/api/mods/pending", "/api/options", "/api/phone",
+              "/api/phone/qr.svg", "/api/ping", "/api/progress", "/api/search?q=Ann", "/api/status", "/api/update",
+              "/api/versions", "/favicon.ico", "/"]
+HOOD_GETS = ["/api/cc/{h}", "/api/challenges/{h}", "/api/export/{h}.xlsx", "/api/face/{h}/0000a001.jpg", "/api/hood/{h}",
+             "/api/hood/{h}/stamp", "/api/hood/{h}/history", "/api/hood/{h}/image.png", "/api/hood/{h}/health",
+             "/api/hood/{h}/stats", "/api/hood/{h}/backups", "/api/hood/{h}/firstborn", "/api/hood/{h}/lot/1/story",
+             "/api/hood/{h}/lot/1.jpg", "/api/hood/{h}/lot/1/above.png", "/api/hood/{h}/map",
+             "/api/pic/{h}/snapshot_00000001_00000002.jpg", "/api/face3d/{h}/0000a001.json"]
+# POST routes given an empty body. Left out: /api/shortcuts (makes real Desktop shortcuts), /api/rescan (starts a
+# search of this PC's folders), /api/quit (closes the server) and /api/phone (opens a port to the home network).
+POST_ROUTES = ["/api/backup-settings", "/api/ccarchive", "/api/ccscan", "/api/ccsources", "/api/ccupdate", "/api/clientlog",
+               "/api/gamemods", "/api/games", "/api/mods", "/api/oldcopies", "/api/update", "/api/versions",
+               "/api/locations/999999"]
+POST_NOT_SENT = {"/api/shortcuts", "/api/rescan", "/api/quit", "/api/phone", "/api/locations/add"}
+HOOD_POSTS = ["/api/notes/{h}", "/api/looks/{h}", "/api/goal/{h}", "/api/journal/{h}", "/api/prefs/{h}", "/api/rotation/{h}",
+              "/api/backup/{h}", "/api/challenges/{h}", "/api/hood/{h}/firstborn"]
+CROSS_SITE = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}
+
+
+class RouteTable(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.httpd = self.start_server()
+        self.port = self.httpd.server_address[1]
+
+    def req(self, method, path, body=None, headers=None, raw=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        h = {"Host": f"127.0.0.1:{self.port}"}
+        if body is not None or raw is not None:
+            h["Content-Type"] = "application/json"
+        h.update(headers or {})
+        c.request(method, path, body=raw if raw is not None else (None if body is None else json.dumps(body)), headers=h)
+        r = c.getresponse()
+        r.read()
+        c.close()
+        return r.status
+
+    def test_its_own_page_always_gets_an_answer(self):
+        for path in GET_ROUTES:
+            with self.subTest(path=path):
+                self.assertNotIn(self.req("GET", path), (403, 500))
+        for path in POST_ROUTES:
+            with self.subTest(path=path):
+                self.assertIn(self.req("POST", path, {}), (200, 400, 404, 409))
+        self.opened.clear()   # the pickers the routes above may have asked for are this test's own
+
+    def test_another_website_is_refused_everywhere(self):
+        for path in GET_ROUTES[:-2] + [p.format(h=self.home) for p in HOOD_GETS]:   # the page itself and its icon are public
+            with self.subTest(path=path):
+                self.assertEqual(self.req("GET", path, headers=CROSS_SITE), 403)
+        for path in POST_ROUTES + sorted(POST_NOT_SENT) + [p.format(h=self.home) for p in HOOD_POSTS]:
+            with self.subTest(path=path):
+                self.assertEqual(self.req("POST", path, {}, headers=CROSS_SITE), 403)
+
+    def test_an_unknown_neighbourhood_is_not_found(self):
+        for path in HOOD_GETS:
+            with self.subTest(path=path):
+                self.assertEqual(self.req("GET", path.format(h=UNKNOWN)), 404)
+        for path in HOOD_POSTS:
+            with self.subTest(path=path):
+                self.assertEqual(self.req("POST", path.format(h=UNKNOWN), {"text": "x", "action": "create"}), 404)
+
+    def test_a_body_that_isnt_what_the_page_sends_is_refused(self):
+        for path in POST_ROUTES + [p.format(h=self.home) for p in HOOD_POSTS]:
+            for raw in (b"[1, 2]", b"not json", b'"text"'):
+                with self.subTest(path=path, raw=raw):
+                    self.assertEqual(self.req("POST", path, raw=raw), 400)
+
+    def test_every_route_in_the_server_is_in_this_table(self):
+        with open(server.__file__, encoding="utf-8") as f:
+            src = f.read()
+        get_src = src[src.index("    def do_GET(self):"):src.index("    def do_POST(self):")]
+        post_src = src[src.index("    def do_POST(self):"):]
+        listed_get = {p.split("?")[0] for p in GET_ROUTES}
+        for path in re.findall(r'path == "(/[^"]*)"', get_src):
+            self.assertIn(path, listed_get, f"GET {path} isn't in the route table")
+        for path in re.findall(r'path == "(/[^"]*)"', post_src[:post_src.find("\n    def ", 10)]):
+            self.assertIn(path, set(POST_ROUTES) | POST_NOT_SENT, f"POST {path} isn't in the route table")

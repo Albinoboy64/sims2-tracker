@@ -109,8 +109,8 @@ class Updater:
                 if not os.path.exists(exe) and os.path.exists(old):
                     os.replace(old, exe)
                 raise
-        except OSError as e:
-            log.info("Kept the old launcher (%s)", e)
+        except Exception as e:  # noqa: BLE001 (a damaged entry in the zip too: the launcher is optional, audit LN2)
+            log.info("Kept the old launcher (%s: %s)", type(e).__name__, e)
         finally:
             try:
                 os.remove(exe + ".part")
@@ -241,6 +241,7 @@ class Updater:
                 while os.path.exists(f"{prev}.{n}"):
                     n += 1
                 os.rename(prev, f"{prev}.{n}")
+            swapped = False
             if self.data_dir:   # the mark goes first: a PC that stops after the swap still rolls back
                 safefile.write_bytes(os.path.join(self.data_dir, PENDING), str(latest).encode("utf-8"))
             os.rename(self.app_dir, prev)
@@ -254,12 +255,17 @@ class Updater:
                     except OSError:
                         pass
                 raise
+            swapped = True
             # 3. The launcher last: once the app folder is new, the new launcher matches it.
             self._swap_launcher(z)
             self.state.update(installed=latest, available=False)
             log.info("Updated to version %s (%d files).", latest, len(files))
             return True, f"Updated to version {latest}."
         except Exception as e:  # noqa: BLE001
+            if locals().get("swapped"):   # the new version is already in place: saying "nothing was changed" would be wrong
+                log.exception("Updated to version %s, but something after the swap failed", latest)
+                self.state.update(installed=latest, available=False)
+                return True, f"Updated to version {latest}."
             log.exception("Update failed")
             return False, ("The update couldn't be installed. Nothing was changed. You can download it from GitHub instead. "
                            f"(Details: {type(e).__name__})")

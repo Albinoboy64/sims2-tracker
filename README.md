@@ -25,7 +25,9 @@ Click **More info → Run anyway**.
 
 - **Start it:** double-click **Sims 2 Tracker.exe**. It opens in its own window,
   finds your games by itself and reads your neighbourhoods (the first time takes
-  a minute). Close the window and the tracker stops.
+  a minute). Close the window and the tracker stops. If it's finishing a backup
+  or another job, it stops once that's done; open the window again before then
+  and it stays open (since 7.02).
 - **Guided tours:** the first time, a short tour shows you around. **Tours**
   (bottom of the side bar) has a tour for every part of the tracker (the table, a Sim's
   page, rotation, family and love, your neighbourhood, health and backups, custom
@@ -656,7 +658,9 @@ each version and backup is kept.
   only answers devices on your own home network, never the internet, and only
   with the secret key in its address (**Make a new address** stops the old one).
   The first time, Windows may ask whether to let Python through its firewall:
-  choose **Private networks**.
+  choose **Private networks**. After 20 wrong addresses from one device, the
+  phone view stops answering it for an hour (the icons a phone asks for by
+  itself don't count, since 7.02).
 
 - **⬇ Export** downloads the neighbourhood as an Excel spreadsheet, in the
   classic tracking-spreadsheet layout (or the PleasantSims rotation layout, from

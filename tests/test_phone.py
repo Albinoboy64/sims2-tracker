@@ -74,7 +74,7 @@ class PhoneTests(TempCase):
         self.store.ingest({"id": self.home, "stamp": t, "name": "Test Valley", "families": fams, "sims": [s], "rels": []})
         self.store.ingest({"id": self.home, "stamp": t + 5, "name": "Test Valley", "families": fams, "sims": [dict(s, age="Adult")], "rels": []})
         self.store.add_note(self.home, "0000a001", "A private note")
-        self.ph = phone.Phone(self.store, page=server.phone_page, host="127.0.0.1")
+        self.ph = phone.Phone(self.store, page=server.phone_page, host="127.0.0.1", first_port=8901)
         self.assertTrue(self.ph.start())
         self.port = self.ph.server.server_address[1]
 
@@ -144,6 +144,23 @@ class PhoneTests(TempCase):
         for _ in range(phone.MAX_BAD):
             self.get("/abcdefghjkmn/")
         self.assertEqual(self.get(f"/{self.ph.key}/")[0], 403)
+        self.assertIn(b"Wait an hour", self.get(f"/{self.ph.key}/")[1])
+
+    def test_icons_a_phone_asks_for_never_lock_it_out(self):
+        """Audit PH1: a phone asks for favicon.ico and apple-touch-icon.png by itself; those aren't wrong keys."""
+        for _ in range(phone.MAX_BAD + 5):
+            self.assertEqual(self.get("/favicon.ico")[0], 404)
+            self.get("/apple-touch-icon-precomposed.png")
+        self.assertEqual(self.get(f"/{self.ph.key}/")[0], 200)
+
+    def test_the_link_without_its_last_slash_is_sent_on(self):
+        code, _, r = self.get(f"/{self.ph.key}")
+        self.assertEqual((code, r.getheader("Location")), (301, f"/{self.ph.key}/"))
+
+    def test_test_phones_stay_clear_of_the_owners_ports(self):
+        """Audit PH2: the owner's tracker uses 8722-8799, so a test phone must never take one of those."""
+        self.assertGreaterEqual(self.port, 8801)
+        self.assertEqual(phone.FIRST_PORT, 8780, "the owner's phone bookmark keeps working")
 
     def test_a_new_key_stops_the_old_address(self):
         old = self.ph.key
@@ -165,7 +182,7 @@ class SettingsRouteTests(TempCase):
         super().setUp()
         self.httpd = self.start_server()
         self.port = self.httpd.server_address[1]
-        self.phone = self.httpd.app.phone = phone.Phone(self.store, page=server.phone_page, host="127.0.0.1")
+        self.phone = self.httpd.app.phone = phone.Phone(self.store, page=server.phone_page, host="127.0.0.1", first_port=8921)
         self.addCleanup(self.phone.stop)
 
     def req(self, method, body=None):

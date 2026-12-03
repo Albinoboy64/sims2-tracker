@@ -23,6 +23,7 @@ import urllib.request
 import zipfile
 
 import safefile
+import savebackup
 
 FILE_NAME = "Custom Content Sources.json"
 AGENT = "Sims 2 Tracker"
@@ -273,12 +274,14 @@ def unpack(archive, dest):
     os.makedirs(dest, exist_ok=True)
     low = archive.lower()
     if low.endswith(".package"):
+        savebackup.check_space(dest, os.path.getsize(archive), "this file")   # the 1 GB the game needs to save (SV3)
         shutil.copy2(archive, os.path.join(dest, os.path.basename(archive)))
     elif low.endswith(".zip"):
         with zipfile.ZipFile(archive) as z:
             infos = z.infolist()
             if len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_UNPACKED:
                 raise ValueError("That archive unpacks to far more than any mod would, so it wasn't unpacked.")
+            savebackup.check_space(dest, sum(i.file_size for i in infos), "unpacking this file")
             for n in z.namelist():
                 if not _inside(os.path.join(dest, n), dest):
                     raise ValueError("That archive tries to put files outside its folder, so it wasn't unpacked.")
@@ -287,6 +290,7 @@ def unpack(archive, dest):
         # Listed first, so nothing that would land outside `dest` (or is a link, or is far too big) is ever
         # unpacked: the check after unpacking can only see what landed inside.
         tar, seven = _tool("tar"), _tool("7z")
+        savebackup.check_space(dest, 3 * os.path.getsize(archive), "unpacking this file")   # sizes aren't known yet: a guess
         ok = False
         if tar and _safe_listing(_run([tar, "-tvf", archive]), _parse_tar):
             r = _call([tar, "-xf", archive, "-C", dest], UNPACK_TIMEOUT)

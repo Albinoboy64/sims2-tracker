@@ -20,7 +20,8 @@ from urllib.parse import unquote, urlparse
 
 log = logging.getLogger("tracker")
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIRST_PORT = 8780            # the same address each time if it's free, so a bookmark keeps working
+FIRST_PORT = 8780            # the same address each time if it's free, so a bookmark keeps working (tests pass first_port
+                             # of 8801 or more, clear of the 8722-8799 range the owner's own tracker uses: audit PH2)
 KEY_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"   # no 0/o, 1/l/i: easy to type on a phone
 KEY_RE = re.compile(r"[a-z2-9]{12}")
 MAX_BAD = 20                 # wrong keys from one device before it's refused for an hour
@@ -279,13 +280,23 @@ class PhoneHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         ph = self.phone
         who = self.client_address[0]
-        if not home_network(who) or not self._allowed_host() or ph.refused(who):
+        if not home_network(who) or not self._allowed_host():
             self.close_connection = True
             return self._send(403, {"error": "forbidden"})
+        if ph.refused(who):
+            self.close_connection = True
+            return self._send(403, {"error": "Too many wrong links from this device. Wait an hour, or make a new link in "
+                                             "the tracker's Settings on your PC."})
         parts = urlparse(self.path).path.split("/")   # "", key, ...
-        if len(parts) < 3 or not KEY_RE.fullmatch(parts[1]) or not hmac.compare_digest(parts[1], ph.key):
+        # only a wrong key counts against the device: the icons a phone asks for by itself (favicon.ico,
+        # apple-touch-icon.png) and other paths without a key don't, so the owner's own phone never locks itself out
+        if len(parts) < 2 or not KEY_RE.fullmatch(parts[1]):
+            return self._send(404, {"error": "not found"})
+        if not hmac.compare_digest(parts[1], ph.key):
             ph.wrong_key(who)
             return self._send(404, {"error": "This link has changed. Ask for the new one in the tracker's Settings on your PC."})
+        if len(parts) == 2:   # the link typed without its last slash
+            return self._send(301, b"", "text/plain", {"Location": f"/{parts[1]}/"})
         rest = "/".join(parts[2:])   # a phone looking doesn't keep the PC's tracker open (audit S9): only the PC's window does
         try:
             if rest in ("", "index.html"):
@@ -321,8 +332,8 @@ class PhoneHandler(BaseHTTPRequestHandler):
 class Phone:
     """The phone view's server: started and stopped from Settings."""
 
-    def __init__(self, store, page=None, host="0.0.0.0"):
-        self.store, self._page = store, page
+    def __init__(self, store, page=None, host="0.0.0.0", first_port=FIRST_PORT):
+        self.store, self._page, self.first_port = store, page, first_port
         self.host = host            # every network on this PC (tests use 127.0.0.1: no firewall question)
         self.server = None
         self.error = None
@@ -333,8 +344,11 @@ class Phone:
     def key(self):
         k = self.store.setting("phone_key")
         if not k or not KEY_RE.fullmatch(k):
-            k = new_key()
-            self.store.set_setting("phone_key", k)
+            with self.lock:   # two requests at once make one key, not two (PH4)
+                k = self.store.setting("phone_key")
+                if not k or not KEY_RE.fullmatch(k):
+                    k = new_key()
+                    self.store.set_setting("phone_key", k)
         return k
 
     def new_key(self):
@@ -364,7 +378,7 @@ class Phone:
             if self.server:
                 return True
             handler = type("Handler", (PhoneHandler,), {"phone": self})
-            for port in range(FIRST_PORT, FIRST_PORT + 20):
+            for port in range(self.first_port, self.first_port + 20):
                 try:
                     srv = PhoneServer((self.host, port), handler)
                     break
@@ -387,6 +401,7 @@ class Phone:
             log.info("Phone view off")
 
     def status(self):
-        port = self.server.server_address[1] if self.server else None
-        return {"on": bool(self.server), "port": port, "error": self.error,
+        srv = self.server   # read once: stop() may run meanwhile (PH4)
+        port = srv.server_address[1] if srv else None
+        return {"on": bool(srv), "port": port, "error": self.error,
                 "links": [f"http://{a}:{port}/{self.key}/" for a in pc_addresses()] if port else []}

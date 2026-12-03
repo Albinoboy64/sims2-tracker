@@ -170,6 +170,50 @@ class QuitTests(TempCase):
         self.assertEqual(stops, [1])
 
 
+    def quit_setup(self):
+        w = server.Watcher(self.store, self.data, [])
+        w.versions = self.manager(w)
+        app = w.app = server.App(self.store, w)
+        app.watcher = w
+        stops = []
+
+        class Srv:
+            def shutdown(self):
+                stops.append(1)
+        app.server = Srv()
+        return w, app, stops
+
+    def test_opening_the_window_again_calls_off_closing(self):
+        """Audit SV2: closed during a backup, then opened again before it finished: the new window mustn't go dead."""
+        import time
+        w, app, stops = self.quit_setup()
+        w.backing_up = self.home
+        server.request_quit(app)
+        time.sleep(1.6)
+        w.last_contact = time.time()   # the new window asks for something
+        w.backing_up = None
+        for _ in range(30):
+            if not app.quitting:
+                break
+            time.sleep(0.1)
+        time.sleep(0.5)
+        self.assertEqual((stops, app.quitting), ([], False))
+
+    def test_closing_for_an_update_isnt_called_off(self):
+        import time
+        w, app, stops = self.quit_setup()
+        w.backing_up = self.home
+        server.request_quit(app, must=True)
+        time.sleep(1.6)
+        w.last_contact = time.time()
+        w.backing_up = None
+        for _ in range(30):
+            if stops:
+                break
+            time.sleep(0.1)
+        self.assertEqual(stops, [1])
+
+
 class PortraitTests(TempCase):
     def test_current_portrait_comes_from_the_life_stages(self):
         from test_history import sim

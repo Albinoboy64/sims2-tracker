@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.01"
+VERSION = "7.02"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -708,9 +708,9 @@ class Watcher(threading.Thread):
         while not self.stop_event.is_set():
             try:
                 self.scan_once()
-                self._housekeeping()
             except Exception:  # noqa: BLE001
-                log.exception("Watcher error")
+                log_once("watcher", "Watcher error")
+            self._housekeeping()   # on its own, so a save that can't be read never stops backups or closing (S4)
             self.stop_event.wait(POLL_SECONDS)
 
     def _move_pictures(self):
@@ -728,78 +728,139 @@ class Watcher(threading.Thread):
             log.exception("Couldn't move pictures out of the tracker's data")
 
     def _housekeeping(self):
+        """The watcher's regular jobs, each on its own: one that fails doesn't stop the backups or the idle check
+        after it (audit S4), and one that keeps failing is logged now and then, not every few seconds (SV5)."""
         now = time.time()
+        for step in (self._hk_update, self._hk_game, self._hk_planner, self._hk_save_backup, self._hk_data_copy, self._hk_idle):
+            try:
+                step(now)
+            except Exception:  # noqa: BLE001
+                log_once(step.__name__, "Couldn't do a regular job (%s)", step.__name__[4:])
+
+    def _hk_update(self, now):
         last = self.store.setting("update_checked", 0) or 0
-        if self.store.setting("update_auto", True) and now - self.started > 20 \
-                and (now - last > UPDATE_EVERY or not self._update_checked_this_run):
+        if self.store.setting("update_auto", True) and now - self.started > 20                 and (now - last > UPDATE_EVERY or not self._update_checked_this_run):
             self._update_checked_this_run = True
             self.store.set_setting("update_checked", now)
             threading.Thread(target=UPDATER.check, daemon=True, name="update-check").start()
-        if now - self._last_game_check > 10:   # is the game open? (to time play sessions)
-            self._last_game_check = now
-            was_running = self.game_running
-            try:
-                got = running_game()
-                self.game_running = got is not None
-                if got:
-                    self.store.game_seen(got[0], discovery.install_of(got[1], discovery.cached_installs()))
-            except Exception:  # noqa: BLE001
-                log.exception("Couldn't check whether the game is running")
-            self._set_resting(self.game_running)
-            if not self.game_running and self._deferred:
-                self._run_deferred()
-            if was_running and not self.game_running and getattr(self, "app", None) is not None:
-                threading.Thread(target=self.app.recover_writes, daemon=True, name="recover").start()
-            try:
-                self._bridge_notes()
-            except Exception:  # noqa: BLE001
-                log.exception("Couldn't read notes from the tracker bridge")
-            try:
-                self._bridge_events()
-            except Exception:  # noqa: BLE001
-                log.exception("Couldn't read events from the tracker bridge")
-            versions = getattr(self, "versions", None)
+
+    def _hk_game(self, now):
+        if now - self._last_game_check <= 10:   # is the game open? (to time play sessions)
+            return
+        self._last_game_check = now
+        was_running = self.game_running
+        try:
+            got = running_game()
+            self.game_running = got is not None
+            if got:
+                self.store.game_seen(got[0], discovery.install_of(got[1], discovery.cached_installs()))
+        except Exception:  # noqa: BLE001
+            log_once("game check", "Couldn't check whether the game is running")
+        self._set_resting(self.game_running)
+        if not self.game_running and self._deferred:
+            self._run_deferred()
+        if was_running and not self.game_running and getattr(self, "app", None) is not None:
+            threading.Thread(target=self.app.recover_writes, daemon=True, name="recover").start()
+        try:
+            self._bridge_notes()
+        except Exception:  # noqa: BLE001
+            log_once("bridge notes", "Couldn't read notes from the tracker bridge")
+        try:
+            self._bridge_events()
+        except Exception:  # noqa: BLE001
+            log_once("bridge events", "Couldn't read events from the tracker bridge")
+        versions = getattr(self, "versions", None)
+        try:
             if not self.game_running and versions and versions.needs_recovery():
                 versions.recover()   # a move or restore a crash left halfway
-            if not self.game_running and now - (self.store.setting("vacuum_last", 0) or 0) > 7 * 86400                     and now - self.started > 120 and not self.backing_up:
-                self.store.set_setting("vacuum_last", now)
-                try:
-                    self.store.compact()   # weekly: give back the space of deleted rows
-                except Exception:  # noqa: BLE001
-                    log.exception("Couldn't compact the tracker's data")
-            if not self.game_running and now - self.started > 60 and not self.backing_up and not self.copying_data                     and not self.store.setting("pictures_moved"):
-                self._move_pictures()
+        except Exception:  # noqa: BLE001
+            log_once("versions recover", "Couldn't finish a version change a crash left halfway")
+        if not self.game_running and now - (self.store.setting("vacuum_last", 0) or 0) > 7 * 86400                 and now - self.started > 120 and not self.backing_up:
+            self.store.set_setting("vacuum_last", now)
+            try:
+                self.store.compact()   # weekly: give back the space of deleted rows
+            except Exception:  # noqa: BLE001
+                log.exception("Couldn't compact the tracker's data")
+        if not self.game_running and now - self.started > 60 and not self.backing_up and not self.copying_data                 and not self.store.setting("pictures_moved"):
+            self._move_pictures()
+
+    def _hk_planner(self, now):
         app = getattr(self, "app", None)
-        if app is not None:   # 3D faces: let their memory go after 10 minutes without use (decided under the lock,
-            with app.planner_lock:   # so a request that has just asked for the planner keeps the same one)
-                planner = app.planner
-                idle = planner is not None and now - app.planner_used > 600 and not planner.install.building and not planner.job \
-                    and not any(j.get("state") == "running" for j in list(app.look_jobs.values()))
-                if idle:
-                    app.planner = None
+        if app is None:
+            return
+        with app.planner_lock:   # 3D faces: let their memory go after 10 minutes without use (decided under the lock,
+            planner = app.planner   # so a request that has just asked for the planner keeps the same one)
+            idle = planner is not None and now - app.planner_used > 600 and not planner.install.building and not planner.job                 and not any(j.get("state") == "running" for j in list(app.look_jobs.values()))
             if idle:
-                log.info("3D faces not used for 10 minutes: memory released.")
-        if now - self._last_save_backup > 60 and not self.game_running and not self.backing_up \
-                and self.store.setting("backup_auto", True) and now - self.started > 30:
+                app.planner = None
+        if idle:
+            log.info("3D faces not used for 10 minutes: memory released.")
+
+    def _hk_save_backup(self, now):
+        if now - self._last_save_backup > 60 and not self.game_running and not self.backing_up                 and self.store.setting("backup_auto", True) and now - self.started > 30:
             self._last_save_backup = now
             threading.Thread(target=self._auto_backup, daemon=True, name="auto-backup").start()
-        if now - self._last_backup_check > 3600:
-            self._last_backup_check = now
-            self.copying_data = True
-            try:
-                made = self.store.backup(os.path.join(self.data_dir, "backups"), keep=self.store.setting("data_copies", "auto"))
-                if made:
-                    log.info("Daily backup: %s", made)
-            except Exception:  # noqa: BLE001
-                log.exception("Backup failed")
-            finally:
-                self.copying_data = False
+
+    def _hk_data_copy(self, now):
+        if now - self._last_backup_check <= 3600:
+            return
+        self._last_backup_check = now
+        self.copying_data = True
+        try:
+            made = self.store.backup(os.path.join(self.data_dir, "backups"), keep=self.store.setting("data_copies", "auto"))
+            if made:
+                log.info("Daily backup: %s", made)
+        except Exception:  # noqa: BLE001
+            log.exception("Backup failed")
+        finally:
+            self.copying_data = False
+
+    def _hk_idle(self, now):
         app = getattr(self, "app", None)
         if self.idle_limit and now - self.last_contact > self.idle_limit and not (app is not None and app.quitting):
             log.info("No window open for %d s; closing.", self.idle_limit)
-            request_quit(getattr(self, "app", None))
+            request_quit(app)
 
 
+WIN_REASONS = {5: "Windows refused access to a file", 32: "another program is using one of the files",
+               33: "another program is using one of the files", 28: "the drive is full", 112: "the drive is full",
+               2: "a file it needed has gone", 3: "a folder it needed has gone"}
+
+
+def friendly(e, what):
+    """An error in plain words for the page (CLAUDE.md "Messages"): "Couldn't <what>: <reason>. Try again." The
+    tracker's own ValueErrors are already plain sentences and are kept as they are; the details go to the log
+    (audit SV7)."""
+    if isinstance(e, ValueError) and not isinstance(e, (UnicodeError, zipfile.BadZipFile)) and str(e)[:1].isupper():
+        return str(e)
+    if isinstance(e, OSError):
+        reason = WIN_REASONS.get(getattr(e, "winerror", None) or 0) or WIN_REASONS.get(e.errno or 0)             or {13: "Windows refused access to a file"}.get(e.errno or 0) or "Windows couldn't do it"
+    elif isinstance(e, zipfile.BadZipFile):
+        reason = "the zip file is damaged"
+    else:
+        reason = "something unexpected went wrong (the details are in tracker.log)"
+    log.warning("Couldn't %s: %r", what, e)
+    return f"Couldn't {what}: {reason}. Try again."
+
+
+_log_seen, _log_seen_lock = {}, threading.Lock()
+LOG_AGAIN = 600   # seconds before the same failure is logged again (with how many times it happened meanwhile)
+
+
+def log_once(key, msg, *args):
+    """log.exception for a failure that may keep happening (call it in an except block): the first time in full,
+    then at most every 10 minutes with a count, so a lasting fault doesn't push the rest of tracker.log out
+    (audit SV5)."""
+    now = time.time()
+    with _log_seen_lock:
+        last, n = _log_seen.get(key, (0.0, 0))
+        if now - last < LOG_AGAIN:
+            _log_seen[key] = (last, n + 1)
+            return
+        _log_seen[key] = (now, 0)
+    if n:
+        msg, args = msg + " (it also failed %d more times in the last 10 minutes)", (*args, n)
+    log.exception(msg, *args)
 
 
 def busy_with(w, reads=False):
@@ -830,8 +891,8 @@ def busy_with(w, reads=False):
     if getattr(w, "copying_data", False):
         return "the daily copy of the tracker's data"
     if app is not None:
-        if any(j.get("state") == "running" for j in list(app.ccjobs.values())):
-            return "a custom content check"
+        if any(j.get("state") == "running" for j in list(app.ccjobs.values())) or app.cc_lock.locked():
+            return "a custom content check"   # the clothes-and-hair check runs in its request (S2)
         if app.map_jobs:
             return "the map reading backups"
         planner = app.planner
@@ -843,14 +904,27 @@ def busy_with(w, reads=False):
 READS_WAIT = 600   # seconds to wait for work that only reads; work that writes is always waited for
 
 
-def request_quit(app):
+def request_quit(app, must=False):
     """Close the tracker (app's server) once nothing would be cut short. Asking again while it's already waiting
-    to close does nothing (the idle check asks every few seconds)."""
+    to close does nothing (the idle check asks every few seconds). If the window is opened again while it waits
+    (the page asks for something), closing is called off, so the new window doesn't go dead (audit SV2). After an
+    update (must=True) it always closes: the new version has to start."""
+    asked = time.time()
     if app is not None:
         with app.quit_lock:
             if app.quitting:
+                app.must_close = app.must_close or must
                 return
-            app.quitting = True
+            app.quitting, app.must_close = True, must
+
+    def reopened():
+        w = app.watcher if app else None
+        if w is None or app.must_close or w.last_contact <= asked + 1.0:
+            return False
+        with app.quit_lock:
+            app.quitting = False
+        log.info("Closing called off: the window was opened again.")
+        return True
 
     def _stop():
         time.sleep(0.3)
@@ -858,6 +932,8 @@ def request_quit(app):
         w = app.watcher if app else None
         told = None
         while True:   # never stop halfway through moving a neighbourhood, a backup or anything else that writes
+            if reopened():
+                return
             busy = busy_with(w, reads=waited < READS_WAIT)
             if not busy:
                 break
@@ -866,6 +942,8 @@ def request_quit(app):
                 told = busy
             time.sleep(1)
             waited += 1
+        if waited and reopened():
+            return
         if app and app.server:
             app.server.shutdown()
     threading.Thread(target=_stop, daemon=True, name="quit").start()
@@ -1143,6 +1221,7 @@ class App:
         self.progress = {}
         self.parts, self.cc_lock = None, threading.Lock()   # the game's hair and clothes, for the custom content check
         self.quitting, self.quit_lock = False, threading.Lock()   # request_quit: closing once nothing is busy
+        self.must_close = False   # closing for an update: a reopened window doesn't call it off
         self.ccjobs, self.ccjob_lock = {}, threading.Lock()   # game folder (instance id) -> its latest full check
         self.map_jobs, self.map_lock = {}, threading.Lock()   # hood -> [backups read, backups to read] for the map's history
         self.packs_cache, self.space_cache = (0, None), (0.0, None)
@@ -1153,6 +1232,9 @@ class App:
         self.mods_lock = threading.Lock()
         self.live_hoods = {}   # hood -> (save stamp, stored neighborhood): live data from the game is matched to it
         self.challenge_hoods = {}   # hood -> ((save stamp, last game event), (sims, families, History rows)) for challenges
+        self.client_logged = [0, time.time()]   # page errors written to the log this hour (at most 100)
+        self.cache_lock = threading.Lock()
+        self.old_copies_lock = threading.Lock()   # reading old copies of a neighbourhood (one work folder)   # the two above: one request reads a neighbourhood, others wait for it (S5)
         # where custom content came from, and update downloads (only when the player asks; see ccsources.py)
         self.sources = ccsources.Sources(watcher.data_dir) if watcher is not None else None
         self.updates, self.update_lock = {}, threading.Lock()   # game folder -> its update job
@@ -1213,7 +1295,8 @@ SECURITY_HEADERS = {
 }
 MAX_BODY = 200_000
 SCRIPT_RE = re.compile(rb"<script>(.*?)</script>", re.S)
-_page_cache = {"key": None, "body": b"", "csp": ""}
+_page_cache = {}   # "both": (file stamp, body, policy), see _cached_page
+RESTARTING = "Restarting for the update. Try again in a moment."
 
 
 def show_in_explorer(path):
@@ -1233,19 +1316,30 @@ def csp_for(body):
             "form-action 'none'; object-src 'none'")
 
 
-_phone_cache = {"key": None, "body": b"", "csp": ""}
+_phone_cache = {}
 
 
 def phone_page():
     """phone.html and its script policy (the same rule as the PC page)."""
-    path = os.path.join(HERE, "phone.html")
+    return _cached_page(_phone_cache, "phone.html")
+
+
+def _cached_page(cache, name):
+    """A page file and its script policy, read again when the file changes. Once an update is installed the app
+    folder holds the new version while this one is still closing, so this one keeps serving the page it came with
+    (audit LN1). Body and policy are swapped in one step, so a request never gets one of each."""
+    got = cache.get("both")
+    if got and UPDATER.state.get("installed"):
+        return got[1], got[2]
+    path = os.path.join(HERE, name)
     st = os.stat(path)
     key = (st.st_mtime_ns, st.st_size)
-    if _phone_cache["key"] != key:
+    if not got or got[0] != key:
         with open(path, "rb") as f:
             body = f.read()
-        _phone_cache.update(key=key, body=body, csp=csp_for(body))
-    return _phone_cache["body"], _phone_cache["csp"]
+        got = (key, body, csp_for(body))
+        cache["both"] = got
+    return got[1], got[2]
 
 
 _served = {"page": False}
@@ -1262,14 +1356,7 @@ def _no_constants(name):
 def page():
     """index.html and its Content-Security-Policy, so text from a save file can never run as
     script, even if a name slipped through unescaped somewhere."""
-    path = os.path.join(HERE, "index.html")
-    st = os.stat(path)
-    key = (st.st_mtime_ns, st.st_size)
-    if _page_cache["key"] != key:
-        with open(path, "rb") as f:
-            body = f.read()
-        _page_cache.update(key=key, body=body, csp=csp_for(body))
-    return _page_cache["body"], _page_cache["csp"]
+    return _cached_page(_page_cache, "index.html")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1392,11 +1479,12 @@ class Handler(BaseHTTPRequestHandler):
     def _live_hood(self, key):
         """The stored neighbourhood, for matching live data to its Sims (kept until the game saves it again)."""
         stamp = self.store.stamp(key)
-        got = self.app.live_hoods.get(key)
-        if not got or got[0] != stamp:
-            h = self.store.hood(key)
-            got = (stamp, {k: h[k] for k in ("sims", "families", "lots", "rels")} if h else None)
-            self.app.live_hoods[key] = got
+        with self.app.cache_lock:
+            got = self.app.live_hoods.get(key)
+            if not got or got[0] != stamp:
+                h = self.store.hood(key)
+                got = (stamp, {k: h[k] for k in ("sims", "families", "lots", "rels")} if h else None)
+                self.app.live_hoods[key] = got
         return got[1]
 
     # ---------- challenges (challenges.py) ----------
@@ -1404,11 +1492,12 @@ class Handler(BaseHTTPRequestHandler):
         """What challenge scoring reads; read again only when its save changes or the game sends an event."""
         prefs = self.store.hood_prefs(hood)   # events arrive between saves; the off-screen switch changes what's scored
         stamp = (self.store.stamp(hood), self.store.last_game_event(hood), prefs.get("offscreen_seen"), prefs.get("offscreen_changes"))
-        got = self.app.challenge_hoods.get(hood)
-        if not got or got[0] != stamp:
-            h = self.store.hood(hood)
-            got = (stamp, ({s["guid"]: s for s in h["sims"]}, h["families"], self.store.challenge_rows(hood)))
-            self.app.challenge_hoods[hood] = got
+        with self.app.cache_lock:
+            got = self.app.challenge_hoods.get(hood)
+            if not got or got[0] != stamp:
+                h = self.store.hood(hood)
+                got = (stamp, ({s["guid"]: s for s in h["sims"]}, h["families"], self.store.challenge_rows(hood)))
+                self.app.challenge_hoods[hood] = got
         sims, fams, rows = got[1]
         inst = next((i for i in self.store.instances() if hood.startswith(f"{i['id']}~")), None)
         loads = []
@@ -1807,6 +1896,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"copies": self.store.hood_prefs(hood).get("old_copies") or [], "start": self.store.tracking_start(hood)})
         if action == "forget":
             return self._send(200, {"removed": self.store.forget_copies(hood)})
+        if not self.app.old_copies_lock.acquire(blocking=False):   # one import at a time: they share a work folder (SV6)
+            return self._send(409, {"error": "Old copies are already being read. Try again when that's finished."})
+        try:
+            return self._old_copies_read(hood, action)
+        finally:
+            self.app.old_copies_lock.release()
+
+    def _old_copies_read(self, hood, action):
         code = hood.split("~", 1)[1]
         root = pick_folder("Choose the folder with your old copies of this neighbourhood (copied folders or zips; it looks inside)") \
             if action == "folder" else pick_file("Choose a zip with an old copy of this neighbourhood", "Zip files (*.zip)\0*.zip\0\0")
@@ -1968,7 +2065,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, self.app.sources.check(inst_id, lambda k, n, title: self.app.progress.__setitem__(
                     key, {"pct": round(100 * k / max(n, 1)), "text": f"Reading page {k + 1} of {n}: {title}" if k < n else "Done"})))
             except OSError as e:
-                return self._send(200, {"updates": [], "failed": [], "checked": 0, "error": f"Mod The Sims couldn't be reached ({e})."})
+                return self._send(200, {"updates": [], "failed": [], "checked": 0, "error": "Couldn't check Mod The Sims: it couldn't be reached. Check the internet connection and try again."})
             finally:
                 self.app.progress.pop(key, None)
         files = body.get("files")
@@ -2063,8 +2160,10 @@ class Handler(BaseHTTPRequestHandler):
                     name = re.sub(r'[\\/:*?"<>|]', "_", f["name"])
                     dest = os.path.join(work, "dl", str(number), name)
                     os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    data = ccsources._get(f["url"])
+                    savebackup.check_space(incoming, len(data), "this update")   # always 1 GB left for the game (SV3)
                     with open(dest, "wb") as out:
-                        out.write(ccsources._get(f["url"]))
+                        out.write(data)
                     try:
                         pkgs = ccsources.unpack(dest, os.path.join(work, "x", str(number), str(f["file"])))
                     except (ValueError, OSError, zipfile.BadZipFile) as e:
@@ -2089,7 +2188,7 @@ class Handler(BaseHTTPRequestHandler):
                        skipped=skipped, problems=problems, _items=items)
         except (OSError, ValueError, zipfile.BadZipFile) as e:
             log.warning("Getting a custom content update ready failed: %s", e)
-            job.update(state="error", error=str(e))
+            job.update(state="error", error=friendly(e, "get the update ready"))
             shutil.rmtree(work, ignore_errors=True)
         except Exception:  # noqa: BLE001
             log.exception("Getting a custom content update ready failed")
@@ -2187,7 +2286,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 rel = self.app.changes.install(inst_id, folder, entry["path"], entry["rel"], "put back from the Mod Archive")
             except (OSError, ValueError) as e:
-                return self._send(500, {"error": str(e)})
+                return self._send(500, {"error": friendly(e, "put this mod back")})
             return self._send(200, {"installed": [rel]})
         try:   # restore_backup: put back what's missing or different, from a backup that has the files
             missing = [r[0] for r in self.app.backups.missing(inst_id, str(name or ""), folder)]
@@ -2202,7 +2301,7 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 shutil.rmtree(work, ignore_errors=True)
         except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
-            return self._send(400, {"error": str(e)})
+            return self._send(400, {"error": friendly(e, "put back the files from this backup")})
         return self._send(200, {"installed": done})
 
     def _backup_start(self, inst_id, folder, with_files):
@@ -2218,7 +2317,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.app.backup_jobs[inst_id] = {"state": "done", "at": time.time()}
             except (OSError, ValueError) as e:
                 log.warning("A mod-list backup failed: %s", e)
-                self.app.backup_jobs[inst_id] = {"state": "error", "error": f"The backup couldn't be made ({e})."}
+                self.app.backup_jobs[inst_id] = {"state": "error", "error": friendly(e, "make the backup")}
         threading.Thread(target=run, daemon=True, name="cc-backup").start()
 
     def _mods_status(self, inst_id):
@@ -2429,15 +2528,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         path, qs = url.path, parse_qs(url.query)
-        if not self._trusted(write=False) and not self._opening_the_page(path):
+        trusted = self._trusted(write=False)
+        if not trusted and not self._opening_the_page(path):
             return self._send(403, {"error": "forbidden"})
-        self.watcher.last_contact = time.time()
+        if trusted:   # any website may open the page itself, but only the tracker's own window counts as contact (S3)
+            self.watcher.last_contact = time.time()
+            if path.startswith("/api/") and path != "/api/ping" and not _served["page"]:
+                _served["page"] = True   # the page loaded and is asking for data: this version works, so no
+                UPDATER.started()        # rollback is needed any more (the launcher's ping isn't enough)
+        if UPDATER.state.get("installed") and path.startswith(("/api/cc/", "/api/face3d/", "/api/lookalikes/")):
+            return self._send(409, {"error": RESTARTING})   # the new version is in place: no new slow work (audit LN1)
         try:
             if path in ("/", "/index.html"):
                 body, csp = page()
-                if not _served["page"]:   # this version works: no rollback needed any more
-                    _served["page"] = True
-                    UPDATER.started()
                 return self._send(200, body, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
             if path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
@@ -2567,7 +2670,7 @@ class Handler(BaseHTTPRequestHandler):
                     for url in ccsources.read_page(number)["images"][:6]:
                         pics.append("data:image/jpeg;base64," + base64.b64encode(ccsources._get(url, 3_000_000)).decode())
                 except (ValueError, OSError) as e:
-                    return self._send(200, {"pictures": [], "error": str(e)})
+                    return self._send(200, {"pictures": [], "error": friendly(e, "get the pictures from Mod The Sims")})
                 return self._send(200, {"pictures": pics})
             if path == "/api/ccarchive":   # mods kept for good, mod-list backups, and the player's choice about them
                 try:
@@ -2999,6 +3102,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "forbidden"})
         self.watcher.last_contact = time.time()
         path = urlparse(self.path).path
+        if UPDATER.state.get("installed") and path not in ("/api/clientlog", "/api/quit", "/api/update"):
+            self.close_connection = True   # the body isn't read
+            return self._send(409, {"error": RESTARTING})   # the new version is in place: nothing new starts (audit LN1)
         try:
             length = int(self.headers.get("Content-Length", 0))
             if length < 0:
@@ -3019,11 +3125,13 @@ class Handler(BaseHTTPRequestHandler):
 
             # ----- app-level actions -----
             if path == "/api/clientlog":   # the page's safety net: an error nobody caught, written to tracker.log
-                n = self.app.__dict__.setdefault("_client_logged", [0, time.time()])
-                if time.time() - n[1] > 3600:
-                    n[:] = [0, time.time()]
-                n[0] += 1
-                if n[0] <= 100:   # at most 100 an hour, so a fault in a loop can't fill the log
+                with self.app.cache_lock:   # counted under a lock: two errors at once count as two (S5)
+                    n = self.app.client_logged
+                    if time.time() - n[1] > 3600:
+                        n[:] = [0, time.time()]
+                    n[0] += 1
+                    count = n[0]
+                if count <= 100:   # at most 100 an hour, so a fault in a loop can't fill the log
                     clip = lambda k, m: str(body.get(k) or "")[:m].replace("\r", " ")   # noqa: E731
                     log.warning("Page error (%s): %s\n%s", clip("where", 80), clip("message", 500), clip("stack", 2000))
                 return self._send(200, {"ok": True})
@@ -3063,7 +3171,7 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, {"ok": ok, "message": message, "restart": ok and LAUNCHER >= 2})
                     if ok:
                         log.info("Closing so the new version starts%s.", " (the launcher starts it)" if LAUNCHER >= 2 else " next time")
-                        request_quit(self.app)
+                        request_quit(self.app, must=True)
                     return None
                 return self._send(400, {"error": "unknown action"})
             if path == "/api/shortcuts":
@@ -3293,7 +3401,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "id": self.store.add_note(hood, key, text, pics)})
         except KeyError as e:
             log.warning("POST %s: not found (%s)", path, e, exc_info=True)
-            return self._send(404, {"error": str(e).strip("'")})
+            return self._send(404, {"error": "Couldn't do that: something it needed wasn't found (it may have just been "
+                                             "deleted). Try again."})
         except (ValueError, TypeError) as e:
             if not isinstance(e, (json.JSONDecodeError, BadInput)):   # bad input, or a mistake in the tracker: logged to find out
                 log.warning("POST %s: bad request (%s)", path, e, exc_info=True)

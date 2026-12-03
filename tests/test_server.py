@@ -47,7 +47,7 @@ class ServerTests(TempCase):
         self.assertEqual((body["instance"], body["pid"]), (server.INSTANCE, __import__("os").getpid()))
         self.assertEqual(self.req("GET", "/api/status")[1]["instance"], server.INSTANCE)
         quits, real = [], server.request_quit
-        server.request_quit = lambda app: quits.append(app)
+        server.request_quit = lambda app, must=False: quits.append(app)
         try:
             for bad in ({}, {"instance": "0123456789abcdef"}, {"instance": 5}):
                 code, body = self.req("POST", "/api/quit", bad)
@@ -73,10 +73,85 @@ class ServerTests(TempCase):
         try:
             self.req("GET", "/api/ping")
             self.assertTrue(os.path.exists(mark), "an answering server isn't enough: the page must load")
+            self.httpd.app.watcher.last_contact = 5.0
+            self.assertEqual(self.req("GET", "/", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate",
+                                                           "Sec-Fetch-Dest": "document"})[0], 200)
+            self.assertTrue(os.path.exists(mark), "audit S3: any website can open the page, so that alone proves nothing")
+            self.assertEqual(self.httpd.app.watcher.last_contact, 5.0, "nor does it count as the window being open")
             self.assertEqual(self.req("GET", "/")[0], 200)
-            self.assertFalse(os.path.exists(mark))
+            self.assertEqual(self.req("GET", "/api/status")[0], 200)
+            self.assertFalse(os.path.exists(mark), "the page asking for data does")
         finally:
             server.UPDATER.data_dir = old_dir
+
+    def test_after_an_update_installs_the_old_page_is_served_and_nothing_new_starts(self):
+        """Audit LN1: the app folder already holds the new version while this one closes."""
+        import os
+        import tempfile
+        import server
+        old_page = self.req("GET", "/")[1]
+        new_here = tempfile.mkdtemp(dir=self.tmp)
+        with open(os.path.join(new_here, "index.html"), "wb") as f:
+            f.write(b"<html>the new version</html>")
+        here, server.HERE = server.HERE, new_here
+        server.UPDATER.state["installed"] = "9.9"
+        try:
+            self.assertEqual(self.req("GET", "/")[1], old_page)
+            code, body = self.req("POST", "/api/prefs", {"hood": self.home, "key": "x", "value": 1})
+            self.assertEqual((code, body["error"]), (409, server.RESTARTING))
+            self.assertEqual(self.req("GET", f"/api/cc/{self.home}")[0], 409)
+            self.assertEqual(self.req("GET", "/api/ping")[0], 200, "the launcher can still tell it's there")
+        finally:
+            server.HERE = here
+            server.UPDATER.state["installed"] = None
+
+    def test_errors_read_in_plain_words(self):
+        """Audit SV7: raw Python or Windows text ("[WinError 32] ...", "'with_files'") reached the page."""
+        import zipfile
+        import server
+        e = PermissionError(13, "Access is denied")
+        self.assertEqual(server.friendly(e, "put this mod back"), "Couldn't put this mod back: Windows refused access to a file. Try again.")
+        busy = OSError(13, "in use")
+        busy.winerror = 32
+        self.assertEqual(server.friendly(busy, "make the backup"), "Couldn't make the backup: another program is using one of the files. Try again.")
+        self.assertEqual(server.friendly(KeyError("with_files"), "do it"),
+                         "Couldn't do it: something unexpected went wrong (the details are in tracker.log). Try again.")
+        self.assertIn("damaged", server.friendly(zipfile.BadZipFile("x"), "read it"))
+        self.assertEqual(server.friendly(ValueError("That backup is gone."), "x"), "That backup is gone.", "the tracker's own words stay")
+        code, body = self.req("POST", f"/api/notes/{self.home}", {"action": "delete", "id": 999999})
+        self.assertNotEqual(body.get("error"), "note not found")
+
+    def test_a_failure_that_keeps_happening_is_logged_now_and_then(self):
+        """Audit SV5: a lasting fault wrote a traceback every 2-10 s and pushed the rest of tracker.log out."""
+        import server
+        server._log_seen.pop("test fault", None)
+        with self.assertLogs("tracker", level="ERROR") as cm:
+            for _ in range(50):
+                try:
+                    raise OSError("the disk went away")
+                except OSError:
+                    server.log_once("test fault", "Couldn't read something")
+        self.assertEqual(len(cm.records), 1)
+        server._log_seen["test fault"] = (0.0, 49)
+        with self.assertLogs("tracker", level="ERROR") as cm:
+            try:
+                raise OSError("again")
+            except OSError:
+                server.log_once("test fault", "Couldn't read something")
+        self.assertIn("49 more times", cm.output[0])
+
+    def test_one_failing_regular_job_doesnt_stop_the_others(self):
+        """Audit S4: one error in the watcher's regular jobs skipped the backups and the idle check after it."""
+        w = self.httpd.app.watcher
+        ran = []
+        w._hk_update = lambda now: (_ for _ in ()).throw(RuntimeError("broken"))
+        w._hk_game = lambda now: ran.append("game")
+        w._hk_planner = lambda now: ran.append("planner")
+        w._hk_save_backup = lambda now: ran.append("backup")
+        w._hk_data_copy = lambda now: ran.append("copy")
+        w._hk_idle = lambda now: ran.append("idle")
+        w._housekeeping()
+        self.assertEqual(ran, ["game", "planner", "backup", "copy", "idle"])
 
     def test_nan_and_infinity_are_refused(self):
         for raw in (b'{"keep": NaN}', b'{"keep": Infinity}', b'{"keep": -Infinity}'):

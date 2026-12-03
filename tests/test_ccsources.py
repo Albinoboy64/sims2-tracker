@@ -87,6 +87,21 @@ class UnpackTests(TempCase):
         got = ccsources.unpack(z, os.path.join(self.tmp, "out"))
         self.assertEqual([os.path.basename(p) for p in got], ["a.package"])
 
+    def test_unpacking_always_leaves_the_space_the_game_needs(self):
+        """Audit SV3: an update unpacked into the data folder could fill the drive the saves are on."""
+        import savebackup
+        z = os.path.join(self.tmp, "mod.zip")
+        with open(z, "wb") as f:
+            f.write(zip_of({"mod/a.package": b"DBPF" * 1000}))
+        real = savebackup.free_space
+        savebackup.free_space = lambda path: savebackup.RESERVE + 10
+        try:
+            with self.assertRaisesRegex(ValueError, "There isn't enough free disk space"):
+                ccsources.unpack(z, os.path.join(self.tmp, "out"))
+        finally:
+            savebackup.free_space = real
+        self.assertEqual(os.listdir(os.path.join(self.tmp, "out")), [], "nothing was unpacked")
+
     def test_an_archive_that_escapes_its_folder_is_refused(self):
         z = os.path.join(self.tmp, "bad.zip")
         with open(z, "wb") as f:

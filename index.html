@@ -1915,6 +1915,13 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.02", ["If you close the tracker's window while it's finishing a backup or another job, then open it again before that's done, the tracker now stays open instead of closing under the new window.",
+            "After an update installs, the old version stays steady until it closes: no half-old, half-new page, and nothing new starts in the meantime.",
+            "Phone view: the little icons a phone asks for by itself no longer count as wrong links, so your own phone can't lock itself out. The address also works without its last slash.",
+            "Custom content updates check there's room on the drive before downloading and unpacking, so there's always space left for the game to save.",
+            "Error messages say what went wrong in plain words instead of Windows' own codes.",
+            "Behind the scenes: one problem in the tracker's regular jobs no longer stops the others (backups, closing when idle), a fault that keeps happening no longer floods tracker.log, and two imports of old copies can't run over each other."],
+    []],
   ["7.01", ["Safer storing and swapping of neighbourhood versions: if the PC stops in the middle, the tracker now puts its records right at the next start, so a version can't go missing from the list or start a fresh history.",
             "A damaged or cut-short file in a save is now reported in the Health check instead of being read as zeros, and wants or genes that couldn't be read are reported too (the stored ones are kept).",
             "If a game file couldn't be read when the tracker learned your careers and wants, it tries again the next day instead of waiting for the next update.",
