@@ -1477,10 +1477,11 @@
         q("#askOk").click();
         await until(() => q("#ask").open && /TS2 Extender 1\.0\.0\?/.test(q("#askTitle")?.textContent || ""), "the install question");
         ok(/Ultimate Collection and disc copies/.test(q("#ask").textContent), "which download");
+        ok(q("#gmBridge") && !q("#gmBridge").checked && /Add it later from Game mods/.test(q("#ask").textContent), "the Live link starts unticked");
         q("#askOk").click();
         await until(() => q("#ask").open && /is in/.test(q("#askTitle")?.textContent || ""), "the done message");
         ok(/If the game crashes or won't start/.test(q("#ask").textContent), "says what to do if it crashes");
-        eq(sent.find(x => x.action === "apply").risk_ok, true, "the yes is sent");
+        eq([sent.find(x => x.action === "apply").risk_ok, sent.find(x => x.action === "apply").bridge], [true, false], "the yes is sent, without the Live link");
         q("#askOk").click();
         await doing;
         fbState[current] = {...base, fix: "extender", extender: true, note: {kind: null}};

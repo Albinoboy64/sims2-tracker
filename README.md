@@ -389,7 +389,10 @@ shows its description, and Lots shows the neighbourhood's own story.
   until you choose **Install at my own risk**. On the EA app's Ultimate
   Collection the warning also says what happened when it was tried there on
   2 December 2026: the game closed before its window opened, and started again
-  after **↩ Undo**. A copy without Mansion & Garden's program (Sims2EP9.exe)
+  after **↩ Undo**. The Live link was most likely added at the same time, so it
+  isn't known which of the two caused it. On a copy TS2 Extender hasn't been
+  tried with, **Also add the Live link** starts unticked, so TS2 Extender can be
+  tried on its own first; add the Live link later from Game mods. A copy without Mansion & Garden's program (Sims2EP9.exe)
   can't have it; for the First-Born fix, Sims2RPC works there.
   **Live link:** an optional small script for TS2 Extender (TS2Tracker.lua)
   that only reads: the status line shows whether you're on a lot or in the

@@ -1915,6 +1915,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.14", ["On a copy of the game TS2 Extender hasn't been tried with, it now goes in without the Live link at first, so if the game won't start you know which one to blame. Add the Live link later from Custom content > Game mods."],
+    []],
   ["7.13", ["TS2 Extender can now be installed on other copies of the game too, such as the Ultimate Collection or a disc copy with Mansion & Garden Stuff, from Custom content > Game mods.",
             "The tracker says first that it hasn't been tried with that copy, and that Undo takes it out if the game crashes or won't start."],
     []],
@@ -10294,12 +10296,13 @@ async function gmDoIt() {
   const verb = st.rpc ? "Switch" : plan.update_from || st.extender ? "Update" : "Install";
   const group = (ops, label) => { const xs = plan.changes.filter(c => ops.includes(c.op)); return xs.length ? `<p><b>${label}</b> (${xs.length})</p><ul class="gm-list">${xs.map(c => `<li><code>${esc(gmShort(c.path, st, plan))}</code>${c.why ? ` <small class="hint">${esc(c.why)}</small>` : ""}</li>`).join("")}</ul>` : ""; };
   const q = plan.questions.find(x => x.id === "loader");
-  let loader = q?.default || "keep", addBridge = true;
+  let loader = q?.default || "keep", addBridge = !st.warn;   // not tried with this copy: TS2 Extender on its own first
   const html = `<p>TS2 Extender <b>${esc(plan.version)}</b> for the ${plan.edition === "LC" ? "Legacy Collection" : "Ultimate Collection and disc copies"}, downloaded from its author's GitHub release and checked against GitHub's own checksum.</p>`
     + `<p class="hint" style="word-break:break-all">Game folder: <code>${esc(plan.game_root)}</code><br>Documents: <code>${esc(plan.user_dir)}</code></p>`
     + group(["add"], "Added") + group(["replace"], "Replaced (the old ones are backed up)") + group(["aside"], "Set aside (moved into the backup, not deleted)")
     + (q ? `<div class="gm-q"><p style="margin-top:0">${esc(q.text)}</p>${Object.entries(q.options).map(([k, t]) => `<label><input type="radio" name="gmLoader" value="${esc(k)}"${k === loader ? " checked" : ""}> ${esc(t)}</label>`).join(" &nbsp; ")}</div>` : "")
-    + `<p><label><input type="checkbox" id="gmBridge" checked> Also add the Live link (TS2Tracker.lua, read-only: shows where you're playing and lets you jot notes from the cheat console)</label></p>`
+    + `<p><label><input type="checkbox" id="gmBridge"${addBridge ? " checked" : ""}> Also add the Live link (TS2Tracker.lua, read-only: shows where you're playing and lets you jot notes from the cheat console)</label>`
+    + (st.warn ? `<br><small class="hint">Left off for a copy TS2 Extender hasn't been tried with, so you know which one to blame if the game won't start. Add it later from Game mods.</small>` : "") + `</p>`
     + (plan.needs_admin ? `<p>🔒 The game is in a protected folder, so <b>Windows will ask for permission</b>. The prompt names Python, the program the tracker runs on.</p>` : "")
     + (plan.rpc ? `<p>From now on, start the game the normal way (EA app, Steam or its shortcut), not with Sims2RPC.exe.</p>` : "")
     + `<p class="hint">Everything replaced or set aside is backed up first, and 🧵 Custom content → Game mods can undo it all. Keep the game closed until it's done.</p>`;
