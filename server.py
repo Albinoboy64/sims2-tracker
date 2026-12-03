@@ -3102,9 +3102,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "forbidden"})
         self.watcher.last_contact = time.time()
         path = urlparse(self.path).path
-        if UPDATER.state.get("installed") and path not in ("/api/clientlog", "/api/quit", "/api/update"):
-            self.close_connection = True   # the body isn't read
-            return self._send(409, {"error": RESTARTING})   # the new version is in place: nothing new starts (audit LN1)
         try:
             length = int(self.headers.get("Content-Length", 0))
             if length < 0:
@@ -3122,6 +3119,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "bad request"})
             if not isinstance(body, dict):
                 return self._send(400, {"error": "bad request"})
+            if UPDATER.state.get("installed") and path not in ("/api/clientlog", "/api/quit", "/api/update"):
+                return self._send(409, {"error": RESTARTING})   # the new version is in place: nothing new starts (LN1)
 
             # ----- app-level actions -----
             if path == "/api/clientlog":   # the page's safety net: an error nobody caught, written to tracker.log
