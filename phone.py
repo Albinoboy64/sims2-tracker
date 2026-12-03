@@ -314,6 +314,8 @@ class PhoneHandler(BaseHTTPRequestHandler):
                 if key not in {h["id"] for h in shown}:
                     return self._send(404, {"error": "no such neighbourhood"})
                 data = ph.store.hood(key)
+                if data is None:   # removed since the list was read (audit PH5)
+                    return self._send(404, {"error": "no such neighbourhood"})
                 import db
                 return self._send(200, slim(data, ph.store.history(key, None, HISTORY), db.LABELS))
             m = re.fullmatch(r"face/([^/]+)/([0-9a-f]{8})\.jpg", rest)

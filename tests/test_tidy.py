@@ -215,6 +215,18 @@ class PortTests(unittest.TestCase):
         self.assertNotIn("|| 8722", src)
         self.assertIn("if (!window.TRACKER_PORT) { wait(); return; }", src)
 
+    def test_the_starting_page_never_reads_half_a_file_and_a_crash_is_told(self):
+        """Audit LN3: starting-port.js was rewritten in place while the page re-reads it. LN6: if the tracker
+        stopped by itself while its window was open, the launcher left without a word."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "tools", "build_portable.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertNotIn('File.WriteAllText(Path.Combine(data, "starting-port.js")', src)
+        self.assertEqual(src.count('WriteWhole(Path.Combine(data, "starting-port.js")'), 2)
+        self.assertIn("File.Replace(tmp, path, null);", src)
+        self.assertIn('Fail("The tracker stopped unexpectedly (exit code "', src)
+        self.assertIn("if (code != 0)", src)
+
     def test_the_build_ships_every_module_the_server_imports(self):
         """Audit S8: a module the tracker imports but the build leaves out only shows up once it's installed."""
         import ast

@@ -339,16 +339,16 @@ PACKS = [("EP1", "University", "Expansion"), ("EP2", "Nightlife", "Expansion"), 
          ("SP1", "Family Fun Stuff", "Stuff"), ("SP2", "Glamour Life Stuff", "Stuff"), ("SP3", "Happy Holiday Stuff", "Stuff"),
          ("SP4", "Celebration! Stuff", "Stuff"), ("SP5", "H&M Fashion Stuff", "Stuff"), ("SP6", "Teen Style Stuff", "Stuff"),
          ("SP7", "Kitchen & Bath Interior Design Stuff", "Stuff"), ("SP8", "IKEA Home Stuff", "Stuff"),
-         ("SP9", "Mansion & Garden Stuff", "Stuff")]
+         ("SP9", "Mansion & Garden Stuff", "Stuff"), ("STORE", "Store Edition", "Store")]
 _PACK_WORDS = [("university", "EP1"), ("nightlife", "EP2"), ("open for business", "EP3"), ("pets", "EP4"), ("seasons", "EP5"),
                ("bon voyage", "EP6"), ("freetime", "EP7"), ("free time", "EP7"), ("apartment life", "EP8"),
                ("family fun", "SP1"), ("glamour life", "SP2"), ("happy holiday", "SP3"), ("christmas", "SP3"),
                ("celebration", "SP4"), ("h&m", "SP5"), ("h m fashion", "SP5"), ("teen style", "SP6"),
-               ("kitchen", "SP7"), ("ikea", "SP8"), ("mansion", "SP9")]
+               ("kitchen", "SP7"), ("ikea", "SP8"), ("mansion", "SP9"), ("store edition", "STORE")]
 
 
 def pack_id(folder_name):
-    """The pack a folder with its own TSData holds: "EP1".."EP8", "SP1".."SP9", "BASE", or None."""
+    """The pack a folder with its own TSData holds: "EP1".."EP8", "SP1".."SP9", "BASE", "STORE", or None."""
     n = _words(folder_name)
     m = re.fullmatch(r"(ep|sp)(\d)", n)
     if m:
@@ -365,7 +365,8 @@ def pack_id(folder_name):
 
 def _exe_pack(folder):
     """The pack a folder holds, told by the game program in its TSBin (works whatever language the folder is
-    named in): Sims2.exe is the base game, Sims2EP1-8.exe the expansions, Sims2EP9.exe Mansion & Garden."""
+    named in): Sims2.exe is the base game, Sims2EP1-8.exe the expansions, Sims2EP9.exe Mansion & Garden,
+    Sims2SC.exe the Store Edition (audit GH5)."""
     try:
         names = [n.lower() for n in os.listdir(os.path.join(folder, "TSBin"))]
     except OSError:
@@ -374,7 +375,9 @@ def _exe_pack(folder):
         m = re.fullmatch(r"sims2(ep|sp)(\d)\.exe", n)
         if m:
             return "SP9" if (m.group(1), m.group(2)) == ("ep", "9") else (m.group(1) + m.group(2)).upper()
-    return "BASE" if "sims2.exe" in names else None
+    if "sims2.exe" in names:
+        return "BASE"
+    return "STORE" if "sims2sc.exe" in names else None
 
 
 def folder_pack(folder):
@@ -430,8 +433,10 @@ def game_from_root(root):
     names = [_words(os.path.basename(p)) for p in kids.values()]
     if grandkids:
         g.edition = "ultimate"   # bundles ("Double Deluxe\\Base", "Fun with Pets\\SP9")
-    elif names and all(re.fullmatch(r"base|ep\d|sp\d", n) for n in names):
-        g.edition = "legacy"     # Base, EP1..EP9, SP1..SP8 straight under the game folder
+    elif names and all(re.fullmatch(r"base|ep\d|sp\d", n) for n in names) and {"base", "ep9"} <= set(names):
+        # Base, EP1..EP9, SP1..SP8 straight under the game folder, with EP9 (Mansion & Garden and the game program).
+        # Pack folders alone could be another layout, e.g. a collection disc's (audit GH4).
+        g.edition = "legacy"
     return g
 
 
@@ -460,7 +465,7 @@ def game_folders(roots):
 
 
 EXE_ORDER = ["SP9", "EP8", "EP7", "EP6", "EP5", "EP4", "EP3", "EP2", "EP1", "SP8", "SP7", "SP6", "SP5", "SP4", "SP3",
-             "SP2", "SP1", "BASE"]
+             "SP2", "SP1", "BASE", "STORE"]
 
 
 def game_exe(root):
@@ -474,7 +479,7 @@ def game_exe(root):
         except OSError:
             continue
         for n in sorted(names):
-            if re.fullmatch(r"sims2(ep\d|sp\d)?\.exe", n.lower()):
+            if re.fullmatch(r"sims2(ep\d|sp\d|sc)?\.exe", n.lower()):
                 return os.path.join(tsbin, n)
     return None
 

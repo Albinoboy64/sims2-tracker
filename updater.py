@@ -69,8 +69,12 @@ class Updater:
                 rel = json.load(r)
             tag = str(rel.get("tag_name") or "")
             zips = [a for a in rel.get("assets") or [] if str(a.get("name", "")).lower().endswith(".zip")]
-            asset = zips[0].get("browser_download_url") if zips else None
-            digest = zips[0].get("digest") if zips else None   # GitHub's own "sha256:..." of the download
+            # the tracker's own zip by name ("Sims 2 Tracker.zip", which GitHub shows as Sims.2.Tracker.zip), so
+            # another zip added to a release is never taken for it (audit LN5); else the only zip there is
+            mine = [a for a in zips if re.fullmatch(r"sims[ ._]2[ ._]tracker\.zip", str(a.get("name", "")).lower())]
+            pick = mine[0] if mine else zips[0] if len(zips) == 1 else None
+            asset = pick.get("browser_download_url") if pick else None
+            digest = pick.get("digest") if pick else None   # GitHub's own "sha256:..." of the download
             self.state.update(checked=time.time(), latest=tag.lstrip("vV") or None, notes=str(rel.get("body") or "")[:5000],
                               page=rel.get("html_url") or RELEASES_URL, asset=asset, digest=digest, error=None,
                               available=bool(tag) and version_tuple(tag) > version_tuple(self.version))
@@ -138,7 +142,9 @@ class Updater:
             except OSError:
                 self.state["rolled_back"] = "?"
         for name in os.listdir(root):
-            if (name.startswith("update-") or name == "app.new" or (name == "app.failed" and not self.state["rolled_back"])
+            # "update-" + 8 letters: the work folders tempfile made for updates up to v6.15 (any other name is left
+            # alone: it could be the owner's, audit LN4)
+            if (re.fullmatch(r"update-[a-z0-9_]{8}", name) or name == "app.new" or (name == "app.failed" and not self.state["rolled_back"])
                     or re.fullmatch(r"app\.previous\.\d+", name)):
                 shutil.rmtree(os.path.join(root, name), ignore_errors=True)
 

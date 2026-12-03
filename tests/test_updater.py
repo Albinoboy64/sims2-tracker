@@ -125,14 +125,16 @@ class UpdaterTests(unittest.TestCase):
 
     def test_a_good_start_clears_the_mark_and_leftovers(self):
         self.assertTrue(self.updater(release_zip()).install()[0])
-        os.makedirs(os.path.join(self.root, "update-abc"))
+        os.makedirs(os.path.join(self.root, "update-ab1_cd2e"))
+        os.makedirs(os.path.join(self.root, "update-notes"))
         u = updater.Updater("9.9", self.app, True, self.data)
         u.cleanup()
         self.assertTrue(os.path.exists(os.path.join(self.data, updater.PENDING)),
                         "kept until the page is served: a version that starts but can't serve it is still put back")
         u.started()
         self.assertFalse(os.path.exists(os.path.join(self.data, updater.PENDING)))
-        self.assertFalse(os.path.exists(os.path.join(self.root, "update-abc")))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "update-ab1_cd2e")))
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "update-notes")), "audit LN4: a folder of the owner's stays")
         self.assertTrue(os.path.isdir(os.path.join(self.root, "app.previous")), "kept for a manual roll-back")
 
     def test_a_missing_checksum_is_refused(self):
@@ -201,6 +203,18 @@ class UpdaterTests(unittest.TestCase):
         u._get = lambda url, accept=None: FakeResponse(json.dumps(rel).encode())
         st = u.check()
         self.assertEqual((st["available"], st["digest"]), (True, "sha256:ab"))
+
+    def test_the_check_takes_the_trackers_own_zip(self):
+        """Audit LN5: the first zip in the release was taken, whatever it was."""
+        import json
+        other = {"name": "Extras.zip", "browser_download_url": ASSET + "x", "digest": "sha256:00"}
+        mine = {"name": "Sims.2.Tracker.zip", "browser_download_url": ASSET, "digest": "sha256:ab"}
+        u = updater.Updater("6.15", self.app, True, self.data)
+        for assets, want in (([other, mine], (ASSET, "sha256:ab")), ([other], (ASSET + "x", "sha256:00")),
+                             ([other, dict(other, name="More.zip")], (None, None))):
+            u._get = lambda url, accept=None, a=assets: FakeResponse(json.dumps({"tag_name": "v9.9", "assets": a}).encode())
+            st = u.check()
+            self.assertEqual((st["asset"], st["digest"]), want)
 
 
 if __name__ == "__main__":

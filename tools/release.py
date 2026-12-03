@@ -75,7 +75,7 @@ def main():
     for _ in range(15):   # GitHub works the digest out a moment after the upload
         drafts = json.loads(run("gh", "api", "repos/{owner}/{repo}/releases?per_page=20").stdout)
         rel = next((r for r in drafts if r.get("tag_name") == tag and r.get("draft")), None)
-        got = next((a.get("digest") or "" for a in (rel or {}).get("assets", []) if a["name"].endswith(".zip")), "")
+        got = next((a.get("digest") or "" for a in (rel or {}).get("assets", []) if a["name"].lower() in ("sims.2.tracker.zip", "sims 2 tracker.zip")), "")
         if got:
             break
         time.sleep(2)

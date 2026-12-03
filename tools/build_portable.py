@@ -242,7 +242,16 @@ static class Program
                 }
                 if (srv != null && srv.HasExited)
                 {
-                    if (!File.Exists(Path.Combine(data, "update-pending.txt"))) return 0;   // closed from the page
+                    if (!File.Exists(Path.Combine(data, "update-pending.txt")))
+                    {
+                        // closed from the page (exit code 0), or it stopped by itself (audit LN6)
+                        int code = 0;
+                        try { code = srv.ExitCode; } catch { }
+                        if (code != 0)
+                            Fail("The tracker stopped unexpectedly (exit code " + code + "). Details are in:\n" +
+                                 Path.Combine(data, "tracker.log") + "\n\nOpen Sims 2 Tracker again to restart it.");
+                        return 0;
+                    }
                     bool got;
                     try { got = one.WaitOne(TimeSpan.FromSeconds(60)); } catch (AbandonedMutexException) { got = true; }
                     try
@@ -542,16 +551,41 @@ static class Program
         string page = Path.Combine(data, "starting.html");
         try
         {
-            File.WriteAllText(Path.Combine(data, "starting-port.js"), "window.TRACKER_PORT=" + port + ";");
-            File.WriteAllText(page, STARTING_HTML, Encoding.UTF8);
+            WriteWhole(Path.Combine(data, "starting-port.js"), "window.TRACKER_PORT=" + port + ";");
+            WriteWhole(page, STARTING_HTML);
             return new Uri(page).AbsoluteUri;
         }
         catch (Exception e) { Log("Couldn't write the starting page: " + e.Message); return null; }
     }
 
+    // The starting page re-reads starting-port.js every moment: write a new copy beside it and swap it in, so the
+    // page never reads half a file (audit LN3).
+    static void WriteWhole(string path, string text)
+    {
+        string tmp = path + ".tmp";
+        File.WriteAllText(tmp, text, Encoding.UTF8);
+        for (int i = 0; ; i++)
+        {
+            try
+            {
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else File.Move(tmp, path);
+                return;
+            }
+            catch (IOException)
+            {
+                // the browser has it open this moment: try again shortly, and in the end write it in place as before
+                if (i < 10) { Thread.Sleep(50); continue; }
+                File.WriteAllText(path, text, Encoding.UTF8);
+                try { File.Delete(tmp); } catch { }
+                return;
+            }
+        }
+    }
+
     static void MarkReady(string data, int port)
     {
-        try { File.WriteAllText(Path.Combine(data, "starting-port.js"), "window.TRACKER_PORT=" + port + ";window.TRACKER_READY=1;"); }
+        try { WriteWhole(Path.Combine(data, "starting-port.js"), "window.TRACKER_PORT=" + port + ";window.TRACKER_READY=1;"); }
         catch (Exception e) { Log("Couldn't tell the starting page the tracker is ready: " + e.Message); }
     }
 

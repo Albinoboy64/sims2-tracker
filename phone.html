@@ -90,7 +90,7 @@ if (tab === "whatsnew") tab = "news";
 async function get(path) {
   const r = await fetch(path, {cache: "no-store"});
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(j.error || "The tracker isn't answering."); e.answered = true; throw e; }
+  if (!r.ok) { const e = new Error(j.error || "The tracker isn't answering."); e.answered = true; e.status = r.status; throw e; }
   return j;
 }
 const fullName = s => `${s.first} ${s.last}`.trim();
@@ -177,13 +177,18 @@ async function load(force) {
     data = d; stamp = d.stamp; render();
     $("#foot").textContent = `Last save ${dayName(d.stamp).toLowerCase()} ${clock(d.stamp)}. Read-only: change things on your PC. This page updates by itself.`;
   } catch (e) {   // keep showing what we have: a phone on the move loses the Wi-Fi now and then
+    if (e.status === 404 && Date.now() - listRead > 5000) { data = null; return start(); }   // that neighbourhood has gone: read the list again (audit PH3)
     away(e);
     if (!data) $("#main").innerHTML = "";
   }
 }
 async function start() {
-  try { hoods = (await get("api/hoods")).hoods; } catch (e) { away(e); $("#main").innerHTML = ""; return; }
+  try { hoods = (await get("api/hoods")).hoods; } catch (e) { away(e); if (!data) $("#main").innerHTML = ""; return; }
+  listRead = Date.now();
   away(null);
+  const ids = hoods.map(h => h.id).join("|");
+  if (data && ids === listIds) { load(false); return; }   // the same list: nothing to redraw
+  listIds = ids;
   if (!hoods.length) { $("#main").innerHTML = `<div class="empty">No neighbourhoods yet. Save in the game, then look again.</div>`; return; }
   const last = recall("s2t.phone.hood");
   $("#hood").innerHTML = hoods.map(h => `<option value="${esc(h.id)}"${h.id === last ? " selected" : ""}>${esc(h.label || h.name)}</option>`).join("");
@@ -192,7 +197,9 @@ async function start() {
 $("#hood").addEventListener("change", e => { keep("s2t.phone.hood", e.target.value); data = null; shown = PAGE; load(true); });
 document.querySelector("nav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; keep("s2t.phone.tab", tab); render(); scrollTo(0, 0); } });
 $("#main").addEventListener("click", e => { if (e.target.closest("#older")) { shown += PAGE; render(); } });
-setInterval(() => { if (!document.hidden) hoods.length ? load(false) : start(); }, 15000);
+// the list of neighbourhoods is read again every few minutes, so one added on the PC shows up (audit PH3)
+let listRead = 0, listIds = "";
+setInterval(() => { if (!document.hidden) hoods.length && Date.now() - listRead < 300000 ? load(false) : start(); }, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && hoods.length) load(false); });
 start();
 </script>

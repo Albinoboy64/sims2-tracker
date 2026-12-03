@@ -130,6 +130,17 @@ class PhoneTests(TempCase):
         self.assertEqual(json.loads(self.get(f"/{k}/api/hoods")[1])["hoods"], [])
         self.assertEqual(self.get(f"/{k}/api/hood/{self.home.replace('~', '%7E')}")[0], 404)
 
+    def test_a_neighbourhood_removed_while_asked_for_is_not_found(self):
+        """Audit PH5: one removed between the check and the read gave a server error instead of "not found"."""
+        k = self.ph.key
+        real = self.store.hood
+        self.store.hood = lambda key: None
+        try:
+            code, body, _ = self.get(f"/{k}/api/hood/{self.home.replace('~', '%7E')}")
+        finally:
+            self.store.hood = real
+        self.assertEqual((code, json.loads(body)), (404, {"error": "no such neighbourhood"}))
+
     def test_wrong_keys_and_other_requests_are_refused(self):
         k = self.ph.key
         self.assertEqual(self.get("/")[0], 404)
@@ -289,6 +300,61 @@ class PageTests(unittest.TestCase):
         self.assertIn("Grows up tomorrow", dom)
         self.assertIn('aria-hidden="true">AR</span>', dom, "initials when there's no face")
         self.assertRegex(dom, r'id="away"[^>]*>Can.t reach the tracker on your PC\. Is it on, and is this phone on the same Wi-Fi\? Showing what it last sent')
+
+    def test_a_neighbourhood_that_goes_is_swapped_for_one_still_there(self):
+        """Audit PH3: the phone read the list of neighbourhoods once, so one removed on the PC left a lasting
+        "no such neighbourhood" and one added never showed. A "not found" now reads the list again."""
+        body, csp = server.phone_page()
+        now = time.time()
+
+        def hood(hid, fam):
+            return {"id": hid, "name": hid, "stamp": now, "up_next": 1, "order": [1], "sessions": [],
+                    "families": [{"id": 1, "name": fam, "funds": 900, "bin": False, "area": "", "last_played": now,
+                                  "members": [{"guid": "0000a001", "first": "Ann", "last": fam, "gender": "Female", "age": "Adult",
+                                               "age_days_left": None, "face": False}]}], "changes": []}
+        calls = []
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                calls.append(self.path)
+                first = len([c for c in calls if c == "/api/hoods"]) == 1
+                if self.path == "/":
+                    code, out, kind = 200, body, "text/html; charset=utf-8"
+                elif self.path == "/api/hoods":
+                    ids = ["1~N001", "1~N002"] if first else ["1~N002"]
+                    code, out, kind = 200, json.dumps({"hoods": [{"id": i, "name": i, "label": i} for i in ids]}).encode(), "application/json"
+                elif self.path == "/api/hood/1~N001" and len([c for c in calls if c.startswith("/api/hood/")]) == 1:
+                    code, out, kind = 200, json.dumps(hood("1~N001", "Roseland")).encode(), "application/json"
+                elif self.path == "/api/hood/1~N002":
+                    code, out, kind = 200, json.dumps(hood("1~N002", "Parker")).encode(), "application/json"
+                else:
+                    code, out, kind = 404, b'{"error": "no such neighbourhood"}', "application/json"
+                self.send_response(code)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(out)))
+                if self.path == "/":
+                    self.send_header("Content-Security-Policy", csp)
+                self.end_headers()
+                self.wfile.write(out)
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        prof = tempfile.mkdtemp()
+        try:
+            r = subprocess.run([EDGE, "--headless=new", "--no-first-run", "--disable-extensions", "--disable-sync", f"--user-data-dir={prof}",
+                                "--virtual-time-budget=40000", "--dump-dom", f"http://127.0.0.1:{srv.server_address[1]}/"],
+                               capture_output=True, text=True, encoding="utf-8", timeout=90)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            shutil.rmtree(prof, ignore_errors=True)
+        dom = r.stdout
+        self.assertIn("/api/hood/1~N002", calls, "the page didn't move on to a neighbourhood still there")
+        self.assertIn("Parker", dom)
+        self.assertNotIn("no such neighbourhood", dom)
 
 
 if __name__ == "__main__":

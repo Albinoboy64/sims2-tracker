@@ -173,6 +173,31 @@ class Games(TempCase):
         self.store.set_setting(server.game_for_key(self.game), b[0])
         self.same(discovery.install_for(self.game, installs), b[0])
 
+    def test_pack_folders_alone_arent_taken_for_the_legacy_collection(self):
+        """Audit GH4: a copy with only EPn/SPn folders (a collection disc's layout, say) read as the Legacy Collection,
+        so its "The Sims 2" saves weren't matched to it. Legacy needs its own Base and EP9 folders."""
+        fwp = os.path.join(self.ea, "The Sims 2 Fun with Pets Collection")
+        for sub in ("EP4", "SP1", "EP9"):
+            os.makedirs(os.path.join(fwp, sub, "TSData"))
+        touch(fwp, "EP9", "TSBin", "Sims2EP9.exe", data=b"MZ")
+        self.assertNotEqual(discovery.game_from_root(fwp).edition, "legacy")
+        self.assertEqual(sorted(discovery.game_from_root(fwp).folders), ["EP4", "SP1", "SP9"])
+        self.assertEqual(discovery.same_edition(os.path.join(self.tmp, "EA Games", "The Sims 2"), [fwp]), [fwp])
+        lc = os.path.join(self.tmp, "LC")
+        for sub in ("Base", "EP1", "EP9"):
+            os.makedirs(os.path.join(lc, sub, "TSData"))
+        self.assertEqual(discovery.game_from_root(lc).edition, "legacy")
+
+    def test_the_store_edition_is_recognised(self):
+        """Audit GH5: the Store Edition's folder and its game program (Sims2SC.exe) weren't recognised."""
+        for name, exe in (("The Sims 2", "Sims2.exe"), ("The Sims 2 Store Edition", "Sims2SC.exe")):
+            os.makedirs(os.path.join(self.ea, name, "TSData"))
+            touch(self.ea, name, "TSBin", exe, data=b"MZ")
+        base = os.path.join(self.ea, "The Sims 2")
+        self.assertEqual(discovery.installed_packs([base])[0]["packs"], ["BASE", "STORE"])
+        self.assertEqual(os.path.basename(discovery.game_exe(base)), "Sims2.exe", "the base game's program comes first")
+        self.assertEqual(discovery._exe_pack(os.path.join(self.ea, "The Sims 2 Store Edition")), "STORE")
+
     def test_steam_and_ea_app_layouts_read_as_before(self):
         uc = os.path.join(self.tmp, "EA Games", "The Sims 2 Ultimate Collection")
         for sub in ("Seasons", os.path.join("Double Deluxe", "Base"), os.path.join("Fun with Pets", "SP9")):
