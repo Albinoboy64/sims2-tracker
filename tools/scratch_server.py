@@ -4,8 +4,8 @@
 
 --copy-saves copies your game's Neighborhoods folder (and its two small cache files) into <scratch folder>\\game
 first; the copy is only read from then on. The tracker's data for the test goes in <scratch folder>\\data. It
-never looks at your real Documents folder, never checks for updates, and refuses your own tracker's ports
-(8722/8723) and any scratch folder inside your game's save folder. Stop it with POST /api/quit or Ctrl+C;
+never looks at your real Documents folder, never checks for updates, and refuses the ports your own tracker can
+use (8722-8799) and any scratch folder inside your game's save folder. Stop it with POST /api/quit or Ctrl+C;
 delete the scratch folder when you're done.
 """
 import argparse
@@ -20,14 +20,24 @@ import server  # noqa: E402
 import updater  # noqa: E402
 
 
+# The launcher (Sims 2 Tracker.exe) picks the owner's port from 8722 up (FreePort in tools/build_portable.py): a
+# test copy there could be the port in the owner's data\port.txt. Since 6.89 the launcher won't open another
+# copy of the tracker anyway (/api/ping's "home"), but test copies still stay out of its way.
+OWNER_PORTS = range(8722, 8800)
+
+
+def port_ok(port):
+    return port not in OWNER_PORTS
+
+
 def main():
     ap = argparse.ArgumentParser(description="Run the tracker on a scratch copy of your saves.")
     ap.add_argument("scratch")
     ap.add_argument("--copy-saves", action="store_true", help="copy your game's Neighborhoods folder in first")
     ap.add_argument("--port", type=int, default=8801)
     a = ap.parse_args()
-    if a.port in (8722, 8723):
-        sys.exit("That's your own tracker's port: use another one (8801 is the usual).")
+    if not port_ok(a.port):
+        sys.exit("Ports 8722 to 8799 are kept for your own tracker: use another one (8801 is the usual).")
     scratch = os.path.realpath(a.scratch)
     game = os.path.join(scratch, "game")
     real = [os.path.realpath(f) for f in discovery.documents_folders()]

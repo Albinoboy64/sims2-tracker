@@ -121,6 +121,20 @@ static class Program
     // What /api/ping said: the tracker's version and this run's token (so a launcher only ever closes its own).
     class Running { public string Version; public string Token; }
 
+    // This folder's tracker, as /api/ping names it (server.home_id: SHA-256 of the data folder's full path in
+    // lower case, no trailing backslash, first 16 hex digits). Ping only counts the tracker with this home, so a
+    // test copy of the tracker (another data folder) that happens to have the port is never opened as ours.
+    static string MyHome = HomeId(Path.Combine(Root, "data"));
+
+    static string HomeId(string data)
+    {
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+        {
+            byte[] h = sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(data).TrimEnd('\\', '/').ToLowerInvariant()));
+            return BitConverter.ToString(h, 0, 8).Replace("-", "").ToLowerInvariant();
+        }
+    }
+
     [STAThread]
     static int Main()
     {
@@ -405,6 +419,10 @@ static class Program
             {
                 string text = rd.ReadToEnd();
                 if (!text.Contains("sims2-tracker")) return null;
+                // Another copy of the tracker (another data folder) counts as not running here. One that doesn't
+                // say whose it is (from before 6.89, e.g. the one just updated from) counts as ours, as before.
+                var home = System.Text.RegularExpressions.Regex.Match(text, "\"home\":\\s*\"([0-9a-f]+)\"");
+                if (home.Success && home.Groups[1].Value != MyHome) return null;
                 var v = System.Text.RegularExpressions.Regex.Match(text, "\"version\":\"([^\"]*)\"");
                 var t = System.Text.RegularExpressions.Regex.Match(text, "\"instance\":\"([0-9a-f]+)\"");
                 return new Running { Version = v.Success ? v.Groups[1].Value : null, Token = t.Success ? t.Groups[1].Value : null };

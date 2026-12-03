@@ -57,9 +57,18 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.88"
+VERSION = "6.89"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
+HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
+
+
+def home_id(data_dir):
+    """A short ID for a tracker's data folder. /api/ping sends it so the launcher (and a tracker started by hand)
+    only ever opens the tracker of its own folder, never another copy that happens to have the port, such as a
+    test copy. The launcher in tools/build_portable.py works out the same value: keep the two in step."""
+    p = os.path.normcase(os.path.abspath(data_dir)).rstrip("\\/")
+    return hashlib.sha256(p.encode("utf-8")).hexdigest()[:16]
 HERE = os.path.dirname(os.path.abspath(__file__))
 MANUAL_FIELDS = ("heir", "looks")   # everything else comes from the save or is worked out
 LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along with a Sim with a similar face
@@ -2180,8 +2189,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, body, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
             if path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
-            if path == "/api/ping":   # instance: this run's token, so a launcher quits only its own tracker
-                return self._send(200, {"app": "sims2-tracker", "version": VERSION, "pid": os.getpid(), "instance": INSTANCE})
+            if path == "/api/ping":   # instance: this run's token, so a launcher quits only its own tracker; home: whose
+                return self._send(200, {"app": "sims2-tracker", "version": VERSION, "pid": os.getpid(), "instance": INSTANCE,
+                                        "home": HOME})
             if path == "/api/progress":   # how far a slow request has got (see App.progress)
                 return self._send(200, {"progress": self.app.progress.get(qs.get("key", [""])[0][:80])})
             if path == "/api/status":
@@ -3032,28 +3042,40 @@ class Handler(BaseHTTPRequestHandler):
 DEFAULT_PORT = 8722
 
 
-def is_tracker(port):
-    """Is the program answering on this port another copy of the tracker?"""
+def tracker_ping(port):
+    """What a tracker answering on this port says about itself (/api/ping), or None if it isn't a tracker."""
     import urllib.request
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(f"http://127.0.0.1:{port}/api/ping", timeout=2) as r:
-            return json.loads(r.read(4096)).get("app") == "sims2-tracker"
+            got = json.loads(r.read(4096))
+        return got if isinstance(got, dict) and got.get("app") == "sims2-tracker" else None
     except (OSError, ValueError, AttributeError):
-        return False
+        return None
 
 
-def claim_port(port=None, first=DEFAULT_PORT, tries=78):
+def is_tracker(port, home=None):
+    """Is the program answering on this port the tracker? With a home (home_id), only the tracker of that data
+    folder counts. One that doesn't say whose it is (from before 6.89) counts too, as it always did."""
+    got = tracker_ping(port)
+    return got is not None and (home is None or got.get("home") in (None, home))
+
+
+def claim_port(port=None, first=DEFAULT_PORT, tries=78, home=None):
     """(server, url) on the port asked for. With none asked for (started by hand, Start Tracker.bat), 8722,
     or the next free port if another program has it, rather than opening that program's page.
-    (None, url) when the tracker is already running there; (None, None) when no port is free."""
+    (None, url) when this tracker (same data folder, see home_id) is already running there; another copy of the
+    tracker, such as a test copy, counts as just another program. (None, None) when no port is free, or when the
+    port asked for is taken by another copy of the tracker."""
     for p in ([port] if port else range(first, first + tries)):
         url = f"http://127.0.0.1:{p}/"  # IPv4 literal: "localhost" may resolve to IPv6 first
         try:
             return Server(("127.0.0.1", p), Handler), url
         except OSError:
-            if port or is_tracker(p):
+            if is_tracker(p, home):
                 return None, url
+            if port:
+                return None, (None if tracker_ping(p) else url)
     return None, None
 
 
@@ -3072,8 +3094,13 @@ def main():
     data_dir = os.path.abspath(args.data or default_data_dir())
     setup_logging(data_dir)
 
-    srv, url = claim_port(args.port)
+    globals()["HOME"] = home_id(data_dir)
+    srv, url = claim_port(args.port, home=HOME)
     if srv is None:
+        if not url and args.port:
+            log.error("Port %d is in use by another copy of the tracker (another data folder), so this one didn't start.",
+                      args.port)
+            return 1
         if not url:
             log.error("No free port for the tracker between %d and %d.", DEFAULT_PORT, DEFAULT_PORT + 77)
             return 1

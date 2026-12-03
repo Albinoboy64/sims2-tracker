@@ -16,8 +16,8 @@ touches their real game or their own copy of the tracker.
   tracker bridge (`TS2Tracker.lua`, `bridge.py`) only reads in the game and writes only to its own `TS2Tracker`
   folder: never call the game's `Set…`/`Create…`/`Remove…` functions, `DataWriter` or `ExecuteCommand` from it
   (a test checks); on a lot it reads the Sims there for live data (`live.py`), and the tracker writes only its
-  request file `TS2Tracker\want.txt` next to it. Test on copies of saves (a scratch folder with its own `--data` folder and a port other than
-  8722/8723), never the real `Neighborhoods` folder.
+  request file `TS2Tracker\want.txt` next to it. Test on copies of saves (a scratch folder with its own `--data` folder and a port outside
+  8722-8799, the range the owner's own tracker can use), never the real `Neighborhoods` folder.
 - Never launch The Sims 2 without asking first.
 - Network: the tracker contacts GitHub (its own update check; TS2 Extender's latest release and download, only when
   the owner opens its note or presses a button) and, only when the owner presses a custom content button, Mod The
@@ -36,7 +36,8 @@ touches their real game or their own copy of the tracker.
   processes, about 9 s) and stops on any failure.
 - To try a change by hand on real-looking data: `py tools\scratch_server.py <scratch folder> --copy-saves` (copies
   the saves once, then runs the tracker on the copy at http://127.0.0.1:8801/ with its own data folder, no update
-  check). Delete the scratch folder afterwards.
+  check). Delete the scratch folder afterwards. Never run any copy of the tracker on ports 8722-8799 (the
+  launcher's range for the owner's tracker): use 8801 and up.
 
 ## Releasing (one release per request, or per item if the owner asks)
 

@@ -131,6 +131,67 @@ class PortTests(unittest.TestCase):
             other.shutdown()
             other.server_close()
 
+    def test_another_copy_of_the_tracker_is_passed_over(self):
+        """6.89: a test copy of the tracker (another data folder) on the port is just another program, so the
+        owner's tracker never opens it by mistake; its own copy (same home) is opened; and a tracker from before
+        6.89 (no home in its ping) still counts as its own."""
+        mine, theirs = server.home_id(r"C:\Owner\Sims 2 Tracker\data"), server.home_id(r"C:\Temp\scratch\data")
+        for _ in range(5):
+            base = _free_ports(2)
+            other = _answering(base, json.dumps({"app": "sims2-tracker", "version": "6.89", "home": theirs}).encode())
+            try:
+                srv, url = server.claim_port(first=base, tries=2, home=mine)
+                if srv is None:
+                    continue
+                self.assertEqual(url, f"http://127.0.0.1:{base + 1}/")
+                srv.server_close()
+                break
+            finally:
+                other.shutdown()
+                other.server_close()
+        else:
+            self.fail("the next port was never claimed")
+        for body, opened in (({"home": mine}, True), ({}, True)):
+            base = _free_ports(2)
+            other = _answering(base, json.dumps({"app": "sims2-tracker", "version": "6.89", **body}).encode())
+            try:
+                self.assertEqual(server.claim_port(first=base, tries=1, home=mine)[1] == f"http://127.0.0.1:{base}/", opened)
+            finally:
+                other.shutdown()
+                other.server_close()
+
+    def test_a_port_asked_for_held_by_another_copy_is_refused(self):
+        base = _free_ports(1)
+        other = _answering(base, json.dumps({"app": "sims2-tracker", "home": server.home_id(r"C:\Temp\x")}).encode())
+        try:
+            self.assertEqual(server.claim_port(base, home=server.home_id(r"C:\Owner\data")), (None, None))
+        finally:
+            other.shutdown()
+            other.server_close()
+
+    def test_test_copies_keep_off_the_owners_ports(self):
+        """The launcher picks the owner's port from 8722 up: scratch trackers (Claude's test copies) refuse all of
+        8722-8799 (was only 8722/8723), and the launcher's range in build_portable still starts at 8722."""
+        import importlib.util
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = importlib.util.spec_from_file_location("scratch_server_for_test", os.path.join(root, "tools", "scratch_server.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertEqual([p for p in (8721, 8722, 8723, 8724, 8799, 8800, 8801, 8811) if mod.port_ok(p)], [8721, 8800, 8801, 8811])
+        with open(os.path.join(root, "tools", "build_portable.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn("int first = 8722, n;", src)
+        self.assertIn("p < first + 78", src)   # 8722..8799: the range scratch trackers keep off
+
+    def test_home_id_ignores_case_slashes_and_a_trailing_slash(self):
+        self.assertEqual(server.home_id("C:\\Owner\\Sims 2 Tracker\\data\\"), server.home_id("c:/owner/sims 2 tracker/DATA"))
+        self.assertNotEqual(server.home_id(r"C:\Owner\data"), server.home_id(r"C:\Owner\data2"))
+        self.assertRegex(server.home_id(r"C:\x"), r"^[0-9a-f]{16}$")
+        # The launcher (C#, tools/build_portable.py) works this out too: SHA-256 of the full path, lower case,
+        # no trailing backslash. This value is checked against the launcher's own in the hand test.
+        self.assertEqual(server.home_id(r"C:\Owner\data"),
+                         __import__("hashlib").sha256(b"c:\\owner\\data").hexdigest()[:16])
+
     def test_a_port_asked_for_is_never_swapped(self):
         base = _free_ports(1)
         other = _answering(base, b"not the tracker")

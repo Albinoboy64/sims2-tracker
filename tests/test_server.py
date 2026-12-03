@@ -32,6 +32,12 @@ class ServerTests(TempCase):
     def test_ping(self):
         code, body = self.req("GET", "/api/ping")
         self.assertEqual((code, body["app"]), (200, "sims2-tracker"))
+        import server
+        old, server.HOME = server.HOME, server.home_id(self.data)
+        try:
+            self.assertEqual(self.req("GET", "/api/ping")[1]["home"], server.home_id(self.data))   # whose tracker
+        finally:
+            server.HOME = old
 
     def test_quit_needs_this_runs_token(self):
         """v6.78: after an update an old launcher's quit hit the new tracker. Only the token from /api/ping (or
