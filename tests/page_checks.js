@@ -44,7 +44,8 @@
     || ["#treeview", "#statsview", "#mapview", "#ccview"].some(s => q(s).classList.contains("show"));
   const broken = () => /couldn.t be shown/.test(q("#dBody").textContent) || /couldn.t be shown/.test(q("#toast").textContent);
   // Panels fetch some of their parts; wait until nothing says "Loading" (or give up quietly after a while).
-  const settle = async () => { await sleep(120); await until(() => !/Loading…|Reading…/.test(q("#dBody").textContent), "loading", 4000).catch(() => {}); };
+  // Returns false if it was still loading after 4 s (audit TS2: a tab stuck on "Loading…" used to pass).
+  const settle = async () => { await sleep(120); return until(() => !/Loading…|Reading…/.test(q("#dBody").textContent), "loading", 4000).then(() => true, () => false); };
   async function closeAll() {
     for (let i = 0; i < 4 && overlayOpen(); i++) { key("Escape"); await sleep(80); }
     ok(!overlayOpen(), "Escape didn't close everything: " + JSON.stringify({panel: panel?.kind, views: ["#treeview", "#statsview", "#mapview", "#ccview"].filter(s => q(s).classList.contains("show")),
@@ -57,8 +58,9 @@
       if (!tab) break;
       seen.add(tab.dataset.tab);
       tab.click();
-      await settle();
+      const done = await settle();
       ok(!broken(), `${where}, tab "${tab.dataset.tab}": the panel couldn't be shown`);
+      ok(done, `${where}, tab "${tab.dataset.tab}": still loading after 4 s`);
     }
     return seen.size;
   }
@@ -1553,6 +1555,184 @@
       closePanel?.();
     });
 
+    await check("audit PG2: a neighbourhood the tracker can't read doesn't say the tracker has stopped", async () => {
+      const real = window.api;
+      window.api = async (path, body) => { if (/\/stamp$/.test(path)) throw Object.assign(new Error("Something went wrong. Details are in tracker.log."), {status: 500}); return real(path, body); };
+      try { await refresh(); } finally { window.api = real; }
+      ok(!document.body.classList.contains("stopped") && !q("#rail").inert, "the page isn't locked");
+      ok(/Couldn't read this neighbourhood/.test(q("#banner").textContent), "it says what went wrong: " + q("#banner").textContent);
+      await refresh(true);
+      ok(!q("#banner").textContent.trim(), "the message goes once it reads again");
+    });
+
+    await check("audit PG3: no Undo for a change that couldn't be saved", async () => {
+      const real = window.api, acts = () => qa("#toast .toast-act").length, before = acts();
+      window.api = async (path, body) => { if (/\/api\/rotation\//.test(path)) throw Object.assign(new Error("made-up failure"), {status: 500}); return real(path, body); };
+      try {
+        eq(await saveOrder([1, 2], "Order saved"), false, "saveOrder says it failed");
+        await rotToEnd(1);
+      } finally { window.api = real; }
+      eq(acts(), before, "Undo buttons");
+      qa("#toast .toast-x").forEach(x => x.click());
+    });
+
+    await check("audit PG4: Health opened again after a switch shows only the newest answer", async () => {
+      const real = window.api;
+      let release, n = 0;
+      window.api = async (path, body) => {
+        if (/\/health$/.test(path) && n++ === 0) { await new Promise(r => { release = r; }); return {findings: [{level: "warn", title: "OLD ANSWER", text: "x"}]}; }
+        return real(path, body);
+      };
+      try {
+        openPanel({kind: "health"});
+        await until(() => release, "the first check to start");
+        openPanel({kind: "health"});   // a new panel, as after switching back and opening it again
+        await settle();
+        release();
+        await sleep(200);
+      } finally { window.api = real; }
+      ok(!/OLD ANSWER/.test(q("#dBody").textContent), "the first answer was drawn over the second");
+      await closeAll();
+    });
+
+    await check("audit PG5/PG6: the welcome screen and the after-play question aren't rebuilt when nothing changed", async () => {
+      const main = q("#main").innerHTML, was = hoods;
+      try {
+        showWelcome(null);
+        const node = q("#main > .welcome");
+        q('#main [data-act="tour"]').focus();
+        showWelcome(null);
+        ok(q("#main > .welcome") === node && document.activeElement === q('#main [data-act="tour"]'), "rebuilt, so the keyboard lost its place");
+      } finally { hoods = was; q("#main").innerHTML = main; q("#main")._welcome = null; renderHoods(); }
+      await refresh(true);
+      const real = window.api, box = q("#modsAsk");
+      window.api = async (path, body) => /\/api\/mods\/pending$/.test(path)
+        ? {pending: [{instance: 1, game: "Test", open: {made: Date.now() / 1000, actions: [1, 2]}}]} : real(path, body);
+      try {
+        await askAfterPlay();
+        const b = box.querySelector("[data-mods-ask]");
+        await askAfterPlay();
+        ok(b && box.querySelector("[data-mods-ask]") === b, "the question was rebuilt");
+      } finally { window.api = real; }
+      await askAfterPlay();
+      ok(box.hidden, "put away again");
+    });
+
+    await check("audit PG7: deleting a note keeps the keyboard's place", async () => {
+      q('#grid .note-btn[data-sim="0000a001"]').click();
+      await until(() => panel?.tab === "notes" && q("#dBody [data-note-act=delete]"), "the notes tab");
+      q("#dBody [data-note-act=delete]").click();
+      await until(() => document.activeElement?.dataset?.noteAct === "no", "focus on Keep it");
+      document.activeElement.click();
+      await until(() => document.activeElement?.dataset?.noteAct === "delete", "focus back on Delete");
+      await closeAll();
+    });
+
+    await check("audit TS4: add, edit and delete a note", async () => {
+      q('#grid .note-btn[data-sim="0000a002"]').click();
+      await until(() => panel?.tab === "notes" && q("#noteText"), "the notes tab");
+      q("#noteText").value = "A note from the checks";
+      q("#noteAdd").click();
+      await until(() => /A note from the checks/.test(q("#dBody .notes")?.textContent || ""), "the new note");
+      const li = () => [...qa("#dBody .note")].find(n => /A note from the checks/.test(n.textContent));
+      li().querySelector("[data-note-act=edit]").click();
+      await until(() => li()?.querySelector("textarea"), "the edit box");
+      li().querySelector("textarea").value = "A note from the checks, edited";
+      li().querySelector("[data-note-act=save]").click();
+      await until(() => /edited/.test(li()?.textContent || ""), "the edited note");
+      li().querySelector("[data-note-act=delete]").click();
+      li().querySelector("[data-note-act=yes]").click();
+      await until(() => !li(), "the note gone");
+      await closeAll();
+    });
+
+    await check("audit PG8/TS3: switching neighbourhoods, and a folder just added is shown once it has neighbourhoods", async () => {
+      const first = current, other = hoods.find(h => h.id !== first && h.instance === curLoc);
+      ok(other, "the second neighbourhood in the switcher");
+      await select(other.id);
+      await until(() => data && data.name === "Second Valley", "the second neighbourhood's table");
+      ok(qa("#grid .simlink").length, "its table");
+      await select(first);
+      await until(() => data && data.name === "Test Valley", "back to the first");
+      const real = window.api, wasLoc = curLoc;
+      window.api = async (path, body) => {
+        if (path === "/api/hoods") {
+          const r = await real(path, body);
+          return {...r, instances: [...r.instances, {id: 77, label: "New folder", path: "D:\\\\Saves", enabled: true, available: true}],
+                  hoods: [...r.hoods, {...r.hoods[0], id: "77~N001", instance: 77, name: "Found Valley"}]};
+        }
+        return real(path, body);
+      };
+      const realSelect = window.select;
+      window.select = async () => {};   // the made-up folder has nothing to read
+      try {
+        pendingLoc = 77;
+        await loadHoods();
+        eq([curLoc, current], [77, "77~N001"], "the new folder is shown");
+        ok(pendingLoc === null, "and only once");
+      } finally { window.api = real; window.select = realSelect; pendingLoc = null; }
+      await loadHoods();
+      await select(first);
+      ok(curLoc === wasLoc, "back where it was");
+    });
+
+    await check("audit P1: the neighbourhood right-click menu opens, lists what it can do, and Escape closes it", async () => {
+      const b = q(`#hoods .hood[data-id="${current}"]`);
+      ok(b, "the neighbourhood's button");
+      b.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 40}));
+      await until(() => !q("#hoodMenu").hidden && !/Looking for backups/.test(q("#hoodMenu").textContent), "the menu");
+      ok(q('#hoodMenu [data-hm="panel"]') && q('#hoodMenu [data-hm="do"]'), "Versions & Backups and the backup choices");
+      key("Escape");
+      ok(q("#hoodMenu").hidden, "Escape closes it");
+    });
+
+    await check("audit P1: Add a Sims 2 folder (cancelled, then added)", async () => {
+      const real = window.api, wasLoc = curLoc, wasLoad = window.loadHoods;
+      let reply = {cancelled: true};
+      window.api = async (path, body) => path === "/api/locations/add" ? reply : real(path, body);
+      window.loadHoods = async () => {};
+      try {
+        await addLocation();
+        ok([...qa("#toast .toast")].some(t => /No folder chosen/.test(t.textContent)), "cancelling says so");
+        reply = {new: true, id: 55};
+        await addLocation();
+        eq(pendingLoc, 55, "the new folder is waited for");
+      } finally { window.api = real; window.loadHoods = wasLoad; pendingLoc = null; curLoc = wasLoc; store.set("loc", wasLoc); }
+      qa("#toast .toast-x").forEach(x => x.click());
+    });
+
+    await check("audit P1/TS4: Similar faces, rating the ticked ones and pressing Undo", async () => {
+      const real = window.api, sent = [];
+      window.api = async (path, body) => {
+        if (/^\/api\/lookalikes\//.test(path)) return {state: "done", similar: [["0000a002", 0.3]], levels: {very: 1, alike: 2, bit: 3}};
+        if (/^\/api\/(looks|notes)\//.test(path)) { sent.push(body); return {ok: true}; }
+        return real(path, body);
+      };
+      try {
+        q('#grid .simlink[data-sim="0000a001"]')?.click() ?? openPanel({kind: "sim", guid: "0000a001"});
+        await until(() => panel?.kind === "sim", "the Sim's page");
+        await until(() => q("#dActions [data-lookalikes]"), "Similar faces in the ⋯ menu");
+        q("#dActions [data-lookalikes]").click();
+        await until(() => q("[data-lk-pick]"), "the list of similar faces");
+        q('[data-lk-rate="pretty-like"]').click();
+        const undo = await until(() => [...qa("#toast .toast-act")].find(b => /Undo/.test(b.textContent) && /rated pretty/.test(b.parentElement.textContent)), "the Undo button");
+        eq(sent.length, 1, "the rating saved");
+        undo.click();
+        await until(() => [...qa("#toast .toast")].some(t => /Ratings put back/.test(t.textContent)), "Undo put them back");
+        eq(sent.length, 2, "Undo saved the old ratings");
+      } finally { window.api = real; delete data.notes["0000a002"]; }
+      qa("#toast .toast-x").forEach(x => x.click());
+      await closeAll();
+    });
+
+    await check("audit P2: Timeline lines show odd text from a save as text", async () => {
+      const bad = '<img src=x onerror="window.__pwned=1">';
+      for (const c of [{field: "event", old: bad, new: bad}, {field: "event", old: "shrink", new: bad}, {field: "custom_ltw", old: bad, new: ""},
+                       {field: "best", old: "", new: bad}, {field: "note_added", new: bad}, {field: "age", old: bad, new: bad},
+                       {field: "past", old: bad, new: "", subject: "x"}, {field: "other", label: bad, old: bad, new: bad}])
+        ok(!/<img/.test(describe(c)), "unescaped in " + c.field + ": " + describe(c));
+    });
+
     await check("audit PG1: Undo only changes the neighbourhood it was done in", async () => {
       const was = current;
       let ran = 0;
@@ -1580,6 +1760,9 @@
       await sleep(300);
     });
 
+    // Run in every part (audit TS1): a name that ran as HTML during any check in this window shows up here.
+    checks.push(!q("img[src='x']") && !window.__pwned ? {name: `nothing on the page ran from a name (part ${PART})`, ok: true, ms: 0}
+      : {name: `nothing on the page ran from a name (part ${PART})`, ok: false, why: "a name ran as HTML during one of this part's checks", ms: 0});
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"},
                                    body: JSON.stringify({checks, errors: rest})});

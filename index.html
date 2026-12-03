@@ -1915,6 +1915,13 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.03", ["If one neighbourhood can't be read, the page says so and you can still switch to another one. Before, it said the tracker had stopped and locked the page.",
+            "No more \"Undo\" next to a change that couldn't be saved (rating looks, moving a household to the end of the rotation).",
+            "Health check and the Timeline no longer show the previous neighbourhood's answer if you switch while they load.",
+            "Keyboard use: the welcome screen and the \"Did everything work in the game?\" question keep your place instead of redrawing every few seconds, and deleting or keeping a note leaves the focus where you were.",
+            "After Add a Sims 2 folder, the tracker switches to the new folder as soon as its neighbourhoods have been read.",
+            "Behind the scenes: more of the page is checked by the tests (switching neighbourhoods, notes, Similar faces and Undo, the neighbourhood menu), and the help describes the side bar as it is now."],
+    []],
   ["7.02", ["If you close the tracker's window while it's finishing a backup or another job, then open it again before that's done, the tracker now stays open instead of closing under the new window.",
             "After an update installs, the old version stays steady until it closes: no half-old, half-new page, and nothing new starts in the meantime.",
             "Phone view: the little icons a phone asks for by itself no longer count as wrong links, so your own phone can't lock itself out. The address also works without its last slash.",
@@ -2596,6 +2603,11 @@ async function loadHoods() {
   hoods = res.hoods; storedOnly = res.stored_only || []; instances = res.instances.filter(i => !i.hidden);
   showSpace(res.space); packsInstalled = res.packs || packsInstalled;
   if (!hoods.length) return showWelcome(res.progress);
+  if (pendingLoc && hoodsIn(pendingLoc).length) {   // a folder just added: show it as soon as it has neighbourhoods
+    const n = hoodsIn(pendingLoc).length, inst = instances.find(i => i.id === pendingLoc);
+    curLoc = pendingLoc; store.set("loc", curLoc); current = newestIn(curLoc); pendingLoc = null;
+    if (inst) toast(`${locLabel(inst)}: ${n} neighbourhood${n === 1 ? "" : "s"} found`);
+  }
   const cur = hoods.find(h => h.id === current);
   if (cur) curLoc = cur.instance;
   if (!hoodsIn(curLoc).length)
@@ -2615,7 +2627,7 @@ function renderHoods() {
   const inst = instances.find(i => i.id === curLoc);
   $("#locMenu").hidden = !inst;
   if (inst) $("#locName").textContent = locLabel(inst);
-  $("#locPanel").innerHTML = instances.filter(i => hoodsIn(i.id).length).map(i => `<button class="loc-item${i.id === curLoc ? " on" : ""}" data-loc="${i.id}">`
+  $("#locPanel").innerHTML = instances.filter(i => hoodsIn(i.id).length).map(i => `<button class="loc-item${i.id === curLoc ? " on" : ""}" data-loc="${esc(i.id)}">`
       + `<span aria-hidden="true">${i.available ? "🎮" : "📦"}</span><span><b>${esc(locLabel(i))}</b><small>${hoodsIn(i.id).length} neighbourhood${hoodsIn(i.id).length === 1 ? "" : "s"}`
       + `${i.available ? "" : " · folder not found, showing what the tracker remembers"}${i.enabled ? "" : " · not being watched"}</small><small>${esc(i.path)}</small></span></button>`).join("")
     + `<hr class="loc-sep"><button class="loc-item" data-act="add-loc"><span aria-hidden="true">➕</span><span><b>Add a Sims 2 folder…</b><small>For a game or backup the tracker didn't find by itself</small></span></button>`
@@ -2884,7 +2896,7 @@ async function addLocation() {
     const r = await api("/api/locations/add", {dialog: true});
     if (r.cancelled) return toast("No folder chosen");
     toast(r.new ? "Folder added. Reading its neighbourhoods…" : "That folder is already in the tracker");
-    curLoc = r.id; store.set("loc", r.id);
+    curLoc = r.id; store.set("loc", r.id); pendingLoc = r.id;   // shown once its neighbourhoods have been read (PG8)
     setTimeout(() => loadHoods().catch(() => {}), 3000);
   } catch (e) { toast(e.message, true); }
 }
@@ -2894,13 +2906,14 @@ async function rescan() {
 }
 
 function showWelcome(progress) {
-  $("#hoods").innerHTML = ""; $("#locMenu").hidden = true;
+  if ($("#hoods").innerHTML) $("#hoods").innerHTML = "";
+  $("#locMenu").hidden = true;
   $("#dot").className = "dot idle";
   const busy = progress && progress.busy;
   $("#status").textContent = busy ? "Reading your saves" : "No neighbourhoods yet";   // the one progress bar is in the page
   const games = instances.filter(i => i.available);
   const where = games.map(i => `<li><b>${esc(i.label || "The Sims 2")}</b>${i.edition ? ` (${esc(i.edition)})` : ""}<br><code>${esc(i.path)}\\Neighborhoods</code></li>`).join("");
-  $("#main").innerHTML = `<div class="welcome"><h2>Welcome to Sims 2 Tracker</h2>`
+  const m = $("#main"), html = `<div class="welcome"><h2>Welcome to Sims 2 Tracker</h2>`
     + (busy ? progHtml(progress.pct ?? null, progress.message || "Looking for your Sims 2 games…") + `<p>The first time takes a moment for each neighbourhood.</p>`
     : games.length ? `<p>Found your game. The tracker is watching:</p><ul class="welcome-where">${where}</ul>
       <p>There are no saved neighbourhoods there yet. Start The Sims 2, open a neighbourhood (Pleasantview, for example), play for a moment and <b>save</b>. It appears here a few seconds after the game finishes saving.</p>
@@ -2910,6 +2923,8 @@ function showWelcome(progress) {
       <li>If your saves are somewhere unusual: <button class="btn small" data-act="add-loc">Add a Sims 2 folder…</button></li>
       <li>Or <button class="btn small" data-act="rescan">Search this PC again</button> (a minute or two; it only reads folder names).</li></ol>`)
     + `<p><button class="btn" data-act="tour">Take the tour</button></p></div>`;
+  // redrawn only when it changes: the 5-second check kept rebuilding it, losing the keyboard's place (PG5)
+  if (m._welcome !== html || !m.querySelector(":scope > .welcome")) { m.innerHTML = html; m._welcome = html; }
 }
 $("#main").addEventListener("click", e => {
   if (e.target.closest("[data-clear-search]")) { $("#q").value = ""; render(); searchElsewhere(); $("#q").focus(); return; }
@@ -2954,6 +2969,7 @@ async function refresh(force) {
     if (gameOpen && !wasGame) showPacifierTip();
     if (wasBusy !== !!(progress && progress.busy) || wasGame !== gameOpen) setStatus();
     if (offline) { offline = false; force = true; setStopped(false); setHtml($("#banner"), ""); toast("Reconnected"); }
+    if (hoodError) { hoodError = false; setHtml($("#banner"), ""); }
     if (!force && s.stamp === stamp) return;
     if (!force && document.hidden && stamp !== null) return;   // a save while the window is hidden: drawn when it's shown again
     const d = await api(`/api/hood/${encodeURIComponent(hood)}`);
@@ -2983,6 +2999,12 @@ async function refresh(force) {
       if (!verReopen) await loadHoods().catch(() => {});
       return;
     }
+    if (e.status) {   // the tracker answered but couldn't read this neighbourhood: it hasn't stopped, and the
+      if (offline) { offline = false; setStopped(false); }   // switcher stays usable so another one can be picked (PG2)
+      hoodError = true;
+      setHtml($("#banner"), `<div class="banner" role="alert">⚠ <div><b>Couldn't read this neighbourhood.</b> ${esc(e.message)} Try again in a moment, or pick another neighbourhood.</div></div>`);
+      return;
+    }
     offline = true;
     setStopped(true);
     $("#dot").className = "dot off";
@@ -2990,7 +3012,7 @@ async function refresh(force) {
     setHtml($("#banner"), `<div class="banner" role="alert">⚠ <div><b>The tracker has stopped.</b> Open <b>Sims 2 Tracker</b> again to continue. This page reconnects by itself.</div></div>`);
   }
 }
-let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null, welcomed = false;
+let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null, welcomed = false, hoodError = false, pendingLoc = null;
 /* While the tracker has stopped, the table and panels can't be used (inert) and are dimmed. */
 document.addEventListener("click", e => { if (e.target.closest("[data-open-health]")) $("#healthBtn").click(); });
 function setStopped(on) {
@@ -3834,7 +3856,8 @@ async function setLooks(guids, value) {
     }
     render();
     if (panel?.kind === "sim") renderPanel();
-  } catch (e) { toast("Couldn't save: " + e.message, true); }
+    return true;
+  } catch (e) { toast("Couldn't save: " + e.message, true); return false; }   // the caller's Undo is only for a saved change
 }
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-look]");
@@ -3907,7 +3930,7 @@ document.addEventListener("click", e => {
   const picked = [...document.querySelectorAll("[data-lk-pick]:checked")].map(c => c.dataset.lkPick);
   if (!picked.length) return toast("Tick at least one Sim first", true);
   const v = r.dataset.lkRate, sims = simsByGuid(), was = new Map(picked.map(g => [g, data.notes[g]?.looks || ""]));
-  setLooks(picked, v).then(() => undoToast(v ? `${picked.length} Sim${picked.length === 1 ? "" : "s"} rated ${v.startsWith("pretty") ? "pretty" : "ugly"}` : `Cleared ${picked.length} rating${picked.length === 1 ? "" : "s"}`, async () => {
+  setLooks(picked, v).then(ok => ok && undoToast(v ? `${picked.length} Sim${picked.length === 1 ? "" : "s"} rated ${v.startsWith("pretty") ? "pretty" : "ugly"}` : `Cleared ${picked.length} rating${picked.length === 1 ? "" : "s"}`, async () => {
     const by = new Map();
     for (const [g, old] of was) if (sims.get(g)) (by.get(old) || by.set(old, []).get(old)).push(g);
     for (const [old, gs] of by) await setLooks(gs, old);
@@ -4452,12 +4475,12 @@ async function askAfterPlay() {
   try { res = await api("/api/mods/pending"); } catch { return; }
   modsPending = (!gameOpen && res.pending?.[0]) || null;
   const box = $("#modsAsk");
-  if (!modsPending) { box.hidden = true; box.innerHTML = ""; return; }
+  if (!modsPending) { box.hidden = true; box.innerHTML = ""; box._asked = ""; return; }
   const n = modsPending.open.actions.length;
   const html = `<span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span><b>Did everything work in the game?</b> `
     + `You put aside ${n} custom content file${n === 1 ? "" : "s"} on ${esc(when(modsPending.open.made))}${instances.length > 1 ? ` in ${esc(modsPending.game)}` : ""}, and you've played since.</span>`
     + `<button class="btn small primary" type="button" data-mods-ask="yes">Yes, clear the backups</button><button class="btn small" type="button" data-mods-ask="no">No, or not sure…</button>`;
-  if (box.innerHTML !== html) { box.innerHTML = html; drawIcons(box); }
+  if (box._asked !== html) { box.innerHTML = html; box._asked = html; drawIcons(box); }   // drawIcons changes innerHTML (PG6)
   box.hidden = false;
 }
 $("#modsAsk").addEventListener("click", e => { const b = e.target.closest("[data-mods-ask]"); if (b) modsAnswer(b.dataset.modsAsk === "yes"); });
@@ -6877,6 +6900,7 @@ function wireNotes(subject, famId) {
       li.querySelector("textarea").focus();
     } else if (act === "cancel" || act === "no") {
       panelDirty = !!ta.value.trim(); li.outerHTML = noteItem(note);
+      $("#dBody").querySelector(`[data-note="${id}"] [data-note-act="${act === "no" ? "delete" : "edit"}"]`)?.focus();   // keep the keyboard's place (PG7)
     } else if (act === "save") {
       const text = li.querySelector("textarea").value.trim();
       if (!text && !note.pics?.length) return toast("A note can't be empty. Use Delete to remove it.", true);
@@ -6885,9 +6909,10 @@ function wireNotes(subject, famId) {
     } else if (act === "delete") {
       const meta = b.parentElement;
       meta.querySelectorAll("[data-note-act]").forEach(x => x.hidden = true);
-      meta.insertAdjacentHTML("beforeend", `<span class="confirm">Delete this note? <button class="btn small danger" data-note-act="yes">Delete</button><button class="btn small" data-note-act="no">Keep it</button></span>`);
+      meta.insertAdjacentHTML("beforeend", `<span class="confirm" role="group" aria-label="Delete this note?">Delete this note? <button class="btn small danger" data-note-act="yes">Delete</button><button class="btn small" data-note-act="no">Keep it</button></span>`);
+      meta.querySelector('[data-note-act="no"]').focus();
     } else if (act === "yes") {
-      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, delete: true}); await reload("Note deleted"); }
+      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, delete: true}); await reload("Note deleted"); $("#noteText")?.focus(); }
       catch (e) { toast("Couldn't delete: " + e.message, true); }
     }
     } finally { noteBusy = false; }
@@ -7216,11 +7241,12 @@ async function renderRecentPanel() {
   setTabs([]);
   if (panel.feed && panel.feedAt === data.stamp) return recentBody();
   $("#dBody").innerHTML = loadingHtml();
+  const shown = panel, hood = current, at = data.stamp, gone = () => panel !== shown || current !== hood;   // switched meanwhile (PG4)
   try {
-    const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?limit=1500&pics=1`);
-    if (panel?.kind !== "recent") return;
-    panel.feed = changes; panel.feedAt = data.stamp; recentBody();   // a new save loads it afresh
-  } catch (e) { if (panel?.kind === "recent") $("#dBody").innerHTML = `<p class="hint">Couldn't load what's new: ${esc(e.message)} Try again in a moment.</p>`; }
+    const {changes} = await api(`/api/hood/${encodeURIComponent(hood)}/history?limit=1500&pics=1`);
+    if (gone()) return;
+    panel.feed = changes; panel.feedAt = at; recentBody();   // a new save loads it afresh
+  } catch (e) { if (!gone()) $("#dBody").innerHTML = `<p class="hint">Couldn't load what's new: ${esc(e.message)} Try again in a moment.</p>`; }
 }
 $("#dBody").addEventListener("click", e => {
   if (panel?.kind !== "recent") return;
@@ -7294,7 +7320,7 @@ function setHidden(where, title, hide) {
   const h = healthHidden(), list = new Set(h[where] || []);
   hide ? list.add(title) : list.delete(title);
   h[where] = [...list];
-  localStorage.setItem("s2t.healthHidden", JSON.stringify(h));
+  try { localStorage.setItem("s2t.healthHidden", JSON.stringify(h)); } catch {}   // storage full or turned off: not worth an error (P2)
 }
 function findingHtml(f, where, hidden) {
   const btn = f.level === "warn" && where
@@ -7309,11 +7335,12 @@ async function renderHealthPanel() {
   setTabs([]);
   $("#dBody").innerHTML = loadingHtml("Checking");
   let res, bk = null, fb = null;
-  try { [res, , bk, fb] = await Promise.all([api(`/api/hood/${encodeURIComponent(current)}/health`), loadHealth(),
-                                          api(`/api/hood/${encodeURIComponent(current)}/backups`).catch(() => null),
-                                          api(`/api/hood/${encodeURIComponent(current)}/firstborn`).catch(() => null)]); }
-  catch (e) { if (panel?.kind === "health") $("#dBody").innerHTML = `<div class="empty"><h2>The check couldn't run</h2>${esc(e.message)} Try again in a moment.</div>`; return; }
-  if (panel?.kind !== "health") return;
+  const shown = panel, hood = current, gone = () => panel !== shown || current !== hood;   // switched meanwhile (PG4)
+  try { [res, , bk, fb] = await Promise.all([api(`/api/hood/${encodeURIComponent(hood)}/health`), loadHealth(),
+                                          api(`/api/hood/${encodeURIComponent(hood)}/backups`).catch(() => null),
+                                          api(`/api/hood/${encodeURIComponent(hood)}/firstborn`).catch(() => null)]); }
+  catch (e) { if (!gone()) $("#dBody").innerHTML = `<div class="empty"><h2>The check couldn't run</h2>${esc(e.message)} Try again in a moment.</div>`; return; }
+  if (gone()) return;
   if (fb) fbState[current] = fb;
   const hk = "hood:" + current, lk = "loc:" + curLoc;
   const all = (res.findings || []).map(f => [f, hk]).concat((healthSummary.locations[curLoc] || []).concat(fb?.install ? [fbFinding(fb)] : [], sameDnaFinding()).map(f => [f, lk]));
@@ -9149,7 +9176,7 @@ async function rotSkip(id, kind) {
 }
 async function rotToEnd(id) {
   const r = rot(), was = r.order || [], ord = was.filter(x => x !== id), sk = r.skipped || [];
-  await saveOrder([...ord.filter(x => !sk.includes(x)), id, ...ord.filter(x => sk.includes(x))], null);
+  if (!await saveOrder([...ord.filter(x => !sk.includes(x)), id, ...ord.filter(x => sk.includes(x))], null)) return;
   const own = r.fixed?.length ? was : [];   // the automatic order stays automatic after Undo
   undoToast(`${famNameOf(id)} moved to the end of the order`, () => saveOrder(own, "Order put back"));
 }
@@ -9180,8 +9207,10 @@ document.addEventListener("change", e => { const sel = e.target.closest("[data-t
 document.addEventListener("click", e => { for (const m of document.querySelectorAll("#drawer details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
 /* Your own order: drag a household (or use ▲▼) and the whole order is saved at once. */
 async function saveOrder(ids, msg) {
-  try { await api(`/api/rotation/${encodeURIComponent(current)}`, {order: ids}); await refresh(true); renderPanel(); if (msg) toast(msg); }
-  catch (e) { toast("Couldn't save the order: " + e.message, true); }
+  try { await api(`/api/rotation/${encodeURIComponent(current)}`, {order: ids}); }
+  catch (e) { toast("Couldn't save the order: " + e.message, true); return false; }
+  await refresh(true); renderPanel(); if (msg) toast(msg);
+  return true;
 }
 function wireRotationDrag(list) {
   if (!list) return;
@@ -10210,7 +10239,7 @@ async function gmDoIt() {
   const html = `<p>TS2 Extender <b>${esc(plan.version)}</b> for the ${plan.edition === "LC" ? "Legacy" : "Ultimate"} Collection, downloaded from its author's GitHub release and checked against GitHub's own checksum.</p>`
     + `<p class="hint" style="word-break:break-all">Game folder: <code>${esc(plan.game_root)}</code><br>Documents: <code>${esc(plan.user_dir)}</code></p>`
     + group(["add"], "Added") + group(["replace"], "Replaced (the old ones are backed up)") + group(["aside"], "Set aside (moved into the backup, not deleted)")
-    + (q ? `<div class="gm-q"><p style="margin-top:0">${esc(q.text)}</p>${Object.entries(q.options).map(([k, t]) => `<label><input type="radio" name="gmLoader" value="${k}"${k === loader ? " checked" : ""}> ${esc(t)}</label>`).join(" &nbsp; ")}</div>` : "")
+    + (q ? `<div class="gm-q"><p style="margin-top:0">${esc(q.text)}</p>${Object.entries(q.options).map(([k, t]) => `<label><input type="radio" name="gmLoader" value="${esc(k)}"${k === loader ? " checked" : ""}> ${esc(t)}</label>`).join(" &nbsp; ")}</div>` : "")
     + `<p><label><input type="checkbox" id="gmBridge" checked> Also add the Live link (TS2Tracker.lua, read-only: shows where you're playing and lets you jot notes from the cheat console)</label></p>`
     + (plan.needs_admin ? `<p>🔒 The game is in a protected folder, so <b>Windows will ask for permission</b>. The prompt names Python, the program the tracker runs on.</p>` : "")
     + (plan.rpc ? `<p>From now on, start the game the normal way (EA app, Steam or its shortcut), not with Sims2RPC.exe.</p>` : "")
@@ -11006,13 +11035,12 @@ async function pollHoods() {   // pick up neighbourhoods and game folders that a
   try {
     const res = await api("/api/hoods");
     showSpace(res.space); packsInstalled = res.packs || packsInstalled;
-    if (!hoods.length) return res.hoods.length ? loadHoods() : showWelcome(res.progress);
+    if (!hoods.length) return res.hoods.length ? await loadHoods() : showWelcome(res.progress);   // await: a failure stays in here (PG9)
     const sig = (h, i, so) => h.map(x => x.id + x.status + x.name + x.has_image + x.version + "/" + x.backups + "/" + x.stored).join("|") + i.map(x => x.id + x.label + x.enabled + x.hidden + x.available).join("|")
       + (so || []).map(x => x.home + x.versions + x.name).join("|");
     if (sig(res.hoods, res.instances.filter(i => !i.hidden), res.stored_only) === sig(hoods, instances, storedOnly)) return;
     hoods = res.hoods; storedOnly = res.stored_only || []; instances = res.instances.filter(i => !i.hidden);
-    if (!hoods.find(h => h.id === current)) return loadHoods();
-    if (!hoodsIn(curLoc).length) return loadHoods();
+    if (!hoods.find(h => h.id === current) || !hoodsIn(curLoc).length || (pendingLoc && hoodsIn(pendingLoc).length)) return await loadHoods();
     renderHoods();
     if (panel?.kind === "settings" && !$("#drawer").contains(document.activeElement)) renderPanel();
   } catch {} finally { hoodsPolling = false; }

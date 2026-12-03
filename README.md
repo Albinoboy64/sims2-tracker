@@ -121,8 +121,8 @@ files. That section lists every copy with its packs, whether it was found
 automatically or added by you, and when the tracker last saw it running. If more
 than one copy could play a save folder, it also asks which one you play.
 
-Switch between games with the 🎮 button at the top, and between neighbourhoods
-with the round picture buttons next to it.
+Switch neighbourhoods from the neighbourhood switcher at the top of the side
+bar; the **Game** menu in it picks the game folder.
 
 Areas you attach to a neighbourhood in the game (a University, Downtown, shopping
 districts, holiday spots) are part of the same neighbourhood, so they share one
@@ -583,7 +583,7 @@ shows its description, and Lots shows the neighbourhood's own story.
 
 ### Versions & Backups
 
-**Versions & Backups** (the button just left of your neighbourhoods) keeps
+**Versions & Backups** (in the side bar, or press **V**) keeps
 every copy of your neighbourhoods in one place, on four tabs: Versions, Backups,
 Storage and Settings. **Point at any neighbourhood** to
 see how many backups and other versions it has (and jump straight to them), or
@@ -618,7 +618,7 @@ each version and backup is kept.
     there first, just in case.
   - **New version from this…**, which keeps the backup as a separate version.
   - **Check** whether anything in it is missing now.
-  - **** delete it (it goes to the Recycle Bin).
+  - **Delete this backup** (it goes to the Recycle Bin).
   - Use **Back up now** before anything risky.
 
   Before an old backup is cleared out, the tracker compares it with the new
@@ -637,7 +637,7 @@ each version and backup is kept.
   neighbourhoods that are gone (to the Recycle Bin).
 
   The backup settings (automatic backups, how many to keep, a second copy on
-  another drive or OneDrive) are at the bottom of the screen.
+  another drive or OneDrive) are on the Settings tab.
 - Swapping, restoring and storing only work while The Sims 2 is closed.
 - A neighbourhood that's only stored in the tracker (for example right after a
   Fresh Maxis Start) shows as a dashed **only stored** button next to the

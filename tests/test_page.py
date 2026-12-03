@@ -126,6 +126,9 @@ class PageTests(TempCase):
             d = fixture(t + i * 600, later)
             d["id"] = self.home
             self.store.ingest(d)
+        second = fixture(t - 7200, False)   # an older second neighbourhood, so switching is checked (audit TS3)
+        second.update(id=f"{self.inst}~N002", name="Second Valley")
+        self.store.ingest(second)
         self.store.add_note(self.home, "0000a001", "Wants a <b>lab</b> & a garden.")
         self.blocked, self.results, self.got = [], {}, threading.Event()
         case = self
