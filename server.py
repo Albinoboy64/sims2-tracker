@@ -255,6 +255,7 @@ class Watcher(threading.Thread):
         self.resting = False       # in Windows' background mode because the game is running
         self._deferred = {}        # hood key -> (path, name, stamp): pictures and health check after the game closes
         self._read_failed = {}     # hood key -> (save stamp, when) of a save that couldn't be read
+        self.read_fails = {}       # hood key -> how many saves in a row couldn't be read (2 or more: possible damage)
         self._last_quick_check = 0
 
     def _bridge_notes(self):
@@ -542,6 +543,7 @@ class Watcher(threading.Thread):
                 changes = self.store.ingest(data)
                 self.errors.pop(key, None)
                 self._read_failed.pop(key, None)
+                self.read_fails.pop(key, None)
                 if skipped:
                     log.warning("%s: %d damaged record%s left out", data["name"], skipped, "" if skipped == 1 else "s")
                 if self.game_running:   # the heavier extras wait until you close the game
@@ -553,6 +555,7 @@ class Watcher(threading.Thread):
                 self.errors[key] = "The tracker couldn't read the latest save yet. It will keep trying."
                 if self._read_failed.get(key, (None,))[0] != stamp:   # log once per save, not every 2 seconds
                     log.warning("Couldn't read %s: %s", path, e)
+                    self.read_fails[key] = self.read_fails.get(key, 0) + 1
                 self._read_failed[key] = (stamp, time.time())
         for h in self.store.hoods():
             self.status[h["id"]] = "live" if h["id"] in live else "missing"
@@ -1732,6 +1735,11 @@ class Handler(BaseHTTPRequestHandler):
                 rep["used_by"] = used
             job["report"] = rep
             job["state"] = "done"
+            try:   # kept, so the page opens on this result next time (even after a restart) instead of checking again
+                os.makedirs(os.path.dirname(self._cc_saved(inst_id)), exist_ok=True)
+                safefile.write_json(self._cc_saved(inst_id), {"report": rep, "started": job.get("started"), "finished": time.time()})
+            except (OSError, TypeError, ValueError):
+                log.exception("Couldn't keep the custom content check's result")
         except InterruptedError:
             job["state"] = "stopped"
         except Exception:  # noqa: BLE001
@@ -2063,11 +2071,22 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(500, {"error": f"Windows wouldn't let the tracker move a file ({e.strerror or e}). Close anything using it and try again."})
         return self._send(200, {"moved": moved, **self._mods_status(inst_id)})
 
+    def _cc_saved(self, inst_id):
+        return os.path.join(self.watcher.data_dir, "cc-checks", f"{int(inst_id)}.json")
+
     def _cc_status(self, inst_id):
         inst, folder = self._cc_folder(inst_id)
         if not inst:
             return 404, {"error": "That game folder isn't known to the tracker."}
-        job = self.app.ccjobs.get(inst_id) or {"state": "idle"}
+        job = self.app.ccjobs.get(inst_id)
+        if not job:   # nothing checked since the tracker started: the last result kept from before, if there is one
+            try:
+                with open(self._cc_saved(inst_id), encoding="utf-8") as f:
+                    kept = json.load(f)
+                job = {"state": "done", "progress": 1.0, "saved": True, "report": kept["report"],
+                       "started": kept.get("started"), "finished": kept.get("finished")}
+            except (OSError, ValueError, KeyError, TypeError):
+                job = {"state": "idle"}
         return 200, {"game": inst.get("label") or os.path.basename(inst["path"]), "folder": folder,
                      "exists": os.path.isdir(folder), "game_mods": self._first_born(location=inst["path"]),
                      **{k: v for k, v in job.items() if k != "stop"}}
@@ -2249,12 +2268,16 @@ class Handler(BaseHTTPRequestHandler):
                                         "packs": sorted({p for i in self._packs() for p in i["packs"]})})
             if path == "/api/health":
                 summary = {k: {"warn": sum(f["level"] == "warn" for f in v["findings"]),
-                               "info": sum(f["level"] == "info" for f in v["findings"])} for k, v in self.store.health().items()}
+                               "info": sum(f["level"] == "info" for f in v["findings"]),
+                               # the titles, so the page can leave out the ones you've hidden ("I know, hide this")
+                               "warn_titles": [f["title"] for f in v["findings"] if f["level"] == "warn"]}
+                           for k, v in self.store.health().items()}
                 locations = {}
                 for inst in self.store.instances():
                     if inst["available"] and not inst["hidden"]:
                         locations[inst["id"]] = health.check_location(inst["path"])
-                return self._send(200, {"hoods": summary, "locations": locations})
+                return self._send(200, {"hoods": summary, "locations": locations,
+                                        "waiting": sorted(self.watcher._deferred)})   # checks held until the game closes
             if path == "/api/options":
                 return self._send(200, options())
             m = re.fullmatch(r"/api/cc/([^/]+)", path)
@@ -2517,6 +2540,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "no such neighborhood"})
                 data["status"] = self.watcher.status.get(hood, "missing")
                 data["warning"] = self.watcher.errors.get(hood)
+                data["read_fails"] = self.watcher.read_fails.get(hood, 0)
                 # the game's colour strengths for the Baby Planner's chances (with this game's custom colours, once
                 # the 3D faces have read them; the base game's own values until then)
                 hood_dir = self.watcher.hood_path(hood)
@@ -2678,6 +2702,8 @@ class Handler(BaseHTTPRequestHandler):
             folder = None
             if what == "versions":
                 folder = os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)
+            elif what == "data":   # Settings → Your data: the tracker's own folder (tracker.log is there)
+                folder = self.watcher.data_dir
             elif what == "backups" and not key:
                 folder = os.path.join(self.watcher.data_dir, savebackup.ROOT_NAME)
             elif what == "backups" and good_key:

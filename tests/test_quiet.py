@@ -95,6 +95,26 @@ class DeferredWorkTests(TempCase):
         self.assertEqual(w._deferred, {})
 
 
+class UnreadableSaveTests(TempCase):
+    def test_saves_that_cant_be_read_are_counted_until_one_can(self):
+        """R6: the page says "last read OK" and, after 2 unreadable saves in a row, warns of possible damage."""
+        folder = make_hood(self.hoods_dir, "N001")   # not a real package: it can't be read
+        w = server.Watcher(self.store, self.data, [])
+        pkg = os.path.join(folder, "N001_Neighborhood.package")
+        for n, marker in ((1, b"v1"), (2, b"v2")):
+            with open(pkg, "wb") as f:
+                f.write(marker)
+            old = time.time() - 600 + 60 * n   # a settled save, newer each time (a new stamp)
+            for root, dirs, files in os.walk(folder):
+                for name in files + dirs:
+                    os.utime(os.path.join(root, name), (old, old))
+            w._scan()
+            key = next(iter(w.errors))
+            self.assertEqual(w.read_fails[key], n)
+        w._scan()   # the same save again (within 5 minutes) isn't counted twice
+        self.assertEqual(w.read_fails[key], 2)
+
+
 class QuietSaveTests(TempCase):
     def save(self, sims, when):
         fams = [{"id": 1, "name": "Contrary", "lot": 11, "funds": 100, "household": True,

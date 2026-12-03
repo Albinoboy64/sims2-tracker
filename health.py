@@ -216,7 +216,8 @@ def check_location(location_path):
             continue
         has_pkg = any(f.endswith("_Neighborhood.package") for f in files)
         if not has_pkg and e.name.lower() not in ("tutorial",) and (os.path.isdir(os.path.join(e.path, "Characters")) or not files):
-            findings.append({"level": "warn", "title": f"Empty neighborhood folder: {e.name}",
+            premade = e.name.upper() in ("N001", "N002", "N003")   # a game neighbourhood you removed: worth knowing, not a problem
+            findings.append({"level": "info" if premade else "warn", "title": f"Empty neighborhood folder: {e.name}",
                              "detail": f"The folder {e.name} has no neighborhood file in it.",
                              # Checked in game (2026-12-01): The Sims 2 doesn't set up one removed neighborhood again by
                              # itself (only a whole new Neighborhoods folder), so moving the folder away doesn't bring it back.

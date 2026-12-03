@@ -328,6 +328,9 @@ class FolderCheckTests(TempCase):
         self.assertEqual(sorted(found), ["Empty neighborhood folder: N002", "Missing Characters folder: N003"])
         # checked in game: removing one neighborhood's folder does not make the game set it up again
         self.assertNotIn("set up the original", found["Empty neighborhood folder: N002"]["advice"])
+        # a game neighbourhood's empty folder is worth knowing, not a problem (it doesn't count on the badge)
+        self.assertEqual(found["Empty neighborhood folder: N002"]["level"], "info")
+        self.assertEqual(found["Missing Characters folder: N003"]["level"], "warn")
 
 
 if __name__ == "__main__":

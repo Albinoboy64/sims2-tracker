@@ -302,6 +302,12 @@ class CheckRouteTests(TempCase):
             time.sleep(0.05)
         self.assertEqual(st["state"], "done")
         self.assertEqual([f["kind"] for f in st["report"]["findings"]], ["conflict"])
+        # R6: the result is kept, so after a restart the page opens on it instead of checking again
+        self.httpd.app.ccjobs.clear()
+        code, st = self.req("GET", f"/api/ccscan?instance={self.inst}")
+        self.assertEqual((st["state"], st.get("saved")), ("done", True))
+        self.assertEqual([f["kind"] for f in st["report"]["findings"]], ["conflict"])
+        self.assertTrue(st["finished"] >= st["started"])
 
     def test_show_a_file_in_file_explorer(self):
         shown = []
