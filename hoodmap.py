@@ -438,6 +438,9 @@ def lot_from_above(path, lot, px=2):
 _ABOVE = {}
 
 
+_DRAWING = threading.BoundedSemaphore(2)
+
+
 def cached_lot_from_above(path, lot):
     """lot_from_above, drawn again only when the game changes the lot file (or the lot is moved or turned)."""
     st = os.stat(path)
@@ -445,7 +448,11 @@ def cached_lot_from_above(path, lot):
     with _CACHE_LOCK:
         if key in _ABOVE:
             return _ABOVE[key]
-    img = lot_from_above(path, lot)
+    with _DRAWING:   # a map of 150 lots asks for them all at once: two drawn at a time (audit SC3)
+        with _CACHE_LOCK:
+            if key in _ABOVE:   # drawn by another request while this one waited
+                return _ABOVE[key]
+        img = lot_from_above(path, lot)
     with _CACHE_LOCK:
         while len(_ABOVE) >= 400:
             _ABOVE.pop(next(iter(_ABOVE)))

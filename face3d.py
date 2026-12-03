@@ -51,6 +51,7 @@ import random
 import re
 import struct
 import threading
+import time
 import zlib
 
 import discovery
@@ -88,6 +89,8 @@ HAIR_STAGES = [s for s in STAGES if s[0] != 5]   # babies have no hairstyle: the
 # shows), so a baby is shown by its colours instead (the child's "baby" entry).
 DRAWN_STAGES = HAIR_STAGES
 HEAD_PFX = {5: "bu", 0: "pu", 1: "cu", 2: "t", 3: "a", 7: "a", 4: "e"}
+T_OBJD = 0x4F424A44   # an object's definition: furniture and other objects, never a Sim's part
+T_MMAT = 0x4C697E5A   # an object's recolour
 T_LXNR = 0xCCCEF852   # a Sim's stored face shapes, every age and both sexes (ts2gen/lxnr.py)
 BROW_STYLES = ["combed", "bushy", "tweased"]   # the game picks one at birth; it isn't inherited (the install spells "tweased")
 # The eye colours' face textures, by the colour's name in the game's catalog.
@@ -490,8 +493,15 @@ def _scan_packages(jobs, owner=None, total=None):
             total = os.fstat(fh.fileno()).st_size
         except (OSError, struct.error, ValueError, MemoryError):
             continue   # damaged or unreadable: it just adds nothing
+        # Custom content that's an object or an object's recolour (and holds no Sim part) has no mesh, texture or
+        # material a Sim can use, so only its colours are read (audit SC1): big object collections no longer fill
+        # the index. The game's own packages are read as always.
+        types = {e[0] for e in entries} if cc else ()
+        objects_only = cc and T_GZPS not in types and T_3IDR not in types and (T_OBJD in types or T_MMAT in types)
         with fh:
             for t, g, i, i2, off, size, comp in entries:
+                if objects_only and t not in GENETIC_TYPES:
+                    continue
                 if t in GENETIC_TYPES:
                     try:
                         item = _genetic_item(t, _read_from(fh, off, size, comp, total=total) if size < 65536 else b"")
@@ -611,6 +621,8 @@ def free_memory_mb():
 # What one helper process needs at most (measured peaks: 29-44 MB reading the install, a little more for
 # similar faces), with room to spare; and the free memory always left for Windows and the game.
 HELPER_MB = {"index": 60, "shapes": 90}
+BATCH_LIMIT = 900   # seconds one batch of the 3D index may take on a helper before it's read here instead
+SAVE_EVERY = 60     # seconds between saves of the per-package findings while the 3D index is read
 # Textures go to the page at the game's own full size (faces and hair 512, outfits and body skin 1024), at
 # most this wide; the tracker keeps at most TEXTURE_BUDGET bytes of them ready.
 TEXTURE_SIZE = 1024
@@ -789,13 +801,24 @@ class Install:
         game = set(pkgs)
         todo = [(p, p not in game) for p in all_pkgs if p not in kept or kept[p][:2] != stamp[p]]
         found = {p: kept[p][2] for p in all_pkgs if p in kept and kept[p][:2] == stamp[p]}
+        saved_at = [time.monotonic()]
+
+        def keep_now(part, final=False):
+            """Save what's been read so far (every SAVE_EVERY seconds, and at the end): a restart in the middle
+            of a big first index only reads what wasn't done (audit SC1)."""
+            found.update(part)
+            if not final and time.monotonic() - saved_at[0] < SAVE_EVERY:
+                return
+            saved_at[0] = time.monotonic()
+            keep = {p: stamp[p] + [found[p]] for p in all_pkgs if p in found} if not final else \
+                {p: stamp[p] + [found.get(p, {})] for p in all_pkgs}
+            try:
+                safefile.write_json(self.parts_cache, {"version": INDEX_VERSION, "packages": keep})
+            except OSError as e:
+                log.warning("3D faces: couldn't keep the package list: %s", e)
         if todo:
-            found.update(self._scan(todo, self.workers()))
-        keep = {p: stamp[p] + [found.get(p, {})] for p in all_pkgs}
-        try:
-            safefile.write_json(self.parts_cache, {"version": INDEX_VERSION, "packages": keep})
-        except OSError as e:
-            log.warning("3D faces: couldn't keep the package list: %s", e)
+            self._scan(todo, self.workers(), keep_now)
+        keep_now({}, final=True)
         game_list = [p for p in pkgs if p in stamp]
         return _merge_index(found, game_list + [p for p in cc if p in stamp], len(game_list), sig)
 
@@ -803,26 +826,44 @@ class Install:
         """Helper processes for reading the install the first time (see helper_count)."""
         return helper_count(self.game_running, "index")
 
-    def _scan(self, todo, workers=1):
+    def _scan(self, todo, workers=1, on_part=None):
         """{path: findings} for the packages in todo, on helper processes at Windows' lowest priority when
-        there are many (they only use spare processor time, so a running game never waits for them); if that
-        fails for any reason, they're read here on one core. The result is the same either way."""
+        there are many (they only use spare processor time, so a running game never waits for them). Each batch
+        has its own time limit: one that fails or runs over is read here on one core, and what the other helpers
+        read is kept (audit SC1). `on_part(findings)` is told each batch's findings as they come in. The result
+        is the same either way."""
+        found, left = {}, todo
+
+        def got(part):
+            found.update(part)
+            if on_part:
+                on_part(part)
         if workers > 1 and len(todo) > 20:
+            left = []
             try:
                 import concurrent.futures
                 import multiprocessing
-                jobs = [todo[k::workers * 4] for k in range(workers * 4)]   # small batches, mixed sizes
-                found, done = {}, 0
-                with concurrent.futures.ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"),
-                                                            initializer=_lowest_priority) as pool:
-                    for part in pool.map(_scan_packages, [j for j in jobs if j], timeout=1800):
-                        found.update(part)
-                        done += 1
-                        self.progress = done / len([j for j in jobs if j])
-                return found
+                jobs = [j for j in (todo[k::workers * 4] for k in range(workers * 4)) if j]   # small batches, mixed sizes
+                pool = concurrent.futures.ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"),
+                                                              initializer=_lowest_priority)
+                try:
+                    futures = [(job, pool.submit(_scan_packages, job)) for job in jobs]
+                    for done, (job, fut) in enumerate(futures, 1):
+                        try:
+                            got(fut.result(timeout=BATCH_LIMIT))
+                        except Exception as e:  # noqa: BLE001 - this batch is read on one core below
+                            log.warning("3D faces: a helper didn't finish %d of the game's files (%s); reading them here", len(job), e)
+                            left += job
+                        self.progress = done / len(jobs)
+                finally:
+                    pool.shutdown(wait=not left, cancel_futures=True)
             except Exception as e:  # noqa: BLE001 - one core always works
                 log.warning("3D faces: reading the game's files on one core instead (%s)", e)
-        return _scan_packages(todo, self, len(todo))
+                left = [j for j in todo if j[0] not in found]
+        for k in range(0, len(left), 200):   # on one core, in parts, so what's read is saved as it goes
+            got(_scan_packages(left[k:k + 200]))
+            self.progress = max(self.progress, min(1.0, (len(found) / max(1, len(todo)))))
+        return found
 
     @staticmethod
     def _build(pkgs, sig, owner=None, workers=1):
@@ -3120,13 +3161,22 @@ class Lookalikes:
         self._rows = None
 
     def _sig(self):
-        return [self.VERSION, BASES_VERSION, INDEX_VERSION, self.model.ins.idx.get("sig")]
+        """What the shapes depend on: the game's own packages and the head meshes the face model reads (custom
+        content that replaces one of those counts; other custom content doesn't), audit SC2. Adding hair or
+        clothes no longer means working out every Sim's shape again."""
+        idx = self.model.ins.idx
+        game = set(idx.get("pkgs", [])[:idx.get("cc_from", 0)])
+        heads = sorted([k, idx["pkgs"][v[0]], v[1], v[2]] for k, v in (idx.get("gmdc") or {}).items()
+                       if HEAD_MESHES.search(k) and v[0] >= idx.get("cc_from", 0))
+        return [self.VERSION, BASES_VERSION, INDEX_VERSION, [s for s in idx.get("sig") or [] if s[0] in game], heads]
 
     def _load(self):
         try:
             with open(self.path, encoding="utf-8") as f:
                 d = json.load(f)
-            self._cache = d["files"] if d.get("sig") == self._sig() else {}
+            # 7.18 and before signed the shapes with the whole index: still good if it's this one
+            old = [self.VERSION, BASES_VERSION, INDEX_VERSION, self.model.ins.idx.get("sig")]
+            self._cache = d["files"] if d.get("sig") in (self._sig(), old) else {}
         except (OSError, ValueError, KeyError, TypeError):
             self._cache = {}
 
@@ -3217,6 +3267,9 @@ class Lookalikes:
             return out
 
 
+HEAD_MESHES = re.compile(r"face_tslocator|arch|^uumod|^uumask")   # the meshes the face model reads for similar faces
+
+
 def _shape_helper_start(gmdc, pkgs, sig, bases_path):
     """In a helper process: a face model of its own, from the parent's install index (just the heads,
     templates and sliders) and the face bases it saved, at Windows' idle priority."""
@@ -3262,7 +3315,7 @@ def _fill_shapes_in_parallel(self, files, progress=None):
         for age, sex in ((3, "f"), (3, "m")):   # the helpers read these from the saved bases file
             self.model.basis(age, sex)
         idx = self.model.ins.idx
-        gmdc = {k: v for k, v in idx["gmdc"].items() if re.search(r"face_tslocator|arch|^uumod|^uumask", k)}
+        gmdc = {k: v for k, v in idx["gmdc"].items() if HEAD_MESHES.search(k)}
         batches = [todo[k::workers * 3] for k in range(workers * 3)]
         done = 0
         with concurrent.futures.ProcessPoolExecutor(
@@ -3282,6 +3335,9 @@ def _fill_shapes_in_parallel(self, files, progress=None):
         return False
 
 
+PAIRS_SAMPLE = 1500   # above this many Sims, how alike counts as "alike" is worked out from this many of them
+
+
 def nearest(shapes, guid, limit=60):
     """[[guid, distance]] of the faces nearest this Sim's, nearest first, and the distances that count as
     very alike / alike / a bit alike in this neighbourhood (the closest 2%, 6% and 15% of all pairs)."""
@@ -3290,6 +3346,8 @@ def nearest(shapes, guid, limit=60):
         return None, None
     near = sorted((math.dist(me, v), g) for g, v in shapes.items() if g != guid)[:limit]
     vals = list(shapes.values())
+    if len(vals) > PAIRS_SAMPLE:   # every pair of thousands of Sims is millions of distances: an even spread of them (SC2)
+        vals = [shapes[g] for g in sorted(shapes)[::-(-len(vals) // PAIRS_SAMPLE)]]
     pairs = sorted(math.dist(vals[i], vals[j]) for i in range(len(vals)) for j in range(i + 1, len(vals)))
     pick = lambda q: pairs[min(len(pairs) - 1, int(q * len(pairs)))] if pairs else 0.0
     return [[g, round(d, 4)] for d, g in near], {"very": round(pick(0.02), 4), "alike": round(pick(0.06), 4), "bit": round(pick(0.15), 4)}

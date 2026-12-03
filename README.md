@@ -1142,6 +1142,19 @@ data folder.
   unless that's turned off for the neighbourhood. Several households on one lot
   are all kept on the map (`homes_more`), and a Sim on another household's lot
   shows as visiting in the Live link.
+- 3D faces and the map at scale (7.19): custom content that's an object or an
+  object recolour (an object definition or MMAT and no Sim part) adds only its
+  colours to the 3D index; mesh-only object files can't be told from hair meshes
+  by their contents, so they're still read. The per-package findings are saved
+  every minute while the index is read, and each batch on a helper process has its
+  own 15-minute limit (a batch that fails is read on one core, the rest kept).
+  Similar faces are signed with the game's own packages and any custom content
+  that replaces a head mesh, so new hair or clothes don't mean working out every
+  Sim's shape again; above 1,500 Sims, the "alike" levels come from an even spread
+  of 1,500 of them. At most two lots are drawn from above at once, a found
+  neighbourhood folder is remembered for 2 seconds, and the Versions list adds up
+  a neighbourhood's size again only when its save changes. The 3D output is the
+  same byte for byte (checked on 417 faces, 179 textures and similar faces).
 - Big custom content collections (7.18): the custom content check reads each
   package by seeking (header, index, then only the parts it looks at), hashes
   whole files 1 MB at a time and doesn't look inside a part over 64 MB, so a

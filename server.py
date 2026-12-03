@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.18"
+VERSION = "7.19"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -462,7 +462,20 @@ class Watcher(threading.Thread):
 
     # ---------- neighborhood backups (zip copies in the tracker's data folder) ----------
     def hood_path(self, key):
-        return next((path for k, _, path in self._hood_dirs() if k == key), None)
+        """A neighbourhood's folder, or None. A found folder is remembered for 2 seconds (audit SC3): a map asks
+        for every lot's picture at once, and each request looked through every neighbourhood folder. Checked to
+        still be there each time; one not found is always looked for again."""
+        now = time.monotonic()
+        paths = self.__dict__.setdefault("_paths_seen", {})
+        got = paths.get(key)
+        if got and now - got[0] < 2 and os.path.isdir(got[1]):
+            return got[1]
+        path = next((path for k, _, path in self._hood_dirs() if k == key), None)
+        if path:
+            if len(paths) > 200:
+                paths.clear()
+            paths[key] = (now, path)
+        return path
 
     def backup_hood(self, key, path=None, auto=False):
         """Back up one neighbourhood now (waits for it). Returns (ok, message)."""

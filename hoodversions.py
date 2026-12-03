@@ -44,6 +44,31 @@ def clean_name(name):
     return name
 
 
+_SIZES, _SIZES_LOCK = {}, threading.Lock()
+
+
+def live_size(path, stamp):
+    """folder_size(path)[0], worked out again only when the save changes (audit SC4): by the tracker's stamp of
+    the last save it read and the neighbourhood file's own time, so a save the tracker hasn't read yet counts too."""
+    try:
+        import sims2data
+        hood_file = sims2data.hood_file(path)
+        mark = (stamp, os.stat(hood_file).st_mtime_ns if hood_file else None, os.stat(path).st_mtime_ns)
+    except OSError:
+        return folder_size(path)[0]
+    key = os.path.normcase(path)
+    with _SIZES_LOCK:
+        got = _SIZES.get(key)
+    if got and got[0] == mark:
+        return got[1]
+    size = folder_size(path)[0]
+    with _SIZES_LOCK:
+        if len(_SIZES) > 500:
+            _SIZES.clear()
+        _SIZES[key] = (mark, size)
+    return size
+
+
 def folder_size(path):
     total = count = 0
     for dirpath, _, files in os.walk(path):
@@ -541,7 +566,7 @@ class Manager:
             if live_path:
                 live = {"key": home, "id": row["id"] if row else None, "name": row["name"] if row else hood_name,
                         "summary": summary, "backups": savebackup.list_backups(self.data_dir, home),
-                        "busy": self.w.backing_up == home, "path": live_path, "size": folder_size(live_path)[0],
+                        "busy": self.w.backing_up == home, "path": live_path, "size": live_size(live_path, self.store.stamp(home)),
                         "history": self.store.version_history(home)}
             out.append({"home": home, "folder": folder, "hood": hood_name, "maxis": self.is_maxis(inst_id, folder, hood_name if hood_name != folder else None),
                         "live": live, "stored": sorted(stored, key=lambda s: -s["created"])})
