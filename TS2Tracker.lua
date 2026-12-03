@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 5).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 6).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -20,7 +20,7 @@
 -- On a lot with more than 40 Sims (a whole neighbourhood on one lot), the household being played is kept first (bridge 5).
 if TS2Extender == nil then return end
 
-local BRIDGE = 5
+local BRIDGE = 6
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -329,6 +329,18 @@ local function pass_json()
     .. ',"seen":' .. int(p[5]) .. ',"frame_max":' .. num(fpass * 1000) .. '}'
 end
 
+-- what the passes over the lot saw, for live.json (its own function: live_lot was past Lua 5.0's 32 upvalues, so the
+-- game refused the whole script in 7.30 and 7.31)
+local function scan_json()
+  local vis = ""
+  for id, t in pairs(visitors) do
+    if vis ~= "" then vis = vis .. "," end
+    vis = vis .. '"' .. int(id) .. '":' .. int(t)
+  end
+  return '{"n":' .. int(scans) .. ',"x":' .. int(scan_x) .. ',"seen":' .. int(scan_seen) .. ',"err":'
+    .. (scan_err and esc(scan_err) or "null") .. ',"visitors":{' .. vis .. '}' .. pass_json() .. '}'
+end
+
 -- on a lot: the clock, the Sims there and their relationships
 local function live_lot()
   local t0 = clock()
@@ -395,14 +407,7 @@ local function live_lot()
   local ms = nil
   if t0 and t1 then ms = (t1 - t0) * 1000 end
   if ms and ms > 8 and every < 30 then every = every + 5 end   -- a big lot: ask less often, so play stays smooth
-  local vis = ""
-  for id, t in pairs(visitors) do
-    if vis ~= "" then vis = vis .. "," end
-    vis = vis .. '"' .. int(id) .. '":' .. int(t)
-  end
-  local sc = '{"n":' .. int(scans) .. ',"x":' .. int(scan_x) .. ',"seen":' .. int(scan_seen) .. ',"err":'
-    .. (scan_err and esc(scan_err) or "null") .. ',"visitors":{' .. vis .. '}' .. pass_json() .. '}'
-  pcall(WriteFile, dir .. "/live.json", base() .. ',"scan":' .. sc .. ',"every":' .. int(every) .. ',"ms":' .. num(ms)
+  pcall(WriteFile, dir .. "/live.json", base() .. ',"scan":' .. scan_json() .. ',"every":' .. int(every) .. ',"ms":' .. num(ms)
     .. ',"frame_max":' .. num(fmax * 1000) .. ',"clock":{' .. g .. '},"sims":[' .. list .. '],"rels":[' .. rels .. ']}')
   fmax = 0
 end

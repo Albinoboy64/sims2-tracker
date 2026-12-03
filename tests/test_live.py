@@ -197,6 +197,29 @@ class BridgeScriptTest(unittest.TestCase):
             self.assertNotIn(lib, code)   # the game's Lua may not have these
 
     @unittest.skipIf(lua51 is None, "lupa isn't installed (a dev-only Lua checker)")
+    def test_no_function_has_more_upvalues_than_the_games_lua_allows(self):
+        """The game runs Lua 5.0: a function using more than 32 outside locals makes it refuse the whole script, with
+        no message (bridges 4 and 5, in 7.30 and 7.31, never loaded). The tests' Lua 5.1 allows 60, so count them."""
+        import luaups
+        L = lua51.LuaRuntime(encoding=None)
+        with open(LUA, "rb") as f:
+            dump = L.eval("function(s) return string.dump(loadstring(s)) end")(f.read())
+        ups = luaups.upvalues(dump)
+        self.assertGreater(len(ups), 20, "every function was read")
+        over = [(line, n) for line, n in ups if n > luaups.LUA50_MAX_UPVALUES]
+        self.assertEqual(over, [], "functions (by the line they start on) past Lua 5.0's 32 upvalues")
+
+    def test_the_upvalue_counter_reads_a_known_case(self):
+        if lua51 is None:
+            self.skipTest("lupa isn't installed (a dev-only Lua checker)")
+        import luaups
+        L = lua51.LuaRuntime(encoding=None)
+        src = b"local " + b", ".join(b"a%d" % i for i in range(33)) + b"\nlocal function f()\n  return " \
+            + b" + ".join(b"a%d" % i for i in range(33)) + b"\nend\nlocal function g() return a1 end\n"
+        ups = luaups.upvalues(L.eval("function(s) return string.dump(loadstring(s)) end")(src))
+        self.assertEqual(sorted(n for _, n in ups), [0, 1, 33])
+
+    @unittest.skipIf(lua51 is None, "lupa isn't installed (a dev-only Lua checker)")
     def test_bridge_in_a_pretend_game(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)

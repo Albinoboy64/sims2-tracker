@@ -770,7 +770,7 @@ save made while the tracker happens to be reading can't be held up by it.
   come from it, so a remake or a megahood doesn't get a long false list under
   "Since the neighbourhood was new".
 - **Lots and apartment buildings with a lot of Sims:** the Live link follows up to
-  40 Sims on a lot. Since 7.31 the household you're playing always comes first.
+  40 Sims on a lot. Since 7.32 the household you're playing always comes first.
 - **Story Progression and other mods that change households you aren't playing:**
   History marks those changes, and the Health check has a switch for leaving such
   births out of challenge scores.
@@ -813,10 +813,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   was tried on the EA app's Ultimate Collection on 2 December 2026, the game
   closed before its window opened (**↩ Undo** put it right); the Live link went
   in at the same time, so it isn't known which caused it.
-- **Live link 4** (7.30) spreads its look over the lot across many frames. It has
-  been checked in a pretend game in the tests, but not yet timed in the real game.
-  The same goes for Live link 5 (7.31), which keeps the played household first on
-  a lot with more than 40 Sims.
+- **Live link 6** (7.32) spreads its look over the lot across many frames and keeps
+  the played household first on a lot with more than 40 Sims. It has been checked
+  in a pretend game in the tests, but not yet timed in the real game. The Live link
+  in 7.30 and 7.31 (versions 4 and 5) didn't start in the game at all: if you
+  updated it in one of those, update it again.
 - **Apartments:** which files the game saves when an apartment household is
   played hasn't been checked in the game. With the Live link in, the household the
   game was playing counts as played; without it, each unit's own lot file is used.
@@ -1028,7 +1029,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   tiles and about 2 ms each, where bridge 3 asked about every tile (up to
   128 x 128) in a single frame every 30 seconds. `live.json` then also has the
   last pass's time (`scan.pass`: in all and its longest slice, in ms) and the
-  longest frame since the last write (`frame_max`). Bridge 5 (7.31) reads a
+  longest frame since the last write (`frame_max`). The game's Lua is 5.0, which
+  refuses a whole script if any function uses more than 32 upvalues (5.1 allows
+  60): bridges 4 and 5 had 34 in one function and never loaded, with no message
+  (found in game on 3 December 2026). Bridge 6 (7.32) is the same with that
+  function split, and `tests/test_live.py` counts every function's upvalues.
+  Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of
   another Sim. The tracker also uses the `lot_ready` lines when it counts plays:
