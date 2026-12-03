@@ -160,3 +160,80 @@ class DataCopiesTests(unittest.TestCase):
         import db
         names = ["tracker-2026-09-01.db", "tracker-2026-11-01.db", "tracker-2026-11-20.db", "tracker-2026-12-01.db"]
         self.assertEqual(db.keep_copies(names), ["tracker-2026-11-01.db", "tracker-2026-11-20.db", "tracker-2026-12-01.db"])
+
+
+class FolderNames(TempCase):
+    """Audit WC1 (7.15): two neighbourhood folders whose names differ only in characters a backup folder name can't
+    hold ("Ä001" and "Ö001", "N 001" and "N-001") shared one backup folder before, and keeping the newest could then
+    delete the other one's backups."""
+
+    def zip_in(self, folder, name, t):
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, name)
+        with open(path, "wb") as f:
+            f.write(b"PK")
+        os.utime(path, (t, t))
+        return path
+
+    def test_every_neighbourhood_gets_its_own_folder_and_plain_names_keep_theirs(self):
+        self.assertEqual(savebackup.folder_name("1~N001"), "1-N001", "unchanged for plain folder names")
+        self.assertEqual(savebackup.folder_name("shelf~20261203-101500-ab12"), "shelf-20261203-101500-ab12")
+        keys = ["1~Ä001", "1~Ö001", "1~N 001", "1~N-001", "1~N_001", "2~Ä001"]
+        names = [savebackup.folder_name(k) for k in keys]
+        self.assertEqual(len(set(names)), len(keys), names)
+        self.assertTrue(savebackup.folder_name("1~Ä001").startswith("1--001-"))
+        self.assertEqual(savebackup.copy_folder_for("X:\\usb", "1~Ä001"),
+                         os.path.join("X:\\usb", savebackup.COPY_NAME, savebackup.folder_name("1~Ä001")))
+
+    def test_an_old_folder_moves_to_its_new_name_once(self):
+        root = os.path.join(self.data, savebackup.ROOT_NAME)
+        old = self.zip_in(os.path.join(root, "1--001"), "Ä 2026-12-01 10.00.zip", 1000)
+        self.assertEqual(savebackup.migrate_names(root, ["1~Ä001", "1~N001"]), 1)
+        self.assertFalse(os.path.exists(old))
+        self.assertEqual([b["name"] for b in savebackup.list_backups(self.data, "1~Ä001")], ["Ä 2026-12-01 10.00.zip"])
+        self.assertEqual(savebackup.migrate_names(root, ["1~Ä001", "1~N001"]), 0, "only once")
+
+    def test_a_folder_two_neighbourhoods_shared_is_read_by_both_and_cleared_by_neither(self):
+        root = os.path.join(self.data, savebackup.ROOT_NAME)
+        shared = os.path.join(root, "1--001")
+        self.zip_in(shared, "Ä 2026-12-01 10.00.zip", 1000)
+        self.zip_in(shared, "Ö 2026-12-01 11.00.zip", 2000)
+        self.assertEqual(savebackup.migrate_names(root, ["1~Ä001", "1~Ö001"]), 0)
+        self.assertTrue(savebackup.is_shared(shared))
+        for key in ("1~Ä001", "1~Ö001"):
+            got = savebackup.list_backups(self.data, key)
+            self.assertEqual(sorted(b["name"] for b in got), ["Ä 2026-12-01 10.00.zip", "Ö 2026-12-01 11.00.zip"])
+            self.assertTrue(all(b.get("shared") for b in got))
+            self.assertEqual(savebackup.backup_path(self.data, key, "Ö 2026-12-01 11.00.zip"), os.path.join(shared, "Ö 2026-12-01 11.00.zip"))
+            self.assertEqual(savebackup.list_backups(self.data, key, own_only=True), [])
+        # a new backup of either goes in its own folder and clears out only its own older ones
+        hood = make_hood(self.hoods_dir, "N001")
+        for _ in range(2):
+            name = savebackup.make_backup(hood, self.data, "1~Ö001", "Ö", keep=1)
+            t = time.time() - 5000 + len(os.listdir(savebackup.folder_for(self.data, "1~Ö001")))
+            os.utime(os.path.join(savebackup.folder_for(self.data, "1~Ö001"), name), (t, t))
+        self.assertEqual(len(savebackup.list_backups(self.data, "1~Ö001", own_only=True)), 1)
+        self.assertEqual(sorted(e for e in os.listdir(shared) if e.endswith(".zip")), ["Ä 2026-12-01 10.00.zip", "Ö 2026-12-01 11.00.zip"],
+                         "nothing in the shared folder is cleared out")
+
+    def test_a_plain_name_that_shared_its_folder_never_clears_it_out(self):
+        """'N-001' kept its folder name, but 'N 001' used the same one before 7.15."""
+        root = os.path.join(self.data, savebackup.ROOT_NAME)
+        shared = os.path.join(root, "1-N-001")
+        self.zip_in(shared, "Other 2026-12-01 10.00.zip", 1000)
+        savebackup.migrate_names(root, ["1~N-001", "1~N 001"])
+        self.assertTrue(savebackup.is_shared(shared))
+        self.assertEqual(savebackup.folder_for(self.data, "1~N-001"), shared, "the plain name keeps its folder")
+        hood = make_hood(self.hoods_dir, "N001")
+        for _ in range(3):
+            name = savebackup.make_backup(hood, self.data, "1~N-001", "Plain", keep=1)
+            t = time.time() - 5000 + len(os.listdir(shared))
+            os.utime(os.path.join(shared, name), (t, t))
+        self.assertIn("Other 2026-12-01 10.00.zip", os.listdir(shared), "the other neighbourhood's backup is never cleared out")
+        self.assertEqual(len([n for n in os.listdir(shared) if n.endswith(".zip")]), 4)
+
+    def test_the_second_backup_drive_follows(self):
+        copy_root = os.path.join(self.tmp, "usb", savebackup.COPY_NAME)
+        old = self.zip_in(os.path.join(copy_root, "1--001"), "Ä 2026-12-01 10.00.zip", 1000)
+        self.assertEqual(savebackup.migrate_names(copy_root, ["1~Ä001"]), 1)
+        self.assertTrue(os.path.isfile(os.path.join(copy_root, savebackup.folder_name("1~Ä001"), os.path.basename(old))))

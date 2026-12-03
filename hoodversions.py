@@ -805,7 +805,7 @@ class Manager:
     def _backup_file(self, key, name):
         if name not in {b["name"] for b in savebackup.list_backups(self.data_dir, key)}:
             raise ValueError("That backup isn't there any more.")
-        return os.path.join(savebackup.folder_for(self.data_dir, key), name)
+        return savebackup.backup_path(self.data_dir, key, name)
 
     # ---------- quick changes (no files moved) ----------
     def rename(self, key, name):

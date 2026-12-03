@@ -3,6 +3,7 @@ data folder. Read-only towards the game: files are only ever read from the game'
 
 To restore one, close the game and unzip it into the game's Neighborhoods folder
 (the zip holds the neighbourhood's own folder, e.g. "N001")."""
+import hashlib
 import os
 import re
 import shutil
@@ -25,9 +26,85 @@ def _newest_change(folder):
     return latest, count, size
 
 
+_PLAIN = re.compile(r"[A-Za-z0-9_-]*")
+SHARED_MARK = "Shared by more than one neighbourhood.txt"
+
+
+def _old_name(key):
+    """The folder name every version before 7.15 used: anything but letters, digits, _ and - became "-", so "1~Ä001"
+    and "1~Ö001" (or "1~N 001" and "1~N-001") shared one folder (audit WC1)."""
+    return re.sub(r"[^A-Za-z0-9_-]", "-", key)
+
+
+def folder_name(key):
+    """The backup folder's name for a key ("<game folder id>~<neighbourhood folder>", or "shelf~<id>"). A plain
+    folder name keeps its old name exactly; any other gets 8 characters of the key's SHA-256 added, so two
+    neighbourhoods can never share a folder."""
+    if _PLAIN.fullmatch(key.partition("~")[2]):
+        return _old_name(key)
+    return _old_name(key) + "-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:8]
+
+
 def folder_for(data_dir, key):
     """Each neighbourhood (in each game folder) gets its own backup folder."""
-    return os.path.join(data_dir, ROOT_NAME, re.sub(r"[^A-Za-z0-9_-]", "-", key))
+    return os.path.join(data_dir, ROOT_NAME, folder_name(key))
+
+
+def _shared(root, key):
+    """The folder this key shared with another neighbourhood before 7.15, if it's still there: read, never cleared out."""
+    if folder_name(key) == _old_name(key):
+        return None
+    old = os.path.join(root, _old_name(key))
+    return old if os.path.isfile(os.path.join(old, SHARED_MARK)) else None
+
+
+def is_shared(folder):
+    return os.path.isfile(os.path.join(folder, SHARED_MARK))
+
+
+def migrate_names(root, keys, log=None):
+    """Once, at start: move each pre-7.15 backup folder to its key's new name. A folder more than one known key used
+    stays where it is, marked, so every neighbourhood that used it still reads its backups and none of them clears it
+    out. Renames inside one folder only (one step each, so nothing is half-moved); never overwrites. Returns the
+    number of folders moved."""
+    groups = {}
+    for k in set(keys):
+        groups.setdefault(_old_name(k), set()).add(k)
+    moved = 0
+    for old, ks in groups.items():
+        renamed = [k for k in ks if folder_name(k) != old]
+        src = os.path.join(root, old)
+        if not renamed or not os.path.isdir(src) or is_shared(src):
+            continue
+        if len(ks) == 1 and not os.path.exists(os.path.join(root, folder_name(renamed[0]))):
+            try:
+                os.rename(src, os.path.join(root, folder_name(renamed[0])))
+                moved += 1
+                if log:
+                    log("Backup folder %s renamed to %s (audit WC1)", old, folder_name(renamed[0]))
+                continue
+            except OSError as e:
+                if log:
+                    log("Couldn't rename backup folder %s (%s); kept it as a shared folder", old, e)
+        try:   # used by more than one neighbourhood (or couldn't be moved): keep it, read by all, cleared by none
+            with open(os.path.join(src, SHARED_MARK), "w", encoding="utf-8") as f:
+                f.write("Before Sims 2 Tracker 7.15, more than one neighbourhood kept its backups in this folder:\n"
+                        + "".join(f"  {k}\n" for k in sorted(ks))
+                        + "The tracker still shows them, and never clears this folder out. Delete backups here yourself "
+                          "from Versions & backups if you don't need them.\n")
+        except OSError as e:
+            if log:
+                log("Couldn't mark shared backup folder %s: %s", old, e)
+    return moved
+
+
+def backup_path(data_dir, key, name):
+    """Where a listed backup is: the neighbourhood's own folder, or a folder it shared before 7.15."""
+    own = os.path.join(folder_for(data_dir, key), name)
+    if os.path.isfile(own):
+        return own
+    old = _shared(os.path.join(data_dir, ROOT_NAME), key)
+    return os.path.join(old, name) if old and os.path.isfile(os.path.join(old, name)) else own
 
 
 KEPT_MARK = " (kept)"
@@ -86,16 +163,26 @@ def _made(name, mtime):
     return mtime
 
 
-def list_backups(data_dir, key):
-    folder = folder_for(data_dir, key)
-    out = []
-    try:
-        for e in os.scandir(folder):
-            if e.is_file() and e.name.endswith(".zip"):
-                st = e.stat()
-                out.append({"name": e.name, "size": st.st_size, "made": st.st_mtime, "order": _made(e.name, st.st_mtime)})
-    except OSError:
-        pass
+def list_backups(data_dir, key, own_only=False):
+    """Newest first. With own_only, just the neighbourhood's own folder (what clearing out may touch); otherwise also
+    a folder it shared with another neighbourhood before 7.15 (those entries have "shared": True)."""
+    folders = [folder_for(data_dir, key)]
+    shared = None if own_only else _shared(os.path.join(data_dir, ROOT_NAME), key)
+    if shared:
+        folders.append(shared)
+    out, seen = [], set()
+    for folder in folders:
+        try:
+            for e in os.scandir(folder):
+                if e.is_file() and e.name.endswith(".zip") and e.name not in seen:
+                    seen.add(e.name)
+                    st = e.stat()
+                    b = {"name": e.name, "size": st.st_size, "made": st.st_mtime, "order": _made(e.name, st.st_mtime)}
+                    if folder == shared:
+                        b["shared"] = True
+                    out.append(b)
+        except OSError:
+            pass
     return sorted(out, key=lambda b: b["order"], reverse=True)
 
 
@@ -111,8 +198,10 @@ SAFETY_KEEP = 3   # "kept" and "before restoring" backups: the newest 3 of each 
 def _trim_safety(data_dir, key):
     from hoodversions import recycle
     dest = folder_for(data_dir, key)
+    if is_shared(dest):   # another neighbourhood's backups are in here too (before 7.15): never cleared out
+        return
     for kind in (is_kept, lambda n: "(before restoring)" in n):
-        extra = [b for b in list_backups(data_dir, key) if kind(b["name"])][SAFETY_KEEP:]
+        extra = [b for b in list_backups(data_dir, key, own_only=True) if kind(b["name"])][SAFETY_KEEP:]
         for b in extra:
             try:
                 recycle(os.path.join(dest, b["name"]))
@@ -182,8 +271,10 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progres
         if os.path.exists(tmp):
             os.remove(tmp)
     # Only the usual backups are cleared out; one made just before a restore stays until you delete it.
-    usual = [b for b in list_backups(data_dir, key) if not is_safety(b["name"])]
+    usual = [b for b in list_backups(data_dir, key, own_only=True) if not is_safety(b["name"])]
     doomed = [b for b in usual[max(1, keep):] if b["name"] != name]   # never the one just made
+    if is_shared(dest):   # another neighbourhood's backups are in here too (before 7.15): never cleared out
+        doomed = []
     if doomed and check and len(usual) > 1 and usual[0]["name"] == name:
         prev = usual[1]
         reason = None
@@ -214,7 +305,7 @@ COPY_NAME = "Sims 2 Tracker Backups"
 
 
 def copy_folder_for(copy_root, key):
-    return os.path.join(copy_root, COPY_NAME, re.sub(r"[^A-Za-z0-9_-]", "-", key))
+    return os.path.join(copy_root, COPY_NAME, folder_name(key))
 
 
 def copy_out(zip_path, copy_root, key, keep=1):
@@ -242,7 +333,7 @@ def copy_out(zip_path, copy_root, key, keep=1):
             os.remove(tmp)
     zips = sorted((e for e in os.scandir(dest) if e.is_file() and e.name.endswith(".zip") and not is_safety(e.name)),
                   key=lambda e: e.stat().st_mtime, reverse=True)
-    for old in zips[max(1, keep):]:
+    for old in ([] if is_shared(dest) else zips[max(1, keep):]):
         try:
             os.remove(old.path)
         except OSError:

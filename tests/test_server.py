@@ -317,6 +317,26 @@ class ServerTests(TempCase):
         code, body = self.req("POST", "/api/versions", {"action": "tidy", "what": "orphans"})
         self.assertEqual((code, body["moved"], os.path.exists(lost), os.path.exists(dest)), (200, 1, False, True))
 
+    def test_a_backup_folder_two_neighbourhoods_shared_is_kept_by_tidy(self):
+        """Audit WC1 (7.15): at start the old shared folder is marked, not moved; Tidy's "neighbourhoods that are
+        gone" leaves it alone, and each neighbourhood's backups list shows it."""
+        import os
+        import server
+        import savebackup
+        from helpers import make_hood
+        for code in ("Ä001", "Ö001"):
+            make_hood(self.hoods_dir, code)
+        inst = self.home.split("~")[0]
+        shared = os.path.join(self.data, savebackup.ROOT_NAME, f"{inst}--001")
+        os.makedirs(shared)
+        open(os.path.join(shared, "Ä 2026-12-01 10.00.zip"), "wb").close()
+        watcher = self.httpd.app.watcher
+        self.assertEqual(sorted(k.split("~")[1] for k, _, _ in watcher._hood_dirs() if k.split("~")[1] != self.CODE), ["Ä001", "Ö001"])
+        server.migrate_backup_names(self.store, watcher)
+        self.assertTrue(savebackup.is_shared(shared))
+        code, body = self.req("POST", "/api/versions", {"action": "tidy", "what": "orphans"})
+        self.assertEqual((code, body["moved"], os.path.isfile(os.path.join(shared, "Ä 2026-12-01 10.00.zip"))), (200, 0, True))
+
     def test_tidy_goes_on_past_a_file_it_cant_move(self):
         """Audit SV12: the first file that couldn't go to the Recycle Bin stopped Tidy with a server error."""
         import os

@@ -651,6 +651,15 @@ each version and backup is kept.
   own data and more, with tidy-up buttons for older kept backups and backups of
   neighbourhoods that are gone (to the Recycle Bin).
 
+  Each neighbourhood has its own backup folder. Before 7.15, two neighbourhood
+  folders whose names differed only in letters other than plain A to Z, digits,
+  `_` and `-` (such as `Ä001` and `Ö001`) shared one, and clearing out older
+  backups of one could remove the other's. Since 7.15 such a name gets a short
+  code added to its backup folder's name, and an old folder moves to it the next
+  time the tracker starts (on the second backup drive too). A folder more than
+  one neighbourhood already shared stays where it is with a note inside: both
+  neighbourhoods still list its backups, and it's never cleared out.
+
   The backup settings (automatic backups, how many to keep, a second copy on
   another drive or OneDrive) are on the Settings tab.
 - Swapping, restoring and storing only work while The Sims 2 is closed.

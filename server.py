@@ -58,7 +58,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.14"
+VERSION = "7.15"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2525,7 +2525,7 @@ class Handler(BaseHTTPRequestHandler):
             for k, b in enumerate(backups):
                 self.app.map_jobs[hood] = [k, len(backups)]
                 try:
-                    st = hoodmap.state_from_backup(os.path.join(savebackup.folder_for(self.watcher.data_dir, hood), b["name"]))
+                    st = hoodmap.state_from_backup(savebackup.backup_path(self.watcher.data_dir, hood, b["name"]))
                 except Exception as e:  # noqa: BLE001 - a damaged backup is left out
                     log.warning("Map: couldn't read backup %s: %s", b["name"], e)
                     st = None
@@ -2575,7 +2575,7 @@ class Handler(BaseHTTPRequestHandler):
             out.append({"from": "now", "at": os.path.getmtime(now)})
         for b in savebackup.list_backups(self.watcher.data_dir, hood):
             try:
-                with zipfile.ZipFile(os.path.join(savebackup.folder_for(self.watcher.data_dir, hood), b["name"])) as z:
+                with zipfile.ZipFile(savebackup.backup_path(self.watcher.data_dir, hood, b["name"])) as z:
                     if any(n.lower().endswith(f"/lots/{prefix.lower()}_lot{lot}.package") for n in z.namelist()):
                         out.append({"from": b["name"], "at": b["order"]})
             except (OSError, zipfile.BadZipFile):
@@ -2904,7 +2904,7 @@ class Handler(BaseHTTPRequestHandler):
                     if src == "now":
                         img = hoodmap.lot_picture(sims2data.Package(os.path.join(folder or "", "Lots", f"{prefix}_Lot{lot}.package")))
                     elif src in {b["name"] for b in savebackup.list_backups(self.watcher.data_dir, hood)}:
-                        img = hoodmap.picture_from_backup(os.path.join(savebackup.folder_for(self.watcher.data_dir, hood), src), lot)
+                        img = hoodmap.picture_from_backup(savebackup.backup_path(self.watcher.data_dir, hood, src), lot)
                     else:
                         img = None
                 except (OSError, ValueError, zipfile.BadZipFile, struct.error):
@@ -3025,7 +3025,9 @@ class Handler(BaseHTTPRequestHandler):
         watched game folder right now, or a stored version. Anything else is "gone"."""
         d = self.watcher.data_dir
         keys = [h["id"] for h in self.store.hoods()] + [k for k, _, _ in self.watcher._hood_dirs()]             + [hoodversions.shelf_key(v["id"]) for v in self.store.versions()]
-        return {os.path.basename(savebackup.folder_for(d, k)) for k in keys}
+        # a folder neighbourhoods shared before 7.15 is theirs too (audit WC1)
+        return {n for k in keys for n in (savebackup.folder_name(k), savebackup._old_name(k))
+                if n == savebackup.folder_name(k) or savebackup.is_shared(os.path.join(d, savebackup.ROOT_NAME, n))}
 
     def _space(self, fresh=False):
         """What uses room in the tracker's data folder (worked out at most once a minute), and how much is free."""
@@ -3186,7 +3188,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "That backup isn't there any more."})
                 if vm.job.get("running") or self.watcher.backing_up == key:
                     return self._send(409, {"error": "Please wait until the change that's running has finished."})
-                hoodversions.recycle(os.path.join(savebackup.folder_for(self.watcher.data_dir, key), backup))
+                hoodversions.recycle(savebackup.backup_path(self.watcher.data_dir, key, backup))
                 last = self.watcher.backup_result.get(key)
                 if savebackup.is_kept(backup) and last and last.get("kept"):
                     last.pop("kept")   # the notice about the kept backup goes with it
@@ -3426,7 +3428,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self._send(404, {"error": "That backup isn't there any more."})
                     try:
                         with self.watcher.compare_lock:
-                            old = savebackup.read_backup(os.path.join(savebackup.folder_for(self.watcher.data_dir, hood), name),
+                            old = savebackup.read_backup(savebackup.backup_path(self.watcher.data_dir, hood, name),
                                                          self.watcher.data_dir)
                     except (ValueError, zipfile.BadZipFile) as e:
                         return self._send(400, {"error": str(e) if isinstance(e, ValueError) else "That backup file is damaged."})
@@ -3567,6 +3569,24 @@ def claim_port(port=None, first=DEFAULT_PORT, tries=78, home=None, settle=5.0):
     return None, None
 
 
+def migrate_backup_names(store, watcher):
+    """Audit WC1 (7.15): backup folders of neighbourhoods whose folder names differ only in other characters
+    (Ä001 and Ö001) no longer share one folder. Each pre-7.15 folder moves to its own name once, here and on the
+    second backup drive; one that more than one neighbourhood used stays, read by all and cleared by none."""
+    try:
+        keys = ([h["id"] for h in store.hoods()] + [k for k, _, _ in watcher._hood_dirs()]
+                + [hoodversions.shelf_key(v["id"]) for v in store.versions()])
+        roots = [os.path.join(watcher.data_dir, savebackup.ROOT_NAME)]
+        copy_root = store.setting("backup_copy_dir")
+        if copy_root and os.path.isdir(os.path.join(copy_root, savebackup.COPY_NAME)):
+            roots.append(os.path.join(copy_root, savebackup.COPY_NAME))
+        for root in roots:
+            if os.path.isdir(root):
+                savebackup.migrate_names(root, keys, log.info)
+    except Exception:  # noqa: BLE001 - never stops the tracker starting; the old names still read as before
+        log.exception("Couldn't check the backup folder names")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Live Sims 2 neighbourhood tracker")
     ap.add_argument("folders", nargs="*", help="extra Sims 2 folders to watch (found automatically otherwise)")
@@ -3619,6 +3639,7 @@ def main():
         UPDATER.cleanup()   # this version started: tidy up after the last update
     watcher = Watcher(store, data_dir, args.folders)
     watcher.versions = hoodversions.Manager(store, data_dir, watcher, lambda: game_start_time() is not None)
+    migrate_backup_names(store, watcher)
     if args.no_deep_scan:
         watcher.deep["last"] = time.time()
     watcher.idle_limit = args.exit_when_idle or None
