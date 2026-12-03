@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.20"
+VERSION = "7.21"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -231,6 +231,17 @@ def forget_game_caches(app=None):
     gamemods._cache.clear()
     if app is not None:
         app.packs_cache = (0.0, None)
+
+
+def copy_of(folder, path):
+    """The name a neighbourhood folder's own files carry when it isn't the folder's (GH8): "N001" for a folder
+    "N001 - Copy" made in Windows. Players' guides agree the game only uses a copied neighbourhood once the folder
+    and every file in it are renamed to one new name, so such a folder is most likely a backup the game doesn't
+    load (or loads empty). Labelled only; it's still read like any other."""
+    if not path:
+        return None
+    pre = sims2data.file_prefix(path)
+    return pre if pre and pre.upper() != str(folder).upper() else None
 
 
 def games_list(store):
@@ -2794,7 +2805,7 @@ class Handler(BaseHTTPRequestHandler):
                                   "stored": stored.get(h["id"], 0), "maxis": self.watcher.versions.is_maxis(h["instance"], h["folder"], h.get("name") if h.get("name") != h["folder"] else None),
                                   "backups": len(bks := savebackup.list_backups(self.watcher.data_dir, h["id"])),
                                   "last_backup": bks[0]["made"] if bks else None,
-                                  "areas": self._areas(h, paths.get(h["id"]))})
+                                  "areas": self._areas(h, paths.get(h["id"])), "copy_of": copy_of(h["folder"], paths.get(h["id"]))})
                 # Neighborhoods that are only stored in the tracker right now (none of them in the game),
                 # e.g. just after a Fresh Maxis Start, before the game has built the new copy.
                 live_ids = {h["id"] for h in self.store.hoods()}

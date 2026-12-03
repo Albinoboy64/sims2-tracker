@@ -834,6 +834,12 @@
       const gm = gmManageHtml({...fbState[current], bridge: {installed: true, live: {seen: Date.now() / 1000}}, backups: [{name: "20261202-101500", version: "1.0.0"}]});
       ok(/data-gm="undo"/.test(gm) && /data-gm="bridge-off"/.test(gm) && /Reinstall the latest/.test(gm), "Game mods: undo, the bridge and reinstall");
       ok(/Update the Live link/.test(gmManageHtml({...fbState[current], bridge: {installed: true, current: false}, backups: []})), "an older bridge can be updated");
+      const lc = {...fbState[current], legacy: true, ikea: false, links: {fixer: "https://github.com/x/The-Sims-2-Legacy-Collection-Fixer"}, backups: []};
+      ok(/can't be undone/.test(gmManageHtml(lc)) && /IKEA Home Stuff isn't in this copy/.test(gmManageHtml(lc)) && /Legacy-Collection-Fixer/.test(gmManageHtml(lc)), "Game mods: the Fixer, linked with its warnings");
+      ok(!/Legacy Collection Fixer/.test(gmManageHtml({...lc, legacy: false})), "the Fixer only for the Legacy Collection");
+      ok(/Put TS2 Extender right/.test(gmManageHtml({...lc, fixer: true, note: {kind: "fixer", loaders: ["wininet.dll", "winmm.dll"]}})), "after the Fixer: put TS2 Extender right");
+      fbState[current] = {...base, fix: "extender", extender: true, note: {kind: "fixer", loaders: ["wininet.dll", "winmm.dll"]}}; renderModsNote();
+      ok(/second loader/.test(q("#modsNote").textContent), "the main-screen note after the Fixer");
       fbState[current] = {...base, fix: null, note: {kind: "install"}, snoozed: true}; renderModsNote();
       eq(q("#modsNote").innerHTML, "", "Not now hides it");
       ok(/Ctrl\+Shift\+C/.test(gmHowHtml(base)) && /\.LC\.zip/.test(gmHowHtml(base)), "Show me how");

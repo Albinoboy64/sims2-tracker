@@ -1927,6 +1927,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.21", ["On the Legacy Collection, Custom content, Game mods links to the Legacy Collection Fixer, which puts back IKEA Home Stuff and the cut radio songs, with what to know before you run it.",
+            "After the Fixer, the tracker offers to put TS2 Extender right: the Fixer brings an older version and a second loader.",
+            "A neighbourhood folder copied in Windows (such as \"N001 - Copy\") is labelled as probably a copy, since the game most likely doesn't load it."],
+    []],
   ["7.20", ["Behind the scenes only: the release and test tools are safer. Nothing changes in the tracker itself."],
     []],
   ["7.19", ["Big Downloads folders slow the 3D faces less: furniture and other objects aren't read for them, and a first look that's stopped halfway carries on where it left off.",
@@ -2703,6 +2707,7 @@ async function loadHoods() {
 }
 /* "2 backups · 1 other version" under each neighbourhood's name. */
 function hoodCounts(h, long) {
+  if (h.copy_of && !long) return `probably a copy of ${h.copy_of}`;
   const b = h.backups || 0, v = h.stored || 0;
   const bk = b ? `${b} backup${b === 1 ? "" : "s"}${h.last_backup ? `, last ${ago(h.last_backup)}` : ""}` : (long ? "No backups yet" : "no backups");
   const vs = v ? `${v} other version${v === 1 ? "" : "s"}${long ? " stored in the tracker" : ""}` : "";
@@ -2719,6 +2724,7 @@ function renderHoods() {
     + `<button class="loc-item" data-act="settings"><span aria-hidden="true">⚙</span><span><b>Manage game folders</b></span></button>`;
   $("#hoods").innerHTML = hoodsIn(curLoc).map(h => `<button class="hood${h.id === current ? " on" : ""}${h.status === "missing" ? " missing" : ""}" data-id="${esc(h.id)}"`
     + (h.id === current ? ` aria-current="page"` : "")
+    + (h.copy_of ? ` title="${esc(`Its files are named ${h.copy_of}, not after this folder (${h.folder}). The game only uses a copied neighbourhood once the folder and all its files have one new name, so this is most likely a backup copy the game doesn't load.`)}"` : "")
     + ` aria-description="${esc(hoodCounts(h, true))}. Right-click for quick actions.">`
     + (h.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph" aria-hidden="true">${esc([...(h.name || "")][0] || "")}</span>`)
     + `<span class="hood-txt">${esc(hoodLabel(h))}<span class="hood-sub">${esc(hoodCounts(h))}</span></span>${(healthSummary.hoods[h.id] || {}).warn ? '<span class="warn-dot" title="The health check found something worth a look"><span class="sr">health check: worth a look</span></span>' : ""}</button>`).join("")
@@ -7604,7 +7610,19 @@ function gmManageHtml(gm) {
   }
   const undo = (gm.backups || []).filter(x => !x.undone);
   if (undo.length) h += `<p>${undo.map(x => b("undo", `↩ Undo the install of ${esc(x.version || "TS2 Extender")} (${esc(when(gmTime(x.name)))})…`, ` data-backup="${esc(x.name)}"`)).join(" ")}</p>`;
-  return h;
+  return h + gmFixerHtml(gm);
+}
+/* The Legacy Collection Fixer: a link only (it can't be undone), then putting TS2 Extender right after it. */
+function gmFixerHtml(gm) {
+  if (!gm.legacy) return "";
+  const n = gm.note || {}, link = `<a href="${esc(gm.links?.fixer || "")}" target="_blank" rel="noopener noreferrer">The Sims 2 Legacy Collection Fixer</a>`;
+  if (gm.fixer) return `<h4>Legacy Collection Fixer</h4><p>Found in this game (its extra store items are in the base game's catalogue).`
+    + (n.kind === "fixer" ? ` It put in its own, older TS2 Extender${(n.loaders || []).length > 1 ? `, and your game now has two loaders (${n.loaders.map(esc).join(" and ")}), so TS2 Extender may load twice` : ""}.
+      <button class="btn small" type="button" data-gm="doit">Put TS2 Extender right…</button>` : "") + `</p>`;
+  return `<h4>Legacy Collection Fixer</h4><p>${gm.ikea === false ? "IKEA Home Stuff isn't in this copy: EA leaves it out of the Legacy Collection. " : ""}${link}, a free community tool, puts back IKEA Home Stuff and the radio songs EA cut.
+    The tracker doesn't run it for you: you download it and run it yourself.</p>
+    <p class="hint">Before you run it: it can't be undone, because it keeps no copies of the files it replaces. Steam's file check or the EA app's repair takes it back out.
+    Its graphics files (DXVK) don't work with AMD graphics cards. It also puts in an older TS2 Extender and a second loader; afterwards, this section offers to put TS2 Extender right, with Undo.</p>`;
 }
 const gmTime = name => { const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/.exec(name || ""); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() / 1000 : 0; };
 function ccHtml(r) {
@@ -7809,7 +7827,7 @@ async function renderCopiesBox(r) {
       <div class="path">${g.exists ? esc(packWords(g.packs)) + " · " : "Not found right now (a drive that isn't plugged in?) · "}${g.found === "added" ? "added by you" : "found automatically"}`
       + ` · ${g.last_seen ? "seen running " + esc(when(g.last_seen)) : "not seen running yet"}`
       + (g.exists && g.saves === false ? " · no save folder yet (the game makes it the first time it starts)" : "") + `<br>${esc(g.root)}</div>`
-      + (g.ikea === false ? `<p class="hint" style="margin:4px 0 0">IKEA Home Stuff isn't in this copy. EA leaves it out of the Legacy Collection.</p>` : "")
+      + (g.ikea === false ? `<p class="hint" style="margin:4px 0 0">IKEA Home Stuff isn't in this copy. EA leaves it out of the Legacy Collection. The Legacy Collection Fixer can put it back: see Custom content, Game mods.</p>` : "")
       + (g.registry?.missing?.length ? `<p class="hint" style="margin:4px 0 0">Windows' record of this copy lists ${esc(g.registry.missing.join(", "))}, but the tracker can't find ${g.registry.missing.length === 1 ? "its folder" : "their folders"}.</p>` : "")
       + (g.registry?.not_listed?.length ? `<p class="hint" style="margin:4px 0 0">${esc(g.registry.not_listed.join(", "))} ${g.registry.not_listed.length === 1 ? "is" : "are"} here but not in Windows' record of this copy's packs.</p>` : "")
       + (g.folders?.length > 1 ? `<details><summary class="hint" style="cursor:pointer">${g.folders.length} folders</summary>${g.folders.map(f => `<div class="path">${esc(f)}</div>`).join("")}</details>` : "")
@@ -10294,6 +10312,7 @@ function renderModsNote() {
   }
   const text = n.kind === "install" ? "Your game doesn't have <b>TS2 Extender</b>: it fixes First-Born Syndrome, aging that stops working in old saves, pink flashing and more."
     : n.kind === "switch" ? "You're using <b>Sims2RPC</b>. Its author now recommends <b>TS2 Extender</b>, which works without a launcher. Switch?"
+    : n.kind === "fixer" ? `The Legacy Collection Fixer put in its own, older <b>TS2 Extender</b>${(n.loaders || []).length > 1 ? " and a second loader, so it may load twice" : ""}. Put it right?`
     : `Update <b>TS2 Extender</b> (${esc(n.installed)} → ${esc(n.latest)})?`;
   el.innerHTML = `<div class="mods-note" role="status"><span aria-hidden="true">🧩</span><span class="mn-text">${text}</span><span class="mn-btns">
     <button class="btn small" type="button" data-gm="what">What it fixes</button>

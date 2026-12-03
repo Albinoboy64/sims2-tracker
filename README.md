@@ -125,7 +125,8 @@ files. That section lists every copy with its packs, whether it was found
 automatically or added by you, and when the tracker last saw it running. It also
 says when a copy has no save folder yet (the game makes one the first time it
 starts), when a Legacy Collection has no IKEA Home Stuff (EA leaves it out; the
-tracker tells by the pack's own files, not its folder number), and when the
+tracker tells by the pack's own files, not its folder number; Custom content,
+Game mods links to the Legacy Collection Fixer, which can put it back), and when the
 installer's list of packs in Windows doesn't match the pack folders. If more
 than one copy could play a save folder, it also asks which one you play.
 
@@ -1142,6 +1143,22 @@ data folder.
   unless that's turned off for the neighbourhood. Several households on one lot
   are all kept on the map (`homes_more`), and a Sim on another household's lot
   shows as visiting in the Live link.
+- The Legacy Collection Fixer (7.21): on a Legacy Collection, Game mods links to
+  this community installer, which puts back IKEA Home Stuff and the radio songs
+  EA cut. The tracker never runs it: it can't be undone (it keeps no copies of
+  what it replaces), Steam's file check or the EA app's repair takes it out, and
+  its DXVK files don't work on AMD graphics cards. It's spotted by its extra store
+  items (`Base\TSData\Res\Catalog\Bins\Extra-Items*.package`). It also puts in
+  TS2 Extender 0.40 and a second ASI loader (`winmm.dll`); if that leaves an older
+  TS2 Extender, one the tracker can't read the version of, or two loaders, Game
+  mods and the main-screen note offer to put TS2 Extender right: the usual install
+  with backups and Undo, which sets the extra loader aside when TS2 Extender's own
+  is already there.
+- Copied neighbourhood folders (7.21, GH8): a folder whose files are named after
+  another one (Windows' "N001 - Copy") shows as "probably a copy of N001". Players'
+  guides agree the game only uses a copied neighbourhood once the folder and every
+  file in it have one new name, so it's most likely a backup the game doesn't load.
+  It's still read like any other.
 - 3D faces and the map at scale (7.19): custom content that's an object or an
   object recolour (an object definition or MMAT and no Sim part) adds only its
   colours to the 3D index; mesh-only object files can't be told from hair meshes

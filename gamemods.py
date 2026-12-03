@@ -46,7 +46,26 @@ NEEDS_EP9 = ("TS2 Extender needs Mansion & Garden Stuff's program (Sims2EP9.exe)
 CANT_TELL = ("The tracker can't tell which edition this copy is, so it doesn't know which TS2 Extender download suits it.")
 
 LINKS = {"extender": "https://github.com/LazyDuchess/TS2-Extender",
-         "rpc": "https://db.modthesims.info/d/648220"}
+         "rpc": "https://db.modthesims.info/d/648220",
+         "fixer": "https://github.com/Secondhand-Feraligatr/The-Sims-2-Legacy-Collection-Fixer"}
+
+# The Sims 2 Legacy Collection Fixer (a community installer, v1.5.0 checked 3 Dec 2026) puts back IKEA Home Stuff and
+# the radio songs EA cut from the Legacy Collection. The tracker only links to it (owner's choice, 3 Dec 2026): it's a
+# program with EA's own content inside, keeps no backups and can't be undone. Its installer also puts TS2 Extender 0.40
+# (TS2Extender.asi) and a second ASI loader (winmm.dll) next to the game, beside the tracker's wininet.dll if TS2
+# Extender was installed first; Game mods then offers to put TS2 Extender right with the usual backup and Undo.
+# It's spotted by its extra store items in the base game's catalogue (Extra-Items*.package), which nothing else adds.
+FIXER_BINS = os.path.join("Base", "TSData", "Res", "Catalog", "Bins")
+LOADERS = ("dsound.dll", "winmm.dll", "wininet.dll", "version.dll")   # as modinstall.LOADERS
+
+
+def fixer_found(install):
+    """Whether the Legacy Collection Fixer has been run on this copy. Read-only: lists one folder."""
+    try:
+        return any(n.lower().startswith("extra-items") and n.lower().endswith(".package")
+                   for n in os.listdir(os.path.join(install, FIXER_BINS)))
+    except (OSError, TypeError):
+        return False
 
 
 def added(install):
@@ -181,6 +200,10 @@ def scan(install, confirmed=False, exe=None):
     out["links"] = LINKS
     if base["kind"].endswith("-added"):
         out["added"], out["feasible"] = True, feas
+    out["loaders"] = [f["name"] for f in base["files"] if f["name"].lower() in LOADERS]
+    out["legacy"] = base["kind"].startswith("legacy")
+    out["fixer"] = out["legacy"] and fixer_found(install)
+    out["ikea"] = discovery.has_ikea(install) if out["legacy"] else None
     return out
 
 
@@ -263,12 +286,17 @@ def note(state, record=None, bridge_version=None, latest=None):
         return out
     if state.get("extender"):
         rec = record if record and record.get("version") and state.get("tsbin") else None
+        if rec and state.get("fixer") and not _record_holds(rec):   # the Fixer wrote its own TS2 Extender over the tracker's
+            rec = None
         for ver, src in ((rec and rec["version"], "tracker"), (asi_version(state), "file"), (bridge_version, "bridge")):
             if ver:
                 out["installed"], out["version_from"] = ver, src
                 break
         if out["installed"] and out["latest"] and _vt(out["latest"]) > _vt(out["installed"]):
             out["kind"] = "update"
+        loaders = state.get("loaders") or []
+        if state.get("fixer") and (len(loaders) > 1 or out["kind"] == "update" or not out["installed"]):
+            out["kind"], out["loaders"] = "fixer", loaders   # its older TS2 Extender, and maybe two loaders: put it right
     elif state.get("fix") in ("official", "manual"):
         pass
     elif state.get("rpc"):
@@ -276,6 +304,20 @@ def note(state, record=None, bridge_version=None, latest=None):
     elif not state.get("warn"):   # not tried with this copy: offered in Game mods with a warning, never pushed
         out["kind"] = "install"
     return out
+
+
+def _record_holds(rec):
+    """Whether the TS2 Extender files the tracker installed are still the ones there (same SHA-256)."""
+    import hashlib
+    for f in rec.get("files") or []:
+        if str(f.get("path", "")).lower().endswith(".asi"):
+            try:
+                with open(f["path"], "rb") as fh:
+                    if hashlib.sha256(fh.read()).hexdigest() != f.get("sha256"):
+                        return False
+            except OSError:
+                return False
+    return True
 
 
 def record_key(install):
