@@ -250,6 +250,12 @@
       await closeAll();
       ctrlK();
       await until(() => q("#finder").open, "the finder a third time");
+      type("daily copies");
+      press("Enter");
+      await until(() => panel?.kind === "settings" && q("#setData") && q("#dBody").scrollTop > 0, "a Settings entry jumping to its section");
+      await closeAll();
+      ctrlK();
+      await until(() => q("#finder").open, "the finder a fourth time");
       type("zzzz no such thing");
       ok(q("#fList .finder-none"), "no 'nothing found' line");
       q("#finder").close();
@@ -764,7 +770,7 @@
       ok(/0\.9\.2 → 1\.0\.0/.test(q("#modsNote").textContent), "an older TS2 Extender");
       fbState[current] = {...base, fix: "extender", extender: true, note: {kind: null, installed: "1.0.0"}}; renderModsNote();
       eq(q("#modsNote").innerHTML, "", "the latest: no note");
-      eq(fbFinding(fbState[current]).title, "✅ TS2 Extender 1.0.0", "the Health Check row");
+      eq(fbFinding(fbState[current]).title, "TS2 Extender 1.0.0", "the Health check row");
       ok(/version unknown/.test(fbFinding({...base, fix: "extender", note: {}}).title), "never a guessed version");
       const gm = gmManageHtml({...fbState[current], bridge: {installed: true, live: {seen: Date.now() / 1000}}, backups: [{name: "20261202-101500", version: "1.0.0"}]});
       ok(/data-gm="undo"/.test(gm) && /data-gm="bridge-off"/.test(gm) && /Reinstall the latest/.test(gm), "Game mods: undo, the bridge and reinstall");
@@ -1072,6 +1078,135 @@
       await look(() => openPanel({kind: "settings"}), "Settings");
     });
 
+    await check("R6b: Health check problems are counted, worth-knowing and hidden ones aren't, and a failed check shows ?", async () => {
+      const keep = healthSummary;
+      healthSummary = {hoods: {[current]: {warn: 1, info: 2, warn_titles: ["A test problem"]}}, locations: {[curLoc]: [{level: "info", title: "Empty neighborhood folder: N002", detail: "", advice: "", names: []}]}, waiting: []};
+      healthFailed = false; updateBadges();
+      eq(q("#healthBadge").textContent, "1", "only the problem counts");
+      setHidden("hood:" + current, "A test problem", true); updateBadges();
+      eq(q("#healthBadge").textContent, "", "a hidden problem still counts");
+      setHidden("hood:" + current, "A test problem", false);
+      healthFailed = true; updateBadges();
+      eq(q("#healthBadge").textContent, "?", "a failed check doesn't show ?");
+      healthFailed = false; healthSummary = keep; updateBadges();
+      openPanel({kind: "health"});
+      await until(() => /Problems/.test(q("#dBody").textContent) && q("#dActions [data-h-backup]"), "the Health check");
+      ok(q("#dActions #ccAll") && /Check Sims' missing custom content/.test(q("#dBody").textContent), "Back up now, Open Custom content and the renamed check");
+      eq(q("#dName").textContent, "Health check", "the heading");
+      await closeAll();
+    });
+
+    await check("R6b: Versions & backups has four tabs, and the data copies are in Settings, which has sections", async () => {
+      openPanel({kind: "versions", home: current});
+      await until(() => qa("#dTabs .tab").length === 4 && !q("#dBody .prog.loading"), "the four tabs");
+      eq(qa("#dTabs .tab").map(t => t.textContent.replace(/\d+/g, "").trim()), ["Versions", "Backups", "Storage", "Settings"], "the tabs");
+      ok(q("#dBody .ver-card.live") && !q("#dBody [data-ver-act=delbk]"), "the Versions tab leads with the card in your game, without the backup list");
+      q('#dTabs [data-tab="settings"]').click();
+      await until(() => q("#dBody #bkAuto"), "the Settings tab");
+      ok(!q("#dataCopies"), "the data copies setting is still in Versions");
+      q('#dTabs [data-tab="backups"]').click();
+      await until(() => q("#dBody .bk-list, #dBody .ver-card"), "the Backups tab");
+      ok(qa("#dBody .bk-acts").every(a => a.querySelector('[data-ver-act="restore"]') && a.querySelector('.bk-more [data-ver-act="delbk"]')), "Restore is in sight and Delete is under ⋯");
+      openPanel({kind: "settings"});
+      await until(() => q("#dBody .set-toc"), "Settings");
+      eq(qa("#dBody .set-toc [data-set-jump]").map(b => b.textContent), ["Appearance", "Comfort", "Updates", "Reminders", "Phone view", "Game folders", "Packs", "Your data", "Close the tracker"], "the sections");
+      ok(qa("#dBody .set-toc [data-set-jump]").every(b => q("#" + b.dataset.setJump)), "a section link goes nowhere");
+      await until(() => q("#dataCopies"), "the data copies setting in Your data");
+      ok(q("#setData").compareDocumentPosition(q("#dataCopies")) & Node.DOCUMENT_POSITION_FOLLOWING, "the data copies aren't under Your data");
+      ok(!qa("#dBody .pack-ticks input").length, "packs are still checkboxes");
+      await closeAll();
+    });
+
+    await check("R6b: Help is called Help, searches, and covers the new parts", async () => {
+      openPanel({kind: "help"});
+      await until(() => q("#helpQ"), "Help");
+      eq(q("#dName").textContent, "Help", "the title");
+      const topics = qa("#dBody .help-topic h3").map(h => h.textContent);
+      for (const t of ["Today", "Challenges", "Live link", "Lots", "Legacy", "Comfort", "Keyboard shortcuts", "When the tracker changes your game's files"]) ok(topics.includes(t), `no Help on ${t}`);
+      ok(/E<\/b> Challenges/.test(q("#dBody").innerHTML) && /Ctrl \+ K/.test(q("#dBody").textContent), "the shortcuts don't come from KEYS, or Ctrl+K is missing");
+      ok(!/round buttons|Point at anyone|Look and comfort|Health Check/.test(q("#dBody").textContent), "old or hover-only wording in Help");
+      q("#helpQ").value = "live link"; q("#helpQ").dispatchEvent(new Event("input", {bubbles: true}));
+      const shown = qa("#dBody .help-topic").filter(t => !t.hidden && !t.closest("[hidden]"));
+      ok(shown.length && shown.every(t => /live link/i.test(t.textContent)), "the search shows topics without the words");
+      q("#helpQ").value = "zzqqzz"; q("#helpQ").dispatchEvent(new Event("input", {bubbles: true}));
+      ok(!q("#helpNone").hidden, "no 'No help matches'");
+      q("[data-help-clear]").click();
+      ok(q("#helpNone").hidden && qa("#dBody .help-topic").every(t => !t.hidden), "Clear search doesn't bring everything back");
+      await closeAll();
+    });
+
+    await check("R6b: the tour card stays in a bottom corner, and ending a tour puts back what was open", async () => {
+      openPanel({kind: "guides", tab: "careers"});
+      await until(() => panel?.kind === "guides", "Guides");
+      startTour("basics");
+      await until(() => q("#tourCard h2"), "the tour");
+      for (let i = 0; i < 3; i++) {
+        const r = q("#tourCard").getBoundingClientRect();
+        ok(Math.abs(innerHeight - r.bottom - 16) < 3 && (Math.abs(innerWidth - r.right - 16) < 3 || Math.abs(r.left - 16) < 3), `step ${i + 1}: the card isn't in a bottom corner`);
+        q("#tourNext").click(); await sleep(120);
+      }
+      key("Escape");
+      await until(() => !q("#tourCard") && panel?.kind === "guides" && panel.tab === "careers", "Guides open again after the tour");
+      ok(Object.values(TOURS).every(t => t.steps.length <= 7) && Object.values(TOURS).every(t => t.steps.every(st => !/^\p{Extended_Pictographic}/u.test(st.title))), "a tour is long, or has emoji titles");
+      ok(TOURS.playing.steps.filter(st => /Challenges/.test(st.title)).length === 1, "Challenges isn't one step");
+      await closeAll();
+    });
+
+    await check("R6b: Guides has three tabs, Album filters by household, and the viewers go with ← and →", async () => {
+      openPanel({kind: "guides", tab: "stars"});
+      await until(() => qa("#dTabs .tab").length, "Guides");
+      eq(qa("#dTabs .tab").map(t => t.textContent.replace(/\d+/g, "").trim()), ["Graveyard", "Careers", "Iconic"], "the tabs");
+      ok(q('#dTabs [data-tab="legends"]').getAttribute("aria-selected") === "true" && q("#gStars") && q("#gIconic"), "Local stars isn't part of Iconic");
+      openPanel({kind: "pictures"});
+      await settle();
+      if ((data.pictures || []).length > 1) {
+        ok(qa("#dBody .pic-fig figcaption").length, "no captions");
+        q("#dBody .pic").click();
+        await until(() => q("#lightbox.show"), "the viewer");
+        key("ArrowRight");
+        eq(lbNav?.i, 1, "→ didn't go to the next photo");
+        ok(q("#lbStages a[download]"), "no Save");
+        closeStages();
+      }
+      const s = data.sims.find(x => x.age && x.age !== "Baby");
+      if (s) {
+        openStages(s.guid);
+        ok(q("#lbStages .stage.big") && qa("#lbStages .stage-pick").length > 1, "the life stages have no big view and strip");
+        ok(/Not yet|Before the tracker started|No picture yet/.test(q("#lbStages").textContent) || (data.face_stages?.[s.guid] || []).length, "missing stages aren't explained");
+        const i = lbNav.i; key(i ? "ArrowLeft" : "ArrowRight");
+        ok(lbNav.i !== i, "← and → don't move through the stages");
+        closeStages();
+      }
+      ok(q(".tv-bar #mapAbove[aria-pressed]"), "Houses from above isn't a toggle in the map's top bar");
+      ok(/Earlier/.test(q("#mapPrev").textContent) && /Later/.test(q("#mapNext").textContent), "the time buttons don't say Earlier and Later");
+      await closeAll();
+    });
+
+    await check("R6b: Stats has four headlines that jump to their charts", async () => {
+      await openStats();
+      await until(() => qa("#statsBody .st-head").length, "Stats");
+      eq(qa("#statsBody .st-head").length, 4, "four headlines");
+      ok(qa("#statsBody .st-head").every(b => q("#" + b.dataset.stJump)) && qa("#statsBody .st-jumps [data-st-jump]").every(b => q("#" + b.dataset.stJump)), "a headline or jump goes nowhere");
+      ok(qa("#statsBody .chart[data-chart]:not([data-chart=bars])").every(c => c.tabIndex === 0), "a chart can't be reached by keyboard");
+      ok(qa("#statsBody .chart").every(c => c.closest(".card").querySelector(".st-table")), "a chart has no Show as table");
+      await closeAll();
+    });
+
+    await check("R6b: the welcome screen tells no game apart from no saves yet", async () => {
+      const keep = instances;
+      instances = [];
+      showWelcome(null);
+      ok(/No Sims 2 game was found/.test(q("#main").textContent) && q('#main [data-act="tour"]'), "no-game welcome");
+      instances = [{id: 9, label: "The Sims 2", path: "C:\\Games\\Sims2", available: true}];
+      showWelcome(null);
+      ok(/Found your game/.test(q("#main").textContent) && /C:\\Games\\Sims2\\Neighborhoods/.test(q("#main").textContent), "the watched folder isn't named");
+      showWelcome({busy: true, pct: 40, message: "Reading"});
+      eq(qa("#main .prog, #status .prog").length, 1, "more than one progress bar");
+      instances = keep;
+      renderHoods(); render(); setStatus();
+      ok(q("#grid"), "the table didn't come back");
+    });
+
     await check("the tours menu opens from the corner and starts a tour", async () => {
       q("#toursBtn").click();
       await until(() => q("#ask").open && q('[data-tour="table"]'), "the tours menu");
@@ -1157,10 +1292,17 @@
     await check("the custom content check lists clashing mods in load order and can show a file", async () => {
       openCc(instances[0].id);
       await until(() => q("#ccBody .cc-file"), "the report", 15000);
-      // the first time there are mods, the tracker asks about a backup of them
-      await until(() => q("#ask[open] [data-choose]"), "the backup question");
-      q('#ask [data-choose="no"]').click();
-      await sleep(200);
+      // the first time there are mods, the page asks about a backup of them (in the page, not a pop-up)
+      await until(() => q('#ccBody [data-cc-bkchoice="no"]'), "the backup question");
+      ok(!q("#ask[open]"), "R6: no pop-up for the backup question");
+      ok(q("#ccBody .cc-sub [data-cc='start']") && /Last checked/.test(q("#ccBody .cc-sub").textContent), "R6: the sub-header has Check again and Last checked");
+      q('#ccBody [data-cc-bkchoice="no"]').click();
+      await until(() => !q('#ccBody [data-cc-bkchoice]'), "the question goes once answered");
+      q('#ccBody .tile[data-ccf="problem"]').click();
+      ok(q('#ccBody .tile[data-ccf="problem"]').getAttribute("aria-pressed") === "true", "R6: a tile filters the list");
+      q('#ccBody .tile[data-ccf="problem"]').click();
+      ok(q('#ccBody .tile[data-ccf="all"]').getAttribute("aria-pressed") === "true", "R6: clicking it again shows everything");
+      ok(qa("#ccBody .cc-file .cc-acts [data-cc-aside]").length && qa("#ccBody .cc-file .cc-more [data-cc-show]").length, "R6: Put aside in sight, Show in File Explorer under ⋯");
       const files = qa("#ccBody .cc-file").map(d => d.textContent);
       ok(/^.*Hacks.*read 1st/.test(files[0]) && /zz_mine.*read last · probably wins/.test(files[1]), "load order: " + files.join(" / "));
       ok(/folder names included/.test(q("#ccBody .cc-why").textContent), "no reason given");
