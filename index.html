@@ -1923,6 +1923,22 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.91", ["Health check: real problems come first, with things worth knowing below them. \"I know, hide this\" tucks away a finding you've already dealt with, and Back up now is at the top. An empty neighbourhood folder is now only worth knowing, not a problem.",
+            "Custom content opens on the result of your last check, so you don't have to wait. A bar at the top has Check again, Undo and quick jumps. Each file shows What is it? and Put aside, with the rest under ⋯, and Put aside can be undone straight away.",
+            "Versions & backups has four tabs: Versions, Backups, Storage and Settings. Delete is under ⋯, and the daily copies of the tracker's own data are now in Settings → Your data.",
+            "Settings has a list of sections down the left. Help follows the same groups as the side bar and has a search box, with new pages for Today, Challenges, the Live link, Lots and keyboard shortcuts.",
+            "Map: Houses from above is a button at the top, Earlier and Later step through time, and the time slider only shows once there's some history to show.",
+            "Album pictures have dates under them, a household filter, arrows to step through them in the big view and a Save button. Life stages show one big picture with a strip below.",
+            "Stats starts with four headline figures and how they've changed since a week ago. Every chart can be shown as a table and read with the arrow keys.",
+            "Guides has three tabs: Graveyard (with a This legacy only switch), Careers and Iconic. Tours are shorter and put you back where you were. Clearer messages when no game is found, when the tracker has stopped, or when a save can't be read."],
+    [{go: tourPanel({kind: "health"}), at: "#dBody", title: "Health check", text: "Problems first, then things worth knowing. <b>I know, hide this</b> tucks away anything you've already dealt with."},
+     {go: () => openPanel({kind: "versions", home: current}), at: "#dTabs", title: "Versions & backups", text: "Four tabs: <b>Versions</b>, <b>Backups</b>, <b>Storage</b> and <b>Settings</b>. Rarely used choices such as Delete are under <b>⋯</b>."},
+     {go: tourPanel({kind: "settings"}), at: ".set-toc, #dBody", title: "Settings", text: "The list on the left jumps to each section. The daily copies of your data are under <b>Your data</b>."},
+     {go: tourPanel({kind: "help"}), at: "#helpQ, #dBody", title: "Help", text: "Type a word to find the right page. The pages follow the same groups as the side bar."},
+     {go: tourPanel({kind: "pictures"}), at: "#dBody", title: "Album", text: "Click a picture to see it big, then use the arrows (or the arrow keys) to step through, and <b>Save</b> to keep a copy."},
+     {go: () => openCc(), at: ".cc-sub, #ccview", title: "Custom content", text: "Opens on your last check. <b>Check again</b> and <b>Undo</b> are always at the top."},
+     {go: () => openMap(), at: "#mapAbove", title: "Map", text: "<b>Houses from above</b> switches between the game's own picture of each lot and plain colours."},
+     {go: () => openStats(), at: ".st-head, #statsview", title: "Stats", text: "Four headline figures first, with how they've changed since a week ago. Click one to jump to its chart."}]],
   ["6.90", ["Fixed: with the latest Microsoft Edge, the tracker's window could stay on \"Starting Sims 2 Tracker\" even though the tracker was running. It now opens as soon as the tracker is ready."], []],
   ["6.89", ["The tracker now only ever opens its own window. Before, if another copy of the tracker (such as a test copy) was using the same address, your window could open that copy instead and stop working when it closed."], []],
   ["6.88", ["What's New is now called the Timeline (key N still opens it), and these notes are \"What's new in the tracker\".",

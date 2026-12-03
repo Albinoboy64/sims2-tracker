@@ -29,7 +29,8 @@ Click **More info → Run anyway**.
 - **Guided tours:** the first time, a short tour shows you around. **Tours**
   (bottom of the side bar) has a tour for every part of the tracker (the table, a Sim's
   page, rotation, family and love, your neighborhood, health and backups, custom
-  content, settings), any time. After an update, a window shows what's new since
+  content, settings), any time. Each tour is a few steps and puts you back where
+  you were when it ends. After an update, a window shows what's new since
   the version you last used, even if you skipped several, with a tour of the new
   parts.
 - **Progress bars:** anything that takes more than a moment shows a bar with what
@@ -58,7 +59,7 @@ Click **More info → Run anyway**.
   While The Sims 2 is open the tracker rests: it drops to low priority, its window
   stops checking for changes while minimised, and the health check, new album
   pictures and automatic backups wait until you close the game.
-- **Look and comfort** (Settings): light, dark or high contrast colours, or
+- **Appearance and Comfort** (Settings): light, dark or high contrast colours, or
   match Windows; text at 100, 115, 130 or 150%; easier reading (more space, no
   capital-letter labels); colour-blind safe colours (girls get a dashed ring,
   warning dots an "!"); how long messages at the bottom stay; and single-key
@@ -157,7 +158,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   zodiac and money. Each is as wide as what's in it; Notes gets the spare
   room. **Drag a column's heading** to move it (or select it and press
   Alt + arrow keys); **Columns ▾ → Put the columns back in the usual order**
-  undoes it. **Settings → Look and comfort → Table rows** makes rows 32, 40 or 48
+  undoes it. **Settings → Appearance → Table rows** makes rows 32, 40 or 48
   pixels tall.
 - **Households:** each household's name stays at the top while you scroll
   through its Sims. Its rotation number opens Rotation with that household lit
@@ -334,7 +335,7 @@ shows its description, and Lots shows the neighborhood's own story.
   and changes nothing), says whether one is there, and links to both. Without a
   fix, **First-Born mode** shows the likely copy in 3D: their first child's own
   genes and face, as a girl or a boy. A tick box covers a fix the tracker can't
-  see. The same check is a row in Health Check, and the custom content check
+  see. The same check is a row in Health check, and the custom content check
   lists these game mods too.
   **TS2 Extender, done for you:** when your game has no First-Born fix, uses
   Sims2RPC (its author now recommends TS2 Extender), or has an older TS2
@@ -483,17 +484,19 @@ shows its description, and Lots shows the neighborhood's own story.
   tracker's own history of who joined and left each household), showing who lived where then, with the lot's
   picture from your backups. **▶ Play** runs through it. **Save as picture**
   saves the map.
-- **Health Check:** looks for the usual signs of a damaged neighborhood
+- **Health check:** looks for the usual signs of a damaged neighborhood
   (missing or duplicate Sims, broken family trees and more) every time you save.
   It only looks and never changes anything. It also says which game last saved
   the neighborhood, warns if neighborhoods in one game folder were last saved by
   different games (one copied in from another copy of the game), and warns if
   brothers and sisters born since the tracker started watching have identical
-  genes (a sign the First-Born fix isn't working). **Custom content** (in the Health
-  Check) lists Sims whose hair, clothes or accessories come from custom content
+  genes (a sign the First-Born fix isn't working). Findings are split into
+  **Problems** and **Worth knowing**; **I know, hide this** moves one you've already
+  dealt with out of the way (**Show again** brings it back). **Check Sims' missing
+  custom content** (in the Health check) lists Sims whose hair, clothes or accessories come from custom content
   missing from your Downloads folder, plus duplicate or unreadable files there.
-  **Custom Content** (in the side bar, key C, and at the bottom of the Health
-  Check) reads the whole Downloads folder of the game you pick and explains,
+  **Custom Content** (in the side bar, key C, and at the top of the Health
+  Check) opens on the result of the last check and reads the whole Downloads folder of the game you pick and explains,
   item by item (a set installed twice, or several recolours missing the same
   mesh, is one item): damaged files and packages for The Sims 3
   or 4; .sims2pack files never installed, archives never unpacked and program
@@ -545,7 +548,8 @@ shows its description, and Lots shows the neighborhood's own story.
 ### Versions & Backups
 
 **Versions & Backups** (the button just left of your neighborhoods) keeps
-every copy of your neighborhoods in one place. **Point at any neighborhood** to
+every copy of your neighborhoods in one place, on four tabs: Versions, Backups,
+Storage and Settings. **Point at any neighborhood** to
 see how many backups and other versions it has (and jump straight to them), or
 right-click it for quick actions. Making a new version never
 deletes or changes the old one, and the screen shows exactly where on your PC
@@ -569,7 +573,7 @@ each version and backup is kept.
     game from the game's own original files, just as it came. (The game itself
     only does this when the whole Neighborhoods folder is new, not for one
     neighborhood, so the tracker does it for you.)
-  - **Delete…** is only for stored versions, and only once you type the
+  - **Delete…** (under a stored version's **⋯**) is only for stored versions, and only once you type the
     version's name. It goes to the Recycle Bin, with its backups.
 - **Backups:** after you play (once the game is closed), the tracker saves a
   zip copy of every neighborhood you played, keeping the newest one of each (you can keep more). Open a
@@ -618,7 +622,7 @@ each version and backup is kept.
   classic tracking-spreadsheet layout (or the PleasantSims rotation layout, from
   Rotation).
 - A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
-- **? Help** explains everything inside the app.
+- **? Help** explains everything inside the app, in the same groups as the side bar, with a search box.
 
 ## Your data
 
@@ -630,8 +634,8 @@ everything. Sims who move away or are deleted from the game stay in the tracker.
 
 The tracker also makes a copy of its own data every day in `data\backups`,
 keeping the last 3 days and one a week for the month before (at most 7 copies,
-in case something is only noticed weeks later); **Versions & Backups → Backup
-settings** can keep the last 3, 7 or 14 days instead.
+in case something is only noticed weeks later); **Settings → Your data** can keep
+the last 3, 7 or 14 days instead.
 
 The tracker never sends your data anywhere (the phone view, if you turn it on,
 only answers your own devices at home). By itself it only fetches the update
@@ -1035,7 +1039,7 @@ data folder.
   they're played in a newer game) store memories without the newer per-slot
   marker and per-item 8 bytes, and wants without a lifetime want, each entry
   starting with 7 or 8 instead of 0x0A. The tracker tries each known layout and
-  only accepts one that reads the whole record; if none does, the Health Check
+  only accepts one that reads the whole record; if none does, the Health check
   says the memories can't be read.
 </details>
 
