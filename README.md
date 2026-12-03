@@ -300,7 +300,14 @@ shows its description, and Lots shows the neighbourhood's own story.
   unexpectedly also looks like a reload, and so can a visit saved more than
   once while the tracker was closed (only the lot's last save time is kept):
   untick those. Growing up and University's free sophomore change aren't
-  counted. Counts you kept by hand before still count beside them.
+  counted. Counts you kept by hand before still count beside them. Once a
+  save made after it has been read, a reload is also written in the Timeline
+  ("Left the lot without saving") and kept there, so it still counts after the
+  Live link trims its old records or the household moves house (since 7.00).
+- **Finish challenge** keeps the score as it was that day: later play doesn't
+  change it. You can still untick or confirm points, and change the counts you
+  keep by hand. Challenges finished before 7.00 are kept from the first time
+  you open them after updating, leaving out anything dated after they ended.
 - **You keep track** of what neither the saves nor the game show (Kaching and
   Motherlode, since the tracker can't see money change while you play; ghost
   colours…) with − and + or a tick. **Edit items** changes the
@@ -549,7 +556,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   Mod The Sims page still offers it; anything that can't be downloaded again
   (from another site, of unknown origin, or from a page that's gone) is kept
   for good in the **Mod Archive**, with where it came from, until you delete
-  it there (**↩ Put back in Downloads** copies one back). The first time you
+  it there (**↩ Put back in Downloads** copies one back). The same mod kept
+  from two copies of the game is stored once but listed in each copy's archive. The first time you
   open Custom Content with mods installed, the tracker asks whether to keep a
   **mod-list backup**: your mod files and the list (load order, sizes and
   where each came from), just the list, or nothing. Backups stay until you

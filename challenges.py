@@ -212,6 +212,12 @@ def validate(data):
     if not isinstance(mini, list) or len(mini) > MAX_MINI or not all(isinstance(m, dict) for m in mini):
         raise ValueError(f"At most {MAX_MINI} mini-challenges.")
     packs = data.get("packs")
+    frozen = data.get("frozen")
+    if frozen is not None:
+        if (not isinstance(frozen, dict) or len(frozen) > MAX_ITEMS or not all(isinstance(v, list) for v in frozen.values())
+                or sum(len(v) for v in frozen.values()) > MAX_FROZEN):
+            raise ValueError("The finished score isn't one the tracker understands.")
+        frozen = {_text(k, 8, "A finished item"): [_frozen_award(a) for a in v] for k, v in frozen.items()}
     met = data.get("met") or {}
     if not isinstance(met, dict) or len(met) > MAX_ITEMS:
         raise ValueError("The goals that came true aren't ones the tracker understands.")
@@ -232,8 +238,22 @@ def validate(data):
         "packs": None if packs is None else _num(packs, 0, 50, "Packs"),
         # when each Sim's goal first came true (kept, so a goal stays done if a Sim later retires or moves)
         "met": {_text(k, 8, "A goal's item"): _num(v, 0, 10**11, "A time") for k, v in met.items() if k in {i["id"] for i in items}},
+        "frozen": frozen,
     }
     return out
+
+
+MAX_FROZEN = 50_000
+
+
+def _frozen_award(a):
+    if not isinstance(a, dict) or not isinstance(a.get("check"), (bool, str)) or (a.get("sim") is not None and not isinstance(a.get("sim"), str)):
+        raise ValueError("The finished score isn't one the tracker understands.")
+    return {"id": _text(a.get("id"), 300, "An award"), "sim": a["sim"] if a.get("sim") is None else _text(a["sim"], 40, "An award's Sim"),
+            "text": str(a.get("text") or "")[:400],
+            "when": None if a.get("when") is None else _num(a["when"], 0, 10**11, "An award's time"),
+            "units": _num(a.get("units"), -10**6, 10**6, "An award's count"),
+            "check": a["check"] if isinstance(a["check"], bool) else _text(a["check"], 20, "An award's check")}
 
 
 PRESET_NAMES = {"custom": "Custom challenge", "core": "Legacy Challenge (Core)", "advanced": "Advanced Legacy Challenge"}
@@ -394,7 +414,7 @@ def new_challenge(fam_id, preset, founder, now):
         raise ValueError("Unknown kind of challenge.")
     return {"v": 1, "preset": preset, "fam": fam_id, "founder": founder, "started": now, "ended": None,
             "items": copy.deepcopy(PRESETS.get(preset, [])), "manual": {}, "checks": {}, "off": [], "confirm": [],
-            "friends_max": None, "mini": [], "packs": None, "met": {}}
+            "friends_max": None, "mini": [], "packs": None, "met": {}, "frozen": None}
 
 
 # ---------- scoring ----------
@@ -607,7 +627,10 @@ def memories_of(ctx, g, where=False):
     return out if where else [(k, w) for k, w, _ in out]
 
 
-def reloads(ctx, fam_id):
+RELOAD = "reload"   # a History event row (subject "family:<id>", stamp = visit start, detail "<n> min")
+
+
+def _seen_reloads(ctx, fam_id):
     """[(t, end)]: the household's visits of a minute or more to its own lot that ended without the game saving
     that lot (a save up to two minutes after leaving counts: the file is written as the lot closes). A visit still
     going isn't one; a game that closed unexpectedly looks like one (the player unticks it). Visits to other lots
@@ -618,6 +641,38 @@ def reloads(ctx, fam_id):
             if v["family"] == fam_id and home is not None and v.get("lot") == home
             and v["end"] is not None and v["end"] - v["t"] >= 60
             and not any(v["t"] < t <= v["end"] + 120 for t in saves)]
+
+
+def _reload_minutes(detail):
+    try:
+        return max(int(str(detail).split()[0]), 1)
+    except (ValueError, IndexError):
+        return 1
+
+
+def _kept_reloads(ctx, fam_id):
+    return {r["stamp"]: r["stamp"] + _reload_minutes(r["new"]) * 60 for r in ctx.of_subject(f"family:{fam_id}")
+            if r["field"] == "event" and r["old"] == RELOAD}
+
+
+def reloads(ctx, fam_id):
+    """[(t, end)]: the household's reloads. Ones the tracker has recorded (History rows: see reload_rows) stay, even
+    after the bridge trims its session file or the household moves house; ones seen since are added."""
+    kept = _kept_reloads(ctx, fam_id)
+    for t, end in _seen_reloads(ctx, fam_id):
+        kept.setdefault(t, end)
+    return sorted(kept.items())
+
+
+def reload_rows(ctx, read_until):
+    """History rows (subject, stamp, kind, detail) for reloads seen but not recorded yet. Only visits that ended
+    more than two minutes before the newest save the tracker has read: by then a save of that lot would have shown."""
+    out = []
+    for fam in sorted({v["family"] for v in ctx.loads}):
+        kept = _kept_reloads(ctx, fam)
+        out += [(f"family:{fam}", t, RELOAD, f"{math.ceil((end - t) / 60)} min")
+                for t, end in _seen_reloads(ctx, fam) if t not in kept and read_until is not None and end + 120 < read_until]
+    return out
 
 
 GROWN = ("Teen", "Young Adult", "Adult", "Elder")
@@ -893,7 +948,9 @@ class _Run:
     def _live_asp(self):
         """Aspiration changes the bridge saw in the game (Re-Nu-You), of Sims living here then. A change made during a
         lot visit the game didn't save (a reload) was undone with it, so it doesn't count."""
-        undone = [w for f in {v["family"] for v in self.ctx.loads} for w in reloads(self.ctx, f)]
+        fams = {v["family"] for v in self.ctx.loads} | {int(r["subject"].split(":", 1)[1]) for r in self.ctx.of_field("event")
+                                                          if r["old"] == RELOAD and r["subject"].startswith("family:")}
+        undone = [w for f in fams for w in reloads(self.ctx, f)]
         return [r for r in self.ctx.of_field("event")
                 if r["old"] == "aspiration" and self._in_time(r["stamp"])
                 and _lived(self.spans, r["subject"], _when(r["stamp"]))   # "aspiration_free": University's, not counted
@@ -963,13 +1020,31 @@ def _whole(x, how):
     return math.floor(x) if how == "down" else math.ceil(x) if how == "up" else x
 
 
+HAND = (":count", ":tick")   # awards from what the player keeps by hand: never frozen
+
+
+def freeze(ctx, c):
+    """{item id: [award]}: what a finished challenge keeps. Awards dated after it ended are left out (ones about how
+    things stand now, such as money and family friends, are dated now and kept); the counts and
+    ticks the player keeps by hand aren't kept here (they stay editable)."""
+    sc = score(ctx, dict(c, frozen=None))
+    return {i["id"]: [{k: a[k] for k in ("id", "sim", "text", "when", "units", "check")} for a in i["awards"]
+                      if not a["id"].endswith(HAND) and (a["when"] in (None, ctx.now) or a["when"] <= c["ended"])]
+            for i in sc["items"] if i["auto"]}
+
+
 def score(ctx, c):
-    """The challenge's score, every item with its awards (see the module docstring)."""
+    """The challenge's score, every item with its awards (see the module docstring). A finished challenge scores
+    from the awards kept when it ended (freeze), so later play doesn't change it; switching points off or
+    confirming them still works."""
     run = _Run(ctx, c)
     off, confirm = set(c["off"]), set(c["confirm"])
+    frozen = c.get("frozen")
     items = []
     for it in c["items"]:
         awards = getattr(run, it["kind"])(it)
+        if frozen is not None and KINDS[it["kind"]]["auto"]:
+            awards = [dict(a, off=False) for a in frozen.get(it["id"], [])] + [a for a in awards if a["id"].endswith(HAND)]
         for a in awards:
             a["off"] = a["id"] in off
         counted = sum(a["units"] for a in awards if not a["off"] and (not a["check"] or a["id"] in confirm))

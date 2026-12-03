@@ -439,6 +439,25 @@ class GameEventTests(unittest.TestCase):
         # another household's save doesn't cover this one's visit
         self.assertEqual(self.reload([{"t": 1000, "family": 1, "lot": 1, "end": 1400}], [(2, 1390)])["total"], -1)
 
+    def test_a_recorded_reload_stays(self):
+        """Audit FE1: once recorded, a reload counts even after the bridge trims its file or the household moves."""
+        loads = [{"t": 1000, "family": 1, "lot": 1, "end": 1500}, {"t": 2000, "family": 1, "lot": 1, "end": 2600}]
+        self.reload(loads)
+        self.assertEqual(ch.reload_rows(self.ctx, 1600), [], "not until a save read after the visit")
+        rows = ch.reload_rows(self.ctx, 1700)
+        self.assertEqual(rows, [("family:1", 1000, ch.RELOAD, "9 min")])
+        self.ctx.changes += [game(*r) for r in rows]
+        self.assertEqual(ch.reload_rows(self.ctx, 9999), [("family:1", 2000, ch.RELOAD, "10 min")], "the first is kept")
+        self.ctx.loads = []                                    # trimmed from the session file
+        self.ctx.families[0]["lot"] = 7                        # and the household moved
+        r = scored(self.ctx, item("game_event", points=-1, opts={"event": "reload"}))
+        self.assertEqual(([a["when"] for a in r["items"][0]["awards"]], r["total"]), ([1000], -1))
+        self.assertEqual(ch.reloads(self.ctx, 1), [(1000, 1540)])
+
+    def test_a_recorded_reload_still_undoes_renuyou(self):
+        self.ctx.changes += [game("family:1", 1000, ch.RELOAD, "9 min"), game(D, 1200, "aspiration", "Knowledge → Fortune")]
+        self.assertEqual(self.asp()["items"][0]["awards"], [])
+
     def test_still_on_the_lot_isnt_a_reload(self):
         self.assertEqual(self.reload([{"t": 1000, "family": 1, "lot": 1, "end": None}])["total"], 0)
 
@@ -487,6 +506,37 @@ class GameEventTests(unittest.TestCase):
         self.ctx.sims[D]["college"] = {"major": "", "semester": 3}
         aw = self.asp()["items"][0]["awards"]
         self.assertEqual([(a["sim"], a["check"]) for a in aw], [(D, False), (I, True)])
+
+
+class FinishedTests(unittest.TestCase):
+    """Audit FE2: a finished challenge keeps the awards it had when it ended."""
+    def setUp(self):
+        self.ctx = legacy_family()
+        self.ctx.changes += [game("family:1", 500, "shrink")]
+
+    def test_later_play_doesnt_change_a_finished_score(self):
+        its = (item("game_event", points=-1, opts={"event": "shrink"}), item("manual_count", id="x", points=2))
+        c = challenge(*its, ended=700.0, manual={"00000002": 1})
+        c["frozen"] = ch.freeze(self.ctx, c)
+        c = ch.validate(c)
+        self.assertEqual(ch.score(self.ctx, c)["total"], 1)
+        self.ctx.changes += [game("family:1", 650, "shrink")]      # arrives late, dated before the end
+        self.assertEqual(ch.score(self.ctx, c)["total"], 1)
+        self.assertEqual(ch.score(self.ctx, dict(c, frozen=None))["total"], 0, "unfrozen it would have changed")
+        aw = ch.score(self.ctx, c)["items"][0]["awards"][0]["id"]
+        self.assertEqual(ch.score(self.ctx, dict(c, off=[aw]))["total"], 2, "points can still be switched off")
+        self.assertEqual(ch.score(self.ctx, dict(c, manual={"00000002": 3}))["total"], 5, "hand counts stay editable")
+
+    def test_awards_after_the_end_are_left_out(self):
+        self.ctx.changes += [game("family:1", 900, "shrink")]
+        c = challenge(item("game_event", points=-1, opts={"event": "shrink"}), ended=700.0)
+        self.assertEqual([a["when"] for a in ch.freeze(self.ctx, c)["00000001"]], [500])
+
+    def test_a_bad_frozen_score_is_refused(self):
+        c = challenge(ended=700.0)
+        for bad in ("x", {"00000001": "x"}, {"00000001": [{"id": "a", "sim": 3, "text": "", "when": None, "units": 1, "check": False}]}):
+            with self.assertRaises(ValueError):
+                ch.validate(dict(c, frozen=bad))
 
 
 class FollowUpTests(unittest.TestCase):

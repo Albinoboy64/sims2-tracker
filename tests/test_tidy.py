@@ -5,6 +5,7 @@ import os
 import socket
 import struct
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -193,7 +194,7 @@ class PortTests(unittest.TestCase):
             src = f.read()
         self.assertIn("if (window.TRACKER_READY) { location.replace(url); return; }", src)
         self.assertIn('"window.TRACKER_PORT=" + port + ";window.TRACKER_READY=1;"', src)
-        start = src.index('string problem = Start(py, server, port, data, out srv, out token);')
+        start = src.index('string problem = Start(py, server, ref port, data, out srv, out token, true);')
         self.assertLess(src.index("MarkReady(data, port);", start), src.index("finally { if (mine) one.ReleaseMutex(); }", start))
         self.assertIn("if (shown) MarkReady(data, port);", src)   # a second launcher's window, while the first starts it
 
@@ -210,10 +211,22 @@ class PortTests(unittest.TestCase):
         base = _free_ports(1)
         other = _answering(base, b"not the tracker")
         try:
-            self.assertEqual(server.claim_port(base), (None, f"http://127.0.0.1:{base}/"))
+            t = time.monotonic()
+            self.assertEqual(server.claim_port(base, settle=0.6), (None, server.PORT_BUSY), "audit SV1: not \"already running\"")
+            self.assertGreater(time.monotonic() - t, 0.5, "waits for a port that's still settling")
         finally:
             other.shutdown()
             other.server_close()
+
+    def test_the_launcher_never_rolls_back_for_a_busy_port(self):
+        """Audit SV1: exit code 3 means another program has the port: another port or one more try, no rollback."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "tools", "build_portable.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertEqual(server.PORT_BUSY_EXIT, 3)
+        self.assertIn("srv.ExitCode == 3", src)
+        start = src.index("static string Start(")
+        self.assertLess(src.index("if (problem != null && busy)", start), src.index("RollBack(data)", start))
 
 
 class DecompressTests(unittest.TestCase):

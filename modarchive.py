@@ -4,7 +4,7 @@
   is only sent to the Recycle Bin when it can be downloaded again (its Mod The Sims page still offers it).
   Anything else (from another site, of unknown origin, or from a page that's gone) is kept here for good,
   with where it came from, until the player deletes it. Files are stored by their SHA-256, so the same mod
-  is never kept twice.
+  is never kept twice; each game still lists it with its own place in Downloads.
 - Mod-list backups (<data>/Custom Content Backups/game-<n>/<date>/): the list of every file in Downloads
   in load order, with sizes, SHA-256 and where each came from, and (if the player chose it) a zip of the
   files themselves. Kept until the player deletes them; "put back what's missing" brings back files from
@@ -47,26 +47,41 @@ class Archive:
 
     def list(self, inst=None):
         items = self._index()
-        return [dict(e, path=os.path.join(self.root, e["sha256"][:2], e["sha256"], e["name"]))
-                for e in items if inst is None or e.get("game") == inst]
+        return [dict(e, path=self._file(e)) for e in items if inst is None or e.get("game") == inst]
+
+    def _file(self, e):
+        """Where an entry's bytes are kept: one copy per SHA-256, under the name it was first kept as ("file")."""
+        return os.path.join(self.root, e["sha256"][:2], e["sha256"], e.get("file") or e["name"])
 
     def add(self, inst, src, rel, source=None, reason=""):
-        """Keep this file for good (moved here). Returns its entry."""
+        """Keep this file for good (moved here). Returns its entry. Each game has its own entry (with its own path
+        inside Downloads and source); the same bytes kept for two games are stored once."""
         digest = modchanges.sha256(src)
         name = os.path.basename(rel)
         with self.lock:
             items = self._index()
-            known = next((e for e in items if e["sha256"] == digest), None)
+            same = [e for e in items if e["sha256"] == digest]
+            mine = next((e for e in same if e.get("game") == inst), None)
             dest = os.path.join(self.root, digest[:2], digest, name)
-            if known:
-                if os.path.isfile(os.path.join(self.root, digest[:2], digest, known["name"])):
-                    os.remove(src)      # already kept: the same bytes, under the name it was first kept as
-                    return known
-                items = [e for e in items if e is not known]   # its kept copy has gone: keep this one instead
+            kept = next((e for e in same if os.path.isfile(self._file(e))), None)
+            if kept and mine:
+                os.remove(src)          # already kept: the same bytes, under the name it was first kept as
+                return mine
+            if kept:                    # kept for another game: listed for this one too, the bytes stored once
+                entry = {"id": f"{digest[:16]}-{int(inst)}", "sha256": digest, "name": name, "file": kept.get("file") or kept["name"],
+                         "rel": rel, "size": kept["size"], "game": inst, "at": time.time(), "source": source or None, "reason": reason}
+                self._save(items + [entry])
+                os.remove(src)
+                return entry
+            # its kept copy has gone (or it's new): keep this one, and other games' entries point at it
+            items = [e for e in items if e is not mine]
+            for e in items:
+                if e["sha256"] == digest:
+                    e["file"] = name
             if not _same_drive(src, self.root):   # a copy, not just a rename: keep the space the game needs
                 savebackup.check_space(self.root, os.path.getsize(src), "keeping this mod in the Mod Archive")
             modchanges._move_checked(src, dest)
-            entry = {"id": digest[:16], "sha256": digest, "name": name, "rel": rel, "size": os.path.getsize(dest), "game": inst,
+            entry = {"id": digest[:16] if not any(e["id"] == digest[:16] for e in items) else f"{digest[:16]}-{int(inst)}", "sha256": digest, "name": name, "rel": rel, "size": os.path.getsize(dest), "game": inst,
                      "at": time.time(), "source": source or None, "reason": reason}
             items.append(entry)
             try:
@@ -87,8 +102,10 @@ class Archive:
             entry = next((e for e in items if e["id"] == item_id), None)
             if not entry:
                 return False
-            hoodversions.recycle(os.path.join(self.root, entry["sha256"][:2], entry["sha256"]))
-            self._save([e for e in items if e["id"] != item_id])
+            left = [e for e in items if e["id"] != item_id]
+            if not any(e["sha256"] == entry["sha256"] for e in left):   # another game still keeps the same bytes
+                hoodversions.recycle(os.path.join(self.root, entry["sha256"][:2], entry["sha256"]))
+            self._save(left)
             return True
 
 

@@ -1915,6 +1915,12 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.00", ["A finished challenge now keeps its score as it was when you finished it. Before, later play could still change it.",
+            "Reloads seen in the game are now kept in the Timeline, so old reload penalties no longer disappear from a long challenge or when the household moves house.",
+            "Fixed: a mod put aside from a second copy of the game that matched one already in the Mod Archive vanished from that copy's archive. Each copy now lists it.",
+            "If another program is using the tracker's port, the tracker now says so and the launcher tries another port. It no longer undoes a good update because of it.",
+            "The help now writes \"neighbourhood\" throughout, as the rest of the tracker does."],
+    []],
   ["6.99", ["Safer TS2 Extender Undo: the same install can't be carried out twice (which could have spoilt its backup), Undo leaves alone a file you've put back yourself since, and an install that's already been undone can't be undone again.",
             "Fixed: Undo after switching to another neighbourhood could change the new one. It now only works in the neighbourhood where the change was made.",
             "A phone left open on the phone view no longer keeps the tracker running on your PC.",
@@ -7074,6 +7080,7 @@ function describe(c) {
     case "gone": return c.new ? "Left the save (moved away, deleted or merged)" : "Came back to the save";
     case "dead": return c.new === "Yes" ? "Died 🕊" : "Came back to life";
     case "event":   // seen in the game through the Live link (bridge 3)
+      if (c.old === "reload") return `↩️ Left the lot without saving${c.new ? ` after ${esc(c.new)}` : ""} <span class="hint">(seen in the game)</span>`;
       if (c.old === "shrink") return `🛋 Sim Shrink visit${c.new ? ` at ${esc(c.new)}` : ""} <span class="hint">(seen in the game)</span>`;
       if (c.old === "aspiration") return `🧪 Re-Nu-You? ${esc(c.new)} <span class="hint">(aspiration changed in the game)</span>`;
       if (c.old === "aspiration_free") return `🎓 Aspiration changed: ${esc(c.new)} <span class="hint">(University's free sophomore change)</span>`;
@@ -9423,7 +9430,7 @@ function renderChallengePanel() {
   if (!d) { $("#dBody").innerHTML = `<p class="hint">This challenge couldn't be read.</p>`; return; }
   const founder = d.founder ? simsByGuid().get(d.founder) : null;
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("trophy")}</span><div class="d-title"><h2 id="dName">${esc(c.family || "A household")} · ${esc(chalName(c))}</h2>`
-    + `<p>${c.ended ? "Finished " + esc(when(c.ended)) : "Started " + esc(when(d.started))}${founder ? " · founder " + esc(fullName(founder)) : ""}</p></div>` + closeBtn;
+    + `<p>${c.ended ? "Finished " + esc(when(c.ended)) + " · score kept as it was then" : "Started " + esc(when(d.started))}${founder ? " · founder " + esc(fullName(founder)) : ""}</p></div>` + closeBtn;
   const rules = chal.rules_url?.[d.preset];
   $("#dActions").innerHTML = `<button class="btn small" data-chal-list title="Every challenge in this neighbourhood">‹ Back</button>`
     + (rules ? `<a class="btn small" href="${esc(rules)}" target="_blank" rel="noopener noreferrer">The official rules</a>` : "")

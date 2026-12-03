@@ -470,6 +470,12 @@ class ServerTests(TempCase):
         self.assertEqual((code, body["challenges"][0]["score"]["total"]), (200, 4))
         code, body = self.req("POST", url, {"action": "end", "id": c["id"]})
         self.assertIsNotNone(body["challenges"][0]["ended"])
+        self.assertIsNotNone(json.loads(self.store.challenges(self.home)[0]["data"])["frozen"], "audit FE2: kept as it was")
+        self.store.ingest({"id": self.home, "stamp": 2.0, "name": "Test Valley",     # played on: richer
+                           "families": [{"id": 1, "name": "Goth", "lot": 11, "funds": 900_000, "household": True,
+                                         "members": ["0000a001", "0000a002"]}], "sims": self.store.hood(self.home)["sims"]})
+        got = self.req("GET", url)[1]["challenges"][0]
+        self.assertEqual(got["score"]["total"], 4)
         code, body = self.req("POST", url, {"action": "create", "fam": 1, "preset": "advanced", "founder": "0000a001"})
         self.assertEqual((code, len(body["challenges"])), (200, 2))
         code, body = self.req("POST", url, {"action": "delete", "id": c["id"]})
@@ -512,6 +518,12 @@ class ServerTests(TempCase):
                               "cap": None, "round": None, "category": None, "on": True, "opts": {"event": "reload"}})
         c = self.req("POST", url, {"action": "save", "id": c["id"], "data": data})[1]["challenges"][0]
         self.assertEqual(c["score"]["total"], 6 - 3, reload)
+        self.store.ingest(dict(self.store.hood(self.home), id=self.home, stamp=time.time()))   # a save read after the visit
+        self.req("GET", url)
+        rows = [r for r in self.store.challenge_rows(self.home) if r["old"] == "reload"]
+        self.assertEqual([(r["subject"], r["stamp"], r["new"]) for r in rows], [("family:1", t + 5, "7 min")], "audit FE1: kept")
+        os.remove(os.path.join(folder, "session.jsonl"))                                    # the bridge trimmed it
+        self.assertEqual(self.req("GET", url)[1]["challenges"][0]["score"]["total"], 6 - 3)
 
     def test_challenges_keep_the_most_family_friends(self):
         """v6.76: Advanced counts the most family friends held at once; the tracker remembers the highest."""

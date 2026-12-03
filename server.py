@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.99"
+VERSION = "7.00"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -1388,7 +1388,7 @@ class Handler(BaseHTTPRequestHandler):
         return got[1]
 
     # ---------- challenges (challenges.py) ----------
-    def _challenge_ctx(self, hood):
+    def _challenge_ctx(self, hood, _again=False):
         """What challenge scoring reads; read again only when its save changes or the game sends an event."""
         prefs = self.store.hood_prefs(hood)   # events arrive between saves; the off-screen switch changes what's scored
         stamp = (self.store.stamp(hood), self.store.last_game_event(hood), prefs.get("offscreen_seen"), prefs.get("offscreen_changes"))
@@ -1402,8 +1402,13 @@ class Handler(BaseHTTPRequestHandler):
         loads = []
         if inst and inst["available"]:
             loads = bridge.lot_visits(bridge.read_sessions(inst["path"]), hood.split("~", 1)[1].upper())
-        return challenges.Ctx(sims=sims, changes=rows, families=fams, notes=self.store.notes(hood), packs=0, now=time.time(),
-                              plays=self.store.plays_of(hood), loads=loads)
+        ctx = challenges.Ctx(sims=sims, changes=rows, families=fams, notes=self.store.notes(hood), packs=0, now=time.time(),
+                             plays=self.store.plays_of(hood), loads=loads)
+        if loads and not _again:
+            new = challenges.reload_rows(ctx, self.store.stamp(hood))   # kept for good: the bridge trims its file
+            if new and self.store.add_game_events(hood, new):
+                return self._challenge_ctx(hood, _again=True)
+        return ctx
 
     def _pack_count(self):
         """Expansion packs installed (the most in any one game install): Advanced Legacy's money step."""
@@ -1430,6 +1435,9 @@ class Handler(BaseHTTPRequestHandler):
                 if data["packs"] is None and any(i["opts"].get("per_pack") for i in data["items"]):
                     packs = self._pack_count() if packs is None else packs
                 ctx.packs = data["packs"] if data["packs"] is not None else (packs or 0)
+                if data["ended"] is not None and data["frozen"] is None:   # finished: its awards are kept as they were
+                    data["frozen"] = challenges.freeze(ctx, data)
+                    self.store.save_challenge(hood, r["id"], r["fam_id"], json.dumps(data), r["ended"])
                 sc = challenges.score(ctx, data)
             except (ValueError, KeyError, TypeError):
                 log.exception("challenge %s in %s can't be scored", r["id"], hood)
@@ -1477,6 +1485,9 @@ class Handler(BaseHTTPRequestHandler):
             if data["fam"] != r["fam_id"]:
                 return 400, {"error": "A challenge stays with its household."}
             data["ended"] = r["ended"]
+            data["frozen"] = (json.loads(r["data"]) or {}).get("frozen") if r["ended"] is not None else None
+            if data["frozen"] is not None:
+                data = challenges.validate(data)
             kept = (json.loads(r["data"]) or {}).get("friends_max")   # never lower the most family friends seen
             if isinstance(kept, dict) and (not data["friends_max"] or kept.get("n", 0) > data["friends_max"]["n"]):
                 data["friends_max"] = challenges.validate(dict(data, friends_max=kept))["friends_max"]
@@ -3302,21 +3313,34 @@ def is_tracker(port, home=None):
     return got is not None and (home is None or got.get("home") in (None, home))
 
 
-def claim_port(port=None, first=DEFAULT_PORT, tries=78, home=None):
+PORT_BUSY = "busy"     # claim_port: the port asked for is held by a program that isn't a tracker
+PORT_BUSY_EXIT = 3     # main's exit code then: the launcher tries another port and never rolls back an update for it
+
+
+def claim_port(port=None, first=DEFAULT_PORT, tries=78, home=None, settle=5.0):
     """(server, url) on the port asked for. With none asked for (started by hand, Start Tracker.bat), 8722,
     or the next free port if another program has it, rather than opening that program's page.
     (None, url) when this tracker (same data folder, see home_id) is already running there; another copy of the
     tracker, such as a test copy, counts as just another program. (None, None) when no port is free, or when the
-    port asked for is taken by another copy of the tracker."""
+    port asked for is taken by another copy of the tracker. (None, PORT_BUSY) when the port asked for is held by
+    another program for more than `settle` seconds (Windows can hold a port for a moment after the previous
+    tracker closed, as when restarting for an update)."""
     for p in ([port] if port else range(first, first + tries)):
         url = f"http://127.0.0.1:{p}/"  # IPv4 literal: "localhost" may resolve to IPv6 first
-        try:
-            return Server(("127.0.0.1", p), Handler), url
-        except OSError:
-            if is_tracker(p, home):
-                return None, url
-            if port:
-                return None, (None if tracker_ping(p) else url)
+        give_up = time.monotonic() + (settle if port else 0)
+        while True:
+            try:
+                return Server(("127.0.0.1", p), Handler), url
+            except OSError:
+                if is_tracker(p, home):
+                    return None, url
+                if port and tracker_ping(p):
+                    return None, None
+                if time.monotonic() >= give_up:
+                    break
+                time.sleep(0.5)
+        if port:
+            return None, PORT_BUSY
     return None, None
 
 
@@ -3345,6 +3369,10 @@ def main():
         if not url:
             log.error("No free port for the tracker between %d and %d.", DEFAULT_PORT, DEFAULT_PORT + 77)
             return 1
+        if url == PORT_BUSY:
+            log.error("Couldn't start: port %d is used by another program. Close that program or restart the PC, "
+                      "then try again.", args.port)
+            return PORT_BUSY_EXIT
         log.info("The tracker is already running. Opening it.")
         if not args.no_browser:
             webbrowser.open(url)

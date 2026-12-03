@@ -192,7 +192,7 @@ static class Program
                 port = FreePort();
                 try { File.WriteAllText(portFile, port.ToString()); } catch { }
                 win = OpenWindow(port, data, true);   // at once, on the "Starting Sims 2 Tracker..." page
-                string problem = Start(py, server, port, data, out srv, out token);
+                string problem = Start(py, server, ref port, data, out srv, out token, true);
                 if (problem != null)
                 {
                     if (win != null) try { if (!win.HasExited) win.CloseMainWindow(); } catch { }
@@ -228,7 +228,7 @@ static class Program
                     try
                     {
                         for (int i = 0; i < 20 && Ping(port) != null; i++) Thread.Sleep(250);
-                        string problem = Start(py, server, port, data, out srv, out token);
+                        string problem = Start(py, server, ref port, data, out srv, out token, false);
                         if (problem != null) { Fail(problem); return 1; }
                     }
                     finally { if (got) one.ReleaseMutex(); }
@@ -241,12 +241,23 @@ static class Program
     }
 
     // Start the tracker; if a new version won't start after an update, put the previous one back (only when no
-    // tracker answers) and start that. Returns null, or what went wrong.
-    static string Start(string py, string server, int port, string data, out Process srv, out string token)
+    // tracker answers) and start that. A port held by another program isn't the new version's fault: never a
+    // rollback, but another port (when the window can follow it: canMove) or one more try. Returns null, or what
+    // went wrong.
+    static string Start(string py, string server, ref int port, string data, out Process srv, out string token, bool canMove)
     {
-        string problem = StartServer(py, server, port, data, out srv, out token);
+        bool busy;
+        string problem = StartServer(py, server, port, data, out srv, out token, out busy);
+        if (problem != null && busy)
+        {
+            if (canMove) port = FreePort(); else Thread.Sleep(3000);
+            problem = StartServer(py, server, port, data, out srv, out token, out busy);
+            if (problem != null && busy)
+                return "Another program is using the tracker's port (" + port + "). Close it or restart the PC, then open Sims 2 Tracker again.";
+            return problem;
+        }
         if (problem != null && Ping(port) == null && RollBack(data))
-            problem = StartServer(py, server, port, data, out srv, out token);
+            problem = StartServer(py, server, port, data, out srv, out token, out busy);
         return problem;
     }
 
@@ -279,9 +290,10 @@ static class Program
     static string Q(string s) { return "\"" + s + "\""; }
 
     // Start the tracker and wait until it answers. Returns null, or what went wrong.
-    static string StartServer(string py, string server, int port, string data, out Process srv, out string token)
+    static string StartServer(string py, string server, int port, string data, out Process srv, out string token, out bool busy)
     {
         token = null;
+        busy = false;
         // --launcher 2: this launcher starts the new version by itself after an update
         var psi = new ProcessStartInfo(py, Q(server) + " --no-browser --port " + port + " --data " + Q(data) + " --exit-when-idle 300 --launcher 2");
         psi.UseShellExecute = false;
@@ -295,6 +307,7 @@ static class Program
             if (srv.HasExited)
             {
                 up = Ping(port);   // another copy started at the same moment and is already answering: use that one
+                try { busy = up == null && srv.ExitCode == 3; } catch { }   // server.PORT_BUSY_EXIT
                 srv = null;
                 if (up == null) return "The tracker stopped while starting. Details are in:\n" + Path.Combine(data, "tracker.log");
                 break;
