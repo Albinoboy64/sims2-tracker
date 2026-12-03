@@ -567,6 +567,16 @@ class FollowUpTests(unittest.TestCase):
         aw = scored(self.ctx, item("memory", opts={"kinds": ["Knowledge - Alien Abduction"]}))["items"][0]["awards"]
         self.assertEqual([a["sim"] for a in aw], [A])
 
+    def test_the_story_of_a_sim_first_seen_later_scores_as_before(self):
+        """H1: Ivy's life so far, told when the tracker first saw her (stamped 250), scores just as her untold
+        memory did: from her move-in, to check. Her finished points keep the same keys."""
+        self.ctx.sims[I]["memories"] = [["Knowledge - Alien Abduction", ""]]
+        it = item("memory", opts={"kinds": ["Knowledge - Alien Abduction"]})
+        before = scored(self.ctx, it)["items"][0]["awards"]
+        self.ctx.changes += [{"subject": I, "stamp": 250, "field": "past", "old": "Born", "new": "", "source": "past"},
+                             {"subject": I, "stamp": 250, "field": "past", "old": "Knowledge - Alien Abduction", "new": "", "source": "past"}]
+        self.assertEqual(scored(self.ctx, it)["items"][0]["awards"], before)
+
     def test_a_change_shown_by_the_move_out_save_counts(self):
         """Eve moved out at 300: what the same save showed (her memory, her Re-Nu-You) happened before she left."""
         self.ctx.changes.append(saved(E, 300, "memory", "Family - Social Worker"))

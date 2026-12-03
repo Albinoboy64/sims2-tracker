@@ -616,13 +616,16 @@ def _stamps(ctx, field):
 def memories_of(ctx, g, where=False):
     """[(kind, when)] for a Sim: past rows (undated), History memory rows (dated), and any of the Sim's memories
     those don't explain (undated: from before v6.76 recorded memories, or a Sim first stored without them).
-    where: [(kind, when, src)], src "past", "save" or "left" (the unexplained ones)."""
-    out = []
+    where: [(kind, when, src)], src "past", "save" or "left" (the unexplained ones). The past of a Sim first
+    seen at a later reading (stamped with it, H1) counts as "left", as their memories did before it was told."""
+    out, late = [], []
     for r in ctx.of_subject(g):
-        if r["field"] in ("past", "memory"):
-            past = r["field"] == "past"
-            out.append((r["old"].lstrip("*"), None if past else _when(r["stamp"]), "past" if past else "save"))
+        if r["field"] == "past":
+            (late if r["stamp"] else out).append((r["old"].lstrip("*"), None, "left" if r["stamp"] else "past"))
+        elif r["field"] == "memory":
+            out.append((r["old"].lstrip("*"), _when(r["stamp"]), "save"))
     out.sort(key=lambda x: (x[1] is not None, x[1] or 0))
+    out += late   # after the dated ones, where the leftovers they used to be went
     extra = collections.Counter(m[0] for m in (ctx.sims.get(g) or {}).get("memories") or [])
     extra.subtract(collections.Counter(k for k, _, _ in out))
     out += [(k, None, "left") for k, n in extra.items() for _ in range(max(n, 0))]

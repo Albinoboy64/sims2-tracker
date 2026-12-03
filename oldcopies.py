@@ -65,6 +65,35 @@ def find_copies(root, code):
     return sorted(out, key=lambda c: c["date"])[:MAX_COPIES]
 
 
+_NAME_TIME = re.compile(r"(\d{4})(\d{2})(\d{2})[_-]?(\d{2})(\d{2})(\d{2})")
+
+
+def game_backups(instances, code):
+    """The game's own backup save folders that hold neighbourhood `code` (their name says "backup", e.g.
+    "TS2UC_backup_20261202_075847"; the tracker keeps them hidden as copies, H2): [{"id", "label", "date",
+    "copy"}], newest first. Dated by the time in the folder's name, or else by the neighbourhood file's time."""
+    out = []
+    for inst in instances:
+        name = os.path.basename(os.path.normpath(inst["path"]))
+        if "backup" not in name.lower():
+            continue
+        folder = os.path.join(inst["path"], "Neighborhoods", code)
+        entry = code + "_Neighborhood.package"
+        try:
+            date = os.path.getmtime(os.path.join(folder, entry))
+        except OSError:
+            continue
+        m = _NAME_TIME.search(name)
+        if m:
+            try:
+                date = time.mktime(tuple(int(x) for x in m.groups()) + (0, 0, -1))
+            except (OverflowError, ValueError):
+                pass
+        out.append({"id": inst["id"], "label": name, "date": date,
+                    "copy": {"kind": "folder", "path": folder, "entry": entry, "date": date, "label": name}})
+    return sorted(out, key=lambda b: -b["date"])
+
+
 def _forget(prefix):
     """Drop a copy's files from the reader's small cache, so old copies don't keep memory."""
     import dbpf

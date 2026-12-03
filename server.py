@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.23"
+VERSION = "7.24"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2012,36 +2012,60 @@ class Handler(BaseHTTPRequestHandler):
         path is never accepted) into its history, or take that history out again."""
         hood = self._hood(str(body.get("hood") or ""))
         action = body.get("action")
-        if not hood or action not in ("status", "folder", "zip", "forget"):
+        if not hood or action not in ("status", "folder", "zip", "forget", "backups"):
+            return self._send(400, {"error": "bad request"})
+        ids = body.get("ids")
+        if action == "backups" and (not isinstance(ids, list) or not ids or len(ids) > 200
+                                    or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids)):
             return self._send(400, {"error": "bad request"})
         if action == "status":
-            return self._send(200, {"copies": self.store.hood_prefs(hood).get("old_copies") or [], "start": self.store.tracking_start(hood)})
+            start = self.store.tracking_start(hood)
+            return self._send(200, {"copies": [{k: v for k, v in c.items() if k != "src"} for c in self.store.hood_prefs(hood).get("old_copies") or []],
+                                    "start": start, "backups": [{k: b[k] for k in ("id", "label", "date")} for b in self._game_backups(hood, start)]})
         if action == "forget":
             return self._send(200, {"removed": self.store.forget_copies(hood)})
         if not self.app.old_copies_lock.acquire(blocking=False):   # one import at a time: they share a work folder (SV6)
             return self._send(409, {"error": "Old copies are already being read. Try again when that's finished."})
         try:
-            return self._old_copies_read(hood, action)
+            return self._old_copies_read(hood, action, ids)
         finally:
             self.app.old_copies_lock.release()
 
-    def _old_copies_read(self, hood, action):
+    def _game_backups(self, hood, start):
+        """The game's own backup folders with a copy of this neighbourhood from before the tracker started (H2)."""
+        start = start or time.time()
+        return [b for b in oldcopies.game_backups(self.store.instances(), hood.split("~", 1)[1]) if b["date"] < start - 60]
+
+    def _old_copies_read(self, hood, action, ids=None):
         code = hood.split("~", 1)[1]
-        root = pick_folder("Choose the folder with your old copies of this neighbourhood (copied folders or zips; it looks inside)") \
-            if action == "folder" else pick_file("Choose a zip with an old copy of this neighbourhood", "Zip files (*.zip)\0*.zip\0\0")
-        if not root:
-            return self._send(200, {"cancelled": True})
+        if action == "backups":
+            root = None
+        else:
+            root = pick_folder("Choose the folder with your old copies of this neighbourhood (copied folders or zips; it looks inside)") \
+                if action == "folder" else pick_file("Choose a zip with an old copy of this neighbourhood", "Zip files (*.zip)\0*.zip\0\0")
+            if not root:
+                return self._send(200, {"cancelled": True})
         key = "copies:" + hood
         prog = lambda pct, text: self.app.progress.__setitem__(key, {"pct": pct, "text": text})
         try:
             prog(None, "Looking for copies of this neighbourhood")
             name = (self.store.hood(hood) or {}).get("name", "")
             start = self.store.tracking_start(hood) or time.time()
-            found = [c for c in oldcopies.find_copies(root, code) if c["date"] < start - 60]
+            if action == "backups":
+                found = [b["copy"] for b in self._game_backups(hood, start) if b["id"] in ids]
+            else:
+                found = [c for c in oldcopies.find_copies(root, code) if c["date"] < start - 60]
             if not found:
                 return self._send(200, {"added": 0, "copies": 0, "message": f"No copies of {name} from before the tracker started were found there."})
+            # copies read before are read again with these, so adding more never drops them (H2)
+            have = {(os.path.normcase(c["path"]), c["entry"]) for c in found}
+            for c in self.store.hood_prefs(hood).get("old_copies") or []:
+                src = c.get("src")
+                if src and (os.path.normcase(src["path"]), src["entry"]) not in have and os.path.exists(src["path"]):
+                    found.append({**src, "date": c["date"], "label": c["label"]})
+            found.sort(key=lambda c: c["date"])
             work = os.path.join(self.watcher.data_dir, "_old copies")
-            snaps, other, broken, dates = [], 0, 0, set()
+            snaps, other, broken, dates, sources = [], 0, 0, set(), {}
             for k, copy in enumerate(found):
                 prog(round(90 * k / len(found)), f"Reading copy {k + 1} of {len(found)} ({time.strftime('%d %b %Y', time.localtime(copy['date']))})")
                 try:
@@ -2057,13 +2081,14 @@ class Handler(BaseHTTPRequestHandler):
                     continue            # the same copy twice (a folder and its zip)
                 dates.add(round(copy["date"]))
                 snaps.append((copy["date"], copy["label"], d))
+                sources[copy["date"]] = {k: copy[k] for k in ("kind", "path", "entry")}
             shutil.rmtree(work, ignore_errors=True)
             if not snaps:
                 return self._send(200, {"added": 0, "copies": 0, "message": f"Copies were found, but none of them is {name}." if other else "The copies found couldn't be read."})
             prog(95, "Comparing the copies")
             now = self.store.hood(hood) or {}
             now = {"sims": [s for s in now.get("sims", []) if not s.get("gone")], "families": now.get("families", []), "rels": now.get("rels")}
-            added = self.store.add_copies(hood, snaps, now)
+            added = self.store.add_copies(hood, snaps, now, sources)
             return self._send(200, {"added": added, "copies": len(snaps), "other": other, "broken": broken,
                                     "from": snaps[0][0], "to": snaps[-1][0]})
         finally:
@@ -3108,6 +3133,8 @@ class Handler(BaseHTTPRequestHandler):
                         limit = max(1, min(int(qs.get("limit", ["200"])[0]), 2000))
                     except ValueError:
                         limit = 200
+                    if qs.get("past", [""])[0] == "events":   # the Timeline's "Before the tracker" (H3)
+                        return self._send(200, {"changes": self.store.past_events(hood)})
                     changes = self.store.history(hood, subject, limit, past=qs.get("past", [""])[0] == "1")
                     if qs.get("pics", [""])[0] == "1":   # album pictures on the timeline, on the day they were taken
                         fam = subject.split(":")[1] if subject and subject.startswith("family:") else None

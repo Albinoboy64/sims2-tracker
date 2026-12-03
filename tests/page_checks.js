@@ -1836,6 +1836,48 @@
       qa("#toast .toast-x").forEach(x => x.click());
     });
 
+    await check("7.24 H3: the Timeline ends with Before the tracker, by household, parents first", async () => {
+      const sims = data.sims.filter(s => s.first && !s.species).slice(0, 2);
+      ok(sims.length === 2, "two Sims in the made-up neighbourhood");
+      const [a, b] = sims, real = window.api, wasTree = b.tree;
+      b.tree = {...(b.tree || {}), parents: [a.guid]};
+      const rows = [{subject: b.guid, stamp: 0, field: "past", old: "Born", new: a.guid, source: "past"},
+                    {subject: a.guid, stamp: 0, field: "past", old: "Family - Marriage - Success", new: "", source: "past"}];
+      window.api = async (path, body) => /past=events/.test(path) ? {changes: rows} : real(path, body);
+      try {
+        openPanel({kind: "recent"});
+        await until(() => q("#dBody .feed-before"), "the section");
+        const sec = q("#dBody .feed-before");
+        ok(/Before the tracker · 2/.test(sec.querySelector("summary").textContent), "its count");
+        ok(/doesn't keep their dates/.test(sec.textContent), "says why there are no dates");
+        const names = [...sec.querySelectorAll("li:not(.grp) .who")].map(x => x.dataset.openSim);
+        if ((a.household || a.last) === (b.household || b.last)) eq(names, [a.guid, b.guid], "the parent before the child");
+        q('#dBody [data-feed-kind="money"]').click();
+        await until(() => panel.feedKind === "money", "the Money filter");
+        ok(!q("#dBody .feed-before"), "not with Money");
+      } finally { window.api = real; b.tree = wasTree; }
+      await closeAll();
+    });
+
+    await check("7.24 H4/H5: portraits from before the tracker say so, and empty history says where it starts", async () => {
+      const s = data.sims.find(x => x.first && !x.species), was = [data.face_stages, data.stages_before, s.age];
+      data.face_stages = {...data.face_stages, [s.guid]: ["Baby", "Child", "Adult"]};
+      data.stages_before = {[s.guid]: ["Baby", "Child"]};
+      s.age = "Adult";
+      try {
+        openStages(s.guid);
+        await until(() => q("#lbStages .stage-strip"), "the life stages");
+        const said = [...qa("#lbStages .stage-strip .stage")].map(t => [t.querySelector(".lbl").firstChild.textContent.trim(), !!t.querySelector(".before")]);
+        eq(said.filter(([st]) => ["Baby", "Child", "Adult"].includes(st)), [["Baby", true], ["Child", true], ["Adult", false]], "labels");
+        key("Escape");
+      } finally { [data.face_stages, data.stages_before, s.age] = was; }
+      const box = document.createElement("div");
+      box.innerHTML = feedHtml([], true);
+      ok(/History here starts on .+, when the tracker first read/.test(box.textContent), "where it starts: " + box.textContent);
+      ok(box.querySelector("[data-old-copies]"), "a way to add earlier history");
+      await closeAll();
+    });
+
     await check("7.23 I-PG1: Versions keeps what it shows when a refresh fails", async () => {
       openPanel({kind: "versions", home: current, tab: "versions"});
       await until(() => verData && !/Loading/.test(q("#dBody").textContent), "Versions");

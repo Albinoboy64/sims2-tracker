@@ -42,6 +42,49 @@ class LifeStoryTests(TempCase):
         self.store.ingest({"id": self.home, **hood([mum, kid], past=past)})   # read again: not told twice
         self.assertEqual(len(self.store.history(self.home, "0000a001", past=True)), 3)
 
+    def test_a_sim_first_seen_later_gets_their_story_then(self):
+        """H1: a Sim who moves in after the first reading, with memories, gets their life so far, stamped with the
+        reading that first saw them. A baby born since has none, and nobody already told is told again."""
+        ann = sim("0000a001", "Ann")
+        t0 = time.time() - 100
+        self.store.ingest({"id": self.home, **hood([ann], stamp=t0, past={"0000a001": [["Love - Very First Kiss", ""]]})})
+        cal = sim("0000a003", "Cal", tree={"parents": ["0000a009"], "spouses": [], "siblings": [], "children": []})
+        baby = sim("0000a004", "Dee", age="Baby", tree={"parents": ["0000a001"], "spouses": [], "siblings": [], "children": []})
+        past = {"0000a001": [["Love - Very First Kiss", ""], ["Love - Engaged", "0000a003"]],
+                "0000a003": [["Skill - Max Cooking", ""], ["Love - Engaged", "0000a001"]]}
+        self.store.ingest({"id": self.home, **hood([ann, cal, baby], stamp=t0 + 50, past=past)})
+        cal_rows = [h for h in self.store.history(self.home, "0000a003", past=True) if h["source"] == "past"]
+        self.assertEqual([(h["old"], h["stamp"], h["source"]) for h in cal_rows],
+                         [("Love - Engaged", t0 + 50, "past"), ("Skill - Max Cooking", t0 + 50, "past"), ("Born", t0 + 50, "past")])
+        self.assertEqual([h["old"] for h in self.store.history(self.home, "0000a004", past=True) if h["source"] == "past"], [], "the baby")
+        self.assertEqual([h["old"] for h in self.store.history(self.home, "0000a001", past=True) if h["source"] == "past"],
+                         ["Love - Very First Kiss"], "Ann's engagement happened while the tracker watched")
+        self.store.ingest({"id": self.home, **hood([ann, cal, baby], stamp=t0 + 90, past=past)})
+        self.assertEqual(len([h for h in self.store.history(self.home, "0000a003", past=True) if h["source"] == "past"]), 3, "told once")
+
+    def test_the_big_moments_for_the_timeline(self):
+        """H3: births, deaths, marriages and moves only, each Sim's in the game's order."""
+        mum = sim("0000a001", "Ann", dead=True)
+        kid = sim("0000a002", "Bo", tree={"parents": ["0000a001"], "spouses": [], "siblings": [], "children": []})
+        past = {"0000a001": [["Love - Very First Kiss", ""], ["*Family - Marriage - Success", "0000a009"], ["Reputation - Move In", ""]],
+                "0000a002": [["Skill - Max Cooking", ""]]}
+        self.store.ingest({"id": self.home, **hood([mum, kid], past=past)})
+        got = [(r["subject"], r["old"]) for r in self.store.past_events(self.home)]
+        self.assertEqual(got, [("0000a001", "*Family - Marriage - Success"), ("0000a001", "Reputation - Move In"),
+                               ("0000a001", "Died"), ("0000a002", "Born")])
+
+    def test_portraits_from_before_the_tracker(self):
+        """H4: a Sim who was a teen when the tracker first saw them: their baby, toddler and child portraits are from
+        before it; the teen one isn't, nor anything after."""
+        t0 = time.time() - 100
+        bo = sim("0000a002", "Bo", age="Teen")
+        self.store.ingest({"id": self.home, **hood([bo], stamp=t0)})
+        self.store.ingest({"id": self.home, **hood([dict(bo, age="Adult")], stamp=t0 + 50)})
+        with self.store.lock, self.store.conn:
+            self.store.conn.executemany("INSERT INTO face_stages (hood, guid, stage, img, seen) VALUES (?,?,?,?,?)",
+                                        [(self.home, "0000a002", st, b"x", t0 + 50) for st in ("Baby", "Child", "Teen", "Adult")])
+        self.assertEqual(self.store.hood(self.home)["stages_before"], {"0000a002": ["Baby", "Child"]})
+
 
 class FlagMigrationTests(TempCase):
     def test_old_flags_move_under_their_neighborhood(self):
@@ -175,6 +218,50 @@ class RouteTests(TempCase):
             server.pick_folder = old
         self.assertEqual((code, r["copies"]), (200, 0))
         self.assertIn("No copies", r["message"])
+
+    def test_the_games_own_backups_are_offered_and_read_when_ticked(self):
+        """H2: save folders the game backed up (hidden as copies) are listed newest first, dated by their name; the
+        ticked ones are read, and copies read before are read again with them rather than dropped."""
+        def folder(name, with_hood=True):
+            root = os.path.join(self.tmp, name)
+            nb = os.path.join(root, "Neighborhoods", self.CODE)
+            os.makedirs(nb)
+            if with_hood:
+                open(os.path.join(nb, f"{self.CODE}_Neighborhood.package"), "wb").close()
+            return root
+        old, new = folder("TS2UC_backup_20240101_101010"), folder("TS2UC_backup_20240301_090000")
+        folder("TS2UC_backup_20240401_090000", with_hood=False)
+        mine = folder("My Sims 2 saves")
+        ids = {r: self.store.add_instance(r, "auto")[0] for r in (old, new, mine)}
+        self.store.add_instance(os.path.join(self.tmp, "TS2UC_backup_20240401_090000"), "auto")
+        st = self.req("POST", "/api/oldcopies", {"hood": self.home, "action": "status"})[1]
+        self.assertEqual([(b["id"], b["label"]) for b in st["backups"]],
+                         [(ids[new], "TS2UC_backup_20240301_090000"), (ids[old], "TS2UC_backup_20240101_101010")])
+        self.assertEqual(time.localtime(st["backups"][1]["date"])[:6], (2024, 1, 1, 10, 10, 10))
+        level = {os.path.normcase(old): 1, os.path.normcase(new): 3}
+        reads = []
+
+        def read(copy, work):
+            root = os.path.normcase(os.path.dirname(os.path.dirname(copy["path"])))
+            reads.append(root)
+            return {**hood([sim("0000a001", "Ann", career="Science", level=level[root])]), "name": "Test Valley"}
+        real, oldcopies.read_copy = oldcopies.read_copy, read
+        try:
+            r = self.req("POST", "/api/oldcopies", {"hood": self.home, "action": "backups", "ids": [ids[old]]})[1]
+            self.assertEqual(r["copies"], 1)
+            r = self.req("POST", "/api/oldcopies", {"hood": self.home, "action": "backups", "ids": [ids[new], ids[mine]]})[1]
+            self.assertEqual(r["copies"], 2, "the one read before is read again with it")
+        finally:
+            oldcopies.read_copy = real
+        self.assertNotIn(os.path.normcase(mine), reads, "only the game's backups")
+        st = self.req("POST", "/api/oldcopies", {"hood": self.home, "action": "status"})[1]
+        self.assertEqual([c["label"] for c in st["copies"]], ["TS2UC_backup_20240101_101010", "TS2UC_backup_20240301_090000"])
+        self.assertFalse(any("src" in c for c in st["copies"]), "where they are stays on this PC's side")
+        levels = [h["new"] for h in self.store.history(self.home, "0000a001") if h["source"] == "copy" and h["field"] == "level"]
+        self.assertIn("3", levels, "level 3 by the newer backup")
+        for bad in ([], ["1"], [True], None):
+            with self.subTest(ids=bad):
+                self.assertEqual(self.req("POST", "/api/oldcopies", {"hood": self.home, "action": "backups", "ids": bad})[0], 400)
 
     def test_two_imports_at_once_dont_share_the_work_folder(self):
         """Audit SV6: a second import emptied the first one's work folder while it was reading."""

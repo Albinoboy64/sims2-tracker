@@ -1143,6 +1143,16 @@ data folder.
   unless that's turned off for the neighbourhood. Several households on one lot
   are all kept on the map (`homes_more`), and a Sim on another household's lot
   shows as visiting in the Live link.
+- History from before the tracker (7.24): a Sim who turns up after the first reading
+  (moved in, or a townie made playable) gets their life so far from their memories,
+  "already true when the tracker first saw them"; Challenges count those memories just
+  as before. "Add history from old copies" lists the game's own backup save folders
+  (`..._backup_<date>`), dated by their name, to read with a tick; copies read before
+  are read again with new ones instead of being dropped. The neighbourhood Timeline
+  ends with "Before the tracker": births, deaths, marriages and moves the game
+  remembers, by household, parents first. Life-stage portraits from stages a Sim had
+  already left when the tracker first saw them say "before the tracker". Empty
+  history screens say when history starts and link to old copies.
 - Page polish (7.23): anything that can't load (a history, a story, the Timeline,
   Health check, Settings, Versions, Stats, the map) says what went wrong in its place,
   with a Try again button; Versions keeps what it was showing and offers Try again in a

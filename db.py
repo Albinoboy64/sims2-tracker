@@ -613,6 +613,26 @@ class Store:
                 out.setdefault(r["guid"], []).append(r["stage"])
         return out
 
+    STAGE_ORDER = ("Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder")
+
+    def stages_before(self, hood, sims):
+        """{guid: [stage]}: life-stage portraits of stages a Sim had already left when the tracker first saw them
+        (H4). Their life stage then is the "from" of their first logged grow-up, or else the one they have now."""
+        first = {}
+        with self.lock:
+            for r in self.conn.execute("SELECT subject, old FROM changes WHERE hood=? AND field='age' AND source='save' "
+                                       "ORDER BY stamp, id", (hood,)):
+                first.setdefault(r["subject"], r["old"])
+        ages = {s["guid"]: s.get("age") for s in sims}
+        order, out = self.STAGE_ORDER, {}
+        for g, stages in self.face_stage_ids(hood).items():
+            age = first.get(g) or ages.get(g)
+            if age in order:
+                early = [st for st in stages if st in order and order.index(st) < order.index(age)]
+                if early:
+                    out[g] = sorted(early, key=order.index)
+        return out
+
     def face_ids(self, hood):
         with self.lock:
             return [r["guid"] for r in self.conn.execute(
@@ -771,6 +791,7 @@ class Store:
                 if now != had:
                     c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(now)))
             data["_mem_unread"] = mem_unread
+            data["_first_seen"] = {s["guid"] for s in data["sims"]} - set(old_sims)
             self._tell_the_past(c, hood, data)
             # The current portrait is picked from the life-stage ones when asked (see face()), so it isn't stored twice.
             # Every life-stage portrait ever seen is kept, even if the game later drops it.
@@ -789,26 +810,37 @@ class Store:
         """Once per neighbourhood: each Sim's life before the tracker, from the save itself (the game keeps
         every Sim's memories in order, with who was involved, but no dates): born to their parents, the
         memories worth telling, and their death. Stored as undated history (source 'past', stamp 0, in
-        order of id) and shown under "Before the tracker started"; What's New leaves them out."""
+        order of id) and shown under "Before the tracker started"; What's New leaves them out.
+        A Sim first seen at a later reading (moved in, a townie made playable) who already has memories gets
+        theirs then (H1), stamped with that reading: "before the tracker first saw them". A newborn has none."""
         past = data.pop("past", None)
+        fresh = data.pop("_first_seen", None) or set()
         if past is not None and not past and data.get("_mem_unread"):
             past = None   # the memories couldn't be read: tell the story at a later reading (audit DB2)
         key = f"hood:{hood}:past_told"   # with the neighborhood's other settings, so it travels with it
-        if past is None or c.execute("SELECT 1 FROM settings WHERE key=?", (key,)).fetchone():
+        if past is None:
             return
+        stamp, sims = 0.0, data["sims"]
+        if c.execute("SELECT 1 FROM settings WHERE key=?", (key,)).fetchone():
+            told = {r[0] for r in c.execute("SELECT DISTINCT subject FROM changes WHERE hood=? AND source='past'", (hood,))}
+            sims = [s for s in sims if s["guid"] in fresh and s["guid"] not in told and past.get(s["guid"])]
+            if not sims:
+                return
+            stamp = float(data["stamp"])
         rows = []
-        for s in data["sims"]:
+        for s in sims:
             if (s.get("species") and not s.get("household")) or not (s.get("first") or s.get("last")):
                 continue
             g = s["guid"]
             parents = (s.get("tree") or {}).get("parents") or []
             if parents:
-                rows.append((hood, g, 0.0, "past", "Born", ",".join(parents), "past"))
-            rows += [(hood, g, 0.0, "past", m, other, "past") for m, other in past.get(g, [])]
+                rows.append((hood, g, stamp, "past", "Born", ",".join(parents), "past"))
+            rows += [(hood, g, stamp, "past", m, other, "past") for m, other in past.get(g, [])]
             if s.get("dead"):
-                rows.append((hood, g, 0.0, "past", "Died", "", "past"))
+                rows.append((hood, g, stamp, "past", "Died", "", "past"))
         c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)", rows)
-        c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(time.time())))
+        if not stamp:
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(time.time())))
 
     # ---------- old copies of a neighborhood (see oldcopies.py) ----------
     def tracking_start(self, hood):
@@ -831,11 +863,13 @@ class Store:
             c.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:old_copies",))
         return len(copies)
 
-    def add_copies(self, hood, snaps, now):
+    def add_copies(self, hood, snaps, now, sources=None):
         """Store old copies ([(date, label, data)], oldest first, all before the tracker started) as history:
         each copy compared with the one before, and the last with the neighbourhood as the tracker knows it now
         (`now`, dated just before the tracker started). Anything the tracker already logged itself isn't
-        repeated. Replaces copies read before. Returns how many changes were added."""
+        repeated. Replaces copies read before. `sources` ({date: {"kind", "path", "entry"}}) is kept with each,
+        so they can be read again with copies added later (H2). Returns how many changes were added."""
+        sources = sources or {}
         import hoodmap
         start = self.tracking_start(hood) or time.time()
         # the slow part (comparing every copy) before taking the lock, so the tracker isn't held up meanwhile
@@ -864,7 +898,8 @@ class Store:
             for d, label, state in states:
                 self._add_map_state(c, hood, d, state, "copy:" + label)
             c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{hood}:old_copies", json.dumps(
-                [{"date": d, "label": label, "sims": len(x.get("sims") or [])} for d, label, x in snaps])))
+                [{"date": d, "label": label, "sims": len(x.get("sims") or []), **({"src": sources[d]} if d in sources else {})}
+                 for d, label, x in snaps])))
         return len(rows)
 
     # ---------- a Sim's goals: goal items ("sim_goal") in their household's challenge ----------
@@ -1260,7 +1295,7 @@ class Store:
         notes = self.notes(hood)   # read once for the reply and the rotation (audit D11)
         return {"id": hood, "name": h["name"], "stamp": h["stamp"], "families": fams, "sims": sims,
                 "notes": notes, "goals": self.goals(hood), "journal": self.journal(hood),
-                "faces": self.face_ids(hood), "face_stages": self.face_stage_ids(hood),
+                "faces": self.face_ids(hood), "face_stages": self.face_stage_ids(hood), "stages_before": self.stages_before(hood, sims),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
                 "about": info.get("about", ""), "saved_by": info.get("saved_by"),
                 "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored", "time_mods")},   # tracker-only flags stay here
@@ -1292,6 +1327,22 @@ class Store:
                 "AND (coalesce(json_extract(data, '$.first'), '') || ' ' || coalesce(json_extract(data, '$.last'), '')) LIKE ? ESCAPE '!' "
                 "ORDER BY gone, first, last LIMIT ?", (*hoods, like, limit)).fetchall()
         return [{**dict(r), "gone": bool(r["gone"])} for r in rows]
+
+    # the big moments of a life before the tracker, for the neighbourhood's Timeline (H3)
+    LIFE_EVENTS = ("Born", "Died", "Family - Marriage - Success", "Family - Adopt Child", "Reputation - Move In",
+                   "Reputation - Move Out", "Family - Break Up Spouse (Want)", "Family - Break Up Spouse (Fear)")
+
+    def past_events(self, hood):
+        """Births, deaths, marriages, adoptions, moves and break-ups from every Sim's life before the tracker, in the
+        game's own order within each Sim (H3). The page groups them by household."""
+        marks = ",".join("?" * len(self.LIFE_EVENTS))
+        with self.lock:
+            rows = [dict(r) for r in self.conn.execute(
+                f"SELECT * FROM changes WHERE hood=? AND source='past' AND (old IN ({marks}) OR substr(old, 2) IN ({marks})) "
+                "ORDER BY subject, id", (hood, *self.LIFE_EVENTS, *self.LIFE_EVENTS))]
+        for r in rows:
+            r["label"] = LABELS.get(r["field"], r["field"])
+        return rows
 
     def history(self, hood, subject=None, limit=200, past=False):
         """Newest first. Life stories from before the tracker (source 'past') only when asked for."""
