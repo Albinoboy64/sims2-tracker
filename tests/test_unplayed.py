@@ -52,6 +52,7 @@ class Unplayed(TempCase):
         self.assertEqual(self.seen(), 2000.0)
         self.assertEqual(self.store.challenge_rows(self.home), [], "the off-screen birth isn't the player's")
         self.assertNotIn("offscreen_seen", self.store.hood(self.home)["prefs"], "a tracker flag, not a setting")
+        self.assertEqual(self.store.hood(self.home)["offscreen_seen"], 2000.0, "but the page is told")
         self.store.set_hood_pref(self.home, "offscreen_changes", "off")
         self.assertEqual([r["subject"] for r in self.store.challenge_rows(self.home)], ["00000003"], "turned off: scored as before")
         with self.assertRaises(ValueError):

@@ -1645,6 +1645,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
     <div id="tipBanner"></div>
     <div id="modsNote"></div>
     <div id="modsAsk" class="notice-line" hidden></div>
+    <div id="offNote" class="notice-line" hidden></div>
     <div id="updNote" class="notice-line" hidden></div>
     <div class="elsewhere" id="elsewhere" hidden></div>
     <button class="btn link small" id="noticeMore" type="button"></button>
@@ -1914,6 +1915,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.97", ["Settings → Copies of the game lists every copy of The Sims 2 the tracker knows: its packs, whether it was found by itself or added by you, and when it was last seen running. Add a copy it didn't find with Add a copy of the game, and pick which copy plays a save folder when more than one could.",
+            "History labels changes that happened while a household wasn't being played. If a household has a baby or grows up while nobody plays it (only a mod such as story progression does that), the tracker says so once, and the Health check has a switch for whether those births count in challenge scores.",
+            "The Live link says when a Sim on the lot is visiting from another household, and the map shows every household on a lot when a mod puts more than one there."],
+    []],
   ["6.96", ["Finds more copies of the game and reads unusual saves more safely: the disc game with one folder per pack, copies in other languages, and folders with dots in their names. A damaged Sim or household is left out (Health check says how many) instead of stopping the whole neighbourhood from loading.",
             "TS2 Extender is only offered for the Steam Legacy Collection, the one copy it works with.",
             "The tracker now notes changes to households nobody was playing (the next update shows them in History). A birth in such a household can only come from a mod such as story progression, so Challenges no longer counts it as yours."],
@@ -2937,6 +2942,7 @@ async function refresh(force) {
     } catch (err) { console.error(err); toast("Part of the page couldn't be shown. Try switching neighbourhoods.", true); }
     if (first || newSave) setTimeout(loadHealth, newSave ? 3000 : 0);
     if (first || newSave) loadChallenges();
+    renderOffNote();
     if (first) loadModsNote();
     if (first && !welcomed) {   // once per start: the basics tour for a new player, or what's new after an update
       welcomed = true;
@@ -3744,7 +3750,8 @@ function liveHtml(s) {
   if (!l?.needs) return gameOpen && playingNow?.where === "lot" && !liveNow && s.playable && !s.dead && !s.gone
     ? `<p class="hint live-missing">Needs and mood while you play come from TS2 Extender and the Live link (Custom content → Game mods).</p>` : "";
   const bar = (label, v) => v == null ? "" : `<span class="lbl">${label}</span><span class="bar need${v < -30 ? " low" : v < 20 ? " mid" : ""}" title="${v} on the game's scale from −100 to 100"><i style="width:${Math.round((v + 100) / 2)}%"></i></span><span class="val">${v < -30 ? "Low" : v < 60 ? "OK" : "Full"}</span>`;
-  return `<h3 class="sec"><span class="live-dot" aria-hidden="true"></span>Live from the game</h3><div class="bars">`
+  return `<h3 class="sec"><span class="live-dot" aria-hidden="true"></span>Live from the game${l.visitor ? ` <span class="tag">Visiting</span>` : ""}</h3>`
+    + (l.visitor && liveNow?.household ? `<p class="hint" style="margin-top:0">Visiting the ${esc(liveNow.household.name)} household.</p>` : "") + `<div class="bars">`
     + bar("Mood", l.mood) + NEEDS.map(([k, label]) => bar(label, l.needs[k])).join("") + `</div>`
     + `<p class="hint">Right now in your game, read every few seconds through the Live link (TS2 Extender). While ${esc(s.first || "this Sim")} is on the lot, the skills, personality and other details below are live too; when you save, the save takes over again.</p>`;
 }
@@ -4376,6 +4383,38 @@ function calm() {
   const typing = !!a && a.matches("input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select, [contenteditable]");
   return Date.now() - PAGE_LOADED > 120e3 && !document.hidden && !typing && !gameOpen && !tour && !$("#ask").open && !$("#finder").open;
 }
+/* Something other than the player is changing this neighbourhood (a birth or a growing-up in a household nobody
+   played, which only a mod such as story progression can do): said once per neighbourhood, as a notice. */
+const offSeen = () => !!data?.offscreen_seen && data?.prefs?.offscreen_changes !== "off";
+function renderOffNote() {
+  const box = $("#offNote");
+  if (!box) return;
+  if (!data?.offscreen_seen || store.get("offTold:" + current, false)) { box.hidden = true; box.innerHTML = ""; return; }
+  box.innerHTML = `<span><b>Some households in ${esc(data.name)} changed while nobody was playing them</b>, so a mod such as story progression may be doing this. `
+    + `The tracker labels these changes in History and leaves births like that out of challenge scores.</span>`
+    + `<button class="btn small primary" type="button" data-off="ok">Got it</button><button class="btn small" type="button" data-off="more">More about this</button>`;
+  box.hidden = false;
+}
+$("#offNote").addEventListener("click", e => {
+  const b = e.target.closest("[data-off]");
+  if (!b) return;
+  store.set("offTold:" + current, true);
+  renderOffNote();
+  if (b.dataset.off === "more") openPanel({kind: "health"});
+});
+function offscreenHtml() {
+  if (!data?.offscreen_seen) return "";
+  const on = data.prefs?.offscreen_changes !== "off";
+  return `<h3 class="sec">Changes while nobody was playing</h3><p style="margin-top:0">On ${esc(when(data.offscreen_seen))} the tracker first saw a household in ${esc(data.name)} have a baby or grow up while nobody was playing it. The game doesn't do that by itself, so a mod (such as story progression) is probably changing your neighbourhood.</p>`
+    + `<label class="switch"><input type="checkbox" data-offscreen-switch ${on ? "checked" : ""}> Leave births in households nobody was playing out of challenge scores</label>`
+    + `<p class="hint">Either way, History labels changes that happened while a household wasn't being played.</p>`;
+}
+document.addEventListener("change", async e => {
+  const el = e.target.closest?.("[data-offscreen-switch]");
+  if (!el) return;
+  try { await setPref("offscreen_changes", el.checked ? null : "off"); loadChallenges(); toast(el.checked ? "Those births are left out of challenge scores" : "Those births count in challenge scores again"); }
+  catch (err) { el.checked = !el.checked; toast(err.message, true); }
+});
 /* When the game closes after a change, ask once whether everything worked (any game folder). It's a notice with
    the two answers, so it never jumps up by itself. */
 let modsAsking = false, modsPending = null;
@@ -4609,7 +4648,7 @@ const atLatest = () => MAP.idx >= MAP.states.length - 1;
 /* Households on a lot at a state; an apartment building gathers those in its apartments. */
 function homesOn(l, st, g) {
   const ids = [l.id, ...(l.type === 8 ? g.lots.filter(u => u.base === l.id).map(u => u.id) : [])];
-  return ids.map(i => st.homes[i]).filter(Boolean);
+  return ids.flatMap(i => [st.homes[i], ...(st.homes_more?.[i] || [])]).filter(Boolean);
 }
 async function openMap(lotId) {
   if (!data) return;
@@ -7098,7 +7137,7 @@ function feedRow(c, withNames, sims, inSave) {
   const who = !withNames ? "" : s ? `<button class="who" data-open-sim="${s.guid}">${esc(fullName(s))}</button> · ` : `<b>${esc(subjectName(c.subject))}</b> · `;
   const pic = !withNames ? "" : s ? faceHtml(s) : `<span class="face" aria-hidden="true">${c.subject.startsWith("family:") ? "🏠" : "🏘"}</span>`;
   const when = c.source === "past" || inSave ? "" : clock(c.stamp);
-  return `<li${c.source === "past" ? ' class="past"' : ""}>${pic}<div class="what">${who}${describe(c)}${c.source === "you" ? '<span class="you">you</span>' : ""}${when ? `<div class="when">${when}</div>` : ""}</div></li>`;
+  return `<li${c.source === "past" ? ' class="past"' : ""}>${pic}<div class="what">${who}${describe(c)}${c.offscreen ? ' <span class="hint offscreen">· while their household wasn\'t being played</span>' : ""}${c.source === "you" ? '<span class="you">you</span>' : ""}${when ? `<div class="when">${when}</div>` : ""}</div></li>`;
 }
 function feedHtml(changes, withNames, limit = Infinity) {
   if (!changes.length) return `<div class="empty"><h2>Nothing yet</h2>Changes appear here each time you save in the game.</div>`;
@@ -7185,7 +7224,7 @@ function birthdaysBody() {
         + `<small>${esc(s.age)} → ${esc(b.next)} · ${esc(fam.name)} household${fam.lot ? "" : " (family bin)"}</small></div>`
         + `<span class="bd-days">${b.days}<small> day${b.days === 1 ? "" : "s"}</small></span></div>`).join("") : "";
     }).join("") : `<div class="empty"><h2>No birthdays to show</h2>The game hasn't recorded an age countdown for anyone in a household here.</div>`)
-    + `<p class="hint">Days are Sim days from each Sim's age bar. Sims only age while their household is being played, so family-bin households stay as they are.</p>`;
+    + `<p class="hint">Days are Sim days from each Sim's age bar. ${offSeen() ? "A mod seems to age some households here while nobody plays them, so these can change between your turns." : "Sims only age while their household is being played, so family-bin households stay as they are."}</p>`;
 }
 $("#bdayBtn").onclick = () => data && openPanel({kind: "rotation", tab: "bdays"});
 
@@ -7269,6 +7308,7 @@ async function renderHealthPanel() {
   if (knowing.length) html += `<h3 class="sec">Worth knowing <span class="count">${knowing.length}</span></h3>` + knowing.map(([f, w]) => findingHtml(f, w, false)).join("");
   if (hidden.length) html += `<details class="h-hidden"><summary><h3 class="sec">Hidden by you <span class="count">${hidden.length}</span></h3></summary>`
     + hidden.map(([f, w]) => findingHtml(f, w, true)).join("") + `</details>`;
+  html += offscreenHtml();
   html += `<h3 class="sec">Sims' custom content</h3><div id="ccBox">${panel.cc ? ccHtml(panel.cc) : `<p class="hint" style="margin-top:0">Finds hair, clothes or accessories your Sims use that are missing from your Downloads folder. It only reads files.</p>
     <button class="btn small" id="ccRun" type="button">Check Sims' missing custom content</button>`}</div>`;
   html += `<details class="h-about"><summary>About the health check</summary>
@@ -7504,7 +7544,7 @@ function packsHtml(st) {
   }).join("") + `<p class="hint">Found from the folders in your game's install folder. The tracker only reads folder names here.</p>`;
 }
 const SET_SECTIONS = [["setLook", "Appearance"], ["setComfort", "Comfort"], ["setUpd", "Updates"], ["setRemind", "Reminders"], ["setPhone", "Phone view"],
-  ["setGames", "Game folders"], ["setPacks", "Packs"], ["setData", "Your data"], ["setQuit", "Close the tracker"]];
+  ["setGames", "Game folders"], ["setCopies", "Copies of the game"], ["setPacks", "Packs"], ["setData", "Your data"], ["setQuit", "Close the tracker"]];
 async function renderSettingsPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("settings")}</span><div class="d-title"><h2 id="dName">Settings</h2><p>How the tracker looks, updates, reminders and your game folders</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
@@ -7540,7 +7580,7 @@ async function renderSettingsPanel() {
     + sec("setPhone", "Phone view") + `<div id="phoneBox">${loadingHtml("Checking")}</div>`
     + (st.portable ? `<h4 id="setShortcuts">Shortcuts</h4><p style="margin:0 0 8px">Start the tracker from your desktop or the Start menu.</p>
     <button class="btn" data-act2="shortcuts">Add desktop and Start menu shortcuts</button>` : "")
-    + gamesHtml + packsHtml(st)
+    + gamesHtml + sec("setCopies", "Copies of the game") + `<div id="copiesBox">${loadingHtml("Checking")}</div>` + packsHtml(st)
     + sec("setData", "Your data")
     + `<p style="margin:0">Your notes, heirs, goals, history and photos are kept in:</p>
     <p class="hint" style="overflow-wrap:anywhere;margin-top:4px">${esc(st.data)}</p>
@@ -7552,9 +7592,50 @@ async function renderSettingsPanel() {
     <p class="hint">Sims 2 Tracker ${esc(st.version)}</p></div></div>`;
   renderUpdBox();
   renderPhoneBox();
+  renderCopiesBox();
   $("#pacifierChk").onchange = e => { store.set("pacifierOff", !e.target.checked); toast(e.target.checked ? "Pacifier reminder on" : "Pacifier reminder off"); };
   if (panel.section) { const t = $("#" + panel.section); panel.section = null; t?.scrollIntoView({block: "start"}); }
 }
+/* Settings → Copies of the game: each installed copy (found by the tracker or added by you), when it was last seen
+   running, and which copy plays a save folder when more than one could. Adding uses Windows' folder picker only;
+   removing only takes a copy off the list. Nothing here touches the game's files. */
+const packWords = packs => { const n = (packs || []).filter(p => p !== "BASE").length;
+  return (packs || []).includes("BASE") ? `base game${n ? ` + ${n} pack${n === 1 ? "" : "s"}` : " only"}` : n ? `${n} pack${n === 1 ? "" : "s"}` : "no packs found"; };
+async function renderCopiesBox(r) {
+  const box = $("#copiesBox");
+  if (!box) return;
+  try { r = r || await api("/api/games"); } catch (e) { box.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  if (!$("#copiesBox")) return;
+  const row = g => `<div class="loc-row${g.exists ? "" : " off"}"><div class="loc-name"><b>${esc(g.name)}</b></div>
+      <div class="path">${g.exists ? esc(packWords(g.packs)) + " · " : "Not found right now (a drive that isn't plugged in?) · "}${g.found === "added" ? "added by you" : "found automatically"}`
+      + ` · ${g.last_seen ? "seen running " + esc(when(g.last_seen)) : "not seen running yet"}<br>${esc(g.root)}</div>`
+      + (g.folders?.length > 1 ? `<details><summary class="hint" style="cursor:pointer">${g.folders.length} folders</summary>${g.folders.map(f => `<div class="path">${esc(f)}</div>`).join("")}</details>` : "")
+      + (g.found === "added" ? `<p class="hint" style="margin:4px 0 0">TS2 Extender isn't offered for this copy: it only works with the Steam Legacy Collection.</p>` : "")
+      + (g.found === "added" ? `<div class="btns"><span class="spacer"></span><button class="btn small" type="button" data-copy-remove="${esc(g.root)}" title="Takes it off this list. No files are touched.">Remove from the list</button></div>` : "")
+      + `</div>`;
+  const pick = l => `<label class="pref stack"><span>Game used for ${esc(l.label || l.path)}</span><select data-copy-for="${esc(l.path)}">`
+      + `<option value="">Pick automatically</option>` + l.choices.map(c => `<option value="${esc(c.root)}"${l.picked === c.root ? " selected" : ""}>${esc(c.name)}</option>`).join("") + `</select></label>`;
+  box.innerHTML = (r.games.length ? r.games.map(row).join("") : `<p class="hint" style="margin-top:0">The tracker hasn't found The Sims 2 installed on this PC.</p>`)
+    + (r.locations?.length ? `<p style="margin:10px 0 4px">More than one copy could play these save folders. Pick the one you play, so mods, the Live link and the Health check use the right game.</p>` + r.locations.map(pick).join("") : "")
+    + `<div class="btns" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" type="button" data-copy-add>Add a copy of the game…</button></div>`
+    + `<p class="hint">For a copy the tracker didn't find by itself: pick the folder The Sims 2 is installed in (it needs the base game and a Sims2 program). The tracker only reads it.</p>`;
+}
+document.addEventListener("click", async e => {
+  const add = e.target.closest?.("[data-copy-add]"), rm = e.target.closest?.("[data-copy-remove]");
+  if (!add && !rm) return;
+  try {
+    const r = await api("/api/games", add ? {action: "add", dialog: true} : {action: "remove", root: rm.dataset.copyRemove});
+    if (r.cancelled) return;
+    toast(add ? (r.already ? "The tracker already knows that copy" : "Copy of the game added") : "Taken off the list. No files were touched.");
+    renderCopiesBox(r);
+  } catch (err) { toast(err.message, true); }
+});
+document.addEventListener("change", async e => {
+  const sel = e.target.closest?.("[data-copy-for]");
+  if (!sel) return;
+  try { renderCopiesBox(await api("/api/games", {action: "for", location: sel.dataset.copyFor, root: sel.value || null})); toast("Saved"); loadModsNote(); }
+  catch (err) { toast(err.message, true); }
+});
 /* Settings → Look and comfort. Each choice is a store key, applied at once (window.applyLook, in <head>, does the
    colours and text before the first paint). */
 const LOOK_PREFS = [
@@ -9212,7 +9293,7 @@ function renderRotationPanel() {
   if (panel.tab === "step") {
     const list = order.map(f => ({f, i: r.fams[f.id] || {}}));
     const max = Math.max(1, ...list.map(x => x.i.total_days || 0));
-    body.innerHTML = `<p style="margin-top:0">Sims only age while their household is being played, so households drift apart in age. Here's how many <b>Sim days</b> each household has played since the tracker started watching.</p>`
+    body.innerHTML = `<p style="margin-top:0">${offSeen() ? "Here Sims can also age while nobody plays them (a mod is changing this neighbourhood), but played households still drift apart in age." : "Sims only age while their household is being played, so households drift apart in age."} Here's how many <b>Sim days</b> each household has played since the tracker started watching.</p>`
       + `<div class="bars" style="grid-template-columns:max-content 1fr max-content">` + list.map(({f, i}) =>
         `<span class="lbl">${esc(f.name)}</span><span class="bar" title="${esc(f.name)}: ${daysTxt(i.total_days || 0)}"><i style="width:${(i.total_days || 0) / max * 100}%"></i></span>`
         + `<span class="val">${i.total_days || 0}</span>`).join("") + `</div>`

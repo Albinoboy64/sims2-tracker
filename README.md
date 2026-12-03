@@ -112,10 +112,12 @@ other languages (packs are told apart by their program, such as `Sims2EP3.exe`,
 not by their folder names), and copies whose folder names use dots or
 underscores (`The.Sims.2.Legacy.Collection`), including one with a `game`
 folder inside. A copy of the game the tracker didn't find by itself can be
-added from a folder picker (it needs the base game's files and a `Sims2*.exe`
-program); a typed path is never accepted, and removing a copy from the list never
-touches its files. If more than one copy could play a save folder, you can pick
-which one it is.
+added in **Settings → Copies of the game → Add a copy of the game…** with a
+folder picker (it needs the base game's files and a `Sims2*.exe` program); a
+typed path is never accepted, and **Remove from the list** never touches its
+files. That section lists every copy with its packs, whether it was found
+automatically or added by you, and when the tracker last saw it running. If more
+than one copy could play a save folder, it also asks which one you play.
 
 Switch between games with the 🎮 button at the top, and between neighborhoods
 with the round picture buttons next to it.
@@ -507,7 +509,12 @@ shows its description, and Lots shows the neighborhood's own story.
   genes (a sign the First-Born fix isn't working). If a Sim or household
   record is damaged or in a layout the tracker can't read, it's left out and
   Worth knowing says how many, while the rest of the neighborhood reads as
-  normal. Findings are split into
+  normal. If a household has a baby or grows up while nobody was playing it
+  (only a mod such as story progression does that), the Health check says so,
+  with a switch for whether those births count in challenge scores (they don't,
+  unless you turn it off). History labels any change that happened "while their
+  household wasn't being played", and a notice says so once per neighborhood.
+  Findings are split into
   **Problems** and **Worth knowing**; **I know, hide this** moves one you've already
   dealt with out of the way (**Show again** brings it back). **Check Sims' missing
   custom content** (in the Health check) lists Sims whose hair, clothes or accessories come from custom content

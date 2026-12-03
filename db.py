@@ -1148,12 +1148,14 @@ class Store:
                 s["first_seen"], s["last_seen"] = r["first_seen"], r["last_seen"]
                 sims.append(s)
         fams.sort(key=lambda f: (not f["household"], not f["lot"], f["name"].lower()))
+        prefs = self.hood_prefs(hood)
         return {"id": hood, "name": h["name"], "stamp": h["stamp"], "families": fams, "sims": sims,
                 "notes": self.notes(hood), "goals": self.goals(hood), "journal": self.journal(hood),
                 "faces": self.face_ids(hood), "face_stages": self.face_stage_ids(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
                 "about": info.get("about", ""), "saved_by": info.get("saved_by"),
-                "pictures": pics, "prefs": {k: v for k, v in self.hood_prefs(hood).items() if k not in ("past_told", "map_read", "offscreen_seen")},   # tracker-only flags stay here
+                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen")},   # tracker-only flags stay here
+                "offscreen_seen": prefs.get("offscreen_seen"),   # when something besides the player was first seen changing it
                 "rotation": self._safe(self.rotation, hood, [s for s in sims if not s.get("species")], self.notes(hood))}
 
     @staticmethod

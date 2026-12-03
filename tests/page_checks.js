@@ -1164,7 +1164,7 @@
       ok(qa("#dBody .bk-acts").every(a => a.querySelector('[data-ver-act="restore"]') && a.querySelector('.bk-more [data-ver-act="delbk"]')), "Restore is in sight and Delete is under ⋯");
       openPanel({kind: "settings"});
       await until(() => q("#dBody .set-toc"), "Settings");
-      eq(qa("#dBody .set-toc [data-set-jump]").map(b => b.textContent), ["Appearance", "Comfort", "Updates", "Reminders", "Phone view", "Game folders", "Packs", "Your data", "Close the tracker"], "the sections");
+      eq(qa("#dBody .set-toc [data-set-jump]").map(b => b.textContent), ["Appearance", "Comfort", "Updates", "Reminders", "Phone view", "Game folders", "Copies of the game", "Packs", "Your data", "Close the tracker"], "the sections");
       ok(qa("#dBody .set-toc [data-set-jump]").every(b => q("#" + b.dataset.setJump)), "a section link goes nowhere");
       await until(() => q("#dataCopies"), "the data copies setting in Your data");
       ok(q("#setData").compareDocumentPosition(q("#dataCopies")) & Node.DOCUMENT_POSITION_FOLLOWING, "the data copies aren't under Your data");
@@ -1527,6 +1527,30 @@
 
     await check("nothing on the page ran from a name", async () => {
       ok(!q("img[src='x']") && !window.__pwned, "a name ran as HTML somewhere");
+    });
+
+    await check("6.97: copies of the game, changes nobody played, visiting and shared lots", async () => {
+      ok(/while their household wasn't being played/.test(feedRow({subject: "family:1", field: "funds", old: "1", new: "2", offscreen: 1, stamp: 1, label: "Funds"}, false, new Map(), true)), "History labels it");
+      ok(!/wasn't being played/.test(feedRow({subject: "family:1", field: "funds", old: "1", new: "2", offscreen: 0, stamp: 1, label: "Funds"}, false, new Map(), true)), "and only those");
+      const st = {lots: {}, homes: {"10": [1, "Alto", []]}, homes_more: {"10": [[2, "Bell", []]]}};
+      eq(homesOn({id: "10", type: 0}, st, {lots: []}).map(h => h[1]), ["Alto", "Bell"], "both households on the lot");
+      const was = data.offscreen_seen, wasPrefs = data.prefs, wasLive = liveNow;
+      try {
+        data.offscreen_seen = 1000; store.set("offTold:" + current, false); renderOffNote();
+        ok(!q("#offNote").hidden && /changed while nobody was playing/.test(q("#offNote").textContent), "the notice");
+        q('#offNote [data-off="ok"]').click();
+        ok(q("#offNote").hidden && store.get("offTold:" + current, false), "Got it puts it away for good");
+        ok(/data-offscreen-switch/.test(offscreenHtml()) && / checked/.test(offscreenHtml()), "the Health check switch, on by default");
+        data.prefs = {...(data.prefs || {}), offscreen_changes: "off"};
+        ok(!/ checked/.test(offscreenHtml()) && !offSeen(), "turned off");
+        const s = data.sims.find(x => x.playable);
+        liveNow = {hood: current, sims: {[s.guid]: {needs: {hunger: 10}, visitor: true}}, household: {id: 9, name: "Visited"}, rels: []};
+        ok(/Visiting/.test(liveHtml(s)) && /the Visited household/.test(liveHtml(s)), "visiting in the Live link");
+      } finally { data.offscreen_seen = was; data.prefs = wasPrefs; liveNow = wasLive; store.set("offTold:" + current, false); renderOffNote(); }
+      openPanel({kind: "settings"});
+      await until(() => /Add a copy of the game/.test(q("#copiesBox")?.textContent || ""), "Settings → Copies of the game");
+      ok(q('.set-toc [data-set-jump="setCopies"]'), "in the contents");
+      closePanel?.();
     });
 
     // Last, because it replaces the page: what the page does after "Updated, restarting" or "The tracker is closed".
