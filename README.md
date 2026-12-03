@@ -1,13 +1,13 @@
 # Sims 2 Tracker
 
-Your neighborhood tracking spreadsheet, except it fills itself in. Leave it
+Your neighbourhood tracking spreadsheet, except it fills itself in. Leave it
 running while you play The Sims 2, and every time you **save in the game** it
 updates within a few seconds: households, Sims, careers, relationships,
 birthdays, your rotation and more.
 
 The tracker only **looks at** your game. There are two exceptions, both only
 when you click, with the game closed, and always undoable: **Versions &
-Backups**, which swaps neighborhood folders in and out of the game, and **Custom
+Backups**, which swaps neighbourhood folders in and out of the game, and **Custom
 Content**, which can put mods aside (never deleting them) and install
 updates in your Downloads folder.
 
@@ -24,11 +24,11 @@ Click **More info → Run anyway**.
 ## Getting started
 
 - **Start it:** double-click **Sims 2 Tracker.exe**. It opens in its own window,
-  finds your games by itself and reads your neighborhoods (the first time takes
+  finds your games by itself and reads your neighbourhoods (the first time takes
   a minute). Close the window and the tracker stops.
 - **Guided tours:** the first time, a short tour shows you around. **Tours**
   (bottom of the side bar) has a tour for every part of the tracker (the table, a Sim's
-  page, rotation, family and love, your neighborhood, health and backups, custom
+  page, rotation, family and love, your neighbourhood, health and backups, custom
   content, settings), any time. Each tour is a few steps and puts you back where
   you were when it ends. After an update, a window shows what's new since
   the version you last used, even if you skipped several, with a tour of the new
@@ -87,10 +87,10 @@ Click **More info → Run anyway**.
 The tracker finds every copy of The Sims 2 on your PC by itself: the Ultimate
 Collection, the original game and expansion packs, the Legacy Collection (Steam
 or EA app), OneDrive copies, backups and other drives. Each one is kept separate
-with its own neighborhoods, so copies of the same neighborhood never get mixed
-up. Custom neighborhoods are picked up like any other. A save folder it finds
+with its own neighbourhoods, so copies of the same neighbourhood never get mixed
+up. Custom neighbourhoods are picked up like any other. A save folder it finds
 whose name says it's a backup (say `TS2UC_backup_20261202`) is listed as "(a
-copy)" and hidden, so its neighborhoods don't show up twice; show it from the
+copy)" and hidden, so its neighbourhoods don't show up twice; show it from the
 game folder menu if you want it.
 
 For the Legacy Collection on Steam, the tracker looks in every Steam library
@@ -101,7 +101,7 @@ Steam copy yet; if anything doesn't show up, please open an issue.
 
 The tracker knows which edition each save folder belongs to (the Ultimate
 Collection, the Legacy Collection on Steam or the EA app, or the disc game) and
-checks that game's own files for mods, the original neighborhoods and the Health
+checks that game's own files for mods, the original neighbourhoods and the Health
 Check. If two copies of the game share one save folder (the Legacy Collection
 from both Steam and the EA app), it uses the one you played last, and asks once
 which one you play until it has seen one running.
@@ -119,11 +119,11 @@ files. That section lists every copy with its packs, whether it was found
 automatically or added by you, and when the tracker last saw it running. If more
 than one copy could play a save folder, it also asks which one you play.
 
-Switch between games with the 🎮 button at the top, and between neighborhoods
+Switch between games with the 🎮 button at the top, and between neighbourhoods
 with the round picture buttons next to it.
 
-Areas you attach to a neighborhood in the game (a University, Downtown, shopping
-districts, holiday spots) are part of the same neighborhood, so they share one
+Areas you attach to a neighbourhood in the game (a University, Downtown, shopping
+districts, holiday spots) are part of the same neighbourhood, so they share one
 table: Sims move between them without their history splitting. Households living
 in one get a label such as **At university**, college students show as
 **Young Adults**, and **Show ▾ → Where they live** shows one area at a
@@ -133,7 +133,7 @@ time.
 
 ### The table
 
-Every household in the neighborhood, in your rotation order: names, faces, life
+Every household in the neighbourhood, in your rotation order: names, faces, life
 stages, when each Sim grows up, zodiac, aspirations, Lifetime Wants, careers,
 jobs, hobbies, Family Funds and partners, all straight from your save.
 
@@ -191,7 +191,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   or changed Sims are worked out again (kept in `face_shapes.json` in the data
   folder).
 - **Search** finds Sims by name, job, Lifetime Want, turn-on, talent badge or note.
-  Sims with that name in your other neighborhoods show just above the table: click one
+  Sims with that name in your other neighbourhoods show just above the table: click one
   to jump there.
 
 ### A Sim's Overview
@@ -209,11 +209,11 @@ Create-a-Sim, **illness** (and when they've just got better), their **hobby
 club**, **career rewards** and other things in their inventory, their
 **school** (public or private), a PlantSim's **sunshine**, and the personality
 the game stored for them at birth if it has changed since. A household's page
-shows its description, and Lots shows the neighborhood's own story.
+shows its description, and Lots shows the neighbourhood's own story.
 
 ### History from before the tracker
 
-- **Life stories:** the first time the tracker reads a neighborhood, it tells each
+- **Life stories:** the first time the tracker reads a neighbourhood, it tells each
   Sim's life so far from the memories the game keeps for them: born to their
   parents, first kiss, best friends, falling in love, engagements and weddings,
   babies, learning to walk and talk, growing up, promotions, losses and their own
@@ -222,13 +222,13 @@ shows its description, and Lots shows the neighborhood's own story.
   It also gives generated townies filler memories with a Sim who doesn't exist
   (dated 15 June 1997); those are left out, and the ready-made families' backstories
   are marked as the game's own story. The Timeline only shows what happened since.
-- **Old copies:** if you kept copies of a neighborhood (a copied neighborhood
+- **Old copies:** if you kept copies of a neighbourhood (a copied neighbourhood
   or Neighborhoods folder, or a zip), **Add history from old copies** (at the
   bottom of the Timeline and every History tab) reads them. Choose the folder
   they're in (it looks inside for folders and zips) or a single zip. Each copy is
   dated by when it was made, and copies from after the tracker started are left
   out. The tracker compares each copy with the one before (and the last with the
-  neighborhood as it first saw it), so History gets real dates, the Stats charts
+  neighbourhood as it first saw it), so History gets real dates, the Stats charts
   get earlier points and the map's time slider earlier steps. Copies are only
   read, never changed; reading again replaces what was read before, and **Take
   this history out** removes it.
@@ -278,7 +278,7 @@ shows its description, and Lots shows the neighborhood's own story.
   score on the household's row. A Sim's goals are items in their household's
   challenge (worth no points unless you give them some), so they never change a
   legacy score. One challenge runs per household; two legacy families
-  in one neighborhood each get their own, with its own founder.
+  in one neighbourhood each get their own, with its own founder.
 - **Counted from your saves:** generations, household funds (money only: lot
   value isn't in the save), family friends, lifetime wants that came true, top
   of a career, deaths and graves, babies of close relatives, the kinds of NPC
@@ -372,7 +372,7 @@ shows its description, and Lots shows the neighborhood's own story.
   the tracker only offers it there.
   **Live link:** an optional small script for TS2 Extender (TS2Tracker.lua)
   that only reads: the status line shows whether you're on a lot or in the
-  neighborhood view, and typing `trackernote` and a note in the cheat console
+  neighbourhood view, and typing `trackernote` and a note in the cheat console
   (Ctrl+Shift+C) adds it to the notes of the household you were playing (once
   the game saves them). **Live from the game:** while you play a lot, the status
   line says which household, which lot and the game's time, and a Sim on that
@@ -462,16 +462,16 @@ shows its description, and Lots shows the neighborhood's own story.
 - **Columns ▾** can also add columns for all 18 interests, every hobby's
   enthusiasm, talent badges and turn-ons, and the hidden skills.
 
-### Neighborhood
+### Neighbourhood
 
 - **Album:** snapshots from Storytelling mode and family albums, by
   household. The tracker keeps its own copy, and you can add them to notes.
 - **Stats:** Family Funds over time, life events each week, population by
-  life stage, singles to marry and neighborhood records.
+  life stage, singles to marry and neighbourhood records.
 - **Guides:** a **Graveyard** of every Sim who has died with their family;
   **Careers** from your own game with pay, hours and what each promotion needs;
-  and the **Iconic Sims** and this neighborhood's **Local stars**.
-- **Lots:** every lot in the neighborhood and its areas (homes, apartments,
+  and the **Iconic Sims** and this neighbourhood's **Local stars**.
+- **Lots:** every lot in the neighbourhood and its areas (homes, apartments,
   community and hobby lots), who lives where, and each lot's description.
 - **Iconic (I):** the fan favourites, by town: Bella, Mortimer, Cassandra and
   Alexander Goth, Don Lothario, the Caliente twins, the Brokes, the Pleasants and
@@ -481,15 +481,15 @@ shows its description, and Lots shows the neighborhood's own story.
   Benjamin Long, Meadow Thayer, Marsha Bruenig, Kaylynn Langerak, Mrs.
   CrumpleBottom and the Tricou family). Each has a short bio (the game's own story,
   or what fans make of them where the game gives none) with the fan memes about
-  them underneath. Any who live in your neighborhood can be clicked, and their own
+  them underneath. Any who live in your neighbourhood can be clicked, and their own
   page shows it too. **Local stars**: most friends, richest households, Sims at the
   top of their career, founders of the biggest families and the most aspiration
   points, from your save. Bios are from The Sims Wiki, TV Tropes and fan forums,
   in our own words; fan theories are called theories.
-- **Map:** the whole neighborhood drawn from your save (land, water, roads,
+- **Map:** the whole neighbourhood drawn from your save (land, water, roads,
   bridges, trees and every lot, the way the game's camera sees it), with a tab for
   each area attached to it (University, Downtown, shopping districts, holiday
-  spots, the secret society, the magic realm). It works for custom neighborhoods
+  spots, the secret society, the magic realm). It works for custom neighbourhoods
   too. **Houses from above** draws each lot the way the game shows it from far
   away (its roofs, shaded by their slope, and its paths, gardens and ponds), read
   from the lot's own file; untick it for plain colours. Click a lot for the
@@ -500,20 +500,20 @@ shows its description, and Lots shows the neighborhood's own story.
   tracker's own history of who joined and left each household), showing who lived where then, with the lot's
   picture from your backups. **▶ Play** runs through it. **Save as picture**
   saves the map.
-- **Health check:** looks for the usual signs of a damaged neighborhood
+- **Health check:** looks for the usual signs of a damaged neighbourhood
   (missing or duplicate Sims, broken family trees and more) every time you save.
   It only looks and never changes anything. It also says which game last saved
-  the neighborhood, warns if neighborhoods in one game folder were last saved by
+  the neighbourhood, warns if neighbourhoods in one game folder were last saved by
   different games (one copied in from another copy of the game), and warns if
   brothers and sisters born since the tracker started watching have identical
   genes (a sign the First-Born fix isn't working). If a Sim or household
   record is damaged or in a layout the tracker can't read, it's left out and
-  Worth knowing says how many, while the rest of the neighborhood reads as
+  Worth knowing says how many, while the rest of the neighbourhood reads as
   normal. If a household has a baby or grows up while nobody was playing it
   (only a mod such as story progression does that), the Health check says so,
   with a switch for whether those births count in challenge scores (they don't,
   unless you turn it off). History labels any change that happened "while their
-  household wasn't being played", and a notice says so once per neighborhood.
+  household wasn't being played", and a notice says so once per neighbourhood.
   Findings are split into
   **Problems** and **Worth knowing**; **I know, hide this** moves one you've already
   dealt with out of the way (**Show again** brings it back). **Check Sims' missing
@@ -532,7 +532,7 @@ shows its description, and Lots shows the neighborhood's own story.
   (2048 px and up) textures and very detailed meshes; and which mods change or
   replace the game itself. **What is it?** shows a file's own texture and what
   kind of item it is (hair or clothing with its ages and gender, an object, a
-  recolour, a mod and what it changes, a mesh). Files your neighborhoods use say
+  recolour, a mod and what it changes, a mesh). Files your neighbourhoods use say
   so (**worn by** Sims, **on** lots now or before), with a warning before you take
   them out. **Show in File Explorer** opens the folder with that file picked
   out.
@@ -542,7 +542,7 @@ shows its description, and Lots shows the neighborhood's own story.
   the tracker's own backup folder, only when you click and only with the game
   closed. Nothing is deleted. Before the first change the tracker records every
   file in Downloads (and so its load order); **↩ Undo** puts everything back
-  exactly as it was and checks it. Files your neighborhoods use need a second,
+  exactly as it was and checks it. Files your neighbourhoods use need a second,
   clear yes. When you close the game after a change, the tracker asks whether
   everything worked: yes clears the backups, no puts everything back (or it
   asks again next time). Clearing only sends a file to the Recycle Bin if its
@@ -571,15 +571,15 @@ shows its description, and Lots shows the neighborhood's own story.
 
 ### Versions & Backups
 
-**Versions & Backups** (the button just left of your neighborhoods) keeps
-every copy of your neighborhoods in one place, on four tabs: Versions, Backups,
-Storage and Settings. **Point at any neighborhood** to
+**Versions & Backups** (the button just left of your neighbourhoods) keeps
+every copy of your neighbourhoods in one place, on four tabs: Versions, Backups,
+Storage and Settings. **Point at any neighbourhood** to
 see how many backups and other versions it has (and jump straight to them), or
 right-click it for quick actions. Making a new version never
 deletes or changes the old one, and the screen shows exactly where on your PC
 each version and backup is kept.
 
-- **Versions:** a version is a whole, separate copy of a neighborhood. One is in
+- **Versions:** a version is a whole, separate copy of a neighbourhood. One is in
   your game. Others wait in the tracker's `Neighborhood Versions` folder, next to
   its backups. Click a version's name to rename it (for example "Legacy
   challenge" or "Fresh start"). Each version keeps its own notes, history and
@@ -592,15 +592,15 @@ each version and backup is kept.
     - **New version:** a second, separate copy you can swap in and play,
       made from now or from a backup. Your game isn't changed.
     - **Fresh Maxis Start:** swaps the one in your game for a brand-new copy.
-  - **Fresh Maxis Start** (for neighborhoods that came with the game)
+  - **Fresh Maxis Start** (for neighbourhoods that came with the game)
     stores the version you're playing, then copies a brand-new one into your
     game from the game's own original files, just as it came. (The game itself
     only does this when the whole Neighborhoods folder is new, not for one
-    neighborhood, so the tracker does it for you.)
+    neighbourhood, so the tracker does it for you.)
   - **Delete…** (under a stored version's **⋯**) is only for stored versions, and only once you type the
     version's name. It goes to the Recycle Bin, with its backups.
 - **Backups:** after you play (once the game is closed), the tracker saves a
-  zip copy of every neighborhood you played, keeping the newest one of each (you can keep more). Open a
+  zip copy of every neighbourhood you played, keeping the newest one of each (you can keep more). Open a
   version's backups to:
   - **Restore…** a backup in place of that version. The tracker backs up what's
     there first, just in case.
@@ -616,16 +616,16 @@ each version and backup is kept.
   too). Backups made before a restore aren't cleared out by the usual rule either;
   the newest 3 kept and 3 before-restore backups stay, and older ones go to the
   Recycle Bin. If the tracker or the PC stops halfway through moving or restoring
-  a neighborhood, it finishes or undoes that the next time it starts (with the
+  a neighbourhood, it finishes or undoes that the next time it starts (with the
   game closed), and clears away any half-made copies of its own files.
   **What's using space** lists backups, stored versions, the tracker's
   own data and more, with tidy-up buttons for older kept backups and backups of
-  neighborhoods that are gone (to the Recycle Bin).
+  neighbourhoods that are gone (to the Recycle Bin).
 
   The backup settings (automatic backups, how many to keep, a second copy on
   another drive or OneDrive) are at the bottom of the screen.
 - Swapping, restoring and storing only work while The Sims 2 is closed.
-- A neighborhood that's only stored in the tracker (for example right after a
+- A neighbourhood that's only stored in the tracker (for example right after a
   Fresh Maxis Start) shows as a dashed **only stored** button next to the
   others.
 
@@ -646,7 +646,7 @@ each version and backup is kept.
   The first time, Windows may ask whether to let Python through its firewall:
   choose **Private networks**.
 
-- **⬇ Export** downloads the neighborhood as an Excel spreadsheet, in the
+- **⬇ Export** downloads the neighbourhood as an Excel spreadsheet, in the
   classic tracking-spreadsheet layout (or the PleasantSims rotation layout, from
   Rotation).
 - A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
@@ -655,14 +655,14 @@ each version and backup is kept.
 ## Your data
 
 Your notes, heirs, rotation order, challenges and goals, ratings, history and pictures
-live in the `data` folder next to **Sims 2 Tracker.exe**, along with neighborhood
+live in the `data` folder next to **Sims 2 Tracker.exe**, along with neighbourhood
 backups and stored versions, mods you've put aside (until you confirm everything
 works), the Mod Archive and mod-list backups, so copying that folder copies
 everything. Sims who move away or are deleted from the game stay in the tracker.
 
 Since 6.98, Album photos and Sims' portraits are picture files in the `pictures`
 folder inside the data folder, each named by a checksum of its contents (so one
-picture used by several versions of a neighborhood is stored once). The database
+picture used by several versions of a neighbourhood is stored once). The database
 keeps only their names. A tracker updated from an older version moves them out
 of the database by itself, a few at a time, writing and checking each file before
 emptying its copy in the database. Picture files are never deleted.
@@ -686,8 +686,8 @@ data folder.
 - **"The previous version was put back":** an update didn't start properly, so
   the tracker went back to the version before. Nothing is lost; you can try the
   update again later.
-- **A neighborhood is missing:** open it in the game and save once.
-- **A neighborhood button is greyed out:** it isn't in your game's save folder
+- **A neighbourhood is missing:** open it in the game and save once.
+- **A neighbourhood button is greyed out:** it isn't in your game's save folder
   right now, so the tracker shows what it remembers.
 - **Career or Lifetime Want names say "Unknown" after installing a pack:**
   close the tracker and open it again. It notices new packs and reads the
@@ -705,9 +705,9 @@ data folder.
   (for example `python-3.14.10-embed-amd64.zip` from python.org), the app's private
   Python is made from it; otherwise from the Python installed on the PC. The build runs the tests in `tests\` first and stops if any
   fail (it first checks the source files, then runs the tests in six processes at once, about 20 seconds); run them yourself with `py -m unittest discover -s tests`. `py tools\release.py --notes "..."` releases the committed version: it builds and tests, checks the zip, pushes, uploads it as a draft, checks GitHub's copy matches, and only then publishes it. They use
-  temporary fake neighborhoods, never real saves. `tests\test_page.py` also
+  temporary fake neighbourhoods, never real saves. `tests\test_page.py` also
   checks the page itself: it opens it in an invisible Microsoft Edge window with a
-  made-up neighborhood, and `tests\page_checks.js` clicks every button, panel and
+  made-up neighbourhood, and `tests\page_checks.js` clicks every button, panel and
   tab, tries the keyboard shortcuts and search, checks that names from a save are
   shown as text and never run, and checks the page's small helpers (skipped if Edge
   isn't installed).
@@ -727,17 +727,17 @@ data folder.
   database), `sims2data.py` (reads Sims, families, relationships, wants,
   portraits, family trees, turn-ons, genes, badges and hidden skills from the save), `dbpf.py`
   (reads `.package` files), `health.py` (health check), `savebackup.py`
-  (neighborhood backups), `build_tables.py` (career and want names, pay and hours
+  (neighbourhood backups), `build_tables.py` (career and want names, pay and hours
   from the installed game), `updater.py`, `xlsx.py` (Excel export) and
-  `hoodversions.py` (neighborhood versions: the only code that changes the game's
-  Neighborhoods folder, by moving whole neighborhood folders when you ask), `modchanges.py` (the only code that changes a Downloads folder: custom content put aside, put back or cleared when you click), `ccdeps.py` (who uses each custom content file),
-  `discovery.py` (finds the game's installs and save folders), `cc.py` (custom content a neighborhood's Sims use),
+  `hoodversions.py` (neighbourhood versions: the only code that changes the game's
+  Neighborhoods folder, by moving whole neighbourhood folders when you ask), `modchanges.py` (the only code that changes a Downloads folder: custom content put aside, put back or cleared when you click), `ccdeps.py` (who uses each custom content file),
+  `discovery.py` (finds the game's installs and save folders), `cc.py` (custom content a neighbourhood's Sims use),
   `ccscan.py` (the full custom content checker for a Downloads folder), `hoodmap.py`
-  (the neighborhood map: land, water, roads, trees and lots read from the save, and who lived where), `safefile.py`
+  (the neighbourhood map: land, water, roads, trees and lots read from the save, and who lived where), `safefile.py`
   (safe writes of the tracker's own files, and tidying up after a crash), `face3d.py` (the
   Baby Planner's 3D faces, read from the game's own 3D files) and `index.html`
   (the page).
-- How the map is read (worked out on three saves and the game's 13 neighborhood
+- How the map is read (worked out on three saves and the game's 13 neighbourhood
   templates, every one read to its last byte): the land is resource `0xABCB5DA4`
   (water level, terrain type, then 129 × 129 heights 10 units apart); trees,
   decorations, road tiles (124 bytes each) and bridges (165 bytes) are sections of
@@ -867,7 +867,7 @@ data folder.
   or older (age 58: 0x10 teen, 0x13 adult, 0x33 elder, 0x40 young adult), plus
   a `lot_ready` line in `session.jsonl` with the household and lot once the
   Sims are found. A reload is a lot visit of a minute or more with no save of
-  that household's lot between `lot_ready` and the next lot, neighborhood or
+  that household's lot between `lot_ready` and the next lot, neighbourhood or
   game start (the lot file's time, up to 2 minutes after). Checked in game
   (2026-12-02): no read function gives the household's money while playing
   (`GetLastSavedFunds` with guessed arguments closed the game, and no simulator
@@ -922,7 +922,7 @@ data folder.
   (left arm bones 10-23, right 25-38), worked out from each mesh's bind pose.
 - Speed: the first time, the game's 3D files are read by up to 8 helper processes
   at Windows' idle priority (2 while The Sims 2 runs; one core if helpers can't
-  start), so it takes seconds; similar faces for a whole neighborhood use helpers
+  start), so it takes seconds; similar faces for a whole neighbourhood use helpers
   too. Helpers are only started when there's memory to spare: each needs about
   60 MB (measured peaks 29-56 MB), and 1 GB of memory is always left free (2 GB
   while the game runs), so a small or busy PC simply uses fewer or none; the game only ever gets processor time they
@@ -1058,9 +1058,9 @@ data folder.
   number there), so those Sims show no career.
 - More from the save (v6.72): the biography is the second text in each
   character file's name record (CTSS), a household's description the second text
-  of its STR# record, and the neighborhood's story the second text of the
-  neighborhood file's CTSS; EA's premade texts are in Windows-1252, the rest
-  UTF-8. The game that last saved a neighborhood is in its version record
+  of its STR# record, and the neighbourhood's story the second text of the
+  neighbourhood file's CTSS; EA's premade texts are in Windows-1252, the rest
+  UTF-8. The game that last saved a neighbourhood is in its version record
   (0xEBFEE342): key "0" the game's name, "1" its version. Person data 0x6A-0x72
   is the "genetic" personality (neat, nice, active, outgoing, playful), 0xE2 the
   school (Public d06788b5, Private cc8f4c11) and 0xEA a PlantSim's sunshine. A
@@ -1069,8 +1069,8 @@ data folder.
   club's hobby, 0xCC + its number) and "Career - ..." rewards. Not done yet:
   Seasons weather (0xB21BE28B), pet training (0x3053CF74), business details and
   the aspiration meter need a check in the game first.
-- Two layouts (v6.73): neighborhoods still in the base game's format (memory
-  record version 0x6F, wants record version 1: the premade neighborhoods until
+- Two layouts (v6.73): neighbourhoods still in the base game's format (memory
+  record version 0x6F, wants record version 1: the premade neighbourhoods until
   they're played in a newer game) store memories without the newer per-slot
   marker and per-item 8 bytes, and wants without a lifetime want, each entry
   starting with 7 or 8 instead of 0x0A. The tracker tries each known layout and
@@ -1078,15 +1078,15 @@ data folder.
   says the memories can't be read.
 - Saves from any copy (v6.96): each Sim and household record is read on its own,
   so one damaged record is left out (and counted for the Health check) instead of
-  stopping the whole neighborhood. For a Sim record version the tracker doesn't
-  know, the Sim's ID is taken from the offset where most of that neighborhood's
+  stopping the whole neighbourhood. For a Sim record version the tracker doesn't
+  know, the Sim's ID is taken from the offset where most of that neighbourhood's
   records hold a known character ID (at least 3, or all of them if fewer), worked
-  out again for each neighborhood.
+  out again for each neighbourhood.
 - Changes nobody played (v6.96): a change to a household that already lived on
   its lot and whose lot the game didn't save is stored as off-screen. A birth or a
   growing-up there is something only a mod (such as story progression) can do;
   once one is seen, births like that aren't counted as the player's in Challenges,
-  unless that's turned off for the neighborhood. Several households on one lot
+  unless that's turned off for the neighbourhood. Several households on one lot
   are all kept on the map (`homes_more`), and a Sim on another household's lot
   shows as visiting in the Live link.
 </details>

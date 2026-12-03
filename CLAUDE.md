@@ -6,7 +6,7 @@ touches their real game or their own copy of the tracker.
 ## Safety
 
 - Never write to game files. The only exceptions, each only when the owner clicks: Versions & Backups moving whole
-  neighborhood folders (`hoodversions.py`), and custom content put aside / put back in a Downloads folder
+  neighbourhood folders (`hoodversions.py`), and custom content put aside / put back in a Downloads folder
   (`modchanges.py`: game closed, a record of Downloads first, never deleting, a second yes for files in use).
   A third, also only on the owner's click: installing, updating or undoing TS2 Extender (`modinstall.py`): game
   closed, a confirmed list of exactly which files change, every replaced or set-aside file backed up first with a
@@ -65,11 +65,12 @@ touches their real game or their own copy of the tracker.
 
 ## Words (every new piece of text follows this)
 
-- **Spelling:** UK English, except the game's own terms as the game writes them (*neighborhood*, *Family Bin*,
+- **Spelling:** UK English, except the game's own terms as the game writes them (*Family Bin*,
   *Unsavory Charlatans*, *Rewards catalog*, *Aspiration Reward Points*, Sim Shrink, Re-Nu-You, Kaching, Motherlode,
-  sophomore).
+  sophomore). Write *neighbourhood* (the owner chose it, 3 Dec 2026); folder names on disk such as
+  `Neighborhoods` and `Neighborhood Versions` stay as they are.
 - **Case:** sentence case for buttons, labels, headings and menus.
-- **One word for each thing:** Sim's page / household page · backup (a zip of a neighborhood) · version (a playable
+- **One word for each thing:** Sim's page / household page · backup (a zip of a neighbourhood) · version (a playable
   copy) · data copies (the tracker's own daily copies) · old saves you kept · set aside (custom content moved out) ·
   Restore (backup) / Switch to (version) / Undo (CC and Extender) · game folder · townies · photos in the Album ·
   Timeline (the change list) · Live link (the tracker bridge).
