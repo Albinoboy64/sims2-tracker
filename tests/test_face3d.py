@@ -341,6 +341,42 @@ class Face3dTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 face3d.read_res(os.path.join(d, "past_end.package"), 10**6, 50, False)
 
+    def test_scan_progress_counts_packages_not_bytes(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for k in range(3):
+                h = bytearray(96); h[:4] = b"DBPF"
+                struct.pack_into("<3I", h, 0x20, 7, 0, 96); struct.pack_into("<I", h, 0x3C, 2)
+                p = os.path.join(d, "p%d.package" % k); open(p, "wb").write(bytes(h)); paths.append(p)
+            seen = []
+
+            class Owner:
+                def __setattr__(self, name, value):
+                    seen.append(value)
+            face3d._scan_packages([(p, False) for p in paths], Owner(), len(paths))
+            self.assertEqual([round(x, 3) for x in seen], [0, 0.333, 0.667], "the bar follows packages read, not file sizes")
+
+    def test_textures_kept_safely_across_threads(self):
+        import threading
+        tex = face3d.Textures(None)
+        tex._load = lambda name, want: (1, 1, name.encode())
+        errors = []
+
+        def ask(start):
+            try:
+                for k in range(2000):
+                    tex.rgba("t%d" % ((start + k) % 400))
+            except Exception as e:  # noqa: BLE001
+                errors.append(e)
+        threads = [threading.Thread(target=ask, args=(k * 50,)) for k in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        self.assertLessEqual(len(tex.cache), 201)
+
     def test_face_pose_animations_read(self):
         # the shape of the game's facepose animations: names, a record per channel, then the keys at the end
         names = b"l_ycorner\x00r_ycorner\x00l_brow\x00pinch\x00"

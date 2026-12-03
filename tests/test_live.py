@@ -193,7 +193,9 @@ class BridgeScriptTest(unittest.TestCase):
         g = L.globals()
         cbs, calls = {}, []
         g.TS2Extender = True
-        L.execute("math = nil; table = nil")
+        # A fixed clock: on a busy PC a read can pass 8 ms, and the bridge then writes less often (as it should
+        # in a real game), which made this test depend on how busy the machine was.
+        L.execute("math = nil; table = nil; os.clock = function() return 0 end")
         g.GetUserDirectory = lambda: tmp.replace("\\", "/")
         g.EnsureDirectory = lambda p: os.makedirs(p, exist_ok=True)
 
@@ -287,7 +289,7 @@ class BridgeEventsTest(unittest.TestCase):
         g = L.globals()
         self.cbs, self.calls = {}, []
         g.TS2Extender = True
-        L.execute("math = nil; table = nil")
+        L.execute("math = nil; table = nil; os.clock = function() return 0 end")   # fixed clock, as above
         g.GetUserDirectory = lambda: self.tmp.replace("\\", "/")
         g.EnsureDirectory = lambda p: os.makedirs(p, exist_ok=True)
 

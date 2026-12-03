@@ -490,7 +490,7 @@ def _scan_packages(jobs, owner=None, total=None):
         try:
             entries = _package_index(path)
             fh = open(path, "rb", buffering=0)   # one handle per package, not one per resource
-            total = os.fstat(fh.fileno()).st_size
+            file_size = os.fstat(fh.fileno()).st_size
         except (OSError, struct.error, ValueError, MemoryError):
             continue   # damaged or unreadable: it just adds nothing
         # Custom content that's an object or an object's recolour (and holds no Sim part) has no mesh, texture or
@@ -504,7 +504,7 @@ def _scan_packages(jobs, owner=None, total=None):
                     continue
                 if t in GENETIC_TYPES:
                     try:
-                        item = _genetic_item(t, _read_from(fh, off, size, comp, total=total) if size < 65536 else b"")
+                        item = _genetic_item(t, _read_from(fh, off, size, comp, total=file_size) if size < 65536 else b"")
                     except Exception:  # noqa: BLE001 - one damaged record is skipped
                         item = None
                     if item:
@@ -517,7 +517,7 @@ def _scan_packages(jobs, owner=None, total=None):
                     idr["%08x:%08x" % (g, i)] = loc
                     continue
                 try:
-                    head = _read_from(fh, off, size, comp, limit=3000 if t == T_GZPS else 400, total=total)
+                    head = _read_from(fh, off, size, comp, limit=3000 if t == T_GZPS else 400, total=file_size)
                 except Exception:  # noqa: BLE001 - one damaged resource (often in custom content) is skipped
                     continue
                 if t == T_GZPS:
@@ -938,16 +938,19 @@ class Textures:
     def __init__(self, install):
         self.ins = install
         self.cache = {}
+        self._lock = threading.Lock()   # requests run on several threads; loading itself happens outside the lock
 
     def rgba(self, name, want=256):
         """(w, h, RGBA bytes) of a game texture, nearest mip level no wider than `want`."""
         key = (name, want)
-        if key in self.cache:
-            return self.cache[key]
+        with self._lock:
+            if key in self.cache:
+                return self.cache[key]
         r = self._load(name, want)
-        while len(self.cache) > 200:   # drop the oldest, never what was just made
-            self.cache.pop(next(iter(self.cache)), None)
-        self.cache[key] = r
+        with self._lock:
+            while len(self.cache) > 200:   # drop the oldest, never what was just made
+                self.cache.pop(next(iter(self.cache)), None)
+            self.cache[key] = r
         return r
 
     def raw(self, name, want=256):
@@ -2488,7 +2491,7 @@ class Planner:
         key = (guid, age, sex)
         cache = self.__dict__.setdefault("_skin_bodies", {})
         if key not in cache:
-            cache[key] = None
+            found = None   # stored only when the search is finished, so a request at the same time never sees a half answer
             bit = 8 if age == 3 else AGE_BITS[age]
             for k, v in self.install.idx.get("outfits", {}).items():
                 if len(v) > 10 and v[10] == guid and (v[2] or 0) & bit and (not v[3] or v[3] & GENDER_BITS[sex]) and v[5] in (4, 8):
@@ -2497,8 +2500,9 @@ class Planner:
                     except Exception:  # noqa: BLE001
                         made = None
                     if made:
-                        cache[key] = made[0][1]
+                        found = made[0][1]
                         break
+            cache[key] = found
         return cache[key]
 
     def body(self, okey, age, sex, tone, head, skin_guid=""):
@@ -2513,15 +2517,18 @@ class Planner:
         turns = self.__dict__.get("_turns")
         ck = (okey, age, sex, round(cut, 3), repr(turns))
         cache = self.__dict__.setdefault("_bodies", {})
-        if ck not in cache:
+        made = cache.get(ck, cache)   # (the cache itself stands for "not there": None means it couldn't be made)
+        if made is cache:
             try:
-                cache[ck] = self._body_mesh(v, okey, cut, turns)
+                made = self._body_mesh(v, okey, cut, turns)
             except Exception as e:  # noqa: BLE001 - an odd outfit (often custom content): another one is used
                 log.info("3D faces: outfit %s couldn't be shown: %s", v[0], e)
-                cache[ck] = None
-            while len(cache) > 60:
-                cache.pop(next(iter(cache)), None)
-        made = cache[ck]
+                made = None
+            cache[ck] = made
+            # Kept in a local, and the oldest dropped from a copy of the keys, so another request using the
+            # cache at the same time can't make this one fail.
+            for old in list(cache)[:-60]:
+                cache.pop(old, None)
         if not made:
             return None
         pfx = {0: "pu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "e" + sex}[age]
