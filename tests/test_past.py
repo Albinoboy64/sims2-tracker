@@ -86,6 +86,96 @@ class LifeStoryTests(TempCase):
         self.assertEqual(self.store.hood(self.home)["stages_before"], {"0000a002": ["Baby", "Child"]})
 
 
+
+class MemoryDayTests(TempCase):
+    """H6-H10: game days of memories, grow-ups counted back, and what changed since a Maxis neighbourhood was new."""
+
+    def test_the_day_a_memory_was_written(self):
+        import sims2data
+        day = sims2data.memory_day
+        self.assertEqual(day([0, 1997, 6, 15, 0]), 1)
+        self.assertEqual(day([4, 1997, 7, 1, 0]), 17, "the real calendar: 30 June, then 1 July")
+        self.assertEqual(day([0, 1998, 6, 15]), 366)
+        self.assertIsNone(day([0, 0, 0, 0, 0]), "the game's own ready-made memories")
+        self.assertIsNone(day([0, 1997, 2, 30]), "a damaged date")
+        self.assertIsNone(day([0, 1997]))
+
+    def test_the_story_keeps_each_memorys_day_and_an_older_story_gets_them(self):
+        past = {"0000a001": [["Love - Very First Kiss", "", 3], ["*Family - Marriage - Success", "0000a009", None]]}
+        self.store.ingest({"id": self.home, **hood([sim("0000a001", "Ann")], past=past)})
+        got = {h["old"]: h["day"] for h in self.store.history(self.home, "0000a001", past=True) if h["source"] == "past"}
+        self.assertEqual(got, {"Love - Very First Kiss": 3, "*Family - Marriage - Success": None})
+        # a story told by 7.24 (no days), then read by this one: the days are filled in once, matched in order
+        other = self.home.replace("~", "~X")
+        with self.store.lock, self.store.conn:
+            self.store.conn.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)",
+                                        [(other, "0000a001", 0.0, "past", m, o, "past") for m, o in
+                                         (("Born", ""), ("Skill - Max Cooking", ""), ("Love - Very First Kiss", ""), ("Skill - Max Cooking", ""))])
+            self.store.conn.execute("INSERT INTO settings VALUES (?,?)", (f"hood:{other}:past_told", "1"))
+        past = {"0000a001": [["Skill - Max Cooking", "", 2], ["Love - Very First Kiss", "", 4], ["Skill - Max Cooking", "", 9]]}
+        self.store.ingest({"id": other, **hood([sim("0000a001", "Ann")], past=past)})
+        rows = [(h["old"], h["day"]) for h in reversed(self.store.history(other, "0000a001", past=True)) if h["source"] == "past"]
+        self.assertEqual(rows, [("Born", None), ("Skill - Max Cooking", 2), ("Love - Very First Kiss", 4), ("Skill - Max Cooking", 9)])
+        self.assertTrue(self.store.setting(f"hood:{other}:past_dated"), "only once")
+
+    def test_an_older_database_gets_the_day_column(self):
+        import sqlite3
+        path = os.path.join(self.tmp, "old.db")
+        c = sqlite3.connect(path)
+        c.execute("CREATE TABLE changes (id INTEGER PRIMARY KEY AUTOINCREMENT, hood TEXT, subject TEXT, stamp REAL, field TEXT, "
+                  "old TEXT, new TEXT, source TEXT)")
+        c.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES ('h','s',1,'age','Child','Teen','save')")
+        c.execute("PRAGMA user_version=1")
+        c.commit()
+        c.close()
+        st = db.Store(path)
+        self.assertIn("day", {r["name"] for r in st.conn.execute("PRAGMA table_info(changes)")})
+        self.assertEqual(st.conn.execute("SELECT old, new, day FROM changes").fetchone()[:], ("Child", "Teen", None), "kept")
+        st.conn.close()
+
+    def test_grow_ups_counted_back(self):
+        """H9: only as many grow-ups as the Sim's "grew up" memories show (a ready-made Sim began at their stage)."""
+        sims = [sim("0000a001", "Ann", age="Teen", age_days_left=10), sim("0000a002", "Bo", age="Adult", age_days_left=20),
+                sim("0000a003", "Cy", age="Elder", age_days_left=5), sim("0000a004", "Di", age="Teen", age_days_left=40),
+                sim("0000a005", "Ed", age="Toddler", age_days_left=4), sim("0000a006", "Fay", age="Teen", age_days_left=3)]
+        up = ["Grow Up - Good", "", 2]
+        past = {"0000a001": [up, ["*Grow Up - Bad", "", None], up], "0000a002": [up], "0000a003": [up], "0000a004": [up], "0000a005": [up]}
+        self.store.ingest({"id": self.home, **hood(sims, past=past)})
+        self.assertEqual(self.store.hood(self.home)["grew_before"], {}, "not until the game's original copy has been looked for")
+        self.store.set_setting(f"hood:{self.home}:template_read", "none")   # one the player made
+        self.assertEqual(self.store.hood(self.home)["grew_before"],
+                         {"0000a001": [["Teen", 5], ["Child", 13], ["Toddler", 17]], "0000a002": [["Adult", 9]], "0000a005": [["Toddler", 0]]})
+        # a Maxis one: Ann's first grow-up and Bo's were already in the game's original copy
+        tpl = {**hood(sims), "past": {"0000a001": [up], "0000a002": [up]}, "rels": None}
+        now = self.store.hood(self.home)
+        self.store.add_template_diff(self.home, tpl, {"sims": now["sims"], "families": now["families"], "rels": None})
+        self.assertEqual(self.store.hood(self.home)["grew_before"], {"0000a001": [["Teen", 5], ["Child", 13]], "0000a005": [["Toddler", 0]]})
+
+    def test_what_changed_since_the_neighbourhood_was_new(self):
+        t0 = time.time() - 100
+        ann, bo = sim("0000a001", "Ann"), sim("0000a002", "Bo")
+        self.store.ingest({"id": self.home, **hood([ann], stamp=t0)})
+        self.store.ingest({"id": self.home, **hood([ann, bo], stamp=t0 + 50)})   # Bo arrives while the tracker watches
+        tpl = hood([dict(ann, dead=False)])
+        tpl["sims"].append(sim("0000a003", "Cy", household="", playable=False))
+        now = self.store.hood(self.home)
+        kid = {"parents": ["0000a001"], "spouses": [], "siblings": [], "children": []}
+        cal, townie = sim("0000a004", "Cal", tree=kid), sim("0000a005", "Tow", household="", tree=kid)
+        pack = sim("0000a006", "Packie")          # a family an expansion pack adds: no dated memory, parents of its own
+        moved = sim("0000a007", "Mo")             # moved in during play: a memory with a game day
+        with self.store.lock, self.store.conn:
+            self.store.conn.execute("INSERT INTO changes (hood, subject, stamp, field, old, new, source, day) VALUES (?,?,0,'past','Reputation - Move In','','past',4)",
+                                    (self.home, "0000a007"))
+        now = {"sims": [dict(ann, dead=True), bo, cal, townie, pack, moved], "families": now["families"], "rels": None}
+        n = self.store.add_template_diff(self.home, {**tpl, "rels": None}, now)
+        rows = {(r["subject"], r["field"]) for r in self.store.past_events(self.home) if r["source"] == "template"}
+        self.assertEqual(rows, {("0000a001", "dead"), ("0000a004", "new")},
+                         "not Bo (the tracker saw him), not a townie, nor a pack's family or a Sim who moved in (they look the same)")
+        self.assertEqual(n, 2)
+        self.assertFalse([h for h in self.store.history(self.home, past=True) if h["source"] == "template"], "only in the Timeline's section")
+        self.assertTrue(self.store.setting(f"hood:{self.home}:template_read"))
+
+
 class FlagMigrationTests(TempCase):
     def test_old_flags_move_under_their_neighborhood(self):
         """v6.48: flags kept as "past_told:<hood>" / "map_read:<hood>" move to "hood:<hood>:..." once."""

@@ -1878,6 +1878,30 @@
       await closeAll();
     });
 
+    await check("7.25 H6-H10: game days, a household's events in day order, grow-ups counted back, and since the neighbourhood was new", async () => {
+      const [a, b] = data.sims.filter(s => s.first && !s.species).slice(0, 2), real = window.api, was = data.grew_before;
+      const rows = [{subject: a.guid, stamp: 0, field: "past", old: "Family - Marriage - Success", new: "", source: "past", day: 9},
+                    {subject: b.guid, stamp: 0, field: "past", old: "Reputation - Move In", new: "", source: "past", day: 4},
+                    {subject: b.guid, stamp: 0, field: "past", old: "Born", new: "", source: "past", day: null},
+                    {subject: a.guid, stamp: 0, field: "dead", old: "No", new: "Yes", source: "template"}];
+      window.api = async (path, body) => /past=events/.test(path) ? {changes: rows} : real(path, body);
+      data.grew_before = {[a.guid]: [["Teen", 5], ["Child", 13]]};
+      try {
+        openPanel({kind: "recent"});
+        await until(() => q("#dBody .feed-before"), "the section");
+        const sec = q("#dBody .feed-before");
+        if ((a.household || a.last) === (b.household || b.last))
+          eq([...sec.querySelectorAll("li:not(.grp) .when")].map(x => x.textContent), ["Day 4", "Day 9"], "the undated first, then by day");
+        ok(/game-day order/.test(sec.textContent), "says how they're ordered");
+        ok(q("#dBody .feed-tpl") && /Since .+ was new · 1/.test(q("#dBody .feed-tpl summary").textContent), "since the neighbourhood was new");
+        const box = document.createElement("div");
+        box.innerHTML = grewBeforeHtml(a.guid);
+        ok(/grew up to a teen about 5 Sim days before the tracker; to a child about 13 Sim days before the tracker/.test(box.textContent), box.textContent);
+        eq(grewBeforeHtml("nobody"), "", "nothing to say");
+      } finally { window.api = real; data.grew_before = was; }
+      await closeAll();
+    });
+
     await check("7.23 I-PG1: Versions keeps what it shows when a refresh fails", async () => {
       openPanel({kind: "versions", home: current, tab: "versions"});
       await until(() => verData && !/Loading/.test(q("#dBody").textContent), "Versions");

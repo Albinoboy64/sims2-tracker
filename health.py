@@ -344,10 +344,8 @@ def unread_findings(unread):
     return out
 
 
-def check_with_baseline(hood_dir, name=None):
-    """Findings for a neighbourhood, marking anything the game's own original copy
-    already had as "came with the game" (EA's premades ship with some leftovers)."""
-    findings = check_neighborhood(hood_dir)
+def template_for(hood_dir, name=None):
+    """The game's own original copy of this neighbourhood (its folder), or None for one the player made."""
     idx = _template_index(_own_roots(hood_dir))
     folder = os.path.basename(os.path.normpath(hood_dir)).upper()
     tpl = idx.get("id:" + folder)
@@ -355,6 +353,16 @@ def check_with_baseline(hood_dir, name=None):
         tpl = None  # same folder id but a different neighborhood (custom or replaced)
     tpl = tpl or (idx.get("name:" + name.lower()) if name else None)
     if not tpl or os.path.normcase(os.path.abspath(tpl)) == os.path.normcase(os.path.abspath(hood_dir)):
+        return None
+    return tpl
+
+
+def check_with_baseline(hood_dir, name=None):
+    """Findings for a neighbourhood, marking anything the game's own original copy
+    already had as "came with the game" (EA's premades ship with some leftovers)."""
+    findings = check_neighborhood(hood_dir)
+    tpl = template_for(hood_dir, name)
+    if not tpl:
         return findings
     if tpl not in _baseline_cache:
         if len(_baseline_cache) > 100:

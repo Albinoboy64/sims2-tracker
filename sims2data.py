@@ -876,6 +876,19 @@ def _wants_fears(d, inst):
 NGBH_LAYOUTS = ((True, 8), (False, 0), (True, 0), (False, 8))
 
 
+def memory_day(vals):
+    """The game day a memory was written on (1 = the neighbourhood's first day), or None: values 1-3 of a memory are
+    the year, month and day, counted from 15 June 1997 (not the PC's clock, not the Seasons calendar). A third of
+    memories carry none (0, 0, 0): the game's own ready-made ones and Sims a pack adds (H6)."""
+    import datetime
+    if len(vals) < 4 or not (vals[1] and vals[2] and vals[3]):
+        return None
+    try:
+        return (datetime.date(vals[1], vals[2], vals[3]) - datetime.date(1997, 6, 15)).days + 1
+    except ValueError:   # a damaged date: undated
+        return None
+
+
 def _sim_tokens(d):
     """Parse the neighbourhood memory/inventory block (NGBH).
 
@@ -1364,7 +1377,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                             continue
                         mems.append([n[9:], "%08x" % other if other else ""])
                         if n[9:] not in PAST_NOISE:
-                            told.append([("*" if ea else "") + n[9:], "%08x" % other if other else ""])
+                            told.append([("*" if ea else "") + n[9:], "%08x" % other if other else "", memory_day(vals)])
                 if mems:
                     sims[g]["memories"] = mems[-60:]
                 if told:

@@ -114,12 +114,13 @@ CREATE TABLE IF NOT EXISTS versions (
 
 # Every table that holds one neighborhood's tracker data (column "hood"). A stored neighborhood
 # version keeps its data under the key "shelf~<version id>", so notes and history go with it.
-SCHEMA_VERSION = 1   # PRAGMA user_version once Store._migrate has run (raise it when a migration step is added)
+SCHEMA_VERSION = 2   # PRAGMA user_version once Store._migrate has run (raise it when a migration step is added)
 MIGRATED_COLUMNS = (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT"), ("families", "area", "TEXT"),
                     ("game_runs", "install", "TEXT"),   # v6.78: which install ran (None: older rows)
                     ("changes", "offscreen", "INTEGER DEFAULT 0"),   # 6.96: happened while the household wasn't played
                     ("pictures", "img_ref", "TEXT"), ("pictures", "thumb_ref", "TEXT"),   # 6.98: the image files' names
-                    ("face_stages", "img_ref", "TEXT"))   # (pictures.py), the blobs emptied once moved
+                    ("face_stages", "img_ref", "TEXT"),   # (pictures.py), the blobs emptied once moved
+                    ("changes", "day", "INTEGER"))   # 7.25: the game day of a memory from before the tracker (H6)
 VERSIONED_TABLES = ("families", "sims", "changes", "notes", "journal", "hood_images", "faces", "face_stages",
                     "rels", "stats", "pictures", "plays", "goals", "health", "lots", "map_states", "hood_info",
                     "challenges")
@@ -820,6 +821,7 @@ class Store:
         key = f"hood:{hood}:past_told"   # with the neighborhood's other settings, so it travels with it
         if past is None:
             return
+        self._date_the_past(c, hood, past)
         stamp, sims = 0.0, data["sims"]
         if c.execute("SELECT 1 FROM settings WHERE key=?", (key,)).fetchone():
             told = {r[0] for r in c.execute("SELECT DISTINCT subject FROM changes WHERE hood=? AND source='past'", (hood,))}
@@ -834,13 +836,105 @@ class Store:
             g = s["guid"]
             parents = (s.get("tree") or {}).get("parents") or []
             if parents:
-                rows.append((hood, g, stamp, "past", "Born", ",".join(parents), "past"))
-            rows += [(hood, g, stamp, "past", m, other, "past") for m, other in past.get(g, [])]
+                rows.append((hood, g, stamp, "past", "Born", ",".join(parents), "past", None))
+            rows += [(hood, g, stamp, "past", m[0], m[1], "past", m[2] if len(m) > 2 else None) for m in past.get(g, [])]
             if s.get("dead"):
-                rows.append((hood, g, stamp, "past", "Died", "", "past"))
-        c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)", rows)
+                rows.append((hood, g, stamp, "past", "Died", "", "past", None))
+        c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, source, day) VALUES (?,?,?,?,?,?,?,?)", rows)
         if not stamp:
             c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(time.time())))
+
+    def _date_the_past(self, c, hood, past):
+        """Once: the game days of life stories told before the tracker read them (7.25, H6), matched to the memories
+        the save holds now, in the game's order (a memory the game has since dropped stays undated)."""
+        key = f"hood:{hood}:past_dated"
+        if c.execute("SELECT 1 FROM settings WHERE key=?", (key,)).fetchone():
+            return
+        rows = {}
+        for r in c.execute("SELECT id, subject, old, new FROM changes WHERE hood=? AND source='past' AND day IS NULL "
+                           "AND old NOT IN ('Born', 'Died') ORDER BY id", (hood,)):
+            rows.setdefault(r["subject"], []).append(r)
+        fill = []
+        for g, told in rows.items():
+            mems, j = [m for m in past.get(g, []) if len(m) > 2], 0
+            for r in told:
+                k = next((i for i in range(j, len(mems)) if mems[i][0] == r["old"] and mems[i][1] == r["new"]), None)
+                if k is None:
+                    continue
+                if mems[k][2] is not None:
+                    fill.append((mems[k][2], r["id"]))
+                j = k + 1
+        c.executemany("UPDATE changes SET day=? WHERE id=?", fill)
+        c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(time.time())))
+
+    # stage lengths in game days on the game's default lifespans (H9)
+    STAGE_DAYS = {"Baby": 3, "Toddler": 4, "Child": 8, "Teen": 15, "Adult": 29}
+
+    def grew_before(self, hood):
+        """{guid: [[stage, days]]}: about how many game days before the tracker each Sim grew up into a stage,
+        counted back from their stage and days left at the tracker's first reading on default lifespans (H9).
+        Toddler to teen chain back; adult only into adult (a university young adult's length isn't known);
+        nothing for elders (a random length) or a Sim whose days left don't fit the default length. Only as many
+        grow-ups as the Sim's own "grew up" memories show beyond those in the game's original copy of a Maxis
+        neighbourhood: its ready-made Sims began at their stage. Nothing until that copy has been read."""
+        start = self.tracking_start(hood)
+        tread = self.setting(f"hood:{hood}:template_read")
+        if start is None or tread is None:
+            return {}
+        had = (self.setting(f"hood:{hood}:template_ups") or {}) if tread != "none" else {}
+        grew = ("Grow Up - Good", "Grow Up - Bad", "Grow Up - Overachiever")
+        with self.lock:
+            r = self.conn.execute("SELECT data FROM stats WHERE hood=? AND stamp=?", (hood, start)).fetchone()
+            ups = {x[0]: x[1] for x in self.conn.execute(
+                "SELECT subject, COUNT(*) FROM changes WHERE hood=? AND source='past' AND (old IN (?,?,?) OR substr(old, 2) IN (?,?,?)) "
+                "GROUP BY subject", (hood, *grew, *grew))}
+        ages = (json.loads(r["data"]).get("ages") or {}) if r else {}
+        order, out = ("Baby", "Toddler", "Child", "Teen"), {}
+        for g, (age, left) in ages.items():
+            length = self.STAGE_DAYS.get(age)
+            if not length or not isinstance(left, (int, float)) or not 0 < left <= length:
+                continue
+            ago, got = length - left, []
+            if age == "Adult":
+                got.append(["Adult", ago])
+            elif age in order[1:]:
+                k = order.index(age)
+                while k >= 1:
+                    got.append([order[k], ago])
+                    ago += self.STAGE_DAYS[order[k - 1]]
+                    k -= 1
+            got = got[:max(0, ups.get(g, 0) - had.get(g, 0))]
+            if got:
+                out[g] = got
+        return out
+
+    # ---------- what changed since a Maxis neighbourhood was new (H10) ----------
+    TEMPLATE_FIELDS = ("new", "dead", "partner", "household")
+
+    def add_template_diff(self, hood, tpl, now):
+        """Once per neighbourhood: what changed between the game's original copy of it (`tpl`) and the neighbourhood
+        as the tracker knows it (`now`): Sims born or moved in, deaths, marriages and moves, stored undated as
+        source 'template'. What the tracker logged itself isn't repeated. A new Sim counts only if they live in a
+        household now with a parent who was in the original (a baby born since): the families expansion packs add
+        when a neighbourhood is first opened, and townies the game makes, can't be told from Sims who moved in, so
+        none of them is. Each Sim's "grew up" memories in the original are kept too, for grew_before (H9)."""
+        tpl_sims = {s["guid"] for s in tpl.get("sims") or []}
+        homes = {s["guid"] for s in now.get("sims") or [] if s.get("household")
+                 and set(((s.get("tree") or {}).get("parents") or [])) & tpl_sims}
+        grew = ("Grow Up - Good", "Grow Up - Bad", "Grow Up - Overachiever")
+        ups = {g: sum(1 for m in mems if m[0].lstrip("*") in grew) for g, mems in (tpl.get("past") or {}).items()}
+        with self.lock, self.conn:
+            c = self.conn
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{hood}:template_ups", json.dumps({g: n for g, n in ups.items() if n})))
+            seen = {(r["subject"], r["field"], r["new"]) for r in c.execute(
+                "SELECT subject, field, new FROM changes WHERE hood=? AND source='save'", (hood,))}
+            rows = [(hood, subj, 0.0, field, _fmt(x), _fmt(y), "template")
+                    for subj, field, x, y in diff_snapshots(tpl, now)
+                    if field in self.TEMPLATE_FIELDS and (field != "new" or subj in homes) and (subj, field, _fmt(y)) not in seen]
+            c.execute("DELETE FROM changes WHERE hood=? AND source='template'", (hood,))
+            c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, source) VALUES (?,?,?,?,?,?,?)", rows)
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{hood}:template_read", json.dumps(time.time())))
+        return len(rows)
 
     # ---------- old copies of a neighborhood (see oldcopies.py) ----------
     def tracking_start(self, hood):
@@ -1076,7 +1170,7 @@ class Store:
         skip = prefs.get("offscreen_seen") is not None and prefs.get("offscreen_changes") != "off"
         with self.lock:
             return [dict(r) for r in self.conn.execute(
-                "SELECT subject, stamp, field, old, new, source FROM changes WHERE hood=? AND field IN "
+                "SELECT subject, stamp, field, old, new, source, day FROM changes WHERE hood=? AND field IN "
                 "('household', 'new', 'dead', 'past', 'memory', 'aspiration', 'event', 'sophomore') AND source IN ('save', 'past', 'game') "
                 + ("AND NOT (offscreen=1 AND field='new') " if skip else "") +
                 "ORDER BY stamp, id", (hood,))]
@@ -1296,6 +1390,7 @@ class Store:
         return {"id": hood, "name": h["name"], "stamp": h["stamp"], "families": fams, "sims": sims,
                 "notes": notes, "goals": self.goals(hood), "journal": self.journal(hood),
                 "faces": self.face_ids(hood), "face_stages": self.face_stage_ids(hood), "stages_before": self.stages_before(hood, sims),
+                "grew_before": self.grew_before(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
                 "about": info.get("about", ""), "saved_by": info.get("saved_by"),
                 "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored", "time_mods")},   # tracker-only flags stay here
@@ -1338,15 +1433,15 @@ class Store:
         marks = ",".join("?" * len(self.LIFE_EVENTS))
         with self.lock:
             rows = [dict(r) for r in self.conn.execute(
-                f"SELECT * FROM changes WHERE hood=? AND source='past' AND (old IN ({marks}) OR substr(old, 2) IN ({marks})) "
-                "ORDER BY subject, id", (hood, *self.LIFE_EVENTS, *self.LIFE_EVENTS))]
+                f"SELECT * FROM changes WHERE hood=? AND ((source='past' AND (old IN ({marks}) OR substr(old, 2) IN ({marks}))) "
+                "OR source='template') ORDER BY subject, id", (hood, *self.LIFE_EVENTS, *self.LIFE_EVENTS))]
         for r in rows:
             r["label"] = LABELS.get(r["field"], r["field"])
         return rows
 
     def history(self, hood, subject=None, limit=200, past=False):
         """Newest first. Life stories from before the tracker (source 'past') only when asked for."""
-        q = "SELECT * FROM changes WHERE hood=?" + ("" if past else " AND source != 'past'")
+        q = "SELECT * FROM changes WHERE hood=? AND source != 'template'" + ("" if past else " AND source != 'past'")
         args = [hood]
         if subject:
             q += " AND subject=?"

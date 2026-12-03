@@ -1780,6 +1780,16 @@ function oneAtATime(fn, btn) {
   };
 }
 const midDay = t => { const d = dayName(t); return d === "Today" || d === "Yesterday" ? d.toLowerCase() : d; };   // inside a sentence
+/* "Grew up to a teen about 12 Sim days before the tracker" (H9): counted back from the Sim's life stage and days
+   left when the tracker first read them, on the game's default lifespans. */
+function grewBeforeHtml(g) {
+  const list = data.grew_before?.[g];
+  if (!list?.length) return "";
+  const s = simsByGuid().get(g), name = s?.first || "They";
+  const into = st => ({Toddler: "a toddler", Child: "a child", Teen: "a teen", Adult: "an adult"})[st] || st.toLowerCase();
+  return `<p class="hint grew-before">${esc(name)} grew up to ` + list.map(([st, d]) => `${into(st)} ${d ? `about ${d} Sim day${d === 1 ? "" : "s"}` : "on the day"} before the tracker`).join("; to ")
+    + `. Counted back from their age then, on the game's usual lifespans.</p>`;
+}
 /* Where this neighbourhood's history starts, and how to add what came before it (H5): for empty history screens. */
 function historyStartHtml() {
   const t = Math.min(...(data?.sims || []).map(s => s.first_seen || Infinity));
@@ -1957,6 +1967,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.25", ["Memories from before the tracker show the game day they happened on, where the game kept it, and each household's are in day order.",
+            "A Sim's History says roughly when they grew up before the tracker, in Sim days.",
+            "For a neighbourhood that came with the game, the Timeline lists what changed between the game's own copy and the tracker's first reading."],
+    []],
   ["7.24", ["The Timeline ends with Before the tracker: births, deaths, marriages and moves from before the tracker started.",
             "Sims who move in later get their life story too, and the game's own backup folders can fill in history with a tick.",
             "Life-stage portraits from before the tracker say so."],
@@ -3768,7 +3782,7 @@ async function loadHistory(subject, check, el = $("#dBody"), noOldLink = false) 
   try {
     const fam = subject.startsWith("family:");
     const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}&limit=600${fam ? "&pics=1" : "&past=1"}`);
-    if (check()) el.innerHTML = feedHtml(changes, false)
+    if (check()) el.innerHTML = feedHtml(changes, false) + grewBeforeHtml(subject)
       + (noOldLink ? "" : `<p class="hint">Played before the tracker? <button class="btn link small" data-old-copies type="button">Add history from old copies</button></p>`);
   } catch (e) { if (check()) el.innerHTML = errorCard("Couldn't load the history", e, () => check() && loadHistory(subject, check, el, noOldLink), true); }
 }
@@ -7417,7 +7431,7 @@ function feedRow(c, withNames, sims, inSave) {
   const s = sims.get(c.subject);
   const who = !withNames ? "" : s ? `<button class="who" data-open-sim="${s.guid}">${esc(fullName(s))}</button> · ` : `<b>${esc(subjectName(c.subject))}</b> · `;
   const pic = !withNames ? "" : s ? faceHtml(s) : `<span class="face" aria-hidden="true">${c.subject.startsWith("family:") ? "🏠" : "🏘"}</span>`;
-  const when = c.source === "past" || inSave ? "" : clock(c.stamp);
+  const when = c.source === "past" ? (c.day ? `Day ${c.day}` : "") : c.source === "template" || inSave ? "" : clock(c.stamp);
   return `<li${c.source === "past" ? ' class="past"' : ""}>${pic}<div class="what">${who}${describe(c)}${c.offscreen ? ` <span class="hint offscreen">· while their household wasn't being played${timeModNote(c)}</span>` : ""}${c.source === "you" ? '<span class="you">you</span>' : ""}${when ? `<div class="when">${when}</div>` : ""}</div></li>`;
 }
 function feedHtml(changes, withNames, limit = Infinity) {
@@ -7437,7 +7451,7 @@ function feedHtml(changes, withNames, limit = Infinity) {
   html = html ? `<ul class="feed">${html}</ul>` : "";
   if (left) html += `<p><button class="btn small" type="button" data-feed-more>Show more <span class="hint">(${left} older)</span></button></p>`;
   if (past.length) html += `<details class="fold feed-past"><summary>${past.some(c => !c.stamp) ? "Already true when the tracker started" : "Already true when the tracker first saw them"} · ${past.length}</summary>`
-    + `<p class="hint">From the memories the game keeps for each Sim, in the order they happened (the game doesn't keep their dates).</p>`
+    + `<p class="hint">From the memories the game keeps for each Sim, in the order they happened.${past.some(c => c.day) ? " A Day is the game day it happened on, counted from the neighbourhood's first day; ones without came with the game's own families." : " The game doesn't keep their dates."}</p>`
     + `<ul class="feed">${past.map(c => feedRow(c, withNames, sims, false)).join("")}</ul></details>`;
   return html;
 }
@@ -7466,6 +7480,13 @@ function recentBody() {
    tracker started, by household, parents before their children, each Sim's in the game's own order. */
 function beforeTrackerHtml(rows, inFam) {
   rows = rows.filter(c => !inFam || inFam.has(c.subject));
+  const fromTpl = rows.filter(c => c.source === "template");
+  rows = rows.filter(c => c.source !== "template");
+  return beforeLivesHtml(rows) + (fromTpl.length ? `<details class="fold feed-past feed-tpl"><summary>Since ${esc(data.name)} was new · ${fromTpl.length}</summary>`
+    + `<p class="hint">What changed between the game's own original copy of ${esc(data.name)} and the tracker's first reading: babies born to its own Sims, deaths, marriages and moves. Sims who moved in aren't listed: they can't be told apart from the families the expansion packs add when a neighbourhood is first opened. The order and dates in between aren't known.</p>`
+    + `<ul class="feed">${fromTpl.map(c => feedRow(c, true, simsByGuid(), false)).join("")}</ul></details>` : "");
+}
+function beforeLivesHtml(rows) {
   if (!rows.length) return "";
   const sims = simsByGuid(), depth = new Map();
   const gen = (g, seen = new Set()) => {
@@ -7482,13 +7503,19 @@ function beforeTrackerHtml(rows, inFam) {
   for (const c of rows) { if (!bySim.has(c.subject)) bySim.set(c.subject, []); bySim.get(c.subject).push(c); }
   const order = [...bySim.keys()].sort((a, b) => home(a).localeCompare(home(b)) || gen(a) - gen(b)
     || (sims.get(a)?.first || "").localeCompare(sims.get(b)?.first || "") || a.localeCompare(b));
-  let html = "", last = null;
-  for (const g of order) {
-    if (home(g) !== last) { last = home(g); html += `<li class="day grp">${esc(last)}</li>`; }
-    html += bySim.get(g).map(c => feedRow(c, true, sims, false)).join("");
+  // within a household, by game day (H7): the undated first, each Sim's in the game's order. Not across households:
+  // whether they all share one day count isn't known.
+  const homes = new Map();
+  order.forEach((g, i) => bySim.get(g).forEach((c, j) => { if (!homes.has(home(g))) homes.set(home(g), []); homes.get(home(g)).push([c.day || 0, i, j, c]); }));
+  let html = "";
+  for (const [name, list] of homes) {
+    html += `<li class="day grp">${esc(name)}</li>` + list.sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2]).map(x => feedRow(x[3], true, sims, false)).join("");
   }
+  const dated = rows.some(c => c.day);
   return `<details class="fold feed-past feed-before"><summary>Before the tracker · ${rows.length}</summary>`
-    + `<p class="hint">Births, deaths, marriages and moves from before the tracker started, by household, from the memories the game keeps. The game doesn't keep their dates, so each Sim's are in the order they happened.</p>`
+    + `<p class="hint">Births, deaths, marriages and moves from before the tracker started, by household, from the memories the game keeps. `
+    + (dated ? `In each household they're in game-day order (a Day counts from the neighbourhood's first day); those without a day came with the game's own families.</p>`
+             : `The game doesn't keep their dates, so each Sim's are in the order they happened.</p>`)
     + `<ul class="feed">${html}</ul></details>`;
 }
 async function renderRecentPanel() {
@@ -9816,7 +9843,7 @@ function chalItemHtml(it, x, d) {
 }
 function chalAwardHtml(a, d) {
   return `<li><label title="Untick to leave this out"><input type="checkbox" data-chal-off="${esc(a.id)}" ${a.off ? "" : "checked"}> ${a.sim ? `<button class="simlink" data-open-sim="${esc(a.sim)}">${esc(a.text)}</button>` : esc(a.text)}</label> `
-    + `<small>${a.when == null ? "before the tracker" : esc(when(a.when))}${a.units !== 1 ? ` · ×${chalNum(a.units)}` : ""}</small>`
+    + `<small>${a.when == null ? (a.day ? `before the tracker · Day ${a.day}` : "before the tracker") : esc(when(a.when))}${a.units !== 1 ? ` · ×${chalNum(a.units)}` : ""}</small>`
     + (a.check ? ` <label class="tag warn" title="The tracker can't tell for sure: tick it if it's right"><input type="checkbox" data-chal-confirm="${esc(a.id)}" ${d.confirm.includes(a.id) ? "checked" : ""}> confirm</label>` : "") + `</li>`;
 }
 function chalMiniHtml(d) {

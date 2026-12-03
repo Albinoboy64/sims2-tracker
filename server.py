@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.24"
+VERSION = "7.25"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -711,6 +711,25 @@ class Watcher(threading.Thread):
             self.store.set_health(key, stamp, health.check_with_baseline(path, name) + health.unread_findings(self.unread.get(key)))
         except Exception:  # noqa: BLE001
             log.exception("Health check failed for %s", path)
+        try:  # once: what changed since the game's original copy, for a Maxis neighbourhood (H10)
+            if self.store.setting(f"hood:{key}:template_read") is None:
+                self._template_diff(key, path, name)
+        except Exception:  # noqa: BLE001
+            log.exception("Couldn't compare %s with the game's original copy", path)
+
+    def _template_diff(self, key, path, name):
+        tpl = health.template_for(path, name)
+        if not tpl:
+            self.store.set_setting(f"hood:{key}:template_read", "none")   # one the player made: nothing to compare
+            return
+        try:
+            original = sims2data.load_neighborhood(tpl)
+        finally:
+            oldcopies._forget(tpl)
+        now = self.store.hood(key) or {}
+        now = {"sims": [s for s in now.get("sims", []) if not s.get("gone")], "families": now.get("families", []), "rels": None}
+        n = self.store.add_template_diff(key, {**original, "rels": None}, now)
+        log.info("%s: %d change%s since the game's original copy", name, n, "" if n == 1 else "s")
 
     def _run_deferred(self):
         """After you close the game: the pictures and health checks that waited."""

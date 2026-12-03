@@ -229,10 +229,23 @@ shows its description, and Lots shows the neighbourhood's own story.
   parents, first kiss, best friends, falling in love, engagements and weddings,
   babies, learning to walk and talk, growing up, promotions, losses and their own
   death, in the order they happened, under **Before the tracker started** in
-  their History tab. The game doesn't keep dates for memories, so these have none.
+  their History tab. Where the game kept the day a memory was made, it's shown as
+  **Day N** (counted in Sim days from the neighbourhood's first day); about a third
+  of memories have no day, and those are listed first.
   It also gives generated townies filler memories with a Sim who doesn't exist
   (dated 15 June 1997); those are left out, and the ready-made families' backstories
-  are marked as the game's own story. The Timeline only shows what happened since.
+  are marked as the game's own story. The Timeline ends with **Before the
+  tracker**: births, deaths, marriages and moves, by household, in day order.
+- **Growing up:** a Sim's History says roughly how long before the tracker they
+  grew up, worked out from their age, the days left in their life stage and the
+  game's usual stage lengths ("about 12 Sim days before the tracker"). Young adults,
+  elders and Sims who don't age aren't counted, and grow-ups already in the game's
+  own copy of the neighbourhood aren't repeated.
+- **Since the neighbourhood was new:** for the neighbourhoods that come with the
+  game, the tracker reads the game's original copy once and lists, under **Since
+  <name> was new** at the end of the Timeline, babies born to its own Sims, deaths,
+  marriages and moves between then and its first reading. Sims who moved in aren't
+  listed, because they can't be told apart from the families expansion packs add.
 - **Old copies:** if you kept copies of a neighbourhood (a copied neighbourhood
   or Neighborhoods folder, or a zip), **Add history from old copies** (at the
   bottom of the Timeline and every History tab) reads them. Choose the folder
@@ -1143,6 +1156,17 @@ data folder.
   unless that's turned off for the neighbourhood. Several households on one lot
   are all kept on the map (`homes_more`), and a Sim on another household's lot
   shows as visiting in the Live link.
+- History from before the tracker, part 2 (7.25): a memory's date is held in its
+  token values 1-3 as year, month and day of the game's calendar, starting at
+  15 June 1997; the tracker stores it as a day number (`changes.day`, added by a
+  migration; stories told by 7.24 get their days filled in once, matched in order).
+  About a third of memories carry 0/0/0. Whether households share one calendar
+  isn't known, so days are only compared within a household. Grow-ups are counted
+  back from the first reading's age and days left with stage lengths of 3 (baby), 4
+  (toddler), 8 (child), 15 (teen) and 29 (adult), trimmed to the number of grow-up
+  memories the Sim gained since the game's original copy. The original copy is read
+  once per neighbourhood after a save (`hood:<id>:template_read`); its differences
+  are stored as `source='template'` rows that only the Timeline shows.
 - History from before the tracker (7.24): a Sim who turns up after the first reading
   (moved in, or a townie made playable) gets their life so far from their memories,
   "already true when the tracker first saw them"; Challenges count those memories just

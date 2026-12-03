@@ -577,6 +577,18 @@ class FollowUpTests(unittest.TestCase):
                              {"subject": I, "stamp": 250, "field": "past", "old": "Knowledge - Alien Abduction", "new": "", "source": "past"}]
         self.assertEqual(scored(self.ctx, it)["items"][0]["awards"], before)
 
+    def test_a_memory_from_before_the_tracker_shows_its_game_day(self):
+        """H8: an undated memory row with a game day: the award says the day; points and keys are as before."""
+        self.ctx.changes.append({"subject": A, "stamp": 0, "field": "past", "old": "Knowledge - Alien Abduction", "new": "", "source": "past"})
+        it = item("memory", opts={"kinds": ["Knowledge - Alien Abduction"]})
+        before = scored(self.ctx, it)
+        self.ctx.changes[-1]["day"] = 6
+        after = scored(self.ctx, it)
+        aw = after["items"][0]["awards"]
+        self.assertEqual([(a["sim"], a["when"], a.get("day")) for a in aw], [(A, None, None), (A, None, 6)], "hers from the fixture, then this one")
+        self.assertEqual([{k: v for k, v in a.items() if k != "day"} for a in aw], before["items"][0]["awards"])
+        self.assertEqual(after["total"], before["total"])
+
     def test_a_change_shown_by_the_move_out_save_counts(self):
         """Eve moved out at 300: what the same save showed (her memory, her Re-Nu-You) happened before she left."""
         self.ctx.changes.append(saved(E, 300, "memory", "Family - Social Worker"))

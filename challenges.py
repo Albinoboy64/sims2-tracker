@@ -616,20 +616,23 @@ def _stamps(ctx, field):
 def memories_of(ctx, g, where=False):
     """[(kind, when)] for a Sim: past rows (undated), History memory rows (dated), and any of the Sim's memories
     those don't explain (undated: from before v6.76 recorded memories, or a Sim first stored without them).
-    where: [(kind, when, src)], src "past", "save" or "left" (the unexplained ones). The past of a Sim first
+    where: [(kind, when, src)], src "past", "save" or "left" (the unexplained ones); where="day" adds the game day of
+    a memory from before the tracker, if the save had one (H8). The past of a Sim first
     seen at a later reading (stamped with it, H1) counts as "left", as their memories did before it was told."""
     out, late = [], []
     for r in ctx.of_subject(g):
         if r["field"] == "past":
-            (late if r["stamp"] else out).append((r["old"].lstrip("*"), None, "left" if r["stamp"] else "past"))
+            (late if r["stamp"] else out).append((r["old"].lstrip("*"), None, "left" if r["stamp"] else "past", r.get("day")))
         elif r["field"] == "memory":
-            out.append((r["old"].lstrip("*"), _when(r["stamp"]), "save"))
+            out.append((r["old"].lstrip("*"), _when(r["stamp"]), "save", None))
     out.sort(key=lambda x: (x[1] is not None, x[1] or 0))
     out += late   # after the dated ones, where the leftovers they used to be went
     extra = collections.Counter(m[0] for m in (ctx.sims.get(g) or {}).get("memories") or [])
-    extra.subtract(collections.Counter(k for k, _, _ in out))
-    out += [(k, None, "left") for k, n in extra.items() for _ in range(max(n, 0))]
-    return out if where else [(k, w) for k, w, _ in out]
+    extra.subtract(collections.Counter(x[0] for x in out))
+    out += [(k, None, "left", None) for k, n in extra.items() for _ in range(max(n, 0))]
+    if where == "day":
+        return out                       # [(kind, when, src, game day or None)]
+    return [x[:3] for x in out] if where else [x[:2] for x in out]
 
 
 RELOAD = "reload"   # a History event row (subject "family:<id>", stamp = visit start, detail "<n> min")
@@ -733,6 +736,11 @@ class _Run:
         self.roles = legacy_roles(ctx.sims, c["founder"], ctx.notes) if c["founder"] else {}
         self.born, self.died = _stamps(ctx, "new"), _stamps(ctx, "dead")
         self.fam = _family(ctx, c["fam"]) or {}
+        self.days = {}   # (sim, memory, key): game day of a memory from before the tracker (H8)
+
+    def _day(self, award, g, k, key):
+        d = self.days.get((g, k, key))
+        return {**award, "day": d} if d else award
 
     def lived(self, g, when=None, ever=False):
         return bool(self.spans.get(g)) if ever else _lived(self.spans, g, when)
@@ -750,9 +758,11 @@ class _Run:
         for g in sorted(self.spans):
             seen, undated, dated = collections.Counter(), collections.Counter(), collections.Counter()
             moved_in = min((a for a, _ in self.spans[g] if a), default=None)
-            for k, when, src in memories_of(self.ctx, g, where=True):
+            for k, when, src, day in memories_of(self.ctx, g, where="day"):
                 if when is None:
                     key, undated[k] = f"u{undated[k]}", undated[k] + 1
+                    if day:
+                        self.days[(g, k, key)] = day   # the game day it happened on, for the page (H8)
                 else:
                     key, dated[(k, when)] = f"t{when:g}" + (f".{dated[(k, when)]}" if dated[(k, when)] else ""), dated[(k, when)] + 1
                 if not kinds(k):
@@ -803,14 +813,14 @@ class _Run:
     def memory(self, it):
         kinds = set(it["opts"].get("kinds") or [])
         once = it["opts"].get("once_per_sim")
-        return [_award(it, f"{g}:{k}:{key}", g, f"{_name(self.ctx, g)}: {k}" + _check_note(chk, " (lived elsewhere: check)"),
-                       when, check=bool(chk))
+        return [self._day(_award(it, f"{g}:{k}:{key}", g, f"{_name(self.ctx, g)}: {k}" + _check_note(chk, " (lived elsewhere: check)"),
+                                 when, check=bool(chk)), g, k, key)
                 for g, k, when, i, key, chk in self.family_memories(lambda k: k in kinds) if not (once and i)]
 
     def lifetime_want(self, it):
         o = it["opts"]
         out, per = [], collections.Counter()
-        for g, k, when, i, _, check in self.family_memories(lambda k: k in LIFETIME_MEMORIES or k.startswith(CAREER_TOP)):
+        for g, k, when, i, key, check in self.family_memories(lambda k: k in LIFETIME_MEMORIES or k.startswith(CAREER_TOP)):
             if i:
                 continue      # the same want counts once per Sim
             s = self.ctx.sims.get(g) or {}
@@ -826,8 +836,8 @@ class _Run:
             if o.get("max_per_sim") and per[g] >= o["max_per_sim"]:
                 continue
             per[g] += 1
-            out.append(_award(it, f"{g}:{k}", g, f"{_name(self.ctx, g)}: {k}"
-                              + _check_note(check, " (check it was the lifetime want)"), when, check=bool(check)))
+            out.append(self._day(_award(it, f"{g}:{k}", g, f"{_name(self.ctx, g)}: {k}"
+                                        + _check_note(check, " (check it was the lifetime want)"), when, check=bool(check)), g, k, key))
         return out
 
     def _related(self, a, b):
@@ -936,13 +946,13 @@ class _Run:
 
     def career_top(self, it):
         seen, out = set(), []
-        for g, k, when, i, _, chk in self.family_memories(lambda k: k.startswith(CAREER_TOP)):
+        for g, k, when, i, key, chk in self.family_memories(lambda k: k.startswith(CAREER_TOP)):
             career = k[len(CAREER_TOP):]
             if i or (it["opts"].get("distinct") and career in seen):
                 continue
             seen.add(career)
-            out.append(_award(it, f"{g}:{career}", g, f"{_name(self.ctx, g)}: top of {career}" + _check_note(chk, ""),
-                              when, check=bool(chk)))
+            out.append(self._day(_award(it, f"{g}:{career}", g, f"{_name(self.ctx, g)}: top of {career}" + _check_note(chk, ""),
+                                        when, check=bool(chk)), g, k, key))
         return out
 
     def death(self, it):
