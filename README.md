@@ -1143,6 +1143,16 @@ data folder.
   unless that's turned off for the neighbourhood. Several households on one lot
   are all kept on the map (`homes_more`), and a Sim on another household's lot
   shows as visiting in the Live link.
+- Page polish (7.23): anything that can't load (a history, a story, the Timeline,
+  Health check, Settings, Versions, Stats, the map) says what went wrong in its place,
+  with a Try again button; Versions keeps what it was showing and offers Try again in a
+  message. Deleting a note can be undone, and the note comes back with its own date.
+  After a save, Health check keeps its last answer on screen, with "Checking again…",
+  instead of going blank, and stays where you'd scrolled. A Sim found in another
+  neighbourhood says "Opening <name> in <neighbourhood>…", or why it couldn't. Add a
+  Sims 2 folder shows a folder that's already in the tracker straight away, and says so
+  when a new one has no neighbourhoods. Reading at start-up names the folder: "Reading
+  N001 (1 of 3)…".
 - Safer behind the scenes (7.22): the daily copy of `tracker.db` is checked with
   SQLite's `quick_check` before older copies are removed; a copy that fails is kept
   as `tracker-<date>-damaged.db`, the older ones stay, and Health check says so.

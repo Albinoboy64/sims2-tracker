@@ -79,6 +79,20 @@ class RouteTable(TempCase):
                 with self.subTest(path=path, raw=raw):
                     self.assertEqual(self.req("POST", path, raw=raw), 400)
 
+    def test_a_note_put_back_keeps_its_date(self):
+        """I-PG5: Undo after deleting a note sends its own date; a date to come, or one that isn't a number, is refused."""
+        import time
+        from helpers import sim
+        fams = [{"id": 1, "name": "Roseland", "lot": 11, "funds": 900, "household": True, "members": ["0000a001"], "lot_saved": None, "area": ""}]
+        self.store.ingest({"id": self.home, "stamp": time.time(), "name": "Test Valley", "families": fams, "sims": [sim(guid="0000a001")], "rels": []})
+        path = f"/api/journal/{self.home}"
+        for bad in (time.time() + 3600, True, "yesterday", -5, float("inf")):
+            with self.subTest(created=bad):
+                raw = json.dumps({"subject": "0000a001", "text": "x", "created": bad}).replace("Infinity", "1e999")
+                self.assertEqual(self.req("POST", path, raw=raw.encode()), 400)
+        self.assertEqual(self.req("POST", path, {"subject": "0000a001", "text": "put back", "created": 1700000000.5}), 200)
+        self.assertEqual([n["created"] for n in self.store.journal(self.home)["0000a001"] if n["text"] == "put back"], [1700000000.5])
+
     def test_every_route_in_the_server_is_in_this_table(self):
         with open(server.__file__, encoding="utf-8") as f:
             src = f.read()

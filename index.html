@@ -364,6 +364,9 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .relnotes { white-space: pre-wrap; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 0.8125rem; max-height: 260px; overflow: auto; }
 .empty { text-align: center; color: var(--muted); }
 .empty h2 { color: var(--ink); margin: 0 0 6px; }
+.err-card p { margin: 0 0 12px; }
+.err-card.small { padding: 16px 8px; }
+.err-card.small h2 { font-size: 1rem; }
 .welcome { max-width: 640px; margin: 40px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 28px; }
 .welcome h2 { margin-top: 0; }
 .welcome li { margin: 6px 0; }
@@ -1814,6 +1817,24 @@ async function api(path, body) {
 /* Messages at the bottom. Each stays about 1 s per 10 words and at least 4 s (times the Look and comfort setting;
    "until I close them" keeps them), pauses while pointed at or focused, and up to three stack. Errors stay until
    closed. opts.action = {label, run} adds a button such as Undo. Returns the message's element. */
+/* What couldn't load, in its place, with Try again (I-PG1). retry runs only from its own button, once. */
+const RETRY = new Map();
+let retryN = 0;
+function errorCard(title, e, retry, small = false) {
+  const id = String(++retryN);
+  if (RETRY.size > 40) RETRY.delete(RETRY.keys().next().value);
+  RETRY.set(id, retry);
+  const why = String(e?.message || e || "").replace(/[.\s]*$/, "");
+  return `<div class="empty err-card${small ? " small" : ""}" role="alert"><h2>${esc(title)}</h2>${why ? `<p>${esc(why)}.</p>` : ""}`
+    + `<button class="btn small" type="button" data-retry="${id}">Try again</button></div>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-retry]"), run = b && RETRY.get(b.dataset.retry);
+  if (!run) return;
+  RETRY.delete(b.dataset.retry);
+  b.disabled = true; b.textContent = "Trying again…";
+  run();
+});
 function toastMs(msg, bad, ms) {
   const len = store.get("toastLen", 1);
   if (bad || len === 0) return 0;   // 0: until closed
@@ -1927,6 +1948,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.23", ["If something can't load, it says why, with a Try again button.",
+            "Deleted a note by mistake? Undo puts it back, with its own date.",
+            "Health check keeps its last answer on screen while it checks again after a save."],
+    []],
   ["7.22", ["The tracker checks its daily copy of your data before older copies are cleared, and Health check says if one fails.",
             "If putting custom content back is cut short, a note offers to finish it.",
             "Previews of very big custom content textures open much faster, and moving folders to another drive works through linked folders."],
@@ -2584,17 +2609,20 @@ async function searchElsewhere() {
   if (elsewhereFor !== q) return;   // typed more meanwhile
   box.hidden = !found.length;
   box.innerHTML = found.length ? `<span>Also in your other neighbourhoods:</span> ` + found.slice(0, 12).map(s =>
-    `<button class="chip-btn" data-else-hood="${esc(s.hood)}" data-else-sim="${esc(s.guid)}">${esc(`${s.first || ""} ${s.last || ""}`.trim() || "A Sim")}`
+    `<button class="chip-btn" data-else-hood="${esc(s.hood)}" data-else-sim="${esc(s.guid)}" data-else-name="${esc(`${s.first || ""} ${s.last || ""}`.trim() || "A Sim")}" data-else-where="${esc(s.hood_name || "the other neighbourhood")}">${esc(`${s.first || ""} ${s.last || ""}`.trim() || "A Sim")}`
     + ` <small>${esc([s.hood_name, s.dead ? "died" : s.gone ? "left the save" : s.household ? s.household + " household" : s.age].filter(Boolean).join(" · "))}</small></button>`).join("")
     + (found.length > 12 ? ` <small>and ${found.length - 12} more: type more of the name</small>` : "") : "";
 }
 $("#elsewhere").addEventListener("click", async e => {
   const b = e.target.closest("[data-else-sim]");
   if (!b) return;
-  const guid = b.dataset.elseSim;
-  await select(b.dataset.elseHood);
-  for (let i = 0; i < 40 && !data; i++) await new Promise(r => setTimeout(r, 100));   // wait for that neighbourhood to load
-  if (data) openPanel({kind: "sim", guid, tab: "overview"});
+  const guid = b.dataset.elseSim, hood = b.dataset.elseHood, where = b.dataset.elseWhere;
+  const note = toast(`Opening ${b.dataset.elseName} in ${where}…`);
+  await select(hood);   // reads that neighbourhood
+  note?.remove();
+  if (current !== hood) return;   // something else was picked meanwhile
+  if (!data) return toast(`Couldn't open ${where}. The message at the top says why.`, true);
+  openPanel({kind: "sim", guid, tab: "overview"});
   searchElsewhere();
 });
 document.addEventListener("keydown", e => {
@@ -2990,8 +3018,13 @@ async function addLocation() {
   try {
     const r = await api("/api/locations/add", {dialog: true});
     if (r.cancelled) return toast("No folder chosen");
-    toast(r.new ? "Folder added. Reading its neighbourhoods…" : "That folder is already in the tracker");
-    curLoc = r.id; store.set("loc", r.id); pendingLoc = r.id;   // shown once its neighbourhoods have been read (PG8)
+    curLoc = r.id; store.set("loc", r.id);
+    if (!r.new) {   // nothing new to read: show it now
+      toast("That folder is already in the tracker");
+      return await loadHoods().catch(() => {});
+    }
+    toast("Folder added. Reading its neighbourhoods…");
+    pendingLoc = r.id; pendingAt = Date.now();   // shown once its neighbourhoods have been read (PG8)
     setTimeout(() => loadHoods().catch(() => {}), 3000);
   } catch (e) { toast(e.message, true); }
 }
@@ -3107,7 +3140,13 @@ async function refresh(force) {
     setHtml($("#banner"), `<div class="banner" role="alert">⚠ <div><b>The tracker has stopped.</b> Open <b>Sims 2 Tracker</b> again to continue. This page reconnects by itself.</div></div>`);
   }
 }
-let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null, welcomed = false, hoodError = false, pendingLoc = null;
+let progress = null, trackerClosed = false, gameOpen = false, pageVersion = null, welcomed = false, hoodError = false, pendingLoc = null, pendingAt = 0;
+/* A folder just added that turned out to have no neighbourhoods: say so once its reading is over (I-PG3). */
+function pendingEmpty(res) {
+  if (!pendingLoc || res.hoods.some(h => h.instance === pendingLoc) || res.progress?.busy || Date.now() - pendingAt < 12000) return;
+  pendingLoc = null;
+  toast("No neighbourhoods found in that folder yet. Check it's the folder with a Neighborhoods folder inside; once the game saves a neighbourhood there, it shows up here.", true);
+}
 /* While the tracker has stopped, the table and panels can't be used (inert) and are dimmed. */
 document.addEventListener("click", e => { if (e.target.closest("[data-open-health]")) $("#healthBtn").click(); });
 function setStopped(on) {
@@ -3716,7 +3755,7 @@ async function loadHistory(subject, check, el = $("#dBody"), noOldLink = false) 
     const {changes} = await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(subject)}&limit=600${fam ? "&pics=1" : "&past=1"}`);
     if (check()) el.innerHTML = feedHtml(changes, false)
       + (noOldLink ? "" : `<p class="hint">Played before the tracker? <button class="btn link small" data-old-copies type="button">Add history from old copies</button></p>`);
-  } catch (e) { if (check()) el.innerHTML = `<p class="hint">Couldn't load the history: ${esc(e.message)} Try again in a moment.</p>`; }
+  } catch (e) { if (check()) el.innerHTML = errorCard("Couldn't load the history", e, () => check() && loadHistory(subject, check, el, noOldLink), true); }
 }
 
 let lastSimGuid = null;   // the Family tree opens on them
@@ -4863,7 +4902,7 @@ async function openMap(lotId) {
   MAP.hood = current; MAP.sel = lotId ?? null; MAP.v = stamp || Date.now();   // a new save, fresh lot pictures
   $("#mapTitle").textContent = data.name;
   $("#mapSide").innerHTML = `<p class="hint">Reading the map from your save…</p>`;
-  await loadMapSummary(true);
+  if (!await loadMapSummary(true)) return;   // its error stays on screen
   let area = "main";
   if (lotId != null) {
     const lot = (data.lots || []).find(l => l.id === lotId);
@@ -4875,7 +4914,7 @@ async function openMap(lotId) {
 async function loadMapSummary(first) {
   let sum;
   try { sum = await api(`/api/hood/${mapKey()}/map`); }
-  catch (e) { $("#mapSide").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+  catch (e) { if (mapOpen()) $("#mapSide").innerHTML = errorCard("Couldn't read the map", e, () => mapOpen() && openMap(MAP.sel), true); return false; }
   const wasLatest = atLatest();
   MAP.areas = sum.areas; MAP.states = sum.states;
   if (first || wasLatest) MAP.idx = Math.max(0, MAP.states.length - 1);
@@ -4883,7 +4922,8 @@ async function loadMapSummary(first) {
   renderAreaTabs(); setupTime();
   clearTimeout(MAP.poll);
   MAP.importing = sum.importing || null;
-  if (sum.importing) MAP.poll = setTimeout(() => mapOpen() && loadMapSummary(false).then(() => { drawLots(); renderMapSide(); }), 2500);
+  if (sum.importing) MAP.poll = setTimeout(() => mapOpen() && loadMapSummary(false).then(ok => { if (ok) { drawLots(); renderMapSide(); } }), 2500);
+  return true;
 }
 function renderAreaTabs() {
   const tabs = $("#mapAreas");
@@ -4899,7 +4939,7 @@ async function showArea(key) {
     const area = MAP.area, hood = mapKey(), geo = MAP.geo;
     $("#mapSide").innerHTML = progHtml(null, "Reading the map from your save");
     try { g = await api(`/api/hood/${hood}/map/${encodeURIComponent(area)}.json`); }
-    catch (e) { if (MAP.area === area && mapOpen()) $("#mapSide").innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    catch (e) { if (MAP.area === area && mapOpen()) $("#mapSide").innerHTML = errorCard("Couldn't read this part of the map", e, () => mapOpen() && showArea(area), true); return; }
     geo[area] = g;
     if (!mapOpen() || MAP.area !== area || mapKey() !== hood || MAP.geo !== geo) return;   // another area was picked meanwhile
   }
@@ -5328,7 +5368,7 @@ async function loadStory(s, body = $("#dBody")) {
   body.innerHTML = loadingHtml();
   let changes = [];
   try { changes = (await api(`/api/hood/${encodeURIComponent(current)}/history?subject=${encodeURIComponent(s.guid)}&limit=2000`)).changes; }
-  catch (e) { if (showing()) body.innerHTML = `<p class="hint">Couldn't load the story: ${esc(e.message)}</p>`; return; }
+  catch (e) { if (showing()) body.innerHTML = errorCard("Couldn't load the story", e, () => showing() && loadStory(s, body), true); return; }
   if (!showing()) return;
   const sims = simsByGuid(), nm = g => sims.get(g) ? fullName(sims.get(g)) : null;
   const have = new Set(data.face_stages?.[s.guid] || []);
@@ -7063,8 +7103,13 @@ function wireNotes(subject, famId) {
       meta.insertAdjacentHTML("beforeend", `<span class="confirm" role="group" aria-label="Delete this note?">Delete this note? <button class="btn small danger" data-note-act="yes">Delete</button><button class="btn small" data-note-act="no">Keep it</button></span>`);
       meta.querySelector('[data-note-act="no"]').focus();
     } else if (act === "yes") {
-      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, delete: true}); await reload("Note deleted"); $("#noteText")?.focus(); }
-      catch (e) { toast("Couldn't delete: " + e.message, true); }
+      try { await api(`/api/journal/${encodeURIComponent(current)}`, {subject, id, delete: true}); }
+      catch (e) { return toast(couldnt("delete the note", e), true); }
+      panelDirty = false; await refresh(true); renderPanel(); $("#noteText")?.focus();
+      undoToast("Note deleted", async () => {
+        await api(`/api/journal/${encodeURIComponent(current)}`, {subject, text: note.text, pics: note.pics || [], created: note.created});
+        await refresh(true); renderPanel(); toast("Note put back");
+      });
     }
     } finally { noteBusy = false; }
   });
@@ -7404,7 +7449,7 @@ async function renderRecentPanel() {
     const {changes} = await api(`/api/hood/${encodeURIComponent(hood)}/history?limit=1500&pics=1`);
     if (gone()) return;
     panel.feed = changes; panel.feedAt = at; recentBody();   // a new save loads it afresh
-  } catch (e) { if (!gone()) $("#dBody").innerHTML = `<p class="hint">Couldn't load what's new: ${esc(e.message)} Try again in a moment.</p>`; }
+  } catch (e) { if (!gone()) $("#dBody").innerHTML = errorCard("Couldn't load the Timeline", e, () => !gone() && renderRecentPanel()); }
 }
 $("#dBody").addEventListener("click", e => {
   if (panel?.kind !== "recent") return;
@@ -7491,13 +7536,16 @@ async function renderHealthPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("shield_checkmark")}</span><div class="d-title"><h2 id="dName">Health check</h2><p>${esc(data.name)}: signs of damage. It only reads your files.</p></div>` + closeBtn;
   $("#dActions").innerHTML = `<button class="btn small" type="button" data-h-backup>Back up now</button> <button class="btn small" type="button" id="ccAll">Open Custom content</button>`;
   setTabs([]);
-  $("#dBody").innerHTML = loadingHtml("Checking");
+  const again = panel.healthOf === current && $("#dBody .h-result");   // after a save: the last answer stays, scrolled where it was
+  const keep = again ? {top: $("#dBody").scrollTop, open: [...$("#dBody").querySelectorAll("details[class]")].filter(d => d.open).map(d => d.className)} : null;
+  if (again) $("#dBody").insertAdjacentHTML("afterbegin", `<p class="hint h-again" role="status">Checking again…</p>`);
+  else $("#dBody").innerHTML = loadingHtml("Checking");
   let res, bk = null, fb = null;
   const shown = panel, hood = current, gone = () => panel !== shown || current !== hood;   // switched meanwhile (PG4)
   try { [res, , bk, fb] = await Promise.all([api(`/api/hood/${encodeURIComponent(hood)}/health`), loadHealth(),
                                           api(`/api/hood/${encodeURIComponent(hood)}/backups`).catch(() => null),
                                           api(`/api/hood/${encodeURIComponent(hood)}/firstborn`).catch(() => null)]); }
-  catch (e) { if (!gone()) $("#dBody").innerHTML = `<div class="empty"><h2>The check couldn't run</h2>${esc(e.message)} Try again in a moment.</div>`; return; }
+  catch (e) { if (!gone()) { panel.healthOf = null; $("#dBody").innerHTML = errorCard("The check couldn't run", e, () => !gone() && renderHealthPanel()); } return; }
   if (gone()) return;
   if (fb) fbState[current] = fb;
   const hk = "hood:" + current, lk = "loc:" + curLoc;
@@ -7506,7 +7554,8 @@ async function renderHealthPanel() {
   const hidden = all.filter(([f, w]) => f.level === "warn" && isHidden(w, f.title));
   const knowing = all.filter(([f]) => f.level !== "warn");
   const waiting = (healthSummary.waiting || []).includes(current);
-  let html = waiting ? `<div class="banner" role="status">ℹ <div>You saved while the game was open. The check runs again by itself when you close the game.</div></div>` : "";
+  let html = `<div class="h-result" hidden></div>`
+    + (waiting ? `<div class="banner" role="status">ℹ <div>You saved while the game was open. The check runs again by itself when you close the game.</div></div>` : "");
   html += res.findings === null
     ? `<div class="banner">ℹ <div>${esc(data.name)} hasn't been checked yet. It's checked each time you save it in the game.</div></div>`
     : problems.length
@@ -7531,6 +7580,11 @@ async function renderHealthPanel() {
     so they're compared with the game's original copy and marked <i>came with the game</i>.</p>
     <p class="hint">Before fixing anything yourself, close the game and back up. If a save goes wrong, Versions &amp; backups can put a backup back.</p></details>`;
   $("#dBody").innerHTML = html;
+  panel.healthOf = hood;
+  if (keep) {
+    $("#dBody").querySelectorAll("details[class]").forEach(d => { if (keep.open.includes(d.className)) d.open = true; });
+    $("#dBody").scrollTop = keep.top;
+  }
 }
 $("#drawer").addEventListener("click", async e => {
   if (panel?.kind !== "health") return;
@@ -7779,7 +7833,7 @@ async function renderSettingsPanel() {
   $("#dActions").innerHTML = ""; setTabs([]);
   let st, ver = null;
   try { [st, ver] = await Promise.all([api("/api/status"), api(`/api/versions?inst=${curLoc}`).catch(() => null)]); }
-  catch (e) { if (panel?.kind === "settings") $("#dBody").innerHTML = `<div class="empty"><h2>Couldn't load the settings</h2>${esc(e.message)} Try again in a moment.</div>`; return; }
+  catch (e) { if (panel?.kind === "settings") $("#dBody").innerHTML = errorCard("Couldn't load the settings", e, () => panel?.kind === "settings" && renderSettingsPanel()); return; }
   if (panel?.kind !== "settings") return;
   const all = st.instances;
   const shown = all.filter(i => !i.hidden), hidden = all.filter(i => i.hidden);
@@ -8010,7 +8064,13 @@ async function renderVersionsPanel() {
   if (!verData) $("#dBody").innerHTML = loadingHtml();
   else renderVersionsBody();   // what we had last time at once, then the fresh copy (never the previous window's contents)
   try { verData = await api(`/api/versions?inst=${curLoc}`); }
-  catch (e) { if (panel?.kind === "versions") $("#dBody").innerHTML = `<div class="empty"><h2>Couldn't load your versions</h2>${esc(e.message)} Try again in a moment.</div>`; return; }
+  catch (e) {
+    if (panel?.kind !== "versions") return;
+    const again = () => panel?.kind === "versions" && renderVersionsPanel();
+    if (verData) toast(`Couldn't refresh your versions: ${String(e.message).replace(/[.\s]*$/, "")}.`, true, 0, {action: {label: "Try again", run: again}});   // what's shown stays
+    else $("#dBody").innerHTML = errorCard("Couldn't load your versions", e, again);
+    return;
+  }
   if (panel?.kind !== "versions") return;
   const n = $("#dTabs [data-tab=backups] .count"), c = verBkCount(verData, panel.home && verData.hoods.some(h => h.home === panel.home) ? panel.home : null);
   if (n) n.textContent = c; else if (c) $("#dTabs [data-tab=backups]")?.insertAdjacentHTML("beforeend", ` <span class="count">${c}</span>`);
@@ -10159,7 +10219,10 @@ async function openStats() {
   $("#statsTitle").textContent = `${data.name} over time`;
   $("#statsBody").innerHTML = loadingHtml("Working out the stats");
   let st;
-  try { st = await api(`/api/hood/${encodeURIComponent(current)}/stats`); } catch (e) { $("#statsBody").innerHTML = `<div class="empty"><h2>Couldn't work out the stats</h2>${esc(e.message)} Try again in a moment.</div>`; return; }
+  const hood = current, still = () => current === hood && $("#statsview").classList.contains("show");   // switched or closed meanwhile
+  try { st = await api(`/api/hood/${encodeURIComponent(hood)}/stats`); }
+  catch (e) { if (still()) $("#statsBody").innerHTML = errorCard("Couldn't work out the stats", e, () => still() && openStats()); return; }
+  if (!still()) return;
   charts = [];
   const sims = simsByGuid(), rows = st.rows, ev = st.events, last = rows[rows.length - 1] || {};
   const hh = data.families.filter(f => f.household && f.members.some(g => sims.get(g) && !sims.get(g).dead));
@@ -11222,6 +11285,7 @@ async function pollHoods() {   // pick up neighbourhoods and game folders that a
   try {
     const res = await api("/api/hoods");
     showSpace(res.space); packsInstalled = res.packs || packsInstalled;
+    pendingEmpty(res);
     if (!hoods.length) return res.hoods.length ? await loadHoods() : showWelcome(res.progress);   // await: a failure stays in here (PG9)
     const sig = (h, i, so) => h.map(x => x.id + x.status + x.name + x.has_image + x.version + "/" + x.backups + "/" + x.stored).join("|") + i.map(x => x.id + x.label + x.enabled + x.hidden + x.available).join("|")
       + (so || []).map(x => x.home + x.versions + x.name).join("|");

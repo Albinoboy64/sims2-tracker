@@ -1757,6 +1757,140 @@
       qa("#toast .toast-x").forEach(x => x.click());
     });
 
+    await check("7.23 I-PG3: a folder already in the tracker is shown at once; one with no neighbourhoods says so", async () => {
+      const real = window.api, wasLoc = curLoc, wasLoad = window.loadHoods;
+      let loads = 0;
+      window.api = async (path, body) => path === "/api/locations/add" ? {new: false, id: wasLoc} : real(path, body);
+      window.loadHoods = async () => { loads++; };
+      try {
+        await addLocation();
+        eq([loads, pendingLoc], [1, null], "shown straight away, nothing waited for");
+        pendingLoc = 55; pendingAt = Date.now() - 20000;
+        pendingEmpty({hoods: [], progress: {busy: true}});
+        eq(pendingLoc, 55, "still reading: no message yet");
+        pendingEmpty({hoods: [], progress: null});
+        eq(pendingLoc, null, "reading over");
+        ok([...qa("#toast .toast")].some(t => /No neighbourhoods found in that folder yet/.test(t.textContent)), "it says so");
+      } finally { window.api = real; window.loadHoods = wasLoad; pendingLoc = null; curLoc = wasLoc; store.set("loc", wasLoc); }
+      qa("#toast .toast-x").forEach(x => x.click());
+    });
+
+    await check("7.23 I-PG1: what couldn't load shows Try again, and Try again loads it", async () => {
+      const real = window.api;
+      let fail = true;
+      window.api = async (path, body) => {
+        if (fail && /\/history\?limit=1500|\/stats$|\/api\/status$/.test(path)) throw Object.assign(new Error("made-up failure"), {status: 500});
+        return real(path, body);
+      };
+      try {
+        openPanel({kind: "recent"});
+        await until(() => q("#dBody .err-card [data-retry]"), "the Timeline's error card");
+        ok(/Couldn't load the Timeline/.test(q("#dBody").textContent) && /made-up failure\./.test(q("#dBody").textContent), "it says what and why");
+        fail = false;
+        q("#dBody [data-retry]").click();
+        await until(() => !q("#dBody .err-card") && panel.feed, "the Timeline after Try again");
+        await closeAll();
+        fail = true;
+        openPanel({kind: "settings"});
+        await until(() => q("#dBody .err-card [data-retry]"), "the settings' error card");
+        fail = false;
+        q("#dBody [data-retry]").click();
+        await until(() => !q("#dBody .err-card") && q("#dBody").textContent.length > 200, "the settings after Try again");
+        await closeAll();
+        fail = true;
+        openStats();
+        await until(() => q("#statsBody .err-card [data-retry]"), "the stats' error card");
+        fail = false;
+        q("#statsBody [data-retry]").click();
+        await until(() => !q("#statsBody .err-card") && !/Working out/.test(q("#statsBody").textContent), "the stats after Try again");
+      } finally { window.api = real; }
+      await closeAll();
+    });
+
+    await check("7.23 I-PG4: a Sim in another neighbourhood says where it's opening them, or why it couldn't", async () => {
+      const first = current, other = hoods.find(h => h.id !== first && h.instance === curLoc);
+      ok(other, "the second neighbourhood");
+      const box = q("#elsewhere"), said = [];
+      const realToast = window.toast;
+      window.toast = (msg, ...rest) => { said.push(msg); return realToast(msg, ...rest); };
+      const press = () => {
+        box.hidden = false;
+        box.innerHTML = `<button class="chip-btn" data-else-hood="${other.id}" data-else-sim="0000b001" data-else-name="Made Up" data-else-where="Second Valley">Made Up</button>`;
+        box.querySelector("button").click();
+      };
+      const real = window.api;
+      try {
+        press();
+        await until(() => data && current === other.id, "the other neighbourhood");
+        ok(said.includes("Opening Made Up in Second Valley…"), "it says what it's opening: " + JSON.stringify(said));
+        await select(first);
+        window.api = async (path, body) => { if (path.includes(encodeURIComponent(other.id))) throw Object.assign(new Error("made-up failure"), {status: 500}); return real(path, body); };
+        said.length = 0;
+        press();
+        await until(() => said.some(m => /Couldn't open Second Valley/.test(m)), "the failure message");
+      } finally { window.api = real; window.toast = realToast; box.hidden = true; }
+      await closeAll();
+      await select(first);
+      await until(() => data && current === first, "back to the first");
+      setHtml($("#banner"), "");
+      qa("#toast .toast-x").forEach(x => x.click());
+    });
+
+    await check("7.23 I-PG1: Versions keeps what it shows when a refresh fails", async () => {
+      openPanel({kind: "versions", home: current, tab: "versions"});
+      await until(() => verData && !/Loading/.test(q("#dBody").textContent), "Versions");
+      const shown = q("#dBody").innerHTML, real = window.api;
+      window.api = async (path, body) => { if (/\/api\/versions\?/.test(path)) throw Object.assign(new Error("made-up failure"), {status: 500}); return real(path, body); };
+      try { await renderVersionsPanel(); } finally { window.api = real; }
+      ok(!q("#dBody .err-card") && q("#dBody").innerHTML.length >= shown.length / 2, "the view stays");
+      const t = [...qa("#toast .toast")].find(x => /Couldn't refresh your versions/.test(x.textContent));
+      ok(t && t.querySelector(".toast-act")?.textContent === "Try again", "a message with Try again");
+      t.querySelector(".toast-x").click();
+      await closeAll();
+    });
+
+    await check("7.23 I-PG6: Health check keeps its answer on screen while it checks again", async () => {
+      openPanel({kind: "health"});
+      await until(() => q("#dBody .h-result"), "the first answer");
+      q("#dBody .h-about").open = true;
+      const real = window.api;
+      let release;
+      window.api = async (path, body) => { if (/\/api\/hood\/[^/]+\/health$/.test(path)) await new Promise(r => { release = r; }); return real(path, body); };
+      try {
+        const done = renderHealthPanel();
+        await until(() => release, "the second check");
+        ok(q("#dBody .h-again") && q("#dBody .h-result"), "Checking again… above the last answer");
+        release();
+        await done;
+      } finally { window.api = real; }
+      ok(!q("#dBody .h-again") && q("#dBody .h-result"), "the new answer");
+      ok(q("#dBody .h-about").open, "an open section stays open");
+      await closeAll();
+    });
+
+    await check("7.23 I-PG5: Undo puts a deleted note back with its own date", async () => {
+      q('#grid .note-btn[data-sim="0000a002"]').click();
+      await until(() => panel?.tab === "notes" && q("#noteText"), "the notes tab");
+      q("#noteText").value = "A note to put back";
+      q("#noteAdd").click();
+      await until(() => /A note to put back/.test(q("#dBody .notes")?.textContent || ""), "the new note");
+      const was = notesFor("0000a002").find(n => n.text === "A note to put back");
+      const li = () => [...qa("#dBody .note")].find(n => /A note to put back/.test(n.textContent));
+      li().querySelector("[data-note-act=delete]").click();
+      li().querySelector("[data-note-act=yes]").click();
+      await until(() => !li(), "the note gone");
+      const undo = await until(() => [...qa("#toast .toast")].find(t => /Note deleted/.test(t.textContent))?.querySelector(".toast-act"), "Undo");
+      undo.click();
+      await until(() => li(), "the note back");
+      const back = notesFor("0000a002").find(n => n.text === "A note to put back");
+      eq(back.created, was.created, "its date");
+      li().querySelector("[data-note-act=delete]").click();
+      li().querySelector("[data-note-act=yes]").click();
+      await until(() => !li(), "tidied away");
+      qa("#toast .toast-x").forEach(x => x.click());
+      await closeAll();
+    });
+
     await check("audit P1/TS4: Similar faces, rating the ticked ones and pressing Undo", async () => {
       const real = window.api, sent = [];
       window.api = async (path, body) => {

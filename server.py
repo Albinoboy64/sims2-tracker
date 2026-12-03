@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.22"
+VERSION = "7.23"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -665,7 +665,8 @@ class Watcher(threading.Thread):
                 continue  # the game is probably still writing; catch it next round
             first_time = self.store.stamp(key) is None
             if first_time or len(todo) > 1:
-                self.progress = {"busy": True, "message": f"Reading neighbourhood {n} of {len(todo)}…", "pct": round(100 * (n - 1) / len(todo))}
+                self.progress = {"busy": True, "message": f"Reading {folder} ({n} of {len(todo)})…" if len(todo) > 1 else f"Reading {folder}…",
+                                 "pct": round(100 * (n - 1) / len(todo))}
             try:
                 since = 0.0 if (first_time or self.store.outdated(key)) else (self.store.stamp(key) or 0.0)
                 data = sims2data.load_neighborhood(path, with_faces=True, faces_since=since)
@@ -3665,12 +3666,16 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("delete"):
                 self.store.delete_note(hood, int(note_id))
                 return self._send(200, {"ok": True})
+            created = body.get("created")   # a deleted note put back keeps its date (I-PG5)
+            if created is not None and (isinstance(created, bool) or not isinstance(created, (int, float))
+                                        or not 0 < created <= time.time()):
+                return self._send(400, {"error": "bad date"})
             if not text and not pics:
                 return self._send(400, {"error": "The note is empty."})
             if note_id:
                 self.store.edit_note(hood, int(note_id), text, pics)
                 return self._send(200, {"ok": True, "id": int(note_id)})
-            return self._send(200, {"ok": True, "id": self.store.add_note(hood, key, text, pics)})
+            return self._send(200, {"ok": True, "id": self.store.add_note(hood, key, text, pics, created)})
         except KeyError as e:
             log.warning("POST %s: not found (%s)", path, e, exc_info=True)
             return self._send(404, {"error": "Couldn't do that: something it needed wasn't found (it may have just been "
