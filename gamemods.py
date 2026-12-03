@@ -14,6 +14,7 @@ import re
 import struct
 import time
 
+import discovery
 from ts2gen import rig as _rig
 
 # Install kind -> the first game version (a, b, c, d) whose own code fixes First-Born Syndrome. Empty: no official
@@ -31,8 +32,21 @@ LINKS = {"extender": "https://github.com/LazyDuchess/TS2-Extender",
          "rpc": "https://db.modthesims.info/d/648220"}
 
 
+def added(install):
+    """Whether the owner added this copy of the game by hand (not found through Steam, the EA app or the registry)."""
+    try:
+        return bool(install) and any(discovery.same_path(discovery.normalise_root(p) or p, install)
+                                     for p in (discovery.added_folders() if discovery.added_folders else []))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def install_kind(install):
-    """'legacy-steam', 'legacy-ea', 'ultimate-ea' or 'disc', from the install folder's path."""
+    """'legacy-steam', 'legacy-ea', 'ultimate-ea' or 'disc', from the install folder's path; for a copy the owner
+    added by hand, '<edition>-added' from its contents ('legacy-added', 'ultimate-added', 'disc-added',
+    'unknown-added')."""
+    if added(install):
+        return discovery.edition_of(install) + "-added"
     p = (install or "").replace("\\", "/").lower()
     if "legacy" in p:
         return "legacy-steam" if "/steamapps/" in p else "legacy-ea"
@@ -42,7 +56,9 @@ def install_kind(install):
 
 
 EDITION_NAMES = {"ultimate-ea": "Ultimate Collection · EA app", "legacy-steam": "Legacy Collection · Steam",
-                 "legacy-ea": "Legacy Collection · EA app", "disc": "Original game (discs)"}
+                 "legacy-ea": "Legacy Collection · EA app", "disc": "Original game (discs)",
+                 "legacy-added": "Legacy Collection · added by you", "ultimate-added": "Ultimate Collection · added by you",
+                 "disc-added": "Original game (discs) · added by you", "unknown-added": "The Sims 2 · added by you"}
 
 
 def edition_name(install):
@@ -104,7 +120,7 @@ def scan(install, confirmed=False, exe=None):
     {install, kind, tsbin, files, fix: 'official' | 'extender' | 'rpc' | 'manual' | None, extender, rpc,
      extender_version, version, checked}.
     `confirmed` is the owner's own "I've fixed this another way" tick. Cached on TSBin's modified time."""
-    exe = exe or _rig.game_exe(install)
+    exe = exe or _rig.game_exe(install) or discovery.game_exe(install)   # any other layout: its newest pack's program
     tsbin = os.path.dirname(exe) if exe else None
     try:
         stamp = (os.stat(tsbin).st_mtime_ns, os.stat(exe).st_mtime_ns) if tsbin else None
@@ -139,9 +155,26 @@ def scan(install, confirmed=False, exe=None):
     else:
         out["fix"] = None
     out["confirmed"] = bool(confirmed)
-    out["blocked"] = NO_EXTENDER.get(base["kind"])
+    # TS2 Extender works only with the Steam Legacy Collection (confirmed by the owner, 3 Dec 2026)
+    out["blocked"] = NO_EXTENDER.get(base["kind"]) or (None if base["kind"] == "legacy-steam" else STEAM_ONLY)
     out["links"] = LINKS
+    if base["kind"].endswith("-added"):   # a copy added by hand: only if a feasibility check says it can work
+        feas = extender_feasible(install, exe)
+        out["added"], out["feasible"] = True, feas
+        if not feas["ok"]:
+            out["blocked"] = feas["reason"]
     return out
+
+
+STEAM_ONLY = ("TS2 Extender only works with the Steam version of the Legacy Collection (the owner confirmed it doesn't "
+              "work with any other copy), so the tracker doesn't offer it here.")
+
+
+def extender_feasible(install, exe=None):
+    """Whether TS2 Extender could be installed on a copy the owner added by hand. Read-only. It never can: TS2
+    Extender only works with the Steam Legacy Collection (owner, 3 Dec 2026), and a copy added by hand wasn't found
+    through Steam. {"ok": False, "reason", "edition"} (edition: what the copy looks like, for the Health Check)."""
+    return {"ok": False, "reason": STEAM_ONLY, "edition": discovery.edition_of(install) if install else None}
 
 
 def setting_key(install):

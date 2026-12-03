@@ -108,7 +108,7 @@ def build(roots=None, say=print):
     wants.json next to this file. Returns True if anything was found. These come from each
     player's own game, so they match their packs (and EA's text isn't shipped with the tracker)."""
     import discovery
-    roots = roots or discovery.game_installs() or [r for r in DEFAULT_ROOTS if os.path.isdir(r)]
+    roots = discovery.game_folders(roots or discovery.game_installs()) or [r for r in DEFAULT_ROOTS if os.path.isdir(r)]
     if not roots:
         say("Couldn't find the game folder.")
         return False

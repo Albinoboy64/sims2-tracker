@@ -57,7 +57,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "6.95"
+VERSION = "6.96"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -197,6 +197,44 @@ def choose_copy(store):
     return pick
 
 
+def choose_for(store):
+    """discovery.choose_for for this tracker: the game the owner said plays a save folder (setting game_for:<path>)."""
+    def pick(location, installs):
+        said = store.setting(game_for_key(location))
+        return next((i for i in installs if discovery.same_path(i, said)), None) if said else None
+    return pick
+
+
+def game_for_key(location):
+    return "game_for:" + os.path.normcase(os.path.abspath(location))
+
+
+def forget_game_caches(app=None):
+    """After a game folder is added or removed: everything that remembers the list of games looks again."""
+    discovery._installs_cache = (None, 0.0, [])
+    health._templates.clear()
+    gamemods._cache.clear()
+    if app is not None:
+        app.packs_cache = (0.0, None)
+
+
+def games_list(store):
+    """Every copy of the game, for Health Check: found by itself or added by the owner (kept even when missing)."""
+    added = list(store.setting("game_folders", []) or [])
+    out = []
+    for root in discovery.cached_installs():
+        is_added = gamemods.added(root)
+        g = discovery.game_from_root(root)
+        out.append({"root": root, "name": gamemods.edition_name(root), "edition": discovery.edition_of(root),
+                    "packs": sorted(g.folders), "folders": sorted(set(g.folders.values())), "found": "added" if is_added else "auto",
+                    "exists": True, "exe": discovery.game_exe(root), "last_seen": store.game_last_seen(root)})
+    for p in added:
+        if not any(gamemods.added(o["root"]) and discovery.same_path(discovery.normalise_root(p) or p, o["root"]) for o in out):
+            out.append({"root": p, "name": "The Sims 2 · added by you", "edition": None, "packs": [], "folders": [],
+                        "found": "added", "exists": False, "exe": None, "last_seen": None, "picked": p})
+    return out
+
+
 def game_open_error(what="the game reads these files while it runs"):
     """The message when something has to wait for the game to close, naming the edition that's open."""
     name = "The Sims 2"
@@ -246,6 +284,7 @@ class Watcher(threading.Thread):
         self.game_running = False
         self.backing_up = None     # hood key being backed up right now
         self.copying_data = False  # the hourly/daily copy of tracker.db is being made
+        self.unread = {}           # hood key -> records and parts the last read couldn't read (sims2data "unread")
         self.backup_result = {}    # hood key -> {"ok", "message", "at"} of the last backup
         self._backup_lock = threading.Lock()
         self._auto_lock = threading.Lock()
@@ -541,12 +580,15 @@ class Watcher(threading.Thread):
                     continue  # changed while we read it; read again next round
                 data["id"], data["stamp"] = key, after
                 skipped = data.pop("skipped", 0)
+                self.unread[key] = data.pop("unread", None)
                 changes = self.store.ingest(data)
                 self.errors.pop(key, None)
                 self._read_failed.pop(key, None)
                 self.read_fails.pop(key, None)
                 if skipped:
                     log.warning("%s: %d damaged record%s left out", data["name"], skipped, "" if skipped == 1 else "s")
+                if any((self.unread[key] or {}).values()):
+                    log.warning("%s: couldn't read %s", data["name"], self.unread[key])
                 if self.game_running:   # the heavier extras wait until you close the game
                     self._deferred[key] = (path, data["name"], after)
                 else:
@@ -571,7 +613,7 @@ class Watcher(threading.Thread):
         except Exception:  # noqa: BLE001
             log.exception("Couldn't read Storytelling pictures in %s", path)
         try:  # read-only health check, compared with the game's original copy
-            self.store.set_health(key, stamp, health.check_with_baseline(path, name))
+            self.store.set_health(key, stamp, health.check_with_baseline(path, name) + health.unread_findings(self.unread.get(key)))
         except Exception:  # noqa: BLE001
             log.exception("Health check failed for %s", path)
 
@@ -618,7 +660,7 @@ class Watcher(threading.Thread):
         game's install folder is newer than careers.json). Read-only: only looks at folder dates."""
         try:
             read_at = os.path.getmtime(os.path.join(HERE, "careers.json"))
-            for root in discovery.game_installs():
+            for root in discovery.game_folders(discovery.game_installs()):
                 for e in os.scandir(root):
                     if e.is_dir() and e.stat().st_mtime > read_at:
                         log.info("New pack found (%s); reading career and want names again.", e.name)
@@ -1331,7 +1373,8 @@ class Handler(BaseHTTPRequestHandler):
     # ---------- challenges (challenges.py) ----------
     def _challenge_ctx(self, hood):
         """What challenge scoring reads; read again only when its save changes or the game sends an event."""
-        stamp = (self.store.stamp(hood), self.store.last_game_event(hood))   # events arrive between saves
+        prefs = self.store.hood_prefs(hood)   # events arrive between saves; the off-screen switch changes what's scored
+        stamp = (self.store.stamp(hood), self.store.last_game_event(hood), prefs.get("offscreen_seen"), prefs.get("offscreen_changes"))
         got = self.app.challenge_hoods.get(hood)
         if not got or got[0] != stamp:
             h = self.store.hood(hood)
@@ -1469,6 +1512,55 @@ class Handler(BaseHTTPRequestHandler):
                      edition=gamemods.edition_name(install),
                      copies=[{"install": c, "name": gamemods.edition_name(c)} for c in copies] if ask_copy else [])
         return state
+
+    def _games_state(self):
+        games = games_list(self.store)
+        installs = discovery.cached_installs()
+        locs = []
+        for i in self.store.instances():
+            cands = discovery.same_edition(i["path"], installs) or list(installs)
+            if len(cands) > 1:   # "Game used for this folder" is only asked when there's a choice
+                locs.append({"id": i["id"], "path": i["path"], "label": i.get("label"), "picked": self.store.setting(game_for_key(i["path"])),
+                             "choices": [{"root": c, "name": gamemods.edition_name(c)} for c in cands]})
+        return {"games": games, "locations": locs}
+
+    def _games_action(self, body):
+        """Add a copy of the game (Windows' folder picker only, like old saves you kept), remove one the owner added,
+        or say which game plays a save folder. Never touches any game file."""
+        action = body.get("action")
+        if action == "add":
+            chosen = pick_folder("Choose the folder The Sims 2 is installed in.") if body.get("dialog") is True else None
+            if not chosen:
+                return self._send(200, {"ok": False, "cancelled": True})
+            root, why = discovery.game_from_folder(chosen)
+            if not root:
+                return self._send(400, {"error": f"Couldn't add this folder: {why}. Try again."})
+            if any(discovery.same_path(root, i) for i in discovery.cached_installs()):
+                return self._send(200, {"ok": True, "already": True, "root": root, **self._games_state()})
+            added = list(self.store.setting("game_folders", []) or [])
+            self.store.set_setting("game_folders", added + [root])
+            forget_game_caches(self.app)
+            log.info("Game folder added by the owner: %s", root)
+            return self._send(200, {"ok": True, "root": root, **self._games_state()})
+        if action == "remove":
+            root = body.get("root")
+            added = list(self.store.setting("game_folders", []) or [])
+            keep = [p for p in added if not discovery.same_path(p, root) and not discovery.same_path(discovery.normalise_root(p) or p, root)]
+            if not isinstance(root, str) or len(keep) == len(added):
+                return self._send(400, {"error": "Only game folders you added can be removed."})
+            self.store.set_setting("game_folders", keep)
+            forget_game_caches(self.app)
+            log.info("Game folder removed from the list (no files touched): %s", root)
+            return self._send(200, {"ok": True, **self._games_state()})
+        if action == "for":
+            loc, root = body.get("location"), body.get("root")
+            inst = next((i for i in self.store.instances() if isinstance(loc, str) and discovery.same_path(i["path"], loc)), None)
+            if not inst or (root is not None and not any(discovery.same_path(root, i) for i in discovery.cached_installs())):
+                return self._send(400, {"error": "That game or folder wasn't found."})
+            self.store.set_setting(game_for_key(inst["path"]), root)
+            forget_game_caches(self.app)
+            return self._send(200, {"ok": True, **self._games_state()})
+        return self._send(400, {"error": "bad request"})
 
     def _gamemods_action(self, body):
         """TS2 Extender: look up the latest version, get an install ready, do it, undo it, the bridge, "Not now".
@@ -2246,7 +2338,7 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=self._map_import, args=(hood, todo), daemon=True, name="map-backups").start()
         if states:   # before the first save or backup the tracker has: worked back from its change log
             data = self.store.hood(hood) or {}
-            members = {g for h in states[0]["homes"].values() for g in h[2]}
+            members = {g for lot in states[0]["homes"] for h in hoodmap.homes_on(states[0], lot) for g in h[2]}
             members |= {s["guid"] for s in data.get("sims", []) if s.get("household")}
             household = {s["guid"]: s.get("household", "") for s in data.get("sims", [])}
             rows = [dict(r, household=r["old"] if r["field"] == "household" else household.get(r["subject"], ""))
@@ -2370,6 +2462,8 @@ class Handler(BaseHTTPRequestHandler):
                                         "waiting": sorted(self.watcher._deferred)})   # checks held until the game closes
             if path == "/api/options":
                 return self._send(200, options())
+            if path == "/api/games":   # every copy of the game (found or added) and which plays each save folder
+                return self._send(200, self._games_state())
             m = re.fullmatch(r"/api/cc/([^/]+)", path)
             if m:   # custom content check (read-only; reads the game's parts once, then from a cache)
                 hood = self._hood(m.group(1))
@@ -2955,6 +3049,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/rescan":
                 started = self.watcher.start_deep_scan()
                 return self._send(200, {"ok": True, "started": started})
+            if path == "/api/games":
+                return self._games_action(body)
             if path == "/api/locations/add":
                 # Only Windows' own folder picker: a typed path (e.g. \\server\share) is never accepted here.
                 chosen = pick_folder() if body.get("dialog") else None
@@ -3244,6 +3340,8 @@ def main():
         raise
     os.chdir(data_dir)   # not the app folder, so an update can swap that folder while the tracker runs
     discovery.choose_copy = choose_copy(store)
+    discovery.added_folders = lambda: list(store.setting("game_folders", []) or [])
+    discovery.choose_for = choose_for(store)
     store.install_of_hood = lambda hood: install_of_location(
         next((i["path"] for i in store.instances() if hood.startswith(f"{i['id']}~")), None))
     for path in safefile.tidy_leftovers(data_dir, HERE):

@@ -1914,6 +1914,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["6.96", ["Finds more copies of the game and reads unusual saves more safely: the disc game with one folder per pack, copies in other languages, and folders with dots in their names. A damaged Sim or household is left out (Health check says how many) instead of stopping the whole neighbourhood from loading.",
+            "TS2 Extender is only offered for the Steam Legacy Collection, the one copy it works with.",
+            "The tracker now notes changes to households nobody was playing (the next update shows them in History). A birth in such a household can only come from a mod such as story progression, so Challenges no longer counts it as yours."],
+    []],
   ["6.95", ["Fixed: updating twice without closing the tracker could leave Sims 2 Tracker.exe on the older version. It's now replaced every time.",
             "Fixed: closing or updating the tracker no longer leaves small errors in its log.",
             "The tracker waits for a custom content check, the map's history or the 3D faces to finish before closing itself, and no longer piles up waiting tasks while it does.",
@@ -5643,7 +5647,7 @@ function fbEldest(A, B) {   // the couple's eldest child together: the one the n
 function fbLinks(st) {
   const a = (url, t) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a> <small class="hint">(${esc(url)})</small>`;
   if (st.blocked) return `<b>Fix:</b> install ${a(st.links.rpc, "Sims2RPC")} (it only works when you start the game with Sims2RPC.exe).`;
-  return `<b>Fix:</b> install ${a(st.links.extender, "TS2 Extender")} (the Legacy Collection; it stops the EA app's Ultimate Collection from starting), or ${a(st.links.rpc, "Sims2RPC")} for the Ultimate Collection (it only works when you start the game with Sims2RPC.exe).`;
+  return `<b>Fix:</b> install ${a(st.links.extender, "TS2 Extender")} (only for the Steam version of the Legacy Collection), or ${a(st.links.rpc, "Sims2RPC")} for other copies (it only works when you start the game with Sims2RPC.exe).`;
 }
 function firstBornHtml(A, B) {
   const st = fbState[current];
@@ -5656,7 +5660,7 @@ function fbNoteHtml(st, A, B) {
     The tracker only looks for the mod's files in your game's program folder (<code>${esc(st.tsbin || "TSBin")}</code>) and changes nothing.</p></details>`;
   const tick = `<label class="fb-tick"><input type="checkbox" id="fbManual"${st.confirmed ? " checked" : ""}> I've fixed this another way</label>`;
   if (st.fix === "official") return `<p>✅ <b>First-Born fix: fixed in your game's version</b> (${esc(st.version || "")}). Every baby gets fresh dice, so these chances hold.</p>` + what;
-  if (st.fix === "extender" && st.blocked) return `<p>⚠️ <b>TS2 Extender is in this game, but it stops this edition from starting.</b> 🧵 Custom Content → Game mods can undo it.</p>` + what;
+  if (st.fix === "extender" && st.blocked) return `<p>⚠️ <b>TS2 Extender is in this game, but it only works with the Steam version of the Legacy Collection.</b> 🧵 Custom Content → Game mods can undo it.</p>` + what;
   if (st.fix === "extender") return `<p>✅ <b>First-Born fix: TS2 Extender found</b>${st.note?.installed ? ` (version ${esc(st.note.installed)})` : ""}: every baby gets fresh dice, so these chances hold.</p>` + what;
   if (st.fix === "rpc") return `<p>✅ <b>First-Born fix: Sims2RPC found</b>. It only works when you start the game with Sims2RPC.exe.</p>` + what;
   if (st.fix === "manual") return `<p>✅ <b>First-Born fix: you've told the tracker it's fixed.</b> ${tick}</p>` + what;
@@ -7346,8 +7350,8 @@ function gmManageHtml(gm) {
   let h = `<h4>TS2 Extender</h4>`;
   if (gm.interrupted) h += `<div class="banner" role="alert">⚠ <div>A TS2 Extender change was interrupted. ${b("finish", "Finish putting it back")}</div></div>`;
   if (gm.blocked) {   // this edition doesn't start with TS2 Extender: nothing to install, only Undo if it's there
-    h += `<div class="banner" role="${gm.extender ? "alert" : "status"}">⚠ <div>${esc(gm.blocked)}${gm.extender ? " <b>It's installed here now: undo it below to get the game starting again.</b>" : ""}
-      Without it there's no Live link (no live needs or game events) for this game. For the First-Born fix, Sims2RPC works with the Ultimate Collection.</div></div>`;
+    h += `<div class="banner" role="${gm.extender ? "alert" : "status"}">⚠ <div>${esc(gm.blocked)}${gm.extender ? " <b>It's installed here now: undo it below.</b>" : ""}
+      Without it there's no Live link (no live needs or game events) for this game. For the First-Born fix, Sims2RPC works with other copies.</div></div>`;
   } else if (gm.extender) {
     h += `<p>Installed${n.installed ? `: version <b>${esc(n.installed)}</b>${n.version_from === "tracker" ? " (installed by the tracker)" : ""}` : " (the tracker can't tell which version)"}.`
       + (gm.latest ? ` Latest: ${esc(gm.latest.version)} <small class="hint">(checked ${esc(when(gm.latest.checked))})</small>.` : "") + `</p>`
@@ -9362,7 +9366,7 @@ function chalItemHtml(it, x, d) {
   const counted = it.awards.filter(a => !a.id.endsWith(":count")).length, mine = it.awards.length > counted;
   if (game) {   // seen through the Live link (bridge 3); − / + keeps a count by hand beside it (from before the bridge)
     const br = fbState[current]?.bridge;
-    if (fbState[current]?.blocked) note = `<small class="hint">The game can't show these for this edition (TS2 Extender stops it starting), so count with − / +.</small>`;
+    if (fbState[current]?.blocked) note = `<small class="hint">The game can't show these for this edition (TS2 Extender only works with the Steam Legacy Collection), so count with − / +.</small>`;
     else if (br && !(br.installed && br.current)) note = `<small class="hint">This needs the newer Live link. <button class="btn link small" type="button" data-gm="bridge-on">Update the Live link</button> Until then, count with − / +.</small>`;
   }
   if (it.kind === "manual_count" && /kaching|motherlode/i.test(it.label)) note = `<small class="hint">The tracker can't see money change while you play (only at a save), so you keep this count.</small>`;
@@ -9988,7 +9992,7 @@ function renderModsNote() {
   }
   if (!st?.install || !st.location || !n?.kind || st.snoozed || gmBusy) { if (!gmBusy) el.innerHTML = ""; return; }
   if (n.kind === "remove") {   // TS2 Extender on an edition it stops from starting
-    el.innerHTML = `<div class="mods-note" role="alert"><span aria-hidden="true">⚠️</span><span class="mn-text"><b>TS2 Extender</b> is in this game, and it stops this edition (${esc(st.edition || "this game")}) from starting. Undo it in Game mods.</span><span class="mn-btns">
+    el.innerHTML = `<div class="mods-note" role="alert"><span aria-hidden="true">⚠️</span><span class="mn-text"><b>TS2 Extender</b> is in this game, but it doesn't work with this edition (${esc(st.edition || "this game")}). Undo it in Game mods.</span><span class="mn-btns">
       <button class="btn small primary" type="button" data-gm="manage">Open Game mods</button>
       <button class="btn small" type="button" data-gm="snooze" title="Hide this note for 30 days">Not now</button></span></div>`;
     return;
@@ -10005,7 +10009,7 @@ function renderModsNote() {
 function gmFixesHtml(st) {
   const f = st.fixes || {}, list = xs => `<ul>${(xs || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
   const e = f.extender || {}, r = f.rpc || {};
-  return `<p><b>TS2 Extender</b> by ${esc(e.author || "LazyDuchess")} (<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">its page on GitHub</a>), for the Legacy Collection and the Ultimate Collection.</p>
+  return `<p><b>TS2 Extender</b> by ${esc(e.author || "LazyDuchess")} (<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">its page on GitHub</a>), for the Steam version of the Legacy Collection only.</p>
     <p><b>Fixes:</b></p>${list(e.fixes)}<p><b>Adds:</b></p>${list(e.features)}`
     + (st.rpc ? `<details><summary>Sims2RPC, which you have</summary><p class="hint">${esc(r.note || "")}</p>${list(r.fixes)}${list(r.features)}</details>` : "")
     + (st.latest ? `<p class="hint">Latest version: ${esc(st.latest.version)}${st.latest.published ? ` (${esc(st.latest.published)})` : ""}.</p>` : "");

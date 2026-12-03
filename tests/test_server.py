@@ -290,7 +290,7 @@ class ServerTests(TempCase):
         import face3d
         import gamemods
         self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley", "families": [], "sims": [], "rels": []})
-        install = os.path.join(self.tmp, "The Sims 2 Legacy Collection")
+        install = os.path.join(self.tmp, "steamapps", "common", "The Sims 2 Legacy Collection")   # TS2 Extender: Steam only
         os.makedirs(os.path.join(install, "EP9", "TSBin"))
         with open(os.path.join(install, "EP9", "TSBin", "Sims2EP9.exe"), "wb") as f:
             f.write(b"MZ")
@@ -299,7 +299,7 @@ class ServerTests(TempCase):
         self.addCleanup(setattr, face3d, "install_for", real)
         self.addCleanup(gamemods._cache.clear)
         code, body = self.req("GET", f"/api/hood/{self.home}/firstborn")
-        self.assertEqual((code, body["fix"], body["kind"]), (200, None, "legacy-ea"))
+        self.assertEqual((code, body["fix"], body["kind"]), (200, None, "legacy-steam"))
         self.assertEqual(self.req("POST", f"/api/hood/{self.home}/firstborn", {"confirmed": "yes"})[0], 400)
         self.assertEqual(self.req("POST", "/api/hood/9~X999/firstborn", {"confirmed": True})[0], 404)   # unknown: not found
         code, body = self.req("POST", f"/api/hood/{self.home}/firstborn", {"confirmed": True})
@@ -355,7 +355,7 @@ class ServerTests(TempCase):
         self.store.ingest({"id": self.home, "stamp": 1.0, "name": "Test Valley", "families": [], "sims": [], "rels": []})
         os.makedirs(os.path.join(self.hoods_dir, "N001"))
         open(os.path.join(self.hoods_dir, "N001", "N001_Neighborhood.package"), "wb").close()
-        install = os.path.join(self.tmp, "The Sims 2 Legacy Collection")
+        install = os.path.join(self.tmp, "steamapps", "common", "The Sims 2 Legacy Collection")   # TS2 Extender: Steam only
         os.makedirs(os.path.join(install, "EP9", "TSBin"))
         with open(os.path.join(install, "EP9", "TSBin", "Sims2EP9.exe"), "wb") as f:
             f.write(b"MZ")

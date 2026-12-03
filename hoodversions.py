@@ -71,7 +71,7 @@ def find_maxis_originals(installs=None):
     Searches the game's install folders every time it's called: Manager.maxis_originals() keeps the answer."""
     import discovery
     found = {}
-    for root in (discovery.game_installs() if installs is None else installs):
+    for root in discovery.game_folders(discovery.game_installs() if installs is None else installs):
         # Only UserData/Neighborhoods: "NeighborhoodTemplate" folders hold sub-neighborhoods
         # (downtowns, vacation spots), which are never whole neighborhoods of their own.
         for pkg in glob.glob(os.path.join(root, "**", "UserData", "Neighborhoods", "*", "*_Neighborhood.package"), recursive=True):

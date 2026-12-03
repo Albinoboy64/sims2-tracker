@@ -1,0 +1,187 @@
+"""Any copy of the game (plan Part 1, A): CD/DVD installs with one folder per pack, other languages, dotted names
+and wrapper folders, copies the owner adds by hand, and which game plays a save folder. All fake folders."""
+import json
+import os
+
+from helpers import TempCase
+
+import discovery
+import gamemods
+import server
+
+
+def touch(*parts, data=b""):
+    path = os.path.join(*parts)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
+DISC_PACKS = [("The Sims 2", "Sims2.exe"), ("The Sims 2 University", "Sims2EP1.exe"), ("The Sims 2 Nightlife", "Sims2EP2.exe"),
+              ("The Sims 2 Open for Business", "Sims2EP3.exe"), ("The Sims 2 Pets", "Sims2EP4.exe"), ("The Sims 2 Seasons", "Sims2EP5.exe"),
+              ("The Sims 2 Bon Voyage", "Sims2EP6.exe"), ("The Sims 2 FreeTime", "Sims2EP7.exe"), ("The Sims 2 Apartment Life", "Sims2EP8.exe"),
+              ("The Sims 2 Family Fun Stuff", None), ("The Sims 2 Glamour Life Stuff", None), ("The Sims 2 Happy Holiday Stuff", None),
+              ("The Sims 2 Celebration! Stuff", None), ("The Sims 2 H&M Fashion Stuff", None), ("The Sims 2 Teen Style Stuff", None),
+              ("The Sims 2 Kitchen & Bath Interior Design Stuff", None), ("The Sims 2 Mansion and Garden Stuff", "Sims2EP9.exe")]
+
+
+class Games(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.ea = os.path.join(self.tmp, "Program Files", "EA GAMES")
+        self._found, self._added, self._for = discovery._found_installs, discovery.added_folders, discovery.choose_for
+        discovery._installs_cache = (None, 0.0, [])
+
+    def tearDown(self):
+        discovery._found_installs, discovery.added_folders, discovery.choose_for = self._found, self._added, self._for
+        discovery._installs_cache = (None, 0.0, [])
+        super().tearDown()
+
+    def disc(self, n, parent=None):
+        parent = parent or self.ea
+        folders = []
+        for name, exe in DISC_PACKS[:n]:
+            folder = os.path.join(parent, name)
+            os.makedirs(os.path.join(folder, "TSData", "Res"), exist_ok=True)
+            if exe:
+                touch(folder, "TSBin", exe, data=b"MZ")
+            folders.append(folder)
+        return folders
+
+    def same(self, a, b, msg=None):
+        self.assertEqual(os.path.normcase(a), os.path.normcase(b), msg)
+
+    def test_a_disc_install_is_one_game_under_its_base_folder(self):
+        for n in (1, 4, 17):
+            folders = self.disc(n, os.path.join(self.tmp, f"disc{n}"))
+            got = discovery._group_disc_folders(list(reversed(folders)))
+            self.assertEqual(len(got), 1, n)
+            self.same(got[0], folders[0])
+            [packs] = discovery.installed_packs(got)
+            self.assertEqual(len(packs["packs"]), n, packs)
+            self.assertEqual(discovery.game_from_root(got[0]).edition, "disc")
+        self.assertEqual(discovery.installed_packs([os.path.join(self.tmp, "disc17", "The Sims 2")])[0]["packs"],
+                         sorted(["BASE", "EP1", "EP2", "EP3", "EP4", "EP5", "EP6", "EP7", "EP8", "SP1", "SP2", "SP3", "SP4", "SP5", "SP6", "SP7", "SP9"]))
+
+    def test_the_newest_packs_program_plays_it_and_its_program_maps_to_the_game(self):
+        folders = self.disc(17)
+        base = folders[0]
+        self.assertEqual(os.path.basename(discovery.game_exe(base)), "Sims2EP9.exe")
+        self.same(discovery.install_of(os.path.join(folders[-1], "TSBin", "Sims2EP9.exe"), [base]), base)
+        self.same(discovery.install_of(os.path.join(folders[3], "TSBin", "Sims2EP3.exe"), [base]), base)
+        self.assertEqual(discovery.game_folders([base])[0], base)
+        self.assertEqual(len(discovery.game_folders([base])), 17)
+
+    def test_base_game_alone(self):
+        [base] = self.disc(1)
+        self.assertEqual(discovery.installed_packs([base])[0]["packs"], ["BASE"])
+        self.assertEqual(os.path.basename(discovery.game_exe(base)), "Sims2.exe")
+
+    def test_packs_named_in_another_language_are_told_by_their_program(self):
+        parent = os.path.join(self.tmp, "Programme", "EA GAMES")
+        for name, exe in (("Die Sims 2", "Sims2.exe"), ("Die Sims 2 Wilde Campus-Jahre", "Sims2EP1.exe"),
+                          ("Die Sims 2 Gute Reise", "Sims2EP6.exe"), ("Die Sims 2 Vier Jahreszeiten", "Sims2EP5.exe")):
+            os.makedirs(os.path.join(parent, name, "TSData"))
+            touch(parent, name, "TSBin", exe, data=b"MZ")
+        base = os.path.join(parent, "Die Sims 2")
+        self.assertEqual(discovery.installed_packs([base])[0]["packs"], ["BASE", "EP1", "EP5", "EP6"])
+        self.assertTrue(discovery._game_name("Les Sims 2") and discovery._game_name("The.Sims.2.Legacy.Collection"))
+
+    def test_a_dotted_download_with_a_wrapper_folder(self):
+        top = os.path.join(self.tmp, "Downloads", "The.Sims.2.Legacy.Collection")
+        for pack in ("Base", "EP1", "EP9", "SP8"):
+            os.makedirs(os.path.join(top, "game", pack, "TSData"))
+        touch(top, "game", "EP9", "TSBin", "Sims2EP9.exe", data=b"MZ")
+        root, why = discovery.game_from_folder(top)
+        self.assertIsNone(why)
+        self.same(root, os.path.join(top, "game"))
+        self.assertEqual(discovery.edition_of(root), "legacy")
+        self.same(discovery.normalise_root(os.path.join(top, "game", "EP9")), os.path.join(top, "game"),
+                  "one pack folder of the Legacy layout: the folder above it, and no higher")
+
+    def test_folders_that_arent_the_game_are_refused(self):
+        os.makedirs(os.path.join(self.tmp, "Photos", "Holiday"))
+        self.assertEqual(discovery.game_from_folder(os.path.join(self.tmp, "Photos")), (None, "it doesn't look like a Sims 2 game folder"))
+        lonely = os.path.join(self.tmp, "Nightlife only", "The Sims 2 Nightlife")
+        os.makedirs(os.path.join(lonely, "TSData"))
+        touch(lonely, "TSBin", "Sims2EP2.exe", data=b"MZ")
+        self.assertEqual(discovery.game_from_folder(lonely)[1], "the base game's files aren't in it")
+        nogame = os.path.join(self.tmp, "Copied data", "Base")
+        os.makedirs(os.path.join(nogame, "TSData"))
+        self.assertIn("no game program", discovery.game_from_folder(os.path.dirname(nogame))[1])
+        self.assertIsNone(discovery.normalise_root(self.tmp), "never the folder above everything")
+
+    def test_add_and_remove_a_game_folder_through_the_picker_only(self):
+        srv = self.start_server()
+        port = srv.server_address[1]
+        discovery._found_installs = lambda extra=(): []
+        discovery.added_folders = lambda: list(self.store.setting("game_folders", []) or [])
+        [base] = self.disc(1)
+        picked = []
+        server.pick_folder = lambda *a, **k: picked.append(1) or base
+
+        def post(body):
+            import http.client
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            c.request("POST", "/api/games", json.dumps(body), {"Content-Type": "application/json", "Host": f"127.0.0.1:{port}",
+                                                               "Sec-Fetch-Site": "same-origin"})
+            r = c.getresponse()
+            try:
+                return r.status, json.loads(r.read() or b"{}")
+            finally:
+                c.close()
+        code, body = post({"action": "add", "dialog": "yes", "path": base})
+        self.assertEqual((code, body.get("cancelled")), (200, True), "a typed path is never accepted")
+        code, body = post({"action": "add", "dialog": True})
+        self.assertEqual(code, 200, body)
+        self.same(body["root"], base)
+        [g] = body["games"]
+        self.assertEqual((g["found"], g["packs"], g["last_seen"]), ("added", ["BASE"], None))
+        self.same(discovery.cached_installs()[0], base)
+        self.store.game_seen(1000.0, base)
+        self.assertEqual(self.store.game_last_seen(base) > 0, True)
+        st = gamemods.scan(base)
+        self.assertEqual(st["kind"], "disc-added")
+        self.assertEqual(st["blocked"], gamemods.STEAM_ONLY, "TS2 Extender only works with the Steam Legacy Collection")
+        self.assertEqual(post({"action": "remove", "root": os.path.join(self.tmp, "elsewhere")})[0], 400)
+        code, body = post({"action": "remove", "root": base})
+        self.assertEqual((code, body["games"]), (200, []))
+        self.assertTrue(os.path.isfile(os.path.join(base, "TSBin", "Sims2.exe")), "removing never touches files")
+        server.pick_folder = lambda *a, **k: os.path.join(self.tmp, "nothing here")
+        os.makedirs(os.path.join(self.tmp, "nothing here"))
+        code, body = post({"action": "add", "dialog": True})
+        self.assertEqual(code, 400)
+        self.assertTrue(body["error"].startswith("Couldn't add this folder:") and body["error"].endswith("Try again."))
+        self.opened.clear()   # the stand-in picker above was this test's own
+
+    def test_a_missing_added_folder_is_kept_and_shown_not_found(self):
+        discovery._found_installs = lambda extra=(): []
+        gone = os.path.join(self.tmp, "USB", "The Sims 2")
+        self.store.set_setting("game_folders", [gone])
+        discovery.added_folders = lambda: list(self.store.setting("game_folders", []) or [])
+        self.assertEqual(discovery.game_installs(), [])
+        [g] = server.games_list(self.store)
+        self.assertEqual((g["exists"], g["found"]), (False, "added"))
+        self.assertEqual(self.store.setting("game_folders"), [gone])
+
+    def test_the_game_the_owner_picks_plays_a_save_folder(self):
+        a, b = self.disc(1, os.path.join(self.tmp, "A")), self.disc(1, os.path.join(self.tmp, "B"))
+        installs = [a[0], b[0]]
+        discovery.choose_for = server.choose_for(self.store)
+        self.same(discovery.install_for(self.game, installs), a[0])
+        self.store.set_setting(server.game_for_key(self.game), b[0])
+        self.same(discovery.install_for(self.game, installs), b[0])
+
+    def test_steam_and_ea_app_layouts_read_as_before(self):
+        uc = os.path.join(self.tmp, "EA Games", "The Sims 2 Ultimate Collection")
+        for sub in ("Seasons", os.path.join("Double Deluxe", "Base"), os.path.join("Fun with Pets", "SP9")):
+            os.makedirs(os.path.join(uc, sub, "TSData"))
+        lc = os.path.join(self.tmp, "steamapps", "common", "The Sims 2 Legacy Collection")
+        for sub in ("Base", "EP1", "EP9"):
+            os.makedirs(os.path.join(lc, sub, "TSData"))
+        self.assertEqual([discovery.edition_of(uc), discovery.edition_of(lc)], ["ultimate", "legacy"])
+        self.assertEqual(discovery.game_folders([uc, lc]), [uc, lc], "one folder each, exactly as before")
+        self.assertEqual(discovery._group_disc_folders([uc, lc]), [uc, lc])
+        self.assertEqual(gamemods.install_kind(lc), "legacy-steam")
+        self.assertIsNone(gamemods.scan(lc)["blocked"])

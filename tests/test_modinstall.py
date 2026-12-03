@@ -62,7 +62,8 @@ class Base(unittest.TestCase):
         self.addCleanup(gamemods._cache.clear)
         self.data = os.path.join(self.tmp, "data")
         os.makedirs(self.data)
-        self.install = os.path.join(self.tmp, "The Sims 2 Legacy Collection")
+        # TS2 Extender only works with the Steam Legacy Collection, so the fake game is laid out like a Steam copy
+        self.install = os.path.join(self.tmp, "steamapps", "common", "The Sims 2 Legacy Collection")
         self.tsbin = os.path.join(self.install, "EP9", "TSBin")
         self.root = os.path.dirname(self.tsbin)
         self.docs = os.path.join(self.tmp, "Documents", "The Sims 2 Legacy")
@@ -138,8 +139,8 @@ class Download(Base):
         plan = self.installer(fake).prepare(self.install, self.exe, self.docs, modinstall.latest_release(fake))
         ops = {os.path.relpath(c["path"], self.tmp): c["op"] for c in plan["changes"]}
         L = os.path.join
-        self.assertEqual(ops[L("The Sims 2 Legacy Collection", "EP9", "TSBin", "TS2Extender.asi")], "add")
-        self.assertEqual(ops[L("The Sims 2 Legacy Collection", "EP9", "TSData", "Res", "ObjectScripts", "ObjectScripts.package")], "replace")
+        self.assertEqual(ops[L("steamapps", "common", "The Sims 2 Legacy Collection", "EP9", "TSBin", "TS2Extender.asi")], "add")
+        self.assertEqual(ops[L("steamapps", "common", "The Sims 2 Legacy Collection", "EP9", "TSData", "Res", "ObjectScripts", "ObjectScripts.package")], "replace")
         self.assertEqual(ops[L("Documents", "The Sims 2 Legacy", "Lua", "TS2Extender.lua")], "add")
         self.assertEqual(ops[L("Documents", "The Sims 2 Legacy", "Downloads", "ld_timingFix.package")], "add")
         self.assertEqual(plan["questions"], [])

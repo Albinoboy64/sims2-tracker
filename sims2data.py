@@ -659,17 +659,46 @@ def _current_face(stages, age):
     return None
 
 
-def _sim_guid(d, version, known):
+def _sim_guid(d, version, known, guessed=None):
+    """The Sim's character ID. Known record versions keep it at a fixed offset (GUID_OFFSET). For a version
+    the tracker hasn't seen, `guessed` holds the offset worked out for this neighbourhood (guess_guid_offsets);
+    without one, the first known character ID after the base block is used for this record only (never
+    remembered, so one chance match can't spread to other records or neighbourhoods)."""
     off = GUID_OFFSET.get(version)
     if off is not None:
+        return _u32(d, off) if off + 4 <= len(d) else None   # cut short: no ID to read
+    if guessed is not None and version in guessed:
+        off = guessed[version]
+        if off is None or off + 4 > len(d):
+            return None
         return _u32(d, off)
-    # Unknown version: look for any known character GUID after the base block.
     for o in range(0x160, len(d) - 3, 2):
         g = _u32(d, o)
         if g in known:
-            GUID_OFFSET[version] = o
             return g
     return None
+
+
+def guess_guid_offsets(records, known):
+    """For each unknown record version among `records` (Sim description bytes), the offset that holds a known
+    character ID in the most records: at least 3 of them, or all of them when there are fewer than 3. None
+    when no offset is good enough (those Sims are then left out, as before)."""
+    by_ver = {}
+    for d in records:
+        if len(d) >= 8:
+            ver = _u32(d, 4)
+            if ver not in GUID_OFFSET:
+                by_ver.setdefault(ver, []).append(d)
+    out = {}
+    for ver, ds in by_ver.items():
+        hits = {}
+        for d in ds:
+            for o in range(0x160, len(d) - 3, 2):
+                if _u32(d, o) in known:
+                    hits[o] = hits.get(o, 0) + 1
+        best = max(hits.items(), key=lambda kv: (kv[1], -kv[0]), default=(None, 0))
+        out[ver] = best[0] if best[1] >= min(3, len(ds)) else None
+    return out
 
 
 def _turns(d, ver, off):
@@ -1081,6 +1110,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         strings[e[2]] = e
 
     skipped = [0]
+    unread = {"sims": 0, "households": 0, "sections": []}   # records that couldn't be read, and parts left out
 
     def safe_data(e):
         """A record's bytes, or None if it's damaged (counted, so one bad record never hides the rest)."""
@@ -1107,99 +1137,110 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         d = safe_data(e)
         if d is None or d[:4] != b"IMAF":
             continue
-        ver = _u32(d, 4)
-        lot = _u32(d, 0x0C)
-        o = 0x10
-        if ver >= 0x4F:
-            o += 4  # business lot
-        if ver >= 0x55:  # Bon Voyage added a vacation lot (0x54 Seasons saves have none; checked on Riverblossom Hills)
-            o += 4  # vacation lot
-        funds = _u32(d, o + 4)
-        friends = _u32(d, o + 8)
-        count = _u32(d, o + 16)
-        members = [_u32(d, o + 20 + 4 * k) for k in range(min(count, 64))]
-        # Instance 0 is a placeholder; 0x7000+ are the game's townie / NPC pools.
-        household = 0 < e[2] < 0x7000
-        fname, fdesc = family_text(e[2])
-        fam = {"id": e[2], "name": fname, "about": fdesc if household else "", "lot": lot, "funds": funds, "friends": friends,
-               "household": household, "members": members}
-        families[e[2]] = fam
-        for g in members:
-            member_of[g] = fam
+        try:   # one damaged household record is left out (and counted), never the whole neighbourhood
+            ver = _u32(d, 4)
+            lot = _u32(d, 0x0C)
+            o = 0x10
+            if ver >= 0x4F:
+                o += 4  # business lot
+            if ver >= 0x55:  # Bon Voyage added a vacation lot (0x54 Seasons saves have none; checked on Riverblossom Hills)
+                o += 4  # vacation lot
+            funds = _u32(d, o + 4)
+            friends = _u32(d, o + 8)
+            count = _u32(d, o + 16)
+            members = [_u32(d, o + 20 + 4 * k) for k in range(min(count, 64))]
+            # Instance 0 is a placeholder; 0x7000+ are the game's townie / NPC pools.
+            household = 0 < e[2] < 0x7000
+            fname, fdesc = family_text(e[2])
+            fam = {"id": e[2], "name": fname, "about": fdesc if household else "", "lot": lot, "funds": funds, "friends": friends,
+                   "household": household, "members": members}
+            families[e[2]] = fam
+            for g in members:
+                member_of[g] = fam
+        except (struct.error, IndexError, ValueError, KeyError, TypeError):
+            unread["households"] += 1
 
     sims = {}
     inst_to_guid = {}
-    for e in p.of_type(T_SDSC):
-        d = safe_data(e)
+    sim_records = [(e, safe_data(e)) for e in p.of_type(T_SDSC)]
+    guessed = guess_guid_offsets([d for _, d in sim_records if d is not None], names)
+    for e, d in sim_records:
         if d is None:
             continue
-        ver = _u32(d, 4)
-        guid = _sim_guid(d, ver, names)
-        if guid is None:
-            continue
-        nm = names.get(guid, ("", ""))
-        first, last = nm
-        career_guid = career_guid_of(ver, _u32(d, O_CAREER))
-        level = _u16(d, O_LEVEL)
-        career = job = ""
-        lvl = ""
-        if career_guid:
-            career, lvl, job = _career(career_guid, level)
-        else:
-            rc = _u32(d, O_RETIRED_CAREER)
-            if rc and (ver > 0x20 or "%08x" % rc in CAREERS):
-                career, lvl, _ = _career(rc, _u16(d, O_RETIRED_LEVEL))
-                job = "Retired"
-        hobby = ""
-        if ver >= 0x33:
-            h = _u16(d, O_HOBBY)
-            if 0xCC <= h < 0xCC + len(HOBBIES):
-                hobby = HOBBIES[h - 0xCC]
-        fam = member_of.get(guid)
-        sims[guid] = {
-            "guid": "%08x" % guid,
-            "instance": e[2],
-            "first": first,
-            "last": last,
-            "age": life_stage(d, ver),
-            "zodiac": ZODIAC[_u16(d, O_ZODIAC)] if _u16(d, O_ZODIAC) < 13 else "",
-            "aspiration": ASPIRATIONS.get(_u16(d, O_ASP), ""),
-            "ltw": "",
-            "career": career,
-            "career_id": "%08x" % career_guid if career_guid else "",
-            "level": lvl,
-            "job": job,
-            "hobby": hobby,
-            "hobbies": hobby_levels(d, ver),
-            "funds": fam["funds"] if fam and fam["household"] else None,
-            "household": fam["name"] if fam and fam["household"] else "",
-            "family_id": fam["id"] if fam else None,
-            "playable": bool(fam and fam["household"]),
-            "family_bin": bool(fam and fam["household"] and not fam["lot"]),
-            "dead": bool(_u16(d, O_FLAGS) & 1),
-            "partner": "",
-            "version": ver,
-            "gender": "Female" if _u16(d, O_GENDER) == 1 else "Male",
-            # Young Adults don't age by days (they graduate after their semesters), so no age bar for them.
-            "age_days_left": (_u16(d, O_AGE_DAYS_LEFT) or None)
-                             if life_stage(d, ver) in ("Baby", "Toddler", "Child", "Teen", "Adult", "Elder") else None,
-            "tree": {"parents": [], "spouses": [], "siblings": [], "children": []},
-            "skills": {k: round(_u16(d, o) / 100, 2) for k, o in SKILLS},
-            "personality": {k: _u16(d, o) // 100 for k, o in PERSONALITY},
-            "asp_points": _u16(d, O_ASP_POINTS) * 10,
-            "turn_ons": _turns(d, ver, O_TURN_ON),
-            "turn_offs": _turns(d, ver, O_TURN_OFF),
-            "species": species(d, ver),
-            "life": " and ".join(life_states(d)),
-            "wants": [],
-            "fears": [],
-            "expecting": "",   # "a baby" / "twins" / "3 babies" while pregnant (see pregnancy())
-            "bio": getattr(nm, "bio", ""),
-            **_safe_extra_fields(d, ver, career_guid, fam),
-        }
-        if not sims[guid]["species"] and sims[guid].get("group") in PET_GROUPS:
-            sims[guid]["species"] = "Pet"   # an older save without the species field
-        inst_to_guid[e[2]] = guid
+        guid = None
+        try:   # one damaged Sim record is left out (and counted), never the whole neighbourhood
+            ver = _u32(d, 4)
+            guid = _sim_guid(d, ver, names, guessed)
+            if guid is None:
+                if ver in GUID_OFFSET:   # a known version cut short: damaged, so counted
+                    unread["sims"] += 1
+                continue
+            nm = names.get(guid, ("", ""))
+            first, last = nm
+            career_guid = career_guid_of(ver, _u32(d, O_CAREER))
+            level = _u16(d, O_LEVEL)
+            career = job = ""
+            lvl = ""
+            if career_guid:
+                career, lvl, job = _career(career_guid, level)
+            else:
+                rc = _u32(d, O_RETIRED_CAREER)
+                if rc and (ver > 0x20 or "%08x" % rc in CAREERS):
+                    career, lvl, _ = _career(rc, _u16(d, O_RETIRED_LEVEL))
+                    job = "Retired"
+            hobby = ""
+            if ver >= 0x33:
+                h = _u16(d, O_HOBBY)
+                if 0xCC <= h < 0xCC + len(HOBBIES):
+                    hobby = HOBBIES[h - 0xCC]
+            fam = member_of.get(guid)
+            sims[guid] = {
+                "guid": "%08x" % guid,
+                "instance": e[2],
+                "first": first,
+                "last": last,
+                "age": life_stage(d, ver),
+                "zodiac": ZODIAC[_u16(d, O_ZODIAC)] if _u16(d, O_ZODIAC) < 13 else "",
+                "aspiration": ASPIRATIONS.get(_u16(d, O_ASP), ""),
+                "ltw": "",
+                "career": career,
+                "career_id": "%08x" % career_guid if career_guid else "",
+                "level": lvl,
+                "job": job,
+                "hobby": hobby,
+                "hobbies": hobby_levels(d, ver),
+                "funds": fam["funds"] if fam and fam["household"] else None,
+                "household": fam["name"] if fam and fam["household"] else "",
+                "family_id": fam["id"] if fam else None,
+                "playable": bool(fam and fam["household"]),
+                "family_bin": bool(fam and fam["household"] and not fam["lot"]),
+                "dead": bool(_u16(d, O_FLAGS) & 1),
+                "partner": "",
+                "version": ver,
+                "gender": "Female" if _u16(d, O_GENDER) == 1 else "Male",
+                # Young Adults don't age by days (they graduate after their semesters), so no age bar for them.
+                "age_days_left": (_u16(d, O_AGE_DAYS_LEFT) or None)
+                                 if life_stage(d, ver) in ("Baby", "Toddler", "Child", "Teen", "Adult", "Elder") else None,
+                "tree": {"parents": [], "spouses": [], "siblings": [], "children": []},
+                "skills": {k: round(_u16(d, o) / 100, 2) for k, o in SKILLS},
+                "personality": {k: _u16(d, o) // 100 for k, o in PERSONALITY},
+                "asp_points": _u16(d, O_ASP_POINTS) * 10,
+                "turn_ons": _turns(d, ver, O_TURN_ON),
+                "turn_offs": _turns(d, ver, O_TURN_OFF),
+                "species": species(d, ver),
+                "life": " and ".join(life_states(d)),
+                "wants": [],
+                "fears": [],
+                "expecting": "",   # "a baby" / "twins" / "3 babies" while pregnant (see pregnancy())
+                "bio": getattr(nm, "bio", ""),
+                **_safe_extra_fields(d, ver, career_guid, fam),
+            }
+            if not sims[guid]["species"] and sims[guid].get("group") in PET_GROUPS:
+                sims[guid]["species"] = "Pet"   # an older save without the species field
+            inst_to_guid[e[2]] = guid
+        except (struct.error, IndexError, ValueError, KeyError, TypeError):
+            unread["sims"] += 1
+            sims.pop(guid, None)
 
     for e in p.of_type(T_SWAF):
         g = inst_to_guid.get(e[2])
@@ -1273,8 +1314,8 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                 sims[g]["asp2"] = name
                 if raw is not None:
                     sims[g]["asp2_raw"] = raw  # kept for checking the decoding
-    except Exception:
-        pass  # never let this break the rest of the tracker
+    except Exception:  # noqa: BLE001 - never let this break the rest of the tracker, but say it's missing
+        unread["sections"].append("memories, badges and inventories")
 
     # Family tree: u32 version, u32 count, then per Sim: u16 instance, u32 (unused),
     # u32 tie count, ties of (u32 type, u16 other Sim). Types 0/1 = parent,
@@ -1295,8 +1336,8 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
                     og = inst_to_guid.get(other)
                     if me and og in sims and t in kinds and "%08x" % og not in me["tree"][kinds[t]]:
                         me["tree"][kinds[t]].append("%08x" % og)
-    except Exception:
-        pass  # the tree is optional; never break the rest
+    except Exception:  # noqa: BLE001 - the tree is optional; never break the rest, but say it's missing
+        unread["sections"].append("family tree")
 
     # Relationships. SREL: uint32, uint32 value count, then int32 values:
     # [0] daily, [1] flags, [2] lifetime, ... One record per direction (A's view of B).
@@ -1365,6 +1406,7 @@ def load_neighborhood(hood_dir, with_faces=False, faces_since=0.0):
         "past": {"%08x" % g: v for g, v in past.items()},
         "lots": lot_records(p, areas=attached_lot_names(hood_dir, prefix)),
         "skipped": skipped[0],   # damaged records left out
+        "unread": unread,        # Sim and household records that couldn't be read, and parts left out
         # guid -> {"current": jpeg, "stages": {life stage: jpeg}}; only when with_faces=True
         "image": _hood_image(pkg_path) if with_faces else None,
         "faces": {"%08x" % g: {"current": _current_face(st, sims[g]["age"] if g in sims else ""), "stages": st}

@@ -115,7 +115,7 @@ class PageTests(TempCase):
         self._packages = cc.GameParts._packages
         cc.GameParts._packages = staticmethod(lambda: [])          # never read the real install in tests
         import face3d
-        install = os.path.join(self.tmp, "The Sims 2 Legacy Collection")   # a game with no First-Born fix
+        install = os.path.join(self.tmp, "steamapps", "common", "The Sims 2 Legacy Collection")   # a game with no First-Born fix
         os.makedirs(os.path.join(install, "EP9", "TSBin"))
         with open(os.path.join(install, "EP9", "TSBin", "Sims2EP9.exe"), "wb") as f:
             f.write(b"MZ")

@@ -20,6 +20,7 @@ import re
 import string
 import time
 from collections import deque
+from dataclasses import dataclass, field
 
 SKIP_NAMES = {
     "windows", "program files", "program files (x86)", "programdata", "$recycle.bin", "$windows.~bt",
@@ -175,6 +176,19 @@ def _dedupe(paths):
 # Ultimate Collection (Origin / EA app), the Legacy Collection (Steam / EA app)
 # and older disc installs.
 SIMS2_INSTALL_NAMES = ("the sims 2", "the sims™ 2")
+# Folder names of the game in other languages, and with dots or underscores for spaces ("The.Sims.2.Legacy").
+GAME_NAMES = ("the sims 2", "the sims™ 2", "the sims2", "die sims 2", "les sims 2", "los sims 2", "de sims 2",
+              "i sims 2", "the sims 2™")
+
+
+def _words(name):
+    """A folder name as plain lower-case words: dots and underscores read as spaces."""
+    return re.sub(r"\s+", " ", re.sub(r"[._]+", " ", str(name or ""))).strip().lower()
+
+
+def _game_name(name):
+    """Whether a folder's name looks like The Sims 2 in any of the ways people and installers write it."""
+    return _words(name).startswith(GAME_NAMES)
 
 
 def _steam_libraries():
@@ -244,7 +258,18 @@ def _registry_installs():
 
 
 def game_installs(extra_steam_libraries=()):
-    """Folders where The Sims 2 is installed (any edition)."""
+    """Folders where The Sims 2 is installed (any edition): the ones found by themselves, then the ones the owner
+    added by hand (Health Check > Add a game folder)."""
+    out = _found_installs(extra_steam_libraries)
+    for p in (added_folders() if added_folders else []):
+        root = normalise_root(p)
+        if root and not any(same_path(root, o) for o in out):
+            out.append(root)
+    return out
+
+
+def _found_installs(extra_steam_libraries=()):
+    """The installs found by themselves: the registry, Program Files and every Steam library."""
     cands = _registry_installs()
     for pf in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), r"C:\Program Files (x86)", r"C:\Program Files"):
         if not pf:
@@ -252,13 +277,13 @@ def game_installs(extra_steam_libraries=()):
         for vendor in ("EA Games", "Origin Games", "EA GAMES", "Electronic Arts"):
             base = os.path.join(pf, vendor)
             try:
-                cands += [e.path for e in os.scandir(base) if e.is_dir() and e.name.lower().startswith(SIMS2_INSTALL_NAMES)]
+                cands += [e.path for e in os.scandir(base) if e.is_dir() and _game_name(e.name)]
             except OSError:
                 pass
     for lib in list(_steam_libraries()) + list(extra_steam_libraries):
         common = os.path.join(lib, "steamapps", "common")
         try:
-            cands += [e.path for e in os.scandir(common) if e.is_dir() and e.name.lower().startswith(SIMS2_INSTALL_NAMES)]
+            cands += [e.path for e in os.scandir(common) if e.is_dir() and _game_name(e.name)]
         except OSError:
             pass
     # Keep only real installs: they contain the game's TSData folders somewhere inside.
@@ -271,7 +296,32 @@ def game_installs(extra_steam_libraries=()):
             pass
     # Drop folders inside another install (the registry sometimes points at a sub-folder).
     keys = [os.path.normcase(p) + os.sep for p in out]
-    return [p for p, k in zip(out, keys) if not any(k != o and k.startswith(o) for o in keys)]
+    out = [p for p, k in zip(out, keys) if not any(k != o and k.startswith(o) for o in keys)]
+    return _group_disc_folders(out)
+
+
+# Set by the server: function() -> the game folders the owner added by hand (setting "game_folders"), or None.
+added_folders = None
+
+
+def _own_tsdata(folder):
+    return os.path.isdir(os.path.join(folder, "TSData"))
+
+
+def _group_disc_folders(paths):
+    """A CD/DVD install puts each pack in its own folder side by side ("The Sims 2", "The Sims 2 University"...),
+    each with its own TSData: one game, kept under its base game's folder (or the first, without one)."""
+    out, groups = [], {}
+    for p in paths:
+        if _own_tsdata(p):
+            groups.setdefault(os.path.normcase(os.path.dirname(os.path.normpath(p))), []).append(p)
+        else:
+            out.append(p)
+    for members in groups.values():
+        base = next((m for m in members if folder_pack(m) == "BASE"), members[0])
+        out.append(base)
+    order = {os.path.normcase(p): i for i, p in enumerate(paths)}
+    return sorted(out, key=lambda p: order.get(os.path.normcase(p), 0))
 
 
 # Expansion and Stuff packs. Every edition keeps each pack in a folder with its own TSData:
@@ -294,40 +344,194 @@ _PACK_WORDS = [("university", "EP1"), ("nightlife", "EP2"), ("open for business"
 
 def pack_id(folder_name):
     """The pack a folder with its own TSData holds: "EP1".."EP8", "SP1".."SP9", "BASE", or None."""
-    n = folder_name.strip().lower()
+    n = _words(folder_name)
     m = re.fullmatch(r"(ep|sp)(\d)", n)
     if m:
         return "SP9" if n == "ep9" else n.upper()   # Legacy Collection: EP9 is Mansion & Garden Stuff
     if n == "base":
         return "BASE"
-    n = n.replace("the sims 2", "").replace("the sims\u2122 2", "").strip(" -_")
+    for name in GAME_NAMES:
+        n = n.replace(name, "")
+    n = n.strip(" -_")
     if not n:
         return "BASE"
     return next((pid for word, pid in _PACK_WORDS if word in n), None)
 
 
-def installed_packs(installs=None):
-    """[{path, packs}] for each Sims 2 install: the packs found in it (read-only, folder names only)."""
-    out = []
-    for root in (installs if installs is not None else game_installs()):
-        found = set()
+def _exe_pack(folder):
+    """The pack a folder holds, told by the game program in its TSBin (works whatever language the folder is
+    named in): Sims2.exe is the base game, Sims2EP1-8.exe the expansions, Sims2EP9.exe Mansion & Garden."""
+    try:
+        names = [n.lower() for n in os.listdir(os.path.join(folder, "TSBin"))]
+    except OSError:
+        return None
+    for n in names:
+        m = re.fullmatch(r"sims2(ep|sp)(\d)\.exe", n)
+        if m:
+            return "SP9" if (m.group(1), m.group(2)) == ("ep", "9") else (m.group(1) + m.group(2)).upper()
+    return "BASE" if "sims2.exe" in names else None
+
+
+def folder_pack(folder):
+    """The pack in a folder that has its own TSData: by its name first (as before), else by its game program."""
+    return pack_id(os.path.basename(os.path.normpath(folder))) or _exe_pack(folder)
+
+
+@dataclass
+class Game:
+    """One copy of the game: `root` is the string everything is keyed by (an install path, as game_installs()
+    gives it); `folders` the folder holding each pack; `edition` "legacy", "ultimate", "disc" or "unknown"."""
+    root: str
+    folders: dict = field(default_factory=dict)
+    edition: str = "unknown"
+
+
+def game_from_root(root):
+    """What's in a game folder, read from its contents (folder names, TSData, the game programs). Read-only."""
+    g = Game(root=root)
+    if _own_tsdata(root):   # a CD/DVD pack folder: its packs are the folders beside it with their own TSData
+        parent = os.path.dirname(os.path.normpath(root))
+        g.folders[folder_pack(root) or "BASE"] = root
         try:
-            if os.path.isdir(os.path.join(root, "TSData")):
-                found.add(pack_id(os.path.basename(os.path.normpath(root))))
-            for e in os.scandir(root):
-                if not e.is_dir():
-                    continue
-                if os.path.isdir(os.path.join(e.path, "TSData")):
-                    found.add(pack_id(e.name))
-                try:
-                    for e2 in os.scandir(e.path):
-                        if e2.is_dir() and os.path.isdir(os.path.join(e2.path, "TSData")):
-                            found.add(pack_id(e2.name))
-                except OSError:
-                    pass
+            for e in os.scandir(parent):
+                if e.is_dir() and not same_path(e.path, root) and _own_tsdata(e.path) and _game_name(e.name):
+                    pid = folder_pack(e.path)
+                    if pid:
+                        g.folders.setdefault(pid, e.path)
+        except OSError:
+            pass
+        g.edition = "disc"
+        return g
+    kids, grandkids = {}, {}
+    try:
+        for e in os.scandir(root):
+            if not e.is_dir():
+                continue
+            if _own_tsdata(e.path):
+                pid = folder_pack(e.path)
+                if pid:
+                    kids.setdefault(pid, e.path)
+            try:
+                for e2 in os.scandir(e.path):
+                    if e2.is_dir() and _own_tsdata(e2.path):
+                        pid = folder_pack(e2.path)
+                        if pid:
+                            grandkids.setdefault(pid, e2.path)
+            except OSError:
+                pass
+    except OSError:
+        return g
+    g.folders = {**grandkids, **kids}
+    names = [_words(os.path.basename(p)) for p in kids.values()]
+    if grandkids:
+        g.edition = "ultimate"   # bundles ("Double Deluxe\\Base", "Fun with Pets\\SP9")
+    elif names and all(re.fullmatch(r"base|ep\d|sp\d", n) for n in names):
+        g.edition = "legacy"     # Base, EP1..EP9, SP1..SP8 straight under the game folder
+    return g
+
+
+def edition_of(root):
+    """A game folder's edition: from its contents, else (when they can't tell) from the words in its path."""
+    ed = game_from_root(root).edition
+    if ed in ("legacy", "ultimate"):
+        return ed
+    low = str(root).lower()
+    for word in ("legacy", "ultimate"):
+        if word in low:
+            return word
+    return ed
+
+
+def game_folders(roots):
+    """Every folder that holds part of these games. A CD/DVD game is several folders side by side; every other
+    edition keeps all its packs inside its own folder, so that is the one folder (exactly as before)."""
+    out = []
+    for r in roots:
+        g = game_from_root(r)
+        for p in (g.folders.values() if g.edition == "disc" else [r]):
+            if not any(same_path(p, o) for o in out):
+                out.append(p)
+    return out
+
+
+EXE_ORDER = ["SP9", "EP8", "EP7", "EP6", "EP5", "EP4", "EP3", "EP2", "EP1", "SP8", "SP7", "SP6", "SP5", "SP4", "SP3",
+             "SP2", "SP1", "BASE"]
+
+
+def game_exe(root):
+    """The program that plays a game: the newest pack's (Sims2EP9.exe first, the base game's Sims2.exe last)."""
+    g = game_from_root(root)
+    for pid in EXE_ORDER:
+        folder = g.folders.get(pid)
+        tsbin = os.path.join(folder, "TSBin") if folder else None
+        try:
+            names = os.listdir(tsbin) if tsbin else []
         except OSError:
             continue
-        out.append({"path": root, "packs": sorted(p for p in found if p)})
+        for n in sorted(names):
+            if re.fullmatch(r"sims2(ep\d|sp\d)?\.exe", n.lower()):
+                return os.path.join(tsbin, n)
+    return None
+
+
+def normalise_root(picked):
+    """The game folder for a folder the owner picked: the folder itself, the one folder inside it that holds the
+    game ("The.Sims.2.Legacy.Collection\\game"), or, for one pack folder of the Legacy layout ("...\\EP9"), the
+    folder above it. None if it doesn't hold the game."""
+    if not picked or not os.path.isdir(picked):
+        return None
+    picked = real_case(os.path.normpath(picked))
+
+    def holds(p):
+        g = game_from_root(p)
+        return bool(g.folders)
+    if _own_tsdata(picked):
+        parent = os.path.dirname(picked)
+        if re.fullmatch(r"ep\d|sp\d", _words(os.path.basename(picked))) and os.path.isdir(os.path.join(parent, "Base", "TSData")):
+            return parent
+        return _group_disc_folders([picked] + [e.path for e in _safe_scandir(parent)
+                                               if e.is_dir() and _own_tsdata(e.path) and _game_name(e.name)])[0] \
+            if not folder_pack(picked) == "BASE" else picked
+    def direct(p):   # packs straight inside (Legacy, CD/DVD-style children, and most of the Ultimate Collection)
+        return any(e.is_dir() and _own_tsdata(e.path) for e in _safe_scandir(p))
+    if direct(picked):
+        return picked
+    inner = [e.path for e in _safe_scandir(picked) if e.is_dir() and holds(e.path)]
+    if len(inner) == 1 and direct(inner[0]):
+        return inner[0]   # a wrapper folder around the game, as some downloads and repacks have
+    return None
+
+
+def _safe_scandir(folder):
+    try:
+        return list(os.scandir(folder))
+    except OSError:
+        return []
+
+
+def game_from_folder(picked):
+    """A copy of the game the owner picked by hand: (root, None), or (None, why not). It must have the base game's
+    data and a game program (Sims2*.exe); the tracker never checks anything else about the copy."""
+    root = normalise_root(picked)
+    if not root:
+        return None, "it doesn't look like a Sims 2 game folder"
+    g = game_from_root(root)
+    if "BASE" not in g.folders:
+        return None, "the base game's files aren't in it"
+    if not game_exe(root):
+        return None, "there's no game program (Sims2.exe or Sims2EP9.exe) in it"
+    return root, None
+
+
+
+def installed_packs(installs=None):
+    """[{path, packs}] for each Sims 2 install: the packs found in it (read-only: folder names, TSData and game
+    programs). A CD/DVD game counts the packs in the folders beside its base game too."""
+    out = []
+    for root in (installs if installs is not None else game_installs()):
+        if not os.path.isdir(root):
+            continue
+        out.append({"path": root, "packs": sorted(game_from_root(root).folders)})
     return out
 
 
@@ -383,14 +587,17 @@ def install_of(path, installs=None):
         return None
     k = os.path.normcase(os.path.abspath(path))
     for inst in (game_installs() if installs is None else installs):
-        if k.startswith(os.path.normcase(os.path.abspath(inst)) + os.sep):
-            return inst
+        for folder in game_folders([inst]):   # a CD/DVD game's program sits in one of its pack folders
+            if k.startswith(os.path.normcase(os.path.abspath(folder)) + os.sep):
+                return inst
     return None
 
 
 # When two installs of one edition share a save folder (the Legacy Collection from both the EA app and Steam):
 # set by the server to a function(installs) -> the one played (the last one that ran, or the owner's answer), or None.
 choose_copy = None
+# Set by the server: function(location, installs) -> the install the owner said plays that save folder, or None.
+choose_for = None
 
 
 def same_edition(location, installs=None):
@@ -398,16 +605,24 @@ def same_edition(location, installs=None):
     the Ultimate Collection for its own, the disc game for plain "The Sims 2". [] if none of them is installed."""
     installs = game_installs() if installs is None else installs
     name = os.path.basename(os.path.normpath(location or "")).lower()
+    eds = {p: edition_of(p) for p in installs}   # from the folders' contents; path words only when they can't tell
     for word in ("legacy", "ultimate"):
         if word in name:
-            return [p for p in installs if word in p.lower()]
-    return [p for p in installs if "legacy" not in p.lower() and "ultimate" not in p.lower()]
+            return [p for p in installs if eds[p] == word]
+    return [p for p in installs if eds[p] not in ("legacy", "ultimate")]
 
 
 def install_for(location, installs=None):
     """The game install that plays a save location's games (same_edition; of two copies, the one played, see
     choose_copy). Any install when the save folder's own edition isn't installed; None if there's none."""
     installs = game_installs() if installs is None else installs
+    if choose_for and location:   # "Game used for this folder", when the owner picked one
+        try:
+            said = choose_for(location, installs)
+        except Exception:  # noqa: BLE001
+            said = None
+        if said in installs:
+            return said
     hit = same_edition(location, installs)
     if len(hit) > 1 and choose_copy:
         try:

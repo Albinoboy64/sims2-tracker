@@ -1442,7 +1442,7 @@
         ok(!/data-gm="doit"/.test(fbNoteHtml(fbState[current], {}, {})) && /Sims2RPC/.test(fbNoteHtml(fbState[current], {}, {})), "the Baby Planner offers it");
         ok(/Sims2RPC/.test(fbFinding(fbState[current]).advice), "the Health Check suggests it");
         fbState[current] = {...base, fix: "extender", extender: true, note: {kind: "remove"}, backups: [{name: "20261202-145716", version: "1.0.0"}]}; renderModsNote();
-        ok(/stops this edition/.test(q("#modsNote").textContent) && q('#modsNote [data-gm="manage"]'), "the note doesn't say to undo it");
+        ok(/doesn't work with this edition/.test(q("#modsNote").textContent) && q('#modsNote [data-gm="manage"]'), "the note doesn't say to undo it");
         ok(/data-gm="undo"/.test(gmManageHtml(fbState[current])) && !/Reinstall/.test(gmManageHtml(fbState[current])), "Game mods: Undo only");
         eq(fbFinding(fbState[current]).level, "warn", "the Health Check warns");
       } finally { fbState[current] = saved; renderModsNote(); }

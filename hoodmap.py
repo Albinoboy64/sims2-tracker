@@ -453,13 +453,36 @@ def cached_lot_from_above(path, lot):
 # ---------------------------------------------------------------- who lived where, then and now
 
 def state_from_data(data):
-    """What the map shows at one save: {"lots": {id: [name, type]}, "homes": {lot: [family id, name, [guids]]}}."""
+    """What the map shows at one save: {"lots": {id: [name, type]}, "homes": {lot: [family id, name, [guids]]}}.
+    When more than one household lives on a lot (apartments, or a mod), the first is in "homes" as always and the
+    others in "homes_more": {lot: [[family id, name, [guids]], ...]}, which is only there when needed."""
     lots_now = {str(lot["id"]): [lot.get("name", ""), lot.get("type", 0)] for lot in data.get("lots") or []}
-    homes = {}
+    homes, more = {}, {}
     for f in data.get("families") or []:
         if f.get("household") and f.get("lot"):
-            homes.setdefault(str(f["lot"]), [f["id"], f.get("name", ""), sorted(f.get("members") or [])])
-    return {"lots": lots_now, "homes": homes}
+            _add_home(homes, more, str(f["lot"]), [f["id"], f.get("name", ""), sorted(f.get("members") or [])])
+    return _state(lots_now, homes, more)
+
+
+def _add_home(homes, more, lot, home):
+    if lot in homes:
+        more.setdefault(lot, []).append(home)
+    else:
+        homes[lot] = home
+
+
+def _state(lots_now, homes, more):
+    out = {"lots": lots_now, "homes": homes}
+    if more:
+        out["homes_more"] = more
+    return out
+
+
+def homes_on(state, lot_id):
+    """Every household on a lot in one map state, the first one first ([] if nobody lives there)."""
+    lot = str(lot_id)
+    first = state.get("homes", {}).get(lot)
+    return ([first] if first else []) + list((state.get("homes_more") or {}).get(lot, []))
 
 
 def _state_from_package(p, area_pkgs):
@@ -500,7 +523,7 @@ def _state_from_package(p, area_pkgs):
             continue
         if g is not None:
             present.add(g)
-    homes = {}
+    homes, more = {}, {}
     for (e, d) in fams:
         try:
             ver, lot = _u32(d, 4), _u32(d, 0x0C)
@@ -514,10 +537,10 @@ def _state_from_package(p, area_pkgs):
             if e[2] in strings:
                 s = sims2data.english(sims2data.read_strings(p.data(strings[e[2]])))
                 name = s[0] if s else ""
-            homes.setdefault(str(lot), [e[2], name, members])
+            _add_home(homes, more, str(lot), [e[2], name, members])
         except (struct.error, ValueError, IndexError):
             continue
-    return {"lots": lots_now, "homes": homes}
+    return _state(lots_now, homes, more)
 
 
 def state_from_backup(zip_path):
@@ -588,19 +611,22 @@ def rebuilt_from_log(first, changes):
 
 
 def periods(states, lot_id):
-    """The households that lived on a lot, oldest first: [{from, to, fam, name, members}] (to=None: still there)."""
-    out = []
+    """The households that lived on a lot, oldest first: [{from, to, fam, name, members}] (to=None: still there).
+    Households sharing a lot (homes_more) each get their own entries."""
+    out, open_ = [], {}
     for st in states:
-        home = st["homes"].get(str(lot_id))
-        cur = out[-1] if out and out[-1]["to"] is None else None
-        if home and cur and cur["fam"] == home[0]:
-            cur["members"] = list(dict.fromkeys(cur["members"] + list(home[2])))
-            cur["name"] = home[1] or cur["name"]
-            continue
-        if cur:
-            cur["to"] = st["stamp"]
-        if home:
-            out.append({"from": st["stamp"], "to": None, "fam": home[0], "name": home[1], "members": list(home[2])})
+        here = homes_on(st, lot_id)
+        now = {h[0] for h in here}
+        for fam in [f for f in open_ if f not in now]:
+            open_.pop(fam)["to"] = st["stamp"]
+        for home in here:
+            cur = open_.get(home[0])
+            if cur:
+                cur["members"] = list(dict.fromkeys(cur["members"] + list(home[2])))
+                cur["name"] = home[1] or cur["name"]
+            else:
+                open_[home[0]] = {"from": st["stamp"], "to": None, "fam": home[0], "name": home[1], "members": list(home[2])}
+                out.append(open_[home[0]])
     return out
 
 

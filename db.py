@@ -264,6 +264,27 @@ def looks_like_copy(path):
     return "backup" in os.path.basename(os.path.normpath(path)).lower()
 
 
+
+def _offscreen(log, data, unplayed):
+    """Which log rows (indexes) are about a household nobody played this time: one with a lot that it was already
+    living on, whose lot the game didn't save. (A household that moved, or is new, counts as played.) Sims who changed
+    household in this save are left out too, since moving is something the player does."""
+    if not unplayed:
+        return set()
+    fam_of = {s["guid"]: s.get("family_id") for s in data["sims"]}
+    moved = {subj for subj, field, _a, _b in log if field == "household"}
+    out = set()
+    for k, (subj, field, _a, _b) in enumerate(log):
+        if subj.startswith("family:"):
+            fam = int(subj.split(":", 1)[1])
+        elif subj in moved:
+            continue
+        else:
+            fam = fam_of.get(subj)
+        if fam in unplayed:
+            out.add(k)
+    return out
+
 class Store:
     def __init__(self, path=DB_PATH):
         self.path = path
@@ -279,7 +300,8 @@ class Store:
             self.conn.execute("ALTER TABLE hoods ADD COLUMN decoder INTEGER DEFAULT 0")
             self.conn.commit()
         for table, col, kind in (("families", "lot_saved", "REAL"), ("journal", "pics", "TEXT"), ("families", "area", "TEXT"),
-                                  ("game_runs", "install", "TEXT")):   # v6.78: which install ran (None: older rows)
+                                  ("game_runs", "install", "TEXT"),   # v6.78: which install ran (None: older rows)
+                                  ("changes", "offscreen", "INTEGER DEFAULT 0")):   # 6.96: happened while the household wasn't played
             if col not in {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}:
                 self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
                 self.conn.commit()
@@ -565,6 +587,7 @@ class Store:
             r0 = c.execute("SELECT stamp FROM hoods WHERE id=?", (hood,)).fetchone()
             prev_stamp = r0["stamp"] if r0 else None
             seen_fams = set()
+            played, settled = set(), set()   # households whose lot was saved this time; households on the same lot as before
             for f in data["families"]:
                 seen_fams.add(f["id"])
                 prev = old_fams.get(f["id"])
@@ -576,6 +599,10 @@ class Store:
                 if (f["household"] and prev is not None and since and f.get("lot_saved")
                         and f["lot_saved"] > since + (1 if prev["lot_saved"] else 120)):
                     c.execute("INSERT OR IGNORE INTO plays VALUES (?,?,?)", (hood, f["id"], f["lot_saved"]))
+                    played.add(f["id"])
+                if (f["household"] and f["lot"] and prev is not None and prev["lot"] == f["lot"] and prev["present"]
+                        and f.get("lot_saved") and prev["lot_saved"]):   # only when its lot file can be seen both times
+                    settled.add(f["id"])
                 c.execute("INSERT OR REPLACE INTO families (hood, fam_id, name, lot, funds, household, members, present, lot_saved, area) "
                           "VALUES (?,?,?,?,?,?,?,1,?,?)",
                           (hood, f["id"], f["name"], f["lot"], f["funds"], int(f["household"]),
@@ -639,8 +666,11 @@ class Store:
                 self._add_map_state(c, hood, stamp, hoodmap.state_from_data(data), "save")
             c.execute("INSERT OR REPLACE INTO stats VALUES (?,?,?)", (hood, stamp, json.dumps(_stats_row(data))))
 
-            c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new) VALUES (?,?,?,?,?,?)",
-                          [(hood, subj, stamp, field, _fmt(a), _fmt(b)) for subj, field, a, b in log])
+            off = _offscreen(log, data, settled - played) if known else set()
+            c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, offscreen) VALUES (?,?,?,?,?,?,?)",
+                          [(hood, subj, stamp, field, _fmt(a), _fmt(b), int(k in off)) for k, (subj, field, a, b) in enumerate(log)])
+            if any(log[k][1] in ("new", "age") for k in off):   # something the unmodded game can't do: remember it
+                c.execute("INSERT OR IGNORE INTO settings VALUES (?,?)", (f"hood:{hood}:offscreen_seen", json.dumps(stamp)))
             self._tell_the_past(c, hood, data)
             # The current portrait is picked from the life-stage ones when asked (see face()), so it isn't stored twice.
             # Every life-stage portrait ever seen is kept, even if the game later drops it.
@@ -894,11 +924,18 @@ class Store:
         return True
 
     def challenge_rows(self, hood):
-        """The History rows challenge scoring reads (save-made ones and life stories from before the tracker)."""
+        """The History rows challenge scoring reads (save-made ones and life stories from before the tracker).
+
+        Once something other than the player has been seen changing this neighbourhood (a birth in a household
+        nobody played: see _offscreen), births that happened that way aren't scored as the player's, unless the
+        owner turned that off (hood pref offscreen_changes = "off"). Neighbourhoods without any score as before."""
+        prefs = self.hood_prefs(hood)
+        skip = prefs.get("offscreen_seen") is not None and prefs.get("offscreen_changes") != "off"
         with self.lock:
             return [dict(r) for r in self.conn.execute(
                 "SELECT subject, stamp, field, old, new, source FROM changes WHERE hood=? AND field IN "
                 "('household', 'new', 'dead', 'past', 'memory', 'aspiration', 'event', 'sophomore') AND source IN ('save', 'past', 'game') "
+                + ("AND NOT (offscreen=1 AND field='new') " if skip else "") +
                 "ORDER BY stamp, id", (hood,))]
 
     def add_game_events(self, hood, rows):
@@ -1116,7 +1153,7 @@ class Store:
                 "faces": self.face_ids(hood), "face_stages": self.face_stage_ids(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
                 "about": info.get("about", ""), "saved_by": info.get("saved_by"),
-                "pictures": pics, "prefs": {k: v for k, v in self.hood_prefs(hood).items() if k not in ("past_told", "map_read")},   # tracker-only flags stay here
+                "pictures": pics, "prefs": {k: v for k, v in self.hood_prefs(hood).items() if k not in ("past_told", "map_read", "offscreen_seen")},   # tracker-only flags stay here
                 "rotation": self._safe(self.rotation, hood, [s for s in sims if not s.get("species")], self.notes(hood))}
 
     @staticmethod
@@ -1171,7 +1208,7 @@ class Store:
 
     # ---------- per-neighborhood choices (legacy founder, rotation round) ----------
     HOOD_PREFS = ("legacy_founder", "round", "rotation_out", "round_breaks", "turn_days", "turn_days_fam", "checklist", "round_skips",
-                  "rotation_away")
+                  "rotation_away", "offscreen_changes")
 
     def hood_prefs(self, hood):
         with self.lock:
@@ -1190,6 +1227,7 @@ class Store:
                 or (key == "checklist" and not (isinstance(value, dict) and all(isinstance(v, list) for v in value.values())))
                 or (key in ("rotation_out", "round_breaks") and not isinstance(value, list))
                 or (key == "rotation_away" and value not in ("together", "separate", "out"))
+                or (key == "offscreen_changes" and value != "off")
                 or (key == "round_skips" and not (isinstance(value, list) and len(value) <= 500 and all(
                     isinstance(v, dict) and isinstance(v.get("fam"), int) and isinstance(v.get("at"), (int, float))
                     and v.get("kind") in ("skip", "keep") for v in value)))):
@@ -1275,6 +1313,13 @@ class Store:
         with self.lock, self.conn:
             self.conn.execute("INSERT OR IGNORE INTO game_runs (start, seen, install) VALUES (?,?,?)", (start, now, install))
             self.conn.execute("UPDATE game_runs SET seen=?, install=COALESCE(install, ?) WHERE start=?", (now, install, start))
+
+    def game_last_seen(self, install):
+        """When the game was last seen running from this install (the latest run's last check), or None."""
+        with self.lock:
+            rows = self.conn.execute("SELECT seen, install FROM game_runs WHERE install IS NOT NULL").fetchall()
+        times = [r["seen"] for r in rows if _same_path(r["install"], install)]
+        return max(times) if times else None
 
     def last_runs(self):
         """Installs that ran, the latest first (runs from before v6.78 don't say)."""

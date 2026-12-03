@@ -106,6 +106,17 @@ Check. If two copies of the game share one save folder (the Legacy Collection
 from both Steam and the EA app), it uses the one you played last, and asks once
 which one you play until it has seen one running.
 
+It also finds the disc game installed one folder per pack (each pack's folder
+counts as part of the same game, keyed by the base game's folder), copies in
+other languages (packs are told apart by their program, such as `Sims2EP3.exe`,
+not by their folder names), and copies whose folder names use dots or
+underscores (`The.Sims.2.Legacy.Collection`), including one with a `game`
+folder inside. A copy of the game the tracker didn't find by itself can be
+added from a folder picker (it needs the base game's files and a `Sims2*.exe`
+program); a typed path is never accepted, and removing a copy from the list never
+touches its files. If more than one copy could play a save folder, you can pick
+which one it is.
+
 Switch between games with the 🎮 button at the top, and between neighborhoods
 with the round picture buttons next to it.
 
@@ -354,7 +365,9 @@ shows its description, and Lots shows the neighborhood's own story.
   window opened, and started again after **↩ Undo**). The tracker doesn't offer
   it there, and if it finds it installed, it says so and points you to Undo.
   That edition has no Live link either; for the First-Born fix, Sims2RPC
-  works with it. The Legacy Collection runs TS2 Extender fine.
+  works with it. **Only the Steam Legacy Collection:** TS2 Extender works with
+  the Legacy Collection from Steam and no other copy (confirmed by the owner), so
+  the tracker only offers it there.
   **Live link:** an optional small script for TS2 Extender (TS2Tracker.lua)
   that only reads: the status line shows whether you're on a lot or in the
   neighborhood view, and typing `trackernote` and a note in the cheat console
@@ -491,7 +504,10 @@ shows its description, and Lots shows the neighborhood's own story.
   the neighborhood, warns if neighborhoods in one game folder were last saved by
   different games (one copied in from another copy of the game), and warns if
   brothers and sisters born since the tracker started watching have identical
-  genes (a sign the First-Born fix isn't working). Findings are split into
+  genes (a sign the First-Born fix isn't working). If a Sim or household
+  record is damaged or in a layout the tracker can't read, it's left out and
+  Worth knowing says how many, while the rest of the neighborhood reads as
+  normal. Findings are split into
   **Problems** and **Worth knowing**; **I know, hide this** moves one you've already
   dealt with out of the way (**Show again** brings it back). **Check Sims' missing
   custom content** (in the Health check) lists Sims whose hair, clothes or accessories come from custom content
@@ -1044,6 +1060,19 @@ data folder.
   starting with 7 or 8 instead of 0x0A. The tracker tries each known layout and
   only accepts one that reads the whole record; if none does, the Health check
   says the memories can't be read.
+- Saves from any copy (v6.96): each Sim and household record is read on its own,
+  so one damaged record is left out (and counted for the Health check) instead of
+  stopping the whole neighborhood. For a Sim record version the tracker doesn't
+  know, the Sim's ID is taken from the offset where most of that neighborhood's
+  records hold a known character ID (at least 3, or all of them if fewer), worked
+  out again for each neighborhood.
+- Changes nobody played (v6.96): a change to a household that already lived on
+  its lot and whose lot the game didn't save is stored as off-screen. A birth or a
+  growing-up there is something only a mod (such as story progression) can do;
+  once one is seen, births like that aren't counted as the player's in Challenges,
+  unless that's turned off for the neighborhood. Several households on one lot
+  are all kept on the map (`homes_more`), and a Sim on another household's lot
+  shows as visiting in the Live link.
 </details>
 
 ## Licence

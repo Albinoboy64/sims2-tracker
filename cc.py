@@ -33,7 +33,7 @@ class GameParts:
     @staticmethod
     def _packages():
         out = []
-        for root in discovery.game_installs():
+        for root in discovery.game_folders(discovery.game_installs()):
             for dp, _, fn in os.walk(root):
                 low = dp.lower().split(os.sep)
                 # the game's own data, not its template neighborhoods (those are saves, not parts)

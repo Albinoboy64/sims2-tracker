@@ -185,6 +185,10 @@ def for_hood(snap, inst_id, hood_of):
     f = next((f for f in h["families"] if f["id"] == fam and f.get("household")), None)
     if f:
         out["household"] = {"id": f["id"], "name": f["name"]}
+        fam_of = {x["guid"]: x.get("family_id") for x in h["sims"]}
+        for g, fields in out["sims"].items():   # on another household's lot: visiting (or living there through a mod)
+            if fam_of.get(g) not in (None, f["id"]):
+                fields["visitor"] = True
     house = snap["clock"].get(G_HOUSE)
     lot = next((l for l in h.get("lots") or [] if l.get("id") == house and not l.get("area")), None)
     if lot:

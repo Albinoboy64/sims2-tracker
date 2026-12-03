@@ -709,7 +709,7 @@ class Install:
 
     def _packages(self):
         out = []
-        for root in discovery.game_installs():
+        for root in discovery.game_folders(discovery.game_installs()):
             for dp, dn, fn in os.walk(root):
                 parts = set(dp.lower().split(os.sep))
                 if "tsdata" not in parts or "locale" in parts or not (parts & {"3d", "sims3d", "skins"}):

@@ -282,7 +282,8 @@ def _own_roots(hood_dir):
 
 def _find_templates(roots=None):
     _templates = {}
-    for root in (_install_roots() if roots is None else roots):
+    import discovery
+    for root in discovery.game_folders(_install_roots() if roots is None else roots):
         for pattern in ("**/UserData/Neighborhoods/*/*_Neighborhood.package", "**/NeighborhoodTemplate/*/*_Neighborhood.package"):
             for pkg in glob.glob(os.path.join(root, pattern), recursive=True):
                 folder = os.path.dirname(pkg)
@@ -291,6 +292,26 @@ def _find_templates(roots=None):
                 if name:
                     _templates.setdefault("name:" + name.lower(), folder)
     return _templates
+
+
+def unread_findings(unread):
+    """Health Check info for the records the last read had to leave out (an unusual or damaged save)."""
+    if not unread:
+        return []
+    out = []
+    sims, fams, parts = unread.get("sims") or 0, unread.get("households") or 0, unread.get("sections") or []
+    if sims or fams:
+        what = " and ".join(x for x in (f"{sims} Sim{'s' if sims != 1 else ''}" if sims else "",
+                                         f"{fams} household{'s' if fams != 1 else ''}" if fams else "") if x)
+        out.append({"level": "info", "title": "Some Sims or households couldn't be read",
+                    "detail": f"{what} couldn't be read. The rest of the neighbourhood is fine.",
+                    "advice": "This can happen with a damaged save or one changed by a mod. Playing and saving in the game "
+                              "often fixes it; if not, the tracker simply leaves those out.", "names": []})
+    if parts:
+        out.append({"level": "info", "title": "Some details couldn't be read",
+                    "detail": "Left out this time: " + ", ".join(parts) + ".",
+                    "advice": "Everything else was read as usual. The tracker tries again at the next save.", "names": []})
+    return out
 
 
 def check_with_baseline(hood_dir, name=None):
