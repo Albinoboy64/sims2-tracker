@@ -2,8 +2,14 @@
 These tests keep it on this PC (127.0.0.1), so Windows never asks about the firewall."""
 import http.client
 import json
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from helpers import TempCase
 from test_history import sim
@@ -24,6 +30,39 @@ class AddressTests(unittest.TestCase):
         self.assertRegex(k, phone.KEY_RE)
         self.assertFalse(set(k) & set("01ilo"))
         self.assertNotEqual(k, phone.new_key())
+
+
+class WordsTests(unittest.TestCase):
+    """v6.92: phone.change_text says what the PC's describe() says (without its pictures and emoji)."""
+    def text(self, field, old="", new="", subject="0000a001"):
+        return phone.change_text({"field": field, "old": old, "new": new, "subject": subject}, __import__("db").LABELS.get(field, field),
+                                 {"0000a001": "Arthur Roseland", "0000a002": "Bella Goth"})
+
+    def test_the_pc_words(self):
+        self.assertEqual(self.text("event", "shrink", "165 Sim Lane"), "Sim Shrink visit at 165 Sim Lane (seen in the game)")
+        self.assertEqual(self.text("event", "aspiration", "Knowledge → Fortune"), "Re-Nu-You? Knowledge → Fortune (aspiration changed in the game)")
+        self.assertEqual(self.text("age", "Teen", "Adult"), "Grew up: Teen → Adult")
+        self.assertEqual(self.text("level", "3", "4"), "Promoted to level 4")
+        self.assertEqual(self.text("funds", "1000", "750"), "Family Funds §1,000 → §750 (−§250)")
+        self.assertEqual(self.text("love", "", "Bella Goth"), "Fell in love with Bella Goth")
+        self.assertEqual(self.text("partner", "Bella Goth", ""), "No longer with Bella Goth")
+        self.assertEqual(self.text("aspiration", "Family", "Romance"), "Aspiration: Family → Romance")
+        self.assertEqual(self.text("career", "Business", ""), "Career cleared (was Business)")
+
+    def test_memories_use_the_pc_pages_own_words(self):
+        words = phone.past_words()
+        self.assertGreater(len(words), 50)
+        self.assertEqual(words["Love - Affair - Catch Lover"], "Caught {o} cheating")
+        self.assertEqual(self.text("memory", "Love - Affair - Catch Lover", "0000a002"), "Caught Bella Goth cheating")
+        self.assertEqual(self.text("memory", "Love - In Love", "0000a001"), "Fell in love")   # the Sim themselves isn't "the other Sim"
+        self.assertEqual(self.text("memory", "*Love - In Love", "0000a002"), "Fell in love with Bella Goth (the game's own story)")
+        self.assertEqual(self.text("memory", "EP3 - Hobby Enthusiasm - Maximum - Fitness", ""), "Became a Fitness fanatic")
+
+    def test_copies_with_one_name_are_told_apart(self):
+        hoods = [{"id": "1~N001", "name": "Pleasantview", "instance": 1, "folder": "N001"},
+                 {"id": "1~N004", "name": "Pleasantview", "instance": 1, "folder": "N004"},
+                 {"id": "2~N001", "name": "Pleasantview", "instance": 2, "folder": "N001"}]
+        self.assertEqual(phone.hood_labels(hoods), {"1~N001": "Pleasantview · N001", "1~N004": "Pleasantview · N004", "2~N001": "Pleasantview"})
 
 
 class PhoneTests(TempCase):
@@ -59,7 +98,7 @@ class PhoneTests(TempCase):
         self.assertIn(b"Sims 2 Tracker", body)
         self.assertIn("script-src 'self' 'sha256-", r.getheader("Content-Security-Policy"))
         code, body, _ = self.get(f"/{k}/api/hoods")
-        self.assertEqual(json.loads(body)["hoods"], [{"id": self.home, "name": "Test Valley"}])
+        self.assertEqual(json.loads(body)["hoods"], [{"id": self.home, "name": "Test Valley", "label": "Test Valley"}])
         code, body, _ = self.get(f"/{k}/api/hood/{self.home.replace('~', '%7E')}")
         d = json.loads(body)
         arthur = d["families"][0]["members"][0]
@@ -67,7 +106,22 @@ class PhoneTests(TempCase):
         self.assertNotIn("notes", d)
         self.assertNotIn("A private note", body.decode())
         self.assertIn(("Arthur Roseland", "Life stage"), {(c["who"], c["what"]) for c in d["changes"]})
+        self.assertIn("Grew up: Teen → Adult", {c["text"] for c in d["changes"]})
         self.assertTrue(self.contacts, "a phone looking keeps the tracker from closing for lack of a window")
+
+    def test_game_events_in_plain_words_and_up_to_200_changes(self):
+        """v6.92: a Shrink visit reads as it does on the PC, and the phone gets the last 200 changes (it shows 50 at a time)."""
+        k = self.ph.key
+        t = time.time()
+        self.store.add_game_events(self.home, [("0000a001", t + 10, "shrink", "165 Sim Lane")])
+        d = json.loads(self.get(f"/{k}/api/hood/{self.home.replace('~', '%7E')}")[1])
+        shrink = next(c for c in d["changes"] if c["field"] == "event")
+        self.assertEqual((shrink["who"], shrink["text"], shrink["source"]), ("Arthur Roseland", "Sim Shrink visit at 165 Sim Lane (seen in the game)", "game"))
+        self.assertNotIn("old", shrink)
+        self.store.add_game_events(self.home, [("0000a001", t + 20 + i, "aspiration", f"Knowledge → Fortune {i}") for i in range(250)])
+        d = json.loads(self.get(f"/{k}/api/hood/{self.home.replace('~', '%7E')}")[1])
+        self.assertEqual(len(d["changes"]), phone.HISTORY)
+        self.assertEqual(d["changes"][0]["text"], "Re-Nu-You? Knowledge → Fortune 249 (aspiration changed in the game)")
 
     def test_a_hidden_game_folder_isnt_shown(self):
         """v6.48: neighborhoods of a game folder hidden in Settings stay off the phone too, as on the PC."""
@@ -156,6 +210,69 @@ class SettingsRouteTests(TempCase):
             self.assertIn(self.phone.key, self.phone.status()["links"][0])
         finally:
             phone.pc_addresses = real
+
+
+EDGE = next((p for p in (os.path.join(os.environ.get(v, ""), "Microsoft", "Edge", "Application", "msedge.exe")
+                         for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")) if os.path.isfile(p)), None)
+
+
+@unittest.skipUnless(EDGE, "needs Microsoft Edge")
+class PageTests(unittest.TestCase):
+    """v6.92: phone.html in headless Edge. When the PC stops answering, the phone keeps what it last showed and
+    says why, instead of a blank page."""
+    def test_keeps_its_data_when_the_pc_cant_be_reached(self):
+        body, csp = server.phone_page()
+        now = time.time()
+        hood = {"id": "1~N001", "name": "Test Valley", "stamp": now, "up_next": 1, "order": [1], "sessions": [[now - 3600, now - 60]],
+                "families": [{"id": 1, "name": "Roseland", "funds": 900, "bin": False, "area": "", "last_played": now - 3 * 86400,
+                              "members": [{"guid": "0000a001", "first": "Arthur", "last": "Roseland", "gender": "Male", "age": "Teen",
+                                           "age_days_left": 1, "face": False}]}],
+                "changes": [{"at": now - 120, "who": "Arthur Roseland", "what": "In the game", "field": "event", "source": "game",
+                             "text": "Sim Shrink visit at 165 Sim Lane (seen in the game)"}]}
+        calls = []
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                calls.append(self.path)
+                if self.path.startswith("/api/hood/") and len([c for c in calls if c.startswith("/api/hood/")]) > 1:
+                    self.close_connection = True   # the PC has gone: the connection just drops
+                    self.connection.shutdown(2)
+                    return
+                if self.path == "/":
+                    out, kind = body, "text/html; charset=utf-8"
+                else:
+                    out = json.dumps({"hoods": [{"id": "1~N001", "name": "Test Valley", "label": "Test Valley"}]} if self.path == "/api/hoods"
+                                     else hood).encode("utf-8")
+                    kind = "application/json"
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(out)))
+                if self.path == "/":
+                    self.send_header("Content-Security-Policy", csp)
+                self.end_headers()
+                self.wfile.write(out)
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        prof = tempfile.mkdtemp()
+        try:
+            r = subprocess.run([EDGE, "--headless=new", "--no-first-run", "--disable-extensions", "--disable-sync", f"--user-data-dir={prof}",
+                                "--virtual-time-budget=40000", "--dump-dom", f"http://127.0.0.1:{srv.server_address[1]}/"],
+                               capture_output=True, text=True, encoding="utf-8", timeout=90)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            shutil.rmtree(prof, ignore_errors=True)
+        dom = r.stdout
+        self.assertGreater(len([c for c in calls if c.startswith("/api/hood/")]), 1, "the page didn't poll again")
+        self.assertIn("Roseland", dom, "the household went when the PC stopped answering")
+        self.assertIn("Played 3 days ago", dom)
+        self.assertIn("Grows up tomorrow", dom)
+        self.assertIn('aria-hidden="true">AR</span>', dom, "initials when there's no face")
+        self.assertRegex(dom, r'id="away"[^>]*>Can.t reach the tracker on your PC\. Is it on, and is this phone on the same Wi-Fi\? Showing what it last sent')
 
 
 if __name__ == "__main__":

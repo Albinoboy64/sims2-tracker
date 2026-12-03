@@ -24,7 +24,7 @@ FIRST_PORT = 8780            # the same address each time if it's free, so a boo
 KEY_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"   # no 0/o, 1/l/i: easy to type on a phone
 KEY_RE = re.compile(r"[a-z2-9]{12}")
 MAX_BAD = 20                 # wrong keys from one device before it's refused for an hour
-FIELDS = ("guid", "first", "last", "age", "age_days_left", "aspiration", "ltw", "career", "job", "level", "asp_points",
+FIELDS = ("guid", "first", "last", "gender", "age", "age_days_left", "aspiration", "ltw", "career", "job", "level", "asp_points",
           "life", "species", "partner", "dead", "gone", "household", "zodiac", "grade", "major", "playable")
 
 
@@ -67,6 +67,118 @@ def pc_addresses():
     return out
 
 
+_PAST = {"key": None, "words": {}}
+
+
+def past_words():
+    """The PC page's own words for each memory (index.html's PAST table), read from the page itself so the phone
+    and the PC can't say different things. {o} is the other Sim, as on the PC."""
+    path = os.path.join(HERE, "index.html")
+    try:
+        st = os.stat(path)
+    except OSError:
+        return {}
+    key = (st.st_mtime_ns, st.st_size)
+    if _PAST["key"] != key:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        i = text.find("const PAST = {")
+        j = text.find("};", i)
+        block = text[i:j] if i >= 0 and j > i else ""
+        _PAST.update(key=key, words={m.group(1): m.group(2) for m in re.finditer(r'"((?:[^"\\]|\\.)+)": \["[^"]*", "((?:[^"\\]|\\.)*)"\]', block)})
+    return _PAST["words"]
+
+
+def _money(v):
+    try:
+        return "§{:,}".format(int(float(v)))
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def change_text(c, label, names, subject_name=""):
+    """One change in plain words: the same wording as the PC's describe() in index.html, without its pictures,
+    links and emoji. Keep the two in step (tests/test_phone.py checks a sample of each)."""
+    f, old, new = c["field"], c.get("old") or "", c.get("new") or ""
+    v = lambda x: x if x != "" else "—"
+    if f in ("past", "memory"):
+        ea = old.startswith("*")
+        key = old[1:] if ea else old
+        others = " and ".join(n for n in (names.get(g) for g in new.split(",") if g and g != c.get("subject")) if n)
+        text = past_words().get(key)
+        if not text:
+            m = re.match(r"^EP\d+ - (?:Hobby Enthusiasm - Maximum - (.+)|Secret Lot - Membership - (.+))$", key)
+            if m:
+                text = f"Became a {m.group(1)} fanatic" if m.group(1) else f"Joined the {m.group(2)} hobby club"
+            else:
+                text = re.sub(r"^(EP\d+|Love|Family|Knowledge|Wealth|Reputation|Grow Up|Weather) - ", "", key).replace(" - ", " · ") + "{ with o}"
+        text = re.sub(r"\{O\} ?", others + " " if others else "", text, count=1)
+        text = re.sub(r"\{([^}]*)\bo\}", lambda m: m.group(1) + others if others else "", text).strip()
+        text = text[:1].upper() + text[1:]
+        return text + (" (the game's own story)" if ea else "")
+    if f == "picture":
+        return f"New picture: {new}" if new else "A new picture in the album"
+    if f == "new":
+        return "Appeared in your save"
+    if f == "gone":
+        return "Left the save (moved away, deleted or merged)" if new else "Came back to the save"
+    if f == "dead":
+        return "Died" if new == "Yes" else "Came back to life"
+    if f == "event":
+        if old == "shrink":
+            return f"Sim Shrink visit{' at ' + new if new else ''} (seen in the game)"
+        if old == "aspiration":
+            return f"Re-Nu-You? {new} (aspiration changed in the game)"
+        if old == "aspiration_free":
+            return f"Aspiration changed: {new} (University's free sophomore change)"
+        return f"{old}{': ' + new if new else ''}"
+    simple = {
+        "sophomore": lambda: "Sophomore year: University's free aspiration change",
+        "goal": lambda: f"Reached their goal: {new}",
+        "custom_ltw": lambda: f"Custom goal set: {new}" if new else f"Custom goal removed (was {old})",
+        "best": lambda: f"Became best friends with {new}" if new else f"No longer best friends with {old}",
+        "crush": lambda: f"Has a crush on {new}" if new else f"Got over their crush on {old}",
+        "love": lambda: f"Fell in love with {new}" if new else f"No longer in love with {old}",
+        "enemy": lambda: f"Became enemies with {new}" if new else f"Made peace with {old}",
+        "heir": lambda: "Marked as heir" if new else "No longer marked as heir",
+        "rotation_order": lambda: "Rotation back to the automatic order" if new == "automatic order" else "Rotation order changed",
+        "age": lambda: f"Grew up: {v(old)} → {v(new)}",
+        "partner": lambda: f"Partner: {v(new)}" if new else f"No longer with {v(old)}",
+        "expecting": lambda: f"Expecting {new}" if new else f"No longer expecting ({'the baby was born' if old == 'a baby' else 'born'}, or the pregnancy ended)",
+    }
+    if f in simple:
+        return simple[f]()
+    if f == "level":
+        try:
+            up = new and old and float(new) > float(old)
+        except ValueError:
+            up = False
+        return f"Promoted to level {v(new)}" if up else f"Career level {v(old)} → {v(new)}"
+    if f == "funds":
+        try:
+            d = float(new) - float(old)
+            return f"Family Funds {_money(old)} → {_money(new)} ({'+' if d >= 0 else '−'}{_money(abs(d))})"
+        except ValueError:
+            pass
+    if not old:
+        return f"{label}: {v(new)}"
+    if not new:
+        return f"{label} cleared (was {v(old)})"
+    return f"{label}: {v(old)} → {v(new)}"
+
+
+def hood_labels(hoods):
+    """The PC's hoodLabel(): a name, plus its folder when two neighbourhoods in one game share that name."""
+    out = {}
+    for h in hoods:
+        twins = [x for x in hoods if x.get("instance") == h.get("instance") and x["name"] == h["name"]]
+        out[h["id"]] = f"{h['name']} · {h.get('folder', '')}" if len(twins) > 1 else h["name"]
+    return out
+
+
+HISTORY = 200   # changes sent to the phone; it shows 50 at a time with Show older
+
+
 def slim(data, history, labels):
     """What the phone page shows of one neighborhood: households and their Sims, up next, and recent changes."""
     sims = {s["guid"]: s for s in data.get("sims", [])}
@@ -83,18 +195,27 @@ def slim(data, history, labels):
     for f in fams:
         for m in f["members"]:
             m["face"] = m["guid"] in faces
-    name = lambda g: (lambda s: f"{s.get('first', '')} {s.get('last', '')}".strip())(sims[g]) if g in sims else ""
+    names = {g: f"{s.get('first', '')} {s.get('last', '')}".strip() for g, s in sims.items()}
+    played = rot.get("fams") or {}
+    for f in fams:
+        f["last_played"] = (played.get(str(f["id"])) or {}).get("last")
     changes = []
     for c in history:
         if c["field"].startswith("note"):   # notes stay on the PC
             continue
-        who = name(c["subject"]) if not c["subject"].startswith("family:") else next(
-            (f"the {f['name']} household" for f in data.get("families", []) if f"family:{f['id']}" == c["subject"]), "a household")
+        if c["subject"] == "hood":
+            who = "Neighbourhood"
+        elif c["subject"].startswith("family:"):
+            who = next((f"The {f['name']} household" for f in data.get("families", []) if f"family:{f['id']}" == c["subject"]), "A household")
+        else:
+            who = names.get(c["subject"], "")
         if who:
-            changes.append({"at": c["stamp"], "who": who, "what": labels.get(c["field"], c["field"]), "field": c["field"],
-                            "old": c["old"], "new": c["new"]})
+            label = labels.get(c["field"], c["field"])
+            changes.append({"at": c["stamp"], "who": who, "what": label, "field": c["field"], "source": c.get("source") or "",
+                            "text": change_text(c, label, names)})
+    sessions = [[x.get("start"), x["end"]] for x in rot.get("log") or [] if x.get("end")]
     return {"id": data["id"], "name": data["name"], "stamp": data["stamp"], "families": fams,
-            "up_next": rot.get("up_next"), "order": rot.get("order") or [], "changes": changes}
+            "up_next": rot.get("up_next"), "order": rot.get("order") or [], "sessions": sessions, "changes": changes}
 
 
 class PhoneServer(ThreadingHTTPServer):
@@ -175,7 +296,8 @@ class PhoneHandler(BaseHTTPRequestHandler):
             hidden = {i["id"] for i in ph.store.instances() if i["hidden"]}
             shown = [h for h in ph.store.hoods() if h.get("instance") not in hidden]
             if rest == "api/hoods":
-                return self._send(200, {"hoods": [{"id": h["id"], "name": h["name"]} for h in shown]})
+                lab = hood_labels(shown)
+                return self._send(200, {"hoods": [{"id": h["id"], "name": h["name"], "label": lab[h["id"]]} for h in shown]})
             m = re.fullmatch(r"api/hood/([^/]+)", rest)
             if m:
                 key = unquote(m.group(1))
@@ -183,7 +305,7 @@ class PhoneHandler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "no such neighborhood"})
                 data = ph.store.hood(key)
                 import db
-                return self._send(200, slim(data, ph.store.history(key, None, 40), db.LABELS))
+                return self._send(200, slim(data, ph.store.history(key, None, HISTORY), db.LABELS))
             m = re.fullmatch(r"face/([^/]+)/([0-9a-f]{8})\.jpg", rest)
             if m:
                 key = unquote(m.group(1))

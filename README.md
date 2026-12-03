@@ -608,8 +608,10 @@ each version and backup is kept.
 ### Export and more
 
 - **Phone view** (in Settings, off until you turn it on): your households
-  (in rotation order, with who's up next), birthdays and what's new, on a phone or
-  tablet on the same Wi-Fi as your PC: point the phone's camera at the QR code in
+  (in rotation order, with who's up next and when each last played), birthdays
+  and the Timeline (grouped by save, game events in plain words), on a phone or
+  tablet on the same Wi-Fi as your PC. If the PC can't be reached for a moment,
+  the phone keeps showing what it last had and says so. To open it, point the phone's camera at the QR code in
   Settings, or type the address shown under it. The QR code is made by the
   tracker itself, so the private address never goes to any website. It only
   shows things (nothing can be changed from the phone, and notes stay on the PC),
