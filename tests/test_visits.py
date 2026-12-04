@@ -61,6 +61,16 @@ class Visits(TempCase):
         self.assertEqual(off.get("00000001"), 0, "still the household being played")
         self.assertEqual(self.plays(), [(1, 1500.0)], "one play for one visit")
 
+    def test_saving_an_apartment_doesnt_count_the_neighbours_unit(self):
+        """Owner's game (4 Dec 2026): saving the Chos' apartment wrote every unit in the building, so the Rileys next
+        door counted as played too. The Altos' unit is lot 10, the Bakers' lot 20, in one building."""
+        self.save(1000.0, {10: 900.0, 20: 900.0})
+        self.save(2000.0, {10: 1900.0, 20: 1899.0}, visits=[{"t": 1500.0, "family": 1, "lot": 10, "end": None}])
+        self.assertEqual(self.plays(), [(1, 1900.0)])
+        self.assertNotIn((2, 1899.0), self.store.plays_of(self.home), "challenges don't count it either")
+        self.assertIn((1, 1900.0), self.store.plays_of(self.home))
+        self.assertNotIn("unplayed_saves", self.store.hood(self.home)["prefs"])
+
     def test_visits_from_before_the_last_reading_are_ignored(self):
         self.save(1000.0, {10: 900.0, 20: 900.0})
         self.save(2000.0, {10: 900.0, 20: 1900.0}, visits=[{"t": 800.0, "family": 1, "lot": 20, "end": 850.0}])

@@ -687,6 +687,7 @@ class Store:
             prev_stamp = r0["stamp"] if r0 else None
             seen_fams = set()
             played, settled = set(), set()   # households whose lot was saved this time; households on the same lot as before
+            unplayed = {}   # household -> its lot's save time, when the Live link showed someone else being played
             # visits under way at any time since the last reading: one that began before it but went on after it still
             # counts (the game writes files mid-visit, so one visit can span two readings: owner's game, 4 Dec 2026)
             visits = [v for v in (visits or []) if prev_stamp and v.get("t")
@@ -701,10 +702,13 @@ class Store:
                 since = prev["lot_saved"] if prev is not None and prev["lot_saved"] else prev_stamp
                 if (f["household"] and prev is not None and since and f.get("lot_saved") and not restored
                         and f["lot_saved"] > since + (1 if prev["lot_saved"] else 120)):
-                    there = [v for v in visits if v["lot"] == f["lot"] and v["t"] <= f["lot_saved"] + 5]
-                    if not there or any(v["family"] == f["id"] for v in there):   # else only visited by another household
+                    # With the Live link's visits, only the households it saw played count: saving one apartment
+                    # saves every unit in its building (owner's game, 4 Dec 2026), and a visit saves the host's lot.
+                    if not visits or any(v["family"] == f["id"] for v in visits):
                         c.execute("INSERT OR IGNORE INTO plays VALUES (?,?,?)", (hood, f["id"], f["lot_saved"]))
                         played.add(f["id"])
+                    else:
+                        unplayed[f["id"]] = f["lot_saved"]
                 if (f["household"] and f["lot"] and prev is not None and prev["lot"] == f["lot"] and prev["present"]
                         and f.get("lot_saved") and prev["lot_saved"]):   # only when its lot file can be seen both times
                     settled.add(f["id"])
@@ -714,6 +718,13 @@ class Store:
                            json.dumps(f["members"]), f.get("lot_saved"), f.get("area") or ""))
             for fam_id in set(old_fams) - seen_fams:
                 c.execute("UPDATE families SET present=0, members='[]' WHERE hood=? AND fam_id=?", (hood, fam_id))
+            if unplayed:   # so plays_of doesn't count those lot saves as plays either (it adds each lot's latest save)
+                key = f"hood:{hood}:unplayed_saves"
+                r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+                had = json.loads(r["value"]) if r else {}
+                had = had if isinstance(had, dict) else {}
+                had.update({str(k): v for k, v in unplayed.items()})
+                c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(had)))
             # Played away from its own lot (visiting, or an apartment whose own file wasn't saved): played all the same.
             homes = {f["id"]: f["lot"] for f in data["families"] if f["household"] and f["id"] in old_fams}
             for v in visits:
@@ -1213,8 +1224,12 @@ class Store:
         """[(family id, time the game saved its lot)]: every save of a household's lot the tracker saw."""
         with self.lock:
             rows = [(r["fam_id"], r["stamp"]) for r in self.conn.execute("SELECT fam_id, stamp FROM plays WHERE hood=?", (hood,))]
+            r = self.conn.execute("SELECT value FROM settings WHERE key=?", (f"hood:{hood}:unplayed_saves",)).fetchone()
+            skip = json.loads(r["value"]) if r else {}
+            skip = skip if isinstance(skip, dict) else {}
             rows += [(r["fam_id"], r["lot_saved"]) for r in self.conn.execute(
-                "SELECT fam_id, lot_saved FROM families WHERE hood=? AND lot_saved IS NOT NULL", (hood,))]
+                "SELECT fam_id, lot_saved FROM families WHERE hood=? AND lot_saved IS NOT NULL", (hood,))
+                if skip.get(str(r["fam_id"])) != r["lot_saved"]]   # a neighbour's unit or a host's lot saved, not played
         return rows
 
     def last_game_event(self, hood):
@@ -1412,7 +1427,7 @@ class Store:
                 "grew_before": self.grew_before(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
                 "about": info.get("about", ""), "saved_by": info.get("saved_by"),
-                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored", "time_mods")},   # tracker-only flags stay here
+                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored", "time_mods", "unplayed_saves")},   # tracker-only flags stay here
                 "offscreen_seen": prefs.get("offscreen_seen"),   # when something besides the player was first seen changing it
                 "time_mods_seen": prefs.get("time_mods") or {},   # known time mods seen in its saves (knownmods.py)
                 "rotation": self._safe(self.rotation, hood, [s for s in sims if not s.get("species")], notes)}
