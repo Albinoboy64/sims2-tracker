@@ -316,6 +316,7 @@ class Store:
             self.conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             self.conn.commit()
         self._migrate_goals()
+        self._tidy_20261204()
         self.install_of_hood = None   # set by the server: hood -> the install that plays it (play sessions per edition)
         self._ages = {}   # hood -> (fingerprint of its stats rows, [(stamp, age bars)]): see _age_rows
         self.pics = PictureStore(os.path.join(os.path.dirname(os.path.abspath(path)), "pictures"))
@@ -338,6 +339,32 @@ class Store:
                 self.conn.commit()
         self._migrate_notes_column()
         self._migrate_hood_flags()
+
+    # Once (7.37, the owner asked): two wrong entries from the in-game checks of 4 Dec 2026, matched by their exact
+    # neighbourhood, household and save times, so nothing else (and no one else's data) can match. The Rileys counted
+    # as played when the Chos' apartment was saved (the 7.37 bug), and the Ottomas' memories from a community lot
+    # marked as changes nobody played (the 7.36 bug).
+    TIDY_20261204 = {"riley": ("1~E001", 9, 1796344863.2583144),
+                     "ottomas": ("1~N002", 1796344368.5518568, ("54690ecd", "b4690ecd"))}
+
+    def _tidy_20261204(self):
+        if self.setting("tidy_20261204"):
+            return
+        hood, fam, saved = self.TIDY_20261204["riley"]
+        ohood, stamp, subjects = self.TIDY_20261204["ottomas"]
+        with self.lock, self.conn:
+            c = self.conn
+            if c.execute("DELETE FROM plays WHERE hood=? AND fam_id=? AND stamp=?", (hood, fam, saved)).rowcount:
+                key = f"hood:{hood}:unplayed_saves"
+                r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+                had = json.loads(r["value"]) if r else {}
+                had = had if isinstance(had, dict) else {}
+                had[str(fam)] = saved
+                c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(had)))
+            marks = ",".join("?" * len(subjects))
+            c.execute(f"UPDATE changes SET offscreen=0 WHERE hood=? AND stamp=? AND offscreen=1 AND subject IN ({marks})",
+                      (ohood, stamp, *subjects))
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", ("tidy_20261204", json.dumps(time.time())))
 
     def compact(self):
         """Give back the space of deleted rows and empty the write-ahead log (weekly, game closed). VACUUM writes a

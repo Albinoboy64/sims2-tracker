@@ -71,6 +71,19 @@ class Visits(TempCase):
         self.assertIn((1, 1900.0), self.store.plays_of(self.home))
         self.assertNotIn("unplayed_saves", self.store.hood(self.home)["prefs"])
 
+    def test_the_one_off_tidy_of_4_december_takes_only_its_own_entries(self):
+        import db
+        c, (hood, fam, saved), (ohood, stamp, subs) = self.store.conn, db.Store.TIDY_20261204["riley"], db.Store.TIDY_20261204["ottomas"]
+        c.executemany("INSERT INTO plays VALUES (?,?,?)", [(hood, fam, saved), (hood, fam, saved + 1), (hood, 10, saved)])
+        c.executemany("INSERT INTO changes (hood, subject, stamp, field, old, new, offscreen) VALUES (?,?,?,?,?,?,1)",
+                      [(ohood, subs[0], stamp, "memory", "a", "b"), (ohood, "ad2e610c", stamp, "memory", "a", "b"),
+                       (ohood, subs[1], stamp + 1, "memory", "a", "b")])
+        c.execute("DELETE FROM settings WHERE key='tidy_20261204'")
+        c.commit()
+        self.store._tidy_20261204()
+        self.assertEqual(sorted(tuple(r) for r in c.execute("SELECT fam_id, stamp FROM plays")), [(fam, saved + 1), (10, saved)])
+        self.assertEqual([r[0] for r in c.execute("SELECT subject FROM changes WHERE offscreen=1 ORDER BY id")], ["ad2e610c", subs[1]])
+
     def test_visits_from_before_the_last_reading_are_ignored(self):
         self.save(1000.0, {10: 900.0, 20: 900.0})
         self.save(2000.0, {10: 900.0, 20: 1900.0}, visits=[{"t": 800.0, "family": 1, "lot": 20, "end": 850.0}])
