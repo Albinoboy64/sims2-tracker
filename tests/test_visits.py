@@ -84,6 +84,21 @@ class Visits(TempCase):
         self.assertEqual(sorted(tuple(r) for r in c.execute("SELECT fam_id, stamp FROM plays")), [(fam, saved + 1), (10, saved)])
         self.assertEqual([r[0] for r in c.execute("SELECT subject FROM changes WHERE offscreen=1 ORDER BY id")], ["ad2e610c", subs[1]])
 
+    def test_the_second_one_off_tidy_takes_only_the_test_quit(self):
+        """7.41: the Ottomas' play at 02:21 on 4 Dec (the tracker's own test quit the game) goes; their real plays stay."""
+        import db
+        c, (hood, fam, saved) = self.store.conn, db.Store.TIDY_20261204B
+        c.executemany("INSERT INTO plays VALUES (?,?,?)", [(hood, fam, saved), (hood, fam, 1796344388.550122), ("1~E001", fam, saved)])
+        c.execute("DELETE FROM settings WHERE key='tidy_20261204b'")
+        c.commit()
+        self.store._tidy_20261204b()
+        self.assertEqual(sorted(tuple(r) for r in c.execute("SELECT hood, fam_id, stamp FROM plays")),
+                         [("1~E001", fam, saved), (hood, fam, 1796344388.550122)])
+        self.assertEqual(self.store.setting(f"hood:{hood}:unplayed_saves"), {str(fam): saved}, "plays_of would still count that lot save")
+        c.execute("INSERT INTO plays VALUES (?,?,?)", (hood, fam, saved))
+        self.store._tidy_20261204b()   # once only
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM plays WHERE stamp=?", (saved,)).fetchone()[0], 2)
+
     def test_visits_from_before_the_last_reading_are_ignored(self):
         self.save(1000.0, {10: 900.0, 20: 900.0})
         self.save(2000.0, {10: 900.0, 20: 1900.0}, visits=[{"t": 800.0, "family": 1, "lot": 20, "end": 850.0}])

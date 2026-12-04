@@ -317,6 +317,7 @@ class Store:
             self.conn.commit()
         self._migrate_goals()
         self._tidy_20261204()
+        self._tidy_20261204b()
         self.install_of_hood = None   # set by the server: hood -> the install that plays it (play sessions per edition)
         self._ages = {}   # hood -> (fingerprint of its stats rows, [(stamp, age bars)]): see _age_rows
         self.pics = PictureStore(os.path.join(os.path.dirname(os.path.abspath(path)), "pictures"))
@@ -354,17 +355,33 @@ class Store:
         ohood, stamp, subjects = self.TIDY_20261204["ottomas"]
         with self.lock, self.conn:
             c = self.conn
-            if c.execute("DELETE FROM plays WHERE hood=? AND fam_id=? AND stamp=?", (hood, fam, saved)).rowcount:
-                key = f"hood:{hood}:unplayed_saves"
-                r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
-                had = json.loads(r["value"]) if r else {}
-                had = had if isinstance(had, dict) else {}
-                had[str(fam)] = saved
-                c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(had)))
+            self._unplay(c, hood, fam, saved)
             marks = ",".join("?" * len(subjects))
             c.execute(f"UPDATE changes SET offscreen=0 WHERE hood=? AND stamp=? AND offscreen=1 AND subject IN ({marks})",
                       (ohood, stamp, *subjects))
             c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", ("tidy_20261204", json.dumps(time.time())))
+
+    # Once more (7.41, the owner asked): the Ottomas counted as played at 02:21 on 4 Dec 2026, when the tracker's own
+    # test quit the game (quitting rewrote their lot file). Matched by its exact neighbourhood, household and save time.
+    TIDY_20261204B = ("1~N002", 10, 1796350881.8991027)
+
+    def _tidy_20261204b(self):
+        if self.setting("tidy_20261204b"):
+            return
+        with self.lock, self.conn:
+            self._unplay(self.conn, *self.TIDY_20261204B)
+            self.conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", ("tidy_20261204b", json.dumps(time.time())))
+
+    @staticmethod
+    def _unplay(c, hood, fam, saved):
+        """A household's lot save that wasn't a play: its play row goes, and plays_of skips that save of its lot."""
+        if c.execute("DELETE FROM plays WHERE hood=? AND fam_id=? AND stamp=?", (hood, fam, saved)).rowcount:
+            key = f"hood:{hood}:unplayed_saves"
+            r = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+            had = json.loads(r["value"]) if r else {}
+            had = had if isinstance(had, dict) else {}
+            had[str(fam)] = saved
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(had)))
 
     def compact(self):
         """Give back the space of deleted rows and empty the write-ahead log (weekly, game closed). VACUUM writes a
