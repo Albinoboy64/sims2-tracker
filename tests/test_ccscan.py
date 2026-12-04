@@ -255,6 +255,63 @@ class ScanTests(TempCase):
             ccscan.scan(self.dl, FakeGame(), stop=lambda: True)
 
 
+class SpeedTests(ScanTests):
+    """7.38: the game's own index kept in a file, and a progress bar that follows the real work."""
+    def game_files(self):
+        folder = os.path.join(self.tmp, "game")
+        os.makedirs(folder, exist_ok=True)
+        a = package(os.path.join(folder, "a.package"), [(T["BHAV"], 0x7FD46CD0, 0x1001, bhav("A"), False),
+                                                         (T["TXMT"], 0x1C0532FA, 0x22, txmt("m_txmt", "t"), True)])
+        return [a]
+
+    def test_the_game_index_is_kept_and_read_again_only_when_the_game_changes(self):
+        pkgs, keep = self.game_files(), os.path.join(self.tmp, "game_index.bin")
+        first = ccscan.GameIndex(lambda: pkgs, cache=keep)
+        self.assertGreater(first.plan(), 0, "nothing kept yet: the game's packages are read")
+        first.ready()
+        again = ccscan.GameIndex(lambda: pkgs, cache=keep)
+        self.assertEqual(again.plan(), 0.0, "read from the file")
+        again.ready()
+        self.assertEqual((again.loose2, again.behaviour, again.scene), (first.loose2, first.behaviour, first.scene))
+        self.assertTrue(again.changes(T["BHAV"], 0x7FD46CD0, 0x1001) and again.replaces(T["TXMT"], 0x1C0532FA, 0x22))
+        package(pkgs[0], [(T["BHAV"], 0x7FD46CD0, 0x1002, bhav("B"), False)])   # a patch changes the package
+        os.utime(pkgs[0], (time.time() + 5, time.time() + 5))
+        patched = ccscan.GameIndex(lambda: pkgs, cache=keep)
+        self.assertGreater(patched.plan(), 0)
+        patched.ready()
+        self.assertTrue(patched.changes(T["BHAV"], 0x7FD46CD0, 0x1002) and not patched.changes(T["BHAV"], 0x7FD46CD0, 0x1001))
+        with open(keep, "r+b") as f:   # a damaged file is read again from the game, never trusted
+            f.truncate(os.path.getsize(keep) - 3)
+        damaged = ccscan.GameIndex(lambda: pkgs, cache=keep)
+        self.assertGreater(damaged.plan(), 0)
+        self.assertTrue(damaged.ready().changes(T["BHAV"], 0x7FD46CD0, 0x1002))
+
+    def test_progress_follows_the_work_and_ends_full(self):
+        big = bytes(4_000_000)
+        self.put("a.package", [(T["BHAV"], 0x7FD46CD0, 0x10, bhav("A"), False)])
+        self.put("b.package", [(T["BHAV"], 0x7FD46CD0, 0x11, bhav("B") + big, False)])
+        self.write("readme.txt", b"hi")
+        pl = ccscan.plan(self.dl, {})
+        self.assertEqual(len(pl["read"]), 2)
+        seen = []
+        ccscan.scan(self.dl, FakeGame(), progress=seen.append, planned=pl)
+        self.assertEqual(seen[-1], 1.0)
+        self.assertEqual(seen, sorted(seen), "the bar never goes back")
+        kept = {}
+        ccscan.scan(self.dl, FakeGame(), save=kept.update)
+        again = ccscan.plan(self.dl, kept)
+        self.assertEqual(again["read"], [], "nothing changed: nothing to read")
+        self.assertLess(again["seconds"], pl["seconds"] / 3, "a folder the cache knows is quick, and the estimate says so")
+
+    def test_meshes_are_read_from_their_head_with_the_same_result(self):
+        """Only a mesh's links and name are needed: a big one isn't decompressed whole, and finds the same."""
+        links = struct.pack("<I", 1) + struct.pack("<3I", 0x1C0532FA, 0x99, T["TXMT"])
+        gmnd = links + struct.pack("<II", 1, 0x7BA3838C) + s7("cGeometryNode") + struct.pack("<II", 0x7BA3838C, 12) + s7("cSGResource") + struct.pack("<II", 0, 2) + s7("my_gmnd") + bytes(200_000)
+        self.put("m.package", [(T["GMND"], 0x1C0532FA, 0x30, gmnd, True)])
+        need = [f for f in ccscan.scan(self.dl, FakeGame())["findings"] if f["kind"].startswith("missing")]
+        self.assertTrue(need and "my_gmnd" in json.dumps(need, ensure_ascii=False), need)
+
+
 class CheckRouteTests(TempCase):
     def setUp(self):
         super().setUp()

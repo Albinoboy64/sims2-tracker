@@ -18,16 +18,20 @@ Names become resource IDs the way the game does it (checked on downloaded custom
 CRC-32/MPEG-2 of it, group from a "##0x1C050000!" prefix when there is one (Sims2Tools' Hashes).
 It never changes, moves or deletes a file.
 """
+import array
 import hashlib
 import os
 import re
 import struct
+import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import dbpf
 from dbpf import qfs_decompress
 import face3d
 import knownmods
+import safefile
 
 T = {"BHAV": 0x42484156, "BCON": 0x42434F4E, "TTAB": 0x54544142, "TTAs": 0x54544173, "TRCN": 0x5452434E,
      "OBJf": 0x4F424A66, "OBJD": 0x4F424A44, "STR#": 0x53545223, "GLOB": 0x474C4F42, "TPRP": 0x54505250,
@@ -54,6 +58,17 @@ MAX_PART = 64 << 20       # a part bigger than this is hashed but not looked ins
 CACHE_VERSION = 1         # raise when read_package's record changes: older cached records are then read again
 SAVE_EVERY = 30           # seconds between saves of the per-file cache during a check (a Stop keeps what's done)
 STATES = ("ok", "broken", "wrong_game", "too_big")
+# How long the parts of a check take, for a progress bar that moves evenly (measured on a Ryzen 7 with an NVMe drive;
+# only the proportions matter). Reading from the drive and hashing let go of Python's lock, so packages are read
+# ahead on READERS threads: that helps most the first time, when the files come off the drive.
+READERS = max(2, min(8, (os.cpu_count() or 2)))
+COST_GAME_PACKAGE = 0.0015   # seconds to read the index of one of the game's packages
+COST_FILE = 0.002            # seconds per file in Downloads, read or not
+READ_RATE = 80e6             # bytes a second, reading packages that changed since the last check
+COST_FINDINGS = 0.0003       # seconds per package to work the findings out at the end
+INDEX_MAGIC = b"S2T-GAMEINDEX-1:"
+HEAD_ONLY = {T[k] for k in ("GMDC", "GMND", "CRES", "LIFO")}   # only their links and name are read: at the start
+HEAD = 16384              # bytes: room for the most links a file may have (500) and its name after them
 
 
 # ---------------------------------------------------------------- names -> resource IDs
@@ -444,13 +459,38 @@ class GameIndex:
     only an item with the same type, group and instance replaces one of the game's (`replaces`): a recolour's
     texture in its creator's own group never does, whatever its instance."""
 
-    def __init__(self, packages_fn):
-        self.packages_fn = packages_fn
+    def __init__(self, packages_fn, cache=None):
+        self.packages_fn, self.cache = packages_fn, cache
         self.loose2 = self.behaviour = self.scene = None
+        self._pkgs = self._sig = None
+        self._hit = False
+
+    def plan(self, progress=None):
+        """Lists the game's packages and, with a `cache` file that still matches them, loads the index from it.
+        Returns the seconds ready() will take, for the progress bar; `progress` follows the look at each package."""
+        self._pkgs = self.packages_fn()
+        if self.cache:
+            sig = hashlib.sha1()
+            for k, p in enumerate(self._pkgs):   # the name, size and time of each package: a patch changes them
+                if progress and k % 200 == 0:
+                    progress(k / len(self._pkgs))
+                try:
+                    st = os.stat(p)
+                except OSError:
+                    continue
+                sig.update(f"{p}|{st.st_size}|{st.st_mtime_ns};".encode("utf-8", "surrogatepass"))
+            self._sig = sig.hexdigest().encode()
+            self._hit = self._load()
+        return 0.0 if self._hit else COST_GAME_PACKAGE * len(self._pkgs)
 
     def ready(self, progress=None):
-        pkgs = self.packages_fn()
+        if self._pkgs is None:
+            self.plan()
+        if self._hit:
+            return self
+        pkgs = self._pkgs
         loose2, beh, scene = set(), set(), set()
+
         for k, p in enumerate(pkgs):
             if progress and k % 50 == 0:
                 progress(k / max(1, len(pkgs)))
@@ -458,14 +498,64 @@ class GameIndex:
                 for t, g, i, *_ in face3d._package_index(p):
                     if t in WANTED:
                         loose2.add((t << 32) | i)
-                        if t in BEHAVIOUR:
-                            beh.add((t << 64) | (g << 32) | i)
-                        else:
-                            scene.add((t << 64) | (g << 32) | i)
+                        (beh if t in BEHAVIOUR else scene).add((t << 64) | (g << 32) | i)
             except (OSError, ValueError, IndexError, struct.error):
                 continue
         self.loose2, self.behaviour, self.scene = loose2, beh, scene
+        if self.cache:
+            self._save()
         return self
+
+    def _save(self):
+        """The index as packed numbers: the type and the rest of each key apart, as the arrays hold 64 bits at most."""
+        def pack(keys):
+            hi, lo = array.array("I", (k >> 64 for k in keys)), array.array("Q", (k & 0xFFFFFFFFFFFFFFFF for k in keys))
+            return struct.pack("<I", len(keys)) + _le(hi) + _le(lo)
+        try:
+            loose = array.array("Q", self.loose2)
+            data = INDEX_MAGIC + self._sig + struct.pack("<I", len(loose)) + _le(loose) + pack(self.behaviour) + pack(self.scene)
+            safefile.write_bytes(self.cache, data)
+        except OSError:
+            pass   # only slower next time
+
+    def _load(self):
+        try:
+            with open(self.cache, "rb") as f:
+                d = f.read()
+        except OSError:
+            return False
+        try:
+            o = len(INDEX_MAGIC)
+            if d[:o] != INDEX_MAGIC or d[o:o + 40] != self._sig:
+                return False
+            o += 40
+
+            def arr(code, n):
+                nonlocal o
+                a = array.array(code)
+                a.frombytes(d[o:o + n * a.itemsize])
+                if len(a) != n:
+                    raise ValueError("cut short")
+                if sys.byteorder != "little":
+                    a.byteswap()
+                o += n * a.itemsize
+                return a
+
+            def count():
+                nonlocal o
+                n, = struct.unpack_from("<I", d, o); o += 4
+                return n
+            loose2 = set(arr("Q", count()))
+            sets = []
+            for _ in range(2):
+                n = count(); hi = arr("I", n); lo = arr("Q", n)
+                sets.append({(h << 64) | v for h, v in zip(hi, lo)})
+            if o != len(d):
+                return False
+        except (ValueError, struct.error):
+            return False
+        self.loose2, (self.behaviour, self.scene) = loose2, sets
+        return True
 
     def replaces(self, t, g, i):
         """True if the game has a scene-graph item with exactly this type, group and instance."""
@@ -476,6 +566,13 @@ class GameIndex:
 
     def changes(self, t, g, i):
         return ((t << 64) | (g << 32) | i) in self.behaviour
+
+
+def _le(a):
+    """An array's bytes, little-endian whatever the machine."""
+    if sys.byteorder != "little":
+        a = array.array(a.typecode, a); a.byteswap()
+    return a.tobytes()
 
 
 # ---------------------------------------------------------------- one Downloads folder
@@ -489,14 +586,60 @@ def _files(folder):
     return sorted(out, key=lambda p: os.path.relpath(p, folder).lower())
 
 
-def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache=None, save=None):
+def _skipped(low):
+    """True for a file the check notes by its name alone, without reading it."""
+    return low.endswith((".sims2pack",) + ARCHIVES + PROGRAMS + OFF) or ".package." in low or not low.endswith(".package")
+
+
+def plan(folder, cache=None, overlay=None, without=()):
+    """What scan() will do with this folder: the files in the game's load order with their sizes, which packages
+    must be read (not in `cache`, or changed since) and the seconds it should take, so a progress bar can move
+    evenly (a folder of new files takes far longer than one the cache already knows)."""
+    if not os.path.isdir(folder):
+        return {"exists": False, "pairs": [], "stats": {}, "read": [], "seconds": 0.0}
+    cache = cache if isinstance(cache, dict) else {}
+    skip = {os.path.normcase(r) for r in list(without) + list(overlay or {})}
+    pairs = [(p, os.path.relpath(p, folder)) for p in _files(folder)]
+    pairs = [(p, r) for p, r in pairs if os.path.normcase(r) not in skip] + [(p, r) for r, p in (overlay or {}).items()]
+    pairs.sort(key=lambda pr: pr[1].lower())   # the game's load order
+    elsewhere = {os.path.normcase(p) for p in (overlay or {}).values()}
+    stats, read, seconds, packages = {}, [], 0.0, 0
+    for path, rel in pairs:
+        try:
+            st = stats[path] = os.stat(path)
+        except OSError:
+            continue
+        seconds += COST_FILE
+        if _skipped(rel.lower()):
+            continue
+        packages += 1
+        old = cache.get(rel) if os.path.normcase(path) not in elsewhere else None
+        if not (isinstance(old, dict) and old.get("size") == st.st_size and old.get("mtime") == st.st_mtime_ns):
+            read.append(path)
+            seconds += st.st_size / READ_RATE
+    return {"exists": True, "pairs": pairs, "stats": stats, "read": read, "seconds": seconds + COST_FINDINGS * packages}
+
+
+def _read(path):
+    """read_package for a worker thread: ("ok", record) or ("oserror", the error)."""
+    try:
+        return "ok", read_package(path)
+    except MemoryError:
+        return "ok", {"state": "too_big"}
+    except OSError as e:
+        return "oserror", e
+
+
+def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache=None, save=None, planned=None):
     """A report on one Downloads folder. `game` is a ready GameIndex (or None to skip the game checks).
     A preview of the folder after an update: `overlay` {path inside Downloads: file elsewhere} adds files
     (or stands in for ones there) and `without` leaves files out, without changing anything on disk.
     `cache` {path inside Downloads: {"size", "mtime", "rec"}} holds what an earlier check read from each package;
     one whose size and modified time still match isn't read again (audit CS1). `save(cache)` is called every
-    SAVE_EVERY seconds, on Stop and at the end with the records for this folder (never for a preview)."""
-    rep = {"folder": folder, "exists": os.path.isdir(folder), "files": 0, "packages": 0, "size": 0, "findings": []}
+    SAVE_EVERY seconds, on Stop and at the end with the records for this folder (never for a preview).
+    `progress(fraction)` follows plan()'s estimate; `planned` is that plan, if the caller already made it."""
+    pl = planned or plan(folder, cache, overlay, without)
+    rep = {"folder": folder, "exists": pl["exists"], "files": 0, "packages": 0, "size": 0, "findings": []}
     if not rep["exists"]:
         return rep
     find = rep["findings"]
@@ -504,10 +647,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     def add(kind, level, files, detail, what, **extra):
         find.append({"kind": kind, "level": level, "files": files, "detail": detail, "what": what, **extra})
 
-    skip = {os.path.normcase(r) for r in list(without) + list(overlay or {})}
-    pairs = [(p, os.path.relpath(p, folder)) for p in _files(folder)]
-    pairs = [(p, r) for p, r in pairs if os.path.normcase(r) not in skip] + [(p, r) for r, p in (overlay or {}).items()]
-    pairs.sort(key=lambda pr: pr[1].lower())   # the game's load order
+    pairs = pl["pairs"]
     paths = [p for p, _ in pairs]
     rels = {p: r for p, r in pairs}
     rep["files"] = len(paths)
@@ -527,100 +667,103 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
         save = None                      # a preview: what's cached stays as the real folder has it
     from_elsewhere = {os.path.normcase(p) for p in (overlay or {}).values()}
     kept, saved_at = {}, time.monotonic()
-    for n, path in enumerate(paths):
-        if stop and stop():
-            if save:
+    total, done, shown = max(pl["seconds"], 1e-9), 0.0, time.monotonic()
+    pool = ThreadPoolExecutor(READERS)
+    reading = {p: pool.submit(_read, p) for p in pl["read"]}   # read ahead on several threads, used in load order
+    try:
+        for path in paths:
+            if stop and stop():
+                if save:
+                    save({**cache, **kept})
+                raise InterruptedError("stopped")
+            if save and time.monotonic() - saved_at > SAVE_EVERY:
                 save({**cache, **kept})
-            raise InterruptedError("stopped")
-        if save and time.monotonic() - saved_at > SAVE_EVERY:
-            save({**cache, **kept})
-            saved_at = time.monotonic()
-        if progress and n % 20 == 0:
-            progress(0.15 + 0.75 * n / max(1, len(paths)))
-        rel = rels[path]
-        low = rel.lower()
-        try:
-            st = os.stat(path)
-        except OSError:
-            continue
-        size = st.st_size
-        rep["size"] += size
-        if len(path) >= LONG_PATH:
-            add("long_path", "note", [rel], f"The whole path is {len(path)} characters long.",
-                "Windows programs as old as The Sims 2 may skip files with very long paths. Move it to a shorter folder or give it a shorter name.")
-        if low.endswith(".sims2pack"):
-            add("sims2pack", "problem", [rel], "A .sims2pack file is an installer package: the game doesn't read it from Downloads.",
-                "Install it with the Sims2Pack Clean Installer (it puts the real files where they belong), then remove the .sims2pack file.")
-            continue
-        if low.endswith(ARCHIVES):
-            add("archive", "problem", [rel], "The game can't read inside archives, so nothing in this one is in your game.",
-                "Unpack it (right-click → Extract All), keep the .package files in Downloads and remove the archive.")
-            continue
-        if low.endswith(PROGRAMS):
-            add("program", "problem", [rel], "Programs and game add-ons (.asi, .dll) don't work from Downloads.",
-                "Game fixes such as .asi and .dll files go in the game's TSBin folder (follow the mod's own instructions); other programs don't belong here.")
-            continue
-        if low.endswith(OFF) or ".package." in low:
-            add("off", "info", [rel], "This file is turned off: the game only reads files ending in .package.", "Nothing to do, unless you meant to use it.")
-            continue
-        if not low.endswith(".package"):
-            continue
-        rep["packages"] += 1
-        order[rel] = len(order)
-        mine = os.path.normcase(path) not in from_elsewhere
-        rec = None
-        old = cache.get(rel) if mine else None
-        if isinstance(old, dict) and old.get("size") == size and old.get("mtime") == st.st_mtime_ns:
-            try:
-                rec = _record(old.get("rec"))
-            except (TypeError, ValueError, KeyError, IndexError, AttributeError):
-                rec = None               # a damaged or unexpected cache entry: read the file again
-        if rec is None:
-            try:
-                raw_rec = read_package(path)
-            except MemoryError:
-                raw_rec = {"state": "too_big"}
-            except OSError as e:         # locked or gone for now: not cached, so the next check tries again
-                broken.append((rel, f"Windows couldn't read it ({e.strerror or e})."))
+                saved_at = time.monotonic()
+            st = pl["stats"].get(path)
+            if st is None:
                 continue
-            rec = _record(raw_rec)
-            if mine:
-                kept[rel] = {"size": size, "mtime": st.st_mtime_ns, "rec": raw_rec}
-        elif mine:
-            kept[rel] = old
-        state, why, digest, r = rec
-        if digest:
-            digests.setdefault(digest, []).append(rel)
-        if state == "broken":
-            broken.append((rel, why))
-            continue
-        if state == "wrong_game":
-            wrong_game.append(rel)
-            continue
-        if state == "too_big":
-            too_big.append(rel)
-            continue
-        pkgs.append(rel)
-        loc = local.setdefault(rel, set())
-        for t, i in r["loose"]:
-            keys_loose2.add((t, i))
-        loc.update(r["local"])
-        for t, g, i, d, name in r["beh"]:
-            behaviour.setdefault((t, g, i), []).append((rel, d, name))
-        for t, g, i, i2, d in r["scene"]:
-            scene.setdefault((t, g, i, i2), []).append((rel, d))
-        for guid, name in r["guids"]:
-            guids.setdefault(guid, []).append((rel, name))
-        needs.extend((rel, *x) for x in r["needs"])
-        big_tex.extend((rel, *x) for x in r["tex"])
-        big_mesh.extend((rel, *x) for x in r["mesh"])
-        if r["bad"]:
-            broken.append((rel, f"{r['bad']} of its parts can't be read."))
+            done += COST_FILE + (st.st_size / READ_RATE if path in reading else 0.0)
+            if progress and time.monotonic() - shown > 0.2:
+                progress(min(1.0, done / total)); shown = time.monotonic()
+            rel = rels[path]
+            low = rel.lower()
+            size = st.st_size
+            rep["size"] += size
+            if len(path) >= LONG_PATH:
+                add("long_path", "note", [rel], f"The whole path is {len(path)} characters long.",
+                    "Windows programs as old as The Sims 2 may skip files with very long paths. Move it to a shorter folder or give it a shorter name.")
+            if low.endswith(".sims2pack"):
+                add("sims2pack", "problem", [rel], "A .sims2pack file is an installer package: the game doesn't read it from Downloads.",
+                    "Install it with the Sims2Pack Clean Installer (it puts the real files where they belong), then remove the .sims2pack file.")
+                continue
+            if low.endswith(ARCHIVES):
+                add("archive", "problem", [rel], "The game can't read inside archives, so nothing in this one is in your game.",
+                    "Unpack it (right-click → Extract All), keep the .package files in Downloads and remove the archive.")
+                continue
+            if low.endswith(PROGRAMS):
+                add("program", "problem", [rel], "Programs and game add-ons (.asi, .dll) don't work from Downloads.",
+                    "Game fixes such as .asi and .dll files go in the game's TSBin folder (follow the mod's own instructions); other programs don't belong here.")
+                continue
+            if low.endswith(OFF) or ".package." in low:
+                add("off", "info", [rel], "This file is turned off: the game only reads files ending in .package.", "Nothing to do, unless you meant to use it.")
+                continue
+            if not low.endswith(".package"):
+                continue
+            rep["packages"] += 1
+            order[rel] = len(order)
+            mine = os.path.normcase(path) not in from_elsewhere
+            rec = None
+            old = cache.get(rel) if mine else None
+            if isinstance(old, dict) and old.get("size") == size and old.get("mtime") == st.st_mtime_ns:
+                try:
+                    rec = _record(old.get("rec"))
+                except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+                    rec = None               # a damaged or unexpected cache entry: read the file again
+            if rec is None:
+                got, raw_rec = (reading.pop(path).result() if path in reading else _read(path))
+                if got == "oserror":         # locked or gone for now: not cached, so the next check tries again
+                    broken.append((rel, f"Windows couldn't read it ({raw_rec.strerror or raw_rec})."))
+                    continue
+                rec = _record(raw_rec)
+                if mine:
+                    kept[rel] = {"size": size, "mtime": st.st_mtime_ns, "rec": raw_rec}
+            elif mine:
+                kept[rel] = old
+            state, why, digest, r = rec
+            if digest:
+                digests.setdefault(digest, []).append(rel)
+            if state == "broken":
+                broken.append((rel, why))
+                continue
+            if state == "wrong_game":
+                wrong_game.append(rel)
+                continue
+            if state == "too_big":
+                too_big.append(rel)
+                continue
+            pkgs.append(rel)
+            loc = local.setdefault(rel, set())
+            for t, i in r["loose"]:
+                keys_loose2.add((t, i))
+            loc.update(r["local"])
+            for t, g, i, d, name in r["beh"]:
+                behaviour.setdefault((t, g, i), []).append((rel, d, name))
+            for t, g, i, i2, d in r["scene"]:
+                scene.setdefault((t, g, i, i2), []).append((rel, d))
+            for guid, name in r["guids"]:
+                guids.setdefault(guid, []).append((rel, name))
+            needs.extend((rel, *x) for x in r["needs"])
+            big_tex.extend((rel, *x) for x in r["tex"])
+            big_mesh.extend((rel, *x) for x in r["mesh"])
+            if r["bad"]:
+                broken.append((rel, f"{r['bad']} of its parts can't be read."))
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     if save:
         save(kept)                       # only files still there: the cache never grows past the folder
 
     if progress:
-        progress(0.92)
+        progress(min(1.0, done / total))
     # ---- files the game can't use
     for rel, why in broken:
         add("broken", "problem", [rel], why, "Download it again from where you got it, or remove it. A damaged package can crash the game.")
@@ -808,6 +951,8 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
     rank = {"problem": 0, "note": 1, "info": 2}
     find.sort(key=lambda x: (rank[x["level"]], x["kind"], x["files"][0].lower() if x["files"] else ""))
     rep["counts"] = {lv: sum(1 for x in find if x["level"] == lv) for lv in rank}
+    if progress:
+        progress(1.0)
     return rep
 
 
@@ -975,7 +1120,14 @@ def _inspect(t, g, i, i2, stored, comp, rel, guids, needs, big_tex, big_mesh):
         if tris >= DETAILED_MESH:
             big_mesh.append((rel, face3d._sgname(d) or "", tris))
     if t in RCOL and t != T["TXTR"]:
-        d = data()
+        d = None
+        if t in HEAD_ONLY and not whole:
+            try:                         # the links and the name are at the start: big meshes aren't decompressed whole
+                d = data(HEAD)
+                rcol_links(d)
+            except (ValueError, IndexError, struct.error):
+                d = None
+        d = d if d is not None else data()
         links, _ = rcol_links(d)
         for lt, lg, li, li2 in links:
             if lt in SCENE:

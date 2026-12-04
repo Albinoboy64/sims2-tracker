@@ -101,7 +101,9 @@ class KnownMods(TempCase):
         self.assertEqual(len(notes), 2, notes)
         self.assertTrue(any("not Community Time by Nopke itself" in n for n in notes))
         self.assertTrue(any("Smarter EP Check by CJ" in n for n in notes))
-        self.assertEqual(knownmods.report_flags(rep), {"time_mod": True, "community": False, "timesync": True, "names": ["TimeSync by LD"]})
+        known = rep.get("known") or []
+        self.assertEqual([e["name"] for e in known if e.get("time_mod")], ["TimeSync by LD"])
+        self.assertTrue(any(e.get("timesync") for e in known) and not any(e.get("job") == "community time" for e in known))
 
     def test_nothing_known_means_nothing_new(self):
         package(os.path.join(self.tmp, "Downloads", "hair.package"), [(T["BHAV"], VEHICLE, 0x203B, bhav("Functional - Main"), False)])

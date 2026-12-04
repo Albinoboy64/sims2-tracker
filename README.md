@@ -41,11 +41,20 @@ Click **More info → Run anyway**.
 - **The layout:** everything the tracker can do is in the side bar on the left, in
   four groups (Playing, Family & love, Neighbourhood, Look after), with its key
   beside it. The neighbourhood switcher sits at the top of it and shows when each
-  neighbourhood was last backed up. Click **‹** at the bottom to make the bar
-  narrow; on smaller or scaled screens it is narrow by itself. On a screen at
-  least 1280 pixels wide, windows open beside the table instead of over it.
-- **Today (key Y):** when you last backed up (with Back up now), what happened
-  in the last session, who's up next with their plan, and birthdays coming up.
+  neighbourhood was last backed up; **‹** beside it makes the bar narrow, and on
+  smaller or scaled screens it is narrow by itself. Every tool fits without
+  scrolling down to 1280 × 640 (a 1080p screen at 150%). **Settings** and
+  **Help** (with the tours) are at the top right, and **Export** is above the
+  table. On a screen at least 1280 pixels wide, windows open beside the table
+  instead of over it.
+- **Today (key Y):** who you're playing now (with anyone in a bad mood), when you
+  last backed up (with Back up now), who's up next with their plan, birthdays
+  coming up, anything the Health check found and what happened in the last session.
+- **Live (key L):** every Sim on the lot you're playing, with their mood and
+  needs, updated every few seconds. The dot beside it in the side bar shows
+  whether it's on, waiting for the game, or needs setting up (it then shows the
+  steps); **Playing now** in the top bar opens it too. It needs TS2 Extender and
+  the Live link.
 - **Ctrl+K** finds anything: a tool, a window's tab, a Settings section, a Sim,
   a household or a lot. **/** jumps to Sim search.
 - **← Back** goes back through windows and the full views (map, family tree,
@@ -303,6 +312,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   challenge (worth no points unless you give them some), so they never change a
   legacy score. One challenge runs per household; two legacy families
   in one neighbourhood each get their own, with its own founder.
+- **Legacy family** (a tab in Challenges): your legacy family in one place,
+  with every generation, each generation's heir and the household's score.
 - **Counted from your saves:** generations, household funds (money only: lot
   value isn't in the save), family friends, lifetime wants that came true, top
   of a career, deaths and graves, babies of close relatives, the kinds of NPC
@@ -349,8 +360,6 @@ shows its description, and Lots shows the neighbourhood's own story.
   Sim you looked at; each card's **⋯** opens, centres, shows life stages or marks
   the heir. Switch to **👑 Legacy**, pick a founder and see every generation, mark
   each generation's heir, and save the tree as a picture.
-- **⭐ Legacy:** your legacy family in one place: every generation, each
-  generation's heir, and the score of its household's challenge.
 - **Relationships:** couples first, then crushes, love triangles, best
   friends, enemies and Sims without friends, with jump chips, a household filter,
   the Baby Planner for each couple and Find a partner for Sims with no friends.
@@ -719,11 +728,11 @@ each version and backup is kept.
   phone view stops answering it for an hour (the icons a phone asks for by
   itself don't count, since 7.02).
 
-- **⬇ Export** downloads the neighbourhood as an Excel spreadsheet, in the
+- **Export ▾** (above the table) downloads the neighbourhood as an Excel spreadsheet, in the
   classic tracking-spreadsheet layout (or the PleasantSims rotation layout, from
   Rotation).
 - A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
-- **? Help** explains everything inside the app, in the same groups as the side bar, with a search box.
+- **? Help** (top right) explains everything inside the app, in the same groups as the side bar, with a search box. Its **Tours** button has a short tour for each part.
 
 ## Your data
 
@@ -1358,7 +1367,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   listed as "too big to check"). What it read from each file is kept in
   `data\ccscan_cache-<n>.json` (by path, size and modified time) and reused while
   the file is unchanged, saved every 30 seconds so Stop keeps what's done; the
-  update preview reads only the update's own files. The record of Downloads that
+  update preview reads only the update's own files. Since 7.38 the game's own
+  index (about 4,400 packages, 6-7 seconds to read) is kept in
+  `data\game_index.bin` and read again only when a package's name, size or time
+  changes, so a check with nothing new takes about a second; new packages are read
+  ahead on several threads, big meshes are read only as far as their list of parts
+  (the same result, 1.7× faster), and the progress bar is weighted by each step's
+  real time (bytes still to read, packages to look over). The record of Downloads that
   put aside, Undo and mod-list backups make reuses each unchanged file's SHA-256
   (`data\sha256_cache-<n>.json`). Put aside and Undo show progress, put aside can
   be stopped until the first file moves (Undo can't: halfway, Downloads would be

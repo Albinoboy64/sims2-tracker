@@ -432,7 +432,8 @@ body.panel-open .drawer { transform: none; visibility: visible; transition: tran
 .d-title p { margin: 3px 0 0; color: var(--muted); font-size: 0.8125rem; }
 .x { background: none; border: 0; color: var(--muted); font-size: 1.5rem; line-height: 1; padding: 2px 8px; border-radius: 6px; align-self: flex-start; }
 .x:hover { background: var(--hh); color: var(--ink); }
-.d-actions { display: flex; gap: 8px; padding: 0 18px 4px; flex-wrap: wrap; }
+.d-actions { display: flex; gap: 6px; padding: 0 18px 4px; flex-wrap: wrap; }
+.d-actions .btn.small { padding-inline: 8px; }
 .d-actions:empty { display: none; }
 .tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 14px 0; border-bottom: 1px solid var(--line); }   /* big text: a second row, never hidden tabs */
 .tabs:empty { display: none; }
@@ -1464,6 +1465,13 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   .switcher { margin-bottom: 0; }
   .sw-img img, .sw-img .ph { height: 26px; }
 }
+@media (max-height: 820px) {   /* the window's header gives its room to the content in short windows */
+  .d-head { padding: 10px 18px 6px; gap: 12px; }
+  .d-head .face { width: 44px; height: 44px; }
+  .d-title p { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  #dTabs { padding-top: 2px; }
+  #dTabs .tab { padding-block: 6px; }
+}
 @media (max-height: 700px) {
   .rail-item { min-height: 25px; padding-block: 1px; }
   .rail-head { padding: 5px 10px 1px; line-height: 1.3; }
@@ -1471,7 +1479,6 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   .rail, .rail-group { gap: 0; }
 }
 .rail-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 36px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); cursor: pointer; }
-.rail-icon .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #railFold { color: var(--muted); }
 :root[data-rail-mini] #railFold .ic { transform: scaleX(-1); }
 .switcher { display: flex; gap: 2px; margin-bottom: var(--sp1); }
@@ -1569,12 +1576,12 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   <div class="search">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <label class="sr" for="q">Search</label>
-    <input type="search" id="q" placeholder="Search Sims…  (/)" title="Search by name, career, Lifetime Want, turn-ons, badges, notes and more. Press / to jump here, or Ctrl+K to find anything." autocomplete="off">
+    <input type="search" id="q" placeholder="Search Sims…  (/)" title="Search names, careers, wants, turn-ons, notes and more (/ or Ctrl+K)" autocomplete="off">
   </div>
   <div class="status"><span class="dot idle" id="dot"></span><span id="status" role="status">Starting…</span><span id="stClock" class="st-more"></span>
       <button class="btn small" id="saveWait" type="button" hidden title="A new save arrived while you were busy in the table">New save · show</button></div>
 <div class="sr" id="saveSay" role="status" aria-live="polite"></div>
-  <button class="btn small upd-chip" id="updChip" type="button" hidden title="A new version of the tracker is ready. Click for what's new and to update.">Update ready</button>
+  <button class="btn small upd-chip" id="updChip" type="button" hidden title="A new version is ready: see what's new and update">Update ready</button>
   <div class="top-tools">
     <button class="rail-icon" id="settingsBtn" type="button" title="Settings: game folders, your data, and closing the tracker" aria-label="Settings"><span class="ic-slot" data-ic="settings" aria-hidden="true"></span></button>
     <button class="rail-icon" id="helpBtn" type="button" title="Help and tours (?)" aria-label="Help"><span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span></button>
@@ -1587,32 +1594,32 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
       <button class="rail-icon" id="railFold" type="button" title="Fold the side bar to icons" aria-label="Fold the side bar" aria-pressed="false"><span class="ic-slot" data-ic="chevron_left" aria-hidden="true"></span></button>
     </div>
     <div class="rail-group" role="group" aria-label="Playing"><div class="rail-head" aria-hidden="true">Playing</div>
-      <button class="rail-item" id="todayBtn" type="button" title="Who's playing now, who's up next, birthdays soon and anything worth a look"><span class="ic-slot" data-ic="calendar" aria-hidden="true"></span><span class="lbl">Today</span><kbd aria-hidden="true">Y</kbd></button>
+      <button class="rail-item" id="todayBtn" type="button" title="Playing now, up next, birthdays soon and anything worth a look"><span class="ic-slot" data-ic="calendar" aria-hidden="true"></span><span class="lbl">Today</span><kbd aria-hidden="true">Y</kbd></button>
       <button class="rail-item" id="liveBtn" type="button" title="Live: your Sims' mood and needs while you play a lot (L)"><span class="ic-slot" data-ic="live" aria-hidden="true"></span><span class="lbl">Live</span><span class="live-state" aria-hidden="true"></span><kbd aria-hidden="true">L</kbd></button>
       <button class="rail-item" id="rotBtn" type="button" title="Which household to play next, and how long to play them"><span class="ic-slot" data-ic="arrow_repeat_all" aria-hidden="true"></span><span class="lbl">Rotation</span><span class="nextchip" id="rotNext"></span><span class="badge soft" id="rotBadge"></span><kbd aria-hidden="true">R</kbd></button>
       <button class="rail-item" id="bdayBtn" type="button" hidden title="Who grows up next"><span class="ic-slot" data-ic="gift" aria-hidden="true"></span><span class="lbl">Birthdays</span><span class="badge soft" id="bdayBadge"></span></button>
       <button class="rail-item" id="recentBtn" type="button" title="Everything that has changed in this neighbourhood, newest first"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Timeline</span><kbd aria-hidden="true">N</kbd></button>
-      <button class="rail-item" id="chalBtn" type="button" title="Legacy and your own challenges, scored from your saves, and your legacy family's heirs"><span class="ic-slot" data-ic="trophy" aria-hidden="true"></span><span class="lbl">Challenges</span><kbd aria-hidden="true">E</kbd></button>
+      <button class="rail-item" id="chalBtn" type="button" title="Legacy and your own challenges, scored from your saves"><span class="ic-slot" data-ic="trophy" aria-hidden="true"></span><span class="lbl">Challenges</span><kbd aria-hidden="true">E</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Family &amp; love"><div class="rail-head" aria-hidden="true">Family &amp; love</div>
       <button class="rail-item" id="treeBtn" type="button" title="Family trees, including the legacy view"><span class="ic-slot" data-ic="organization" aria-hidden="true"></span><span class="lbl">Family Tree</span><kbd aria-hidden="true">T</kbd></button>
       <button class="rail-item" id="relBtn" type="button" title="Couples, crushes, best friends and enemies"><span class="ic-slot" data-ic="people" aria-hidden="true"></span><span class="lbl">Relationships</span><kbd aria-hidden="true">O</kbd></button>
-      <button class="rail-item" id="babyBtn" type="button" title="Pick any two Sims and see what their children's hair, eyes and skin could be"><span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Baby Planner</span><kbd aria-hidden="true">B</kbd></button>
-      <button class="rail-item" id="facesBtn" type="button" title="See any adult or elder Sim's face in 3D, as the game saved it"><span class="ic-slot" data-ic="eye" aria-hidden="true"></span><span class="lbl">3D Faces</span><kbd aria-hidden="true">F</kbd></button>
-      <button class="rail-item" id="partnerBtn" type="button" title="A partner for a single Sim: turn-on matches and what their children could look like"><span class="ic-slot" data-ic="heart" aria-hidden="true"></span><span class="lbl">Find a Partner</span><kbd aria-hidden="true">P</kbd></button>
+      <button class="rail-item" id="babyBtn" type="button" title="What two Sims' children could look like"><span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Baby Planner</span><kbd aria-hidden="true">B</kbd></button>
+      <button class="rail-item" id="facesBtn" type="button" title="Any adult or elder Sim's face in 3D, as saved"><span class="ic-slot" data-ic="eye" aria-hidden="true"></span><span class="lbl">3D Faces</span><kbd aria-hidden="true">F</kbd></button>
+      <button class="rail-item" id="partnerBtn" type="button" title="A partner for a single Sim, with turn-on matches"><span class="ic-slot" data-ic="heart" aria-hidden="true"></span><span class="lbl">Find a Partner</span><kbd aria-hidden="true">P</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Neighbourhood"><div class="rail-head" aria-hidden="true">Neighbourhood</div>
-      <button class="rail-item" id="mapBtn" type="button" title="A map of the neighbourhood drawn from your save, with who lived where over time"><span class="ic-slot" data-ic="map" aria-hidden="true"></span><span class="lbl">Map</span><kbd aria-hidden="true">M</kbd></button>
+      <button class="rail-item" id="mapBtn" type="button" title="The neighbourhood map, with who lived where over time"><span class="ic-slot" data-ic="map" aria-hidden="true"></span><span class="lbl">Map</span><kbd aria-hidden="true">M</kbd></button>
       <button class="rail-item" id="lotsBtn" type="button" hidden title="Every lot: who lives where, community lots, apartments and more"><span class="ic-slot" data-ic="building" aria-hidden="true"></span><span class="lbl">Lots</span></button>
       <button class="rail-item" id="picsBtn" type="button" title="Snapshots from Storytelling mode and family albums"><span class="ic-slot" data-ic="image" aria-hidden="true"></span><span class="lbl">Album</span><kbd aria-hidden="true">A</kbd></button>
       <button class="rail-item" id="statsBtn" type="button" title="Charts and records: money, population, life events and more"><span class="ic-slot" data-ic="data_bar_vertical" aria-hidden="true"></span><span class="lbl">Stats</span><kbd aria-hidden="true">S</kbd></button>
       <button class="rail-item" id="guidesBtn" type="button" title="Graveyard, careers and Iconic Sims"><span class="ic-slot" data-ic="book" aria-hidden="true"></span><span class="lbl">Guides</span><kbd aria-hidden="true">G</kbd></button>
-      <button class="rail-item" id="famousBtn" type="button" hidden title="Iconic Sims: the fan favourites, their stories and the fan memes about them, and this neighbourhood's own stars (I)"><span class="ic-slot" data-ic="star" aria-hidden="true"></span><span class="lbl">Iconic</span><kbd aria-hidden="true">I</kbd></button>
+      <button class="rail-item" id="famousBtn" type="button" hidden title="Iconic Sims: fan favourites and this neighbourhood's own stars (I)"><span class="ic-slot" data-ic="star" aria-hidden="true"></span><span class="lbl">Iconic</span><kbd aria-hidden="true">I</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Look after"><div class="rail-head" aria-hidden="true">Look after</div>
       <button class="rail-item" id="healthBtn" type="button" title="Looks for damage in this neighbourhood's save. It never changes anything."><span class="ic-slot" data-ic="shield_checkmark" aria-hidden="true"></span><span class="lbl">Health check</span><span class="badge" id="healthBadge"></span><kbd aria-hidden="true">H</kbd></button>
-      <button class="rail-item" id="ccBtn" type="button" title="Check, tidy and update your Downloads folder. Nothing changes until you click, and changes can be undone."><span class="ic-slot" data-ic="puzzle_piece" aria-hidden="true"></span><span class="lbl">Custom content</span><kbd aria-hidden="true">C</kbd></button>
-      <button class="rail-item" id="verBtn" type="button" title="Back up a neighbourhood, swap in another version, or put a backup back"><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
+      <button class="rail-item" id="ccBtn" type="button" title="Check, tidy and update your Downloads folder, with Undo"><span class="ic-slot" data-ic="puzzle_piece" aria-hidden="true"></span><span class="lbl">Custom content</span><kbd aria-hidden="true">C</kbd></button>
+      <button class="rail-item" id="verBtn" type="button" title="Back up, swap in another version, or restore a backup"><span class="ic-slot" data-ic="archive" aria-hidden="true"></span><span class="lbl">Versions &amp; backups</span><kbd aria-hidden="true">V</kbd></button>
     </div>
   </nav>
   <div class="ctx export-menu" id="exportMenu" role="menu" aria-label="Export" hidden>
@@ -1969,14 +1976,15 @@ const TOURS = {
     {at: "#dActions", title: "Quick actions", text: "Rate their looks, mark them as their generation's <b>👑 Heir</b>, find them a partner or open their household. <b>⋯</b> has Similar faces and the family tree."},
     {at: "#dTabs", title: "Tabs", text: "<b>Overview</b> (goals, work, love and their next promotion), <b>Relationships</b>, <b>Notes</b> and <b>History</b>, which has a Story view of their life."},
     {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career, turn-ons, talent badges, hobbies, illness and more."}]},
-  playing: {icon: "arrow_repeat_all", title: "Rotation & Timeline", about: "Who to play next, what changed, birthdays and challenges", steps: [
+  playing: {icon: "arrow_repeat_all", title: "Rotation & Timeline", about: "Who to play next, what changed, challenges and live play", steps: [
     {at: "#rotBtn", title: "Rotation", text: "Which household to play next, and for how long. The tracker notices who you played and moves the rotation on by itself."},
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, or leave some out. The household up next shows each Sim's wants and fears from their last save. <b>Birthdays</b> is a tab here too."},
     {at: "#recentBtn", title: "Timeline", text: "Everything that changed, newest first: births, deaths, promotions, new couples, moves and your album photos on the day they were taken."},
     {at: "#chalBtn", title: "Challenges", text: "Run the Legacy Challenge or your own for a household, scored from your saves; every point says where it came from. With the <b>Live link</b> (Custom content → Game mods), Sim Shrink visits, reloads and Re-Nu-You changes count by themselves as you play."},
-    {at: "#status", title: "Playing now", text: "With TS2 Extender and the Live link, this line shows which household you're playing, on which lot, and the game's clock. A Sim on that lot shows their needs and mood as you play."}]},
+    {go: tourPanel({kind: "challenge", tab: "legacy"}), at: "#dTabs", title: "Legacy family", text: "Follow your legacy family: every generation and each generation's heir. Its score is on the Challenges tab."},
+    {go: () => closePanel(), at: "#status", title: "Playing now", text: "With TS2 Extender and the Live link, this line shows which household you're playing, on which lot, and the game's clock. Click it for Live."},
+    {at: "#liveBtn", title: "Live", text: "Every Sim on the lot you're playing, with mood and needs. The dot shows whether it's on or needs setting up."}]},
   family: {icon: "people", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
-    {go: () => openPanel({kind: "challenge", tab: "legacy"}), at: "#dTabs", title: "Legacy family", text: "Follow your legacy family: every generation and each generation's heir. Its score is on the Challenges tab."},
     {at: "#treeBtn", title: "Family tree", text: "Anyone's family tree. Click a Sim for their page, or ⤢ for their own tree."},
     {at: "#relBtn", title: "Relationships", text: "Couples, crushes, best friends and enemies across the whole neighbourhood."},
     {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "Baby Planner", text: "Pick any two Sims to see their children: the chances for hair, eyes and skin by the game's own rules, and <b>3D faces</b> of a possible child from toddler to elder. ⤢ opens a bigger face you can turn and save."},
@@ -2005,7 +2013,8 @@ const WHATS_NEW = [
   ["7.38", ["New Live page (key L): every Sim on the lot you're playing, with mood and needs, in one place. A dot beside it in the side bar shows whether it's on or needs setting up, and Playing now in the top bar opens it.",
             "Today starts with who you're playing now, then who's up next, birthdays and anything worth a look.",
             "A tidier side bar that fits small windows and large text without scrolling: Legacy is now a tab in Challenges, Export sits above the table, and Settings and Help (with the tours) are at the top right.",
-            "Settings no longer scrolls sideways, and long dialogs such as Tours keep their buttons in view."],
+            "Settings no longer scrolls sideways, and long dialogs such as Tours keep their buttons in view.",
+            "The custom content check is much quicker: with nothing new in Downloads it takes about a second instead of several, and its progress bar now moves evenly."],
     [{at: "#liveBtn", title: "Live", text: "Your Sims on the lot right now, with mood and needs. The dot shows whether it's on or needs setting up."},
      {go: () => openPanel({kind: "challenge", tab: "legacy"}), at: "#dTabs", title: "Legacy family", text: "Legacy is a tab in Challenges now: generations, heirs and the score together."},
      {go: () => closePanel(), at: ".top-tools", title: "Settings and Help", text: "Always at the top right. The tours are in Help."}]],

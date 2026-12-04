@@ -6,7 +6,7 @@ import json
 import os
 import time
 
-from helpers import T, TempCase, bhav, gzps, objd, package
+from helpers import T, TempCase, bhav, gzps, objd, package, wait_for
 
 import cc
 import ccscan
@@ -268,7 +268,7 @@ class Routes(TempCase):
         for action in ("aside", "undo"):
             self.assertEqual(self.req({"instance": self.inst, "action": action, "files": [rel]})[0], 409)
         self.assertTrue(os.path.exists(os.path.join(self.dl, rel)))
-        self.assertEqual(self.httpd.app.mods_jobs, {}, "a refusal leaves no job behind")
+        wait_for(lambda: self.httpd.app.mods_jobs == {}, "a refusal leaving no job behind")
         self.assertEqual(self.req({"instance": self.inst, "action": "stop"}), (200, {"ok": True}), "Stop is always fine")
 
     def test_stopped_before_anything_moved(self):
@@ -282,7 +282,7 @@ class Routes(TempCase):
         finally:
             modchanges.Changes.put_aside = real
         self.assertEqual((code, r["moved"], r["stopped"]), (200, 0, True))
-        self.assertEqual(self.httpd.app.mods_jobs, {})
+        wait_for(lambda: self.httpd.app.mods_jobs == {}, "the job let go (just after the reply)")
 
     def test_backup_stop(self):
         self.assertEqual(self.req({"instance": self.inst, "action": "backup_stop"}, "/api/ccarchive"), (200, {"ok": True}))

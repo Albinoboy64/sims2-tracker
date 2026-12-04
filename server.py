@@ -2201,16 +2201,25 @@ class Handler(BaseHTTPRequestHandler):
         job = self.app.ccjobs[inst_id]
 
         def prog(p):
-            job["progress"] = round(p, 3)
+            job["progress"] = round(min(p, 0.99), 3)
         try:
             prog(0.01)
-            game = ccscan.GameIndex(cc.GameParts._packages).ready(lambda p: prog(0.15 * p))
-            rep = ccscan.scan(folder, game, prog, stop=lambda: job.get("stop"),
-                              cache=self._cc_cache(inst_id, folder), save=self._cc_cache_saver(inst_id, folder))
+            # the bar moves with the real work: each part's share is its estimated time (the game's own index takes
+            # seconds the first time and moments after; new packages take far longer than ones read before)
+            game, cache = self._game_index(), self._cc_cache(inst_id, folder)
+            names = {h["folder"]: h["name"] for h in self.store.hoods() if h["instance"] == inst_id}
+            # looking over the game's packages is most of a check when its index is kept, a sliver when it isn't
+            first = 0.01 + (0.8 if os.path.exists(game.cache) else 0.1)
+            t_game = game.plan(lambda p: prog(0.01 + p * (first - 0.01)))
+            planned = ccscan.plan(folder, cache)
+            t_scan, t_used = planned["seconds"], (0.1 + 0.08 * len(names)) if planned["exists"] else 0.0
+            total, rest = max(t_game + t_scan + t_used, 1e-6), 0.99 - first
+            game.ready(lambda p: prog(first + rest * p * t_game / total))
+            rep = ccscan.scan(folder, game, lambda p: prog(first + rest * (t_game + p * t_scan) / total), stop=lambda: job.get("stop"),
+                              cache=cache, save=self._cc_cache_saver(inst_id, folder), planned=planned)
             if rep.get("exists"):   # who'd notice if a file went: Sims wearing its parts, lots with its objects
-                prog(0.95)
+                prog(first + rest * (t_game + t_scan) / total)
                 location = os.path.dirname(folder)
-                names = {h["folder"]: h["name"] for h in self.store.hoods() if h["instance"] == inst_id}
                 try:
                     used = ccdeps.dependents(location, ccdeps.downloads_index(folder), names)
                 except Exception:  # noqa: BLE001 - the check itself still stands
@@ -2379,7 +2388,7 @@ class Handler(BaseHTTPRequestHandler):
             overlay = {rel: pkg for it in items for rel, pkg in it["replace"] + it["add"]}
             problems = []
             if overlay:
-                game = ccscan.GameIndex(cc.GameParts._packages).ready()
+                game = self._game_index().ready()
                 cache = self._cc_cache(inst_id, folder)   # only the update's own files are read (audit CS3)
                 before = {(f["kind"], tuple(f["files"])) for f in ccscan.scan(folder, game, stop=stopped, cache=cache)["findings"]
                           if f["level"] == "problem"}
@@ -2616,6 +2625,10 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("Putting custom content aside failed")
             return self._send(500, {"error": f"Windows wouldn't let the tracker move a file ({e.strerror or e}). Close anything using it and try again."})
         return self._send(200, {"moved": moved, **self._mods_status(inst_id)})
+
+    def _game_index(self):
+        """The game's own resources for the custom content check, kept in a file until the game's packages change."""
+        return ccscan.GameIndex(cc.GameParts._packages, cache=os.path.join(self.watcher.data_dir, "game_index.bin"))
 
     def _cc_saved(self, inst_id):
         return os.path.join(self.watcher.data_dir, "cc-checks", f"{int(inst_id)}.json")

@@ -1875,10 +1875,6 @@ class Store:
 
         stamps = [st for st, *_ in rows]
 
-        def row_before(t):
-            i = bisect.bisect_left(stamps, t - 2)
-            return rows[i - 1][1] if i > 0 else None
-
         def row_after(t):
             i = bisect.bisect_left(stamps, t - 2)
             return rows[i][1] if i < len(rows) else None

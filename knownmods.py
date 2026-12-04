@@ -135,12 +135,3 @@ def findings(known, order):
                        + (f" ({', '.join(named)})" if named else "") + ", so it was made for a pack this copy doesn't have. That part of it does nothing here.")
         out.append(("known_mod", "info", e["files"], detail, m["tracker"], {"items": ["Game part " + x for x in e["missing"][:12]]} if e["missing"] else {}))
     return out
-
-
-def report_flags(report):
-    """From a saved custom content check: {"time_mod": bool, "community": bool, "timesync": bool, "names": [...]}."""
-    known = (report or {}).get("known") or []
-    return {"time_mod": any(e.get("time_mod") for e in known),
-            "community": any(e.get("job") == "community time" for e in known),
-            "timesync": any(e.get("timesync") for e in known),
-            "names": [e["name"] for e in known if e.get("time_mod")]}
