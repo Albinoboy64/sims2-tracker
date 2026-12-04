@@ -117,7 +117,7 @@
       ok(cols() === before && !qa("#grid .simlink").some(b => b.firstChild.textContent === "Tina"), "Back to the usual view didn't reset");
     });
 
-    const tools = ["rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn",
+    const tools = ["liveBtn", "chalBtn", "rotBtn", "recentBtn", "bdayBtn", "treeBtn", "relBtn", "babyBtn", "partnerBtn", "picsBtn", "statsBtn",
                    "guidesBtn", "lotsBtn", "mapBtn", "famousBtn", "ccBtn", "healthBtn", "verBtn", "settingsBtn", "helpBtn"];
     for (const id of tools) {
       await check(`${(q("#" + id).getAttribute("aria-label") || (q("#" + id).querySelector(".lbl") || q("#" + id).childNodes[0]).textContent).replace(/[^ -~]/g, "").trim()} opens, shows every tab and closes`, async () => {
@@ -160,7 +160,7 @@
     });
 
     await check("keyboard shortcuts open their tools", async () => {
-      for (const [k, kind] of [["i", "guides"], ["l", "lots"], ["r", "rotation"], ["?", "help"]]) {
+      for (const [k, kind] of [["i", "guides"], ["l", "live"], ["r", "rotation"], ["?", "help"]]) {
         key(k);
         await until(() => panel?.kind === kind, `${k} to open ${kind}`);
         await closeAll();
@@ -176,7 +176,7 @@
     await check("v6.84: Back goes across windows and full views, with the tab you were on", async () => {
       openPanel({kind: "guides", tab: "careers"});
       await until(() => panel?.kind === "guides", "Guides");
-      key("l");
+      openPanel({kind: "lots"});
       await until(() => panel?.kind === "lots", "Lots");
       ok(!q("#dNav").hidden && /Guides/.test(q("#dBackTo").textContent), "no Back to Guides on Lots");
       q("#lotsMap").click();
@@ -278,7 +278,10 @@
       await until(() => panel?.kind === "rotation" && panel.tab === "bdays", "an old Birthdays link opening the tab");
       await closeAll();
       key("l");
-      await until(() => panel?.kind === "lots", "l to open Lots");
+      await until(() => panel?.kind === "live", "l to open Live");
+      await closeAll();
+      openPanel({kind: "lots"});
+      await until(() => panel?.kind === "lots", "Lots");
       ok(q('#rail [data-rgo="map"]') && q("#mapBtn").getAttribute("aria-current") === "page", "Lots isn't listed with the map");
       await closeAll();
       for (const [k, kind] of [["o", "rels"], ["v", "versions"], ["y", "today"]]) {
@@ -525,24 +528,28 @@
       await closeAll();
     });
 
-    await check("v6.87: the Legacy page: a founder chosen with a confirm and Undo, Tree, Heirs and Score", async () => {
+    await check("7.38: Challenges' Legacy family tab: a founder chosen with a confirm and Undo, generations, heirs and the score", async () => {
       const was = data.prefs?.legacy_founder || null;
       const parent = data.sims.find(x => x.playable && !x.dead && (x.tree?.children || []).length);
       ok(parent, "no parent in the scratch saves");
       await setPref("legacy_founder", null); await refresh(true);
-      q("#legacyBtn").click();
-      await until(() => panel?.kind === "legacy" && q("#legacyPick"), "the Legacy page asking for a founder");
+      ok(!q("#legacyBtn"), "Legacy still has its own side bar item");
+      q("#chalBtn").click();
+      await until(() => panel?.kind === "challenge" && q('#dTabs [data-tab="legacy"]'), "Challenges with a Legacy family tab");
+      q('#dTabs [data-tab="legacy"]').click();
+      await until(() => q("#legacyPick"), "the Legacy family tab asking for a founder");
       q("#legacyPick").value = parent.guid; q("#legacyPick").dispatchEvent(new Event("change"));
       await until(() => q("#ask").open, "the founder confirm");
       q("#askOk").click();
       await until(() => data.prefs?.legacy_founder === parent.guid, "the founder saved");
       await until(() => qa("#toast .toast-act").some(b => b.textContent === "Undo"), "Undo after choosing a founder");
-      eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["tree", "heirs", "score"], "the Legacy tabs");
-      await until(() => /Generation 2/.test(q("#dBody").textContent), "the generations on Tree");
-      panel.tab = "heirs"; renderPanel();
+      eq(qa("#dTabs .tab").map(t => t.dataset.tab), ["list", "legacy"], "the Challenges tabs");
+      eq(q("#chalBtn").getAttribute("aria-current"), "page", "Challenges isn't marked in the side bar");
+      await until(() => /Generation 2/.test(q("#dBody").textContent), "the generations");
       await until(() => q("#dBody .heir-gen [data-heir]"), "a heir button");
-      panel.tab = "score"; renderPanel();
-      await until(() => q("#dBody [data-chal], #dBody [data-chal-start]") || /isn't in this save/.test(q("#dBody").textContent), "the Score tab");
+      ok(q("#dBody [data-chal], #dBody [data-chal-start]") || /None/.test(q("#dBody .facts").textContent), "the score");
+      openPanel({kind: "legacy"}); await sleep(50);
+      ok(panel.kind === "challenge" && panel.tab === "legacy", "an old Legacy link doesn't open the tab");
       qa("#toast .toast-act").find(b => b.textContent === "Undo")?.click();
       await setPref("legacy_founder", was); await refresh(true);
       await closeAll();
@@ -705,8 +712,8 @@
 
     await check("R7: every side bar tool closes with Esc and puts focus back on its button", async () => {
       await closeAll();
-      const skip = new Set(["toursBtn", "exportBtn", "railFold"]);   // a native dialog, a menu and the fold button
-      const items = qa("#rail .rail-item, #rail .rail-icon").filter(b => /Btn$/.test(b.id) && b.getClientRects().length && !skip.has(b.id) && !b.closest("[hidden]"));
+      const skip = new Set(["railFold"]);   // the fold button
+      const items = qa("#rail .rail-item, .top-tools .rail-icon").filter(b => /Btn$/.test(b.id) && b.getClientRects().length && !skip.has(b.id) && !b.closest("[hidden]"));
       ok(items.length >= 15, `only ${items.length} side bar tools found`);
       for (const b of items) {
         b.focus(); b.click();
@@ -1300,8 +1307,34 @@
       ok(q("#grid"), "the table didn't come back");
     });
 
-    await check("the tours menu opens from the corner and starts a tour", async () => {
-      q("#toursBtn").click();
+    await check("7.38: Live shows every Sim on the lot, Playing now opens it, Today leads with it", async () => {
+      await closeAll();
+      const f = data.families.find(x => x.household && x.lot && x.members.length);
+      const was = [liveNow, playingNow, gameOpen, data.status, progress];
+      gameOpen = true; data.status = "live"; progress = null;
+      liveNow = {hood: current, household: {id: f.id, name: f.name}, lot: f.lot, sims: Object.fromEntries(f.members.map((g, i) => [g, {mood: i ? 40 : -60, needs: {}}]))};
+      playingNow = {where: "lot", hood: current, family: f.id, lot: f.lot};
+      try {
+        liveRail(); setStatus();
+        eq(q("#liveBtn").dataset.live, "on", "the side bar doesn't show Live as on");
+        ok(q("#status [data-open-live]"), "Playing now in the top bar isn't a link to Live");
+        q("#status [data-open-live]").click();
+        await until(() => panel?.kind === "live" && qa("#dBody .live-sim").length, "the Live panel with Sims");
+        eq(qa("#dBody .live-sim").length, f.members.filter(g => simsByGuid().get(g)).length, "not every Sim on the lot is shown");
+        ok(q("#dBody .live-mood.low"), "a Sim in a bad mood isn't marked");
+        openPanel({kind: "today"});
+        await until(() => q("#dBody h3.sec")?.textContent === "Playing now" && q("#dBody [data-open-live]"), "Today leading with Playing now");
+      } finally {
+        [liveNow, playingNow, gameOpen, data.status, progress] = was; liveRail(); setStatus();
+      }
+      await closeAll();
+    });
+
+    await check("the tours menu opens from Help and starts a tour", async () => {
+      ok(!q("#toursBtn"), "Tours still has its own button");
+      q("#helpBtn").click();
+      await until(() => panel?.kind === "help" && q("#dActions [data-tours]"), "Help with a Tours button");
+      q("#dActions [data-tours]").click();
       await until(() => q("#ask").open && q('[data-tour="table"]'), "the tours menu");
       q('[data-tour="table"]').click();
       await until(() => q("#tourCard"), "the table tour");

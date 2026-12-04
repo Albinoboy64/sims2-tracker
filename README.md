@@ -29,7 +29,7 @@ Click **More info → Run anyway**.
   or another job, it stops once that's done; open the window again before then
   and it stays open (since 7.02).
 - **Guided tours:** the first time, a short tour shows you around. **Tours**
-  (bottom of the side bar) has a tour for every part of the tracker (the table, a Sim's
+  (in Help, top right) has a tour for every part of the tracker (the table, a Sim's
   page, rotation, family and love, your neighbourhood, health and backups, custom
   content, settings), any time. Each tour is a few steps and puts you back where
   you were when it ends. After an update, a window shows what's new since
