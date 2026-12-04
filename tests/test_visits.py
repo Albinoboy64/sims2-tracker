@@ -49,6 +49,18 @@ class Visits(TempCase):
         self.save(2000.0, {10: 900.0, 20: 900.0}, visits=[{"t": 1500.0, "family": 1, "lot": 30, "end": None}])
         self.assertEqual(self.plays(), [(1, 1500.0)])
 
+    def test_a_visit_read_twice_still_counts_the_second_time(self):
+        """Found in the owner's game (4 Dec 2026): the game wrote files as the Ottomas reached a community lot, so the
+        tracker read the neighbourhood mid-visit; the next reading, with the memories made there, no longer saw the visit
+        (it had started before the last reading) and marked them as changes nobody played."""
+        self.save(1000.0, {10: 900.0, 20: 900.0})
+        visit = [{"t": 1500.0, "family": 1, "lot": 30, "end": 1950.0}]
+        self.save(1600.0, {10: 900.0, 20: 900.0}, visits=visit)
+        self.save(2000.0, {10: 900.0, 20: 900.0}, visits=visit, ages={1: "Elder"})
+        off = dict(self.store.conn.execute("SELECT subject, offscreen FROM changes WHERE field='age'").fetchall())
+        self.assertEqual(off.get("00000001"), 0, "still the household being played")
+        self.assertEqual(self.plays(), [(1, 1500.0)], "one play for one visit")
+
     def test_visits_from_before_the_last_reading_are_ignored(self):
         self.save(1000.0, {10: 900.0, 20: 900.0})
         self.save(2000.0, {10: 900.0, 20: 1900.0}, visits=[{"t": 800.0, "family": 1, "lot": 20, "end": 850.0}])

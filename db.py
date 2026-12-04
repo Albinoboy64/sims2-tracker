@@ -687,7 +687,10 @@ class Store:
             prev_stamp = r0["stamp"] if r0 else None
             seen_fams = set()
             played, settled = set(), set()   # households whose lot was saved this time; households on the same lot as before
-            visits = [v for v in (visits or []) if prev_stamp and v.get("t") and v["t"] > prev_stamp]   # since the last reading
+            # visits under way at any time since the last reading: one that began before it but went on after it still
+            # counts (the game writes files mid-visit, so one visit can span two readings: owner's game, 4 Dec 2026)
+            visits = [v for v in (visits or []) if prev_stamp and v.get("t")
+                      and (v["t"] > prev_stamp or v.get("end") is None or v["end"] > prev_stamp)]
             for f in data["families"]:
                 seen_fams.add(f["id"])
                 prev = old_fams.get(f["id"])
