@@ -115,7 +115,8 @@ def findings(known, order):
             out.append(("same_job", "problem", files,
                         f"{' and '.join(e['name'] for e in mods)} do the same job ({job}), so they can't both work: you probably get {last['name']}, "
                         "and the two together can leave Sims stuck or travelling at the wrong time.",
-                        "Keep one of them and remove the other's files (with the game closed).", {"items": [e["name"] for e in mods]}))
+                        "Load last picks which one you get, but the two together can still cause trouble, so put the other's files aside "
+                        "(with the game closed).", {"items": [e["name"] for e in mods]}))
     for e in known:
         m = BY_ID[e["id"]]
         if e["alone"]:

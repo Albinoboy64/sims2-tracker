@@ -60,7 +60,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.39"
+VERSION = "7.40"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2558,7 +2558,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _mods_action(self, body):
         inst_id, action = body.get("instance"), body.get("action")
-        if not isinstance(inst_id, int) or action not in ("aside", "undo", "confirm", "later", "stop") or not self.app.changes:
+        if not isinstance(inst_id, int) or action not in ("aside", "load_last", "undo", "confirm", "later", "stop") or not self.app.changes:
             return self._send(400, {"error": "bad request"})
         if action == "stop":   # Stop while files are being put aside: honoured until the first one moves
             job = self.app.mods_jobs.get(inst_id)
@@ -2593,13 +2593,38 @@ class Handler(BaseHTTPRequestHandler):
                 self.app.mods_jobs.pop(inst_id, None)
 
     def _mods_change(self, inst_id, folder, action, body, prog, stop):
-        """Put aside or Undo, with the game closed (checked by the caller). The page waits and shows prog()."""
+        """Put aside, Load last or Undo, with the game closed (checked by the caller). The page waits and shows prog()."""
         if action == "undo":
+            st = self.app.changes.status(inst_id) or {}
             try:
-                return self._send(200, self.app.changes.undo(inst_id, prog))
+                res = self.app.changes.undo(inst_id, prog)
+                for a in st.get("actions", []):   # a renamed file's link to its page follows it back
+                    if a["kind"] == "rename" and os.path.isfile(os.path.join(folder, a["rel"])):
+                        self.app.sources.moved(inst_id, a["new"], a["rel"])
+                return self._send(200, res)
             except OSError as e:
                 log.exception("Undo of custom content changes failed")
                 return self._send(500, {"error": f"Windows wouldn't let the tracker move a file back ({e.strerror or e}). Nothing else was changed."})
+        if action == "load_last":   # rename one file so the game reads it after the others it clashes with
+            rel, others = body.get("file"), body.get("others")
+            if (not isinstance(rel, str) or not isinstance(others, list) or not others or len(others) > 50
+                    or not all(isinstance(o, str) for o in others)):
+                return self._send(400, {"error": "bad request"})
+            if not ccscan.file_in(folder, rel):
+                return self._send(400, {"error": "That file isn't in the Downloads folder any more. Check again first."})
+            new = modchanges.load_last_name(os.path.realpath(folder), rel, [o for o in others if o.lower() != rel.lower()] or [rel])
+            if not new:
+                return self._send(409, {"error": "There's no free name that loads last. Rename it yourself with zz_ in front."})
+            prog(0, "Recording every file in Downloads first, so Undo can put it all back")
+            try:
+                new = self.app.changes.rename(inst_id, folder, rel, new, str(body.get("reason") or "load last")[:200])
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            except OSError as e:
+                log.exception("Renaming custom content failed")
+                return self._send(500, {"error": f"Windows wouldn't let the tracker rename it ({e.strerror or e}). Close anything using it and try again."})
+            self.app.sources.moved(inst_id, rel, new)
+            return self._send(200, {"renamed": rel, "to": new, **self._mods_status(inst_id)})
         files = body.get("files")
         if not isinstance(files, list) or not files or len(files) > 500 or not all(isinstance(f, str) for f in files):
             return self._send(400, {"error": "bad request"})

@@ -1357,6 +1357,34 @@
       await closeAll();
     });
 
+    await check("7.40: the top bar's jump button opens the household being played", async () => {
+      await closeAll();
+      const f = data.families.find(x => x.household && x.lot && x.members.length), was = liveNow;
+      try {
+        liveNow = null; liveChanged();
+        ok(q("#jumpPlay").hidden, "the jump button shows with nothing being played");
+        liveNow = {hood: current, household: {id: f.id, name: f.name}, lot: "Home", lot_id: f.lot, area: "", sims: {}};
+        liveChanged();
+        ok(!q("#jumpPlay").hidden && q("#jumpTxt").textContent === f.name, "the jump button doesn't name the household");
+        q("#jumpPlay").click();
+        await until(() => panel?.kind === "family" && panel.id === f.id, "the household's panel");
+        liveNow = {...liveNow, hood: "not a neighbourhood"}; liveChanged();
+        ok(q("#jumpPlay").hidden, "it offers a neighbourhood the tracker doesn't know");
+      } finally { liveNow = was; liveChanged(); }
+      await closeAll();
+    });
+
+    await check("7.40: a load order clash offers Load last first, on every file but the one read last", async () => {
+      const box = document.createElement("div");
+      box.innerHTML = ccFilesHtml({order: ["a.package", "Hair\b.package", "z.package"], files: [], level: "warn"});
+      const last = [...box.querySelectorAll("[data-cc-last]")].map(b => b.dataset.ccLast);
+      eq(last.join("|"), "a.package|Hair\b.package", "Load last isn't offered on the files read before the last one");
+      const row = box.querySelector(".cc-file"), btns = [...row.querySelectorAll("button")].map(b => b.textContent);
+      ok(btns.indexOf("Load last") >= 0 && (btns.indexOf("Put aside") < 0 || btns.indexOf("Load last") < btns.indexOf("Put aside")), "Load last doesn't come before Put aside");
+      box.innerHTML = ccFilesHtml({files: ["a.package", "b.package"], level: "warn"});
+      ok(!box.querySelector("[data-cc-last]"), "Load last is offered where load order doesn't decide anything");
+    });
+
     await check("7.39: with the setting on, a click hands the game focus back, but not while typing", async () => {
       await closeAll();
       const calls = [], was = [window.fetch, gameOpen, store.get("gameFocus", false), document.hasFocus];

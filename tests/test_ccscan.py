@@ -210,7 +210,7 @@ class ScanTests(TempCase):
         self.assertEqual(c["order"], ["Hacks\\tuning.package", "zz_mine\\tuning.package"])
         self.assertIn("folder names included", c["why"])
         self.assertIn("zz_mine\\tuning.package comes after Hacks\\tuning.package", c["why"])
-        self.assertIn("zz_", c["how"])
+        self.assertIn("Load last", c["how"])   # 7.40: the tracker renames it (z_), the player no longer has to
 
     def test_replacements_of_the_game(self):
         self.put("blue sky.package", [(T["TXTR"], 0x1C050000, 0xFF0000AA, txtr("sky_txtr", 256, 256), False)])

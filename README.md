@@ -165,6 +165,9 @@ someone lives there. With the Live link, the switcher's second line says which
 area the game is in, such as **At Downtown** (from the lot being played: the game
 numbers the lots of a neighbourhood and its areas together).
 
+While you play a lot, the top bar shows a button with the household's name:
+click it to open that household, switching neighbourhood first if needed.
+
 ## What's in it
 
 ### The table
@@ -619,6 +622,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   so (**worn by** Sims, **on** lots now or before), with a warning before you take
   them out. **Show in File Explorer** opens the folder with that file picked
   out.
+  Where files clash, the fixes come gentlest first. **Load last** renames the
+  file you want with `z_` in front, so the game reads it after the others and
+  it wins (only with the game closed; **↩ Undo** puts the name back). Next comes
+  **Check for updates** or **⬇ Update**, since a newer version often fixes a
+  clash, and only then Put aside.
   **Put aside** (on any file, or one click for the obvious fixes: extra
   copies, damaged files, files for another game, recolours missing their mesh,
   or **Keep only this one** where mods clash) moves files out of Downloads into

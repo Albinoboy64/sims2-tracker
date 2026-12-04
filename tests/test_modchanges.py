@@ -51,6 +51,41 @@ class ChangeSetTests(TempCase):
         self.changes.undo(self.inst)
         self.assertEqual(modchanges.sha256(orig), before, "Undo brings back the original, not an update")
 
+    def test_load_last_renames_and_undo_puts_the_name_back(self):
+        """7.40: the gentlest fix for a clash: the file the player wants is renamed so the game reads it last."""
+        before = modchanges.snapshot(self.dl)
+        new = modchanges.load_last_name(self.dl, "a.package", [os.path.join("Hair", "b.package")])
+        self.assertEqual(new, "z_a.package")
+        self.assertEqual(self.changes.rename(self.inst, self.dl, "a.package", new), "z_a.package")
+        self.assertEqual(self.files(), [os.path.join("Hair", "b.package"), os.path.join("Hair", "c.package"), "z_a.package"])
+        self.assertEqual(self.changes.status(self.inst)["actions"][0]["kind"], "rename")
+        r = self.changes.undo(self.inst)
+        self.assertEqual((r["restored"], r["differences"]), (1, []))
+        self.assertEqual(modchanges.snapshot(self.dl), before)
+
+    def test_load_last_names_sort_after_the_others(self):
+        hb, hc = os.path.join("Hair", "b.package"), os.path.join("Hair", "c.package")
+        self.assertEqual(modchanges.load_last_name(self.dl, hb, [hc]), os.path.join("Hair", "z_b.package"))
+        # a file in a folder that comes before the other's: its own folder can't do it, so Downloads itself
+        os.makedirs(os.path.join(self.dl, "zzz Mods"))
+        self.assertEqual(modchanges.load_last_name(self.dl, hb, [os.path.join("zzz Mods", "x.package")]), "zzz_b.package")   # "zzz_" sorts after "zzz "
+        # a name that's taken is skipped
+        open(os.path.join(self.dl, "z_a.package"), "wb").close()
+        self.assertEqual(modchanges.load_last_name(self.dl, "a.package", [hb]), "zz_a.package")
+        for new in ("z_a.package", "zz_a.package"):
+            self.assertGreater(new.lower(), hb.lower())
+
+    def test_a_rename_cut_short_is_finished_at_the_next_start(self):
+        st_folder, state = self.changes._start(self.inst, self.dl)
+        src = os.path.join(self.dl, "a.package")
+        state["pending"] = {"kind": "rename", "rel": "a.package", "new": "z_a.package", "sha256": modchanges.sha256(src), "at": 0}
+        self.changes._save(st_folder, state)
+        os.replace(src, os.path.join(self.dl, "z_a.package"))   # the rename happened, the record didn't
+        self.assertEqual(self.changes.recover(self.inst), "a.package")
+        self.assertEqual(len(self.changes.status(self.inst)["actions"]), 1)
+        self.changes.undo(self.inst)
+        self.assertTrue(os.path.exists(src), "Undo still knows about it")
+
     def test_a_set_opened_by_an_older_version_still_undoes(self):
         self.changes.put_aside(self.inst, self.dl, ["a.package"])
         folder = os.path.dirname(self.changes.status(self.inst)["folder"])
@@ -198,6 +233,18 @@ class ModsRouteTests(TempCase):
         self.assertFalse(st["ask"], "not played since")
         code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})
         self.assertEqual(r["restored"], 1)
+        self.assertTrue(os.path.exists(os.path.join(self.dl, "hack.package")))
+
+    def test_load_last_through_the_server(self):
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_last", "file": "hack.package", "others": ["worn hair.package"]})
+        self.assertEqual((code, r["to"]), (200, "z_hack.package"))
+        self.assertTrue(os.path.exists(os.path.join(self.dl, "z_hack.package")))
+        self.assertEqual(self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_last", "file": "gone.package", "others": ["x.package"]})[0], 400)
+        self.assertEqual(self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_last", "file": "z_hack.package", "others": "x"})[0], 400)
+        server.game_start_time = lambda: time.time() - 60
+        self.assertEqual(self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_last", "file": "z_hack.package", "others": ["worn hair.package"]})[0], 409)
+        server.game_start_time = lambda: None
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})
         self.assertTrue(os.path.exists(os.path.join(self.dl, "hack.package")))
 
     def test_nothing_changes_while_the_game_runs(self):

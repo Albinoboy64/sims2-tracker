@@ -804,8 +804,8 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
         folders = len({os.path.dirname(f).lower() for f in files}) > 1
         why = ("The game reads your Downloads folder in alphabetical order" + (", folder names included" if folders else "")
                + f", and when two files change the same thing, the one it reads last is the one you get. {last} comes after {before}.")
-        how = ("To let another one win instead, rename it so it comes later, for example by putting zz_ in front of its name "
-               "(with the game closed). Two mods that change the same thing usually can't both work, so this only swaps which one you get.")
+        how = ("To let another one win instead, press Load last on it: the tracker puts z_ in front of its name so it comes later "
+               "(with the game closed), and Undo puts the name back. Two mods that change the same thing usually can't both work, so this only swaps which one you get.")
         return {"order": files, "why": why, "how": how}
 
     def copies_only(files):
@@ -851,7 +851,7 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
                     f"{'both' if len(files) == 2 else 'all of them'}.)") if e["same"] else ""
             add("conflict", "problem", list(files), f"These mods change the same {n} part{'s' if n > 1 else ''} of the game in different ways, so only one of them works: "
                 f"probably {files[-1]}.{also}",
-                "Keep the one you want and remove the other, or look for a version made to work with both (the mods' pages often list conflicts).",
+                "First pick the one you want with Load last. If that's not enough, check for updates: a newer version is often made to work with the other mod (the mods' pages often list conflicts). Put one aside only if neither helps.",
                 items=e["differ"][:12], **winner(files))
         else:
             add("same_change", "note", list(files), f"These files make exactly the same change to {len(e['same'])} part{'s' if len(e['same']) > 1 else ''} of the game, so one of them is enough.",
@@ -872,13 +872,13 @@ def scan(folder, game, progress=None, stop=None, overlay=None, without=(), cache
         kinds = sorted({WHAT.get(k[0], NAMES.get(k[0], "item")) for k in keys})
         if in_game and not same:
             add("replace_conflict", "problem", list(files), f"These files each replace the same {', '.join(kinds)} of the game, so only one shows: probably {files[-1]}.",
-                "Keep the one you like best and remove the other.", **winner(files))
+                "Pick the one you like best with Load last, check for updates if it still looks wrong, and put the other aside only if you don't want it at all.", **winner(files))
         elif same:
             add("same_item", "note", list(files), f"The same {', '.join(kinds)} ({len(keys)}) is in each of these files, so it's loaded more than once.",
                 "Usually harmless, but often one file is an older copy of the other. Keep the newest.")
         else:
             add("two_versions", "note", list(files), f"These files hold different versions of the same {', '.join(kinds)} ({len(keys)}): only one is used, probably from {files[-1]}.",
-                "Keep the one you want. If something looks wrong in game, this is a good place to start.", **winner(files))
+                "Pick the one you want with Load last, or update the older one. If something looks wrong in game, this is a good place to start.", **winner(files))
     for rel, keys in replaced.items():
         kinds = sorted({WHAT.get(k[0], "item") for k in keys})
         add("replaces_game", "info", [rel], f"Replaces {len(keys)} of the game's own {', '.join(kinds)} items (a default replacement).",

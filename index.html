@@ -1184,6 +1184,8 @@ dialog.ask { border-radius: var(--r-lg); }
 td.changed { position: relative; }
 td.changed::before { content: ""; position: absolute; left: 2px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--accent); }
 #saveWait { margin-left: var(--sp2); }
+.jump-play { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 16rem; }
+.jump-play #jumpTxt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prefs { display: grid; gap: var(--sp2); max-width: 520px; }
 .pref { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(130px, 1fr); gap: var(--sp2); align-items: center; }
 @media (max-width: 420px) { .pref { grid-template-columns: 1fr; gap: 4px; } }   /* 400% zoom: the choice goes under its label */
@@ -1591,6 +1593,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   <div class="status"><span class="dot idle" id="dot"></span><span id="status" role="status">Starting…</span><span id="stClock" class="st-more"></span>
       <button class="btn small" id="saveWait" type="button" hidden title="A new save arrived while you were busy in the table">New save · show</button></div>
 <div class="sr" id="saveSay" role="status" aria-live="polite"></div>
+  <button class="btn small jump-play" id="jumpPlay" type="button" hidden><span class="live-dot" aria-hidden="true"></span><span id="jumpTxt">Playing</span></button>
   <button class="btn small upd-chip" id="updChip" type="button" hidden title="A new version is ready: see what's new and update">Update ready</button>
   <div class="top-tools">
     <button class="rail-icon" id="settingsBtn" type="button" title="Settings: game folders, your data, and closing the tracker" aria-label="Settings"><span class="ic-slot" data-ic="settings" aria-hidden="true"></span></button>
@@ -2020,6 +2023,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.40", ["When files in Downloads clash, the custom content check now suggests the gentlest fix first. Load last renames the file you want with z_ in front so the game reads it after the others, then comes Check for updates or Update, and only then Put aside. Undo puts the old names back.",
+            "New in the top bar while you play a lot: a button with the household's name. Click it to open that household, even from another neighbourhood."],
+    [{go: () => openCc(), at: "#ccview", title: "Load last first", text: "For clashing files, try Load last, then an update, then Put aside."},
+     {go: () => { closeAllViews(); closePanel(); }, at: "#top .status", title: "Jump to who's playing", text: "While you play a lot, a button here opens that household."}]],
   ["7.39", ["The neighbourhood switcher lists the areas attached to the neighbourhood (University, Downtown and so on) under it. Click one to show only the households living there, or to open its map if nobody lives there yet.",
             "With the Live link, the switcher says which area the game is in now, such as At Downtown, and Live names the area beside the lot.",
             "New in Settings, Comfort: give the game the mouse and keyboard back after a click. For a second screen or a windowed game beside the tracker, so the game reacts at once. It's off unless you turn it on, and never acts while you type or when the windows overlap."],
@@ -4132,7 +4139,23 @@ function liveState() {
   if (st && st.install && (st.blocked || !st.extender || !br?.installed || br.current === false)) return "setup";
   return gameOpen ? "wait" : "off";
 }
+/* The top bar's jump button (7.40): opens the household being played, switching neighbourhood first if needed. */
+function jumpUpdate() {
+  const b = $("#jumpPlay"), f = liveNow?.household, h = f && hoods.find(x => x.id === liveNow.hood);
+  b.hidden = !h;
+  if (!h) return;
+  $("#jumpTxt").textContent = f.name;
+  b.title = liveNow.hood === current ? `Open the ${f.name} household, playing now` : `Go to ${hoodLabel(h)} and open the ${f.name} household`;
+  b.setAttribute("aria-label", `Jump to the ${f.name} household, playing now`);
+}
+$("#jumpPlay").onclick = async () => {
+  const f = liveNow?.household, hood = liveNow?.hood;
+  if (!f || !hood) return;
+  if (hood !== current) await select(hood);
+  if (current === hood && data?.families?.some(x => x.id === f.id)) openPanel({kind: "family", id: f.id, tab: "members"});
+};
 function liveRail() {
+  jumpUpdate();
   const btn = $("#liveBtn");
   if (!btn) return;
   const s = liveState();
@@ -4634,6 +4657,7 @@ function ccFilesHtml(f) {
       + (f.order ? ` <small class="hint">${k === files.length - 1 ? "read last · probably wins" : `read ${nth(k + 1)}`}</small>` : "")
       + ccUsedChip(x) + (ccSrc.sources[x] ? ccSourceChip(x) : "")
       + `<span class="cc-acts"><button class="btn small" data-cc-what="${esc(x)}" aria-expanded="false" title="A picture from the file, and what kind of item it is">What is it?</button>`
+      + ccFixOrderHtml(f, files, x, k)
       + `<button class="btn small" data-cc-aside="${esc(x)}" title="Move it out of Downloads into the tracker's backup folder. Undo puts it back">Put aside</button>`
       + `<details class="menu cc-more"><summary class="btn small" aria-label="More for ${esc(x)}" title="More">⋯</summary><div class="menu-panel">`
       + `<button type="button" class="menu-item" data-cc-show="${esc(x)}">Show in File Explorer</button>`
@@ -4641,6 +4665,29 @@ function ccFilesHtml(f) {
       + (f.order && files.length > 1 ? `<button type="button" class="menu-item" data-cc-keep="${esc(x)}">Keep only this one<small>Put aside the other files here</small></button>` : "")
       + `</div></details></span>`
       + `<div class="cc-what" hidden></div><div class="cc-src" hidden></div></div>`).join("") + `</div>` + ccAffectsHtml(files) + ccFixHtml(f);
+}
+/* The fixes for a file, gentlest first: make it load last (when files clash, the one read last wins), then update it
+   (a newer version often fixes a clash), and only then Put aside, which comes after these. */
+function ccFixOrderHtml(f, files, x, k) {
+  let out = "";
+  if (f.order && files.length > 1 && k < files.length - 1)
+    out += `<button class="btn small" data-cc-last="${esc(x)}" title="Renames it with z_ in front, so the game reads it last">Load last</button>`;
+  const page = ccSrc.sources[x]?.page, up = page && ccCheck?.updates.find(u => u.page === page);
+  if (up) out += `<button class="btn small" data-cc-update="${page}" title="A newer version is on its page">⬇ Update</button>`;
+  else if (page && !ccCheck && f.level !== "info") out += `<button class="btn small" data-cc-check title="Look for a newer version on its Mod The Sims page">Check for updates</button>`;
+  return out;
+}
+/* Load last: rename one file of a clash so the game reads it after the others, with the game closed; Undo undoes it. */
+async function ccLoadLast(file, others) {
+  if (!await ask({title: "Load this one last?", ok: "Load last",
+      html: `<ul class="ask-list"><li>${esc(file)}</li></ul><p>It gets <b>z_</b> in front of its name, so the game reads it after the other files here and this one is the one you get. Nothing is deleted, and <b>↩ Undo</b> puts its name back. The game must be closed.</p>`})) return;
+  let j;
+  try { j = await ccBusy("Renaming…", api("/api/mods", {instance: ccInst, action: "load_last", file, others}), false); }
+  catch (e) { return toast(e.message || "That didn't work.", true); }
+  if (!j) return;
+  toast(`Renamed to ${j.to.split(/[\\/]/).pop()}: it now loads last`, false, 9000, {action: {label: "Undo", run: () => ccUndo(true)}});
+  try { await api("/api/ccscan", {instance: ccInst}); } catch {}
+  ccRefresh(false);
 }
 /* Where each file came from (ccsources.py): a page linked by the player, or remembered when the tracker installed it. */
 let ccSrc = {sources: {}, update: {state: "idle"}}, ccCheck = null;
@@ -4838,8 +4885,12 @@ let ccMods = null;
 function ccModsHtml() {
   const o = ccMods?.open;
   if (!o) return "";
-  const n = o.actions.filter(a => a.kind === "aside").length, added = o.actions.filter(a => a.kind === "install").length;
-  return `<div class="banner cc-changes" role="status">🗂 <div><b>${added ? `You installed ${added} file${added === 1 ? "" : "s"}${n ? ` and put aside ${n}` : ""}` : `You put aside ${n} file${n === 1 ? "" : "s"}`} on ${esc(when(o.made))}.</b> ${n === 1 ? "The file put aside is" : "Files put aside are"} kept in <code>${esc(o.folder)}</code>, so nothing is lost.`
+  const n = o.actions.filter(a => a.kind === "aside").length, added = o.actions.filter(a => a.kind === "install").length,
+    ren = o.actions.filter(a => a.kind === "rename").length;
+  const did = [ren ? `set ${ren} file${ren === 1 ? "" : "s"} to load last` : "", added ? `installed ${added} file${added === 1 ? "" : "s"}` : "",
+    n ? `put aside ${n} file${n === 1 ? "" : "s"}` : ""].filter(Boolean);
+  return `<div class="banner cc-changes" role="status">🗂 <div><b>You ${did.length > 1 ? did.slice(0, -1).join(", ") + " and " + did.at(-1) : did[0] || "changed nothing yet"} on ${esc(when(o.made))}.</b> `
+    + (n ? `${n === 1 ? "The file put aside is" : "Files put aside are"} kept in <code>${esc(o.folder)}</code>, so nothing is lost.` : "Undo puts every name back.")
     + ` ${ccMods.played ? "You've played since: if everything looked right, clear the backups." : "Play a little to check everything looks right, then come back here (the tracker asks when the game closes)."}`
     + `<div class="cc-change-btns"><button class="btn small" data-cc-undo>↩ Undo: put everything back</button><button class="btn small primary" data-cc-works>Everything works: clear the backups</button></div></div></div>`;
 }
@@ -4913,7 +4964,7 @@ async function askAfterPlay() {
     + `The tracker stopped partway${instances.length > 1 ? ` in ${esc(modsPending.game)}` : ""}, so some files may still be set aside.</span>`
     + `<button class="btn small primary" type="button" data-mods-ask="finish">Finish putting them back</button>`
     : `<span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span><b>Did everything work in the game?</b> `
-    + `You put aside ${n} custom content file${n === 1 ? "" : "s"} on ${esc(when(modsPending.open.made))}${instances.length > 1 ? ` in ${esc(modsPending.game)}` : ""}, and you've played since.</span>`
+    + `You changed ${n} custom content file${n === 1 ? "" : "s"} on ${esc(when(modsPending.open.made))}${instances.length > 1 ? ` in ${esc(modsPending.game)}` : ""}, and you've played since.</span>`
     + `<button class="btn small primary" type="button" data-mods-ask="yes">Yes, clear the backups</button><button class="btn small" type="button" data-mods-ask="no">No, or not sure…</button>`;
   if (box._asked !== html) { box.innerHTML = html; box._asked = html; drawIcons(box); }   // drawIcons changes innerHTML (PG6)
   box.hidden = false;
@@ -5064,6 +5115,11 @@ $("#ccBody").addEventListener("click", async e => {
   if (e.target.closest("[data-cc-update-all]")) return ccUpdateRun({pages: ccCheck.updates.map(x => x.page)});
   const aside = e.target.closest("[data-cc-aside]");
   if (aside) return ccAside([aside.dataset.ccAside], "");
+  const last = e.target.closest("[data-cc-last]");
+  if (last) {
+    const item = last.closest(".cc-item"), all = [...item.querySelectorAll(".cc-file .cc-name")].map(n => n.textContent);
+    return ccLoadLast(last.dataset.ccLast, all.filter(x => x !== last.dataset.ccLast));
+  }
   const keep = e.target.closest("[data-cc-keep]");
   if (keep) {
     const item = keep.closest(".cc-item"), others = [...item.querySelectorAll("[data-cc-keep]")].map(b => b.dataset.ccKeep).filter(x => x !== keep.dataset.ccKeep);

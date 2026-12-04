@@ -7,6 +7,8 @@ player clicks, with the game closed (the server checks both):
 - "Put aside" moves a file out of Downloads into the change set's own folder in the tracker's data folder
   (<data>/Custom Content Changes/game-<n>/<set>/files/<action number>/<the same path>), copied and checked byte for byte
   before the original goes. Nothing is ever deleted outright.
+- "Load last" renames a file inside Downloads (z_ in front of its name) so the game reads it after the files it
+  clashes with; the change set records the old name.
 - "Undo" puts back everything the set moved and takes out anything it put in, then compares Downloads with
   the record and says what differs (files you added yourself since are left alone).
 - "It works" sends the set's folder (the put-aside files) to the Recycle Bin.
@@ -118,6 +120,20 @@ def _move_checked(src, dst):
         raise OSError("The copy didn't match the original, so nothing was moved.")
     os.replace(tmp, dst)
     os.remove(src)
+
+
+def load_last_name(root, rel, others):
+    """A new path inside Downloads for `rel` that the game reads after each of `others` (alphabetical by path, as
+    ccscan sorts them): z_ (zz_, zzz_...) in front of its name in its own folder, or in Downloads itself when its
+    folder comes too early. None if no free name does it."""
+    last = max(o.lower() for o in others)
+    folder, name = os.path.split(rel)
+    for base in dict.fromkeys([folder, ""]):
+        for n in range(1, 6):
+            cand = os.path.join(base, "z" * n + "_" + name)
+            if cand.lower() > last and not os.path.exists(os.path.join(root, cand)):
+                return cand
+    return None
 
 
 class Changes:
@@ -239,6 +255,28 @@ class Changes:
             self._save(folder, state)
             return rel
 
+    def rename(self, inst, downloads, rel, new_rel, reason=""):
+        """Give a file in Downloads a new name (Load last). Undo gives it its old name back. Returns the new path."""
+        root = os.path.realpath(downloads)
+        src = os.path.realpath(os.path.join(root, rel))
+        dst = os.path.realpath(os.path.join(root, new_rel))
+        for p in (src, dst):
+            if os.path.commonpath([root, p]) != root or p == root or not p.lower().endswith(".package"):
+                raise ValueError("That isn't a package inside Downloads.")
+        if not os.path.isfile(src) or os.path.exists(dst):
+            raise ValueError("That file has moved, or the new name is taken. Check again first.")
+        rel, new_rel = os.path.relpath(src, root), os.path.relpath(dst, root)
+        with self.lock:
+            folder, state = self._start(inst, downloads)
+            entry = {"kind": "rename", "rel": rel, "new": new_rel, "sha256": sha256(src), "reason": reason, "at": time.time()}
+            state["pending"] = entry   # written first: a crash halfway is finished by recover()
+            self._save(folder, state)
+            _move_checked(src, dst)
+            state["actions"].append(entry)
+            state["pending"] = None
+            self._save(folder, state)
+            return new_rel
+
     def undo(self, inst, progress=None):
         """Put back everything the open set moved, then compare Downloads with its record.
         Returns {"restored": n, "differences": [...]} and closes the set (its folder goes to the Recycle Bin).
@@ -261,6 +299,11 @@ class Changes:
                     target = os.path.join(downloads, entry["rel"])
                     if os.path.exists(target) and sha256(target) == entry["sha256"]:
                         _move_checked(target, os.path.join(folder, "installed, then undone", str(n), entry["rel"]))
+                        restored += 1
+                elif entry["kind"] == "rename":   # its old name back, if it's still as the tracker left it
+                    now, was = os.path.join(downloads, entry["new"]), os.path.join(downloads, entry["rel"])
+                    if os.path.exists(now) and not os.path.exists(was) and sha256(now) == entry["sha256"]:
+                        _move_checked(now, was)
                         restored += 1
                 elif entry["kind"] == "aside":
                     kept = self._kept(folder, entry)
@@ -332,6 +375,17 @@ class Changes:
             entry = state.get("pending")
             if not entry:
                 return None
+            if entry["kind"] == "rename":   # a rename cut short: done if the file is under its new name
+                was, now = os.path.join(state["downloads"], entry["rel"]), os.path.join(state["downloads"], entry["new"])
+                if os.path.exists(now + safefile.TEMP):
+                    os.remove(now + safefile.TEMP)
+                if os.path.exists(now) and sha256(now) == entry["sha256"]:
+                    if os.path.exists(was) and sha256(was) == entry["sha256"]:
+                        os.remove(was)    # copied across a junction but the original not yet removed
+                    state["actions"].append(entry)
+                state["pending"] = None
+                self._save(folder, state)
+                return entry["rel"]
             if entry["kind"] == "install":   # a copy into Downloads cut short: its half-made file goes
                 target = os.path.join(state["downloads"], entry["rel"])
                 if os.path.exists(target + safefile.TEMP):
