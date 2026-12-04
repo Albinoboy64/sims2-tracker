@@ -2333,10 +2333,10 @@ class Handler(BaseHTTPRequestHandler):
             """Cancel was pressed: the update goes, with its work folder."""
             if not job.get("stop"):
                 return False
+            shutil.rmtree(work, ignore_errors=True)   # first: once the job's gone the page shows idle, all tidied
             with self.app.update_lock:
                 if self.app.updates.get(inst_id) is job:
                     self.app.updates.pop(inst_id, None)
-            shutil.rmtree(work, ignore_errors=True)
             return True
         try:
             sources = self.app.sources.all(inst_id)
