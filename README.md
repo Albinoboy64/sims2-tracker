@@ -78,6 +78,17 @@ Click **More info → Run anyway**.
   warning dots an "!"); how long messages at the bottom stay; and single-key
   shortcuts on, off, or only with Alt held. Windows' own high contrast mode is
   followed too. You can also hold **Ctrl** and press **+** or **−**.
+- **Give the game the mouse and keyboard back after a click** (Settings → Comfort,
+  off unless you turn it on): for a second screen, or a windowed game beside the
+  tracker. A moment after you click in the tracker, the game is in front again,
+  so it reacts to your next click at once. It never does it while you're typing
+  or selecting text, when a dialog is open, when the game is minimised, or when
+  the tracker and the game overlap (the game would cover what you just clicked).
+  Why there's no "click without taking focus": Windows lets one window have the
+  keyboard at a time, and the tracker's window (Edge) always takes it when
+  clicked. The Legacy Collection keeps running and stays on screen while another
+  window has focus (checked in game on 4 December 2026), even with the game's
+  **Sim While Minimised** option off.
 - **Saves while you're busy:** if a save arrives while you're choosing in a
   dropdown or typing in the table, it waits (**New save · show**), and whatever
   you were on keeps the keyboard focus. Values that changed in the last save get a
@@ -147,7 +158,12 @@ districts, holiday spots) are part of the same neighbourhood, so they share one
 table: Sims move between them without their history splitting. Households living
 in one get a label such as **At university**, college students show as
 **Young Adults**, and **Show ▾ → Where they live** shows one area at a
-time.
+time. The switcher lists the areas under the neighbourhood: click one to show
+only the households living there (click it again for everyone), or to open its
+map if nobody lives there. Hobby lots and the magic realm are only listed when
+someone lives there. With the Live link, the switcher's second line says which
+area the game is in, such as **At Downtown** (from the lot being played: the game
+numbers the lots of a neighbourhood and its areas together).
 
 ## What's in it
 

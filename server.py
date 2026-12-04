@@ -45,6 +45,7 @@ import face3d
 import challenges
 from challenges import legacy_roles
 import bridge
+import gamefocus
 import gamemods
 import live
 import modinstall
@@ -59,7 +60,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.38"
+VERSION = "7.39"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -3246,7 +3247,7 @@ class Handler(BaseHTTPRequestHandler):
         """Areas attached to a neighbourhood (University, Downtown...), from the files next to its main file."""
         if not folder:
             return None
-        return [{"kind": a["kind"], "name": a["name"]} for a in sims2data.attached_areas(folder, h["folder"])]
+        return [{"kind": a["kind"], "name": a["name"], "lots": a["lots"]} for a in sims2data.attached_areas(folder, h["folder"])]
 
     def _drives(self, insts):
         """Free space on the drive with the tracker's data and each drive with game saves."""
@@ -3577,6 +3578,9 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/api/versions":
                 return self._versions_action(body)
+            if path == "/api/game/focus":   # Settings, Comfort: the game gets the mouse and keyboard back (gamefocus.py)
+                done, why = gamefocus.give_back(is_game_exe)
+                return self._send(200, {"done": done, "why": why})
             if path == "/api/phone":   # switch the phone view on or off, or make a new key (old links stop working)
                 ph = self.app.phone
                 if not ph or not isinstance(body.get("on", False), bool):

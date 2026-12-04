@@ -177,6 +177,17 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(v["clock"]["text"], "5:02 pm")
         self.assertIsNone(live.for_hood(live.read(self.tmp), 3, lambda k: None)["hood"])
 
+    def test_for_hood_says_which_area_the_lot_is_in(self):
+        """Lot numbers are shared by a neighbourhood and its areas, so a Downtown lot says the game is Downtown."""
+        hood = dict(HOOD, lots=HOOD["lots"] + [{"id": 30, "name": "Club Zap", "area": "downtown"}])
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(), "m": {}}],
+                          clock={"0": 17, "9": 1, "10": 30}))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
+        self.assertEqual((v["lot"], v["lot_id"], v["area"]), ("Club Zap", 30, "downtown"))
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(), "m": {}}]))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
+        self.assertEqual((v["lot"], v["lot_id"], v["area"]), ("165 Sim Lane", 11, ""))
+
     def test_clock_text(self):
         self.assertEqual(live.clock_text({0: 0, 5: 7})["text"], "12:07 am")
         self.assertEqual(live.clock_text({0: 12, 5: 30})["text"], "12:30 pm")

@@ -1504,6 +1504,16 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .sw-panel .hood .hood-txt { flex: 1; min-width: 0; line-height: 1.25; }
 .sw-panel .hood img, .sw-panel .hood .ph { width: 40px; height: 30px; border-radius: var(--r-sm); }
 .sw-panel .hood .warn-dot { margin-left: auto; }
+/* areas attached to the chosen neighbourhood, indented under it */
+.hood-area { display: flex; align-items: center; gap: 8px; width: calc(100% - 22px); margin-left: 22px; padding: 4px 8px; min-height: 36px;
+  border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.hood-area:hover { background: var(--hh); }
+.hood-area.on { background: var(--accent-soft); font-weight: 600; }
+.hood-area .ic { width: 22px; text-align: center; flex: none; }
+.hood-area .hood-txt { display: flex; flex-direction: column; line-height: 1.2; flex: 1; min-width: 0; }
+.hood-area .hood-sub { font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+.hood-area.here .hood-sub { color: var(--accent); }
+#swSub.sw-at { color: var(--accent); }
 .sw-panel .hood.stored-only { border: 1px dashed var(--line); }
 .ph, .sw-img .ph { display: grid; place-items: center; font-weight: 700; font-size: .8125rem; color: var(--muted); }
 .sw-panel #locMenu { display: block; margin-top: var(--sp2); padding-top: var(--sp2); border-top: 1px solid var(--line); }
@@ -2010,6 +2020,11 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.39", ["The neighbourhood switcher lists the areas attached to the neighbourhood (University, Downtown and so on) under it. Click one to show only the households living there, or to open its map if nobody lives there yet.",
+            "With the Live link, the switcher says which area the game is in now, such as At Downtown, and Live names the area beside the lot.",
+            "New in Settings, Comfort: give the game the mouse and keyboard back after a click. For a second screen or a windowed game beside the tracker, so the game reacts at once. It's off unless you turn it on, and never acts while you type or when the windows overlap."],
+    [{go: () => swOpen(true), at: "#swPanel", title: "Areas", text: "Areas attached to the neighbourhood are listed under it. Click one to see who lives there."},
+     {go: () => { swOpen(false); openPanel({kind: "settings"}); }, at: "#setComfort", title: "Back to the game", text: "For a second screen: the game gets the mouse and keyboard back after each click here."}]],
   ["7.38", ["New Live page (key L): every Sim on the lot you're playing, with mood and needs, in one place. A dot beside it in the side bar shows whether it's on or needs setting up, and Playing now in the top bar opens it.",
             "Today starts with who you're playing now, then who's up next, birthdays and anything worth a look.",
             "A tidier side bar that fits small windows and large text without scrolling: Legacy is now a tab in Challenges, Export sits above the table, and Settings and Help (with the tours) are at the top right.",
@@ -2696,7 +2711,7 @@ $("#colReset").onclick = () => {
   undoToast("Columns back in the usual order", () => { store.set("colOrder", was); showDot(); render(); });
 };
 $("#whereShow").value = store.get("whereShow", "all");
-$("#whereShow").addEventListener("change", e => { store.set("whereShow", e.target.value); showDot(); render(); });
+$("#whereShow").addEventListener("change", e => { store.set("whereShow", e.target.value); showDot(); render(); renderHoods(); });
 /* Where a household lives: "" for the home neighbourhood, else the attached area its lot is in. */
 const AREA_TAG = {university: ["🎓", "At university", "Lives at the neighbourhood's University"],
   downtown: ["🌆", "Downtown", "Lives Downtown"], vacation: ["🏖", "Holiday spot", "Lives at a holiday spot"],
@@ -2877,9 +2892,42 @@ function renderHoods() {
     + `<span class="hood-txt">${esc(hoodLabel(h))}<span class="hood-sub">${esc(hoodCounts(h))}</span></span>${(healthSummary.hoods[h.id] || {}).warn ? '<span class="warn-dot" title="The health check found something worth a look"><span class="sr">health check: worth a look</span></span>' : ""}</button>`).join("")
     + storedOnly.filter(x => x.instance === curLoc).map(x => `<button class="hood stored-only" data-stored="${esc(x.home)}" aria-description="Not in your game right now. ${x.versions} version${x.versions === 1 ? "" : "s"} stored in the tracker.">`
       + `<span class="ph" aria-hidden="true">📦</span><span class="hood-txt">${esc(x.name)}<span class="hood-sub">only stored · not in your game</span></span></button>`).join("");
+  $("#hoods").querySelector(".hood.on")?.insertAdjacentHTML("afterend", areaRowsHtml());
   swUpdate();
   requestAnimationFrame(showCurrentHood);
 }
+/* The areas attached to the neighbourhood shown (University, Downtown...), listed under it in the switcher. They
+   share its save and its Sims, so the neighbourhood stays chosen: an area with households narrows the table to
+   them (the Show menu's "Where they live"), one without opens its map. Hidden areas (hobby lots, the magic realm)
+   are only listed when someone lives there or the game is there now. */
+const WHERE_OF = kind => ["secret", "magic", "other"].includes(kind) ? "hidden" : kind;
+function areaList() {
+  const h = hoods.find(x => x.id === current);
+  if (!h?.areas?.length || !data) return [];
+  const at = liveArea();
+  return h.areas.map(a => ({...a, homes: data.families.filter(f => f.household && f.lot && (a.lots || []).includes(f.lot)).length,
+    here: !!at && at.name === a.name && at.kind === a.kind}))
+    .filter(a => a.homes || a.here || !["secret", "magic"].includes(a.kind));
+}
+function areaRowsHtml() {
+  const where = $("#whereBox").hidden ? "all" : $("#whereShow").value;
+  return areaList().map(a => {
+    const icon = (AREA_TYPES.find(t => t[0] === a.kind) || [])[1] || "🏘", on = a.homes && where === WHERE_OF(a.kind);
+    const sub = [a.here ? "Playing here now" : "", a.homes ? `${a.homes} household${a.homes === 1 ? "" : "s"}` : a.here ? "open its map" : "No households · open its map"].filter(Boolean).join(" · ");
+    return `<button class="hood-area${on ? " on" : ""}${a.here ? " here" : ""}" type="button" data-area-kind="${esc(a.kind)}" data-area-name="${esc(a.name)}"`
+      + ` aria-pressed="${on}" title="${a.homes ? (on ? "Show every household again" : "Show only the households living here") : "Open this area's map"}">`
+      + `<span class="ic" aria-hidden="true">${icon}</span><span class="hood-txt">${esc(a.name || AREA_TAG[a.kind]?.[1] || "Area")}<span class="hood-sub">${esc(sub)}</span></span></button>`;
+  }).join("");
+}
+$("#hoods").addEventListener("click", e => {
+  const b = e.target.closest(".hood-area"); if (!b) return;
+  const a = areaList().find(x => x.kind === b.dataset.areaKind && x.name === b.dataset.areaName); if (!a) return;
+  swOpen(false);
+  if (!a.homes) return openMap(null, a);
+  const want = $("#whereShow").value === WHERE_OF(a.kind) ? "all" : WHERE_OF(a.kind);
+  $("#whereShow").value = want; store.set("whereShow", want); showDot(); render(); renderHoods();
+  toast(want === "all" ? "Showing every household again" : `Showing households living at ${a.name}`);
+});
 /* The mouse wheel scrolls the neighbourhood strip sideways when it doesn't all fit. */
 $("#hoods").addEventListener("wheel", e => {
   const el = e.currentTarget;
@@ -3224,6 +3272,7 @@ async function refresh(force) {
       render(newSave);
       setStatus();
       updateBadges();
+      if (first || newSave) renderHoods();   // the areas under it in the switcher count its households
       if (treeFocus) renderTree();
       if (panel && !panelDirty && !$("#drawer").contains(document.activeElement)) renderPanel();
     } catch (err) { console.error(err); toast("Part of the page couldn't be shown. Try switching neighbourhoods.", true); }
@@ -4018,6 +4067,18 @@ async function pollLive() {
   liveChanged();
 }
 setInterval(pollLive, 3000);
+/* The attached area the game is playing in now ({kind, name}), from the Live link's lot; null at home or unknown. */
+function liveArea() {
+  if (!liveNow || liveNow.hood !== current || !liveNow.area || liveNow.lot_id == null) return null;
+  const h = hoods.find(x => x.id === current);
+  return (h?.areas || []).find(a => (a.lots || []).includes(liveNow.lot_id)) || {kind: liveNow.area, name: AREA_TAG[liveNow.area]?.[1] || "another area"};
+}
+let liveAreaShown = "";
+/* " at Club Zap, Downtown": the lot, and the area when it isn't the home neighbourhood. */
+function liveAt(l) {
+  const a = l === liveNow ? liveArea() : null;
+  return l?.lot ? ` at ${esc(l.lot)}${a ? `, ${esc(a.name)}` : ""}` : a ? ` at ${esc(a.name)}` : "";
+}
 const liveFor = guid => liveNow && liveNow.hood === current ? liveNow.sims?.[guid] || null : null;
 function withLive(s) {
   const l = s && liveFor(s.guid);
@@ -4032,7 +4093,7 @@ function relNow(a, b) {
 function playingLotText(withClock = true) {
   const l = liveNow;
   if (!l?.household) return "on a lot";
-  return `the ${esc(l.household.name)} household${l.lot ? ` at ${esc(l.lot)}` : ""}${withClock ? playingClock() : ""}`;
+  return `the ${esc(l.household.name)} household${liveAt(l)}${withClock ? playingClock() : ""}`;
 }
 const playingClock = () => liveNow?.clock ? ` · ${esc(liveNow.clock.text)}${liveNow.clock.paused ? " (paused)" : ""}` : "";
 function liveChanged() {
@@ -4046,6 +4107,8 @@ function liveChanged() {
     const k = JSON.stringify([gameOpen, playingNow?.where, liveNow?.hood, liveNow?.clock, liveNow?.sims, liveNow?.household, liveNow?.lot]);
     if (k !== panel.live) { panel.live = k; renderPanel(); }
   }
+  const ak = JSON.stringify([liveNow?.hood, liveNow?.area, liveNow?.lot_id]);
+  if (ak !== liveAreaShown) { liveAreaShown = ak; renderHoods(); }
   liveRail();
 }
 const NEEDS = [["hunger", "Hunger"], ["comfort", "Comfort"], ["bladder", "Bladder"], ["energy", "Energy"], ["fun", "Fun"],
@@ -4091,7 +4154,7 @@ function liveSetupHtml(st) {   // what's missing for Live on this copy of the ga
 function renderLivePanel() {
   const s = liveState(), l = liveNow, st = fbState[current];
   if (!st && !panel.asked) { panel.asked = true; api(`/api/hood/${encodeURIComponent(current)}/firstborn`).then(r => { fbState[current] = r; if (panel?.kind === "live") renderPanel(); liveRail(); }).catch(() => {}); }
-  const sub = {on: l?.household ? `The ${esc(l.household.name)} household${l.lot ? ` at ${esc(l.lot)}` : ""}` : "On a lot now", wait: "Waiting for a lot", setup: "Not set up yet", off: "The game is closed"}[s];
+  const sub = {on: l?.household ? `The ${esc(l.household.name)} household${liveAt(l)}` : "On a lot now", wait: "Waiting for a lot", setup: "Not set up yet", off: "The game is closed"}[s];
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("live")}</span><div class="d-title"><h2 id="dName">Live</h2><p>${sub}</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   const body = $("#dBody");
@@ -5079,7 +5142,7 @@ function homesOn(l, st, g) {
   const ids = [l.id, ...(l.type === 8 ? g.lots.filter(u => u.base === l.id).map(u => u.id) : [])];
   return ids.flatMap(i => [st.homes[i], ...(st.homes_more?.[i] || [])]).filter(Boolean);
 }
-async function openMap(lotId) {
+async function openMap(lotId, at) {
   if (!data) return;
   if (!mapOpen()) navRemember("map");
   closeTree(); closePanel(true); closeStats(); closeCc();
@@ -5096,7 +5159,7 @@ async function openMap(lotId) {
     const lot = (data.lots || []).find(l => l.id === lotId);
     const want = lot?.area ? MAP.areas.find(a => a.kind === lot.area) : null;
     if (want) area = want.key;
-  }
+  } else if (at) area = (MAP.areas.find(a => a.kind === at.kind && a.name === at.name) || MAP.areas.find(a => a.kind === at.kind) || {}).key || "main";
   await showArea(area);
 }
 async function loadMapSummary(first) {
@@ -8193,13 +8256,16 @@ const LOOK_CHECKS = [
   ["readEasy", "Easier reading", "More space between lines and letters, and no capital-letter labels."],
   ["cbSafe", "Colour-blind safe colours", "Colours told apart by most colour-blind players, with a dashed ring for girls and a mark on warning dots."],
 ];
+const COMFORT_CHECKS = [
+  ["gameFocus", "Give the game the mouse and keyboard back after a click", "For a second screen: the game reacts at once after you click here, except while you type."],
+];
 function lookHtml() {
   const sel = ([k, label, opts, d]) => `<label class="pref"><span>${esc(label)}</span><select data-pref="${k}">`
     + opts.map(([v, t]) => `<option value="${esc(String(v))}"${store.get(k, d) === v ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select></label>`;
   const chk = ([k, label, hint]) => `<label class="pref-check"><input type="checkbox" data-pref="${k}"${store.get(k, false) ? " checked" : ""}> <span>${esc(label)}<small class="hint">${esc(hint)}</small></span></label>`;
   const comfort = ["toastLen", "keysOn"];
   return `<h3 class="sec" id="setLook" style="margin-top:0">Appearance</h3><div class="prefs" id="lookBox">${LOOK_PREFS.filter(p => !comfort.includes(p[0])).map(sel).join("")}${LOOK_CHECKS.map(chk).join("")}</div>`
-    + `<h3 class="sec" id="setComfort">Comfort</h3><div class="prefs">${LOOK_PREFS.filter(p => comfort.includes(p[0])).map(sel).join("")}</div>`;
+    + `<h3 class="sec" id="setComfort">Comfort</h3><div class="prefs">${LOOK_PREFS.filter(p => comfort.includes(p[0])).map(sel).join("")}${COMFORT_CHECKS.map(chk).join("")}</div>`;
 }
 document.addEventListener("change", e => {
   const el = e.target.closest?.("[data-pref]");
@@ -8210,6 +8276,20 @@ document.addEventListener("change", e => {
   window.applyLook?.();
   if (k === "keysOn") toast(v === "off" ? "Single-key shortcuts off: Ctrl and the buttons still work" : v === "alt" ? "Shortcuts now need Alt held (Alt+R, Alt+B…)" : "Single-key shortcuts on");
 });
+/* Settings → Comfort → "Give the game the mouse and keyboard back" (gamefocus.py): a moment after a click in the
+   tracker, unless it left you typing, opened a dialog or selected text. The server only does it when the tracker
+   doesn't overlap the game (a second screen), so the game never covers what was just clicked. */
+let gameFocusTimer = 0;
+document.addEventListener("pointerup", e => {
+  if (!store.get("gameFocus", false) || !gameOpen || e.button !== 0) return;
+  clearTimeout(gameFocusTimer);
+  gameFocusTimer = setTimeout(() => {
+    const a = document.activeElement;
+    if (!document.hasFocus() || a?.matches?.('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]), textarea, select, [contenteditable]')
+        || document.querySelector("dialog[open]") || getSelection().toString()) return;
+    fetch("/api/game/focus", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"}).catch(() => {});   // not api(): it would drop the page's cache on every click
+  }, 400);
+}, true);
 /* The phone view: a read-only copy of the tracker for a phone or tablet on the same home network (phone.py). */
 async function renderPhoneBox(r) {
   const box = $("#phoneBox");
@@ -10937,7 +11017,10 @@ const swPanel = $("#swPanel"), swBtn = $("#switchBtn");
 function swUpdate() {
   const h = hoodsIn(curLoc).find(x => x.id === current);
   $("#swName").textContent = h ? hoodLabel(h) : "Choose a neighbourhood";
-  $("#swSub").textContent = h ? hoodCounts(h) : "";
+  const at = h ? liveArea() : null;
+  $("#swSub").textContent = at ? `At ${at.name}` : h ? hoodCounts(h) : "";
+  $("#swSub").title = at ? `The game is playing at ${at.name} now` : "";
+  $("#swSub").classList.toggle("sw-at", !!at);
   $("#swImg").innerHTML = h?.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph" aria-hidden="true">${esc([...(h?.name || "")][0] || "")}</span>`;
 }
 function swOpen(open, byKey) {
@@ -10954,7 +11037,7 @@ function swOpen(open, byKey) {
 swBtn.onclick = e => swOpen(swPanel.hidden, e.detail === 0);
 function swFilter() {
   const t = $("#swFind").value.trim().toLowerCase();
-  for (const b of $("#hoods").querySelectorAll(".hood")) b.hidden = !!t && !b.textContent.toLowerCase().includes(t);
+  for (const b of $("#hoods").querySelectorAll(".hood, .hood-area")) b.hidden = !!t && !b.textContent.toLowerCase().includes(t);
 }
 $("#swFind").addEventListener("input", swFilter);
 $("#swFind").addEventListener("keydown", e => { if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); $("#hoods").querySelector(".hood:not([hidden])")?.focus(); } });

@@ -182,7 +182,8 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     key = max(set(keys), key=keys.count) if keys else None
     h = hood_of(key) if key else None
     out = {"hood": key if h else None, "where": snap["where"], "age": round(snap["age"], 1), "ms": snap["ms"],
-           "clock": clock_text(snap["clock"]), "sims": {}, "rels": [], "new": [], "household": None, "lot": None}
+           "clock": clock_text(snap["clock"]), "sims": {}, "rels": [], "new": [], "household": None, "lot": None,
+           "lot_id": None, "area": None}
     if not h:
         return out
     by_nid = {s.get("instance"): s for s in h["sims"]}
@@ -208,9 +209,12 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
             if fam_of.get(g) not in (None, f["id"]):
                 fields["visitor"] = True
     house = snap["clock"].get(G_HOUSE)
-    lot = next((l for l in h.get("lots") or [] if l.get("id") == house and not l.get("area")), None)
+    # lot numbers are shared by a neighbourhood and its areas (one Lots folder), so the lot says where the game is:
+    # the home neighbourhood ("") or an area's kind (University, Downtown...); the page names it from its lot list
+    lot = next((l for l in h.get("lots") or [] if l.get("id") == house), None)
     if lot:
         out["lot"] = lot.get("name") or None
+        out["lot_id"], out["area"] = house, lot.get("area") or ""
     return out
 
 

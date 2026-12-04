@@ -1330,6 +1330,57 @@
       await closeAll();
     });
 
+    await check("7.39: the switcher says which area the game is in, and lists the areas under the neighbourhood", async () => {
+      await closeAll();
+      const f = data.families.find(x => x.household && x.lot && x.members.length), h = hoods.find(x => x.id === current);
+      const was = [liveNow, gameOpen, data.status, progress, h.areas, f.area, store.get("whereShow", "all")];
+      gameOpen = true; data.status = "live"; progress = null;
+      h.areas = [{kind: "university", name: "Sim State", lots: [f.lot]}, {kind: "secret", name: "Hobbies", lots: [9999]}]; f.area = "university";
+      liveNow = {hood: current, household: {id: f.id, name: f.name}, lot: "Dorm", lot_id: f.lot, area: "university", sims: {}};
+      try {
+        render(); liveChanged(); renderHoods();
+        eq(q("#swSub").textContent, "At Sim State", "the switcher doesn't say where the game is");
+        q("#switchBtn").click();
+        const row = q(".hood-area");
+        ok(row && row.textContent.includes("Sim State") && row.textContent.includes("Playing here now") && row.textContent.includes("1 household"), "the area isn't listed under the neighbourhood");
+        eq(qa(".hood-area").length, 1, "an empty hidden area (hobby lots) is listed");
+        row.click();
+        eq(q("#whereShow").value, "university", "clicking the area doesn't show only its households");
+        ok(q("#grid").textContent.includes(f.name), "its household isn't listed");
+        q("#switchBtn").click();
+        q(".hood-area").click();
+        eq(q("#whereShow").value, "all", "clicking it again doesn't show everyone");
+      } finally {
+        [liveNow, gameOpen, data.status, progress, h.areas, f.area] = was;
+        q("#whereShow").value = was[6]; store.set("whereShow", was[6]); render(); liveChanged(); renderHoods(); swOpen(false);
+      }
+      await closeAll();
+    });
+
+    await check("7.39: with the setting on, a click hands the game focus back, but not while typing", async () => {
+      await closeAll();
+      const calls = [], was = [window.fetch, gameOpen, store.get("gameFocus", false), document.hasFocus];
+      window.fetch = (u, o) => { if (String(u).includes("/api/game/focus")) { calls.push(u); return Promise.resolve(new Response("{}")); } return was[0](u, o); };
+      document.hasFocus = () => true;
+      const up = el => el.dispatchEvent(new PointerEvent("pointerup", {bubbles: true, button: 0}));
+      try {
+        gameOpen = true;
+        up(q("#todayBtn")); await sleep(600);
+        eq(calls.length, 0, "it acted with the setting off");
+        store.set("gameFocus", true);
+        up(q("#todayBtn")); await sleep(600);
+        eq(calls.length, 1, "a click didn't hand focus back");
+        q("#q").focus(); up(q("#q")); await sleep(600);
+        eq(calls.length, 1, "it handed focus back while typing in the search box");
+        q("#q").blur(); gameOpen = false;
+        up(q("#todayBtn")); await sleep(600);
+        eq(calls.length, 1, "it acted with the game closed");
+      } finally {
+        [window.fetch, gameOpen] = was; store.set("gameFocus", was[2]); document.hasFocus = was[3];
+      }
+      await closeAll();
+    });
+
     await check("the tours menu opens from Help and starts a tour", async () => {
       ok(!q("#toursBtn"), "Tours still has its own button");
       q("#helpBtn").click();

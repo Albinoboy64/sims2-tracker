@@ -20,11 +20,12 @@ HOOD_GETS = ["/api/cc/{h}", "/api/challenges/{h}", "/api/export/{h}.xlsx", "/api
              "/api/hood/{h}/lot/1.jpg", "/api/hood/{h}/lot/1/above.png", "/api/hood/{h}/map",
              "/api/pic/{h}/snapshot_00000001_00000002.jpg", "/api/face3d/{h}/0000a001.json"]
 # POST routes given an empty body. Left out: /api/shortcuts (makes real Desktop shortcuts), /api/rescan (starts a
-# search of this PC's folders), /api/quit (closes the server) and /api/phone (opens a port to the home network).
+# search of this PC's folders), /api/quit (closes the server), /api/phone (opens a port to the home network) and
+# /api/game/focus (can move focus between windows on this desktop).
 POST_ROUTES = ["/api/backup-settings", "/api/ccarchive", "/api/ccscan", "/api/ccsources", "/api/ccupdate", "/api/clientlog",
                "/api/gamemods", "/api/games", "/api/mods", "/api/oldcopies", "/api/update", "/api/versions",
                "/api/locations/999999"]
-POST_NOT_SENT = {"/api/shortcuts", "/api/rescan", "/api/quit", "/api/phone", "/api/locations/add"}
+POST_NOT_SENT = {"/api/shortcuts", "/api/rescan", "/api/quit", "/api/phone", "/api/locations/add", "/api/game/focus"}
 HOOD_POSTS = ["/api/notes/{h}", "/api/looks/{h}", "/api/goal/{h}", "/api/journal/{h}", "/api/prefs/{h}", "/api/rotation/{h}",
               "/api/backup/{h}", "/api/challenges/{h}", "/api/hood/{h}/firstborn"]
 CROSS_SITE = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}
