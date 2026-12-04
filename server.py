@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.34"
+VERSION = "7.35"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -3154,9 +3154,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not hood:
                     return self._send(404, {"error": "no such neighbourhood"})
                 part = m.group(2)
-                if part == "stamp":
+                if part == "stamp":   # "playing": where the game is (the page's Playing now and live needs need it)
                     return self._send(200, {"stamp": self.store.stamp(hood), "progress": self.watcher.progress,
-                                        "game": self.watcher.game_running, "version": VERSION})
+                                        "game": self.watcher.game_running, "version": VERSION, "playing": self._playing()})
                 if part == "health":
                     return self._send(200, self.store.health(hood) or {"findings": None})
                 if part == "stats":

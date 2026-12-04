@@ -41,6 +41,24 @@ class ServerTests(TempCase):
         finally:
             server.HOME = old
 
+    def test_the_pages_refresh_says_where_the_game_is(self):
+        """6.74 to 7.34: the page read "playing" from this reply, which never had it, so a real window never knew
+        you were on a lot: no "Playing now" and no live needs. (The page checks set it by hand, so they passed.)"""
+        from helpers import sim
+        fams = [{"id": 1, "name": "Contrary", "lot": 11, "funds": 100, "household": True, "members": ["00000abc"],
+                 "lot_saved": None, "area": ""}]
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "T", "families": fams, "sims": [sim()], "rels": []})
+        stamp = f"/api/hood/{self.home}/stamp"
+        self.assertIsNone(self.req("GET", stamp)[1].get("playing"), "game closed")
+        os.makedirs(os.path.join(self.game, "TS2Tracker"), exist_ok=True)
+        with open(os.path.join(self.game, "TS2Tracker", "live.json"), "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "bridge": 7, "where": "lot", "ext": "1.0.0-LC", "t": time.time()}, f)
+        self.httpd.app.watcher.game_running = True
+        got = self.req("GET", stamp)[1]
+        self.assertEqual((got["game"], got["playing"]["where"]), (True, "lot"))
+        self.httpd.app.watcher.game_running = False
+        self.assertIsNone(self.req("GET", stamp)[1].get("playing"))
+
     def test_quit_needs_this_runs_token(self):
         """v6.78: after an update an old launcher's quit hit the new tracker. Only the token from /api/ping (or
         /api/status, for the page) closes it: a wrong or missing one is ignored."""
