@@ -59,7 +59,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.33"
+VERSION = "7.34"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2217,20 +2217,24 @@ class Handler(BaseHTTPRequestHandler):
                     log.exception("Couldn't work out who uses each custom content file")
                     used = {}
                 rep["used_by"] = used
-            job["report"] = rep
-            job["state"] = "done"
+            finished = time.time()
             try:   # kept, so the page opens on this result next time (even after a restart) instead of checking again
                 os.makedirs(os.path.dirname(self._cc_saved(inst_id)), exist_ok=True)
-                safefile.write_json(self._cc_saved(inst_id), {"report": rep, "started": job.get("started"), "finished": time.time()})
+                safefile.write_json(self._cc_saved(inst_id), {"report": rep, "started": job.get("started"), "finished": finished})
             except (OSError, TypeError, ValueError):
                 log.exception("Couldn't keep the custom content check's result")
+            # "done" only once the result is kept and complete: before, a page (or a restart) in between could see
+            # "done" without its finish time, or find no kept result
+            job["report"], job["progress"], job["finished"] = rep, 1.0, finished
+            job["state"] = "done"
         except InterruptedError:
             job["state"] = "stopped"
         except Exception:  # noqa: BLE001
             log.exception("Custom content check failed")
             job["state"], job["error"] = "error", "The check stopped with an error. The details are in tracker.log."
         finally:
-            job["progress"], job["finished"] = 1.0, time.time()
+            job["progress"] = 1.0
+            job.setdefault("finished", time.time())
 
     def _sources_action(self, body):
         inst_id, action = body.get("instance"), body.get("action")

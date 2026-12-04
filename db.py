@@ -614,8 +614,6 @@ class Store:
                 out.setdefault(r["guid"], []).append(r["stage"])
         return out
 
-    STAGE_ORDER = ("Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Elder")
-
     def stages_before(self, hood, sims):
         """{guid: [stage]}: life-stage portraits of stages a Sim had already left when the tracker first saw them
         (H4). Their life stage then is the "from" of their first logged grow-up, or else the one they have now."""

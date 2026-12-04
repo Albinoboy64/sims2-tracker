@@ -239,6 +239,16 @@ class PortraitTests(TempCase):
         self.assertEqual(self.store.face_ids(self.home), ["00000abc"])
         self.store.compact()
 
+    def test_a_sim_with_no_portrait_for_their_age_shows_their_latest_one(self):
+        """7.24 to 7.33: a second STAGE_ORDER (a tuple) made this fallback fail, so such a Sim's portrait never showed."""
+        from helpers import sim
+        fams = [{"id": 1, "name": "Contrary", "lot": 11, "funds": 100, "household": True, "members": ["00000abc"],
+                 "lot_saved": None, "area": ""}]
+        faces = {"00000abc": {"stages": {"Child": b"\xff\xd8\xffchild", "Teen": b"\xff\xd8\xffteen"}}}
+        self.store.ingest({"id": self.home, "stamp": 1.0, "name": "T", "families": fams,
+                           "sims": [dict(sim(), age="Elder")], "rels": [], "faces": faces})
+        self.assertEqual(self.store.face(self.home, "00000abc"), b"\xff\xd8\xffteen")
+
 
 if __name__ == "__main__":
     unittest.main()
