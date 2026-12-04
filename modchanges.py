@@ -23,6 +23,7 @@ import shutil
 import threading
 import time
 
+import loadorder
 import safefile
 
 ROOT_NAME = "Custom Content Changes"
@@ -123,17 +124,8 @@ def _move_checked(src, dst):
 
 
 def load_last_name(root, rel, others):
-    """A new path inside Downloads for `rel` that the game reads after each of `others` (alphabetical by path, as
-    ccscan sorts them): z_ (zz_, zzz_...) in front of its name in its own folder, or in Downloads itself when its
-    folder comes too early. None if no free name does it."""
-    last = max(o.lower() for o in others)
-    folder, name = os.path.split(rel)
-    for base in dict.fromkeys([folder, ""]):
-        for n in range(1, 6):
-            cand = os.path.join(base, "z" * n + "_" + name)
-            if cand.lower() > last and not os.path.exists(os.path.join(root, cand)):
-                return cand
-    return None
+    """A new name for `rel` that the game reads after all of `others` (Load last), or None. See loadorder.later_name."""
+    return loadorder.later_name(rel, others, lambda r: os.path.exists(os.path.join(root, r)))
 
 
 class Changes:

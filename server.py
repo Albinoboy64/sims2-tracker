@@ -39,6 +39,7 @@ import ccsources
 import modarchive
 import oldcopies
 import qr
+import loadorder
 import modchanges
 import phone
 import face3d
@@ -2556,9 +2557,39 @@ class Handler(BaseHTTPRequestHandler):
                 "ask": played and runs[-1] != st.get("asked_after"), "last_run": runs[-1] if runs else None,
                 "game": self.watcher.game_running}
 
+    @staticmethod
+    def _order_clashes(body):
+        """The clashes a load order is asked for: [{"files": [2-50 paths], "win": path or None, "chosen": bool}], at
+        most 300; None if the body isn't that."""
+        cl = body.get("clashes")
+        if not isinstance(cl, list) or not cl or len(cl) > 300:
+            return None
+        out = []
+        for c in cl:
+            if not isinstance(c, dict):
+                return None
+            fs, win = c.get("files"), c.get("win")
+            if (not isinstance(fs, list) or not 2 <= len(fs) <= 50 or not all(isinstance(f, str) and f for f in fs)
+                    or not (win is None or win in fs)):
+                return None
+            out.append({"files": fs, "win": win, "chosen": bool(c.get("chosen"))})
+        return out
+
+    @staticmethod
+    def _order_plan(folder, clashes):
+        """loadorder.plan for these clashes in this Downloads folder, plus the files that aren't there any more."""
+        root = os.path.realpath(folder)
+        gone = sorted({f for c in clashes for f in c["files"] if not ccscan.file_in(folder, f)})
+        if gone:
+            return {"gone": gone[:20], "renames": [], "clashes": []}
+        try:
+            return {"gone": [], **loadorder.plan(clashes, lambda r: os.path.exists(os.path.join(root, r)))}
+        except ValueError as e:
+            return {"gone": [], "renames": [], "clashes": [], "error": str(e)}
+
     def _mods_action(self, body):
         inst_id, action = body.get("instance"), body.get("action")
-        if not isinstance(inst_id, int) or action not in ("aside", "load_last", "undo", "confirm", "later", "stop") or not self.app.changes:
+        if not isinstance(inst_id, int) or action not in ("aside", "load_last", "load_order", "undo", "confirm", "later", "stop") or not self.app.changes:
             return self._send(400, {"error": "bad request"})
         if action == "stop":   # Stop while files are being put aside: honoured until the first one moves
             job = self.app.mods_jobs.get(inst_id)
@@ -2625,6 +2656,29 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(500, {"error": f"Windows wouldn't let the tracker rename it ({e.strerror or e}). Close anything using it and try again."})
             self.app.sources.moved(inst_id, rel, new)
             return self._send(200, {"renamed": rel, "to": new, **self._mods_status(inst_id)})
+        if action == "load_order":   # rename what the suggested order needs, in order, as one change set
+            clashes = self._order_clashes(body)
+            if clashes is None:
+                return self._send(400, {"error": "bad request"})
+            plan = self._order_plan(folder, clashes)
+            if plan["gone"]:
+                return self._send(400, {"error": "Some of these files aren't in the Downloads folder any more. Check again first."})
+            if plan.get("error"):
+                return self._send(409, {"error": plan["error"]})
+            done = []
+            for k, (rel, new) in enumerate(plan["renames"]):
+                prog(k / max(1, len(plan["renames"])), "Recording every file in Downloads first, so Undo can put it all back" if not k else f"Renaming {k + 1} of {len(plan['renames'])}…")
+                try:
+                    self.app.changes.rename(inst_id, folder, rel, new, "load order")
+                except (ValueError, OSError) as e:
+                    log.warning("Load order stopped at %s: %s", rel, e)
+                    why = e.strerror if isinstance(e, OSError) and e.strerror else e
+                    return self._send(500 if isinstance(e, OSError) else 400, {
+                        "error": f"Couldn't rename {rel} ({why}). " + (f"{len(done)} other file{'s were' if len(done) > 1 else ' was'} renamed first: Undo puts {'them' if len(done) > 1 else 'it'} back." if done else "Nothing was changed."),
+                        "renamed": done, **self._mods_status(inst_id)})
+                self.app.sources.moved(inst_id, rel, new)
+                done.append([rel, new])
+            return self._send(200, {"renamed": done, "clashes": plan["clashes"], **self._mods_status(inst_id)})
         files = body.get("files")
         if not isinstance(files, list) or not files or len(files) > 500 or not all(isinstance(f, str) for f in files):
             return self._send(400, {"error": "bad request"})
@@ -3627,6 +3681,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._archive_action(body)
             if path == "/api/mods":   # put files aside, undo, or confirm it all works (only on a click, game closed)
                 return self._mods_action(body)
+            if path == "/api/mods/order":   # a suggested load order for the clashes shown: only works it out, changes nothing
+                inst_id, clashes = body.get("instance"), self._order_clashes(body)
+                if not isinstance(inst_id, int) or clashes is None:
+                    return self._send(400, {"error": "bad request"})
+                inst, folder = self._cc_folder(inst_id)
+                if not inst:
+                    return self._send(404, {"error": "That game folder isn't known to the tracker."})
+                return self._send(200, self._order_plan(folder, clashes))
             if path == "/api/ccscan":   # start (or stop) a custom content check: it only reads files
                 inst_id = body.get("instance")
                 if not isinstance(inst_id, int) or body.get("action", "start") not in ("start", "stop", "show"):

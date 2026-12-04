@@ -247,6 +247,22 @@ class ModsRouteTests(TempCase):
         self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})
         self.assertTrue(os.path.exists(os.path.join(self.dl, "hack.package")))
 
+    def test_suggested_load_order_through_the_server(self):
+        clash = {"files": ["hack.package", "worn hair.package"], "win": "hack.package", "chosen": True}
+        before = sorted(os.listdir(self.dl))
+        code, r = self.req("POST", "/api/mods/order", {"instance": self.inst, "clashes": [clash]})
+        self.assertEqual((code, r["renames"], r["clashes"][0]["state"]), (200, [["hack.package", "z_hack.package"]], "fixed"))
+        self.assertEqual(sorted(os.listdir(self.dl)), before, "working out the order changed a file")
+        code, r = self.req("POST", "/api/mods/order", {"instance": self.inst, "clashes": [{**clash, "files": ["hack.package", "gone.package"]}]})
+        self.assertEqual(r["gone"], ["gone.package"])
+        for bad in ([], [{"files": ["a.package"]}], [{"files": ["a", "b"], "win": "c"}], "x"):
+            self.assertEqual(self.req("POST", "/api/mods/order", {"instance": self.inst, "clashes": bad})[0], 400, bad)
+        code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "load_order", "clashes": [clash]})
+        self.assertEqual((code, r["renamed"]), (200, [["hack.package", "z_hack.package"]]))
+        self.assertTrue(os.path.exists(os.path.join(self.dl, "z_hack.package")))
+        self.req("POST", "/api/mods", {"instance": self.inst, "action": "undo"})
+        self.assertEqual(sorted(os.listdir(self.dl)), before, "Undo didn't put the names back")
+
     def test_nothing_changes_while_the_game_runs(self):
         server.game_start_time = lambda: time.time() - 60
         code, r = self.req("POST", "/api/mods", {"instance": self.inst, "action": "aside", "files": ["hack.package"]})

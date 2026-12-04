@@ -627,6 +627,13 @@ shows its description, and Lots shows the neighbourhood's own story.
   it wins (only with the game closed; **↩ Undo** puts the name back). Next comes
   **Check for updates** or **⬇ Update**, since a newer version often fixes a
   clash, and only then Put aside.
+  **Load order** (at the top, when files clash) lists every clash and lets you
+  pick the file you want from each. The tracker works out which files to rename
+  so all your picks win, renaming only those it has to; clashes you leave alone
+  keep today's winner. If two picks can't both work (the same files clash both
+  ways, or the picks go round in a circle), it says so: no order fixes that, so
+  an update, a merged file or putting one aside is the way out. One **Rename**
+  click does it all, and **↩ Undo** puts every name back.
   **Put aside** (on any file, or one click for the obvious fixes: extra
   copies, damaged files, files for another game, recolours missing their mesh,
   or **Keep only this one** where mods clash) moves files out of Downloads into

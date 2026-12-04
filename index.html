@@ -979,6 +979,14 @@ button.tile:hover { border-color: var(--accent); }
 .cc-change-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .cc-busy { display: flex; gap: 10px; align-items: center; margin: 0 0 12px; }
 .cc-busy .prog { flex: 1; }
+.lo-list { max-height: 46vh; overflow: auto; margin-top: var(--sp2); }
+.lo-clash { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 2px; margin: 0 0 8px; }
+.lo-clash legend { font-size: 0.8125rem; color: var(--muted); padding: 0 4px; }
+.lo-clash label { display: block; padding: 2px 0; overflow-wrap: anywhere; }
+.lo-clash .lo-state:empty { display: none; }
+.lo-clash .lo-state { margin: 2px 0 6px; font-size: 0.8125rem; }
+.lo-clash[data-state="stuck"] { border-color: var(--warn); background: var(--warn-soft); }
+.lo-warn { color: var(--warn); }
 .ask-list { margin: 0 0 8px; padding-left: 20px; max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
 .cc-affects { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 14%, transparent); }
 .cc-affects ul { margin: 4px 0 0; padding-left: 18px; }
@@ -2024,8 +2032,10 @@ const TOURS = {
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
   ["7.40", ["When files in Downloads clash, the custom content check now suggests the gentlest fix first. Load last renames the file you want with z_ in front so the game reads it after the others, then comes Check for updates or Update, and only then Put aside. Undo puts the old names back.",
+            "New Load order button in the custom content check: pick the file you want from every clash at once, and the tracker renames only the files it has to. It also says when two picks can't both work, since no order can fix that.",
             "New in the top bar while you play a lot: a button with the household's name. Click it to open that household, even from another neighbourhood."],
     [{go: () => openCc(), at: "#ccview", title: "Load last first", text: "For clashing files, try Load last, then an update, then Put aside."},
+     {go: () => openCc(), at: "#ccview [data-cc-order], #ccview", title: "Load order", text: "Pick a winner for each clash; the tracker renames the fewest files."},
      {go: () => { closeAllViews(); closePanel(); }, at: "#top .status", title: "Jump to who's playing", text: "While you play a lot, a button here opens that household."}]],
   ["7.39", ["The neighbourhood switcher lists the areas attached to the neighbourhood (University, Downtown and so on) under it. Click one to show only the households living there, or to open its map if nobody lives there yet.",
             "With the Live link, the switcher says which area the game is in now, such as At Downtown, and Live names the area beside the lot.",
@@ -4689,6 +4699,64 @@ async function ccLoadLast(file, others) {
   try { await api("/api/ccscan", {instance: ccInst}); } catch {}
   ccRefresh(false);
 }
+/* Load order (7.40): pick the file you want from each clash, and the tracker works out the fewest renames that give
+   you all of them (loadorder.py). Picks are kept per game folder, so reopening it shows them again. */
+const ccClashes = () => (ccLast?.report?.findings || []).filter(f => f.order?.length > 1).slice(0, 300);
+const ccPickKey = f => `${ccInst}|${f.kind}|${f.order.map(x => x.toLowerCase()).sort().join("|")}`;
+const ccPicked = f => { const p = store.get("ccPicks", {})[ccPickKey(f)]; return f.order.includes(p) ? p : null; };
+const ccOrderBody = list => list.map(f => ({files: f.order, win: ccPicked(f), chosen: !!ccPicked(f)}));
+const ccBase = p => p.split(/[\\/]/).pop();
+async function ccLoadOrder() {
+  const list = ccClashes();
+  if (!list.length) return toast("Nothing in Downloads clashes, so the order they load in doesn't matter.");
+  const rows = list.map((f, i) => `<fieldset class="lo-clash" data-lo="${i}"><legend>${esc(f.detail)}</legend>`
+    + f.order.map(x => `<label><input type="radio" name="lo${i}" value="${esc(x)}"${(ccPicked(f) || f.order.at(-1)) === x ? " checked" : ""}> <span class="cc-name">${esc(x)}</span>${x === f.order.at(-1) ? ` <small class="hint">wins now</small>` : ""}</label>`).join("")
+    + `<p class="lo-state"></p></fieldset>`).join("");
+  const asked = ask({title: "Load order", ok: "Rename files", html: `<p>Pick the file you want from each clash. The tracker works out the fewest files to rename (with <b>z_</b> in front) so that each one you pick loads after the others. Clashes you leave alone keep the file that wins now.</p>`
+    + `<div class="lo-sum" id="loSum" role="status">${loadingHtml("Working it out")}</div><div class="lo-list">${rows}</div>`});
+  const d = $("#ask"), okb = $("#askOk");
+  let plan = null, gen = 0;
+  const show = async () => {
+    const mine = ++gen;
+    okb.disabled = true;
+    try { plan = await api("/api/mods/order", {instance: ccInst, clashes: ccOrderBody(list)}); }
+    catch (e) { if (mine === gen && d.open) $("#loSum").innerHTML = `<p class="hint">Couldn't work it out: ${esc(e.message)}</p>`; return; }
+    if (mine !== gen || !d.open) return;
+    const n = plan.renames.length, stuck = plan.clashes.filter(c => c.state === "stuck").length;
+    $("#loSum").innerHTML = plan.gone?.length ? `<p><b>Some of these files aren't in Downloads any more.</b> Close this and press Check again first.</p>`
+      : plan.error ? `<p>${esc(plan.error)}</p>`
+      : (n ? `<p><b>${n} file${n === 1 ? "" : "s"} to rename</b>, with the game closed. <b>↩ Undo</b> puts every name back.</p><ul class="ask-list">${plan.renames.map(([a, b]) => `<li>${esc(a)} → <b>${esc(ccBase(b))}</b></li>`).join("")}</ul>`
+          : `<p><b>Nothing to rename:</b> every clash already goes the way you picked.</p>`)
+        + (stuck ? `<p class="lo-warn">⚠ ${stuck === 1 ? "One pick can't" : `${stuck} picks can't`} work with your others, marked below. No order can fix that: the files clash both ways, so an update, a merged file or putting one aside is the way out.</p>` : "");
+    plan.clashes.forEach((c, i) => {
+      const box = d.querySelector(`[data-lo="${i}"]`);
+      if (!box) return;
+      box.dataset.state = c.state;
+      box.querySelector(".lo-state").innerHTML = {stuck: "⚠ Can't have this one as well as your other picks.",
+        changed: `Now goes to ${esc(c.win_after)}, because of your other picks.`, fixed: "✓ The renames make this one win."}[c.state] || "";
+    });
+    okb.textContent = n ? `Rename ${n} file${n === 1 ? "" : "s"}` : "Rename files";
+    okb.disabled = !n || !!plan.gone?.length || !!plan.error;
+  };
+  d.querySelector(".lo-list").addEventListener("change", e => {
+    const box = e.target.closest("[data-lo]");
+    if (!box) return;
+    const picks = store.get("ccPicks", {}), here = new Set(list.map(ccPickKey));
+    for (const k of Object.keys(picks)) if (k.startsWith(ccInst + "|") && !here.has(k)) delete picks[k];   // clashes gone since
+    picks[ccPickKey(list[+box.dataset.lo])] = e.target.value;
+    store.set("ccPicks", picks);
+    show();
+  });
+  show();
+  if (!await asked || !plan?.renames.length) return;
+  let j;
+  try { j = await ccBusy("Renaming…", api("/api/mods", {instance: ccInst, action: "load_order", clashes: ccOrderBody(list)}), false); }
+  catch (e) { toast(e.message || "That didn't work.", true); ccRefresh(false); return; }
+  if (!j) return;
+  toast(`Renamed ${j.renamed.length} file${j.renamed.length === 1 ? "" : "s"}: your picks now load last`, false, 9000, {action: {label: "Undo", run: () => ccUndo(true)}});
+  try { await api("/api/ccscan", {instance: ccInst}); } catch {}
+  ccRefresh(false);
+}
 /* Where each file came from (ccsources.py): a page linked by the player, or remembered when the tracker installed it. */
 let ccSrc = {sources: {}, update: {state: "idle"}}, ccCheck = null;
 function ccSourceChip(x) {
@@ -4891,8 +4959,8 @@ function ccModsHtml() {
     n ? `put aside ${n} file${n === 1 ? "" : "s"}` : ""].filter(Boolean);
   return `<div class="banner cc-changes" role="status">🗂 <div><b>You ${did.length > 1 ? did.slice(0, -1).join(", ") + " and " + did.at(-1) : did[0] || "changed nothing yet"} on ${esc(when(o.made))}.</b> `
     + (n ? `${n === 1 ? "The file put aside is" : "Files put aside are"} kept in <code>${esc(o.folder)}</code>, so nothing is lost.` : "Undo puts every name back.")
-    + ` ${ccMods.played ? "You've played since: if everything looked right, clear the backups." : "Play a little to check everything looks right, then come back here (the tracker asks when the game closes)."}`
-    + `<div class="cc-change-btns"><button class="btn small" data-cc-undo>↩ Undo: put everything back</button><button class="btn small primary" data-cc-works>Everything works: clear the backups</button></div></div></div>`;
+    + ` ${ccMods.played ? (n || added ? "You've played since: if everything looked right, clear the backups." : "You've played since: if everything looked right, keep the new names.") : "Play a little to check everything looks right, then come back here (the tracker asks when the game closes)."}`
+    + `<div class="cc-change-btns"><button class="btn small" data-cc-undo>↩ Undo: put everything back</button><button class="btn small primary" data-cc-works>${n || added ? "Everything works: clear the backups" : "Everything works: keep the new names"}</button></div></div></div>`;
 }
 async function ccUndo(now) {
   if (!now && !await ask({title: "Put everything back?", ok: "Undo", html: "<p>Every file this change put aside goes back into Downloads, exactly as it was. The game must be closed.</p>"})) return;
@@ -4903,6 +4971,13 @@ async function ccUndo(now) {
   ccRefresh(false);
 }
 async function ccWorks() {
+  const onlyNames = (ccMods?.open?.actions || []).every(a => a.kind === "rename");
+  if (onlyNames) {   // nothing was moved out, so there's nothing to clear: the set just closes, keeping the new names
+    if (!await ask({title: "Keep the new names?", ok: "Keep them", html: "<p>The renamed files stay as they are, and this change can no longer be undone. You can still rename them yourself at any time.</p>"})) return;
+    try { await api("/api/mods", {instance: ccInst, action: "confirm"}); } catch (e) { return toast(e.message, true); }
+    toast("✅ Kept the new names", false, 6000);
+    return ccRefresh(false);
+  }
   if (!await ask({title: "Clear the backups?", ok: "Clear them", html: "<p>Files you can download again from their Mod The Sims page go to the Recycle Bin. Anything that can't be downloaded again (from another site, of unknown origin, or from a page that's gone) is kept for good in the 🗄 Mod Archive instead. This change can no longer be undone.</p>"})) return;
   let r;
   try { r = await api("/api/mods", {instance: ccInst, action: "confirm"}); } catch (e) { return toast(e.message, true); }
@@ -4965,7 +5040,7 @@ async function askAfterPlay() {
     + `<button class="btn small primary" type="button" data-mods-ask="finish">Finish putting them back</button>`
     : `<span class="ic-slot" data-ic="question_circle" aria-hidden="true"></span><span><b>Did everything work in the game?</b> `
     + `You changed ${n} custom content file${n === 1 ? "" : "s"} on ${esc(when(modsPending.open.made))}${instances.length > 1 ? ` in ${esc(modsPending.game)}` : ""}, and you've played since.</span>`
-    + `<button class="btn small primary" type="button" data-mods-ask="yes">Yes, clear the backups</button><button class="btn small" type="button" data-mods-ask="no">No, or not sure…</button>`;
+    + `<button class="btn small primary" type="button" data-mods-ask="yes">${modsPending.open.actions.every(a => a.kind === "rename") ? "Yes, keep the new names" : "Yes, clear the backups"}</button><button class="btn small" type="button" data-mods-ask="no">No, or not sure…</button>`;
   if (box._asked !== html) { box.innerHTML = html; box._asked = html; drawIcons(box); }   // drawIcons changes innerHTML (PG6)
   box.hidden = false;
 }
@@ -4982,6 +5057,7 @@ async function modsAnswer(works, finish) {
     }
     if (works) {
       const r = await api("/api/mods", {instance: p.instance, action: "confirm"});
+      if (p.open.actions.every(a => a.kind === "rename")) { toast("Kept the new names", false, 6000); return; }
       toast(r.kept ? `Done. ${r.kept} file${r.kept === 1 ? " that can't" : "s that can't"} be downloaded again ${r.kept === 1 ? "is" : "are"} kept in the Mod Archive (in Custom content).` : "Backups cleared (to the Recycle Bin)", false, 7000);
       return;
     }
@@ -5037,6 +5113,7 @@ function renderCc() {
     + `<button class="btn small" data-cc="start">Check again</button>`
     + (Object.values(ccSrc.sources).some(e => e.page) || ccCheck ? `<button class="btn small" data-cc-jump="ccUpd">Updates</button>` : "")
     + (ccMods?.open ? `<button class="btn small" data-cc-undo>Undo</button>` : "")
+    + (r.findings.some(f => f.order?.length > 1) ? `<button class="btn small" data-cc-order title="Pick a winner for each clash; the tracker renames the fewest files">Load order</button>` : "")
     + `<span class="cc-jumps">${jumps.map(([id, t]) => `<button class="btn link small" data-cc-jump="${id}">${t}</button>`).join("")}</span>`
     + `<small class="hint">${st.finished ? `Last checked ${esc(when(st.finished))}${took > 1 ? ` (took ${took < 90 ? took + " seconds" : Math.round(took / 60) + " minutes"})` : ""}` : ""}</small></div>`;
   html += ccAskBackupHtml() + ccModsHtml() + ccUpdatesHtml() + `<div class="tiles" id="ccFind" role="group" aria-label="Show">`
@@ -5056,13 +5133,13 @@ function renderCc() {
       + list.slice(0, 50).map(f => `<div class="cc-item ${f.level}">`
         + ccFilesHtml(f)
         + `<p>${esc(f.detail)}</p>`
-        + (f.why ? `<details class="cc-why"><summary>Why that one probably wins</summary><p>${esc(f.why)}</p><p>${esc(f.how)}</p></details>` : "")
+        + (f.why ? `<details class="cc-why"><summary>Why that one probably wins</summary><p>${esc(f.why)}</p><p>${esc(f.how)}</p><p><button class="btn small" data-cc-order>Pick winners for every clash</button></p></details>` : "")
         + `<p class="what">${esc(f.what)}</p>`
         + (f.items?.length ? `<details><summary>What exactly (${f.items.length})</summary><ul>${f.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : "")
         + `</div>`).join("")
       + (list.length > 50 ? `<p class="hint">…and ${list.length - 50} more. Use the search box to find one.</p>` : "") + `</section>`;
   }).join("") || (r.findings.length ? `<p class="hint">Nothing matches.</p>` : "");
-  html += ccGameModsHtml(st.game_mods) + `<p class="hint" style="margin-top:18px">Read from <code>${esc(r.folder)}</code>. Checking only reads these files. A file is only moved when you click Put aside, Update or Put back, and never deleted: you can undo each change.
+  html += ccGameModsHtml(st.game_mods) + `<p class="hint" style="margin-top:18px">Read from <code>${esc(r.folder)}</code>. Checking only reads these files. A file is only moved or renamed when you click Put aside, Load last, Load order, Update or Put back, and never deleted: you can undo each change.
     Files load in alphabetical order, and when two mods change the same thing the one loading last usually wins.</p>` + ccArchiveHtml();
   const hadFocus = document.activeElement?.id === "ccQ";
   $("#ccBody").innerHTML = html;
@@ -5115,6 +5192,7 @@ $("#ccBody").addEventListener("click", async e => {
   if (e.target.closest("[data-cc-update-all]")) return ccUpdateRun({pages: ccCheck.updates.map(x => x.page)});
   const aside = e.target.closest("[data-cc-aside]");
   if (aside) return ccAside([aside.dataset.ccAside], "");
+  if (e.target.closest("[data-cc-order]")) return ccLoadOrder();
   const last = e.target.closest("[data-cc-last]");
   if (last) {
     const item = last.closest(".cc-item"), all = [...item.querySelectorAll(".cc-file .cc-name")].map(n => n.textContent);

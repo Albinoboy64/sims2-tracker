@@ -1385,6 +1385,37 @@
       ok(!box.querySelector("[data-cc-last]"), "Load last is offered where load order doesn't decide anything");
     });
 
+    await check("7.40: Load order asks for a winner per clash and shows the renames it needs", async () => {
+      await closeAll();
+      const was = [window.fetch, ccLast, ccInst, store.get("ccPicks", {})], sent = [];
+      const f = {kind: "conflict", level: "problem", files: ["a.package", "b.package"], order: ["a.package", "b.package"], detail: "These mods change the same part"};
+      ccLast = {report: {exists: true, findings: [f]}}; ccInst = 999;
+      window.fetch = (u, o) => {
+        if (!String(u).includes("/api/mods/order")) return was[0](u, o);
+        const b = JSON.parse(o.body); sent.push(b);
+        const c = b.clashes[0], moved = c.chosen && c.win === "a.package";
+        return Promise.resolve(new Response(JSON.stringify({gone: [], renames: moved ? [["a.package", "z_a.package"]] : [],
+          clashes: [{win_now: "b.package", win_after: moved ? "a.package" : "b.package", state: moved ? "fixed" : "ok"}]})));
+      };
+      try {
+        store.set("ccPicks", {});
+        ccLoadOrder();
+        await until(() => q("#ask").open && q("#loSum")?.textContent.includes("Nothing to rename"), "the load order dialog");
+        ok(q('#ask input[value="b.package"]').checked, "the file that wins now isn't picked to start with");
+        ok(q("#askOk").disabled, "Rename is offered with nothing to rename");
+        const a = q('#ask input[value="a.package"]'); a.checked = true; a.dispatchEvent(new Event("change", {bubbles: true}));
+        await until(() => q("#loSum").textContent.includes("1 file to rename"), "the rename it needs");
+        eq(sent.at(-1).clashes[0].win, "a.package", "the pick isn't sent");
+        ok(sent.at(-1).clashes[0].chosen, "the pick isn't marked as chosen");
+        eq(q("#askOk").textContent, "Rename 1 file", "the button doesn't say how many");
+        ok(q("[data-lo='0'] .lo-state").textContent.includes("win"), "the clash doesn't say the renames fix it");
+        ok(!q("#askOk").disabled, "Rename isn't offered");
+        q("#askNo").click();
+        await until(() => !q("#ask").open, "Cancel closes it");
+        eq(Object.values(store.get("ccPicks", {})).join(), "a.package", "the pick isn't kept for next time");
+      } finally { [window.fetch, ccLast, ccInst] = was; store.set("ccPicks", was[3]); }
+    });
+
     await check("7.39: with the setting on, a click hands the game focus back, but not while typing", async () => {
       await closeAll();
       const calls = [], was = [window.fetch, gameOpen, store.get("gameFocus", false), document.hasFocus];
