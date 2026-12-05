@@ -1,4 +1,4 @@
-"""Live data through the tracker bridge (live.py, TS2Tracker.lua bridge 3 to 8). Never touches the game or real saves."""
+"""Live data through the tracker bridge (live.py, TS2Tracker.lua bridge 3 to 9). Never touches the game or real saves."""
 import json
 import os
 import re
@@ -776,6 +776,53 @@ class BridgeEventsTest(unittest.TestCase):
         self.away.add(197)                   # gone for good: dropped after 3 jobs
         self.frames(30)
         self.assertNotIn(1, [x["nid"] for x in self.live_json()["sims"]])
+
+    def games_list(self, fails=False):
+        """GlobalObjManager:getPersonIds(), the game's own list of the people on the lot (bridge 9)."""
+        asked = []
+
+        def ids(me, *_):
+            asked.append(me)
+            if fails:
+                raise Exception("Object Error running script!")
+            return self.L.table(*[o for o in self.sims if o not in self.away])
+        m = self.L.eval("{}")
+        m.getPersonIds = self.fn(ids)
+        self.L.globals().GlobalObjManager = m
+        return asked
+
+    def test_busy_sim_off_the_tiles_is_found_by_the_games_list(self):
+        """Bridge 9 (Smiths, 5 Dec 2026): a Sim asleep or at the computer isn't on any tile, so the tiles alone
+        didn't find them until they finished. The game's own list of people on the lot does."""
+        self.want("every 5" + chr(10) + "keep 1 24 22" + chr(10))
+        self.world_tiles = {(3, 4): [49, 300, 500]}   # Mortimer is busy: on no tile
+        asked = self.games_list()
+        self.fire("lot")
+        self.frames(12)
+        d = self.live_json()
+        self.assertEqual(sorted(x["nid"] for x in d["sims"]), [1, 22, 24])
+        self.assertEqual(d["scan"]["listed"], 3)
+        self.assertTrue(asked and all(a is not None for a in asked), "called as a method, on GlobalObjManager")
+
+    def test_a_failing_games_list_leaves_the_tiles(self):
+        self.want("every 5" + chr(10) + "keep 1 24 22" + chr(10))
+        asked = self.games_list(fails=True)
+        self.fire("lot")
+        self.frames(100)                      # several passes
+        d = self.live_json()
+        self.assertEqual(sorted(x["nid"] for x in d["sims"]), [1, 22, 24], "the tiles still find everyone")
+        self.assertIs(d["scan"]["listed"], False)
+        self.assertEqual(len(asked), 1, "not asked again that visit")
+        self.fire("lot")
+        self.frames(10)
+        self.assertEqual(len(asked), 2, "asked again on the next lot")
+
+    def test_no_games_list_is_fine(self):
+        self.fire("lot")
+        self.frames(12)
+        d = self.live_json()
+        self.assertIs(d["scan"]["listed"], False)
+        self.assertEqual(sorted(x["nid"] for x in d["sims"]), [1, 22, 24])
 
     def test_bridge_quiet_unless_playing(self):
         """Leaving a lot (the game paused, mode 3) closed the game in test 2: no Sim or object calls then."""

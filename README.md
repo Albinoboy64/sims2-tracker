@@ -899,9 +899,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Live missing household Sims** (found in the game on 5 December 2026: two of
   the four Smiths missing for hours): Live link 8 (7.43) keeps looking for them,
   and Live lists anyone still missing under **Not seen on the lot**. Checked in
-  the game on 5 December 2026: all four Smiths now show. A Sim busy for a long
-  time from the moment the lot loads (asleep, at the computer) hasn't been tried:
-  the game may not show them on any tile while they're busy.
+  the game on 5 December 2026: all four Smiths now show, but a Sim who was busy
+  (asleep, at the computer) only appeared once they finished. Live link 9 (7.45)
+  asks the game for its own list of the Sims on the lot, which should find them
+  straight away; that has only been tested in a pretend game so far.
 - **Apartments:** which files the game saves when an apartment household is
   played hasn't been checked in the game. With the Live link in, the household the
   game was playing counts as played; without it, each unit's own lot file is used.
@@ -1136,6 +1137,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   row before it's dropped, since a busy Sim isn't always on a tile to be found
   again. `live.json`'s `scan` says how often (`again`) and who's missing
   (`missing`).
+  Bridge 9 (7.45): a Sim busy with something isn't on any tile, so bridge 8 found
+  them only once they finished (in game, 5 December 2026). Each pass now starts
+  with `GlobalObjManager:getPersonIds()`, the game's own list of the people on the
+  lot, which its scripts call all the time (restaurants, businesses, finding the
+  nearest Sim; seen in `ObjectScripts.package`). Each id is checked the same way
+  as one found on a tile. If the list is missing, fails or isn't a table, that
+  visit uses only the tiles; `scan.listed` is how many it gave at the last pass
+  (`false` if not used).
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of

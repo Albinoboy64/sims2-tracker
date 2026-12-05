@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 8).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 9).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -23,9 +23,13 @@
 -- An object the game didn't answer for as a Sim was never asked again that visit, so Sims asked while the lot was
 -- still settling could stay missing for hours (Smiths, Strangetown, 5 Dec 2026). While a Sim of the household being
 -- played isn't found, the next passes ask every object again (bridge 8).
+-- Sims busy with something (asleep, at the computer) aren't on any tile, so a pass couldn't find them until they
+-- finished. Each pass now starts with the game's own list of the people on the lot, GlobalObjManager:getPersonIds(),
+-- which the game's scripts call all the time (restaurants, businesses, finding the nearest Sim); the tiles are still
+-- looked at for everything else, and if the list isn't there or fails, only the tiles are used (bridge 9).
 if TS2Extender == nil then return end
 
-local BRIDGE = 8
+local BRIDGE = 9
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -58,6 +62,7 @@ local sims, nsims, notsim = {}, 0, {}     -- object id -> neighbour id (Sims on 
 local people0, npeople0 = {}, 0           -- people with no neighbour id on this lot (a Shrink can be one): asked again each scan
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
 local keep_want = {}                      -- neighbour ids of the household being played (want.txt), kept on a full lot
+local listed = nil                        -- people the game listed at the last pass start; false: its list failed this visit
 local again, wait, missing, missed = 0, 0, "", {}   -- times this visit every object was asked again, and passes
                                           -- until the next time; household neighbour ids not found (for live.json);
                                           -- object id -> live jobs in a row a household Sim didn't answer
@@ -255,10 +260,34 @@ local function end_pass()
   if again >= 10 then wait = 9 end
 end
 
+-- The game's own list of the people on the lot, at the start of each pass (bridge 9): it has the Sims busy with
+-- something, who aren't on a tile. Not asked again this visit once it fails or isn't a list.
+local function look_listed()
+  if listed == false then return end
+  listed = false
+  local m = GlobalObjManager
+  if type(m) ~= "table" then return end
+  local f = m.getPersonIds
+  if type(f) ~= "function" then return end
+  local ok, ids = pcall(f, m)
+  if not ok or type(ids) ~= "table" then return end
+  local n = 0
+  for _, id in pairs(ids) do
+    n = n + 1
+    if n > 200 then break end
+    look_at(id)
+  end
+  listed = n
+end
+
 -- one slice of a pass; true when the pass is over (the whole lot looked at, 2,000 objects seen, or no lot)
 local function scan_slice(t0)
   -- a person with no neighbour id may not be a Shrink yet when first seen (still arriving): look again each pass
-  if pass_slices == 1 then for id in pairs(people0) do check_npc(id, 0) end end
+  if pass_slices == 1 then
+    for id in pairs(people0) do check_npc(id, 0) end
+    local ok = pcall(look_listed)
+    if not ok then listed = false end
+  end
   local tiles = world("GetObjectsOnTile")
   local X = ask(world("GetNumTilesX")) or 0
   local Y = ask(world("GetNumTilesY")) or 0
@@ -368,7 +397,7 @@ local function scan_json()
     vis = vis .. '"' .. int(id) .. '":' .. int(t)
   end
   return '{"n":' .. int(scans) .. ',"x":' .. int(scan_x) .. ',"seen":' .. int(scan_seen) .. ',"err":'
-    .. (scan_err and esc(scan_err) or "null") .. ',"visitors":{' .. vis .. '},"again":' .. int(again) .. ',"missing":[' .. missing .. ']' .. pass_json() .. '}'
+    .. (scan_err and esc(scan_err) or "null") .. ',"visitors":{' .. vis .. '},"again":' .. int(again) .. ',"listed":' .. (listed == false and "false" or int(listed)) .. ',"missing":[' .. missing .. ']' .. pass_json() .. '}'
 end
 
 -- On a lot: the clock, the Sims there and their relationships, read as one job spread over frames (bridge 7). In one
@@ -515,7 +544,7 @@ local function forget_scans()
   scan_x, scan_y, job = 0, 0, nil
   scanning, last_pass, fmax, fpass, sliced = false, nil, 0, 0, false
   scans, scan_seen, scan_err, visitors, nvisitors = 0, 0, nil, {}, 0
-  again, wait, missing, missed = 0, 0, "", {}
+  again, wait, missing, missed, listed = 0, 0, "", {}, nil
 end
 
 local function event(name)
