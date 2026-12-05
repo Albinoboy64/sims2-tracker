@@ -378,3 +378,104 @@ def rotation_pattern(events, active, before=None):
         verdict = "likely"
     return {"played": played, "of": n, "never": never, "order": order, "plays": len(seq), "repeats": repeats,
             "rounds": rounds, "rounds_before": before_n, "first": seq[0][0] if seq else None, "verdict": verdict}
+
+
+# ---------- a fan-made tracking spreadsheet (7.55) ----------
+#
+# Checked on 5 Dec 2026 against the sheets players share: Pleasant Sims' tracker (one header row: Rotation, Household,
+# Last Name, First Name, Role, Age, ... Generation, Partner, Notes; a household's name in capitals on its first row
+# only; the tracker's own export uses the same layout), BellaDovah's templates (the same, with Gen, TS3 Traits, Likes,
+# Love Interests, Upcoming Events, Notes), Sims2Squared's rotation tracker (a title row above the headings, a tab per
+# neighbourhood, a TEMPLATE row and "Pick ˅" placeholders, and a Graveyard tab with Cause of Death and Notes) and
+# Serencie93's tracker (a tab per topic, each Sim as "Last, First" under "Full Name"). What the save doesn't have is
+# what the player typed: notes, upcoming events and causes of death become notes on those Sims; the household order
+# and round number are read as from_sheets does. Ages, careers and the like come from the saves, so they're left.
+
+PLACEHOLDER = re.compile(r"^(?:pick\b.*|\(premade\)|\(autopopula\w*\)|name|title|first name|last name|-|n/?a|none|0)$", re.I)
+NOTE_HEADS = {"notes": "", "note": "", "upcoming events": "Upcoming: ", "cause of death": "Cause of death: "}
+
+
+def _cell(v):
+    v = str(v or "").strip()
+    return "" if PLACEHOLDER.match(v) else v
+
+
+def _header(rows):
+    """(row index, {heading: column}) of the first of the top 8 rows naming a Sim's first name (or "Full Name")."""
+    for r, row in enumerate(rows[:8]):
+        heads = {}
+        for c, v in enumerate(row):
+            h = re.sub(r"\s+", " ", str(v or "")).strip().lower().rstrip(":")
+            if h and h not in heads:
+                heads[h] = c
+        if "first name" in heads or "full name" in heads:
+            return r, heads
+    return None, {}
+
+
+def layout_name(sheets):
+    """Which fan-made tracker this looks like, for the page to say ("Pleasant Sims", "BellaDovah", ...)."""
+    heads = set()
+    for _, rows in sheets:
+        heads |= set(_header(rows)[1])
+    if "ts3 traits" in heads or "upcoming events" in heads:
+        return "BellaDovah's tracker"
+    if "days left" in heads or "aspiration by zodiac" in heads or "aspriation by list" in heads:
+        return "Sims2Squared's tracker"
+    if "full name" in heads:
+        return "Serencie93's tracker"
+    if "role" in heads and "zodiac" in heads:
+        return "Pleasant Sims' tracker"
+    return "a tracking spreadsheet" if heads else None
+
+
+def _name_key(first, last):
+    """A name as compared: case and spaces ignored, and a maiden name in brackets left out ("Pleasant (nee Oldie)")."""
+    tidy = lambda v: re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", " ", str(v or ""))).strip().lower()   # noqa: E731
+    return (tidy(first), tidy(last))
+
+
+def tracker_import(sheets, sims, families):
+    """What a fan-made tracking spreadsheet adds to the tracker. `sims`: the stored Sims ({"guid", "first", "last",
+    "dead"}); `families`: [{"id", "name"}] in the rotation. Returns {"layout", "notes": [{"guid", "text"}],
+    "matched": number of Sims found by name, "unmatched": names not found (at most 30), plus from_sheets' "round",
+    "round_where", "order", "missing", "sheet"}. Nothing is changed here."""
+    by_name = {}
+    for s in sims:
+        by_name.setdefault(_name_key(s.get("first"), s.get("last")), []).append(s)
+    notes, matched, unmatched = [], set(), []
+    for tab, rows in sheets:
+        at, heads = _header(rows)
+        if at is None:
+            continue
+        cols = {k: heads[k] for k in NOTE_HEADS if k in heads}
+        first_c, last_c, full_c = heads.get("first name"), heads.get("last name"), heads.get("full name")
+        for row in rows[at + 1:]:
+            get = lambda c: _cell(row[c]) if c is not None and c < len(row) else ""   # noqa: E731
+            if first_c is not None:
+                first, last = get(first_c), get(last_c)
+            else:
+                full = get(full_c)
+                last, _, first = full.partition(",") if "," in full else ("", "", full)
+            first, last = first.strip(), last.strip()
+            if not first or str(row[heads["household"]] if "household" in heads and heads["household"] < len(row) else "").strip().upper() == "TEMPLATE":
+                continue
+            found = by_name.get(_name_key(first, last)) or []
+            maiden = re.search(r"\(\s*n[eé]e\s+([^)]+)\)", last, re.I)
+            if not found and maiden:   # "Lothario (nee Goth)": the save may still have her maiden name
+                found = by_name.get(_name_key(first, maiden.group(1))) or []
+            if len(found) != 1:   # no Sim of that name, or several (two "John Smith"s): not guessed
+                name = re.sub(r"\s+", " ", f"{first} {last}").strip()
+                if len(unmatched) < 30 and name not in unmatched:
+                    unmatched.append(name)
+                continue
+            g = found[0]["guid"]
+            matched.add(g)
+            texts = [NOTE_HEADS[h] + get(c) for h, c in cols.items() if get(c)]
+            for t in texts:
+                t = t[:2000]
+                if not any(n["guid"] == g and n["text"] == t for n in notes):
+                    notes.append({"guid": g, "text": t})
+    out = {"layout": layout_name(sheets), "notes": notes[:2000], "matched": len(matched), "unmatched": unmatched}
+    out.update(from_sheets(sheets, families))
+    return out

@@ -831,6 +831,17 @@ each version and backup is kept.
 - **Export ▾** (above the table) downloads the neighbourhood as an Excel spreadsheet, in the
   classic tracking-spreadsheet layout (or the PleasantSims rotation layout, from
   Rotation).
+- **Import…** (next to Export, since 7.55) reads a tracking spreadsheet you kept
+  before the tracker: Pleasant Sims', BellaDovah's, Sims2Squared's (with its Graveyard
+  tab), Serencie93's, or the tracker's own export, as .xlsx or .csv (Google Sheets:
+  File, Download, Microsoft Excel). It says which layout it found, how many Sims it
+  matched by name and which names it couldn't, and adds only what your saves don't
+  have: each Sim's notes, upcoming events and causes of death as notes on that Sim,
+  and if you tick them the household order and round. A note already there isn't
+  added twice, two Sims with the same name aren't guessed, a married name with the
+  maiden name in brackets ("Lothario (nee Goth)") is tried both ways, and **Undo
+  notes** takes the imported notes away. Generation, ages, careers and the like come
+  from your saves (generation from the legacy founder), so they aren't imported.
 - A 🍼 reminder to roll the pacifier in Create-a-Sim appears when the game opens.
 - **? Help** (top right) explains everything inside the app, in the same groups as the side bar, with a search box. Its **Tours** button has a short tour for each part.
 

@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.54"
+VERSION = "7.55"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2171,6 +2171,48 @@ class Handler(BaseHTTPRequestHandler):
                 if f["household"] and f["lot"] and any(g in sims for g in f["members"])]
         return 200, {"file": os.path.basename(path), **rotimport.from_sheets(sheets, fams)}
 
+    def _import_sheet(self, hood, body):
+        """A fan-made tracking spreadsheet (rotimport.tracker_import, 7.55). Step "pick": the owner chooses the file and
+        gets what it would add, nothing changed. Step "apply": the notes picked are added (notes already there with the
+        same text are skipped) and their ids returned, so the page can offer Undo; the household order and round go
+        through the page's own Rotation calls."""
+        data = self.store.hood(hood)
+        if data is None:
+            return 404, {"error": "no such neighbourhood"}
+        pending = self.app.__dict__.setdefault("import_pending", {})
+        if body.get("step") == "pick":
+            path = pick_file("Choose your tracking spreadsheet", "Spreadsheets (*.xlsx, *.csv)\0*.xlsx;*.xlsm;*.csv;*.txt\0All files (*.*)\0*.*\0\0")
+            if not path:
+                return 200, {"cancelled": True}
+            try:
+                if os.path.getsize(path) > rotimport.MAX_FILE:
+                    raise rotimport.SheetError("it's far bigger than a tracking spreadsheet")
+                with open(path, "rb") as f:
+                    sheets = rotimport.read_sheets(f.read(), path)
+            except rotimport.SheetError as e:
+                return 200, {"error": f"Couldn't read {os.path.basename(path)}: {e}. Try again."}
+            except OSError:
+                return 200, {"error": f"Couldn't read {os.path.basename(path)}: it may be open in another program. Close it and try again."}
+            live = {s["guid"]: s for s in data["sims"] if not s.get("dead") and not s.get("gone")}
+            fams = [{"id": f["id"], "name": f["name"]} for f in data["families"]
+                    if f["household"] and f["lot"] and any(g in live for g in f["members"])]
+            found = rotimport.tracker_import(sheets, data["sims"], fams)
+            have = {(subj, n["text"]) for subj, ns in (data.get("journal") or {}).items() for n in ns}
+            found["notes"] = [n for n in found["notes"] if (n["guid"], n["text"]) not in have]
+            token = secrets.token_hex(8)
+            pending.clear()   # (one import at a time)
+            pending[token] = (hood, found["notes"])
+            return 200, {"file": os.path.basename(path), "token": token, **found}
+        if body.get("step") == "apply":
+            got = pending.pop(str(body.get("token") or ""), None)
+            if not got or got[0] != hood:
+                return 409, {"error": "Couldn't import: choose the spreadsheet again first."}
+            ids = []
+            for n in got[1]:
+                ids.append([n["guid"], self.store.add_note(hood, n["guid"], n["text"])])
+            return 200, {"ok": True, "added": ids}
+        return 400, {"error": "bad request"}
+
     def _planner_start(self, planner, retry=False):
         """Read (or the first time, build) the index of the game's 3D files, in the background."""
         state = planner.status()
@@ -3794,7 +3836,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not hood:
                     return self._send(404, {"error": "no such neighbourhood"})
                 return self._send(*self._challenge_post(hood, body))
-            m = re.fullmatch(r"/api/(notes|looks|goal|journal|prefs|rotation|roundfind|backup)/([^/]+)", path)
+            m = re.fullmatch(r"/api/(notes|looks|goal|journal|prefs|rotation|roundfind|import|backup)/([^/]+)", path)
             if not m:
                 return self._send(404, {"error": "not found"})
             action, hood = m.group(1), self._hood(m.group(2))
@@ -3802,6 +3844,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "no such neighbourhood"})
             if action == "roundfind":   # which round you're on, from the save or a spreadsheet (see rotimport.py)
                 return self._send(*self._round_find(hood, body.get("source")))
+            if action == "import":   # a fan-made tracking spreadsheet's notes, order and round (7.55)
+                return self._send(*self._import_sheet(hood, body))
             if action == "backup":
                 if body.get("compare"):
                     name = str(body["compare"])

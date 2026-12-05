@@ -1320,6 +1320,9 @@ details.fold[open] > summary { margin-bottom: 8px; }
 .live-who small { display: block; color: var(--muted); }
 .live-restart { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); }
 .live-asp { margin-top: 6px; }
+.imp-opt { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
+.imp-opt input { margin-top: 3px; }
+.imp-miss { margin-top: 10px; }
 .live-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--warn-soft); }
 .live-warn ul { margin: 4px 0 0; padding-left: 18px; }
 .live-notes { margin: -4px 0 10px; }
@@ -1754,6 +1757,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
           <button class="btn link small" id="colReset" type="button" hidden>Put the columns back in the usual order</button></div>
       </div>
     </details>
+    <button class="btn" id="importBtn" type="button" title="Bring in notes and your rotation from a tracking spreadsheet">Import…</button>
     <button class="btn" id="exportBtn" type="button" title="Download this neighbourhood as a spreadsheet" aria-haspopup="menu" aria-expanded="false" aria-controls="exportMenu">Export ▾</button>
   </div>
   <div class="notices" id="notices">
@@ -2079,6 +2083,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.55", ["Import, next to Export above the table, brings in your own tracking spreadsheet: Pleasant Sims', BellaDovah's, Sims2Squared's, Serencie93's or the tracker's own. It says what it found first, and adds only what your saves don't have: your notes (plus upcoming events and causes of death) on each Sim, and if you tick them the household order and round. Undo takes the notes away again."],
+    [{at: "#importBtn", title: "Import", text: "Bring in your notes and rotation from a tracking spreadsheet you kept before the tracker. It shows what it found before adding anything."}]],
   ["7.54", ["Smoother play with the Live link: it now reads only what changes while you play (needs, mood, aspiration, what Sims are doing, money and the time), about a tenth of what it asked the game before, in smaller pieces. Skills, personality, relationships and the rest come from your saves, as they always have.",
             "The Live link writes its file only when something changed, and slows itself down if writing is slow on your PC or the game itself is struggling, as on a lot packed with custom content.",
             "Safety fixes from a review of the Live link: damaged or odd files in its folder are skipped, the Live link won't replace a different file of the same name, and recording a Sim Shrink's arrival no longer happens mid-frame.",
@@ -11569,6 +11575,49 @@ const railFold = on => { document.documentElement.toggleAttribute("data-rail-min
 railFold(!!store.get("railMini", false));
 $("#railFold").onclick = () => { const on = !document.documentElement.hasAttribute("data-rail-mini"); store.set("railMini", on); railFold(on); };
 document.documentElement.dataset.keys = store.get("keysOn", "on");
+
+/* Import (7.55): a fan-made tracking spreadsheet (Pleasant Sims, BellaDovah, Sims2Squared, Serencie93, or the tracker's
+   own export). The tracker reads it, says what it found, and adds only what the saves don't have: notes, upcoming
+   events and causes of death as notes on those Sims, and if ticked the household order and round. Undo takes the
+   notes away again; the order and round have Rotation's own Undo. */
+$("#importBtn").onclick = async () => {
+  const hood = current;
+  if (!hood) return;
+  toast("Choose your spreadsheet in the window that opens…");
+  let r;
+  try { r = await api(`/api/import/${encodeURIComponent(hood)}`, {step: "pick"}); }
+  catch (e) { return toast(couldnt("read the spreadsheet", e), true); }
+  if (r.cancelled || hood !== current) return;
+  if (r.error) return toast(r.error, true);
+  const sims = simsByGuid(), who = new Set(r.notes.map(n => n.guid));
+  const fams = (r.order || []).map(id => famById(id)?.name).filter(Boolean);
+  const html = `<p>${r.layout ? `This looks like <b>${esc(r.layout)}</b>. ` : ""}${r.matched} Sim${r.matched === 1 ? "" : "s"} in it ${r.matched === 1 ? "was" : "were"} found in ${esc(data.name)}.</p>`
+    + `<p class="hint">Ages, careers, aspirations and the rest come from your saves, so only what you typed in is brought over.</p>`
+    + `<label class="imp-opt"><input type="checkbox" id="impNotes"${r.notes.length ? " checked" : " disabled"}> <span><b>Notes:</b> ${r.notes.length ? `${r.notes.length} note${r.notes.length === 1 ? "" : "s"} for ${who.size} Sim${who.size === 1 ? "" : "s"} (${[...who].slice(0, 4).map(g => esc(sims.get(g)?.first || "")).filter(Boolean).join(", ")}${who.size > 4 ? "…" : ""})` : "none new to add"}</span></label>`
+    + `<label class="imp-opt"><input type="checkbox" id="impOrder"${fams.length > 1 ? "" : " disabled"}> <span><b>Household order:</b> ${fams.length > 1 ? esc(fams.slice(0, 6).join(", ")) + (fams.length > 6 ? "…" : "") : "not found"}</span></label>`
+    + `<label class="imp-opt"><input type="checkbox" id="impRound"${r.round ? "" : " disabled"}> <span><b>Round:</b> ${r.round ? `round ${r.round} (from ${esc(r.round_where)})` : "not found"}</span></label>`
+    + (r.unmatched?.length ? `<details class="imp-miss"><summary>${r.unmatched.length}${r.unmatched.length >= 30 ? "+" : ""} name${r.unmatched.length === 1 ? "" : "s"} not found in ${esc(data.name)}</summary><p class="hint">${esc(r.unmatched.join(", "))}</p></details>` : "");
+  const box = $("#ask");
+  const go = ask({title: `Import from ${r.file}`, html, ok: "Import", no: "Cancel"});
+  const picks = () => ({notes: box.querySelector("#impNotes")?.checked, order: box.querySelector("#impOrder")?.checked, round: box.querySelector("#impRound")?.checked});
+  let chosen = {};
+  box.addEventListener("change", () => { chosen = picks(); });
+  chosen = picks();
+  if (!await go || hood !== current) return;
+  if (!chosen.notes && !chosen.order && !chosen.round) return toast("Nothing was imported: tick what to bring in first.");
+  try {
+    let added = [];
+    if (chosen.notes) added = (await api(`/api/import/${encodeURIComponent(hood)}`, {step: "apply", token: r.token})).added || [];
+    if (chosen.order) { const rest = (rot().order || []).filter(id => !r.order.includes(id)); await saveOrder([...r.order, ...rest], null); }
+    if (chosen.round) await roundSet(r.round);
+    await refresh(true);
+    const bits = [added.length ? `${added.length} note${added.length === 1 ? "" : "s"}` : "", chosen.order ? "the household order" : "", chosen.round ? `round ${r.round}` : ""].filter(Boolean);
+    toast(`Imported ${bits.join(", ").replace(/, ([^,]*)$/, " and $1")}`, false, 9000, added.length ? {action: {label: "Undo notes", run: async () => {
+      try { for (const [subject, id] of added) await api(`/api/journal/${encodeURIComponent(hood)}`, {subject, id, delete: true}); await refresh(true); toast("Imported notes taken away"); }
+      catch (e) { toast(couldnt("take the imported notes away", e), true); }
+    }}} : {});
+  } catch (e) { toast(couldnt("import", e), true); }
+};
 
 /* Export: one small menu (the spreadsheet, or the rotation sheet). */
 function exportOpen(open) {

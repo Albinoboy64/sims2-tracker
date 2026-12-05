@@ -1534,6 +1534,39 @@
       await closeAll();
     });
 
+    await check("7.55: Import, next to Export, shows what a tracking spreadsheet adds, then adds it with Undo", async () => {
+      await closeAll();
+      ok(q("#importBtn") && q("#importBtn").nextElementSibling === q("#exportBtn"), "Import sits next to Export");
+      const s1 = data.sims.find(x => x.playable && !x.dead), calls = [], real = window.api;
+      window.api = async (path, body) => {
+        if (/\/api\/import\//.test(path)) {
+          calls.push(body);
+          return body.step === "pick"
+            ? {file: "Pleasantview.xlsx", token: "t1", layout: "Pleasant Sims' tracker", matched: 12, unmatched: ["Zed Nobody"],
+               notes: [{guid: s1.guid, text: "From the sheet"}], order: [], round: null}
+            : {ok: true, added: [[s1.guid, 99]]};
+        }
+        if (/\/api\/journal\//.test(path)) { calls.push({journal: body}); return {ok: true}; }
+        return real(path, body);
+      };
+      try {
+        q("#importBtn").click();
+        await until(() => q("#ask")?.open && /Import from Pleasantview.xlsx/.test(q("#ask").textContent), "the import preview");
+        const t = q("#ask").textContent;
+        ok(/Pleasant Sims' tracker/.test(t) && /12 Sims in it were found/.test(t) && /1 note for 1 Sim/.test(t), "what it found: " + t.slice(0, 220));
+        ok(q("#impNotes").checked && q("#impOrder").disabled && q("#impRound").disabled, "notes ticked; nothing to use for order or round");
+        ok(/1 name not found/.test(t), "the names it couldn't match");
+        q("#askOk").click();
+        await until(() => calls.some(c => c.step === "apply"), "the notes added");
+        await until(() => [...document.querySelectorAll(".toast")].some(x => /Imported 1 note/.test(x.textContent)), "the message with Undo");
+        const undo = [...document.querySelectorAll(".toast .toast-act")].find(b => /Undo notes/.test(b.textContent));
+        ok(undo, "an Undo button");
+        undo.click();
+        await until(() => calls.some(c => c.journal?.delete && c.journal.id === 99), "Undo takes the note away");
+      } finally { window.api = real; }
+      await closeAll();
+    });
+
     await check("7.48: updating the Live link with the game open asks for a restart", async () => {
       await closeAll();
       const real = window.api, was = fbState[current], wasOpen = gameOpen, wasLive = liveNow;

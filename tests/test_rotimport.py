@@ -259,6 +259,91 @@ class ZippedCopyTests(TempCase):
         self.assertIsNone(d["families"][1]["lot_saved"], "a lot that isn't in the zip")
 
 
+SIMS = [{"guid": "g1", "first": "Don", "last": "Lothario"}, {"guid": "g2", "first": "Mortimer", "last": "Goth", "dead": True},
+        {"guid": "g3", "first": "Mary-Sue", "last": "Pleasant"}, {"guid": "g4", "first": "Daniel", "last": "Pleasant"},
+        {"guid": "g5", "first": "John", "last": "Smith"}, {"guid": "g6", "first": "John", "last": "Smith"}]
+HOUSES = [{"id": 1, "name": "Pleasant"}, {"id": 2, "name": "Lothario"}]
+
+
+class FanSheetTests(unittest.TestCase):
+    """7.55: the fan-made trackers players share, in their own layouts (checked against the real sheets on 5 Dec
+    2026; these are made-up copies of their layouts, not the sheets themselves)."""
+
+    def read(self, sheets):
+        return rotimport.tracker_import(rotimport.read_sheets(write_workbook(sheets), "x.xlsx"), SIMS, HOUSES)
+
+    def test_pleasant_sims_layout(self):
+        rows = [["Rotation", "Household", "Last Name", "First Name", "Role", "Age", "Zodiac", "Aspiration", "2nd Asp", "LTW",
+                 "Career", "Level", "Job", "Hobby", "Sub-Hobby", "Bank Acct", "Generation", "Partner", "Notes"],
+                ["1", "PLEASANT", "Pleasant", "Mary-Sue", "Founder", "Adult"] + [""] * 12 + ["Suspects Daniel"],
+                ["", "", "Pleasant", "Daniel", "Husband", "Adult"] + [""] * 13,
+                ["2", "LOTHARIO", "Lothario", "Don", "Founder", "Adult"] + [""] * 12 + ["Dating three Sims"],
+                ["", "", "Nobody", "Zed", "", "Adult"] + [""] * 12 + ["Not in this neighbourhood"]]
+        got = self.read([("Sheet1", rows, None)])
+        self.assertEqual(got["layout"], "Pleasant Sims' tracker")
+        self.assertEqual(got["notes"], [{"guid": "g3", "text": "Suspects Daniel"}, {"guid": "g1", "text": "Dating three Sims"}])
+        self.assertEqual((got["matched"], got["unmatched"]), (3, ["Zed Nobody"]))
+        self.assertEqual(got["order"], [1, 2])
+
+    def test_belladovah_layout_with_upcoming_events(self):
+        rows = [["Rotation", "Household", "Last Name", "First Name", "Age", "Gen", "Personality", "TS3 Traits", "Aspiration",
+                 "2nd Asp", "LTW", "Major", "Career", "Level", "Job", "Hours", "Hobby", "SubHobby", "Likes", "Dislikes", "TOs",
+                 "Hair Color", "Eye Color", "Sexuality", "Love Interests", "Bank", "Upcoming Events", "Notes"],
+                ["", "LOTHARIO", "Lothario", "Don", "Adult", "1"] + [""] * 20 + ["Wedding on Friday", "Loves Nina"]]
+        got = self.read([("Sheet1", rows, None)])
+        self.assertEqual(got["layout"], "BellaDovah's tracker")
+        self.assertEqual([n["text"] for n in got["notes"]], ["Loves Nina", "Upcoming: Wedding on Friday"])
+
+    def test_sims2squared_layout_title_template_placeholders_and_graveyard(self):
+        head = ["Rotation", "Household", "Last Name", "First Name", "Role", "Birthdate", "Age", "Life Stage", "Days Left",
+                "Generation", "Father", "Mother", "Partner(s)", "Notes"]
+        main = [["Pleasantview Rotation"], head,
+                ["", "TEMPLATE", "Last Name", "First Name", "Pick ˅", "Fall 1, Year 1", "", "Pick ˅", "", "", "Name", "Name", "Name", "x"],
+                ["", "PLEASANT", "Pleasant (nee Oldie)", "Mary-Sue", "Founder", "(premade)", "40", "Adult", "20", "1", "", "", "", "Pick ˅"],
+                ["", "", "Pleasant", "Daniel", "Husband", "(premade)", "40", "Adult", "20", "1", "", "", "", "Has a crush on Kaylynn"]]
+        grave = [["Pleasantview Memorial"], ["Generation", "Birthdate", "Deathdate", "Last Name", "First Name", "Role",
+                                             "Age at Death", "Life Stage", "Cause of Death", "Notes"],
+                 ["The Goth Family"], ["1", "", "", "Goth", "Mortimer", "Founder", "90", "Elder", "Old age", "Missed Bella"]]
+        got = self.read([("Pleasantview", main, None), ("Aspiration Calc", [["Input Interest Points"], ["Politics", "6"]], None),
+                         ("Graveyard", grave, None)])
+        self.assertEqual(got["layout"], "Sims2Squared's tracker")
+        self.assertEqual(sorted((n["guid"], n["text"]) for n in got["notes"]),
+                         [("g2", "Cause of death: Old age"), ("g2", "Missed Bella"), ("g4", "Has a crush on Kaylynn")])
+        self.assertEqual(got["unmatched"], [], "the TEMPLATE row and placeholders aren't Sims")
+
+    def test_serencie93_layout_full_names(self):
+        sims = [["", "", "Sims"], ["", "", "Full Name", "", "", "", "Species", "Zodiac", "Notes"],
+                ["", "", "Lothario, Don", "", "", "", "Normal", "Leo", "Romance Sim"]]
+        got = self.read([("Sims", sims, None)])
+        self.assertEqual(got["layout"], "Serencie93's tracker")
+        self.assertEqual(got["notes"], [{"guid": "g1", "text": "Romance Sim"}])
+
+    def test_a_married_name_with_the_maiden_name_in_brackets(self):
+        """"Cassandra Lothario (nee Goth)" in the sheet; still Cassandra Goth in the save."""
+        rows = [["Household", "Last Name", "First Name", "Notes"], ["LOTHARIO", "Lothario (née Goth)", "Mortimer", "Odd but fine"]]
+        self.assertEqual(self.read([("Sheet1", rows, None)])["notes"], [{"guid": "g2", "text": "Odd but fine"}])
+
+    def test_two_sims_with_one_name_arent_guessed(self):
+        rows = [["Household", "Last Name", "First Name", "Notes"], ["SMITH", "Smith", "John", "Which one?"]]
+        got = self.read([("Sheet1", rows, None)])
+        self.assertEqual((got["notes"], got["unmatched"]), ([], ["John Smith"]))
+
+    def test_the_trackers_own_export_reads_back(self):
+        got = rotimport.tracker_import(rotimport.read_sheets(write_workbook(server.pleasant_sheets(FanSheetTests.hood())), "x.xlsx"),
+                                       FanSheetTests.hood()["sims"], [{"id": 1, "name": "Pleasant"}])
+        self.assertEqual(got["layout"], "Pleasant Sims' tracker")
+        self.assertGreaterEqual(got["matched"], 1)
+
+    @staticmethod
+    def hood():
+        sim = {"guid": "0000a001", "first": "Mary-Sue", "last": "Pleasant", "age": "Adult", "dead": False, "gone": False,
+               "playable": True, "gender": "Female", "career": "", "job": "", "level": "", "household": "Pleasant",
+               "family_id": 1, "skills": {}, "personality": {}, "asp_points": 0, "turn_ons": [], "turn_offs": [], "hobbies": {},
+               "aspiration": "", "zodiac": "", "ltw": "", "hobby": "", "partner": "", "tree": {"parents": [], "spouses": [], "siblings": [], "children": []}}
+        return {"name": "Test", "sims": [sim], "families": [{"id": 1, "name": "Pleasant", "lot": 11, "funds": 0, "household": True,
+                                                            "members": ["0000a001"]}], "notes": {}, "rotation": {"order": [1]}, "prefs": {}}
+
+
 class RoundFindServerTests(TempCase):
     def setUp(self):
         super().setUp()
@@ -287,6 +372,33 @@ class RoundFindServerTests(TempCase):
         h = self.store.hood(self.home)
         self.assertNotIn("copy_plays", h["prefs"])
         self.assertEqual(h["rotation"]["pattern"]["of"], 4)
+
+    def test_import_route_picks_previews_applies_and_skips_what_is_there(self):
+        """7.55: step pick shows what a tracking spreadsheet adds (nothing changed); step apply adds the notes; a
+        second import of the same sheet adds nothing new."""
+        path = os.path.join(self.data, "mine.xlsx")
+        rows = [["Household", "Last Name", "First Name", "Notes"], ["PLEASANT", "Pleasant", "A", "Founder of the hood"]]
+        with open(path, "wb") as f:
+            f.write(write_workbook([("Sheet1", rows, None)]))
+        real = server.pick_file
+        server.pick_file = lambda *a, **k: path
+        self.addCleanup(setattr, server, "pick_file", real)
+
+        def imp(body):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            c.request("POST", f"/api/import/{self.home}", json.dumps(body), headers={"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json"})
+            r = c.getresponse()
+            out = r.status, json.loads(r.read())
+            c.close()
+            return out
+        code, got = imp({"step": "pick"})
+        self.assertEqual((code, got["notes"], got["matched"]), (200, [{"guid": "0000a001", "text": "Founder of the hood"}], 1))
+        self.assertEqual(self.store.journal(self.home), {}, "nothing added yet")
+        code, done = imp({"step": "apply", "token": got["token"]})
+        self.assertEqual((code, len(done["added"])), (200, 1))
+        self.assertEqual([n["text"] for n in self.store.journal(self.home)["0000a001"]], ["Founder of the hood"])
+        self.assertEqual(imp({"step": "apply", "token": got["token"]})[0], 409, "a token is used once")
+        self.assertEqual(imp({"step": "pick"})[1]["notes"], [], "already there: not added twice")
 
     def test_found_in_the_save(self):
         code, got = self.req({"source": "save"})
