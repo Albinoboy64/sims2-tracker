@@ -737,6 +737,16 @@ class Store:
             # counts (the game writes files mid-visit, so one visit can span two readings: owner's game, 4 Dec 2026)
             visits = [v for v in (visits or []) if prev_stamp and v.get("t")
                       and (v["t"] > prev_stamp or v.get("end") is None or v["end"] > prev_stamp)]
+            # A lot file written with nothing changed isn't a play (7.53): quitting the game and answering "No" to
+            # saving rewrites the played lot as it was (owner's game, 4 Dec 2026: the Ottomas' "play" at 2:21 am).
+            # Any real play changes something in the household's Sims (age bars, skills, relationships, memories).
+            stored = {r["guid"]: r["data"] for r in c.execute("SELECT guid, data FROM sims WHERE hood=? AND gone=0", (hood,))}
+            incoming = {s["guid"]: s for s in data["sims"]}
+
+            def unchanged(f, prev):
+                members = [g for g in f.get("members") or [] if g in incoming]
+                return (bool(members) and prev["funds"] == f["funds"]
+                        and all(g in stored and json.dumps(incoming[g]) == stored[g] for g in members))
             for f in data["families"]:
                 seen_fams.add(f["id"])
                 prev = old_fams.get(f["id"])
@@ -749,7 +759,9 @@ class Store:
                         and f["lot_saved"] > since + (1 if prev["lot_saved"] else 120)):
                     # With the Live link's visits, only the households it saw played count: saving one apartment
                     # saves every unit in its building (owner's game, 4 Dec 2026), and a visit saves the host's lot.
-                    if not visits or any(v["family"] == f["id"] for v in visits):
+                    if unchanged(f, prev):
+                        unplayed[f["id"]] = f["lot_saved"]   # rewritten as it was: not played (and not a save of a visit)
+                    elif not visits or any(v["family"] == f["id"] for v in visits):
                         c.execute("INSERT OR IGNORE INTO plays VALUES (?,?,?)", (hood, f["id"], f["lot_saved"]))
                         played.add(f["id"])
                     else:

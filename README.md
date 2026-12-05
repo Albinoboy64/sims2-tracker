@@ -907,6 +907,11 @@ save made while the tracker happens to be reading can't be held up by it.
 Things the tracker can't do yet, or can only guess. Ideas left for later are in
 [docs/PARKED.md](docs/PARKED.md).
 
+- **Very short visits:** since 7.53 a lot saved with nothing about its household's
+  Sims changed isn't counted as played, because quitting without saving rewrites the
+  lot as it was. A visit so short that nothing changed at all (no age bar, skill,
+  relationship, memory or money) isn't counted either.
+
 - **Days before the tracker:** about a third of the game's memories have no
   date, so they show without a day. Days are only compared within one household,
   since it isn't known whether every household counts days the same way.
