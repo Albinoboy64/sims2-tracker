@@ -37,7 +37,8 @@ I_ASP_POINTS, I_INFLUENCE, I_REPUTATION = index(sd.O_ASP_POINTS), index(sd.O_INF
 I_HOBBY, I_INTERESTS, I_NID = index(sd.O_HOBBY_ENTHUSIASM), index(sd.O_INTERESTS), 31
 # The aspiration meter: the game's "Aspiration Score" (its PersonData table, read in game 2026-12-02: -17 and 31 for
 # two teens), below 0 towards aspiration failure, above towards platinum. Which values make each colour of the
-# meter hasn't been checked in game, so the page shows only the bar (7.49).
+# meter hasn't been checked in game, so the page shows a bar with the needs' Low / OK / High words, not the game's
+# colours (7.49).
 I_ASP_SCORE = 160
 # The game's own motive numbers (its MotiveIndex table, read in game 2026-12-02); -100 to 100.
 NEEDS = [("hunger", 7), ("comfort", 6), ("bladder", 9), ("energy", 5), ("fun", 15), ("social", 14),
@@ -47,6 +48,7 @@ MOOD = 3
 G_HOUR, G_DAY, G_MINUTE, G_MONTH, G_YEAR, G_FAMILY, G_HOUSE = 0, 1, 5, 7, 8, 9, 10
 G_SPEED, G_PAUSED, G_WEEKDAY, G_HOOD = 16, 17, 34, 40
 G_SELECTED = 3        # "Selected Person ID": the object id of the Sim the player has selected (bridge 12)
+I_AGE = 58            # the life stage code (sims2data.AGES), to leave out a Sim who grew up since the save
 G_BUDGET_MOD, G_BUDGET_DIV = 13, 14   # the played household's money: div x 10,000 + mod (bridge 13; the Grunts' 7,225)
 # Seasons' weather by the game's own names (bridge 13); anything else is dropped. Fall is shown as Autumn.
 WEATHER = {"season": {"Spring": "Spring", "Summer": "Summer", "Fall": "Autumn", "Winter": "Winter"},
@@ -228,7 +230,9 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     if not h:
         return out
     by_nid = {s.get("instance"): s for s in h["sims"]}
-    guid_of_obj = {s["obj"]: by_nid[s["nid"]]["guid"] for s in snap["sims"] if s.get("obj") and s["nid"] in by_nid}
+    guid_of_obj = {s["obj"]: by_nid[s["nid"]]["guid"] for s in snap["sims"]
+                   if s.get("obj") and s["nid"] in by_nid and s["hood"] and key_of(s["hood"]) == key}
+    raw = {}   # guid -> (age bar, life stage) as the game gives them now
     for s in snap["sims"]:
         saved = by_nid.get(s["nid"])
         if not s["hood"] or key_of(s["hood"]) != key:
@@ -237,6 +241,7 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
             out["new"].append(s["first"] or "A Sim")   # born or moved in since the last save
             continue
         out["sims"][saved["guid"]] = fields = sim_fields(s["person"], s["motives"], saved)
+        raw[saved["guid"]] = (s["person"].get(I_AGE_DAYS), s["person"].get(I_AGE))
         d = doing(s.get("act"), s["person"].get(I_AUTONOMOUS), guid_of_obj)
         if d:
             fields["doing"] = d
@@ -265,13 +270,20 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     if f:
         # Sim days played since the household's last save: how far its Sims' age bars have dropped, the way Rotation
         # counts a turn (the median, so one odd Sim doesn't skew it; a Sim who grew up meanwhile doesn't count) (7.49)
+        # (audit after 7.51: a baby who became a toddler has a new, shorter bar, so the "drop" was too small; and
+        # a bar of 0, which the Sim's fields replace with the saved value, counted as no days)
         drops = []
+        adult = {"Young Adult": "Adult"}
         for g in set(f.get("members") or []):
-            sv, lv = by_guid.get(g), out["sims"].get(g)
-            if sv and lv and sv.get("age_days_left") and lv.get("age_days_left") is not None:
-                d = sv["age_days_left"] - lv["age_days_left"]
-                if 0 <= d <= 60:
-                    drops.append(d)
+            sv, (bar, stage) = by_guid.get(g), raw.get(g, (None, None))
+            if not sv or not sv.get("age_days_left") or bar is None:
+                continue
+            now = sd.AGES.get(stage)
+            if now is None or adult.get(now, now) != adult.get(sv.get("age"), sv.get("age")):
+                continue   # grew up since the save (or the stage isn't known): their bar started again
+            d = sv["age_days_left"] - bar
+            if 0 <= d <= 60:
+                drops.append(d)
         if drops:
             drops.sort()
             out["days_since_save"] = drops[len(drops) // 2]

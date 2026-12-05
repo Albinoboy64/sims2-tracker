@@ -501,6 +501,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   link 13) the top of Live also shows the household's **Money** as it changes, with
   the difference since the last save, and with Seasons the **Weather**: the season
   and any rain, snow or hail on the lot. The weather hasn't been checked in the game.
+  A Sim who grew up since the save is left out of the turn's Sim days, since their
+  age bar started again (since 7.52).
   An older Live link gets an **Update the Live link**
   button in Game mods. The game loads the Live link only when it starts, so after
   updating with the game open, a message asks you to restart the game (since
@@ -1191,6 +1193,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the lot number, and their answers sent by name from the game's own tables
   (`Seasons`, `PrecipitationType`...). The game's own "Season - Current Season - Get"
   style functions aren't called: they set values in the calling action.
+  Bridge 14 (7.52, from the audit): while paused or building, the held reading also
+  takes globals 3, 13 and 14 just read (the selected Sim and the money), and the
+  temperature isn't asked any more. Each WeatherInfo function is asked with the lot
+  number first, then as a method; if the game's functions are methods that ignore
+  a wrong first value, the first answer could be wrong, which only the game can show.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of

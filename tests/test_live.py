@@ -229,13 +229,13 @@ class LiveTest(unittest.TestCase):
         """7.49: Sim days since the last save (the age bars' drop, as Rotation counts), the aspiration meter, and
         the skills and relationships that changed since the save."""
         saved_skills = dict(live.sim_fields({int(k): v for k, v in person().items()}, {})["skills"], cooking=2.5, logic=5.0)
-        hood = dict(HOOD, sims=[dict(HOOD["sims"][0], skills=saved_skills, age_days_left=20),
-                                dict(HOOD["sims"][1], age_days_left=9), HOOD["sims"][2]],
+        hood = dict(HOOD, sims=[dict(HOOD["sims"][0], skills=saved_skills, age_days_left=20, age="Adult"),
+                                dict(HOOD["sims"][1], age_days_left=9, age="Adult"), HOOD["sims"][2]],
                     families=[{"id": 1, "name": "Goth", "household": True, "lot": 11, "members": ["aaaa0001", "aaaa0002"]}],
                     rels=[["aaaa0001", "aaaa0002", 30, 60, 1, 0], ["aaaa0002", "aaaa0001", 10, 10, 0, 0]])
-        don = person(**{"156": 17, str(live.SKILL_IDX["cooking"]): 350, str(live.SKILL_IDX["logic"]): 520,
+        don = person(**{"156": 17, "58": 0x13, str(live.SKILL_IDX["cooking"]): 350, str(live.SKILL_IDX["logic"]): 520,
                         "160": 65531})   # 3 days on; Cooking 3.5, Logic 5.2; meter -5
-        mort = person(**{"156": 6, "31": 1})
+        mort = person(**{"156": 6, "31": 1, "58": 0x13})
         self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": don, "m": {}},
                                 {"nid": 1, "name": "N001_User00000 - Mortimer", "p": mort, "m": {}}],
                           rels=[[24, 1, 45, 0, 60, 0], [1, 24, 12, 0, 10, 0]]))
@@ -246,9 +246,25 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(c["aaaa0001"]["skills"], {"cooking": 1}, "whole points only: Logic 5.0 to 5.2 isn't one")
         self.assertEqual(c["aaaa0001"]["rels"], [["aaaa0002", 15]])
         self.assertNotIn("rels", c.get("aaaa0002", {}), "a move of 2 isn't worth showing")
-        # a Sim who grew up since the save (more days left than saved) doesn't count; nothing found, nothing said
-        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(**{"156": 25}), "m": {}}]))
+        # a Sim who grew up since the save doesn't count; nothing found, nothing said
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(**{"156": 25, "58": 0x33}), "m": {}}]))
         self.assertIsNone(live.for_hood(live.read(self.tmp), 3, lambda k: hood)["days_since_save"])
+
+    def test_turn_days_leave_out_sims_who_grew_up(self):
+        """Audit after 7.51: twins saved as babies with 3 days left are toddlers with 2 left after 5 Sim days. Their
+        new bar's "drop" of 1 made the median 1; they're left out now, and a bar at 0 counts as 0, not as saved."""
+        sims = [{"guid": "p1", "instance": 1, "first": "Mum", "age": "Adult", "age_days_left": 20},
+                {"guid": "t1", "instance": 2, "first": "Ann", "age": "Baby", "age_days_left": 3},
+                {"guid": "t2", "instance": 3, "first": "Bea", "age": "Baby", "age_days_left": 3},
+                {"guid": "y1", "instance": 4, "first": "Uni", "age": "Young Adult", "age_days_left": 5}]
+        hood = {"sims": sims, "families": [{"id": 1, "name": "Twin", "household": True, "lot": 11, "members": ["p1", "t1", "t2", "y1"]}],
+                "lots": [], "rels": []}
+        self.put(snapshot(sims=[{"nid": 1, "name": "N001_User00001 - Mum", "p": person(**{"31": 1, "156": 15, "58": 0x13}), "m": {}},
+                                {"nid": 2, "name": "N001_User00002 - Ann", "p": person(**{"31": 2, "156": 2, "58": 0x02}), "m": {}},
+                                {"nid": 3, "name": "N001_User00003 - Bea", "p": person(**{"31": 3, "156": 2, "58": 0x02}), "m": {}},
+                                {"nid": 4, "name": "N001_User00004 - Uni", "p": person(**{"31": 4, "156": 0, "58": 0x13}), "m": {}}]))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
+        self.assertEqual(v["days_since_save"], 5, "Mum's 5 and the student's 5 (Young Adult saved, Adult code live)")
 
     def test_selected_sim_and_what_each_is_doing(self):
         """7.50 (bridge 12): the Sim the player has selected (simulator global 3, an object id), and what each Sim is
@@ -968,10 +984,12 @@ class BridgeEventsTest(unittest.TestCase):
         before = self.live_json()
         self.assertEqual(sorted(x["nid"] for x in before["sims"]), [1, 22, 24])
         self.glob[17] = 1
+        self.glob[3], self.glob[13] = 197, 4321   # bridge 14: another Sim picked, money spent, while paused
         self.calls.clear()
         self.frames(40)
         d = self.live_json()
         self.assertGreater(d["up"], before["up"] + 30, "written again while paused")
+        self.assertEqual((d["clock"]["3"], d["clock"]["13"]), (197, 4321), "the selected Sim and money follow")
         self.assertEqual(d["sims"], before["sims"])
         self.assertEqual(d["clock"]["17"], 1, "says it's paused")
         self.assertEqual([c for c in self.calls if c[0] in ("person", "tile", "name")], [], "nothing asked of the game")

@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 13).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 14).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -37,11 +37,14 @@
 -- with that object's name, and 166 ("Interaction Autonomous": the Sim chose it themselves). Only reads.
 -- Bridge 13: the household's money (simulator globals 13 and 14, "Budget Mod 10000" and "Budget Div 10000": 7,225 for
 -- the Grunts in the probe, as their save says), and with Seasons the season and weather on this lot, from the game's
--- WeatherInfo read functions (getSeason, getPrecipitationType, getPrecipitationIntensity, getTemperature), sent by the
--- game's own names (its Seasons, PrecipitationType, PrecipitationIntensity and OutdoorTemperature tables).
+-- WeatherInfo read functions (getSeason, getPrecipitationType, getPrecipitationIntensity), sent by the
+-- game's own names (its Seasons, PrecipitationType and PrecipitationIntensity tables).
+-- Bridge 14 (audit after 7.51): while paused or building, the held reading also takes the selected Sim and the money
+-- just read (globals, like paused and mode), so picking another Sim or buying something shows straight away; and
+-- the temperature isn't asked any more (nothing used it).
 if TS2Extender == nil then return end
 
-local BRIDGE = 13
+local BRIDGE = 14
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -525,11 +528,11 @@ local function weather_json(lot)
   local w = WeatherInfo
   if type(w) ~= "table" then return "" end
   local names = {getSeason = Seasons, getPrecipitationType = PrecipitationType,
-                 getPrecipitationIntensity = PrecipitationIntensity, getTemperature = OutdoorTemperature}
-  local keys = {"getSeason", "getPrecipitationType", "getPrecipitationIntensity", "getTemperature"}
-  local short = {"season", "precip", "intensity", "temp"}
+                 getPrecipitationIntensity = PrecipitationIntensity}
+  local keys = {"getSeason", "getPrecipitationType", "getPrecipitationIntensity"}
+  local short = {"season", "precip", "intensity"}
   local out = ""
-  for i = 1, 4 do
+  for i = 1, 3 do
     local f = w[keys[i]]
     if type(f) == "function" then
       local r = ask(f, lot)
@@ -585,6 +588,11 @@ local function live_hold(paused, mode)
   local g = hold[2]
   if type(paused) == "number" then g = string.gsub(g, '"17":%-?%d+', '"17":' .. int(paused)) end
   if type(mode) == "number" then g = string.gsub(g, '"19":%-?%d+', '"19":' .. int(mode)) end
+  local keys = {3, 13, 14}   -- the selected Sim and the money (bridge 14): global reads, as paused and mode are
+  for i = 1, 3 do
+    local r = ask(GetSimulatorGlobal, keys[i])
+    if type(r) == "number" then g = string.gsub(g, '"' .. keys[i] .. '":%-?%d+', '"' .. keys[i] .. '":' .. int(r)) end
+  end
   pcall(WriteFile, dir .. "/live.json", base() .. hold[1] .. ',"clock":{' .. g .. '}' .. hold[3])
 end
 

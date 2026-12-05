@@ -1452,7 +1452,17 @@
         ok(/1,500 Reward points/.test(t), "Reward points");
         ok(/Since the last save:.*Cooking \+1/.test(t) && t.includes(`${b.first} +12`), "changes since the save: " + (q("#dBody .live-changes")?.textContent || "none"));
         ok(/On this lot\s*10 min/.test(t), "how long on the lot");
-        ok(/This turn|Since the last save\s*2 Sim days/.test(t), "the turn so far");
+        const rf = rot().fams?.[f.id];   // the round's saved days plus those since the save, against the turn length
+        if (rf) {
+          const keep = {target: rf.target, round_days: rf.round_days, in: rf.in};
+          Object.assign(rf, {target: 4, round_days: 1, in: true});
+          renderPanel();
+          ok(/This turn\s*3 of 4 Sim days/.test(q("#dBody").textContent), "1 saved + 2 since the save, of 4: " + q("#dBody .facts")?.textContent);
+          Object.assign(rf, {round_days: 2});
+          renderPanel();
+          ok(/This turn\s*✓ 4 of 4/.test(q("#dBody").textContent) && q("#dBody .live-turn-done"), "the turn is done");
+          Object.assign(rf, keep);
+        } else ok(/Since the last save\s*2 Sim days/.test(t), "the days since the save");
         ok(q("#dBody .live-asp") && qa("#dBody .live-asp").length === 1, "a meter only for a Sim the game gave one for");
       } finally { liveNow = was; liveChanged(); }
       await closeAll();
