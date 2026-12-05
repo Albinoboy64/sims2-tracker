@@ -509,7 +509,10 @@ shows its description, and Lots shows the neighbourhood's own story.
   a note when ageing or free will is off, the household, **Visitors** named by
   their job (Maid, Mail Carrier, Sim Shrink...), and anyone not seen on the lot.
   "Free will" after what a Sim is doing means they chose it themselves. Live
-  updates every couple of seconds. After you leave a lot, Today shows **Last time
+  updates every few seconds. Since 7.54 (Live link 16) only what changes while you
+  play is read live: needs, mood, aspiration, what Sims are doing, money and the
+  time. Skills, personality, relationships and the rest come from your saves, so
+  "Since the last save" and Sim pages show them after you save. After you leave a lot, Today shows **Last time
   on the lot**: how long, the Sim days, the money and what changed, as Live last
   saw it (kept while the tracker is open; the bills and lot value aren't checked
   in the game yet).
@@ -1221,6 +1224,16 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   household Sim that doesn't answer is kept for 6 readings (was 3), still about 12
   seconds or more. Also in the clock: free will (30), the utility bills (38, 39),
   ageing (42), the lot's value (46, 47) and its objects' value (48, 49).
+  Bridge 16 (7.54): a slight stutter in game with bridge 15 (about 3 ms of a frame
+  per reading, every 2 s, and a 272 ms frame once). Now each Sim is 9 person data
+  values (31, 46, 58, 63, 155, 156, 160, 80, 166) and 9 motives instead of 57 and
+  16, no relationships at all (the tracker sends no pairs), 1 ms a frame (was 2) and
+  300 questions (was 600), a reading every 3 s that can speed up to 2. Globals 30,
+  38, 39, 42 and 46-49 and the weather are read every 30 s. live.json is written
+  only when its clock, Sims or weather change, or every 10 s; the write's time is
+  kept (`job.write_ms`) and over 8 ms slows the readings. `scan.listed_err` says why
+  `GlobalObjManager:getPersonIds()` gave nothing (in game on 5 December it did); it's
+  also tried as a plain call.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of

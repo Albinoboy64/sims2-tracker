@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.53"
+VERSION = "7.54"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -1768,7 +1768,8 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     # the bridge slows down by itself on a big lot: want.txt keeps its pace (audit EX7)
                     h = self._live_hood(view["hood"])
-                    live.write_want(inst["path"], live.want_pairs(view, h), every=min(25, max(2, snap.get("every") or 2)),
+                    # (no relationship pairs since Live link 16: relationships come from the save)
+                    live.write_want(inst["path"], [], every=min(25, max(2, snap.get("every") or 3)),
                                     keep=live.want_keep(view, h))
                 except OSError:
                     log.warning("Couldn't write the bridge's want.txt")

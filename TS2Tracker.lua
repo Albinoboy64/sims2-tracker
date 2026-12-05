@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 15).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 16).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -47,9 +47,17 @@
 -- already slowed itself down when a frame's share took long; now it also speeds back up, a second at a time, once
 -- its share is small again. Also read: the household's utility bills (globals 38, 39), the lot's value and its
 -- objects' value (46-49, in thousands and the rest), free will (30) and whether Sims age (42).
+-- Bridge 16: much less per reading, for smoother play (owner, 5 Dec 2026: a slight stutter with bridge 15, which spent
+-- about 3 ms of a frame on each reading). Only what changes while you play is read live: needs and mood (9 of the 16
+-- motives), and per Sim 9 values (neighbour id, aspiration, age, job performance, age bar, aspiration meter, NPC type,
+-- what they're doing, free will) instead of 57; skills, personality, interests and the rest, and all relationships,
+-- come from the save as before, so no relationship is asked at all (up to 1,560 pairs a reading on a busy lot). A
+-- frame's share is 1 ms (was 2). The settings, bills, lot value and weather are read every 30 seconds. live.json is
+-- written only when something in it changed (or every 10 seconds, so the tracker knows the game is still there), and
+-- the time the write took counts towards slowing down. live.json says why the game's own list of people failed.
 if TS2Extender == nil then return end
 
-local BRIDGE = 15
+local BRIDGE = 16
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -63,28 +71,36 @@ if okv and v then ext = tostring(v) end
 -- job performance 63, fatness 82, age days 91 156, aspiration meter 160 162, reward points 161,
 -- interests 124-141, NPC type 155, influence 178, hobby enthusiasm 204-213, lifetime aspiration 216 217,
 -- reputation 228, current interaction object 80, chosen by the Sim themselves 166 (bridge 12).
-local PERSON = {2, 3, 5, 6, 7, 9, 10, 11, 12, 15, 17, 18, 31, 46, 58, 63, 82, 91, 156, 160, 161, 162, 178,
-                124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141,
-                204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 216, 217, 228, 155, 80, 166}
-local NPERSON = 57
+-- Since bridge 16 only these are read live (the rest comes from the save): neighbour id 31, aspiration 46, age 58,
+-- job performance 63, age bar 156, aspiration meter 160, NPC type 155, current interaction object 80, free will 166.
+local PERSON = {31, 46, 58, 63, 156, 160, 155, 80, 166}
+local NPERSON = 9
+local MOTIVES = {3, 5, 6, 7, 8, 9, 13, 14, 15}   -- mood and the eight needs (the game's MotiveIndex)
+local NMOTIVES = 9
 -- Clock and place: hour 0, day 1, selected Sim 3 (bridge 12), minute 5, money 13 and 14 (bridge 13), free will 30,
 -- utility bills 38 and 39, ageing 42, lot value 46 and 47, objects' value 48 and 49 (bridge 15), month 7, year 8, family 9, house 10, speed 16, paused 17,
 -- mode 19, days running 28, day of week 34, neighbourhood 40.
-local GLOBALS = {0, 1, 3, 5, 7, 8, 9, 10, 13, 14, 16, 17, 19, 28, 30, 34, 38, 39, 40, 42, 46, 47, 48, 49}
-local NGLOBALS = 24
+local GLOBALS = {0, 1, 3, 5, 7, 8, 9, 10, 13, 14, 16, 17, 19, 28, 34, 40}
+local NGLOBALS = 16
+local SLOW = {30, 38, 39, 42, 46, 47, 48, 49}    -- read every 30 seconds (bridge 16)
+local NSLOW = 8
 local NID = 31
 local ASP, AGE, NPC_TYPE, SHRINK, ACT = 46, 58, 155, 32, 80   -- the Sim Shrink's NPC type (game test, 2026-12-02)
 -- real aspirations (not none, not Grow Up 64) and the ages that count (teen 16, adult 19, elder 51, young adult 64)
 local REAL_ASP = {[1] = true, [2] = true, [4] = true, [8] = true, [16] = true, [32] = true, [128] = true, [256] = true}
 local GROWN = {[16] = true, [19] = true, [51] = true, [64] = true}
 
-local every, since_lot, next_live, next_scan, next_want = 2, nil, 0, 0, 0   -- (every: seconds between readings)
+local every, since_lot, next_live, next_scan, next_want = 3, nil, 0, 0, 0   -- (every: seconds between readings)
 local sims, nsims, notsim = {}, 0, {}     -- object id -> neighbour id (Sims on this lot); objects that aren't Sims
 local people0, npeople0 = {}, 0           -- people with no neighbour id on this lot (a Shrink can be one): asked again each scan
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
 local keep_want = {}                      -- neighbour ids of the household being played (want.txt), kept on a full lot
 local hold, next_hold = nil, 0           -- the last live.json's parts {before the clock, clock, after}, kept while paused
 local listed = nil                        -- people the game listed at the last pass start; false: its list failed this visit
+local listed_err = nil                    -- why it failed (bridge 16), for live.json
+-- bridge 16: the slow part of the clock and the weather, read every 30 s; what was last written and when; the last
+-- write's time in ms
+local slow_g, slow_w, next_slow, last_payload, next_write, write_ms = "", "", 0, "", 0, 0
 local again, wait, missing, missed = 0, 0, "", {}   -- times this visit every object was asked again, and passes
                                           -- until the next time; household neighbour ids not found (for live.json);
                                           -- object id -> live jobs in a row a household Sim didn't answer
@@ -97,7 +113,7 @@ local scanning, pass_tiles, pass_seen, pass_ms, pass_max, pass_slices = false, 0
 local last_pass = nil                     -- the last finished pass, for live.json: {ms, max, slices, tiles, seen}
 local fmax, fpass, sliced = 0, 0, false   -- the longest frame since the last live.json, and in this pass (s); a
                                           -- slice ran last frame (its time shows in this frame's length)
-local TILE_BUDGET, MS_BUDGET = 256, 2     -- at most per frame: tiles asked about, milliseconds
+local TILE_BUDGET, MS_BUDGET = 256, 1     -- at most per frame: tiles asked about, milliseconds (1 ms since bridge 16)
 
 local function now()
   local ok, t = pcall(function() return os.time() end)
@@ -288,11 +304,16 @@ local function look_listed()
   if listed == false then return end
   listed = false
   local m = GlobalObjManager
-  if type(m) ~= "table" then return end
+  if type(m) ~= "table" and type(m) ~= "userdata" then listed_err = "no GlobalObjManager (" .. type(m) .. ")"; return end
   local f = m.getPersonIds
-  if type(f) ~= "function" then return end
+  if type(f) ~= "function" then listed_err = "no getPersonIds (" .. type(f) .. ")"; return end
   local ok, ids = pcall(f, m)
-  if not ok or type(ids) ~= "table" then return end
+  if not ok or type(ids) ~= "table" then
+    local why = ok and ("gave a " .. type(ids)) or tostring(ids)
+    ok, ids = pcall(f)                       -- (maybe not a method)
+    if not ok or type(ids) ~= "table" then listed_err = string.sub(why, 1, 120); return end
+  end
+  listed_err = nil
   local n = 0
   for _, id in pairs(ids) do
     n = n + 1
@@ -371,7 +392,8 @@ end
 
 local function motives_json(id)
   local out = ""
-  for i = 0, 15 do
+  for k = 1, NMOTIVES do
+    local i = MOTIVES[k]
     local r = ask(GetPersonMotive, id, i)
     if type(r) == "number" then
       if out ~= "" then out = out .. "," end
@@ -379,18 +401,6 @@ local function motives_json(id)
     end
   end
   return "{" .. out .. "}"
-end
-
--- two Sims' relationship, or nil when they have none: then the game doesn't answer for the daily one and the other
--- three aren't asked (bridge 7; the tracker drops a pair without it anyway)
-local function rel_json(a, b)
-  local daily = ask(GetNeighborRelationship, a, b, 0)
-  if type(daily) ~= "number" then return nil end
-  local out = "[" .. int(a) .. "," .. int(b) .. "," .. int(daily)
-  for i = 1, 3 do
-    out = out .. "," .. int(ask(GetNeighborRelationship, a, b, i))
-  end
-  return out .. "]"
 end
 
 local function base()
@@ -420,24 +430,23 @@ local function scan_json()
     vis = vis .. '"' .. int(id) .. '":' .. int(t)
   end
   return '{"n":' .. int(scans) .. ',"x":' .. int(scan_x) .. ',"seen":' .. int(scan_seen) .. ',"err":'
-    .. (scan_err and esc(scan_err) or "null") .. ',"visitors":{' .. vis .. '},"again":' .. int(again) .. ',"listed":' .. (listed == false and "false" or int(listed)) .. ',"missing":[' .. missing .. ']' .. pass_json() .. '}'
+    .. (scan_err and esc(scan_err) or "null") .. ',"visitors":{' .. vis .. '},"again":' .. int(again) .. ',"listed":' .. (listed == false and "false" or int(listed)) .. ',"listed_err":' .. (listed_err and esc(listed_err) or "null") .. ',"missing":[' .. missing .. ']' .. pass_json() .. '}'
 end
 
--- On a lot: the clock, the Sims there and their relationships, read as one job spread over frames (bridge 7). In one
--- go, a full lot asked the game up to 8,400 questions in a single frame every few seconds (40 Sims x 73, then up to
--- 1,560 pairs of strangers x 4). Now each frame asks about CALL_BUDGET questions and stops after about MS_BUDGET ms;
--- a small lot is still done in one frame. live.json is written once the whole job is done.
-local CALL_BUDGET, MAX_TRIES = 600, 1560  -- questions a frame; lot pairs tried a job (every pair of 40 Sims)
-local job = nil   -- {ids, count, at, list, nids, n, rels, nrel, tries, i, j, w, ms, max, slices, left}
+-- On a lot: the clock and the Sims there, read as one job spread over frames (bridge 7). In one go, a full lot asked
+-- the game up to 8,400 questions in a single frame every few seconds. Now each frame asks about CALL_BUDGET questions
+-- and stops after about MS_BUDGET ms; a small lot is still done in one frame. live.json is written once the whole
+-- job is done. Since bridge 16 a Sim is about 20 questions and no relationships are read (they come from the save).
+local CALL_BUDGET = 300   -- questions a frame
+local job = nil   -- {ids, count, at, list, nids, n, ms, max, slices, left}
 
 local function job_start()
   local ids, k = {}, 0
   for id, _ in pairs(sims) do k = k + 1; ids[k] = id end
-  job = {ids = ids, count = k, at = 1, list = "", nids = {}, n = 0, rels = "", nrel = 0, tries = 0,
-         i = 1, j = 1, w = 1, ms = 0, max = 0, slices = 0, left = 0}
+  job = {ids = ids, count = k, at = 1, list = "", nids = {}, n = 0, ms = 0, max = 0, slices = 0, left = 0}
 end
 
--- one Sim of the job: checked still here, then read (73 questions)
+-- one Sim of the job: checked still here, then read (about 20 questions)
 local function job_sim(J, id)
   local nid = sims[id]
   if nid == nil then return end              -- dropped meanwhile (a full lot made room for the played household)
@@ -470,19 +479,7 @@ local function job_sim(J, id)
   if J.list ~= "" then J.list = J.list .. "," end
   J.list = J.list .. '{"obj":' .. int(id) .. ',"nid":' .. int(nid) .. ',"name":' .. esc(name)
     .. ',"p":' .. pj .. doing .. ',"m":' .. motives_json(id) .. '}'
-  J.left = J.left - 75
-end
-
-local function job_rel(J, a, b)
-  local r = rel_json(a, b)
-  if r then
-    J.nrel = J.nrel + 1
-    if J.rels ~= "" then J.rels = J.rels .. "," end
-    J.rels = J.rels .. r
-    J.left = J.left - 4
-  else
-    J.left = J.left - 1
-  end
+  J.left = J.left - 20
 end
 
 -- out of this frame's questions or time?
@@ -500,25 +497,7 @@ local function job_step(J, t0)
     J.at = J.at + 1
     job_sim(J, J.ids[J.at - 1])
   end
-  -- relationships: every Sim on the lot with every other one (both ways), then the pairs the tracker asked for
-  while J.i <= J.n and J.nrel < 200 and J.tries < MAX_TRIES do
-    if J.i ~= J.j then
-      if job_full(J, t0) then return false end
-      J.tries = J.tries + 1
-      job_rel(J, J.nids[J.i], J.nids[J.j])
-    end
-    J.j = J.j + 1
-    if J.j > J.n then J.j = 1; J.i = J.i + 1 end
-  end
-  while J.w <= npairs_want and J.nrel < 200 do
-    local p = pairs_want[J.w]
-    if p[1] and p[2] and p[1] ~= p[2] then
-      if job_full(J, t0) then return false end
-      job_rel(J, p[1], p[2])
-    end
-    J.w = J.w + 1
-  end
-  return true
+  return true   -- (relationships aren't read live since bridge 16: they come from the save)
 end
 
 -- Seasons' weather on this lot (bridge 13): each WeatherInfo read function, asked with the lot number (and if that
@@ -558,6 +537,32 @@ local function weather_json(lot)
   return ',"weather":{' .. out .. '}'
 end
 
+-- the settings, bills, lot value and weather: every 30 seconds (bridge 16), kept for the readings between
+local function slow_part()
+  if since_lot < next_slow then return end
+  next_slow = since_lot + 30
+  local g = ""
+  for i = 1, NSLOW do
+    local r = ask(GetSimulatorGlobal, SLOW[i])
+    if type(r) == "number" then
+      if g ~= "" then g = g .. "," end
+      g = g .. '"' .. SLOW[i] .. '":' .. int(r)
+    end
+  end
+  slow_g, slow_w = g, weather_json(ask(GetSimulatorGlobal, 10))
+end
+
+-- live.json, only when what it says changed, or every 10 seconds so the tracker knows the game is still on the lot
+-- (bridge 16); the time the write took is kept, and counts towards slowing down
+local function write_live(payload)
+  if payload == last_payload and since_lot < next_write then return end
+  last_payload, next_write = payload, since_lot + 10
+  local t0 = clock()
+  pcall(WriteFile, dir .. "/live.json", base() .. hold[1] .. ',"clock":{' .. hold[2] .. '}' .. hold[3])
+  local t1 = clock()
+  if t0 and t1 then write_ms = (t1 - t0) * 1000 end
+end
+
 -- the job is done: the clock now, the lot_ready line the first time, and live.json
 local function job_write(J)
   local g = ""
@@ -577,13 +582,15 @@ local function job_write(J)
         .. int(f) .. ',"lot":' .. int(l) .. ',"name":' .. esc(nm) .. '}')
     end
   end
-  -- a slow game (even a frame's share took long): ask less often, so play stays smooth
-  if J.max > 2 * MS_BUDGET and every < 30 then every = every + 5
-  elseif J.max < MS_BUDGET / 2 and every > 2 then every = every - 1 end   -- quick again once it's cheap (bridge 15)
+  slow_part()
+  if slow_g ~= "" then g = g .. (g ~= "" and "," or "") .. slow_g end
+  -- a slow game (even a frame's share took long, or writing the file did): ask less often, so play stays smooth
+  if (J.max > 2 * MS_BUDGET or write_ms > 8) and every < 30 then every = every + 3
+  elseif J.max < MS_BUDGET / 2 and write_ms < 4 and every > 2 then every = every - 1 end   -- quick again once cheap
   hold = {',"scan":' .. scan_json() .. ',"every":' .. int(every) .. ',"ms":' .. num(J.ms)
-    .. ',"job":{"slices":' .. int(J.slices) .. ',"max":' .. num(J.max) .. ',"tries":' .. int(J.tries) .. '}'
-    .. ',"frame_max":' .. num(fmax * 1000), g, weather_json(ask(GetSimulatorGlobal, 10)) .. ',"sims":[' .. J.list .. '],"rels":[' .. J.rels .. ']}'}
-  pcall(WriteFile, dir .. "/live.json", base() .. hold[1] .. ',"clock":{' .. hold[2] .. '}' .. hold[3])
+    .. ',"job":{"slices":' .. int(J.slices) .. ',"max":' .. num(J.max) .. ',"write_ms":' .. num(write_ms) .. '}'
+    .. ',"frame_max":' .. num(fmax * 1000), g, slow_w .. ',"sims":[' .. J.list .. '],"rels":[]}'}
+  write_live(g .. slow_w .. J.list)
   fmax = 0
 end
 
@@ -632,7 +639,8 @@ local function forget_scans()
   scanning, last_pass, fmax, fpass, sliced = false, nil, 0, 0, false
   scans, scan_seen, scan_err, visitors, nvisitors = 0, 0, nil, {}, 0
   again, wait, missing, missed, listed = 0, 0, "", {}, nil
-  hold, next_hold = nil, 0
+  hold, next_hold, listed_err = nil, 0, nil
+  slow_g, slow_w, next_slow, last_payload, next_write, write_ms = "", "", 0, "", 0, 0
 end
 
 local function event(name)

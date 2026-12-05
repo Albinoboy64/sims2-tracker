@@ -426,7 +426,7 @@ class BridgeScriptTest(unittest.TestCase):
         g.GetPersonMotive = fn(lambda o, m, *_: m - 5)
         g.GetObjectName = fn(lambda o, *_: sims[o][1])
         g.GetSimulatorGlobal = fn(lambda i, *_: {0: 17, 5: 2, 9: 1, 10: 11}.get(i, 0))
-        g.GetNeighborRelationship = fn(lambda a, b, i, *_: [47, 49152, 15, 1][i])
+        g.GetNeighborRelationship = fn(lambda a, b, i, *_: calls.append(("rel", a)) or [47, 49152, 15, 1][i])
         world = L.eval("{}")
         world.GetNumTilesX = fn(lambda *_: 40)
         world.GetNumTilesY = fn(lambda *_: 30)
@@ -466,11 +466,12 @@ class BridgeScriptTest(unittest.TestCase):
         self.assertEqual(s["where"], "lot")
         self.assertEqual(sorted(x["nid"] for x in s["sims"]), [1, 24])
         don = next(x for x in s["sims"] if x["nid"] == 24)
-        self.assertEqual(don["person"][9], 90)
-        self.assertEqual(len(don["person"]), 57)   # bridge 3 adds the NPC type (155), bridge 12 the action (80, 166)
+        self.assertEqual(don["person"][63], 630)
+        self.assertEqual(sorted(don["person"]), [31, 46, 58, 63, 80, 155, 156, 160, 166])   # bridge 16: only what changes
         self.assertEqual(don["motives"][7], 2)
-        self.assertEqual(len(s["rels"]), 4)    # Don <-> Mortimer, plus the two pairs asked for
-        self.assertEqual(s["rels"][0][2:], [47, 49152, 15, 1])
+        self.assertEqual(sorted(don["motives"]), [3, 5, 6, 7, 8, 9, 13, 14, 15])            # mood and the eight needs
+        self.assertEqual(s["rels"], [], "relationships come from the save since bridge 16")
+        self.assertFalse([c for c in calls if c[0] == "rel"], "and aren't asked at all")
         self.assertEqual(s["clock"][0], 17)
         # Mortimer leaves: he drops out at the next write; files only ever in TS2Tracker
         here["on"] = False
@@ -679,17 +680,16 @@ class BridgeEventsTest(unittest.TestCase):
         return out
 
     def test_a_full_lot_is_read_over_several_frames(self):
-        """Bridge 7: a full lot asked up to 8,400 questions in one frame (40 Sims x 73, then 1,560 pairs x 4); now about
-        600 a frame, with the same Sims and relationships in the end."""
+        """Bridge 7: a full lot asked up to 8,400 questions in one frame (40 Sims x 73, then 1,560 pairs x 4). Since
+        bridge 16 a Sim is about 20 questions, no relationship is asked, and a frame asks about 300 at most."""
         self.full_lot_of_strangers()
         per = self.questions_per_frame(40)
-        self.assertLessEqual(max(per), 700, per)
+        self.assertLessEqual(max(per), 360, per)
         with open(os.path.join(self.tmp, "TS2Tracker", "live.json"), encoding="utf-8") as f:
             raw = json.load(f)
         self.assertEqual(len(raw["sims"]), 40)
-        self.assertEqual(len(raw["rels"]), 200, "every pair is still tried until 200 are found")
-        self.assertGreater(raw["job"]["slices"], 5)
-        self.assertTrue(all(len(r) == 6 for r in raw["rels"]))
+        self.assertEqual(raw["rels"], [])
+        self.assertGreater(raw["job"]["slices"], 2)
 
     def test_pausing_halfway_through_a_full_lot_stops_the_questions(self):
         """Leaving the lot (paused, mode 3) closed the game in a test: a job half done must not go on."""
@@ -998,6 +998,49 @@ class BridgeEventsTest(unittest.TestCase):
         d = self.live_json()
         self.assertEqual(d["every"], 2, "back to every 2 s: the fixed test clock makes each share cheap")
         self.assertGreaterEqual(d["scan"]["n"], 5, "a pass every 10 s")
+
+    def test_written_only_when_something_changed(self):
+        """Bridge 16: live.json is written when what it says changes, or every 10 s so the tracker knows the game is
+        still on the lot; the write's time is recorded."""
+        self.fire("lot")
+        self.frames(12)
+        first = self.live_json()
+        self.assertIn("write_ms", first["job"])
+        self.frames(3)                                  # nothing changed: not written again yet
+        self.assertEqual(self.live_json()["up"], first["up"])
+        self.glob[0] = 18                               # the hour changes: written at the next reading
+        self.frames(4)
+        self.assertGreater(self.live_json()["up"], first["up"])
+        again = self.live_json()["up"]
+        self.frames(12)                                 # still nothing new: written once more within 10 s or so
+        self.assertGreater(self.live_json()["up"], again)
+
+    def test_settings_and_weather_every_30_seconds(self):
+        """Bridge 16: the settings, bills and lot value are read every 30 s, not at every reading."""
+        self.glob[38] = 100
+        self.fire("lot")
+        self.frames(12)
+        self.assertEqual(self.live_json()["clock"]["38"], 100)
+        self.glob[38] = 250
+        self.frames(10)
+        self.assertEqual(self.live_json()["clock"]["38"], 100, "not read again yet")
+        self.frames(25)
+        self.assertEqual(self.live_json()["clock"]["38"], 250)
+
+    def test_why_the_games_list_failed(self):
+        """Bridge 16: live.json says why the game's own list of people wasn't used (7.53 in game: listed false)."""
+        self.fire("lot")
+        self.frames(12)
+        self.assertEqual(self.live_json()["scan"]["listed_err"], "no GlobalObjManager (nil)")
+        self.L.execute("GlobalObjManager = {getPersonIds = function(self) error('bad call') end}")
+        self.fire("lot")
+        self.frames(12)
+        self.assertIn("bad call", self.live_json()["scan"]["listed_err"])
+        self.L.execute("GlobalObjManager = {getPersonIds = function() return {49, 197, 300} end}")   # not a method
+        self.fire("lot")
+        self.frames(12)
+        sc = self.live_json()["scan"]
+        self.assertEqual((sc["listed"], sc["listed_err"]), (3, None))
 
     def test_paused_keeps_the_last_reading_fresh(self):
         """Bridge 10 (owner, 5 Dec 2026): while paused nothing was written, so after 30 s the tracker took the lot as

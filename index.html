@@ -2079,6 +2079,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.54", ["Smoother play with the Live link: it now reads only what changes while you play (needs, mood, aspiration, what Sims are doing, money and the time), about a tenth of what it asked the game before, in smaller pieces. Skills, personality, relationships and the rest come from your saves, as they always have.",
+            "The Live link writes its file only when something changed, and slows itself down if writing is slow on your PC.",
+            "To get this, press “Update the Live link”, then restart the game."],
+    []],
   ["7.53", ["Live updates every couple of seconds instead of every five, and notices Sims arriving sooner, without asking any more of the game in a single frame.",
             "Live starts with anything that needs you now: a need or mood in the red, someone growing up tomorrow, or job performance falling.",
             "Visitors have their own section, named by their job (Maid, Mail Carrier, Sim Shrink and so on), and Live shows the household's bills and the lot's value, and says when ageing or free will is off.",
@@ -4284,7 +4288,7 @@ function liveHtml(s) {
   if (!l?.needs) return "";
   return `<h3 class="sec"><span class="live-dot" aria-hidden="true"></span>Live from the game${l.visitor ? ` <span class="tag">Visiting</span>` : ""}</h3>`
     + (l.visitor && liveNow?.household?.name ? `<p class="hint" style="margin-top:0">Visiting the ${esc(liveNow.household.name)} household.</p>` : "")
-    + needBars(l) + `<p class="hint">Right now in your game. Skills and the other details below are live too until you save. <button class="btn link small" data-open-live>Everyone on the lot</button></p>`;
+    + needBars(l) + `<p class="hint">Right now in your game. Skills, relationships and the rest below are from the last save, so they update when you save. <button class="btn link small" data-open-live>Everyone on the lot</button></p>`;
 }
 /* Where Live stands: "on" (Sims on a lot are coming through), "wait" (the game is open, but not on a lot, or nothing
    has come through yet), "setup" (TS2 Extender or the Live link is missing or out of date) or "off" (game closed). */
@@ -4397,7 +4401,7 @@ function liveAspHtml(s, x) {
   if (x.asp_meter == null || /baby|toddler/i.test(s.age || "")) return "";
   const v = x.asp_meter;
   return `<div class="bars live-asp"><span class="lbl">Aspiration</span><span class="bar need${v < -30 ? " low" : v < 20 ? " mid" : ""}" title="${v} on the game's scale from −100 to 100"><i style="width:${Math.round((v + 100) / 2)}%"></i></span><span class="val">${v < -30 ? "Low" : v < 60 ? "OK" : "High"}</span></div>`
-    + (x.asp_points ? `<small class="hint live-points">${x.asp_points.toLocaleString()} Reward points</small>` : "");
+    + ((x.asp_points ?? s.asp_points) ? `<small class="hint live-points">${(x.asp_points ?? s.asp_points).toLocaleString()} Reward points</small>` : "");   // (from the save since Live link 16)
 }
 function liveDoingHtml(d, sims) {   // what the Sim is busy with (Live link 12)
   if (!d) return "";
@@ -4462,7 +4466,7 @@ function renderLivePanel() {
     + (unseen.length ? `<section class="card live-unseen"><h3 class="sec">Not seen on the lot</h3><div class="live-unseen-list">`
       + unseen.map(x => `<span class="live-who">${faceHtml(x)}<button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button></span>`).join("")
       + `</div><p class="hint">Away at work or school, or the Live link hasn't found them yet. It keeps looking.</p></section>` : "")
-    + `<p class="hint">Updated every couple of seconds while you play. Click a name for their skills, relationships and the rest, live too.</p>`;
+    + `<p class="hint">Needs, mood, aspiration and what they're doing update every few seconds while you play. Click a name for their skills, relationships and the rest, from the last save.</p>`;
 }
 document.addEventListener("click", e => {
   if (e.target.closest("[data-open-live]")) return openPanel({kind: "live"});
