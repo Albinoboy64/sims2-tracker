@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 10).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 11).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -30,9 +30,11 @@
 -- While the game is paused (or in build mode, or leaving the lot) nothing is asked, so live.json went quiet and after
 -- 30 seconds the tracker took the lot as left. Now the last reading is written again every 5 seconds then, with the
 -- clock's paused and mode values as the game gives them, and no other game call (bridge 10).
+-- Bridge 11 (audit): not while leaving the lot (mode 3), and a person on the game's list is asked again even if an
+-- earlier answer failed while the lot was settling.
 if TS2Extender == nil then return end
 
-local BRIDGE = 10
+local BRIDGE = 11
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -279,6 +281,7 @@ local function look_listed()
   for _, id in pairs(ids) do
     n = n + 1
     if n > 200 then break end
+    if type(id) == "number" then notsim[id] = nil end   -- the game says it's a person: ask even if it once didn't answer
     look_at(id)
   end
   listed = n
@@ -522,10 +525,11 @@ local function job_write(J)
   fmax = 0
 end
 
--- Paused, building or leaving the lot: the last reading again every 5 seconds, so the tracker keeps showing the lot
--- (bridge 10). The paused and mode values are the ones just read; nothing else is asked of the game.
+-- Paused or building: the last reading again every 5 seconds, so the tracker keeps showing the lot (bridge 10). The
+-- paused and mode values are the ones just read; nothing else is asked of the game. Not while leaving the lot (mode 3)
+-- or when the game gave no answer: then live.json goes quiet as before, and the tracker stops showing the lot.
 local function live_hold(paused, mode)
-  if hold == nil or since_lot < next_hold then return end
+  if hold == nil or since_lot < next_hold or mode == 3 or (paused == nil and mode == nil) then return end
   next_hold = since_lot + 5
   local g = hold[2]
   if type(paused) == "number" then g = string.gsub(g, '"17":%-?%d+', '"17":' .. int(paused)) end

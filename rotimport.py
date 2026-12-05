@@ -15,17 +15,20 @@ import csv
 import io
 import re
 import zipfile
+import zlib
 import xml.etree.ElementTree as ET
 
 MAX_FILE = 15_000_000        # a rotation spreadsheet is a few hundred KB at most
-MAX_PART = 60_000_000        # one file inside an .xlsx, unpacked
+MAX_PART = 5_000_000         # one file inside an .xlsx, unpacked (audit 7.46: 60 MB took 45 s and ~1 GB to parse)
+MAX_UNPACKED = 20_000_000    # all the parts read from one .xlsx, unpacked
 MAX_SHEETS = 60
 MAX_ROWS = 5000
 MAX_COLS = 200
 MAX_ROUND = 9999
 
 # "Round 12", "rotation #12", "Round no. 12", "ROTATION: 12", "Round12"
-ROUND_RE = re.compile(r"\b(?:round|rotation)\s*(?:#|no\.?|number)?\s*[:.\-]?\s*(\d{1,4})\b(?!\s*(?:%|(?:sim\s+)?days?\b))", re.I)
+ROUND_RE = re.compile(r"\b(?:round|rotation)\s*(?:#|no\.?|number)?\s*[:.\-]?\s*(\d{1,4})\b"
+                      r"(?!\s*(?:%|sim\s+days?\b|days\b|day\b(?!\s*\d)))", re.I)
 
 
 def round_mentions(text):
@@ -33,7 +36,7 @@ def round_mentions(text):
     out = []
     for m in ROUND_RE.finditer(str(text or "")):
         n = int(m.group(1))
-        if 1 <= n <= MAX_ROUND:
+        if 1 <= n <= MAX_ROUND and not (len(m.group(1)) == 4 and 1900 <= n <= 2100):   # "Rotation 2026": a year
             out.append(n)
     return out
 
@@ -110,13 +113,18 @@ def _read_xlsx(blob):
     except zipfile.BadZipFile:
         raise SheetError("it isn't a spreadsheet Excel can open") from None
 
+    unpacked = [0]
+
     def part(name):
         try:
             info = z.getinfo(name)
         except KeyError:
             return None
-        if info.file_size > MAX_PART:
+        unpacked[0] += info.file_size
+        if info.file_size > MAX_PART or unpacked[0] > MAX_UNPACKED:
             raise SheetError("it's far bigger than a rotation spreadsheet")
+        if info.flag_bits & 1:
+            raise SheetError("it's protected with a password")
         return ET.fromstring(z.read(info))
     try:
         book = part("xl/workbook.xml")
@@ -148,7 +156,9 @@ def _read_xlsx(blob):
                     if col >= MAX_COLS:
                         continue
                     t, v = c.get("t"), c.find(_NS + "v")
-                    if t == "s" and v is not None and (v.text or "").isdigit() and int(v.text) < len(strings):
+                    if t == "s":   # a shared string; one past the table is damage, not a number
+                        if v is None or not (v.text or "").isdigit() or int(v.text) >= len(strings):
+                            continue
                         val = strings[int(v.text)]
                     elif t == "inlineStr":
                         val = "".join(x.text or "" for x in c.iter(_NS + "t"))
@@ -167,9 +177,18 @@ def _read_xlsx(blob):
         return out
     except ET.ParseError:
         raise SheetError("part of it is damaged") from None
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, EOFError, NotImplementedError, OSError):
+        raise SheetError("part of it is damaged, or saved in a way the tracker can't read") from None
+    except RuntimeError:   # zipfile: encrypted (NotImplementedError, a kind of RuntimeError, is caught above)
+        raise SheetError("it's protected with a password") from None
 
 
 def _read_csv(blob):
+    if blob[:2] in (b"\xff\xfe", b"\xfe\xff"):   # Excel's "Unicode Text" (.txt) is UTF-16
+        try:
+            return _rows_of(blob.decode("utf-16"))
+        except UnicodeDecodeError:
+            raise SheetError("it isn't a text spreadsheet (.csv)") from None
     for enc in ("utf-8-sig", "cp1252", "latin-1"):
         try:
             text = blob.decode(enc)
@@ -178,14 +197,21 @@ def _read_csv(blob):
             continue
     if "\x00" in text:
         raise SheetError("it isn't a text spreadsheet (.csv)")
+    return _rows_of(text)
+
+
+def _rows_of(text):
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     head = text[:4000]
     delim = max((";", ",", "\t"), key=head.count) if any(d in head for d in ";,\t") else ","
     rows = []
-    for row in csv.reader(io.StringIO(text), delimiter=delim):
-        if len(rows) >= MAX_ROWS:
-            break
-        rows.append([c.strip() for c in row[:MAX_COLS]])
+    try:
+        for row in csv.reader(io.StringIO(text), delimiter=delim):
+            if len(rows) >= MAX_ROWS:
+                break
+            rows.append([c.strip() for c in row[:MAX_COLS]])
+    except csv.Error:   # e.g. a quote never closed, running past the field limit
+        raise SheetError("part of it is damaged") from None
     return [("", rows)]
 
 
@@ -258,7 +284,8 @@ def from_sheets(sheets, families):
                     continue
                 for n in round_mentions(v):
                     rounds.append((n, f"a cell in {('“' + tab + '”') if tab else 'the sheet'}"))
-                if round_col is not None and c == round_col and r > head_row and re.fullmatch(r"\d{1,4}", v) and 0 < int(v) <= MAX_ROUND:
+                if (round_col is not None and c == round_col and r > head_row and re.fullmatch(r"\d{1,4}", v) and 0 < int(v) <= MAX_ROUND
+                        and any(x for i, x in enumerate(row) if i != c)):   # (numbers filled in ahead don't count)
                     rounds.append((int(v), "the Round column"))
                 if hh_col is not None and (c != hh_col or r <= head_row):
                     continue

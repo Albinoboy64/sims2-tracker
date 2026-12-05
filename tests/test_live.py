@@ -1,4 +1,4 @@
-"""Live data through the tracker bridge (live.py, TS2Tracker.lua bridge 3 to 10). Never touches the game or real saves."""
+"""Live data through the tracker bridge (live.py, TS2Tracker.lua bridge 3 to 11). Never touches the game or real saves."""
 import json
 import os
 import re
@@ -877,6 +877,27 @@ class BridgeEventsTest(unittest.TestCase):
         self.glob[17] = 0
         self.frames(10)
         self.assertEqual(self.live_json()["clock"]["17"], 0, "a fresh reading once play goes on")
+
+    def test_leaving_the_lot_isnt_held(self):
+        """Leaving the lot (mode 3): live.json goes quiet, so the tracker stops showing a lot that's gone."""
+        self.fire("lot")
+        self.frames(12)
+        before = self.live_json()
+        self.glob[17], self.glob[19] = 1, 3
+        self.frames(40)
+        self.assertEqual(self.live_json()["up"], before["up"], "not written again")
+
+    def test_a_listed_person_is_asked_again_even_after_a_failed_answer(self):
+        """A visitor asked while the lot was settling, with the household all found: the game's list asks again."""
+        self.want("every 5" + chr(10) + "keep 1 24" + chr(10))
+        self.sims[300][31] = None             # Cassandra (a visitor here) doesn't answer at first
+        self.games_list()
+        self.fire("lot")
+        self.frames(12)
+        self.assertNotIn(22, [x["nid"] for x in self.live_json()["sims"]])
+        self.sims[300][31] = 22
+        self.frames(35)
+        self.assertIn(22, [x["nid"] for x in self.live_json()["sims"]], "found at the next pass")
 
     def test_nothing_held_before_the_first_reading(self):
         self.glob[17] = 1

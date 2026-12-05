@@ -84,6 +84,60 @@ class SheetTests(unittest.TestCase):
                          {"round": None, "round_where": None, "order": [], "sheet": None, "missing": []})
 
 
+class AuditTests(unittest.TestCase):
+    """Audit after 7.46: odd but real spreadsheets and headings."""
+
+    def test_round_headings_years_and_turn_lengths(self):
+        self.assertEqual(rotimport.round_mentions("Round 3 Day 2"), [3])   # a journal heading
+        self.assertEqual(rotimport.round_mentions("Rotation 2026 - Pleasantview"), [])   # a year
+        self.assertEqual(rotimport.round_mentions("rotation 3 days"), [])   # a turn length
+        self.assertEqual(rotimport.round_mentions("Round 7, 3 sim days each"), [7])
+
+    def test_damaged_files_say_why(self):
+        import io
+        import zipfile
+        bad = [b'Household,Round\n"Pleasant,' + b"x" * 200_000 + b"\n"]   # a quote never closed
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+            z.writestr("xl/workbook.xml", "<workbook/>")
+        b = bytearray(buf.getvalue())
+        b[b.find(b"<workbook/>")] ^= 1   # a bad CRC
+        bad.append(bytes(b))
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("xl/workbook.xml", "<workbook/>")
+        b = bytearray(buf.getvalue())
+        for i in range(len(b) - 3):   # the "encrypted" flag on every entry
+            if b[i:i + 4] in (b"PK\x03\x04", b"PK\x01\x02"):
+                b[i + (6 if b[i + 2] == 3 else 8)] |= 1
+        bad.append(bytes(b))
+        for blob, name in zip(bad, ("r.csv", "r.xlsx", "r.xlsx")):
+            with self.subTest(name=name, size=len(blob)):
+                with self.assertRaises(rotimport.SheetError):
+                    rotimport.read_sheets(blob, name)
+
+    def test_too_much_unpacked_is_refused_quickly(self):
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("xl/workbook.xml", "<workbook/>")
+            z.writestr("xl/sharedStrings.xml", "<sst>" + "<si><t>x</t></si>" * 400_000 + "</sst>")   # ~7 MB
+        t = time.monotonic()
+        with self.assertRaises(rotimport.SheetError):
+            rotimport.read_sheets(buf.getvalue(), "r.xlsx")
+        self.assertLess(time.monotonic() - t, 5)
+
+    def test_excel_unicode_text_reads(self):
+        text = "Household\tRound\r\nPleasant\t12\r\n"
+        self.assertEqual(rotimport.read_sheets(text.encode("utf-16"), "r.txt"), [("", [["Household", "Round"], ["Pleasant", "12"]])])
+
+    def test_a_round_column_filled_in_ahead_counts_only_rows_used(self):
+        rows = [["Household", "Round"], ["Pleasant", "3"], ["Goth", "3"]] + [["", str(n)] for n in range(4, 21)]
+        got = rotimport.from_sheets([("", rows)], [{"id": 1, "name": "Pleasant"}, {"id": 2, "name": "Goth"}])
+        self.assertEqual(got["round"], 3)
+
+
 class RoundNumberTests(TempCase):
     def setUp(self):
         super().setUp()

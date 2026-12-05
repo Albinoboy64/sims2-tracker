@@ -2067,6 +2067,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.47", ["Live keeps looking for Sims the game lists on the lot, even ones it couldn't read while the lot was loading, and stops showing the lot as soon as you leave it.",
+            "Finding your round in a spreadsheet: a damaged or password-protected file now says why it can't be read, Excel's Unicode text files work, and “Round 3 Day 2” or a year such as “Rotation 2026” no longer give the wrong round.",
+            "To get the Live link part, press “Update the Live link”, then restart the game."],
+    []],
   ["7.46", ["Live keeps showing the Sims on the lot while the game is paused or in build mode, instead of emptying after half a minute.",
             "After you update the Live link with the game open, Live and Game mods say the game needs restarting to use it. The game only loads the Live link when it starts.",
             "To get this one, press “Update the Live link”, then restart the game."],
@@ -10302,11 +10306,15 @@ async function roundSet(n) {
     return true;
   } catch (e) { toast(couldnt("save the round number", e), true); return false; }
 }
+let roundAsk = 0;
 async function roundFind(source) {
-  const hood = current;
+  const hood = current, mine = ++roundAsk;   // the last one pressed wins, not the last to answer (audit 7.46)
   roundFound = {hood, source, busy: true}; renderPanel();
-  try { roundFound = {hood, source, ...await api(`/api/roundfind/${encodeURIComponent(hood)}`, {source})}; }
-  catch (e) { roundFound = {hood, source, error: couldnt(source === "sheet" ? "read the spreadsheet" : "look through the save", e)}; }
+  let got;
+  try { got = {hood, source, ...await api(`/api/roundfind/${encodeURIComponent(hood)}`, {source})}; }
+  catch (e) { got = {hood, source, error: couldnt(source === "sheet" ? "read the spreadsheet" : "look through the save", e)}; }
+  if (mine !== roundAsk) return;
+  roundFound = got;
   if (hood === current && panel?.kind === "rotation") renderPanel();
 }
 function wireRoundNumber() {

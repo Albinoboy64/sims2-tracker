@@ -27,7 +27,7 @@ POST_ROUTES = ["/api/backup-settings", "/api/ccarchive", "/api/ccscan", "/api/cc
                "/api/locations/999999"]
 POST_NOT_SENT = {"/api/shortcuts", "/api/rescan", "/api/quit", "/api/phone", "/api/locations/add", "/api/game/focus"}
 HOOD_POSTS = ["/api/notes/{h}", "/api/looks/{h}", "/api/goal/{h}", "/api/journal/{h}", "/api/prefs/{h}", "/api/rotation/{h}",
-              "/api/backup/{h}", "/api/challenges/{h}", "/api/hood/{h}/firstborn"]
+              "/api/backup/{h}", "/api/challenges/{h}", "/api/hood/{h}/firstborn", "/api/roundfind/{h}"]
 CROSS_SITE = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}
 
 

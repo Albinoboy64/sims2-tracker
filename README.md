@@ -322,7 +322,9 @@ shows its description, and Lots shows the neighbourhood's own story.
     round this is, or let the tracker find it: **In the save** looks for "Round
     12" or "Rotation 12" in the neighbourhood and household stories, photo albums
     and captions and your notes; **In a spreadsheet** reads your own rotation
-    sheet (.xlsx or .csv) for the round and the order of your households. It
+    sheet (.xlsx, .csv, or Excel's Unicode text) for the round and the order of
+    your households (years such as "Rotation 2026" and round numbers filled in
+    ahead in a Round column are left out). It
     shows what it found and changes nothing until you choose what to use.
   - **What your saves show:** a neighbourhood the tracker hasn't seen you play
     yet is put in order from when the game last saved each household's lot,
@@ -1158,6 +1160,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   with the clock's paused (17) and mode (19) values just read. The tracker reads
   `local BRIDGE = N` from the script in the game's Lua folder and compares it with
   the `bridge` in live.json: a lower running number means the game needs a restart.
+  Bridge 11 (7.47, from the audit): the last reading isn't written again while
+  leaving the lot (mode 3) or when the game gives no answer, so the tracker stops
+  showing a lot that's gone; and a person on the game's list is asked again even if
+  an earlier answer failed while the lot was loading.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of
