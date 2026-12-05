@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 11).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 12).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -32,9 +32,12 @@
 -- clock's paused and mode values as the game gives them, and no other game call (bridge 10).
 -- Bridge 11 (audit): not while leaving the lot (mode 3), and a person on the game's list is asked again even if an
 -- earlier answer failed while the lot was settling.
+-- Bridge 12: which Sim the player has selected (simulator global 3, "Selected Person ID": an object id, Tank's in the
+-- game's probe on 2 Dec 2026), and what each Sim is busy with: person data 80 ("ci: Current Interaction Object ID")
+-- with that object's name, and 166 ("Interaction Autonomous": the Sim chose it themselves). Only reads.
 if TS2Extender == nil then return end
 
-local BRIDGE = 11
+local BRIDGE = 12
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -47,17 +50,17 @@ if okv and v then ext = tostring(v) end
 -- Person data: personality 2 3 5 6 7, skills 9 10 11 12 15 17 18, neighbour id 31, aspiration 46, age 58,
 -- job performance 63, fatness 82, age days 91 156, aspiration meter 160 162, reward points 161,
 -- interests 124-141, NPC type 155, influence 178, hobby enthusiasm 204-213, lifetime aspiration 216 217,
--- reputation 228.
+-- reputation 228, current interaction object 80, chosen by the Sim themselves 166 (bridge 12).
 local PERSON = {2, 3, 5, 6, 7, 9, 10, 11, 12, 15, 17, 18, 31, 46, 58, 63, 82, 91, 156, 160, 161, 162, 178,
                 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141,
-                204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 216, 217, 228, 155}
-local NPERSON = 55
--- Clock and place: hour 0, day 1, minute 5, month 7, year 8, family 9, house 10, speed 16, paused 17,
+                204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 216, 217, 228, 155, 80, 166}
+local NPERSON = 57
+-- Clock and place: hour 0, day 1, selected Sim 3 (bridge 12), minute 5, month 7, year 8, family 9, house 10, speed 16, paused 17,
 -- mode 19, days running 28, day of week 34, neighbourhood 40.
-local GLOBALS = {0, 1, 5, 7, 8, 9, 10, 16, 17, 19, 28, 34, 40}
-local NGLOBALS = 13
+local GLOBALS = {0, 1, 3, 5, 7, 8, 9, 10, 16, 17, 19, 28, 34, 40}
+local NGLOBALS = 14
 local NID = 31
-local ASP, AGE, NPC_TYPE, SHRINK = 46, 58, 155, 32   -- the Sim Shrink's NPC type (game test, 2026-12-02)
+local ASP, AGE, NPC_TYPE, SHRINK, ACT = 46, 58, 155, 32, 80   -- the Sim Shrink's NPC type (game test, 2026-12-02)
 -- real aspirations (not none, not Grow Up 64) and the ages that count (teen 16, adult 19, elder 51, young adult 64)
 local REAL_ASP = {[1] = true, [2] = true, [4] = true, [8] = true, [16] = true, [32] = true, [128] = true, [256] = true}
 local GROWN = {[16] = true, [19] = true, [51] = true, [64] = true}
@@ -331,16 +334,16 @@ end
 
 -- the person data as JSON, and the aspiration and age read on the way
 local function person_json(get, who)
-  local out, asp, age = "", nil, nil
+  local out, asp, age, act = "", nil, nil, nil
   for i = 1, NPERSON do
     local r = ask(get, who, PERSON[i])
     if type(r) == "number" then
       if out ~= "" then out = out .. "," end
       out = out .. '"' .. PERSON[i] .. '":' .. int(r)
-      if PERSON[i] == ASP then asp = r elseif PERSON[i] == AGE then age = r end
+      if PERSON[i] == ASP then asp = r elseif PERSON[i] == AGE then age = r elseif PERSON[i] == ACT then act = r end
     end
   end
-  return "{" .. out .. "}", asp, age
+  return "{" .. out .. "}", asp, age, act
 end
 
 -- an aspiration change seen between two reads in this lot visit (Re-Nu-You); growing up isn't one
@@ -441,12 +444,19 @@ local function job_sim(J, id)
   J.nids[J.n] = nid
   if npc_seen["n" .. nid] ~= nil then npc_seen["n" .. nid] = up end
   local name = short_name(id)
-  local pj, asp, age = person_json(GetPersonData, id)
+  local pj, asp, age, act = person_json(GetPersonData, id)
   check_asp(nid, name, asp, age)
+  -- what the Sim is busy with (bridge 12): the object of their current interaction, by name (another Sim's name
+  -- when they're with someone)
+  local doing = ""
+  if type(act) == "number" and act > 0 and act ~= id then
+    local an = short_name(act)
+    if an ~= "" then doing = ',"act":{"obj":' .. int(act) .. ',"name":' .. esc(an) .. '}' end
+  end
   if J.list ~= "" then J.list = J.list .. "," end
   J.list = J.list .. '{"obj":' .. int(id) .. ',"nid":' .. int(nid) .. ',"name":' .. esc(name)
-    .. ',"p":' .. pj .. ',"m":' .. motives_json(id) .. '}'
-  J.left = J.left - 72
+    .. ',"p":' .. pj .. doing .. ',"m":' .. motives_json(id) .. '}'
+  J.left = J.left - 75
 end
 
 local function job_rel(J, a, b)

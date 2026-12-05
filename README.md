@@ -493,7 +493,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   Each Sim shows their aspiration meter and Reward points, and **Since the last
   save**: whole skill points gained or lost, and relationships that moved by 5 or
   more (the biggest three). Which meter values make each colour in the game hasn't
-  been checked, so Live shows only the bar.
+  been checked, so Live shows only the bar. Since 7.50 (Live link 12) the Sim you
+  have selected in the game comes first with a **Selected** tag, and each Sim says
+  what they're doing: who they're with, or the object they're using ("Using: Bed"),
+  and "(on their own)" when they chose it themselves. Object names are the game's
+  own, shortened to their first part; not yet checked in the game.
   An older Live link gets an **Update the Live link**
   button in Game mods. The game loads the Live link only when it starts, so after
   updating with the game open, a message asks you to restart the game (since
@@ -1171,6 +1175,11 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   leaving the lot (mode 3) or when the game gives no answer, so the tracker stops
   showing a lot that's gone; and a person on the game's list is asked again even if
   an earlier answer failed while the lot was loading.
+  Bridge 12 (7.50): simulator global 3 ("Selected Person ID", an object id: it held
+  Tank's in the probe on 2 December 2026) is added to the clock, and person data 80
+  ("ci: Current Interaction Object ID") and 166 ("Interaction Autonomous") to each
+  Sim; the object's name (`GetObjectName`) goes in `act`. Three more questions a
+  Sim, so a full lot's reading takes a frame or two longer, within the same budget.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of

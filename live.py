@@ -46,6 +46,8 @@ MOOD = 3
 # The game's simulator globals (its SimulatorGlobal table).
 G_HOUR, G_DAY, G_MINUTE, G_MONTH, G_YEAR, G_FAMILY, G_HOUSE = 0, 1, 5, 7, 8, 9, 10
 G_SPEED, G_PAUSED, G_WEEKDAY, G_HOOD = 16, 17, 34, 40
+G_SELECTED = 3        # "Selected Person ID": the object id of the Sim the player has selected (bridge 12)
+I_AUTONOMOUS = 166    # "Interaction Autonomous": the Sim chose what they're doing themselves (bridge 12)
 NAME = re.compile(r"^([^\x00-\x1f/\\:]{1,40}?)_[A-Za-z]+\d+ - (.{1,40})$")   # "N001_User00011 - Don"; any prefix (audit WC6)
 
 
@@ -116,7 +118,10 @@ def read(user_dir, now=None):
             continue
         name = s.get("name") if isinstance(s.get("name"), str) else ""
         m = NAME.match(name[:80])
+        act = s.get("act") if isinstance(s.get("act"), dict) else {}
+        act = {"obj": _int(act.get("obj"), 1, 1_000_000_000), "name": act["name"][:80]} if isinstance(act.get("name"), str) and act["name"].strip() else None
         sims.append({"nid": nid, "hood": m.group(1).upper() if m else None, "first": m.group(2) if m else None,
+                     "obj": _int(s.get("obj"), 1, 1_000_000_000), "act": act,
                      "person": _values(s.get("p")), "motives": {k: v for k, v in _values(s.get("m"), 16).items() if k < 16}})
     rels = []
     raw = d.get("rels")
@@ -133,6 +138,28 @@ def read(user_dir, now=None):
             "bridge": _int(d.get("bridge"), 0, 1000), "clock": _values(d.get("clock"), 64),
             "sims": sims, "rels": rels, "ms": round(ms, 2) if _int(ms, 0, 100_000) is not None else None,
             "every": _int(every, 2, 60)}
+
+
+def doing(act, autonomous, guid_of_obj):
+    """What a Sim is busy with, from the object of their current interaction (bridge 12): {"with": guid} for another
+    Sim on the lot, otherwise {"what": the object's name, shortened ("Bed - Double - Cheap" -> "Bed"), "full"};
+    "auto" if the Sim chose it themselves. None when they aren't busy or the name can't be used."""
+    if not act:
+        return None
+    out = {"auto": autonomous == 1}
+    g = guid_of_obj.get(act.get("obj"))
+    name = re.sub(r"[\x00-\x1f]", "", act["name"]).strip()
+    if g:
+        out["with"] = g
+    elif NAME.match(name):   # a Sim not on this lot's list (still arriving): their first name
+        out["what"] = NAME.match(name).group(2)
+    else:
+        parts = [p.strip() for p in name.split(" - ") if p.strip()]
+        if not parts:
+            return None
+        out["what"] = parts[-1] if parts[0] == "NPC" and len(parts) > 1 else parts[0]   # "NPC - Mail Carrier"
+        out["full"] = name
+    return out
 
 
 def sim_fields(person, motives, saved=None):
@@ -189,10 +216,12 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     h = hood_of(key) if key else None
     out = {"hood": key if h else None, "where": snap["where"], "age": round(snap["age"], 1), "ms": snap["ms"],
            "clock": clock_text(snap["clock"]), "sims": {}, "rels": [], "new": [], "household": None, "lot": None,
-           "lot_id": None, "area": None, "unseen": [], "changes": {}, "days_since_save": None}
+           "lot_id": None, "area": None, "unseen": [], "changes": {}, "days_since_save": None,
+           "selected": None}
     if not h:
         return out
     by_nid = {s.get("instance"): s for s in h["sims"]}
+    guid_of_obj = {s["obj"]: by_nid[s["nid"]]["guid"] for s in snap["sims"] if s.get("obj") and s["nid"] in by_nid}
     for s in snap["sims"]:
         saved = by_nid.get(s["nid"])
         if not s["hood"] or key_of(s["hood"]) != key:
@@ -200,7 +229,12 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
         if not saved:
             out["new"].append(s["first"] or "A Sim")   # born or moved in since the last save
             continue
-        out["sims"][saved["guid"]] = sim_fields(s["person"], s["motives"], saved)
+        out["sims"][saved["guid"]] = fields = sim_fields(s["person"], s["motives"], saved)
+        d = doing(s.get("act"), s["person"].get(I_AUTONOMOUS), guid_of_obj)
+        if d:
+            fields["doing"] = d
+        if s.get("obj") and s["obj"] == snap["clock"].get(G_SELECTED):
+            out["selected"] = saved["guid"]   # the Sim the player has selected (bridge 12)
     for a, b, daily, flags, life, _ in snap["rels"]:
         ga, gb = by_nid.get(a), by_nid.get(b)
         if ga and gb:

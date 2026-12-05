@@ -1320,6 +1320,9 @@ details.fold[open] > summary { margin-bottom: 8px; }
 .live-who small { display: block; color: var(--muted); }
 .live-restart { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); }
 .live-asp { margin-top: 6px; }
+.live-sim.selected { box-shadow: inset 3px 0 var(--accent); }
+.live-sel { margin-left: 6px; background: var(--accent); color: var(--accent-ink); border: 0; }
+.live-doing { display: block; color: var(--ink); }
 .live-points { display: block; margin-top: 2px; }
 .live-changes { margin: 8px 0 0; font-size: .875rem; color: var(--muted); }
 .live-changes b { color: var(--ink); font-weight: 600; }
@@ -2071,6 +2074,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.50", ["Live shows which Sim you have selected in the game, at the top with a Selected tag.",
+            "Each Sim on the Live page shows what they're doing: who they're with, or what they're using, and whether they chose it themselves.",
+            "To get this, press “Update the Live link”, then restart the game."],
+    []],
   ["7.49", ["Live shows how far into their turn the household is, counting the Sim days since the last save, with how long you've been on the lot. When the turn is done, it says so.",
             "Each Sim on the Live page shows their aspiration meter and Reward points.",
             "Each Sim also shows what's changed since the last save: skill points gained and relationships that went up or down."],
@@ -4324,6 +4331,12 @@ function liveAspHtml(s, x) {
   return `<div class="bars live-asp"><span class="lbl">Aspiration</span><span class="bar need${v < -30 ? " low" : v < 20 ? " mid" : ""}" title="${v} on the game's scale from −100 to 100"><i style="width:${Math.round((v + 100) / 2)}%"></i></span><span class="val">${v < -30 ? "Low" : v < 60 ? "OK" : "High"}</span></div>`
     + (x.asp_points ? `<small class="hint live-points">${x.asp_points.toLocaleString()} Reward points</small>` : "");
 }
+function liveDoingHtml(d, sims) {   // what the Sim is busy with (Live link 12)
+  if (!d) return "";
+  const o = d.with && sims.get(d.with);
+  const what = o ? `With ${esc(o.first || fullName(o))}` : d.what ? `Using: ${esc(d.what)}` : "";
+  return what ? `<small class="live-doing"${d.full ? ` title="${esc(d.full)}"` : ""}>${what}${d.auto ? " (on their own)" : ""}</small>` : "";
+}
 function liveChangesHtml(c, sims) {
   if (!c) return "";
   const sk = Object.fromEntries(SKILLS);
@@ -4354,14 +4367,15 @@ function renderLivePanel() {
     return;
   }
   const sims = simsByGuid(), rows = Object.entries(l.sims).map(([g, x]) => ({s: sims.get(g), x})).filter(r => r.s)
-    .sort((a, b) => (!!a.x.visitor - !!b.x.visitor) || (a.x.mood ?? 0) - (b.x.mood ?? 0));
+    .sort((a, b) => ((b.s.guid === l.selected) - (a.s.guid === l.selected)) || (!!a.x.visitor - !!b.x.visitor) || (a.x.mood ?? 0) - (b.x.mood ?? 0));
   const unseen = (l.unseen || []).map(g => sims.get(g)).filter(Boolean);   // household Sims not found (7.43)
   const clock = l.clock ? `${esc(l.clock.text)}${l.clock.paused ? " · paused" : l.clock.speed ? ` · speed ${l.clock.speed}` : ""}` : "";
   body.innerHTML = (l.restart ? `<p class="live-restart" role="status">⚠ <b>Restart the game to finish updating.</b> The game is still using the older Live link. The new one starts the next time you start the game.</p>` : "")
     + `<div class="facts"><div class="fact"><b>Game time</b><span>${clock || "–"}</span></div><div class="fact"><b>On the lot</b><span>${rows.length} Sim${rows.length === 1 ? "" : "s"}</span></div>` + liveTurnHtml(l)
     + (l.new?.length ? `<div class="fact wide"><b>New since the last save</b><span>${esc(l.new.join(", "))}</span></div>` : "") + `</div>`
-    + rows.map(r => `<section class="card live-sim"><div class="live-who">${faceHtml(r.s)}<div><button class="simlink" data-open-sim="${r.s.guid}">${esc(fullName(r.s))}</button>`
-      + `<small>${esc([r.s.age, r.x.visitor ? "visiting" : ""].filter(Boolean).join(" · "))}</small></div>`
+    + rows.map(r => `<section class="card live-sim${r.s.guid === l.selected ? " selected" : ""}"><div class="live-who">${faceHtml(r.s)}<div><button class="simlink" data-open-sim="${r.s.guid}">${esc(fullName(r.s))}</button>`
+      + (r.s.guid === l.selected ? ` <span class="tag live-sel" title="The Sim you have selected in the game">Selected</span>` : "")
+      + `<small>${esc([r.s.age, r.x.visitor ? "visiting" : ""].filter(Boolean).join(" · "))}</small>${liveDoingHtml(r.x.doing, sims)}</div>`
       + (r.x.mood != null ? `<span class="live-mood${r.x.mood < -30 ? " low" : ""}" title="Mood: ${r.x.mood} on the game's scale from −100 to 100">Mood ${r.x.mood < -30 ? "low" : r.x.mood < 60 ? "OK" : "great"}</span>` : "")
       + `</div>${needBars(r.x, true)}${liveAspHtml(r.s, r.x)}${liveChangesHtml(l.changes?.[r.s.guid], sims)}</section>`).join("")
     + (liveTurnDone(l) ? `<p class="hint live-turn-done">✓ This household's turn is done. Save when you're ready, and Rotation moves on to the next household.</p>` : "")

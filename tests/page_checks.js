@@ -1458,6 +1458,23 @@
       await closeAll();
     });
 
+    await check("7.50: Live shows the selected Sim first and what each Sim is doing", async () => {
+      await closeAll();
+      const f = data.families.find(x => x.household && x.lot && x.members.length >= 2), was = liveNow;
+      const [a, b] = f.members.map(g => data.sims.find(s => s.guid === g)).filter(Boolean);
+      try {
+        liveNow = {hood: current, household: {id: f.id, name: f.name}, lot_id: f.lot, rels: [], unseen: [], selected: b.guid,
+                   sims: {[a.guid]: {needs: {hunger: 10}, mood: -50, doing: {with: b.guid, auto: true}},
+                          [b.guid]: {needs: {hunger: 50}, mood: 80, doing: {what: "Bed", full: "Bed - Double - Cheap", auto: false}}}};
+        openPanel({kind: "live"});   // read straight away (see the 7.49 check)
+        const cards = qa("#dBody .live-sim");
+        ok(cards[0]?.classList.contains("selected") && /Selected/.test(cards[0].textContent) && cards[0].textContent.includes(b.first), "the selected Sim first, tagged");
+        ok(/Using: Bed/.test(cards[0].textContent) && !/on their own/.test(cards[0].textContent), "what they're using");
+        ok(cards[1]?.textContent.includes(`With ${b.first} (on their own)`), "who they're with, chosen themselves: " + (cards[1]?.textContent.slice(0, 120) || ""));
+      } finally { liveNow = was; liveChanged(); }
+      await closeAll();
+    });
+
     await check("7.48: updating the Live link with the game open asks for a restart", async () => {
       await closeAll();
       const real = window.api, was = fbState[current], wasOpen = gameOpen, wasLive = liveNow;
@@ -1926,13 +1943,18 @@
     });
 
     await check("audit PG5/PG6: the welcome screen and the after-play question aren't rebuilt when nothing changed", async () => {
-      const main = q("#main").innerHTML, was = hoods;
+      await closeAll();
+      for (const d of document.querySelectorAll("dialog[open]")) d.close();   // (a box left open makes the page inert,
+      const main = q("#main").innerHTML, was = hoods;                       // so focus can't move: failed 1 run in 12 under load)
       try {
         showWelcome(null);
         const node = q("#main > .welcome");
-        q('#main [data-act="tour"]').focus();
-        showWelcome(null);
-        ok(q("#main > .welcome") === node && document.activeElement === q('#main [data-act="tour"]'), "rebuilt, so the keyboard lost its place");
+        const tour = q('#main [data-act="tour"]');
+        tour.focus();
+        const took = document.activeElement === tour;   // (with several test windows at once, Edge sometimes won't
+        showWelcome(null);                              // move focus at all: then only "not rebuilt" can be checked)
+        const same = q("#main > .welcome") === node, kept = !took || document.activeElement === tour;
+        ok(same && kept, `rebuilt, so the keyboard lost its place (same welcome: ${same}; focus kept: ${kept})`);
       } finally { hoods = was; q("#main").innerHTML = main; q("#main")._welcome = null; renderHoods(); }
       await refresh(true);
       const real = window.api, box = q("#modsAsk");

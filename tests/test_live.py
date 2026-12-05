@@ -36,7 +36,7 @@ def person(**over):
               "17": 0, "18": 210, "31": 24, "63": 65516, "82": 100, "156": 28, "161": 850, "228": 0})
     p.update({str(k): v for k, v in over.items()})
     return {k: v for k, v in p.items() if int(k) in {2, 3, 5, 6, 7, 9, 10, 11, 12, 15, 17, 18, 31, 46, 58, 63, 82, 91,
-                                                       156, 160, 161, 162, 178, 216, 217, 228} | set(range(124, 142)) | set(range(204, 214))}
+                                                       156, 160, 161, 162, 178, 216, 217, 228, 80, 166} | set(range(124, 142)) | set(range(204, 214))}
 
 
 HOOD = {
@@ -134,7 +134,7 @@ class LiveTest(unittest.TestCase):
                           rels=[[1, 1, 0, 0, 0, 0], [1, 2, 3], "x", [1, 2, 3, 4, 5, 6]], clock="noon"))
         s = live.read(self.tmp)
         self.assertEqual(len(s["sims"]), 37)    # of the first 40 entries, the 3 bad ones dropped
-        self.assertEqual(s["sims"][0], {"nid": 5, "hood": None, "first": None, "person": {5: 300}, "motives": {8: 50}})
+        self.assertEqual(s["sims"][0], {"nid": 5, "hood": None, "first": None, "obj": None, "act": None, "person": {5: 300}, "motives": {8: 50}})
         self.assertEqual(s["rels"], [[1, 2, 3, 4, 5, 6]])
         self.assertEqual(s["clock"], {})
 
@@ -249,6 +249,28 @@ class LiveTest(unittest.TestCase):
         # a Sim who grew up since the save (more days left than saved) doesn't count; nothing found, nothing said
         self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(**{"156": 25}), "m": {}}]))
         self.assertIsNone(live.for_hood(live.read(self.tmp), 3, lambda k: hood)["days_since_save"])
+
+    def test_selected_sim_and_what_each_is_doing(self):
+        """7.50 (bridge 12): the Sim the player has selected (simulator global 3, an object id), and what each Sim is
+        busy with: another Sim on the lot, an object by its short name, or an NPC; and whether they chose it."""
+        self.put(snapshot(sims=[{"obj": 49, "nid": 24, "name": "N001_User00011 - Don", "p": person(**{"166": 1}), "m": {},
+                                 "act": {"obj": 197, "name": "N001_User00000 - Mortimer"}},
+                                {"obj": 197, "nid": 1, "name": "N001_User00000 - Mortimer", "p": person(), "m": {},
+                                 "act": {"obj": 812, "name": "Bed - Double - Cheap"}},
+                                {"obj": 300, "nid": 99, "name": "N001_User00099 - Bella", "p": person(), "m": {},
+                                 "act": {"obj": 9, "name": "NPC - Mail Carrier"}}],
+                          clock={"0": 17, "3": 197, "9": 1, "10": 11}))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: HOOD)
+        self.assertEqual(v["selected"], "aaaa0002")
+        self.assertEqual(v["sims"]["aaaa0001"]["doing"], {"auto": True, "with": "aaaa0002"})
+        self.assertEqual(v["sims"]["aaaa0002"]["doing"], {"auto": False, "what": "Bed", "full": "Bed - Double - Cheap"})
+        self.assertEqual(v["sims"]["aaaa0003"]["doing"]["what"], "Mail Carrier")
+        # bad or missing values: nothing made up
+        self.put(snapshot(sims=[{"obj": "x", "nid": 24, "name": "N001_User00011 - Don", "p": person(), "m": {}, "act": {"name": 5}}],
+                          clock={"0": 17, "3": 49}))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: HOOD)
+        self.assertIsNone(v["selected"])
+        self.assertNotIn("doing", v["sims"]["aaaa0001"])
 
     def test_clock_text(self):
         self.assertEqual(live.clock_text({0: 0, 5: 7})["text"], "12:07 am")
@@ -398,7 +420,7 @@ class BridgeScriptTest(unittest.TestCase):
         self.assertEqual(sorted(x["nid"] for x in s["sims"]), [1, 24])
         don = next(x for x in s["sims"] if x["nid"] == 24)
         self.assertEqual(don["person"][9], 90)
-        self.assertEqual(len(don["person"]), 55)   # bridge 3 adds the NPC type (155)
+        self.assertEqual(len(don["person"]), 57)   # bridge 3 adds the NPC type (155), bridge 12 the action (80, 166)
         self.assertEqual(don["motives"][7], 2)
         self.assertEqual(len(s["rels"]), 4)    # Don <-> Mortimer, plus the two pairs asked for
         self.assertEqual(s["rels"][0][2:], [47, 49152, 15, 1])
@@ -566,7 +588,7 @@ class BridgeEventsTest(unittest.TestCase):
                 f.write("every 5\npairs \nkeep " + " ".join(map(str, keep)) + "\n")
         self.fire("hood")
         self.fire("lot")
-        self.frames(12)
+        self.frames(16)   # (bridge 12 asks 3 more questions a Sim, so a full lot's reading takes a frame or two more)
         with open(os.path.join(self.tmp, "TS2Tracker", "live.json"), encoding="utf-8") as f:
             return {x["nid"] for x in json.load(f)["sims"]}
 
@@ -881,6 +903,21 @@ class BridgeEventsTest(unittest.TestCase):
         self.calls.clear()
         self.frames(35)
         self.assertTrue([c for c in self.calls if c[0] == "person"], "back to reading once play goes on")
+
+    def test_the_bridge_writes_the_selected_sim_and_what_each_is_doing(self):
+        """Bridge 12: simulator global 3 in the clock, and each Sim's current interaction object, by name."""
+        self.glob[3] = 197
+        self.sims[49][80] = 197          # Don is with Mortimer, on his own initiative
+        self.sims[49][166] = 1
+        self.sims[197][80] = 197         # Mortimer's "object" is himself: nothing to say
+        self.fire("lot")
+        self.frames(12)
+        d = self.live_json()
+        self.assertEqual(d["clock"]["3"], 197)
+        don = next(x for x in d["sims"] if x["nid"] == 24)
+        self.assertEqual(don["act"], {"obj": 197, "name": "N001_User00000 - Mortimer"})
+        self.assertEqual(don["p"]["166"], 1)
+        self.assertNotIn("act", next(x for x in d["sims"] if x["nid"] == 1))
 
     def test_paused_keeps_the_last_reading_fresh(self):
         """Bridge 10 (owner, 5 Dec 2026): while paused nothing was written, so after 30 s the tracker took the lot as
