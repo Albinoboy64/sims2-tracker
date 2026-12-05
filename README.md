@@ -489,8 +489,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   lot**, and everyone outside the household is marked as visiting (since 7.43).
   An older Live link gets an **Update the Live link**
   button in Game mods. The game loads the Live link only when it starts, so after
-  updating with the game open, Live and Game mods say to restart the game (since
-  7.46). While the game is paused or in build mode, Live keeps showing the last
+  updating with the game open, a message asks you to restart the game (since
+  7.48), and Live and Game mods say so until you do (since 7.46). While the game is paused or in build mode, Live keeps showing the last
   reading. **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker

@@ -1438,6 +1438,26 @@
       await closeAll();
     });
 
+    await check("7.48: updating the Live link with the game open asks for a restart", async () => {
+      await closeAll();
+      const real = window.api, was = fbState[current], wasOpen = gameOpen, wasLive = liveNow;
+      window.api = async (path, body) => (path === "/api/gamemods" && body?.action === "bridge")
+        ? {...(was || {}), install: was?.install || {}, extender: true, bridge: {installed: true, current: true}} : real(path, body);
+      try {
+        liveNow = null; gameOpen = true;
+        fbState[current] = {...(was || {}), install: was?.install || {name: "Test"}, extender: true, blocked: null, bridge: {installed: true, current: false}};
+        openPanel({kind: "live"});
+        await until(() => q('#dBody [data-gm="bridge-on"]'), "the Update the Live link button");
+        ok(/restart the game/i.test(q("#dBody").textContent), "the setup step says to restart: " + q("#dBody").textContent.slice(0, 160));
+        q('#dBody [data-gm="bridge-on"]').click();
+        await until(() => q("#ask")?.open && /Restart the game to finish/.test(q("#ask").textContent), "the restart message");
+        ok(!q("#askNo") && q("#askOk")?.textContent === "OK", "only an OK button");
+        q("#askOk").click();
+        await until(() => !q("#ask").open, "the message closing");
+      } finally { window.api = real; fbState[current] = was; gameOpen = wasOpen; liveNow = wasLive; liveRail(); }
+      await closeAll();
+    });
+
     await check("7.40: a load order clash offers Load last first, on every file but the one read last", async () => {
       const box = document.createElement("div");
       box.innerHTML = ccFilesHtml({order: ["a.package", "Hair\b.package", "z.package"], files: [], level: "warn"});
