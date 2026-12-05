@@ -486,7 +486,10 @@ shows its description, and Lots shows the neighbourhood's own story.
   lot (at work or school, or not found yet) are listed under **Not seen on the
   lot**, and everyone outside the household is marked as visiting (since 7.43).
   An older Live link gets an **Update the Live link**
-  button in Game mods. **Who they might take after** shows, for each
+  button in Game mods. The game loads the Live link only when it starts, so after
+  updating with the game open, Live and Game mods say to restart the game (since
+  7.46). While the game is paused or in build mode, Live keeps showing the last
+  reading. **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker
   has of them. **3D faces** shows one possible child as a toddler, child, teen,
@@ -900,9 +903,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   the four Smiths missing for hours): Live link 8 (7.43) keeps looking for them,
   and Live lists anyone still missing under **Not seen on the lot**. Checked in
   the game on 5 December 2026: all four Smiths now show, but a Sim who was busy
-  (asleep, at the computer) only appeared once they finished. Live link 9 (7.45)
-  asks the game for its own list of the Sims on the lot, which should find them
-  straight away; that has only been tested in a pretend game so far.
+  (asleep, at the computer) only appeared once they finished, and on 5 December
+  Sims indoors on the Grunts' raised floor were missed until they went outside.
+  That second test was still on Live link 7: the game had been open when the Live
+  link was updated, and it only loads the Live link when it starts. Live link 9
+  (7.45) asks the game for its own list of the Sims on the lot, which should find
+  both; Live link 10 (7.46) adds keeping Live during a pause. Both have only been
+  tested in a pretend game so far.
 - **Apartments:** which files the game saves when an apartment household is
   played hasn't been checked in the game. With the Live link in, the household the
   game was playing counts as played; without it, each unit's own lot file is used.
@@ -1145,6 +1152,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   as one found on a tile. If the list is missing, fails or isn't a table, that
   visit uses only the tiles; `scan.listed` is how many it gave at the last pass
   (`false` if not used).
+  Bridge 10 (7.46): while the game is paused, in build mode or leaving the lot,
+  nothing is asked, so live.json used to go quiet and the tracker took the lot as
+  left after 30 seconds. The last reading is now written again every 5 seconds,
+  with the clock's paused (17) and mode (19) values just read. The tracker reads
+  `local BRIDGE = N` from the script in the game's Lua folder and compares it with
+  the `bridge` in live.json: a lower running number means the game needs a restart.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of

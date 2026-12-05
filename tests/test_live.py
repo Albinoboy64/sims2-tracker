@@ -1,4 +1,4 @@
-"""Live data through the tracker bridge (live.py, TS2Tracker.lua bridge 3 to 9). Never touches the game or real saves."""
+"""Live data through the tracker bridge (live.py, TS2Tracker.lua bridge 3 to 10). Never touches the game or real saves."""
 import json
 import os
 import re
@@ -206,6 +206,24 @@ class LiveTest(unittest.TestCase):
         self.put(snapshot(sims=[{"nid": 1, "name": "N001_User00000 - Mortimer", "p": person(), "m": {}}],
                           clock={"0": 17, "9": 1, "10": 30}))
         self.assertEqual(live.for_hood(live.read(self.tmp), 3, lambda k: hood)["unseen"], [])
+
+    def test_an_update_made_while_the_game_runs_waits_for_a_restart(self):
+        """Owner, 5 Dec 2026: the Live link was updated with the game open, and the game kept running the old one
+        (it reads its Lua files only when it starts), so the fixes didn't show. The tracker now says so."""
+        import bridge
+        os.makedirs(os.path.join(self.tmp, "Lua"))
+        with open(os.path.join(self.tmp, "Lua", "TS2Tracker.lua"), "w", encoding="utf-8") as f:
+            f.write(bridge.MARK + " (bridge version 10)" + chr(10) + "local BRIDGE = 10" + chr(10))
+        self.assertEqual(bridge.script_version(os.path.join(self.tmp, "Lua", "TS2Tracker.lua")), 10)
+        self.assertTrue(bridge.needs_restart(self.tmp, 7))
+        self.assertFalse(bridge.needs_restart(self.tmp, 10))
+        self.assertFalse(bridge.needs_restart(self.tmp, None), "an old bridge that doesn't say its version")
+        self.put(snapshot(bridge=7))
+        st = bridge.status(self.tmp)
+        self.assertTrue(st["restart"])
+        self.put(snapshot(bridge=10))
+        self.assertFalse(bridge.status(self.tmp)["restart"])
+        self.assertEqual(bridge.script_version(LUA), int(re.search(r"local BRIDGE = (\d+)", open(LUA, encoding="utf-8").read()).group(1)))
 
     def test_clock_text(self):
         self.assertEqual(live.clock_text({0: 0, 5: 7})["text"], "12:07 am")
@@ -838,6 +856,33 @@ class BridgeEventsTest(unittest.TestCase):
         self.calls.clear()
         self.frames(35)
         self.assertTrue([c for c in self.calls if c[0] == "person"], "back to reading once play goes on")
+
+    def test_paused_keeps_the_last_reading_fresh(self):
+        """Bridge 10 (owner, 5 Dec 2026): while paused nothing was written, so after 30 s the tracker took the lot as
+        left and Live emptied. The last reading is written again every 5 s, marked paused, with no game calls."""
+        self.fire("lot")
+        self.frames(12)
+        before = self.live_json()
+        self.assertEqual(sorted(x["nid"] for x in before["sims"]), [1, 22, 24])
+        self.glob[17] = 1
+        self.calls.clear()
+        self.frames(40)
+        d = self.live_json()
+        self.assertGreater(d["up"], before["up"] + 30, "written again while paused")
+        self.assertEqual(d["sims"], before["sims"])
+        self.assertEqual(d["clock"]["17"], 1, "says it's paused")
+        self.assertEqual([c for c in self.calls if c[0] in ("person", "tile", "name")], [], "nothing asked of the game")
+        s = live.read(self.tmp)
+        self.assertTrue(s and s["clock"][17] == 1 and len(s["sims"]) == 3)
+        self.glob[17] = 0
+        self.frames(10)
+        self.assertEqual(self.live_json()["clock"]["17"], 0, "a fresh reading once play goes on")
+
+    def test_nothing_held_before_the_first_reading(self):
+        self.glob[17] = 1
+        self.fire("lot")
+        self.frames(40)
+        self.assertNotIn("sims", self.live_json(), "no Sims made up while paused from the start")
 
     def test_events_file_stays_small(self):
         self.fire("lot")

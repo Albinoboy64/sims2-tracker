@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 9).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 10).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -27,9 +27,12 @@
 -- finished. Each pass now starts with the game's own list of the people on the lot, GlobalObjManager:getPersonIds(),
 -- which the game's scripts call all the time (restaurants, businesses, finding the nearest Sim); the tiles are still
 -- looked at for everything else, and if the list isn't there or fails, only the tiles are used (bridge 9).
+-- While the game is paused (or in build mode, or leaving the lot) nothing is asked, so live.json went quiet and after
+-- 30 seconds the tracker took the lot as left. Now the last reading is written again every 5 seconds then, with the
+-- clock's paused and mode values as the game gives them, and no other game call (bridge 10).
 if TS2Extender == nil then return end
 
-local BRIDGE = 9
+local BRIDGE = 10
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -62,6 +65,7 @@ local sims, nsims, notsim = {}, 0, {}     -- object id -> neighbour id (Sims on 
 local people0, npeople0 = {}, 0           -- people with no neighbour id on this lot (a Shrink can be one): asked again each scan
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
 local keep_want = {}                      -- neighbour ids of the household being played (want.txt), kept on a full lot
+local hold, next_hold = nil, 0           -- the last live.json's parts {before the clock, clock, after}, kept while paused
 local listed = nil                        -- people the game listed at the last pass start; false: its list failed this visit
 local again, wait, missing, missed = 0, 0, "", {}   -- times this visit every object was asked again, and passes
                                           -- until the next time; household neighbour ids not found (for live.json);
@@ -511,10 +515,22 @@ local function job_write(J)
   end
   -- a slow game (even a frame's share took long): ask less often, so play stays smooth
   if J.max > 2 * MS_BUDGET and every < 30 then every = every + 5 end
-  pcall(WriteFile, dir .. "/live.json", base() .. ',"scan":' .. scan_json() .. ',"every":' .. int(every) .. ',"ms":' .. num(J.ms)
+  hold = {',"scan":' .. scan_json() .. ',"every":' .. int(every) .. ',"ms":' .. num(J.ms)
     .. ',"job":{"slices":' .. int(J.slices) .. ',"max":' .. num(J.max) .. ',"tries":' .. int(J.tries) .. '}'
-    .. ',"frame_max":' .. num(fmax * 1000) .. ',"clock":{' .. g .. '},"sims":[' .. J.list .. '],"rels":[' .. J.rels .. ']}')
+    .. ',"frame_max":' .. num(fmax * 1000), g, ',"sims":[' .. J.list .. '],"rels":[' .. J.rels .. ']}'}
+  pcall(WriteFile, dir .. "/live.json", base() .. hold[1] .. ',"clock":{' .. hold[2] .. '}' .. hold[3])
   fmax = 0
+end
+
+-- Paused, building or leaving the lot: the last reading again every 5 seconds, so the tracker keeps showing the lot
+-- (bridge 10). The paused and mode values are the ones just read; nothing else is asked of the game.
+local function live_hold(paused, mode)
+  if hold == nil or since_lot < next_hold then return end
+  next_hold = since_lot + 5
+  local g = hold[2]
+  if type(paused) == "number" then g = string.gsub(g, '"17":%-?%d+', '"17":' .. int(paused)) end
+  if type(mode) == "number" then g = string.gsub(g, '"19":%-?%d+', '"19":' .. int(mode)) end
+  pcall(WriteFile, dir .. "/live.json", base() .. hold[1] .. ',"clock":{' .. g .. '}' .. hold[3])
 end
 
 -- one frame of the job (started if there's none); true once live.json is written
@@ -545,6 +561,7 @@ local function forget_scans()
   scanning, last_pass, fmax, fpass, sliced = false, nil, 0, 0, false
   scans, scan_seen, scan_err, visitors, nvisitors = 0, 0, nil, {}, 0
   again, wait, missing, missed, listed = 0, 0, "", {}, nil
+  hold, next_hold = nil, 0
 end
 
 local function event(name)
@@ -581,6 +598,7 @@ if Delegates ~= nil then
       if paused ~= 0 or mode ~= 0 then        -- paused, another mode, leaving the lot, or no answer: wait
         for k in pairs(npc_seen) do npc_seen[k] = up end   -- time paused doesn't end a Shrink's visit
         job = nil                             -- (a live job half done starts again: its Sims may have gone)
+        live_hold(paused, mode)
         next_live = since_lot + 2
         if next_scan < next_live then next_scan = next_live end
         return

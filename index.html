@@ -1318,6 +1318,7 @@ details.fold[open] > summary { margin-bottom: 8px; }
 .live-who { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
 .live-who .face { width: 36px; height: 36px; flex: none; }
 .live-who small { display: block; color: var(--muted); }
+.live-restart { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); }
 .live-unseen-list { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .live-unseen-list .live-who { margin-bottom: 0; }
 .live-who > div { flex: 1; min-width: 0; }
@@ -2066,6 +2067,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.46", ["Live keeps showing the Sims on the lot while the game is paused or in build mode, instead of emptying after half a minute.",
+            "After you update the Live link with the game open, Live and Game mods say the game needs restarting to use it. The game only loads the Live link when it starts.",
+            "To get this one, press “Update the Live link”, then restart the game."],
+    []],
   ["7.45", ["Live now finds Sims who are busy when you load a lot, such as asleep or at the computer, instead of only once they finish. Press “Update the Live link” once to get it."],
     []],
   ["7.44", ["The household you're playing is highlighted in the table, with a Playing now tag that opens Live.",
@@ -4310,7 +4315,8 @@ function renderLivePanel() {
     .sort((a, b) => (!!a.x.visitor - !!b.x.visitor) || (a.x.mood ?? 0) - (b.x.mood ?? 0));
   const unseen = (l.unseen || []).map(g => sims.get(g)).filter(Boolean);   // household Sims not found (7.43)
   const clock = l.clock ? `${esc(l.clock.text)}${l.clock.paused ? " · paused" : l.clock.speed ? ` · speed ${l.clock.speed}` : ""}` : "";
-  body.innerHTML = `<div class="facts"><div class="fact"><b>Game time</b><span>${clock || "–"}</span></div><div class="fact"><b>On the lot</b><span>${rows.length} Sim${rows.length === 1 ? "" : "s"}</span></div>`
+  body.innerHTML = (l.restart ? `<p class="live-restart" role="status">⚠ <b>Restart the game to finish updating.</b> The game is still using the older Live link. The new one starts the next time you start the game.</p>` : "")
+    + `<div class="facts"><div class="fact"><b>Game time</b><span>${clock || "–"}</span></div><div class="fact"><b>On the lot</b><span>${rows.length} Sim${rows.length === 1 ? "" : "s"}</span></div>`
     + (l.new?.length ? `<div class="fact wide"><b>New since the last save</b><span>${esc(l.new.join(", "))}</span></div>` : "") + `</div>`
     + rows.map(r => `<section class="card live-sim"><div class="live-who">${faceHtml(r.s)}<div><button class="simlink" data-open-sim="${r.s.guid}">${esc(fullName(r.s))}</button>`
       + `<small>${esc([r.s.age, r.x.visitor ? "visiting" : ""].filter(Boolean).join(" · "))}</small></div>`
@@ -8218,7 +8224,7 @@ function gmManageHtml(gm) {
       + (gm.latest ? ` Latest: ${esc(gm.latest.version)} <small class="hint">(checked ${esc(when(gm.latest.checked))})</small>.` : "") + `</p>`
       + `<p>${b("latest", "Check for the latest version")} ${n.kind === "update" ? b("doit", `⬆ Update to ${esc(n.latest)}…`) : ""}
          <details style="display:inline-block"><summary class="btn small">More</summary> ${b("doit", "Reinstall the latest…")}</details></p>`;
-    h += `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.current === false ? `<b>A newer Live link comes with this tracker.</b> ${b("bridge-on", "Update the Live link")} ` : ""}${b("bridge-off", "Turn off")}`
+    h += `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.restart ? `<b>Restart the game to finish updating.</b> The game is still using the older Live link. The new one starts the next time you start the game. ` : ""}${br.current === false ? `<b>A newer Live link comes with this tracker.</b> ${b("bridge-on", "Update the Live link")} ` : ""}${b("bridge-off", "Turn off")}`
       : `off. ${b("bridge-on", "Add the Live link")}`}
       <br><small class="hint">A small read-only script (TS2Tracker.lua) for TS2 Extender: the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships as you play; you can also type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
   } else {

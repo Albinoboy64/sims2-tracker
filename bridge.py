@@ -30,6 +30,34 @@ def source():
     return os.path.join(HERE, SCRIPT)
 
 
+_VERSION = re.compile(rb"^local BRIDGE = (\d{1,4})\b", re.M)
+_versions = {}   # path -> ((size, modified), version)
+
+
+def script_version(path):
+    """The bridge version in a script file ("local BRIDGE = N"), or None."""
+    try:
+        st = os.stat(path)
+        key = (st.st_size, st.st_mtime_ns)
+        got = _versions.get(path)
+        if got and got[0] == key:
+            return got[1]
+        with open(path, "rb") as f:
+            m = _VERSION.search(f.read(200_000))
+        v = int(m.group(1)) if m else None
+        _versions[path] = (key, v)
+        return v
+    except OSError:
+        return None
+
+
+def needs_restart(user_dir, running):
+    """True if the game is running an older bridge than the one now in its Lua folder: the game reads its Lua files
+    only when it starts, so an update made while it runs waits for the next start (owner, 5 Dec 2026)."""
+    have = script_version(script_path(user_dir)) if user_dir else None
+    return bool(have and running and running < have)
+
+
 def script_path(user_dir):
     return os.path.join(user_dir, "Lua", SCRIPT)
 
@@ -248,7 +276,8 @@ def status(user_dir):
         return {"installed": False}
     live = read_live(user_dir)
     on = installed(user_dir)
-    return {"installed": on, "live": live, "current": on and is_current(user_dir)}
+    return {"installed": on, "live": live, "current": on and is_current(user_dir),
+            "restart": bool(on and live and live.get("fresh") and needs_restart(user_dir, live.get("bridge")))}
 
 
 def is_current(user_dir):

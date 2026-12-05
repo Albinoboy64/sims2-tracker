@@ -1829,6 +1829,10 @@
         liveNow = {...liveNow, unseen: []};
         renderPanel();
         ok(!q("#dBody .live-unseen"), "nothing when everyone is found");
+        ok(!q("#dBody .live-restart"), "no restart note normally");
+        liveNow = {...liveNow, restart: true};   // 7.46: updated with the game open
+        renderPanel();
+        ok(/Restart the game/.test(q("#dBody .live-restart")?.textContent || ""), "says the game needs restarting");
         closePanel?.();
       } finally { data.offscreen_seen = was; data.prefs = wasPrefs; liveNow = wasLive; store.set("offTold:" + current, false); renderOffNote(); }
       openPanel({kind: "settings"});
