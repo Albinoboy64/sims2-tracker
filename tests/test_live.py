@@ -1,4 +1,4 @@
-"""Live data through the tracker bridge (live.py, TS2Tracker.lua bridge 3). Never touches the game or real saves."""
+"""Live data through the tracker bridge (live.py, TS2Tracker.lua bridge 3 to 8). Never touches the game or real saves."""
 import json
 import os
 import re
@@ -187,6 +187,25 @@ class LiveTest(unittest.TestCase):
         self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(), "m": {}}]))
         v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
         self.assertEqual((v["lot"], v["lot_id"], v["area"]), ("165 Sim Lane", 11, ""))
+
+    def test_household_members_not_found_are_listed(self):
+        """7.43 (Smiths, Strangetown): with only some of the household found, the rest show as not seen on the lot,
+        and Sims outside the household, townies too, are visitors."""
+        hood = dict(HOOD, sims=HOOD["sims"] + [{"guid": "aaaa0004", "instance": 4, "first": "Cassandra"},
+                                               {"guid": "aaaa0005", "instance": 5, "first": "Gunther", "dead": True},
+                                               {"guid": "aaaa0006", "instance": 6, "first": "Katelyn"}],
+                    families=[{"id": 1, "name": "Goth", "household": True, "lot": 11,
+                               "members": ["aaaa0002", "aaaa0004", "aaaa0005"]}])
+        self.put(snapshot(sims=[{"nid": 1, "name": "N001_User00000 - Mortimer", "p": person(), "m": {}},
+                                {"nid": 6, "name": "N001_User00006 - Katelyn", "p": person(), "m": {}}]))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
+        self.assertEqual(v["unseen"], ["aaaa0004"], "not Mortimer (found) or Gunther (dead)")
+        self.assertTrue(v["sims"]["aaaa0006"].get("visitor"))
+        self.assertFalse(v["sims"]["aaaa0002"].get("visitor"))
+        # away from home (a community lot): the rest of the household isn't expected there
+        self.put(snapshot(sims=[{"nid": 1, "name": "N001_User00000 - Mortimer", "p": person(), "m": {}}],
+                          clock={"0": 17, "9": 1, "10": 30}))
+        self.assertEqual(live.for_hood(live.read(self.tmp), 3, lambda k: hood)["unseen"], [])
 
     def test_clock_text(self):
         self.assertEqual(live.clock_text({0: 0, 5: 7})["text"], "12:07 am")
@@ -696,6 +715,67 @@ class BridgeEventsTest(unittest.TestCase):
         self.assertEqual(sc["visitors"], {"400": 7})
         self.assertIsNone(sc["err"])
         self.assertIsNotNone(live.read(self.tmp), "the tracker still reads it")
+
+    def want(self, text):
+        with open(os.path.join(self.tmp, "TS2Tracker", "want.txt"), "w") as f:
+            f.write(text)
+
+    def live_json(self):
+        with open(os.path.join(self.tmp, "TS2Tracker", "live.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_household_sim_that_didnt_answer_at_first_is_found(self):
+        """Bridge 8 (Smiths, Strangetown, 5 Dec 2026): a Sim that didn't answer while the lot was settling was never
+        asked again that visit. While a household Sim is missing, the next pass asks every object again."""
+        self.want("every 5\nkeep 1 24 22\n")
+        self.sims[197][31] = None            # Mortimer doesn't answer at first
+        self.fire("lot")
+        self.frames(12)
+        d = self.live_json()
+        self.assertEqual(sorted(x["nid"] for x in d["sims"]), [22, 24])
+        self.assertEqual(d["scan"]["missing"], [1])
+        self.sims[197][31] = 1               # the lot has settled
+        self.frames(35)
+        d = self.live_json()
+        self.assertEqual(sorted(x["nid"] for x in d["sims"]), [1, 22, 24], "found at the next pass")
+        self.assertEqual(d["scan"]["missing"], [])
+
+    def test_objects_arent_asked_again_once_the_household_is_found(self):
+        self.want("every 5\nkeep 1 24 22\n")
+        self.fire("lot")
+        self.frames(130)                     # 4 passes or more
+        self.assertGreaterEqual(self.live_json()["scan"]["n"], 4)
+        self.assertEqual(len([c for c in self.calls if c[0] == "person" and c[1] == 500]), 1, "object 500 asked once")
+        self.assertEqual(self.live_json()["scan"]["again"], 0)
+
+    def test_a_household_sim_away_doesnt_mean_asking_everything_every_pass(self):
+        """A Sim at work: every object is asked again for the first 10 passes, then only every 10th."""
+        self.want("every 5\nkeep 1 24 22 77\n")    # 77 isn't on the lot
+        self.fire("lot")
+        self.frames(5 + 30 * 30)             # about 30 passes
+        d = self.live_json()
+        self.assertGreaterEqual(d["scan"]["n"], 29)
+        self.assertEqual(d["scan"]["missing"], [77])
+        self.assertIn(d["scan"]["again"], (11, 12, 13))
+        asked = len([c for c in self.calls if c[0] == "person" and c[1] == 500])
+        self.assertIn(asked, (d["scan"]["again"], d["scan"]["again"] + 1))   # the last one may not be asked yet
+
+    def test_household_sim_off_the_tiles_stays_through_a_few_missed_answers(self):
+        """Bridge 8: a household Sim busy off the tiles that doesn't answer for a job or two isn't dropped (it
+        couldn't be found again until it stood on a tile)."""
+        self.want("every 5\nkeep 1 24 22\n")
+        self.fire("lot")
+        self.frames(12)
+        self.assertIn(1, [x["nid"] for x in self.live_json()["sims"]])
+        self.world_tiles = {(3, 4): [49, 300, 500]}  # Mortimer is busy off the tiles from now on
+        self.away.add(197)
+        self.frames(11)                      # two jobs or so without an answer
+        self.away.discard(197)
+        self.frames(6)
+        self.assertIn(1, [x["nid"] for x in self.live_json()["sims"]], "still known")
+        self.away.add(197)                   # gone for good: dropped after 3 jobs
+        self.frames(30)
+        self.assertNotIn(1, [x["nid"] for x in self.live_json()["sims"]])
 
     def test_bridge_quiet_unless_playing(self):
         """Leaving a lot (the game paused, mode 3) closed the game in test 2: no Sim or object calls then."""

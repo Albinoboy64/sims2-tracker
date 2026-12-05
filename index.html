@@ -1318,6 +1318,8 @@ details.fold[open] > summary { margin-bottom: 8px; }
 .live-who { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
 .live-who .face { width: 36px; height: 36px; flex: none; }
 .live-who small { display: block; color: var(--muted); }
+.live-unseen-list { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.live-unseen-list .live-who { margin-bottom: 0; }
 .live-who > div { flex: 1; min-width: 0; }
 .live-mood { flex: none; font-size: .8125rem; font-weight: 600; padding: 2px 8px; border-radius: var(--r-pill); background: var(--hh); }
 .live-mood.low { background: var(--warn-soft); color: var(--warn); }
@@ -2058,6 +2060,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.43", ["Live no longer misses household Sims who were on the lot from the start. The Live link keeps looking for anyone in the household it hasn't found yet. Press “Update the Live link” once to get it.",
+            "Live lists household Sims it can't see on the lot (at work or school, or not found yet) under “Not seen on the lot”, and marks everyone outside the household as visiting, townies too."],
+    []],
   ["7.42", ["Already a few rounds into your rotation before the tracker? Rotation's Settings tab has a round number: type it, or let the tracker find “Round 12” in your stories, photo albums, captions and notes, or in your own rotation spreadsheet (.xlsx or .csv), which can bring your household order too.",
             "A neighbourhood the tracker hasn't seen you play yet puts whoever has waited longest first, from when the game last saved each household's lot. Rotation also says what your saves show: whether you seem to be playing in rotation already, and with old copies of the neighbourhood, how many rounds it can see.",
             "Rotation's Keeping in step tab shows the Sim days each household played before the tracker, worked out from old copies of the neighbourhood or the game's own backups.",
@@ -4275,6 +4280,7 @@ function renderLivePanel() {
   }
   const sims = simsByGuid(), rows = Object.entries(l.sims).map(([g, x]) => ({s: sims.get(g), x})).filter(r => r.s)
     .sort((a, b) => (!!a.x.visitor - !!b.x.visitor) || (a.x.mood ?? 0) - (b.x.mood ?? 0));
+  const unseen = (l.unseen || []).map(g => sims.get(g)).filter(Boolean);   // household Sims not found (7.43)
   const clock = l.clock ? `${esc(l.clock.text)}${l.clock.paused ? " · paused" : l.clock.speed ? ` · speed ${l.clock.speed}` : ""}` : "";
   body.innerHTML = `<div class="facts"><div class="fact"><b>Game time</b><span>${clock || "–"}</span></div><div class="fact"><b>On the lot</b><span>${rows.length} Sim${rows.length === 1 ? "" : "s"}</span></div>`
     + (l.new?.length ? `<div class="fact wide"><b>New since the last save</b><span>${esc(l.new.join(", "))}</span></div>` : "") + `</div>`
@@ -4282,6 +4288,9 @@ function renderLivePanel() {
       + `<small>${esc([r.s.age, r.x.visitor ? "visiting" : ""].filter(Boolean).join(" · "))}</small></div>`
       + (r.x.mood != null ? `<span class="live-mood${r.x.mood < -30 ? " low" : ""}" title="Mood: ${r.x.mood} on the game's scale from −100 to 100">Mood ${r.x.mood < -30 ? "low" : r.x.mood < 60 ? "OK" : "great"}</span>` : "")
       + `</div>${needBars(r.x, true)}</section>`).join("")
+    + (unseen.length ? `<section class="card live-unseen"><h3 class="sec">Not seen on the lot</h3><div class="live-unseen-list">`
+      + unseen.map(x => `<span class="live-who">${faceHtml(x)}<button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button></span>`).join("")
+      + `</div><p class="hint">Away at work or school, or the Live link hasn't found them yet. It keeps looking.</p></section>` : "")
     + `<p class="hint">Updated every few seconds while you play. Click a name for their skills, relationships and the rest, live too.</p>`;
 }
 document.addEventListener("click", e => {

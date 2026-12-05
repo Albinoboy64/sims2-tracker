@@ -183,7 +183,7 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     h = hood_of(key) if key else None
     out = {"hood": key if h else None, "where": snap["where"], "age": round(snap["age"], 1), "ms": snap["ms"],
            "clock": clock_text(snap["clock"]), "sims": {}, "rels": [], "new": [], "household": None, "lot": None,
-           "lot_id": None, "area": None}
+           "lot_id": None, "area": None, "unseen": []}
     if not h:
         return out
     by_nid = {s.get("instance"): s for s in h["sims"]}
@@ -205,10 +205,18 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     if f:
         out["household"] = {"id": f["id"], "name": f["name"]}
         fam_of = {x["guid"]: x.get("family_id") for x in h["sims"]}
+        members = set(f.get("members") or [])
         for g, fields in out["sims"].items():   # on another household's lot: visiting (or living there through a mod)
-            if fam_of.get(g) not in (None, f["id"]):
+            # not in the household being played: a visitor, townies too (7.43: one with no family in the save wasn't)
+            if (g not in members) if members else fam_of.get(g) not in (None, f["id"]):
                 fields["visitor"] = True
     house = snap["clock"].get(G_HOUSE)
+    if f and house is not None and f.get("lot") == house:
+        # at home: household Sims the Live link hasn't found (at work or school, or not found yet), so the household
+        # doesn't look like only the Sims found (7.43)
+        members = set(f.get("members") or [])
+        out["unseen"] = [x["guid"] for x in h["sims"] if x["guid"] in members and x["guid"] not in out["sims"]
+                         and not x.get("gone") and not x.get("dead")]
     # lot numbers are shared by a neighbourhood and its areas (one Lots folder), so the lot says where the game is:
     # the home neighbourhood ("") or an area's kind (University, Downtown...); the page names it from its lot list
     lot = next((l for l in h.get("lots") or [] if l.get("id") == house), None)

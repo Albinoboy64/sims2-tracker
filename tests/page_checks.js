@@ -1783,6 +1783,16 @@
         const s = data.sims.find(x => x.playable);
         liveNow = {hood: current, sims: {[s.guid]: {needs: {hunger: 10}, visitor: true}}, household: {id: 9, name: "Visited"}, rels: []};
         ok(/Visiting/.test(liveHtml(s)) && /the Visited household/.test(liveHtml(s)), "visiting in the Live link");
+        // 7.43: household Sims the Live link hasn't found are listed, not left out
+        const others = data.sims.filter(x => x.guid !== s.guid && !x.dead).slice(0, 2);
+        liveNow = {hood: current, sims: {[s.guid]: {needs: {hunger: 10}}}, household: {id: 9, name: "Here"}, rels: [], unseen: others.map(x => x.guid)};
+        openPanel({kind: "live"});
+        const un = q("#dBody .live-unseen");
+        ok(un && /Not seen on the lot/.test(un.textContent) && others.every(x => un.textContent.includes(fullName(x))), "not seen on the lot: " + (un?.textContent || "none"));
+        liveNow = {...liveNow, unseen: []};
+        renderPanel();
+        ok(!q("#dBody .live-unseen"), "nothing when everyone is found");
+        closePanel?.();
       } finally { data.offscreen_seen = was; data.prefs = wasPrefs; liveNow = wasLive; store.set("offTold:" + current, false); renderOffNote(); }
       openPanel({kind: "settings"});
       await until(() => /Add a copy of the game/.test(q("#copiesBox")?.textContent || ""), "Settings → Copies of the game");

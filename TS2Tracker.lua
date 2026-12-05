@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 7).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 8).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -20,9 +20,12 @@
 -- On a lot with more than 40 Sims (a whole neighbourhood on one lot), the household being played is kept first (bridge 5).
 -- Reading those Sims and their relationships is spread over frames the same way, about 600 questions a frame at most
 -- (bridge 7): in one go, a full lot meant up to 8,400 questions to the game in one frame every few seconds.
+-- An object the game didn't answer for as a Sim was never asked again that visit, so Sims asked while the lot was
+-- still settling could stay missing for hours (Smiths, Strangetown, 5 Dec 2026). While a Sim of the household being
+-- played isn't found, the next passes ask every object again (bridge 8).
 if TS2Extender == nil then return end
 
-local BRIDGE = 7
+local BRIDGE = 8
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -55,6 +58,9 @@ local sims, nsims, notsim = {}, 0, {}     -- object id -> neighbour id (Sims on 
 local people0, npeople0 = {}, 0           -- people with no neighbour id on this lot (a Shrink can be one): asked again each scan
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
 local keep_want = {}                      -- neighbour ids of the household being played (want.txt), kept on a full lot
+local again, wait, missing, missed = 0, 0, "", {}   -- times this visit every object was asked again, and passes
+                                          -- until the next time; household neighbour ids not found (for live.json);
+                                          -- object id -> live jobs in a row a household Sim didn't answer
 -- for this lot visit: last aspiration per neighbour id, when each Shrink was last seen, the lot_ready line
 local asp_seen, npc_seen, ready_name = {}, {}, nil
 -- what the scans saw this visit, written in live.json (to find out in the game why a visitor wasn't noted)
@@ -221,10 +227,32 @@ local function look_at(id)
     -- a person without a neighbour id (0) is still looked at; anything that didn't answer isn't asked again
     if type(nid) == "number" then
       check_npc(id, nid)
-      if npeople0 < 20 then people0[id] = true; npeople0 = npeople0 + 1 end
+      if not people0[id] and npeople0 < 20 then people0[id] = true; npeople0 = npeople0 + 1 end
     end
     notsim[id] = true
   end
+end
+
+-- A pass is over. If a Sim of the household being played wasn't found, the objects that didn't answer as Sims are
+-- asked again in the next pass: one may have been a Sim asked while the lot was still settling (bridge 8). The first 10 passes of a
+-- visit do this each time, then every 10th (about every 5 minutes), so a Sim away at work doesn't cost a full ask of
+-- every object every 30 seconds for hours.
+local function end_pass()
+  local have, miss, n = {}, "", 0
+  for _, nid in pairs(sims) do have[nid] = true end
+  for nid in pairs(keep_want) do
+    if not have[nid] and n < 40 then
+      n = n + 1
+      if miss ~= "" then miss = miss .. "," end
+      miss = miss .. int(nid)
+    end
+  end
+  missing = miss
+  if n == 0 then return end
+  if wait > 0 then wait = wait - 1; return end
+  notsim = {}
+  again = again + 1
+  if again >= 10 then wait = 9 end
 end
 
 -- one slice of a pass; true when the pass is over (the whole lot looked at, 2,000 objects seen, or no lot)
@@ -340,7 +368,7 @@ local function scan_json()
     vis = vis .. '"' .. int(id) .. '":' .. int(t)
   end
   return '{"n":' .. int(scans) .. ',"x":' .. int(scan_x) .. ',"seen":' .. int(scan_seen) .. ',"err":'
-    .. (scan_err and esc(scan_err) or "null") .. ',"visitors":{' .. vis .. '}' .. pass_json() .. '}'
+    .. (scan_err and esc(scan_err) or "null") .. ',"visitors":{' .. vis .. '},"again":' .. int(again) .. ',"missing":[' .. missing .. ']' .. pass_json() .. '}'
 end
 
 -- On a lot: the clock, the Sims there and their relationships, read as one job spread over frames (bridge 7). In one
@@ -364,9 +392,15 @@ local function job_sim(J, id)
   local now_nid = ask(GetPersonData, id, NID)
   J.left = J.left - 1
   if type(now_nid) ~= "number" or now_nid ~= nid then
+    -- a household Sim that didn't answer stays known for 3 jobs in a row (busy, or the lot settling), so it needn't
+    -- be found on a tile again: Sims busy with something aren't always on one (bridge 8)
+    local m = missed[id] or 0
+    if now_nid == nil and keep_want[nid] and m < 3 then missed[id] = m + 1; return end
+    missed[id] = nil
     sims[id] = nil; nsims = nsims - 1        -- gone from the lot (or the id now belongs to something else)
     return
   end
+  missed[id] = nil
   J.n = J.n + 1
   J.nids[J.n] = nid
   if npc_seen["n" .. nid] ~= nil then npc_seen["n" .. nid] = up end
@@ -481,6 +515,7 @@ local function forget_scans()
   scan_x, scan_y, job = 0, 0, nil
   scanning, last_pass, fmax, fpass, sliced = false, nil, 0, 0, false
   scans, scan_seen, scan_err, visitors, nvisitors = 0, 0, nil, {}, 0
+  again, wait, missing, missed = 0, 0, "", {}
 end
 
 local function event(name)
@@ -541,6 +576,7 @@ if Delegates ~= nil then
       if done or pass_slices >= 400 then   -- (400 slices: a lot that never ends isn't looked at for ever)
         scanning, next_scan = false, since_lot + 30
         last_pass = {pass_ms, pass_max, pass_slices, pass_tiles, pass_seen}
+        end_pass()
       end
       return
     end

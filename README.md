@@ -477,7 +477,10 @@ shows its description, and Lots shows the neighbourhood's own story.
   line says which household, which lot and the game's time, and a Sim on that
   lot shows their needs and mood right now, with their skills, personality, job
   performance and relationships updating as you play (shown, never stored: when
-  you save, the save takes over). An older Live link gets an **Update the Live link**
+  you save, the save takes over). Household Sims the Live link can't see on the
+  lot (at work or school, or not found yet) are listed under **Not seen on the
+  lot**, and everyone outside the household is marked as visiting (since 7.43).
+  An older Live link gets an **Update the Live link**
   button in Game mods. **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker
@@ -888,6 +891,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   game saves for visits and apartments hasn't been checked in the game yet.
   Live link 7 (7.33) reads the Sims on a busy lot over several frames; that has
   been tested only in a pretend game so far, not in The Sims 2 itself.
+- **Live missing household Sims** (found in the game on 5 December 2026: two of
+  the four Smiths missing for hours): Live link 8 (7.43) keeps looking for them,
+  and Live lists anyone still missing under **Not seen on the lot**. It has only
+  been tested in a pretend game so far. If a Sim busy for a long time (asleep, at
+  the computer) is still missed, the game may not show them on any tile while
+  they're busy.
 - **Apartments:** which files the game saves when an apartment household is
   played hasn't been checked in the game. With the Live link in, the household the
   game was playing counts as played; without it, each unit's own lot file is used.
@@ -1112,6 +1121,16 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   `live.json` is written once the job is done and says how it went (`job`:
   frames, longest frame's share in ms, pairs tried). A pause or leaving the lot
   drops a half-done job, and it starts again when play goes on.
+  Bridge 8 (7.43): an object that didn't answer as a Sim was never asked again
+  that visit, so Sims asked while the lot was still settling could stay missing
+  (two of the Smiths, for hours, in game on 5 December 2026). While a neighbour
+  id from the `keep` line isn't found, every object is asked again at the next
+  pass: after each of the first 10 passes of a visit, then every 10th (about
+  every 5 minutes), so a Sim away at work doesn't mean asking every object every
+  30 seconds. A household Sim that doesn't answer is kept for 3 live jobs in a
+  row before it's dropped, since a busy Sim isn't always on a tile to be found
+  again. `live.json`'s `scan` says how often (`again`) and who's missing
+  (`missing`).
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of
