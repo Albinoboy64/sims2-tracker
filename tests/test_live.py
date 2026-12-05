@@ -992,12 +992,16 @@ class BridgeEventsTest(unittest.TestCase):
     def test_quicker_readings_and_passes(self):
         """Bridge 15: a reading every 2 s once the game is quick (it speeds back up after slowing), and a pass over the
         lot every 10 s, with the same per-frame limits."""
-        self.want("every 5" + chr(10))
+        self.want("every 5" + chr(10) + "keep 1 24 22 77" + chr(10))   # 77 isn't here: passes every 10 s
         self.fire("lot")
         self.frames(60)
         d = self.live_json()
         self.assertEqual(d["every"], 2, "back to every 2 s: the fixed test clock makes each share cheap")
-        self.assertGreaterEqual(d["scan"]["n"], 5, "a pass every 10 s")
+        self.assertGreaterEqual(d["scan"]["n"], 5, "a pass every 10 s while someone is missing")
+        self.want("every 5" + chr(10) + "keep 1 24 22" + chr(10))      # everyone found: every 30 s (bridge 17)
+        self.fire("lot")
+        self.frames(65)
+        self.assertLessEqual(self.live_json()["scan"]["n"], 3)
 
     def test_written_only_when_something_changed(self):
         """Bridge 16: live.json is written when what it says changes, or every 10 s so the tracker knows the game is
@@ -1041,6 +1045,31 @@ class BridgeEventsTest(unittest.TestCase):
         self.frames(12)
         sc = self.live_json()["scan"]
         self.assertEqual((sc["listed"], sc["listed_err"]), (3, None))
+
+    def test_a_struggling_game_is_read_less_often(self):
+        '''Bridge 17: frames of 0.2 s (a lot packed with custom content) slow the readings down.'''
+        self.fire("lot")
+        for _ in range(150):
+            self.fire("frame", 0.2)
+        self.assertGreater(self.live_json()["every"], 3)
+
+    def test_events_are_written_between_passes_and_readings(self):
+        '''Bridge 17: a Shrink's arrival is written in a frame of its own, not in the middle of a pass.'''
+        self.sims[400] = {"name": "NPC - Unique - Therapist - AspirationFailure", 31: 0, 155: self.SHRINK}
+        self.fire("lot")
+        self.frames(40)
+        self.assertEqual(len(self.events("npc")), 1)
+
+    def test_the_list_of_objects_that_arent_sims_stays_small(self):
+        '''Bridge 17: past 5,000 objects that aren't Sims, the list starts again (a lot packed with objects).'''
+        crowd = list(range(1000, 7000))
+        tiles = self.world_tiles = {}
+        for i, o in enumerate(crowd):
+            tiles.setdefault((i % 10, (i // 10) % 10), []).append(o)
+        tiles.setdefault((3, 4), []).extend([49, 197, 300])
+        self.fire("lot")
+        self.frames(120)
+        self.assertEqual(sorted(x["nid"] for x in self.live_json()["sims"]), [1, 22, 24])
 
     def test_paused_keeps_the_last_reading_fresh(self):
         """Bridge 10 (owner, 5 Dec 2026): while paused nothing was written, so after 30 s the tracker took the lot as

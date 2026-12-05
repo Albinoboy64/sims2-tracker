@@ -366,6 +366,8 @@ class Watcher(threading.Thread):
                    if n["t"] > seen or (at_seen is not None and n["t"] == seen and n["text"] not in at_seen))
             done, done_texts = seen, set(at_seen or ())
             for n in sorted(new, key=lambda n: n["t"]):
+                if n["t"] == done and len(done_texts) >= 50:
+                    continue   # (safety review 7.54: past 50 in one second is a damaged or forged file, not typing)
                 where = self.store.play_near(f"{inst['id']}~", n["t"])
                 if where is None:
                     break   # not saved yet: wait for the game to save that household
@@ -1900,7 +1902,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if action == "bridge":
                 if body["on"]:
-                    bridge.install(state["location"])
+                    if not bridge.install(state["location"]):
+                        return self._send(409, {"error": "Couldn't add the Live link: a different file called TS2Tracker.lua "
+                                                         "is already in the game's Lua folder. Move it somewhere else first, then try again."})
                 else:
                     bridge.remove(state["location"])
                 return self._send(200, self._first_born(hood))

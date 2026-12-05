@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 16).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 17).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -55,9 +55,14 @@
 -- frame's share is 1 ms (was 2). The settings, bills, lot value and weather are read every 30 seconds. live.json is
 -- written only when something in it changed (or every 10 seconds, so the tracker knows the game is still there), and
 -- the time the write took counts towards slowing down. live.json says why the game's own list of people failed.
+-- Bridge 17 (safety and custom content review): an event (a Shrink arriving, an aspiration changing) is written in a
+-- frame of its own once the pass or reading is over, not in the middle of one, and the logs are kept to 100 KB (was
+-- 200). On a lot packed with objects: the lot is looked over every 30 seconds once the whole household has been found
+-- (every 10 while someone is missing), readings slow down when the game itself is struggling (a frame over 100 ms),
+-- and the list of objects that aren't Sims is started again past 5,000, so it stays small.
 if TS2Extender == nil then return end
 
-local BRIDGE = 16
+local BRIDGE = 17
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -92,6 +97,7 @@ local GROWN = {[16] = true, [19] = true, [51] = true, [64] = true}
 
 local every, since_lot, next_live, next_scan, next_want = 3, nil, 0, 0, 0   -- (every: seconds between readings)
 local sims, nsims, notsim = {}, 0, {}     -- object id -> neighbour id (Sims on this lot); objects that aren't Sims
+local nnotsim, pend_ev = 0, ""            -- how many objects are in notsim (capped at 5,000); events waiting to be written
 local people0, npeople0 = {}, 0           -- people with no neighbour id on this lot (a Shrink can be one): asked again each scan
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
 local keep_want = {}                      -- neighbour ids of the household being played (want.txt), kept on a full lot
@@ -149,8 +155,8 @@ local function append(name, line)
   local ok, old = pcall(ReadFile, path)
   if not ok or type(old) ~= "string" then old = "" end
   local n = string.len(old)
-  if n > 200000 then
-    local cut = string.find(old, "\n", n - 150000, true)
+  if n > 100000 then   -- (100 KB since bridge 17: rewriting it is a frame's work)
+    local cut = string.find(old, "\n", n - 75000, true)
     if cut then old = string.sub(old, cut + 1) else old = "" end
   end
   pcall(WriteFile, path, old .. line .. "\n")
@@ -173,10 +179,13 @@ local function family_lot()
   return f, l
 end
 
+-- an event line, written later in a frame of its own (bridge 17: rewriting events.jsonl mid-slice was a stutter)
 local function event_line(kind, rest)
   local f, l = family_lot()
-  append("events.jsonl", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":' .. esc(kind)
-    .. ',"family":' .. int(f) .. ',"lot":' .. int(l) .. rest .. '}')
+  if string.len(pend_ev) > 20000 then return end   -- (a flood waits for the next write rather than growing)
+  if pend_ev ~= "" then pend_ev = pend_ev .. "\n" end
+  pend_ev = pend_ev .. '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":' .. esc(kind)
+    .. ',"family":' .. int(f) .. ',"lot":' .. int(l) .. rest .. '}'
 end
 
 local function short_name(id)
@@ -272,6 +281,10 @@ local function look_at(id)
       check_npc(id, nid)
       if not people0[id] and npeople0 < 20 then people0[id] = true; npeople0 = npeople0 + 1 end
     end
+    if not notsim[id] then
+      if nnotsim >= 5000 then notsim, nnotsim = {}, 0 end   -- (bridge 17: a lot packed with objects stays small)
+      nnotsim = nnotsim + 1
+    end
     notsim[id] = true
   end
 end
@@ -291,9 +304,12 @@ local function end_pass()
     end
   end
   missing = miss
-  if n == 0 then return end
+  if n == 0 then   -- the whole household found: the next pass in 30 s, not 10 (bridge 17: cheaper on a crowded lot)
+    next_scan = since_lot + 30
+    return
+  end
   if wait > 0 then wait = wait - 1; return end
-  notsim = {}
+  notsim, nnotsim = {}, 0
   again = again + 1
   if again >= 10 then wait = 9 end
 end
@@ -585,7 +601,9 @@ local function job_write(J)
   slow_part()
   if slow_g ~= "" then g = g .. (g ~= "" and "," or "") .. slow_g end
   -- a slow game (even a frame's share took long, or writing the file did): ask less often, so play stays smooth
-  if (J.max > 2 * MS_BUDGET or write_ms > 8) and every < 30 then every = every + 3
+  if (J.max > 2 * MS_BUDGET or write_ms > 8 or (fmax > 0.1 and fmax < 0.9)) and every < 30 then every = every + 3
+    -- (fmax: the game's longest frame since the last reading. Over 100 ms the game itself is struggling, bridge 17; a
+    -- single frame of a second or more is it loading or saving something, not a busy lot)
   elseif J.max < MS_BUDGET / 2 and write_ms < 4 and every > 2 then every = every - 1 end   -- quick again once cheap
   hold = {',"scan":' .. scan_json() .. ',"every":' .. int(every) .. ',"ms":' .. num(J.ms)
     .. ',"job":{"slices":' .. int(J.slices) .. ',"max":' .. num(J.max) .. ',"write_ms":' .. num(write_ms) .. '}'
@@ -640,7 +658,17 @@ local function forget_scans()
   scans, scan_seen, scan_err, visitors, nvisitors = 0, 0, nil, {}, 0
   again, wait, missing, missed, listed = 0, 0, "", {}, nil
   hold, next_hold, listed_err = nil, 0, nil
+  nnotsim, pend_ev = 0, ""
   slow_g, slow_w, next_slow, last_payload, next_write, write_ms = "", "", 0, "", 0, 0
+end
+
+-- events waiting to be written: in a frame of their own, between passes and readings (bridge 17); true if written
+local function flush_events()
+  if pend_ev == "" or scanning or job ~= nil then return false end
+  local lines = pend_ev
+  pend_ev = ""
+  append("events.jsonl", lines)
+  return true
 end
 
 local function event(name)
@@ -670,6 +698,7 @@ if Delegates ~= nil then
     if delta > fmax then fmax = delta end
     if sliced and delta > fpass then fpass = delta end
     sliced = false
+    if flush_events() then return end   -- (an event's write is that frame's one job)
     -- one job per frame at most, so a frame never waits long
     if since_lot >= next_want then next_want = since_lot + 30; pcall(read_want); return end
     if scanning or job ~= nil or since_lot >= next_scan or since_lot >= next_live then

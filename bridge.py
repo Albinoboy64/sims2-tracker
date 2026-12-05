@@ -72,11 +72,15 @@ def installed(user_dir):
 
 
 def install(user_dir):
-    """Add (or refresh) the bridge script. The Lua folder is the game's Documents folder, which is the owner's own."""
+    """Add (or refresh) the bridge script. The Lua folder is the game's Documents folder, which is the owner's own.
+    False, and nothing written, if a file of that name is there that isn't the tracker's (safety review 7.54)."""
+    if os.path.exists(script_path(user_dir)) and not installed(user_dir):
+        return False
     with open(source(), "rb") as f:
         data = f.read()
     os.makedirs(os.path.dirname(script_path(user_dir)), exist_ok=True)
     safefile.write_bytes(script_path(user_dir), data)
+    return True
 
 
 def remove(user_dir):
@@ -120,7 +124,7 @@ def read_live(user_dir, now=None):
             return None
         with open(p, "rb") as f:
             d = _strict(f.read(MAX_LIVE).decode("utf-8", "replace"))   # one odd byte in a name: not the whole file (EX5)
-    except (OSError, ValueError, UnicodeDecodeError):
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):   # (deeply nested: skipped, safety review 7.54)
         return None
     if not isinstance(d, dict) or d.get("v") != 1:
         return None
@@ -141,12 +145,13 @@ def _lines(path):
     except OSError:
         return []
     out = []
+    ahead = time.time() + 600   # a line dated more than 10 minutes ahead is ignored: it would hold back every later one
     for line in raw.decode("utf-8", "replace").splitlines():
         try:
             d = _strict(line)
-        except ValueError:
+        except (ValueError, RecursionError):   # (deeply nested: skipped, safety review 7.54)
             continue
-        if isinstance(d, dict):
+        if isinstance(d, dict) and not (isinstance(d.get("t"), (int, float)) and d["t"] > ahead):
             out.append(d)
     return out
 

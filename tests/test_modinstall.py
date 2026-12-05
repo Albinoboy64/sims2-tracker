@@ -656,5 +656,66 @@ class NotesIntoJournal(helpers.TempCase):
                          ["🎮 First", "🎮 Second, same second"])
 
 
+    def test_a_flood_of_notes_in_one_second_isnt_added_again_and_again(self):
+        """Safety review 7.54: past 50 notes with the same time, the extra ones went in again at every check."""
+        import server
+        w = server.Watcher(self.store, self.data, [])
+        inst = self.store.instances()[0]
+        hood = f"{inst['id']}~N001"
+        self.add_family(hood, 7, "Pleasant", [])
+        t = float(int(time.time() - 600))
+        self.add_play(hood, 7, t + 300)
+        path = os.path.join(inst["path"], bridge.FOLDER, "notes.jsonl")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps({"t": t, "text": f"note {i}"}) + "\n" for i in range(60)))
+        for _ in range(4):
+            w._bridge_notes()
+        self.assertEqual(len(self.store.journal(hood).get("family:7", [])), 50)
+
+
+class OddLiveLinkFiles(unittest.TestCase):
+    """Safety review 7.54: files in the Live link's folder that any program could write."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.folder = os.path.join(self.tmp, bridge.FOLDER)
+        os.makedirs(self.folder)
+
+    def write(self, name, text):
+        with open(os.path.join(self.folder, name), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_deeply_nested_files_are_skipped(self):
+        self.write("live.json", "[" * 100_000 + "]" * 100_000)
+        self.assertIsNone(bridge.read_live(self.tmp))
+        self.write("session.jsonl", "[" * 100_000 + "]" * 100_000 + "\n"
+                   + json.dumps({"t": time.time() - 60, "event": "lot_loaded"}) + "\n")
+        self.assertEqual([s["event"] for s in bridge.read_sessions(self.tmp)], ["lot_loaded"])
+
+    def test_lines_dated_ahead_are_ignored(self):
+        """One line dated 2099 held back every later event."""
+        now = time.time()
+        self.write("events.jsonl", json.dumps({"t": 4_000_000_000, "event": "npc", "family": 1, "lot": 2, "type": 32,
+                                               "nid": 5, "name": "N001_User00005 - X"}) + "\n")
+        self.assertEqual(bridge.read_events(self.tmp), [])
+        self.write("session.jsonl", json.dumps({"t": now + 3600, "event": "lot_loaded"}) + "\n"
+                   + json.dumps({"t": now - 60, "event": "lot_loaded"}) + "\n")
+        self.assertEqual(len(bridge.read_sessions(self.tmp)), 1)
+
+    def test_install_wont_replace_someone_elses_file(self):
+        lua = os.path.join(self.tmp, "Lua")
+        os.makedirs(lua)
+        with open(os.path.join(lua, bridge.SCRIPT), "w", encoding="utf-8") as f:
+            f.write("-- someone else's script\n")
+        self.assertFalse(bridge.install(self.tmp))
+        with open(os.path.join(lua, bridge.SCRIPT), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "-- someone else's script\n")
+        os.remove(os.path.join(lua, bridge.SCRIPT))
+        self.assertTrue(bridge.install(self.tmp))
+        self.assertTrue(bridge.installed(self.tmp))
+        self.assertTrue(bridge.install(self.tmp), "our own one is updated")
+
+
 if __name__ == "__main__":
     unittest.main()

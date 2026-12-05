@@ -910,6 +910,11 @@ save made while the tracker happens to be reading can't be held up by it.
 Things the tracker can't do yet, or can only guess. Ideas left for later are in
 [docs/PARKED.md](docs/PARKED.md).
 
+- **The Live link's folder** (Documents\EA Games\<game>\TS2Tracker) is trusted for
+  history: a program that writes made-up lines there could add made-up reloads, Sim
+  Shrink visits or aspiration changes. Anything able to do that could also change the
+  tracker's own data, so it's no extra risk, but it's worth knowing.
+
 - **Very short visits:** since 7.53 a lot saved with nothing about its household's
   Sims changed isn't counted as played, because quitting without saving rewrites the
   lot as it was. A visit so short that nothing changed at all (no age bar, skill,
@@ -1234,6 +1239,21 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   kept (`job.write_ms`) and over 8 ms slows the readings. `scan.listed_err` says why
   `GlobalObjManager:getPersonIds()` gave nothing (in game on 5 December it did); it's
   also tried as a plain call.
+  Bridge 17 (7.54, safety and custom content review): an event line is queued and
+  written in a frame of its own between passes and readings (rewriting events.jsonl
+  mid-slice was a one-frame stutter), and the logs are trimmed at 100 KB (was 200).
+  A pass over the lot runs every 30 s once the whole household has been found (every
+  10 while someone is missing); readings slow down when the game's own frames go
+  past 100 ms (a single frame of a second or more, loading or saving, doesn't count);
+  and the list of objects that aren't Sims starts again past 5,000. Measured in a
+  pretend game: about 0.1 MB kept on an ordinary lot, 1.5 MB with 15,000 objects
+  before the cap, and 12-20 KB a second of short-lived memory: nothing next to the
+  game's 4 GB. The Downloads folder plays no part.
+  The tracker side: a live.json or log line nested very deeply is skipped (it made
+  Live, Game mods and challenges fail), a line dated more than 10 minutes ahead is
+  ignored (one dated 2099 held back every later event), more than 50 notes in one
+  second are taken once, and adding the Live link won't replace a different
+  TS2Tracker.lua already in the Lua folder.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of
