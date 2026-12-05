@@ -140,6 +140,23 @@ class RoundNumberTests(TempCase):
         self.store.forget_copies(self.home)
         self.assertIsNone(self.store.hood_prefs(self.home).get("copy_plays"))
 
+    def test_sim_days_before_the_tracker_from_old_copies(self):
+        self.assertIsNone(self.rot()["before"], "no copies: nothing to measure")
+        for f in FAMS[:3]:   # Sims' IDs as the save gives them (text)
+            self.add_family(self.home, f["id"], f["name"], [str(1000 + f["id"])])
+        bars = lambda left: {"1001": ["Adult", left[0]], "1002": ["Adult", left[1]], "1003": ["Child", left[2]]}
+        with self.store.lock, self.store.conn:   # the first reading (the tracker's own), then two copies before it
+            self.store.conn.execute("INSERT INTO settings VALUES (?,?)", (f"hood:{self.home}:old_copies", json.dumps(
+                [{"date": 1000, "label": "a", "sims": 3}, {"date": 2000, "label": "b", "sims": 3}])))
+            self.store.conn.execute("INSERT INTO stats VALUES (?,?,?)", (self.home, 3000, json.dumps({"ages": bars([20, 25, 2])})))
+            for t, left in ((1000, [27, 25, 7]), (2000, [23, 25, 5])):
+                self.store.conn.execute("INSERT INTO stats VALUES (?,?,?)", (self.home, t, json.dumps({"ages": bars(left)})))
+        self.store._ages.clear()
+        b = self.rot()["before"]
+        # Pleasant 27 -> 23 -> 20: 7 days in two turns; Goth not played; Broke's child 7 -> 5 -> 2: 5 days
+        self.assertEqual(b["fams"], {"1": {"days": 7, "turns": 2}, "3": {"days": 5, "turns": 2}})
+        self.assertEqual((b["from"], b["to"], b["copies"]), (1000, 3000, 2))
+
     def test_bad_values_are_refused(self):
         for bad in (5, {"n": 0, "at": 1}, {"n": True, "at": 1}, {"n": 3}, {"n": 3, "at": "x"}, {"n": 3, "at": 1, "x": 1}):
             with self.assertRaises(ValueError, msg=bad):

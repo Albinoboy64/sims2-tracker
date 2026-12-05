@@ -2032,7 +2032,8 @@ const TOURS = {
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
   ["7.42", ["Already a few rounds into your rotation before the tracker? Rotation's Settings tab has a round number: type it, or let the tracker find “Round 12” in your stories, photo albums, captions and notes, or in your own rotation spreadsheet (.xlsx or .csv), which can bring your household order too.",
-            "A neighbourhood the tracker hasn't seen you play yet puts whoever has waited longest first, from when the game last saved each household's lot. Rotation also says what your saves show: whether you seem to be playing in rotation already, and with old copies of the neighbourhood, how many rounds it can see."],
+            "A neighbourhood the tracker hasn't seen you play yet puts whoever has waited longest first, from when the game last saved each household's lot. Rotation also says what your saves show: whether you seem to be playing in rotation already, and with old copies of the neighbourhood, how many rounds it can see.",
+            "Rotation's Keeping in step tab shows the Sim days each household played before the tracker, worked out from old copies of the neighbourhood or the game's own backups."],
     [{go: tourPanel({kind: "rotation", tab: "settings"}), at: "#roundNum", title: "Round number", text: "Type which round you're on, or press <b>In the save</b> or <b>In a spreadsheet</b> to find it. You see what was found before anything changes."}]],
   ["7.41", ["One more wrong entry from testing on 4 December is put right: the Ottomas in Strangetown no longer show as played at 2:21 am, when a test closed the game."],
     []],
@@ -9074,7 +9075,7 @@ function renderHelpPanel() {
     <p>A household's <span class="chip">Members</span> tab lists its Sims first. Below them, folded away until you open them: <b>Plan for their next turn</b>, <b>Last turn</b> (what happened the last time you played them, so you can pick up the story) and <b>While you were away</b> (everything that happened to its Sims while you were playing other households). The buttons at the top open its rotation choices, the family tree, its challenge, the plan and the map.</p>
     <p><b>Turn length:</b> choose how many Sim days each household plays per round (on Rotation's <span class="chip">Settings</span> tab), and change it for any one household in its ⋯ menu. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done. A ring round the number in the main table means that household's turn is finished.</p>
     <p><b>Round number:</b> rounds are counted from the first household the tracker saw you play. If you were further along, type which round this is on Rotation's <span class="chip">Settings</span> tab, or press <b>In the save</b> (it looks for “Round 12” or “Rotation 12” in the neighbourhood and household stories, photo albums and captions, and your notes) or <b>In a spreadsheet</b> (your own rotation sheet as .xlsx or .csv: the round, and the order your households are listed in). You see what was found and choose what to use. <b>Count from when the tracker started</b> goes back to the tracker's own count.</p>
-    <p><b>What your saves show:</b> the game keeps when each household's lot was last saved, so even a neighbourhood the tracker has never seen you play has an order: whoever has waited longest comes first. Rotation says whether it looks like you've been playing in rotation already (every household played once before any is played again). One save only shows the order of the last turns; <b>old copies</b> of the neighbourhood, or the game's own backups, add earlier turns, so the tracker can count rounds and suggest a round number.</p>
+    <p><b>What your saves show:</b> the game keeps when each household's lot was last saved, so even a neighbourhood the tracker has never seen you play has an order: whoever has waited longest comes first. Rotation says whether it looks like you've been playing in rotation already (every household played once before any is played again). One save only shows the order of the last turns; <b>old copies</b> of the neighbourhood, or the game's own backups, add earlier turns, so the tracker can count rounds and suggest a round number. With copies, <span class="chip">Keeping in step</span> also shows the Sim days each household played before the tracker, from the drop in its age bars between copies. The game doesn't keep how long you play in real time, so that only starts when the tracker does.</p>
     </section>
     <section class="help-topic"><h3>Timeline</h3>
     <p>The <b>Timeline</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money. Changes are grouped by the save they came from (“Saved Today 14:02 · 6 changes”), and what the tracker saw in the game by the play session it happened in. A couple's changes in one save make one line. The chips at the top show only one kind of change, and <b>Household</b> shows one household's. <b>⋯ → Add history from old copies</b> fills in the time before the tracker.</p>
@@ -10095,7 +10096,8 @@ function renderRotationPanel() {
         : `<p class="hint" style="margin-top:0">${r.round?.tracked > 1 ? "Everyone is in step. 👌" : "This compares households once a round has been finished."}</p>`)
       + `<h3 class="sec">Real time played</h3>` + `<div class="bars" style="grid-template-columns:max-content 1fr max-content">`
       + list.map(({f, i}) => `<span class="lbl">${esc(f.name)}</span><span class="bar"><i style="width:${(i.total_secs || 0) / Math.max(1, ...list.map(x => x.i.total_secs || 0)) * 100}%;background:var(--s7)"></i></span><span class="val">${i.total_secs ? shortDur(i.total_secs) : "–"}</span>`).join("") + `</div>`
-      + `<p class="hint">Sim days come from each household's age bars before and after you play them. Real time is measured while the tracker is running: from when the game opened, or from when you last saved another household, to this household's save. It includes loading screens.</p>`;
+      + `<p class="hint">Sim days come from each household's age bars before and after you play them. Real time is measured while the tracker is running: from when the game opened, or from when you last saved another household, to this household's save. It includes loading screens.</p>`
+      + daysBeforeHtml(r, list);
   } else if (panel.tab === "log") {
     const log = r.log || [];
     let day = "";
@@ -10145,6 +10147,19 @@ function roundNumberHtml(r) {
         + `<p style="margin-bottom:0"><button class="btn small" id="roundSheetUse" type="button">Use these</button></p></div>`;
   }
   return html + `</div>`;
+}
+/* Sim days each household played before the tracker, from old copies of the neighbourhood (Store._days_before):
+   the drop in its Sims' age bars from one copy to the next. The game keeps no real play time, so there's none. */
+function daysBeforeHtml(r, list) {
+  const b = r.before, more = `<button class="btn link small" data-old-copies type="button">Add old copies of this neighbourhood</button>`;
+  if (!b) return `<h3 class="sec">Before the tracker</h3><p class="hint" style="margin-top:0">The game doesn't keep how long you play, so time before the tracker can't be read from a save. Sim days can, from copies you kept: ${more}.</p>`;
+  const rows = list.map(({f}) => ({f, x: b.fams[f.id] || {days: 0, turns: 0}}));
+  const max = Math.max(1, ...rows.map(y => y.x.days));
+  return `<h3 class="sec">Before the tracker</h3><p class="hint" style="margin-top:0">Sim days played from ${esc(longDate(b.from))} to ${esc(longDate(b.to))}, from ${b.copies} old cop${b.copies === 1 ? "y" : "ies"} of the neighbourhood.</p>`
+    + `<div class="bars" style="grid-template-columns:max-content 1fr max-content">` + rows.map(({f, x}) =>
+      `<span class="lbl">${esc(f.name)}</span><span class="bar" title="${esc(f.name)}: ${daysTxt(x.days)} before the tracker"><i style="width:${x.days / max * 100}%;background:var(--s3)"></i></span>`
+      + `<span class="val">${x.days}</span>`).join("") + `</div>`
+    + `<p class="hint">From the drop in each household's age bars between one copy and the next. Played twice between the same two copies counts as one turn, so more copies give a truer picture. Real time isn't kept by the game.</p>`;
 }
 /* What the saves show about how you've played (Store.rotation's "pattern", rotimport.rotation_pattern): the game
    keeps when each lot was last saved, so one save gives the order households were last played in, and old copies

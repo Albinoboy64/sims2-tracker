@@ -1846,8 +1846,34 @@ class Store:
         # How you've been playing, from every lot save known (this save, old copies, what the tracker saw)
         copy_plays = self.hood_prefs(hood).get("copy_plays") or []
         events = [(t, f) for f, t in self.plays_of(hood) if t] + [(t, f) for f, t in copy_plays]
-        r["pattern"] = rotimport.rotation_pattern(events, r["order"], self.tracking_start(hood))
+        start = self.tracking_start(hood)
+        r["pattern"] = rotimport.rotation_pattern(events, r["order"], start)
+        r["before"] = self._days_before(hood, start)
         return r
+
+    def _days_before(self, hood, start):
+        """Sim days each household played before the tracker started, from old copies (and the game's backups read
+        as copies): the drop in its Sims' age bars from one copy to the next, and from the last to the tracker's
+        first reading, as for a turn (_days_between). A household only ages while it's played, so any drop is
+        play; two turns between the same two copies count as one. {"fams": {id: {"days", "turns"}}, "from",
+        "to", "copies"}, or None without at least one copy before the first reading."""
+        if start is None:
+            return None
+        rows = [(t, a) for t, a, _w in self._age_rows(hood) if t <= start + 1]
+        if len(rows) < 2:
+            return None
+        with self.lock:
+            fams = {r["fam_id"]: json.loads(r["members"]) for r in self.conn.execute(
+                "SELECT fam_id, members FROM families WHERE hood=? AND household=1 AND present=1", (hood,))}
+        out = {}
+        for (_t0, a), (_t1, b) in zip(rows, rows[1:]):
+            for f, members in fams.items():
+                d = self._days_between(a, b, members)
+                if d:
+                    x = out.setdefault(str(f), {"days": 0, "turns": 0})
+                    x["days"] += d
+                    x["turns"] += 1
+        return {"fams": out, "from": rows[0][0], "to": rows[-1][0], "copies": len(rows) - 1}
 
     def _age_rows(self, hood):
         """[(stamp, age bars, Sims away from home)] of every save, oldest first, for the rotation. Read again only when the stats

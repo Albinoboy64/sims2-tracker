@@ -324,6 +324,11 @@ shows its description, and Lots shows the neighbourhood's own story.
     save times, from the files or their dates in a zip), so it can count rounds
     and suggest a round number. Lots saved within the same two seconds are the
     game saving the whole neighbourhood, not turns.
+  - **Before the tracker:** with old copies, Keeping in step also shows the Sim
+    days each household played before the tracker started, from the drop in
+    its Sims' age bars from one copy to the next (and from the last copy to the
+    tracker's first reading). The game keeps no record of real time played, so
+    real time only counts from when the tracker started.
 - A household's panel lists its Sims first, with **Plan**, **Last turn** (what
   happened the last time you played them) and **While you were away** (what
   happened to them since) folded below.
