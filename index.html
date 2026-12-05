@@ -1524,6 +1524,31 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .hood-area .hood-sub { font-size: 0.75rem; font-weight: 400; color: var(--muted); }
 .hood-area.here .hood-sub { color: var(--accent); }
 #swSub.sw-at { color: var(--accent); }
+/* Neighbourhoods lift out under the pointer, and the card beside them slides in. */
+.sw-panel .hood { position: relative; transition: background .15s, box-shadow .18s, transform .18s; }
+.sw-panel .hood img, .sw-panel .hood .ph { transition: transform .18s; flex: none; }
+.sw-panel .hood:hover, .sw-panel .hood:focus-visible { background: var(--panel); box-shadow: var(--elev-flyout); transform: translateX(4px); z-index: 1; }
+.sw-panel .hood.on:hover, .sw-panel .hood.on:focus-visible { background: var(--accent-soft); }
+.sw-panel .hood:hover img, .sw-panel .hood:hover .ph { transform: scale(1.08); }
+.hood-kinds { display: inline-flex; gap: 1px; flex: none; font-size: .8125rem; padding: 1px 5px; border-radius: 999px; background: var(--hh); }
+/* The areas attached to the chosen neighbourhood: hung off it with a line, so it's clear whose they are. */
+.hood-areas { margin: 2px 0 6px 26px; padding: 0 0 0 8px; border-left: 2px solid var(--accent); }
+.area-head { font-size: .75rem; color: var(--muted); padding: 2px 8px 2px; }
+.hood-area-row { display: flex; align-items: center; gap: 2px; }
+.hood-areas .hood-area { width: auto; flex: 1; margin-left: 0; transition: background .15s, transform .18s; }
+.hood-areas .hood-area:hover { transform: translateX(3px); }
+.area-map { flex: none; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: .75rem; padding: 6px 8px; border-radius: var(--radius); cursor: pointer; }
+.area-map:hover, .area-map:focus-visible { background: var(--hh); }
+.hood-card:not([hidden]) { animation: cardin .16s ease-out; }
+@keyframes cardin { from { opacity: 0; transform: translateX(-8px) scale(.98); } }
+/* The three things easily mixed up, each with its own colour down the side: areas, backups, versions. */
+.hc-sec { margin: 6px 2px 2px; padding-left: 4px; border-left: 3px solid var(--k); border-radius: 2px; }
+.hc-sec.k-area { --k: var(--accent); } .hc-sec.k-bk { --k: var(--s1); } .hc-sec.k-ver { --k: var(--s7); }
+.hc-head { padding: 4px 8px 2px; font-size: .8125rem; font-weight: 600; }
+.hc-head small { display: block; font-weight: 400; color: var(--muted); font-size: .75rem; }
+.hc-sec .not-here { padding: 0 8px 4px; font-size: .75rem; color: var(--muted); }
+.sw-legend { margin: var(--sp2) 4px 0; padding: 8px 6px 2px; border-top: 1px solid var(--line); font-size: .75rem; color: var(--muted); display: grid; gap: 3px; }
+.sw-legend b { color: var(--ink); font-weight: 600; }
 .sw-panel .hood.stored-only { border: 1px dashed var(--line); }
 .ph, .sw-img .ph { display: grid; place-items: center; font-weight: 700; font-size: .8125rem; color: var(--muted); }
 .sw-panel #locMenu { display: block; margin-top: var(--sp2); padding-top: var(--sp2); border-top: 1px solid var(--line); }
@@ -1651,6 +1676,8 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
     <div class="sw-head">Neighbourhoods</div>
     <label class="sr" for="swFind">Find a neighbourhood</label><input id="swFind" class="sw-find" type="search" placeholder="Find a neighbourhood…" autocomplete="off" hidden>
     <nav class="hoods" id="hoods" aria-label="Neighbourhoods"></nav>
+    <div class="sw-legend" id="swLegend"><span>🏙 <b>Attached areas</b> (University, Downtown…) are part of the neighbourhood above them: same save, same Sims.</span>
+      <span>💾 <b>Backups</b> are snapshots of a neighbourhood, to go back to.</span><span>📦 <b>Versions</b> are separate copies you can swap in and play.</span></div>
     <details class="menu" id="locMenu" hidden>
       <summary class="btn loc-btn" title="Switch between your Sims 2 games and save folders"><span class="loc-lbl">Game</span> <span id="locName">Game</span> <span class="sw-chev" aria-hidden="true">▾</span></summary>
       <div class="menu-panel loc-panel" id="locPanel"></div>
@@ -2033,7 +2060,9 @@ const TOURS = {
 const WHATS_NEW = [
   ["7.42", ["Already a few rounds into your rotation before the tracker? Rotation's Settings tab has a round number: type it, or let the tracker find “Round 12” in your stories, photo albums, captions and notes, or in your own rotation spreadsheet (.xlsx or .csv), which can bring your household order too.",
             "A neighbourhood the tracker hasn't seen you play yet puts whoever has waited longest first, from when the game last saved each household's lot. Rotation also says what your saves show: whether you seem to be playing in rotation already, and with old copies of the neighbourhood, how many rounds it can see.",
-            "Rotation's Keeping in step tab shows the Sim days each household played before the tracker, worked out from old copies of the neighbourhood or the game's own backups."],
+            "Rotation's Keeping in step tab shows the Sim days each household played before the tracker, worked out from old copies of the neighbourhood or the game's own backups.",
+            "Neighbourhoods in the switcher lift out as you point at them. The areas attached to one (University, Downtown and so on) hang off it under “Attached to”, with a Map button, and its card keeps attached areas, backups and other versions apart, each explained.",
+            "Fixed: an attached area such as Downtown was missing from the map when the tracker couldn't read its lots. It now always has its own tab, and the main map lists the areas attached to it."],
     [{go: tourPanel({kind: "rotation", tab: "settings"}), at: "#roundNum", title: "Round number", text: "Type which round you're on, or press <b>In the save</b> or <b>In a spreadsheet</b> to find it. You see what was found before anything changes."}]],
   ["7.41", ["One more wrong entry from testing on 4 December is put right: the Ottomas in Strangetown no longer show as played at 2:21 am, when a test closed the game."],
     []],
@@ -2627,16 +2656,6 @@ let storedOnly = [], diskSpace = null, packsInstalled = null;
 const AREA_TYPES = [["university", "🎓", "University", "EP1", "University"], ["downtown", "🌆", "Downtown", "EP2", "Nightlife"],
   ["shopping", "🛍", "Shopping district", "EP3", "Open for Business"], ["vacation", "🏖", "Holiday destination", "EP6", "Bon Voyage"],
   ["secret", "🔮", "Secret society", "EP7", "FreeTime"], ["magic", "✨", "Magic realm", "EP8", "Apartment Life"]];
-function areasHtml(areas) {
-  if (!areas) return "";
-  return `<div class="menu-head">Areas attached</div><div class="area-ticks">` + AREA_TYPES.map(([kind, icon, label, pack, packName]) => {
-    const here = areas.filter(a => a.kind === kind);
-    const missing = packsInstalled && !packsInstalled.includes(pack);
-    const names = here.map(a => esc(a.name)).filter(Boolean).join(", ");
-    return `<label class="${here.length ? "on" : ""}${missing ? " na" : ""}" title="${missing ? `Needs ${packName}, which isn't installed` : here.length ? "Attached to this neighbourhood" : "Not attached. You can add one in the game's neighbourhood view."}">`
-      + `<input type="checkbox" disabled ${here.length ? "checked" : ""}> <span>${icon} ${label}${names ? `<small>${names}</small>` : missing ? `<small>needs ${packName}</small>` : ""}</span></label>`;
-  }).join("") + `</div>`;
-}
 const gbTxt = n => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
 /* A warning on the main screen when a drive with saves or the tracker's data is nearly full. */
 function showSpace(sp) {
@@ -2912,10 +2931,11 @@ function renderHoods() {
     + (h.copy_of ? ` title="${esc(`Its files are named ${h.copy_of}, not after this folder (${h.folder}). The game only uses a copied neighbourhood once the folder and all its files have one new name, so this is most likely a backup copy the game doesn't load.`)}"` : "")
     + ` aria-description="${esc(hoodCounts(h, true))}. Right-click for quick actions.">`
     + (h.has_image ? `<img src="/api/hood/${encodeURIComponent(h.id)}/image.png?v=${h.stamp}" alt="">` : `<span class="ph" aria-hidden="true">${esc([...(h.name || "")][0] || "")}</span>`)
-    + `<span class="hood-txt">${esc(hoodLabel(h))}<span class="hood-sub">${esc(hoodCounts(h))}</span></span>${(healthSummary.hoods[h.id] || {}).warn ? '<span class="warn-dot" title="The health check found something worth a look"><span class="sr">health check: worth a look</span></span>' : ""}</button>`).join("")
+    + `<span class="hood-txt">${esc(hoodLabel(h))}<span class="hood-sub">${esc(hoodCounts(h))}</span></span>${areaKindsHtml(h)}${(healthSummary.hoods[h.id] || {}).warn ? '<span class="warn-dot" title="The health check found something worth a look"><span class="sr">health check: worth a look</span></span>' : ""}</button>`).join("")
     + storedOnly.filter(x => x.instance === curLoc).map(x => `<button class="hood stored-only" data-stored="${esc(x.home)}" aria-description="Not in your game right now. ${x.versions} version${x.versions === 1 ? "" : "s"} stored in the tracker.">`
       + `<span class="ph" aria-hidden="true">📦</span><span class="hood-txt">${esc(x.name)}<span class="hood-sub">only stored · not in your game</span></span></button>`).join("");
   $("#hoods").querySelector(".hood.on")?.insertAdjacentHTML("afterend", areaRowsHtml());
+  $("#swLegend").hidden = !hoodsIn(curLoc).length;
   swUpdate();
   requestAnimationFrame(showCurrentHood);
 }
@@ -2932,17 +2952,36 @@ function areaList() {
     here: !!at && at.name === a.name && at.kind === a.kind}))
     .filter(a => a.homes || a.here || !["secret", "magic"].includes(a.kind));
 }
+/* The little icons on a neighbourhood's row for the areas attached to it. */
+function areaKindsHtml(h) {
+  const as = (h.areas || []).filter(a => !["secret", "magic"].includes(a.kind) || (a.lots || []).length);
+  if (!as.length) return "";
+  const names = as.map(a => a.name || areaKindName(a.kind)).join(", ");
+  return `<span class="hood-kinds" title="Attached: ${esc(names)}" aria-label="Attached areas: ${esc(names)}">${as.slice(0, 4).map(a => areaIcon(a.kind)).join("")}${as.length > 4 ? "+" + (as.length - 4) : ""}</span>`;
+}
+const areaIcon = kind => (AREA_TYPES.find(t => t[0] === kind) || [])[1] || "🏘";
+const areaKindName = kind => (AREA_TYPES.find(t => t[0] === kind) || [])[2] || "Area";
 function areaRowsHtml() {
+  const rows = areaRowList();
+  if (!rows) return "";
+  const h = hoods.find(x => x.id === current);
+  return `<div class="hood-areas" role="group" aria-label="Areas attached to ${esc(hoodLabel(h))}"><div class="area-head">Attached to ${esc(hoodLabel(h))}</div>${rows}</div>`;
+}
+function areaRowList() {
   const where = $("#whereBox").hidden ? "all" : $("#whereShow").value;
   return areaList().map(a => {
     const icon = (AREA_TYPES.find(t => t[0] === a.kind) || [])[1] || "🏘", on = a.homes && where === WHERE_OF(a.kind);
     const sub = [a.here ? "Playing here now" : "", a.homes ? `${a.homes} household${a.homes === 1 ? "" : "s"}` : a.here ? "open its map" : "No households · open its map"].filter(Boolean).join(" · ");
-    return `<button class="hood-area${on ? " on" : ""}${a.here ? " here" : ""}" type="button" data-area-kind="${esc(a.kind)}" data-area-name="${esc(a.name)}"`
+    const name = a.name || areaKindName(a.kind);
+    return `<div class="hood-area-row"><button class="hood-area${on ? " on" : ""}${a.here ? " here" : ""}" type="button" data-area-kind="${esc(a.kind)}" data-area-name="${esc(a.name)}"`
       + ` aria-pressed="${on}" title="${a.homes ? (on ? "Show every household again" : "Show only the households living here") : "Open this area's map"}">`
-      + `<span class="ic" aria-hidden="true">${icon}</span><span class="hood-txt">${esc(a.name || AREA_TAG[a.kind]?.[1] || "Area")}<span class="hood-sub">${esc(sub)}</span></span></button>`;
+      + `<span class="ic" aria-hidden="true">${icon}</span><span class="hood-txt">${esc(name)}<span class="hood-sub">${esc(areaKindName(a.kind) !== name ? areaKindName(a.kind) + " · " : "")}${esc(sub)}</span></span></button>`
+      + (a.homes ? `<button class="area-map" type="button" data-area-map-kind="${esc(a.kind)}" data-area-map-name="${esc(a.name)}" aria-label="Open the map of ${esc(name)}" title="Open this area's map">Map</button>` : "") + `</div>`;
   }).join("");
 }
 $("#hoods").addEventListener("click", e => {
+  const m = e.target.closest("[data-area-map-kind]");
+  if (m) { swOpen(false); return openMap(null, {kind: m.dataset.areaMapKind, name: m.dataset.areaMapName}); }
   const b = e.target.closest(".hood-area"); if (!b) return;
   const a = areaList().find(x => x.kind === b.dataset.areaKind && x.name === b.dataset.areaName); if (!a) return;
   swOpen(false);
@@ -3077,13 +3116,27 @@ function showHoodCard(pill) {
   const b = h.backups || 0, v = h.stored || 0, c = $("#hoodCard");
   hoodCardFor = id;
   c.innerHTML = `<div class="ctx-head"><div><b>${esc(hoodLabel(h))}</b><small>${h.status === "missing" ? "Not in your game's save folder right now. Showing what the tracker remembers." : (id === current ? "Showing now" : "Click to show it") + ` · folder ${esc(h.folder)}`}</small>${h.version && h.version !== h.name ? `<small>Version in your game: <b>${esc(h.version)}</b></small>` : ""}</div></div>`
-    + `<button data-hc="bk"><span>💾</span><span>${b ? `<b>${b} backup${b === 1 ? "" : "s"}</b> of this version` : `<span class="none">No backups of this version yet</span>`}</span><span class="go">›</span></button>`
-    + `<button data-hc="ver"><span>📦</span><span>${v ? `<b>${v} other version${v === 1 ? "" : "s"}</b> stored in the tracker` : `<span class="none">No other versions</span>`}</span><span class="go">›</span></button>`
+    + cardAreasHtml(h)
+    + `<div class="hc-sec k-bk"><div class="hc-head">💾 Backups<small>Snapshots of this neighbourhood, to go back to if something goes wrong</small></div>`
+    + `<button data-hc="bk"><span></span><span>${b ? `<b>${b} backup${b === 1 ? "" : "s"}</b>${h.last_backup ? `, last ${esc(ago(h.last_backup))}` : ""}` : `<span class="none">No backups yet</span>`}</span><span class="go">›</span></button></div>`
+    + `<div class="hc-sec k-ver"><div class="hc-head">📦 Other versions<small>Separate copies of this neighbourhood you can swap in and play</small></div>`
+    + `<button data-hc="ver"><span></span><span>${v ? `<b>${v} other version${v === 1 ? "" : "s"}</b> stored in the tracker` : `<span class="none">None yet</span>`}</span><span class="go">›</span></button></div>`
     + `<div class="menu-head">What would you like to do?</div>`
-    + ["backup", "version", "maxis"].map(k => kindHtml(k, `data-hc-do="${k}"`, {why: kindWhy(k, {live: h.status === "live", maxis: h.maxis})})).join("")
-    + areasHtml(h.areas);
+    + ["backup", "version", "maxis"].map(k => kindHtml(k, `data-hc-do="${k}"`, {why: kindWhy(k, {live: h.status === "live", maxis: h.maxis})})).join("");
   c.hidden = false;
   placeHoodCard(c, pill);
+}
+/* The card's first part: the areas attached to this neighbourhood, each opening its map, and which kinds
+   aren't attached (with the pack each needs). Part of the neighbourhood, unlike backups and versions. */
+function cardAreasHtml(h) {
+  const as = h.areas || [], nm = esc(hoodLabel(h));
+  const not = AREA_TYPES.filter(([kind]) => !as.some(a => a.kind === kind) && !["secret", "magic"].includes(kind))
+    .map(([, , label, pack, packName]) => packsInstalled && !packsInstalled.includes(pack) ? `${label} (needs ${packName})` : label);
+  return `<div class="hc-sec k-area"><div class="hc-head">🏙 Attached areas<small>Part of ${nm}: the same save and the same Sims</small></div>`
+    + (as.length ? as.map((a, i) => `<button data-hc-area="${i}"><span aria-hidden="true">${areaIcon(a.kind)}</span><span><b>${esc(a.name || areaKindName(a.kind))}</b>`
+        + `<small>${esc([a.name && a.name !== areaKindName(a.kind) ? areaKindName(a.kind) : "", `${(a.lots || []).length} lot${(a.lots || []).length === 1 ? "" : "s"}`].filter(Boolean).join(" · "))}</small></span><span class="go" title="Open its map">Map ›</span></button>`).join("")
+      : `<p class="not-here">None attached yet.</p>`)
+    + (not.length ? `<p class="not-here">Not attached: ${esc(not.join(", "))}. Attach one from the game's neighbourhood view.</p>` : "") + `</div>`;
 }
 /* Beside the switcher's list (to its right), so the list stays in view. */
 function placeHoodCard(c, pill) {
@@ -3121,7 +3174,15 @@ const hoodCardLeave = e => {
 $("#hoods").addEventListener("mouseout", hoodCardLeave);
 $("#hoodCard").addEventListener("mouseout", hoodCardLeave);
 $("#hoodCard").addEventListener("mouseover", () => clearTimeout(hoodCardTimer));
-$("#hoodCard").addEventListener("click", e => {
+$("#hoodCard").addEventListener("click", async e => {
+  const ar = e.target.closest("[data-hc-area]");
+  if (ar && hoodCardFor) {
+    const id = hoodCardFor, a = (hoods.find(x => x.id === id)?.areas || [])[+ar.dataset.hcArea];
+    hideHoodCard(); swOpen(false);
+    if (!a) return;
+    if (id !== current) await select(id);
+    return openMap(null, a);
+  }
   const fresh = e.target.closest("[data-hc-fresh]");
   if (fresh && !fresh.disabled) { hideHoodCard(); return hoodFresh(fresh.dataset.hcFresh); }
   const doIt = e.target.closest("[data-hc-do]");
@@ -5322,6 +5383,7 @@ function renderAreaTabs() {
     + `${a.kind === "main" ? "🏘" : (AREA_TAG[a.kind]?.[0] || "📍")} ${esc(a.name)}</button>`).join("") : "";
 }
 $("#mapAreas").addEventListener("click", e => { const b = e.target.closest("[data-area]"); if (b) { MAP.sel = null; showArea(b.dataset.area); } });
+$("#mapSide").addEventListener("click", e => { const b = e.target.closest("[data-area-go]"); if (b) { MAP.sel = null; showArea(b.dataset.areaGo); } });
 async function showArea(key) {
   MAP.area = MAP.areas.some(a => a.key === key) ? key : "main";
   renderAreaTabs();
@@ -5615,12 +5677,16 @@ function renderMapSide() {
     const NOUN = {home: ["home lived in", "homes lived in"], empty: ["empty home", "empty homes"], apartments: ["apartment building", "apartment buildings"],
                   community: ["community lot", "community lots"], college: ["dorm or society lot", "dorm or society lots"], special: ["hobby, holiday or magic lot", "hobby, holiday or magic lots"]};
     const counts = Object.keys(NOUN).filter(k => cats[k]).map(k => `${cats[k]} ${NOUN[k][cats[k] === 1 ? 0 : 1]}`);
-    side.innerHTML = `<h2>${esc(MAP.areas.find(a => a.key === MAP.area)?.name || data.name)}</h2>`
-      + `<p class="hint" style="margin-top:4px">${counts.length ? counts.join(", ") : "No lots"}${atLatest() ? "" : " at this time"}. Click a lot to see who lived there.</p>`
+    const here = MAP.areas.find(a => a.key === MAP.area), others = MAP.areas.filter(a => a.kind !== "main");
+    side.innerHTML = `<h2>${esc(here?.name || data.name)}</h2>`
+      + (here && here.kind !== "main" ? `<p class="hint" style="margin:2px 0 0">${areaIcon(here.kind)} ${esc(areaKindName(here.kind))} attached to <button class="btn link small" data-area-go="main" type="button">${esc(data.name)}</button>: the same save and the same Sims.</p>` : "")
+      + `<p class="hint" style="margin-top:4px">${counts.length ? counts.join(", ") : here && here.kind !== "main" ? "The tracker couldn't find any lots in this area's file, so only its land is drawn" : "No lots"}${atLatest() ? "" : " at this time"}.${lots.length ? " Click a lot to see who lived there." : ""}</p>`
+      + (here?.kind === "main" && others.length ? `<h3>Attached areas</h3><p class="hint" style="margin-top:0">Part of ${esc(data.name)}, each with its own map.</p>`
+        + others.map(a => `<button class="pick" data-area-go="${esc(a.key)}">${areaIcon(a.kind)} <b>${esc(a.name)}</b>${a.name !== areaKindName(a.kind) ? ` <small>${esc(areaKindName(a.kind))}</small>` : ""}</button>`).join("") : "")
       + changesHtml(g)
       + (lived.length ? `<h3>Who lives where${atLatest() ? "" : " then"}</h3>` + lived.sort((a, b) => (a[1][0][1] || "").localeCompare(b[1][0][1] || ""))
           .map(([l, hs]) => `<button class="pick" data-pick="${l.id}"><b>${esc(hs.map(h => h[1]).join(", "))}</b> <small>${esc(st.lots[l.id]?.[0] || l.name)}</small></button>`).join("") : "")
-      + `<h3>Other lots</h3>` + lots.filter(l => !homesOn(l, st, g).length).sort((a, b) => a.name.localeCompare(b.name))
+      + (lots.some(l => !homesOn(l, st, g).length) ? `<h3>Other lots</h3>` : "") + lots.filter(l => !homesOn(l, st, g).length).sort((a, b) => a.name.localeCompare(b.name))
           .map(l => `<button class="pick" data-pick="${l.id}">${esc(st.lots[l.id]?.[0] || l.name || "A lot")} <small>${esc(LOT_WHAT[lotCat(l, [])])}</small></button>`).join("")
       + `<p class="hint">Drawn from your save: the land, water, roads, trees and every lot, as the game's camera sees it.</p>`;
     return;
@@ -8613,9 +8679,10 @@ function verHowHtml(h) {
   const nm = h ? esc(h.hood) : "a neighbourhood";
   const first = !store.get("verHowSeen", false);
   if (first) queueMicrotask(() => store.set("verHowSeen", true));
-  return `<details class="ver-how-box"${first ? " open" : ""}><summary>Backups, versions and fresh starts: what's the difference?</summary><dl class="ver-how">
+  return `<details class="ver-how-box"${first ? " open" : ""}><summary>Backups, versions, attached areas and fresh starts: what's the difference?</summary><dl class="ver-how">
     <dt>💾 Backup</dt><dd>A safety snapshot. You can't play it directly: you <b>restore</b> it to go back in time, or make a new version from it.</dd>
     <dt>📦 Version</dt><dd>A whole, separate copy of ${nm}, with its own Sims, notes, history and backups. Your game holds one version at a time; the others wait here until you swap one in.</dd>
+    <dt>🏙 Attached area</dt><dd>A University, Downtown, shopping district or holiday spot you attached to ${nm} in the game. It's part of ${nm}, not a copy: backups and versions always include it.</dd>
     <dt>🏭 Fresh Maxis start</dt><dd>A brand-new copy of ${nm}, as it came with the game. The version you're playing is stored as a version first.</dd>
     <dt>🛟 Nothing is lost</dt><dd>Making a backup or a version never changes or deletes anything. A version is only deleted if you choose Delete and type its name.</dd></dl></details>`;
 }
@@ -11297,7 +11364,8 @@ function swOpen(open, byKey) {
 swBtn.onclick = e => swOpen(swPanel.hidden, e.detail === 0);
 function swFilter() {
   const t = $("#swFind").value.trim().toLowerCase();
-  for (const b of $("#hoods").querySelectorAll(".hood, .hood-area")) b.hidden = !!t && !b.textContent.toLowerCase().includes(t);
+  for (const b of $("#hoods").querySelectorAll(".hood, .hood-area-row")) b.hidden = !!t && !b.textContent.toLowerCase().includes(t);
+  for (const g of $("#hoods").querySelectorAll(".hood-areas")) g.hidden = !!t && !g.querySelector(".hood-area-row:not([hidden])");
 }
 $("#swFind").addEventListener("input", swFilter);
 $("#swFind").addEventListener("keydown", e => { if (e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); $("#hoods").querySelector(".hood:not([hidden])")?.focus(); } });

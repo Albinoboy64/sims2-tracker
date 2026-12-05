@@ -191,11 +191,13 @@ AREA_FILE = re.compile(r"_(University|Downtown|Vacation|Suburb)(\d*)\.package$",
 
 
 def area_files(hood_dir, prefix):
-    """[(key, file name)]: "main" for the neighbourhood itself, then each attached area that has lots."""
+    """[(key, file name)]: "main" for the neighbourhood itself, then each attached area. An area whose lots
+    couldn't be read still gets its tab (its land and roads are drawn), so it never just goes missing;
+    attached_areas already leaves out the background pools of Sims that have no lots at all."""
     out = [("main", f"{prefix}_Neighborhood.package")]
     import sims2data
     for a in sims2data.attached_areas(hood_dir, prefix):
-        if a.get("file") and a.get("lots"):
+        if a.get("file"):
             out.append((a["file"][len(prefix) + 1:-len(".package")], a["file"]))
     return out
 

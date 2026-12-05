@@ -1366,6 +1366,17 @@
         q("#switchBtn").click();
         q(".hood-area").click();
         eq(q("#whereShow").value, "all", "clicking it again doesn't show everyone");
+        // 7.42: hung off its neighbourhood with a heading, a Map button, and the neighbourhood's icons for it
+        q("#switchBtn").click();
+        ok(/^Attached to /.test(q(".hood-areas .area-head")?.textContent || ""), "the areas don't say what they're attached to");
+        ok(q(".hood.on .hood-kinds")?.textContent.includes("🎓"), "the neighbourhood's row doesn't show its areas");
+        ok(q("#swLegend")?.textContent.includes("Backups") && q("#swLegend").textContent.includes("Versions"), "the switcher doesn't explain areas, backups and versions");
+        showHoodCard(q("#hoods .hood.on"));
+        ok(q("#hoodCard .k-area [data-hc-area]") && q("#hoodCard .k-bk [data-hc='bk']") && q("#hoodCard .k-ver [data-hc='ver']"), "the card's areas, backups or versions part is missing");
+        hideHoodCard();
+        q(".hood-areas [data-area-map-kind]").click();
+        await until(() => mapOpen(), "the area's Map button opening the map");
+        closeMap();
       } finally {
         [liveNow, gameOpen, data.status, progress, h.areas, f.area] = was;
         q("#whereShow").value = was[6]; store.set("whereShow", was[6]); render(); liveChanged(); renderHoods(); swOpen(false);

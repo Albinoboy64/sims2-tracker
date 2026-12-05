@@ -158,9 +158,13 @@ districts, holiday spots) are part of the same neighbourhood, so they share one
 table: Sims move between them without their history splitting. Households living
 in one get a label such as **At university**, college students show as
 **Young Adults**, and **Show ▾ → Where they live** shows one area at a
-time. The switcher lists the areas under the neighbourhood: click one to show
-only the households living there (click it again for everyone), or to open its
-map if nobody lives there. Hobby lots and the magic realm are only listed when
+time. The switcher hangs the areas off their neighbourhood, under **Attached
+to**: click one to show only the households living there (click it again for
+everyone), or its **Map** button for its map. Each neighbourhood's row shows
+icons for its areas, and pointing at it opens a card that keeps three things
+apart: its **attached areas** (part of the neighbourhood: same save, same Sims),
+its **backups** (snapshots to go back to) and its **other versions** (separate
+copies you can swap in). Hobby lots and the magic realm are only listed when
 someone lives there. With the Live link, the switcher's second line says which
 area the game is in, such as **At Downtown** (from the lot being played: the game
 numbers the lots of a neighbourhood and its areas together).
@@ -584,7 +588,9 @@ shows its description, and Lots shows the neighbourhood's own story.
 - **Map:** the whole neighbourhood drawn from your save (land, water, roads,
   bridges, trees and every lot, the way the game's camera sees it), with a tab for
   each area attached to it (University, Downtown, shopping districts, holiday
-  spots, the secret society, the magic realm). It works for custom neighbourhoods
+  spots, the secret society, the magic realm), even when the tracker can't read an
+  area's lots (then only its land is drawn); the main map lists the areas attached
+  to it, and each area's map says which neighbourhood it belongs to. It works for custom neighbourhoods
   too. **Houses from above** draws each lot the way the game shows it from far
   away (its roofs, shaded by their slope, and its paths, gardens and ponds), read
   from the lot's own file; untick it for plain colours. Click a lot for the

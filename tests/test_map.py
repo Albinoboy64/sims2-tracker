@@ -205,6 +205,19 @@ class MapRouteTests(TempCase):
         except ValueError:
             return r.status, data
 
+    def test_an_attached_area_always_gets_its_tab(self):
+        """An area whose lots couldn't be read (an empty Downtown here) used to be left off the map altogether."""
+        folder = os.path.join(self.hoods_dir, self.CODE)
+        hood_package(os.path.join(folder, f"{self.CODE}_Downtown.package"), [])
+        hood_package(os.path.join(folder, f"{self.CODE}_University001.package"), [(7, lot_bytes("Dorm One", 10, 20, 3, 2, 2, 1))])
+        code, body = self.req("GET", f"/api/hood/{self.home}/map")
+        self.assertEqual(code, 200, body)
+        self.assertEqual([(a["key"], a["kind"]) for a in body["areas"]], [("main", "main"), ("Downtown", "downtown"), ("University001", "university")])
+        code, area = self.req("GET", f"/api/hood/{self.home}/map/Downtown.json")
+        self.assertEqual((code, area["lots"]), (200, []), "its land and roads are drawn, with no lots")
+        code, area = self.req("GET", f"/api/hood/{self.home}/map/University001.json")
+        self.assertEqual([l["name"] for l in area["lots"]], ["Dorm One"])
+
     def test_the_map_and_its_history(self):
         code, body = self.req("GET", f"/api/hood/{self.home}/map")
         self.assertEqual(code, 200, body)
