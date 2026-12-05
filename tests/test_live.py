@@ -272,6 +272,24 @@ class LiveTest(unittest.TestCase):
         self.assertIsNone(v["selected"])
         self.assertNotIn("doing", v["sims"]["aaaa0001"])
 
+    def test_money_and_weather(self):
+        """7.51 (bridge 13): the household's money (globals 13 and 14) with the change since the save, and Seasons'
+        weather by the game's own names; anything unknown is dropped."""
+        hood = dict(HOOD, families=[{"id": 1, "name": "Goth", "household": True, "lot": 11, "funds": 7190,
+                                     "members": ["aaaa0001", "aaaa0002"]}])
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(), "m": {}}],
+                          clock={"0": 17, "9": 1, "10": 11, "13": 7225, "14": 0},
+                          weather={"season": "Fall", "precip": "Rain", "intensity": "Light", "temp": 2}))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
+        self.assertEqual(v["funds"], {"now": 7225, "saved": 7190})
+        self.assertEqual(v["weather"], {"season": "Autumn", "precip": "rain", "intensity": "light"})
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(), "m": {}}],
+                          clock={"0": 17, "9": 1, "13": 1500, "14": 12},
+                          weather={"season": "<b>", "precip": "None", "intensity": 3}))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
+        self.assertEqual(v["funds"]["now"], 121500)
+        self.assertEqual(v["weather"], {}, "only the game's own names")
+
     def test_clock_text(self):
         self.assertEqual(live.clock_text({0: 0, 5: 7})["text"], "12:07 am")
         self.assertEqual(live.clock_text({0: 12, 5: 30})["text"], "12:30 pm")
@@ -918,6 +936,29 @@ class BridgeEventsTest(unittest.TestCase):
         self.assertEqual(don["act"], {"obj": 197, "name": "N001_User00000 - Mortimer"})
         self.assertEqual(don["p"]["166"], 1)
         self.assertNotIn("act", next(x for x in d["sims"] if x["nid"] == 1))
+
+    def test_the_bridge_writes_money_and_weather(self):
+        """Bridge 13: money in the clock, and WeatherInfo's answers by name (asked with the lot, else as a method)."""
+        self.glob[13], self.glob[14] = 7225, 0
+        g = self.L.globals()
+        self.L.execute('''
+          Seasons = {Spring = 0, Summer = 1, Fall = 2, Winter = 3}
+          PrecipitationType = {None = 0, Snow = 1, Rain = 2, Hail = 3}
+          PrecipitationIntensity = {None = 0, Light = 1, Heavy = 2, Torrential = 3}
+          WeatherInfo = {}
+          function WeatherInfo.getSeason(lot) if lot == 11 then return 2 end end
+          function WeatherInfo:getPrecipitationType(lot) if lot == 11 then return 2 end end
+          function WeatherInfo.getPrecipitationIntensity(lot) error("no") end
+        ''')
+        self.fire("lot")
+        self.frames(12)
+        d = self.live_json()
+        self.assertEqual((d["clock"]["13"], d["clock"]["14"]), (7225, 0))
+        self.assertEqual(d["weather"], {"season": "Fall", "precip": "Rain"})
+        g.WeatherInfo = None
+        self.fire("lot")
+        self.frames(12)
+        self.assertNotIn("weather", self.live_json(), "no Seasons, no weather")
 
     def test_paused_keeps_the_last_reading_fresh(self):
         """Bridge 10 (owner, 5 Dec 2026): while paused nothing was written, so after 30 s the tracker took the lot as

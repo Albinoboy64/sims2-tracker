@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 12).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 13).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -35,9 +35,13 @@
 -- Bridge 12: which Sim the player has selected (simulator global 3, "Selected Person ID": an object id, Tank's in the
 -- game's probe on 2 Dec 2026), and what each Sim is busy with: person data 80 ("ci: Current Interaction Object ID")
 -- with that object's name, and 166 ("Interaction Autonomous": the Sim chose it themselves). Only reads.
+-- Bridge 13: the household's money (simulator globals 13 and 14, "Budget Mod 10000" and "Budget Div 10000": 7,225 for
+-- the Grunts in the probe, as their save says), and with Seasons the season and weather on this lot, from the game's
+-- WeatherInfo read functions (getSeason, getPrecipitationType, getPrecipitationIntensity, getTemperature), sent by the
+-- game's own names (its Seasons, PrecipitationType, PrecipitationIntensity and OutdoorTemperature tables).
 if TS2Extender == nil then return end
 
-local BRIDGE = 12
+local BRIDGE = 13
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -55,10 +59,10 @@ local PERSON = {2, 3, 5, 6, 7, 9, 10, 11, 12, 15, 17, 18, 31, 46, 58, 63, 82, 91
                 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141,
                 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 216, 217, 228, 155, 80, 166}
 local NPERSON = 57
--- Clock and place: hour 0, day 1, selected Sim 3 (bridge 12), minute 5, month 7, year 8, family 9, house 10, speed 16, paused 17,
+-- Clock and place: hour 0, day 1, selected Sim 3 (bridge 12), minute 5, money 13 and 14 (bridge 13), month 7, year 8, family 9, house 10, speed 16, paused 17,
 -- mode 19, days running 28, day of week 34, neighbourhood 40.
-local GLOBALS = {0, 1, 3, 5, 7, 8, 9, 10, 16, 17, 19, 28, 34, 40}
-local NGLOBALS = 14
+local GLOBALS = {0, 1, 3, 5, 7, 8, 9, 10, 13, 14, 16, 17, 19, 28, 34, 40}
+local NGLOBALS = 16
 local NID = 31
 local ASP, AGE, NPC_TYPE, SHRINK, ACT = 46, 58, 155, 32, 80   -- the Sim Shrink's NPC type (game test, 2026-12-02)
 -- real aspirations (not none, not Grow Up 64) and the ages that count (teen 16, adult 19, elder 51, young adult 64)
@@ -507,6 +511,43 @@ local function job_step(J, t0)
   return true
 end
 
+-- Seasons' weather on this lot (bridge 13): each WeatherInfo read function, asked with the lot number (and if that
+-- gives nothing, as a method), its answer named from the game's own table of names. Nothing without Seasons.
+local function enum_name(t, v)
+  if type(t) ~= "table" or v == nil then return nil end
+  for k, x in pairs(t) do
+    if x == v and type(k) == "string" then return k end
+  end
+  return nil
+end
+
+local function weather_json(lot)
+  local w = WeatherInfo
+  if type(w) ~= "table" then return "" end
+  local names = {getSeason = Seasons, getPrecipitationType = PrecipitationType,
+                 getPrecipitationIntensity = PrecipitationIntensity, getTemperature = OutdoorTemperature}
+  local keys = {"getSeason", "getPrecipitationType", "getPrecipitationIntensity", "getTemperature"}
+  local short = {"season", "precip", "intensity", "temp"}
+  local out = ""
+  for i = 1, 4 do
+    local f = w[keys[i]]
+    if type(f) == "function" then
+      local r = ask(f, lot)
+      if r == nil then r = ask(f, w, lot) end
+      local nm = enum_name(names[keys[i]], r)
+      if nm then
+        if out ~= "" then out = out .. "," end
+        out = out .. '"' .. short[i] .. '":' .. esc(string.sub(nm, 1, 30))
+      elseif type(r) == "number" then
+        if out ~= "" then out = out .. "," end
+        out = out .. '"' .. short[i] .. '":' .. int(r)
+      end
+    end
+  end
+  if out == "" then return "" end
+  return ',"weather":{' .. out .. '}'
+end
+
 -- the job is done: the clock now, the lot_ready line the first time, and live.json
 local function job_write(J)
   local g = ""
@@ -530,7 +571,7 @@ local function job_write(J)
   if J.max > 2 * MS_BUDGET and every < 30 then every = every + 5 end
   hold = {',"scan":' .. scan_json() .. ',"every":' .. int(every) .. ',"ms":' .. num(J.ms)
     .. ',"job":{"slices":' .. int(J.slices) .. ',"max":' .. num(J.max) .. ',"tries":' .. int(J.tries) .. '}'
-    .. ',"frame_max":' .. num(fmax * 1000), g, ',"sims":[' .. J.list .. '],"rels":[' .. J.rels .. ']}'}
+    .. ',"frame_max":' .. num(fmax * 1000), g, weather_json(ask(GetSimulatorGlobal, 10)) .. ',"sims":[' .. J.list .. '],"rels":[' .. J.rels .. ']}'}
   pcall(WriteFile, dir .. "/live.json", base() .. hold[1] .. ',"clock":{' .. hold[2] .. '}' .. hold[3])
   fmax = 0
 end

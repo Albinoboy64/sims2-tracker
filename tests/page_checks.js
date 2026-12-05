@@ -1475,6 +1475,24 @@
       await closeAll();
     });
 
+    await check("7.51: Live shows the money and Seasons' weather", async () => {
+      await closeAll();
+      const f = data.families.find(x => x.household && x.lot && x.members.length), was = liveNow;
+      const s = data.sims.find(x => x.guid === f.members[0]);
+      try {
+        liveNow = {hood: current, household: {id: f.id, name: f.name}, lot_id: f.lot, rels: [], unseen: [], sims: {[s.guid]: {needs: {hunger: 10}}},
+                   funds: {now: 7225, saved: 7190}, weather: {season: "Autumn", precip: "rain", intensity: "light"}};
+        openPanel({kind: "live"});   // read straight away (see the 7.49 check)
+        const t = q("#dBody").textContent;
+        ok(/Money\s*§7,225\s*\(\+§35\)/.test(t), "the money and the change: " + t.slice(0, 200));
+        ok(/Weather\s*Autumn · light rain/.test(t), "the weather");
+        liveNow = {...liveNow, funds: null, weather: {}};
+        renderPanel();
+        ok(!/Money|Weather/.test(q("#dBody .facts").textContent), "nothing when the game doesn't say");
+      } finally { liveNow = was; liveChanged(); }
+      await closeAll();
+    });
+
     await check("7.48: updating the Live link with the game open asks for a restart", async () => {
       await closeAll();
       const real = window.api, was = fbState[current], wasOpen = gameOpen, wasLive = liveNow;

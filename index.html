@@ -2074,6 +2074,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.51", ["Live shows the household's money as it changes, with the difference since the last save.",
+            "With Seasons, Live shows the season and the weather on the lot, such as “Spring · light rain”.",
+            "To get this, press “Update the Live link”, then restart the game."],
+    []],
   ["7.50", ["Live shows which Sim you have selected in the game, at the top with a Selected tag.",
             "Each Sim on the Live page shows what they're doing: who they're with, or what they're using, and whether they chose it themselves.",
             "To get this, press “Update the Live link”, then restart the game."],
@@ -4321,6 +4325,21 @@ function liveTurnHtml(l) {
   if (l.lot_since) out += `<div class="fact"><b>On this lot</b><span>${esc(dur(Math.max(0, Date.now() / 1000 - l.lot_since)).replace("about ", ""))}</span></div>`;
   return out;
 }
+/* Money and Seasons' weather (Live link 13). */
+function liveWorldHtml(l) {
+  let out = "";
+  const f = l.funds;
+  if (f && Number.isFinite(f.now)) {
+    const d = Number.isFinite(f.saved) ? f.now - f.saved : 0;
+    out += `<div class="fact"><b>Money</b><span>${money(f.now)}${d ? ` <span class="hint" title="Since the last save">(${d > 0 ? "+" : "−"}${money(Math.abs(d))})</span>` : ""}</span></div>`;
+  }
+  const w = l.weather || {};
+  if (w.season) {
+    const sky = w.precip ? [w.intensity, w.precip].filter(Boolean).join(" ") : "";
+    out += `<div class="fact"><b>Weather</b><span>${esc(w.season)}${sky ? ` · ${esc(sky)}` : ""}</span></div>`;
+  }
+  return out;
+}
 function liveTurnDone(l) {
   const f = l.household, rf = f ? rot().fams?.[f.id] : null;
   return rf?.in !== false && rf?.target && (rf.round_days || 0) + (l.days_since_save || 0) >= rf.target;
@@ -4371,7 +4390,7 @@ function renderLivePanel() {
   const unseen = (l.unseen || []).map(g => sims.get(g)).filter(Boolean);   // household Sims not found (7.43)
   const clock = l.clock ? `${esc(l.clock.text)}${l.clock.paused ? " · paused" : l.clock.speed ? ` · speed ${l.clock.speed}` : ""}` : "";
   body.innerHTML = (l.restart ? `<p class="live-restart" role="status">⚠ <b>Restart the game to finish updating.</b> The game is still using the older Live link. The new one starts the next time you start the game.</p>` : "")
-    + `<div class="facts"><div class="fact"><b>Game time</b><span>${clock || "–"}</span></div><div class="fact"><b>On the lot</b><span>${rows.length} Sim${rows.length === 1 ? "" : "s"}</span></div>` + liveTurnHtml(l)
+    + `<div class="facts"><div class="fact"><b>Game time</b><span>${clock || "–"}</span></div><div class="fact"><b>On the lot</b><span>${rows.length} Sim${rows.length === 1 ? "" : "s"}</span></div>` + liveTurnHtml(l) + liveWorldHtml(l)
     + (l.new?.length ? `<div class="fact wide"><b>New since the last save</b><span>${esc(l.new.join(", "))}</span></div>` : "") + `</div>`
     + rows.map(r => `<section class="card live-sim${r.s.guid === l.selected ? " selected" : ""}"><div class="live-who">${faceHtml(r.s)}<div><button class="simlink" data-open-sim="${r.s.guid}">${esc(fullName(r.s))}</button>`
       + (r.s.guid === l.selected ? ` <span class="tag live-sel" title="The Sim you have selected in the game">Selected</span>` : "")

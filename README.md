@@ -497,7 +497,10 @@ shows its description, and Lots shows the neighbourhood's own story.
   have selected in the game comes first with a **Selected** tag, and each Sim says
   what they're doing: who they're with, or the object they're using ("Using: Bed"),
   and "(on their own)" when they chose it themselves. Object names are the game's
-  own, shortened to their first part; not yet checked in the game.
+  own, shortened to their first part; not yet checked in the game. Since 7.51 (Live
+  link 13) the top of Live also shows the household's **Money** as it changes, with
+  the difference since the last save, and with Seasons the **Weather**: the season
+  and any rain, snow or hail on the lot. The weather hasn't been checked in the game.
   An older Live link gets an **Update the Live link**
   button in Game mods. The game loads the Live link only when it starts, so after
   updating with the game open, a message asks you to restart the game (since
@@ -1180,6 +1183,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   ("ci: Current Interaction Object ID") and 166 ("Interaction Autonomous") to each
   Sim; the object's name (`GetObjectName`) goes in `act`. Three more questions a
   Sim, so a full lot's reading takes a frame or two longer, within the same budget.
+  Bridge 13 (7.51): simulator globals 13 and 14 ("Budget Mod 10000", "Budget Div
+  10000") give the played household's money (7,225 for the Grunts in the probe, as
+  their save says). With Seasons, the game's `WeatherInfo` read functions
+  (`getSeason`, `getPrecipitationType`, `getPrecipitationIntensity`,
+  `getTemperature`, found in `ObjectScripts.package`) are asked once a reading with
+  the lot number, and their answers sent by name from the game's own tables
+  (`Seasons`, `PrecipitationType`...). The game's own "Season - Current Season - Get"
+  style functions aren't called: they set values in the calling action.
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of

@@ -47,6 +47,11 @@ MOOD = 3
 G_HOUR, G_DAY, G_MINUTE, G_MONTH, G_YEAR, G_FAMILY, G_HOUSE = 0, 1, 5, 7, 8, 9, 10
 G_SPEED, G_PAUSED, G_WEEKDAY, G_HOOD = 16, 17, 34, 40
 G_SELECTED = 3        # "Selected Person ID": the object id of the Sim the player has selected (bridge 12)
+G_BUDGET_MOD, G_BUDGET_DIV = 13, 14   # the played household's money: div x 10,000 + mod (bridge 13; the Grunts' 7,225)
+# Seasons' weather by the game's own names (bridge 13); anything else is dropped. Fall is shown as Autumn.
+WEATHER = {"season": {"Spring": "Spring", "Summer": "Summer", "Fall": "Autumn", "Winter": "Winter"},
+           "precip": {"None": None, "Rain": "rain", "Snow": "snow", "Hail": "hail"},
+           "intensity": {"None": None, "Light": "light", "Heavy": "heavy", "Torrential": "torrential"}}
 I_AUTONOMOUS = 166    # "Interaction Autonomous": the Sim chose what they're doing themselves (bridge 12)
 NAME = re.compile(r"^([^\x00-\x1f/\\:]{1,40}?)_[A-Za-z]+\d+ - (.{1,40})$")   # "N001_User00011 - Don"; any prefix (audit WC6)
 
@@ -133,11 +138,13 @@ def read(user_dir, now=None):
                 rels.append([a, b] + vals)
     ms = d.get("ms")
     every = d.get("every")
+    w = d.get("weather") if isinstance(d.get("weather"), dict) else {}
+    weather = {k: names[w[k]] for k, names in WEATHER.items() if isinstance(w.get(k), str) and names.get(w[k])}
     return {"seen": st.st_mtime, "age": age, "fresh": age < STALE,
             "where": d.get("where") if d.get("where") in ("start", "hood", "lot") else None,
             "bridge": _int(d.get("bridge"), 0, 1000), "clock": _values(d.get("clock"), 64),
             "sims": sims, "rels": rels, "ms": round(ms, 2) if _int(ms, 0, 100_000) is not None else None,
-            "every": _int(every, 2, 60)}
+            "every": _int(every, 2, 60), "weather": weather}
 
 
 def doing(act, autonomous, guid_of_obj):
@@ -217,7 +224,7 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     out = {"hood": key if h else None, "where": snap["where"], "age": round(snap["age"], 1), "ms": snap["ms"],
            "clock": clock_text(snap["clock"]), "sims": {}, "rels": [], "new": [], "household": None, "lot": None,
            "lot_id": None, "area": None, "unseen": [], "changes": {}, "days_since_save": None,
-           "selected": None}
+           "selected": None, "funds": None, "weather": snap.get("weather") or {}}
     if not h:
         return out
     by_nid = {s.get("instance"): s for s in h["sims"]}
@@ -251,6 +258,10 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
             if (g not in members) if members else fam_of.get(g) not in (None, f["id"]):
                 fields["visitor"] = True
     by_guid = {x["guid"]: x for x in h["sims"]}
+    mod, div = snap["clock"].get(G_BUDGET_MOD), snap["clock"].get(G_BUDGET_DIV)
+    if f and mod is not None and div is not None and 0 <= mod < 10000 and 0 <= div < 100_000:
+        # the household's money now, and the change since its last save (bridge 13)
+        out["funds"] = {"now": div * 10000 + mod, "saved": f.get("funds") if isinstance(f.get("funds"), int) else None}
     if f:
         # Sim days played since the household's last save: how far its Sims' age bars have dropped, the way Rotation
         # counts a turn (the median, so one odd Sim doesn't skew it; a Sim who grew up meanwhile doesn't count) (7.49)
