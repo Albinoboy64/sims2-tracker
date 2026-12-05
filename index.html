@@ -2031,7 +2031,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
-  ["7.42", ["Already a few rounds into your rotation before the tracker? Rotation's Settings tab has a round number: type it, or let the tracker find “Round 12” in your stories, photo albums, captions and notes, or in your own rotation spreadsheet (.xlsx or .csv), which can bring your household order too."],
+  ["7.42", ["Already a few rounds into your rotation before the tracker? Rotation's Settings tab has a round number: type it, or let the tracker find “Round 12” in your stories, photo albums, captions and notes, or in your own rotation spreadsheet (.xlsx or .csv), which can bring your household order too.",
+            "A neighbourhood the tracker hasn't seen you play yet puts whoever has waited longest first, from when the game last saved each household's lot. Rotation also says what your saves show: whether you seem to be playing in rotation already, and with old copies of the neighbourhood, how many rounds it can see."],
     [{go: tourPanel({kind: "rotation", tab: "settings"}), at: "#roundNum", title: "Round number", text: "Type which round you're on, or press <b>In the save</b> or <b>In a spreadsheet</b> to find it. You see what was found before anything changes."}]],
   ["7.41", ["One more wrong entry from testing on 4 December is put right: the Ottomas in Strangetown no longer show as played at 2:21 am, when a test closed the game."],
     []],
@@ -9073,6 +9074,7 @@ function renderHelpPanel() {
     <p>A household's <span class="chip">Members</span> tab lists its Sims first. Below them, folded away until you open them: <b>Plan for their next turn</b>, <b>Last turn</b> (what happened the last time you played them, so you can pick up the story) and <b>While you were away</b> (everything that happened to its Sims while you were playing other households). The buttons at the top open its rotation choices, the family tree, its challenge, the plan and the map.</p>
     <p><b>Turn length:</b> choose how many Sim days each household plays per round (on Rotation's <span class="chip">Settings</span> tab), and change it for any one household in its ⋯ menu. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done. A ring round the number in the main table means that household's turn is finished.</p>
     <p><b>Round number:</b> rounds are counted from the first household the tracker saw you play. If you were further along, type which round this is on Rotation's <span class="chip">Settings</span> tab, or press <b>In the save</b> (it looks for “Round 12” or “Rotation 12” in the neighbourhood and household stories, photo albums and captions, and your notes) or <b>In a spreadsheet</b> (your own rotation sheet as .xlsx or .csv: the round, and the order your households are listed in). You see what was found and choose what to use. <b>Count from when the tracker started</b> goes back to the tracker's own count.</p>
+    <p><b>What your saves show:</b> the game keeps when each household's lot was last saved, so even a neighbourhood the tracker has never seen you play has an order: whoever has waited longest comes first. Rotation says whether it looks like you've been playing in rotation already (every household played once before any is played again). One save only shows the order of the last turns; <b>old copies</b> of the neighbourhood, or the game's own backups, add earlier turns, so the tracker can count rounds and suggest a round number.</p>
     </section>
     <section class="help-topic"><h3>Timeline</h3>
     <p>The <b>Timeline</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money. Changes are grouped by the save they came from (“Saved Today 14:02 · 6 changes”), and what the tracker saw in the game by the play session it happened in. A couple's changes in one save make one line. The chips at the top show only one kind of change, and <b>Household</b> shows one household's. <b>⋯ → Add history from old copies</b> fills in the time before the tracker.</p>
@@ -10033,7 +10035,8 @@ function renderRotationPanel() {
       + `<button class="btn small" data-skip-do="later" data-id="${f.id}" title="Played last this round">Move to the end</button>`
       + `<button class="btn small" data-skip-do="skip" data-id="${f.id}" title="They come back by themselves next round">Skip this round</button>`
       + `<button class="btn small" data-skip-do="out" data-id="${f.id}" title="Out of the rotation until you add them back">Leave out</button></div></div>`).join("");
-    body.innerHTML = passedHtml + `<div class="banner good" style="margin-bottom:12px">🔄 <div>${roundLine}`
+    const early = r.pattern && (rd.tracked || 1) <= 1 && !data.prefs?.round_set && !rd.complete;
+    body.innerHTML = passedHtml + (early ? patternHtml(r) : "") + `<div class="banner good" style="margin-bottom:12px">🔄 <div>${roundLine}`
       + (rd.typical_days != null ? `<br>Households played <b>${daysTxt(rd.typical_days)}</b> each so far this round.` : "") + `</div></div>`
       + (next ? `<div class="promo" style="margin-bottom:14px"><b style="font-size:15px">▶ Up next: <button class="simlink" data-act="family" data-id="${next.id}">${esc(next.name)}</button></b>`
         + `<div class="hint" style="margin-top:4px">${lastPlayedText(next, true)}`
@@ -10116,6 +10119,7 @@ function roundNumberHtml(r) {
   let html = `<h3 class="sec">Round number</h3><p class="hint" style="margin-top:0">${set
     ? `You set the round number on ${esc(longDate(set.at))}. <button class="btn link small" id="roundReset" type="button">Count from when the tracker started</button>`
     : "Counted from the first household the tracker saw you play. Further along than that? Say which round this is."}</p>`
+    + (r.pattern && r.pattern.verdict !== "unknown" ? patternHtml(r) : "")
     + `<div class="turn-box"><label for="roundNum">${rd.complete ? "The round just finished is round" : "This is round"}</label> `
     + `<input id="roundNum" type="number" min="1" max="9999" step="1" value="${rd.n || 1}" style="width:6em"> `
     + `<button class="btn small" id="roundSave" type="button">Save</button></div>`
@@ -10142,6 +10146,27 @@ function roundNumberHtml(r) {
   }
   return html + `</div>`;
 }
+/* What the saves show about how you've played (Store.rotation's "pattern", rotimport.rotation_pattern): the game
+   keeps when each lot was last saved, so one save gives the order households were last played in, and old copies
+   give more plays, enough to see rounds. */
+function patternHtml(r) {
+  const p = r.pattern, rd = r.round || {}, names = ids => ids.map(id => esc(famById(id)?.name || "")).filter(Boolean).join(", ");
+  const n = p.rounds_before ? p.rounds_before + (rd.tracked || 1) : 0;
+  const more = `<button class="btn link small" data-old-copies type="button">Add old copies of this neighbourhood</button>`;
+  const text = p.verdict === "rotation"
+    ? `It looks like you've been playing in rotation: each household played once before any was played again, over at least ${p.rounds} round${p.rounds === 1 ? "" : "s"} in your saves.`
+      + (n ? ` Counting those, this is round ${n} or later. <button class="btn small" data-round-use="${n}" type="button">Use round ${n}</button>` : "")
+    : p.verdict === "likely"
+    ? `Every household has been played on its own lot, so you may already be playing in rotation. They're in the order you last played them, so whoever has waited longest is up next. To see more rounds, ${more.replace("Add", "add")}.`
+    : p.verdict === "favourites"
+    ? `This doesn't look like a rotation yet: ${p.never.length ? `${names(p.never)} ${p.never.length === 1 ? "hasn't" : "haven't"} been played since the neighbourhood was set up` : "some households were played again before others had a turn"}. Households that have waited longest come first.`
+    : "";
+  return text ? `<div class="away-box" id="rotPattern" style="margin-bottom:12px"><b>What your saves show</b><p class="hint" style="margin:4px 0 0">${text}</p></div>` : "";
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("#rotPattern [data-round-use]");
+  if (b) await roundSet(+b.dataset.roundUse);
+});
 async function roundSet(n) {
   const was = data.prefs?.round_set || null, tracked = rot().round?.tracked || 1;
   try {

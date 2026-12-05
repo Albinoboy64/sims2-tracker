@@ -134,11 +134,25 @@ def read_copy(copy, work):
                 if os.path.commonpath([os.path.realpath(folder), os.path.realpath(dest)]) != os.path.realpath(folder):
                     continue   # never anywhere but the work folder
                 mine.append((i, dest))
+            # when each lot was last saved, from its date in the zip (the lots themselves aren't unpacked)
+            lot_dates = {}
+            for i in z.infolist():
+                n = i.filename.replace("\\", "/")
+                m = re.fullmatch(re.escape(top) + r"Lots/[^/]+_Lot(\d+)\.package", n, re.I)
+                if m:
+                    try:
+                        lot_dates[int(m.group(1))] = time.mktime(i.date_time + (0, 0, -1))
+                    except (OverflowError, ValueError):
+                        pass
             savebackup.check_space(work, sum(i.file_size for i, _ in mine), "reading an old copy")
             for i, dest in mine:
                 with z.open(i) as src, open(dest, "wb") as dst:
                     shutil.copyfileobj(src, dst)
-        return sims2data.load_neighborhood(folder)
+        d = sims2data.load_neighborhood(folder)
+        for f in d.get("families") or []:
+            if f.get("household") and f.get("lot") in lot_dates:
+                f["lot_saved"] = lot_dates[f["lot"]]
+        return d
     finally:
         _forget(folder)
         shutil.rmtree(folder, ignore_errors=True)

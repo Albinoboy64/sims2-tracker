@@ -284,3 +284,70 @@ def from_sheets(sheets, families):
     return {"round": top[0] if top else None, "round_where": top[1] if top else None,
             "order": order, "sheet": best[2] if best and order else None,
             "missing": [names[f["id"]] for f in families if f["id"] not in order] if order else []}
+
+
+# ---------- what the saves show about how you've been playing ----------
+
+def whole_saves(events, window=2.0, many=3):
+    """Lot save times that were the game saving many households at once (loading or setting up the
+    neighbourhood, or saving a whole apartment building) rather than you playing one: times at which `many`
+    or more households' lots were saved within `window` seconds. `events`: [(time, family id)]."""
+    ts = sorted(events)
+    out = set()
+    for i, (t, _f) in enumerate(ts):
+        j = i
+        group = []
+        while j < len(ts) and ts[j][0] - t <= window:
+            group.append(ts[j])
+            j += 1
+        if len({f for _t, f in group}) >= many:
+            out.update(g for g, _f in group)
+    return out
+
+
+def rotation_pattern(events, active, before=None):
+    """How the households in `active` (family ids) have been played, from every lot save known: this save's,
+    old copies' and game backups' (the latest save of each lot in each), and the plays the tracker saw.
+    `events`: [(time, family id)]. `before`: when the tracker started (rounds before it are counted apart).
+
+    The game only keeps when each lot was last saved, so one save gives one play per household (their
+    order, not how often). More copies give more plays. A rotation shows as each household played once
+    before any is played again; a household played again before the others is a "repeat".
+
+    Returns {"played", "of", "never" (ids), "order" (ids, waited longest first), "plays", "repeats",
+    "rounds" (complete rounds seen; a lower bound), "rounds_before" (of them, before `before`), "first",
+    "verdict": "rotation" | "likely" | "favourites" | "unknown"}."""
+    active = list(dict.fromkeys(active))
+    act = set(active)
+    whole = whole_saves(events)
+    seq = []
+    for t, f in sorted(set(events)):
+        if f in act and t not in whole and not (seq and seq[-1][1] == f):   # saving again in the same turn: one play
+            seq.append((t, f))
+    last = {}
+    for t, f in seq:
+        last[f] = t
+    never = [f for f in active if f not in last]
+    order = never + sorted(last, key=lambda f: last[f])
+    # rounds: everyone played once; a repeat is a household played again before the round is finished
+    rounds, before_n, repeats, cur = 0, 0, 0, set()
+    for t, f in seq:
+        if f in cur:
+            repeats += 1
+        cur.add(f)
+        if cur >= act:
+            rounds += 1
+            if before is not None and t < before:
+                before_n += 1
+            cur = set()
+    played, n = len(last), len(active)
+    if n < 3 or not seq:
+        verdict = "unknown"
+    elif played / n < 0.8:
+        verdict = "favourites"
+    elif len(seq) >= 2 * n:   # enough plays to see a pattern
+        verdict = "rotation" if repeats <= 0.2 * (len(seq) - n) and rounds >= 2 else "favourites"
+    else:
+        verdict = "likely"
+    return {"played": played, "of": n, "never": never, "order": order, "plays": len(seq), "repeats": repeats,
+            "rounds": rounds, "rounds_before": before_n, "first": seq[0][0] if seq else None, "verdict": verdict}

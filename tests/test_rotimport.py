@@ -119,10 +119,73 @@ class RoundNumberTests(TempCase):
         self.play(1, 2, 3, 1)
         self.assertEqual(self.rot()["round"]["n"], 8)
 
+    def test_not_played_since_the_tracker_started_waited_longest_goes_first(self):
+        with self.store.lock, self.store.conn:   # an old save: the lots' own save times, nothing seen played
+            for f, t in ((1, 300), (2, 100), (3, 200)):
+                self.store.conn.execute("UPDATE families SET lot_saved=? WHERE hood=? AND fam_id=?", (t, self.home, f))
+        r = self.rot()
+        self.assertEqual((r["order"], r["up_next"]), ([2, 3, 1], 2))
+        self.assertEqual(r["pattern"]["verdict"], "likely")
+        with self.store.lock, self.store.conn:   # all saved in the same second: the game saving the neighbourhood
+            self.store.conn.execute("UPDATE families SET lot_saved=500 WHERE hood=?", (self.home,))
+        self.assertEqual(self.rot()["order"], [3, 2, 1], "no order to go by: by name (Broke, Goth, Pleasant)")
+
+    def test_plays_in_old_copies_count(self):
+        copy = lambda saved: {"sims": [], "families": [{"id": f, "household": True, "lot": 10 + f, "lot_saved": t, "members": [], "funds": 0, "name": "x"} for f, t in saved.items()]}
+        snaps = [(1000, "a", copy({1: 100, 2: 200, 3: 300})), (2000, "b", copy({1: 400, 2: 500, 3: 600})),
+                 (3000, "c", copy({1: 700, 2: 800, 3: 900}))]
+        self.store.add_copies(self.home, snaps, {"sims": [], "families": []})
+        p = self.rot()["pattern"]
+        self.assertEqual((p["verdict"], p["rounds"], p["plays"]), ("rotation", 3, 9))
+        self.store.forget_copies(self.home)
+        self.assertIsNone(self.store.hood_prefs(self.home).get("copy_plays"))
+
     def test_bad_values_are_refused(self):
         for bad in (5, {"n": 0, "at": 1}, {"n": True, "at": 1}, {"n": 3}, {"n": 3, "at": "x"}, {"n": 3, "at": 1, "x": 1}):
             with self.assertRaises(ValueError, msg=bad):
                 self.store.set_hood_pref(self.home, "round_set", bad)
+
+
+class PatternTests(unittest.TestCase):
+    def test_one_save_gives_the_order_but_not_how_often(self):
+        got = rotimport.rotation_pattern([(300, 2), (100, 3), (200, 1), (400, 4)], [1, 2, 3, 4])
+        self.assertEqual((got["verdict"], got["order"], got["rounds"]), ("likely", [3, 1, 2, 4], 1))
+
+    def test_households_saved_together_werent_played(self):
+        events = [(100, 1), (100.5, 2), (101, 3), (500, 4)]   # the game saving the new neighbourhood, then one played
+        got = rotimport.rotation_pattern(events, [1, 2, 3, 4])
+        self.assertEqual((got["verdict"], got["never"], got["order"]), ("favourites", [1, 2, 3], [1, 2, 3, 4]))
+
+    def test_old_copies_show_rounds(self):
+        seq = [1, 2, 3, 2, 1, 3, 1, 3, 2]   # three rounds, each household once a round (saved twice in a turn: one play)
+        events = [(10 * i, f) for i, f in enumerate(seq)] + [(15, 2)]
+        got = rotimport.rotation_pattern(events, [1, 2, 3], before=65)
+        self.assertEqual((got["verdict"], got["rounds"], got["rounds_before"], got["repeats"]), ("rotation", 3, 2, 0))
+
+    def test_favourites_played_over_and_over(self):
+        seq = [1, 2, 1, 2, 1, 2, 3, 1, 2, 1]
+        got = rotimport.rotation_pattern([(10 * i, f) for i, f in enumerate(seq)], [1, 2, 3])
+        self.assertEqual(got["verdict"], "favourites")
+        self.assertEqual(rotimport.rotation_pattern([], [1, 2, 3])["verdict"], "unknown")
+
+
+class ZippedCopyTests(TempCase):
+    def test_lot_save_times_come_from_the_zip(self):
+        import zipfile
+        import oldcopies
+        zp = os.path.join(self.tmp, "old.zip")
+        with zipfile.ZipFile(zp, "w") as z:
+            z.writestr("Backup/N001/N001_Neighborhood.package", b"x")
+            z.writestr(zipfile.ZipInfo("Backup/N001/Lots/N001_Lot11.package", (2025, 3, 4, 10, 20, 30)), b"lot")
+        real = oldcopies.sims2data.load_neighborhood
+        oldcopies.sims2data.load_neighborhood = lambda folder: {"families": [
+            {"id": 1, "household": True, "lot": 11, "lot_saved": None}, {"id": 2, "household": True, "lot": 12, "lot_saved": None}]}
+        try:
+            d = oldcopies.read_copy({"kind": "zip", "path": zp, "entry": "Backup/N001/N001_Neighborhood.package"}, os.path.join(self.data, "w"))
+        finally:
+            oldcopies.sims2data.load_neighborhood = real
+        self.assertEqual(d["families"][0]["lot_saved"], time.mktime((2025, 3, 4, 10, 20, 30, 0, 0, -1)))
+        self.assertIsNone(d["families"][1]["lot_saved"], "a lot that isn't in the zip")
 
 
 class RoundFindServerTests(TempCase):
@@ -146,6 +209,13 @@ class RoundFindServerTests(TempCase):
         out = r.status, json.loads(r.read())
         c.close()
         return out
+
+    def test_the_pattern_reaches_the_page_but_copies_play_times_dont(self):
+        snap = {"sims": [], "families": [{"id": 1, "name": "Pleasant", "household": True, "lot": 11, "lot_saved": 50, "members": [], "funds": 0}]}
+        self.store.add_copies(self.home, [(100, "a", snap)], {"sims": [], "families": []})
+        h = self.store.hood(self.home)
+        self.assertNotIn("copy_plays", h["prefs"])
+        self.assertEqual(h["rotation"]["pattern"]["of"], 4)
 
     def test_found_in_the_save(self):
         code, got = self.req({"source": "save"})

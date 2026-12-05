@@ -19,6 +19,7 @@ import sqlite3
 import threading
 import time
 
+import rotimport
 from pictures import PictureStore
 
 log = logging.getLogger("tracker")
@@ -1029,6 +1030,7 @@ class Store:
                           [(hood, x["date"]) for x in copies if start is None or x["date"] < start])
             c.execute("DELETE FROM map_states WHERE hood=? AND source LIKE 'copy:%'", (hood,))
             c.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:old_copies",))
+            c.execute("DELETE FROM settings WHERE key=?", (f"hood:{hood}:copy_plays",))
         return len(copies)
 
     def add_copies(self, hood, snaps, now, sources=None):
@@ -1065,6 +1067,10 @@ class Store:
                 c.execute("INSERT OR IGNORE INTO stats VALUES (?,?,?)", (hood, d, json.dumps(_stats_row(x))))
             for d, label, state in states:
                 self._add_map_state(c, hood, d, state, "copy:" + label)
+            # when each household's lot was last saved in each copy: plays from before the tracker (rotimport.rotation_pattern)
+            cp = sorted({(f["id"], f["lot_saved"]) for _d, _l, x in snaps for f in x.get("families") or []
+                         if f.get("household") and f.get("lot") and f.get("lot_saved")}, key=lambda p: p[1])[-5000:]
+            c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{hood}:copy_plays", json.dumps([list(p) for p in cp])))
             c.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (f"hood:{hood}:old_copies", json.dumps(
                 [{"date": d, "label": label, "sims": len(x.get("sims") or []), **({"src": sources[d]} if d in sources else {})}
                  for d, label, x in snaps])))
@@ -1471,7 +1477,7 @@ class Store:
                 "grew_before": self.grew_before(hood),
                 "rels": json.loads(rr["data"]) if rr else [], "lots": json.loads(lr["data"]) if lr else [],
                 "about": info.get("about", ""), "saved_by": info.get("saved_by"),
-                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored", "time_mods", "unplayed_saves")},   # tracker-only flags stay here
+                "pictures": pics, "prefs": {k: v for k, v in prefs.items() if k not in ("past_told", "map_read", "offscreen_seen", "restored", "time_mods", "unplayed_saves", "copy_plays")},   # tracker-only flags stay here
                 "offscreen_seen": prefs.get("offscreen_seen"),   # when something besides the player was first seen changing it
                 "time_mods_seen": prefs.get("time_mods") or {},   # known time mods seen in its saves (knownmods.py)
                 "rotation": self._safe(self.rotation, hood, [s for s in sims if not s.get("species")], notes)}
@@ -1837,6 +1843,10 @@ class Store:
             if mode == "separate":
                 r["away"] = self._rotation(hood, sims, notes, only=away)
         r["away_mode"], r["away_fams"] = mode, sorted(away)
+        # How you've been playing, from every lot save known (this save, old copies, what the tracker saw)
+        copy_plays = self.hood_prefs(hood).get("copy_plays") or []
+        events = [(t, f) for f, t in self.plays_of(hood) if t] + [(t, f) for f, t in copy_plays]
+        r["pattern"] = rotimport.rotation_pattern(events, r["order"], self.tracking_start(hood))
         return r
 
     def _age_rows(self, hood):
@@ -1884,7 +1894,7 @@ class Store:
             return {c["fam"] for c in choices if c.get("kind") == "skip" and (t0 is None or c["at"] >= t0) and (t1 is None or c["at"] <= t1)}
         alive = {x["guid"] for x in sims if not x.get("dead") and not x.get("gone")}
         with self.lock:
-            fam_rows = self.conn.execute("SELECT fam_id, name, lot, members FROM families WHERE hood=? AND household=1 AND present=1",
+            fam_rows = self.conn.execute("SELECT fam_id, name, lot, members, lot_saved FROM families WHERE hood=? AND household=1 AND present=1",
                                          (hood,)).fetchall()
         rows = self._age_rows(hood)
         fams = {}
@@ -1955,6 +1965,15 @@ class Store:
         last_end = {}
         for ses in sessions:
             last_end[ses["fam"]] = ses["end"]
+        # Not played while the tracker watched: when the game last saved its lot (a save it has never seen, or a
+        # household not played since), so whoever has waited longest comes first. Lots saved together (the game
+        # saving the whole neighbourhood) don't count: those households wait longest of all.
+        saved = [(r["lot_saved"], r["fam_id"]) for r in fam_rows if r["lot_saved"] and r["fam_id"] in fams]
+        whole = rotimport.whole_saves(saved)
+        unplayed = prefs.get("unplayed_saves") if isinstance(prefs.get("unplayed_saves"), dict) else {}
+        for t, f in saved:
+            if t not in whole and unplayed.get(str(f)) != t:
+                last_end.setdefault(f, t)
         prev_round = rounds[-2] if len(rounds) > 1 else cur
 
         def places(rnd):

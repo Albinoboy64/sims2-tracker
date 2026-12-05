@@ -315,6 +315,15 @@ shows its description, and Lots shows the neighbourhood's own story.
     and captions and your notes; **In a spreadsheet** reads your own rotation
     sheet (.xlsx or .csv) for the round and the order of your households. It
     shows what it found and changes nothing until you choose what to use.
+  - **What your saves show:** a neighbourhood the tracker hasn't seen you play
+    yet is put in order from when the game last saved each household's lot,
+    whoever has waited longest first. Rotation says whether you seem to be
+    playing in rotation already (every household played once before any is
+    played again). One save only shows the order of the last turns; old copies
+    of the neighbourhood or the game's own backups add earlier ones (the lots'
+    save times, from the files or their dates in a zip), so it can count rounds
+    and suggest a round number. Lots saved within the same two seconds are the
+    game saving the whole neighbourhood, not turns.
 - A household's panel lists its Sims first, with **Plan**, **Last turn** (what
   happened the last time you played them) and **While you were away** (what
   happened to them since) folded below.
