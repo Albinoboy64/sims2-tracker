@@ -487,6 +487,13 @@ shows its description, and Lots shows the neighbourhood's own story.
   you save, the save takes over). Household Sims the Live link can't see on the
   lot (at work or school, or not found yet) are listed under **Not seen on the
   lot**, and everyone outside the household is marked as visiting (since 7.43).
+  Since 7.49 Live also shows **This turn**: the Sim days played this round against
+  your turn length, counting those since the last save from how far the Sims' age
+  bars have dropped (the way Rotation counts), and how long you've been on the lot.
+  Each Sim shows their aspiration meter and Reward points, and **Since the last
+  save**: whole skill points gained or lost, and relationships that moved by 5 or
+  more (the biggest three). Which meter values make each colour in the game hasn't
+  been checked, so Live shows only the bar.
   An older Live link gets an **Update the Live link**
   button in Game mods. The game loads the Live link only when it starts, so after
   updating with the game open, a message asks you to restart the game (since

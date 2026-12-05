@@ -223,7 +223,32 @@ class LiveTest(unittest.TestCase):
         self.assertTrue(st["restart"])
         self.put(snapshot(bridge=10))
         self.assertFalse(bridge.status(self.tmp)["restart"])
-        self.assertEqual(bridge.script_version(LUA), int(re.search(r"local BRIDGE = (\d+)", open(LUA, encoding="utf-8").read()).group(1)))
+        self.assertEqual(bridge.script_version(LUA), int(re.search(r"local BRIDGE = (\d+)", __import__("pathlib").Path(LUA).read_text(encoding="utf-8")).group(1)))
+
+    def test_turn_days_aspiration_and_changes_since_the_save(self):
+        """7.49: Sim days since the last save (the age bars' drop, as Rotation counts), the aspiration meter, and
+        the skills and relationships that changed since the save."""
+        saved_skills = dict(live.sim_fields({int(k): v for k, v in person().items()}, {})["skills"], cooking=2.5, logic=5.0)
+        hood = dict(HOOD, sims=[dict(HOOD["sims"][0], skills=saved_skills, age_days_left=20),
+                                dict(HOOD["sims"][1], age_days_left=9), HOOD["sims"][2]],
+                    families=[{"id": 1, "name": "Goth", "household": True, "lot": 11, "members": ["aaaa0001", "aaaa0002"]}],
+                    rels=[["aaaa0001", "aaaa0002", 30, 60, 1, 0], ["aaaa0002", "aaaa0001", 10, 10, 0, 0]])
+        don = person(**{"156": 17, str(live.SKILL_IDX["cooking"]): 350, str(live.SKILL_IDX["logic"]): 520,
+                        "160": 65531})   # 3 days on; Cooking 3.5, Logic 5.2; meter -5
+        mort = person(**{"156": 6, "31": 1})
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": don, "m": {}},
+                                {"nid": 1, "name": "N001_User00000 - Mortimer", "p": mort, "m": {}}],
+                          rels=[[24, 1, 45, 0, 60, 0], [1, 24, 12, 0, 10, 0]]))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
+        self.assertEqual(v["days_since_save"], 3)
+        self.assertEqual(v["sims"]["aaaa0001"]["asp_meter"], -5)
+        c = v["changes"]
+        self.assertEqual(c["aaaa0001"]["skills"], {"cooking": 1}, "whole points only: Logic 5.0 to 5.2 isn't one")
+        self.assertEqual(c["aaaa0001"]["rels"], [["aaaa0002", 15]])
+        self.assertNotIn("rels", c.get("aaaa0002", {}), "a move of 2 isn't worth showing")
+        # a Sim who grew up since the save (more days left than saved) doesn't count; nothing found, nothing said
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(**{"156": 25}), "m": {}}]))
+        self.assertIsNone(live.for_hood(live.read(self.tmp), 3, lambda k: hood)["days_since_save"])
 
     def test_clock_text(self):
         self.assertEqual(live.clock_text({0: 0, 5: 7})["text"], "12:07 am")

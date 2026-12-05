@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.48"
+VERSION = "7.49"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -1755,6 +1755,8 @@ class Handler(BaseHTTPRequestHandler):
             view = live.for_hood(snap, inst["id"], self._live_hood,
                                  lambda code, i=inst["id"]: self.watcher.hood_key_for(i, code))
             view["restart"] = bridge.needs_restart(inst["path"], snap.get("bridge"))
+            # when this lot was loaded (real time), for the turn timer (7.49)
+            view["lot_since"] = next((e["t"] for e in reversed(bridge.read_sessions(inst["path"])) if e.get("event") == "lot_loaded"), None)
             if view["hood"]:
                 try:
                     # the bridge slows down by itself on a big lot: want.txt keeps its pace (audit EX7)

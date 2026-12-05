@@ -1438,6 +1438,26 @@
       await closeAll();
     });
 
+    await check("7.49: Live shows the turn so far, aspiration meters and what changed since the save", async () => {
+      await closeAll();
+      const f = data.families.find(x => x.household && x.lot && x.members.length >= 2), was = liveNow;
+      const [a, b] = f.members.map(g => data.sims.find(s => s.guid === g)).filter(Boolean);
+      try {
+        liveNow = {hood: current, household: {id: f.id, name: f.name}, lot_id: f.lot, rels: [], unseen: [],
+                   sims: {[a.guid]: {needs: {hunger: 10}, asp_meter: 40, asp_points: 1500}, [b.guid]: {needs: {hunger: 50}}},
+                   changes: {[a.guid]: {skills: {cooking: 1}, rels: [[b.guid, 12]]}}, days_since_save: 2, lot_since: Date.now() / 1000 - 600};
+        openPanel({kind: "live"});
+        await until(() => q("#dBody .live-asp"), "the aspiration meter");
+        const t = q("#dBody").textContent;
+        ok(/1,500 Reward points/.test(t), "Reward points");
+        ok(/Since the last save:.*Cooking \+1/.test(t) && t.includes(`${b.first} +12`), "changes since the save: " + (q("#dBody .live-changes")?.textContent || "none"));
+        ok(/On this lot\s*10 min/.test(t), "how long on the lot");
+        ok(/This turn|Since the last save\s*2 Sim days/.test(t), "the turn so far");
+        ok(q("#dBody .live-asp") && qa("#dBody .live-asp").length === 1, "a meter only for a Sim the game gave one for");
+      } finally { liveNow = was; liveChanged(); }
+      await closeAll();
+    });
+
     await check("7.48: updating the Live link with the game open asks for a restart", async () => {
       await closeAll();
       const real = window.api, was = fbState[current], wasOpen = gameOpen, wasLive = liveNow;

@@ -35,6 +35,10 @@ PERSONALITY_IDX = {k: index(o) for k, o in sd.PERSONALITY}
 I_JOB_PERF, I_FATNESS, I_AGE_DAYS = index(sd.O_JOB_PERF), index(sd.O_FATNESS), index(sd.O_AGE_DAYS_LEFT)
 I_ASP_POINTS, I_INFLUENCE, I_REPUTATION = index(sd.O_ASP_POINTS), index(sd.O_INFLUENCE), index(sd.O_REPUTATION)
 I_HOBBY, I_INTERESTS, I_NID = index(sd.O_HOBBY_ENTHUSIASM), index(sd.O_INTERESTS), 31
+# The aspiration meter: the game's "Aspiration Score" (its PersonData table, read in game 2026-12-02: -17 and 31 for
+# two teens), below 0 towards aspiration failure, above towards platinum. Which values make each colour of the
+# meter hasn't been checked in game, so the page shows only the bar (7.49).
+I_ASP_SCORE = 160
 # The game's own motive numbers (its MotiveIndex table, read in game 2026-12-02); -100 to 100.
 NEEDS = [("hunger", 7), ("comfort", 6), ("bladder", 9), ("energy", 5), ("fun", 15), ("social", 14),
          ("hygiene", 8), ("room", 13)]
@@ -148,6 +152,8 @@ def sim_fields(person, motives, saved=None):
         out["age_days_left"] = person[I_AGE_DAYS] or saved["age_days_left"]
     if I_ASP_POINTS in person:
         out["asp_points"] = max(person[I_ASP_POINTS], 0) * 10
+    if I_ASP_SCORE in person:
+        out["asp_meter"] = max(-100, min(100, _s16(person[I_ASP_SCORE])))
     if I_INFLUENCE in person and saved.get("influence") is not None:
         out["influence"] = person[I_INFLUENCE]
     if I_REPUTATION in person and saved.get("reputation") is not None:
@@ -183,7 +189,7 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     h = hood_of(key) if key else None
     out = {"hood": key if h else None, "where": snap["where"], "age": round(snap["age"], 1), "ms": snap["ms"],
            "clock": clock_text(snap["clock"]), "sims": {}, "rels": [], "new": [], "household": None, "lot": None,
-           "lot_id": None, "area": None, "unseen": []}
+           "lot_id": None, "area": None, "unseen": [], "changes": {}, "days_since_save": None}
     if not h:
         return out
     by_nid = {s.get("instance"): s for s in h["sims"]}
@@ -210,6 +216,21 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
             # not in the household being played: a visitor, townies too (7.43: one with no family in the save wasn't)
             if (g not in members) if members else fam_of.get(g) not in (None, f["id"]):
                 fields["visitor"] = True
+    by_guid = {x["guid"]: x for x in h["sims"]}
+    if f:
+        # Sim days played since the household's last save: how far its Sims' age bars have dropped, the way Rotation
+        # counts a turn (the median, so one odd Sim doesn't skew it; a Sim who grew up meanwhile doesn't count) (7.49)
+        drops = []
+        for g in set(f.get("members") or []):
+            sv, lv = by_guid.get(g), out["sims"].get(g)
+            if sv and lv and sv.get("age_days_left") and lv.get("age_days_left") is not None:
+                d = sv["age_days_left"] - lv["age_days_left"]
+                if 0 <= d <= 60:
+                    drops.append(d)
+        if drops:
+            drops.sort()
+            out["days_since_save"] = drops[len(drops) // 2]
+    out["changes"] = changes(out, by_guid, h.get("rels") or [])
     house = snap["clock"].get(G_HOUSE)
     if f and house is not None and f.get("lot") == house:
         # at home: household Sims the Live link hasn't found (at work or school, or not found yet), so the household
@@ -223,6 +244,33 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     if lot:
         out["lot"] = lot.get("name") or None
         out["lot_id"], out["area"] = house, lot.get("area") or ""
+    return out
+
+
+def changes(view, by_guid, saved_rels, most=3):
+    """What changed for each Sim on the lot since the save: {guid: {"skills": {skill: whole points gained (or lost)},
+    "rels": [[other guid, change in daily relationship], ...]}}, only Sims with something to show. Relationships
+    move by at least 5 points to count, the biggest `most` first; a pair the save doesn't have counts from 0 (they
+    met since) (7.49)."""
+    out = {}
+    for g, fields in view["sims"].items():
+        sv = by_guid.get(g) or {}
+        now, then = fields.get("skills") or {}, sv.get("skills") or {}
+        sk = {k: int(v) - int(then[k]) for k, v in now.items()
+              if isinstance(then.get(k), (int, float)) and int(v) != int(then[k])}   # (only skills the save has)
+        if sk:
+            out.setdefault(g, {})["skills"] = sk
+    before = {(r[0], r[1]): r[2] for r in saved_rels if len(r) >= 4 and isinstance(r[2], (int, float))}
+    moved = {}
+    for a, b, daily, *_ in view["rels"]:
+        if daily is None or a not in view["sims"]:
+            continue
+        d = int(daily) - int(before.get((a, b), 0))
+        if abs(d) >= 5:
+            moved.setdefault(a, []).append([b, d])
+    for a, rows in moved.items():
+        rows.sort(key=lambda r: -abs(r[1]))
+        out.setdefault(a, {})["rels"] = rows[:most]
     return out
 
 
