@@ -898,10 +898,10 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   been tested only in a pretend game so far, not in The Sims 2 itself.
 - **Live missing household Sims** (found in the game on 5 December 2026: two of
   the four Smiths missing for hours): Live link 8 (7.43) keeps looking for them,
-  and Live lists anyone still missing under **Not seen on the lot**. It has only
-  been tested in a pretend game so far. If a Sim busy for a long time (asleep, at
-  the computer) is still missed, the game may not show them on any tile while
-  they're busy.
+  and Live lists anyone still missing under **Not seen on the lot**. Checked in
+  the game on 5 December 2026: all four Smiths now show. A Sim busy for a long
+  time from the moment the lot loads (asleep, at the computer) hasn't been tried:
+  the game may not show them on any tile while they're busy.
 - **Apartments:** which files the game saves when an apartment household is
   played hasn't been checked in the game. With the Live link in, the household the
   game was playing counts as played; without it, each unit's own lot file is used.
