@@ -36,7 +36,7 @@ def person(**over):
               "17": 0, "18": 210, "31": 24, "63": 65516, "82": 100, "156": 28, "161": 850, "228": 0})
     p.update({str(k): v for k, v in over.items()})
     return {k: v for k, v in p.items() if int(k) in {2, 3, 5, 6, 7, 9, 10, 11, 12, 15, 17, 18, 31, 46, 58, 63, 82, 91,
-                                                       156, 160, 161, 162, 178, 216, 217, 228, 80, 166} | set(range(124, 142)) | set(range(204, 214))}
+                                                       156, 160, 161, 162, 178, 216, 217, 228, 80, 166, 155} | set(range(124, 142)) | set(range(204, 214))}
 
 
 HOOD = {
@@ -305,6 +305,19 @@ class LiveTest(unittest.TestCase):
         v = live.for_hood(live.read(self.tmp), 3, lambda k: hood)
         self.assertEqual(v["funds"]["now"], 121500)
         self.assertEqual(v["weather"], {}, "only the game's own names")
+
+    def test_home_values_and_visitor_jobs(self):
+        """7.53 (bridge 15): bills, the lot's and objects' value, free will and ageing; a service Sim's job."""
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(**{"155": 19}), "m": {}}],
+                          clock={"0": 17, "9": 1, "10": 11, "30": 0, "38": 401, "39": 25, "42": 0, "46": 8, "47": 800, "48": 23, "49": 452}))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: HOOD)
+        self.assertEqual(v["home"], {"bills": [401, 25], "lot_value": 8800, "objects_value": 23452, "free_will": 0, "ageing": False})
+        self.assertEqual(v["sims"]["aaaa0001"]["role"], "Maid")
+        self.put(snapshot(sims=[{"nid": 24, "name": "N001_User00011 - Don", "p": person(), "m": {}}],
+                          clock={"0": 17, "38": -5, "39": 1, "46": 1, "47": 5000, "42": 7}))
+        v = live.for_hood(live.read(self.tmp), 3, lambda k: HOOD)
+        self.assertEqual(v["home"], {}, "nothing that doesn't make sense")
+        self.assertNotIn("role", v["sims"]["aaaa0001"])
 
     def test_clock_text(self):
         self.assertEqual(live.clock_text({0: 0, 5: 7})["text"], "12:07 am")
@@ -851,7 +864,7 @@ class BridgeEventsTest(unittest.TestCase):
         """A Sim at work: every object is asked again for the first 10 passes, then only every 10th."""
         self.want("every 5\nkeep 1 24 22 77\n")    # 77 isn't on the lot
         self.fire("lot")
-        self.frames(5 + 30 * 30)             # about 30 passes
+        self.frames(5 + 30 * 10)             # about 30 passes (one every 10 s since bridge 15)
         d = self.live_json()
         self.assertGreaterEqual(d["scan"]["n"], 29)
         self.assertEqual(d["scan"]["missing"], [77])
@@ -868,11 +881,11 @@ class BridgeEventsTest(unittest.TestCase):
         self.assertIn(1, [x["nid"] for x in self.live_json()["sims"]])
         self.world_tiles = {(3, 4): [49, 300, 500]}  # Mortimer is busy off the tiles from now on
         self.away.add(197)
-        self.frames(11)                      # two jobs or so without an answer
+        self.frames(9)                       # a few jobs without an answer (fewer than 6)
         self.away.discard(197)
         self.frames(6)
         self.assertIn(1, [x["nid"] for x in self.live_json()["sims"]], "still known")
-        self.away.add(197)                   # gone for good: dropped after 3 jobs
+        self.away.add(197)                   # gone for good: dropped after 6 jobs
         self.frames(30)
         self.assertNotIn(1, [x["nid"] for x in self.live_json()["sims"]])
 
@@ -975,6 +988,16 @@ class BridgeEventsTest(unittest.TestCase):
         self.fire("lot")
         self.frames(12)
         self.assertNotIn("weather", self.live_json(), "no Seasons, no weather")
+
+    def test_quicker_readings_and_passes(self):
+        """Bridge 15: a reading every 2 s once the game is quick (it speeds back up after slowing), and a pass over the
+        lot every 10 s, with the same per-frame limits."""
+        self.want("every 5" + chr(10))
+        self.fire("lot")
+        self.frames(60)
+        d = self.live_json()
+        self.assertEqual(d["every"], 2, "back to every 2 s: the fixed test clock makes each share cheap")
+        self.assertGreaterEqual(d["scan"]["n"], 5, "a pass every 10 s")
 
     def test_paused_keeps_the_last_reading_fresh(self):
         """Bridge 10 (owner, 5 Dec 2026): while paused nothing was written, so after 30 s the tracker took the lot as

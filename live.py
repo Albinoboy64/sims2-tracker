@@ -49,6 +49,9 @@ G_HOUR, G_DAY, G_MINUTE, G_MONTH, G_YEAR, G_FAMILY, G_HOUSE = 0, 1, 5, 7, 8, 9, 
 G_SPEED, G_PAUSED, G_WEEKDAY, G_HOOD = 16, 17, 34, 40
 G_SELECTED = 3        # "Selected Person ID": the object id of the Sim the player has selected (bridge 12)
 I_AGE = 58            # the life stage code (sims2data.AGES), to leave out a Sim who grew up since the save
+# bridge 15: free will, utility bills (energy, water), whether Sims age, lot value and objects' value (x 1000 + rest)
+G_FREE_WILL, G_BILL_POWER, G_BILL_WATER, G_AGEING = 30, 38, 39, 42
+G_LOT_DIV, G_LOT_MOD, G_OBJ_DIV, G_OBJ_MOD = 46, 47, 48, 49
 G_BUDGET_MOD, G_BUDGET_DIV = 13, 14   # the played household's money: div x 10,000 + mod (bridge 13; the Grunts' 7,225)
 # Seasons' weather by the game's own names (bridge 13); anything else is dropped. Fall is shown as Autumn.
 WEATHER = {"season": {"Spring": "Spring", "Summer": "Summer", "Fall": "Autumn", "Winter": "Winter"},
@@ -199,6 +202,9 @@ def sim_fields(person, motives, saved=None):
                           if 0 < person[I_HOBBY + i] <= 1000}
     if all(I_INTERESTS + i in person for i in range(len(sd.INTERESTS))):
         out["interests"] = [round(min(max(person[I_INTERESTS + i], 0), 1000) / 100, 1) for i in range(len(sd.INTERESTS))]
+    role = sd.NPC_ROLES.get(person.get(155)) if person.get(155) else None
+    if role:
+        out["role"] = role   # a service Sim's job (the maid, the mail carrier...), as the save reader names it
     if motives:
         out["needs"] = {k: max(-100, min(100, _s16(motives[i]))) for k, i in NEEDS if i in motives}
         if MOOD in motives:
@@ -226,7 +232,7 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
     out = {"hood": key if h else None, "where": snap["where"], "age": round(snap["age"], 1), "ms": snap["ms"],
            "clock": clock_text(snap["clock"]), "sims": {}, "rels": [], "new": [], "household": None, "lot": None,
            "lot_id": None, "area": None, "unseen": [], "changes": {}, "days_since_save": None,
-           "selected": None, "funds": None, "weather": snap.get("weather") or {}}
+           "selected": None, "funds": None, "weather": snap.get("weather") or {}, "home": home(snap["clock"])}
     if not h:
         return out
     by_nid = {s.get("instance"): s for s in h["sims"]}
@@ -328,6 +334,24 @@ def changes(view, by_guid, saved_rels, most=3):
     for a, rows in moved.items():
         rows.sort(key=lambda r: -abs(r[1]))
         out.setdefault(a, {})["rels"] = rows[:most]
+    return out
+
+
+def home(clock):
+    """The lot and game settings from bridge 15's clock: {"bills": [energy, water], "lot_value", "objects_value",
+    "free_will", "ageing"}, each only if the game gave it (and it makes sense)."""
+    out = {}
+    pw, wa = clock.get(G_BILL_POWER), clock.get(G_BILL_WATER)
+    if pw is not None and wa is not None and 0 <= pw < 1_000_000 and 0 <= wa < 1_000_000:
+        out["bills"] = [pw, wa]
+    for key, div, mod in (("lot_value", G_LOT_DIV, G_LOT_MOD), ("objects_value", G_OBJ_DIV, G_OBJ_MOD)):
+        d, m = clock.get(div), clock.get(mod)
+        if d is not None and m is not None and 0 <= d < 1_000_000 and 0 <= m < 1000:
+            out[key] = d * 1000 + m
+    if clock.get(G_FREE_WILL) is not None:
+        out["free_will"] = clock[G_FREE_WILL]
+    if clock.get(G_AGEING) in (0, 1):
+        out["ageing"] = bool(clock[G_AGEING])
     return out
 
 

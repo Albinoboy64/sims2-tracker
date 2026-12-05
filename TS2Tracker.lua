@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 14).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 15).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -42,9 +42,14 @@
 -- Bridge 14 (audit after 7.51): while paused or building, the held reading also takes the selected Sim and the money
 -- just read (globals, like paused and mode), so picking another Sim or buying something shows straight away; and
 -- the temperature isn't asked any more (nothing used it).
+-- Bridge 15: quicker, with the same per-frame limits. The Sims are read every 2 seconds (was 5) and the lot looked
+-- over every 10 (was 30): in game a whole pass over the Grunts' lot took about 1 ms, spread over frames. The bridge
+-- already slowed itself down when a frame's share took long; now it also speeds back up, a second at a time, once
+-- its share is small again. Also read: the household's utility bills (globals 38, 39), the lot's value and its
+-- objects' value (46-49, in thousands and the rest), free will (30) and whether Sims age (42).
 if TS2Extender == nil then return end
 
-local BRIDGE = 14
+local BRIDGE = 15
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -62,17 +67,18 @@ local PERSON = {2, 3, 5, 6, 7, 9, 10, 11, 12, 15, 17, 18, 31, 46, 58, 63, 82, 91
                 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141,
                 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 216, 217, 228, 155, 80, 166}
 local NPERSON = 57
--- Clock and place: hour 0, day 1, selected Sim 3 (bridge 12), minute 5, money 13 and 14 (bridge 13), month 7, year 8, family 9, house 10, speed 16, paused 17,
+-- Clock and place: hour 0, day 1, selected Sim 3 (bridge 12), minute 5, money 13 and 14 (bridge 13), free will 30,
+-- utility bills 38 and 39, ageing 42, lot value 46 and 47, objects' value 48 and 49 (bridge 15), month 7, year 8, family 9, house 10, speed 16, paused 17,
 -- mode 19, days running 28, day of week 34, neighbourhood 40.
-local GLOBALS = {0, 1, 3, 5, 7, 8, 9, 10, 13, 14, 16, 17, 19, 28, 34, 40}
-local NGLOBALS = 16
+local GLOBALS = {0, 1, 3, 5, 7, 8, 9, 10, 13, 14, 16, 17, 19, 28, 30, 34, 38, 39, 40, 42, 46, 47, 48, 49}
+local NGLOBALS = 24
 local NID = 31
 local ASP, AGE, NPC_TYPE, SHRINK, ACT = 46, 58, 155, 32, 80   -- the Sim Shrink's NPC type (game test, 2026-12-02)
 -- real aspirations (not none, not Grow Up 64) and the ages that count (teen 16, adult 19, elder 51, young adult 64)
 local REAL_ASP = {[1] = true, [2] = true, [4] = true, [8] = true, [16] = true, [32] = true, [128] = true, [256] = true}
 local GROWN = {[16] = true, [19] = true, [51] = true, [64] = true}
 
-local every, since_lot, next_live, next_scan, next_want = 5, nil, 0, 0, 0
+local every, since_lot, next_live, next_scan, next_want = 2, nil, 0, 0, 0   -- (every: seconds between readings)
 local sims, nsims, notsim = {}, 0, {}     -- object id -> neighbour id (Sims on this lot); objects that aren't Sims
 local people0, npeople0 = {}, 0           -- people with no neighbour id on this lot (a Shrink can be one): asked again each scan
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
@@ -438,10 +444,11 @@ local function job_sim(J, id)
   local now_nid = ask(GetPersonData, id, NID)
   J.left = J.left - 1
   if type(now_nid) ~= "number" or now_nid ~= nid then
-    -- a household Sim that didn't answer stays known for 3 jobs in a row (busy, or the lot settling), so it needn't
-    -- be found on a tile again: Sims busy with something aren't always on one (bridge 8)
+    -- a household Sim that didn't answer stays known for 6 jobs in a row (busy, or the lot settling), so it needn't
+    -- be found on a tile again: Sims busy with something aren't always on one (bridge 8; 6 since bridge 15's quicker
+    -- jobs, so still about 12 seconds or more)
     local m = missed[id] or 0
-    if now_nid == nil and keep_want[nid] and m < 3 then missed[id] = m + 1; return end
+    if now_nid == nil and keep_want[nid] and m < 6 then missed[id] = m + 1; return end
     missed[id] = nil
     sims[id] = nil; nsims = nsims - 1        -- gone from the lot (or the id now belongs to something else)
     return
@@ -571,7 +578,8 @@ local function job_write(J)
     end
   end
   -- a slow game (even a frame's share took long): ask less often, so play stays smooth
-  if J.max > 2 * MS_BUDGET and every < 30 then every = every + 5 end
+  if J.max > 2 * MS_BUDGET and every < 30 then every = every + 5
+  elseif J.max < MS_BUDGET / 2 and every > 2 then every = every - 1 end   -- quick again once it's cheap (bridge 15)
   hold = {',"scan":' .. scan_json() .. ',"every":' .. int(every) .. ',"ms":' .. num(J.ms)
     .. ',"job":{"slices":' .. int(J.slices) .. ',"max":' .. num(J.max) .. ',"tries":' .. int(J.tries) .. '}'
     .. ',"frame_max":' .. num(fmax * 1000), g, weather_json(ask(GetSimulatorGlobal, 10)) .. ',"sims":[' .. J.list .. '],"rels":[' .. J.rels .. ']}'}
@@ -684,7 +692,7 @@ if Delegates ~= nil then
       if not ok then scan_err = string.sub(tostring(done), 1, 200); done = true end
       sliced = true
       if done or pass_slices >= 400 then   -- (400 slices: a lot that never ends isn't looked at for ever)
-        scanning, next_scan = false, since_lot + 30
+        scanning, next_scan = false, since_lot + 10   -- (bridge 15: was 30; a pass costs about 1 ms in all)
         last_pass = {pass_ms, pass_max, pass_slices, pass_tiles, pass_seen}
         end_pass()
       end

@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.52"
+VERSION = "7.53"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -1378,6 +1378,9 @@ class App:
         self.modinstall = modinstall.Installer(watcher.data_dir) if watcher is not None else None
         self.mods_lock = threading.Lock()
         self.live_hoods = {}   # hood -> (save stamp, stored neighborhood): live data from the game is matched to it
+        # hood -> the household's last time on a lot, as Live last saw it (for Today's "Last time on the lot", 7.53);
+        # kept while the tracker runs
+        self.last_visit = {}
         self.challenge_hoods = {}   # hood -> ((save stamp, last game event), (sims, families, History rows)) for challenges
         self.client_logged = [0, time.time()]   # page errors written to the log this hour (at most 100)
         self.cache_lock = threading.Lock()
@@ -1757,11 +1760,15 @@ class Handler(BaseHTTPRequestHandler):
             view["restart"] = bridge.needs_restart(inst["path"], snap.get("bridge"))
             # when this lot was loaded (real time), for the turn timer (7.49)
             view["lot_since"] = next((e["t"] for e in reversed(bridge.read_sessions(inst["path"])) if e.get("event") == "lot_loaded"), None)
+            if view["hood"] and view.get("household"):   # the latest reading of this visit, for Today once it's over
+                self.app.last_visit[view["hood"]] = {
+                    "household": view["household"], "lot": view.get("lot"), "since": view["lot_since"], "until": time.time(),
+                    "days": view.get("days_since_save"), "funds": view.get("funds"), "changes": view.get("changes") or {}}
             if view["hood"]:
                 try:
                     # the bridge slows down by itself on a big lot: want.txt keeps its pace (audit EX7)
                     h = self._live_hood(view["hood"])
-                    live.write_want(inst["path"], live.want_pairs(view, h), every=min(25, max(5, snap.get("every") or 5)),
+                    live.write_want(inst["path"], live.want_pairs(view, h), every=min(25, max(2, snap.get("every") or 2)),
                                     keep=live.want_keep(view, h))
                 except OSError:
                     log.warning("Couldn't write the bridge's want.txt")
@@ -2978,7 +2985,7 @@ class Handler(BaseHTTPRequestHandler):
                                         "data": os.path.abspath(self.store.path), "instances": self.store.instances(),
                                         "packs": self._packs(), "pack_list": discovery.PACKS, "playing": self._playing()})
             if path == "/api/live":   # the Sims on the lot being played, read through the tracker bridge (live.py)
-                return self._send(200, {"live": self._live()})
+                return self._send(200, {"live": self._live(), "last": self.app.last_visit})
             if path == "/api/hoods":
                 insts = {i["id"]: i for i in self.store.instances()}
                 for i in insts.values():   # which edition and store plays each game folder (for its label)

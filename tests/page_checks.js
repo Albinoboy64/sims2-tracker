@@ -1450,8 +1450,8 @@
         const t = q("#dBody").textContent;   // no game here) can clear the pretend data (it did once, under a busy build)
         ok(q("#dBody .live-asp"), "the aspiration meter");
         ok(/1,500 Reward points/.test(t), "Reward points");
-        ok(/Since the last save:.*Cooking \+1/.test(t) && t.includes(`${b.first} +12`), "changes since the save: " + (q("#dBody .live-changes")?.textContent || "none"));
-        ok(/On this lot\s*10 min/.test(t), "how long on the lot");
+        ok(/Since the last save:.*Cooking \+1/.test(t) && t.includes(`relationship with ${b.first} +12`), "changes since the save: " + (q("#dBody .live-changes")?.textContent || "none"));
+        ok(/Time on the lot\s*10 min/.test(t), "how long on the lot");
         const rf = rot().fams?.[f.id];   // the round's saved days plus those since the save, against the turn length
         if (rf) {
           const keep = {target: rf.target, round_days: rf.round_days, in: rf.in};
@@ -1479,8 +1479,8 @@
         openPanel({kind: "live"});   // read straight away (see the 7.49 check)
         const cards = qa("#dBody .live-sim");
         ok(cards[0]?.classList.contains("selected") && /Selected/.test(cards[0].textContent) && cards[0].textContent.includes(b.first), "the selected Sim first, tagged");
-        ok(/Using: Bed/.test(cards[0].textContent) && !/on their own/.test(cards[0].textContent), "what they're using");
-        ok(cards[1]?.textContent.includes(`With ${b.first} (on their own)`), "who they're with, chosen themselves: " + (cards[1]?.textContent.slice(0, 120) || ""));
+        ok(/Using: Bed/.test(cards[0].textContent) && !/free will/.test(cards[0].textContent), "what they're using");
+        ok(cards[1]?.textContent.includes(`With ${b.first} · free will`), "who they're with, chosen themselves: " + (cards[1]?.textContent.slice(0, 120) || ""));
       } finally { liveNow = was; liveChanged(); }
       await closeAll();
     });
@@ -1500,6 +1500,37 @@
         renderPanel();
         ok(!/Money|Weather/.test(q("#dBody .facts").textContent), "nothing when the game doesn't say");
       } finally { liveNow = was; liveChanged(); }
+      await closeAll();
+    });
+
+    await check("7.53: Live's warnings, visitors by job, bills, lot value and settings; Today's last time on the lot", async () => {
+      await closeAll();
+      const f = data.families.find(x => x.household && x.lot && x.members.length >= 2), was = liveNow, wasLast = lastVisits;
+      const [a, b] = f.members.map(g => data.sims.find(s => s.guid === g)).filter(Boolean);
+      const v = data.sims.find(x => !f.members.includes(x.guid) && !x.dead);
+      try {
+        liveNow = {hood: current, household: {id: f.id, name: f.name}, lot_id: f.lot, rels: [], unseen: [],
+                   sims: {[a.guid]: {needs: {hunger: -80, bladder: -70, fun: 10}, mood: -20, performance: -60},
+                          [b.guid]: {needs: {hunger: 30}, mood: -70},
+                          [v.guid]: {needs: {hunger: 30}, mood: 10, visitor: true, role: "Maid"}},
+                   home: {bills: [401, 25], lot_value: 8800, objects_value: 23452, ageing: false, free_will: 0}};
+        openPanel({kind: "live"});   // read straight away (see the 7.49 check)
+        const t = q("#dBody").textContent, warn = q("#dBody .live-warn")?.textContent || "";
+        ok(warn.includes(`${a.first}: hunger and bladder very low`) && warn.includes(`${b.first} is in a very bad mood`) && warn.includes(`${a.first}'s job performance is low`), "the warnings: " + warn);
+        ok(!warn.includes(v.first), "visitors aren't warned about");
+        ok(/Sims here\s*2 \+ 1 visitor/.test(t), "the head count");
+        const vis = q("#dBody .live-visitor");
+        ok(q("#dBody .live-vis-head") && vis && /Maid/.test(vis.textContent) && !vis.querySelector(".bars"), "visitors in their own section, by job, without need bars");
+        ok(/Bills\s*§401 power · §25 water/.test(t) && /Lot value\s*§8,800\s*\+ §23,452 of objects/.test(t), "bills and the lot's value");
+        ok(/Ageing is off/.test(t) && /Free will is off/.test(t), "the settings notes");
+        liveNow = null;
+        lastVisits = {[current]: {household: {id: f.id, name: f.name}, lot: "Home", since: Date.now() / 1000 - 3000, until: Date.now() / 1000 - 60,
+                                  days: 2, funds: {now: 900, saved: 400}, changes: {[a.guid]: {skills: {cooking: 1}}}}};
+        openPanel({kind: "today"});   // drawn at once from what the page knows
+        const card = [...qa("#dBody .today-card")].find(c => /Last time on the lot/.test(c.textContent));
+        ok(card.textContent.includes(`The ${f.name} household`) && /2 Sim days/.test(card.textContent) && /\+§500/.test(card.textContent)
+           && card.textContent.includes(`${a.first}: Cooking +1`), "what it says: " + card.textContent.slice(0, 220));
+      } finally { liveNow = was; lastVisits = wasLast; liveChanged(); }
       await closeAll();
     });
 

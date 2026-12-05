@@ -654,7 +654,7 @@ class ServerTests(TempCase):
                            "families": [{"id": 1, "name": "Goth", "lot": 11, "funds": 5, "household": True, "members": ["0000a001", "0000a002"]}],
                            "sims": [sim("0000a001", 1, "Mortimer"), sim("0000a002", 15, "Cassandra"), sim("0000a003", 40, "Bella")],
                            "rels": [["0000a001", "0000a003", 50, 80, 8, 0]], "lots": [{"id": 11, "name": "165 Sim Lane", "area": ""}]})
-        self.assertEqual(self.req("GET", "/api/live")[1], {"live": None})   # no bridge
+        self.assertEqual(self.req("GET", "/api/live")[1], {"live": None, "last": {}})   # no bridge
         folder = os.path.join(self.game, "TS2Tracker")
         os.makedirs(folder)
         with open(os.path.join(folder, "live.json"), "w") as f:
@@ -669,10 +669,13 @@ class ServerTests(TempCase):
         self.assertEqual(v["sims"]["0000a001"]["mood"], 10)
         self.assertEqual(v["rels"], [["0000a001", "0000a002", 47, 15, 0]])
         with open(os.path.join(folder, "want.txt"), encoding="ascii") as f:
-            self.assertEqual(f.read(), "every 5\npairs 1 40\nkeep 1 15\n")   # 7.31: the Goths come first on a full lot
+            self.assertEqual(f.read(), "every 2\npairs 1 40\nkeep 1 15\n")   # 7.31: Goths first on a full lot; 7.53: every 2 s
         self.assertEqual(self.req("GET", "/api/live", headers={"Host": "evil.example"})[0], 403)
         os.utime(os.path.join(folder, "live.json"), (1, 1))   # an old file: the game has left the lot
-        self.assertEqual(self.req("GET", "/api/live")[1], {"live": None})
+        body = self.req("GET", "/api/live")[1]
+        self.assertIsNone(body["live"])
+        last = body["last"][self.home]   # 7.53: the last time on the lot stays, for Today
+        self.assertEqual((last["household"]["name"], last["lot"]), ("Goth", "165 Sim Lane"))
 
 
     def challenge_hood(self):

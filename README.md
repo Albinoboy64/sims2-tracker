@@ -502,7 +502,17 @@ shows its description, and Lots shows the neighbourhood's own story.
   the difference since the last save, and with Seasons the **Weather**: the season
   and any rain, snow or hail on the lot. The weather hasn't been checked in the game.
   A Sim who grew up since the save is left out of the turn's Sim days, since their
-  age bar started again (since 7.52).
+  age bar started again (since 7.52). Since 7.53 Live starts with **Needs you**:
+  a need or mood in the red, someone growing up tomorrow, or job performance
+  falling (the household's own Sims only). Then the lot at a glance (game time,
+  weather, Sims here, this turn, time on the lot, money, bills, the lot's value),
+  a note when ageing or free will is off, the household, **Visitors** named by
+  their job (Maid, Mail Carrier, Sim Shrink...), and anyone not seen on the lot.
+  "Free will" after what a Sim is doing means they chose it themselves. Live
+  updates every couple of seconds. After you leave a lot, Today shows **Last time
+  on the lot**: how long, the Sim days, the money and what changed, as Live last
+  saw it (kept while the tracker is open; the bills and lot value aren't checked
+  in the game yet).
   An older Live link gets an **Update the Live link**
   button in Game mods. The game loads the Live link only when it starts, so after
   updating with the game open, a message asks you to restart the game (since
@@ -1198,6 +1208,14 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   temperature isn't asked any more. Each WeatherInfo function is asked with the lot
   number first, then as a method; if the game's functions are methods that ignore
   a wrong first value, the first answer could be wrong, which only the game can show.
+  Bridge 15 (7.53): readings every 2 seconds (was 5; the tracker used to hold it to
+  5 or more) and a pass over the lot every 10 (was 30), with the same limits per
+  frame (about 2 ms and 600 questions); a pass over the Grunts' lot took about 1 ms
+  in all in the game. The bridge already slowed itself when a frame's share went past
+  4 ms; it now speeds back up a second at a time once the share is under 1 ms. A
+  household Sim that doesn't answer is kept for 6 readings (was 3), still about 12
+  seconds or more. Also in the clock: free will (30), the utility bills (38, 39),
+  ageing (42), the lot's value (46, 47) and its objects' value (48, 49).
   Bridge 5 (7.31) reads a
   `keep` line in `want.txt`: the neighbour ids of the household being played
   (simulator global 9), which on a lot already holding 40 Sims take the place of
