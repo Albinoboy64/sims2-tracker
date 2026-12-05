@@ -1446,9 +1446,9 @@
         liveNow = {hood: current, household: {id: f.id, name: f.name}, lot_id: f.lot, rels: [], unseen: [],
                    sims: {[a.guid]: {needs: {hunger: 10}, asp_meter: 40, asp_points: 1500}, [b.guid]: {needs: {hunger: 50}}},
                    changes: {[a.guid]: {skills: {cooking: 1}, rels: [[b.guid, 12]]}}, days_since_save: 2, lot_since: Date.now() / 1000 - 600};
-        openPanel({kind: "live"});
-        await until(() => q("#dBody .live-asp"), "the aspiration meter");
-        const t = q("#dBody").textContent;
+        openPanel({kind: "live"});   // drawn at once; read straight away, before the page's own Live poll (every 3 s,
+        const t = q("#dBody").textContent;   // no game here) can clear the pretend data (it did once, under a busy build)
+        ok(q("#dBody .live-asp"), "the aspiration meter");
         ok(/1,500 Reward points/.test(t), "Reward points");
         ok(/Since the last save:.*Cooking \+1/.test(t) && t.includes(`${b.first} +12`), "changes since the save: " + (q("#dBody .live-changes")?.textContent || "none"));
         ok(/On this lot\s*10 min/.test(t), "how long on the lot");
@@ -1461,8 +1461,12 @@
     await check("7.48: updating the Live link with the game open asks for a restart", async () => {
       await closeAll();
       const real = window.api, was = fbState[current], wasOpen = gameOpen, wasLive = liveNow;
-      window.api = async (path, body) => (path === "/api/gamemods" && body?.action === "bridge")
-        ? {...(was || {}), install: was?.install || {}, extender: true, bridge: {installed: true, current: true}} : real(path, body);
+      window.api = async (path, body) => {   // the game "open" for the whole check: the page's own status checks agree
+        if (path === "/api/gamemods" && body?.action === "bridge") return {...(was || {}), install: was?.install || {}, extender: true, bridge: {installed: true, current: true}};
+        const r = await real(path, body);
+        if (/\/stamp$/.test(path) && r && typeof r === "object") r.game = true;
+        return r;
+      };
       try {
         liveNow = null; gameOpen = true;
         fbState[current] = {...(was || {}), install: was?.install || {name: "Test"}, extender: true, blocked: null, bridge: {installed: true, current: false}};
