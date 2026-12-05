@@ -1367,6 +1367,11 @@ tr:hover .lk, .lk:focus-visible { opacity: .85; }
 tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .hh-add:hover { background: var(--accent-soft); color: var(--accent-strong); }
 #grid tr.hh > th { text-align: left; }
+#grid tr.hh.playing > * { background: color-mix(in srgb, var(--accent) 22%, var(--hh)); }
+#grid tbody tr.playing:not(.hh) td:first-child { box-shadow: inset 3px 0 var(--accent); }
+.play-tag { gap: 6px; border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.play-tag .live-dot { margin: 0; background: currentColor; }
+.rail-home { margin-bottom: 4px; }
 
 /* ---- R3: the frame ---- */
 .view-panel { width: 280px; }
@@ -1641,6 +1646,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
       <button class="sw-btn" id="switchBtn" type="button" aria-expanded="false" aria-controls="swPanel" title="Switch neighbourhood or game folder"><span class="sw-img" id="swImg"><span class="ph"></span></span><span class="sw-txt"><b id="swName">Neighbourhood</b><small id="swSub"></small></span><span class="ic-slot sw-chev" data-ic="chevron_down" aria-hidden="true"></span></button>
       <button class="rail-icon" id="railFold" type="button" title="Fold the side bar to icons" aria-label="Fold the side bar" aria-pressed="false"><span class="ic-slot" data-ic="chevron_left" aria-hidden="true"></span></button>
     </div>
+    <button class="rail-item rail-home" id="homeBtn" type="button" title="Close what's open and go back to the table of Sims"><span class="ic-slot" data-ic="home" aria-hidden="true"></span><span class="lbl">Main screen</span></button>
     <div class="rail-group" role="group" aria-label="Playing"><div class="rail-head" aria-hidden="true">Playing</div>
       <button class="rail-item" id="todayBtn" type="button" title="Playing now, up next, birthdays soon and anything worth a look"><span class="ic-slot" data-ic="calendar" aria-hidden="true"></span><span class="lbl">Today</span><kbd aria-hidden="true">Y</kbd></button>
       <button class="rail-item" id="liveBtn" type="button" title="Live: your Sims' mood and needs while you play a lot (L)"><span class="ic-slot" data-ic="live" aria-hidden="true"></span><span class="lbl">Live</span><span class="live-state" aria-hidden="true"></span><kbd aria-hidden="true">L</kbd></button>
@@ -2060,6 +2066,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.44", ["The household you're playing is highlighted in the table, with a Playing now tag that opens Live.",
+            "Clicking a side bar button again (or pressing its key again) closes what it opened.",
+            "Main screen, at the top of the side bar, closes everything and goes back to the table."],
+    [{go: () => { closeAllViews(); closePanel(); }, at: "#homeBtn", title: "Main screen", text: "Closes whatever is open and brings you back to the table. Clicking a side bar button a second time closes it too."}]],
   ["7.43", ["Live no longer misses household Sims who were on the lot from the start. The Live link keeps looking for anyone in the household it hasn't found yet. Press “Update the Live link” once to get it.",
             "Live lists household Sims it can't see on the lot (at work or school, or not found yet) under “Not seen on the lot”, and marks everyone outside the household as visiting, townies too."],
     []],
@@ -3785,7 +3795,7 @@ function renderInner(flashChanges) {
     next.set(fkey, String(fam.funds));
     const fundsFlash = isChanged(fkey, String(fam.funds)) ? " changed" : "";
     const pos = real ? (rot().order || []).indexOf(fam.id) + 1 : 0;
-    html += `<tr class="hh"><th scope="rowgroup" colspan="${fundsAt >= 1 ? fundsAt : C.length}"><span class="hh-lead">`
+    html += `<tr class="hh"${real ? ` data-fam="${fam.id}"` : ""}><th scope="rowgroup" colspan="${fundsAt >= 1 ? fundsAt : C.length}"><span class="hh-lead">`
       + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open="${fam.id}" title="Number ${pos} in your rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn finished this round" : ""}. Click to see them in Rotation.">${pos}</button>` : "")
       + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name)}</button>`
                                      : `<span class="hh-name">${esc(fam.name)}</span>`) + `</span>`
@@ -3801,7 +3811,7 @@ function renderInner(flashChanges) {
       + (fundsAt >= 1 ? `</th><td class="num${fundsFlash}">${real ? money(fam.funds) : ""}</td>` + (C.length - fundsAt - 1 > 0 ? `<td colspan="${C.length - fundsAt - 1}"></td>` : "")
                       : `${real ? ` <span class="hh-meta">· ${money(fam.funds)}</span>` : ""}</th>`) + `</tr>`;
     for (const s of sortSims(shown)) {
-      html += `<tr class="${s.dead || s.gone ? "dim" : ""}">` + C.map(([key, , kind]) => {
+      html += `<tr class="${s.dead || s.gone ? "dim" : ""}"${real ? ` data-fam="${fam.id}"` : ""}>` + C.map(([key, , kind]) => {
         if (key.startsWith("sk_")) { const v = s.skills?.[key.slice(3)]; if (v == null) return `<td class="sk"></td>`;
           const p = skillPts(v); return `<td class="sk${p >= 10 ? " max" : p ? " some" : ""}" title="${esc(v)}">${p}</td>`; }
         if (key === "asp_points") return `<td class="num">${s.asp_points ? s.asp_points.toLocaleString() : ""}</td>`;
@@ -3835,6 +3845,21 @@ function renderInner(flashChanges) {
   requestAnimationFrame(() => typeof updateEdges === "function" && updateEdges());
   $("#grid tbody").innerHTML = html || `<tr><td colspan="${C.length}"><div class="empty">`
     + (q ? `<h2>No Sims match “${esc(q)}”</h2>Try another word${$("#elsewhere") && !$("#elsewhere").hidden ? ", or see the matches in your other neighbourhoods above" : ""}. <button class="btn small" type="button" data-clear-search>Clear search</button>` : `<h2>Nobody to show</h2>Try turning on more groups under <b>Show ▾</b>.`) + `</div></td></tr>`;
+  markPlaying();
+}
+/* The household being played in the game (Live link), highlighted in the table with a Playing now tag. Changed on
+   the rows already there, so the table isn't drawn again while you're using it. */
+const playingFam = () => liveNow?.household && liveNow.hood === current ? liveNow.household.id : null;
+function markPlaying() {
+  const body = $("#grid tbody"), id = playingFam();
+  if (!body) return;
+  for (const tr of body.querySelectorAll("tr.playing")) if (+tr.dataset.fam !== id) tr.classList.remove("playing");
+  for (const t of body.querySelectorAll(".play-tag")) if (+t.closest("tr").dataset.fam !== id) t.remove();
+  if (id == null) return;
+  for (const tr of body.querySelectorAll(`tr[data-fam="${id}"]`)) tr.classList.add("playing");
+  const lead = body.querySelector(`tr.hh[data-fam="${id}"] .hh-lead`);
+  if (lead && !lead.querySelector(".play-tag"))
+    lead.insertAdjacentHTML("beforeend", `<button class="tag play-tag" type="button" data-open-live title="You're playing this household now. Click for Live."><span class="live-dot" aria-hidden="true"></span>Playing now</button>`);
 }
 function cell(s, key, v, flashChanges, next) {
   const id = s.guid + ":" + key;
@@ -4238,6 +4263,7 @@ $("#jumpPlay").onclick = async () => {
 };
 function liveRail() {
   jumpUpdate();
+  markPlaying();
   const btn = $("#liveBtn");
   if (!btn) return;
   const s = liveState();
@@ -11410,10 +11436,17 @@ document.addEventListener("click", e => { if (!$("#exportMenu").hidden && !e.tar
 const KIND_BTN = {legacy: "chalBtn", today: "todayBtn", live: "liveBtn", rotation: "rotBtn", birthdays: "bdayBtn", recent: "recentBtn", challenge: "chalBtn", rels: "relBtn",
   baby: "babyBtn", faces: "facesBtn", match: "partnerBtn", pictures: "picsBtn", guides: "guidesBtn", lots: "mapBtn", famous: "guidesBtn",
   health: "healthBtn", versions: "verBtn", settings: "settingsBtn", help: "helpBtn"};
+const VIEW_BTN = {map: "mapBtn", tree: "treeBtn", stats: "statsBtn", cc: "ccBtn"};
 function syncRail() {
   for (const el of $("#rail").querySelectorAll(".rail-tabs")) el.remove();
-  for (const el of $("#rail").querySelectorAll('[aria-current="page"]')) el.removeAttribute("aria-current");
-  const btn = panel && document.getElementById(KIND_BTN[panel.kind]);
+  for (const el of document.querySelectorAll('#rail [aria-current="page"], .top-tools [aria-current="page"]')) el.removeAttribute("aria-current");
+  const view = openView();
+  if (!panel) {   // a full view (map, tree, Stats, Custom content), or the main screen
+    const vb = view ? document.getElementById(VIEW_BTN[view.view]) : $("#homeBtn");
+    vb?.setAttribute("aria-current", "page");
+    return;
+  }
+  const btn = document.getElementById(KIND_BTN[panel.kind]);
   if (!btn) return;
   btn.setAttribute("aria-current", "page");
   if (panel.kind === "lots") {   // Lots is listed with the map
@@ -11424,6 +11457,24 @@ function syncRail() {
   if (tabs.length < 2 || !btn.classList.contains("rail-item")) return;
   btn.insertAdjacentHTML("afterend", `<div class="rail-tabs">${tabs.map(t => `<button type="button" class="rail-tab" data-rtab="${esc(t.dataset.tab)}"${t.getAttribute("aria-selected") === "true" ? ' aria-current="true"' : ""}>${esc(t.textContent)}</button>`).join("")}</div>`);
 }
+/* What a side bar button has open now ("panel" or a full view's name), so a second click closes it. */
+function openBy(id) {
+  if (panel) return KIND_BTN[panel.kind] === id && panel.kind !== "lots" ? "panel" : null;   // (Map opens the map from Lots)
+  const v = openView();
+  return v && VIEW_BTN[v.view] === id ? v.view : null;
+}
+function goHome() { closePanel(); if (!panel) closeAllViews(); }   // (a window with unsaved typing asks first)
+$("#homeBtn").onclick = goHome;
+document.addEventListener("click", e => {   // before the button's own handler: clicking what's open closes it
+  const b = e.target.closest("#rail .rail-item, .top-tools .rail-icon");
+  if (!b || b.id === "homeBtn") return;
+  const what = openBy(b.id);
+  if (!what) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (what === "panel") closePanel(); else closeAllViews();
+}, true);
+for (const id of ["mapview", "treeview", "statsview", "ccview"])   // full views open and close in many places
+  new MutationObserver(() => syncRail()).observe(document.getElementById(id), {attributes: true, attributeFilter: ["class"]});
 $("#rail").addEventListener("click", e => {
   if (e.target.closest('[data-rgo="map"]')) { closePanel(); return $("#mapBtn").click(); }
   const t = e.target.closest("[data-rtab]");

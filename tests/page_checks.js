@@ -728,7 +728,7 @@
 
     await check("R7: every side bar tool closes with Esc and puts focus back on its button", async () => {
       await closeAll();
-      const skip = new Set(["railFold"]);   // the fold button
+      const skip = new Set(["railFold", "homeBtn"]);   // the fold button, and Main screen (it only closes things)
       const items = qa("#rail .rail-item, .top-tools .rail-icon").filter(b => /Btn$/.test(b.id) && b.getClientRects().length && !skip.has(b.id) && !b.closest("[hidden]"));
       ok(items.length >= 15, `only ${items.length} side bar tools found`);
       for (const b of items) {
@@ -1398,6 +1398,43 @@
         liveNow = {...liveNow, hood: "not a neighbourhood"}; liveChanged();
         ok(q("#jumpPlay").hidden, "it offers a neighbourhood the tracker doesn't know");
       } finally { liveNow = was; liveChanged(); }
+      await closeAll();
+    });
+
+    await check("7.44: the household being played is highlighted in the table", async () => {
+      await closeAll();
+      const f = data.families.find(x => x.household && x.lot && x.members.length), was = liveNow;
+      try {
+        liveNow = {hood: current, household: {id: f.id, name: f.name}, lot: "Home", lot_id: f.lot, area: "", sims: {}};
+        liveChanged();
+        const hh = q(`#grid tr.hh[data-fam="${f.id}"]`);
+        ok(hh?.classList.contains("playing") && hh.querySelector(".play-tag"), "the household's row is highlighted with a tag");
+        ok([...document.querySelectorAll("#grid tr.playing")].every(tr => +tr.dataset.fam === f.id), "only that household");
+        render();
+        ok(q(`#grid tr.hh[data-fam="${f.id}"] .play-tag`), "still there after the table is drawn again");
+        liveNow = null; liveChanged();
+        ok(!q("#grid tr.playing") && !q("#grid .play-tag"), "gone once nothing is being played");
+      } finally { liveNow = was; liveChanged(); }
+    });
+
+    await check("7.44: a second click on a side bar button closes it, and Main screen closes everything", async () => {
+      await closeAll();
+      ok(q("#homeBtn").getAttribute("aria-current") === "page", "Main screen is marked with nothing open");
+      q("#todayBtn").click();
+      await until(() => panel?.kind === "today", "Today");
+      q("#todayBtn").click();
+      ok(!panel, "a second click closes Today");
+      q("#statsBtn").click();
+      await until(() => openView()?.view === "stats", "Stats");
+      ok(q("#statsBtn").getAttribute("aria-current") === "page", "Stats is marked in the side bar");
+      q("#statsBtn").click();
+      ok(!openView(), "a second click closes Stats");
+      q("#statsBtn").click();
+      await until(() => openView()?.view === "stats", "Stats again");
+      q("#settingsBtn").click();
+      await until(() => panel?.kind === "settings", "Settings over Stats");
+      q("#homeBtn").click();
+      ok(!panel && !openView(), "Main screen closes the window and the view under it");
       await closeAll();
     });
 

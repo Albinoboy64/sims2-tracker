@@ -170,7 +170,12 @@ area the game is in, such as **At Downtown** (from the lot being played: the gam
 numbers the lots of a neighbourhood and its areas together).
 
 While you play a lot, the top bar shows a button with the household's name:
-click it to open that household, switching neighbourhood first if needed.
+click it to open that household, switching neighbourhood first if needed. In the
+table, that household is highlighted with a **Playing now** tag (since 7.44).
+
+**Main screen**, at the top of the side bar, closes whatever is open and goes back
+to the table. Clicking a side bar button a second time (or pressing its key again)
+closes what it opened, and **Esc** closes one thing at a time.
 
 ## What's in it
 
