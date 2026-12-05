@@ -1712,7 +1712,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   <div class="app-main" id="appMain">
   <div class="tablebar">
     <details class="menu" id="viewMenu">
-      <summary class="btn" title="Saved views: who's listed, the columns, the sort and the search, in one click"><span id="viewName">Views</span> ▾</summary>
+      <summary class="btn" title="Saved views: who's listed, columns, sort and search in one click"><span id="viewName">Views</span> ▾</summary>
       <div class="menu-panel view-panel" id="viewPanel"></div>
     </details>
     <button class="chip-btn view-only" id="viewOnly" type="button" hidden></button>
@@ -1823,7 +1823,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   <div class="tv-bar"><button class="btn subtle nav-back" type="button" data-nav-back hidden title="Back to what you had open before (Alt+Left)">← Back</button>
     <h2 id="mapTitle">Map</h2>
     <div class="map-areas" id="mapAreas" role="tablist" aria-label="Areas"></div>
-    <button class="btn" id="mapAbove" type="button" aria-pressed="true" title="Each lot as the game draws it from far away, or plain colours">Houses from above</button>
+    <button class="btn" id="mapAbove" type="button" aria-pressed="true" title="Each lot as the game draws it, or plain colours">Houses from above</button>
     <button class="btn" id="mapLots" type="button" title="Every lot, and who lives where (L)">Lots</button>
     <button class="btn" id="mapPng" title="Save this map as a picture in your Downloads folder">Save as picture</button>
     <button class="btn primary" id="mapClose">Close</button>
@@ -2084,6 +2084,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.58", ["Polish: shorter, plainer tooltips in Rotation, Custom content, Versions & backups, the Baby Planner and Find a Partner. The full explanations are still in Help."],
+    []],
   ["7.57", ["Fixes from a check after 7.56: without the Live link, a household whose lot the game only rewrote (an apartment neighbour, or the hosts of a visit) is no longer counted as played.",
             "If the tracker was cut short while swapping a version and you typed notes before it could finish, your newer notes and goals are kept.",
             "When custom content stops moving because the game was opened, the message says so. A drive short of space suggests emptying the Recycle Bin.",
@@ -3873,12 +3875,12 @@ function renderInner(flashChanges) {
       + (pos ? `<button class="hh-pos${rot().up_next === fam.id ? " next" : ""}${rot().fams[fam.id]?.turn_done ? " turn" : ""}" data-rot-open="${fam.id}" title="Number ${pos} in your rotation${rot().up_next === fam.id ? ", up next" : ""}${rot().fams[fam.id]?.turn_done ? ", turn finished this round" : ""}. Click to see them in Rotation.">${pos}</button>` : "")
       + (real ? `<button class="hh-name" data-family="${fam.id}" title="Open the ${esc(fam.name)} household">${esc(fam.name)}</button>`
                                      : `<span class="hh-name">${esc(fam.name)}</span>`) + `</span>`
-      + (real ? challengeBadge(fam.id) || (fam.household ? `<button class="hh-add" data-chal-start="${fam.id}" title="Start a challenge for the ${esc(fam.name)} household, or give one of them a goal">＋ Challenge or goal</button>` : "") : "")
+      + (real ? challengeBadge(fam.id) || (fam.household ? `<button class="hh-add" data-chal-start="${fam.id}" title="Start a challenge for the ${esc(fam.name)} household, or set a goal">＋ Challenge or goal</button>` : "") : "")
       + (real && !fam.lot ? `<span class="tag">Family bin</span>` : "")
-      + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. The game saves these households with the rest of the neighbourhood, so the tracker follows them as usual.">${icon} ${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
-      + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open="${fam.id}" title="You played another household while this one was up next. Click to choose what to do.">⏭ Skipped · choose…</button>` : "")
+      + (real && AREA_TAG[areaOf(fam, members)] ? (([icon, label, tip]) => `<span class="tag" title="${tip}. Saved with the neighbourhood, so followed as usual.">${icon} ${label}</span>`)(AREA_TAG[areaOf(fam, members)]) : "")
+      + (real && rot().passed?.includes(fam.id) ? `<button class="tag warn" data-rot-open="${fam.id}" title="You played another household while this one was up next">⏭ Skipped · choose…</button>` : "")
       + (real && rot().skipped?.includes(fam.id) ? `<button class="tag grey" data-rot-open="${fam.id}" title="Sitting out this round. Click to undo it in Rotation.">⏭ Sitting out this round</button>` : "")
-      + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open="${fam.id}" title="Not in the rotation until you add them back. Click to open Rotation.">Left out of the rotation</button>` : "")
+      + (real && fam.lot && rot().fams?.[fam.id] && !rot().fams[fam.id].in ? `<button class="tag grey" data-rot-open="${fam.id}" title="Left out of the rotation until you add them back">Left out of the rotation</button>` : "")
       + `<span class="hh-meta">${shown.length} Sim${shown.length === 1 ? "" : "s"}${real && fam.household && lastPlayed(fam) ? ` · played ${ago(lastPlayed(fam).at)}${lastPlayed(fam).secs ? ` for ${dur(lastPlayed(fam).secs).replace("about ", "")}` : ""}` : ""}${real && rot().up_next === fam.id ? ` · <b>▶ up next</b>` : ""}</span>`
       + (fnotes ? ` <button class="note-btn" data-family="${fam.id}" data-tab="notes" title="Household notes">📝 <span class="count">${fnotes}</span></button>`
                 : real ? ` <button class="note-btn add" data-family="${fam.id}" data-tab="notes">＋ Household note</button>` : "")
@@ -4125,7 +4127,7 @@ function renderSimPanel() {
     b ? `<span class="chip" title="On their age bar">${esc(b.next)} in ${b.days} day${b.days === 1 ? "" : "s"}</span>` : "",
     isHeir(s) ? `<span class="chip">👑 Heir</span>` : "",
     goal ? `<button class="chip chip-btn" type="button" data-goal-jump title="Their goal, in the ${esc(fam?.name || "")} household's challenge">${esc(goal.title)}</button>` : ""].join("");
-  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="The game marks this NPC so a baby with them takes all its genes from the other parent">passes on no genes</span>' : ""}</h2>`
+  $("#dHead").innerHTML = faceHtml(s) + `<div class="d-title"><h2 id="dName">${esc(fullName(s))}${s.dead ? ' <span class="tag grey">died</span>' : ""}${s.gone ? ' <span class="tag grey">left the save</span>' : ""}${expectingTag(s)}${s.no_genes ? ' <span class="tag grey" title="A baby with this NPC takes all genes from the other parent">passes on no genes</span>' : ""}</h2>`
     + (sub ? `<p>${esc(sub)}</p>` : "") + (chips ? `<div class="d-chips">${chips}</div>` : "") + `</div>` + closeBtn;
   $("#dActions").innerHTML = `<span class="lk-bar" role="group" aria-label="Your rating of their looks">${looksButtons(s, true)}</span>`
     + (s.dead || s.gone ? "" : `<button class="btn small" type="button" data-heir="${s.guid}" aria-pressed="${isHeir(s)}" title="${isHeir(s) ? "Their generation's heir. Click to unmark them" : "Mark them as their generation's heir"}">👑 Heir</button>`)
@@ -4942,7 +4944,7 @@ function ccFilesHtml(f) {
       + ccUsedChip(x) + (ccSrc.sources[x] ? ccSourceChip(x) : "")
       + `<span class="cc-acts"><button class="btn small" data-cc-what="${esc(x)}" aria-expanded="false" title="A picture from the file, and what kind of item it is">What is it?</button>`
       + ccFixOrderHtml(f, files, x, k)
-      + `<button class="btn small" data-cc-aside="${esc(x)}" title="Move it out of Downloads into the tracker's backup folder. Undo puts it back">Put aside</button>`
+      + `<button class="btn small" data-cc-aside="${esc(x)}" title="Move it out of Downloads into the tracker's folder, with Undo">Put aside</button>`
       + `<details class="menu cc-more"><summary class="btn small" aria-label="More for ${esc(x)}" title="More">⋯</summary><div class="menu-panel">`
       + `<button type="button" class="menu-item" data-cc-show="${esc(x)}">Show in File Explorer</button>`
       + (ccSrc.sources[x] ? "" : `<button type="button" class="menu-item" data-cc-src="${esc(x)}" aria-expanded="false">Where's it from?<small>Link it to its page, to check for updates</small></button>`)
@@ -5042,11 +5044,11 @@ function ccSourcePanel(x) {
   const find = `https://duckduckgo.com/?q=${encodeURIComponent("site:modthesims.info " + stem)}`;
   return e ? `<p>From <a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>${e.page ? ` · linked ${esc(when(e.linked))}` : " (updates are only checked on Mod The Sims)"}</p>`
       + `<p class="cc-src-btns">${e.page ? `<button class="btn small" data-cc-pics="${e.page}">Pictures from the page</button>` : ""}`
-      + `<button class="btn small" data-cc-manual="${esc(x)}" title="Pick an update you downloaded yourself: it's checked first, and this file is put aside (Undo puts it back)">Install an update I downloaded…</button>`
+      + `<button class="btn small" data-cc-manual="${esc(x)}" title="Pick an update you downloaded; this file is put aside, with Undo">Install an update I downloaded…</button>`
       + `<button class="btn link small" data-cc-unlink="${esc(x)}">Unlink</button></p><div class="cc-pics"></div>`
     : `<label class="cc-link">The page you got it from <input type="url" placeholder="https://modthesims.info/d/…" data-cc-url="${esc(x)}"></label>`
       + `<p class="cc-src-btns"><button class="btn small primary" data-cc-dolink="${esc(x)}">Link</button>`
-      + `<a class="btn small" href="${esc(find)}" target="_blank" rel="noopener noreferrer" title="Searches the web for this file's name on Mod The Sims, in your browser">Find it on Mod The Sims</a>`
+      + `<a class="btn small" href="${esc(find)}" target="_blank" rel="noopener noreferrer" title="Searches Mod The Sims for this file's name in your browser">Find it on Mod The Sims</a>`
       + `<button class="btn small" data-cc-manual="${esc(x)}">Install an update I downloaded…</button></p>`
       + `<p class="hint">Mod The Sims pages can be checked for updates. Files from other sites keep their link, so you can find them again.</p>`;
 }
@@ -5116,7 +5118,7 @@ function ccArchiveHtml() {
   let out = `<section class="cc-group cc-keep" id="ccArchive"><h3>Mod Archive <span class="count">${a.length}</span></h3>`
     + `<p>Mods you put aside that can't be downloaded again (from another site, of unknown origin, or from a page that's gone) are kept here for good instead of being thrown away${a.length ? ` (${mb(a.reduce((n, e) => n + e.size, 0))})` : ""}.</p>`
     + (a.length ? `<ul class="cc-keep-list">` + a.map(e => `<li><b>${esc(e.name)}</b> <small class="hint">${esc(e.source ? e.source.title : "where it came from isn't known")} · kept ${esc(when(e.at))}${e.reason ? ` · ${esc(e.reason)}` : ""}</small>`
-        + ` <button class="btn link small" data-arch-restore="${esc(e.id)}" title="Copy it back into Downloads (the kept copy stays; Undo takes it out again)">↩ Put back in Downloads</button>`
+        + ` <button class="btn link small" data-arch-restore="${esc(e.id)}" title="Copy it back into Downloads; the kept copy stays, with Undo">↩ Put back in Downloads</button>`
         + ` <button class="btn link small" data-arch-delete="${esc(e.id)}" data-arch-name="${esc(e.name)}">Delete</button></li>`).join("") + `</ul>` : `<p class="hint">Nothing here yet.</p>`)
     + `</section><section class="cc-group cc-keep" id="ccBackups"><h3>Mod-list backups <span class="count">${b.length}</span></h3>`
     + (job?.state === "running" ? `<div class="cc-busy">${progHtml(job.pct ?? null, job.files ? "Making a backup of your mods and their list" : "Making a backup of your mod list")}<button class="btn small" data-bk-stop>Stop</button></div>`
@@ -6739,12 +6741,12 @@ function f3dHtml(A, B) {
         + sexSel
         + `<select id="f3dStyle" aria-label="Hairstyle"><option value="">Hair like their ${st.data.sex === "f" ? "mum" : "dad"}</option>${opts}</select>`
         + `<span class="f3d-outfit">${f3dOutfitSel(st)}`
-        + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind for the child at every age (the parents keep their own)">Other outfits</button></span>`
+        + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind for the child at every age">Other outfits</button></span>`
         + (st.data.first_born ? "" : `<button class="btn primary" id="f3dRoll" title="Another possible child of the same parents (a hairstyle you chose stays)">Another child</button>`)
         + (!st.data.first_born ? `<label class="f3d-twins"><input type="checkbox" id="f3dTwins"${st.twins ? " checked" : ""}> Show possible twins</label>` : "")
         + `</div><div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGView"><span class="f3d-glabel" id="f3dGView">View</span>`
         + f3dExprSel(st) + f3dPoseSel(st)
-        + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Show every age at its real size, as in the game (a toddler's head is about two-thirds the size of an adult's)">Real sizes</button>`
+        + `<button class="btn small" id="f3dReal" type="button" aria-pressed="${store.get("f3dReal", false)}" title="Show every age at its real size, as in the game">Real sizes</button>`
         + `<button class="btn small" id="f3dBig" type="button" data-f3d-big="k3" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
         + `<button class="btn small" id="f3dSave" type="button" title="Save all these faces as one picture in your Downloads folder">Save picture</button></div>`)
     + (st?.data && !st.data.first_born ? `<details class="f3d-pins"${(st.pin || "").replace(/-/g, "") ? " open" : ""}><summary>Choose who a face part comes from</summary>`
@@ -6873,7 +6875,7 @@ function renderFacesPanel() {
       : `<section class="f3d-hero" aria-label="3D faces">`
         + (d ? `<div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGView"><span class="f3d-glabel" id="f3dGView">View</span>`
             + f3dOutfitSel(st) + f3dExprSel(st) + f3dPoseSel(st)
-            + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind (their own outfit is used when the game saved one)">Other outfits</button>`
+            + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind, or their own saved one">Other outfits</button>`
             + `<button class="btn small" type="button" data-f3d-big="p0" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
             + (B ? `<button class="btn primary small" type="button" id="facesKids" title="Their possible children in 3D, in the Baby Planner">See their children</button>` : "") + `</div>` : "")
         + `<div id="f3dProg"></div><div id="f3dOut">${st.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`);
@@ -8947,10 +8949,10 @@ function verBackupsHtml(h, r) {
 function verBkList(h, v, live, locked) {
   const dis = locked ? " disabled" : "", canCheck = live && h.home === current;
   return v.backups.length
-    ? `<ul class="bk-list">${v.backups.map(b => `<li data-bk-row="${esc(b.name)}"><div class="bk-top"><b>${esc(when(b.made))}</b>${/\(before restoring\)/.test(b.name) ? ` <span class="tag grey" title="Made automatically just before a backup was put back. Never cleared out by itself.">before a restore</span>` : ""}${/ \(kept\)\.zip$/.test(b.name) ? ` <span class="tag warn" title="Kept because Sims or households in it were missing from the backup made after it. Never cleared out by itself.">kept</span>` : ""}`
+    ? `<ul class="bk-list">${v.backups.map(b => `<li data-bk-row="${esc(b.name)}"><div class="bk-top"><b>${esc(when(b.made))}</b>${/\(before restoring\)/.test(b.name) ? ` <span class="tag grey" title="Made just before a restore; never cleared out by itself">before a restore</span>` : ""}${/ \(kept\)\.zip$/.test(b.name) ? ` <span class="tag warn" title="Kept because Sims or households went missing after it; never cleared out">kept</span>` : ""}`
         + `<span class="hint" style="margin:0 0 0 auto">${vSize(b.size)}</span></div><div class="bk-acts">`
-        + `<button class="btn small" data-ver-act="restore" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${dis} title="Turns ${esc(v.name)} back to how it was then (a backup of how it is now is made first)">Restore…</button>`
-        + (canCheck ? `<button class="btn small" data-ver-check="${esc(b.name)}" title="See whether any Sims, households or family links in this backup are missing now">Check</button>` : "")
+        + `<button class="btn small" data-ver-act="restore" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${dis} title="Turns ${esc(v.name)} back to then, after backing up how it is now">Restore…</button>`
+        + (canCheck ? `<button class="btn small" data-ver-check="${esc(b.name)}" title="See whether anything in this backup is missing now">Check</button>` : "")
         + `<details class="menu bk-more"><summary class="btn small" aria-label="More for the backup from ${esc(when(b.made))}" title="More">⋯</summary><div class="menu-panel">`
         + `<button type="button" class="menu-item" data-ver-act="frombk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>New version from this…<small>${esc(v.name)} isn't changed</small></button>`
         + `<button type="button" class="menu-item danger" data-ver-act="delbk" data-key="${esc(v.key)}" data-backup="${esc(b.name)}"${r_jobRunning() ? " disabled" : ""}>Delete this backup<small>It goes to the Recycle Bin</small></button></div></details></div></li>`).join("")}</ul>`
@@ -8969,7 +8971,7 @@ function verCard(h, v, live, locked) {
     ? `<div class="kind-q" style="flex-basis:100%">What would you like to do with it?</div><div class="kind-grid" style="flex-basis:100%">`
       + ["backup", "version", "maxis"].map(k => kindHtml(k, `data-ver-act="${{backup: "backup-live", version: "newver", maxis: "maxis"}[k]}" data-key="${esc(v.key)}"`,
           {why: why(k), name: k === "backup" && v.busy ? "Backing up…" : null})).join("") + `</div>`
-    : `<button class="btn small primary" data-ver-act="switch" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="Swap this version into your game. The one there now is stored first.">▶ Put in my game…</button>`
+    : `<button class="btn small primary" data-ver-act="switch" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="Swap this version in; the one there now is stored first">▶ Put in my game…</button>`
       + `<button class="btn small" data-ver-act="backup-stored" data-key="${esc(v.key)}"${dis || (v.present ? "" : " disabled")} title="A safety snapshot of this stored version. Nothing is changed.">Back up</button>`
       + `<span class="spacer" style="flex:1"></span><details class="menu bk-more"><summary class="btn small" aria-label="More for ${esc(v.name)}" title="More">⋯</summary><div class="menu-panel">`
       + `<button type="button" class="menu-item danger" data-ver-act="delete" data-key="${esc(v.key)}"${r_jobRunning() ? " disabled" : ""}>Delete this version…<small>You'll be asked to type its name</small></button></div></details>`;
@@ -9866,8 +9868,8 @@ function chemTag(a, b, s, o) {
   if (!c) return "";
   const nums = `The game's figures: ${s.first} → ${o.first} ${c.x}, ${o.first} → ${s.first} ${c.y}.`;
   return c.kind === "pos"
-    ? `<span class="tag chem-pos" title="The game has worked out chemistry for these two: it shows as lightning bolts in the game's Relationships panel. ${esc(nums)}">⚡ Chemistry in your game</span>`
-    : `<span class="tag chem-neg" title="The game has worked out negative chemistry for these two: a crossed-out bolt in the game's Relationships panel. ${esc(nums)}">✗ Negative chemistry</span>`;
+    ? `<span class="tag chem-pos" title="Chemistry: lightning bolts in the game's Relationships panel. ${esc(nums)}">⚡ Chemistry in your game</span>`
+    : `<span class="tag chem-neg" title="Negative chemistry: a crossed-out bolt in the game's Relationships panel. ${esc(nums)}">✗ Negative chemistry</span>`;
 }
 /* The game's own attraction rules (Nightlife): which zodiac signs attract or repel, and which
    aspirations suit or clash. Each Sim's view counts, so both directions are checked. */
@@ -9907,7 +9909,7 @@ function attractFactors(s, o) {
 }
 function factorsHtml(s, o) {
   const f = attractFactors(s, o);
-  return f.length ? `<small class="factors" title="From the game's attraction rules: signs that attract or repel, aspirations that suit or clash, and how alike their personalities are. The game also counts outfits, makeup and scent, which aren't in the save.">`
+  return f.length ? `<small class="factors" title="From the game's attraction rules: signs, aspirations and personalities">`
     + f.map(x => `<span class="${x.v > 0 ? "ok" : "no"}">${x.v > 0 ? "✓" : "✗"} ${x.text}</span>`).join(" · ") + `</small>` : "";
 }
 function relTags(r, back, s, o) {

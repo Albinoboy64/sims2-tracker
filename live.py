@@ -2,12 +2,13 @@
 
 While a lot is loaded, the bridge rewrites Documents\\EA Games\\<game>\\TS2Tracker\\live.json every few seconds with
 the game clock and, for each Sim on the lot, a few of the game's own "person data" values (the same numbers the save
-keeps at offset 0x0C + 2 x index of the Sim's SDSC record), their needs, and their relationships. This module reads
+keeps at offset 0x0C + 2 x index of the Sim's SDSC record) and their needs (relationships too, up to Live link 15;
+since 16 they come from the save). This module reads
 that file as untrusted input (size limit, strict JSON, every value type- and range-checked, unknown keys dropped)
 and turns it into the same fields the save reader makes (sims2data), so the page shows them the same way.
 
 Nothing here is ever written into the history: when the game saves, the save's values take over again.
-The only file written is want.txt in the same folder (which other Sims' relationships the bridge should follow).
+The only file written is want.txt in the same folder (how often to read, and the household being played).
 """
 import json
 import os
@@ -19,7 +20,7 @@ import sims2data as sd
 
 FOLDER = "TS2Tracker"
 MAX_BYTES = 262_144
-STALE = 30            # seconds: the bridge writes every 5 s on a lot; older than this, the game has left the lot
+STALE = 30            # seconds: older than this, the game has left the lot (Live links before 18)
 STALE_18 = 60         # the same for Live link 18 and later (readings up to every 15 s, 7.56)
 HALF_WRITTEN = 15     # seconds the last good live.json stands in for one that can't be read (being written)
 _LAST = {}            # live.json path -> ((size, modified), its JSON, when read)

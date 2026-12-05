@@ -4,7 +4,13 @@ Ideas that aren't being built now, and why. Known problems a player might meet a
 **Known issues** section instead. When something here is built, take it off this list in the same commit; when an
 idea is turned down, move it to "Not doing" with the reason, so it isn't suggested again.
 
-Last checked: 3 December 2026, at 7.31.
+Last checked: 5 December 2026, at 7.58.
+
+## Small tidy-ups
+
+- **Tidy the Live link's header comments** (TS2Tracker.lua lines 1-22 still describe 2 ms and 600-question frames
+  and live.json relationships). Do it with the next real Live link change: the tracker compares the script byte for
+  byte, so a comment-only change would ask every player to update it and restart the game.
 
 ## Waiting on downloads
 
