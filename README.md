@@ -834,7 +834,11 @@ each version and backup is kept.
 - **Import…** (next to Export, since 7.55) reads a tracking spreadsheet you kept
   before the tracker: Pleasant Sims', BellaDovah's, Sims2Squared's (with its Graveyard
   tab), Serencie93's, or the tracker's own export, as .xlsx or .csv (Google Sheets:
-  File, Download, Microsoft Excel). It says which layout it found, how many Sims it
+  File, Download, Microsoft Excel). A home-made or unknown tracker works too, within
+  reason: a heading row anywhere in a tab's first 10 rows naming the Sims ("First
+  name" and "Last name", "Given name" and "Surname", or one "Name" / "Sim" column
+  written "Mary-Sue Pleasant" or "Pleasant, Mary-Sue"), with notes under "Notes",
+  "Comments", "Remarks", "Story", "Journal", "Plans", "To do" or "Cause of death". It says which layout it found, how many Sims it
   matched by name and which names it couldn't, and adds only what your saves don't
   have: each Sim's notes, upcoming events and causes of death as notes on that Sim,
   and if you tick them the household order and round. A note already there isn't

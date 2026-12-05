@@ -323,6 +323,27 @@ class FanSheetTests(unittest.TestCase):
         rows = [["Household", "Last Name", "First Name", "Notes"], ["LOTHARIO", "Lothario (née Goth)", "Mortimer", "Odd but fine"]]
         self.assertEqual(self.read([("Sheet1", rows, None)])["notes"], [{"guid": "g2", "text": "Odd but fine"}])
 
+    def test_a_home_made_tracker_with_other_headings(self):
+        """7.55: a custom tracker: a title and a blank row first, "Given name" / "Surname" / "Family", and
+        "Comments" and "Plans" for the notes."""
+        rows = [["My Pleasantview save"], [], ["#", "Family", "Given name", "Surname", "Age", "Comments", "Plans"],
+                ["1", "Pleasant", "Mary-Sue", "Pleasant", "Adult", "Suspicious", "Hire a detective"]]
+        got = self.read([("Main", rows, None)])
+        self.assertEqual(got["layout"], "a tracking spreadsheet")
+        self.assertEqual(got["notes"], [{"guid": "g3", "text": "Suspicious"}, {"guid": "g3", "text": "Upcoming: Hire a detective"}])
+
+    def test_one_name_column_either_way_round(self):
+        rows = [["Sim", "Notes"], ["Mary-Sue Pleasant", "One"], ["Pleasant, Daniel", "Two"], ["Don", "Only a first name"],
+                ["Cassandra Lothario (nee Goth)", "Not in this save"]]
+        got = self.read([("Sheet1", rows, None)])
+        self.assertEqual(got["notes"], [{"guid": "g3", "text": "One"}, {"guid": "g4", "text": "Two"}])
+        self.assertEqual(got["unmatched"], ["Don", "Cassandra Lothario (nee Goth)"])
+
+    def test_a_sheet_without_names_isnt_read(self):
+        rows = [["Household", "Funds", "Notes"], ["Pleasant", "5000", "Rich"]]
+        got = self.read([("Sheet1", rows, None)])
+        self.assertEqual((got["layout"], got["notes"], got["matched"]), (None, [], 0))
+
     def test_two_sims_with_one_name_arent_guessed(self):
         rows = [["Household", "Last Name", "First Name", "Notes"], ["SMITH", "Smith", "John", "Which one?"]]
         got = self.read([("Sheet1", rows, None)])

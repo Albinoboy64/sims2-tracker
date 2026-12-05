@@ -393,6 +393,21 @@ def rotation_pattern(events, active, before=None):
 
 PLACEHOLDER = re.compile(r"^(?:pick\b.*|\(premade\)|\(autopopula\w*\)|name|title|first name|last name|-|n/?a|none|0)$", re.I)
 NOTE_HEADS = {"notes": "", "note": "", "upcoming events": "Upcoming: ", "cause of death": "Cause of death: "}
+# Other ways players head their columns (a custom or unknown tracker, 7.55), each turned into the name used above.
+SYNONYMS = {
+    "first name": ("first name", "firstname", "first", "given name", "forename", "sim first name"),
+    "last name": ("last name", "lastname", "last", "surname", "sim last name"),
+    "full name": ("full name", "fullname", "name", "sim", "sims", "sim name", "sim's name", "sims name", "character"),
+    "household": ("household", "households", "household name", "family", "families", "hh", "house"),
+    "notes": ("notes", "comments", "comment", "remarks", "story", "storyline", "journal", "diary", "thoughts",
+              "misc notes", "other notes", "general notes", "sim notes"),
+    "note": ("note",),
+    "upcoming events": ("upcoming events", "upcoming", "plans", "plan", "to do", "todo", "to-do", "next session",
+                        "goals for next round"),
+    "cause of death": ("cause of death", "death cause", "died of", "cause", "how they died"),   # ("Death" alone is
+    # usually a date)
+}
+_CANON = {v: k for k, vs in SYNONYMS.items() for v in vs}
 
 
 def _cell(v):
@@ -401,23 +416,33 @@ def _cell(v):
 
 
 def _header(rows):
-    """(row index, {heading: column}) of the first of the top 8 rows naming a Sim's first name (or "Full Name")."""
-    for r, row in enumerate(rows[:8]):
+    """(row index, {heading: column}) of the first of the top 10 rows naming a Sim's first name or whole name, in any
+    of the usual wordings (SYNONYMS): the known names are added beside the sheet's own headings."""
+    for r, row in enumerate(rows[:10]):
         heads = {}
         for c, v in enumerate(row):
-            h = re.sub(r"\s+", " ", str(v or "")).strip().lower().rstrip(":")
+            h = re.sub(r"\s+", " ", re.sub(r"[#:?*()\[\]]", " ", str(v or ""))).strip().lower()
             if h and h not in heads:
                 heads[h] = c
-        if "first name" in heads or "full name" in heads:
-            return r, heads
-    return None, {}
+        known = {}
+        for h, c in heads.items():
+            k = _CANON.get(h)
+            if k and k not in known:
+                known[k] = c
+        if "family name" in heads:   # a surname beside a first name; otherwise the household
+            known.setdefault("last name" if "first name" in known else "household", heads["family name"])
+        if "first name" in known and "last name" not in known and "full name" in known:
+            known.pop("full name")   # ("Name" beside "First": the first name's column, not a whole name)
+        if ("first name" in known or "full name" in known) and len(heads) >= 2:   # (a lone title such as "Sims" isn't)
+            return r, {**heads, **known}, heads
+    return None, {}, {}
 
 
 def layout_name(sheets):
     """Which fan-made tracker this looks like, for the page to say ("Pleasant Sims", "BellaDovah", ...)."""
     heads = set()
     for _, rows in sheets:
-        heads |= set(_header(rows)[1])
+        heads |= set(_header(rows)[2])   # (the sheet's own headings, not the wordings they stand for)
     if "ts3 traits" in heads or "upcoming events" in heads:
         return "BellaDovah's tracker"
     if "days left" in heads or "aspiration by zodiac" in heads or "aspriation by list" in heads:
@@ -445,22 +470,36 @@ def tracker_import(sheets, sims, families):
         by_name.setdefault(_name_key(s.get("first"), s.get("last")), []).append(s)
     notes, matched, unmatched = [], set(), []
     for tab, rows in sheets:
-        at, heads = _header(rows)
+        at, heads, _ = _header(rows)
         if at is None:
             continue
         cols = {k: heads[k] for k in NOTE_HEADS if k in heads}
         first_c, last_c, full_c = heads.get("first name"), heads.get("last name"), heads.get("full name")
         for row in rows[at + 1:]:
             get = lambda c: _cell(row[c]) if c is not None and c < len(row) else ""   # noqa: E731
+            candidates = []   # (first, last) ways to read the name, the likeliest first
             if first_c is not None:
-                first, last = get(first_c), get(last_c)
+                candidates.append((get(first_c), get(last_c)))
             else:
-                full = get(full_c)
-                last, _, first = full.partition(",") if "," in full else ("", "", full)
-            first, last = first.strip(), last.strip()
+                full = re.sub(r"\s+", " ", get(full_c)).strip()
+                if "," in full:   # "Pleasant, Mary-Sue"
+                    last, _, first = full.partition(",")
+                    candidates.append((first, last))
+                else:             # "Mary-Sue Pleasant", "Mary Sue Pleasant": every place the surname could start
+                    words = full.split(" ")
+                    candidates += [(" ".join(words[:k]), " ".join(words[k:])) for k in range(1, len(words))] or [(full, "")]
+            first, last = (x.strip() for x in candidates[0]) if candidates else ("", "")
+            whole = re.sub(r"\s+", " ", f"{first} {last}").strip()
+            if whole.endswith(":") or whole.lower() in _CANON:   # a label ("Household Name:") or a heading, not a Sim
+                continue
             if not first or str(row[heads["household"]] if "household" in heads and heads["household"] < len(row) else "").strip().upper() == "TEMPLATE":
                 continue
-            found = by_name.get(_name_key(first, last)) or []
+            found = []
+            for f_, l_ in candidates:
+                found = by_name.get(_name_key(f_, l_)) or []
+                if found:
+                    first, last = f_.strip(), l_.strip()
+                    break
             maiden = re.search(r"\(\s*n[eé]e\s+([^)]+)\)", last, re.I)
             if not found and maiden:   # "Lothario (nee Goth)": the save may still have her maiden name
                 found = by_name.get(_name_key(first, maiden.group(1))) or []
