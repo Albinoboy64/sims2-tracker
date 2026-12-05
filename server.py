@@ -39,6 +39,7 @@ import ccsources
 import modarchive
 import oldcopies
 import qr
+import rotimport
 import loadorder
 import modchanges
 import phone
@@ -61,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.41"
+VERSION = "7.42"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2128,6 +2129,33 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             self.app.progress.pop(key, None)
 
+    def _round_find(self, hood, source):
+        """Look for the round number (and from a spreadsheet, the household order) without changing anything:
+        the page shows what was found and asks before using it."""
+        data = self.store.hood(hood)
+        if data is None:
+            return 404, {"error": "no such neighbourhood"}
+        if source == "save":
+            return 200, {"found": rotimport.find_in_save(data)}
+        if source != "sheet":
+            return 400, {"error": "bad request"}
+        path = pick_file("Choose your rotation spreadsheet", "Spreadsheets (*.xlsx, *.csv)\0*.xlsx;*.xlsm;*.csv;*.txt\0All files (*.*)\0*.*\0\0")
+        if not path:
+            return 200, {"cancelled": True}
+        try:
+            if os.path.getsize(path) > rotimport.MAX_FILE:
+                raise rotimport.SheetError("it's far bigger than a rotation spreadsheet")
+            with open(path, "rb") as f:
+                sheets = rotimport.read_sheets(f.read(), path)
+        except rotimport.SheetError as e:
+            return 200, {"error": f"Couldn't read {os.path.basename(path)}: {e}. Try again."}
+        except OSError:
+            return 200, {"error": f"Couldn't read {os.path.basename(path)}: it may be open in another program. Close it and try again."}
+        sims = {s["guid"]: s for s in data["sims"] if not s.get("dead") and not s.get("gone")}
+        fams = [{"id": f["id"], "name": f["name"]} for f in data["families"]
+                if f["household"] and f["lot"] and any(g in sims for g in f["members"])]
+        return 200, {"file": os.path.basename(path), **rotimport.from_sheets(sheets, fams)}
+
     def _planner_start(self, planner, retry=False):
         """Read (or the first time, build) the index of the game's 3D files, in the background."""
         state = planner.status()
@@ -3751,12 +3779,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not hood:
                     return self._send(404, {"error": "no such neighbourhood"})
                 return self._send(*self._challenge_post(hood, body))
-            m = re.fullmatch(r"/api/(notes|looks|goal|journal|prefs|rotation|backup)/([^/]+)", path)
+            m = re.fullmatch(r"/api/(notes|looks|goal|journal|prefs|rotation|roundfind|backup)/([^/]+)", path)
             if not m:
                 return self._send(404, {"error": "not found"})
             action, hood = m.group(1), self._hood(m.group(2))
             if not hood:
                 return self._send(404, {"error": "no such neighbourhood"})
+            if action == "roundfind":   # which round you're on, from the save or a spreadsheet (see rotimport.py)
+                return self._send(*self._round_find(hood, body.get("source")))
             if action == "backup":
                 if body.get("compare"):
                     name = str(body["compare"])

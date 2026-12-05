@@ -1999,7 +1999,7 @@ const TOURS = {
     {at: "#dBody", title: "The overview", text: "Straight from your save: aspiration and wants, skills, personality, career, turn-ons, talent badges, hobbies, illness and more."}]},
   playing: {icon: "arrow_repeat_all", title: "Rotation & Timeline", about: "Who to play next, what changed, challenges and live play", steps: [
     {at: "#rotBtn", title: "Rotation", text: "Which household to play next, and for how long. The tracker notices who you played and moves the rotation on by itself."},
-    {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, or leave some out. The household up next shows each Sim's wants and fears from their last save. <b>Birthdays</b> is a tab here too."},
+    {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, or leave some out. The household up next shows each Sim's wants and fears from their last save. <b>Birthdays</b> is a tab here too, and <b>Settings</b> has the round number, if you were further along before the tracker."},
     {at: "#recentBtn", title: "Timeline", text: "Everything that changed, newest first: births, deaths, promotions, new couples, moves and your album photos on the day they were taken."},
     {at: "#chalBtn", title: "Challenges", text: "Run the Legacy Challenge or your own for a household, scored from your saves; every point says where it came from. With the <b>Live link</b> (Custom content → Game mods), Sim Shrink visits, reloads and Re-Nu-You changes count by themselves as you play."},
     {go: tourPanel({kind: "challenge", tab: "legacy"}), at: "#dTabs", title: "Legacy family", text: "Follow your legacy family: every generation and each generation's heir. Its score is on the Challenges tab."},
@@ -2031,6 +2031,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.42", ["Already a few rounds into your rotation before the tracker? Rotation's Settings tab has a round number: type it, or let the tracker find “Round 12” in your stories, photo albums, captions and notes, or in your own rotation spreadsheet (.xlsx or .csv), which can bring your household order too."],
+    [{go: tourPanel({kind: "rotation", tab: "settings"}), at: "#roundNum", title: "Round number", text: "Type which round you're on, or press <b>In the save</b> or <b>In a spreadsheet</b> to find it. You see what was found before anything changes."}]],
   ["7.41", ["One more wrong entry from testing on 4 December is put right: the Ottomas in Strangetown no longer show as played at 2:21 am, when a test closed the game."],
     []],
   ["7.40", ["When files in Downloads clash, the custom content check now suggests the gentlest fix first. Load last renames the file you want with z_ in front so the game reads it after the others, then comes Check for updates or Update, and only then Put aside. Undo puts the old names back.",
@@ -9070,6 +9072,7 @@ function renderHelpPanel() {
     <p><b>Keeping in step:</b> Sims only age while their household is played, so the tracker counts the <b>Sim days</b> each household plays (from the age bars) and warns you when one gets ahead or behind, with how many days to play next time. <b>Play log</b> lists every session: when, for how long in real time, and how many Sim days. The game doesn't record play time, so the tracker measures it while it's running.</p>
     <p>A household's <span class="chip">Members</span> tab lists its Sims first. Below them, folded away until you open them: <b>Plan for their next turn</b>, <b>Last turn</b> (what happened the last time you played them, so you can pick up the story) and <b>While you were away</b> (everything that happened to its Sims while you were playing other households). The buttons at the top open its rotation choices, the family tree, its challenge, the plan and the map.</p>
     <p><b>Turn length:</b> choose how many Sim days each household plays per round (on Rotation's <span class="chip">Settings</span> tab), and change it for any one household in its ⋯ menu. Each row shows how far into its turn a household is, and <b>Up next</b> stays on a household until its turn is done. A ring round the number in the main table means that household's turn is finished.</p>
+    <p><b>Round number:</b> rounds are counted from the first household the tracker saw you play. If you were further along, type which round this is on Rotation's <span class="chip">Settings</span> tab, or press <b>In the save</b> (it looks for “Round 12” or “Rotation 12” in the neighbourhood and household stories, photo albums and captions, and your notes) or <b>In a spreadsheet</b> (your own rotation sheet as .xlsx or .csv: the round, and the order your households are listed in). You see what was found and choose what to use. <b>Count from when the tracker started</b> goes back to the tracker's own count.</p>
     </section>
     <section class="help-topic"><h3>Timeline</h3>
     <p>The <b>Timeline</b> lists everything that changed: promotions, birthdays, new partners, deaths, new Sims and money. Changes are grouped by the save they came from (“Saved Today 14:02 · 6 changes”), and what the tracker saw in the game by the play session it happened in. A couple's changes in one save make one line. The chips at the top show only one kind of change, and <b>Household</b> shows one household's. <b>⋯ → Add history from old copies</b> fills in the time before the tracker.</p>
@@ -10052,6 +10055,7 @@ function renderRotationPanel() {
       + (r.fixed?.length ? `<p class="hint" style="margin-top:0">You're using your own order. <button class="btn small" id="rotAuto">Use the automatic order</button></p>`
         : `<p class="hint" style="margin-top:0">Households are numbered in the order you play them, until you drag one on This round.</p>`)
       + (r.tracked ? `<p class="hint"><button class="btn small" id="rotBreak">Start a new round</button> if you want to begin again before everyone has had a turn.</p>` : "")
+      + roundNumberHtml(r)
       + `<h3 class="sec">Spreadsheet</h3><p class="hint" style="margin-top:0"><a href="/api/export/${encodeURIComponent(current)}.xlsx?layout=pleasantsims" id="rotExport">Rotation spreadsheet</a>: every household in rotation order, laid out like PleasantSims' popular rotation sheet, with a cemetery tab.</p>`
       + `<h3 class="sec">How rounds work</h3><p class="hint" style="margin-top:0">A household counts as played when the game saves its lot. A round ends once every household has been played (or skipped), and the next one starts by itself. `
       + `If you play someone else while a household is up next, the tracker notices and asks what to do.</p>`;
@@ -10068,6 +10072,7 @@ function renderRotationPanel() {
       try { await setPref("turn_days", v || null); await refresh(true); renderPanel(); toast(v ? `Each turn is now ${daysTxt(v)}` : "Turn length off"); } catch (err) { toast(err.message, true); }
     });
     $("#rotAuto")?.addEventListener("click", async () => { if (await sure("Go back to the automatic order?", "Households will be numbered in the order you play them. Your own order is forgotten.", "Use the automatic order")) saveOrder([], "Using the automatic order"); });
+    wireRoundNumber();
     $("#rotBreak")?.addEventListener("click", async () => {
       if (!await sure("Start a new round now?", "Every household goes back to “waiting”, and this round's ticks are cleared.", "Start a new round")) return;
       try { await setPref("round_breaks", (data.prefs?.round_breaks || []).concat(Date.now() / 1000)); await refresh(true); toast("New round started"); }
@@ -10084,7 +10089,7 @@ function renderRotationPanel() {
       + `<h3 class="sec">Out of step</h3>` + (list.some(x => x.i.drift)
         ? `<ul class="hint" style="color:var(--ink)">${list.filter(x => x.i.drift).sort((a, b) => a.i.drift - b.i.drift).map(({f, i}) => `<li><b>${esc(f.name)}</b>: ${i.drift < 0 ? `${daysTxt(-i.drift)} behind. Play them ${daysTxt(-i.drift)} longer next time` : `${daysTxt(i.drift)} ahead. Play them ${daysTxt(i.drift)} less next time`}</li>`).join("")}</ul>`
         + `<p class="hint">Compared over finished rounds with a typical household, so a household still waiting for its turn this round doesn't count as behind.</p>`
-        : `<p class="hint" style="margin-top:0">${r.round?.n > 1 ? "Everyone is in step. 👌" : "This compares households once a round has been finished."}</p>`)
+        : `<p class="hint" style="margin-top:0">${r.round?.tracked > 1 ? "Everyone is in step. 👌" : "This compares households once a round has been finished."}</p>`)
       + `<h3 class="sec">Real time played</h3>` + `<div class="bars" style="grid-template-columns:max-content 1fr max-content">`
       + list.map(({f, i}) => `<span class="lbl">${esc(f.name)}</span><span class="bar"><i style="width:${(i.total_secs || 0) / Math.max(1, ...list.map(x => x.i.total_secs || 0)) * 100}%;background:var(--s7)"></i></span><span class="val">${i.total_secs ? shortDur(i.total_secs) : "–"}</span>`).join("") + `</div>`
       + `<p class="hint">Sim days come from each household's age bars before and after you play them. Real time is measured while the tracker is running: from when the game opened, or from when you last saved another household, to this household's save. It includes loading screens.</p>`;
@@ -10099,6 +10104,85 @@ function renderRotationPanel() {
         + `<div class="when">${x.start ? `${clock(x.start)} – ` : "saved "}${clock(x.end)}${x.round ? ` · round ${x.round}` : ""}</div></div></li>`;
     }).join("") + `</ul>` : `<div class="empty"><h2>No play sessions yet</h2>Each time you play a household and save, it's logged here: when, for how long, and how many Sim days.${historyStartHtml()}</div>`;
   }
+}
+/* Which round you're on: counted from the first play the tracker saw, unless you say otherwise. You can type it,
+   or look for it where players write it down: the save's stories, photo albums and captions and your notes
+   ("Round 12"), or a rotation spreadsheet, which can bring the household order too (rotimport.py). Nothing
+   changes until you choose what to use. */
+let roundFound = null;   // {hood, source, ...what was found}
+const longDate = t => new Date(t * 1000).toLocaleDateString([], {day: "numeric", month: "short", year: "numeric"});
+function roundNumberHtml(r) {
+  const rd = r.round || {}, set = data.prefs?.round_set, f = roundFound?.hood === current ? roundFound : null;
+  let html = `<h3 class="sec">Round number</h3><p class="hint" style="margin-top:0">${set
+    ? `You set the round number on ${esc(longDate(set.at))}. <button class="btn link small" id="roundReset" type="button">Count from when the tracker started</button>`
+    : "Counted from the first household the tracker saw you play. Further along than that? Say which round this is."}</p>`
+    + `<div class="turn-box"><label for="roundNum">${rd.complete ? "The round just finished is round" : "This is round"}</label> `
+    + `<input id="roundNum" type="number" min="1" max="9999" step="1" value="${rd.n || 1}" style="width:6em"> `
+    + `<button class="btn small" id="roundSave" type="button">Save</button></div>`
+    + `<p class="hint">Or find it: <button class="btn small" id="roundFromSave" type="button" title="Looks for “Round 12” in stories, photos and notes">In the save</button> `
+    + `<button class="btn small" id="roundFromSheet" type="button" title="An .xlsx or .csv file">In a spreadsheet</button></p><div id="roundFound">`;
+  if (f?.busy) html += progHtml(null, f.source === "sheet" ? "Waiting for you to choose a spreadsheet…" : "Looking through the save…");
+  else if (f?.error) html += `<div class="banner" role="alert" style="margin:0 0 10px">${esc(f.error)}</div>`;
+  else if (f?.source === "save") {
+    html += !f.found.length
+      ? `<p class="hint">Couldn't find a round number in this neighbourhood's stories, photo albums, captions or your notes. Type it in above instead.</p>`
+      : `<div class="away-box"><p style="margin-top:0">Found in the save:</p><ul class="hint" style="color:var(--ink)">` + f.found.map(x =>
+        `<li><b>Round ${x.n}</b>, in ${esc(x.where)}${x.when ? ` (${esc(longDate(x.when))})` : ""}: “${esc(x.text)}” `
+        + `<button class="btn small" data-round-use="${x.n}" type="button">Use round ${x.n}</button></li>`).join("")
+        + `</ul><p class="hint" style="margin-bottom:0">The highest is first, as rounds only go up. Pick the one that's this round.</p></div>`;
+  } else if (f?.source === "sheet" && !f.cancelled) {
+    const names = (f.order || []).map(id => famById(id)?.name).filter(Boolean);
+    html += !f.round && !names.length
+      ? `<p class="hint">Couldn't find a round number or your households' names in ${esc(f.file)}. Type the round in above instead.</p>`
+      : `<div class="away-box"><p style="margin-top:0">Found in <b>${esc(f.file)}</b>:</p>`
+        + (f.round ? `<label><input type="checkbox" id="roundUseN" checked> Round <b>${f.round}</b> <span class="hint">(from ${esc(f.round_where)})</span></label><br>` : "")
+        + (names.length ? `<label><input type="checkbox" id="roundUseOrder" checked> The household order${f.sheet ? ` on “${esc(f.sheet)}”` : ""}: ${names.map(esc).join(", ")}</label>`
+          + (f.missing?.length ? `<p class="hint" style="margin:4px 0 0">Not in the spreadsheet, so they keep their place after these: ${f.missing.map(esc).join(", ")}.</p>` : "") : "")
+        + `<p style="margin-bottom:0"><button class="btn small" id="roundSheetUse" type="button">Use these</button></p></div>`;
+  }
+  return html + `</div>`;
+}
+async function roundSet(n) {
+  const was = data.prefs?.round_set || null, tracked = rot().round?.tracked || 1;
+  try {
+    await setPref("round_set", n ? {n, at: Date.now() / 1000} : null); await rotRedo();
+    undoToast(n ? `Round number set to ${n}` : `Rounds counted from when the tracker started (round ${tracked})`, async () => {
+      try { await setPref("round_set", was); await rotRedo(); } catch (e) { toast(couldnt("put the round number back", e), true); }
+    });
+    return true;
+  } catch (e) { toast(couldnt("save the round number", e), true); return false; }
+}
+async function roundFind(source) {
+  const hood = current;
+  roundFound = {hood, source, busy: true}; renderPanel();
+  try { roundFound = {hood, source, ...await api(`/api/roundfind/${encodeURIComponent(hood)}`, {source})}; }
+  catch (e) { roundFound = {hood, source, error: couldnt(source === "sheet" ? "read the spreadsheet" : "look through the save", e)}; }
+  if (hood === current && panel?.kind === "rotation") renderPanel();
+}
+function wireRoundNumber() {
+  $("#roundSave")?.addEventListener("click", () => {
+    const v = +$("#roundNum").value;
+    if (!Number.isInteger(v) || v < 1 || v > 9999) return toast("Couldn't save the round number: type a whole number from 1 to 9999. Try again.", true);
+    roundSet(v);
+  });
+  $("#roundNum")?.addEventListener("keydown", e => { if (e.key === "Enter") $("#roundSave").click(); });
+  $("#roundReset")?.addEventListener("click", () => roundSet(null));
+  $("#roundFromSave")?.addEventListener("click", () => roundFind("save"));
+  $("#roundFromSheet")?.addEventListener("click", () => roundFind("sheet"));
+  $("#roundFound")?.addEventListener("click", async e => {
+    const b = e.target.closest("[data-round-use]");
+    if (b && await roundSet(+b.dataset.roundUse)) { roundFound = null; renderPanel(); }
+  });
+  $("#roundSheetUse")?.addEventListener("click", async () => {
+    const f = roundFound, useN = $("#roundUseN")?.checked && f.round, useOrder = $("#roundUseOrder")?.checked && f.order?.length;
+    if (!useN && !useOrder) return toast("Tick what to use first.");
+    if (useOrder) {
+      const r = rot(), rest = (r.order || []).filter(id => !f.order.includes(id));
+      if (!await saveOrder([...f.order, ...rest], useN ? null : "Order saved")) return;
+    }
+    if (useN && !await roundSet(f.round)) return;
+    roundFound = null; renderPanel();
+  });
 }
 /* ================= challenges ================= */
 /* A household's challenge (Legacy Core, Advanced Legacy or the player's own): challenges.py scores it from the

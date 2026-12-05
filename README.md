@@ -308,6 +308,13 @@ shows its description, and Lots shows the neighbourhood's own story.
     Household page) has **Skip this round** (it comes back next round), **Move
     to the end**, **Leave out** (until you choose **Add back**) and its own turn
     length. Each can be undone straight away.
+  - **Round number:** rounds are counted from the first household the tracker
+    saw you play. Already further along? On Rotation's Settings tab, type which
+    round this is, or let the tracker find it: **In the save** looks for "Round
+    12" or "Rotation 12" in the neighbourhood and household stories, photo albums
+    and captions and your notes; **In a spreadsheet** reads your own rotation
+    sheet (.xlsx or .csv) for the round and the order of your households. It
+    shows what it found and changes nothing until you choose what to use.
 - A household's panel lists its Sims first, with **Plan**, **Last turn** (what
   happened the last time you played them) and **While you were away** (what
   happened to them since) folded below.

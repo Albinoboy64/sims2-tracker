@@ -499,6 +499,22 @@
       await closeAll();
     });
 
+    await check("v7.42: the round number can be typed, put back with Undo, and looked for in the save", async () => {
+      openPanel({kind: "rotation", tab: "settings"});
+      await until(() => q("#dBody #roundNum"), "the round number on Rotation's Settings tab");
+      const was = rot().round?.n || 1;
+      q("#roundNum").value = "23"; q("#roundSave").click();
+      await until(() => rot().round?.n === 23 && data.prefs?.round_set?.n === 23, "round 23");
+      await until(() => q("#dBody #roundReset") && q("#roundNum").value === "23", "Settings showing the round you set");
+      const undo = await until(() => q('#toast .toast[data-msg="Round number set to 23"] .toast-act'), "Undo after setting the round");
+      undo.click();
+      await until(() => rot().round?.n === was && !data.prefs?.round_set, "Undo putting the round number back");
+      q("#roundFromSave").click();
+      await until(() => /Couldn't find a round number/.test(q("#roundFound")?.textContent || ""), "the search of the save saying it found nothing");
+      roundFound = null;
+      await closeAll();
+    });
+
     await check("v6.87: the timeline groups by save and play session, joins a pair's changes, folds what was already true, and filters", async () => {
       const [a, b] = data.sims.filter(x => x.playable && !x.dead && x.last).slice(0, 2);
       const t0 = 1.9e9, ses = {fam: a.family_id, start: t0 - 600, end: t0 + 100};

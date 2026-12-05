@@ -1543,7 +1543,7 @@ class Store:
                               (hood, "hood", time.time(), "rotation_order", "", "your own order" if fam_ids else "automatic order", "you"))
 
     # ---------- per-neighborhood choices (legacy founder, rotation round) ----------
-    HOOD_PREFS = ("legacy_founder", "round", "rotation_out", "round_breaks", "turn_days", "turn_days_fam", "checklist", "round_skips",
+    HOOD_PREFS = ("legacy_founder", "round", "round_set", "rotation_out", "round_breaks", "turn_days", "turn_days_fam", "checklist", "round_skips",
                   "rotation_away", "offscreen_changes")
 
     def hood_prefs(self, hood):
@@ -1564,6 +1564,9 @@ class Store:
                 or (key in ("rotation_out", "round_breaks") and not isinstance(value, list))
                 or (key == "rotation_away" and value not in ("together", "separate", "out"))
                 or (key == "offscreen_changes" and value != "off")
+                or (key == "round_set" and not (isinstance(value, dict) and set(value) == {"n", "at"} and isinstance(value["n"], int)
+                                                and not isinstance(value["n"], bool) and 1 <= value["n"] <= 9999
+                                                and isinstance(value["at"], (int, float)) and not isinstance(value["at"], bool)))
                 or (key == "round_skips" and not (isinstance(value, list) and len(value) <= 500 and all(
                     isinstance(v, dict) and isinstance(v.get("fam"), int) and isinstance(v.get("at"), (int, float))
                     and v.get("kind") in ("skip", "keep") for v in value)))):
@@ -1828,9 +1831,9 @@ class Store:
             away = {r["fam_id"] for r in self.conn.execute(
                 "SELECT fam_id FROM families WHERE hood=? AND household=1 AND present=1 AND lot!=0 AND COALESCE(area,'')!=''", (hood,))}
         if mode == "together" or not away:
-            r = self._rotation(hood, sims, notes)
+            r = self._rotation(hood, sims, notes, numbered=True)
         else:
-            r = self._rotation(hood, sims, notes, skip=away)
+            r = self._rotation(hood, sims, notes, skip=away, numbered=True)
             if mode == "separate":
                 r["away"] = self._rotation(hood, sims, notes, only=away)
         r["away_mode"], r["away_fams"] = mode, sorted(away)
@@ -1858,7 +1861,7 @@ class Store:
         rows = self._age_rows(hood)
         return [(t, w) for t, _a, w in rows] if any(w for *_x, w in rows) else []
 
-    def _rotation(self, hood, sims, notes, only=None, skip=()):
+    def _rotation(self, hood, sims, notes, only=None, skip=(), numbered=False):
         """Everything the Rotation view needs, worked out automatically from play sessions:
 
         - rounds: a round ends once every household in the rotation has been played; the next
@@ -1866,7 +1869,10 @@ class Store:
         - each session's real time and Sim days (from age bars before and after it).
         - order: your Rotation numbers if you typed any, else the order you played last round,
           else whoever has waited longest. "Up next" is the first not yet played this round.
-        - keeping in step: Sim days played since tracking began, and how far behind the leader."""
+        - keeping in step: Sim days played since tracking began, and how far behind the leader.
+        - numbering: rounds count from 1 at the first play the tracker saw, unless the player said which round
+          was under way at some moment ("round_set" {n, at}, typed or found by rotimport.py): then every round is
+          numbered from that one (`numbered`: the main rotation only, not households living away)."""
         prefs = self.hood_prefs(hood)
         out_of = set(prefs.get("rotation_out") or [])
         breaks = sorted(prefs.get("round_breaks") or [])
@@ -1932,6 +1938,10 @@ class Store:
         if breaks and (not rounds or breaks[-1] > rounds[-1]["start"]):   # forced a new round, nothing played yet
             rounds.append({"n": len(rounds) + 1, "start": breaks[-1], "fams": {}})
         cur = rounds[-1] if rounds else {"n": 1, "start": None, "fams": {}}
+        # Your own numbering: the round under way when you gave its number (the first round, if none had started)
+        shift, rs = 0, prefs.get("round_set") if numbered else None
+        if isinstance(rs, dict) and isinstance(rs.get("n"), int) and isinstance(rs.get("at"), (int, float)):
+            shift = rs["n"] - max([r["n"] for r in rounds if r["start"] is not None and r["start"] <= rs["at"]] or [1])
         skipped = {f for f in skipped_between(cur["start"], None) if f in active and f not in cur["fams"]}
         kept = {c["fam"] for c in choices if c.get("kind") == "keep" and (cur["start"] is None or c["at"] >= cur["start"])}
         complete = bool(active) and set(active) <= set(cur["fams"]) | skipped
@@ -2025,9 +2035,11 @@ class Store:
             for f in active:
                 info[str(f)]["drift"] = done_days[f] - typical
         played_days = sorted(info[str(f)]["round_days"] for f in cur["fams"] if f in active)
-        log = [{"fam": x["fam"], "start": x["start"], "end": x["end"], "secs": x["secs"], "days": x["days"], "round": x.get("round")}
+        log = [{"fam": x["fam"], "start": x["start"], "end": x["end"], "secs": x["secs"], "days": x["days"],
+                "round": x["round"] + shift if x.get("round") and x["round"] + shift > 0 else None}
                for x in sessions[-60:]][::-1]
         return {"skipped": sorted(skipped), "passed": passed,
-                "round": {"n": cur["n"], "start": cur["start"], "complete": complete, "played": sorted(cur["fams"]),
+                "round": {"n": max(1, cur["n"] + shift), "first": max(1, 1 + shift), "tracked": cur["n"],
+                          "start": cur["start"], "complete": complete, "played": sorted(cur["fams"]),
                           "typical_days": played_days[len(played_days) // 2] if played_days else None},
                 "order": order, "fixed": fixed, "up_next": up_next, "fams": info, "log": log, "tracked": bool(sessions)}
