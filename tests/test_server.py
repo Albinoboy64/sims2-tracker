@@ -31,6 +31,21 @@ class ServerTests(TempCase):
         except ValueError:
             return r.status, data
 
+    def test_the_game_opened_meanwhile_is_said_plainly(self):
+        """Review after 7.56: a custom content change stopped because the game was opened read "Windows couldn't do
+        it" (InterruptedError is a kind of OSError)."""
+        import server
+        e = InterruptedError("Couldn't move the files: The Sims 2 was opened. Nothing was moved. Try again once the game is closed.")
+        self.assertEqual(server.friendly(e, "put this mod back"), str(e))
+        self.assertIn("Windows", server.friendly(PermissionError(13, "denied"), "put this mod back"))
+
+    def test_old_last_visits_arent_kept(self):
+        """Review after 7.56: kept last visits were never tidied; a day old, they go (Today shows 12 hours)."""
+        import server
+        import time as t
+        self.store.set_setting("last_visits", {"a": {"until": t.time() - 3 * 86400}, "b": {"until": t.time() - 60}, "c": "junk"})
+        self.assertEqual(sorted(server.App(self.store, None).last_visit), ["b"])
+
     def test_ping(self):
         code, body = self.req("GET", "/api/ping")
         self.assertEqual((code, body["app"]), (200, "sims2-tracker"))

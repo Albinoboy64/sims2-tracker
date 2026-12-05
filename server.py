@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.56"
+VERSION = "7.57"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -983,6 +983,8 @@ def friendly(e, what):
     (audit SV7)."""
     if isinstance(e, ValueError) and not isinstance(e, (UnicodeError, zipfile.BadZipFile)) and str(e)[:1].isupper():
         return str(e)
+    if isinstance(e, InterruptedError) and str(e).startswith("Couldn't"):   # the game was opened meanwhile (7.57)
+        return str(e)
     if isinstance(e, OSError):
         reason = WIN_REASONS.get(getattr(e, "winerror", None) or 0) or WIN_REASONS.get(e.errno or 0) \
                 or {13: "Windows refused access to a file"}.get(e.errno or 0) or "Windows couldn't do it"
@@ -1391,7 +1393,8 @@ class App:
             got = store.setting("last_visits", {}) if store is not None else {}
         except Exception:  # noqa: BLE001
             got = {}
-        self.last_visit = {k: v for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
+        self.last_visit = {k: v for k, v in got.items() if isinstance(v, dict) and isinstance(v.get("until"), (int, float))
+                           and time.time() - v["until"] < 86400} if isinstance(got, dict) else {}   # (a day: Today shows 12 hours)
         self._visits_saved, self.live_lock = 0.0, threading.Lock()
         self.challenge_hoods = {}   # hood -> ((save stamp, last game event), (sims, families, History rows)) for challenges
         self.client_logged = [0, time.time()]   # page errors written to the log this hour (at most 100)
@@ -1441,7 +1444,7 @@ class App:
                     h = self.live_hood(view["hood"])
                     # the bridge slows down by itself on a big lot: want.txt keeps its pace (audit EX7), at most 15 s
                     # like the bridge since Live link 18. (No relationship pairs since Live link 16.)
-                    live.write_want(inst["path"], [], every=min(15, max(2, snap.get("every") or 3)),
+                    live.write_want(inst["path"], [], every=min(15 if (snap.get("bridge") or 0) >= 18 else 25, max(2, snap.get("every") or 3)),
                                     keep=live.want_keep(view, h), family=(view.get("household") or {}).get("id"))
                 except OSError:
                     log_once("want.txt", "Couldn't write the bridge's want.txt")
@@ -1453,7 +1456,8 @@ class App:
         since 7.56, so it's still there after the tracker restarts: written when the visit changes, and at most once
         a minute while it goes on."""
         old = self.last_visit.get(hood)
-        self.last_visit = {**self.last_visit, hood: visit}   # (a new dict: a page reading it never sees one half changed)
+        now = time.time()
+        self.last_visit = {**{k: v for k, v in self.last_visit.items() if now - (v.get("until") or 0) < 86400}, hood: visit}   # (a new dict: a page reading it never sees one half changed)
         same = old and old.get("household") == visit.get("household") and old.get("since") == visit.get("since")
         if same and time.time() - self._visits_saved < 60:
             return
@@ -2784,6 +2788,8 @@ class Handler(BaseHTTPRequestHandler):
                 new = self.app.changes.rename(inst_id, folder, rel, new, str(body.get("reason") or "load last")[:200])
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
+            except InterruptedError as e:   # the game was opened meanwhile (7.57)
+                return self._send(409, {"error": str(e), **self._mods_status(inst_id)})
             except OSError as e:
                 log.exception("Renaming custom content failed")
                 return self._send(500, {"error": f"Windows wouldn't let the tracker rename it ({e.strerror or e}). Close anything using it and try again."})

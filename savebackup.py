@@ -138,7 +138,8 @@ def check_space(path, size, what="that", reserve=RESERVE):
         gb = lambda n: f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{max(1, round(n / 1e6))} MB"
         raise ValueError(f"There isn't enough free disk space for {what}: it needs about {gb(size)} and the drive has "
                          f"{gb(free)} free. The tracker always leaves at least {gb(reserve)} free so The Sims 2 can save "
-                         "safely. Free up some space, or delete backups or stored versions you don't need.")
+                         "safely. Free up some space (emptying the Recycle Bin may be enough), or delete backups or stored versions you "
+                         "don't need.")
 
 
 def is_safety(name):

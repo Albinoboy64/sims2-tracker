@@ -2084,6 +2084,11 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.57", ["Fixes from a check after 7.56: without the Live link, a household whose lot the game only rewrote (an apartment neighbour, or the hosts of a visit) is no longer counted as played.",
+            "If the tracker was cut short while swapping a version and you typed notes before it could finish, your newer notes and goals are kept.",
+            "When custom content stops moving because the game was opened, the message says so. A drive short of space suggests emptying the Recycle Bin.",
+            "Older Live links keep their own pace until you update them, and the Backups help says when backups are compared."],
+    []],
   ["7.56", ["Backups: the tracker now keeps the newest 3 of each neighbourhood and one a week for the month before, so a problem you spot later still has a good copy to go back to. Older backups go to the Recycle Bin instead of being deleted.",
             "The tracker's own daily data copies now really keep one a week for a month: before, only the newest few were kept.",
             "Live link 18: the season and weather now come through (they were asked the wrong way), it pauses its questions properly while you leave a lot, and Live no longer goes blank on busy lots. Press “Update the Live link”, then restart the game.",
@@ -9415,7 +9420,7 @@ function renderHelpPanel() {
     <p>After you play, once the game is closed, the tracker makes a full backup of every neighbourhood you saved. It keeps the newest 3 of each and one a week for the month before, in its own folder (older ones go to the Recycle Bin); you can choose another number in Backup settings. You can also click <b>Back up now</b> in <b>Versions &amp; backups</b> (or the Health check) before trying something risky.</p>
     <p>On the <b>Backups</b> tab, <b>Restore…</b> turns a version back to how it was then (the tracker backs up what's there first, just in case). Its <b>⋯</b> has <b>New version from this…</b>, which keeps it as a separate version and leaves the one you're playing alone, and Delete.</p>
     <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighbourhood now. It's a quick way to spot damage and to know which backup to put back. The backup settings are on the <b>Settings</b> tab of Versions &amp; backups.</p>
-    <p>Before an old backup is cleared out, the tracker compares it with the new one. If Sims or households have disappeared since, it keeps the older backup too (marked <b>kept</b>) and tells you, so a save that went wrong can't push out your last good copy. If you removed them on purpose, delete the kept backup from its ⋯ menu.</p>
+    <p>If you keep only the newest backup, the tracker compares the one before with the new one before clearing it out. If Sims or households have disappeared since, it keeps the older backup too (marked <b>kept</b>) and tells you, so a save that went wrong can't push out your last good copy. If you removed them on purpose, delete the kept backup from its ⋯ menu. The usual choice keeps a backup from each of the last few weeks instead.</p>
     </section>
     <section class="help-topic"><h3>Neighbourhood versions</h3>
     <p>A version is a whole, separate copy of a neighbourhood. One version of each neighbourhood is in your game; any others are kept safely in the tracker's <b>Neighborhood Versions</b> folder (next to its backups) until you want them. Each version keeps its own notes, history and backups, and you can give each one a name, like “Legacy challenge” or “Fresh start”, by clicking its name.</p>

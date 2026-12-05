@@ -753,8 +753,10 @@ class Store:
             # A lot file written with nothing changed isn't a play (7.53): quitting the game and answering "No" to
             # saving rewrites the played lot as it was (owner's game, 4 Dec 2026: the Ottomas' "play" at 2:21 am).
             # Any real play changes something in the household's Sims (age bars, skills, relationships, memories).
-            # (audit 7.56: their relationships too, so a short visit where they only talked still counts. The Live
-            # link's visit can't decide it: quitting without saving comes after a visit it saw, too.)
+            # (audit 7.56: their relationships too, so a short visit where they only talked still counts, but only
+            # when the Live link saw this household played: without it, a lot rewritten because a neighbour or a
+            # visitor was played (apartments, visits) would count, as their talk moves this household's ties too.
+            # The visit alone can't decide it: quitting without saving comes after a visit the Live link saw.)
             stored = {r["guid"]: r["data"] for r in c.execute("SELECT guid, data FROM sims WHERE hood=? AND gone=0", (hood,))}
             incoming = {s["guid"]: s for s in data["sims"]}
             r0 = c.execute("SELECT data FROM rels WHERE hood=?", (hood,)).fetchone()
@@ -771,7 +773,9 @@ class Store:
                     return False
                 if not all(g in stored and json.dumps(incoming[g]) == stored[g] for g in members):
                     return False
-                if rels_before is not None and rels_now is not None and rels_of(rels_before, set(members)) != rels_of(rels_now, set(members)):
+                seen_played = any(v["family"] == f["id"] for v in visits)
+                if (seen_played and rels_before is not None and rels_now is not None
+                        and rels_of(rels_before, set(members)) != rels_of(rels_now, set(members))):
                     return False
                 return True
             for f in data["families"]:
@@ -1448,10 +1452,15 @@ class Store:
 
     def move_owner_data(self, old, new):
         """What the owner typed or chose for one neighbourhood key (notes, journal, goals, challenges) moved to
-        another (hoodversions._settle, 7.56). Where `new` already has the same note field, goal or challenge, its own
-        stays."""
+        another (hoodversions._settle, 7.56). Where `new` has the same note field or goal, the one from `old` (typed
+        later) replaces it (7.57: the older one used to stay and the newer one was then deleted)."""
         with self.lock, self.conn:
-            for t in ("notes", "journal", "goals", "challenges"):
+            self.conn.execute("INSERT OR REPLACE INTO notes (hood, key, field, value) SELECT ?, key, field, value FROM notes WHERE hood=?", (new, old))
+            self.conn.execute("INSERT OR REPLACE INTO goals (hood, guid, title, rule, created, achieved_at) "
+                              "SELECT ?, guid, title, rule, created, achieved_at FROM goals WHERE hood=?", (new, old))
+            for t in ("notes", "goals"):
+                self.conn.execute(f"DELETE FROM {t} WHERE hood=?", (old,))
+            for t in ("journal", "challenges"):   # (journal ids and challenge ids never clash)
                 self.conn.execute(f"UPDATE OR IGNORE {t} SET hood=? WHERE hood=?", (new, old))
 
     def delete_hood_data(self, key):

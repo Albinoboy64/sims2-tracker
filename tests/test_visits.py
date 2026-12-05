@@ -44,11 +44,19 @@ class Visits(TempCase):
 
     def test_a_quiet_play_where_only_a_relationship_moved_counts(self):
         """Audit 7.56: a short visit, saved, where the household only talked to someone: their Sims' own data is the
-        same, but a relationship moved, so it was played."""
+        same, but a relationship moved, so it was played (when the Live link saw them played)."""
         self.save(1000.0, {10: 900.0, 20: 900.0}, rels=[["00000001", "00000002", 10, 5, 0, 0]])
         self.save(2000.0, {10: 1900.0, 20: 900.0}, rels=[["00000001", "00000002", 10, 5, 0, 0]])
-        self.save(3000.0, {10: 2900.0, 20: 900.0}, same=(10,), rels=[["00000001", "00000002", 18, 5, 0, 0]])
+        self.save(3000.0, {10: 2900.0, 20: 900.0}, same=(10,), rels=[["00000001", "00000002", 18, 5, 0, 0]],
+                  visits=[{"t": 2500.0, "family": 1, "lot": 10, "end": 2950.0}])
         self.assertEqual(self.plays(), [(1, 1900.0), (1, 2900.0)])
+
+    def test_a_lot_rewritten_because_a_neighbour_was_played_isnt_a_play(self):
+        """Review after 7.56: without the Live link, a lot rewritten as it was (an apartment neighbour, or a host whose
+        visitor was played) counted as played because the played Sims' talk moved this household's ties too."""
+        self.save(1000.0, {10: 900.0, 20: 900.0}, rels=[["00000001", "00000002", 10, 5, 0, 0]])
+        self.save(2000.0, {10: 1900.0, 20: 1900.0}, same=(10,), rels=[["00000001", "00000002", 30, 5, 0, 0]])
+        self.assertEqual([f for f, _ in self.plays()], [2], "the Bakers were played; the Altos' lot was only rewritten")
 
     def test_without_the_live_link_a_saved_lot_is_a_play(self):
         self.save(1000.0, {10: 900.0, 20: 900.0})

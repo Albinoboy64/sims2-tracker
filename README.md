@@ -782,8 +782,9 @@ each version and backup is kept.
   - **Delete this backup** (it goes to the Recycle Bin).
   - Use **Back up now** before anything risky.
 
-  Before an old backup is cleared out, the tracker compares it with the new
-  one. If Sims or households have disappeared since, the older backup is kept
+  When only the newest backup is kept, the tracker compares the one before with
+  the new one before clearing it out (the usual choice since 7.56 keeps one from
+  each of the last few weeks instead). If Sims or households have disappeared since, the older backup is kept
   (marked **🛡 kept**) and you're told, so a save that went wrong can never push
   out your last good copy (if the comparison can't be made, the older one is kept
   too). Backups made before a restore aren't cleared out by the usual rule either;
@@ -938,7 +939,9 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   Sims changed isn't counted as played, because quitting without saving rewrites the
   lot as it was. A visit so short that nothing changed at all (no age bar, skill,
   relationship, memory or money) isn't counted either. Since 7.56 the household's
-  relationships are compared too, so a short visit where they only talked counts.
+  relationships are compared too, so a short visit where they only talked counts;
+  since 7.57 only when the Live link saw that household played (without it, a lot the
+  game rewrote because a neighbour or a visitor was played would count).
 - **TS2 Extender's install step** runs with Windows' permission from the tracker's
   own folder. A program already running as you could change that folder's files
   before you say yes to Windows; anything able to do that could already change your

@@ -94,6 +94,21 @@ class BackupTests(TempCase):
         self.assertEqual(len(names), 7)
         self.assertLessEqual(names[0], "tracker-2026-03-21.db", "goes back about three weeks or more")
 
+    def test_moving_owner_data_keeps_what_was_typed_later(self):
+        """Review after 7.56: on a clash, the version's older note or goal stayed and the one typed after the crash
+        was then deleted with the reading it belonged to."""
+        st = self.store
+        st.conn.execute("INSERT INTO notes VALUES ('shelf', 'sim1', 'text', 'older')")
+        st.conn.execute("INSERT INTO notes VALUES ('home', 'sim1', 'text', 'typed later')")
+        st.conn.execute("INSERT INTO notes VALUES ('home', 'sim2', 'text', 'new one')")
+        st.conn.execute("INSERT INTO goals VALUES ('shelf', 'g1', 'Old goal', '{}', 1, NULL)")
+        st.conn.execute("INSERT INTO goals VALUES ('home', 'g1', 'New goal', '{}', 2, NULL)")
+        st.move_owner_data("home", "shelf")
+        notes = dict(st.conn.execute("SELECT key, value FROM notes WHERE hood='shelf'").fetchall())
+        self.assertEqual(notes, {"sim1": "typed later", "sim2": "new one"})
+        self.assertEqual(st.conn.execute("SELECT title FROM goals WHERE hood='shelf'").fetchone()[0], "New goal")
+        self.assertEqual(st.conn.execute("SELECT COUNT(*) FROM notes WHERE hood='home'").fetchone()[0], 0)
+
     def test_old_backups_go_to_the_recycle_bin(self):
         import hoodversions
         gone = []
