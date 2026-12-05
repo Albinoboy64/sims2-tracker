@@ -271,7 +271,10 @@ def recover(journal):
     """Finish or undo folder moves a crash or power cut left halfway (call only with the game closed).
     Returns what was done, for the log."""
     done = []
-    for item in journal():
+    # folder moves before the restores around them (audit 7.56: a cross-drive restore cut short just after a copy
+    # finished put the old folder back first, and the move then never tidied its spare copy, NAME.moving, beside your
+    # neighbourhoods)
+    for item in sorted(journal(), key=lambda i: 0 if i.get("kind") == "move" else 1):
         try:
             settled = None   # None: not this function's kind (a version step: Manager.recover)
             if item.get("kind") == "move":
@@ -352,8 +355,10 @@ def extract_backup(zip_path, dst, progress=None):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-def recycle(path):
-    """Send a folder to the Recycle Bin (Windows), so even a deleted version can be got back."""
+def recycle(path, warn=True):
+    """Send a folder to the Recycle Bin (Windows), so even a deleted version can be got back. `warn=False` (old
+    backups cleared out in the background, 7.56): no Windows question if it can't go to the Bin (too big for it, or a
+    drive without one); then it's deleted, as before 7.56."""
     if not os.path.exists(path):
         return
     if os.name != "nt":
@@ -368,7 +373,8 @@ def recycle(path):
                     ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
     FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI, FOF_WANTNUKEWARNING = 3, 4, 0x10, 0x40, 0x400, 0x4000
     op = SHFILEOPSTRUCTW(None, FO_DELETE, os.path.abspath(path) + "\0", None,
-                         FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI | FOF_WANTNUKEWARNING, False, None, None)
+                         FOF_SILENT | FOF_NOCONFIRMATION | FOF_ALLOWUNDO | FOF_NOERRORUI | (FOF_WANTNUKEWARNING if warn else 0),
+                         False, None, None)
     res = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
     if res or op.fAnyOperationsAborted or os.path.exists(path):
         raise ValueError("Windows couldn't move it to the Recycle Bin, so it was kept. Close anything that might be "
@@ -454,6 +460,14 @@ class Manager:
             return self.store.conn.execute("SELECT 1 FROM hoods WHERE id=? UNION ALL SELECT 1 FROM families WHERE hood=? "
                                            "UNION ALL SELECT 1 FROM sims WHERE hood=? LIMIT 1", (key, key, key)).fetchone() is not None
 
+    def _owner_data(self, key):
+        """Anything the owner typed or chose for this neighbourhood (notes, journal, goals, challenges)."""
+        with self.store.lock:
+            return self.store.conn.execute(
+                "SELECT 1 FROM notes WHERE hood=? UNION ALL SELECT 1 FROM journal WHERE hood=? UNION ALL "
+                "SELECT 1 FROM goals WHERE hood=? UNION ALL SELECT 1 FROM challenges WHERE hood=? LIMIT 1",
+                (key, key, key, key)).fetchone() is not None
+
     def _settle(self, item):
         """Make the tracker's records match where a version's folder really is, after a crash in the middle of
         storing it or putting it in the game. Returns what was done, or None if the folder is in neither place."""
@@ -472,7 +486,12 @@ class Manager:
             return f"“{v['name']}” is stored (a change was cut short)"
         if in_game and not stored:
             if self._has_data(shelf):
-                if self._has_data(home):   # read afresh before this ran: only that one reading, no history
+                if self._has_data(home):   # read afresh before this ran: that reading goes, the version's history
+                    # comes back. (Audit 7.56: played before this could run, which waits for the game to close, with
+                    # notes or goals typed meanwhile: those move to the version's history first, so none are lost.)
+                    if self._owner_data(home):
+                        self.store.move_owner_data(home, shelf)
+                        log.warning("Versions: notes or goals typed after a cut-short change were kept (%s)", home)
                     self.store.delete_hood_data(home)
                 self.store.rekey(shelf, home)
                 self._move_backups(shelf, home)
@@ -837,7 +856,7 @@ class Manager:
     def backup_stored(self, key):
         path, v, _ = self.owner(key)
         self._step(f"Backing up “{v['name']}”…")
-        made = savebackup.make_backup(path, self.data_dir, key, v["name"], keep=int(self.store.setting("backup_keep", 1)), progress=self._progress)
+        made = savebackup.make_backup(path, self.data_dir, key, v["name"], keep=self.store.setting("backup_keep", savebackup.KEEP_DEFAULT), progress=self._progress)
         return f"Backed up “{v['name']}” ({made[:-4]})."
 
     def delete(self, vid):

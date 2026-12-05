@@ -20,6 +20,7 @@ import sims2data as sd
 FOLDER = "TS2Tracker"
 MAX_BYTES = 262_144
 STALE = 30            # seconds: the bridge writes every 5 s on a lot; older than this, the game has left the lot
+STALE_18 = 60         # the same for Live link 18 and later (readings up to every 15 s, 7.56)
 HALF_WRITTEN = 15     # seconds the last good live.json stands in for one that can't be read (being written)
 _LAST = {}            # live.json path -> ((size, modified), its JSON, when read)
 MAX_SIMS, MAX_VALUES, MAX_RELS = 40, 64, 400
@@ -79,7 +80,7 @@ def _values(d, limit=MAX_VALUES):
     if not isinstance(d, dict):
         return out
     for k, v in list(d.items())[:limit]:
-        if isinstance(k, str) and k.isdigit() and len(k) <= 3:
+        if isinstance(k, str) and k.isascii() and k.isdigit() and len(k) <= 3:   # ("²" is a digit to isdigit, not to int)
             n = _int(v)
             if n is not None:
                 out[int(k)] = n
@@ -118,6 +119,8 @@ def read(user_dir, now=None):
     if not isinstance(d, dict) or d.get("v") != 1:
         return None
     age = (now if now is not None else time.time()) - st.st_mtime
+    if age < -120:   # dated in the future (a clock change, a copied folder): not a reading of now (audit 7.56)
+        return None
     sims = []
     raw = d.get("sims")
     for s in (raw if isinstance(raw, list) else [])[:MAX_SIMS]:
@@ -145,7 +148,10 @@ def read(user_dir, now=None):
     every = d.get("every")
     w = d.get("weather") if isinstance(d.get("weather"), dict) else {}
     weather = {k: names[w[k]] for k, names in WEATHER.items() if isinstance(w.get(k), str) and names.get(w[k])}
-    return {"seen": st.st_mtime, "age": age, "fresh": age < STALE,
+    # Live link 18 and later read at most every 15 s, and a pass over a busy lot at a low frame rate can add as much
+    # again: a minute before the lot counts as left (final review before 7.56; leaving writes "hood" straight away)
+    fresh_for = STALE_18 if (_int(d.get("bridge"), 0, 1000) or 0) >= 18 else STALE
+    return {"seen": st.st_mtime, "age": age, "fresh": age < fresh_for,
             "where": d.get("where") if d.get("where") in ("start", "hood", "lot") else None,
             "bridge": _int(d.get("bridge"), 0, 1000), "clock": _values(d.get("clock"), 64),
             "sims": sims, "rels": rels, "ms": round(ms, 2) if _int(ms, 0, 100_000) is not None else None,
@@ -311,13 +317,17 @@ def for_hood(snap, inst_id, hood_of, key_of=None):
 
 
 def changes(view, by_guid, saved_rels, most=3):
-    """What changed for each Sim on the lot since the save: {guid: {"skills": {skill: whole points gained (or lost)},
-    "rels": [[other guid, change in daily relationship], ...]}}, only Sims with something to show. Relationships
-    move by at least 5 points to count, the biggest `most` first; a pair the save doesn't have counts from 0 (they
-    met since) (7.49)."""
+    """What changed for each Sim on the lot since the save: {guid: {"performance": change in job performance,
+    "skills": {skill: whole points gained (or lost)}, "rels": [[other guid, change in daily relationship], ...]}},
+    only Sims with something to show. Job performance and relationships move by at least 5 points to count, the
+    biggest `most` relationships first; a pair the save doesn't have counts from 0 (they met since) (7.49). Since
+    Live link 16 only job performance is read live (skills and relationships come from older Live links)."""
     out = {}
     for g, fields in view["sims"].items():
         sv = by_guid.get(g) or {}
+        p_now, p_then = fields.get("performance"), sv.get("performance")
+        if isinstance(p_now, (int, float)) and isinstance(p_then, (int, float)) and abs(int(p_now) - int(p_then)) >= 5:
+            out.setdefault(g, {})["performance"] = int(p_now) - int(p_then)
         now, then = fields.get("skills") or {}, sv.get("skills") or {}
         sk = {k: int(v) - int(then[k]) for k, v in now.items()
               if isinstance(then.get(k), (int, float)) and int(v) != int(then[k])}   # (only skills the save has)
@@ -385,14 +395,17 @@ def want_keep(view, h, limit=40):
                   if s["guid"] in members and s.get("instance") and not s.get("gone"))[:limit]
 
 
-def write_want(user_dir, pairs, every=5, keep=()):
-    """want.txt for the bridge (only if its folder is there and the content changed). Returns True if written."""
+def write_want(user_dir, pairs, every=5, keep=(), family=None):
+    """want.txt for the bridge (only if its folder is there and the content changed). Returns True if written.
+    `family`: the household `keep` is for; Live link 18 uses the list only while that household is played."""
     folder = os.path.join(user_dir, FOLDER)
     if not os.path.isdir(folder):
         return False
     text = f"every {int(every)}\npairs " + " ".join(f"{int(a)} {int(b)}" for a, b in pairs[:200]) + "\n"
     if keep:
         text += "keep " + " ".join(str(int(n)) for n in list(keep)[:40]) + "\n"
+        if family is not None:
+            text += f"family {int(family)}\n"
     p = os.path.join(folder, "want.txt")
     try:
         with open(p, encoding="ascii") as f:

@@ -16,6 +16,7 @@ import re
 import struct
 
 import face3d
+import safefile
 from ccscan import T
 
 T_GZPS, T_OBJD = T["GZPS"], T["OBJD"]
@@ -117,7 +118,7 @@ def dependents(location, index, hood_names=None):
                     continue
                 path = os.path.join(lots_dir, f)
                 try:
-                    with open(path, "rb") as fh:
+                    with safefile.open_shared(path) as fh:   # (a lot in the save: shared, so the game can still save it)
                         for t, g, i, i2, off, size, comp in face3d._package_index(path):
                             if t != T_OBJT:
                                 continue

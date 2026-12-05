@@ -347,6 +347,23 @@ class LiveTest(unittest.TestCase):
             self.assertEqual(f.read(), "every 5\npairs 24 99\nkeep 1 24\n")
 
 
+class FreshnessTest(unittest.TestCase):
+    def test_live_link_18_gets_a_minute(self):
+        """7.56: Live link 18 reads at most every 15 s, and a pass over a busy lot can add as much again, so its file
+        counts as fresh for a minute (older Live links: 30 s, as before)."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        os.makedirs(os.path.join(tmp, "TS2Tracker"))
+        p = os.path.join(tmp, "TS2Tracker", "live.json")
+        for bridge, fresh in ((18, True), (17, False)):
+            with open(p, "w") as f:
+                json.dump({"v": 1, "bridge": bridge, "where": "lot", "clock": {}, "sims": [], "rels": []}, f)
+            t = time.time() - 45
+            os.utime(p, (t, t))
+            live._LAST.clear()
+            self.assertEqual(live.read(tmp)["fresh"], fresh, f"Live link {bridge}")
+
+
 class BridgeScriptTest(unittest.TestCase):
     def test_bridge_only_reads(self):
         with open(LUA, encoding="utf-8") as f:
@@ -967,23 +984,39 @@ class BridgeEventsTest(unittest.TestCase):
         self.assertNotIn("act", next(x for x in d["sims"] if x["nid"] == 1))
 
     def test_the_bridge_writes_money_and_weather(self):
-        """Bridge 13: money in the clock, and WeatherInfo's answers by name (asked with the lot, else as a method)."""
+        """Bridge 13: money in the clock, and the weather by name. Bridge 18: asked as the game's own scripts ask it
+        (ObjectScripts.package): Neighborhood.new():isValidLot(lot), then WeatherInfo.new(lot) and its methods."""
         self.glob[13], self.glob[14] = 7225, 0
         g = self.L.globals()
         self.L.execute('''
           Seasons = {Spring = 0, Summer = 1, Fall = 2, Winter = 3}
           PrecipitationType = {None = 0, Snow = 1, Rain = 2, Hail = 3}
           PrecipitationIntensity = {None = 0, Light = 1, Heavy = 2, Torrential = 3}
+          Neighborhood = {}
+          function Neighborhood.new() return {isValidLot = function(self, lot) return lot == 11 or lot == 12 end} end
           WeatherInfo = {}
-          function WeatherInfo.getSeason(lot) if lot == 11 then return 2 end end
-          function WeatherInfo:getPrecipitationType(lot) if lot == 11 then return 2 end end
-          function WeatherInfo.getPrecipitationIntensity(lot) error("no") end
+          function WeatherInfo.new(lot)
+            if lot ~= 11 then error("bad lot") end
+            local w = {lot = lot}
+            function w:getSeason() if self.lot == 11 then return 2 end end
+            function w:getPrecipitationType() return 2 end
+            function w:getPrecipitationIntensity() error("no") end
+            return w
+          end
+          function WeatherInfo.getSeason(lot) error("not how the game asks") end
         ''')
         self.fire("lot")
         self.frames(12)
         d = self.live_json()
         self.assertEqual((d["clock"]["13"], d["clock"]["14"]), (7225, 0))
         self.assertEqual(d["weather"], {"season": "Fall", "precip": "Rain"})
+        self.glob[10] = 99   # a lot the game says isn't valid: WeatherInfo isn't asked
+        self.L.execute("WeatherInfo.new = function() asked_bad = true; error('a lot that is not valid') end")
+        self.fire("lot")
+        self.frames(12)
+        self.assertNotIn("weather", self.live_json())
+        self.assertIsNone(g.asked_bad, "not asked about a lot the game says isn't valid")
+        self.glob[10] = 11
         g.WeatherInfo = None
         self.fire("lot")
         self.frames(12)
@@ -1102,6 +1135,82 @@ class BridgeEventsTest(unittest.TestCase):
         self.glob[17], self.glob[19] = 1, 3
         self.frames(40)
         self.assertEqual(self.live_json()["up"], before["up"], "not written again")
+
+    def test_after_leaving_a_lot_nothing_is_asked_until_the_next_load(self):
+        """Bridge 18: once the game shows it's leaving (mode 3), Sims and objects aren't asked about even if paused and
+        mode then read 0 (the lot being cleared away), until the next load or 5 seconds of play."""
+        self.fire("lot")
+        self.frames(12)
+        self.glob[17], self.glob[19] = 1, 3
+        self.frames(3)
+        self.glob[17], self.glob[19] = 0, 0
+        self.calls.clear()
+        self.frames(4)
+        self.assertEqual([c for c in self.calls if c[0] in ("person", "tile", "name")], [], "nothing asked while leaving")
+        self.frames(12)
+        self.assertTrue([c for c in self.calls if c[0] == "person"], "play went on (the leave was cancelled): asked again")
+        self.glob[17], self.glob[19] = 1, 3
+        self.frames(3)
+        self.glob[17], self.glob[19] = 0, 0
+        self.fire("lot")                      # the next lot loaded: a fresh start
+        self.calls.clear()
+        self.frames(12)
+        self.assertTrue([c for c in self.calls if c[0] == "person"])
+
+    def test_readings_slow_down_to_15_seconds_at_most(self):
+        """Bridge 18: a struggling game slowed the readings to 32 s, past the 30 s after which the tracker took the
+        lot as left, so Live went blank on busy lots. And want.txt can't ask for slower than 15 s."""
+        self.fire("lot")
+        for _ in range(900):
+            self.fire("frame", 0.2)
+        self.assertGreater(self.live_json()["every"], 3)
+        self.assertLessEqual(self.live_json()["every"], 15)
+        self.want("every 60" + chr(10))
+        self.fire("lot")
+        self.frames(12)
+        self.assertLessEqual(self.live_json()["every"], 15)
+
+    def test_a_short_leaving_moment_between_readings_is_seen(self):
+        """Final review before 7.56: paused and mode were read only when a reading or pass was due, so a leaving
+        moment (mode 3) between two readings could be missed. They're read every frame now."""
+        self.want("every 2" + chr(10))
+        self.fire("lot")
+        self.frames(12)
+        before = self.live_json()["up"]
+        for _ in range(20):                   # until a reading has just been written: the next isn't due for 2 s
+            self.frames(1)
+            if self.live_json()["up"] != before:
+                break
+        self.glob[17], self.glob[19] = 1, 3   # one frame of leaving, between readings
+        self.frames(1)
+        self.glob[17], self.glob[19] = 0, 0
+        self.calls.clear()
+        self.frames(4)
+        self.assertEqual([c for c in self.calls if c[0] in ("person", "tile", "name")], [])
+
+    def test_an_event_just_before_leaving_is_written(self):
+        """Bridge 18: a Shrink found in the middle of a pass on a big lot, and the lot left before the pass ended:
+        the arrival was lost."""
+        self.world.GetNumTilesX = self.fn(lambda *_: 128)
+        self.world.GetNumTilesY = self.fn(lambda *_: 128)
+        self.sims[400] = {"name": "NPC - Unique - Therapist - AspirationFailure", 31: 0, 155: self.SHRINK}
+        self.world_tiles = {(0, 1): [400]}
+        self.fire("lot")
+        self.frames(6)
+        self.assertEqual(self.events("npc"), [], "still in the pass")
+        self.fire("hood")
+        self.assertEqual(len(self.events("npc")), 1)
+
+    def test_the_household_list_is_for_that_household_only(self):
+        """Bridge 18: want.txt's keep list, written for another household (the tracker page was hidden), is ignored."""
+        self.want("every 5" + chr(10) + "family 7" + chr(10) + "keep 1 24 22 77" + chr(10))
+        self.fire("lot")
+        self.frames(12)
+        self.assertEqual(self.live_json()["scan"]["missing"], [], "family 7 isn't the one being played (1)")
+        self.want("every 5" + chr(10) + "family 1" + chr(10) + "keep 1 24 22 77" + chr(10))
+        self.fire("lot")
+        self.frames(12)
+        self.assertEqual(self.live_json()["scan"]["missing"], [77])
 
     def test_a_listed_person_is_asked_again_even_after_a_failed_answer(self):
         """A visitor asked while the lot was settling, with the household all found: the game's list asks again."""

@@ -512,10 +512,12 @@ shows its description, and Lots shows the neighbourhood's own story.
   updates every few seconds. Since 7.54 (Live link 16) only what changes while you
   play is read live: needs, mood, aspiration, what Sims are doing, money and the
   time. Skills, personality, relationships and the rest come from your saves, so
-  "Since the last save" and Sim pages show them after you save. After you leave a lot, Today shows **Last time
+  Sim pages show them after you save; a Sim's "Since the last save" line shows
+  how far their job performance has moved (since 7.56). After you leave a lot, Today shows **Last time
   on the lot**: how long, the Sim days, the money and what changed, as Live last
-  saw it (kept while the tracker is open; the bills and lot value aren't checked
-  in the game yet).
+  saw it (kept when the tracker restarts since 7.56; the bills and lot value aren't
+  checked in the game yet). While you play, Today's **Up next** card becomes
+  **This turn** when the household up next is the one on the lot.
   An older Live link gets an **Update the Live link**
   button in Game mods. The game loads the Live link only when it starts, so after
   updating with the game open, a message asks you to restart the game (since
@@ -769,7 +771,9 @@ each version and backup is kept.
   - **Delete…** (under a stored version's **⋯**) is only for stored versions, and only once you type the
     version's name. It goes to the Recycle Bin, with its backups.
 - **Backups:** after you play (once the game is closed), the tracker saves a
-  zip copy of every neighbourhood you played, keeping the newest one of each (you can keep more). Open a
+  zip copy of every neighbourhood you played, keeping the newest 3 of each and one a week for the month before
+  (since 7.56; it kept only the newest before, and you can still choose how many). Older ones go to the Recycle
+  Bin. Open a
   version's backups to:
   - **Restore…** a backup in place of that version. The tracker backs up what's
     there first, just in case.
@@ -865,8 +869,8 @@ of the database by itself, a few at a time, writing and checking each file befor
 emptying its copy in the database. Picture files are never deleted.
 
 The tracker also makes a copy of its own data every day in `data\backups`,
-keeping the last 3 days and one a week for the month before (at most 7 copies,
-in case something is only noticed weeks later); **Settings → Your data** can keep
+keeping the last 3 days and one in each calendar week for the month before (at most 7 copies,
+in case something is only noticed weeks later; before 7.56 only the newest few were really kept); **Settings → Your data** can keep
 the last 3, 7 or 14 days instead.
 
 The tracker never sends your data anywhere (the phone view, if you turn it on,
@@ -933,7 +937,12 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Very short visits:** since 7.53 a lot saved with nothing about its household's
   Sims changed isn't counted as played, because quitting without saving rewrites the
   lot as it was. A visit so short that nothing changed at all (no age bar, skill,
-  relationship, memory or money) isn't counted either.
+  relationship, memory or money) isn't counted either. Since 7.56 the household's
+  relationships are compared too, so a short visit where they only talked counts.
+- **TS2 Extender's install step** runs with Windows' permission from the tracker's
+  own folder. A program already running as you could change that folder's files
+  before you say yes to Windows; anything able to do that could already change your
+  saves, so it's no extra risk, but it's worth knowing.
 
 - **Days before the tracker:** about a third of the game's memories have no
   date, so they show without a day. Days are only compared within one household,
@@ -1264,6 +1273,31 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   pretend game: about 0.1 MB kept on an ordinary lot, 1.5 MB with 15,000 objects
   before the cap, and 12-20 KB a second of short-lived memory: nothing next to the
   game's 4 GB. The Downloads folder plays no part.
+  Bridge 18 (7.56, audit): the weather is asked the way the game's own scripts ask
+  it, read from ObjectScripts.package (the `getSeason` script: `Neighborhood.new()`,
+  its `isValidLot(lot)`, then `w = WeatherInfo.new(lot)` and `w:getSeason()`, and the
+  same for `getPrecipitationType` and `getPrecipitationIntensity`); the bridge asked
+  `WeatherInfo.getSeason(lot)` directly before, and the owner's live.json never had
+  any weather. `GlobalObjManager:getPersonIds()` is called the way those scripts call
+  it, and no longer also without its object. Paused and mode are read every frame;
+  once mode 3 (leaving the lot) has been seen, nothing about Sims or objects is asked until the next lot or neighbourhood
+  loads, or paused and mode have read 0 for 5 seconds (a cancelled leave). Readings
+  slow down to every 15 s at most (was 32, past the tracker's 30 s for a lot left),
+  want.txt can't ask for slower, and the tracker waits a minute for live.json from
+  Live link 18 before taking the lot as left. want.txt has a `family` line, and its `keep`
+  list is used only while simulator global 9 is that household; the tracker now
+  writes want.txt from its own background check every 10 s while the game runs, so it
+  stays right with no tracker page on screen. An event still queued when a lot or the
+  neighbourhood loads is written first, not lost; the frame callback runs inside
+  pcall; and the count of objects that aren't Sims no longer creeps up through the
+  game's own list.
+  Checked in the game on 5 December 2026 (Legacy Collection, the Contenders' lot in
+  Belladonna Cove, left without saving): Live link 18 starts, the weather came through
+  (Summer, no rain, as on screen), the money in globals 13 and 14 matched the game's
+  §83,947 and followed `kaching` to §84,947 within seconds (so it is live, not only
+  the saved amount), the longest frame was 14 ms, and leaving the lot wrote "hood" at
+  once. Bills (§125, §5) and the lot and objects' value (§4,800 and §55,933) weren't
+  compared with anything in the game yet.
   The tracker side: a live.json or log line nested very deeply is skipped (it made
   Live, Game mods and challenges fail), a line dated more than 10 minutes ahead is
   ignored (one dated 2099 held back every later event), more than 50 notes in one
@@ -1278,7 +1312,8 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   (2026-12-02): no read function gives the household's money while playing
   (`GetLastSavedFunds` with guessed arguments closed the game, and no simulator
   global 0-63 moved with `kaching`), so the bridge never calls a money
-  function.
+  function. (On 5 December 2026 globals 13 and 14 did follow `kaching` with Live link 18:
+  the 2 December probe likely read them before the cheat took effect.)
 - The 3D viewer copies how the game draws a head: the lights of the light rig
   its saved portraits use (see below), lit per point the fixed-function way
   (colour = min(2 x texture x min(0.4 x lights, 1), 1), no shine: the

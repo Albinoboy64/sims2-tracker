@@ -37,6 +37,41 @@ class ChangeSetTests(TempCase):
         self.assertEqual(modchanges.snapshot(self.dl), before)
         self.assertIsNone(self.changes.status(self.inst), "the set is closed")
 
+    def test_the_game_opened_while_downloads_was_recorded_moves_nothing(self):
+        """Audit 7.56: the game check ran only when the button was pressed; recording Downloads can take minutes,
+        and the game may be started meanwhile. Checked again before anything moves, and between files."""
+        opened = {"now": False}
+        ch = modchanges.Changes(self.data, game_open=lambda: opened["now"])
+        real = modchanges.snapshot
+
+        def slow(*a, **k):   # the player starts the game while Downloads is recorded
+            opened["now"] = True
+            return real(*a, **k)
+        modchanges.snapshot = slow
+        try:
+            with self.assertRaises(InterruptedError) as e:
+                ch.put_aside(self.inst, self.dl, ["a.package"], "test")
+        finally:
+            modchanges.snapshot = real
+        self.assertIn("Nothing was moved", str(e.exception))
+        self.assertIn("a.package", self.files())
+        with self.assertRaises(InterruptedError):
+            ch.rename(self.inst, self.dl, "a.package", "z_a.package")
+        self.assertIn("a.package", self.files())
+
+    def test_a_copy_to_another_drive_leaves_room_for_the_game_to_save(self):
+        """Audit 7.56: copies across drives (Downloads as a junction) didn't keep the 1 GB the game needs."""
+        import savebackup
+        real_free, real_same = savebackup.free_space, modchanges.safefile.same_volume
+        savebackup.free_space = lambda p: 10 ** 6
+        modchanges.safefile.same_volume = lambda a, b: False
+        try:
+            with self.assertRaises(ValueError):
+                self.changes.put_aside(self.inst, self.dl, ["a.package"], "test")
+        finally:
+            savebackup.free_space, modchanges.safefile.same_volume = real_free, real_same
+        self.assertIn("a.package", self.files())
+
     def test_the_same_file_twice_keeps_the_original(self):
         """v6.48: updating a mod twice (or updating it, then putting it aside) in one set used to overwrite
         the original's kept copy, so Undo couldn't bring it back."""

@@ -203,11 +203,12 @@ def keep_copies(names, keep="auto"):
     day = lambda n: datetime.date.fromisoformat(n[8:18])
     out = set(names[-3:])
     if names:
+        # by calendar week (audit 7.56): weeks counted back from the newest copy moved every day, so the copy that
+        # should have become a week's one was always cleared out first, and only the newest few were ever kept
         newest, weeks = day(names[-1]), {}
         for n in reversed(names[:-3]):
-            age = (newest - day(n)).days
-            if age <= 35:
-                weeks.setdefault(max(1, age // 7), n)
+            if (newest - day(n)).days <= 35:
+                weeks.setdefault(day(n).toordinal() // 7, n)
         out |= set(list(weeks.values())[:4])
     return sorted(out)
 
@@ -549,6 +550,18 @@ class Store:
             self._log_note(hood, subject, "note_added", "", text)
             return cur.lastrowid
 
+    def add_notes(self, hood, items):
+        """Several notes at once [(subject, text)], all or none (an import, 7.56): their ids, in order."""
+        now = time.time()
+        ids = []
+        with self.lock, self.conn:
+            for subject, text in items:
+                cur = self.conn.execute("INSERT INTO journal (hood, subject, text, created, updated, pics) VALUES (?,?,?,?,?,?)",
+                                        (hood, subject, text, now, now, None))
+                self._log_note(hood, subject, "note_added", "", text)
+                ids.append(cur.lastrowid)
+        return ids
+
     def edit_note(self, hood, note_id, text, pics=None):
         with self.lock, self.conn:
             r = self.conn.execute("SELECT subject, text, pics FROM journal WHERE hood=? AND id=?", (hood, note_id)).fetchone()
@@ -740,13 +753,27 @@ class Store:
             # A lot file written with nothing changed isn't a play (7.53): quitting the game and answering "No" to
             # saving rewrites the played lot as it was (owner's game, 4 Dec 2026: the Ottomas' "play" at 2:21 am).
             # Any real play changes something in the household's Sims (age bars, skills, relationships, memories).
+            # (audit 7.56: their relationships too, so a short visit where they only talked still counts. The Live
+            # link's visit can't decide it: quitting without saving comes after a visit it saw, too.)
             stored = {r["guid"]: r["data"] for r in c.execute("SELECT guid, data FROM sims WHERE hood=? AND gone=0", (hood,))}
             incoming = {s["guid"]: s for s in data["sims"]}
+            r0 = c.execute("SELECT data FROM rels WHERE hood=?", (hood,)).fetchone()
+            rels_before = json.loads(r0["data"]) if r0 else None
+            rels_now = data.get("rels")
+
+            def rels_of(rows, members):
+                return sorted(json.dumps(r) for r in rows or [] if isinstance(r, list) and len(r) >= 2
+                              and (r[0] in members or r[1] in members))
 
             def unchanged(f, prev):
                 members = [g for g in f.get("members") or [] if g in incoming]
-                return (bool(members) and prev["funds"] == f["funds"]
-                        and all(g in stored and json.dumps(incoming[g]) == stored[g] for g in members))
+                if not members or prev["funds"] != f["funds"]:
+                    return False
+                if not all(g in stored and json.dumps(incoming[g]) == stored[g] for g in members):
+                    return False
+                if rels_before is not None and rels_now is not None and rels_of(rels_before, set(members)) != rels_of(rels_now, set(members)):
+                    return False
+                return True
             for f in data["families"]:
                 seen_fams.add(f["id"])
                 prev = old_fams.get(f["id"])
@@ -1418,6 +1445,14 @@ class Store:
                     f"SELECT subject, stamp, field, old, new FROM changes WHERE hood=? AND subject IN ({marks}) "
                     f"AND field IN ({fmarks}) ORDER BY stamp", (hood, *part, *fields))]
         return sorted(out, key=lambda r: r["stamp"])
+
+    def move_owner_data(self, old, new):
+        """What the owner typed or chose for one neighbourhood key (notes, journal, goals, challenges) moved to
+        another (hoodversions._settle, 7.56). Where `new` already has the same note field, goal or challenge, its own
+        stays."""
+        with self.lock, self.conn:
+            for t in ("notes", "journal", "goals", "challenges"):
+                self.conn.execute(f"UPDATE OR IGNORE {t} SET hood=? WHERE hood=?", (new, old))
 
     def delete_hood_data(self, key):
         with self.lock, self.conn:

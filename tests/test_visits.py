@@ -9,7 +9,7 @@ def sim(guid, fam, first):
 
 
 class Visits(TempCase):
-    def save(self, t, saved, visits=None, ages=None, same=()):
+    def save(self, t, saved, visits=None, ages=None, same=(), rels=()):
         """Two households: the Altos on lot 10, the Bakers on lot 20. `saved` = {lot: time its file was saved}. A
         saved lot's Sims change as they would in play (since 7.53 a lot rewritten with nothing changed isn't a play),
         except for the lots in `same`, rewritten as they were (quitting the game without saving)."""
@@ -24,7 +24,7 @@ class Visits(TempCase):
                  "lot_saved": saved.get(20), "area": ""}]
         sims = [dict(sim("00000001", 1, "Ann"), age=ages.get(1, "Adult"), played=self.marks.get(10)),
                 dict(sim("00000002", 2, "Bo"), age=ages.get(2, "Adult"), played=self.marks.get(20))]
-        self.store.ingest({"id": self.home, "stamp": t, "name": "V", "families": fams, "sims": sims, "rels": []}, visits=visits)
+        self.store.ingest({"id": self.home, "stamp": t, "name": "V", "families": fams, "sims": sims, "rels": list(rels)}, visits=visits)
 
     def plays(self):
         """[(household, time)] recorded as plays (not the lots' current save times plays_of adds)."""
@@ -41,6 +41,14 @@ class Visits(TempCase):
         self.assertNotIn((1, 2900.0), self.store.plays_of(self.home), "the rewrite isn't counted from the lot either")
         self.save(4000.0, {10: 3900.0, 20: 900.0})                 # played again: counts
         self.assertEqual(self.plays(), [(1, 1900.0), (1, 3900.0)])
+
+    def test_a_quiet_play_where_only_a_relationship_moved_counts(self):
+        """Audit 7.56: a short visit, saved, where the household only talked to someone: their Sims' own data is the
+        same, but a relationship moved, so it was played."""
+        self.save(1000.0, {10: 900.0, 20: 900.0}, rels=[["00000001", "00000002", 10, 5, 0, 0]])
+        self.save(2000.0, {10: 1900.0, 20: 900.0}, rels=[["00000001", "00000002", 10, 5, 0, 0]])
+        self.save(3000.0, {10: 2900.0, 20: 900.0}, same=(10,), rels=[["00000001", "00000002", 18, 5, 0, 0]])
+        self.assertEqual(self.plays(), [(1, 1900.0), (1, 2900.0)])
 
     def test_without_the_live_link_a_saved_lot_is_a_play(self):
         self.save(1000.0, {10: 900.0, 20: 900.0})

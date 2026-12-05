@@ -23,6 +23,16 @@ file by file (say what the file is, where it comes from and roughly how big it i
   Lot is known since 7.31; Fix Subhood Selection is UI files only, which the check doesn't read.) None of them changes what the tracker reads, so this only adds
   their names and notes to the custom content check.
 
+- **Import more spreadsheet kinds** (from the 7.56 audit): SimPE's exported Sims file and Pleasant Sims' Extended
+  sheet. Needs a sample of each to test with; worth it only if the owner uses either.
+
+## Waiting on game research
+
+- **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator
+  globals hold them while playing isn't known yet; read the game's ObjectScripts.package first, then check in game.
+- **The aspiration meter's colour bands** (person data 160): label Live's aspiration bar with the game's own colours
+  once its bands are checked against the meter in the game.
+
 ## Parked by the owner
 
 - **I-GF4: corruption fixes and the lot cleaner** (left out on 3 December 2026). If wanted later: install a file the

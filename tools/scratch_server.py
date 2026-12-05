@@ -68,7 +68,7 @@ def main():
     def inside(p):
         p = os.path.realpath(p)
         return os.path.commonpath([p, scratch]) == scratch if os.path.splitdrive(p)[0].lower() == os.path.splitdrive(scratch)[0].lower() else False
-    real_run, real_bridge = modinstall.run_job, bridge.install
+    real_run, real_bridge, real_remove = modinstall.run_job, bridge.install, bridge.remove
 
     def guarded_run(job_path, recover=False):
         import json
@@ -80,6 +80,7 @@ def main():
     modinstall.run_job = guarded_run
     modinstall.run_elevated = lambda *x, **k: "declined"
     bridge.install = lambda user_dir: real_bridge(user_dir) if inside(user_dir) else None
+    bridge.remove = lambda user_dir: real_remove(user_dir) if inside(user_dir) else False
     sys.argv = ["server", game, "--port", str(a.port), "--data", os.path.join(scratch, "data"), "--no-browser", "--no-deep-scan"]
     server.main()
 

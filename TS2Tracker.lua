@@ -1,4 +1,4 @@
--- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 17).
+-- TS2Tracker.lua: the Sims 2 Tracker's bridge for TS2 Extender (bridge version 18).
 -- Put here by the Sims 2 Tracker; turn it off in the tracker (Custom content, Game mods) to take it away.
 -- It only reads: it never changes a Sim, a lot or anything else in the game. It only writes files in its own
 -- folder, Documents\EA Games\<game>\TS2Tracker:
@@ -9,7 +9,7 @@
 --   events.jsonl   things challenges count: a Sim Shrink arriving on the lot, and a Sim's aspiration changing
 --                  (from one real aspiration to another, teen or older) while the lot is loaded
 --   notes.jsonl    one line for each "trackernote <text>" typed in the cheat console (Ctrl+Shift+C)
--- It reads one file the tracker writes there, want.txt (which other Sims' relationships to follow).
+-- It reads one file the tracker writes there, want.txt (how often to read, and the household being played).
 -- Written for the Lua the game has (5.0 style: string.* functions, no # operator, and no math or table library).
 -- The game is only asked anything on a lot, 5 seconds after it loaded: asking earlier closed the game in a test.
 -- And only about Sims and objects while the game runs in live mode: leaving a lot (the game paused, mode 3) closed
@@ -60,9 +60,15 @@
 -- 200). On a lot packed with objects: the lot is looked over every 30 seconds once the whole household has been found
 -- (every 10 while someone is missing), readings slow down when the game itself is struggling (a frame over 100 ms),
 -- and the list of objects that aren't Sims is started again past 5,000, so it stays small.
+-- Bridge 18 (audit before 7.56): the weather is asked the way the game's own scripts ask it (WeatherInfo.new(lot),
+-- then that object's getSeason and the rest; it never came through before). Once the game shows it's leaving a lot
+-- (mode 3), nothing about Sims or objects is asked until the next lot or neighbourhood loads, or play has gone on for
+-- 5 seconds; paused and mode are read every frame for that. Readings slow down to every 15 seconds at most (was 32),
+-- and the tracker waits a minute for live.json from Live link 18 (30 s before), so it never takes a busy lot as left. An event noted just before leaving a lot is written, not lost. want.txt's household list is used only while
+-- that household is the one being played. The frame's work is inside pcall too.
 if TS2Extender == nil then return end
 
-local BRIDGE = 17
+local BRIDGE = 18
 local dir = GetUserDirectory() .. "/TS2Tracker"
 pcall(EnsureDirectory, dir)
 local each = string.gmatch or string.gfind
@@ -101,6 +107,7 @@ local nnotsim, pend_ev = 0, ""            -- how many objects are in notsim (cap
 local people0, npeople0 = {}, 0           -- people with no neighbour id on this lot (a Shrink can be one): asked again each scan
 local pairs_want, npairs_want = {}, 0     -- {a, b} neighbour ids from want.txt
 local keep_want = {}                      -- neighbour ids of the household being played (want.txt), kept on a full lot
+local want_family = nil                   -- that household's number (want.txt, bridge 18)
 local hold, next_hold = nil, 0           -- the last live.json's parts {before the clock, clock, after}, kept while paused
 local listed = nil                        -- people the game listed at the last pass start; false: its list failed this visit
 local listed_err = nil                    -- why it failed (bridge 16), for live.json
@@ -227,7 +234,7 @@ end
 -- want.txt, written by the tracker: "pairs 1 15 15 1" (neighbour ids, two by two), "every 5" (seconds).
 local function read_want()
   local ok, text = pcall(ReadFile, dir .. "/want.txt")
-  pairs_want, npairs_want, keep_want = {}, 0, {}
+  pairs_want, npairs_want, keep_want, want_family = {}, 0, {}, nil
   if not ok or type(text) ~= "string" or string.len(text) > 20000 then return end
   for line in each(text, "[^\n]+") do
     local key = string.sub(line, 1, 5)
@@ -240,7 +247,7 @@ local function read_want()
     if key == "every" and nums[1] then
       every = nums[1]
       if every < 2 then every = 2 end
-      if every > 60 then every = 60 end
+      if every > 15 then every = 15 end   -- (bridge 18: a reading, a pass and the writes all fit the tracker's minute)
     elseif key == "pairs" then
       local i = 1
       while i + 1 <= n and npairs_want < 200 do
@@ -252,8 +259,13 @@ local function read_want()
       for i = 1, n do
         if i <= 40 and nums[i] then keep_want[nums[i]] = true end
       end
+    elseif string.sub(line, 1, 6) == "family" then
+      want_family = nums[1]
     end
   end
+  -- (bridge 18) the list is for one household: kept only while it's the one being played (the tracker may not have
+  -- written want.txt since another household's lot was loaded)
+  if want_family ~= nil and ask(GetSimulatorGlobal, 9) ~= want_family then keep_want = {} end
 end
 
 -- Finds the Sims on the lot: every object on every tile, kept when the game gives it a neighbour id.
@@ -323,18 +335,19 @@ local function look_listed()
   if type(m) ~= "table" and type(m) ~= "userdata" then listed_err = "no GlobalObjManager (" .. type(m) .. ")"; return end
   local f = m.getPersonIds
   if type(f) ~= "function" then listed_err = "no getPersonIds (" .. type(f) .. ")"; return end
-  local ok, ids = pcall(f, m)
+  local ok, ids = pcall(f, m)               -- (as the game's scripts call it: GlobalObjManager:getPersonIds())
   if not ok or type(ids) ~= "table" then
-    local why = ok and ("gave a " .. type(ids)) or tostring(ids)
-    ok, ids = pcall(f)                       -- (maybe not a method)
-    if not ok or type(ids) ~= "table" then listed_err = string.sub(why, 1, 120); return end
+    listed_err = string.sub(ok and ("gave a " .. type(ids)) or tostring(ids), 1, 120)
+    return
   end
   listed_err = nil
   local n = 0
   for _, id in pairs(ids) do
     n = n + 1
     if n > 200 then break end
-    if type(id) == "number" then notsim[id] = nil end   -- the game says it's a person: ask even if it once didn't answer
+    if type(id) == "number" and notsim[id] then   -- the game says it's a person: ask even if it once didn't answer
+      notsim[id] = nil; nnotsim = nnotsim - 1
+    end
     look_at(id)
   end
   listed = n
@@ -516,8 +529,16 @@ local function job_step(J, t0)
   return true   -- (relationships aren't read live since bridge 16: they come from the save)
 end
 
--- Seasons' weather on this lot (bridge 13): each WeatherInfo read function, asked with the lot number (and if that
--- gives nothing, as a method), its answer named from the game's own table of names. Nothing without Seasons.
+-- Seasons' weather on this lot (bridge 13). Since bridge 18 asked the way the game's own scripts ask it (read from
+-- ObjectScripts.package): the lot checked with Neighborhood.new():isValidLot(lot), then w = WeatherInfo.new(lot) and
+-- w:getSeason(), w:getPrecipitationType(), w:getPrecipitationIntensity(). Each answer is named from the game's own
+-- table of names. Nothing without Seasons.
+local function field(t, k)   -- t[k], or nil if t can't be indexed
+  local ok, v = pcall(function() return t[k] end)
+  if ok then return v end
+  return nil
+end
+
 local function enum_name(t, v)
   if type(t) ~= "table" or v == nil then return nil end
   for k, x in pairs(t) do
@@ -527,18 +548,20 @@ local function enum_name(t, v)
 end
 
 local function weather_json(lot)
-  local w = WeatherInfo
-  if type(w) ~= "table" then return "" end
+  if WeatherInfo == nil or type(lot) ~= "number" or lot <= 0 then return "" end
+  local nh = ask(field(Neighborhood, "new"))
+  if nh == nil or not ask(field(nh, "isValidLot"), nh, lot) then return "" end
+  local w = ask(field(WeatherInfo, "new"), lot)
+  if w == nil then return "" end
   local names = {getSeason = Seasons, getPrecipitationType = PrecipitationType,
                  getPrecipitationIntensity = PrecipitationIntensity}
   local keys = {"getSeason", "getPrecipitationType", "getPrecipitationIntensity"}
   local short = {"season", "precip", "intensity"}
   local out = ""
   for i = 1, 3 do
-    local f = w[keys[i]]
+    local f = field(w, keys[i])
     if type(f) == "function" then
-      local r = ask(f, lot)
-      if r == nil then r = ask(f, w, lot) end
+      local r = ask(f, w)
       local nm = enum_name(names[keys[i]], r)
       if nm then
         if out ~= "" then out = out .. "," end
@@ -601,7 +624,9 @@ local function job_write(J)
   slow_part()
   if slow_g ~= "" then g = g .. (g ~= "" and "," or "") .. slow_g end
   -- a slow game (even a frame's share took long, or writing the file did): ask less often, so play stays smooth
-  if (J.max > 2 * MS_BUDGET or write_ms > 8 or (fmax > 0.1 and fmax < 0.9)) and every < 30 then every = every + 3
+  if (J.max > 2 * MS_BUDGET or write_ms > 8 or (fmax > 0.1 and fmax < 0.9)) and every < 15 then
+    every = every + 3   -- (15 s at most since bridge 18: was 32, past the 30 s after which the tracker took the lot as left)
+    if every > 15 then every = 15 end
     -- (fmax: the game's longest frame since the last reading. Over 100 ms the game itself is struggling, bridge 17; a
     -- single frame of a second or more is it loading or saving something, not a busy lot)
   elseif J.max < MS_BUDGET / 2 and write_ms < 4 and every > 2 then every = every - 1 end   -- quick again once cheap
@@ -650,6 +675,29 @@ local function live_lot()
   return false
 end
 
+-- Paused, building or leaving the lot: true, and this frame asks nothing about Sims or objects. Once the game has
+-- shown it's leaving the lot (mode 3), that holds until the next lot or neighbourhood loads, or until play has gone
+-- on for 5 seconds (bridge 18: the moment between leaving a lot and the next load once closed the game, and the
+-- paused and mode values may read 0 then). The last reading is written again meanwhile (live_hold), not while leaving.
+local leaving, calm_at = false, nil
+local function held()
+  local paused, mode = ask(GetSimulatorGlobal, 17), ask(GetSimulatorGlobal, 19)
+  if mode == 3 then leaving, calm_at = true, nil end
+  if paused == 0 and mode == 0 then
+    if not leaving then return false end
+    if calm_at == nil then calm_at = since_lot end
+    if since_lot - calm_at >= 5 then leaving, calm_at = false, nil; return false end
+  else
+    calm_at = nil
+  end
+  for k in pairs(npc_seen) do npc_seen[k] = up end   -- time paused doesn't end a Shrink's visit
+  job = nil                                          -- (a live job half done starts again: its Sims may have gone)
+  if not leaving then live_hold(paused, mode) end
+  next_live = since_lot + 2
+  if next_scan < next_live then next_scan = next_live end
+  return true
+end
+
 -- a new neighbourhood or lot: the passes and the live job start again (its own function: event() was at 31 of
 -- Lua 5.0's 32 upvalues)
 local function forget_scans()
@@ -673,6 +721,8 @@ end
 
 local function event(name)
   where = name
+  if pend_ev ~= "" then append("events.jsonl", pend_ev) end   -- (bridge 18: noted just before leaving, not lost)
+  leaving, calm_at = false, nil
   append("session.jsonl", '{"t":' .. num(now()) .. ',"up":' .. num(up) .. ',"event":' .. esc(name .. "_loaded") .. '}')
   sims, nsims, notsim, people0, npeople0 = {}, 0, {}, {}, 0
   asp_seen, npc_seen, ready_name = {}, {}, nil
@@ -682,10 +732,7 @@ local function event(name)
   live()
 end
 
-if Delegates ~= nil then
-  pcall(AddGameCallback, Delegates.OnNeighborhoodLoaded, function() event("hood") end, 0)
-  pcall(AddGameCallback, Delegates.OnLotLoaded, function() event("lot") end, 0)
-  pcall(AddGameCallback, Delegates.OnFrameUpdate, function(delta)
+local function frame(delta)
     if type(delta) ~= "number" or delta <= 0 or delta >= 60 then return end
     up = up + delta
     if since_lot == nil then
@@ -701,17 +748,9 @@ if Delegates ~= nil then
     if flush_events() then return end   -- (an event's write is that frame's one job)
     -- one job per frame at most, so a frame never waits long
     if since_lot >= next_want then next_want = since_lot + 30; pcall(read_want); return end
-    if scanning or job ~= nil or since_lot >= next_scan or since_lot >= next_live then
-      local paused, mode = ask(GetSimulatorGlobal, 17), ask(GetSimulatorGlobal, 19)
-      if paused ~= 0 or mode ~= 0 then        -- paused, another mode, leaving the lot, or no answer: wait
-        for k in pairs(npc_seen) do npc_seen[k] = up end   -- time paused doesn't end a Shrink's visit
-        job = nil                             -- (a live job half done starts again: its Sims may have gone)
-        live_hold(paused, mode)
-        next_live = since_lot + 2
-        if next_scan < next_live then next_scan = next_live end
-        return
-      end
-    end
+    -- paused, another mode, leaving the lot, or no answer: wait. Asked every frame (two simulator globals), so a
+    -- short leaving-the-lot moment (mode 3) is never missed between readings (final review before 7.56)
+    if held() then return end
     if not scanning and job == nil and since_lot >= next_scan then   -- a new pass: its first slice now
       scanning, scans = true, scans + 1
       pass_tiles, pass_seen, pass_ms, pass_max, pass_slices, fpass = 0, 0, 0, 0, 0, 0
@@ -739,7 +778,12 @@ if Delegates ~= nil then
       local ok, done = pcall(live_lot)
       if not ok or done then job = nil; next_live = since_lot + every end
     end
-  end, 0)
+end
+
+if Delegates ~= nil then
+  pcall(AddGameCallback, Delegates.OnNeighborhoodLoaded, function() event("hood") end, 0)
+  pcall(AddGameCallback, Delegates.OnLotLoaded, function() event("lot") end, 0)
+  pcall(AddGameCallback, Delegates.OnFrameUpdate, function(delta) pcall(frame, delta) end, 0)   -- (bridge 18: in pcall)
 end
 
 pcall(RegisterCheat, "trackernote", "Sims 2 Tracker: add a note to the tracker's journal. Usage: trackernote your note",

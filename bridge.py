@@ -62,6 +62,28 @@ def script_path(user_dir):
     return os.path.join(user_dir, "Lua", SCRIPT)
 
 
+def tidy(user_dir):
+    """Half-written copies of the tracker's own files a crash left beside the Live link (TS2Tracker.lua.<n>.<n>.
+    tracker-part in the game's Lua folder, want.txt.<n>.<n>.tracker-part in TS2Tracker): removed, nothing else.
+    Returns what was removed, for the log (audit 7.56: tidy_leftovers only looks in the tracker's own folders).
+    Only run when the owner adds, updates or removes the Live link: it's the game's Documents folder."""
+    gone = []
+    for folder, prefix in ((os.path.dirname(script_path(user_dir)), SCRIPT + "."), (os.path.join(user_dir, FOLDER), "want.txt.")):
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for n in names:
+            p = os.path.join(folder, n)
+            if n.startswith(prefix) and n.endswith(safefile.TEMP) and os.path.isfile(p):
+                try:
+                    os.remove(p)
+                    gone.append(p)
+                except OSError:
+                    pass
+    return gone
+
+
 def installed(user_dir):
     """True if the tracker's bridge script is in this game's Lua folder."""
     try:
@@ -79,6 +101,7 @@ def install(user_dir):
     with open(source(), "rb") as f:
         data = f.read()
     os.makedirs(os.path.dirname(script_path(user_dir)), exist_ok=True)
+    tidy(user_dir)
     safefile.write_bytes(script_path(user_dir), data)
     return True
 
@@ -88,6 +111,7 @@ def remove(user_dir):
     of notes and times stays."""
     if installed(user_dir):
         os.remove(script_path(user_dir))
+        tidy(user_dir)
         return True
     return False
 

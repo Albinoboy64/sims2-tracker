@@ -104,7 +104,9 @@ def snapshot(downloads, progress=None, stop=None, cache=None):
 
 def _move_checked(src, dst):
     """Move a file, copying and checking it first when it goes to another drive. The temporary copy ends in
-    safefile.TEMP, so a crash never leaves something that looks finished."""
+    safefile.TEMP, so a crash never leaves something that looks finished. A copy leaves the 1 GB the game needs to
+    save (audit 7.56: when Downloads is a junction to another drive, putting a lot aside copies gigabytes)."""
+    import savebackup
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     # real paths: Downloads is often a junction to another drive, which Windows won't rename across (audit CC2)
     if safefile.same_volume(src, os.path.dirname(dst)):
@@ -115,6 +117,7 @@ def _move_checked(src, dst):
             if e.errno != errno.EXDEV and getattr(e, "winerror", None) != 17:   # 17: not the same drive after all
                 raise
     tmp = dst + safefile.TEMP
+    savebackup.check_space(os.path.dirname(dst), os.path.getsize(src), "moving that file")
     shutil.copy2(src, tmp)
     if sha256(tmp) != sha256(src):
         os.remove(tmp)
@@ -131,10 +134,21 @@ def load_last_name(root, rel, others):
 class Changes:
     """One open change set per game folder (instance id), kept in the data folder."""
 
-    def __init__(self, data_dir):
+    def __init__(self, data_dir, game_open=None):
         self.root = os.path.join(data_dir, ROOT_NAME)
         self.data_dir = data_dir
         self.lock = threading.Lock()
+        # (audit 7.56) asked again once Downloads is recorded and between files, not only when the button is pressed:
+        # recording a big Downloads folder can take minutes, and the game may be started meanwhile
+        self.game_open, self._game_checked = game_open, 0.0
+
+    def _game_closed(self, moved=0, every=0.0):
+        """Raise InterruptedError if The Sims 2 has been opened (at most every `every` seconds)."""
+        if not self.game_open or time.monotonic() - self._game_checked < every:
+            return
+        self._game_checked = time.monotonic()
+        if self.game_open():
+            raise InterruptedError("Couldn't move the files: The Sims 2 was opened. " + (f"{moved} had moved already: Undo puts them back. " if moved else "Nothing was moved. ") + "Try again once the game is closed.")
 
     # ---------- where things are
     def _game_dir(self, inst):
@@ -187,17 +201,25 @@ class Changes:
     def put_aside(self, inst, downloads, rels, reason="", progress=None, stop=None):
         """Move these files (paths inside Downloads) into the change set. Returns how many moved.
         `progress(fraction, text)`; `stop()` is honoured while Downloads is being recorded, before anything moves
-        (InterruptedError). Once files start moving, it finishes, so a set is never left half made."""
+        (InterruptedError). Once files start moving, it stops between files only if the game is opened or the
+        drive runs short of space; every file moved is in the set, so Undo puts it back."""
         import ccscan
         with self.lock:
             folder, state = self._start(inst, downloads, progress and (lambda f: progress(0.9 * f, "Recording every file in Downloads first, so Undo can put it all back")), stop)
+            self._game_closed()
             moved = 0
             for k, rel in enumerate(rels):
+                self._game_closed(moved, every=1.0)
                 if progress:
                     progress(0.9 + 0.1 * k / max(1, len(rels)), "Moving the files")
                 full = ccscan.file_in(downloads, rel)
                 if full:
-                    self._aside(folder, state, full, os.path.relpath(full, os.path.realpath(downloads)), reason)
+                    try:
+                        self._aside(folder, state, full, os.path.relpath(full, os.path.realpath(downloads)), reason)
+                    except ValueError as e:   # not enough space for a copy to another drive (7.56)
+                        if moved:
+                            raise ValueError(f"{e} {moved} file{'s were' if moved > 1 else ' was'} put aside first: Undo puts {'them' if moved > 1 else 'it'} back.") from None
+                        raise
                     moved += 1
             return moved
 
@@ -230,6 +252,7 @@ class Changes:
         rel = os.path.relpath(target, root)
         with self.lock:
             folder, state = self._start(inst, downloads)
+            self._game_closed()
             if os.path.exists(target):
                 self._aside(folder, state, target, rel, "replaced by an update")
             entry = {"kind": "install", "rel": rel, "sha256": sha256(src), "reason": reason, "at": time.time()}
@@ -260,6 +283,9 @@ class Changes:
         rel, new_rel = os.path.relpath(src, root), os.path.relpath(dst, root)
         with self.lock:
             folder, state = self._start(inst, downloads)
+            self._game_closed()
+            if os.path.exists(dst):   # (audit 7.56: a file given that name while Downloads was recorded isn't overwritten)
+                raise ValueError("That file has moved, or the new name is taken. Check again first.")
             entry = {"kind": "rename", "rel": rel, "new": new_rel, "sha256": sha256(src), "reason": reason, "at": time.time()}
             state["pending"] = entry   # written first: a crash halfway is finished by recover()
             self._save(folder, state)

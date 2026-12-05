@@ -1995,7 +1995,8 @@ function toast(msg, bad, ms, opts = {}) {
   const x = document.createElement("button");
   x.type = "button"; x.className = "toast-x"; x.textContent = "✕"; x.title = "Close"; x.setAttribute("aria-label", "Close this message");
   t.append(x);
-  let timer = 0, left = toastMs(msg, bad, ms), started = 0;
+  let timer = 0, left = opts.keep ? 0 : toastMs(msg, bad, ms), started = 0;   // keep: until closed (an Undo for a lot, 7.56)
+  if (opts.keep) t.dataset.keep = "1";
   const close = () => { clearTimeout(timer); t.classList.remove("show"); setTimeout(() => t.remove(), 200); };
   const run = () => { if (left > 0) { started = Date.now(); timer = setTimeout(close, left); } };
   const pause = () => { if (started) { clearTimeout(timer); left = Math.max(1500, left - (Date.now() - started)); started = 0; } };
@@ -2003,7 +2004,7 @@ function toast(msg, bad, ms, opts = {}) {
   t.addEventListener("mouseenter", pause); t.addEventListener("mouseleave", run);
   t.addEventListener("focusin", pause); t.addEventListener("focusout", run);
   box.append(t);
-  while (box.children.length > 3) box.firstElementChild.remove();
+  while (box.children.length > 3) ([...box.children].find(c => !c.dataset.keep) || box.firstElementChild).remove();
   run();
   return t;
 }
@@ -2083,6 +2084,15 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.56", ["Backups: the tracker now keeps the newest 3 of each neighbourhood and one a week for the month before, so a problem you spot later still has a good copy to go back to. Older backups go to the Recycle Bin instead of being deleted.",
+            "The tracker's own daily data copies now really keep one a week for a month: before, only the newest few were kept.",
+            "Live link 18: the season and weather now come through (they were asked the wrong way), it pauses its questions properly while you leave a lot, and Live no longer goes blank on busy lots. Press “Update the Live link”, then restart the game.",
+            "Live's “Since the last save” shows job performance again, and Today remembers your last time on the lot after the tracker restarts.",
+            "Today's Up next card says “This turn” while you're playing that household.",
+            "A short visit where your Sims only talked now counts as played.",
+            "Import: the Undo stays until you close it, notes keep their full length, and an odd spreadsheet can't keep the tracker busy.",
+            "Safety: the tracker no longer gets in the game's way while it reads save files, checks again that the game is closed just before moving custom content, and leaves room on the drive for the game to save."],
+    []],
   ["7.55", ["Import, next to Export above the table, brings in your own tracking spreadsheet: Pleasant Sims', BellaDovah's, Sims2Squared's, Serencie93's, the tracker's own, or your own home-made one, as long as it has a column of names. It says what it found first, and adds only what your saves don't have: your notes (plus upcoming events and causes of death) on each Sim, and if you tick them the household order and round. Undo takes the notes away again."],
     [{at: "#importBtn", title: "Import", text: "Bring in your notes and rotation from a tracking spreadsheet you kept before the tracker. It shows what it found before adding anything."}]],
   ["7.54", ["Smoother play with the Live link: it now reads only what changes while you play (needs, mood, aspiration, what Sims are doing, money and the time), about a tenth of what it asked the game before, in smaller pieces. Skills, personality, relationships and the rest come from your saves, as they always have.",
@@ -4419,7 +4429,8 @@ function liveDoingHtml(d, sims) {   // what the Sim is busy with (Live link 12)
 function liveChangesHtml(c, sims) {
   if (!c) return "";
   const sk = Object.fromEntries(SKILLS);
-  const parts = Object.entries(c.skills || {}).map(([k, d]) => `${esc(sk[k] || k)} ${d > 0 ? "+" : "−"}${Math.abs(d)}`)
+  const parts = (Number.isFinite(c.performance) ? [`job performance ${c.performance > 0 ? "+" : "−"}${Math.abs(c.performance)}`] : [])   // (7.56: what Live link 16 and later still read)
+    .concat(Object.entries(c.skills || {}).map(([k, d]) => `${esc(sk[k] || k)} ${d > 0 ? "+" : "−"}${Math.abs(d)}`))
     .concat((c.rels || []).map(([g, d]) => { const o = sims.get(g); return o ? `relationship with ${esc(o.first || fullName(o))} ${d > 0 ? "+" : "−"}${Math.abs(d)}` : ""; }).filter(Boolean));
   return parts.length ? `<p class="live-changes"><b>Since the last save:</b> ${parts.join(" · ")}</p>` : "";
 }
@@ -5155,7 +5166,7 @@ async function ccArchiveClick(e) {
     }
     if (!await ask({title: `Put back ${miss.length} file${miss.length === 1 ? "" : "s"}?`, ok: "Put back",
         html: `<ul class="ask-list">${list}</ul><p>From the backup of ${esc(bkRes.dataset.bkRestore)}. A file there now with the same name is put aside first, so <b>↩ Undo</b> reverses this too. The game must be closed.</p>`})) return true;
-    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "restore_backup", name: bkRes.dataset.bkRestore}); toast(`Put back ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}. ↩ Undo is at the top.`); }
+    try { const r = await api("/api/ccarchive", {instance: ccInst, action: "restore_backup", name: bkRes.dataset.bkRestore}); toast(`Put back ${r.installed.length} file${r.installed.length === 1 ? "" : "s"}.${r.not_put_back?.length ? ` ${r.not_put_back.length} that ${r.not_put_back.length === 1 ? "isn't a package was" : "aren't packages were"} left out.` : ""} ↩ Undo is at the top.`); }
     catch (err) { return toast(err.message, true); }
     try { await api("/api/ccscan", {instance: ccInst}); } catch {}
     ccRefresh(false); return true;
@@ -8974,8 +8985,8 @@ function verSettingsHtml(r) {
   return `<div class="ver-settings"><h3 class="sec" style="margin-top:0">Backup settings</h3>
     <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="bkAuto" ${r.auto ? "checked" : ""}> Back up automatically after you play</label>
     <p class="hint" style="margin:2px 0 10px 26px">Once the game is closed, for every neighbourhood you saved.</p>
-    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Keep the newest <select id="bkKeep" class="bk-keep">${[1, 2, 3, 5, 10].map(n => `<option ${n === r.keep ? "selected" : ""}>${n}</option>`).join("")}</select> backup${r.keep === 1 ? "" : "s"} of each version</label>
-    <p class="hint" style="margin:-6px 0 10px">1 saves disk space. Keeping 2 or 3 means you can go further back if a problem isn't spotted straight away.</p>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px">Keep <select id="bkKeep" class="bk-keep">${[["auto", "the newest 3 and one a week for a month"], [1, "only the newest"], [2, "the newest 2"], [3, "the newest 3"], [5, "the newest 5"], [10, "the newest 10"]].map(([v, t]) => `<option value="${v}" ${v === r.keep ? "selected" : ""}>${t}</option>`).join("")}</select> backups of each version</label>
+    <p class="hint" style="margin:-6px 0 10px">The usual choice lets you go back weeks if a problem isn't spotted straight away. Older backups go to the Recycle Bin.</p>
     <div class="bk-copy"><span>Second copy: <b>${r.copy_dir ? "on" : "off"}</b></span>
     <button class="btn small" id="bkCopyPick">${r.copy_dir ? "Change folder…" : "Choose a folder…"}</button>${r.copy_dir ? `<button class="btn link small danger" id="bkCopyOff">Stop copying</button>` : ""}</div>
     ${r.copy_dir ? `<p class="hint" style="margin:2px 0 0;overflow-wrap:anywhere">${esc(r.copy_dir)}</p>` : ""}
@@ -9172,7 +9183,7 @@ $("#dBody").addEventListener("change", async e => {
   } else if (t.id === "bkAuto") {
     api("/api/backup-settings", {auto: t.checked}).then(() => toast(t.checked ? "Automatic backups on" : "Automatic backups off")).catch(err => toast(err.message, true));
   } else if (t.id === "bkKeep") {
-    api("/api/backup-settings", {keep: +t.value}).then(() => { toast("Saved"); renderVersionsPanel(); }).catch(err => toast(err.message, true));
+    api("/api/backup-settings", {keep: t.value === "auto" ? "auto" : +t.value}).then(() => { toast("Saved"); renderVersionsPanel(); }).catch(err => toast(err.message, true));
   }
 });
 $("#dBody").addEventListener("keydown", e => { if (panel?.kind === "versions" && e.key === "Enter" && e.target.matches("input[data-ver-rename]")) e.target.blur(); });
@@ -9401,7 +9412,7 @@ function renderHelpPanel() {
     <p>The <b>Live link</b> is a small read-only script for TS2 Extender (TS2Tracker.lua). With it, the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships as you play, and it sees game events for Challenges. Typing <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) adds it to that household's notes. Turn it on or off in <b>Custom content → Game mods</b>. When a new tracker brings a newer Live link, <b>Update the Live link</b> appears there.</p>
     </section>
     <section class="help-topic"><h3>Backups</h3>
-    <p>After you play, once the game is closed, the tracker makes a full backup of every neighbourhood you saved. It keeps the newest one of each, in its own folder; you can keep more in Backup settings. You can also click <b>Back up now</b> in <b>Versions &amp; backups</b> (or the Health check) before trying something risky.</p>
+    <p>After you play, once the game is closed, the tracker makes a full backup of every neighbourhood you saved. It keeps the newest 3 of each and one a week for the month before, in its own folder (older ones go to the Recycle Bin); you can choose another number in Backup settings. You can also click <b>Back up now</b> in <b>Versions &amp; backups</b> (or the Health check) before trying something risky.</p>
     <p>On the <b>Backups</b> tab, <b>Restore…</b> turns a version back to how it was then (the tracker backs up what's there first, just in case). Its <b>⋯</b> has <b>New version from this…</b>, which keeps it as a separate version and leaves the one you're playing alone, and Delete.</p>
     <p>Choose a <b>second copy</b> folder (another drive, a USB stick or OneDrive) and each new backup is copied there too. Select <b>Check</b> next to a backup to see whether any Sims, households or family links in it are missing from your neighbourhood now. It's a quick way to spot damage and to know which backup to put back. The backup settings are on the <b>Settings</b> tab of Versions &amp; backups.</p>
     <p>Before an old backup is cleared out, the tracker compares it with the new one. If Sims or households have disappeared since, it keeps the older backup too (marked <b>kept</b>) and tells you, so a save that went wrong can't push out your last good copy. If you removed them on purpose, delete the kept backup from its ⋯ menu.</p>
@@ -11601,9 +11612,12 @@ $("#importBtn").onclick = async () => {
   const go = ask({title: `Import from ${r.file}`, html, ok: "Import", no: "Cancel"});
   const picks = () => ({notes: box.querySelector("#impNotes")?.checked, order: box.querySelector("#impOrder")?.checked, round: box.querySelector("#impRound")?.checked});
   let chosen = {};
-  box.addEventListener("change", () => { chosen = picks(); });
+  const onPick = () => { chosen = picks(); };
+  box.addEventListener("change", onPick);
   chosen = picks();
-  if (!await go || hood !== current) return;
+  const yes = await go;
+  box.removeEventListener("change", onPick);   // (the dialog is shared: one listener per import piled up before 7.56)
+  if (!yes || hood !== current) return;
   if (!chosen.notes && !chosen.order && !chosen.round) return toast("Nothing was imported: tick what to bring in first.");
   try {
     let added = [];
@@ -11612,7 +11626,7 @@ $("#importBtn").onclick = async () => {
     if (chosen.round) await roundSet(r.round);
     await refresh(true);
     const bits = [added.length ? `${added.length} note${added.length === 1 ? "" : "s"}` : "", chosen.order ? "the household order" : "", chosen.round ? `round ${r.round}` : ""].filter(Boolean);
-    toast(`Imported ${bits.join(", ").replace(/, ([^,]*)$/, " and $1")}`, false, 9000, added.length ? {action: {label: "Undo notes", run: async () => {
+    toast(`Imported ${bits.join(", ").replace(/, ([^,]*)$/, " and $1")}`, false, 9000, added.length ? {keep: true, action: {label: "Undo notes", run: async () => {
       try { for (const [subject, id] of added) await api(`/api/journal/${encodeURIComponent(hood)}`, {subject, id, delete: true}); await refresh(true); toast("Imported notes taken away"); }
       catch (e) { toast(couldnt("take the imported notes away", e), true); }
     }}} : {});
@@ -11798,8 +11812,9 @@ function renderTodayPanel() {
   if (nx) {
     let plan = "";
     try { plan = sessionPlanHtml(nx); } catch (e) { clientLog(e, "today plan"); }   // the wants are in the plan, so they're shown once
-    parts.push(`<section class="card today-card"><h3 class="sec">Up next</h3><p><b>The ${esc(nx.name)} household</b>`
-      + `<span class="hint"> · ${esc(lastPlayedText(nx, true))}</span></p>${plan}`
+    const playing = ls === "on" && liveNow.hood === current && liveNow.household?.id === nx.id;   // (7.56: their turn is now)
+    parts.push(`<section class="card today-card"><h3 class="sec">${playing ? "This turn" : "Up next"}</h3><p><b>The ${esc(nx.name)} household</b>`
+      + `<span class="hint"> · ${playing ? "playing now" : esc(lastPlayedText(nx, true))}</span></p>${plan}`
       + `<div class="today-acts"><button class="btn small primary" data-family="${nx.id}">Open household</button><button class="btn small" data-rot-open>Rotation</button></div></section>`);
   }
   const soon = upcomingBirthdays().filter(x => x.b.days <= 3);

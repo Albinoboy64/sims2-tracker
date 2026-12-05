@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.55"
+VERSION = "7.56"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -521,7 +521,7 @@ class Watcher(threading.Thread):
         try:
             stamp = self.store.stamp(key)
             name = (next((h["name"] for h in self.store.hoods() if h["id"] == key), None)) or os.path.basename(path)
-            keep = int(self.store.setting("backup_keep", 1))
+            keep = self.store.setting("backup_keep", savebackup.KEEP_DEFAULT)
             kept = []
 
             def check(prev_zip):
@@ -896,6 +896,11 @@ class Watcher(threading.Thread):
             self._bridge_notes()
         except Exception:  # noqa: BLE001
             log_once("bridge notes", "Couldn't read notes from the tracker bridge")
+        if self.game_running and getattr(self, "app", None) is not None:
+            try:   # Live with no page open: want.txt and the last visit kept current (audit 7.56)
+                self.app.live_view()
+            except Exception:  # noqa: BLE001
+                log_once("live tick", "Couldn't read the Live link")
         try:
             self._bridge_events()
         except Exception:  # noqa: BLE001
@@ -1375,14 +1380,19 @@ class App:
         self.map_jobs, self.map_lock = {}, threading.Lock()   # hood -> [backups read, backups to read] for the map's history
         self.packs_cache, self.space_cache = (0, None), (0.0, None)
         # changes to each game's Downloads folder, only on the player's click (see modchanges.py)
-        self.changes = modchanges.Changes(watcher.data_dir) if watcher is not None else None
+        self.changes = modchanges.Changes(watcher.data_dir, game_open=lambda: game_start_time() is not None) if watcher is not None else None
         # installing / updating / undoing TS2 Extender, only on the owner's click (see modinstall.py)
         self.modinstall = modinstall.Installer(watcher.data_dir) if watcher is not None else None
         self.mods_lock = threading.Lock()
         self.live_hoods = {}   # hood -> (save stamp, stored neighborhood): live data from the game is matched to it
         # hood -> the household's last time on a lot, as Live last saw it (for Today's "Last time on the lot", 7.53);
-        # kept while the tracker runs
-        self.last_visit = {}
+        # kept in the tracker's own data since 7.56 (note_visit)
+        try:
+            got = store.setting("last_visits", {}) if store is not None else {}
+        except Exception:  # noqa: BLE001
+            got = {}
+        self.last_visit = {k: v for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}
+        self._visits_saved, self.live_lock = 0.0, threading.Lock()
         self.challenge_hoods = {}   # hood -> ((save stamp, last game event), (sims, families, History rows)) for challenges
         self.client_logged = [0, time.time()]   # page errors written to the log this hour (at most 100)
         self.cache_lock = threading.Lock()
@@ -1395,6 +1405,74 @@ class App:
         self.backups = modarchive.Backups(watcher.data_dir) if watcher is not None else None
         self.backup_jobs = {}   # game folder -> a backup being made
         self.mods_jobs = {}     # game folder -> the put aside or Undo running now ({"stop"}), one at a time
+
+    def live_view(self):
+        """Live data from the game (tracker bridge 2, see live.py) while a lot is loaded, or None. Also tells the
+        bridge how often to read and which household's Sims to keep first (want.txt in its own folder), and keeps
+        the latest reading of the visit for Today's "Last time on the lot". Asked by the page every 2 s while it's
+        open, and by the watcher every 10 s while the game runs, so want.txt is right with no page open (audit 7.56:
+        playing full screen hid the page, and the Live link kept the last household's list)."""
+        with self.live_lock:
+            return self._live_view()
+
+    def _live_view(self):
+        for inst in self.store.instances():
+            if not inst["enabled"] or inst["hidden"] or not inst["available"]:
+                continue
+            try:
+                snap = live.read(inst["path"])
+            except Exception:  # noqa: BLE001  (one game's odd live.json mustn't stop Live for the others: audit 7.56)
+                log_once("live read " + inst["path"], "Couldn't read the Live link's file in %s", inst["path"])
+                continue
+            if not snap or not snap["fresh"] or snap["where"] != "lot" or not snap["sims"]:
+                continue
+            view = live.for_hood(snap, inst["id"], self.live_hood,
+                                 lambda code, i=inst["id"]: self.watcher.hood_key_for(i, code))
+            view["restart"] = bridge.needs_restart(inst["path"], snap.get("bridge"))
+            # when this lot was loaded (real time), for the turn timer (7.49)
+            view["lot_since"] = next((e["t"] for e in reversed(bridge.read_sessions(inst["path"])) if e.get("event") == "lot_loaded"), None)
+            if view["hood"] and view.get("household"):   # the latest reading of this visit, for Today once it's over
+                self.note_visit(view["hood"], {
+                    "household": view["household"], "lot": view.get("lot"), "since": view["lot_since"],
+                    "until": snap["seen"], "days": view.get("days_since_save"), "funds": view.get("funds"),
+                    "changes": view.get("changes") or {}})
+            if view["hood"]:
+                try:
+                    h = self.live_hood(view["hood"])
+                    # the bridge slows down by itself on a big lot: want.txt keeps its pace (audit EX7), at most 15 s
+                    # like the bridge since Live link 18. (No relationship pairs since Live link 16.)
+                    live.write_want(inst["path"], [], every=min(15, max(2, snap.get("every") or 3)),
+                                    keep=live.want_keep(view, h), family=(view.get("household") or {}).get("id"))
+                except OSError:
+                    log_once("want.txt", "Couldn't write the bridge's want.txt")
+            return view
+        return None
+
+    def note_visit(self, hood, visit):
+        """The household's latest time on a lot (Today's "Last time on the lot", 7.53). Kept in the tracker's own data
+        since 7.56, so it's still there after the tracker restarts: written when the visit changes, and at most once
+        a minute while it goes on."""
+        old = self.last_visit.get(hood)
+        self.last_visit = {**self.last_visit, hood: visit}   # (a new dict: a page reading it never sees one half changed)
+        same = old and old.get("household") == visit.get("household") and old.get("since") == visit.get("since")
+        if same and time.time() - self._visits_saved < 60:
+            return
+        self._visits_saved = time.time()
+        try:
+            self.store.set_setting("last_visits", self.last_visit)
+        except Exception:  # noqa: BLE001
+            log_once("last visits", "Couldn't keep the last time on the lot")
+
+    def live_hood(self, key):
+        """The stored neighbourhood, for matching live data to its Sims (kept until the game saves it again)."""
+        stamp = self.store.stamp(key)
+        with self.cache_lock:
+            got = self.live_hoods.get(key)
+            if not got or got[0] != stamp:
+                h = self.store.hood(key)
+                got = (stamp, {k: h[k] for k in ("sims", "families", "lots", "rels")} if h else None)
+                self.live_hoods[key] = got
+        return got[1]
 
     def recover_writes(self, game_open=None):
         """Finish or undo a custom content move or a TS2 Extender change a crash cut short (their journals). Run in
@@ -1629,17 +1707,6 @@ class Handler(BaseHTTPRequestHandler):
                 return {"where": live["where"], "since": live["seen"], "instance": inst["id"], "ext": live["ext"]}
         return None
 
-    def _live_hood(self, key):
-        """The stored neighbourhood, for matching live data to its Sims (kept until the game saves it again)."""
-        stamp = self.store.stamp(key)
-        with self.app.cache_lock:
-            got = self.app.live_hoods.get(key)
-            if not got or got[0] != stamp:
-                h = self.store.hood(key)
-                got = (stamp, {k: h[k] for k in ("sims", "families", "lots", "rels")} if h else None)
-                self.app.live_hoods[key] = got
-        return got[1]
-
     # ---------- challenges (challenges.py) ----------
     def _challenge_ctx(self, hood, _again=False):
         """What challenge scoring reads; read again only when its save changes or the game sends an event."""
@@ -1749,34 +1816,7 @@ class Handler(BaseHTTPRequestHandler):
         return 200, self._challenges(hood)
 
     def _live(self):
-        """Live data from the game (tracker bridge 2, see live.py) while a lot is loaded, or None. Also tells the
-        bridge which other relationships of these Sims to follow (want.txt in its own folder)."""
-        for inst in self.store.instances():
-            if not inst["enabled"] or inst["hidden"] or not inst["available"]:
-                continue
-            snap = live.read(inst["path"])
-            if not snap or not snap["fresh"] or snap["where"] != "lot" or not snap["sims"]:
-                continue
-            view = live.for_hood(snap, inst["id"], self._live_hood,
-                                 lambda code, i=inst["id"]: self.watcher.hood_key_for(i, code))
-            view["restart"] = bridge.needs_restart(inst["path"], snap.get("bridge"))
-            # when this lot was loaded (real time), for the turn timer (7.49)
-            view["lot_since"] = next((e["t"] for e in reversed(bridge.read_sessions(inst["path"])) if e.get("event") == "lot_loaded"), None)
-            if view["hood"] and view.get("household"):   # the latest reading of this visit, for Today once it's over
-                self.app.last_visit[view["hood"]] = {
-                    "household": view["household"], "lot": view.get("lot"), "since": view["lot_since"], "until": time.time(),
-                    "days": view.get("days_since_save"), "funds": view.get("funds"), "changes": view.get("changes") or {}}
-            if view["hood"]:
-                try:
-                    # the bridge slows down by itself on a big lot: want.txt keeps its pace (audit EX7)
-                    h = self._live_hood(view["hood"])
-                    # (no relationship pairs since Live link 16: relationships come from the save)
-                    live.write_want(inst["path"], [], every=min(25, max(2, snap.get("every") or 3)),
-                                    keep=live.want_keep(view, h))
-                except OSError:
-                    log.warning("Couldn't write the bridge's want.txt")
-            return view
-        return None
+        return self.app.live_view()
 
     def _first_born(self, hood=None, location=None):
         """The First-Born fix state for the install that plays this neighbourhood (or save location), with the mod
@@ -2207,10 +2247,9 @@ class Handler(BaseHTTPRequestHandler):
             got = pending.pop(str(body.get("token") or ""), None)
             if not got or got[0] != hood:
                 return 409, {"error": "Couldn't import: choose the spreadsheet again first."}
-            ids = []
-            for n in got[1]:
-                ids.append([n["guid"], self.store.add_note(hood, n["guid"], n["text"])])
-            return 200, {"ok": True, "added": ids}
+            # all in one go (audit 7.56: a failure halfway left notes that the page's Undo didn't know about)
+            ids = self.store.add_notes(hood, [(n["guid"], n["text"]) for n in got[1]])
+            return 200, {"ok": True, "added": [[n["guid"], i] for n, i in zip(got[1], ids)]}
         return 400, {"error": "bad request"}
 
     def _planner_start(self, planner, retry=False):
@@ -2595,21 +2634,30 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError) as e:
                 return self._send(500, {"error": friendly(e, "put this mod back")})
             return self._send(200, {"installed": [rel]})
+        done, others = [], []
         try:   # restore_backup: put back what's missing or different, from a backup that has the files
             missing = [r[0] for r in self.app.backups.missing(inst_id, str(name or ""), folder)]
+            # only packages are put back (audit 7.56: a readme or picture in the list stopped it halfway, with a
+            # message that read as if nothing had been put back); the others are listed
+            others = [m for m in missing if not m.lower().endswith(".package")]
+            missing = [m for m in missing if m.lower().endswith(".package")]
             if not missing:
-                return self._send(200, {"installed": []})
+                return self._send(200, {"installed": [], "not_put_back": others})
             if not self.app.backups.info(inst_id, str(name))["with_files"]:
                 return self._send(409, {"error": "That backup only has the list of your mods, not the files.", "missing": missing})
             work = os.path.join(self.watcher.data_dir, modchanges.ROOT_NAME, "_incoming", "backup-" + time.strftime("%Y%m%d-%H%M%S"))
+            done = []
             try:
-                done = [self.app.changes.install(inst_id, folder, path, rel, f"put back from the backup of {name}")
-                        for rel, path in self.app.backups.extract(inst_id, str(name), missing, work).items()]
+                for rel, path in self.app.backups.extract(inst_id, str(name), missing, work).items():
+                    done.append(self.app.changes.install(inst_id, folder, path, rel, f"put back from the backup of {name}"))
             finally:
                 shutil.rmtree(work, ignore_errors=True)
         except (OSError, ValueError, KeyError, zipfile.BadZipFile) as e:
-            return self._send(400, {"error": friendly(e, "put back the files from this backup")})
-        return self._send(200, {"installed": done})
+            err = friendly(e, "put back the files from this backup")
+            if done:
+                err += f" {len(done)} file{'s were' if len(done) > 1 else ' was'} put back first: Undo takes {'them' if len(done) > 1 else 'it'} away again."
+            return self._send(400, {"error": err, "installed": done})
+        return self._send(200, {"installed": done, "not_put_back": others})
 
     def _backup_start(self, inst_id, folder, with_files):
         with self.app.ccjob_lock:   # checked and claimed together: two clicks make one backup
@@ -2784,8 +2832,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"moved": 0, "stopped": True, **self._mods_status(inst_id)})
         try:
             moved = self.app.changes.put_aside(inst_id, folder, files, str(body.get("reason") or "")[:200], prog, stop)
-        except InterruptedError:   # stopped before anything moved
+        except InterruptedError as e:   # stopped before anything moved, or the game was opened meanwhile (7.56)
+            if str(e) != "stopped":
+                return self._send(409, {"error": str(e), **self._mods_status(inst_id)})
             return self._send(200, {"moved": 0, "stopped": True, **self._mods_status(inst_id)})
+        except ValueError as e:   # not enough disk space for a copy to another drive (7.56)
+            return self._send(400, {"error": str(e), **self._mods_status(inst_id)})
         except OSError as e:
             log.exception("Putting custom content aside failed")
             return self._send(500, {"error": f"Windows wouldn't let the tracker move a file ({e.strerror or e}). Close anything using it and try again."})
@@ -3242,7 +3294,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"hoods": vm.listing(inst), "job": vm.job, "game": self.watcher.game_running,
                                         "game_folder": game_dir, "backups_folder": os.path.join(self.watcher.data_dir, savebackup.ROOT_NAME),
                                         "space": self._space(),
-                                        "keep": self.store.setting("backup_keep", 1), "auto": self.store.setting("backup_auto", True),
+                                        "keep": self.store.setting("backup_keep", savebackup.KEEP_DEFAULT), "auto": self.store.setting("backup_auto", True),
                                         "data_copies": self.store.setting("data_copies", "auto"),
                                         "copy_dir": self.store.setting("backup_copy_dir"),
                                         "last": dict(self.watcher.backup_result), "folder": os.path.join(self.watcher.data_dir, hoodversions.ROOT_NAME)})
@@ -3253,7 +3305,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, {"error": "no such neighbourhood"})
                 return self._send(200, {"backups": savebackup.list_backups(self.watcher.data_dir, hood),
                                         "busy": self.watcher.backing_up == hood, "available": bool(self.watcher.hood_path(hood)),
-                                        "auto": self.store.setting("backup_auto", True), "keep": self.store.setting("backup_keep", 1),
+                                        "auto": self.store.setting("backup_auto", True), "keep": self.store.setting("backup_keep", savebackup.KEEP_DEFAULT),
                                         "game": self.watcher.game_running, "last": self.watcher.backup_result.get(hood),
                                         "copy_dir": self.store.setting("backup_copy_dir")})
             m = re.fullmatch(r"/api/hood/([^/]+)/map(?:/([A-Za-z0-9]{1,24})\.json)?", path)
@@ -3352,7 +3404,7 @@ class Handler(BaseHTTPRequestHandler):
                     changes = self.store.history(hood, subject, limit, past=qs.get("past", [""])[0] == "1")
                     if qs.get("pics", [""])[0] == "1":   # album pictures on the timeline, on the day they were taken
                         fam = subject.split(":")[1] if subject and subject.startswith("family:") else None
-                        fam = int(fam) if fam is not None and fam.lstrip("-").isdigit() else None
+                        fam = int(fam) if fam is not None and fam.lstrip("-").isascii() and fam.lstrip("-").isdigit() else None
                         if subject is None or fam is not None:
                             pics = [{"subject": "family:%d" % p["family"] if p.get("family") is not None else "hood", "stamp": p["taken"],
                                      "field": "picture", "old": p["name"], "new": p.get("caption") or "", "source": "album", "label": "Picture"}
@@ -3802,10 +3854,13 @@ class Handler(BaseHTTPRequestHandler):
 
             # ----- per-neighborhood actions -----
             if path == "/api/backup-settings":
+                k = body.get("keep", "auto")   # "auto" (the newest 3 and one a week for a month, 7.56) or how many
+                if k != "auto" and not (isinstance(k, int) and not isinstance(k, bool) and 1 <= k <= 20):
+                    return self._send(400, {"error": "bad request"})   # (checked before anything is saved)
                 if "auto" in body:
                     self.store.set_setting("backup_auto", bool(body["auto"]))
                 if "keep" in body:
-                    self.store.set_setting("backup_keep", max(1, min(int(body["keep"]), 20)))
+                    self.store.set_setting("backup_keep", k)
                 if "data_copies" in body:   # daily copies of the tracker's own data (notes, history)
                     if body["data_copies"] not in ("auto", 3, 7, 14):
                         return self._send(400, {"error": "bad request"})

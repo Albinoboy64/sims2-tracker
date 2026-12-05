@@ -1,6 +1,7 @@
 """Neighborhood versions: new versions, swapping, restoring, Fresh Maxis Start and deleting.
 All on fake neighborhood folders in a temporary game folder."""
 import os
+import shutil
 import time
 import unittest
 
@@ -293,6 +294,39 @@ class CrashTests(VersionTests):
         self.assertEqual(self.store.version(vid)["state"], "live")
         self.assertEqual(self.families(self.home), ["Goth"], "the history came back, not the fresh reading")
         self.assertEqual(vm.journal(), [])
+
+    def test_notes_added_after_a_crash_putting_it_back_are_kept(self):
+        """Audit 7.56: played before the recovery could run (it waits for the game to close), with a note typed
+        meanwhile: the recovery deleted that reading's data, the note with it. Both are kept now."""
+        vid = self.crash_storing()
+        self.manager().recover()
+        v = self.store.version(vid)
+        self.vm.journal(add={"kind": "put", "vid": vid, "home": self.home, "live": self.live, "stored": self.vm.stored_path(v)})
+        hoodversions.move_tree(self.vm.stored_path(v), self.live)
+        self.store.ingest({"id": self.home, "stamp": 5.0, "name": "Fresh", "families": [], "sims": []})
+        self.store.add_note(self.home, "hood", "Typed after the crash")
+        vm = self.manager()
+        vm.recover()
+        self.assertEqual(self.store.version(vid)["state"], "live")
+        self.assertEqual([r[0] for r in self.store.conn.execute("SELECT text FROM journal WHERE hood=?", (self.home,))], ["Typed after the crash"])
+        self.assertEqual(self.families(self.home), ["Goth"], "the version's history came back too")
+        self.assertEqual(vm.journal(), [])
+
+    def test_a_restore_cut_short_after_a_copy_leaves_no_spare_folder(self):
+        """Audit 7.56: a cross-drive restore cut short just after copying the old folder aside: the restore was put
+        right first, and the move's spare copy (NAME.moving) then stayed beside the neighbourhoods for good."""
+        work = os.path.join(self.tmp, "work")
+        replaced = os.path.join(work, "_replaced", self.CODE)
+        aside = self.live + ".moving"
+        os.makedirs(os.path.dirname(replaced))
+        shutil.copytree(self.live, replaced)          # the copy to _replaced finished...
+        os.rename(self.live, aside)                   # ...the original is still beside it, renamed
+        self.vm.journal(add={"kind": "restore", "path": self.live, "work": work})
+        self.vm.journal(add={"kind": "move", "src": self.live, "aside": aside, "dst": replaced})
+        self.vm.recover()
+        self.assertTrue(os.path.isdir(self.live), "the neighbourhood is back")
+        self.assertFalse(os.path.exists(aside), "no spare copy left in the game's folder")
+        self.assertEqual(self.vm.journal(), [])
 
     def test_a_failed_undo_keeps_the_first_error(self):
         def boom(old, new):

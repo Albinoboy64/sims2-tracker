@@ -66,7 +66,7 @@ class TempCase(unittest.TestCase):
         self.inst, _ = self.store.add_instance(self.game, "manual")
         self.home = f"{self.inst}~{self.CODE}"
         self._recycle = hoodversions.recycle
-        hoodversions.recycle = lambda p: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+        hoodversions.recycle = lambda p, **k: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
         # Nothing a test does may open a window on the screen (a folder picker, File Explorer, a web page) or
         # make desktop shortcuts: those are swapped for stand-ins that note the attempt, and the test fails.
         import server

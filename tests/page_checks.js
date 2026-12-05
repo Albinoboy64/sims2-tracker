@@ -1561,6 +1561,7 @@
         await until(() => [...document.querySelectorAll(".toast")].some(x => /Imported 1 note/.test(x.textContent)), "the message with Undo");
         const undo = [...document.querySelectorAll(".toast .toast-act")].find(b => /Undo notes/.test(b.textContent));
         ok(undo, "an Undo button");
+        ok(undo.closest(".toast")?.dataset.keep === "1", "7.56: the Undo stays until closed (it was 9 seconds)");
         undo.click();
         await until(() => calls.some(c => c.journal?.delete && c.journal.id === 99), "Undo takes the note away");
       } finally { window.api = real; }

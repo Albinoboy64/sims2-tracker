@@ -70,6 +70,70 @@ class BackupTests(TempCase):
             sims2data.load_neighborhood = real
         self.assertEqual(seen, [["Characters", "N001_Neighborhood.package"]])
 
+    def test_the_usual_choice_keeps_three_and_one_a_week(self):
+        """7.56: the newest 3 backups, and one in each of the 4 calendar weeks before (it kept only 1 before). Applied
+        after every backup, as the tracker does: weeks counted back from the newest backup moved each time, so the
+        final review found the weekly ones were always cleared out first."""
+        day = 86400
+        for step, want in ((1, ["99", "98", "97", "96", "90", "83", "76"]), (7, ["98", "91", "84", "77", "70", "63"])):
+            have = []
+            for d in range(0, 100, step):
+                have = savebackup.keep_backups([{"name": str(d), "made": d * day + 3600}] + have, "auto")
+            self.assertEqual([b["name"] for b in have], want, f"a backup every {step} day(s)")
+        backups = [{"name": str(i), "made": 1000 * day - i * day} for i in range(10)]
+        self.assertEqual(len(savebackup.keep_backups(backups, 2)), 2)
+        self.assertEqual(savebackup.KEEP_DEFAULT, "auto")
+
+    def test_the_daily_data_copies_keep_one_a_week_too(self):
+        """The same flaw in the tracker's own daily data copies (found in the 7.56 review): fixed the same way."""
+        import datetime
+        import db
+        names = []
+        for d in range(100):
+            names = db.keep_copies(names + ["tracker-%s.db" % (datetime.date(2026, 1, 1) + datetime.timedelta(d)).isoformat()])
+        self.assertEqual(len(names), 7)
+        self.assertLessEqual(names[0], "tracker-2026-03-21.db", "goes back about three weeks or more")
+
+    def test_old_backups_go_to_the_recycle_bin(self):
+        import hoodversions
+        gone = []
+        real, hoodversions.recycle = hoodversions.recycle, lambda p, **k: (gone.append(os.path.basename(p)), os.remove(p))
+        try:
+            first = self.backup()
+            self.backup()
+        finally:
+            hoodversions.recycle = real
+        self.assertEqual(gone, [first])
+
+    def test_save_files_are_read_shared(self):
+        """Audit 7.56: the backup read each save file the way zipfile opens it, which stops the game deleting or
+        renaming that file meanwhile ("Back up anyway" runs with the game open). It reads them shared now, and a
+        file renamed while it's held open doesn't fail."""
+        import safefile
+        seen, real = [], safefile.open_shared
+
+        def spy(p):
+            seen.append(os.path.basename(p))
+            f = real(p)
+            if len(seen) == 1:   # the game renames the file being read, and puts it back
+                os.replace(p, p + ".x")
+                os.replace(p + ".x", p)
+            return f
+        safefile.open_shared = spy
+        try:
+            name = self.backup()
+        finally:
+            safefile.open_shared = real
+        self.assertTrue(seen and name)
+        import face3d
+        pkg = next(os.path.join(dp, f) for dp, _, fs in os.walk(self.hood) for f in fs if f.endswith(".package"))
+        safefile.open_shared = lambda p: seen.append("face3d") or real(p)
+        try:
+            face3d._package_index(pkg)
+        finally:
+            safefile.open_shared = real
+        self.assertIn("face3d", seen)
+
     def test_keeps_only_the_newest(self):
         self.backup()
         newest = self.backup()
@@ -152,7 +216,7 @@ class DataCopiesTests(unittest.TestCase):
         got = db.keep_copies(names)
         self.assertEqual(got[-3:], ["tracker-2026-11-29.db", "tracker-2026-11-30.db", "tracker-2026-12-01.db"])
         self.assertLessEqual(len(got), 7)
-        self.assertEqual(got[0], "tracker-2026-11-03.db", "about a month back")
+        self.assertEqual(got[0], "tracker-2026-11-07.db", "about a month back (by calendar week since 7.56)")
         self.assertEqual(db.keep_copies(names, 3), got[-3:])
         self.assertEqual(db.keep_copies(["tracker-2026-12-01.db"]), ["tracker-2026-12-01.db"])
 

@@ -25,6 +25,7 @@ MAX_SHEETS = 60
 MAX_ROWS = 5000
 MAX_COLS = 200
 MAX_ROUND = 9999
+MAX_NOTES = 2000            # notes one import adds at most
 
 # "Round 12", "rotation #12", "Round no. 12", "ROTATION: 12", "Round12"
 ROUND_RE = re.compile(r"\b(?:round|rotation)\s*(?:#|no\.?|number)?\s*[:.\-]?\s*(\d{1,4})\b"
@@ -70,7 +71,7 @@ def find_in_save(data):
         add(p.get("caption"), f"a photo caption{' in ' + album if album else ''}{' (' + fam + ')' if fam and not album else ''}", p.get("taken"))
     sims = {s.get("guid"): f"{s.get('first', '')} {s.get('last', '')}".strip() for s in data.get("sims") or []}
     for subject, entries in (data.get("journal") or {}).items():
-        who = fams.get(int(subject.split(":", 1)[1])) if subject.startswith("family:") and subject[7:].isdigit() else sims.get(subject)
+        who = fams.get(int(subject.split(":", 1)[1])) if subject.startswith("family:") and subject[7:].isascii() and subject[7:].isdigit() else sims.get(subject)
         for e in entries or []:
             add(e.get("text"), f"your note about {who}" if who else "one of your notes", e.get("created"))
     # one entry per number, the latest mention of it
@@ -157,7 +158,7 @@ def _read_xlsx(blob):
                         continue
                     t, v = c.get("t"), c.find(_NS + "v")
                     if t == "s":   # a shared string; one past the table is damage, not a number
-                        if v is None or not (v.text or "").isdigit() or int(v.text) >= len(strings):
+                        if v is None or not (v.text or "").isascii() or not (v.text or "").isdigit() or int(v.text) >= len(strings):
                             continue
                         val = strings[int(v.text)]
                     elif t == "inlineStr":
@@ -468,7 +469,7 @@ def tracker_import(sheets, sims, families):
     by_name = {}
     for s in sims:
         by_name.setdefault(_name_key(s.get("first"), s.get("last")), []).append(s)
-    notes, matched, unmatched = [], set(), []
+    notes, matched, unmatched, have = [], set(), [], set()
     for tab, rows in sheets:
         at, heads, _ = _header(rows)
         if at is None:
@@ -481,12 +482,12 @@ def tracker_import(sheets, sims, families):
             if first_c is not None:
                 candidates.append((get(first_c), get(last_c)))
             else:
-                full = re.sub(r"\s+", " ", get(full_c)).strip()
+                full = re.sub(r"\s+", " ", get(full_c)[:120]).strip()   # (a name, not a paragraph: audit 7.56)
                 if "," in full:   # "Pleasant, Mary-Sue"
                     last, _, first = full.partition(",")
                     candidates.append((first, last))
                 else:             # "Mary-Sue Pleasant", "Mary Sue Pleasant": every place the surname could start
-                    words = full.split(" ")
+                    words = full.split(" ")[:8]
                     candidates += [(" ".join(words[:k]), " ".join(words[k:])) for k in range(1, len(words))] or [(full, "")]
             first, last = (x.strip() for x in candidates[0]) if candidates else ("", "")
             whole = re.sub(r"\s+", " ", f"{first} {last}").strip()
@@ -512,9 +513,10 @@ def tracker_import(sheets, sims, families):
             matched.add(g)
             texts = [NOTE_HEADS[h] + get(c) for h, c in cols.items() if get(c)]
             for t in texts:
-                t = t[:2000]
-                if not any(n["guid"] == g and n["text"] == t for n in notes):
+                t = t[:20000]   # (the longest note the page takes)
+                if (g, t) not in have and len(notes) < MAX_NOTES:
+                    have.add((g, t))
                     notes.append({"guid": g, "text": t})
-    out = {"layout": layout_name(sheets), "notes": notes[:2000], "matched": len(matched), "unmatched": unmatched}
+    out = {"layout": layout_name(sheets), "notes": notes, "matched": len(matched), "unmatched": unmatched}
     out.update(from_sheets(sheets, families))
     return out

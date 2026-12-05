@@ -10,6 +10,8 @@ import shutil
 import time
 import zipfile
 
+import safefile
+
 ROOT_NAME = "Neighborhood Backups"
 
 
@@ -193,6 +195,27 @@ def _fsync(path):
 
 
 SAFETY_KEEP = 3   # "kept" and "before restoring" backups: the newest 3 of each stay, older ones go to the Recycle Bin
+KEEP_DEFAULT = "auto"   # (7.56: was 1, so a problem noticed after the next play had no good backup left)
+
+
+def keep_backups(backups, keep=KEEP_DEFAULT):
+    """Which of a neighbourhood's usual backups to keep (newest first, each with "made").
+    "auto": the newest 3, and the newest one in each of the 4 weeks before those, like the tracker's own data copies
+    (damage often shows straight away, but a lost lot or a broken family may only be noticed weeks later): at most 7.
+    A number: that many of the newest."""
+    if keep != "auto":
+        try:
+            n = max(1, int(keep))
+        except (TypeError, ValueError):
+            n = 3
+        return list(backups[:n])
+    out, weeks = list(backups[:3]), {}
+    if backups:
+        newest = backups[0]["made"]
+        for b in backups[3:]:   # by calendar week, so a week's backup stays once that week is over (not counted
+            if newest - b["made"] <= 35 * 86400:   # back from the newest, which moved every time)
+                weeks.setdefault(int(b["made"] // (7 * 86400)), b)
+    return out + list(weeks.values())[:4]
 
 
 def _trim_safety(data_dir, key):
@@ -209,7 +232,7 @@ def _trim_safety(data_dir, key):
                 pass
 
 
-def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progress=None, should_stop=None):
+def make_backup(hood_path, data_dir, key, hood_name, keep=KEEP_DEFAULT, check=None, progress=None, should_stop=None):
     """Zip the neighbourhood folder. Returns the backup's file name. Raises ValueError with a
     friendly message if it can't be done (e.g. the game saved while copying).
 
@@ -249,10 +272,18 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progres
                     for f in files:
                         full = os.path.join(dirpath, f)
                         try:
-                            z.write(full, os.path.join(top, os.path.relpath(full, hood_path)))
-                            done += os.path.getsize(full)
-                        except FileNotFoundError:
-                            raise ValueError("The game changed its files while the backup was being made. It will try again.") from None
+                            # read shared, so the game can still delete or rename the file meanwhile (audit 7.56:
+                            # zipfile's own open didn't allow that, with "Back up anyway" while the game runs)
+                            info = zipfile.ZipInfo.from_file(full, os.path.join(top, os.path.relpath(full, hood_path)))
+                            info.compress_type = zipfile.ZIP_DEFLATED
+                            info.compress_level = 1
+                            with safefile.open_shared(full) as src, z.open(info, "w", force_zip64=info.file_size > 1 << 30) as dst:
+                                shutil.copyfileobj(src, dst, 1 << 20)
+                            done += info.file_size
+                        except OSError as e:
+                            if isinstance(e, FileNotFoundError) or getattr(e, "winerror", None) in (2, 3):
+                                raise ValueError("The game changed its files while the backup was being made. It will try again.") from None
+                            raise
                         if progress:
                             progress(done, size)
                         if should_stop and should_stop():
@@ -272,11 +303,12 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progres
             os.remove(tmp)
     # Only the usual backups are cleared out; one made just before a restore stays until you delete it.
     usual = [b for b in list_backups(data_dir, key, own_only=True) if not is_safety(b["name"])]
-    doomed = [b for b in usual[max(1, keep):] if b["name"] != name]   # never the one just made
+    kept_names = {b["name"] for b in keep_backups(usual, keep)}
+    doomed = [b for b in usual if b["name"] not in kept_names and b["name"] != name]   # never the one just made
     if is_shared(dest):   # another neighbourhood's backups are in here too (before 7.15): never cleared out
         doomed = []
-    if doomed and check and len(usual) > 1 and usual[0]["name"] == name:
-        prev = usual[1]
+    if doomed and check and len(usual) > 1 and usual[0]["name"] == name and usual[1] in doomed:
+        prev = usual[1]   # the previous backup, about to go (keeping only the newest): kept if something has gone
         reason = None
         try:
             reason = check(os.path.join(dest, prev["name"]))
@@ -291,11 +323,16 @@ def make_backup(hood_path, data_dir, key, hood_name, keep=1, check=None, progres
                 doomed = [b for b in doomed if b["name"] != prev["name"]]
             except OSError:
                 doomed = []   # couldn't mark it: clear nothing this time
+    from hoodversions import recycle
     for old in doomed:
+        p = os.path.join(dest, old["name"])
         try:
-            os.remove(os.path.join(dest, old["name"]))
-        except OSError:
-            pass
+            recycle(p, warn=False)   # (7.56: to the Recycle Bin, not deleted for good; never a Windows question)
+        except Exception:  # noqa: BLE001 - it couldn't go to the Bin: deleted, as before, so backups don't pile up
+            try:
+                os.remove(p)
+            except OSError:
+                pass
     _trim_safety(data_dir, key)
     return name
 
@@ -308,7 +345,7 @@ def copy_folder_for(copy_root, key):
     return os.path.join(copy_root, COPY_NAME, folder_name(key))
 
 
-def copy_out(zip_path, copy_root, key, keep=1):
+def copy_out(zip_path, copy_root, key, keep=KEEP_DEFAULT):
     """Copy a finished backup into the second folder and keep only the newest `keep` there."""
     dest = copy_folder_for(copy_root, key)
     os.makedirs(dest, exist_ok=True)
@@ -331,11 +368,13 @@ def copy_out(zip_path, copy_root, key, keep=1):
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
-    zips = sorted((e for e in os.scandir(dest) if e.is_file() and e.name.endswith(".zip") and not is_safety(e.name)),
-                  key=lambda e: e.stat().st_mtime, reverse=True)
-    for old in ([] if is_shared(dest) else zips[max(1, keep):]):
+    zips = sorted(({"name": e.name, "path": e.path, "made": e.stat().st_mtime} for e in os.scandir(dest)
+                   if e.is_file() and e.name.endswith(".zip") and not is_safety(e.name)), key=lambda b: b["made"], reverse=True)
+    kept_names = {b["name"] for b in keep_backups(zips, keep)}
+    # (deleted, not recycled: a USB stick has no Recycle Bin, and Windows would ask; the main copies are recycled)
+    for old in ([] if is_shared(dest) else [b for b in zips if b["name"] not in kept_names]):
         try:
-            os.remove(old.path)
+            os.remove(old["path"])
         except OSError:
             pass
 

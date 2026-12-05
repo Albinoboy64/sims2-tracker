@@ -285,6 +285,20 @@ class FanSheetTests(unittest.TestCase):
         self.assertEqual((got["matched"], got["unmatched"]), (3, ["Zed Nobody"]))
         self.assertEqual(got["order"], [1, 2])
 
+    def test_a_hostile_sheet_is_read_quickly_and_capped(self):
+        """Audit 7.56: thousands of rows for one Sim, and a name cell of a thousand words, kept the import busy for a
+        very long time (duplicate checks that grew with the square of the notes, every way to split the name)."""
+        head = ["First Name", "Last Name", "Notes"]
+        rows = [head] + [["Mary-Sue", "Pleasant", f"note {i}"] for i in range(4999)]
+        t = time.monotonic()
+        got = self.read([("Sheet1", rows, None)])
+        self.assertEqual(len(got["notes"]), rotimport.MAX_NOTES)
+        long = [["Full Name", "Notes"], [" ".join(["Mary"] * 1000) + " Pleasant", "x"]]
+        self.read([("Sheet1", long, None)])
+        self.assertLess(time.monotonic() - t, 5)
+        note = [head, ["Don", "Lothario", "y" * 30000]]
+        self.assertEqual(len(self.read([("Sheet1", note, None)])["notes"][0]["text"]), 20000, "as long as a note can be")
+
     def test_belladovah_layout_with_upcoming_events(self):
         rows = [["Rotation", "Household", "Last Name", "First Name", "Age", "Gen", "Personality", "TS3 Traits", "Aspiration",
                  "2nd Asp", "LTW", "Major", "Career", "Level", "Job", "Hours", "Hobby", "SubHobby", "Likes", "Dislikes", "TOs",

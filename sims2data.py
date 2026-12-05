@@ -88,7 +88,8 @@ NPC_ROLES = {1: "Bartender", 2: "Bartender", 3: "Boss", 4: "Burglar", 5: "Driver
              13: "Gardener", 14: "Barista", 15: "Grim Reaper", 16: "Repairman", 17: "Headmaster", 18: "Matchmaker",
              19: "Maid", 20: "Mail Carrier", 21: "Nanny", 22: "Paper Delivery", 23: "Pizza Delivery", 24: "Professor",
              25: "Mascot", 26: "Repo Man", 27: "Cheerleader", 28: "Mascot", 29: "Social Bunny", 30: "Social Worker",
-             31: "Shop Clerk", 32: "Therapist", 33: "Food Delivery", 34: "Restaurant Host", 35: "Waiter",
+             31: "Shop Clerk", 32: "Sim Shrink",   # (the game's own name for it; its object is "Therapist", 7.56)
+             33: "Food Delivery", 34: "Restaurant Host", 35: "Waiter",
              36: "Chef", 37: "DJ", 38: "Mrs. CrumpleBottom", 39: "Grand Vampire", 40: "Servo", 41: "Reporter",
              42: "Hairdresser", 43: "Stray", 44: "Leader of the Pack", 45: "Skunk", 46: "Animal Control",
              47: "Pet Trainer", 48: "Masseuse", 49: "Hotel Staff", 50: "Charlatan", 51: "Tour Guide",

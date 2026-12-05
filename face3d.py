@@ -207,7 +207,7 @@ def _package_index(path):
     """[(type, group, inst, inst2, offset, size, compressed)] read from the package's index only. Every size
     and place the file claims is checked against its real length first (a damaged or made-up package could
     otherwise claim gigabytes), and entries that point outside the file are left out."""
-    with open(path, "rb") as f:
+    with safefile.open_shared(path) as f:   # (shared: the game may delete or rename a save file meanwhile, audit 7.56)
         def read(o, n):
             f.seek(o)
             return f.read(n)
@@ -220,7 +220,7 @@ def _package_index(path):
 
 def read_res(path, off, size, comp, limit=None):
     """One resource's bytes, decompressed; with `limit`, only about the first `limit` bytes."""
-    with open(path, "rb", buffering=0) as f:
+    with safefile.open_shared(path) as f:
         return _read_from(f, off, size, comp, limit)
 
 
@@ -489,7 +489,7 @@ def _scan_packages(jobs, owner=None, total=None):
                        "gmnd": gmnd, "gmdc_gi": gmdc_gi, "genetics": genetics}
         try:
             entries = _package_index(path)
-            fh = open(path, "rb", buffering=0)   # one handle per package, not one per resource
+            fh = safefile.open_shared(path)   # one handle per package, not one per resource (shared: a save file)
             file_size = os.fstat(fh.fileno()).st_size
         except (OSError, struct.error, ValueError, MemoryError):
             continue   # damaged or unreadable: it just adds nothing

@@ -55,3 +55,14 @@ class LiveLinkStatus(TempCase):
         self.assertTrue(bridge.remove(user))
         self.assertFalse(bridge.installed(user))
         self.assertFalse(bridge.remove(user), "nothing of the tracker's left to remove")
+
+    def test_adding_the_live_link_tidies_its_own_crash_leftovers_only(self):
+        """Audit 7.56: a crash mid-write left TS2Tracker.lua.<n>.<n>.tracker-part beside the Live link for good."""
+        user = os.path.join(self.tmp, "Docs", "The Sims 2 Legacy")
+        for rel in ("Lua/TS2Tracker.lua.1.2.tracker-part", "Lua/someone_else.lua.tracker-part", "TS2Tracker/want.txt.3.4.tracker-part",
+                    "TS2Tracker/live.json"):
+            os.makedirs(os.path.dirname(os.path.join(user, rel)), exist_ok=True)
+            open(os.path.join(user, rel), "w").close()
+        bridge.install(user)
+        self.assertEqual(sorted(os.listdir(os.path.join(user, "Lua"))), ["TS2Tracker.lua", "someone_else.lua.tracker-part"])
+        self.assertEqual(os.listdir(os.path.join(user, "TS2Tracker")), ["live.json"])
