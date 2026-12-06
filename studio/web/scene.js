@@ -110,7 +110,7 @@
       timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}}))};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
-    return {...r, keys: r.keys || [], place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
+    return {...r, keys: r.keys || [], sound: r.sound || null, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
   };
   const put = (part, v) => {
     if (part === "items") {
@@ -767,6 +767,7 @@
     if (!S.playing) return;
     cancelAnimationFrame(S.playing.raf);
     const was = S.playing; S.playing = null;
+    soundsOff(was);
     if (was.record) { try { was.record.stop(); } catch {} }
     if (was.rec && was.rec.state !== "inactive") { try { was.rec.stop(); } catch {} }
     for (const a of was.who) { a.shown = null; posed(a); express(a); }
@@ -1163,7 +1164,7 @@
     wire?.(box);
     (box.querySelector("input, select, .btn.primary") || box.querySelector("button"))?.focus();
   };
-  const closeDialog = () => { const box = $("#scDialog"); if (box) { box.hidden = true; box.innerHTML = ""; } $("#scCv")?.focus({preventScroll: true}); };
+  const closeDialog = () => { soundStop(); const box = $("#scDialog"); if (box) { box.hidden = true; box.innerHTML = ""; } $("#scCv")?.focus({preventScroll: true}); };
   function saveDialog() {
     if (!S.scene.sims.length && !S.scene.items.length) return toast("Add a Sim or a piece of furniture first.");
     const names = S.scene.sims.map(r => r.name.split(" ")[0]).filter(Boolean);
@@ -1627,6 +1628,245 @@
   // can look alive (G13): breathing in their chest and blinking now and then (ours: the game's "kBlinkOnTime" and
   // "kBlinkOffTime", read at Code.c:1177375, turned out to be its interface's flashing, kBlinkOnTime=500 in the
   // UI package, not Sims' eyes; the game blinks with its face animations, "Natural, blinking" and so on).
+  // Sound (step 9): one sound for each Sim on the timeline, from the game's own (voices, music, effects) or the
+  // player's (a file or the microphone), with lip sync from how loud it is and where its sound sits (ours)
+  const SND = {ctx: null, bufs: new Map(), sizes: new Map(), sets: null, own: null, hear: null, hearN: 0, rec: null};
+  const SOUND_KEEP = 24e6;   // (decoded sounds kept: about 24 million samples, 96 MB, a few minutes of music)
+  const audioCtx = () => (SND.ctx ||= new (window.AudioContext || window.webkitAudioContext)());
+  const soundUrl = src => src.startsWith("own:") ? `/api/studio/mysound?id=${src.slice(4)}` : `/api/studio/sound/${src.split(":")[1]}/${src.split(":")[2]}.wav`;
+  const SOUND_GROUPS = [["voice", "Voices"], ["music", "Music and radio"], ["sfx", "Sound effects"], ["other", "Other sounds"]];
+  function soundBuf(src) {
+    if (SND.bufs.has(src)) return SND.bufs.get(src);
+    const p = (async () => {
+      let r;
+      try { r = await fetch(soundUrl(src)); } catch { throw new Error("the tracker isn't answering"); }
+      if ((r.headers.get("Content-Type") || "").startsWith("application/json") || !r.ok) {
+        const j = await r.json().catch(() => ({}));
+        throw new Error(String(j.error || "the tracker didn't send it").replace(/^Couldn't play that sound: /, "").replace(/\. Try again\.$|\.$/, ""));
+      }
+      try { return await audioCtx().decodeAudioData(await r.arrayBuffer()); }
+      catch { throw new Error("this window can't play that kind of sound"); }
+    })();
+    SND.bufs.set(src, p);
+    p.then(buf => {
+      SND.sizes.set(src, buf.length * buf.numberOfChannels);
+      let total = [...SND.sizes.values()].reduce((x, y) => x + y, 0);
+      for (const k of [...SND.sizes.keys()]) {   // (the oldest go first; the one just made stays)
+        if (total <= SOUND_KEEP || k === src) continue;
+        total -= SND.sizes.get(k); SND.sizes.delete(k); SND.bufs.delete(k);
+      }
+    }, () => { SND.bufs.delete(src); SND.sizes.delete(src); });
+    return p;
+  }
+  // hearing one sound on its own (the picker's Play, the Sound section's Hear it); a second click stops it
+  async function hear(src, btn) {
+    const was = SND.hear, n = ++SND.hearN; SND.hear = null;
+    if (was) { try { was.node.stop(); } catch {} was.btn?.classList.remove("on"); if (was.src === src && was.btn === btn) return; }
+    const ctx = audioCtx(); ctx.resume?.();
+    let buf;
+    try { buf = await soundBuf(src); } catch (e) { return n === SND.hearN && toast(`Couldn't play that sound: ${lc(e.message)}. Try again.`, true); }
+    if (n !== SND.hearN || !S.open) return;   // (another was asked for meanwhile, or Scene closed)
+    const node = ctx.createBufferSource(); node.buffer = buf; node.connect(ctx.destination);
+    const me = SND.hear = {src, btn, node};
+    btn?.classList.add("on");
+    node.onended = () => { if (SND.hear === me) { SND.hear = null; btn?.classList.remove("on"); } };
+    node.start();
+  }
+  function hush() { SND.hearN++; const was = SND.hear; SND.hear = null; if (was) { try { was.node.stop(); } catch {} was.btn?.classList.remove("on"); } }
+  // everything the picker started: the sound being heard, and a recording (thrown away, never saved unasked)
+  function soundStop() { hush(); const r = SND.rec; if (r) { r.keep = false; try { r.stop(); } catch {} } }
+  // the sounds of the Sims playing on the timeline, from this moment (again at each turn of the loop)
+  function soundsFrom(me, at) {
+    soundsOff(me);
+    const ctx = SND.ctx, len = tl().len;
+    if (!ctx || !me.bufs) return;
+    for (const a of me.who) {
+      const s = a.rec.sound, buf = s && me.bufs.get(s.src);
+      if (!buf) continue;
+      const off = at - s.at;
+      if (off >= buf.duration || s.at >= len) continue;
+      const node = ctx.createBufferSource(); node.buffer = buf;
+      let out = node;
+      if (s.lips && !isPet(a)) {
+        const an = ctx.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0.3;
+        node.connect(an); out = an; me.nodes.push(an);
+        me.lips.set(a, {an, freq: new Uint8Array(an.frequencyBinCount), time: new Float32Array(an.fftSize), open: 0, wide: 0});
+      }
+      out.connect(ctx.destination);
+      if (me.dest) out.connect(me.dest);
+      const when = ctx.currentTime + Math.max(0, -off);
+      node.start(when, Math.max(0, off));
+      node.stop(ctx.currentTime + (len - at));   // (the end of the timeline cuts it off)
+      me.nodes.unshift(node);
+    }
+  }
+  function soundsOff(me) {
+    for (const n of me.nodes || []) {
+      try { n.stop?.(); } catch {}
+      try { n.disconnect(); } catch {}
+    }
+    me.nodes = []; me.lips?.clear();
+  }
+  // lip sync (ours): the jaw opens with how loud the voice is; bright sounds (ee, s) widen the mouth, dark ones
+  // (oo, o) round it. Read from the sound as it plays, so it fits any voice, the game's or a recording.
+  function lipsOf(a) {
+    const l = S.playing?.lips?.get(a);
+    if (!l) return null;
+    l.an.getFloatTimeDomainData(l.time);
+    let sum = 0; for (const v of l.time) sum += v * v;
+    const db = 10 * Math.log10(sum / l.time.length + 1e-10);
+    const open = Math.max(0, Math.min(1, (db + 48) / 30));
+    l.an.getByteFrequencyData(l.freq);
+    const hz = SND.ctx.sampleRate / l.an.fftSize, band = (lo, hi) => { let t = 0, n = 0; for (let k = Math.floor(lo / hz); k < Math.min(l.freq.length, hi / hz); k++) { t += l.freq[k]; n++; } return n ? t / n : 0; };
+    const lo = band(200, 900), hi = band(1800, 5000), wide = open > 0.05 ? Math.max(-1, Math.min(1, (hi - lo * 0.55) / 60)) : 0;
+    l.open += (open - l.open) * (open > l.open ? 0.6 : 0.35);   // (opens quickly, closes a little slower)
+    l.wide += (wide - l.wide) * 0.3;
+    return l;
+  }
+  const LIP = {jaw: 0.85, lips: 0.35, corner: 0.3};   // (how far each blend shape goes at a full voice: jaw + opens, lips + lifts the upper lip, - rounds it; checked by eye)
+  function withLips(face, a) {
+    const l = lipsOf(a);
+    if (!l || l.open < 0.01) return face;
+    const f = {...(face || {})}, add = (k, v) => { f[k] = Math.max(-1, Math.min(1, (f[k] || 0) + v)); };
+    add("zb_mouth", LIP.jaw * l.open);
+    add("zt_mouth", LIP.lips * l.open * l.wide);
+    add("l_ycorner", LIP.corner * l.open * l.wide); add("r_ycorner", LIP.corner * l.open * l.wide);
+    return f;
+  }
+  async function soundSets() {
+    if (SND.sets) return SND.sets;
+    const got = await api("/api/studio/sounds");
+    return (SND.sets = got.sets || []);
+  }
+  async function ownSounds(again = false) {
+    if (SND.own && !again) return SND.own;
+    const got = await api("/api/studio/mysounds");
+    return (SND.own = got.sounds || []);
+  }
+  async function setSound(i, sound) {
+    await change(["s" + i], () => { simRec(i).sound = sound; });
+    sideAndTop(); timeBar();
+  }
+  function soundHtml(a, r, dis) {
+    const s = r.sound, first = esc(a.sim?.first || r.name || "this Sim");
+    if (!s) return `<p class="hint">A voice, music or your own recording for ${first}, played with the timeline.</p>`
+      + `<div class="sc-tools"><button type="button" class="btn small" id="scSndPick"${dis ? " disabled" : ""}>Choose a sound…</button></div>`;
+    return `<p class="sc-snd">${esc(s.name || "A sound")}</p>`
+      + field("Starts at (seconds)", `<input type="number" id="scSndAt" min="0" max="60" step="0.1" value="${s.at}"${dis ? " disabled" : ""}>`)
+      + (isPet(a) ? "" : `<label class="sc-check"><input type="checkbox" id="scSndLips"${s.lips ? " checked" : ""}${dis ? " disabled" : ""}> Lip sync</label>`)
+      + `<div class="sc-tools"><button type="button" class="btn small" id="scSndHear">Hear it</button>`
+      + `<button type="button" class="btn small" id="scSndPick"${dis ? " disabled" : ""}>Change…</button>`
+      + `<button type="button" class="btn small" id="scSndOff"${dis ? " disabled" : ""}>Remove</button></div>`
+      + (S.anim ? "" : `<p class="hint">It plays with the timeline: choose Animate at the top.</p>`);
+  }
+  // the sound picker: the game's sounds by set, or the player's own
+  const PAGE = 40;
+  async function soundDialog(i) {
+    const r = simRec(i), want = store.get("scSndTab", "game");
+    let sets;
+    try { sets = await soundSets(); } catch (e) { return toast(`Couldn't list the game's sounds: ${lc(e.message)}. Try again.`, true); }
+    const choose = async (src, name) => { closeDialog(); await setSound(i, {src, at: S.time >= tl().len - 0.05 ? 0 : Math.round(S.time * 10) / 10, lips: !isPet(act(i)), name: name.slice(0, 120)}); };
+    dialog(`A sound for ${esc(act(i)?.sim?.first || r.name || "this Sim")}`,
+      `<div class="sc-seg" role="tablist" aria-label="Where the sound comes from"><button type="button" class="chip-btn" data-snd-tab="game" role="tab">The game's</button><button type="button" class="chip-btn" data-snd-tab="own" role="tab">Your own</button></div>`
+      + `<div id="scSndBody"></div>`, box => {
+      const body = box.querySelector("#scSndBody");
+      const tab = async which => {
+        store.set("scSndTab", which);
+        box.querySelectorAll("[data-snd-tab]").forEach(b => { const on = b.dataset.sndTab === which; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+        if (which === "game") return gameTab();
+        body.innerHTML = `<p class="hint">Loading your sounds…</p>`;
+        let own;
+        try { own = await ownSounds(); } catch (e) { body.innerHTML = `<p class="err">Couldn't list your sounds: ${esc(lc(e.message))}. Try again.</p>`; return; }
+        body.innerHTML = `<div class="sc-sndlist">${own.length ? own.map(x => `<div class="sc-sndrow"><button type="button" class="btn small" data-snd-hear="own:${x.id}">Play</button><span>${esc(x.name)}</span><button type="button" class="btn small primary" data-snd-use="own:${x.id}" data-snd-name="${esc(x.name)}">Use</button></div>`).join("") : `<p class="hint">None yet.</p>`}</div>`
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scSndFile">Add a sound file…</button><button type="button" class="btn small" id="scSndMic">Record with the microphone</button></div>`
+          + `<input type="file" id="scSndFileIn" accept="audio/wav, audio/mpeg, audio/ogg, audio/mp4, audio/webm, .wav, .mp3, .ogg, .m4a, .webm" hidden>`
+          + `<p class="hint">WAV, MP3, OGG or M4A, about 3 MB at most. They're kept in the tracker's data folder, never in the game.</p>`;
+        const fin = body.querySelector("#scSndFileIn");
+        body.querySelector("#scSndFile").onclick = () => fin.click();
+        fin.onchange = async () => { const f = fin.files[0]; fin.value = ""; if (f) await upload(f, f.name.replace(/\.[^.]+$/, "")); };
+        body.querySelector("#scSndMic").onclick = e => mic(e.currentTarget);
+      };
+      const upload = async (blob, name) => {
+        if (blob.size > 2_900_000) return toast("Couldn't add that sound: it's bigger than about 3 MB. Try a shorter one.", true);
+        const data = await new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1] || ""); rd.onerror = () => no(new Error("the file couldn't be read")); rd.readAsDataURL(blob); }).catch(e => { toast(`Couldn't add that sound: ${lc(e.message)}. Try again.`, true); return null; });
+        if (data === null) return;
+        try { await api("/api/studio/mysound", {data, name}); } catch (e) { return toast(`Couldn't add that sound: ${lc(e.message)}. Try again.`, true); }
+        SND.own = null; toast("Added"); tab("own");
+      };
+      // the microphone: up to 30 seconds, stopped by the same button
+      const mic = async btn => {
+        if (SND.rec) { SND.rec.keep = true; SND.rec.stop(); return; }
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return toast("Couldn't record: this window can't use a microphone. Try a sound file.", true);
+        let stream;
+        try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); } catch { return toast("Couldn't record: the microphone wasn't allowed or isn't there. Try again.", true); }
+        const chunks = [], rec = SND.rec = new MediaRecorder(stream);
+        rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+        rec.onstop = () => {
+          stream.getTracks().forEach(t => t.stop()); clearTimeout(rec.cut); if (SND.rec === rec) SND.rec = null;
+          if (!rec.keep || !btn.isConnected) return;
+          btn.textContent = "Record with the microphone"; btn.classList.remove("on");
+          const stamp = new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+          if (chunks.length) upload(new Blob(chunks, {type: rec.mimeType || "audio/webm"}), `Recording at ${stamp}`);
+        };
+        rec.start(); rec.cut = setTimeout(() => { if (rec.state !== "inactive") { rec.keep = btn.isConnected; rec.stop(); } }, 30000);
+        btn.textContent = "Stop recording"; btn.classList.add("on");
+      };
+      const gameTab = () => {
+        if (!sets.length) { body.innerHTML = `<p class="hint">The tracker didn't find the game's sound files.</p>`; return; }
+        const pick = store.get("scSndSet", ""), cur = sets.find(x => x.key === pick) || sets.find(x => x.group === "voice") || sets[0];
+        body.innerHTML = field("Sounds", `<select id="scSndSet">${SOUND_GROUPS.map(([k, t]) => sets.some(x => x.group === k) ? `<optgroup label="${t}">${sets.filter(x => x.group === k).map(x => `<option value="${esc(x.key)}"${x === cur ? " selected" : ""}>${esc(x.label)}: ${x.count.toLocaleString("en-GB")}</option>`).join("")}</optgroup>` : "").join("")}</select>`)
+          + `<div id="scSndClips" class="sc-sndlist"><p class="hint">Loading…</p></div>`
+          + `<p class="hint">The game doesn't name its voice clips, so they're numbered; play a few to find one.</p>`;
+        const sel = body.querySelector("#scSndSet");
+        sel.onchange = () => { store.set("scSndSet", sel.value); clips(sets.find(x => x.key === sel.value), 0); };
+        clips(cur, 0);
+      };
+      const clips = async (set, page) => {
+        const el = body.querySelector("#scSndClips"); if (!el || !set) return;
+        let got = set.clips;
+        if (!got) {
+          try { const j = await api(`/api/studio/sounds/${set.key}.json`); if (j.error) throw new Error(j.error); got = set.clips = j.clips || []; }
+          catch (e) { el.innerHTML = `<p class="err">Couldn't list those sounds: ${esc(lc(e.message).replace(/\.$/, ""))}. Try again.</p>`; return; }
+        }
+        if (!body.querySelector("#scSndClips")) return;
+        const pages = Math.max(1, Math.ceil(got.length / PAGE)), pg = Math.max(0, Math.min(pages - 1, page));
+        const name = n => `${set.label}, number ${n + 1}`;
+        el.innerHTML = got.slice(pg * PAGE, pg * PAGE + PAGE).map(([c], k) => { const n = pg * PAGE + k, src = `game:${set.key}:${c}`;
+            return `<div class="sc-sndrow"><button type="button" class="btn small" data-snd-hear="${src}">Play</button><span>Number ${n + 1}</span><button type="button" class="btn small primary" data-snd-use="${src}" data-snd-name="${esc(name(n))}">Use</button></div>`; }).join("")
+          + (pages > 1 ? `<div class="sc-tools sc-sndpages"><button type="button" class="btn small" data-snd-page="${pg - 1}"${pg ? "" : " disabled"}>Earlier</button><span>${pg + 1} of ${pages}</span>`
+            + `<button type="button" class="btn small" data-snd-page="${pg + 1}"${pg < pages - 1 ? "" : " disabled"}>Later</button><button type="button" class="btn small" data-snd-page="?">Any one</button></div>` : "");
+        el.onclick = e => {
+          const b = e.target.closest("[data-snd-page]"); if (!b) return;
+          if (b.dataset.sndPage !== "?") return clips(set, +b.dataset.sndPage);
+          const n = Math.floor(Math.random() * got.length);
+          clips(set, Math.floor(n / PAGE)).then(() => { const row = el.querySelectorAll(".sc-sndrow")[n % PAGE]; row?.classList.add("on"); row?.querySelector("[data-snd-hear]")?.click(); row?.scrollIntoView({block: "nearest"}); });
+        };
+      };
+      box.addEventListener("click", e => {
+        const t = e.target.closest("[data-snd-tab], [data-snd-hear], [data-snd-use]"); if (!t) return;
+        if (t.dataset.sndTab) return tab(t.dataset.sndTab);
+        if (t.dataset.sndHear) return hear(t.dataset.sndHear, t);
+        if (t.dataset.sndUse) return choose(t.dataset.sndUse, t.dataset.sndName || "A sound");
+      });
+
+      tab(want === "own" ? "own" : "game");
+    });
+  }
+  // (sounds for the timeline: ready before it plays, so they start in time)
+  async function soundsReady(who) {
+    const want = [...new Set(who.map(a => a.rec.sound?.src).filter(Boolean))], bufs = new Map();
+    if (!want.length) return bufs;
+    try { await audioCtx().resume?.(); } catch {}
+    busy("Getting the sounds ready", 20);
+    try {
+      for (const src of want) {
+        try { bufs.set(src, await soundBuf(src)); }
+        catch (e) { toast(`Couldn't play a Sim's sound: ${lc(e.message)}. Try again.`, true); }
+      }
+    } finally { busy(""); }
+    return bufs;
+  }
+
   const tl = () => (S.scene.timeline ||= {len: 4, loop: true, alive: true});
   const LENGTHS = [2, 4, 6, 8, 10, 15, 20, 30];
   const keysOf = i => simRec(i)?.keys || [];
@@ -1684,7 +1924,7 @@
     S.view.poseActor(a.slot, bones);
     const w = faceWeights(a) || {};
     const bl = alive && !isPet(a) ? blinkAt(a, at) : 0;
-    const face = bl ? {...w, l_eye: Math.max(w.l_eye || 0, bl), r_eye: Math.max(w.r_eye || 0, bl)} : (faceWeights(a) || null);
+    const face = withLips(bl ? {...w, l_eye: Math.max(w.l_eye || 0, bl), r_eye: Math.max(w.r_eye || 0, bl)} : (faceWeights(a) || null), a);
     S.view.express(face, a.slot);
     a.shown = {sk, bones, face};   // (as a pair animation's: Photo draws what's shown)
   }
@@ -1700,16 +1940,28 @@
     }
     draw(); timeBar();
   }
-  function playTimeline(record = false) {
+  async function playTimeline(record = false) {
+    if (S.soundWait) { S.soundWait.off = true; return; }   // (pressed again while the sounds load: not played)
     if (!S.view || S.playing) return;
-    const len = tl().len, alive = tl().alive, who = S.actors.filter(a => a.slot !== undefined && a.sk);
-    const me = S.playing = {who, raf: 0, timeline: true, record: null};
+    if (record) S.time = 0;
+    const wait = S.soundWait = {off: false};
+    let bufs;
+    try { bufs = await soundsReady(S.actors.filter(a => a.slot !== undefined && a.sk)); } finally { S.soundWait = null; }
+    if (wait.off || !S.view || S.playing || !S.open) return;
+    const who = S.actors.filter(a => a.slot !== undefined && a.sk);
+    const len = tl().len, alive = tl().alive;
+    const me = S.playing = {who, raf: 0, timeline: true, record: null, bufs, nodes: [], lips: new Map(), dest: null};
     if (!record && !tl().loop && S.time >= len - 0.01) S.time = 0;   // (played to the end: from the start again)
-    const start = performance.now() - (record ? 0 : S.time * 1000);
     if (record) {
       try {
-        const stream = recordFrom().captureStream(30), chunks = [];
-        const rec = new MediaRecorder(stream, {mimeType: MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm"});
+        let stream = recordFrom().captureStream(30);
+        const chunks = [], voiced = bufs.size > 0;
+        if (voiced) {   // (the Sims' sounds mixed into the video)
+          me.dest = SND.ctx.createMediaStreamDestination();
+          stream = new MediaStream([...stream.getVideoTracks(), ...me.dest.stream.getAudioTracks()]);
+        }
+        const types = voiced ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"] : ["video/webm;codecs=vp9", "video/webm"];
+        const rec = new MediaRecorder(stream, {mimeType: types.find(t => MediaRecorder.isTypeSupported(t)) || "video/webm"});
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         rec.onstop = () => {
           const a = document.createElement("a");
@@ -1720,13 +1972,17 @@
           toast("Saved to your Downloads folder");
         };
         rec.start(); me.record = rec;
-      } catch (e) { S.playing = null; S.err = typeof MediaRecorder === "undefined" ? "Couldn't record a video: this window can't record one. Photo still works." : `Couldn't record a video: ${(e.message || "the recording didn't start").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+      } catch (e) { S.playing = null; me.dest = null; S.err = typeof MediaRecorder === "undefined" ? "Couldn't record a video: this window can't record one. Photo still works." : `Couldn't record a video: ${(e.message || "the recording didn't start").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
     }
+    const start = performance.now() - (record ? 0 : S.time * 1000);
+    let turn = -1;
     const tick = now => {
       if (S.playing !== me || !S.open || !S.view) return;
       let at = (now - start) / 1000;
       const end = at >= len && (record || !tl().loop);
+      const round = Math.floor(at / len);
       at = end ? len : at % len;
+      if (round !== turn && !end) { turn = round; soundsFrom(me, at); }   // (the sounds again at each turn of the loop)
       S.playCam = camAt(at);
       for (const a of who) showAt(a, at, alive);
       const c = S.playCam = camAt(at) || cam();
@@ -2080,6 +2336,7 @@
           + (isPet(a) ? "" : posesHtml(a, dis)) : "")
         + (a.stage && !isPet(a) && !isKid(a) ? sec("moves", "Poses, dances and moves", movesHtml(a, dis), false) : "")
         + (isPet(a) ? sec("face", "Head", a.stage ? field("Look at", lookSel(r, dis)) : "") : "")
+        + (a.stage ? sec("sound", "Sound", soundHtml(a, r, dis), !!r.sound) : "")
         + sec("face", "Face", !isPet(a) && a.stage && S.expressions && Object.keys(S.expressions).length ? field("Expression", `<select id="scExpr"${a.busy || playing ? " disabled" : ""}>`
             + F3D_EXPRESSIONS.filter(([k]) => !k || S.expressions[k]).map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${t}</option>`).join("") + `</select>`)
           + field("Look at", lookSel(r, dis))
@@ -2313,7 +2570,10 @@
         scAnim: () => { S.anim = !S.anim; if (!S.anim && S.playing?.timeline) stopPlay(); sideAndTop(); onResize(); },
         scTPlay: () => (S.playing?.timeline ? stopPlay() : playTimeline()),
         scTKey: setKey, scTDrop: dropKey,
-        scTRec: () => { S.time = 0; playTimeline(true); },
+        scSndPick: () => soundDialog(selSims()[0]),
+        scSndOff: () => { hush(); setSound(selSims()[0], null); },
+        scSndHear: () => { const s = simRec(selSims()[0])?.sound; if (s) hear(s.src, t.closest("button")); },
+        scTRec: () => playTimeline(true),
         scKidRoll: async () => {   // another roll of the same parents, in the same place; everyone else keeps their pose
           const i = selSims()[0], r = simRec(i);
           if (!r?.kid) return;
@@ -2431,6 +2691,11 @@
         if (!p2 || p2.bones.join() !== a.sk.names.join()) return;
         await change(["s" + i], () => { a.sk.q = p2.pose.q.map(x => x.slice()); a.sk.t = p2.pose.t.map(x => x.slice()); limit(a); });
         posed(a); draw(); return sideAndTop();
+      }
+      if (t.id === "scSndAt" || t.id === "scSndLips") {
+        const i = si[0], s = simRec(i)?.sound;
+        if (!s) return;
+        return setSound(i, {...s, ...(t.id === "scSndAt" ? {at: Math.max(0, Math.min(60, Math.round((+t.value || 0) * 10) / 10))} : {lips: t.checked})});
       }
       if (t.id === "scExpr") { const i = si[0]; await change(["s" + i], () => { simRec(i).expr = t.value; }); express(act(i)); return draw(); }
       if (t.dataset.scJoint !== undefined || t.dataset.scFace !== undefined) { dragEnd(); return sideAndTop(); }
@@ -2644,7 +2909,7 @@
   }
   async function close() {
     if (!S.open) return;
-    stopPlay();
+    stopPlay(); soundStop();
     S.open = false;
     autosave(true);   // (the scene stays in memory; the window goes now)
     clearInterval(S.timer);
@@ -2655,5 +2920,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, soundDialog, sceneDoc, step, addSims, addItem, openDoc};
 })();

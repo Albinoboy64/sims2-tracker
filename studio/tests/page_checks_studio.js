@@ -259,6 +259,32 @@
       await closeScene();
     });
 
+    await check("Studio: a Sim's sound: the game's or your own, chosen in the picker and undone", async () => {
+      const S = StudioScene.state;
+      await Studio.scene({guids: [sim("Arthur").guid]});
+      await until(() => sceneOpen() && S.scene.sims.length === 1, "Arthur in the scene");
+      await StudioScene.soundDialog(0);
+      await until(() => q("#scSndBody") && (q("#scSndSet") || /didn.t find/.test(q("#scSndBody").textContent) || q("[data-snd-tab=own].on")), "the sound picker", 20000);
+      q("[data-snd-tab=own]").click();
+      await until(() => /None yet|Use/.test(q("#scSndBody").textContent), "your own sounds");
+      ok(q("#scSndFile") && q("#scSndMic"), "Add a sound file and Record with the microphone");
+      const n = 800, b = new ArrayBuffer(44 + n * 2), d = new DataView(b), w = (o, t) => [...t].forEach((c, k) => d.setUint8(o + k, c.charCodeAt(0)));
+      w(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+      d.setUint32(24, 8000, true); d.setUint32(28, 16000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, "data"); d.setUint32(40, n * 2, true);
+      const id = (await api("/api/studio/mysound", {data: btoa(String.fromCharCode(...new Uint8Array(b))), name: "Page check tone"})).id;
+      StudioScene.sound.own = null;
+      q("[data-snd-tab=game]").click(); await sleep(50); q("[data-snd-tab=own]").click();
+      await until(() => q(`[data-snd-use="own:${id}"]`), "the new sound listed");
+      const steps = S.done.length;
+      q(`[data-snd-use="own:${id}"]`).click();
+      await until(() => S.scene.sims[0].sound?.src === "own:" + id, "Arthur's sound");
+      eq([S.scene.sims[0].sound.name, S.done.length], ["Page check tone", steps + 1], "named, one step");
+      ok(q("#scDialog").hidden, "the picker closes");
+      key("z", q("#scCv"), {ctrlKey: true});
+      await until(() => !S.scene.sims[0].sound, "Undo to take the sound off", 5000);
+      await closeScene();
+    });
+
     await check("Studio: a dining set and a room are offered", async () => {
       // (the room's floors and walls come from the game's files, which these checks don't read: only the offer)
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");

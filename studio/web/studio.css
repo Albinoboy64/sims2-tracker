@@ -152,3 +152,14 @@ body.studio-scene-open { overflow: hidden; }
 
 .studio-scene .sc-frame { z-index: 2; }
 .studio-scene .f3d-handles { z-index: 4; }
+
+/* sound (0.14) */
+.sc-snd { margin: 0 0 8px; font-size: .8125rem; font-weight: 600; overflow-wrap: anywhere; }
+.sc-sndlist { max-height: 46vh; overflow-y: auto; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; }
+.sc-sndrow { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.sc-sndrow:last-child { border-bottom: 0; }
+.sc-sndrow span { flex: 1; min-width: 0; font-size: .8125rem; overflow-wrap: anywhere; }
+.sc-sndrow.on { background: color-mix(in srgb, var(--accent-strong) 14%, transparent); }
+.sc-sndpages { align-items: center; padding: 6px 8px; margin: 0; }
+.sc-sndpages span { font-size: .8125rem; }
+.sc-dlg .btn.on, .sc-right .btn.on { box-shadow: inset 0 0 0 2px var(--accent-strong); }

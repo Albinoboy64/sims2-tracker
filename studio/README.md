@@ -16,6 +16,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.14** (step 9, sound): each Sim can have one sound on the timeline, with when it starts. The game's own: every
+  Sound package in Base and each pack (`TSData\Res\Sound`), found once in about 4.5 s and kept until a package
+  changes, grouped as voices, music and radio, sound effects and other sounds (166 sets, about 280,000 clips here,
+  the same pack found in two installs listed once). Resource 0x2026960B in three formats: MP3 (sent as it is), Maxis
+  XA (EA ADPCM, decoded in `studio\sound.py`, ours) and SPX1 (the voices: Speex ultra-wideband, 32 kHz, decoded by
+  libspeex 1.2.1 in `studio\vendor`, BSD licence, MSYS2's 64-bit build checked against MSYS2's SHA-256 and again by
+  its own hash each time it loads; the decoder's buffer is sized from the decoder itself, never from the clip's
+  header). Every voice clip in both installs (283,844) has the same header: mode 2, 640 samples a frame. Your own:
+  a WAV, MP3, OGG or M4A file, or up to 30 s from the microphone, about 3 MB at most, kept by its hash in
+  `<data>\studio\sounds` (checked by its first bytes). Lip sync is ours: the jaw opens with loudness and bright
+  sounds widen the mouth, read from the sound as it plays (Web Audio), so it suits any voice. Record a video mixes the
+  Sims' sounds in (WebM with Opus). The game's voice clips have no names in its files, so they're numbered.
 - **0.13** (step 8, photo and video export): Photo asks for a size (as the window, 1080p, 4K, or a height from 200
   to 4320 pixels) and PNG or JPG. Camera effects (G14), live over the view and on pictures and videos: colour looks
   (warm, cool, black and white, old photo; ours) and bloom, vignette, film grain and letterbox, the four settings
@@ -170,6 +182,8 @@ once they exist.
 - `web/shell.js` also holds the shared face drawing (R3, `Studio.sheets`): only plain face sheets share (no options,
   nothing waiting on them being ready); the bigger view and the classic photo studio keep their own.
 - `web/bench.js`: the benchmark above; served but never loaded by the page.
+- `sound.py` (0.14): the game's sound sets and its three formats, and the player's own sound types; read only. Its
+  Speex library is `vendor/libspeex-1.dll` (with `vendor/LICENSE-speex.txt`), loaded only after its hash matches.
 - `web/scene.js`, `web/s3math.js` and `web/s3view.js`: loaded the first time Scene opens. Scene draws with its own
   WebGL 2 view and the same server routes as the Photo studio. One scene object holds everything; Undo and Redo keep
   only the parts a change touched (one Sim with their pose, the furniture list, the background), 200 steps.
@@ -193,6 +207,9 @@ once they exist.
 - Pets: only the front paws have handles (the back legs have an extra knee that the two-joint reach doesn't
   handle); every joint can still be turned on its own.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) isn't traced yet.
+- Sound: the game's voice clips aren't tied to a voice, age or sex yet (its track lists name them only by hashes),
+  so a clip can be any Sim's voice; one sound per Sim, no whole-scene music track yet. Lip sync is checked by eye on
+  one Sim, not against the game's own lip sync.
 
 ## For the owner
 

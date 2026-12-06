@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.13"
+VERSION = "0.14"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -741,7 +741,7 @@ def _pose(v):
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
 SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
-            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys")
+            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound")
 # (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
@@ -803,7 +803,7 @@ def check_scene(s):
                          "look": _text(x.get("look"), 16, r"camera|[0-9a-fA-F]{1,16}"),
                          "age": _text(x.get("age"), 10, "|".join(AGES)),
                          "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid")),
-                         "keys": _keys(x.get("keys"))})
+                         "keys": _keys(x.get("keys")), "sound": _sim_sound(x.get("sound"))})
     if sum(len(x["keys"]) for x in out_sims) > MAX_SCENE_KEYS:
         raise Bad("the scene has too many poses on its timeline")
     cam = _dict(s.get("camera") or {}, CAMERA_KEYS, "camera")
@@ -894,6 +894,17 @@ def _camkeys(v):
         out.append({"at": _num(k.get("at"), 0, 60), "camera": {"yaw": _num(cam.get("yaw", 0), -10, 10), "pitch": _num(cam.get("pitch", 0), -90, 90),
                     "zoom": _num(cam.get("zoom", 1), 0.01, 100), "lift": _num(cam.get("lift", 0), -100, 100), "pan": [_num(pan[0], -1000, 1000), _num(pan[1], -1000, 1000)]}})
     return sorted(out, key=lambda k: k["at"])
+
+
+def _sim_sound(v):
+    """A Sim's sound on the timeline (step 9): {src: "game:<set>:<clip>" or "own:<id>", at: seconds, lips: lip sync on}."""
+    if v is None:
+        return None
+    v = _dict(v, ("src", "at", "lips", "name"), "sounds")
+    src = _text(v.get("src"), 80, r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}")
+    if not src:
+        raise Bad("a Sim's sound in the scene isn't what the Studio writes")
+    return {"src": src, "at": _num(v.get("at", 0), 0, 60), "lips": _flag(v.get("lips", True)), "name": _text(v.get("name"), 120)}
 
 
 def _timeline(v):
@@ -1156,6 +1167,67 @@ class Scenes:
             safefile.write_json(self._kept_path(), kept[:self.MAX_KEPT])
         return {"id": pid}
 
+    # The player's own sounds (step 9): [{id, name, ext, made}] in <data>/studio/sounds.json, the files beside it
+    MAX_SOUNDS = 200
+
+    def _sounds_path(self):
+        return os.path.join(self.root, "sounds.json")
+
+    def sounds(self):
+        try:
+            with open(self._sounds_path(), encoding="utf-8") as f:
+                got = json.load(f)
+            return {"sounds": [x for x in got if isinstance(x, dict) and re.fullmatch(r"[0-9a-f]{16}", str(x.get("id", "")))] if isinstance(got, list) else []}
+        except (OSError, ValueError):
+            return {"sounds": []}
+
+    def save_sound(self, b64, name):
+        from studio import sound
+        if not isinstance(b64, str) or len(b64) > MAX_BODY * 3:
+            raise Bad("that sound is too big")
+        try:
+            raw = base64.b64decode(b64, validate=True)
+        except ValueError:
+            raise Bad("that isn't a sound") from None
+        if len(raw) > sound.MAX_OWN:
+            raise Bad("it's bigger than about 3 MB")
+        if len(raw) < 16:
+            raise Bad("that isn't a sound")
+        ext = next((e for e, _, test in sound.OWN_TYPES if test(raw)), None)
+        if not ext:
+            raise Bad("that isn't a sound the Studio can play (WAV, MP3, OGG, M4A or a recording)")
+        sid = hashlib.sha256(raw).hexdigest()[:16]
+        name = re.sub(r"[\x00-\x1f\x7f]+", " ", name if isinstance(name, str) else "").strip()[:80].strip() or "A sound"
+        with _lock:
+            os.makedirs(os.path.join(self.root, "sounds"), exist_ok=True)
+            path = os.path.join(self.root, "sounds", sid + "." + ext)
+            if not os.path.isfile(path):
+                safefile.write_bytes(path, raw)
+            have = [x for x in self.sounds()["sounds"] if x["id"] != sid]
+            have.insert(0, {"id": sid, "name": name, "ext": ext, "made": int(time.time())})
+            safefile.write_json(self._sounds_path(), have[:self.MAX_SOUNDS])
+            for x in have[self.MAX_SOUNDS:]:   # (the oldest past the limit: their files go too)
+                try:
+                    os.remove(os.path.join(self.root, "sounds", x["id"] + "." + x.get("ext", "")))
+                except (OSError, TypeError):
+                    pass
+        return {"id": sid, "name": name}
+
+    def own_sound(self, sid):
+        from studio import sound
+        if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid):
+            raise Bad("that sound isn't one the Studio knows")
+        x = next((x for x in self.sounds()["sounds"] if x["id"] == sid), None)
+        ext = x and x.get("ext")
+        ctype = next((t for e, t, _ in sound.OWN_TYPES if e == ext), None)
+        if not ctype:
+            raise Bad("that sound isn't there any more")
+        try:
+            with open(os.path.join(self.root, "sounds", sid + "." + ext), "rb") as f:
+                return ctype, f.read(sound.MAX_OWN + 1)
+        except FileNotFoundError:
+            raise Bad("that sound isn't there any more") from None
+
     # Saved poses (step 3): [{id, name, bones: [names], pose: {q, t}}] in <data>/studio/poses.json. A pose fits a Sim
     # whose skeleton has the same bones (one age group); the page only offers those.
     MAX_POSES = 300   # (about 24 kB each: the file stays well under POSES_FILE)
@@ -1268,7 +1340,30 @@ WHATS_NEW = [
     ["0.13", ["Photo: choose the size (up to 4K or your own height) and PNG or JPG, and keep it on the Sims' pages.",
               "Camera effects: warm, cool, black and white, old photo, bloom, vignette, film grain and letterbox.",
               "Captions and speech or thought bubbles; camera points on the timeline; Record one loop of what's playing."]],
+    ["0.14", ["Sound: give a Sim one of the game's voices, music or sound effects, or your own file or recording.",
+              "Lip sync: their mouth moves with the sound while the timeline plays.",
+              "Record a video keeps the sound too."]],
 ]
+
+
+_sound_pkgs = {"at": 0.0, "pkgs": []}
+
+
+def _sound_sets(h, fresh=False):
+    """The game's sound sets (studio/sound.py), from every game folder the tracker knows. The game folders are walked
+    again only when the list is asked for (fresh) or after 10 minutes, not for every sound played."""
+    import discovery
+    from studio import sound
+    with _lock:
+        if fresh or time.time() - _sound_pkgs["at"] > 600:
+            pkgs = []
+            for root in discovery.game_folders(discovery.game_installs()):
+                for dp, dn, fn in os.walk(root):
+                    if os.path.basename(dp).lower() == "sound" and os.path.basename(os.path.dirname(dp)).lower() == "res":
+                        pkgs += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
+            _sound_pkgs.update(at=time.time(), pkgs=pkgs)
+        pkgs = list(_sound_pkgs["pkgs"])
+    return sound.sound_sets(pkgs)
 
 
 def _scenes(h):
@@ -1304,6 +1399,28 @@ def handle_get(h, path, qs):
             return h._send(200, _scenes(h).picture(qs.get("id", [""])[0]), "image/jpeg")
         if path == "/api/studio/poses":
             return h._send(200, _scenes(h).poses())
+        if path == "/api/studio/mysounds":
+            return h._send(200, _scenes(h).sounds())
+        if path == "/api/studio/mysound":
+            ctype, data = _scenes(h).own_sound(qs.get("id", [""])[0])
+            return h._send(200, data, ctype, {"Cache-Control": "private, max-age=86400"})
+        if path == "/api/studio/sounds":
+            sets = _sound_sets(h, fresh=True)
+            return h._send(200, {"sets": [{k: v for k, v in x.items() if k not in ("clips", "path", "where")} for x in sets]})
+        m = re.fullmatch(r"/api/studio/sounds/([a-z0-9_.-]{1,60})[.]json", path)
+        if m:
+            st = next((x for x in _sound_sets(h) if x["key"] == m.group(1)), None)
+            return h._send(200, {"clips": st["clips"]} if st else {"error": "That set of sounds isn't in the game's files any more."})
+        m = re.fullmatch(r"/api/studio/sound/([a-z0-9_.-]{1,60})/([0-9a-f]{8})[.]wav", path)
+        if m:
+            from studio import sound
+            try:
+                ctype, data = sound.game_sound(_sound_sets(h), m.group(1), m.group(2))
+            except sound.SoundError as e:
+                return h._send(200, {"error": "Couldn't play that sound: %s. Try again." % e})
+            except (OSError, ValueError, struct.error, IndexError):
+                return h._send(200, {"error": "Couldn't play that sound: the game's file couldn't be read. Try again."})
+            return h._send(200, data, ctype, {"Cache-Control": "private, max-age=86400"})
         if path == "/api/studio/kept":
             return h._send(200, _scenes(h).kept(qs.get("hood", [""])[0], qs.get("guid", [""])[0]))
         if path == "/api/studio/extras":
@@ -1346,6 +1463,8 @@ def handle_post(h, path, body):
             return h._send(200, sc.save_pose(body.get("pose")))
         if path == "/api/studio/pose/delete":
             return h._send(200, sc.delete_pose(body.get("id")))
+        if path == "/api/studio/mysound":
+            return h._send(200, sc.save_sound(body.get("data"), body.get("name")))
         if path == "/api/studio/keep":
             return h._send(200, sc.keep(body.get("data"), body.get("guids"), body.get("hood")))
         if path == "/api/studio/kept/delete":
@@ -1361,5 +1480,5 @@ def handle_post(h, path, body):
     return h._send(404, {"error": "not found"})
 
 
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept"]
-POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore"]
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds"]
+POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound"]

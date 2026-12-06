@@ -3,12 +3,15 @@ is here and the tracker is asked for it; scenes are kept in the tracker's data f
 its routes refuse other websites and anything that isn't what its page sends. Skipped where the studio folder isn't
 present (Sims 2 Tracker Classic)."""
 import base64
+import ctypes
 import http.client
 import json
+import math
 import os
+import struct
 import unittest
 
-from helpers import TempCase
+from helpers import TempCase, package
 
 import server
 
@@ -16,6 +19,10 @@ try:
     from studio import studio_server as studio
 except ImportError:
     studio = None
+try:
+    from studio import sound
+except ImportError:
+    sound = None
 
 CROSS_SITE = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}
 
@@ -64,6 +71,137 @@ class SceneLayout(unittest.TestCase):
         self.assertFalse(studio.enabled([], {}))
         self.assertTrue(studio.enabled(["--studio"], {}))
         self.assertTrue(studio.enabled([], {"S2T_STUDIO": "1"}))
+
+
+def a_tone(n, rate, hz=440, amp=8000):
+    return [round(amp * math.sin(2 * math.pi * hz * k / rate)) for k in range(n)]
+
+
+def a_wav(seconds=0.2, rate=8000):
+    return sound._wav(struct.pack("<%dh" % int(rate * seconds), *a_tone(int(rate * seconds), rate)), rate)
+
+
+def spx_clip(frames=10, per_frame=None):
+    """A real SPX1 clip: a 440 Hz tone, encoded with the Speex library itself (ultra-wideband, as the game's voices)."""
+    lib = sound._lib()
+    lib.speex_encoder_init.restype = ctypes.c_void_p
+    lib.speex_encoder_init.argtypes = [ctypes.c_void_p]
+    lib.speex_encode_int.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int16), ctypes.c_void_p]
+    lib.speex_bits_write.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+    lib.speex_bits_reset.argtypes = [ctypes.c_void_p]
+    lib.speex_encoder_destroy.argtypes = [ctypes.c_void_p]
+    enc = lib.speex_encoder_init(lib.speex_lib_get_mode(2))
+    bits = sound._Bits()
+    lib.speex_bits_init(ctypes.byref(bits))
+    tone, out = a_tone(640 * frames, 32000), bytearray()
+    try:
+        for f in range(frames):
+            pcm = (ctypes.c_int16 * 640)(*tone[f * 640:(f + 1) * 640])
+            lib.speex_bits_reset(ctypes.byref(bits))
+            lib.speex_encode_int(enc, pcm, ctypes.byref(bits))
+            buf = ctypes.create_string_buffer(255)
+            n = lib.speex_bits_write(ctypes.byref(bits), buf, 255)
+            out += bytes([n]) + buf.raw[:n]
+    finally:
+        lib.speex_bits_destroy(ctypes.byref(bits))
+        lib.speex_encoder_destroy(enc)
+    return b"SPX1" + bytes([1]) + struct.pack("<IiH", 640 * frames * 2, 2, per_frame or 640) + bytes(out)
+
+
+@unittest.skipUnless(sound, "the studio folder isn't here")
+class GameSounds(TempCase):
+    """Step 9: the game's three sound formats, read only, decoded for the page."""
+
+    def setUp(self):
+        super().setUp()
+        sound._sets.update(sig=None, sets=None)
+
+    def test_formats_told_apart_by_their_first_bytes(self):
+        for data, want in ((b"SPX1\x01" + bytes(20), "spx"), (b"XA" + bytes(30), "xa"), (b"ID3\x03" + bytes(20), "mp3"),
+                           (bytes((0xFF, 0xFB)) + bytes(20), "mp3"), (b"XA" + bytes(5), None), (b"RIFF" + bytes(20), None), (b"", None)):
+            with self.subTest(data=data[:6]):
+                self.assertEqual(sound.kind(data), want)
+
+    def test_sound_effects_ea_adpcm(self):
+        # one mono block: predictor pair 1 (240, 0), shift 12 + 8; first sample 7, then held by the predictor
+        head = b"XAI\x00" + struct.pack("<IHHIIHH", 50, 1, 1, 22050, 44100, 2, 16)
+        block = bytes((0x1C, 0x70)) + bytes(13)
+        pcm, rate, ch = sound.decode_xa(head + block)
+        self.assertEqual((rate, ch), (22050, 1))
+        self.assertEqual(list(struct.unpack("<25h", pcm)), [7] * 25)   # (cut to the 50 bytes the header gives)
+        self.assertEqual(struct.unpack("<h", sound.decode_xa(b"XAI\x00" + struct.pack("<IHHIIHH", 0, 1, 1, 22050, 44100, 2, 16) + bytes((0x0C, 0x80)) + bytes(13))[0][:2])[0], -8)
+        for bad in (b"XAI\x00" + struct.pack("<IHHIIHH", 0, 1, 3, 22050, 0, 0, 16) + bytes(30), b"XAI\x00" + struct.pack("<IHHIIHH", 0, 1, 1, 10, 0, 0, 16) + bytes(30), b"SPX1" + bytes(30)):
+            with self.subTest(bad=bad[:14]):
+                with self.assertRaises(sound.SoundError):
+                    sound.decode_xa(bad)
+        ctype, wav = sound.to_wav(head + block)
+        self.assertEqual((ctype, wav[:4], wav[8:12]), ("audio/wav", b"RIFF", b"WAVE"))
+
+    @unittest.skipUnless(os.name == "nt", "the Speex library in Studio's folder is the Windows one")
+    def test_voices_speex_round_trip(self):
+        self.assertTrue(sound._lib(), sound._speex["why"])
+        pcm, rate, ch = sound.decode_spx(spx_clip(10))
+        self.assertEqual((rate, ch, len(pcm)), (32000, 1, 640 * 10 * 2))
+        s = struct.unpack("<%dh" % (len(pcm) // 2), pcm)[1280:]   # (after the decoder settles)
+        rms = math.sqrt(sum(x * x for x in s) / len(s))
+        crossings = sum(1 for a, b in zip(s, s[1:]) if (a < 0) != (b < 0)) / len(s) * 32000 / 2
+        self.assertGreater(rms, 2000)
+        self.assertAlmostEqual(crossings, 440, delta=60)
+        # a clip whose header claims a smaller frame than the decoder writes is refused (the buffer is never too small)
+        with self.assertRaises(sound.SoundError):
+            sound.decode_spx(spx_clip(2, per_frame=160))
+        for bad in (b"SPX1\x01" + struct.pack("<IiH", 10, 7, 640), b"SPX1\x01" + struct.pack("<IiH", 10, 2, 0), b"SPX1"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(sound.SoundError):
+                    sound.decode_spx(bad)
+        self.assertEqual(sound.decode_spx(spx_clip(2) + b"\x40ab")[0][:4], sound.decode_spx(spx_clip(2))[0][:4])   # (a cut-off last frame is left out)
+        short = bytearray(spx_clip(10))
+        struct.pack_into("<I", short, 5, 100)   # (a header that says 100 bytes: decoding stops there, not after every frame)
+        self.assertEqual(len(sound.decode_spx(bytes(short))[0]), 100)
+
+    def test_a_changed_speex_library_isnt_loaded(self):
+        was, sha = dict(sound._speex), sound.SPEEX_SHA256
+        try:
+            sound._speex.update(lib=None, why="")
+            sound.SPEEX_SHA256 = "0" * 64
+            self.assertIsNone(sound._lib())
+            with self.assertRaisesRegex(sound.SoundError, "isn't the one it came with"):
+                sound.decode_spx(b"SPX1\x01" + struct.pack("<IiH", 10, 2, 640) + bytes(4))
+        finally:
+            sound.SPEEX_SHA256 = sha
+            sound._speex.clear()
+            sound._speex.update(was)
+
+    def made_up_game(self):
+        root = os.path.join(self.tmp, "Game")
+        snd = os.path.join(root, "EP6", "TSData", "Res", "Sound")
+        voice = spx_clip(3) if os.name == "nt" else b"SPX1\x01" + bytes(20)
+        xa = b"XAI\x00" + struct.pack("<IHHIIHH", 0, 1, 1, 22050, 44100, 2, 16) + bytes((0x1C, 0x70)) + bytes(13)
+        package(os.path.join(snd, "Voice1.package"), [(sound.T_SOUND, 1, 0x10, voice, False), (sound.T_SOUND, 1, 0x11, voice, True),
+                                                     (0x53424F4F, 1, 0x12, b"not a sound", False)])
+        package(os.path.join(root, "Base", "TSData", "Res", "Sound", "CollegeRock.package"), [(sound.T_SOUND, 1, 0x20, b"ID3\x03" + bytes(40), False)])
+        package(os.path.join(root, "Base", "TSData", "Res", "Sound", "Sfx1.package"), [(sound.T_SOUND, 1, 0x30, xa, True)])
+        package(os.path.join(root, "Base", "TSData", "Res", "Sound", "Empty.package"), [(0x53424F4F, 1, 0x40, b"nothing", False)])
+        return root
+
+    def test_sound_sets_from_the_game_folders(self):
+        root = self.made_up_game()
+        pkgs = [os.path.join(dp, f) for dp, _, fn in os.walk(root) for f in fn]
+        sets = {x["key"]: x for x in sound.sound_sets(pkgs)}
+        self.assertEqual(set(sets), {"ep6-voice1", "base-collegerock", "base-sfx1"})   # (a package without sounds isn't a set)
+        self.assertEqual((sets["ep6-voice1"]["label"], sets["ep6-voice1"]["group"], sets["ep6-voice1"]["count"]), ("Voices 1 (Bon Voyage)", "voice", 2))
+        self.assertEqual((sets["base-collegerock"]["label"], sets["base-collegerock"]["group"]), ("Radio: college rock", "music"))
+        self.assertEqual((sets["base-sfx1"]["label"], sets["base-sfx1"]["group"], sets["base-sfx1"]["clips"]), ("Sound effects 1", "sfx", [["00000030", "xa"]]))
+        self.assertIs(sound.sound_sets(pkgs), sound.sound_sets(pkgs))   # (kept until a package changes)
+        listed = list(sets.values())
+        self.assertEqual(sound.game_sound(listed, "base-collegerock", "00000020")[0], "audio/mpeg")
+        self.assertEqual(sound.game_sound(listed, "base-sfx1", "00000030")[0], "audio/wav")
+        if os.name == "nt":
+            self.assertEqual(sound.game_sound(listed, "ep6-voice1", "00000011")[0], "audio/wav")
+        for key, inst in (("ep6-voice1", "00000012"), ("base-nothing", "00000020"), ("base-sfx1", "00000020")):
+            with self.subTest(key=key, inst=inst):
+                with self.assertRaises(sound.SoundError):
+                    sound.game_sound(listed, key, inst)
 
 
 @unittest.skipUnless(studio, "the studio folder isn't here")
@@ -258,6 +396,45 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(a_scene(**bad))
 
+    def test_a_sims_sound_in_a_scene(self):
+        sc = a_scene()
+        sc["sims"][0]["sound"] = {"src": "game:ep6-voice1:ff12ab34", "at": 1.25, "lips": True, "name": "Voices 1, number 3"}
+        sc["sims"][1]["sound"] = {"src": "own:0123456789abcdef", "at": 0}
+        got = studio.check_scene(sc)
+        self.assertEqual(got["sims"][0]["sound"], {"src": "game:ep6-voice1:ff12ab34", "at": 1.25, "lips": True, "name": "Voices 1, number 3"})
+        self.assertEqual(got["sims"][1]["sound"], {"src": "own:0123456789abcdef", "at": 0, "lips": True, "name": ""})
+        self.assertIsNone(studio.check_scene(a_scene())["sims"][0]["sound"])
+        for bad in ({"src": "http://example.com/a.mp3"}, {"src": "own:../../x"}, {"src": "game:base voice:00000001"}, {"src": "own:0123456789abcdef", "at": 61},
+                    {"src": "own:0123456789abcdef", "volume": 1}, "own:0123456789abcdef", {"at": 1}):
+            with self.subTest(bad=bad):
+                sc2 = a_scene()
+                sc2["sims"][0]["sound"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
+
+    def test_own_sounds(self):
+        wav = a_wav()
+        got = self.sc.save_sound(base64.b64encode(wav).decode(), "  My voice  ")
+        self.assertEqual(got["name"], "My voice")
+        self.assertEqual(self.sc.save_sound(base64.b64encode(wav).decode(), "Again")["id"], got["id"])   # (the same sound is kept once)
+        self.assertEqual([x["name"] for x in self.sc.sounds()["sounds"]], ["Again"])
+        self.assertEqual(self.sc.own_sound(got["id"]), ("audio/wav", wav))
+        for data, name in ((b"OggS" + bytes(40), "ogg"), (bytes(4) + b"ftypM4A " + bytes(40), "m4a"), (bytes((0x1A, 0x45, 0xDF, 0xA3)) + bytes(40), "webm")):
+            with self.subTest(name=name):
+                self.assertEqual(self.sc.own_sound(self.sc.save_sound(base64.b64encode(data).decode(), name)["id"])[1], data)
+        for bad in ("not base64!", base64.b64encode(b"MZ" + bytes(100)).decode(), base64.b64encode(b"RIFF").decode(), 7,
+                    base64.b64encode(b"OggS" + bytes(sound.MAX_OWN)).decode()):
+            with self.subTest(bad=str(bad)[:20]):
+                with self.assertRaises(studio.Bad):
+                    self.sc.save_sound(bad, "x")
+        for bad in ("../sounds", "0" * 15, "f" * 16, None):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    self.sc.own_sound(bad)
+        os.remove(os.path.join(self.sc.root, "sounds", got["id"] + ".wav"))
+        with self.assertRaisesRegex(studio.Bad, "isn't there any more"):
+            self.sc.own_sound(got["id"])
+
     def test_pictures_kept_with_sims(self):
         jpeg = base64.b64encode(bytes((0xFF, 0xD8, 0xFF, 0xE0)) + b"x" * 100 + bytes((0xFF, 0xD9))).decode()
         pid = self.sc.keep(jpeg, ["0000a001", "0000a002"], "N001")["id"]
@@ -360,6 +537,37 @@ class StudioRoutes(TempCase):
         for pid in ('../tracker', '0' * 15, '0123456789abcdef'):
             with self.subTest(pid=pid):
                 self.assertEqual(self.req('GET', f'/api/studio/picture?id={pid}')[0], 400)
+
+    def test_sounds_through_the_routes(self):
+        import discovery
+        root = GameSounds.made_up_game(self)
+        was = discovery.game_installs, discovery.game_folders
+        discovery.game_installs = lambda *a, **k: [root]
+        discovery.game_folders = lambda roots: [os.path.join(root, "Base"), os.path.join(root, "EP6")]
+        sound._sets.update(sig=None, sets=None)
+        try:
+            code, got = self.req("GET", "/api/studio/sounds")
+            self.assertEqual(code, 200)
+            self.assertEqual(sorted(x["key"] for x in got["sets"]), ["base-collegerock", "base-sfx1", "ep6-voice1"])
+            self.assertNotIn("path", got["sets"][0])   # (where the game is isn't sent)
+            self.assertEqual(self.req("GET", "/api/studio/sounds/base-sfx1.json")[1], {"clips": [["00000030", "xa"]]})
+            self.assertIn("error", self.req("GET", "/api/studio/sounds/base-nothing.json")[1])
+            code, wav = self.req("GET", "/api/studio/sound/base-sfx1/00000030.wav")
+            self.assertEqual((code, wav[:4]), (200, b"RIFF"))
+            self.assertTrue(self.req("GET", "/api/studio/sound/base-sfx1/00000031.wav")[1]["error"].startswith("Couldn't play that sound: "))
+            for path in ("/api/studio/sound/base%2fsfx1/00000030.wav", "/api/studio/sound/base-sfx1/30.wav", "/api/studio/sounds/BASE-SFX1.json"):
+                with self.subTest(path=path):
+                    self.assertEqual(self.req("GET", path)[0], 404)
+        finally:
+            discovery.game_installs, discovery.game_folders = was
+            sound._sets.update(sig=None, sets=None)
+        wav = a_wav()
+        code, got = self.req("POST", "/api/studio/mysound", {"data": base64.b64encode(wav).decode(), "name": "Hello"})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.req("GET", "/api/studio/mysounds")[1]["sounds"][0]["name"], "Hello")
+        self.assertEqual(self.req("GET", f"/api/studio/mysound?id={got['id']}"), (200, wav))
+        self.assertEqual(self.req("GET", "/api/studio/mysound?id=../x")[0], 400)
+        self.assertEqual(self.req("POST", "/api/studio/mysound", {"data": base64.b64encode(b"<script>").decode(), "name": "x"})[0], 400)
 
     def test_extra_backgrounds_wait_for_the_game_files(self):
         self.assertEqual(self.req("GET", "/api/studio/extras"), (200, {"extras": None}))   # the test game has no 3D files
