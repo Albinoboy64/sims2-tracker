@@ -16,6 +16,13 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.2**: Backgrounds: your own picture (read in the page, drawn again as a JPEG of at most 2048 pixels and kept
+  in `<data>\studio\pictures`), a lot's picture from the map, and the colour of Nightlife's photo booth backdrop
+  (read from the game's own material, `photoboothbackdrop_backdrop_txmt`: the game's panel has no picture, only
+  that colour; offered only when the game has it). Framing guides (square, 4:5, 16:9, 9:16) with a rule-of-thirds
+  grid; Photo keeps what's inside the frame. Posing from the keyboard: Tab to a round handle, then the arrow keys
+  (Shift for bigger steps), one Undo step for each run of presses. Scene draws with its own WebGL 2 view
+  (`web/s3view.js`, drawn as the tracker's `f3dView` draws a photo studio); without WebGL 2 it says so.
 - **0.1**: Studio in the side bar (D), with Faces (F) and Babies (B). Babies is the Baby planner with the children
   in 3D in the same panel. Scene fills the window: Sims and furniture listed on the left (hide, lock, remove), the
   selected Sim, pair, piece or the scene's background on the right, tools (Select and move, Pose, Look round), view
@@ -34,16 +41,16 @@ Create parts) fill the window.
 - `web/shell.js` (always loaded in Studio builds): changes the side bar, keys F/B/D, wraps `renderFacesPanel`,
   `renderBabyPanel`, `renderSimPanel` and `renderFamilyPanel` to add the part tabs and buttons (their own code is
   unchanged), and points tour steps at Studio.
-- `web/scene.js` and `web/s3math.js`: loaded the first time Scene opens. Scene draws with the tracker's `f3dView`
-  (WebGL 1) and the same server routes as the Photo studio. One scene object holds everything; Undo and Redo keep
+- `web/scene.js`, `web/s3math.js` and `web/s3view.js`: loaded the first time Scene opens. Scene draws with its own
+  WebGL 2 view and the same server routes as the Photo studio. One scene object holds everything; Undo and Redo keep
   only the parts a change touched (one Sim with their pose, the furniture list, the background), 200 steps.
 - Tests: `tests\test_studio.py` (layout, files, routes, hostile requests) and `tests\test_studio_page.py` (its own
   page-test part, `studio\tests\page_checks_studio.js`). Both are skipped where this folder isn't present.
 
 ## Known issues
 
-- Scene uses WebGL 1 (the tracker's own 3D view). The WebGL 2 drawing (plan R2) comes with faster drawing (G11) in
-  step 4, the step that needs it.
+- Skinning (posing the meshes) is still worked out on the processor, as the tracker's view does; it moves to the
+  graphics card with faster drawing (G11) in step 4.
 - Faces and Babies still draw each face in its own 3D view (plan R3, one shared view, is waiting for the owner:
   it changes the 3D faces code the plan says stays as it is in stage 1).
 - The Pose tool can turn joints past what a body can do; joint limits come in step 3.

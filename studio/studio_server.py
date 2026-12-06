@@ -12,6 +12,8 @@ What it does:
 
 It never reads or writes saves or game files.
 """
+import base64
+import hashlib
 import json
 import math
 import os
@@ -22,7 +24,7 @@ import time
 
 import safefile
 
-VERSION = "0.1"
+VERSION = "0.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -44,6 +46,30 @@ def enabled(argv=None, environ=None):
     argv = list(argv if argv is not None else [])
     environ = environ if environ is not None else os.environ
     return os.path.isfile(os.path.join(WEB, "shell.js")) and ("--studio" in argv or environ.get("S2T_STUDIO") == "1")
+
+
+# ---------------------------------------------------------------- the photo booth backdrop (0.2)
+# Nightlife's photo booth photographs Sims against a backdrop panel (photoboothbackdrop_cres) whose material has no
+# texture, only a colour (stdMatDiffCoef 0.56,0.64,0.61 in the Legacy game's Objects packages). Scene offers that
+# colour as a background, read from the player's own game, and only when the game has it.
+BOOTH_MATERIAL = "photoboothbackdrop_backdrop_txmt"
+
+
+def extras(planner):
+    """The game's extra backgrounds: [{key, label, colour}], or None while its 3D files aren't read yet."""
+    if planner.status() != "ready":
+        return None
+    out = []
+    md = planner._obj_res("txmt", BOOTH_MATERIAL)
+    if md:
+        import face3d
+        try:
+            rgb = [float(c) for c in face3d._txmt_value(md, "stdMatDiffCoef").split(",")[:3]]
+            if len(rgb) == 3 and all(0 <= c <= 1 for c in rgb):
+                out.append({"key": "photobooth", "label": "Photo booth backdrop", "colour": "#" + "".join(f"{round(c * 255):02x}" for c in rgb)})
+        except ValueError:
+            pass
+    return out
 
 
 # ---------------------------------------------------------------- the scene layout
@@ -278,6 +304,39 @@ class Scenes:
                 pass
         return {"ok": True}
 
+    # Background pictures (0.2): the page sends a JPEG it made itself from the player's picture (drawn again, at
+    # most 2048 pixels, so nothing but the picture comes along); kept by its content's hash, never run or opened.
+    MAX_PICTURE = 2_800_000
+
+    def save_picture(self, b64):
+        if not isinstance(b64, str) or len(b64) > MAX_BODY:
+            raise Bad("that picture is too big")
+        try:
+            raw = base64.b64decode(b64, validate=True)
+        except ValueError:
+            raise Bad("that isn't a picture") from None
+        if len(raw) > self.MAX_PICTURE:
+            raise Bad("that picture is too big")
+        if not raw.startswith(bytes((0xFF, 0xD8, 0xFF))) or bytes((0xFF, 0xD9)) not in raw[-16:]:   # (JPEG's start and end)
+            raise Bad("that isn't a picture")
+        pid = hashlib.sha256(raw).hexdigest()[:16]
+        folder = os.path.join(self.root, "pictures")
+        with _lock:
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, pid + ".jpg")
+            if not os.path.isfile(path):
+                safefile.write_bytes(path, raw)
+        return {"id": pid}
+
+    def picture(self, pid):
+        if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid):
+            raise Bad("that picture isn't one the Studio knows")
+        try:
+            with open(os.path.join(self.root, "pictures", pid + ".jpg"), "rb") as f:
+                return f.read(self.MAX_PICTURE + 1)
+        except FileNotFoundError:
+            raise Bad("that picture isn't there any more") from None
+
     def usage(self):
         """Bytes the Studio keeps in the data folder (Settings shows it)."""
         total = 0
@@ -296,6 +355,9 @@ WHATS_NEW = [
              "Scene fills the window: Sims and furniture listed on the left, what's selected on the right.",
              "Save a scene and open it again later; the Studio also keeps your work every few seconds.",
              "Redo (Ctrl+Y) beside Undo."]],
+    ["0.2", ["Your own picture or a lot's picture behind the Sims, or the colour of Nightlife's photo booth backdrop.",
+             "Framing guides for pictures: square, 4:5, 16:9 and 9:16, with a rule-of-thirds grid.",
+             "Pose from the keyboard: Tab to a round handle, then the arrow keys (Shift for bigger steps)."]],
 ]
 
 
@@ -322,6 +384,10 @@ def handle_get(h, path, qs):
             return h._send(200, _scenes(h).get(qs.get("id", [""])[0]))
         if path == "/api/studio/autosave":
             return h._send(200, _scenes(h).last_autosave())
+        if path == "/api/studio/picture":
+            return h._send(200, _scenes(h).picture(qs.get("id", [""])[0]), "image/jpeg")
+        if path == "/api/studio/extras":
+            return h._send(200, {"extras": extras(h._get_planner())})
     except Bad as e:
         return h._send(400, {"error": str(e)})
     return h._send(404, {"error": "not found"})
@@ -337,6 +403,8 @@ def handle_post(h, path, body):
             return h._send(200, sc.delete(body.get("id")))
         if path == "/api/studio/scene/restore":
             return h._send(200, sc.restore(body.get("id")))
+        if path == "/api/studio/picture":
+            return h._send(200, sc.save_picture(body.get("data")))
         if path == "/api/studio/autosave":
             if body.get("clear") is True:
                 return h._send(200, sc.clear_autosave())
@@ -346,5 +414,5 @@ def handle_post(h, path, body):
     return h._send(404, {"error": "not found"})
 
 
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave"]
-POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave"]
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras"]
+POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture"]

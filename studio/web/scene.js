@@ -44,8 +44,29 @@
   const stageId = st => { if (!S.ids.has(st)) S.ids.set(st, ++S.stageN); return S.ids.get(st); };
   const selSims = () => S.sel.filter(r => r[0] === "s").map(r => +r.slice(1)).filter(i => S.actors[i]);
   const selItems = () => S.sel.filter(r => r[0] === "i").map(r => +r.slice(1)).filter(i => S.items[i]);
-  const backdropStops = () => (F3D_BACKDROPS.find(b => b[0] === S.scene.backdrop) || F3D_BACKDROPS[0])[2];
-  const backdropOf = () => backdropStops();   // (what Scene's own drawing paints behind everyone: S3View)
+  const backdropStops = () => {
+    const booth = S.scene.backdrop === "photobooth" && (S.extras || []).find(x => x.key === "photobooth");
+    if (booth) return [[0, booth.colour], [1, booth.colour]];   // (the game's own photo booth backdrop colour)
+    return (F3D_BACKDROPS.find(b => b[0] === S.scene.backdrop) || F3D_BACKDROPS[0])[2];
+  };
+  // What Scene's own drawing (S3View) paints behind everyone: a gradient, or a picture ("pic:<id>", the player's own,
+  // kept in the data folder; "lot:<id>", that lot's picture from the map). A picture still loading: the dark grey.
+  const pictures = new Map();   // key: ImageBitmap, or "loading" / "failed"
+  const pictureUrl = key => key.startsWith("pic:") ? `/api/studio/picture?id=${encodeURIComponent(key.slice(4))}`
+    : `/api/hood/${encodeURIComponent(S.scene.hood)}/lot/${encodeURIComponent(key.slice(4))}.jpg`;
+  const isPicture = key => /^(pic|lot):/.test(key || "");
+  function loadPicture(key) {
+    if (pictures.has(key)) return;
+    pictures.set(key, "loading");
+    fetch(pictureUrl(key)).then(r => { if (!r.ok) throw new Error(); return r.blob(); }).then(createImageBitmap)
+      .then(img => { pictures.set(key, img); if (S.open && S.scene.backdrop === key) draw(); })
+      .catch(() => { pictures.set(key, "failed"); if (S.open && S.scene.backdrop === key) { S.err = "Couldn't show that picture behind the scene: it isn't there any more. Choose another background."; sideAndTop(); } });
+  }
+  const backdropOf = () => {
+    const k = S.scene.backdrop;
+    if (isPicture(k)) { loadPicture(k); const img = pictures.get(k); if (img && typeof img === "object") return {image: img}; return F3D_BACKDROPS[0][2]; }
+    return backdropStops();
+  };
   const who = i => S.actors[i]?.sim?.first || simRec(i)?.name?.split(" ")[0] || "This Sim";
 
   // ---------------------------------------------------------------- Undo and Redo: only what changed
@@ -223,6 +244,7 @@
     S.actors.forEach(a => { if (a.pending && a.sk) applyPending(a); });
     S.actors.forEach((a, i) => { if (a.rec.seat) seatPlace(i); });
     if (!S.open) return;
+    loadExtras();
     render();
   }
 
@@ -375,6 +397,7 @@
       }
     }
   }
+  let keyStepT = 0;
   // the round handles on the selected Sim (Pose tool only)
   function place() {
     const box = $("#scHandles");
@@ -407,6 +430,19 @@
         };
         h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; dragEnd(); };
       };
+      // (G10) posing without a mouse: Tab to a handle, then the arrow keys (Shift for bigger steps); one step of
+      // Undo for each run of key presses
+      h.onkeydown = e => {
+        const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
+        if (!d || e.ctrlKey || e.altKey || e.metaKey) return;
+        e.preventDefault(); e.stopPropagation();
+        const k = selSims()[0], x = act(k), n = e.shiftKey ? 24 : 6;
+        if (!dragStep && !dragStart(["s" + k])) return;
+        dragHandle(x, h.dataset.handle, d[0] * n, d[1] * n); posed(x); draw();
+        clearTimeout(keyStepT); keyStepT = setTimeout(dragEnd, 700);
+      };
+      h.onfocus = () => { const p = $("#scHint"); if (p) p.textContent = `${h.getAttribute("aria-label")}. With the keyboard: the arrow keys, Shift for bigger steps; Tab goes to the next point.`; };
+      h.onblur = () => { if (dragStep) { clearTimeout(keyStepT); dragEnd(); } hint(); };
     });
   }
 
@@ -533,32 +569,98 @@
     if (S.scene.sims.length === fresh.length) { render(); fit(); }
     sideAndTop();
   }
+  const furniture = () => F3D_OBJECTS;
+  // a piece added to the scene: behind the Sims, by its middle
+  async function newItem(key) {
+    const label = (furniture().find(o => o[0] === key) || [key, key])[1];
+    const rec = {key, label, place: {x: 0, y: 0, turn: 0}, hidden: false, locked: false};
+    S.scene.items.push(rec);
+    const it = {key, rec, stage: null, use: "", slots: [], label, err: "", slot: undefined};
+    S.items.push(it);
+    busy(`Fetching the ${label.toLowerCase()}`, 50);
+    await loadItem(it);
+    busy("");
+    if (it.err) { S.scene.items.pop(); S.items.pop(); S.err = it.err; return null; }
+    const b = pieceBox(it.stage), k = S.scene.items.length - 1, along = k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.9 : 0;
+    Object.assign(rec.place, {x: along - (b.x0 + b.x1) / 2, y: -0.75 - b.y1});
+    return it;
+  }
   async function addItem(key) {
-    const label = (F3D_OBJECTS.find(o => o[0] === key) || [key, key])[1];
-    if (!await change(["items"], async () => {
-      const rec = {key, label, place: {x: 0, y: 0, turn: 0}, hidden: false, locked: false};
-      S.scene.items.push(rec);
-      const it = {key, rec, stage: null, use: "", slots: [], label, err: "", slot: undefined};
-      S.items.push(it);
-      busy(`Fetching the ${label.toLowerCase()}`, 50);
-      await loadItem(it);
-      busy("");
-      if (it.err) { S.scene.items.pop(); S.items.pop(); S.err = it.err; return; }
-      const b = pieceBox(it.stage), k = S.scene.items.length - 1, along = k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.9 : 0;
-      Object.assign(rec.place, {x: along - (b.x0 + b.x1) / 2, y: -0.75 - b.y1});   // behind the Sims, by its middle
-    })) return;
-    S.sel = ["i" + (S.scene.items.length - 1)];
+    let it = null;
+    if (!await change(["items"], async () => { it = await newItem(key); })) return;
+    if (it) S.sel = ["i" + (S.scene.items.length - 1)];
     render();
+  }
+  // pieces taken out of the list, the seats on the ones after them renumbered (a part of "sims", for Undo)
+  function dropItems(drop) {
+    const keep = S.scene.items.map((r, k) => !drop(r, k)), moved = [];
+    let n = 0; keep.forEach(k => moved.push(k ? n++ : -1));
+    S.scene.items = S.scene.items.filter((_, k) => keep[k]); S.items = S.items.filter((_, k) => keep[k]);
+    S.scene.sims.forEach(r => { if (r.seat) r.seat = moved[r.seat.item] >= 0 ? {...r.seat, item: moved[r.seat.item]} : null; });
+  }
+  // the background: a gradient, a picture, or the photo booth backdrop's colour
+  async function setBackdrop(v) {
+    if (S.scene.backdrop === v) return;
+    if (isPicture(v)) loadPicture(v);
+    await change(["bg"], () => { S.scene.backdrop = v; });
+    render();
+  }
+  const blobB64 = blob => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = () => no(new Error("the file couldn't be read")); fr.readAsDataURL(blob); });
+  // the player's own picture: read here (never run), drawn again at most 2048 pixels as a JPEG, kept by the tracker
+  async function ownPicture(f) {
+    if (f.size > 25e6) return toast("Couldn't use that picture: it's bigger than 25 MB. Try a smaller one.", true);
+    let img;
+    try { img = await createImageBitmap(f); } catch { return toast("Couldn't use that picture: it isn't a picture this window can read. Try a JPEG or PNG file.", true); }
+    busy("Keeping the picture", 50);
+    try {
+      const k = Math.min(1, 2048 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      img.close();
+      const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.88));
+      const r = await api("/api/studio/picture", {data: await blobB64(blob)});
+      busy("");
+      await setBackdrop("pic:" + r.id);
+    } catch (e) { busy(""); toast(`Couldn't keep that picture: ${(e.message || "").replace(/\.$/, "")}. Try again.`, true); }
+  }
+  function lotDialog() {
+    const lots = (data.lots || []).filter(l => l.name).sort((a, b) => a.name.localeCompare(b.name));
+    dialog("A lot's picture", lots.length ? `<p class="hint">The picture the game keeps of each lot, as on the map.</p><ul class="sc-list sc-lots">` + lots.map(l =>
+        `<li class="sc-row"><img src="/api/hood/${encodeURIComponent(S.scene.hood)}/lot/${l.id}.jpg" alt="" loading="lazy" width="64" height="48"><div><b>${esc(l.name)}</b><small>${esc(l.kind || "")}</small></div>`
+        + `<button type="button" class="btn small primary" data-sc-lot="${l.id}">Use</button></li>`).join("") + `</ul>`
+      : `<p class="hint">This neighbourhood has no lots the tracker has read yet.</p>`, box => {
+      box.querySelectorAll("[data-sc-lot]").forEach(b => b.onclick = () => { closeDialog(); setBackdrop("lot:" + b.dataset.scLot); });
+    });
+  }
+  // ---- framing guides (G9): the frame Photo keeps, with the rest dimmed, and a rule-of-thirds grid
+  const GUIDES = [["", "None"], ["square", "Square"], ["4:5", "4:5 (portrait)"], ["16:9", "16:9 (wide)"], ["9:16", "9:16 (tall)"]];
+  const guideAspect = g => ({square: 1, "4:5": 0.8, "16:9": 16 / 9, "9:16": 9 / 16})[g] || 0;
+  function frameRect() {
+    const st = $("#scStage"), W = st?.clientWidth || 1, H = st?.clientHeight || 1, a = guideAspect(S.scene.guide);
+    if (!a) return {x: 0, y: 0, w: W, h: H};
+    let w = W * 0.94, h = w / a;
+    if (h > H * 0.94) { h = H * 0.94; w = h * a; }
+    return {x: (W - w) / 2, y: (H - h) / 2, w, h};
+  }
+  function frame() {
+    const el = $("#scFrame"); if (!el) return;
+    const r = frameRect();
+    el.hidden = !S.scene.guide && !S.scene.grid;
+    el.classList.toggle("masked", !!S.scene.guide); el.classList.toggle("grid", !!S.scene.grid);
+    Object.assign(el.style, {left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px"});
+  }
+  let extrasAsked = false;
+  function loadExtras() {   // the extra pieces this game has (asked once the game's 3D files are read)
+    if (S.extras || extrasAsked) return;
+    extrasAsked = true;
+    api("/api/studio/extras").then(r => { extrasAsked = false; if (r.extras) { S.extras = r.extras; if (S.open) sideAndTop(); } }).catch(() => { extrasAsked = false; });
   }
   async function removeSel() {
     const si = selSims(), ii = selItems();
     if (!si.length && !ii.length) return;
     if (!await change(["sims"], () => {
       S.scene.sims = S.scene.sims.filter((_, i) => !si.includes(i)); S.actors = S.actors.filter((_, i) => !si.includes(i));
-      const keep = S.scene.items.map((_, k) => !ii.includes(k)), moved = [];
-      let n = 0; keep.forEach(k => moved.push(k ? n++ : -1));
-      S.scene.items = S.scene.items.filter((_, k) => keep[k]); S.items = S.items.filter((_, k) => keep[k]);
-      S.scene.sims.forEach(r => { if (r.seat) r.seat = moved[r.seat.item] >= 0 ? {...r.seat, item: moved[r.seat.item]} : null; });
+      dropItems((r, k) => ii.includes(k));
       S.scene.sims.forEach((r, k) => { if (r.with && !S.scene.sims.some(x => x.guid === r.with)) { r.with = ""; r.stance = ""; S.actors[k].pending = null; } });
     })) return;
     S.sel = [];
@@ -687,8 +789,9 @@
     let blob = null;
     try {
       await Promise.all([...ids].map(f3dTex));
-      const h = Math.max(1080, cv.height), w = Math.round(h * cv.clientWidth / cv.clientHeight), big = document.createElement("canvas");
-      big.width = w; big.height = h; big.style.width = cv.clientWidth + "px"; big.style.height = cv.clientHeight + "px";
+      // drawn big enough that the frame (or the whole view) is at least 1080 pixels tall, then cut to the frame
+      const fr = frameRect(), k = Math.min(Math.max(1080 / fr.h, cv.height / cv.clientHeight), 8192 / Math.max(cv.clientWidth, cv.clientHeight));
+      const w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k), big = document.createElement("canvas");
       const c = {...S.view.camera}, vz = S.view.zoom, vl = S.view.lift, vp = [...S.view.pan];
       let done; const ready = new Promise(r => { done = r; });
       const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(),
@@ -703,7 +806,10 @@
         if (a.rec.expr) v2.express((S.expressions || {})[a.rec.expr] || null, k);
       });
       v2.draw(c.yaw, c.tilt, vz, vl, vp);
-      blob = await new Promise(r => big.toBlob(r));
+      const out = document.createElement("canvas");
+      out.width = Math.round(fr.w * k); out.height = Math.round(fr.h * k);
+      out.getContext("2d").drawImage(big, Math.round(fr.x * k), Math.round(fr.y * k), out.width, out.height, 0, 0, out.width, out.height);
+      blob = await new Promise(r => out.toBlob(r));
       } finally { v2.close(); }
       const l = document.createElement("a");
       l.href = URL.createObjectURL(blob);
@@ -738,7 +844,7 @@
     el.innerHTML = `<header class="sc-top" id="scTop"></header>`
       + `<div class="sc-body"><aside class="sc-left" id="scLeft" aria-label="In the scene"></aside>`
       + `<main class="sc-mid"><div class="sc-stage" id="scStage"><canvas id="scCv" tabindex="0" aria-label="The scene. Drag to look round or move, right-drag or Shift+drag to slide the view, scroll to zoom. The ? key lists every key."></canvas>`
-      + `<div id="scHandles" class="f3d-handles"></div><div class="sc-busy" id="scBusy" hidden></div><div class="sc-empty" id="scEmpty" hidden></div></div>`
+      + `<div id="scFrame" class="sc-frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div><div id="scHandles" class="f3d-handles"></div><div class="sc-busy" id="scBusy" hidden></div><div class="sc-empty" id="scEmpty" hidden></div></div>`
       + `<p class="sc-hint" id="scHint" aria-live="polite"></p></main>`
       + `<aside class="sc-right" id="scRight" aria-label="Selected"></aside></div>`
       + `<div class="sc-dialog" id="scDialog" hidden></div>`;
@@ -751,6 +857,7 @@
     if (!fresh) S.actors.forEach(a => { if (!a.shown) { posed(a); express(a); } });
     $("#scCv") && ($("#scCv").style.background = f3dBackdropCss(backdropStops()));
     if (fresh || S.view) draw();
+    frame();
     sideAndTop();
   }
   function sideAndTop() {
@@ -800,7 +907,7 @@
       + `<div class="sc-tools"><button type="button" class="btn small" data-sc-add="sim">Add a Sim</button><button type="button" class="btn small" data-sc-add="family">Add a household</button></div></div>`
       + `<div class="sc-sec"><h3 class="sc-h">Furniture <span class="count">${S.scene.items.length}</span></h3>`
       + (items ? `<ul class="sc-items">${items}</ul>` : `<p class="hint">No furniture yet.</p>`)
-      + `<label class="sc-field"><span class="sr">Add furniture</span><select id="scAddItem"><option value="">Add furniture…</option>${F3D_OBJECTS.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("")}</select></label></div>`
+      + `<label class="sc-field"><span class="sr">Add furniture</span><select id="scAddItem"><option value="">Add furniture…</option>${furniture().map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("")}</select></label></div>`
       + `<p class="hint">Click a name or the picture to select; Shift+click selects several.</p>`;
   }
   const sec = (id, title, body, open = true) => body ? `<details class="sc-sec" data-sc-fold="${id}"${(store.get("scFolds", {})[id] ?? open) ? " open" : ""}><summary class="sc-h">${title}</summary>${body}</details>` : "";
@@ -848,7 +955,17 @@
           + (r.locked ? `<p class="hint">Locked: unlock it on the left to move it.</p>` : `<p class="hint">With Select and move, drag it round the floor; anyone on it goes with it.</p>`));
       } else html += `<h3 class="sc-sel">${si.length + ii.length} selected</h3><p class="hint">With Select and move, drag in the picture to move them all together. Group poses come in a later version.</p>`;
     } else {
-      html += `<h3 class="sc-sel">Scene</h3>` + sec("scene", "Background", field("Background", `<select id="scBg">${F3D_BACKDROPS.map(([k, t]) => `<option value="${k}"${k === S.scene.backdrop ? " selected" : ""}>${t}</option>`).join("")}</select>`))
+      const bg = S.scene.backdrop, booth = (S.extras || []).find(x => x.key === "photobooth");
+      html += `<h3 class="sc-sel">Scene</h3>` + sec("scene", "Background", field("Background", `<select id="scBg">`
+          + F3D_BACKDROPS.map(([k, t]) => `<option value="${k}"${k === bg ? " selected" : ""}>${t}</option>`).join("")
+          + (booth || bg === "photobooth" ? `<option value="photobooth"${bg === "photobooth" ? " selected" : ""}>Photo booth backdrop</option>` : "")
+          + (isPicture(bg) ? `<option value="${esc(bg)}" selected>${bg.startsWith("lot:") ? "A lot's picture" : "Your own picture"}</option>` : "")
+          + `<option value="+pic">Your own picture…</option><option value="+lot">A lot's picture…</option></select>`)
+          + (!booth && S.extras ? `<p class="hint">Nightlife adds the photo booth backdrop.</p>` : "")
+          + `<input type="file" id="scPicFile" accept="image/png, image/jpeg, image/webp, image/gif, image/bmp" hidden>`)
+        + sec("framing", "Framing", field("Frame", `<select id="scGuide">${GUIDES.map(([k, t]) => `<option value="${k}"${k === (S.scene.guide || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+          + `<label class="sc-check"><input type="checkbox" id="scGrid"${S.scene.grid ? " checked" : ""}> Rule-of-thirds grid</label>`
+          + `<p class="hint">Photo saves what's inside the frame.</p>`)
         + `<p class="hint">Select a Sim or a piece of furniture to change it.</p>`;
     }
     if (si.length || ii.length) html += `<div class="sc-tools sc-end"><button type="button" class="btn small" id="scRemove" title="Take ${si.length + ii.length > 1 ? "them" : "it"} out of the scene (Delete)"${playing ? " disabled" : ""}>Remove from scene</button></div>`;
@@ -1011,7 +1128,17 @@
     el.addEventListener("change", async e => {
       const t = e.target, si = selSims();
       if (t.id === "scAddItem" && t.value) { const k = t.value; t.value = ""; return addItem(k); }
-      if (t.id === "scBg") { await change(["bg"], () => { S.scene.backdrop = t.value; }); store.set("f3dBackdrop", t.value); return redraw(); }
+      if (t.id === "scBg") {
+        const v = t.value;
+        if (v === "+pic") { t.value = S.scene.backdrop; return $("#scPicFile").click(); }
+        if (v === "+lot") { t.value = S.scene.backdrop; return lotDialog(); }
+        await setBackdrop(v);
+        if (F3D_BACKDROPS.some(b => b[0] === v)) store.set("f3dBackdrop", v);
+        return;
+      }
+      if (t.id === "scPicFile") { const f = t.files?.[0]; t.value = ""; if (f) ownPicture(f); return; }
+      if (t.id === "scGuide") { S.scene.guide = t.value; S.dirty = true; return frame(); }
+      if (t.id === "scGrid") { S.scene.grid = t.checked; S.dirty = true; return frame(); }
       if (t.id === "scStance") {
         const i = si[0];
         await change(["s" + i], async () => { const r = simRec(i); r.stance = t.value === "stand" ? "" : t.value; r.with = ""; r.seat = null; act(i).pending = null; await refresh(); });

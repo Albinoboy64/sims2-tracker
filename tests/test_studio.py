@@ -2,6 +2,7 @@
 is here and the tracker is asked for it; scenes are kept in the tracker's data folder, checked against a fixed layout;
 its routes refuse other websites and anything that isn't what its page sends. Skipped where the studio folder isn't
 present (Sims 2 Tracker Classic)."""
+import base64
 import http.client
 import json
 import os
@@ -180,6 +181,25 @@ class StudioRoutes(TempCase):
         raw = json.dumps({"scene": a_scene(sims=sims, items=[])}).encode()
         self.assertGreater(len(raw), server.MAX_BODY)
         self.assertEqual(self.req("POST", "/api/studio/scene", raw=raw)[0], 200)
+
+    def test_background_pictures(self):
+        soi, eoi = bytes((0xFF, 0xD8, 0xFF, 0xE0)), bytes((0xFF, 0xD9))
+        jpeg = soi + bytes(200) + eoi
+        code, r = self.req('POST', '/api/studio/picture', {'data': base64.b64encode(jpeg).decode()})
+        self.assertEqual(code, 200)
+        self.assertRegex(r['id'], r'^[0-9a-f]{16}$')
+        code, body = self.req('GET', f"/api/studio/picture?id={r['id']}")
+        self.assertEqual((code, body), (200, jpeg))
+        big = base64.b64encode(soi + bytes(3_000_000) + eoi).decode()
+        for bad in ('not base64!', base64.b64encode(b'<svg onload=x>').decode(), base64.b64encode(b'PNG....').decode(), big[:3_900_000], 5, None):
+            with self.subTest(bad=str(bad)[:30]):
+                self.assertEqual(self.req('POST', '/api/studio/picture', {'data': bad})[0], 400)
+        for pid in ('../tracker', '0' * 15, '0123456789abcdef'):
+            with self.subTest(pid=pid):
+                self.assertEqual(self.req('GET', f'/api/studio/picture?id={pid}')[0], 400)
+
+    def test_extra_backgrounds_wait_for_the_game_files(self):
+        self.assertEqual(self.req("GET", "/api/studio/extras"), (200, {"extras": None}))   # the test game has no 3D files
 
     def test_what_isnt_sent_by_its_page_is_refused(self):
         for path in studio.POST_ROUTES:

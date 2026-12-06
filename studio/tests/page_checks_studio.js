@@ -204,6 +204,37 @@
       await closeScene();
     });
 
+    await check("Studio: framing guides show the frame Photo keeps, and the grid", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      StudioScene.state.sel = []; q("#scTop [data-sc-tool=move]").click(); await sleep(80);
+      const g = q("#scGuide"); g.value = "4:5"; g.dispatchEvent(new Event("change", {bubbles: true}));
+      const fr = q("#scFrame"); ok(!fr.hidden && fr.classList.contains("masked"), "the frame isn't shown");
+      eq(Math.round(fr.offsetWidth / fr.offsetHeight * 100) / 100, 0.8, "4:5");
+      const gr = q("#scGrid"); gr.checked = true; gr.dispatchEvent(new Event("change", {bubbles: true}));
+      ok(fr.classList.contains("grid") && fr.querySelectorAll("i").length === 4, "the grid's four lines");
+      q("#scGuide").value = ""; q("#scGuide").dispatchEvent(new Event("change", {bubbles: true}));
+      q("#scGrid").checked = false; q("#scGrid").dispatchEvent(new Event("change", {bubbles: true}));
+      ok(fr.hidden, "no frame or grid: nothing over the picture");
+      await closeScene();
+    });
+
+    await check("Studio: your own picture is kept as the background; a file that isn't a picture is refused", async () => {
+      const S = StudioScene.state;
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      S.sel = []; q("#scTop [data-sc-tool=move]").click(); await sleep(80);
+      ok(!qa("#scBg option").some(o => o.value === "photobooth"), "the photo booth backdrop is offered without the game's files");
+      const send = async file => { const inp = q("#scPicFile"), dt = new DataTransfer(); dt.items.add(file); inp.files = dt.files; inp.dispatchEvent(new Event("change", {bubbles: true})); };
+      await send(new File(["<svg onload=alert(1)>"], "x.png", {type: "image/png"}));
+      await until(() => /Couldn.t use that picture/.test(q("#toast").textContent), "the refusal");
+      const c = document.createElement("canvas"); c.width = 300; c.height = 200; c.getContext("2d").fillRect(0, 0, 300, 200);
+      await send(new File([await new Promise(r => c.toBlob(r, "image/png"))], "mine.png", {type: "image/png"}));
+      await until(() => /^pic:[0-9a-f]{16}$/.test(S.scene.backdrop), "the picture as the background");
+      ok((await fetch("/api/studio/picture?id=" + S.scene.backdrop.slice(4))).headers.get("content-type") === "image/jpeg", "kept as a JPEG");
+      await StudioScene.step(true); await sleep(80);
+      ok(!/^pic:/.test(S.scene.backdrop), "Undo puts the old background back");
+      await closeScene();
+    });
+
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
   }

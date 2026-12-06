@@ -100,3 +100,16 @@ body.studio-scene-open { overflow: hidden; }
 .sc-about h4 { margin: 8px 0 2px; font-size: .8125rem; }
 .sc-about ul, .sc-first { margin: 0; padding-left: 18px; }
 .sc-first li { margin: 0 0 6px; }
+
+/* framing guides: the frame Photo keeps, the rest dimmed; a rule-of-thirds grid */
+.sc-frame { position: absolute; pointer-events: none; box-sizing: border-box; }
+.sc-frame[hidden] { display: none; }
+.sc-frame.masked { box-shadow: 0 0 0 100vmax color-mix(in srgb, #000 45%, transparent); outline: 1px solid color-mix(in srgb, #fff 70%, transparent); }
+.sc-frame i { position: absolute; display: none; background: color-mix(in srgb, #fff 55%, transparent); }
+.sc-frame.grid i { display: block; }
+.sc-frame i:nth-child(1), .sc-frame i:nth-child(2) { top: 0; bottom: 0; width: 1px; }
+.sc-frame i:nth-child(3), .sc-frame i:nth-child(4) { left: 0; right: 0; height: 1px; }
+.sc-frame i:nth-child(1) { left: 33.333%; } .sc-frame i:nth-child(2) { left: 66.667%; }
+.sc-frame i:nth-child(3) { top: 33.333%; } .sc-frame i:nth-child(4) { top: 66.667%; }
+.sc-check { display: flex; align-items: center; gap: 6px; font-size: .8125rem; margin: 0 0 8px; }
+.sc-lots img { width: 64px; height: 48px; object-fit: cover; border-radius: var(--r-sm); background: var(--panel-2); flex: none; }
