@@ -68,6 +68,12 @@ Click **More info → Run anyway**.
   very first time you open the tracker. Rest the mouse on a Sim's or
   household's name in a window for a short card about them.
 - **Shortcuts:** **Settings → Shortcuts** adds it to your desktop and Start menu.
+- **Settings** (the gear at the top right, always in reach) has pages down the left, shown
+  one at a time: Look & comfort, Updates, TS2 Extender & Live link, Game folders & packs,
+  Your data, Phone view and Close the tracker, with a search box at the top (since 7.64).
+- **Updates:** when a new version is ready, a banner above the table says so, with
+  **Update now**, **What's new** and **Later** (Later hides it until the tracker next
+  starts; the **Update ready** button in the top bar stays).
 - **Getting around:** the side bar has every tool (each with a key, such as R for
   Rotation), and **Find anything** beside the search box (or Ctrl+K) jumps to any tool,
   tab, setting, Sim, household or lot. **Settings → Comfort → Open on Today** starts each

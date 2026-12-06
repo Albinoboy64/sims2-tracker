@@ -256,7 +256,7 @@
       await until(() => q("#finder").open, "the finder a third time");
       type("daily copies");
       press("Enter");
-      await until(() => panel?.kind === "settings" && q("#setData") && q("#dBody").scrollTop > 0, "a Settings entry jumping to its section");
+      await until(() => panel?.kind === "settings" && q("#setData") && !q('.set-page[data-page="data"]').hidden, "a Settings entry opening its page (7.64)");
       await closeAll();
       ctrlK();
       await until(() => q("#finder").open, "the finder a fourth time");
@@ -1225,7 +1225,15 @@
       ok(qa("#dBody .bk-acts").every(a => a.querySelector('[data-ver-act="restore"]') && a.querySelector('.bk-more [data-ver-act="delbk"]')), "Restore is in sight and Delete is under ⋯");
       openPanel({kind: "settings"});
       await until(() => q("#dBody .set-toc"), "Settings");
-      eq(qa("#dBody .set-toc [data-set-jump]").map(b => b.textContent), ["Appearance", "Comfort", "Updates", "Reminders", "Phone view", "Game folders", "TS2 Extender and the Live link", "Copies of the game", "Packs", "Your data", "Close the tracker"], "the sections");
+      eq(qa("#dBody .set-toc [data-set-page]").map(b => b.textContent), ["Look & comfort", "Updates", "TS2 Extender & Live link", "Game folders & packs", "Your data", "Phone view", "Close the tracker"], "the pages (7.64)");
+      eq(qa("#dBody .set-page").filter(p => !p.hidden).length, 1, "one page at a time");
+      q('#dBody [data-set-page="phone"]').click();
+      ok(!q('.set-page[data-page="phone"]').hidden && q('.set-page[data-page="look"]').hidden, "the list switches page");
+      const sq = q("#setQ"); sq.value = "pacifier"; sq.dispatchEvent(new Event("input"));
+      ok(!q('.set-page[data-page="look"]').hidden && q('.set-page[data-page="phone"]').hidden, "search finds the page with it");
+      sq.value = "zzzz-nothing"; sq.dispatchEvent(new Event("input"));
+      ok(!q("#setNone").hidden, "and says when nothing matches");
+      sq.value = ""; sq.dispatchEvent(new Event("input"));
       ok(qa("#dBody .set-toc [data-set-jump]").every(b => q("#" + b.dataset.setJump)), "a section link goes nowhere");
       await until(() => q("#dataCopies"), "the data copies setting in Your data");
       ok(q("#setData").compareDocumentPosition(q("#dataCopies")) & Node.DOCUMENT_POSITION_FOLLOWING, "the data copies aren't under Your data");
@@ -1648,6 +1656,30 @@
       await closeAll();
     });
 
+    await check("7.64: an update shows as a banner that never folds away, and panels never cover the top bar", async () => {
+      await closeAll();
+      const was = UPD, wasPopped = updPopped;
+      try {
+        updPopped = true;   // (no dialog in this check)
+        UPD = {...(UPD || {}), available: true, latest: "99.1", version: "7.64", portable: true, notes: ""};
+        renderUpdBanner();
+        noticesUpdate();
+        const bar = q("#updNote");
+        ok(!bar.hidden && bar.classList.contains("upd-bar") && !bar.classList.contains("n-later"), "the banner shows, unfolded");
+        ok(/99\.1 of the tracker is ready/.test(bar.textContent) && bar.querySelector("[data-upd-now]") && bar.querySelector("[data-upd-later]"), "with Update now and Later");
+        bar.querySelector("[data-upd-later]").click();
+        ok(q("#updNote").hidden && !q("#updChip").hidden, "Later hides it; the Update ready button stays");
+        qa("#toast .toast").filter(x => /Update ready button/.test(x.textContent)).forEach(x => x.remove());   // (leave the messages as they were)
+      } finally { UPD = was; updPopped = wasPopped; updLater = false; renderUpdBanner(); }
+      openPanel({kind: "settings"});
+      await until(() => q("#dBody .set-page"), "Settings");
+      const top = q(".top").getBoundingClientRect().bottom;
+      ok(q("#drawer").getBoundingClientRect().top >= top - 1, "the window opens under the top bar, so Settings and Help stay in reach");
+      ok(document.body.classList.contains("set-open"), "Settings opens wider");
+      await closeAll();
+      ok(!document.body.classList.contains("set-open"), "and goes back to normal width");
+    });
+
     await check("7.40: a load order clash offers Load last first, on every file but the one read last", async () => {
       const box = document.createElement("div");
       box.innerHTML = ccFilesHtml({order: ["a.package", "Hair\b.package", "z.package"], files: [], level: "warn"});
@@ -2047,7 +2079,7 @@
       } finally { data.offscreen_seen = was; data.prefs = wasPrefs; liveNow = wasLive; store.set("offTold:" + current, false); renderOffNote(); }
       openPanel({kind: "settings"});
       await until(() => /Add a copy of the game/.test(q("#copiesBox")?.textContent || ""), "Settings → Copies of the game");
-      ok(q('.set-toc [data-set-jump="setCopies"]'), "in the contents");
+      ok(q('.set-toc [data-set-page="games"]'), "in the pages (7.64)");
       closePanel?.();
     });
 

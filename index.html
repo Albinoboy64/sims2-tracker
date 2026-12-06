@@ -868,7 +868,16 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .set-wrap { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 16px; align-items: start; }
 .set-toc { position: sticky; top: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding-top: 4px; }
 .set-toc .btn { padding: 4px 0; min-height: 28px; text-align: left; }
-@media (max-width: 700px) { .set-wrap { grid-template-columns: 1fr; } .set-toc { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px 12px; } }
+.set-wrap { grid-template-columns: 190px minmax(0, 1fr); }
+.set-tab { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.set-tab:hover { background: var(--hh); }
+.set-tab[aria-current="true"] { background: var(--accent-soft); color: var(--ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
+.set-search { margin: 0 0 12px; }
+.set-search input { width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.set-page > h3.sec:first-child { margin-top: 0; }
+body.set-open .drawer { width: min(860px, 100vw); }   /* (7.64) Settings opens wider */
+@media (min-width: 1280px) { body.set-open.panel-open .app-main { margin-right: min(860px, 100vw); } }
+@media (max-width: 700px) { .set-wrap { grid-template-columns: 1fr !important; } .set-toc { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px 6px; } .set-tab { width: auto; } }
 .loc-name { display: flex; align-items: center; gap: 4px; }
 .loc-name .ic-slot { color: var(--muted); }
 .pack-ticks .off { color: var(--muted); }
@@ -1424,6 +1433,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .notice-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; margin: 6px 0; border: 1px solid var(--line);
   border-left: 3px solid var(--accent); border-radius: var(--radius); background: var(--panel-2); font-size: .8125rem; }
 .notice-line[hidden] { display: none; }
+.notice-line.upd-bar { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }   /* (7.64) */
 .notice-line > span:nth-child(2) { flex: 1; min-width: 200px; }
 .notice-line .ic { color: var(--accent-strong); }
 .hovercard.peek { pointer-events: none; }
@@ -1592,7 +1602,9 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
 .d-nav { padding: 8px 12px 0; }
 .today-card { padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--line); }
 .today-card h3.sec { margin-top: 0; }
-.treeview, .fullview { left: var(--rail-w); }
+.treeview, .fullview { left: var(--rail-w); top: var(--top-h); }   /* (7.64) under the top bar: Settings and Help stay in reach */
+.drawer { top: var(--top-h); }   /* (7.64: on every width, not only wide screens) */
+.shade { top: var(--top-h); }
 /* folded rail: icons only, names as tooltips */
 :root[data-rail-mini] .rail .lbl, :root[data-rail-mini] .rail kbd, :root[data-rail-mini] .rail .nextchip, :root[data-rail-mini] .sw-txt,
 :root[data-rail-mini] .sw-chev, :root[data-rail-mini] .rail-tabs, :root[data-rail-mini] .top .brand-name { display: none; }
@@ -1766,12 +1778,12 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   </div>
   <div class="notices" id="notices">
     <div id="banner"></div>
+    <div id="updNote" class="notice-line" hidden></div>
     <div id="spaceBanner"></div>
     <div id="tipBanner"></div>
     <div id="modsNote"></div>
     <div id="modsAsk" class="notice-line" hidden></div>
     <div id="offNote" class="notice-line" hidden></div>
-    <div id="updNote" class="notice-line" hidden></div>
     <div class="elsewhere" id="elsewhere" hidden></div>
     <button class="btn link small" id="noticeMore" type="button"></button>
   </div>
@@ -2082,12 +2094,16 @@ const TOURS = {
     {at: "#ccview", title: "Game mods and the Live link", text: "<b>Game mods</b> lists mods next to the game's program. It can install, update or undo TS2 Extender for you, and turn the Live link on or off (the Live panel has the same). <b>Recommended fixes</b> links to the fixes that suit your copy of the game."}]},
   extras: {icon: "settings", title: "Settings, phone & export", about: "Settings, the phone view, updates and Excel", steps: [
     {at: "#exportBtn", title: "Export", text: "Above the table: this neighbourhood as an Excel spreadsheet, or the rotation sheet in play order."},
-    {go: tourPanel({kind: "settings"}), at: ".set-toc, #dBody", title: "Settings", text: "The list on the left jumps to each section: appearance, comfort, updates, reminders, the phone view, game folders, packs and your data."},
-    {at: "#phoneBox", title: "Phone view", text: "See your neighbourhood on your phone over your home Wi-Fi (read-only, with a private link)."},
-    {at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. Your notes and history are always kept."}]}};
+    {go: tourPanel({kind: "settings"}), at: ".set-toc, #dBody", title: "Settings", text: "The list on the left switches between pages, and the search box at the top finds any setting: appearance, comfort, updates, reminders, the phone view, game folders, packs and your data."},
+    {go: tourPanel({kind: "settings", section: "setPhone"}), at: "#phoneBox", title: "Phone view", text: "See your neighbourhood on your phone over your home Wi-Fi (read-only, with a private link)."},
+    {go: tourPanel({kind: "settings", section: "setUpd"}), at: "#updBox", title: "Updates", text: "The tracker checks for a new version when it starts. Your notes and history are always kept."}]}};
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.64", ["Settings is easier to use: it opens wider, with pages down the left (Look & comfort, Updates, TS2 Extender & Live link, Game folders & packs, Your data, Phone view) shown one at a time, and a search box at the top.",
+            "A new version is easy to spot: a banner above the table says it's ready, with Update now, What's new and Later. It no longer hides behind other notices.",
+            "The Settings and Help buttons in the top bar are never covered: windows such as a Sim's page, Custom content and the map now open below the top bar."],
+    [{go: tourPanel({kind: "settings"}), at: ".set-toc, #dBody", title: "Settings, page by page", text: "Pick a page on the left, or type in the search box to find any setting."}]],
   ["7.63", ["A Find anything button beside the search box opens the quick finder (Ctrl+K): any tool, tab, setting, Sim, household or lot.",
             "Settings → Comfort has Open on Today, to start each session on Today.",
             "The side bar's names follow one style: Family tree, Baby planner, 3D faces and Find a partner."],
@@ -2556,7 +2572,7 @@ const WHATS_NEW = [
   ["6.54", ["Behind-the-scenes tidy-up for the final release: leftover test code removed. Nothing changes in how the tracker works or what it keeps."], []],
   ["6.53", ["📱 Phone view: a QR code in Settings, so your phone's camera opens it in one go (made by the tracker itself; the private address never goes to any website).",
             "Tidier wording: the README and the Custom Content button now say exactly when the tracker changes anything in your game, and the phone view's \"Up next\" label is easier to read in light mode."],
-    [{go: tourPanel({kind: "settings"}), at: "#phoneBox", title: "📱 Scan to open", text: "Turn the phone view on, then point your phone's camera at the QR code here to open it."}]],
+    [{go: tourPanel({kind: "settings", section: "setPhone"}), at: "#phoneBox", title: "📱 Scan to open", text: "Turn the phone view on, then point your phone's camera at the QR code here to open it."}]],
   ["6.52", ["This window now lists every version you skipped, however many, instead of only the latest six.",
             "Help and the README describe the Custom Goal column as it now works (point at a row, then ＋ Set a goal)."], []],
   ["6.51", ["Small fixes: on small screens the search box now shrinks as intended, and 7-Zip archives whose own name contains a row of dashes are no longer refused by mistake."], []],
@@ -4011,6 +4027,7 @@ function openPanel(p) {
   if (panel?.f3d && panel !== p) f3dCloseViews();   // leaving the Baby planner: its 3D faces let go
   panel = p; panelDirty = false; panelStale = false;
   document.body.classList.add("panel-open");
+  document.body.classList.toggle("set-open", p.kind === "settings");
   $("#drawer").setAttribute("aria-modal", String(!panelWide()));
   navShow();
   renderPanel();
@@ -4025,7 +4042,7 @@ function closePanel(force) {
   if (!panel) return;
   if (panel.f3d) f3dCloseViews();
   panel = null; panelDirty = false; navTidy();
-  document.body.classList.remove("panel-open");
+  document.body.classList.remove("panel-open", "set-open");
   syncRail();
   if (lastFocus?.isConnected && !lastFocus.closest?.("[hidden]")) lastFocus.focus();   // what opened it, if it's still there
   else $("#main").focus({preventScroll: true});
@@ -8640,6 +8657,33 @@ async function renderSettingsPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("settings")}</span><div class="d-title"><h2 id="dName">Settings</h2><p>How the tracker looks, updates, reminders and your game folders</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   let st, ver = null;
+/* (7.64) Settings as pages, one at a time, instead of one long scroll of 11 sections: each page holds the sections
+   listed here, by their ids. The list on the left switches page; the search box finds the page with what you type;
+   a section asked for by id (Ctrl+K, a link) opens its page and scrolls to it. */
+const SET_PAGES = [["look", "Look & comfort", ["setLook", "setComfort", "setRemind", "setShortcuts"]], ["upd", "Updates", ["setUpd"]],
+  ["live", "TS2 Extender & Live link", ["setLive"]], ["games", "Game folders & packs", ["setGames", "setCopies", "setPacks"]],
+  ["data", "Your data", ["setData"]], ["phone", "Phone view", ["setPhone"]], ["quit", "Close the tracker", ["setQuit"]]];
+const setPageOf = id => (SET_PAGES.find(([, , ids]) => ids.includes(id)) || SET_PAGES[0])[0];
+function setShowPage(key) {
+  const body = $("#dBody");
+  if (!body.querySelector(".set-page")) return;
+  if (!SET_PAGES.some(([k]) => k === key)) key = "look";
+  store.set("setPage", key);
+  body.querySelectorAll(".set-page").forEach(p => { p.hidden = p.dataset.page !== key; });
+  body.querySelectorAll("[data-set-page]").forEach(b => b.setAttribute("aria-current", String(b.dataset.setPage === key)));
+  const q = $("#setQ"); if (q && q.value) { q.value = ""; setSearch(""); }
+}
+function setSearch(text) {
+  const q = text.trim().toLowerCase(), body = $("#dBody");
+  let found = 0;
+  body.querySelectorAll(".set-page").forEach(p => {
+    const hit = !q || p.textContent.toLowerCase().includes(q) || [...p.querySelectorAll("input, select")].some(x => (x.value || "").toLowerCase().includes(q));
+    p.hidden = q ? !hit : p.dataset.page !== store.get("setPage", "look");
+    if (q && hit) found++;
+  });
+  body.querySelectorAll("[data-set-page]").forEach(b => b.setAttribute("aria-current", String(!q && b.dataset.setPage === store.get("setPage", "look"))));
+  const none = $("#setNone"); if (none) none.hidden = !q || found > 0;
+}
   try { [st, ver] = await Promise.all([api("/api/status"), api(`/api/versions?inst=${curLoc}`).catch(() => null)]); }
   catch (e) { if (panel?.kind === "settings") $("#dBody").innerHTML = errorCard("Couldn't load the settings", e, () => panel?.kind === "settings" && renderSettingsPanel()); return; }
   if (panel?.kind !== "settings") return;
@@ -8662,28 +8706,33 @@ async function renderSettingsPanel() {
        <p class="hint">${deep.last ? "Last full search: " + when(deep.last) + ". " : ""}The tracker searches your drives about once a week, reading folder names only.</p>`;
   const copies = ver ? `<label class="pref stack"><span>Daily copies of the tracker's data</span><select id="dataCopies">${[["auto", "3 days, then weekly for a month (best)"], [3, "The last 3 days"], [7, "The last 7 days"], [14, "The last 14 days"]].map(([v, t]) => `<option value="${v}" ${String(v) === String(ver.data_copies || "auto") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
     <p class="hint">Your notes, goals and history are copied once a day into the <b>backups</b> folder in case the data is ever damaged or you delete something by mistake. A mistake may only be noticed weeks later, so the recommended choice keeps a month with at most 7 copies (each often 20 to 50 MB).</p>` : "";
-  $("#dBody").innerHTML = `<div class="set-wrap"><nav class="set-toc" aria-label="Settings sections">${SET_SECTIONS.map(([id, t]) => `<button type="button" class="btn link small" data-set-jump="${id}">${t}</button>`).join("")}</nav><div class="set-main">`
-    + lookHtml()
-    + sec("setUpd", "Updates") + `<div id="updBox">${loadingHtml("Checking")}</div>`
+  const page = (key, html) => `<section class="set-page" data-page="${key}" aria-label="${esc(SET_PAGES.find(p => p[0] === key)[1])}">${html}</section>`;
+  $("#dBody").innerHTML = `<div class="set-search"><label class="sr" for="setQ">Search settings</label><input type="search" id="setQ" placeholder="Search settings…" autocomplete="off"></div>`
+    + `<div class="set-wrap"><nav class="set-toc" aria-label="Settings pages">${SET_PAGES.map(([k, t]) => `<button type="button" class="set-tab" data-set-page="${k}">${t}</button>`).join("")}</nav><div class="set-main">`
+    + `<p class="hint" id="setNone" hidden>No settings match that. Try another word, or press Ctrl+K to find anything.</p>`
+    + page("look", lookHtml()
     + sec("setRemind", "Reminders")
     + `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pacifierChk" ${store.get("pacifierOff", false) ? "" : "checked"}> Remind me to roll the pacifier when the game opens</label>
     <p class="hint" style="margin:2px 0 0 26px">Only when someone is expecting or a couple lives together, so a new baby gets their own looks instead of copying an older sibling.</p>`
-    + sec("setPhone", "Phone view") + `<div id="phoneBox">${loadingHtml("Checking")}</div>`
-    + (st.portable ? `<h4 id="setShortcuts">Shortcuts</h4><p style="margin:0 0 8px">Start the tracker from your desktop or the Start menu.</p>
-    <button class="btn" data-act2="shortcuts">Add desktop and Start menu shortcuts</button>` : "")
-    + gamesHtml + sec("setLive", "TS2 Extender and the Live link")
+    + (st.portable ? `<h3 class="sec" id="setShortcuts">Shortcuts</h3><p style="margin:0 0 8px">Start the tracker from your desktop or the Start menu.</p>
+    <button class="btn" data-act2="shortcuts">Add desktop and Start menu shortcuts</button>` : ""))
+    + page("upd", sec("setUpd", "Updates") + `<div id="updBox">${loadingHtml("Checking")}</div>`)
+    + page("live", sec("setLive", "TS2 Extender and the Live link")
     + (gmState()?.install ? `<p class="hint" style="margin-top:0">For the game that plays ${esc(data?.name || "this neighbourhood")}. The same is in the Live panel.</p>` + gmManageHtml(gmState())
-       : `<p class="hint" style="margin-top:0">The tracker hasn't found the game that plays this neighbourhood yet. <button class="btn link small" data-open-live>Open Live</button></p>`)
-    + sec("setCopies", "Copies of the game") + `<div id="copiesBox">${loadingHtml("Checking")}</div>` + packsHtml(st)
-    + sec("setData", "Your data")
+       : `<p class="hint" style="margin-top:0">The tracker hasn't found the game that plays this neighbourhood yet. <button class="btn link small" data-open-live>Open Live</button></p>`))
+    + page("games", gamesHtml + sec("setCopies", "Copies of the game") + `<div id="copiesBox">${loadingHtml("Checking")}</div>` + packsHtml(st))
+    + page("phone", sec("setPhone", "Phone view") + `<div id="phoneBox">${loadingHtml("Checking")}</div>`)
+    + page("data", sec("setData", "Your data")
     + `<p style="margin:0">Your notes, heirs, goals, history and photos are kept in:</p>
     <p class="hint" style="overflow-wrap:anywhere;margin-top:4px">${esc(st.data)}</p>
     <p><button class="btn small" data-act2="open-data">Open data folder</button> <button class="btn small" data-open-versions>Versions &amp; backups</button></p>
-    <p class="hint">If something goes wrong, tracker.log in that folder says what happened.</p>` + copies
-    + sec("setQuit", "Close the tracker")
+    <p class="hint">If something goes wrong, tracker.log in that folder says what happened.</p>` + copies)
+    + page("quit", sec("setQuit", "Close the tracker")
     + `<p style="margin:0 0 8px">The tracker uses very little power, but you can close it when you're done playing.</p>
     <button class="btn danger" data-act2="quit">Close the tracker</button>
-    <p class="hint">Sims 2 Tracker ${esc(st.version)}</p></div></div>`;
+    <p class="hint">Sims 2 Tracker ${esc(st.version)}</p>`) + `</div></div>`;
+  setShowPage(panel.section ? setPageOf(panel.section) : store.get("setPage", "look"));
+  $("#setQ").oninput = e => setSearch(e.target.value);
   renderUpdBox();
   renderPhoneBox();
   renderCopiesBox();
@@ -8694,6 +8743,7 @@ async function renderSettingsPanel() {
    running, and which copy plays a save folder when more than one could. Adding uses Windows' folder picker only;
    removing only takes a copy off the list. Nothing here touches the game's files. */
 const packWords = packs => { const n = (packs || []).filter(p => p !== "BASE").length;
+$("#dBody").addEventListener("click", e => { const b = e.target.closest("[data-set-page]"); if (b && panel?.kind === "settings") setShowPage(b.dataset.setPage); });
   return (packs || []).includes("BASE") ? `base game${n ? ` + ${n} pack${n === 1 ? "" : "s"}` : " only"}` : n ? `${n} pack${n === 1 ? "" : "s"}` : "no packs found"; };
 async function renderCopiesBox(r) {
   const box = $("#copiesBox");
@@ -9343,7 +9393,7 @@ $("#dBody").addEventListener("click", async e => {
   } catch (err) { toast(err.message, true); }
 });
 $("#settingsBtn").onclick = () => openPanel({kind: "settings"});
-$("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-set-jump]"); if (j) $("#" + j.dataset.setJump)?.scrollIntoView({block: "start", behavior: "smooth"}); });
+$("#dBody").addEventListener("click", e => { const j = e.target.closest("[data-set-jump]"); if (j) { setShowPage(setPageOf(j.dataset.setJump)); $("#" + j.dataset.setJump)?.scrollIntoView({block: "start", behavior: "smooth"}); } });
 $("#dBody").addEventListener("change", e => {
   if (panel?.kind !== "settings" || e.target.id !== "dataCopies") return;
   const t = e.target;
@@ -11501,14 +11551,25 @@ function renderUpdBanner() {
   if (UPD?.available) chip.title = `Version ${UPD.latest} is ready (you have ${UPD.version}). Click for what's new and to update.`;
   const note = $("#updNote");
   if (!note.querySelector("[data-upd-seen]")) {   // the "didn't start" notice comes first
-    note.hidden = !UPD?.available;
-    note.innerHTML = UPD?.available ? `<span class="ic-slot" data-ic="sparkle" aria-hidden="true"></span><span><b>Version ${esc(UPD.latest)} of the tracker is ready.</b> You have ${esc(UPD.version)}.</span>`
-      + `<button class="btn small primary" type="button" data-upd-pop>See what's new</button>` : "";
+    // (7.64) a banner that's always shown above the table, never folded behind "N more notices", with the update
+    // one click away; Later hides it until the tracker next starts
+    const show = !!UPD?.available && !updLater;
+    note.hidden = !show;
+    note.classList.toggle("upd-bar", show);
+    note.innerHTML = show ? `<span class="ic-slot" data-ic="sparkle" aria-hidden="true"></span><span><b>Version ${esc(UPD.latest)} of the tracker is ready.</b> You have ${esc(UPD.version)}.</span>`
+      + `<button class="btn small primary" type="button" data-upd-now>${UPD.portable ? "Update now" : "Download"}</button>`
+      + `<button class="btn small" type="button" data-upd-pop>What's new</button>`
+      + `<button class="btn link small" type="button" data-upd-later title="Hide this until the tracker next starts">Later</button>` : "";
     drawIcons(note);
   }
   if (UPD?.available && !updPopped && calm()) { updPopped = true; showUpdPopup(); }
 }
-$("#updNote").addEventListener("click", e => { if (e.target.closest("[data-upd-pop]")) showUpdPopup(); });
+let updLater = false;   // "Later" on the update banner: hidden until the tracker next starts (7.64)
+$("#updNote").addEventListener("click", e => {
+  if (e.target.closest("[data-upd-pop]")) showUpdPopup();
+  if (e.target.closest("[data-upd-now]")) updAction(UPD?.portable ? "install-now" : "page");
+  if (e.target.closest("[data-upd-later]")) { updLater = true; renderUpdBanner(); toast("The Update ready button in the top bar brings it back."); }
+});
 setTimeout(() => UPD && renderUpdBanner(), 125e3);   // the first calm moment after the tracker starts
 async function showUpdPopup() {
   if (!UPD?.available || $("#ask").open) return;
@@ -11519,7 +11580,7 @@ async function showUpdPopup() {
     ok: UPD.portable ? "Update now" : "Download", no: "Not now"});
   if (yes) updAction(UPD.portable ? "install-now" : "page");
 }
-$("#updChip").onclick = () => showUpdPopup();
+$("#updChip").onclick = () => { updLater = false; renderUpdBanner(); showUpdPopup(); };
 /* Update errors in plain words: no internet is the usual reason. */
 const updErrorText = e => /reach|connect|network|offline|urlopen|timed? ?out|getaddrinfo|resolve|11001|10060|10061/i.test(String(e))
   ? "Couldn't reach GitHub to check for a new version. Check you're online, then try again." : String(e);
@@ -11789,7 +11850,8 @@ $("#rail").addEventListener("click", e => {
 /* One notice at a time, with "N more" to see the rest. */
 function noticesUpdate() {
   const box = $("#notices"), more = $("#noticeMore");
-  const live = [...box.children].filter(el => el !== more && !el.hidden && el.innerHTML.trim());
+  // (7.64) the update banner is always shown, never folded behind "N more notices"
+  const live = [...box.children].filter(el => el !== more && el.id !== "updNote" && !el.hidden && el.innerHTML.trim());
   const all = box.classList.contains("all");
   live.forEach((el, i) => el.classList.toggle("n-later", i > 0 && !all));
   const n = live.length - 1;
