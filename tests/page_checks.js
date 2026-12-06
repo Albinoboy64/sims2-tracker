@@ -1592,6 +1592,25 @@
       await closeAll();
     });
 
+    await check("7.60: TS2 Extender's version says how sure it is, and a Live link that didn't start is flagged", async () => {
+      ok(/the latest release/.test(gmVersionHtml({file_check: "latest", installed: "1.0.0"})), "checked: the latest release");
+      ok(/older or different build/.test(gmVersionHtml({file_check: "different", installed: "1.0.0"})), "checked: another build, whatever its file says");
+      ok(/its file says version <b>1\.0\.0<\/b>/.test(gmVersionHtml({installed: "1.0.0", version_from: "file"})), "not checked: said as the file's number");
+      const base = {install: "x", extender: true, note: {installed: "1.0.0", version_from: "file"}, bridge: {installed: true, live: {seen: Date.now() / 1000 - 60}}};
+      const good = gmStatusHtml(base);
+      ok(/banner good/.test(good) && /Live link on, last heard/.test(good) && /data-cc-jump="ccGm"/.test(good), "a calm line with a way to Game mods: " + good);
+      const silent = gmStatusHtml({...base, bridge: {installed: true, silent: Date.now() / 1000 - 3600}});
+      ok(!/banner good/.test(silent) && /didn't start last time/.test(silent), "a warning when the Live link didn't start: " + silent);
+      ok(/didn't start the last time you played/.test(gmSilentHtml({installed: true, silent: Date.now() / 1000 - 3600})), "and the full warning");
+      eq(gmStatusHtml({install: "x", blocked: "no"}), "", "nothing where it can't be installed");
+      const was = fbState[current];
+      try {
+        fbState[current] = {install: "x", extender: true, bridge: {installed: true, current: true, silent: Date.now() / 1000 - 3600}};
+        eq(liveState(), liveNow?.sims && Object.keys(liveNow.sims).length ? "on" : "setup", "Live needs setting up when the Live link didn't start");
+        ok(/didn't start the last time you played/.test(liveSetupHtml(fbState[current])), "Live's own setup message says so");
+      } finally { fbState[current] = was; }
+    });
+
     await check("7.40: a load order clash offers Load last first, on every file but the one read last", async () => {
       const box = document.createElement("div");
       box.innerHTML = ccFilesHtml({order: ["a.package", "Hair\b.package", "z.package"], files: [], level: "warn"});

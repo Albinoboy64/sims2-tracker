@@ -9,6 +9,7 @@ Read-only: it lists folder contents and reads TS2Extender.ini's text for a versi
 the mod files themselves, and never changes anything. Installing, updating and undoing TS2 Extender (only on the
 owner's click) is modinstall.py; the tracker bridge for TS2 Extender is bridge.py.
 """
+import hashlib
 import os
 import re
 import struct
@@ -327,6 +328,32 @@ def asi_version(state):
     return None
 
 
+_ASI_HASH = {}   # path -> ((mtime_ns, size), SHA-256): the installed TS2 Extender file, hashed once per change
+
+
+def installed_asi(state):
+    """{file name (lower case): SHA-256} of the TS2 Extender program files (.asi) in the game's TSBin (read-only)."""
+    out = {}
+    for f in state.get("mod_files") or []:
+        n = f["name"].lower()
+        if n.endswith(".asi") and "extender" in n and state.get("tsbin"):
+            p = os.path.join(state["tsbin"], f["name"])
+            try:
+                st = os.stat(p)
+                key = (st.st_mtime_ns, st.st_size)
+                got = _ASI_HASH.get(p)
+                if not got or got[0] != key:
+                    h = hashlib.sha256()
+                    with open(p, "rb") as fh:
+                        for chunk in iter(lambda: fh.read(1 << 20), b""):
+                            h.update(chunk)
+                    got = _ASI_HASH[p] = (key, h.hexdigest())
+                out[n] = got[1]
+            except OSError:
+                continue
+    return out
+
+
 def _vt(v):
     return tuple(int(x) for x in re.findall(r"\d+", str(v or ""))[:4]) or (0,)
 
@@ -353,6 +380,18 @@ def note(state, record=None, bridge_version=None, latest=None):
                 break
         if out["installed"] and out["latest"] and _vt(out["latest"]) > _vt(out["installed"]):
             out["kind"] = "update"
+        # 7.60: is the installed file the latest release's? (Its version number alone can't tell builds apart.)
+        want = ((latest or {}).get("asi") or {}).get(extender_zip(state.get("kind") or "") or "")
+        have = installed_asi(state) if want else {}
+        if want and have:
+            same = any(want.get(n) == h for n, h in have.items())
+            out["file_check"] = "latest" if same else "different"
+            if same:
+                out["installed"] = out["latest"] or out["installed"]
+                if out["kind"] == "update":
+                    out["kind"] = None
+            elif out["latest"]:
+                out["kind"] = "update"   # an older (or other) build, whatever its file says
         loaders = state.get("loaders") or []
         if state.get("fixer") and (len(loaders) > 1 or out["kind"] == "update" or not out["installed"]):
             out["kind"], out["loaders"] = "fixer", loaders   # its older TS2 Extender, and maybe two loaders: put it right

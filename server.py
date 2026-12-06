@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.59"
+VERSION = "7.60"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -1852,6 +1852,8 @@ class Handler(BaseHTTPRequestHandler):
         record = self.store.setting(gamemods.record_key(install))
         user_dir = location if location and os.path.isdir(location) else None
         br = bridge.status(user_dir)
+        if br.get("installed"):
+            br["silent"] = self._bridge_silent(user_dir, install)
         latest = self.store.setting("mods_latest")
         state.update(note=gamemods.note(state, record, (br.get("live") or {}).get("ext"), latest), record=record,
                      latest=latest, bridge=br, location=user_dir, fixes=gamemods.FIXES,
@@ -1862,6 +1864,24 @@ class Handler(BaseHTTPRequestHandler):
                      edition=gamemods.edition_name(install),
                      copies=[{"install": c, "name": gamemods.edition_name(c)} for c in copies] if ask_copy else [])
         return state
+
+    def _bridge_silent(self, user_dir, install):
+        """When the game last ran from this install without the Live link starting (no "game_started" line from it),
+        or None. That's what an older TS2 Extender, or one that doesn't load, looks like (7.60: a friend's copy said
+        1.0 and wasn't; nothing told them the Live link never ran). Only runs that started after the Live link was
+        added, and at least 2 minutes ago (the game takes a while to load it)."""
+        try:
+            added = os.path.getmtime(bridge.script_path(user_dir))
+        except OSError:
+            return None
+        runs = [s for s in self.store.game_runs_since(added + 5, install) if time.time() - s > 120]
+        if not runs:
+            return None
+        last = runs[-1]
+        started = [e.get("t") for e in bridge.read_sessions(user_dir) if e.get("event") == "game_started"]
+        if any(isinstance(t, (int, float)) and t >= last - 60 for t in started):
+            return None
+        return last
 
     def _games_state(self):
         games = games_list(self.store)
@@ -1933,10 +1953,19 @@ class Handler(BaseHTTPRequestHandler):
         mi = self.app.modinstall
         if action == "latest":
             try:
-                self.store.set_setting("mods_latest", modinstall.latest_release())
+                latest = modinstall.latest_release()
             except Exception as e:  # noqa: BLE001
                 log.info("TS2 Extender version check failed: %s", e)
                 return self._send(502, {"error": "Couldn't reach GitHub to check TS2 Extender's latest version. Are you online?"})
+            # 7.60: with TS2 Extender installed, the release's own program file too (from the author's GitHub release,
+            # checked against GitHub's checksum), so the tracker can say whether the installed file is that release's
+            ed = gamemods.extender_zip(state.get("kind") or "")
+            if state.get("extender") and ed and mi:
+                try:
+                    latest["asi"] = {ed: mi.release_asi(latest, ed)}
+                except Exception as e:  # noqa: BLE001
+                    log.info("Couldn't read TS2 Extender's release file to compare: %s", e)
+            self.store.set_setting("mods_latest", latest)
             return self._send(200, self._first_born(hood))
         if action == "show":   # "Show me how": the unpacked files, to copy by hand
             plan = mi.plans.get(str(body.get("plan") or ""))

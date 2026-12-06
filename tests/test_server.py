@@ -46,6 +46,29 @@ class ServerTests(TempCase):
         self.store.set_setting("last_visits", {"a": {"until": t.time() - 3 * 86400}, "b": {"until": t.time() - 60}, "c": "junk"})
         self.assertEqual(sorted(server.App(self.store, None).last_visit), ["b"])
 
+    def test_a_live_link_that_didnt_start_is_noticed(self):
+        """7.60: the game ran after the Live link was added, but the Live link never wrote its "game_started" line
+        (an older TS2 Extender, or one that doesn't load): the page says so."""
+        import server
+        import bridge
+        import time as t
+        user = os.path.join(self.tmp, "Docs")
+        os.makedirs(os.path.join(user, "Lua"))
+        bridge.install(user)
+        added = os.path.getmtime(bridge.script_path(user))
+        os.utime(bridge.script_path(user), (added - 3600, added - 3600))
+        app = server.App(self.store, None)
+        h = server.Handler.__new__(server.Handler)
+        h.server = type("S", (), {"app": app})()
+        self.assertIsNone(h._bridge_silent(user, None), "the game hasn't run since")
+        start = t.time() - 1800
+        self.store.game_seen(start)
+        self.assertEqual(h._bridge_silent(user, None), round(start))
+        os.makedirs(os.path.join(user, "TS2Tracker"), exist_ok=True)
+        with open(os.path.join(user, "TS2Tracker", "session.jsonl"), "w") as f:
+            f.write(json.dumps({"t": start + 20, "up": 0, "event": "game_started"}) + "\n")
+        self.assertIsNone(h._bridge_silent(user, None), "it started that time")
+
     def test_ping(self):
         code, body = self.req("GET", "/api/ping")
         self.assertEqual((code, body["app"]), (200, "sims2-tracker"))

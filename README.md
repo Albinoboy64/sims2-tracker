@@ -472,6 +472,17 @@ shows its description, and Lots shows the neighbourhood's own story.
   tried with, **Also add the Live link** starts unticked, so TS2 Extender can be
   tried on its own first; add the Live link later from Game mods. A copy without Mansion & Garden's program (Sims2EP9.exe)
   can't have it; for the First-Born fix, Sims2RPC works there.
+  **Which version is installed** (since 7.60): the version number inside TS2
+  Extender's file can say 1.0 on an older build (found on a friend's copy, where the
+  Live link never ran), so **Check for the latest version** also fetches the latest
+  release's own file (from the author's GitHub release, checked against GitHub's
+  checksum) and compares it with the installed one: Game mods then says "the latest
+  release" or "an older or different build", with Update. Until it has checked, it
+  says "its file says 1.0" rather than stating it. If the Live link is in but didn't
+  start the last time the game ran, Game mods, Live and the line at the top of
+  Custom content say so: usually an older TS2 Extender, or one that isn't loading.
+  That line, above the findings, shows TS2 Extender's state and the Live link's at a
+  glance, with a link down to Game mods.
   **Recommended fixes:** Game mods also links to the fixes most players use,
   picked from the Mod The Sims essential mods list for your copy of the game:
   Object Limit Fix and Sim Shadow Fix (Ultimate Collection and disc copies),

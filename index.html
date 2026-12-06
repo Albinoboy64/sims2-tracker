@@ -2084,6 +2084,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.60", ["TS2 Extender's version is checked properly: Check for the latest version now compares the installed file with the latest release's, so an older build whose file says 1.0 is no longer taken for the current one.",
+            "If the Live link didn't start the last time you played, Custom content, Game mods and Live say so. This usually means an older TS2 Extender.",
+            "Custom content starts with one line about TS2 Extender and the Live link, above the findings, with a link to Game mods."],
+    [{at: "#ccBtn", title: "TS2 Extender at a glance", text: "Custom content now starts with one line about TS2 Extender and the Live link: which version, whether it's the latest, and when the Live link last heard from the game."}]],
   ["7.59", ["Saves are read straight away while you play: the tracker still gives the game priority, but no longer reads your saves at the lowest priority, which made big neighbourhoods show up minutes late on some PCs.",
             "tracker.log says when a save took a long time to read, or changed while it was being read."],
     []],
@@ -4322,7 +4326,7 @@ function liveHtml(s) {
 function liveState() {
   if (liveNow?.sims && Object.keys(liveNow.sims).length) return "on";
   const st = fbState[current], br = st?.bridge;
-  if (st && st.install && (st.blocked || !st.extender || !br?.installed || br.current === false)) return "setup";
+  if (st && st.install && (st.blocked || !st.extender || !br?.installed || br.current === false || br.silent)) return "setup";   // (7.60: or it didn't start last time)
   return gameOpen ? "wait" : "off";
 }
 /* The top bar's jump button (7.40): opens the household being played, switching neighbourhood first if needed. */
@@ -4359,6 +4363,7 @@ function liveSetupHtml(st) {   // what's missing for Live on this copy of the ga
     + `<p><button class="btn small primary" data-gm="manage">Open Game mods</button></p>`;
   if (!br?.installed) return `<p><b>To turn it on:</b> add the Live link, then start the game (or restart it, if it's open). The game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Add the Live link</button></p>`;
   if (br.current === false) return `<p><b>A newer Live link is ready.</b> Update it, then restart the game: the game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Update the Live link</button></p>`;
+  if (br.silent) return gmSilentHtml(br) + `<p><button class="btn small primary" data-gm="manage">Open Game mods</button></p>`;
   return "";
 }
 /* Live (7.49): the turn so far, each Sim's aspiration meter, and what changed since the last save. */
@@ -5373,7 +5378,7 @@ function ccEmpty(st) {
   return `<div class="banner good">✅ <div><b>No custom content in this game.</b> There's no Downloads folder in ${esc(st.game)}, so nothing to check.</div></div>`
     + `<p class="hint">Custom content (.package files, often downloaded as .zip or .rar) goes in a folder called <b>Downloads</b> here: <code>${esc(st.folder)}</code>. Once there's some, this page checks it all, says what each file is, and helps you tidy and update it safely.</p>`
     + `<p><button class="btn small" type="button" data-cc-tour>Take the custom content tour</button></p>`
-    + ccGameModsHtml(st.game_mods);   // mods next to the game's program are there with or without a Downloads folder
+    + gmStatusHtml(st.game_mods) + ccGameModsHtml(st.game_mods);   // mods next to the game's program are there with or without a Downloads folder
 }
 document.addEventListener("click", e => { if (e.target.closest("[data-cc-tour]")) { $("#ccClose")?.click(); startTour("cc"); } });
 function renderCc() {
@@ -5395,7 +5400,7 @@ function renderCc() {
     + (r.findings.some(f => f.order?.length > 1) ? `<button class="btn small" data-cc-order title="Pick a winner for each clash; the tracker renames the fewest files">Load order</button>` : "")
     + `<span class="cc-jumps">${jumps.map(([id, t]) => `<button class="btn link small" data-cc-jump="${id}">${t}</button>`).join("")}</span>`
     + `<small class="hint">${st.finished ? `Last checked ${esc(when(st.finished))}${took > 1 ? ` (took ${took < 90 ? took + " seconds" : Math.round(took / 60) + " minutes"})` : ""}` : ""}</small></div>`;
-  html += ccAskBackupHtml() + ccModsHtml() + ccUpdatesHtml() + `<div class="tiles" id="ccFind" role="group" aria-label="Show">`
+  html += gmStatusHtml(st.game_mods) + ccAskBackupHtml() + ccModsHtml() + ccUpdatesHtml() + `<div class="tiles" id="ccFind" role="group" aria-label="Show">`
     + `<button type="button" class="tile" data-ccf="all" aria-pressed="${ccFilter === "all"}"><b>Files in Downloads</b><span>${r.packages.toLocaleString()}</span><small>packages · ${size(r.size)}${r.files > r.packages ? ` · ${r.files - r.packages} other files` : ""}</small></button>`
     + `<button type="button" class="tile" data-ccf="problem" aria-pressed="${ccFilter === "problem"}"><b>Problems</b><span>${c.problem || 0}</span><small>stop things working</small></button>`
     + `<button type="button" class="tile" data-ccf="note" aria-pressed="${ccFilter === "note"}"><b>Worth a look</b><span>${c.note || 0}</span><small>may slow the game or look odd</small></button>`
@@ -8378,6 +8383,33 @@ function ccGameModsHtml(gm) {
     + gmManageHtml(gm) + gmRecommendedHtml(gm)
     + `<p class="hint">Listed from <code>${esc(gm.tsbin || "")}</code>: the tracker only reads the file names there, except when you ask it to install, update or undo TS2 Extender.</p></section>`;
 }
+/* TS2 Extender's installed version, as surely as the tracker knows it (7.60: a self-installed older build's file
+   also says 1.0, so the number alone misled; checking the file against the latest release's settles it). */
+function gmVersionHtml(n) {
+  if (n.file_check === "latest") return `Installed: version <b>${esc(n.installed)}</b>, the latest release.`;
+  if (n.file_check === "different") return `<b>Installed: an older or different build.</b> ${n.installed ? `Its file says ${esc(n.installed)}, but it` : "It"} isn't the latest release's file.`;
+  if (!n.installed) return "Installed (the tracker can't tell which version).";
+  if (n.version_from === "tracker") return `Installed: version <b>${esc(n.installed)}</b> (installed by the tracker).`;
+  return `Installed: its file says version <b>${esc(n.installed)}</b>. Check for the latest version to be sure it's that release.`;
+}
+/* The Live link didn't start the last time the game ran (7.60). */
+function gmSilentHtml(br) {
+  return br?.installed && br.silent ? `<div class="banner" role="alert">⚠ <div><b>The Live link didn't start the last time you played</b> (${esc(when(br.silent))}). This usually means TS2 Extender is an older version, or isn't loading. Check for the latest version and update it, then restart the game.</div></div>` : "";
+}
+/* One line at the top of Custom content: TS2 Extender and the Live link, so they aren't lost below the findings. */
+function gmStatusHtml(gm) {
+  if (!gm?.install || gm.blocked) return "";
+  const n = gm.note || {}, br = gm.bridge || {};
+  const ext = !gm.extender ? "TS2 Extender: not installed"
+    : n.file_check === "latest" ? `TS2 Extender ${esc(n.installed)} (latest)`
+    : n.file_check === "different" ? "TS2 Extender: an older or different build"
+    : n.installed ? `TS2 Extender: its file says ${esc(n.installed)}` : "TS2 Extender: version unknown";
+  const live = !gm.extender ? "" : !br.installed ? " · Live link off"
+    : br.silent ? " · Live link didn't start last time"
+    : br.live?.seen ? ` · Live link on, last heard ${esc(when(br.live.seen))}` : " · Live link on, not heard from the game yet";
+  const warn = gm.extender && (n.file_check === "different" || n.kind === "update" || br.silent);
+  return `<div class="banner${warn ? "" : " good"} gm-status" role="${warn ? "alert" : "status"}">${warn ? "⚠" : "🎮"} <div>${ext}${live}. <button class="btn link small" type="button" data-cc-jump="ccGm">Game mods</button></div></div>`;
+}
 /* TS2 Extender: what the tracker can do for this game (install, update, undo, the bridge). */
 function gmManageHtml(gm) {
   if (!gm?.install || !gm.location) return "";
@@ -8389,11 +8421,11 @@ function gmManageHtml(gm) {
       Without it there's no Live link (no live needs or game events) for this game. For the First-Born fix, Sims2RPC works with other copies.</div></div>`;
   } else if (gm.extender) {
     if (gm.warn) h += `<div class="banner" role="status">⚠ <div>${esc(gm.warn)}</div></div>`;
-    h += `<p>Installed${n.installed ? `: version <b>${esc(n.installed)}</b>${n.version_from === "tracker" ? " (installed by the tracker)" : ""}` : " (the tracker can't tell which version)"}.`
+    h += `<p>${gmVersionHtml(n)}`
       + (gm.latest ? ` Latest: ${esc(gm.latest.version)} <small class="hint">(checked ${esc(when(gm.latest.checked))})</small>.` : "") + `</p>`
       + `<p>${b("latest", "Check for the latest version")} ${n.kind === "update" ? b("doit", `⬆ Update to ${esc(n.latest)}…`) : ""}
          <details style="display:inline-block"><summary class="btn small">More</summary> ${b("doit", "Reinstall the latest…")}</details></p>`;
-    h += `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.restart ? `<b>Restart the game to finish updating.</b> The game is still using the older Live link. The new one starts the next time you start the game. ` : ""}${br.current === false ? `<b>A newer Live link comes with this tracker.</b> ${b("bridge-on", "Update the Live link")} Then restart the game: it only loads the Live link when it starts. ` : ""}${b("bridge-off", "Turn off")}`
+    h += gmSilentHtml(br) + `<p><b>Live link:</b> ${br.installed ? `on${br.live?.seen ? `, last heard from the game ${esc(when(br.live.seen))}` : ", not heard from the game yet"}. ${br.restart ? `<b>Restart the game to finish updating.</b> The game is still using the older Live link. The new one starts the next time you start the game. ` : ""}${br.current === false ? `<b>A newer Live link comes with this tracker.</b> ${b("bridge-on", "Update the Live link")} Then restart the game: it only loads the Live link when it starts. ` : ""}${b("bridge-off", "Turn off")}`
       : `off. ${b("bridge-on", "Add the Live link")}`}
       <br><small class="hint">A small read-only script (TS2Tracker.lua) for TS2 Extender: the tracker shows where you're playing right now and, for the Sims on that lot, their needs, mood, skills and relationships as you play; you can also type <code>trackernote</code> and a note in the cheat console (Ctrl+Shift+C) to add it to that household's notes.</small></p>`;
   } else {

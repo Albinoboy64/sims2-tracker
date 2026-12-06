@@ -131,6 +131,27 @@ class InstallAndUndo(Base):
         self.assertEqual(self.tree(), before)
         self.assertTrue(inst.backups_list()[0]["undone"])
 
+    def test_the_installed_file_is_checked_against_the_latest_release(self):
+        """7.60 (a friend's copy): a self-installed older build's file also says 1.0, so the tracker said 1.0 and the
+        Live link never ran. Checking the installed file against the latest release's own file settles it."""
+        fake = Fake({"LC": make_zip(LC_FILES)})
+        inst = self.installer(fake)
+        latest = modinstall.latest_release(fake)
+        latest["asi"] = {"LC": inst.release_asi(latest, "LC")}
+        self.assertEqual(latest["asi"]["LC"], {"ts2extender.asi": hashlib.sha256(b"asi-1.0").hexdigest()})
+        self.write(os.path.join(self.tsbin, "TS2Extender.asi"), b"asi-1.0")   # the release's file, put in by hand
+        gamemods._cache.clear()
+        st = gamemods.scan(self.install)
+        n = gamemods.note(st, None, None, latest)
+        self.assertEqual((n["file_check"], n["kind"], n["installed"]), ("latest", None, latest["version"]))
+        self.write(os.path.join(self.tsbin, "TS2Extender.asi"), b"asi-an-older-build")   # same number, other file
+        os.utime(os.path.join(self.tsbin, "TS2Extender.asi"), (time.time() + 5, time.time() + 5))
+        gamemods._cache.clear()
+        n = gamemods.note(gamemods.scan(self.install), None, "1.0.0", latest)
+        self.assertEqual((n["file_check"], n["kind"]), ("different", "update"), "an older build is offered the update")
+        self.assertNotIn("file_check", gamemods.note(gamemods.scan(self.install), None, "1.0.0", {"version": "1.0.0"}),
+                         "not checked until the latest release's file is known")
+
     def test_sims2rpc_set_aside_and_restored(self):
         for n in ("Sims2RPC.exe", "Sims2RPCSettings.exe", "config.txt"):
             self.write(os.path.join(self.tsbin, n), n.encode())

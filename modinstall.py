@@ -225,6 +225,34 @@ def game_root_ok(root):
 class Installer:
     """Getting ready (download, check, unpack, list the changes), then doing it (here or elevated), and Undo."""
 
+    def _download(self, asset):
+        """The release zip in the tracker's own downloads folder, fetched from the author's GitHub release only if it
+        isn't there yet, and refused unless it matches the size and SHA-256 GitHub publishes for it."""
+        os.makedirs(os.path.join(self.root, "downloads"), exist_ok=True)
+        zpath = os.path.join(self.root, "downloads", asset["name"])
+        if not (os.path.isfile(zpath) and os.path.getsize(zpath) == asset["size"] and sha256(zpath) == asset["sha256"]):
+            data = (self.fetch or _get)(asset["url"], MAX_ZIP)
+            if len(data) != asset["size"] or hashlib.sha256(data).hexdigest() != asset["sha256"]:
+                raise ValueError("The download doesn't match the checksum GitHub publishes for it, so it wasn't used. "
+                                 "Nothing in your game was changed. Try again later.")
+            safefile.write_bytes(zpath, data)
+        return zpath
+
+    def release_asi(self, release, ed):
+        """{file name (lower case): SHA-256} of the TS2 Extender program files (.asi) in the latest release's download
+        for one edition, so the tracker can tell whether the installed file is that release's (7.60: a self-installed
+        older build's file also says 1.0, so its version number alone misled). Fetched only when the owner asks."""
+        asset = (release.get("assets") or {}).get(ed)
+        if not asset or asset["size"] > MAX_ZIP:
+            return {}
+        out = {}
+        with zipfile.ZipFile(self._download(asset)) as z:
+            for i in z.infolist():
+                name = i.filename.replace("\\", "/").rsplit("/", 1)[-1]
+                if name.lower().endswith(".asi") and not i.is_dir() and i.file_size <= MAX_ZIP:
+                    out[name.lower()] = hashlib.sha256(z.read(i)).hexdigest()
+        return out
+
     def __init__(self, data_dir, fetch=None, elevate=None):
         self.data_dir = data_dir
         self.root = os.path.join(data_dir, STAGING)
@@ -276,14 +304,7 @@ class Installer:
         game_root = os.path.dirname(tsbin)
         if not os.path.isdir(user_dir or ""):
             raise ValueError("The game's Documents folder wasn't found.")
-        os.makedirs(os.path.join(self.root, "downloads"), exist_ok=True)
-        zpath = os.path.join(self.root, "downloads", asset["name"])
-        if not (os.path.isfile(zpath) and os.path.getsize(zpath) == asset["size"] and sha256(zpath) == asset["sha256"]):
-            data = (self.fetch or _get)(asset["url"], MAX_ZIP)
-            if len(data) != asset["size"] or hashlib.sha256(data).hexdigest() != asset["sha256"]:
-                raise ValueError("The download doesn't match the checksum GitHub publishes for it, so it wasn't used. "
-                                 "Nothing in your game was changed. Try again later.")
-            safefile.write_bytes(zpath, data)
+        zpath = self._download(asset)
         staging = os.path.join(self.root, "staging", f"{asset['version']}-{ed}")
         files = unpack(zpath, staging)
         self.tidy(keep={(asset["version"], ed)})
