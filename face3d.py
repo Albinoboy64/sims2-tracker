@@ -96,7 +96,7 @@ BROW_STYLES = ["combed", "bushy", "tweased"]   # the game picks one at birth; it
 # The eye colours' face textures, by the colour's name in the game's catalog.
 EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
 SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
-INDEX_VERSION = 10   # 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
+INDEX_VERSION = 11   # 11: bottoms (outfit 16), for the whole body; 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16, 5: 32}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder, baby
 # Outfit categories: the catalog's "category" bits (everyday parts carry 1, 2 and 4) and the keys of a Sim's
@@ -505,8 +505,8 @@ def _scan_packages(jobs, owner=None, total=None):
     Custom content keeps everything that could be a Sim's part (its names follow no pattern), and its
     materials and shapes by type and instance too, as its own references often give no group.
     Module-level, so helper processes can run it."""
-    keep_mesh = re.compile(r"(face|hair|arch|mask|mod|body|top)")
-    keep_tex = re.compile(r"(face|hair|eye|brow|body|top)")
+    keep_mesh = re.compile(r"(face|hair|arch|mask|mod|body|top|bottom)")
+    keep_tex = re.compile(r"(face|hair|eye|brow|body|top|bottom)")
     found = {}
     for n, (path, cc) in enumerate(jobs):
         if owner is not None:
@@ -576,8 +576,8 @@ def _scan_packages(jobs, owner=None, total=None):
                         gzps["%08x:%08x" % (g, i)] = [bare(hname), 0, fam.lower(), ages, ovr]
                     elif "skin" in s:
                         pr = gz_props(head)
-                        if pr.get("outfit") in (4, 8) and isinstance(pr.get("name"), str):
-                            # [name, package, ages, gender bits, category bits, 4 top / 8 body, flags, shape idx, material idx]
+                        if pr.get("outfit") in (4, 8, 16) and isinstance(pr.get("name"), str):
+                            # [name, package, ages, gender bits, category bits, 4 top / 8 body / 16 bottom, flags, shape idx, material idx]
                             # every material the part gives a mesh group ("override<N>subset" -> its material)
                             mats = [[str(pr.get("override%dsubset" % k, "")).lower(), pr.get("override%dresourcekeyidx" % k)]
                                     for k in range(min(int(pr.get("numoverrides", 0) or 0), 16))]
@@ -603,7 +603,7 @@ def _scan_packages(jobs, owner=None, total=None):
                     tex.setdefault(name, loc)
                     if cc:   # also by group: recolours often all use one name, each in its own group
                         tex["%08x:%s" % (g, name)] = loc
-                elif t in (T_SHPE, T_TXMT) and (cc or re.search(r"hair|body|top", name)):
+                elif t in (T_SHPE, T_TXMT) and (cc or re.search(r"hair|body|top|bottom", name)):
                     tgi["%08x:%08x:%08x" % (t, g, i)] = loc
                     if t == T_TXMT:   # by name too: a shape names each mesh group's material ("..._txmt" left off)
                         txmt[name] = loc
@@ -1536,7 +1536,7 @@ def character_info(charfile):
                 cat, part = int(lk) >> 16, int(lk) & 0xFFFF
             except (TypeError, ValueError):
                 continue
-            if part not in (1, 4, 8):
+            if part not in (1, 4, 8, 16):
                 continue
             e = aged.get("le%d_0" % k)
             if isinstance(e, int) and 0 <= e < len(refs) and refs[e]:
@@ -2563,6 +2563,8 @@ class Planner:
             out = []
             for k, v in self.install.idx.get("outfits", {}).items():
                 name, ages, gender, category, flags = v[0], v[2] or 0, v[3] or 0, v[4] or 0, v[6] or 0
+                if v[5] not in (4, 8):   # a bottom (16) goes with a top in the whole body (bottom_for)
+                    continue
                 # adults: adult parts only (young-adult-only clothes are for university)
                 if (ages & (8 if age == 3 else AGE_BITS[age]) and (not gender or gender & GENDER_BITS[sex]) and category & bit
                         and not flags & 1 and name[:1] == letter and not name.startswith("casie_")
@@ -2570,6 +2572,32 @@ class Planner:
                     out.append((name, k))
             cache[key] = [k for _, k in sorted(out)]
         return cache[key]
+
+    def bottom_for(self, top_key, age, sex):
+        """A bottom (trousers, skirt, shoes: catalog outfit 16) to go with a top in the whole body, as
+        Create-a-Sim would offer it: same age and sex, sharing one of the top's categories (everyday, formal...),
+        no hidden, costume or CAS-only parts. Picked by the top's own key, so the same top always gets the same
+        bottom (no dice: the outfits and children picked stay exactly as they were). None if there's none."""
+        top = self.install.idx.get("outfits", {}).get(top_key)
+        if not top:
+            return None
+        key = (age, sex, top[4] or 0)
+        cache = self.__dict__.setdefault("_bottoms", {})
+        if key not in cache:
+            letter, out = "pctaeb"[age], []
+            for k, v in self.install.idx.get("outfits", {}).items():
+                name, ages, gender, category, flags = v[0], v[2] or 0, v[3] or 0, v[4] or 0, v[6] or 0
+                if (v[5] == 16 and ages & (8 if age == 3 else AGE_BITS[age]) and (not gender or gender & GENDER_BITS[sex])
+                        and category & (top[4] or 1) and not flags & 1 and name[:1] == letter and not name.startswith("casie_")
+                        and not OUTFIT_BAD.search(name) and "naked" not in name):
+                    out.append((name, k))
+            cache[key] = [k for _, k in sorted(out)]
+        options = cache[key]
+        # one in the top's colour where the game has one ("aftopsweaterset_blue" with "..._blue" trousers)
+        colour = top[0].rsplit("_", 1)[-1] if "_" in top[0] else ""
+        same = [k for k in options if colour and self.install.idx["outfits"][k][0].rsplit("_", 1)[-1] == colour]
+        options = same or options
+        return options[zlib.crc32(top_key.encode()) % len(options)] if options else None
 
     def skin_body(self, guid, age, sex):
         """The bare-body texture of a custom skin tone (its own "...topnaked..." or "...bodynaked..." part for this
@@ -2593,32 +2621,47 @@ class Planner:
             cache[key] = found
         return cache[key]
 
-    def body(self, okey, age, sex, tone, head, skin_guid=""):
+    def body(self, okey, age, sex, tone, head, skin_guid="", bottom=None):
         """Neck and shoulders for one outfit: the outfit's own mesh (whole outfit or top), kept from the
         chest up, and its texture painted over the game's bare-skin body texture of this age and skin tone
-        (the outfit texture is see-through where skin shows, e.g. at the neck). None if it can't be made."""
+        (the outfit texture is see-through where skin shows, e.g. at the neck). None if it can't be made.
+        For the whole body (self._whole, the bigger view's Whole body) nothing is cut off, and a top comes with a
+        bottom: `bottom` (the Sim's own saved one) or one picked for it (bottom_for)."""
         v = self.install.idx.get("outfits", {}).get(okey)
         if not v or not head or not head.v:
             return None
+        whole = bool(self.__dict__.get("_whole"))
         zs = [p[2] for p in head.v]
-        cut = min(zs) - 1.6 * (max(zs) - min(zs))   # from the chest up: the rest is out of the picture
+        cut = -1e9 if whole else min(zs) - 1.6 * (max(zs) - min(zs))   # from the chest up: the rest is out of the picture
         turns = self.__dict__.get("_turns")
-        ck = (okey, age, sex, round(cut, 3), repr(turns))
         cache = self.__dict__.setdefault("_bodies", {})
-        made = cache.get(ck, cache)   # (the cache itself stands for "not there": None means it couldn't be made)
-        if made is cache:
-            try:
-                made = self._body_mesh(v, okey, cut, turns)
-            except Exception as e:  # noqa: BLE001 - an odd outfit (often custom content): another one is used
-                log.info("3D faces: outfit %s couldn't be shown: %s", v[0], e)
-                made = None
-            cache[ck] = made
-            # Kept in a local, and the oldest dropped from a copy of the keys, so another request using the
-            # cache at the same time can't make this one fail.
-            for old in list(cache)[:-60]:
-                cache.pop(old, None)
+
+        def made_for(key):
+            ck = (key, age, sex, round(cut, 3), repr(turns))
+            made = cache.get(ck, cache)   # (the cache itself stands for "not there": None means it couldn't be made)
+            if made is cache:
+                ov = self.install.idx.get("outfits", {}).get(key)
+                try:
+                    made = self._body_mesh(ov, key, cut, turns) if ov else None
+                except Exception as e:  # noqa: BLE001 - an odd outfit (often custom content): another one is used
+                    log.info("3D faces: outfit %s couldn't be shown: %s", ov[0] if ov else key, e)
+                    made = None
+                cache[ck] = made
+                # Kept in a local, and the oldest dropped from a copy of the keys, so another request using the
+                # cache at the same time can't make this one fail.
+                for old in list(cache)[:-60]:
+                    cache.pop(old, None)
+            return made
+        made = made_for(okey)
         if not made:
             return None
+        under = None
+        if whole and v[5] == 4:   # a top: its bottom (trousers, skirt, shoes) too
+            for bkey in [k for k in (bottom, self.bottom_for(okey, age, sex)) if k]:
+                low = made_for(bkey)
+                if low:
+                    made, under = list(made) + list(low), bkey
+                    break
         pfx = {0: "pu", 1: "cu", 2: "t" + sex, 3: "a" + sex, 4: "e" + sex}[age]
         skin_tex = self.skin_body(skin_guid, age, sex) or "%sbodynaked-nude-s%d" % (pfx, max(1, min(4, tone)))
         parts = []
@@ -2628,7 +2671,13 @@ class Planner:
                 tex = self._layers([cloth]) or tex   # no bare skin for this age and tone: the outfit alone
             if tex:
                 parts.append({"mesh": mesh, "tex": tex})
-        return {"parts": parts, "outfit": v[0]} if parts else None
+        out = {"parts": parts, "outfit": v[0]} if parts else None
+        if out and whole:
+            out["whole"] = True
+            if under:
+                out["bottom"] = self.install.idx["outfits"][under][0]
+                out["own_bottom"] = under == bottom
+        return out
 
     def _body_mesh(self, v, okey, cut, turns=None):
         pi, g, i = v[1], *okey.split(":")
@@ -2688,22 +2737,28 @@ class Planner:
 
     # -- children
     def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None, outfit="everyday", oseed=0, pose="",
-                 carrier=None, pin="", twins=False, copy_of=None):
+                 carrier=None, pin="", twins=False, copy_of=None, whole=False):
+        """The children (and their parents beside them). whole: every outfit head to toe, for the bigger view's
+        Whole body (the same children and outfits; see body)."""
         # one family at a time: two quick clicks never build the same caches at once or share the progress bar
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
                 self._turns = self.head_poses().get(pose) if pose else None
+                self._whole = bool(whole)
                 return self._children(file_a, file_b, genes_a, genes_b, seed, sex, style, outfit, oseed, carrier, pin, twins,
                                       copy_of)
             finally:
                 self.job = None
+                self._whole = False
 
-    def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose=""):
+    def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose="", whole=False):
         """One adult or elder Sim's own face as the game saved it, for the 3D Faces view: made by the same code as
-        the parents beside the Baby Planner's children (_parent_face), so it looks the same in both places."""
+        the parents beside the Baby Planner's children (_parent_face), so it looks the same in both places.
+        whole: their outfit head to toe (see children)."""
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
                 self._turns = self.head_poses().get(pose) if pose else None
+                self._whole = bool(whole)
                 self.job = {"pct": 5, "text": "Reading the game's 3D files"}
                 game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(charfile)))))
                 self.install.ready(os.path.join(game, "Downloads"))
@@ -2721,6 +2776,7 @@ class Planner:
                         "portrait": self.portrait(game)}
             finally:
                 self.job = None
+                self._whole = False
 
     def _load_parent(self, f, genes, rig):
         try:
@@ -3090,7 +3146,9 @@ class Planner:
             rng = orng or random.Random(seed)
             keys += [choices[rng.randrange(len(choices))]] if choices else []
             for okey in keys:
-                entry["body"] = self.body(okey, age, sex, tone, href, P.get("skin_guid", "")) if okey else None
+                # (their own saved bottom with their own top, for the whole body)
+                low = next((t.get(16) for t in tries if t and t.get(4) == okey and t.get(16)), None)
+                entry["body"] = self.body(okey, age, sex, tone, href, P.get("skin_guid", ""), bottom=low) if okey else None
                 if entry["body"]:
                     entry["body"]["own"] = okey in keys[:2]
                     break

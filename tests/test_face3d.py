@@ -225,6 +225,48 @@ class Face3dTests(unittest.TestCase):
             self.assertEqual(p.outfit_choices(1, "m", "everyday"), ["a:4"])
             self.assertEqual(p.outfit_choices(3, "m", "everyday"), [], "adults don't get young-adult-only clothes")
 
+    def test_whole_body_adds_a_bottom_and_keeps_everything_else(self):
+        # 7.68: the bigger view's Whole body. Bottoms (catalog outfit 16) are in the index but never picked as an
+        # outfit; a top gets its own saved bottom, or one picked by the top itself (no dice, so the children and
+        # outfits picked don't change); nothing is cut off; without Whole body, nothing changes at all.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = face3d.Planner(d)
+            p.install.idx = {"outfits": {
+                "a:1": ["aftopshirt_blue", 0, 8, 1, 7, 4, 0, 1, 2],
+                "a:2": ["afbottomjeans_blue", 0, 8, 1, 7, 16, 0, 1, 2],
+                "a:3": ["afbottomskirt_red", 0, 8, 1, 7, 16, 0, 1, 2],
+                "a:4": ["afbottomgown_black", 0, 8, 1, 32, 16, 0, 1, 2],      # formal only
+                "a:5": ["afbottomnpcthing_red", 0, 8, 1, 7, 16, 1, 1, 2],     # hidden from Create-a-Sim
+                "a:6": ["afbodydress_green", 0, 8, 1, 7, 8, 0, 1, 2]}}
+            self.assertEqual(p.outfit_choices(3, "f", "everyday"), ["a:6", "a:1"], "bottoms are never an outfit of their own")
+            self.assertEqual(p.bottom_for("a:1", 3, "f"), "a:2", "one in the top's colour (blue), everyday like the top")
+            self.assertEqual(p.bottom_for("a:1", 3, "f"), p.bottom_for("a:1", 3, "f"), "the same every time")
+            self.assertIsNone(p.bottom_for("a:1", 3, "m"), "no men's bottoms here")
+            asked = []
+
+            def made(v, key, cut, turns=None):
+                asked.append((key, cut))
+                return [({"pos": key}, "tex-" + key, False)]
+            p._body_mesh = made
+            p._layers = lambda names, size=0: list(names)
+
+            class Head:
+                v = [(0, 0, 1.5), (0, 0, 1.75)]
+            plain = p.body("a:1", 3, "f", 2, Head())
+            self.assertEqual(([x["tex"] for x in plain["parts"]], asked[-1][1] > 1), ([["tex-a:1"]], True),
+                             "without Whole body: the top alone, from the chest up, as before")
+            self.assertNotIn("whole", plain)
+            p._whole = True
+            full = p.body("a:1", 3, "f", 2, Head(), bottom="a:3")
+            self.assertEqual([x["tex"] for x in full["parts"]], [["tex-a:1"], ["tex-a:3"]], "their own bottom")
+            self.assertEqual((full["whole"], full["bottom"], full["own_bottom"]), (True, "afbottomskirt_red", True))
+            self.assertTrue(all(cut < -1e8 for k, cut in asked[1:]), "nothing cut off")
+            picked = p.body("a:1", 3, "f", 2, Head())
+            self.assertEqual(picked["bottom"], p.install.idx["outfits"][p.bottom_for("a:1", 3, "f")][0])
+            self.assertFalse(picked["own_bottom"])
+            self.assertNotIn("bottom", p.body("a:6", 3, "f", 2, Head()), "a whole outfit needs no bottom")
+
     def test_neck_ring_stays_put(self):
         class Head:   # a tube: an open ring at the bottom (z 0) and one at the top (z 1)
             v = [(1, 0, 0), (0, 1, 0), (-1, 0, 0), (1, 0, 1), (0, 1, 1), (-1, 0, 1)]

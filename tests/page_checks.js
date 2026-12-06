@@ -1928,6 +1928,37 @@
       localStorage.removeItem("s2t.__check");
     });
 
+    await check("7.68: the bigger view turns all the way round and switches to the whole body", async () => {
+      const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+      const stage = {face: {pos: b64(new Float32Array([0, 0, 1.5, 0.1, 0, 1.5, 0, 0, 1.7])), uv: b64(new Float32Array([0, 0, 1, 0, 0, 1])),
+                            tri: b64(new Uint16Array([0, 1, 2]))}, tex: [], hair: null};
+      const A = data.sims.find(s => s.age === "Adult") || data.sims[0];
+      let asked = 0;
+      const d = {parents: [stage], stages: [], expressions: {}, fetchWhole: async () => { asked++; return {parents: [stage], stages: []}; }};
+      f3dBig(d, A, A, "p0");
+      const btn = () => q("#f3dWhole");
+      ok(btn() && btn().getAttribute("aria-pressed") === "false", "no Whole body button, or it starts on");
+      btn().click();
+      await until(() => btn()?.getAttribute("aria-pressed") === "true", "Whole body to switch on");
+      ok(/move along the body/.test(q("#lbStages").textContent), "no hint about moving along the body");
+      btn().click();
+      await until(() => btn()?.getAttribute("aria-pressed") === "false", "Whole body to switch off");
+      btn().click();
+      await until(() => btn()?.getAttribute("aria-pressed") === "true", "Whole body to switch on again");
+      eq(asked, 1, "the whole body is asked for once, then kept");
+      eq(+f3dWrap(Math.PI + 0.5).toFixed(4), +(0.5 - Math.PI).toFixed(4), "a turn past the back carries on round");
+      await closeAll();
+      f3dBig({...d, fetchWhole: async () => ({error: "The tracker is busy"})}, A, A, "p0");
+      btn().click();
+      await until(() => q("#lbStages [role=alert]"), "the error to show");
+      eq(q("#lbStages [role=alert]").textContent, "Couldn't show the whole body: The tracker is busy. Try again.", "error wording");
+      eq(btn().getAttribute("aria-pressed"), "false", "still the head view after an error");
+      await closeAll();
+      f3dBig({parents: [stage], stages: [], expressions: {}}, A, A, "p0");
+      ok(!btn(), "a Whole body button with nothing to fetch it");
+      await closeAll();
+    });
+
     await check("v6.78: a double click saves once", async () => {
       let n = 0;
       const save = oneAtATime(async () => { n++; await sleep(80); });

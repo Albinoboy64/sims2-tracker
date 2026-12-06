@@ -581,9 +581,13 @@ shows its description, and Lots shows the neighbourhood's own story.
   **Bigger view** says so beside the game's hairstyle shown instead. Drag a
   face to turn it, roll again for another child, and choose a girl or a boy and a
   hairstyle. **⤢ Bigger view** (or the ⤢ on any face, or a double-click) opens
-  one face large: drag it to turn it sideways or up and down, scroll or use ＋ and
-  － to zoom (arrow keys and + and − work too), and switch between the parents and
-  each age. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
+  one face large: drag it to turn it all the way round or up and down, scroll or
+  use ＋ and － to zoom (arrow keys and + and − work too), and switch between the
+  parents and each age. **Whole body** shows the Sim head to toe in their outfit
+  (a top gets their own saved trousers or skirt, or ones picked from the game's
+  in the same colour where there are some): drag up and down, or use the up and
+  down arrow keys, to move along the body, and zoom in close. The faces in the
+  panel turn all the way round too. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
   **Save picture** keeps it as a picture. **Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
   size of an adult's); otherwise each face is shown at an adult's size. Elder parents
@@ -1440,6 +1444,17 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   drawn with its own; names can hold dots; older files have no version in
   their header. A custom skin's own bare-body texture (its "...topnaked..."
   part with the Sim's skin tone id) goes under the clothes.
+- Whole body (7.68): the 3D requests take `body=whole`, and then every outfit is
+  sent whole instead of cut below the chest; a top (catalog outfit 4) comes with
+  a bottom (outfit 16, now in the 3D index with its meshes, materials and
+  textures): the Sim's own saved one with that top, else one picked by the top's
+  own key (same age, sex and category, the top's colour where there is one), so
+  no dice are rolled and the children and outfits picked are the same as in the
+  head view. Bottoms are never offered as an outfit of their own. Checked on 96
+  families and single Sims from both games: the head view is byte for byte the
+  same as 7.65's. The page asks for the whole body only when Whole body is first
+  switched on, and frames the whole Sim (90% of the picture's height); dragging
+  up and down then moves the camera along the body, never past the head or feet.
 - Custom hair (fixed in 7.65): a catalog part is custom hair when its "outfit"
   property is 1, and its name is read by its own length. Before, a part counted
   as hair only if one of its mesh groups was called exactly "hair" and its name

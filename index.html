@@ -2107,6 +2107,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.68", ["The 3D faces turn all the way round: drag sideways and keep going to see the back of the head.",
+            "Bigger view has a Whole body button: the Sim head to toe in their outfit. Drag up and down to move along the body, and zoom in close.",
+            "The first time you open the 3D faces after updating, the tracker reads the game's 3D files again (it now keeps trousers and skirts too)."],
+    []],
   ["7.67", ["Saves that OneDrive keeps online only, so the tracker can't read them, are now named as such: a plain note on the neighbourhood and on its game folder in Settings says what to do, instead of \"it will keep trying\"."],
     []],
   ["7.66", ["New players are offered the Live link once, after the welcome tour: a short note above the table with Set it up and Not now.",
@@ -6945,6 +6949,9 @@ async function f3dLoad(A, B) {
       twins: st.twins && !st.firstborn ? 1 : 0, firstborn: st.firstborn || ""});
     const d = await api(`/api/face3d/${encodeURIComponent(current)}/${A.guid}/${B.guid}.json?${q}`);
     if (d.error) throw new Error(d.error);
+    // the same family head to toe, asked for only when the bigger view's Whole body is first switched on
+    const hood = current;
+    d.fetchWhole = () => api(`/api/face3d/${encodeURIComponent(hood)}/${A.guid}/${B.guid}.json?${q}&body=whole`);
     done = true; await poll;
     st.firstUse = false;
     show(100, "Done");
@@ -7025,6 +7032,17 @@ async function facesLoad(A, B) {
     st.firstUse = false;
     st.data = {parents: [faces[0].face, faces[1]?.face || null], stages: [], portrait: faces[0].portrait,
                expressions: faces[0].expressions, poses: faces[0].poses, outfit: faces[0].outfit};
+    // the same Sims head to toe, asked for only when the bigger view's Whole body is first switched on
+    const hood = current, who = [A, B].filter(Boolean);
+    st.data.fetchWhole = async () => {
+      const got = [];
+      for (const x of who) {
+        const r = await api(`/api/face3d/${encodeURIComponent(hood)}/${x.guid}.json?${q}&body=whole`);
+        if (r.error) return r;
+        got.push(r.face);
+      }
+      return {parents: [got[0], got[1] || null], stages: []};
+    };
   } catch (e) { st.msg = e.message || "Couldn't make the 3D face."; st.data = null; }
   st.busy = false;
   if (panel?.f3d === st) renderPanel();
@@ -7045,11 +7063,13 @@ function facesShow(d, A, B) {
   let yaw = 0, drag = null;
   out.querySelectorAll("canvas").forEach(c => {
     c.onpointerdown = e => { drag = e.clientX; c.setPointerCapture(e.pointerId); };
-    c.onpointermove = e => { if (drag === null) return; yaw = Math.max(-1.4, Math.min(1.4, yaw + (e.clientX - drag) * 0.012)); drag = e.clientX; views.forEach(v => v && v.draw(yaw)); };
+    c.onpointermove = e => { if (drag === null) return; yaw = f3dWrap(yaw + (e.clientX - drag) * 0.012); drag = e.clientX; views.forEach(v => v && v.draw(yaw)); };
     c.ondblclick = () => f3dBig(d, A, B || A, "p" + c.dataset.f3dp);
     c.onpointerup = c.onpointercancel = () => { drag = null; };
   });
 }
+/* A turn kept between -pi and pi, so the faces turn all the way round and keep going. */
+const f3dWrap = a => ((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
 /* The chosen expression on every face shown (the family tree and the bigger view), straight away. */
 let f3dViews = [];
 /* Each 3D face holds a WebGL context and the browser allows only about 16: the old ones are let go before new
@@ -7066,7 +7086,7 @@ function f3dTexIdle() {   // the decoded textures (up to about 160 MB) go after 
 }
 function f3dExpress() {
   const st = panel?.f3d, pose = st?.expr ? st.data?.expressions?.[st.expr] || null : null;
-  for (const v of [...f3dViews, f3dBigView]) if (v) { v.express(pose); v.draw(v.yaw, v.tilt, v.zoom); }
+  for (const v of [...f3dViews, f3dBigView]) if (v) { v.express(pose); v.draw(v.yaw, v.tilt, v.zoom, v.lift); }
 }
 function f3dShow(d, A, B) {
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
@@ -7113,7 +7133,7 @@ function f3dShow(d, A, B) {
   const redraw = () => views.forEach(v => v && v.draw(yaw));
   out.querySelectorAll("canvas").forEach(c => {
     c.onpointerdown = e => { drag = e.clientX; c.setPointerCapture(e.pointerId); };
-    c.onpointermove = e => { if (drag === null) return; yaw += (e.clientX - drag) * 0.012; drag = e.clientX; yaw = Math.max(-1.4, Math.min(1.4, yaw)); redraw(); };
+    c.onpointermove = e => { if (drag === null) return; yaw = f3dWrap(yaw + (e.clientX - drag) * 0.012); drag = e.clientX; redraw(); };
     c.ondblclick = () => { const k = c.dataset.f3d !== undefined ? "k" + c.dataset.f3d : c.dataset.f3dt !== undefined ? "t" + c.dataset.f3dt : "p" + c.dataset.f3dp; f3dBig(d, A, B, k); };
     c.onpointerup = c.onpointercancel = () => { drag = null; };
   });
@@ -7301,8 +7321,11 @@ function f3dRef(d) {
   return [Math.max(...all.map(x => x[0])), Math.max(...all.map(x => x[1]))];
 }
 /* A face (and its hair) drawn with WebGL on a canvas. draw(yaw, tilt, zoom) turns it; the face texture
-   is the game's layers (skin, eyes, stubble, make-up, brows) painted together here at full size. */
-function f3dView(canvas, stage, ref = null, onReady = null) {
+   is the game's layers (skin, eyes, stubble, make-up, brows) painted together here at full size.
+   With opts.whole (the bigger view's Whole body, the stage's outfit sent head to toe) the whole Sim is framed
+   instead of the face, and draw's fourth value moves the view up (+) or down (-) the body, in metres;
+   view.range is [lowest, highest] of the Sim, so the bigger view knows how far it can go. */
+function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   // Drawn at the size it shows on screen (times the display's scaling, at least 264 px wide), not stretched.
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   canvas.width = Math.max(264, Math.round((canvas.clientWidth || 264) * dpr));
@@ -7365,8 +7388,16 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
   const fp = face.pos; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let i = 0; i < fp.length; i += 3) { x0 = Math.min(x0, fp[i]); x1 = Math.max(x1, fp[i]); z0 = Math.min(z0, fp[i + 2]); z1 = Math.max(z1, fp[i + 2]); }
   const look = F3D_LOOK;
-  const s = (ref ? 1 : F3D_ADULT_FACE / Math.max(0.05, z1 - z0)) / Math.tan((look.fov || 8.5) * Math.PI / 360);
-  const cz = (z0 + z1) / 2 + (look.lift || 0);
+  let s = (ref ? 1 : F3D_ADULT_FACE / Math.max(0.05, z1 - z0)) / Math.tan((look.fov || 8.5) * Math.PI / 360);
+  let cz = (z0 + z1) / 2 + (look.lift || 0);
+  let range = [z0, z1];
+  if (opts.whole) {   // the whole Sim, head to toe, filling 90% of the picture's height, centred on its middle
+    let lo = 1e9, hi = -1e9;
+    for (const pt of parts) for (let i = 2; i < pt.pos.length; i += 3) { lo = Math.min(lo, pt.pos[i]); hi = Math.max(hi, pt.pos[i]); }
+    range = [lo, hi];
+    s = 1.8 * (look.dist || 3.3868) / (Math.max(0.2, hi - lo) * canvas.width / canvas.height);
+    cz = (lo + hi) / 2;
+  }
   const lightL = new Float32Array(24), lightK = new Float32Array(24);
   (look.lights || []).slice(0, 8).forEach(([l, k], i) => {
     const len = Math.hypot(...l) || 1;
@@ -7393,7 +7424,7 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
     } else {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     }
-    view.draw(view.yaw, view.tilt, view.zoom);
+    view.draw(view.yaw, view.tilt, view.zoom, view.lift);
   };
   const texFor = (part, ids) => {
     const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
@@ -7431,14 +7462,14 @@ function f3dView(canvas, stage, ref = null, onReady = null) {
       gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p);
     }
   };
-  const view = {yaw: 0, tilt: 0, zoom: 1, gl, express, draw(yaw, tilt = 0, zoom = 1) {
-    Object.assign(view, {yaw, tilt, zoom});
+  const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, range, gl, express, draw(yaw, tilt = 0, zoom = 1, lift = 0) {
+    Object.assign(view, {yaw, tilt, zoom, lift});
     if (gl.isContextLost()) return;
     // a dark backdrop, as the game's own portraits have: hair strands are drawn see-through at their edges, as
     // in the game, and over a light background the gaps between them showed as light streaks
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.122, 0.137, 0.157, 1);
     gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.uniform4fv(loc.frame, [(x0 + x1) / 2, cz, s * zoom, canvas.width / canvas.height]);
+    gl.uniform4fv(loc.frame, [(x0 + x1) / 2, cz + lift, s * zoom, canvas.width / canvas.height]);
     gl.uniform1f(loc.dist, look.dist || 3.3868);
     gl.uniform3fv(loc.L, lightL); gl.uniform3fv(loc.K, lightK);
     gl.uniform4f(loc.rot, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
@@ -7507,9 +7538,21 @@ function f3dBig(d, A, B, key) {
   d.stages.forEach((s, i) => items.push({key: "k" + i, label: s.age, title: `${A.first} and ${B.first}'s ${kid} as ${aAge(s.age)}`, stage: s}));
   (d.twin?.stages || []).forEach((s, i) => items.push({key: "t" + i, label: `Twin · ${s.age}`, title: `${A.first} and ${B.first}'s possible twin as ${aAge(s.age)}`, stage: s}));
   let cur = Math.max(0, items.findIndex(x => x.key === key));
-  let yaw = 0, tilt = 0, zoom = 1, spin = null;
+  let yaw = 0, tilt = 0, zoom = 1, lift = 0, spin = null;
+  // Whole body: the same Sims with their outfits head to toe, asked for the first time it's switched on (d.fetchWhole)
+  let whole = false, wholeData = null, wholeBusy = false, wholeErr = "", closed = false;
   const ref = f3dRef(d);
-  const draw = () => f3dBigView?.draw(yaw, tilt, zoom);
+  const draw = () => f3dBigView?.draw(yaw, whole ? 0 : tilt, zoom, whole ? lift : 0);
+  // all the way round: the turn keeps going past the back (kept between -pi and pi)
+  const turnBy = a => { yaw = f3dWrap(yaw + a); };
+  const zoomBy = f => { zoom = Math.max(whole ? 0.8 : 0.7, Math.min(whole ? 6 : 2.5, zoom * f)); };
+  // up (+) or down (-) the body by metres, never past the top of the head or the feet
+  const liftBy = m => { const r = f3dBigView?.range || [0, 0], half = (r[1] - r[0]) / 2; lift = Math.max(-half, Math.min(half, lift + m)); };
+  const stageOf = it => {
+    if (!whole) return it.stage;
+    const [kind, i] = [it.key[0], +it.key.slice(1)];
+    return (kind === "p" ? wholeData?.parents?.[i] : kind === "t" ? wholeData?.twin?.stages?.[i] : wholeData?.stages?.[i]) || null;
+  };
   const stopSpin = () => { if (spin) { cancelAnimationFrame(spin.raf); clearTimeout(spin.raf); } spin = null; const b = $("#f3dSpin"); if (b) b.setAttribute("aria-pressed", "false"); };
   const wears = it => {
     if (it.key[0] !== "p") return it.stage.body ? "an outfit picked from the game's" : "";
@@ -7526,15 +7569,18 @@ function f3dBig(d, A, B, key) {
   const colours = it => [it.key[0] === "p" ? [genesText([A, B][+it.key[1]]), [A, B][+it.key[1]].age === "Elder" ? "hair grey with age" : ""].filter(Boolean).join(" · ")
     : it.key[0] === "t" ? `${d.twin.hair} hair · ${f3dEye(d.twin.eyes)} eyes · ${(d.twin.skin_name || "tone " + d.twin.skin).toLowerCase()} skin`.replace(/^./, c => c.toUpperCase())
     : `${d.hair} hair · ${f3dEye(d.eyes)} eyes · ${(d.skin_name || "tone " + d.skin).toLowerCase()} skin`.replace(/^./, c => c.toUpperCase()),
-    wears(it) ? "Wearing " + wears(it) : ""].filter(Boolean).join(". ");
+    wears(it) ? "Wearing " + wears(it) : "",
+    // in Whole body, a bottom half the tracker picked to go with a parent's own top (a child's whole outfit is picked anyway)
+    whole && it.key[0] === "p" && stageOf(it)?.body?.bottom && !stageOf(it).body.own_bottom ? "The bottom half is one picked from the game's to go with the top" : ""].filter(Boolean).join(". ");
   const show = () => {
     const it = items[cur];
     $("#lbTitle").textContent = it.title;
     f3dBigView?.close();
     const spinning = !!spin;
     stopSpin();
-    $("#lbStages").innerHTML = `<div class="f3d-big"><div class="f3d-big-cv"><canvas id="f3dBigCv" width="264" height="320" tabindex="0" aria-label="${esc(it.title)}. Drag or use the arrow keys to turn, plus and minus to zoom."></canvas>`
-      + `<div class="f3d-big-wait" id="f3dBigWait" aria-hidden="true">Loading the face…</div></div>`
+    const stage = stageOf(it);
+    $("#lbStages").innerHTML = `<div class="f3d-big"><div class="f3d-big-cv"><canvas id="f3dBigCv" width="264" height="320" tabindex="0" aria-label="${esc(it.title)}. ${whole ? "Drag sideways or use the left and right arrow keys to turn, up and down to move along the body" : "Drag or use the arrow keys to turn"}, plus and minus to zoom."></canvas>`
+      + `<div class="f3d-big-wait" id="f3dBigWait" aria-hidden="true">${whole ? "Loading the whole body…" : "Loading the face…"}</div></div>`
       + `<div class="f3d-big-side"><div class="f3d-big-sec"><span class="f3d-glabel" id="f3dBigWho">Whose face</span><div class="chips" role="group" aria-labelledby="f3dBigWho">${items.map((x, i) => `<button type="button" class="chip-btn${i === cur ? " on" : ""}" data-f3d-pick="${i}" aria-pressed="${i === cur}">${esc(x.label)}</button>`).join("")}</div>`
       + `<div class="f3d-big-tools f3d-big-steps"><button type="button" class="btn small" data-f3d-step="-1" aria-label="The face before" title="The face before (←)"${cur ? "" : " disabled"}>‹ Previous</button>`
       + `<button type="button" class="btn small" data-f3d-step="1" aria-label="The next face" title="The next face (→)"${cur < items.length - 1 ? "" : " disabled"}>Next ›</button></div></div>`
@@ -7542,11 +7588,15 @@ function f3dBig(d, A, B, key) {
       + `<div class="f3d-big-sec" role="group" aria-labelledby="f3dBigTurn"><span class="f3d-glabel" id="f3dBigTurn">Turn and zoom</span>`
       + `<div class="f3d-big-tools"><button type="button" class="btn small sq" data-f3d-zoom="1" aria-label="Zoom in" title="Zoom in (+)">＋</button><button type="button" class="btn small sq" data-f3d-zoom="-1" aria-label="Zoom out" title="Zoom out (−)">－</button>`
       + `<button type="button" class="btn small" id="f3dBigReset">Face the front</button></div>`
-      + `<div class="f3d-big-tools"><button type="button" class="btn small" id="f3dSpin" aria-pressed="false" title="Turn the face slowly from side to side, as in Create-a-Sim">Turn slowly</button></div></div>`
+      + `<div class="f3d-big-tools"><button type="button" class="btn small" id="f3dSpin" aria-pressed="false" title="Turn the face slowly from side to side, as in Create-a-Sim">Turn slowly</button>`
+      + (d.fetchWhole ? `<button type="button" class="btn small" id="f3dWhole" aria-pressed="${whole}" title="Show the whole Sim, head to toe"${wholeBusy ? " disabled" : ""}>Whole body</button>` : "") + `</div>`
+      + (wholeErr ? `<p class="hint" role="alert" style="margin:0">${esc(wholeErr)}</p>` : whole ? `<p class="hint" style="margin:0">Drag up and down to move along the body.</p>` : "") + `</div>`
       + `<div class="f3d-big-end">` + (ref ? `<p class="hint" style="margin:0">Real sizes is on: every face is drawn to the same scale.</p>` : "")
       + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">Save picture</button></div></div></div>`;
     const cv = $("#f3dBigCv");
-    f3dBigView = f3dView(cv, it.stage, ref, () => $("#f3dBigWait")?.remove());
+    f3dBigView = stage ? f3dView(cv, stage, ref, () => $("#f3dBigWait")?.remove(), {whole}) : null;
+    if (!stage) $("#f3dBigWait").textContent = "This face couldn't be shown head to toe.";
+    liftBy(0);   // (a lift kept from a taller Sim is brought within this one)
     f3dBigView?.express(panel?.f3d?.expr ? d.expressions?.[panel.f3d.expr] || null : null);
     draw();
     const spinOn = () => {
@@ -7567,6 +7617,21 @@ function f3dBig(d, A, B, key) {
       $("#f3dSpin").setAttribute("aria-pressed", "true");
     };
     $("#f3dSpin").onclick = () => spin ? stopSpin() : spinOn();
+    $("#f3dWhole") && ($("#f3dWhole").onclick = async () => {
+      wholeErr = "";
+      if (whole || wholeData) { whole = !whole; zoom = 1; lift = 0; tilt = 0; return show(); }
+      wholeBusy = true; show();
+      $("#f3dBigWait") && ($("#f3dBigWait").textContent = "Loading the whole body…");
+      try {
+        const r = await d.fetchWhole();
+        if (r?.error) throw new Error(r.error);
+        wholeData = r; whole = true; zoom = 1; lift = 0; tilt = 0;
+      } catch (e) {
+        wholeErr = `Couldn't show the whole body: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`;
+      }
+      wholeBusy = false;
+      if (!closed) show();
+    });
     if (spinning) spinOn();
     $("#f3dBigSave").onclick = () => cv.toBlob(blob => {
       const a = document.createElement("a");
@@ -7580,29 +7645,33 @@ function f3dBig(d, A, B, key) {
     cv.onpointerdown = e => { stopSpin(); drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
     cv.onpointermove = e => {
       if (!drag) return;
-      yaw = Math.max(-1.5, Math.min(1.5, yaw + (e.clientX - drag[0]) * 0.008));
-      tilt = Math.max(-0.6, Math.min(0.6, tilt + (e.clientY - drag[1]) * 0.006));
+      turnBy((e.clientX - drag[0]) * 0.008);
+      // up and down: tilts the face, or in Whole body moves along the body (the Sim follows the pointer)
+      if (whole) liftBy((e.clientY - drag[1]) * ((f3dBigView?.range?.[1] ?? 1) - (f3dBigView?.range?.[0] ?? 0)) / (cv.clientHeight || 320) / zoom);
+      else tilt = Math.max(-0.6, Math.min(0.6, tilt + (e.clientY - drag[1]) * 0.006));
       drag = [e.clientX, e.clientY]; draw();
     };
     cv.onpointerup = cv.onpointercancel = () => { drag = null; };
-    cv.onwheel = e => { e.preventDefault(); zoom = Math.max(0.7, Math.min(2.5, zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))); draw(); };
+    cv.onwheel = e => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1); draw(); };
     cv.onkeydown = e => {
       const k = {ArrowLeft: [-0.1, 0, 1], ArrowRight: [0.1, 0, 1], ArrowUp: [0, -0.08, 1], ArrowDown: [0, 0.08, 1], "+": [0, 0, 1.1], "=": [0, 0, 1.1], "-": [0, 0, 1 / 1.1]}[e.key];
       if (!k) return;
       e.preventDefault(); stopSpin();
-      yaw = Math.max(-1.5, Math.min(1.5, yaw + k[0])); tilt = Math.max(-0.6, Math.min(0.6, tilt + k[1])); zoom = Math.max(0.7, Math.min(2.5, zoom * k[2])); draw();
+      turnBy(k[0]); zoomBy(k[2]);
+      if (whole) liftBy(-k[1] * 1.25 / zoom); else tilt = Math.max(-0.6, Math.min(0.6, tilt + k[1]));   // up the body with the up arrow
+      draw();
     };
     $("#lbStages").querySelectorAll("[data-f3d-pick]").forEach(b => b.onclick = () => { cur = +b.dataset.f3dPick; show(); $(`[data-f3d-pick="${cur}"]`)?.focus(); });
     $("#lbStages").querySelectorAll("[data-f3d-step]").forEach(b => b.onclick = () => step(+b.dataset.f3dStep, b.dataset.f3dStep));
-    $("#lbStages").querySelectorAll("[data-f3d-zoom]").forEach(b => b.onclick = () => { zoom = Math.max(0.7, Math.min(2.5, zoom * (+b.dataset.f3dZoom > 0 ? 1.15 : 1 / 1.15))); draw(); });
-    $("#f3dBigReset").onclick = () => { stopSpin(); yaw = 0; tilt = 0; zoom = 1; draw(); };
+    $("#lbStages").querySelectorAll("[data-f3d-zoom]").forEach(b => b.onclick = () => { zoomBy(+b.dataset.f3dZoom > 0 ? 1.15 : 1 / 1.15); draw(); });
+    $("#f3dBigReset").onclick = () => { stopSpin(); yaw = 0; tilt = 0; zoom = 1; lift = 0; draw(); };
   };
   // ← / → move between faces (on the face itself they turn it)
   const step = (by, again) => { const n = cur + by; if (n < 0 || n >= items.length) return; cur = n; show(); (again ? $(`[data-f3d-step="${again}"]`) : null)?.focus(); };
   const keys = e => { if (e.target.id !== "f3dBigCv" && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.target.matches("input, select, textarea")) { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); } };
   $("#lightbox").addEventListener("keydown", keys);
-  $("#lbNote").textContent = "Drag the face to turn it, sideways or up and down, and scroll to zoom. Keyboard: the arrow keys turn the face, + and − zoom, and elsewhere ← and → change face. Lit like the game's own portraits.";
-  lbCleanup = () => { stopSpin(); f3dBigView?.close(); f3dBigView = null; $("#lightbox").removeEventListener("keydown", keys); };
+  $("#lbNote").textContent = "Drag the face to turn it, all the way round or up and down, and scroll to zoom. Whole body shows the Sim head to toe: drag up and down to move along it. Keyboard: the arrow keys turn the face, + and − zoom, and elsewhere ← and → change face. Lit like the game's own portraits.";
+  lbCleanup = () => { closed = true; stopSpin(); f3dBigView?.close(); f3dBigView = null; $("#lightbox").removeEventListener("keydown", keys); };
   showLightbox();
   show();
 }

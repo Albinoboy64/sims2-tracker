@@ -575,6 +575,7 @@ class ServerTests(TempCase):
         self.assertEqual(self.req("POST", f"/api/hood/{self.home}/firstborn", {"confirmed": False})[1]["fix"], None)
         # First-Born mode only for a child of both Sims
         self.assertEqual(self.req("GET", f"/api/face3d/{self.home}/0000a001/0000a002.json?firstborn=zz")[0], 400)
+        self.assertEqual(self.req("GET", f"/api/face3d/{self.home}/0000a001/0000a002.json?body=feet")[0], 400)
 
     def test_ts2_extender_on_the_ultimate_collection_needs_a_yes_to_the_warning(self):
         """7.13: offered on the EA app's Ultimate Collection (it stopped the game starting there once, so the warning
@@ -677,6 +678,7 @@ class ServerTests(TempCase):
         self.assertEqual(self.req("GET", url % "0000a001" + "?outfit=ballgown")[0], 400)
         self.assertEqual(self.req("GET", url % "0000a001" + "?pose=upside")[0], 400)
         self.assertEqual(self.req("GET", url % "0000a001" + "?oseed=x")[0], 400)
+        self.assertEqual(self.req("GET", url % "0000a001" + "?body=legs")[0], 400)   # only "whole" (7.68)
         self.assertEqual(self.req("GET", "/api/face3d/9~X999/0000a001.json")[0], 404)
         self.assertEqual(self.req("GET", url % "0000ffff")[0], 404)
         self.assertIn("adults and elders", self.req("GET", url % "0000a002")[1]["error"])
