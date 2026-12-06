@@ -341,6 +341,34 @@
       await closeScene();
     });
 
+    await check("Studio: the rebuilt layout: menus open and close, every top-bar choice is still there", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      for (const id of ["scUndo", "scRedo", "scPhoto", "scAnim", "scSave", "scOpen", "scKeys", "scClose"]) ok(q("#" + id), id + " is in the top bar");
+      eq(qa("#scTop [data-sc-view]").length, 6, "View has the five views and the starting view");
+      q("#scViewMenu").click();
+      ok(!q("#scViewMenu + .sc-menu-pop").hidden, "View opens");
+      q("#scCv").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+      ok(q("#scViewMenu + .sc-menu-pop").hidden && sceneOpen(), "Escape closes the menu first, not Scene");
+      q("#scFileMenu").click(); q("#scOpen").click();
+      await until(() => !q("#scDialog").hidden, "Open or start a scene");
+      ok(q("#scFileMenu + .sc-menu-pop").hidden, "a choice closes the menu");
+      q("#scDialog [data-sc-dlg-close]").click();
+      q("#scAnim").click();
+      await until(() => !q("#scTime").hidden, "the timeline");
+      ok(q("#scTMore") && q("#scTLen") && q("#scTAlive") && q("#scTDrop"), "the timeline's More holds length, breathing and Remove");
+      q("#scTMore").click();
+      const len = q("#scTLen"); len.value = "8"; len.click(); len.dispatchEvent(new Event("change", {bubbles: true}));
+      await until(() => StudioScene.state.scene.timeline?.len === 8, "the new length");
+      ok(!q("#scTMore + .sc-menu-pop").hidden, "More stays open while its length is changed");
+      q("#scCv").click();
+      ok(q("#scTMore + .sc-menu-pop").hidden, "a click elsewhere closes it");
+      StudioScene.state.rtab = "face"; q("#scTop [data-sc-tool=pose]").click();
+      eq(StudioScene.state.rtab, "pose", "choosing Pose shows the Pose tab");
+      q("#scTop [data-sc-tool=move]").click();
+      q("#scAnim").click();
+      await closeScene();
+    });
+
     await check("Studio: a Sim from a photo: the dialog, slider names and the face model", async () => {
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       q("[data-sc-add=sim]").click();

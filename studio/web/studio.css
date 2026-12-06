@@ -98,9 +98,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-about { margin-top: 12px; font-size: .875rem; }
 .sc-about summary { cursor: pointer; color: var(--muted); }
 .sc-about h4 { margin: 8px 0 2px; font-size: .8125rem; }
-.sc-about ul, .sc-first { margin: 0; padding-left: 18px; }
-.sc-first li { margin: 0 0 6px; }
-
+.sc-about ul, 
 /* framing guides: the frame Photo keeps, the rest dimmed; a rule-of-thirds grid */
 .sc-frame { position: absolute; pointer-events: none; box-sizing: border-box; }
 .sc-frame[hidden] { display: none; }
@@ -223,3 +221,46 @@ body.studio-scene-open { overflow: hidden; }
 .studio-hood { display: inline-flex; margin-right: 8px; }
 .studio-hood select { max-width: 14em; }
 .studio-across { margin: 0 0 10px; }
+/* (0.23) the rebuilt layout: one-row top bar in groups with menus, the selected Sim's tabs, a shorter timeline, first steps */
+.sc-top { gap: 6px; }
+.sc-top > * { flex: none; }
+.sc-top > .sc-gap { flex: 1 1 0; }
+.sc-top .sc-parts, .sc-top .sc-seg { flex-wrap: nowrap; }
+.sc-top > .sc-title { flex: 0 1 auto; max-width: 18em; }
+.sc-grp { display: inline-flex; gap: 4px; align-items: center; padding-left: 8px; border-left: 1px solid var(--line); flex: none; }
+.sc-gap { flex: 1 1 0; }
+.sc-close { margin-left: 0; }
+.sc-menu { position: relative; display: inline-flex; }
+.sc-menu-btn::after { content: ""; display: inline-block; margin-left: 6px; border: 4px solid transparent; border-top-color: currentColor; border-bottom: 0; vertical-align: middle; opacity: .7; }
+.sc-menu-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 12; min-width: 13em; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--elev-flyout, 0 6px 24px rgba(0, 0, 0, .35)); }
+.sc-menu-pop[hidden] { display: none; }
+.sc-time .sc-menu-pop { top: auto; bottom: calc(100% + 4px); left: auto; right: 0; }
+.sc-mi { text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.sc-mi:hover:not(:disabled), .sc-mi:focus-visible { background: color-mix(in srgb, var(--accent, #4a90d9) 18%, transparent); outline: none; }
+.sc-mi:disabled { opacity: .45; cursor: default; }
+.sc-mrow { padding: 6px 10px; display: flex; gap: 8px; align-items: center; }
+.sc-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 2px 0 10px; }
+.sc-tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; padding: 6px 10px; cursor: pointer; }
+.sc-tab.on { color: var(--text, inherit); border-bottom-color: var(--accent, #4a90d9); }
+.sc-tab:focus-visible { outline: 2px solid var(--accent-strong, #4a90d9); outline-offset: -2px; }
+.sc-tabp[hidden] { display: none; }
+.sc-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sc-two > .sc-field { min-width: 0; }
+.sc-two select { width: 100%; }
+.sc-tabp > .sc-more { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 8px; }
+.sc-time { flex-wrap: wrap; }
+.sc-trow { flex: 1 0 100%; display: flex; gap: 6px; align-items: center; }
+.sc-hello { position: absolute; left: 12px; right: 12px; top: 10px; z-index: 4; display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-radius: 8px;
+  background: color-mix(in srgb, var(--panel, #1f2328) 92%, transparent); border: 1px solid var(--line); font-size: .8125rem; }
+.sc-hello[hidden] { display: none; }
+.sc-hello ol { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; flex: 1; }
+.sc-hello b { color: var(--accent-strong, #6fbf84); margin-right: 4px; }
+/* the bar is one row when it fits and wraps when it doesn't; narrow windows shorten the title (its "changed" stays) */
+.sc-top { flex-wrap: wrap; row-gap: 4px; }
+@media (max-width: 1099px) {
+  .sc-top > .sc-title { max-width: 9em; }
+  .sc-grp { padding-left: 4px; }
+}
+#scFileMenuPop, .sc-time .sc-menu-pop { left: auto; right: 0; }
+.sc-two.one { grid-template-columns: 1fr; }
+.sc-two:empty { display: none; }

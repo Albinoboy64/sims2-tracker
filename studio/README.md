@@ -16,6 +16,19 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.23** (the Scene layout rebuilt, the owner approved the mock on 6 Dec 2026): the top bar is one row in groups
+  (Studio's parts; Select, Pose, Look; Undo, Redo; View menu with Front, Side, Top, Close-up, Fit everyone in, Starting
+  view; Photo and Animate; File menu with Save scene and Open or start a scene; Help; Close), wrapping to two rows below
+  1,100 pixels (three before). Menus keep their place across redraws, close on a choice, a click elsewhere or Escape,
+  and put the focus on their first item. A selected Sim's settings are in four tabs (Pose, Face or Head, Looks,
+  Animate; arrow keys between them, the last one remembered): Pose has body pose and hands side by side, the chosen
+  joint, Turn, then Quick poses, Saved poses and More (handles, mirror as you pose, Let joints bend further than a body
+  can, Reset pose, Copy left side to right and right side to left) folded; Animate holds poses, dances and moves, Sound
+  and Movement from a video. The timeline bar is Play, the bar, the time "of" its length and Loop, then Pose here,
+  Camera point here, Record a video and More (length, breathing and blinking, removing a pose, a camera point or the
+  copied camera). Three first steps along the top of the picture, until Got it, replace the first-run box. One Sim's Pose
+  tab: 39 controls with Quick poses folded, against 55 in one long column before.
+
 - **0.22** (every neighbourhood, the owner's choice: mix Sims in a scene): each scene Sim keeps their own neighbourhood
   (`hood` in the scene, only when it isn't the scene's; checked by `check_scene`). Add a Sim and Add a household have a
   neighbourhood list (remembered); another neighbourhood's Sims are fetched once with the tracker's own

@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.22"
+VERSION = "0.23"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1763,6 +1763,9 @@ WHATS_NEW = [
     ["0.22", ["Mix Sims from every neighbourhood in one scene: Add a Sim and Add a household have a neighbourhood list.",
               "Two selected Sims get Their child, even from two neighbourhoods; interactions work between them too.",
               "Faces and Babies have a neighbourhood list beside their tabs."]],
+    ["0.23", ["A tidier Scene: the top bar is one row, with View and File menus.",
+              "A selected Sim's settings are in four tabs: Pose, Face, Looks and Animate, with the joint sliders near the top.",
+              "Plainer names, a shorter timeline bar with More for the rest, and three first steps along the top of the picture."]],
 ]
 
 
