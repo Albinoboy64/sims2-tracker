@@ -4127,10 +4127,11 @@ class Planner:
                 self._whole, self._anim_key = False, ""
 
     def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose="", whole=False, stance="", anim="", studio=False, age=None,
-                 partner=None):
+                 partner=None, other_age=False):
         """One adult or elder Sim's own face as the game saved it, for the 3D Faces view: made by the same code as
         the parents beside the Baby Planner's children (_parent_face), so it looks the same in both places.
-        whole: their outfit head to toe (see children)."""
+        whole: their outfit head to toe (see children). other_age (Sims 2 Tracker Studio): age is a life stage they
+        aren't at, so clothes they never had saved for it aren't borrowed from their own age (see _parent_face)."""
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
                 self._turns = self._head_turns = self.head_poses().get(pose) if pose else None
@@ -4148,7 +4149,7 @@ class Planner:
                 P = self.parent(charfile, rig, need_adult=age in (None, 3, 4))
                 outfit = outfit if outfit in OUTFIT_CATS else "everyday"
                 self.job = {"pct": 70, "text": "Making the face"}
-                face = self._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig, age)
+                face = self._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig, age, other_age=other_age)
                 if not face:
                     raise ValueError("The tracker couldn't make a 3D face for this Sim.")
                 out = {"face": face, "outfit": outfit, "expressions": self.expressions(), "poses": sorted(self.head_poses()),
@@ -4769,7 +4770,7 @@ class Planner:
                 log.info("3D faces: %s: a piece on the face isn't drawn: %s", os.path.basename(charfile), e)
         return out
 
-    def _parent_face(self, P, genes, seed, outfit="everyday", orng=None, rig=None, age=None):
+    def _parent_face(self, P, genes, seed, outfit="everyday", orng=None, rig=None, age=None, other_age=False):
         """A parent's own face as the game stored it for their age (an elder's elder face), skin, eyes, brows and
         hairstyle, to show beside the children. None if it can't be made. age (the 3D faces view, 7.74): the Sim's
         own life stage (0 toddler ... 4 elder, 5 baby), drawn from their stored face shapes and saved face for it."""
@@ -4816,6 +4817,8 @@ class Planner:
             # the outfits saved for the life stage shown (an elder's saved face is shown with their elder clothes)
             want = AGE_BITS.get(age, 8 | 64)
             own = next((v for a, v in (P.get("outfits_by_age") or {}).items() if a & want and v), None) or P.get("outfits") or {}
+            if other_age:   # (Studio) nothing saved for that age: the game's own clothes and hair for it, never their current ones
+                own = next((v for a, v in (P.get("outfits_by_age") or {}).items() if a & want and v), None) or {}
             # their own hair as the game saved it (custom hair too); else one of the game's in their colour
             saved = list(dict.fromkeys(t.get(1) for t in (own.get(OUTFIT_CATS.get(outfit, 1), {}), own.get(1, {})) if t.get(1)))
             if re.match(r"[a-z]{2}face-s\d", bare(names[0])):
