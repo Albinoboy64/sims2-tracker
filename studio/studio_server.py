@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.20"
+VERSION = "0.21"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1677,6 +1677,9 @@ WHATS_NEW = [
     ["0.20", ["Copy the camera's moves from a video too: its zooms and framing follow the dancer, cut for cut.",
               "When they turn, choose whether they turn or the camera goes round them; Studio suggests which from the background.",
               "The copied camera plays on the timeline and can be removed again."]],
+    ["0.21", ["Pose any way round: click a part of the body, then drag its rings, or the ball inside to turn it any way.",
+              "Every joint has sliders with number boxes, named for it (the head nods, tilts and turns); Reset joint and Same on the other side.",
+              "Pin a hand or foot (P or a right-click) so it stays put; Shift or the wheel moves a hand nearer or further away."]],
 ]
 
 

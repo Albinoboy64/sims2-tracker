@@ -16,6 +16,20 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.21** (posing any way round, from the owner's request and the posing research in the notes folder: Clip Studio,
+  PoseMy.Art, DAZ, Blender, three.js): click a part of the body with Pose to choose the joint that turns it (the nearest
+  bone on the screen; the forearm is the elbow's). It gets rings: three in the bone's own directions (twist red, the two
+  bends green and blue) or the screen's (Q), an outer ring facing you and a ball inside that turns it any way (half a
+  degree a pixel). A ring facing you is dragged like a dial, one seen edge on along itself; Shift snaps to 15 degrees,
+  Ctrl turns finely, the turn so far is shown beside it. Elbows and knees have one ring. Every joint's sliders are shown
+  whichever points are on: Bend, Side to side and Twist as swing and twist about the bone (each moves on its own, unlike
+  three angles one after another; S3.boneFrame, swingTwist, fromSwingTwist with self-tests), named for the joint (Nod,
+  Tilt, Turn for the head; Lift and lower for a shoulder; Out and in for a hip), with number boxes; a double-click puts a
+  slider back; Reset joint (R) and Same on the other side. Keys on the rings: arrows 5 degrees (Shift 1), [ and ] twist,
+  Page Up and Page Down the joint before or after. Hands and feet: pin one (P, a right-click or a long press) and it stays
+  where it is while the rest is posed; Shift+drag or the wheel moves one nearer or further away; small handles at the
+  elbows and knees swing them out or in. One step of Undo per drag or run of keys. Pins last while the same pose is worked
+  on (a new body pose, Undo or the timeline lets them go).
 - **0.20** (copy the camera from a video): Copy the camera's moves too, in Copy movement from a video. Ours, two ways: (a) the
   framing of the person the Sim copies (their height in the picture gives the zoom, their hips' place the pan and height,
   in their own body heights); (b) the background (bodyPoints keeps a 160-pixel grey copy of each frame; the shift that

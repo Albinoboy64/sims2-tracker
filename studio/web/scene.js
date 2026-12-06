@@ -20,6 +20,7 @@
            ["l_clavicle", "Shoulder: drag to shrug"], ["r_clavicle", "Shoulder: drag to shrug"],
            ["l_forearm", "Elbow: drag sideways to swing it"], ["r_forearm", "Elbow: drag sideways to swing it"],
            ["l_calf", "Knee: drag sideways to swing it"], ["r_calf", "Knee: drag sideways to swing it"]],
+    swivel: ["l", "r"].flatMap(s => [[s + "_forearm", "Elbow: drag sideways to swing it out or in"], [s + "_calf", "Knee: drag sideways to swing it out or in"]]),
     fingers: ["l", "r"].flatMap(s => [[s + "_thumb2", "Thumb: drag down to curl, sideways to swing"], [s + "_index1", "Index finger: drag down to curl, sideways to spread"],
            [s + "_mid1", "Middle and ring fingers: drag down to curl, sideways to spread"], [s + "_pinky1", "Little finger: drag down to curl, sideways to spread"]])};
   const POINTS = [["main", "Head, hands and feet"], ["body", "Whole body"], ["fingers", "Fingers"], ["joints", "Joints"]];
@@ -169,13 +170,14 @@
     if (!dragStep) return;
     const after = dragStep.parts.map(take);
     if (JSON.stringify(after) !== JSON.stringify(dragStep.before)) {
-      S.done.push({...dragStep, after}); if (S.done.length > UNDO_MAX) S.done.shift();
+      S.done.push({...dragStep, after, at: Date.now()}); if (S.done.length > UNDO_MAX) S.done.shift();
       S.undone = []; S.dirty = true;
     }
     dragStep = null; sideAndTop();
   };
   const step = async back => {
     if (held()) return;
+    gz = null;   // (a ring drag under way ends with it)
     settle();
     const from = back ? S.done : S.undone, to = back ? S.undone : S.done, s = from.pop();
     if (!s) return;
@@ -581,9 +583,28 @@
     M.turnWorld(sk, i, [0, 0, 1], dx * 0.01);
     M.turnWorld(sk, i, M.unit(r2), dy * 0.01);
   }
-  function dragHandle(a, n, dx, dy) {
-    if ((S.scene.points || "main") === "joints") return dragJoint(a, n, dx, dy);
+  // (0.21) one movement of a handle: then the mirrored side, the pins (a pinned hand or foot dragged takes its pin
+  // with it), the limits and the picture
+  function moveHandle(a, n, dx, dy, deep) {
+    dragHandle(a, n, dx, dy, deep); mirrorLive(a, n);
+    const P = pinsOf(a);
+    if (P?.[n]) P[n] = M.world(a.sk)[a.sk.at[n]].t.slice();
+    applyPins(a, n);
+    limit(a); posed(a); draw();
+  }
+  function dragHandle(a, n, dx, dy, deep = false) {
+    if ((S.scene.points || "main") === "joints" && S.tool !== "move" && !HANDLES.swivel.some(([x]) => x === n)) return dragJoint(a, n, dx, dy);
     const sk = a.sk, i = sk.at[n], W = M.world(sk), side = n[0] === "r" ? 1 : -1;
+    if (deep && (LIMBS[n] || n === "pelvis")) {   // (Shift or the wheel: nearer or further away, up the screen is further)
+      const ax = camAxes(a, W[i].t);
+      if (!ax) return;
+      const mv = M.scale(ax.f, -dy * ax.mpp);
+      if (LIMBS[n]) return void M.reach(sk, ...LIMBS[n], M.add(W[i].t, mv));
+      const feet = ["l_foot", "r_foot"].map(f => [f, W[sk.at[f]]?.t]), r = sk.at.root_trans ?? i;
+      sk.t[r] = M.add(sk.t[r], mv);
+      for (const [f, was] of feet) if (was) M.reach(sk, ...LIMBS[f], was);
+      return;
+    }
     if (n === "head") sk.q[i] = M.qmul(M.qmul(sk.q[i], M.axisQ([0, 1, 0], -dx * 0.01)), M.axisQ([1, 0, 0], dy * 0.01));
     else if (LIMBS[n]) {
       const at = S.view.project(W[i].t, a.slot), mv = S.view.unproject(dx, dy, at.depth, a.slot);
@@ -683,8 +704,9 @@
     for (const b of leg ? LEG : ARM) { const i = a.sk.at[other + "_" + b]; if (i !== undefined) a.sk.q[i] = copy.q[i]; }
   }
   let keyStepT = 0;
-  // the round handles on the selected Sim (Pose tool only)
-  function place() {
+  function place() { placeHandles(); gizmo(); }
+  // the round handles on the selected Sim
+  function placeHandles() {
     const box = $("#scHandles");
     if (!box) return;
     const i = selSims()[0], a = i === undefined ? null : act(i);
@@ -694,8 +716,9 @@
     const W = M.world(a.sk), pts = S.tool === "move" ? "main" : S.scene.points || "main";
     const list = pts === "joints" ? jointsOf(a).map(([b, t]) => [b, `${t}: drag to turn it, or click it to choose it`])
       : isPet(a) ? PET_HANDLES.filter(([b]) => a.sk.at[b] !== undefined)
-      : (pts === "fingers" ? HANDLES.main.filter(([h]) => h.endsWith("_hand")) : HANDLES.main).concat(pts === "main" ? [] : HANDLES[pts]);
-    const key = i + ":" + pts + ":" + S.viewKey;
+      : (pts === "fingers" ? HANDLES.main.filter(([h]) => h.endsWith("_hand")) : HANDLES.main).concat(pts === "main" ? (S.tool === "pose" ? HANDLES.swivel : []) : HANDLES[pts]);
+    const pins = pinsOf(a) || {};
+    const key = i + ":" + pts + ":" + S.viewKey + ":" + S.tool + ":" + Object.keys(pins).join();
     if (box.dataset.key === key && box.children.length) {
       for (const h of box.children) {
         const p = S.view.project(W[a.sk.at[h.dataset.handle]].t, a.slot); if (p) { h.style.left = p.x + "px"; h.style.top = p.y + "px"; }
@@ -704,41 +727,326 @@
       return;
     }
     box.dataset.key = key;
+    const had = box.contains(document.activeElement) ? document.activeElement.dataset.handle : "";   // (a handle with the focus keeps it, say after P)
     box.innerHTML = list.map(([h, tip]) => {
       const b = a.sk.at[h]; if (b === undefined) return "";
       const p = S.view.project(W[b].t, a.slot); if (!p) return "";
-      const kind = pts === "joints" ? " body" + (S.joint === h ? " on" : "") : HANDLES.fingers.some(([x]) => x === h) ? " finger" : HANDLES.body.some(([x]) => x === h) ? " body" : "";
-      return `<button type="button" class="f3d-handle${kind}" data-handle="${h}" title="${esc(tip)}" aria-label="${esc(tip)}" style="left:${p.x}px;top:${p.y}px"></button>`;
+      const kind = pts === "joints" ? " body" + (S.joint === h ? " on" : "") : HANDLES.fingers.some(([x]) => x === h) ? " finger" : HANDLES.body.some(([x]) => x === h) ? " body" : HANDLES.swivel.some(([x]) => x === h) ? " body swivel" : "";
+      const pin = pins[h] ? " pinned" : "", t = pins[h] ? tip.replace(/:.*/, "") + ": pinned (P to free it)" : LIMBS[h] ? tip + "; P pins it" : tip;
+      return `<button type="button" class="f3d-handle${kind}${pin}" data-handle="${h}" title="${esc(t)}" aria-label="${esc(t)}" style="left:${p.x}px;top:${p.y}px"></button>`;
     }).join("");
     box.querySelectorAll("[data-handle]").forEach(h => {
       h.onpointerdown = e => {
+        if (e.button === 2) return;   // (a right-click pins a hand or foot instead)
         e.preventDefault(); e.stopPropagation(); try { h.setPointerCapture(e.pointerId); } catch {}
         const k = selSims()[0], x = act(k), was = S.joint;
         if (pts === "joints") S.joint = h.dataset.handle;
         if (!dragStart(["s" + k])) return;
-        let last = [e.clientX, e.clientY];
+        let last = [e.clientX, e.clientY], went = 0;
+        // (a long press without moving pins a hand or foot, as P does)
+        if (e.pointerType !== "mouse") h.dataset.touched = String(Date.now());
+        const press = LIMBS[h.dataset.handle] && e.pointerType !== "mouse" ? setTimeout(() => { if (went < 6) { h.onpointermove = null; dragEnd(); togglePin(x, h.dataset.handle); } }, 650) : 0;
         h.onpointermove = ev => {
-          const dx = ev.clientX - last[0], dy = ev.clientY - last[1]; last = [ev.clientX, ev.clientY];
-          dragHandle(x, h.dataset.handle, dx, dy); mirrorLive(x, h.dataset.handle);
-          limit(x); posed(x); draw();
+          const dx = ev.clientX - last[0], dy = ev.clientY - last[1]; last = [ev.clientX, ev.clientY]; went += Math.abs(dx) + Math.abs(dy);
+          if (went >= 6) clearTimeout(press);
+          moveHandle(x, h.dataset.handle, dx, dy, ev.shiftKey);
         };
-        h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; dragEnd(); if (pts === "joints" && was !== S.joint) sideAndTop(); };
+        h.onpointerup = h.onpointercancel = () => { clearTimeout(press); h.onpointermove = null; dragEnd(); if (pts === "joints" && was !== S.joint) sideAndTop(); };
+      };
+      // (a touch's long press pins by its own timer: the menu a touch browser opens then is only kept away)
+      h.oncontextmenu = ev => { ev.preventDefault(); if (Date.now() - (+h.dataset.touched || 0) < 2000) return; if (LIMBS[h.dataset.handle]) togglePin(act(selSims()[0]), h.dataset.handle); };
+      // (the wheel over a hand or foot moves it nearer or further away; one step of Undo for each run)
+      h.onwheel = ev => {
+        if (!LIMBS[h.dataset.handle] && h.dataset.handle !== "pelvis") return;
+        ev.preventDefault(); ev.stopPropagation();
+        const k2 = selSims()[0], x2 = act(k2);
+        if (dragStep?.kind !== "wheel:" + k2 && !dragStart(["s" + k2], "wheel:" + k2)) return;
+        moveHandle(x2, h.dataset.handle, 0, ev.deltaY < 0 ? -8 : 8, true);
+        clearTimeout(keyStepT); keyStepT = setTimeout(dragEnd, 500);
       };
       // (G10) posing without a mouse: Tab to a handle, then the arrow keys (Shift for bigger steps); one step of
       // Undo for each run of key presses
       h.onkeydown = e => {
+        if ((e.key === "p" || e.key === "P") && LIMBS[h.dataset.handle] && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          e.preventDefault(); e.stopPropagation(); return togglePin(act(selSims()[0]), h.dataset.handle);
+        }
         const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
         if (!d || e.ctrlKey || e.altKey || e.metaKey) return;
         e.preventDefault(); e.stopPropagation();
         const k = selSims()[0], x = act(k), n = e.shiftKey ? 24 : 6;
         if (pts === "joints" && S.joint !== h.dataset.handle) { S.joint = h.dataset.handle; right(); }
         if (dragStep?.kind !== "key:" + k && !dragStart(["s" + k], "key:" + k)) return;
-        dragHandle(x, h.dataset.handle, d[0] * n, d[1] * n); mirrorLive(x, h.dataset.handle); limit(x); posed(x); draw();
+        moveHandle(x, h.dataset.handle, d[0] * n, d[1] * n, false);
         clearTimeout(keyStepT); keyStepT = setTimeout(dragEnd, 700);
       };
-      h.onfocus = () => { const p = $("#scHint"); if (p) p.textContent = `${h.getAttribute("aria-label")}. With the keyboard: the arrow keys, Shift for bigger steps; Tab goes to the next point.`; };
+      h.onfocus = () => { const p = $("#scHint"); if (p) p.textContent = `${h.getAttribute("aria-label")}. With the keyboard: the arrow keys, Shift for bigger steps${LIMBS[h.dataset.handle] ? ", P to pin it" : ""}; Tab goes to the next point.`; };
       h.onblur = () => { if (dragStep) { clearTimeout(keyStepT); dragEnd(); } hint(); };
     });
+    if (had) box.querySelector(`[data-handle="${had}"]`)?.focus({preventScroll: true});
+  }
+
+  // ---------------------------------------------------------------- posing any way round (0.21)
+  // Click the body (Pose tool) to choose the joint that turns that part; it gets rings to drag: three in the bone's
+  // own lines (twist red, the two bends green and blue) or the screen's (Q), an outer ring that turns it in the
+  // screen's plane and a ball in the middle that turns it any way (half a degree a pixel). Shift snaps to 15 degrees,
+  // Ctrl turns finely; the arrow keys, [ and ] turn it from the keyboard. Each drag is one step of Undo. Hands and
+  // feet can be pinned (P, a right-click or a long press on their handle): they stay where they are while the rest moves.
+  const RING_PX = 54, RING_COLOURS = {a: "#d9534f", b1: "#3fa34d", b2: "#3b7dd8"};
+  // the three sliders' and rings' names for each joint (bend, side to side, twist about the bone's own length)
+  const jointLabels = n => {
+    const b = String(n).replace(/^[lr]_/, "");
+    if (/^(head|neck\d?)$/.test(b)) return ["Nod", "Tilt", "Turn"];
+    if (/^spine/.test(b)) return ["Lean forwards and back", "Lean to the side", "Twist"];
+    if (b === "upperarm") return ["Forwards and back", "Lift and lower", "Twist"];
+    if (b === "thigh") return ["Forwards and back", "Out and in", "Twist"];
+    if (/^(hand|foot|wrist)$/.test(b)) return ["Bend", "Side to side", "Twist"];
+    return ["Bend", "Side to side", "Twist"];
+  };
+  // the camera's own lines in a Sim's space at a point: right and down on the screen, into the picture; metres a pixel
+  function camAxes(a, c) {
+    const at = projectOf(a, c);
+    if (!at) return null;
+    const ru = S.view.unproject(1, 0, at.depth, a.slot), du = S.view.unproject(0, 1, at.depth, a.slot), mpp = M.len(ru);
+    if (!(mpp > 0)) return null;
+    const r = M.unit(ru), d = M.unit(du);
+    let f = M.unit(M.cross(r, d));
+    const ahead = projectOf(a, M.add(c, M.scale(f, 0.05)));
+    if (ahead && ahead.depth < at.depth) f = M.scale(f, -1);
+    return {r, d, f, mpp, at};
+  }
+  // the joint under a point of the picture: the nearest bone (from its joint to the next), so a click on the upper arm
+  // chooses the shoulder that turns it
+  function jointAt(a, px, py, within = 22) {
+    if (!a?.sk || a.slot === undefined) return null;
+    const W = M.world(a.sk), seg = (p, q) => {
+      const vx = q.x - p.x, vy = q.y - p.y, l2 = vx * vx + vy * vy, t = l2 ? Math.max(0, Math.min(1, ((px - p.x) * vx + (py - p.y) * vy) / l2)) : 0;
+      return Math.hypot(p.x + t * vx - px, p.y + t * vy - py);
+    };
+    let best = null, bd = within;
+    for (const [n] of jointsOf(a)) {
+      const i = a.sk.at[n];
+      if (i === undefined || /_wrist$/.test(n)) continue;   // (the forearm's twist sits halfway along it: the forearm is the elbow's; Page Down reaches it)
+      const p = projectOf(a, W[i].t);
+      if (!p) continue;
+      let d = Math.hypot(p.x - px, p.y - py) * 0.8;   // (the joint itself counts a little more than its bone)
+      const c = /_forearm$/.test(n) && a.sk.at[n[0] + "_hand"] !== undefined ? a.sk.at[n[0] + "_hand"] : a.sk.parent.findIndex((pa, k) => pa === i && M.len(a.sk.t[k]) > 1e-4);
+      const q = c >= 0 && projectOf(a, W[c].t);
+      if (q) d = Math.min(d, seg(p, q));
+      if (d < bd) { bd = d; best = n; }
+    }
+    return best;
+  }
+  // pins: hands and feet that stay where they are (in the Sim's own space) while the rest is posed; they last while the
+  // same pose is being worked on (a new body pose, Undo or the timeline lets them go)
+  const pinsOf = a => a?.pins && a.pinSk === a.sk ? a.pins : null;
+  // (a pin already where it belongs isn't solved again, so its arm keeps its own roll; nor is one whose limb holds the
+  // joint being turned, so that turn isn't undone)
+  function applyPins(a, except = "", joint = "") {
+    const P = pinsOf(a);
+    if (!P) return;
+    const W = M.world(a.sk);
+    for (const [n, p] of Object.entries(P)) {
+      if (n === except || !LIMBS[n] || a.sk.at[n] === undefined || (joint && LIMBS[n].includes(joint))) continue;
+      if (M.len(M.sub(W[a.sk.at[n]].t, p)) < 1e-4) continue;
+      M.reach(a.sk, ...LIMBS[n], p);
+    }
+  }
+  function togglePin(a, n) {
+    if (!LIMBS[n] || !a?.sk || a.sk.at[n] === undefined) return;
+    if (a.pinSk !== a.sk) { a.pins = {}; a.pinSk = a.sk; }
+    const name = (n.endsWith("_hand") ? (isPet(a) ? "paw" : "hand") : "foot");
+    if (a.pins[n]) { delete a.pins[n]; toast(`The ${name} is free again`); }
+    else { a.pins[n] = M.world(a.sk)[a.sk.at[n]].t.slice(); toast(`The ${name} is pinned: it stays put while you pose the rest`); }
+    const box = $("#scHandles"); if (box) box.dataset.key = "";
+    place();
+  }
+  // after any turn of a joint: the mirrored side, the pins, the limits, and the picture
+  function afterJoint(a) {
+    if (S.joint) mirrorLive(a, S.joint);
+    applyPins(a, "", S.joint);
+    limit(a); posed(a); draw(); jointLive(a);
+  }
+  // the chosen joint's sliders and number boxes kept up with a drag (without making the panel again)
+  function jointLive(a) {
+    const v = jointValues(a);
+    if (!v) return;
+    document.querySelectorAll("[data-sc-joint]").forEach(el => { const k = +el.dataset.scJoint; if (v[k] !== undefined && document.activeElement !== el) el.value = String(Math.round(v[k])); });
+  }
+  // the chosen joint's three values in degrees from the body pose's start: [bend, side to side, twist], or [bend] for an
+  // elbow or knee
+  function jointValues(a) {
+    const n = S.joint, i = n && a?.sk?.at[n];
+    if (i === undefined || i === null || !a.start0) return null;
+    const q0 = a.start0.q[i], q = a.sk.q[i];
+    if (!isPet(a) && M.limitOf(n)?.hinge) return [2 * Math.atan2(q[0] * (q[3] < 0 ? -1 : 1), Math.abs(q[3])) / deg];
+    return M.swingTwist(M.qmul(M.conj(q0), q), M.boneFrame(a.sk, i)).map(x => x / deg);
+  }
+  function setJointValue(a, k, value) {
+    const n = S.joint, i = a.sk.at[n];
+    if (!isPet(a) && M.limitOf(n)?.hinge) { a.sk.q[i] = M.axisQ([1, 0, 0], value * deg); return; }
+    const fr = M.boneFrame(a.sk, i), q0 = a.start0.q[i], v = M.swingTwist(M.qmul(M.conj(q0), a.sk.q[i]), fr);
+    v[k] = value * deg;
+    a.sk.q[i] = M.qmul(q0, M.fromSwingTwist(v, fr));
+  }
+  // the joint the rings are on, when there are rings to show
+  function gizmoJoint() {
+    if (S.tool !== "pose" || !S.view || S.playing || selSims().length !== 1 || !S.joint) return null;
+    const a = act(selSims()[0]);
+    if (!a?.sk || a.slot === undefined || a.rec.locked || a.busy || !a.start0) return null;
+    const i = a.sk.at[S.joint];
+    if (i === undefined || !jointsOf(a).some(([b]) => b === S.joint)) return null;
+    return {a, i};
+  }
+  const ringsOwn = () => store.get("scRings", "own") !== "screen";
+  // [key, axis in the Sim's space, name] for each ring
+  function ringAxes(a, i, ax) {
+    const q = M.world(a.sk)[i].q, L = jointLabels(S.joint);
+    if (!isPet(a) && M.limitOf(S.joint)?.hinge) return [["b1", M.qrot(q, [1, 0, 0]), "Bend"]];
+    if (!ringsOwn()) return [["b1", ax.r, "Tip towards or away from you"], ["b2", ax.d, "Turn left or right"]];
+    // (the bends' rings as the joint is without its twist, so each ring moves its own slider however it's twisted)
+    const fr = M.boneFrame(a.sk, i), p = a.sk.parent[i], P = p < 0 ? [0, 0, 0, 1] : M.world(a.sk)[p].q, q0 = a.start0.q[i];
+    const v = M.swingTwist(M.qmul(M.conj(q0), a.sk.q[i]), fr), bent = M.qmul(M.qmul(P, q0), M.fromSwingTwist([v[0], v[1], 0], fr));
+    return [["a", M.qrot(q, fr.a), L[2]], ["b1", M.qrot(bent, fr.b1), L[0]], ["b2", M.qrot(bent, fr.b2), L[1]]];
+  }
+  let gz = null;   // (the ring drag under way)
+  function gizmo() {
+    const svg = $("#scGizmo");
+    if (!svg) return;
+    if (!svg.dataset.wired) wireGizmo(svg);
+    const g = gizmoJoint();
+    if (!g) { if (svg.firstChild || !svg.hasAttribute("hidden")) { svg.innerHTML = ""; svg.setAttribute("hidden", ""); } return; }
+    const {a, i} = g, c = M.world(a.sk)[i].t, ax = camAxes(a, c);
+    if (!ax) { svg.innerHTML = ""; svg.setAttribute("hidden", ""); return; }
+    const R = RING_PX * ax.mpp, cx = ax.at.x, cy = ax.at.y, list = ringAxes(a, i, ax), hinge = list.length === 1;
+    const ring = axis => {
+      const u0 = Math.abs(axis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], u = M.unit(M.cross(axis, u0)), v = M.cross(axis, u), pts = [];
+      for (let k = 0; k <= 64; k++) { const t = k / 64 * 2 * Math.PI; pts.push(projectOf(a, M.add(c, M.add(M.scale(u, R * Math.cos(t)), M.scale(v, R * Math.sin(t)))))); }
+      let front = "", back = "";
+      for (let k = 0; k < 64; k++) {
+        const p = pts[k], q = pts[k + 1];
+        if (!p || !q) continue;
+        const s = `M${p.x.toFixed(1)} ${p.y.toFixed(1)}L${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
+        if ((p.depth + q.depth) / 2 <= ax.at.depth) front += s; else back += s;
+      }
+      return [front, back];
+    };
+    let html = hinge ? "" : `<circle class="sc-gz-ball" data-ring="ball" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(RING_PX * 0.78).toFixed(1)}"><title>Drag to turn it any way</title></circle>`
+      + `<g class="sc-gz-ring" data-ring="view"><title>Turn it round, facing you</title><circle class="hit" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(RING_PX * 1.25).toFixed(1)}"/><circle class="front sc-gz-view" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(RING_PX * 1.25).toFixed(1)}"/></g>`;
+    for (const [key, axis, label] of list) {
+      const [front, back] = ring(axis);
+      html += `<g class="sc-gz-ring${gz?.ring === key ? " on" : ""}" data-ring="${key}" style="--ring:${RING_COLOURS[key]}"><title>${esc(label)}</title><path class="hit" d="${front}${back}"/><path class="back" d="${back}"/><path class="front" d="${front}"/></g>`;
+    }
+    if (gz?.label) html += `<text class="sc-gz-read" x="${(cx + RING_PX * 1.35).toFixed(1)}" y="${(cy - RING_PX).toFixed(1)}">${esc(gz.label)}</text>`;
+    svg.innerHTML = html; svg.removeAttribute("hidden");   // (an svg has no hidden property, only the attribute)
+    const name = (isPet(a) ? PET_JOINT_NAME : JOINTS_BY_NAME)[S.joint] || S.joint;
+    svg.setAttribute("aria-label", `${name}: drag a ring to turn it; the arrow keys, [ and ] turn it from the keyboard`);
+  }
+  function wireGizmo(svg) {
+    svg.dataset.wired = "1";
+    const at = e => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    svg.addEventListener("pointerdown", e => {
+      const el = e.target.closest?.("[data-ring]"), g = gizmoJoint();
+      if (!el || !g || gz || e.button > 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const k = selSims()[0];
+      if (!dragStart(["s" + k], "gizmo:" + k)) return;
+      const {a, i} = g, c = M.world(a.sk)[i].t, ax = camAxes(a, c);
+      if (!ax) { dragEnd(); return; }
+      try { svg.setPointerCapture(e.pointerId); } catch {}
+      svg.focus({preventScroll: true});
+      const [px, py] = at(e), ring = el.dataset.ring, R = RING_PX * ax.mpp;
+      const axis = ring === "view" ? ax.f : ring === "ball" ? null : ringAxes(a, i, ax).find(x => x[0] === ring)?.[1];
+      gz = {ring, a, i, ax, axis, start: a.sk.q[i].slice(), total: 0, last: [px, py], label: "",
+            own: ringsOwn() && ["a", "b1", "b2"].includes(ring) && !(!isPet(a) && M.limitOf(S.joint)?.hinge), vals: jointValues(a)};
+      if (axis) {
+        const u0 = Math.abs(axis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], u = M.unit(M.cross(axis, u0)), v = M.cross(axis, u);
+        if (Math.abs(M.dot(axis, ax.f)) > 0.35) {   // (a ring facing you: dragged round its middle, like a dial)
+          const s0 = projectOf(a, M.add(c, M.scale(u, R))), s1 = projectOf(a, M.add(c, M.qrot(M.axisQ(axis, 0.05), M.scale(u, R))));
+          const ang = s => Math.atan2(s.y - ax.at.y, s.x - ax.at.x);
+          gz.mode = "spin"; gz.sign = s0 && s1 && M.wrap(ang(s1) - ang(s0)) < 0 ? -1 : 1; gz.prev = Math.atan2(py - ax.at.y, px - ax.at.x);
+        } else {   // (a ring seen edge on: dragged along it where it was grabbed)
+          let best = null, bd = Infinity;
+          for (let t = 0; t < 64; t++) {
+            const th = t / 64 * 2 * Math.PI, off = M.add(M.scale(u, R * Math.cos(th)), M.scale(v, R * Math.sin(th))), s = projectOf(a, M.add(c, off));
+            if (s && Math.hypot(s.x - px, s.y - py) < bd) { bd = Math.hypot(s.x - px, s.y - py); best = {off, s}; }
+          }
+          const s1 = best && projectOf(a, M.add(c, M.qrot(M.axisQ(axis, 0.05), best.off)));
+          const sv = s1 ? [(s1.x - best.s.x) / 0.05, (s1.y - best.s.y) / 0.05] : [1, 0], sl = Math.hypot(...sv) || 1;
+          gz.mode = "slide"; gz.dir = [sv[0] / sl, sv[1] / sl]; gz.perRad = Math.max(sl, RING_PX * 0.35);
+        }
+      } else {   // (the ball: which way each of the screen's lines turns the front of the joint)
+        const front = M.scale(ax.f, -R), s0 = projectOf(a, M.add(c, front));
+        const sgn = (ln, y) => { const s1 = projectOf(a, M.add(c, M.qrot(M.axisQ(ln, 0.05), front))); return s0 && s1 && (y ? s1.y - s0.y : s1.x - s0.x) < 0 ? -1 : 1; };
+        gz.sx = sgn(ax.d, false); gz.sy = sgn(ax.r, true);
+      }
+      gizmo();
+    });
+    svg.addEventListener("pointermove", e => {
+      if (!gz) return;
+      const [px, py] = at(e), dx = px - gz.last[0], dy = py - gz.last[1], fine = e.ctrlKey ? 0.25 : 1, {a, i} = gz;
+      gz.last = [px, py];
+      if (!a.sk || a.sk.at[S.joint] !== i) return;
+      if (gz.ring === "ball") {
+        M.turnWorld(a.sk, i, gz.ax.d, gz.sx * dx * 0.5 * deg * fine); M.turnWorld(a.sk, i, gz.ax.r, gz.sy * dy * 0.5 * deg * fine);
+      } else {
+        if (gz.mode === "spin") { const an = Math.atan2(py - gz.ax.at.y, px - gz.ax.at.x); gz.total += gz.sign * M.wrap(an - gz.prev) * fine; gz.prev = an; }
+        else gz.total += (dx * gz.dir[0] + dy * gz.dir[1]) / gz.perRad * fine;
+        const ang = e.shiftKey ? Math.round(gz.total / (15 * deg)) * 15 * deg : gz.total;
+        if (gz.own) { const k = {b1: 0, b2: 1, a: 2}[gz.ring]; a.sk.q[i] = gz.start.slice(); setJointValue(a, k, gz.vals[k] + ang / deg); }
+        else { a.sk.q[i] = gz.start.slice(); M.turnWorld(a.sk, i, gz.axis, ang); }
+        gz.label = `${ang >= 0 ? "+" : "−"}${Math.abs(Math.round(ang / deg))}°`;
+      }
+      afterJoint(a);
+    });
+    const up = () => { if (!gz) return; gz = null; dragEnd(); gizmo(); };
+    svg.addEventListener("pointerup", up);
+    svg.addEventListener("pointercancel", up);
+    svg.addEventListener("lostpointercapture", up);
+    svg.addEventListener("keydown", e => {
+      const g = gizmoJoint();
+      if (!g || e.ctrlKey || e.metaKey || e.altKey) return;
+      const {a} = g, k = selSims()[0], hinge = !isPet(a) && M.limitOf(S.joint)?.hinge, by = e.shiftKey ? 1 : 5;
+      const turn = {ArrowUp: [0, by], ArrowDown: [0, -by], ArrowRight: [1, by], ArrowLeft: [1, -by], "]": [2, by], "[": [2, -by]}[e.key];
+      if (turn) {
+        e.preventDefault(); e.stopPropagation();
+        if (hinge && turn[0] !== 0) return;
+        if (dragStep?.kind !== "key:" + k && !dragStart(["s" + k], "key:" + k)) return;
+        const v = jointValues(a);
+        setJointValue(a, turn[0], (v[turn[0]] || 0) + turn[1]);
+        afterJoint(a);
+        clearTimeout(keyStepT); keyStepT = setTimeout(dragEnd, 700);
+        return;
+      }
+      if (e.key === "r" || e.key === "R") { e.preventDefault(); e.stopPropagation(); return resetJoint(); }
+      if (e.key === "q" || e.key === "Q") { e.preventDefault(); e.stopPropagation(); store.set("scRings", ringsOwn() ? "screen" : "own"); gizmo(); return sideAndTop(); }
+      if (e.key === "PageUp" || e.key === "PageDown") {   // (up the body to the joint before, or down to the next)
+        e.preventDefault(); e.stopPropagation();
+        const names = jointsOf(a).map(([b]) => b).filter(b => a.sk.at[b] !== undefined), i = a.sk.at[S.joint];
+        let n = null;
+        if (e.key === "PageUp") { for (let p = a.sk.parent[i]; p >= 0 && !n; p = a.sk.parent[p]) if (names.includes(a.sk.names[p])) n = a.sk.names[p]; }
+        else n = names.find(b => { for (let p = a.sk.parent[a.sk.at[b]]; p >= 0; p = a.sk.parent[p]) { if (p === i) return true; if (names.includes(a.sk.names[p])) return false; } return false; });
+        if (n) { S.joint = n; sideAndTop(); requestAnimationFrame(() => $("#scGizmo")?.focus({preventScroll: true})); }
+      }
+    });
+  }
+  async function resetJoint() {
+    const g = gizmoJoint() || (() => { const k = selSims()[0], a = act(k); return a?.sk && S.joint && a.sk.at[S.joint] !== undefined ? {a, i: a.sk.at[S.joint]} : null; })();
+    if (!g?.a.start0) return;
+    const k = selSims()[0];
+    await change(["s" + k], () => { g.a.sk.q[g.i] = g.a.start0.q[g.i].slice(); applyPins(g.a); limit(g.a); });
+    posed(g.a); draw(); sideAndTop();
+  }
+  async function mirrorJoint() {
+    const k = selSims()[0], a = act(k), n = S.joint;
+    if (!a?.sk || !a.start0 || !/^[lr]_/.test(n || "")) return;
+    const base = n.slice(2), other = (n[0] === "l" ? "r" : "l") + "_" + base;
+    if (a.sk.at[other] === undefined) return;
+    await change(["s" + k], () => {
+      M.mirror(a.sk, a.start0, n[0], [base]);   // (any bone with a left and a right, a pet's ears too, mirrored in the body's own space)
+      applyPins(a); limit(a);
+    });
+    posed(a); draw(); sideAndTop();
+    toast(`${(isPet(a) ? PET_JOINT_NAME : JOINTS_BY_NAME)[other] || "The other side"} posed the same way`);
   }
 
   // ---------------------------------------------------------------- two Sims together
@@ -3235,7 +3543,7 @@
     el.innerHTML = `<header class="sc-top" id="scTop"></header>`
       + `<div class="sc-body"><aside class="sc-left" id="scLeft" aria-label="In the scene"></aside>`
       + `<main class="sc-mid"><div class="sc-stage" id="scStage"><canvas id="scCv" tabindex="0" aria-label="The scene. Drag to look round or move, right-drag or Shift+drag to slide the view, scroll to zoom. The ? key lists every key."></canvas>`
-      + `<div id="scFrame" class="sc-frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div><canvas id="scFx" class="sc-fx" hidden aria-hidden="true"></canvas><div id="scCaps" class="sc-caps"></div><div id="scHandles" class="f3d-handles"></div><div class="sc-busy" id="scBusy" hidden></div><div class="sc-empty" id="scEmpty" hidden></div></div>`
+      + `<div id="scFrame" class="sc-frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div><canvas id="scFx" class="sc-fx" hidden aria-hidden="true"></canvas><div id="scCaps" class="sc-caps"></div><svg id="scGizmo" class="sc-gizmo" tabindex="0" role="group" hidden></svg><div id="scHandles" class="f3d-handles"></div><div class="sc-busy" id="scBusy" hidden></div><div class="sc-empty" id="scEmpty" hidden></div></div>`
       + `<div class="sc-time" id="scTime" role="group" aria-label="Timeline" hidden></div>`
       + `<p class="sc-hint" id="scHint" aria-live="polite"></p></main>`
       + `<aside class="sc-right" id="scRight" aria-label="Selected"></aside></div>`
@@ -3347,21 +3655,27 @@
       });
     });
   }
-  // the chosen joint's sliders (Joints points): bend, side to side and twist, in degrees from the body pose's start
+  // (0.21) the chosen joint's sliders, whichever points are shown: bend, side to side and twist (swing and twist about
+  // the bone, so each moves on its own), in degrees from the body pose's start, with a number box each
   function jointHtml(a, dis) {
-    if ((S.scene.points || "main") !== "joints") return "";
     const n = S.joint, i = n && a.sk?.at[n];
-    if (i === undefined || i === null || !a.start0) return `<p class="hint">Click a round handle to choose a joint, or drag it to turn it.</p>`;
-    const pet = isPet(a), lim = pet ? null : M.limitOf(n), q0 = a.start0.q[i], q = a.sk.q[i], free = S.scene.free || pet;   // (pets: no limits, ours are for people)
-    const JOINT_NAME = pet ? PET_JOINT_NAME : JOINTS_BY_NAME;
-    const sl = (k, label, v, lo, hi) => field(label, `<input type="range" min="${lo}" max="${hi}" step="1" value="${Math.round(v)}" data-sc-joint="${k}"${dis ? " disabled" : ""} aria-label="${esc(JOINT_NAME[n] || n)}: ${label}">`);
-    if (lim?.hinge) return `<p class="sc-joint"><b>${esc(JOINT_NAME[n] || n)}</b></p>` + sl(0, "Bend", 2 * Math.atan2(q[0] * (q[3] < 0 ? -1 : 1), Math.abs(q[3])) / deg, free ? -180 : lim.hinge[0], free ? 180 : lim.hinge[1]);
-    const v = M.toAngles(M.qmul(M.conj(q0), q)).map(x => x / deg), r = free ? 180 : (lim ? lim[0] : 90), tw = free ? 180 : (lim ? lim[1] : 90);
-    // (the twist is about the bone's own length: whichever of its axes that is; the other two bend it)
-    let ax = [0, 1, 0];
-    for (let k = 0; k < a.sk.parent.length; k++) if (a.sk.parent[k] === i && M.len(a.sk.t[k]) > 1e-4) { ax = M.unit(a.sk.t[k]); break; }
-    const twistK = [0, 1, 2].reduce((m, k) => Math.abs(ax[k]) > Math.abs(ax[m]) ? k : m, 0), bends = [0, 1, 2].filter(k => k !== twistK);
-    return `<p class="sc-joint"><b>${esc(JOINT_NAME[n] || n)}</b></p>` + sl(bends[0], "Forwards and back", v[bends[0]], -r, r) + sl(bends[1], "Side to side", v[bends[1]], -r, r) + sl(twistK, "Twist", v[twistK], -tw, tw);
+    if (i === undefined || i === null || !a.start0 || !jointsOf(a).some(([b]) => b === n))
+      return `<p class="hint">${S.tool === "pose" ? "Click a part of the body to turn it with rings and sliders." : "Choose Pose, then click a part of the body to turn it."}</p>`;
+    const pet = isPet(a), lim = pet ? null : M.limitOf(n), free = S.scene.free || pet, v = jointValues(a), L = jointLabels(n);   // (pets: no limits, ours are for people)
+    const name = (pet ? PET_JOINT_NAME : JOINTS_BY_NAME)[n] || n;
+    const sl = (k, label, lo, hi) => {
+      const val = Math.max(lo, Math.min(hi, Math.round(v[k]))), id = "scJt" + k;
+      return `<div class="field sc-jrow"><label for="${id}">${label}</label><span class="sc-jpair"><input type="range" id="${id}" min="${lo}" max="${hi}" step="1" value="${val}" data-sc-joint="${k}"${dis ? " disabled" : ""} title="Double-click to put it back">`
+        + `<input type="number" class="sc-jnum" id="scJn${k}" min="${lo}" max="${hi}" step="1" value="${val}" data-sc-joint="${k}"${dis ? " disabled" : ""} aria-label="${esc(name)}: ${label} in degrees"></span></div>`;
+    };
+    const r = free ? 180 : (lim ? lim[0] : 90), tw = free ? 180 : (lim ? lim[1] : 90);
+    const rows = lim?.hinge ? sl(0, "Bend", free ? -180 : lim.hinge[0], free ? 180 : lim.hinge[1]) : sl(0, L[0], -r, r) + sl(1, L[1], -r, r) + sl(2, L[2], -tw, tw);
+    const side = /^[lr]_/.test(n) && a.sk.at[(n[0] === "l" ? "r" : "l") + n.slice(1)] !== undefined;
+    return `<div class="sc-jointbox"><p class="sc-joint"><b>${esc(name)}</b></p>` + rows
+      + `<div class="sc-tools"><button type="button" class="btn small" id="scJointReset" title="Put this joint back as the body pose has it (R)"${dis ? " disabled" : ""}>Reset joint</button>`
+      + (side ? `<button type="button" class="btn small" id="scJointMirror" title="Turn the same joint on the other side the same way"${dis ? " disabled" : ""}>Same on the other side</button>` : "")
+      + (lim?.hinge ? "" : `<button type="button" class="btn small" id="scRings" title="Rings in the joint's own directions, or the screen's (Q)">${ringsOwn() ? "Rings: the joint's own" : "Rings: the screen's"}</button>`)
+      + `</div>` + (S.tool === "pose" ? `<p class="hint">${lim?.hinge ? "Drag the ring to bend it" : "Drag a ring, or the ball inside to turn it any way"}; Shift snaps to 15°.</p>` : "") + `</div>`;
   }
   // whether the Sim would topple: their middle (an average of their main joints) outside their feet, standing only
   function balanceHint(a) {
@@ -3587,12 +3901,14 @@
     }
     if (si.length || ii.length) html += `<div class="sc-tools sc-end"><button type="button" class="btn small" id="scRemove" title="Take ${si.length + ii.length > 1 ? "them" : "it"} out of the scene (Delete)"${playing ? " disabled" : ""}>Remove from scene</button></div>`;
     if (err) html += `<p class="hint sc-err" role="alert">${esc(err)} <button type="button" class="btn link small" id="scErrX">Close</button></p>`;
+    const fid = el.contains(document.activeElement) ? document.activeElement.id : "";   // (the box being typed in or slid keeps the focus)
     el.innerHTML = html;
+    if (fid) el.querySelector("#" + CSS.escape(fid))?.focus({preventScroll: true});
   }
   function hint() {
     const h = $("#scHint"); if (!h) return;
     h.textContent = S.playing ? "Playing. Stop it (or press Space) to pose them again."
-      : S.tool === "pose" ? (selSims().length === 1 ? "Drag a round handle to pose. Drag elsewhere to look round." : "Select one Sim to pose them.")
+      : S.tool === "pose" ? (selSims().length === 1 ? "Click a part of the body to turn it, or drag a round handle. Drag elsewhere to look round." : "Select one Sim to pose them.")
       : S.tool === "look" ? "Drag to look round. Right-drag or Shift+drag slides the view; scroll zooms."
       : selSims().length === 1 ? "Drag a Sim to move them, or a round handle to pose them. Right-drag slides the view."
       : "Click to select, Shift+click for several, and drag to move them round the floor. Right-drag slides the view.";
@@ -3649,9 +3965,14 @@
       if (touches.size < 2) was2 = null;
       if (how === "move") dragEnd();
       else if (how === "look" && !moved && S.tool === "move" && S.sel.length) { S.sel = []; sideAndTop(); }
-      else if (how === "look" && !moved && S.tool === "pose" && downAt && S.view) {   // Pose: a click on a Sim selects them
-        const i = simAt(downAt[0], downAt[1]);
-        if (i >= 0 && !(S.sel.length === 1 && S.sel[0] === "s" + i)) { S.sel = ["s" + i]; sideAndTop(); }
+      else if (how === "look" && !moved && S.tool === "pose" && downAt && S.view) {   // Pose: a click on a Sim selects them; on the one selected, chooses the joint there
+        const cur = selSims().length === 1 ? selSims()[0] : -1, here = cur >= 0 ? jointAt(act(cur), downAt[0], downAt[1]) : null;
+        if (here) { S.joint = here; sideAndTop(); requestAnimationFrame(() => $("#scGizmo")?.focus({preventScroll: true})); }
+        else {
+          const i = simAt(downAt[0], downAt[1]);
+          if (i >= 0 && i !== cur) { S.sel = ["s" + i]; S.joint = jointAt(act(i), downAt[0], downAt[1]) || S.joint; sideAndTop(); }
+          else if (i < 0 && S.joint) { S.joint = ""; sideAndTop(); }   // (a click on nothing lets the joint go)
+        }
       }
       drag = null; how = "";
     };
@@ -3743,7 +4064,8 @@
           if (!pairsFor(act(j), act(i)).some(p => p[0] === S.scene.pair)) S.scene.pair = "";
           if (was && S.scene.pair) playPair(S.scene.pair); else sideAndTop();
         },
-        scMirrorL: () => mirrorPose("l"), scMirrorR: () => mirrorPose("r"), scAges: () => throughAges(selSims()[0]),
+        scMirrorL: () => mirrorPose("l"), scMirrorR: () => mirrorPose("r"), scJointReset: () => resetJoint(), scJointMirror: () => mirrorJoint(),
+        scRings: () => { store.set("scRings", ringsOwn() ? "screen" : "own"); sideAndTop(); }, scAges: () => throughAges(selSims()[0]),
         scAllLook: async () => { const si = selSims(); await change(si.map(i => "s" + i), () => si.forEach(i => { simRec(i).look = "camera"; })); si.forEach(i => posed(act(i))); draw(); },
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = 1 + Math.floor(Math.random() * 1e9); if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = 0; if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },
@@ -3917,17 +4239,15 @@
         const box = $("#scMoveFind"); if (box) { box.focus(); try { box.setSelectionRange(at, at); } catch {} }
         return;
       }
-      if (t.dataset.scJoint !== undefined) {   // (a joint's slider: its three angles from the start, kept within its range)
+      if (t.dataset.scJoint !== undefined) {   // (a joint's slider or number box: one of its three values from the start, kept within its range)
         const i = selSims()[0], a = act(i), n = S.joint, b = a?.sk?.at[n];
-        if (b === undefined) return;
+        if (b === undefined || !a.start0 || t.value === "" || !isFinite(+t.value)) return;
         if (dragStep?.kind !== "joint:" + i && !dragStart(["s" + i], "joint:" + i)) return;
-        if (!isPet(a) && M.limitOf(n)?.hinge) a.sk.q[b] = M.axisQ([1, 0, 0], +t.value * deg);
-        else {
-          const v = M.toAngles(M.qmul(M.conj(a.start0.q[b]), a.sk.q[b])), k = +t.dataset.scJoint;
-          v[k] = +t.value * deg;
-          a.sk.q[b] = M.qmul(a.start0.q[b], M.fromAngles(v));
-        }
-        limit(a); posed(a); draw();
+        const lo = +t.min, hi = +t.max, val = Math.max(lo, Math.min(hi, +t.value));
+        setJointValue(a, +t.dataset.scJoint, val);
+        afterJoint(a);
+        document.querySelectorAll(`[data-sc-joint="${t.dataset.scJoint}"]`).forEach(o => { if (o !== t) o.value = String(Math.round(val)); });
+        if (t.type === "number") { clearTimeout(keyStepT); keyStepT = setTimeout(dragEnd, 700); }
         return;
       }
       if (t.dataset.scFace !== undefined) {
@@ -3951,6 +4271,19 @@
       }
     });
     el.addEventListener("pointerup", e => { if (dragStep && e.target.matches?.("input[type=range]")) dragEnd(); });
+    // (a joint's slider double-clicked: back to where the body pose has it, one step of Undo)
+    el.addEventListener("dblclick", e => {
+      const t = e.target;
+      if (!t.matches?.("input[type=range][data-sc-joint]") || t.disabled) return;
+      const i = selSims()[0], a = act(i);
+      if (!a?.sk || !a.start0 || a.sk.at[S.joint] === undefined) return;
+      settle();
+      const last = S.done.at(-1);   // (the double-click's first click made a step of its own: one step for both)
+      if (last?.kind === "joint:" + i && Date.now() - (last.at || 0) < 800 && !held()) { S.done.pop(); stopPlay(); dragStep = {parts: last.parts, kind: last.kind, before: last.before}; }
+      else if (!dragStart(["s" + i], "joint:" + i)) return;
+      const b = a.sk.at[S.joint], q0 = a.start0.q[b], hinge = !isPet(a) && M.limitOf(S.joint)?.hinge;
+      setJointValue(a, +t.dataset.scJoint, hinge ? 2 * Math.atan2(q0[0] * (q0[3] < 0 ? -1 : 1), Math.abs(q0[3])) / deg : 0); afterJoint(a); dragEnd();
+    });
     el.addEventListener("keyup", e => { if (dragStep && e.target.matches?.("input[type=range]")) dragEnd(); });
     el.addEventListener("toggle", e => {
       const d = e.target.closest?.("[data-sc-fold]"); if (!d) return;
@@ -4004,6 +4337,10 @@
                   ["Delete", "Remove what's selected from the scene"], ["Esc", "Close a box, clear the selection, then close Scene"],
                   ["Arrow keys or W A S D", "Slide the view (on the picture)"], ["Q and E", "Turn the view"], ["Page Up and Page Down", "Tilt the view"],
                   ["+ and −", "Zoom"], ["F", "Fit everyone in"], ["Home", "Back to the starting view"], ["Space", "Stop an interaction that's playing"],
+                  ["Click the body (Pose)", "Choose the joint there: drag its rings, or the ball inside"],
+                  ["Arrow keys, [ and ]", "Turn the chosen joint (Shift for 1°); R puts it back"],
+                  ["Page Up and Page Down (on the rings)", "The joint before or after it"], ["Q (on the rings)", "Rings in the joint's own or the screen's directions"],
+                  ["P (on a hand or foot)", "Pin it while you pose the rest"], ["Shift+drag or the wheel (on a hand or foot)", "Nearer or further away"],
                   ["Shift+click", "Select several"], ["Double-click", "Centre on a Sim or piece"], ["?", "This list"]];
     dialog("Keys", `<table class="sc-keys"><tbody>${rows.map(([k, w]) => `<tr><th scope="row"><kbd>${esc(k)}</kbd></th><td>${esc(w)}</td></tr>`).join("")}</tbody></table>`
       + `<details class="sc-about"><summary>About Studio${Studio.version ? " " + esc(Studio.version) : ""}</summary><div id="scNews"><p class="hint">Loading…</p></div></details>`, box => {
@@ -4028,6 +4365,7 @@
       e.preventDefault();
       if (dlg) return closeDialog();
       if (S.sheet) { S.sheet = ""; return sideAndTop(); }
+      if (S.joint && gizmoJoint()) { S.joint = ""; $("#scCv")?.focus({preventScroll: true}); return sideAndTop(); }
       if (S.sel.length) { S.sel = []; return sideAndTop(); }
       return close();
     }
@@ -4129,5 +4467,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, oneEuro, camTrackAt, cameraFrom, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, oneEuro, camTrackAt, cameraFrom, jointLabels, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();

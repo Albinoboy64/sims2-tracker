@@ -131,15 +131,37 @@
     return [ax, ay, az];
   };
   const fromAngles = ([ax, ay, az]) => qmul(qmul(axisQ([1, 0, 0], ax), axisQ([0, 1, 0], ay)), axisQ([0, 0, 1], az));
+  // (0.21) a joint's turn as swing and twist: how far the bone swings off its start about two lines across it (b1, b2)
+  // and how far it twists about its own length (a), each its own slider that doesn't change the others (unlike three
+  // angles applied one after another). The same split clampBone limits by: d = swing * twist.
+  function boneFrame(sk, i) {
+    const a = axisOf(sk, i), k = [0, 1, 2].reduce((m, j) => Math.abs(a[j]) > Math.abs(a[m]) ? j : m, 0);
+    const [j1, j2] = [0, 1, 2].filter(j => j !== k), e = j => [0, 1, 2].map(c => c === j ? 1 : 0);
+    const b1 = unit(sub(e(j1), scale(a, a[j1]))), b2 = cross(a, b1);
+    return {a, b1, b2: dot(b2, e(j2)) < 0 ? scale(b2, -1) : b2};   // (b2 kept pointing the way of the bone's own axis)
+  }
+  function swingTwist(d, fr) {
+    const {a, b1, b2} = fr, p = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+    let tw = qnorm([a[0] * p, a[1] * p, a[2] * p, d[3]]);
+    const twist = 2 * Math.atan2(tw[0] * a[0] + tw[1] * a[1] + tw[2] * a[2], tw[3]);
+    const sw = qmul(d, conj(tw)), s = sw[3] < 0 ? -1 : 1, v = [sw[0] * s, sw[1] * s, sw[2] * s], n = Math.hypot(...v);
+    const ang = 2 * Math.atan2(n, Math.abs(sw[3])), r = n < 1e-12 ? [0, 0, 0] : scale(v, ang / n);
+    return [dot(r, b1), dot(r, b2), Math.atan2(Math.sin(twist), Math.cos(twist))];
+  }
+  function fromSwingTwist([s1, s2, twist], fr) {
+    const r = add(scale(fr.b1, s1), scale(fr.b2, s2)), ang = len(r);
+    const swing = ang < 1e-12 ? [0, 0, 0, 1] : axisQ(scale(r, 1 / ang), ang);
+    return qnorm(qmul(swing, axisQ(fr.a, twist)));
+  }
   // one side's arm, hand and leg posed as the other side's, mirrored across the Sim's middle (their x is to their
   // right, so a turn's y and z change sign): each bone's change from the start, in the Sim's own space
   const MIRRORED = ["clavicle", "upperarm", "forearm", "wrist", "hand", "thumb0", "thumb1", "thumb2", "index0", "index1",
                     "mid0", "mid1", "pinky0", "pinky1", "thigh", "calf", "foot", "toe"];
   // (each bone's own change from the start, against its parent, in the Sim's space: a turned or leaning back isn't
   // copied into the other arm)
-  function mirror(sk, start, from) {
+  function mirror(sk, start, from, only = MIRRORED) {
     const to = from === "l" ? "r" : "l", Ws = world(start), pw = (k, i) => { const p = sk.parent[i]; return p < 0 ? [0, 0, 0, 1] : Ws[p].q; };
-    for (const b of MIRRORED) {
+    for (const b of only) {
       const i = sk.at[from + "_" + b], j = sk.at[to + "_" + b];
       if (i === undefined || j === undefined) continue;
       const Pi = pw(0, i), Pj = pw(0, j);
@@ -285,6 +307,15 @@
     t(near(angleOf(body.q[3]), 40 * deg, 1e-6), "a head turns no more than 40 degrees");
     body.q[3] = axisQ([1, 0, 0], 20 * deg); t(clampPose(body, start) === 0, "a turn within the limit isn't changed");
     for (const v of [[0.3, -0.7, 1.1], [-2, 0.4, 0.2], [0, 0, 0]]) t(near(toAngles(fromAngles(v)), v, 1e-9), "three angles and back");
+    // (0.21) swing and twist: each slider on its own, and back again
+    const st = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["l_upperarm", 0, 1, 0, 0, 0, 1, 0, 0, 0], ["l_forearm", 1, 2, 0, 0, 0, 1, 0.05, 0.3, 0]]);
+    const fr1 = boneFrame(st, 1);
+    t(near(fr1.a, unit([0.05, 0.3, 0]), 1e-12) && Math.abs(dot(fr1.a, fr1.b1)) < 1e-12 && Math.abs(dot(fr1.b1, fr1.b2)) < 1e-12, "a joint's own lines are square to each other");
+    for (const v of [[0.4, -0.2, 0.9], [-1.2, 0.3, -2.5], [0, 0, 0], [0, 0.8, 0]]) t(near(swingTwist(fromSwingTwist(v, fr1), fr1), v, 1e-9), "swing and twist and back");
+    const twOnly = fromSwingTwist([0, 0, 0.7], fr1);
+    t(near(qrot(twOnly, fr1.a), fr1.a, 1e-9), "a twist alone leaves the bone pointing the same way");
+    const a1 = qrot(fromSwingTwist([0.5, 0, 0], fr1), fr1.a), a2 = qrot(fromSwingTwist([0.5, 0, 1.1], fr1), fr1.a);
+    t(near(a1, a2, 1e-9), "twisting doesn't change where a bent bone points");
     // mirroring: a left arm raised gives a right arm raised the same way on the other side
     const two = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["l_upperarm", 0, 1, 0, 0, 0, 1, -0.2, 0, 1.4], ["r_upperarm", 0, 2, 0, 0, 0, 1, 0.2, 0, 1.4],
                           ["l_forearm", 1, 3, 0, 0, 0, 1, 0, 0, -0.3], ["r_forearm", 2, 4, 0, 0, 0, 1, 0, 0, -0.3]]);
@@ -351,5 +382,5 @@
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
-               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
+               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

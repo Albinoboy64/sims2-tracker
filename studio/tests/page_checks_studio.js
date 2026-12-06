@@ -320,10 +320,24 @@
       S2.scene.camtrack = {at: 1, fps: 10, pitch: 5, yaw: [0, 1], zoom: [1, 2], px: [0, 1], py: [0, 0], lift: [0, 0]};
       const mid = StudioScene.camTrackAt(1.05);
       eq([+mid.zoom.toFixed(6), +mid.yaw.toFixed(6), mid.pitch, StudioScene.camTrackAt(0.5)], [1.5, 0.5, 5, null], "half way between two frames; nothing before it starts");
+      eq(StudioScene.camTrackAt(1.5), null, "nothing after it ends, so camera points work there");
       S2.scene.camtrack = keep;
       eq(clean.length, 11, "a gap filled");
       q("#scDialog [data-sc-dlg-close]").click();
       ok(q("#scDialog").hidden, "closed");
+      await closeScene();
+    });
+
+    await check("Studio: posing any way round: joint names, rings hidden without a joint, the keys listed", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      eq(StudioScene.jointLabels("head"), ["Nod", "Tilt", "Turn"], "the head nods, tilts and turns");
+      eq(StudioScene.jointLabels("l_upperarm"), ["Forwards and back", "Lift and lower", "Twist"], "a shoulder lifts and lowers");
+      eq(StudioScene.jointLabels("r_thigh")[1], "Out and in", "a hip goes out and in");
+      ok(q("#scGizmo") && q("#scGizmo").hasAttribute("hidden"), "no rings with no joint chosen");
+      q("#scKeys").click();
+      await until(() => !q("#scDialog").hidden, "the keys");
+      ok(/Pin it while you pose the rest/.test(q("#scDialog").textContent) && /Turn the chosen joint/.test(q("#scDialog").textContent), "the posing keys are listed");
+      q("#scDialog [data-sc-dlg-close]").click();
       await closeScene();
     });
 

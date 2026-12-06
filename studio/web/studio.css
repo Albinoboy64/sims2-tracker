@@ -195,3 +195,27 @@ body.studio-scene-open { overflow: hidden; }
 .sc-trimrow { align-items: center; }
 .sc-trimrow output { flex: 1; font-size: .8125rem; }
 .sc-dlg.sc-drop, .sc-dialog .sc-drop { outline: 3px dashed var(--accent-strong); outline-offset: -6px; }
+/* (0.21) posing any way round: the chosen joint's rings, its sliders with number boxes, pinned hands and feet */
+.studio-scene .sc-gizmo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; overflow: visible; outline: none; }
+.studio-scene .sc-gizmo:focus-visible .sc-gz-view { stroke: var(--accent-strong); stroke-width: 3; }
+.sc-gizmo[hidden] { display: none; }
+.sc-gizmo [data-ring] { pointer-events: auto; cursor: grab; touch-action: none; }
+.studio-scene .f3d-handle { touch-action: none; }
+.studio-scene .sc-gizmo:focus-visible .sc-gz-ring .front { stroke-width: 4; }
+.sc-gizmo [data-ring]:active { cursor: grabbing; }
+.sc-gz-ball { fill: color-mix(in srgb, #ffffff 14%, transparent); stroke: color-mix(in srgb, #ffffff 45%, transparent); stroke-width: 1; }
+.sc-gz-ball:hover { fill: color-mix(in srgb, #ffffff 24%, transparent); }
+.sc-gz-ring path, .sc-gz-ring circle { fill: none; }
+.sc-gz-ring .hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; }
+.sc-gz-ring .front { stroke: var(--ring, #e8e8e8); stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
+.sc-gz-ring .back { stroke: var(--ring, #e8e8e8); stroke-width: 1.5; opacity: .35; stroke-linecap: round; pointer-events: none; }
+.sc-gz-ring:hover .front, .sc-gz-ring.on .front { stroke-width: 4; }
+.sc-gz-ring:hover .back, .sc-gz-ring.on .back { opacity: .6; }
+.sc-gz-view { --ring: #d8d8d8; }
+.sc-gz-read { fill: #fff; font: 600 13px/1 system-ui, sans-serif; paint-order: stroke; stroke: rgba(0, 0, 0, .65); stroke-width: 3px; pointer-events: none; }
+.sc-jrow .sc-jpair { display: flex; gap: 8px; align-items: center; }
+.sc-jrow input[type=range] { flex: 1; min-width: 0; }
+.sc-jnum { width: 4.5em; }
+.sc-jointbox { border-left: 3px solid var(--accent, #4a90d9); padding-left: 10px; margin: 8px 0; }
+.studio-scene .f3d-handle.swivel { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; background: color-mix(in srgb, #8a6fd1 80%, transparent); }
+.studio-scene .f3d-handle.pinned { border-radius: 3px; background: color-mix(in srgb, #d9534f 85%, transparent); box-shadow: 0 0 0 2px #fff; }
