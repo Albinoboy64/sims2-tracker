@@ -16,6 +16,9 @@ Create parts) fill the window.
 
 ## What's new
 
+- **Next (step 4, in progress)**: faster drawing (G11): Scene's view poses the meshes on the graphics card (its 96
+  bones' matrices as uniforms), with the processor path kept where a card hasn't room; a frame drawn both ways was
+  identical, pixel for pixel, on the owner's PC (two posed Sims, 6 Dec).
 - **0.3** (step 3, natural posing): joint limits (ours, from human range-of-motion figures, measured from the body
   pose's start; elbows and knees bend 0-150 degrees only) with "Allow beyond a body's range"; a Joints set of handles
   with sliders for the chosen joint; Left to right / Right to left mirroring; copy one Sim's pose to the others
@@ -56,8 +59,6 @@ Create parts) fill the window.
 
 ## Known issues
 
-- Skinning (posing the meshes) is still worked out on the processor, as the tracker's view does; it moves to the
-  graphics card with faster drawing (G11) in step 4.
 - Faces and Babies still draw each face in its own 3D view (plan R3, one shared view, is waiting for the owner:
   it changes the 3D faces code the plan says stays as it is in stage 1).
 - Game-style ground shadows (G16) aren't drawn: the Sim's own ground shadow wasn't found among the game's

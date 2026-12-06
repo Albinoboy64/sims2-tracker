@@ -10,11 +10,25 @@
   const VS = `#version 300 es
 in vec3 p; in vec2 t; in vec3 n; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec4 place; uniform vec2 pan;
 uniform vec3 L[8]; uniform vec3 K[8]; uniform float gain;
+// (step 4, G11) skinning on the graphics card, the same sums as f3dView's pose(): each point into its 4 bones by the
+// mesh's bind pose and out to where the bones are now, mixed by its weights; bones not posed are left out
+in vec4 bi; in vec4 bw; uniform int skinned; uniform vec4 B[288]; uniform float H[96];
 out vec2 vt; out vec3 vc;
+vec3 xf(int b, vec3 v, float w1) { vec4 r0 = B[3 * b], r1 = B[3 * b + 1], r2 = B[3 * b + 2]; return vec3(dot(r0.xyz, v) + r0.w * w1, dot(r1.xyz, v) + r1.w * w1, dot(r2.xyz, v) + r2.w * w1); }
 vec3 turn(vec3 q) { float x = q.x * rot.x - q.y * rot.y, y = q.x * rot.y + q.y * rot.x; return vec3(x, y * rot.z - q.z * rot.w, y * rot.w + q.z * rot.z); }
 void main() {
-  vec3 pp = vec3(place.z * p.x - place.w * p.y + place.x, place.w * p.x + place.z * p.y + place.y, p.z);
-  vec3 nn = vec3(place.z * n.x - place.w * n.y, place.w * n.x + place.z * n.y, n.z);
+  vec3 P = p, N = n;
+  if (skinned == 1) {
+    vec3 sp = vec3(0.0), sn = vec3(0.0); float tot = 0.0;
+    for (int k = 0; k < 4; k++) {
+      float w = bw[k]; int b = int(bi[k]);
+      if (w <= 0.0 || b >= 96 || H[b] < 0.5) continue;
+      sp += w * xf(b, p, 1.0); sn += w * xf(b, n, 0.0); tot += w;
+    }
+    if (tot > 0.0) { P = sp / tot; N = sn; }
+  }
+  vec3 pp = vec3(place.z * P.x - place.w * P.y + place.x, place.w * P.x + place.z * P.y + place.y, P.z);
+  vec3 nn = vec3(place.z * N.x - place.w * N.y, place.w * N.x + place.z * N.y, N.z);
   vec3 q = turn(pp - vec3(frame.x + pan.x, pan.y, frame.y)), m = turn(nn), dif = vec3(0.0);
   for (int i = 0; i < 8; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
   vc = min(gain * dif, vec3(1.0)); vt = t;
@@ -61,8 +75,9 @@ void main() {
     let prog, loc, bgProg, bgLoc, bgBuf, bgTex = null, bgImage = null;
     const setup = () => {
       prog = program(VS, FS);
-      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex"].map(k => [k, gl.getUniformLocation(prog, k)]));
-      Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n")});
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
+                          bi: gl.getAttribLocation(prog, "bi"), bw: gl.getAttribLocation(prog, "bw")});
       bgProg = program(BG_VS, BG_FS);
       bgLoc = Object.fromEntries(["at", "col", "n", "pic", "img", "fit"].map(k => [k, gl.getUniformLocation(bgProg, k)]));
       bgLoc.q = gl.getAttribLocation(bgProg, "q");
@@ -70,6 +85,9 @@ void main() {
       bgTex = null; bgImage = null;
     };
     setup();
+    // (G11) skinning on the graphics card where it has room for 96 bones' matrices (WebGL 2 promises 256 vectors;
+    // most cards have thousands), else on the processor as f3dView does; opts.cpuSkin asks for the processor
+    const gpu = !opts.cpuSkin && gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS) >= 340;
     const drawBackdrop = () => {
       const b = opts.backdrop?.();
       gl.useProgram(bgProg); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
@@ -100,6 +118,7 @@ void main() {
     const toCard = pt => {
       const buf = d => { const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); return bb; };
       pt.p = buf(pt.out || pt.src || pt.pos); pt.t = buf(pt.uv); pt.n = buf(pt.nout || pt.nor);
+      if (pt.skin) { pt.bi = buf(pt.skin.idx); pt.bw = buf(pt.skin.w); pt.gpu = gpu && pt.skin.joints.length / 7 <= 96; }
       pt.i = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pt.tri, gl.STATIC_DRAW);
       return pt;
     };
@@ -212,6 +231,20 @@ void main() {
                                d: new Float32Array(bytes(pt.morph.d)), names: pt.morph.names, groups: pt.morph.groups, base: pt.pos.slice()}));
     const lastBones = [];
     const pose = (pt, bones) => {
+      if (pt.gpu) {   // (G11) only the bones' matrices; the graphics card moves the points
+        const sk = pt.skin, J = sk.joints, mats = pt.mats || (pt.mats = new Float32Array(96 * 12)), have = pt.have || (pt.have = new Float32Array(96));
+        have.fill(0);
+        for (let b = 0; b < 96 && 7 * b + 6 < J.length; b++) {
+          const W = bones[b]; if (!W) continue;
+          const q = qmul(W.q, [J[7 * b], J[7 * b + 1], J[7 * b + 2], J[7 * b + 3]]), t = qrot(W.q, [J[7 * b + 4], J[7 * b + 5], J[7 * b + 6]]);
+          const [x, y, z, w] = q;
+          mats.set([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), t[0] + W.t[0],
+                    2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), t[1] + W.t[1],
+                    2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), t[2] + W.t[2]], 12 * b);
+          have[b] = 1;
+        }
+        return;
+      }
       const sk = pt.skin, n = pt.pos.length / 3, J = sk.joints, mats = new Float32Array(256 * 12), have = new Uint8Array(256);
       for (let b = 0; b < 256 && 7 * b + 6 < J.length; b++) {
         const W = bones[b]; if (!W) continue;
@@ -257,7 +290,8 @@ void main() {
         }
         rig.pt.src = p;
         const held = rig.pt.skin && lastBones[rig.pt.actor];
-        if (held) pose(rig.pt, held);
+        if (rig.pt.gpu) { if (!gl.isContextLost()) { gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); } }   // (the card poses it)
+        else if (held) pose(rig.pt, held);
         else if (!gl.isContextLost()) { rig.pt.out = rig.pt.nout = null; gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); }
       }
     };
@@ -283,7 +317,7 @@ void main() {
       return [c * x + sn * y, -sn * x + c * y, z];
     };
     const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, express, project, unproject, placed, places, webgl2: true,
-      frame: {s, cx, cz}, setLights,
+      frame: {s, cx, cz}, setLights, gpuSkin: gpu,
       draw(yaw, tilt = 0, zoom = 1, lift = 0, pan = view.pan) {
         Object.assign(view, {yaw, tilt, zoom, lift, pan});
         if (gl.isContextLost() || closed) return;
@@ -304,6 +338,15 @@ void main() {
           gl.uniform1f(loc.gain, pt.light);
           for (const [a, b, size] of [[loc.p, pt.p, 3], [loc.t, pt.t, 2], [loc.n, pt.n, 3]]) {
             gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
+          }
+          if (pt.gpu && pt.mats) {
+            gl.uniform1i(loc.skinned, 1); gl.uniform4fv(loc.B, pt.mats); gl.uniform1fv(loc.H, pt.have);
+            gl.bindBuffer(gl.ARRAY_BUFFER, pt.bi); gl.enableVertexAttribArray(loc.bi); gl.vertexAttribPointer(loc.bi, 4, gl.UNSIGNED_BYTE, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, pt.bw); gl.enableVertexAttribArray(loc.bw); gl.vertexAttribPointer(loc.bw, 4, gl.FLOAT, false, 0, 0);
+          } else {
+            gl.uniform1i(loc.skinned, 0);
+            if (loc.bi >= 0) gl.disableVertexAttribArray(loc.bi);
+            if (loc.bw >= 0) gl.disableVertexAttribArray(loc.bw);
           }
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i);
           // hair and see-through layers exactly as f3dView draws them (solid base, alpha-tested parts, blended layers)
@@ -330,7 +373,7 @@ void main() {
       },
       close() {
         closed = true; clearTimeout(deadTimer);
-        for (const pt of parts) { for (const b of [pt.p, pt.t, pt.n, pt.i]) gl.deleteBuffer(b); if (pt.tex) gl.deleteTexture(pt.tex); }
+        for (const pt of parts) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); if (pt.tex) gl.deleteTexture(pt.tex); }
         gl.getExtension("WEBGL_lose_context")?.loseContext();
       }};
     textures();
