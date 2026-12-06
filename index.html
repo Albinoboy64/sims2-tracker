@@ -8653,10 +8653,6 @@ function packsHtml(st) {
 }
 const SET_SECTIONS = [["setLook", "Appearance"], ["setComfort", "Comfort"], ["setUpd", "Updates"], ["setRemind", "Reminders"], ["setPhone", "Phone view"],
   ["setGames", "Game folders"], ["setLive", "TS2 Extender and the Live link"], ["setCopies", "Copies of the game"], ["setPacks", "Packs"], ["setData", "Your data"], ["setQuit", "Close the tracker"]];
-async function renderSettingsPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("settings")}</span><div class="d-title"><h2 id="dName">Settings</h2><p>How the tracker looks, updates, reminders and your game folders</p></div>` + closeBtn;
-  $("#dActions").innerHTML = ""; setTabs([]);
-  let st, ver = null;
 /* (7.64) Settings as pages, one at a time, instead of one long scroll of 11 sections: each page holds the sections
    listed here, by their ids. The list on the left switches page; the search box finds the page with what you type;
    a section asked for by id (Ctrl+K, a link) opens its page and scrolls to it. */
@@ -8684,6 +8680,10 @@ function setSearch(text) {
   body.querySelectorAll("[data-set-page]").forEach(b => b.setAttribute("aria-current", String(!q && b.dataset.setPage === store.get("setPage", "look"))));
   const none = $("#setNone"); if (none) none.hidden = !q || found > 0;
 }
+async function renderSettingsPanel() {
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("settings")}</span><div class="d-title"><h2 id="dName">Settings</h2><p>How the tracker looks, updates, reminders and your game folders</p></div>` + closeBtn;
+  $("#dActions").innerHTML = ""; setTabs([]);
+  let st, ver = null;
   try { [st, ver] = await Promise.all([api("/api/status"), api(`/api/versions?inst=${curLoc}`).catch(() => null)]); }
   catch (e) { if (panel?.kind === "settings") $("#dBody").innerHTML = errorCard("Couldn't load the settings", e, () => panel?.kind === "settings" && renderSettingsPanel()); return; }
   if (panel?.kind !== "settings") return;
@@ -8739,11 +8739,11 @@ function setSearch(text) {
   $("#pacifierChk").onchange = e => { store.set("pacifierOff", !e.target.checked); toast(e.target.checked ? "Pacifier reminder on" : "Pacifier reminder off"); };
   if (panel.section) { const t = $("#" + panel.section); panel.section = null; t?.scrollIntoView({block: "start"}); }
 }
+$("#dBody").addEventListener("click", e => { const b = e.target.closest("[data-set-page]"); if (b && panel?.kind === "settings") setShowPage(b.dataset.setPage); });
 /* Settings → Copies of the game: each installed copy (found by the tracker or added by you), when it was last seen
    running, and which copy plays a save folder when more than one could. Adding uses Windows' folder picker only;
    removing only takes a copy off the list. Nothing here touches the game's files. */
 const packWords = packs => { const n = (packs || []).filter(p => p !== "BASE").length;
-$("#dBody").addEventListener("click", e => { const b = e.target.closest("[data-set-page]"); if (b && panel?.kind === "settings") setShowPage(b.dataset.setPage); });
   return (packs || []).includes("BASE") ? `base game${n ? ` + ${n} pack${n === 1 ? "" : "s"}` : " only"}` : n ? `${n} pack${n === 1 ? "" : "s"}` : "no packs found"; };
 async function renderCopiesBox(r) {
   const box = $("#copiesBox");
