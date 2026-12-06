@@ -25,9 +25,14 @@ class Apart(unittest.TestCase):
             self.assertEqual(gamefocus.give_back(lambda p: True), (False, "not windows"))
 
     @unittest.skipUnless(os.name == "nt", "Windows only")
-    def test_never_acts_when_the_tracker_isnt_in_front(self):
-        """The test runner's window is in front, not a "... Sims 2 Tracker" one: nothing is moved."""
-        self.assertEqual(gamefocus.give_back(lambda p: True), (False, "not front"))
+    def test_never_acts_without_the_tracker_in_front_and_a_game(self):
+        """Nothing is moved unless a "... Sims 2 Tracker" window is in front and the game's window is found. The real
+        desktop decides which (audit 6 Dec 2026: with the owner's tracker in front, the old "every program is the
+        game" stand-in got past the first check, and could have moved focus to another window): no program counts
+        as the game here, so it can never act, whatever is on screen."""
+        done, why = gamefocus.give_back(lambda p: False)
+        self.assertFalse(done)
+        self.assertIn(why, ("not front", "no game"))
 
 
 if __name__ == "__main__":
