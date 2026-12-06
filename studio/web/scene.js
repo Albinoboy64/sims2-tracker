@@ -277,11 +277,31 @@
     const w = Math.max(200, box?.clientWidth || 800), h = Math.max(200, box?.clientHeight || 600);
     return {w, h, px: [Math.round(w * dpr), Math.round(h * dpr)]};
   }
+  // each Sim or piece in the view by who it is and which drawing it has (two sofas share a drawing, not a slot)
+  let uidN = 0;
+  const uid = o => (o.rec?.guid ? "sim" + o.rec.guid : (o.uid ||= ++uidN)) + ":" + stageId(o.stage);   // (a Sim by who they are: Undo keeps their drawing)
   function build() {
     const have = shown(), its = shownItems(), sz = canvasSize();
     const key = [...have.map(a => stageId(a.stage)), "|", ...its.map(it => stageId(it.stage)), "|", sz.w, sz.h].join(",");
     if (S.view && key === S.viewKey) return false;
     stopPlay();
+    // (step 4) the same picture size: only the Sims and pieces that came, went or changed drawing are added or taken
+    // away; the rest stay as they are (no reload, no flicker)
+    const want = [...have, ...its];
+    if (S.view && S.viewSize === sz.w + "x" + sz.h && want.length && S.view.addStage) {
+      const ids = want.map(uid);
+      S.viewSlots.forEach((id, k) => { if (id && !ids.includes(id)) { S.view.dropStage(k); S.viewSlots[k] = null; } });
+      S.actors.forEach(a => { a.slot = undefined; }); S.items.forEach(it => { it.slot = undefined; });
+      for (const o of want) {
+        const id = uid(o);
+        let k = S.viewSlots.indexOf(id);
+        if (k < 0) { k = S.view.addStage(o.stage, o.rec.place); S.viewSlots[k] = id; }
+        S.view.places[k] = o.rec.place; o.slot = k;
+      }
+      S.viewKey = key;
+      have.forEach(a => { posed(a); express(a); });
+      return true;
+    }
     if (S.view) { S.view.close(); S.view = null; }
     const old = $("#scCv"), cv = old.cloneNode(false);   // (a closed view's canvas can't be drawn on again)
     old.replaceWith(cv);
@@ -294,11 +314,13 @@
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places});
+    S.viewSize = sz.w + "x" + sz.h; S.viewSlots = [...have, ...its].map(uid);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     have.forEach((a, k) => { a.slot = k; });
     its.forEach((it, k) => { it.slot = have.length + k; });
     S.view.onRestore = () => draw();   // after a graphics card reset (7.80)
-    S.view.onDead = () => { if (S.open) { S.viewKey = ""; render(); } };   // taken away for good (7.81): made again
+    S.view.onDead = () => { if (S.open) { S.viewKey = ""; S.viewSize = ""; render(); } };   // taken away for good (7.81): made again
+    S.view.onStageReady = () => draw();   // (a Sim or piece added since: its textures are on)
     have.forEach(a => { posed(a); express(a); });
     return true;
   }
@@ -920,6 +942,8 @@
   }
   // the whole window, once; then render() and sideAndTop() fill its parts
   function shell() {
+    if (S.view) { S.view.close(); S.view = null; }   // (its canvas goes with the old window: made again on the new one)
+    S.viewKey = ""; S.viewSize = "";
     let el = $("#studioScene");
     if (!el) {
       el = document.createElement("div");
@@ -1075,7 +1099,43 @@
       + `<div class="sc-tools"><button type="button" class="btn small" id="scPoseSave"${dis ? " disabled" : ""}>Save this pose…</button>`
       + (savedPoses.length ? `<button type="button" class="btn small" id="scPoseList">Saved poses…</button>` : "") + `</div>`;
   }
+  // (step 4) several Sims arranged: in a row, two rows, a half circle, or a family portrait (tallest at the back,
+  // shortest in front, from the middle out), round where they stand now, all facing the camera
+  const LAYOUTS = [["row", "In a row"], ["rows", "Two rows"], ["arc", "Half circle"], ["family", "Family portrait"]];
+  async function arrange(kind) {
+    const si = selSims().filter(i => !simRec(i).locked);
+    if (si.length < 2) return;
+    const height = i => { const a = act(i), h = a.sk && a.slot !== undefined && worldOf(a, "head"); return h ? h[2] : 1.6; };
+    const mid = [0, 1].map(k => si.reduce((t, i) => t + [simRec(i).place.x, simRec(i).place.y][k], 0) / si.length);
+    const face = -cam().yaw, c = Math.cos(face), sn = Math.sin(face), gap = 0.62;
+    // places worked out facing +y (towards the starting camera), then turned to face the camera as it is now
+    const out = new Map();
+    const lineUp = (list, y, off = 0) => list.forEach((i, k) => out.set(i, [(list.length - 1) * gap / 2 - k * gap + off, y]));
+    const fromMiddle = list => { const o = []; list.forEach((i, k) => { if (k % 2) o.push(i); else o.unshift(i); }); return o; };
+    if (kind === "row") lineUp(si, 0);
+    else if (kind === "rows" || kind === "family") {
+      const byH = kind === "family" ? [...si].sort((a, b) => height(b) - height(a)) : si;
+      const back = byH.slice(0, Math.ceil(byH.length / 2)), front = byH.slice(back.length);
+      // (the back row half a place along when the rows are the same length, so its faces show between the front's)
+      const off = back.length === front.length ? gap / 2 : 0;
+      lineUp(kind === "family" ? fromMiddle(back) : back, -0.55, off); lineUp(kind === "family" ? fromMiddle(front) : front, 0);
+    } else {
+      const r = Math.max(1.1, si.length * 0.32), span = Math.min(Math.PI * 0.8, si.length * 0.45);
+      si.forEach((i, k) => { const t = si.length > 1 ? -span / 2 + span * k / (si.length - 1) : 0; out.set(i, [-r * Math.sin(t), r * (1 - Math.cos(t)) - r * 0.3]); });
+    }
+    await change(si.map(i => "s" + i), () => {
+      for (const [i, [x, y]] of out) {
+        const r = simRec(i);
+        r.seat = null; if (/^(o-|c-)/.test(r.stance || "")) { r.stance = ""; r.with = ""; }
+        Object.assign(r.place, {x: mid[0] + c * x - sn * y, y: mid[1] + sn * x + c * y, turn: face});
+      }
+    });
+    await refresh();
+  }
   // several Sims selected: the first one's pose onto the others (the bones they share)
+  const groupHtml = si => sec("group", "Group", `<div class="sc-seg" role="group" aria-label="Arrange them">${LAYOUTS.map(([k, t]) => `<button type="button" class="chip-btn" data-sc-layout="${k}"${S.playing ? " disabled" : ""}>${t}</button>`).join("")}</div>`
+    + `<div class="sc-tools"><button type="button" class="btn small" id="scAllLook"${S.playing ? " disabled" : ""}>Everyone looks at the camera</button></div>`
+    + `<p class="hint">Arranged round where they stand now, facing the camera. Locked Sims stay where they are.</p>`);
   const copyHtml = si => `<div class="sc-tools sc-copy"><button type="button" class="btn small" id="scCopyPose" title="The same pose for ${esc(si.slice(1).map(who).join(", "))}"${S.playing ? " disabled" : ""}>Copy ${esc(who(si[0]))}'s pose to the others</button></div>`;
   function right() {
     const el = $("#scRight"); if (!el) return;
@@ -1127,14 +1187,14 @@
           : `<p class="hint">Interactions are for teens and older.</p>`)
           + (couples.length ? field("Couple pose", `<select id="scCouple"${busyAny || playing ? " disabled" : ""}><option value="">None</option>`
             + couples.map(([k, t]) => `<option value="${k}"${k === S.scene.couple && simRec(i).stance === `c-${k}-a` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : ""))
-        + copyHtml(si);
+        + groupHtml(si) + copyHtml(si);
     } else if (si.length || ii.length) {
       if (ii.length === 1 && !si.length) {
         const k = ii[0], r = S.scene.items[k];
         html += `<h3 class="sc-sel">${esc(r.label || r.key)}</h3>` + sec("piece", "Furniture", turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
           + (r.locked ? `<p class="hint">Locked: unlock it on the left to move it.</p>` : `<p class="hint">With Select and move, drag it round the floor; anyone on it goes with it.</p>`));
-      } else html += `<h3 class="sc-sel">${si.length + ii.length} selected</h3><p class="hint">With Select and move, drag in the picture to move them all together. Group poses come in a later version.</p>`
-        + (si.length > 1 ? copyHtml(si) : "");
+      } else html += `<h3 class="sc-sel">${si.length + ii.length} selected</h3><p class="hint">With Select and move, drag in the picture to move them all together.</p>`
+        + (si.length > 1 ? groupHtml(si) + copyHtml(si) : "");
     } else {
       const bg = S.scene.backdrop, booth = (S.extras || []).find(x => x.key === "photobooth");
       html += `<h3 class="sc-sel">Scene</h3>` + sec("scene", "Background", field("Background", `<select id="scBg">`
@@ -1286,6 +1346,7 @@
       }
       const add = t.closest("[data-sc-add]"); if (add) return addDialog(add.dataset.scAdd);
       if (t.closest("[data-sc-open-dlg]")) return openDialog();
+      const lay = t.closest("[data-sc-layout]"); if (lay) return arrange(lay.dataset.scLayout);
       const pts = t.closest("[data-sc-points]");
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const id = t.closest("button")?.id;
@@ -1301,6 +1362,7 @@
           if (was && S.scene.pair) playPair(S.scene.pair); else sideAndTop();
         },
         scMirrorL: () => mirrorPose("l"), scMirrorR: () => mirrorPose("r"),
+        scAllLook: async () => { const si = selSims(); await change(si.map(i => "s" + i), () => si.forEach(i => { simRec(i).look = "camera"; })); si.forEach(i => posed(act(i))); draw(); },
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 1 + Math.floor(Math.random() * 1e9); act(i).pending = null; await refresh(); }); sideAndTop(); },
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 0; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scFaceReset: async () => { const i = selSims()[0]; await change(["s" + i], () => { simRec(i).face = {}; }); express(act(i)); draw(); sideAndTop(); },
@@ -1567,7 +1629,7 @@
     clearInterval(S.timer);
     window.removeEventListener("keydown", outside, true);
     window.removeEventListener("resize", onResize);
-    S.view?.close(); S.view = null; S.viewKey = "";
+    S.view?.close(); S.view = null; S.viewKey = ""; S.viewSize = "";
     $("#studioScene")?.remove();
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});

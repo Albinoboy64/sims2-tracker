@@ -149,15 +149,20 @@ void main() {
                      light: m.light || 0.4, oneside: !!m.oneside, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
     };
     // every stage's parts: outfit, face, then hair (a piece of furniture: its "body" parts and see-through "hair")
-    const parts = [], faces = [];
-    stages.forEach((stg, k) => {
-      const add = (m, kind, texIds) => { const b = m && build(m); if (b) parts.push(Object.assign(b, {kind, texIds, actor: k})); };
+    let parts = [];
+    // one stage's parts (a Sim: outfit, face, hair; a piece: its "body" parts and see-through "hair"), as actor k
+    const partsOf = (stg, k) => {
+      const got = [], add = (m, kind, texIds) => { const b = m && build(m); if (b) got.push(Object.assign(b, {kind, texIds, actor: k})); };
       for (const bp of stg?.body?.parts || (stg?.body?.mesh ? [stg.body] : [])) add(bp.mesh, "body", bp.tex);
-      if (stg?.face) { const f = build(stg.face); parts.push(Object.assign(f, {kind: "face", actor: k, texIds: stg.tex})); faces.push(f); }
+      if (stg?.face) got.push(Object.assign(build(stg.face), {kind: "face", actor: k, texIds: stg.tex}));
       for (const hp of stg?.hair?.more || []) add(hp.mesh, "hair", hp.tex);
       add(stg?.hair?.mesh, "hair", stg?.hair?.tex);
-    });
-    parts.sort((a, b) => (a.kind === "hair") - (b.kind === "hair"));   // (every body and face before any hair)
+      return got;
+    };
+    stages.forEach((stg, k) => parts.push(...partsOf(stg, k)));
+    const order = () => parts.sort((a, b) => (a.kind === "hair") - (b.kind === "hair"));   // (every body and face before any hair)
+    order();
+    let count = stages.length;
     const places = opts.places || [];
     // framed as f3dView frames a whole-body photo studio: everyone head to toe, the middle of them all
     const look = F3D_LOOK;
@@ -227,8 +232,9 @@ void main() {
     const textures = () => Promise.all(parts.map(pt => texFor(pt, pt.texIds))).then(() => { if (!closed) opts.onReady?.(); });
     // expressions (the face's blend shapes, as f3dView's express) and poses (skinning on the processor for now, as
     // f3dView's pose: step 4 moves it to the graphics card)
-    const rigs = parts.filter(pt => pt.morph).map(pt => ({pt, idx: Uint8Array.from(atob(pt.morph.idx), ch => ch.charCodeAt(0)),
-                               d: new Float32Array(bytes(pt.morph.d)), names: pt.morph.names, groups: pt.morph.groups, base: pt.pos.slice()}));
+    const rigOf = pt => ({pt, idx: Uint8Array.from(atob(pt.morph.idx), ch => ch.charCodeAt(0)),
+                               d: new Float32Array(bytes(pt.morph.d)), names: pt.morph.names, groups: pt.morph.groups, base: pt.pos.slice()});
+    let rigs = parts.filter(pt => pt.morph).map(rigOf);
     const lastBones = [];
     const pose = (pt, bones) => {
       if (pt.gpu) {   // (G11) only the bones' matrices; the graphics card moves the points
@@ -316,7 +322,26 @@ void main() {
       const pl = places[actor] || {turn: 0}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
       return [c * x + sn * y, -sn * x + c * y, z];
     };
+    // (step 4) one Sim or piece added, taken away or swapped without making the rest again: its own parts, textures
+    // and blend shapes only; the framing stays as it was (the camera is the player's)
+    const freeParts = list => { if (gl.isContextLost()) return; for (const pt of list) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); if (pt.tex) gl.deleteTexture(pt.tex); } };
+    const addStage = (stg, place, k = count) => {
+      const got = partsOf(stg, k);
+      parts.push(...got); order();
+      rigs.push(...got.filter(pt => pt.morph).map(rigOf));
+      places[k] = place; count = Math.max(count, k + 1); lastBones[k] = undefined;
+      Promise.all(got.map(pt => texFor(pt, pt.texIds))).then(() => { if (!closed) view.onStageReady?.(k); });
+      return k;
+    };
+    const dropStage = k => {
+      const gone = parts.filter(pt => pt.actor === k);
+      parts = parts.filter(pt => pt.actor !== k); rigs = rigs.filter(r => r.pt.actor !== k);
+      lastBones[k] = undefined; places[k] = undefined;
+      freeParts(gone);
+    };
+    const swapStage = (k, stg, place) => { dropStage(k); addStage(stg, place, k); };
     const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, express, project, unproject, placed, places, webgl2: true,
+      addStage, dropStage, swapStage,
       frame: {s, cx, cz}, setLights, gpuSkin: gpu,
       draw(yaw, tilt = 0, zoom = 1, lift = 0, pan = view.pan) {
         Object.assign(view, {yaw, tilt, zoom, lift, pan});
@@ -373,7 +398,7 @@ void main() {
       },
       close() {
         closed = true; clearTimeout(deadTimer);
-        for (const pt of parts) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); if (pt.tex) gl.deleteTexture(pt.tex); }
+        freeParts(parts);
         gl.getExtension("WEBGL_lose_context")?.loseContext();
       }};
     textures();

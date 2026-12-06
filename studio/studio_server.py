@@ -24,7 +24,7 @@ import time
 
 import safefile
 
-VERSION = "0.3"
+VERSION = "0.4"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -444,6 +444,8 @@ WHATS_NEW = [
     ["0.3", ["Natural posing: joints stay within a body's range (a tick box allows more), and Joints turns any joint on its own with sliders.",
              "Mirror an arm, hand and leg to the other side, copy one Sim's pose to others, and a note when a pose would topple.",
              "Saved poses for each age group; outfits; lighting (daylight, sunset, night); face sliders; look at the camera or another Sim."]],
+    ["0.4", ["Faster drawing: Sims are posed on the graphics card, and adding or removing one no longer makes the whole picture again.",
+             "Arrange several Sims: in a row, two rows, a half circle or a family portrait; everyone can look at the camera."]],
 ]
 
 

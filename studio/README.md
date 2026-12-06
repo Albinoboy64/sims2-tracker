@@ -16,9 +16,12 @@ Create parts) fill the window.
 
 ## What's new
 
-- **Next (step 4, in progress)**: faster drawing (G11): Scene's view poses the meshes on the graphics card (its 96
-  bones' matrices as uniforms), with the processor path kept where a card hasn't room; a frame drawn both ways was
-  identical, pixel for pixel, on the owner's PC (two posed Sims, 6 Dec).
+- **0.4** (step 4, first part): faster drawing (G11): Scene's view poses the meshes on the graphics card (each part's
+  96 bone matrices as uniforms, the processor path kept where a card hasn't room; a frame drawn both ways was
+  identical pixel for pixel); one Sim or piece added, taken away or changed without making the rest again
+  (S3View addStage / dropStage). Group layouts: in a row, two rows, a half circle, a family portrait (tallest at the
+  back, shortest in front, from the middle out); Everyone looks at the camera. Not yet: ready-made group poses with
+  their own body poses, through the ages (needs G5), legacy line-up, ghosts, pets, a measured group cap.
 - **0.3** (step 3, natural posing): joint limits (ours, from human range-of-motion figures, measured from the body
   pose's start; elbows and knees bend 0-150 degrees only) with "Allow beyond a body's range"; a Joints set of handles
   with sliders for the chosen joint; Left to right / Right to left mirroring; copy one Sim's pose to the others
@@ -64,7 +67,6 @@ Create parts) fill the window.
 - Game-style ground shadows (G16) aren't drawn: the Sim's own ground shadow wasn't found among the game's
   textures (only furniture shadows are there). Any life stage (G5) is still being checked.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) isn't traced yet.
-- Adding or removing a Sim, a piece or a body pose makes the whole picture again (step 4 changes that).
 
 ## For the owner
 
