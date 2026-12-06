@@ -298,9 +298,17 @@
     a.busy = false;
   }
   // a saved pose (or one put back by Undo) on a skeleton that has the same bones
+  // a couple pose's root as Studio drew it before 0.12 (its sideways offset not yet mirrored back): turned round
+  const oldSide = (a, t) => {
+    const r = a.sk?.at.root_trans, x0 = r !== undefined && a.start ? a.start.t[r][0] : 0;
+    return /^c-/.test(a.rec.stance || "") && r !== undefined && t?.[r] && Math.abs(x0) > 0.02 && Math.abs(t[r][0] + x0) < 0.005;
+  };
+  const sideFix = (a, t) => { if (oldSide(a, t)) { const r = a.sk.at.root_trans; t[r] = [-t[r][0], t[r][1], t[r][2]]; } return t; };
   function applyPending(a) {
     const p = a.pending;
     a.pending = null;
+    if (p && a.sk && p.t?.length === a.sk.t.length) sideFix(a, p.t);
+    if (a.rec.keys?.some(k => oldSide(a, k.t))) a.rec.keys = a.rec.keys.map(k => ({...k, t: sideFix(a, k.t.map(x => x.slice()))}));
     if (!p || !a.sk || p.q.length !== a.sk.q.length) { if (a.sk && a.rec.hands) handShape(a, a.rec.hands); return; }
     a.sk.q = p.q.map(x => x.slice()); a.sk.t = p.t.map(x => x.slice());
   }
@@ -603,13 +611,16 @@
                  head: [["ahead", "Ahead"], ["left", "Look left"], ["right", "Look right"], ["up", "Look up"], ["down", "Look down"], ["tilt", "Tilt"]]};
   async function quickPose(kind, how) {
     const i = selSims()[0], a = act(i);
-    if (!a?.sk || isPet(a) || a.rec.locked) return;
+    if (!a?.sk || isPet(a) || a.rec.locked || a.busy || S.playing) return;
+    if (kind === "legs" && seated(a)) return toast("Their legs are as the seat has them.");
     await change(["s" + i], () => {
       const sk = a.sk, W = M.world(sk), at = n => sk.at[n] !== undefined ? W[sk.at[n]].t : null;
       const P = at("pelvis"), C = at("spine2") || P, H = at("head") || C;
       if (!P) return;
+      // (an adult's measurements, scaled to this Sim by their hip height: a child's hands stay on their own hips)
+      const k = Math.max(0.35, Math.min(1.2, (P[2] - (at("l_foot")?.[2] ?? 0)) / 1.05));
+      const off = (p, x, y, z) => [p[0] + x * k, p[1] + y * k, p[2] + z * k];
       const put = (n, p, pole) => LIMBS[n] && sk.at[n] !== undefined && M.reach(sk, ...LIMBS[n], p, pole);
-      const off = (p, x, y, z) => [p[0] + x, p[1] + y, p[2] + z];
       if (kind === "arms") {
         for (const sd of ["l", "r"]) {
           const s = sd === "l" ? -1 : 1, sh = at(sd + "_upperarm") || C;
@@ -629,13 +640,14 @@
         for (const sd of ["l", "r"]) {
           const s = sd === "l" ? -1 : 1, f = at(sd + "_foot");
           if (!f) continue;
-          const goal = {together: [P[0] + s * 0.07, P[1], f[2]], apart: [P[0] + s * 0.24, P[1], f[2]],
-                        step: sd === "l" ? [P[0] - 0.1, P[1] + 0.28, f[2]] : [P[0] + 0.1, P[1] - 0.05, f[2]]}[how];
+          const goal = {together: [P[0] + s * 0.07 * k, P[1], f[2]], apart: [P[0] + s * 0.24 * k, P[1], f[2]],
+                        step: sd === "l" ? [P[0] - 0.1 * k, P[1] + 0.28 * k, f[2]] : [P[0] + 0.1 * k, P[1] - 0.05 * k, f[2]]}[how];
           if (goal) put(sd + "_foot", goal, at(sd + "_thigh") ? off(at(sd + "_thigh"), 0, 0.5, -0.3) : null);   // (knees forward)
         }
       } else if (kind === "head" && sk.at.head !== undefined) {
         const h = sk.at.head, n = sk.at.neck;
         if (a.start0) { sk.q[h] = a.start0.q[h].slice(); if (n !== undefined) sk.q[n] = a.start0.q[n].slice(); }   // (from the body pose's own)
+        a.rec.look = "";   // (a head turned by hand no longer looks at the camera or another Sim)
         const turn = (axis, ang) => { if (n !== undefined) M.turnWorld(sk, n, axis, ang * 0.4); M.turnWorld(sk, h, axis, ang * 0.6); };
         if (how === "left") turn([0, 0, 1], 30 * deg);
         if (how === "right") turn([0, 0, 1], -30 * deg);
@@ -647,11 +659,21 @@
     });
     posed(a); draw(); sideAndTop();
   }
+  const seated = a => !!a.rec.seat || /^(o-|c-)/.test(a.rec.stance || "");   // (on furniture, or a couple pose such as kneeling)
   const quickHtml = (a, dis) => isPet(a) ? "" : `<details class="sc-more" data-sc-fold="quick"${(store.get("scFolds", {}).quick ?? true) ? " open" : ""}><summary>Quick poses</summary>`
     + Object.entries(QUICK).map(([k, list]) => `<div class="sc-quick" role="group" aria-label="${k === "arms" ? "Arms" : k === "legs" ? "Legs" : "Head"}"><b>${k === "arms" ? "Arms" : k === "legs" ? "Legs" : "Head"}</b>`
-      + list.map(([h, t]) => `<button type="button" class="chip-btn" data-sc-quick="${k}|${h}"${dis ? " disabled" : ""}>${t}</button>`).join("") + `</div>`).join("")
+      + list.map(([h, t]) => `<button type="button" class="chip-btn" data-sc-quick="${k}|${h}"${dis || (k === "legs" && seated(a)) ? " disabled" : ""}>${t}</button>`).join("") + `</div>`).join("")
     + `<label class="sc-check"><input type="checkbox" id="scMirrorLive"${store.get("scMirrorLive", false) ? " checked" : ""}> Mirror as you pose</label>`
     + `<p class="hint">Then drag the round handles to fine-tune; each click is one step of Undo.</p></details>`;
+  // Mirror as you pose: the other side's same limb follows the one being dragged (an arm or a leg, not both)
+  const ARM = ["clavicle", "upperarm", "forearm", "wrist", "hand", "thumb0", "thumb1", "thumb2", "index0", "index1", "mid0", "mid1", "pinky0", "pinky1"];
+  const LEG = ["thigh", "calf", "foot", "toe"];
+  function mirrorLive(a, n) {
+    if (!store.get("scMirrorLive", false) || !/^[lr]_/.test(n) || isPet(a) || !a.start0) return;
+    const leg = /_(foot|calf|thigh|toe)$/.test(n), other = n[0] === "l" ? "r" : "l", copy = M.copySk(a.sk);
+    M.mirror(copy, a.start0, n[0]);
+    for (const b of leg ? LEG : ARM) { const i = a.sk.at[other + "_" + b]; if (i !== undefined) a.sk.q[i] = copy.q[i]; }
+  }
   let keyStepT = 0;
   // the round handles on the selected Sim (Pose tool only)
   function place() {
@@ -660,7 +682,8 @@
     const i = selSims()[0], a = i === undefined ? null : act(i);
     // (handles with Select and move too: one Sim selected can be posed without changing tool)
     if (S.tool === "look" || !S.view || !a?.sk || a.slot === undefined || a.rec.locked || S.playing || selSims().length !== 1) { box.innerHTML = ""; box.dataset.key = ""; return; }
-    const W = M.world(a.sk), pts = S.scene.points || "main";
+    // (with Select and move only the head, hands and feet: the body's handles would cover where a Sim is grabbed)
+    const W = M.world(a.sk), pts = S.tool === "move" ? "main" : S.scene.points || "main";
     const list = pts === "joints" ? jointsOf(a).map(([b, t]) => [b, `${t}: drag to turn it, or click it to choose it`])
       : isPet(a) ? PET_HANDLES.filter(([b]) => a.sk.at[b] !== undefined)
       : (pts === "fingers" ? HANDLES.main.filter(([h]) => h.endsWith("_hand")) : HANDLES.main).concat(pts === "main" ? [] : HANDLES[pts]);
@@ -688,8 +711,7 @@
         let last = [e.clientX, e.clientY];
         h.onpointermove = ev => {
           const dx = ev.clientX - last[0], dy = ev.clientY - last[1]; last = [ev.clientX, ev.clientY];
-          dragHandle(x, h.dataset.handle, dx, dy);
-          if (store.get("scMirrorLive", false) && /^[lr]_/.test(h.dataset.handle) && !isPet(x)) M.mirror(x.sk, x.start0, h.dataset.handle[0]);   // (the other side follows)
+          dragHandle(x, h.dataset.handle, dx, dy); mirrorLive(x, h.dataset.handle);
           limit(x); posed(x); draw();
         };
         h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; dragEnd(); if (pts === "joints" && was !== S.joint) sideAndTop(); };
@@ -703,7 +725,7 @@
         const k = selSims()[0], x = act(k), n = e.shiftKey ? 24 : 6;
         if (pts === "joints" && S.joint !== h.dataset.handle) { S.joint = h.dataset.handle; right(); }
         if (dragStep?.kind !== "key:" + k && !dragStart(["s" + k], "key:" + k)) return;
-        dragHandle(x, h.dataset.handle, d[0] * n, d[1] * n); limit(x); posed(x); draw();
+        dragHandle(x, h.dataset.handle, d[0] * n, d[1] * n); mirrorLive(x, h.dataset.handle); limit(x); posed(x); draw();
         clearTimeout(keyStepT); keyStepT = setTimeout(dragEnd, 700);
       };
       h.onfocus = () => { const p = $("#scHint"); if (p) p.textContent = `${h.getAttribute("aria-label")}. With the keyboard: the arrow keys, Shift for bigger steps; Tab goes to the next point.`; };
