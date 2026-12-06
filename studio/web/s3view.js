@@ -410,8 +410,8 @@ void main() {
       gl.uniform4fv(floorLoc.frame, cam.frame); gl.uniform4f(floorLoc.rot, ...cam.rot); gl.uniform1f(floorLoc.dist, cam.dist); gl.uniform2f(floorLoc.pan, cam.pan[0], cam.pan[1]);
       gl.uniform1f(floorLoc.strength, SHADOW_STRENGTH); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(floorLoc.img, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.enableVertexAttribArray(floorLoc.q); gl.vertexAttribPointer(floorLoc.q, 2, gl.FLOAT, false, 0, 0);
-      // (only the background and a room's floor and walls are drawn before them: laid straight on top, as the depth
-      // of a floor so close to theirs can't tell them apart)
+      // (only the background and a room's floor are drawn before them: laid straight on top, as a floor's depth so
+      // close to theirs can't be told apart; a room's walls come after and cover any shadow behind them)
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
       for (const [k, sh] of made) {
         const pl = places[k] || {x: 0, y: 0, turn: 0};
@@ -516,7 +516,9 @@ void main() {
           const solid = pt.kind === "hair" ? Math.min(pt.solid ?? 0, pt.count) : pt.count;
           if (pt.kind === "hair") { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); } else gl.disable(gl.POLYGON_OFFSET_FILL);
           gl.uniform1f(loc.cut, 0.0); gl.uniform1f(loc.blend, 0.0);
+          if (pt.under && pt.oneside) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }   // (a room's walls: not drawn from behind; their triangles turn the other way to the game's)
           if (solid) gl.drawElements(gl.TRIANGLES, solid, pt.type, 0);
+          if (pt.under && pt.oneside) gl.disable(gl.CULL_FACE);
           const tested = pt.kind === "hair" ? pt.tested || [] : [];
           for (const [start, count, test] of tested) { gl.uniform1f(loc.cut, test / 255); gl.drawElements(gl.TRIANGLES, count, pt.type, start * pt.size); }
           const done = tested.reduce((m, [start, count]) => Math.max(m, start + count), solid);
@@ -535,9 +537,10 @@ void main() {
         // everyone solid first, as before; then each ghost: its nearest surfaces into the depth only, then drawn
         // over them see-through, so a ghost shows the room behind it but not its own insides
         gl.uniform4f(loc.ghost, 0, 0, 0, 0);
-        // a room first, then the shadows on its floor, then everyone and everything else
-        for (const pt of parts) if (pt.tex && pt.under) drawPart(pt, false);
+        // a room's floor first, then the shadows on it, then its walls, then everyone and everything else
+        for (const pt of parts) if (pt.tex && pt.under && !pt.oneside) drawPart(pt, false);
         drawShadows({frame: [cx, cz + lift, s * zoom, canvas.width / canvas.height], rot: [Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)], dist, pan});
+        for (const pt of parts) if (pt.tex && pt.under && pt.oneside) drawPart(pt, false);
         const ghosts = new Map();
         for (const pt of parts) {
           if (!pt.tex || pt.under) continue;

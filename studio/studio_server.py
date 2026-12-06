@@ -125,7 +125,9 @@ def _words(name):
     return text[:1].upper() + text[1:]
 
 
-_models = {}
+def _cache(planner):
+    """The lists below, kept with the planner (made again when it is: a changed install or Objects package)."""
+    return planner.__dict__.setdefault("_studio_lists", {})
 
 
 def object_models(planner, key):
@@ -133,12 +135,15 @@ def object_models(planner, key):
     if key not in OBJ_FAMILY or planner.status() != "ready":
         return []
     import face3d
+    _models = _cache(planner)
     if key not in _models:
         fam, own = OBJ_FAMILY[key], next(o[2] for o in face3d.OBJECTS if o[0] == key)
         bases = sorted({n.split("_", 1)[0] for n in planner._objects()["shpe"] if n.startswith(fam) and "_" in n})
-        bases = [b for b in bases if not re.search(r"lod\d+$|texinfo$", b)]
+        bases = [b for b in bases if re.fullmatch(r"[a-z0-9_]+", b) and not re.search(r"lod\d+$|texinfo$", b)]
         label = lambda b: _words(b[len(fam):]) or "Plain"
-        _models[key] = [[own, label(own)]] + [[b, label(b)] for b in bases if b != own]
+        if bases:   # (an empty read isn't kept)
+            _models[key] = [[own, label(own)]] + [[b, label(b)] for b in bases if b != own]
+        return _models.get(key, [])
     return _models[key]
 
 
@@ -152,12 +157,13 @@ def room_materials(planner):
     """{"floors": [[name, label]], "walls": [[name, label]]} or None while the game's 3D files aren't read."""
     if planner.status() != "ready":
         return None
+    _models = _cache(planner)
     if "_room" not in _models:
         txmt = planner._objects()["txmt"]
         def pick(prefix):
             out = []
             for n in txmt:
-                if not n.startswith(prefix) or not n.endswith("_txmt"):
+                if not n.startswith(prefix) or not n.endswith("_txmt") or not re.fullmatch(r"[a-z0-9_]+", n):
                     continue
                 core = n[len(prefix):-5]
                 if re.search(r"test|road|terrain|pool|roof|swatch|dummy|shadow|mask|_(cut|top|bottom|trim|lt|md|dk|wh|t\d)$", core):
@@ -169,7 +175,10 @@ def room_materials(planner):
                 out.append([n[:-5], _words(core)])
             out = [x for x in out if _cover_texture(planner, x[0])]   # (a covering made of others has no picture of its own)
             return sorted({x[1]: x for x in sorted(out, reverse=True)}.values(), key=lambda x: x[1].lower())   # (one of each name)
-        _models["_room"] = {"floors": pick("floor_"), "walls": pick("wall_")}
+        got = {"floors": pick("floor_"), "walls": pick("wall_")}
+        if not got["floors"] or not got["walls"]:
+            return got
+        _models["_room"] = got
     return _models["_room"]
 
 
@@ -203,21 +212,22 @@ def room_stage(planner, floor, wall):
     ft, wt = _material_tex(planner, floor), _material_tex(planner, wall)
     if not ft or not wt:
         return None
-    def quads(list_, normal):
+    def quads(list_, normal, wall=False):
         V, uv, tris, nor = [], [], [], []
-        for corners in list_:   # four corners each, anticlockwise from the bottom left as seen from the room
+        for corners in list_:   # four corners each, from the bottom one at the viewer's right (+x is to the left as you look)
             k = len(V)
-            V += corners; uv += [(0, 1), (1, 1), (1, 0), (0, 0)]; nor += [normal] * 4
+            V += corners; nor += [normal] * 4
+            uv += [(1, 1), (0, 1), (0, 0), (1, 0)] if wall else [(0, 1), (1, 1), (1, 0), (0, 0)]   # (a wall's picture the right way round)
             tris += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
         return face3d.mesh_json(V, uv, tris, nor)
     x0, y0, h = -ROOM_W / 2, -ROOM_D / 2, ROOM_H
-    z = -0.005   # (just under the floor shadows, which lie at 0)
+    z = -0.02   # (just under the floor shadows, which lie at 0: any closer and the depth can't tell them apart)
     floor_q = [[(x, y, z), (x + 1, y, z), (x + 1, y + 1, z), (x, y + 1, z)] for x in range(int(x0), int(-x0)) for y in range(int(y0), int(-y0))]
     back = [[(x, y0, 0), (x + 1, y0, 0), (x + 1, y0, h), (x, y0, h)] for x in range(int(x0), int(-x0))]
     left = [[(x0, y + 1, 0), (x0, y, 0), (x0, y, h), (x0, y + 1, h)] for y in range(int(y0), int(-y0))]
     right = [[(-x0, y, 0), (-x0, y + 1, 0), (-x0, y + 1, h), (-x0, y, h)] for y in range(int(y0), int(-y0))]
-    return {"body": {"parts": [{"mesh": quads(floor_q, (0, 0, 1)), "tex": ft}, {"mesh": quads(back, (0, 1, 0)), "tex": wt},
-                               {"mesh": quads(left, (1, 0, 0)), "tex": wt}, {"mesh": quads(right, (-1, 0, 0)), "tex": wt}]},
+    walls = [dict(quads(q, n, True), oneside=True) for q, n in ((back, (0, 1, 0)), (left, (1, 0, 0)), (right, (-1, 0, 0)))]
+    return {"body": {"parts": [{"mesh": quads(floor_q, (0, 0, 1)), "tex": ft}] + [{"mesh": w, "tex": wt} for w in walls]},
             "hair": None, "room": True, "noshadow": True, "noframe": True, "label": "Room", "slots": [], "use": ""}
 
 

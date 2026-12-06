@@ -235,10 +235,10 @@
     if (!p || !a.sk || p.q.length !== a.sk.q.length) { if (a.sk && a.rec.hands) handShape(a, a.rec.hands); return; }
     a.sk.q = p.q.map(x => x.slice()); a.sk.t = p.t.map(x => x.slice());
   }
-  function syncItems() {   // the furniture's drawings follow the scene's list (each key's drawing fetched once)
-    const have = new Map(S.items.map(it => [it.key, it]));
+  function syncItems() {   // the furniture's drawings follow the scene's list (each kind and style fetched once)
+    const ck = (key, model) => key + "|" + (model || ""), have = new Map(S.items.map(it => [ck(it.key, it.stage?.model), it]));
     S.items = S.scene.items.map(r => {
-      const got = have.get(r.key);
+      const got = have.get(ck(r.key, r.model));
       return {key: r.key, rec: r, stage: got?.stage || null, use: got?.use || "", slots: got?.slots || [], label: got?.label || r.label, err: "", slot: undefined};
     });
   }
@@ -269,11 +269,13 @@
 
   // everything the scene needs, fetched; then the picture is made again if what's in it changed
   async function refresh() {
-    await loadRoom();
     const need = S.actors.filter(a => !a.busy && (!a.stage || a.loaded !== loadKey(a.rec)) && !a.err);
     const needItems = S.items.filter(it => !it.stage && !it.err);
-    if (need.length || needItems.length) {
+    const needRoom = !!S.scene.room && S.room?.id !== S.scene.room.floor + "|" + S.scene.room.wall;
+    if (!S.scene.room) S.room = null;
+    if (need.length || needItems.length || needRoom) {
       try { await ready3d(); } catch (e) { if (S.open && e.message) S.err = `Couldn't read the game's 3D files: ${e.message}. Try again.`; busy(""); draw(); return; }
+      if (needRoom) await loadRoom();
       let k = 0;
       const total = need.length + needItems.length;
       for (const a of need) {
@@ -743,20 +745,35 @@
   // (step 4b) the game's other styles of a kind of piece, asked for once
   const models = new Map();
   async function modelsOf(key) {
-    if (!models.has(key)) models.set(key, api(`/api/studio/models?kind=${encodeURIComponent(key)}`).then(r => r.models || []).catch(() => { models.delete(key); return []; }));
+    if (!models.has(key)) models.set(key, api(`/api/studio/models?kind=${encodeURIComponent(key)}`).then(r => {
+      if (!r.models?.length) models.delete(key);   // (the game's files not read yet: asked again next time)
+      return r.models || [];
+    }).catch(() => { models.delete(key); return []; }));
     return models.get(key);
   }
   async function setModel(k, model) {
     const it = S.items[k];
     if (!it || (it.rec.model || "") === model) return;
-    const was = {stage: it.stage, use: it.use, slots: it.slots};
+    const was = {stage: it.stage, use: it.use, slots: it.slots, label: it.label}, wasModel = it.rec.model || "";
     if (!await change(["items", "sims"], async () => {
+      try { await ready3d(); } catch (e) { if (e.message) S.err = `Couldn't change the style: ${e.message}. Try again.`; return; }
       it.rec.model = model; it.err = "";
       busy("Fetching that style", 50);
       await loadItem(it);
       busy("");
-      if (it.err) { S.err = it.err; it.rec.model = ""; it.err = ""; Object.assign(it, was); return; }
-      S.scene.sims.forEach((r, i) => { if (r.seat?.item === k) { if (r.seat.slot >= it.slots.length) r.seat.slot = 0; seatPlace(i); } });
+      if (it.err) {
+        S.err = `Couldn't change the style: ${it.err.replace(/^Couldn't add the [^:]*: /, "")}`;
+        it.rec.model = wasModel; it.err = ""; Object.assign(it, was); return;
+      }
+      // (9) anyone on it keeps their seat if the new style has it, else takes a free one, else gets up
+      const taken = new Set();
+      S.scene.sims.forEach((r, i) => {
+        if (r.seat?.item !== k) return;
+        let sl = r.seat.slot < it.slots.length && !taken.has(r.seat.slot) ? r.seat.slot : it.slots.findIndex((_, n) => !taken.has(n));
+        if (sl < 0) { r.seat = null; r.stance = ""; r.place.y = 0; act(i).pending = null; return; }
+        taken.add(sl); r.seat.slot = sl; seatPlace(i);
+      });
+      await refresh();   // (anyone who got up stands again)
     })) return;
     render();
   }
@@ -789,7 +806,7 @@
       if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
       objCache.set("room|" + id, r);
       S.room = {id, key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, stage: r, slot: undefined};
-    } catch (e) { S.room = null; S.err = `Couldn't make the room: ${(e.message || "").replace(/\.$/, "")}. Try again.`; }
+    } catch (e) { S.room = null; if (S.scene.room === want) S.scene.room = null; S.err = `Couldn't make the room: ${(e.message || "").replace(/\.$/, "")}. Try again.`; }
   }
   async function roomDialog() {
     busy("Reading the game's floors and walls", 30);
@@ -804,7 +821,13 @@
       + `<div class="sc-dlg-end">${S.scene.room ? `<button type="button" class="btn" id="scRoomOff">No room</button>` : ""}<button type="button" class="btn primary" id="scRoomGo">Use this room</button></div>`, box => {
       const go = async room => {
         closeDialog();
-        await change(["bg"], async () => { S.scene.room = room; await loadRoom(); });
+        if (room && (!room.floor || !room.wall)) return;
+        await change(["bg"], async () => {
+          const was = S.scene.room;
+          S.scene.room = room; S.err = "";
+          await loadRoom();
+          if (room && !S.room) S.scene.room = was;   // (one that couldn't be made isn't kept)
+        });
         render();
       };
       box.querySelector("#scRoomGo").onclick = () => go({floor: box.querySelector("#scRoomFloor").value, wall: box.querySelector("#scRoomWall").value});
@@ -1373,7 +1396,7 @@
       if (ii.length === 1 && !si.length) {
         const k = ii[0], r = S.scene.items[k];
         const styles = S.styles?.[r.key];
-        if (!styles) modelsOf(r.key).then(list => { (S.styles ||= {})[r.key] = list; if (S.open) right(); });
+        if (!styles && !S.stylesAsked?.[r.key]) { (S.stylesAsked ||= {})[r.key] = 1; modelsOf(r.key).then(list => { if (list.length) (S.styles ||= {})[r.key] = list; else delete S.stylesAsked[r.key]; if (S.open && list.length) right(); }); }
         html += `<h3 class="sc-sel">${esc(r.label || r.key)}</h3>` + sec("piece", "Furniture", (styles?.length > 1 ? field("Style", `<select id="scModel"${r.locked || playing ? " disabled" : ""}>`
             + styles.map(([m, t], n) => `<option value="${n ? esc(m) : ""}"${(n ? m : "") === (r.model || "") ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
           + turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
