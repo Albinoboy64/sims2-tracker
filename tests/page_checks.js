@@ -1613,7 +1613,9 @@
 
     await check("7.62: TS2 Extender and the Live link live in the Live panel, with a badge when they need you", async () => {
       await closeAll();
-      const was = fbState[current], wasLive = liveNow, now = Date.now() / 1000;
+      const was = fbState[current], wasLive = liveNow, now = Date.now() / 1000, real = window.api;
+      // (the page's own refresh can fetch the real state mid-check, which once made this check fail under load)
+      window.api = async (path, body) => /\/firstborn$/.test(path) ? fbState[current] : real(path, body);
       try {
         liveNow = null;
         fbState[current] = {install: "x", location: "y", extender: true, note: {installed: "1.0.0", file_check: "latest"}, latest: {version: "1.0.0", checked: now},
@@ -1630,7 +1632,7 @@
         openPanel({kind: "settings"});
         await until(() => q("#dBody #setLive"), "the Settings section");
         ok(q('#dBody [data-gm="latest"]'), "Settings has the same controls");
-      } finally { fbState[current] = was; liveNow = wasLive; liveRail(); }
+      } finally { window.api = real; fbState[current] = was; liveNow = wasLive; liveRail(); }
       await closeAll();
     });
 
