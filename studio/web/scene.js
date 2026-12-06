@@ -217,22 +217,24 @@
   }
   // a possible child: the whole family as the child route sends it (cached), then this one face
   const kidWord = (sex, A, B) => `${A?.first || "Their"}${B ? " and " + B.first + "'s" : ""} ${sex === "f" ? "daughter" : "son"}`;
+  const kidCache = new Map();
   async function loadKid(a) {
     const r = a.rec, k = r.kid, sims = simsByGuid(), A = sims.get(k.a), B = sims.get(k.b);
     try {
-      if (!A || !B) throw new Error("their parents aren't in this neighbourhood any more");
+      if (!A || !B) { a.err = `${r.name || "Their child"} is left out of the picture: their parents aren't in this neighbourhood any more.`; a.busy = false; return; }
       const q = new URLSearchParams({seed: k.seed, body: "whole", studio: "1"});
       for (const f of ["sex", "style", "outfit", "oseed", "pin", "carrier", "firstborn"]) if (k[f]) q.set(f, k[f]);
       if (k.twins) q.set("twins", "1");
       if (r.stance && !/^(c-|o-|u-)/.test(r.stance)) q.set("stance", r.stance);
       const url = `/api/face3d/${encodeURIComponent(S.scene.hood)}/${k.a}/${k.b}.json?${q}`;
       try { await ready3d(); } catch (e) { throw new Error(e.message || "the game's 3D files aren't read yet"); }
-      const got = stageCache.get(url) || await api(url);
+      const got = kidCache.get(url) || await api(url);
       if (got?.error) throw new Error(got.error);
       const list = k.k[0] === "t" ? got.twin?.stages : got.stages, st = list?.[+k.k.slice(1)];
       if (!st?.studio) throw new Error("that child couldn't be drawn");
-      stageCache.delete(url); stageCache.set(url, got);
-      while (stageCache.size > 48) stageCache.delete(stageCache.keys().next().value);
+      // (a whole family with every age's meshes: only the last few kept)
+      kidCache.delete(url); kidCache.set(url, got);
+      while (kidCache.size > 4) kidCache.delete(kidCache.keys().next().value);
       if (got.portrait?.lights?.length) F3D_LOOK = got.portrait;
       if (got.expressions && Object.keys(got.expressions).length) S.expressions = got.expressions;
       const sex = k.k[0] === "t" ? got.twin?.sex : got.sex;
@@ -822,6 +824,8 @@
     })) return;
     render(); fit();
   }
+  // a child's ID changes with its age or roll: anyone looking at them keeps looking
+  const regard = (from, to) => S.scene.sims.forEach(x => { if (x.look === from) x.look = to; if (x.with === from) x.with = to; });
   // a child added from Babies (the roll as Babies has it) or another roll of the same parents
   async function addKids(kids) {
     const fresh = kids.filter(k => !S.scene.sims.some(r => r.guid === kidGuid(k)));
@@ -1428,7 +1432,7 @@
     + `<p class="hint">Arranged round where they stand now, facing the camera; group poses choose body poses too, and locked Sims stay put.</p>`);
   const copyHtml = si => `<div class="sc-tools sc-copy"><button type="button" class="btn small" id="scCopyPose" title="The same pose for ${esc(si.slice(1).map(who).join(", "))}"${S.playing ? " disabled" : ""}>Copy ${esc(who(si[0]))}'s pose to the others</button></div>`;
   const lookSel = (r, dis) => `<select id="scLook"${dis ? " disabled" : ""}><option value="">Ahead, as posed</option><option value="camera"${r.look === "camera" ? " selected" : ""}>The camera</option>`
-    + S.scene.sims.filter(x => x.guid !== r.guid).map(x => `<option value="${esc(x.guid)}"${r.look === x.guid ? " selected" : ""}>${esc(x.name.split(" ")[0] || "A Sim")}</option>`).join("") + `</select>`;
+    + S.scene.sims.map((x, j) => [x, j]).filter(([x]) => x.guid !== r.guid).map(([x, j]) => `<option value="${esc(x.guid)}"${r.look === x.guid ? " selected" : ""}>${esc(x.kid ? x.name || who(j) : who(j))}</option>`).join("") + `</select>`;
   function right() {
     const el = $("#scRight"); if (!el) return;
     el.classList.toggle("show", S.sheet === "right");
@@ -1671,7 +1675,7 @@
       const acts = {
         scUndo: () => step(true), scRedo: () => step(false), scPhoto: photo, scSave: saveDialog, scOpen: openDialog, scKeys: keysCard, scClose: close,
         scShowLeft: () => { S.sheet = S.sheet === "left" ? "" : "left"; sideAndTop(); }, scShowRight: () => { S.sheet = S.sheet === "right" ? "" : "right"; sideAndTop(); },
-        scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
+        scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(); sideAndTop(); },
         scSwap: () => {
           const was = !!S.playing; stopPlay();
@@ -1687,7 +1691,10 @@
         scKidRoll: async () => {   // another roll of the same parents, in the same place; everyone else keeps their pose
           const i = selSims()[0], r = simRec(i);
           if (!r?.kid) return;
-          await change(["s" + i], async () => { r.kid = {...r.kid, seed: 1 + Math.floor(Math.random() * 1e9), oseed: 0, firstborn: ""}; r.guid = kidGuid(r.kid); r.stance = ""; r.pose = null; act(i).pending = null; await refresh(); });
+          await change(S.scene.sims.map((_, j) => "s" + j), async () => {
+            const kid = {...r.kid, seed: 1 + Math.floor(Math.random() * 1e9), oseed: 0, firstborn: ""}, g = kidGuid(kid);
+            regard(r.guid, g); r.kid = kid; r.guid = g; r.stance = ""; r.pose = null; act(i).pending = null; await refresh();
+          });
           sideAndTop();
         },
         scFaceReset: async () => { const i = selSims()[0]; await change(["s" + i], () => { simRec(i).face = {}; }); express(act(i)); draw(); sideAndTop(); },
@@ -1751,8 +1758,9 @@
       }
       if (t.id === "scLook") { const i = si[0]; await change(["s" + i], () => { simRec(i).look = t.value; }); posed(act(i)); return draw(); }
       if (t.id === "scKidAge") {   // (the same child at another age: their pose starts again)
-        const i = si[0];
-        await change(["s" + i], async () => { const r = simRec(i); r.kid = {...r.kid, k: t.value}; r.guid = kidGuid(r.kid); r.stance = ""; r.pose = null; act(i).pending = null; await refresh(); });
+        const i = si[0], r0 = simRec(i), want = kidGuid({...r0.kid, k: t.value});
+        if (S.scene.sims.some((x, j) => j !== i && x.guid === want)) { t.value = r0.kid.k; return toast("They're in the scene at that age already."); }
+        await change(S.scene.sims.map((_, j) => "s" + j), async () => { regard(r0.guid, want); const r = simRec(i); r.kid = {...r.kid, k: t.value}; r.guid = want; r.stance = ""; r.pose = null; act(i).pending = null; await refresh(); });
         return sideAndTop();
       }
       if (t.id === "scGhost") { const i = si[0]; await change(["s" + i], () => { simRec(i).ghost = t.value; }); draw(); return sideAndTop(); }
