@@ -221,7 +221,7 @@
       if (got.expressions && Object.keys(got.expressions).length) S.expressions = got.expressions;
       a.stage = got.face; a.start = got.face.studio; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       applyPending(a);
-    } catch (e) { a.err = `Couldn't put ${a.sim.first} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
+    } catch (e) { a.err = `Couldn't put ${a.sim.first || r.name || "this Sim"} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
     a.busy = false;
   }
   // a saved pose (or one put back by Undo) on a skeleton that has the same bones

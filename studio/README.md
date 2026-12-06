@@ -16,6 +16,20 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.6** (step 4, the rest, and R3): one 3D context for every face on Faces and Babies (R3): `shell.js` wraps the
+  tracker's `f3dView` (unchanged) so each plain face sheet draws into one shared off-screen WebGL canvas and is copied
+  to its place; a page check finds each picture identical, value for value, to the face's own view, a forced graphics
+  card reset brings them back, and closing a face frees everything it put on the card. Ready-made group poses (E6):
+  family portrait, wedding (a married couple, or the first two chosen, in the middle in one of the game's couple
+  portrait poses, guests behind), team photo and party, each Sim given a body pose their age has. Ghosts (G3): Sims
+  who have died join a scene, drawn see-through in their ghost colour (The Sims Wiki's list for The Sims 2, shades
+  ours; the game keeps the cause on the grave, which the tracker doesn't read, so it's chosen per ghost, old age
+  first) or as they were in life; ghosts cast no shadow; the legacy line-up brings heirs who have died. Pets (G4):
+  `face3d.Planner.pet_face(..., studio=True)`, a new option off everywhere else, sends a pet's meshes at rest with
+  their bone data and its skeleton in the pose's start; Scene offers its body poses, its head and front paws to drag
+  and its joints (neck, jaw, ears, back, legs, tail), and look at the camera; no joint limits for pets (ours are for
+  people). Checked: 62 face3d outputs (Sims, 18 babies and 20 pet views: head, whole body in each pose, an
+  animation) identical before and after. The classic photo studio still says pets come later.
 - **0.5**: floor shadows (G16) made the game's way (its settings simShadows, shadowSize, shadowCameraDistance,
   shadowBlurRadius, shadowResolution at Code.c:585639-585760; the game's files hold no values and no Sim shadow
   texture, so the sizes and darkness are ours): each Sim or piece drawn from above into a 128-pixel picture,
@@ -50,6 +64,27 @@ Create parts) fill the window.
   buttons, Photo, saved scenes, an autosave every few seconds, Undo and Redo (Ctrl+Y). "Pose in Studio" on a Sim's
   page and a household page.
 
+## Benchmark (6 Dec 2026, owner's PC: Ryzen 7 7800X3D, RTX 4070, Edge)
+
+`web/bench.js`, loaded by hand on a scratch tracker (`await import("/studio/bench.js"); await StudioBench.run()`):
+Belladonna Cove's Sims, households first, at 1024 x 659, skinning on the graphics card, 60 frames each, every frame
+waited for on the card. Load times are with the Sims already fetched once (the page's cache); a first load is the
+server's work, about a second a Sim. Measured with the browser pane hidden, so treat them as rough.
+
+| Sims | Average frame | 95th percentile | Worst |
+|---|---|---|---|
+| 1 | 0.3 ms | 0.3 ms | 2.0 ms |
+| 8 | 0.4 ms | 0.5 ms | 2.6 ms |
+| 16 | 0.6 ms | 0.7 ms | 1.5 ms |
+| 24 | 0.9 ms | 1.2 ms | 3.0 ms |
+| 32 | 1.2 ms | 1.5 ms | 2.3 ms |
+| 48 | 1.6 ms | 2.1 ms | 4.0 ms |
+| 64 | 1.5 ms | 2.0 ms | 2.2 ms (61 drawn: 3 townies have no saved face) |
+
+Drawing isn't what limits a group on this PC, so the cap stays at 64 Sims (the scene layout's own limit). Still to
+measure: the friend's mid-range PC and Edge with the graphics card off (`--disable-gpu`), and the quality levels
+once they exist.
+
 ## How it fits together
 
 - `studio_server.py`: routes under `/studio/` (its page files, a fixed list) and `/api/studio/` (scenes, autosave,
@@ -62,6 +97,9 @@ Create parts) fill the window.
 - `web/shell.js` (always loaded in Studio builds): changes the side bar, keys F/B/D, wraps `renderFacesPanel`,
   `renderBabyPanel`, `renderSimPanel` and `renderFamilyPanel` to add the part tabs and buttons (their own code is
   unchanged), and points tour steps at Studio.
+- `web/shell.js` also holds the shared face drawing (R3, `Studio.sheets`): only plain face sheets share (no options,
+  nothing waiting on them being ready); the bigger view and the classic photo studio keep their own.
+- `web/bench.js`: the benchmark above; served but never loaded by the page.
 - `web/scene.js`, `web/s3math.js` and `web/s3view.js`: loaded the first time Scene opens. Scene draws with its own
   WebGL 2 view and the same server routes as the Photo studio. One scene object holds everything; Undo and Redo keep
   only the parts a change touched (one Sim with their pose, the furniture list, the background), 200 steps.
@@ -70,11 +108,14 @@ Create parts) fill the window.
 
 ## Known issues
 
-- Faces and Babies still draw each face in its own 3D view (plan R3, one shared view, is waiting for the owner:
-  it changes the 3D faces code the plan says stays as it is in stage 1).
+- A ghost's cause of death is chosen by hand: the game keeps it on the Sim's grave, which the tracker doesn't read.
+- Couple portrait poses (Arm round the shoulder and the rest) look the same as in the tracker's photo studio, where
+  the two Sims stand closer together than they seem to in the game: to compare in game.
+- Pets: only the front paws have handles (the back legs have an extra knee that the two-joint reach doesn't
+  handle); every joint can still be turned on its own.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) isn't traced yet.
 
 ## For the owner
 
 - Try the test build: Faces, Babies, Scene, saving a scene, Photo. Screenshots of 0.1 are in the session notes.
-- Decide R3 (above) and whether the side bar's Relationships should be called Couples, as the plan's list says.
+- R3 and Relationships were answered on 6 Dec (R3 built in 0.6 without changing the 3D faces code; Relationships kept).

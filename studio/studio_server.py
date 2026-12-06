@@ -24,12 +24,13 @@ import time
 
 import safefile
 
-VERSION = "0.5"
+VERSION = "0.6"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
-         "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8"}
+         "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
+         "bench.js": "text/javascript; charset=utf-8"}   # (bench.js: loaded by hand on a scratch tracker only)
 
 MAX_BODY = 4_000_000        # a scene with 64 posed Sims is about 1.5 MB; the tracker's own limit (200 kB) is for forms
 MAX_SCENES = 500
@@ -501,6 +502,10 @@ WHATS_NEW = [
     ["0.5", ["Soft shadows on the floor under every Sim and piece, made the way the game makes its Sims' shadows.",
              "Any life stage: show a Sim younger or older, in their own clothes for that age if the game kept some, else the game's.",
              "Through the ages: one Sim at every life stage, side by side."]],
+    ["0.6", ["Group poses: family portrait, wedding, team photo and party, each Sim in a body pose of their own.",
+             "Sims who have died can join a scene as ghosts, in the colour for how they died, or as they were in life.",
+             "Pets join Scene: their body poses, head and paws to drag, every joint down to the tail.",
+             "Faces and Babies draw all their faces through one 3D view, so a big family never goes blank."]],
 ]
 
 
