@@ -515,7 +515,7 @@ class SceneFiles(TempCase):
                          {"key": "00000005:00000005", "name": "afhairmine_red", "sex": "f", "ages": 8 | 64}]
                 return {"parts": parts, "by_key": {p["key"]: p for p in parts}}
         got = studio.wardrobe(Planner(), 3, "f", "outfit", dl)
-        self.assertEqual(got, [["00000002:00000002", "afbodymytop_red", "Tops\MyTop.package"], ["00000001:00000001", "afbodyjeans_blue", ""]])
+        self.assertEqual(got, [["00000002:00000002", "afbodymytop_red", "Tops\\MyTop.package"], ["00000001:00000001", "afbodyjeans_blue", ""]])
         self.assertEqual([x[0] for x in studio.wardrobe(Planner(), 3, "f", "hair")], ["00000005:00000005", "00000004:00000004"])
         self.assertEqual(studio.wardrobe(Planner(), 3, "f", "outfit")[0][2], "MyTop.package")   # (no Downloads folder given: its name alone)
         self.assertEqual(studio.wardrobe(Planner(), 1, "f", "hair"), [])   # (adult hair isn't for children)
