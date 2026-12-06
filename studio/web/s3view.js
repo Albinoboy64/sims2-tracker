@@ -214,6 +214,8 @@ void main() {
       if (stg?.face) got.push(Object.assign(build(stg.face), {kind: "face", actor: k, texIds: stg.tex}));
       for (const hp of stg?.hair?.more || []) add(hp.mesh, "hair", hp.tex);
       add(stg?.hair?.mesh, "hair", stg?.hair?.tex);
+      // (step 4b) a room: drawn first, under the floor shadows, and left out of the framing
+      if (stg?.room) for (const pt of got) pt.under = true;
       return got;
     };
     stages.forEach((stg, k) => parts.push(...partsOf(stg, k)));
@@ -225,13 +227,14 @@ void main() {
     const look = F3D_LOOK;
     let lo = 1e9, hi = -1e9, xa = 1e9, xb = -1e9;
     for (const pt of parts) {
+      if (pt.under) continue;
       const pl = places[pt.actor] || {x: 0, y: 0, turn: 0}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
       for (let i = 0; i < pt.pos.length; i += 3) {
         lo = Math.min(lo, pt.pos[i + 2]); hi = Math.max(hi, pt.pos[i + 2]);
         const x = c * pt.pos[i] - sn * pt.pos[i + 1] + (pl.x || 0); xa = Math.min(xa, x); xb = Math.max(xb, x);
       }
     }
-    if (!parts.length) { lo = 0; hi = 1.8; xa = -0.5; xb = 0.5; }
+    if (!parts.some(pt => !pt.under)) { lo = 0; hi = 1.8; xa = -0.5; xb = 0.5; }
     // as f3dView's whole-body framing: everything's height range and middle (every Sim and piece), and wide enough
     // for them all; a scene of furniture only is framed at least a Sim's height. opts.frame: another view's framing,
     // kept exactly (Photo draws what the screen shows).
@@ -400,21 +403,23 @@ void main() {
     const ghostOf = k => opts.ghost?.(k) || null;
     const freeShadow = k => { const sh = shadows.get(k); if (!sh) return; if (!gl.isContextLost()) { sh.tex.forEach(t => gl.deleteTexture(t)); sh.fbo.forEach(f => gl.deleteFramebuffer(f)); } shadows.delete(k); };
     const drawShadows = (cam) => {
-      const ks = [...new Set(parts.filter(pt => pt.tex && !ghostOf(pt.actor)).map(pt => pt.actor))];   // (ghosts cast none)
+      const ks = [...new Set(parts.filter(pt => pt.tex && !pt.under && !ghostOf(pt.actor)).map(pt => pt.actor))];   // (ghosts and rooms cast none)
       if (!ks.length || opts.shadows?.() === false) return;
       const made = ks.map(k => [k, shadowOf(k)]);
       gl.useProgram(floorProg);
       gl.uniform4fv(floorLoc.frame, cam.frame); gl.uniform4f(floorLoc.rot, ...cam.rot); gl.uniform1f(floorLoc.dist, cam.dist); gl.uniform2f(floorLoc.pan, cam.pan[0], cam.pan[1]);
       gl.uniform1f(floorLoc.strength, SHADOW_STRENGTH); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(floorLoc.img, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.enableVertexAttribArray(floorLoc.q); gl.vertexAttribPointer(floorLoc.q, 2, gl.FLOAT, false, 0, 0);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      // (only the background and a room's floor and walls are drawn before them: laid straight on top, as the depth
+      // of a floor so close to theirs can't tell them apart)
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
       for (const [k, sh] of made) {
         const pl = places[k] || {x: 0, y: 0, turn: 0};
         gl.uniform4f(floorLoc.place, pl.x || 0, pl.y || 0, Math.cos(pl.turn || 0), Math.sin(pl.turn || 0));
         gl.uniform1f(floorLoc.hsz, sh.half); gl.bindTexture(gl.TEXTURE_2D, sh.tex[0]);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
-      gl.disableVertexAttribArray(floorLoc.q); gl.depthMask(true); gl.disable(gl.BLEND);
+      gl.disableVertexAttribArray(floorLoc.q); gl.depthMask(true); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
       gl.useProgram(prog);
     };
     const express = (weights, actor) => {
@@ -483,7 +488,6 @@ void main() {
         gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);   // (the size the browser actually gave) gl.clearColor(0.122, 0.137, 0.157, 1);
         gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         drawBackdrop();
-        drawShadows({frame: [cx, cz + lift, s * zoom, canvas.width / canvas.height], rot: [Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)], dist, pan});
         gl.uniform4fv(loc.frame, [cx, cz + lift, s * zoom, canvas.width / canvas.height]);
         view.camera = {cx, cz: cz + lift, px: pan[0], py: pan[1], base: [cx, cz], s: s * zoom, asp: canvas.width / canvas.height, dist, yaw, tilt};
         gl.uniform2f(loc.pan, pan[0], pan[1]); gl.uniform1f(loc.dist, dist);
@@ -531,9 +535,12 @@ void main() {
         // everyone solid first, as before; then each ghost: its nearest surfaces into the depth only, then drawn
         // over them see-through, so a ghost shows the room behind it but not its own insides
         gl.uniform4f(loc.ghost, 0, 0, 0, 0);
+        // a room first, then the shadows on its floor, then everyone and everything else
+        for (const pt of parts) if (pt.tex && pt.under) drawPart(pt, false);
+        drawShadows({frame: [cx, cz + lift, s * zoom, canvas.width / canvas.height], rot: [Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)], dist, pan});
         const ghosts = new Map();
         for (const pt of parts) {
-          if (!pt.tex) continue;
+          if (!pt.tex || pt.under) continue;
           const g = ghostOf(pt.actor);
           if (g) (ghosts.get(pt.actor) || ghosts.set(pt.actor, [g, []]).get(pt.actor))[1].push(pt);
           else drawPart(pt, false);

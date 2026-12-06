@@ -4351,17 +4351,22 @@ class Planner:
         except (OSError, ValueError):
             return None
 
-    def object_stage(self, key):
+    def object_stage(self, key, model=None):
         """One of OBJECTS as the page draws it: {"body": {"parts": [{"mesh", "tex"}]} (one per material, its
         shadows left out), "hair": see-through parts or None, "slots": [[x, y, z, turn]] where Sims sit or lie,
-        "use": OBJECTS' fourth value, "label"}, in the piece's own space; None if it can't be had."""
+        "use": OBJECTS' fourth value, "label"}, in the piece's own space; None if it can't be had. model (Studio):
+        another of the game's pieces of the same kind, by the name its shapes start with (the caller checks it is
+        one); then "model" is in the answer too. Without it, nothing changes."""
         entry = next((o for o in OBJECTS if o[0] == key), None)
         if not entry:
             return None
         cache = self.__dict__.setdefault("_objstages", {})
-        if key in cache:
-            return cache[key]
+        ck = key if model is None else (key, model)
+        if ck in cache:
+            return cache[ck]
         _, label, base, use = entry
+        if model is not None:
+            base = model
         objs = self._objects()
         parts, more = [], []
         for sname in sorted(n for n in objs["shpe"] if n.startswith(base + "_") and not re.search(r"thumbnail|lod\d|shadow", n)):
@@ -4407,7 +4412,7 @@ class Planner:
                 else:
                     parts.append({"mesh": piece, "tex": tid})
         if not parts and not more:
-            cache[key] = None
+            cache[ck] = None
             return None
         slots = {}
         for cname in (n for n in objs["cres"] if n.startswith(base + "_")):
@@ -4415,6 +4420,8 @@ class Planner:
         out = {"body": {"parts": parts}, "hair": {"more": more} if more else None, "use": use, "label": label, "item": key,
                "slots": [[round(t[0], 4), round(t[1], 4), round(t[2], 4), round(2 * math.atan2(q[2], q[3]), 4)]
                          for _, (t, q) in sorted(slots.items(), key=lambda kv: int(kv[0].split("_")[1]))]}
+        if model is not None:
+            out["model"] = model
         if use == "sit":
             # The sitting animation's Sim stands 0.18 m further forward than a living-room seat's slot: there its
             # back meets the cushions (checked on the sofa and armchair: the back cushions start 0.13 m behind the
@@ -4432,7 +4439,7 @@ class Planner:
                 cx, y0 = (min(xs) + max(xs)) / 2, min(ys)
                 across = [cx - 0.33, cx + 0.33] if max(xs) - min(xs) > 1.3 else [cx]
                 out["slots"] = [[round(x, 4), round(y0 + 0.77, 4), 0.0, round(math.pi / 2, 4)] for x in across]
-        cache[key] = out
+        cache[ck] = out
         return out
 
     def studio_for(self, entry):

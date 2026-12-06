@@ -101,7 +101,7 @@
   // everything about them), or "bg" (background and point set). take() copies a part, put() puts a copy back.
   const take = part => {
     if (part === "items") return S.scene.items.map(it => ({...it, place: {...it.place}}));
-    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free, noshadows: !!S.scene.noshadows};
+    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
     return {...r, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
@@ -109,7 +109,11 @@
   const put = (part, v) => {
     if (part === "items") {
       const sameList = v.length === S.scene.items.length && v.every((it, k) => it.key === S.scene.items[k].key);
-      if (sameList) v.forEach((it, k) => { const {place, ...rest} = it; Object.assign(S.scene.items[k], rest); Object.assign(S.scene.items[k].place, place); });
+      if (sameList) v.forEach((it, k) => {
+        const {place, ...rest} = it; Object.assign(S.scene.items[k], rest); Object.assign(S.scene.items[k].place, place);
+        const x = S.items[k];   // (another style put back: fetched again, from the cache)
+        if (x && (it.model || "") !== (x.stage?.model || "")) { x.stage = null; x.err = ""; }
+      });
       else { S.scene.items = v.map(it => ({...it, place: {...it.place}})); syncItems(); }
       return;
     }
@@ -241,11 +245,13 @@
   const objCache = new Map();
   async function loadItem(it) {
     try {
-      let r = objCache.get(it.key);
+      const model = it.rec.model || "", ck = it.key + "|" + model;
+      let r = objCache.get(ck);
       if (!r) {
-        r = await api(`/api/face3d/object/${encodeURIComponent(it.key)}.json`);
+        // (step 4b) another of the game's styles of this piece, through Studio's own route
+        r = await api(model ? `/api/studio/object/${encodeURIComponent(it.key)}.json?model=${encodeURIComponent(model)}` : `/api/face3d/object/${encodeURIComponent(it.key)}.json`);
         if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
-        objCache.set(it.key, r);
+        objCache.set(ck, r);
       }
       Object.assign(it, {stage: r, use: r.use, slots: r.slots || [], label: r.label});
       it.rec.label = r.label;
@@ -263,6 +269,7 @@
 
   // everything the scene needs, fetched; then the picture is made again if what's in it changed
   async function refresh() {
+    await loadRoom();
     const need = S.actors.filter(a => !a.busy && (!a.stage || a.loaded !== loadKey(a.rec)) && !a.err);
     const needItems = S.items.filter(it => !it.stage && !it.err);
     if (need.length || needItems.length) {
@@ -287,6 +294,8 @@
   // ---------------------------------------------------------------- the picture
   const shown = () => S.actors.filter(a => a.stage && !a.rec.hidden);
   const shownItems = () => S.items.filter(it => it.stage && !it.rec.hidden);
+  // (step 4b) what's drawn: the pieces shown and the room, if there is one (never listed, picked or framed)
+  const drawnItems = () => [...shownItems(), ...(S.room?.stage ? [S.room] : [])];
   function canvasSize() {
     const box = $("#scStage"), dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(200, box?.clientWidth || 800), h = Math.max(200, box?.clientHeight || 600);
@@ -298,7 +307,7 @@
   // (each copy of the same Sim at the same age its own slot: the second such copy is #1, and so on)
   const uids = list => { const seen = new Map(); return list.map(o => { const k = o.rec?.guid ? o.rec.guid + "@" + (o.rec.age || "") : ""; const n = seen.get(k) || 0; seen.set(k, n + 1); return uid(o, k ? n : 0); }); };   // (a Sim by who they are: Undo keeps their drawing)
   function build() {
-    const have = shown(), its = shownItems(), sz = canvasSize();
+    const have = shown(), its = drawnItems(), sz = canvasSize();
     const key = [...have.map(a => stageId(a.stage)), "|", ...its.map(it => stageId(it.stage)), "|", sz.w, sz.h].join(",");
     if (S.view && key === S.viewKey) return false;
     stopPlay();
@@ -731,6 +740,77 @@
     })) return;
     render(); fit();
   }
+  // (step 4b) the game's other styles of a kind of piece, asked for once
+  const models = new Map();
+  async function modelsOf(key) {
+    if (!models.has(key)) models.set(key, api(`/api/studio/models?kind=${encodeURIComponent(key)}`).then(r => r.models || []).catch(() => { models.delete(key); return []; }));
+    return models.get(key);
+  }
+  async function setModel(k, model) {
+    const it = S.items[k];
+    if (!it || (it.rec.model || "") === model) return;
+    const was = {stage: it.stage, use: it.use, slots: it.slots};
+    if (!await change(["items", "sims"], async () => {
+      it.rec.model = model; it.err = "";
+      busy("Fetching that style", 50);
+      await loadItem(it);
+      busy("");
+      if (it.err) { S.err = it.err; it.rec.model = ""; it.err = ""; Object.assign(it, was); return; }
+      S.scene.sims.forEach((r, i) => { if (r.seat?.item === k) { if (r.seat.slot >= it.slots.length) r.seat.slot = 0; seatPlace(i); } });
+    })) return;
+    render();
+  }
+  // a dining table with a chair at each side, facing it
+  async function addDiningSet() {
+    if (!await change(["items"], async () => {
+      const t = await newItem("diningtable");
+      if (!t) return;
+      const b = pieceBox(t.stage), cx = t.rec.place.x + (b.x0 + b.x1) / 2, cy = t.rec.place.y + (b.y0 + b.y1) / 2;
+      const hx = (b.x1 - b.x0) / 2 + 0.35, hy = (b.y1 - b.y0) / 2 + 0.35;
+      for (const [dx, dy] of [[0, -hy], [0, hy], [-hx, 0], [hx, 0]]) {
+        const c = await newItem("diningchair");
+        if (!c) break;
+        // (a chair's front is +y: each one turned to face the middle of the table)
+        const turn = Math.atan2(-dx, dy) + Math.PI, cb = pieceBox(c.stage), mx = (cb.x0 + cb.x1) / 2, my = (cb.y0 + cb.y1) / 2;
+        const co = Math.cos(turn), sn = Math.sin(turn);
+        Object.assign(c.rec.place, {x: cx + dx - (co * mx - sn * my), y: cy + dy - (sn * mx + co * my), turn});
+      }
+    })) return;
+    S.sel = []; render();
+  }
+  // the room: a floor and walls in two of the game's coverings
+  async function loadRoom() {
+    const want = S.scene.room;
+    if (!want) { S.room = null; return; }
+    const id = want.floor + "|" + want.wall;
+    if (S.room?.id === id) return;
+    try {
+      const r = objCache.get("room|" + id) || await api(`/api/studio/room?floor=${encodeURIComponent(want.floor)}&wall=${encodeURIComponent(want.wall)}`);
+      if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
+      objCache.set("room|" + id, r);
+      S.room = {id, key: "room", rec: {place: {x: 0, y: 0, turn: 0}}, stage: r, slot: undefined};
+    } catch (e) { S.room = null; S.err = `Couldn't make the room: ${(e.message || "").replace(/\.$/, "")}. Try again.`; }
+  }
+  async function roomDialog() {
+    busy("Reading the game's floors and walls", 30);
+    let m = null;
+    try { m = await api("/api/studio/rooms"); } catch {}
+    busy("");
+    if (!m || m.error) { S.err = `Couldn't list the game's floors and walls: ${((m && m.error) || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return render(); }
+    const now = S.scene.room || {floor: m.floors[0]?.[0], wall: m.walls[0]?.[0]};
+    const sel = (id, list, v) => `<select id="${id}">${list.map(([k, t]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+    dialog("A room", field("Floor", sel("scRoomFloor", m.floors, now.floor)) + field("Walls", sel("scRoomWall", m.walls, now.wall))
+      + `<p class="hint">A floor and three walls in the game's own coverings, behind and under everyone.</p>`
+      + `<div class="sc-dlg-end">${S.scene.room ? `<button type="button" class="btn" id="scRoomOff">No room</button>` : ""}<button type="button" class="btn primary" id="scRoomGo">Use this room</button></div>`, box => {
+      const go = async room => {
+        closeDialog();
+        await change(["bg"], async () => { S.scene.room = room; await loadRoom(); });
+        render();
+      };
+      box.querySelector("#scRoomGo").onclick = () => go({floor: box.querySelector("#scRoomFloor").value, wall: box.querySelector("#scRoomWall").value});
+      box.querySelector("#scRoomOff") && (box.querySelector("#scRoomOff").onclick = () => go(null));
+    });
+  }
   async function addItem(key) {
     let it = null;
     if (!await change(["items"], async () => { it = await newItem(key); })) return;
@@ -925,7 +1005,7 @@
   }
   // the picture, at least 1080 pixels tall, drawn again off-screen with the same camera (no handles)
   async function photo() {
-    const have = shown(), its = shownItems();
+    const have = shown(), its = drawnItems();
     if (!S.view || (!have.length && !its.length)) return toast("Add a Sim or a piece of furniture first.");
     const cv = $("#scCv"), ids = new Set();
     const walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
@@ -1057,7 +1137,7 @@
       + `<div class="sc-tools"><button type="button" class="btn small" data-sc-add="sim">Add a Sim</button><button type="button" class="btn small" data-sc-add="family">Add a household</button></div></div>`
       + `<div class="sc-sec"><h3 class="sc-h">Furniture <span class="count">${S.scene.items.length}</span></h3>`
       + (items ? `<ul class="sc-items">${items}</ul>` : `<p class="hint">No furniture yet.</p>`)
-      + `<label class="sc-field"><span class="sr">Add furniture</span><select id="scAddItem"><option value="">Add furniture…</option>${furniture().map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("")}</select></label></div>`
+      + `<label class="sc-field"><span class="sr">Add furniture</span><select id="scAddItem"><option value="">Add furniture…</option>${furniture().map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("")}<option value="+dining">A dining set (table and four chairs)</option></select></label></div>`
       + `<p class="hint">Click a name or the picture to select; Shift+click selects several.</p>`;
   }
   const sec = (id, title, body, open = true) => body ? `<details class="sc-sec" data-sc-fold="${id}"${(store.get("scFolds", {})[id] ?? open) ? " open" : ""}><summary class="sc-h">${title}</summary>${body}</details>` : "";
@@ -1292,7 +1372,11 @@
     } else if (si.length || ii.length) {
       if (ii.length === 1 && !si.length) {
         const k = ii[0], r = S.scene.items[k];
-        html += `<h3 class="sc-sel">${esc(r.label || r.key)}</h3>` + sec("piece", "Furniture", turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
+        const styles = S.styles?.[r.key];
+        if (!styles) modelsOf(r.key).then(list => { (S.styles ||= {})[r.key] = list; if (S.open) right(); });
+        html += `<h3 class="sc-sel">${esc(r.label || r.key)}</h3>` + sec("piece", "Furniture", (styles?.length > 1 ? field("Style", `<select id="scModel"${r.locked || playing ? " disabled" : ""}>`
+            + styles.map(([m, t], n) => `<option value="${n ? esc(m) : ""}"${(n ? m : "") === (r.model || "") ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
+          + turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
           + (r.locked ? `<p class="hint">Locked: unlock it on the left to move it.</p>` : `<p class="hint">With Select and move, drag it round the floor; anyone on it goes with it.</p>`));
       } else html += `<h3 class="sc-sel">${si.length + ii.length} selected</h3><p class="hint">With Select and move, drag in the picture to move them all together.</p>`
         + (si.length > 1 ? groupHtml(si) + copyHtml(si) : "");
@@ -1303,6 +1387,7 @@
           + (booth || bg === "photobooth" ? `<option value="photobooth"${bg === "photobooth" ? " selected" : ""}>Photo booth backdrop</option>` : "")
           + (isPicture(bg) ? `<option value="${esc(bg)}" selected>${bg.startsWith("lot:") ? "A lot's picture" : "Your own picture"}</option>` : "")
           + `<option value="+pic">Your own picture…</option><option value="+lot">A lot's picture…</option></select>`)
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scRoom">${S.scene.room ? "Change the room…" : "A room with the game's floors and walls…"}</button></div>`
           + (!booth && S.extras ? `<p class="hint">Nightlife adds the photo booth backdrop.</p>` : "")
           + `<input type="file" id="scPicFile" accept="image/png, image/jpeg, image/webp, image/gif, image/bmp" hidden>`)
         + sec("light", "Lighting", field("Lighting", `<select id="scLight">${LIGHTS.map(([k, t]) => `<option value="${k}"${k === (S.scene.light || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
@@ -1469,6 +1554,7 @@
         scAllLook: async () => { const si = selSims(); await change(si.map(i => "s" + i), () => si.forEach(i => { simRec(i).look = "camera"; })); si.forEach(i => posed(act(i))); draw(); },
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 1 + Math.floor(Math.random() * 1e9); act(i).pending = null; await refresh(); }); sideAndTop(); },
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 0; act(i).pending = null; await refresh(); }); sideAndTop(); },
+        scRoom: () => roomDialog(),
         scFaceReset: async () => { const i = selSims()[0]; await change(["s" + i], () => { simRec(i).face = {}; }); express(act(i)); draw(); sideAndTop(); },
         scPoseSave: () => savePoseDialog(), scPoseList: () => posesDialog(),
         scCopyPose: async () => {
@@ -1494,7 +1580,8 @@
     });
     el.addEventListener("change", async e => {
       const t = e.target, si = selSims();
-      if (t.id === "scAddItem" && t.value) { const k = t.value; t.value = ""; return addItem(k); }
+      if (t.id === "scAddItem" && t.value) { const k = t.value; t.value = ""; return k === "+dining" ? addDiningSet() : addItem(k); }
+      if (t.id === "scModel") return setModel(selItems()[0], t.value);
       if (t.id === "scBg") {
         const v = t.value;
         if (v === "+pic") { t.value = S.scene.backdrop; return $("#scPicFile").click(); }

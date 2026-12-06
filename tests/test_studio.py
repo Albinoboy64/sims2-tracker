@@ -157,6 +157,25 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc)
 
+    def test_rooms_and_styles_in_a_scene(self):
+        sc = a_scene(room={"floor": "floor_clubredwood", "wall": "wall_bluefloral"})
+        sc["items"] = [{"key": "sofa", "model": "sofaektorp", "place": {"x": 0, "y": 0, "turn": 0}}]
+        got = studio.check_scene(sc)
+        self.assertEqual((got["room"], got["items"][0]["model"]), ({"floor": "floor_clubredwood", "wall": "wall_bluefloral"}, "sofaektorp"))
+        self.assertIsNone(studio.check_scene(a_scene())["room"])
+        for bad in ({"room": {"floor": "wall_x", "wall": "wall_y"}}, {"room": {"floor": "floor_x"}}, {"room": {"floor": "floor_x", "wall": "wall_y", "z": 1}},
+                    {"room": "floor_x"}, {"items": [{"key": "sofa", "model": "../x"}]}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(a_scene(**bad))
+
+    def test_the_games_names_in_plain_words(self):
+        for name, want in [("expensivecamelback", "Expensive camel back"), ("sectionalluxuryendleft", "Sectional luxury end left"),
+                           ("colonial2worn", "Colonial 2 worn"), ("artnouveaubrowndk01", "Art nouveau brown dark 01"), ("", ""),
+                           ("zqxv", "Zqxv")]:
+            with self.subTest(name=name):
+                self.assertEqual(studio._words(name), want)
+
     def test_autosave(self):
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
         self.sc.autosave(a_scene())

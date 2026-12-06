@@ -240,6 +240,15 @@
       await closeScene();
     });
 
+    await check("Studio: a dining set and a room are offered", async () => {
+      // (the room's floors and walls come from the game's files, which these checks don't read: only the offer)
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      ok([...q("#scAddItem").options].some(o => o.value === "+dining"), "no dining set in Add furniture");
+      StudioScene.state.sel = []; q("#scTop [data-sc-tool=move]").click(); await sleep(80);
+      ok(q("#scRoom") && /room/i.test(q("#scRoom").textContent), "no room button with nothing selected");
+      await closeScene();
+    });
+
     await check("Studio: group poses arrange everyone chosen in one step, undone together", async () => {
       const S = StudioScene.state, a = sim("Arthur"), b = sim("Beatrice");
       await Studio.scene({guids: [a.guid, b.guid]});
@@ -270,7 +279,7 @@
       S.sel = []; StudioScene.state.done.length = 0;
       const bg = q("#scBg"); bg.value = other; bg.dispatchEvent(new Event("change", {bubbles: true})); await sleep(80);
       eq(S.scene.backdrop, other, "the background changed");
-      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "couple", "free", "light", "noshadows", "pair"], "the step keeps only the scene-wide settings");
+      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "couple", "free", "light", "noshadows", "pair", "room"], "the step keeps only the scene-wide settings");
       key("z", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, was, "Ctrl+Z");
       key("y", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, other, "Ctrl+Y");
       key("z", q("#scCv"), {ctrlKey: true, shiftKey: true}); await sleep(80);

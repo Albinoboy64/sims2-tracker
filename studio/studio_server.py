@@ -73,6 +73,154 @@ def extras(planner):
     return out
 
 
+# ---------------------------------------------------------------- furniture styles and rooms (step 4b)
+# Each kind of piece the photo studio offers (face3d.OBJECTS, one of each) in every style the game's Objects packages
+# have: the pieces whose shapes' names start the same way ("sofa...", "beddouble..."), lower-detail copies ("...lod18")
+# left out. The game's own names run words together ("sofasectionalluxuryendleft"), so they're split here from a list
+# of the words they use; a word not on it stays whole.
+OBJ_FAMILY = {"sofa": "sofa", "loveseat": "loveseat", "armchair": "chairliving", "diningchair": "chairdining",
+              "diningtable": "tabledining", "coffeetable": "tablecoffee", "doublebed": "beddouble", "singlebed": "bedsingle",
+              "plant": "plant", "lamp": "lightingfloor", "bookcase": "bookcase", "fireplace": "fireplace", "stereo": "stereo",
+              "rug": "rug"}
+WORDS = sorted(set("""art nouveau atomic age colonial country club worn expensive camel back modern steel frame sectional diner jock
+luxury concave convex connector end left right single no arm value plain striped loft lounge quaint mission medieval
+moroccan tiki hotel groovy egg socialite surfer sporty teddy bear comfy designer folding gearhead bohemian bench arbor
+bone park klippan ektorp karlstad poang skruvsta wine glass diamond cutout goth heart basic canopy murphy oriental malm
+hemnes kids cheap classic elite fantasy moderate racecar under water dining patio plastic party balloons wedding bow
+bride groom outdoor sash outside wood office standard nightclub nominell burke bistro jules fork community lot danish
+tech upscale adirondack benno round square small large big long short high low tall glass metal iron oak pine cherry
+walnut maple bamboo wicker leather velvet fabric floral flower flowers stripe stripes check checker checked plaid tile
+tiles tiled carpet rug fuzzy shag beige brown black white grey gray red green blue yellow orange pink purple gold silver
+cream ivory tan rose peach mint olive navy teal lime light dark pale deep soft warm cool paint painted brick stone marble
+granite slate concrete stucco siding vinyl clapboard panel panels paneling wainscoting wallpaper paper damask pattern
+deco victorian tudor craftsman cottage rustic retro vintage antique old new fancy simple pretty grand royal regal
+herringbone parquet plank planks board boards linoleum diamond mosaic hex hexagon octagon circle star starburst swirl
+wave waves dots dotted polka grid lines line screen bead beads crown trim neutral jewel pastel snow flake snowflake
+sand shell atlantic oyster mist morning coral midas touch celery snap delft powder lavender blush mahogany mahogony
+dk lt md wh lamp torch floor table stand chair living coffee bed double tree ficus palm fern cactus bush potted pot plant ceramic
+shelf book case mantle hearth stereo boom box speaker cabinet chest end night sofa love seat double queen king twin
+bunk crib cot sleigh four poster platform""".split()), key=len, reverse=True)
+
+
+def _words(name):
+    """'expensivecamelback' -> 'Expensive camel back': the longest known word at each point, digits kept apart."""
+    out, i = [], 0
+    while i < len(name):
+        if name[i].isdigit():
+            j = i
+            while j < len(name) and name[i:j + 1].isdigit():
+                j += 1
+            out.append(name[i:j]); i = j
+            continue
+        w = next((w for w in WORDS if name.startswith(w, i)), None)
+        if w:
+            out.append(w); i += len(w)
+            continue
+        j = i + 1   # (an unknown stretch: up to the next known word or digit)
+        while j < len(name) and not name[j].isdigit() and not any(name.startswith(w, j) for w in WORDS if len(w) > 3):
+            j += 1
+        out.append(name[i:j]); i = j
+    short = {"dk": "dark", "lt": "light", "md": "medium", "wh": "white"}
+    text = " ".join(short.get(x, x) for x in out if x).strip()
+    return text[:1].upper() + text[1:]
+
+
+_models = {}
+
+
+def object_models(planner, key):
+    """[[name, label], ...] of the game's pieces of this kind (OBJ_FAMILY), the photo studio's own first."""
+    if key not in OBJ_FAMILY or planner.status() != "ready":
+        return []
+    import face3d
+    if key not in _models:
+        fam, own = OBJ_FAMILY[key], next(o[2] for o in face3d.OBJECTS if o[0] == key)
+        bases = sorted({n.split("_", 1)[0] for n in planner._objects()["shpe"] if n.startswith(fam) and "_" in n})
+        bases = [b for b in bases if not re.search(r"lod\d+$|texinfo$", b)]
+        label = lambda b: _words(b[len(fam):]) or "Plain"
+        _models[key] = [[own, label(own)]] + [[b, label(b)] for b in bases if b != own]
+    return _models[key]
+
+
+# Rooms: a floor 8 by 6 tiles and three walls 3 m high (the back and both sides, open to the camera), each tile and
+# wall segment drawn with one of the game's own floor or wall coverings. Floors and walls are listed from the
+# Objects packages' materials ("floor_..._txmt", "wall_..._txmt"); a wall's trims and test pieces are left out.
+ROOM_W, ROOM_D, ROOM_H = 8, 6, 3.0
+
+
+def room_materials(planner):
+    """{"floors": [[name, label]], "walls": [[name, label]]} or None while the game's 3D files aren't read."""
+    if planner.status() != "ready":
+        return None
+    if "_room" not in _models:
+        txmt = planner._objects()["txmt"]
+        def pick(prefix):
+            out = []
+            for n in txmt:
+                if not n.startswith(prefix) or not n.endswith("_txmt"):
+                    continue
+                core = n[len(prefix):-5]
+                if re.search(r"test|road|terrain|pool|roof|swatch|dummy|shadow|mask|_(cut|top|bottom|trim|lt|md|dk|wh|t\d)$", core):
+                    continue
+                if core.endswith("_base"):
+                    core = core[:-5]
+                if "_" in core:
+                    continue
+                out.append([n[:-5], _words(core)])
+            out = [x for x in out if _cover_texture(planner, x[0])]   # (a covering made of others has no picture of its own)
+            return sorted({x[1]: x for x in sorted(out, reverse=True)}.values(), key=lambda x: x[1].lower())   # (one of each name)
+        _models["_room"] = {"floors": pick("floor_"), "walls": pick("wall_")}
+    return _models["_room"]
+
+
+def _cover_texture(planner, name):
+    """The texture's name for one of the game's floor or wall coverings (its TXMT's; a wall's is kept as
+    "<name>-base"), or None if the Objects packages haven't got it."""
+    import face3d
+    md = planner._obj_res("txmt", name + "_txmt")
+    tex = face3d._txmt_texture(md) if md else None
+    have = planner._objects()["txtr"]
+    return next((t for t in (tex, tex and tex + "-base") if t and t + "_txtr" in have), None)
+
+
+def _material_tex(planner, name):
+    """A picture id for one of the game's floor or wall coverings, or None."""
+    import face3d
+    tex = _cover_texture(planner, name)
+    if not tex:
+        return None
+    tid = planner._tid("o", tex)
+    ok = planner._png(tid, lambda: planner.tex._load(tex, face3d.TEXTURE_SIZE, decode=False, get=lambda k: planner._obj_res("txtr", k)))
+    return tid if ok else None
+
+
+def room_stage(planner, floor, wall):
+    """A room as the page draws a piece of furniture: {"body": {"parts": [...]}, "room": True, ...}, or None."""
+    import face3d
+    mats = room_materials(planner) or {}
+    if floor not in {f for f, _ in mats.get("floors", [])} or wall not in {w for w, _ in mats.get("walls", [])}:
+        return None
+    ft, wt = _material_tex(planner, floor), _material_tex(planner, wall)
+    if not ft or not wt:
+        return None
+    def quads(list_, normal):
+        V, uv, tris, nor = [], [], [], []
+        for corners in list_:   # four corners each, anticlockwise from the bottom left as seen from the room
+            k = len(V)
+            V += corners; uv += [(0, 1), (1, 1), (1, 0), (0, 0)]; nor += [normal] * 4
+            tris += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
+        return face3d.mesh_json(V, uv, tris, nor)
+    x0, y0, h = -ROOM_W / 2, -ROOM_D / 2, ROOM_H
+    z = -0.005   # (just under the floor shadows, which lie at 0)
+    floor_q = [[(x, y, z), (x + 1, y, z), (x + 1, y + 1, z), (x, y + 1, z)] for x in range(int(x0), int(-x0)) for y in range(int(y0), int(-y0))]
+    back = [[(x, y0, 0), (x + 1, y0, 0), (x + 1, y0, h), (x, y0, h)] for x in range(int(x0), int(-x0))]
+    left = [[(x0, y + 1, 0), (x0, y, 0), (x0, y, h), (x0, y + 1, h)] for y in range(int(y0), int(-y0))]
+    right = [[(-x0, y, 0), (-x0, y + 1, 0), (-x0, y + 1, h), (-x0, y, h)] for y in range(int(y0), int(-y0))]
+    return {"body": {"parts": [{"mesh": quads(floor_q, (0, 0, 1)), "tex": ft}, {"mesh": quads(back, (0, 1, 0)), "tex": wt},
+                               {"mesh": quads(left, (1, 0, 0)), "tex": wt}, {"mesh": quads(right, (-1, 0, 0)), "tex": wt}]},
+            "hair": None, "room": True, "noshadow": True, "noframe": True, "label": "Room", "slots": [], "use": ""}
+
+
 # ---------------------------------------------------------------- any life stage (G5)
 # A Sim drawn at another life stage than their own: the game keeps every Sim's face shapes for every age (in their
 # character file, read by face3d.Planner._shape) and the face textures saved for each age. face3d.Planner.sim_face
@@ -184,9 +332,9 @@ SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", 
 # (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
-ITEM_KEYS = ("key", "label", "place", "hidden", "locked")
+ITEM_KEYS = ("key", "label", "place", "hidden", "locked", "model")
 CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
-SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows")
+SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room")
 
 
 def _face(v):
@@ -221,7 +369,8 @@ def check_scene(s):
         it = _dict(it, ITEM_KEYS, "furniture")
         out_items.append({"key": _text(it.get("key"), 40, r"[a-z0-9_]+") or _bad("a piece of furniture has no name"),
                           "label": _text(it.get("label"), NAME_LEN), "place": _place(it.get("place")),
-                          "hidden": _flag(it.get("hidden")), "locked": _flag(it.get("locked"))})
+                          "hidden": _flag(it.get("hidden")), "locked": _flag(it.get("locked")),
+                          "model": _text(it.get("model"), 60, r"[a-z0-9_]+")})
     out_sims = []
     for x in sims:
         x = _dict(x, SIM_KEYS, "Sims")
@@ -253,7 +402,18 @@ def check_scene(s):
             "backdrop": _text(s.get("backdrop"), 40, WORD), "pair": _text(s.get("pair"), 60, WORD),
             "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
             "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
-            "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows"))}
+            "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room"))}
+
+
+def _room(v):
+    """A scene's room (step 4b): {"floor": the game's floor covering, "wall": its wall covering}, or None."""
+    if v is None:
+        return None
+    v = _dict(v, ("floor", "wall"), "room")
+    out = {"floor": _text(v.get("floor"), 80, r"floor_[a-z0-9_]+"), "wall": _text(v.get("wall"), 80, r"wall_[a-z0-9_]+")}
+    if not out["floor"] or not out["wall"]:
+        raise Bad("the scene's room isn't what the Studio writes")
+    return out
 
 
 def _bad(msg):
@@ -541,6 +701,23 @@ def handle_get(h, path, qs):
             return h._send(200, _scenes(h).poses())
         if path == "/api/studio/extras":
             return h._send(200, {"extras": extras(h._get_planner())})
+        if path == "/api/studio/models":
+            return h._send(200, {"models": object_models(h._get_planner(), qs.get("kind", [""])[0])})
+        if path == "/api/studio/rooms":
+            return h._send(200, room_materials(h._get_planner()) or {"error": "The game's 3D files aren't read yet."})
+        if path == "/api/studio/room":
+            got = room_stage(h._get_planner(), qs.get("floor", [""])[0], qs.get("wall", [""])[0])
+            return h._send(200, got or {"error": "The tracker couldn't read that floor or wall from the game."})
+        m = re.fullmatch(r"/api/studio/object/([a-z]{1,30})[.]json", path)
+        if m:
+            planner, key, model = h._get_planner(), m.group(1), qs.get("model", [""])[0]
+            if model not in {b for b, _ in object_models(planner, key)}:
+                return h._send(404, {"error": "not found"})
+            try:
+                got = planner.object_stage(key, model)
+            except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio
+                got = None
+            return h._send(200, got or {"error": "The tracker couldn't read that piece from the game."})
     except Bad as e:
         return h._send(400, {"error": str(e)})
     return h._send(404, {"error": "not found"})
