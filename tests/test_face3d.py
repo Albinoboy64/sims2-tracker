@@ -2,6 +2,7 @@
 mesh reading) and the server's input checks."""
 import base64
 import math
+import json
 import os
 import re
 import struct
@@ -1010,6 +1011,16 @@ class Face3dTests(unittest.TestCase):
                 r.install.idx = p.install.idx
                 r._objects()
                 self.assertEqual(len(reads), 2, "a changed package: the index made again")
+                # a damaged file (an entry pointing at no package) is read again, not followed to the wrong package
+                with open(r.objects_file, encoding="utf-8") as f:
+                    saved = json.load(f)
+                saved["index"]["cres"]["sofaclub_cres"][0] = -1
+                with open(r.objects_file, "w", encoding="utf-8") as f:
+                    json.dump(saved, f)
+                q2 = face3d.Planner(d)
+                q2.install.idx = p.install.idx
+                self.assertEqual(q2._objects()["cres"], {"sofaclub_cres": (pkg, 0, 10, 0)})
+                self.assertEqual(len(reads), 3, "a damaged index: made again")
             calls = []
             with mock.patch.object(p, "_pair", lambda *a: calls.append(a) or {"dist": 0.7}):
                 p.pair(3, "m", 3, "f", "chat"); p.pair(3, "m", 3, "f", "chat"); p.pair(3, "m", 2, "f", "chat")

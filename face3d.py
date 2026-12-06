@@ -3926,7 +3926,7 @@ class Planner:
         if self.__dict__.get("_anim_key") or self.__dict__.get("_studio"):   # an animation or the photo studio: the Sim at rest, its meshes with their bone data
             if info is not None and self.__dict__.get("_studio"):   # (the studio's Body pose menu)
                 want = self.__dict__.get("_stance_key") or "stand"
-                info["stance"], info["stances"] = (want if self._stance(age, sex, want) else "stand"), self.stances(age, sex)
+                info["stance"], info["stances"] = (want if self._stance(age, sex, want, self.__dict__.get("_partner_age")) else "stand"), self.stances(age, sex)
             rest = self._rest_pose(age)
             if rest:
                 return rest
@@ -4298,7 +4298,11 @@ class Planner:
                 with open(path, encoding="utf-8") as f:
                     saved = json.load(f)
                 if isinstance(saved, dict) and saved.get("sig") == sig and set(saved.get("index") or {}) == set(kinds.values()):
-                    self._objidx = {k: {n: (pkgs[v[0]],) + tuple(v[1:]) for n, v in d.items()} for k, d in saved["index"].items()}
+                    def entry(v):   # (a damaged file: anything but a package's place in the list is refused, and it's read again)
+                        if type(v[0]) is not int or not 0 <= v[0] < len(pkgs) or len(v) != 4:
+                            raise ValueError("bad entry")
+                        return (pkgs[v[0]],) + tuple(v[1:])
+                    self._objidx = {k: {n: entry(v) for n, v in d.items()} for k, d in saved["index"].items()}
                     return self._objidx
             except (OSError, ValueError, TypeError, AttributeError, IndexError):
                 pass   # (none yet, or damaged: read again)

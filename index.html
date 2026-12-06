@@ -7422,11 +7422,12 @@ function f3dStudio(d, who) {
     actors.forEach(a => { if (a.stage) { posed(a); view.express(d.expressions?.[a.expr] || null, a.i); } });
     show();
   };
-  const load = async a => {
+  // mate: a couple pose's other Sim, as it was when the pose was chosen (couplePose); otherwise the one beside them now
+  const load = async (a, mate = actors[a === actors[sel] ? other : sel]) => {
     a.busy = true; a.err = "";
     try {
       // (7.80) a couple pose is scaled with the other Sim's (face3d Planner._stance), so a teen and an adult line up
-      const mate = /^c-/.test(a.stance || "") && actors[a === actors[sel] ? other : sel];
+      mate = /^c-/.test(a.stance || "") && mate;
       const r = await d.fetchSim(a.sim.guid, "&body=whole&studio=1" + (a.stance ? "&stance=" + a.stance : "") + (mate ? "&with=" + encodeURIComponent(mate.sim.guid) : ""));
       if (r?.error) throw new Error(r.error);
       if (!r?.face?.studio) throw new Error("this Sim's skeleton couldn't be read");
@@ -7663,7 +7664,7 @@ function f3dStudio(d, who) {
     if (key) Object.assign(places[B.i], places[A.i]);   // (the game's couple portraits are made in one space)
     else Object.assign(places[B.i], {x: places[A.i].x - gap, y: places[A.i].y, turn: places[A.i].turn});
     A.busy = B.busy = true; show();
-    await load(A); await load(B);
+    await load(A, B); await load(B, A);
     if (!closed) show();
   };
   const seatPlace = x => {   // a Sim on a piece of furniture stands at its slot, turned with it
@@ -8468,7 +8469,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       // uploading the face at rest took it off the body
       const held = rig.pt.skin && lastBones[rig.pt.actor];
       if (held) skinTo(rig.pt, held);   // (pose is this function's expression here: skinTo is the skinning)
-      else if (!playing) { gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); }
+      else if (!playing) { rig.pt.out = rig.pt.nout = null; gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); }   // (no posed copy shown now: toCard)
     }
     if (playing) playing.last = -1;   // redrawn with the new expression next frame
   };
@@ -8535,7 +8536,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
         if (k) for (let c = 0; c < 3; c++) p[3 * v + c] += k * rig.d[12 * v + 3 * s + c];
       }
       rig.pt.src = p;
-      if (!bodyAnim || !rig.pt.skin) { gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); }
+      if (!bodyAnim || !rig.pt.skin) { rig.pt.out = rig.pt.nout = null; gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); }
     }
   };
   const loop = () => {
@@ -8696,7 +8697,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   canvas.addEventListener("webglcontextlost", e => {
     if (closed) return;
     e.preventDefault();
-    const was = !!playing; halt(); view.wasPlaying = was;
+    halt();   // (an animation's loop: started again when the card is back, below)
   });
   canvas.addEventListener("webglcontextrestored", () => {
     if (closed) return;
@@ -8704,7 +8705,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     setup();
     for (const pt of parts) { toCard(pt); pt.tex = null; }
     textures(true);
-    if (view.wasPlaying && (bodyAnim || faceAnim)) loop();
+    if (bodyAnim || faceAnim) { halt(); loop(); }   // (one chosen while the card was lost too: its first frame found it lost)
     view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
     view.onRestore?.();
   });
