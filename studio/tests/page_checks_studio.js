@@ -342,6 +342,15 @@
       await closeScene();
     });
 
+    await check("Studio: a lot from the neighbourhood is offered as the backdrop", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      StudioScene.state.sel = []; StudioScene.lotSceneDialog();
+      await until(() => q("#scLotId") || /no lot files/.test(q("#scDialog").textContent), "the lot list, or why there's none", 15000);
+      if (q("#scLotId")) ok(q("#scLotWhere") && q("#scLotTurn") && q("#scLotGo"), "where the scene is, the turn, Use this lot");
+      q("#scDialog [data-sc-dlg-close]").click();
+      await closeScene();
+    });
+
     await check("Studio: a dining set and a room are offered", async () => {
       // (the room's floors and walls come from the game's files, which these checks don't read: only the offer)
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
@@ -381,7 +390,7 @@
       S.sel = []; StudioScene.state.done.length = 0;
       const bg = q("#scBg"); bg.value = other; bg.dispatchEvent(new Event("change", {bubbles: true})); await sleep(80);
       eq(S.scene.backdrop, other, "the background changed");
-      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "camkeys", "captions", "couple", "free", "fx", "light", "noshadows", "pair", "room", "timeline"], "the step keeps only the scene-wide settings");
+      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "camkeys", "captions", "couple", "free", "fx", "light", "lot", "noshadows", "pair", "room", "timeline"], "the step keeps only the scene-wide settings");
       key("z", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, was, "Ctrl+Z");
       key("y", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, other, "Ctrl+Y");
       key("z", q("#scCv"), {ctrlKey: true, shiftKey: true}); await sleep(80);

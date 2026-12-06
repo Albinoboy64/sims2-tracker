@@ -536,6 +536,51 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
 
+    def test_a_lot_as_the_backdrop(self):
+        # a lot file's own model (ground 20 x 20 tiles at height 4.5, one wall from x 5-15 at y 10, 3 high), drawn
+        # around the spot asked for, half turned so the buildings stand behind the Sims, the ground there at 0
+        import hoodmap
+        from helpers import package, txtr
+        from test_lots_above import gmdc, quad
+        hood = os.path.join(self.tmp, "N001")
+        ground = lambda x, y: (x / 64, 1 - y / 64)
+        wall = [[((5, 10, 4.5), (0, 1)), ((15, 10, 4.5), (1, 1)), ((15, 10, 7.5), (1, 0))], [((5, 10, 4.5), (0, 1)), ((15, 10, 7.5), (1, 0)), ((5, 10, 7.5), (0, 0))]]
+        package(os.path.join(hood, "Lots", "N001_Lot7.package"), [
+            (hoodmap.T_GMDC, 0xFFFFFFFF, 1, gmdc([("terrain", quad(0, 0, 20, 20, 4.5, ground)), ("walls_0", wall)]), True),
+            (hoodmap.T_TXTR, 0xFFFFFFFF, 2, txtr("n001_lot7!terrain_txtr", 8, 8, (0, 0, 0, 0)), False),   # (all see-through: the grass shows)
+            (hoodmap.T_TXTR, 0xFFFFFFFF, 3, txtr("n001_lot7!walls_0_txtr", 8, 8, (0, 0, 200, 255)), False)])
+        with open(os.path.join(hood, "Lots", "N001_Lot8.package"), "wb") as f:
+            f.write(b"DBPF" + bytes(92))   # (a lot file with no model)
+        self.assertEqual(studio.lot_list(hood), [{"id": 7, "name": "Lot 7", "kind": "Lot", "size": ""}, {"id": 8, "name": "Lot 8", "kind": "Lot", "size": ""}])
+        class Planner:
+            pngs = {}
+            def _png(self, key, maker):
+                self.pngs.setdefault(key, maker())
+                return self.pngs[key]
+        pl = Planner()
+        got = studio.lot_stage(pl, hood, 7, "front")
+        self.assertTrue(got["room"])
+        self.assertEqual(got["lot"], {"w": 20, "d": 20})
+        def pts(part):
+            return struct.unpack("<%df" % (part["mesh"]["n"] * 3), base64.b64decode(part["mesh"]["pos"]))
+        terrain, wall_part = got["body"]["parts"][0], got["body"]["parts"][1]
+        tz = pts(terrain)[2::3]
+        self.assertEqual(set(tz), {0.0})   # (the ground at the spot is the floor)
+        wy = set(pts(wall_part)[1::3])
+        self.assertEqual(wy, {-3.0})   # (the spot 3 tiles before the wall on the lot's front; half turned: the wall behind, at -y)
+        w, h, fmt, px = pl.pngs[terrain["tex"]]
+        self.assertEqual((fmt, px[:4]), (0, bytes(studio.LOT_GRASS) + bytes((255,))))   # (see-through ground laid on the lawn green)
+        self.assertEqual(set(pts(studio.lot_stage(pl, hood, 7, "inside")["body"]["parts"][1])[1::3]), {0.0})   # (among the buildings)
+        self.assertIsNone(studio.lot_stage(pl, hood, 8))
+        self.assertIsNone(studio.lot_stage(pl, hood, 99))
+        sc = a_scene(lot={"id": 7, "name": "Lot 7", "where": "inside", "turn": 1.5708})
+        self.assertEqual(studio.check_scene(sc)["lot"]["where"], "inside")
+        self.assertIsNone(studio.check_scene(a_scene())["lot"])
+        for bad in ({"id": -1}, {"id": "7"}, {"id": 7, "where": "roof"}, {"id": 7, "extra": 1}, {"id": True}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(a_scene(lot=bad))
+
     def test_own_sounds(self):
         wav = a_wav()
         got = self.sc.save_sound(base64.b64encode(wav).decode(), "  My voice  ")

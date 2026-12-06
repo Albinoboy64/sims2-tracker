@@ -106,7 +106,7 @@
   // everything about them), or "bg" (background and point set). take() copies a part, put() puts a copy back.
   const take = part => {
     if (part === "items") return S.scene.items.map(it => ({...it, place: {...it.place}}));
-    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null,
+    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null, lot: S.scene.lot ? {...S.scene.lot} : null,
       timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}}))};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
@@ -354,8 +354,9 @@
   async function refresh() {
     const need = S.actors.filter(a => !a.busy && (!a.stage || a.loaded !== loadKey(a.rec)) && !a.err);
     const needItems = S.items.filter(it => !it.stage && !it.err);
-    const needRoom = !!S.scene.room && S.room?.id !== S.scene.room.floor + "|" + S.scene.room.wall;
-    if (!S.scene.room) S.room = null;
+    const needRoom = !!roomId() && S.room?.id !== roomId();
+    if (!roomId()) S.room = null;
+    else if (S.room && S.scene.lot && S.room.id === roomId()) S.room.rec.place.turn = S.scene.lot.turn || 0;   // (only turned: nothing fetched)
     if (need.length || needItems.length || needRoom) {
       try { await ready3d(); } catch (e) { if (S.open && e.message) S.err = `Couldn't read the game's 3D files: ${e.message}. Try again.`; busy(""); draw(); return; }
       if (needRoom) await loadRoom();
@@ -993,8 +994,26 @@
     })) return;
     S.sel = []; render();
   }
-  // the room: a floor and walls in two of the game's coverings
-  async function loadRoom() {
+  // the room: a floor and walls in two of the game's coverings; or a lot of the neighbourhood (step 13b), its model
+  // around the scene, the chosen spot in the middle
+  const roomId = () => S.scene.lot ? `lot|${S.scene.hood}|${S.scene.lot.id}|${S.scene.lot.where || "front"}` : S.scene.room ? S.scene.room.floor + "|" + S.scene.room.wall : "";
+  // (fetched each time it's asked for, not kept: quick, and a lot saved again in the game shows as it is now)
+  async function loadLot(fromDialog = false) {
+    const want = S.scene.lot, id = roomId();
+    if (S.room?.id === id) { S.room.rec.place.turn = want.turn || 0; return; }   // (only turned: the view keeps this place)
+    try {
+      const r = await api(`/api/studio/lot.json?hood=${encodeURIComponent(S.scene.hood)}&id=${want.id}&where=${want.where || "front"}`);
+      if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
+      S.room = {id, key: "room", rec: {place: {x: 0, y: 0, turn: want.turn || 0}}, stage: r, slot: undefined};
+    } catch (e) {
+      S.room = null;
+      if (fromDialog && S.scene.lot === want) S.scene.lot = null;   // (one chosen that can't be drawn isn't kept; a saved scene keeps its lot)
+      const w = why(e);
+      S.err = `Couldn't put the scene on that lot: ${w}.${/saved/.test(w) ? " Save the lot in the game, then try again." : " Try again."}`;
+    }
+  }
+  async function loadRoom(fromDialog = false) {
+    if (S.scene.lot) return loadLot(fromDialog);
     const want = S.scene.room;
     if (!want) { S.room = null; return; }
     const id = want.floor + "|" + want.wall;
@@ -1022,14 +1041,48 @@
         if (room && (!room.floor || !room.wall)) return;
         await change(["bg"], async () => {
           const was = S.scene.room;
+          const wasLot = S.scene.lot;
           S.scene.room = room; S.err = "";
+          if (room) S.scene.lot = null;   // (a room or a lot, not both)
           await loadRoom();
-          if (room && !S.room) S.scene.room = was;   // (one that couldn't be made isn't kept)
+          if (room && !S.room) { S.scene.room = was; S.scene.lot = wasLot; }   // (one that couldn't be made isn't kept)
         });
         render();
       };
       box.querySelector("#scRoomGo").onclick = () => go({floor: box.querySelector("#scRoomFloor").value, wall: box.querySelector("#scRoomWall").value});
       box.querySelector("#scRoomOff") && (box.querySelector("#scRoomOff").onclick = () => go(null));
+    });
+  }
+  async function lotSceneDialog() {
+    let got = null;
+    try { got = await api(`/api/studio/lots.json?hood=${encodeURIComponent(S.scene.hood)}`); } catch {}
+    if (!got?.lots) { S.err = `Couldn't list the neighbourhood's lots: ${why({message: got?.error})}. Try again.`; return render(); }
+    const now = S.scene.lot || {id: got.lots[0]?.id, where: "front", turn: 0};
+    const WHERE = [["front", "In front of the buildings"], ["inside", "Among the buildings"], ["middle", "The middle of the lot"]];
+    const TURNS = [[0, "As built"], [Math.PI / 2, "A quarter turn left"], [Math.PI, "A half turn"], [-Math.PI / 2, "A quarter turn right"]];
+    dialog("A lot", got.lots.length ? field("Lot", `<select id="scLotId">${got.lots.map(l => `<option value="${l.id}"${l.id === now.id ? " selected" : ""}>${esc(l.name)} · ${esc(l.kind)}${l.size ? " · " + esc(l.size) : ""}</option>`).join("")}</select>`)
+        + field("Where the scene is", `<select id="scLotWhere">${WHERE.map(([k, t]) => `<option value="${k}"${k === (now.where || "front") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+        + field("Turn the lot", `<select id="scLotTurn">${TURNS.map(([k, t]) => `<option value="${k}"${Math.abs(k - (now.turn || 0)) < 1e-6 ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+        + `<p class="hint">The lot as the neighbourhood view shows it, from its saved file: ground, walls and roofs; things on it come later.</p>`
+        + `<div class="sc-dlg-end">${S.scene.lot ? `<button type="button" class="btn" id="scLotOff">No lot</button>` : ""}<button type="button" class="btn primary" id="scLotGo">Use this lot</button></div>`
+      : `<p class="hint">This neighbourhood has no lot files yet.</p>`, box => {
+      const go = async lot => {
+        closeDialog();
+        await change(["bg"], async () => {
+          const was = S.scene.lot, wasRoom = S.scene.room;
+          S.scene.lot = lot; S.err = "";
+          if (lot) S.scene.room = null;   // (a lot or a room, not both)
+          busy(lot ? "Reading the lot" : "", 40);
+          try { await loadRoom(true); } finally { busy(""); }
+          if (lot && !S.room) { S.scene.lot = was; S.scene.room = wasRoom; await loadRoom(); }   // (one that couldn't be drawn isn't kept)
+        });
+        render(); fit();
+      };
+      box.querySelector("#scLotGo")?.addEventListener("click", () => {
+        const id = +box.querySelector("#scLotId").value, l = got.lots.find(x => x.id === id);
+        go({id, name: (l?.name || "").slice(0, 120), where: box.querySelector("#scLotWhere").value, turn: +box.querySelector("#scLotTurn").value});
+      });
+      box.querySelector("#scLotOff")?.addEventListener("click", () => go(null));
     });
   }
   async function addItem(key) {
@@ -3087,6 +3140,7 @@
           + (isPicture(bg) ? `<option value="${esc(bg)}" selected>${bg.startsWith("lot:") ? "A lot's picture" : "Your own picture"}</option>` : "")
           + `<option value="+pic">Your own picture…</option><option value="+lot">A lot's picture…</option></select>`)
           + `<div class="sc-tools"><button type="button" class="btn small" id="scRoom">${S.scene.room ? "Change the room…" : "A room with the game's floors and walls…"}</button></div>`
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scLot">${S.scene.lot ? `Change the lot (${esc(S.scene.lot.name || "a lot")})…` : "A lot from this neighbourhood…"}</button></div>`
           + (!booth && S.extras ? `<p class="hint">Nightlife adds the photo booth backdrop.</p>` : "")
           + `<input type="file" id="scPicFile" accept="image/png, image/jpeg, image/webp, image/gif, image/bmp" hidden>`)
         + sec("light", "Lighting", field("Lighting", `<select id="scLight">${LIGHTS.map(([k, t]) => `<option value="${k}"${k === (S.scene.light || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
@@ -3262,6 +3316,7 @@
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = 1 + Math.floor(Math.random() * 1e9); if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = 0; if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scRoom: () => roomDialog(),
+        scLot: () => lotSceneDialog(),
         scTCam: setCamKey, scTCamDrop: dropCamKey,
         scMoveHold: holdMove, scMoveStop: () => { stopPlay(); sideAndTop(); },
         scAnim: () => {
@@ -3641,5 +3696,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();

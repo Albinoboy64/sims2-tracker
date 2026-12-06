@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.17"
+VERSION = "0.18"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -246,6 +246,166 @@ def room_stage(planner, floor, wall):
     walls = [dict(quads(q, n, True), oneside=True) for q, n in ((back, (0, 1, 0)), (left, (1, 0, 0)), (right, (-1, 0, 0)))]
     return {"body": {"parts": [{"mesh": quads(floor_q, (0, 0, 1)), "tex": ft}] + [{"mesh": w, "tex": wt} for w in walls]},
             "hair": None, "room": True, "noshadow": True, "noframe": True, "label": "Room", "slots": [], "use": ""}
+
+
+# ---------------------------------------------------------------- a lot as the scene's backdrop (step 13b)
+# The game keeps a low-detail model of each lot in its lot file (the "imposter" the neighbourhood view draws: its
+# ground, every wall section with a texture of its own, the roofs), as the tracker's map pictures already read it
+# (hoodmap.lot_from_above). Studio draws that model around the scene, the chosen spot at the scene's middle and the
+# ground there at the floor. Lot files are only ever read (shared, as the game may be saving).
+LOT_WHERE = ("front", "inside", "middle")
+LOT_GRASS = (86, 112, 48)   # (ours: a lawn green under the lot's ground paint, where the game shows the neighbourhood's grass)
+
+
+def _lot_files(hood_dir):
+    """{lot id: path} of the lot files in a neighbourhood's Lots folder."""
+    prefix = os.path.basename(os.path.normpath(hood_dir))
+    folder = os.path.join(hood_dir, "Lots")
+    out = {}
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return out
+    for n in names:
+        m = re.fullmatch(re.escape(prefix) + r"_Lot(\d{1,5})\.package", n, re.I)
+        if m:
+            out[int(m.group(1))] = os.path.join(folder, n)
+    return out
+
+
+def lot_list(hood_dir):
+    """[{id, name, kind, size}] of a neighbourhood's lots that have a lot file, by name."""
+    import hoodmap
+    from dbpf import Package
+    prefix = os.path.basename(os.path.normpath(hood_dir))
+    files = _lot_files(hood_dir)
+    try:
+        info = hoodmap.lots(Package(os.path.join(hood_dir, prefix + "_Neighborhood.package")))
+    except (OSError, ValueError):
+        info = []
+    named = {x["id"]: x for x in info}
+    out = [{"id": k, "name": (named.get(k) or {}).get("name") or "Lot %d" % k, "kind": (named.get(k) or {}).get("kind") or "Lot",
+            "size": (named.get(k) or {}).get("size") or ""} for k in files]
+    return sorted(out, key=lambda x: (x["name"].lower(), x["id"]))
+
+
+def _height_at(tris, x, y):
+    """The ground's height at (x, y), from the terrain's triangles (the nearest one's middle if none holds it)."""
+    best, bd = None, 1e18
+    for (a, _), (b, _), (c, _) in tris:
+        den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+        if abs(den) > 1e-12:
+            l1 = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / den
+            l2 = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / den
+            if l1 >= -1e-6 and l2 >= -1e-6 and 1 - l1 - l2 >= -1e-6:
+                return l1 * a[2] + l2 * b[2] + (1 - l1 - l2) * c[2]
+        mx, my = (a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3
+        d = (mx - x) ** 2 + (my - y) ** 2
+        if d < bd:
+            bd, best = d, (a[2] + b[2] + c[2]) / 3
+    return best or 0.0
+
+
+def lot_stage(planner, hood_dir, lot_id, where="front"):
+    """A lot as the page draws a room: {"body": {"parts": [...]}, "room": True, "lot": {...}}, or None if its file
+    has no model. where: the spot at the scene's middle ("front": before the buildings on the lot's front side,
+    "inside": the middle of the buildings, "middle": the middle of the lot)."""
+    import face3d
+    import hoodmap
+    from dbpf import Package
+    path = _lot_files(hood_dir).get(lot_id)
+    if not path:
+        return None
+    p = Package(path)
+    gmdc = list(p.of_type(hoodmap.T_GMDC))
+    if not gmdc:
+        return None
+    parts = hoodmap._gmdc_parts(p.data(gmdc[0]))
+    terrain = parts.get("terrain") or []
+    if not terrain:
+        return None
+    tex = {}
+    for e in p.of_type(hoodmap.T_TXTR):
+        d = p.data(e)
+        k = d.find(b"cSGResource")
+        nm = d[k + 20:k + 20 + d[k + 19]].decode("latin1").lower() if k >= 0 else ""
+        tex[nm.split("!")[-1].replace("_txtr", "")] = d
+    xs = [v[0][0] for t in terrain for v in t]
+    ys = [v[0][1] for t in terrain for v in t]
+    walls = [v[0] for n, tris in parts.items() if n.startswith("walls") for t in tris for v in t]
+    if where == "inside" and walls:
+        sx, sy = (min(w[0] for w in walls) + max(w[0] for w in walls)) / 2, (min(w[1] for w in walls) + max(w[1] for w in walls)) / 2
+    elif where == "front" and walls:   # (the lot's front is its y = 0 side, where the game puts the street: to check in game)
+        sx, sy = (min(w[0] for w in walls) + max(w[0] for w in walls)) / 2, max(min(ys) + 1.0, min(w[1] for w in walls) - 3.0)
+    else:
+        sx, sy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    sz = _height_at(terrain, sx, sy)
+    # (the ground's texture mapping, for the roofs, which have none: u = a x + c, v = b y + d, as the map's pictures)
+    ground = [v for t in terrain for v in t if v[1]]
+    su, sv = (1 / 64, 0.0), (-1 / 64, 1.0)
+    if len(ground) >= 3:
+        gx, gy = [v[0][0] for v in ground], [v[0][1] for v in ground]
+        gu, gv = [v[1][0] for v in ground], [v[1][1] for v in ground]
+        if max(gx) > min(gx) and max(gy) > min(gy):
+            ia, ib, ja, jb = gx.index(max(gx)), gx.index(min(gx)), gy.index(max(gy)), gy.index(min(gy))
+            a = (gu[ia] - gu[ib]) / (gx[ia] - gx[ib])
+            b = (gv[ja] - gv[jb]) / (gy[ja] - gy[jb])
+            su, sv = (a, gu[ib] - a * gx[ib]), (b, gv[jb] - b * gy[jb])
+    prefix = os.path.basename(os.path.normpath(hood_dir)).lower()
+
+    def on_grass(r):   # (the lot's own ground paint is see-through where the neighbourhood's grass shows: laid on a lawn green)
+        w, h, px = r
+        out = bytearray(px)
+        for k in range(0, len(out), 4):
+            al = out[k + 3] / 255.0
+            for c, g in ((0, LOT_GRASS[0]), (1, LOT_GRASS[1]), (2, LOT_GRASS[2])):
+                out[k + c] = int(out[k + c] * al + g * (1 - al))
+            out[k + 3] = 255
+        return w, h, bytes(out)
+
+    def texture(name):
+        d = tex.get(name)
+        if d is None:
+            return None
+        # (named with the lot file's time and size: a lot saved again gets new names, never an old cached picture)
+        st = os.stat(path)
+        tid = "l2-%s-%d-%x-%x-%s" % (re.sub(r"[^a-z0-9_]", "", prefix)[:12], lot_id, st.st_mtime_ns, st.st_size, re.sub(r"[^a-z0-9_]", "", name)[:40])
+        def make():
+            r = hoodmap._texture(d)
+            if r and name == "terrain":
+                r = on_grass(r)
+            return (r[0], r[1], 0, r[2]) if r else None
+        got = planner._png(tid, make)
+        return tid if got else None
+
+    out = []
+    for name, tris in parts.items():
+        kind = "terrain" if name == "terrain" else "walls" if name.startswith("walls") else "roofs" if name.startswith("roo") else ""
+        if not kind:
+            continue   # (the "slices": flat pictures of objects, left out for now)
+        tid = texture(name if kind == "walls" else kind)
+        if not tid:
+            continue
+        V, uv, T, N = [], [], [], []
+        for tri in tris:
+            (p0, _), (p1, _), (p2, _) = tri
+            ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+            vx, vy, vz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
+            nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+            ln = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+            if kind != "walls" and nz < 0:
+                nx, ny, nz = -nx, -ny, -nz
+            k = len(V)
+            for (X, Y, Z), t in tri:   # (half turned about the spot: the lot's front faces Scene's camera, the buildings behind the Sims)
+                V.append((sx - X, sy - Y, Z - sz))
+                uv.append(t if t and kind != "roofs" else (su[0] * X + su[1], sv[0] * Y + sv[1]))
+                N.append((-nx / ln, -ny / ln, nz / ln))
+            T.append((k, k + 1, k + 2))
+        out.append({"mesh": face3d.mesh_json(V, uv, T, N), "tex": tid})
+    if not out:
+        return None
+    return {"body": {"parts": out}, "hair": None, "room": True, "noshadow": True, "noframe": True, "label": "Lot", "slots": [], "use": "",
+            "lot": {"w": round(max(xs) - min(xs)), "d": round(max(ys) - min(ys))}}
 
 
 # ---------------------------------------------------------------- Sims using furniture (step 4b)
@@ -778,7 +938,7 @@ GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
 ITEM_KEYS = ("key", "label", "place", "hidden", "locked", "model")
 CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
-SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys")
+SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys", "lot")
 
 
 def _face(v):
@@ -852,7 +1012,7 @@ def check_scene(s):
             "backdrop": _text(s.get("backdrop"), 40, WORD), "pair": _text(s.get("pair"), 60, WORD),
             "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
             "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
-            "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room")),
+            "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room")), "lot": _lot_ref(s.get("lot")),
             "timeline": _timeline(s.get("timeline")), "fx": _fx(s.get("fx")), "captions": _captions(s.get("captions"), out_sims),
             "camkeys": _camkeys(s.get("camkeys"))}
 
@@ -1009,6 +1169,17 @@ def _kid(v):
     if not out["a"] or not out["b"] or not out["k"]:
         raise Bad("a child in the scene isn't what the Studio writes")
     return out
+
+
+def _lot_ref(v):
+    """A scene's lot (step 13b): {"id": its lot number, "name", "where": front, inside or middle, "turn"}, or None."""
+    if v is None:
+        return None
+    v = _dict(v, ("id", "name", "where", "turn"), "lot")
+    lid = v.get("id")
+    if isinstance(lid, bool) or not isinstance(lid, int) or not 0 <= lid <= 99999 or v.get("where", "front") not in LOT_WHERE:
+        raise Bad("the scene's lot isn't what the Studio writes")
+    return {"id": lid, "name": _text(v.get("name"), 120), "where": v.get("where", "front"), "turn": _num(v.get("turn", 0), -100, 100)}
 
 
 def _room(v):
@@ -1477,6 +1648,9 @@ WHATS_NEW = [
     ["0.17", ["Try on: any installed outfit or hairstyle on a Sim in Scene, the game's and your custom content.",
               "Custom content is listed first, with what the custom content checker found in its file.",
               "What they're wearing is kept with the scene; Their own puts their own clothes back."]],
+    ["0.18", ["A lot as the backdrop: any lot of the neighbourhood around the scene, its ground, walls and roofs.",
+              "Stand in front of the buildings, among them or in the middle of the lot, and turn the lot any way round.",
+              "It's the lot as the neighbourhood view draws it; things on the lot come later."]],
 ]
 
 
@@ -1762,6 +1936,28 @@ def handle_get(h, path, qs):
             return h._send(200, _scenes(h).picture(qs.get("id", [""])[0]), "image/jpeg")
         if path == "/api/studio/poses":
             return h._send(200, _scenes(h).poses())
+        if path in ("/api/studio/lots.json", "/api/studio/lot.json"):   # (step 13b: a neighbourhood's lots, one lot's model)
+            hood = h._hood(qs.get("hood", [""])[0])
+            hood_dir = h.watcher.hood_path(hood) if hood else None
+            if not hood_dir:
+                return h._send(404, {"error": "no such neighbourhood"})
+            if path == "/api/studio/lots.json":
+                return h._send(200, {"lots": lot_list(hood_dir)})
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            try:
+                lid = int(qs.get("id", [""])[0])
+            except ValueError:
+                raise Bad("bad request") from None
+            where = qs.get("where", ["front"])[0]
+            if where not in LOT_WHERE:
+                raise Bad("bad request")
+            try:
+                got = lot_stage(planner, hood_dir, lid, where)
+            except Exception:  # noqa: BLE001 - one odd lot file shouldn't break the Studio
+                got = None
+            return h._send(200, got or {"error": "That lot's file has no model the Studio can draw yet (the game makes one when the lot is saved)."})
         if path == "/api/studio/wardrobe.json":   # (what an age and sex can wear: the game's and custom content)
             planner = h._get_planner()
             if planner.status() != "ready":
@@ -1928,5 +2124,5 @@ def handle_post(h, path, body):
     return h._send(404, {"error": "not found"})
 
 
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json"]
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json"]
 POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]

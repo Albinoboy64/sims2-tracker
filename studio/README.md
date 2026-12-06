@@ -16,6 +16,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.18** (step 13a research written up, 13b the lot shell): A lot from this neighbourhood, on the right with nothing
+  selected: the game's low-detail model kept in each lot file (the "imposter" its neighbourhood view draws: the ground,
+  each wall section with its own small texture, the roofs; the map's from-above pictures already read it), drawn around
+  the scene as the room is. Where the scene is: in front of the buildings (the lot's y = 0 side, taken as its front: to
+  check in game), among them, or the middle of the lot; the lot half turned so its front faces the camera, and any
+  quarter turn more. The ground at the spot is the floor; the lot's ground paint is see-through where the game shows the
+  neighbourhood's grass, so it's laid on a lawn green of ours. Lot files are read only, shared. Not drawn yet: the
+  things on the lot (the plan's 13c; their records, walls, floors, terrain, roofs and pools are worked out in the notes'
+  step 13 research, from the open-source OpenTS2 and NeoTS2 engines and the Mod The Sims wiki) and the imposter's flat
+  pictures of trees and objects. Also: lot textures are named with the lot file's time and size, so a lot saved again
+  never shows an old cached picture.
 - **0.17** (step 12a, your mod collection, read only): Try on, for a Sim in Scene: every outfit (whole outfits and tops,
   every category Create-a-Sim offers) and hairstyle the tracker's 3D index knows for their age and sex, the game's and
   the Downloads folder's (custom content first, its file named, with what the custom content checker last found in
