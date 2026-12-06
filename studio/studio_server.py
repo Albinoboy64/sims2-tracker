@@ -430,7 +430,7 @@ MOVE_FAMILIES = [("poses", "Photo booth", r"a-photobooth-pose-(.+)"), ("poses", 
                  ("dances", "Rave", r"a-solodance-rave-(.+)"), ("dances", "Slap dance", r"a-slapdance-?(.*)"),
                  ("dances", "Fire dance", r"a-firedance-perform-sim-(.+)"),
                  ("moves", "Cheering", r"a-react-cheer-(.+)-standing"), ("moves", "Reactions", r"a-react-(?!cheer)(.+)-standing(?:fullbody)?")]
-_SKIP_CLIP = re.compile(r"-(start|stop)\b|-trans|-(start|stop)\d|beg-pos|tile2tile|-turn-|learningsim|-teach")
+_SKIP_CLIP = re.compile(r"-(start|stop)\b|-trans|-(start|stop)\d|tile2tile|-turn-|learningsim|-teach")
 MOVES_FORMAT = 1
 
 
@@ -525,11 +525,11 @@ def _move_words(tok):
 
 def _move_label(rest, group):
     """'goofy-01' -> 'Goofy 1', 'dif-posabodyroll' -> 'Hard: body roll': the game's name in plain words."""
-    out = []
+    out, where = [], ""
     for tok in re.split(r"[-_]+", rest or ""):
         tok = MOVE_TOKENS.get(tok, tok)
-        if re.fullmatch(r"pos[abc].+", tok):   # (a rave move's starting position)
-            tok = tok[4:]
+        if re.fullmatch(r"pos[abc].+", tok):   # (a rave move from one of its three starting positions: said after it)
+            where, tok = tok[3], tok[4:]
         if tok.startswith("loop") and len(tok) > 4:
             tok = tok[4:]
         tok = re.sub(r"(?<=.)loop([a-d])$", r" \1", tok)   # ("confusedloopa": the slap dance's confused part A)
@@ -541,6 +541,8 @@ def _move_label(rest, group):
         text = ("pose " if group == "Create-a-Sim" else "part ") + text
     if group == "Rave" and text.split(" ", 1)[0] in ("easy", "medium", "hard") and " " in text:
         text = text.replace(" ", ": ", 1)
+    if where:
+        text += " (" + where.upper() + ")"
     return text[:1].upper() + text[1:] if text else group
 
 

@@ -230,7 +230,7 @@ class SceneFiles(TempCase):
 
     def test_poses_dances_and_moves_named_plainly(self):
         for rest, group, want in [("goofy-01", "Photo booth", "Goofy 1"), ("crazyarms-loopbreathe", "Camera poses", "Crazy arms"),
-                                  ("dif-posabodyroll", "Rave", "Hard: body roll"), ("confusedloopa", "Slap dance", "Confused a"),
+                                  ("dif-posabodyroll", "Rave", "Hard: body roll (A)"), ("confusedloopa", "Slap dance", "Confused a"),
                                   ("03", "Create-a-Sim", "Pose 3"), ("loop2", "Fire dance", "Part 2"), ("", "Cheering", "Cheering"),
                                   ("inplace-hipshift-armsup", "On the spot", "Hip shift arms up")]:
             with self.subTest(rest=rest):

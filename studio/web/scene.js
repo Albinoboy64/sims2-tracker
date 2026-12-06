@@ -1190,6 +1190,9 @@
   // ---------------------------------------------------------------- poses, dances and moves (step 7)
   // The game's own animations for the selected Sim, from Studio's catalogue for their age and sex (studio_server
   // MOVE_FAMILIES): choosing one plays it on them; "Hold this moment" keeps the pose they're in, to change by hand.
+  const lc = t => String(t || "").charAt(0).toLowerCase() + String(t || "").slice(1);   // (a reason after "Couldn't X:")
+  const moveFrames = new Map();   // (the last few animations played, so going back to one is instant)
+  let moveReq = 0, moveTimer = 0;
   const MOVE_TABS = [["poses", "Poses"], ["dances", "Dances"], ["moves", "Moves"]];
   const movesBy = new Map();
   function movesOf(a) {
@@ -1198,21 +1201,36 @@
     if (!movesBy.has(k)) {
       movesBy.set(k, null);
       api(`/api/studio/moves/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json${a.rec.age ? "?age=" + encodeURIComponent(a.rec.age) : ""}`)
-        .then(r => { if (r?.moves?.length) { movesBy.set(k, r.moves); if (S.open) right(); } else movesBy.delete(k); }).catch(() => movesBy.delete(k));
+        .then(r => {
+          if (r?.moves) movesBy.set(k, r.moves);
+          else { movesBy.set(k, {error: r?.error || "the tracker didn't answer"}); setTimeout(() => movesBy.delete(k), 15000); }   // (asked again a little later)
+          if (S.open) right();
+        }).catch(e => { movesBy.set(k, {error: e.message || "the tracker didn't answer"}); setTimeout(() => movesBy.delete(k), 15000); if (S.open) right(); });
     }
     return movesBy.get(k);
   }
   const moveQuery = (a, extra = "") => `/api/studio/move/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${a.rec.age ? "age=" + encodeURIComponent(a.rec.age) + "&" : ""}${extra}`;
-  async function playMove(i, key) {
+  function playMove(i, key) {   // (moving through the list with the arrow keys asks only for the one it stops on)
+    clearTimeout(moveTimer);
+    const req = ++moveReq;
+    moveTimer = setTimeout(() => playMoveNow(i, key, req), 250);
+  }
+  async function playMoveNow(i, key, req) {
     stopPlay();
     const a = act(i);
     if (!a?.sk || !S.view || a.slot === undefined) return;
-    busy("Getting the animation ready", 40);
-    let got;
-    try { got = await api(moveQuery(a, "name=" + encodeURIComponent(key))); } catch (e) { got = {error: e.message}; }
-    busy("");
-    if (!got?.anim) { S.err = `Couldn't play that: ${(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
-    if (act(i) !== a || !S.open) return;
+    const ck = `${moveQuery(a)}|${key}`;
+    let got = moveFrames.get(ck);
+    if (!got) {
+      busy("Getting the animation ready", 40);
+      try { got = await api(moveQuery(a, "name=" + encodeURIComponent(key))); } catch (e) { got = {error: e.message}; }
+      if (req === moveReq) busy("");
+    }
+    if (req !== moveReq || act(i) !== a || !S.open) return;   // (another was chosen meanwhile, or the scene changed)
+    if (!got?.anim) { S.err = `Couldn't play that: ${lc(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+    moveFrames.delete(ck); moveFrames.set(ck, got);
+    while (moveFrames.size > 6) moveFrames.delete(moveFrames.keys().next().value);
+    stopPlay();   // (anything started while it loaded stops first)
     const r = frameReader(got.anim), t0 = performance.now();
     const me = S.playing = {who: [a], raf: 0, move: {key, i, ms: 0}};
     place(); sideAndTop();
@@ -1237,7 +1255,7 @@
     stopPlay();
     let got;
     try { got = await api(moveQuery(a, `name=${encodeURIComponent(m.key)}&tick=${m.ms.toFixed(1)}`)); } catch (e) { got = {error: e.message}; }
-    if (!got?.studio) { S.err = `Couldn't keep that pose: ${(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+    if (!got?.studio) { S.err = `Couldn't keep that pose: ${lc(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
     const sk = M.skeleton(got.studio);
     if (act(i) !== a || !a.sk || sk.q.length !== a.sk.q.length) return;
     await change(["s" + i], () => { a.sk.q = sk.q; a.sk.t = sk.t; simRec(i).hands = ""; });
@@ -1246,16 +1264,18 @@
   function movesHtml(a, dis) {
     const list = movesOf(a);
     if (!list) return a?.sim && !isPet(a) && !isKid(a) ? `<p class="hint">Reading the game's poses, dances and moves…</p>` : "";
+    if (list.error) return `<p class="hint">Couldn't list the game's poses, dances and moves: ${esc(lc(list.error).replace(/\.$/, ""))}. Try again in a moment.</p>`;
+    if (!list.length) return `<p class="hint">The game has none of these for ${esc(a.sim.first || "this Sim")}.</p>`;
     const find = S.moveFind.trim().toLowerCase(), tab = S.moveTab;
     const shown = list.filter(x => x[1] === tab && (!find || (x[2] + " " + x[3]).toLowerCase().includes(find)));
     const groups = [...new Set(shown.map(x => x[2]))];
     const playing = S.playing?.move;
     return `<div class="sc-seg" role="group" aria-label="Poses, dances and moves">${MOVE_TABS.map(([k, t]) => `<button type="button" class="chip-btn${tab === k ? " on" : ""}" data-sc-movetab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}</div>`
       + `<label class="sc-field"><span class="sr">Find</span><input type="search" id="scMoveFind" placeholder="Find…" value="${esc(S.moveFind)}" aria-label="Find a pose, dance or move"></label>`
-      + (shown.length ? `<select id="scMove" size="8" aria-label="${esc(MOVE_TABS.find(x => x[0] === tab)[1])}"${dis && !playing ? " disabled" : ""}>`
+      + (shown.length ? `<select id="scMove" size="8" aria-label="${esc(MOVE_TABS.find(x => x[0] === tab)[1])}"${a.rec.locked || a.busy || (S.playing && !playing) ? " disabled" : ""}>`
         + groups.map(g => `<optgroup label="${esc(g)}">${shown.filter(x => x[2] === g).map(x => `<option value="${esc(x[0])}"${playing?.key === x[0] ? " selected" : ""}>${esc(x[3])}</option>`).join("")}</optgroup>`).join("") + `</select>`
         : `<p class="hint">Nothing here matches.</p>`)
-      + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMoveHold"${playing ? "" : " disabled"} title="Keep the pose they're in now, to change by hand">Hold this moment</button>`
+      + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMoveHold"${playing && playing.i === S.actors.indexOf(a) && !a.rec.locked ? "" : " disabled"} title="Keep the pose they're in now, to change by hand">Hold this moment</button>`
       + `<button type="button" class="btn small" id="scMoveStop"${playing ? "" : " disabled"}>Stop</button></div>`
       + `<p class="hint">The game's own animations; choosing one plays it.</p>`;
   }
