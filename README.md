@@ -616,7 +616,15 @@ shows its description, and Lots shows the neighbourhood's own story.
   **Together** has the game's cuddles on furniture once a sofa or loveseat, or a double bed, is in the scene:
   cuddling on the sofa (gently or closely), cuddling asleep, kissing and making out in bed. Arms that hold the
   other Sim (in a romantic hug, a slow dance, making out, a back rub, a headlock and the cuddles) now reach for
-  them instead of sticking out.
+  them instead of sticking out. Since 7.79 the two Sims line up as the game has them, a teen with an adult too: lips meet in a kiss, hands
+  meet when holding hands and in a high five. The Sim you're posing leads (it says who), and **Swap roles** hands
+  the lead to the other; kissing a hand gives the Sim being kissed the half for their sex. Moving round the
+  studio: drag to look round (up and down tilts), right-drag or Shift and drag slides the view, the wheel zooms
+  towards the pointer, a double click on a Sim centres on them, and touch works too (one finger looks round, two
+  pinch and slide). **Front**, **Side**, **Top** and **Close-up** look at the chosen Sim, and **Reset view** goes
+  back. Keys: the arrows or W, A, S, D slide, Q and E turn, Page Up and Page Down tilt, + and − zoom, F fits
+  everyone in and Home resets. **Save picture** keeps a picture at least 1080 pixels tall, and double-clicking a piece of
+  furniture centres the view on it.
   **Reset pose** goes back to the body pose's start, **Undo** (or Ctrl+Z) steps back
   one change at a time, and **Save picture** keeps it in your Downloads folder.
   **Face animation** (in the bigger view) plays one of the game's own face
@@ -1494,6 +1502,20 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   nuexpressions loops and the facepose loops) are only these. Every life stage in 3D faces: a younger Sim is
   drawn from the face shapes the game stored for their age and their saved face for it ("buskel_cres" is the
   babies' skeleton).
+- Lining up and the studio camera (7.79): each half of a two-Sim animation was scaled to its own Sim's hip height,
+  so a teen and an adult missed each other; both are scaled by one amount now (the two Sims' sizes averaged), and
+  the typed distance with them. Where the contact is clear (a kiss's two head bones about 0.18 m apart, a head and
+  the hand it kisses 0.12 m, two hands 0.07 m) the distance is fine-tuned within a third either way so they touch
+  (pair_distance); the others keep their measured distance. Holding hands' held hands go to the other Sim's hands
+  even though the arms are keyed. Only kissing a hand has halves for each sex in the game ("...kissee-accept-female"
+  and "-male"). Both halves play on one clock (one request, one frame count). The studio's camera has a pan (a
+  vertex shader uniform: the point looked at moved across the floor) and a pitch; draw() takes the pan as a fifth
+  value and view.camera carries it, so project() and unproject() follow it. The studio keeps one 3D view: its side panel is drawn again on its own and the view is
+  made again only when its Sims' meshes or the furniture change (a body pose, adding a piece), not for an
+  expression, a hand shape or a drag. Saved pictures are drawn again off-screen at 1080 pixels tall or more
+  (f3dView's opts.size). The decoded texture cache is limited by size (384 MB) rather than to 40 textures, so a
+  household's all stay. A posed face given an expression is posed again straight after (express used to upload
+  the face at rest, taking it off the body).
 - Cuddles and held hands (7.78): the furniture pairs ("a2a-sofa-cuddler/cuddlee-...", "a2a-bed-...", in the
   Objects packages) were made in one space with the piece, from a sofa's first seat or a double bed's middle, and
   key only some bones (not a sofa cuddle's legs or hips): the game plays them over a sitting or lying pose, so

@@ -2006,6 +2006,7 @@
       const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
       const stage = {face: {pos: b64(new Float32Array([0, 0, 1.5, 0.1, 0, 1.5, 0, 0, 1.7])), uv: b64(new Float32Array([0, 0, 1, 0, 0, 1])),
                             tri: b64(new Uint16Array([0, 1, 2]))}, tex: [], hair: null, stances: ["stand", "relaxed"], stance: "stand",
+                     pairs: [["hug", "Hug", 0.42, "ab"]],
                      studio: [["auskel", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["head", 0, 7, 0, 0, 0, 1, 0, 0, 1.6]]};
       const sims = data.sims.filter(s => s.age === "Adult").slice(0, 2);
       const asked = [];
@@ -2022,6 +2023,37 @@
       await until(() => asked.length === 3 && !q("#f3dStudioPose")?.disabled, "the second Sim's new pose");
       eq(asked[2], [1, "relaxed"], "only that Sim asked for again");
       ok(q("#f3dStudioMove") && q("#f3dStudioReset") && q("#f3dStudioSave"), "Move, Reset pose and Save picture");
+      // 7.79: the picture and its 3D view are kept when a hand shape or the points shown change
+      const cv0 = q("#f3dStudioCv");
+      q("#f3dStudioHands").value = "fist"; q("#f3dStudioHands").dispatchEvent(new Event("change"));
+      q('[data-studio-points="body"]').click();
+      ok(q("#f3dStudioCv") === cv0, "the 3D view was made again for a hand shape");
+      // 7.79: who leads an interaction is said, and Swap roles hands the lead to the other Sim
+      ok(q("#f3dStudioSwap"), "no Swap roles button");
+      eq(q("#f3dStudioLead").textContent, `${sims[1].first} leads, ${sims[0].first} answers.`, "who leads");
+      q("#f3dStudioSwap").click();
+      await until(() => q("#f3dStudioLead")?.textContent === `${sims[0].first} leads, ${sims[1].first} answers.`, "the lead to swap");
+      // moving round the scene: the head's handle follows the view
+      const cv = q("#f3dStudioCv"), head = () => { const h = q('[data-handle="head"]'); return [parseFloat(h.style.left), parseFloat(h.style.top)]; };
+      const near = (a, b, what, tol = 1.5) => ok(Math.abs(a[0] - b[0]) <= tol && Math.abs(a[1] - b[1]) <= tol, `${what}: ${a} against ${b}`);
+      const start = head();
+      cv.focus(); cv.dispatchEvent(new KeyboardEvent("keydown", {key: "d", bubbles: true}));
+      near(head(), [start[0] - 40, start[1]], "D slides the view (what's in it goes left)");
+      cv.dispatchEvent(new PointerEvent("pointerdown", {button: 2, clientX: 100, clientY: 100, pointerId: 7, bubbles: true}));
+      cv.dispatchEvent(new PointerEvent("pointermove", {clientX: 130, clientY: 90, pointerId: 7, bubbles: true}));
+      cv.dispatchEvent(new PointerEvent("pointerup", {pointerId: 7, bubbles: true}));
+      near(head(), [start[0] - 10, start[1] - 10], "a right-drag slides it with the pointer");
+      const before = head(), r = cv.getBoundingClientRect(), ox = cv.offsetLeft, oy = cv.offsetTop;
+      cv.dispatchEvent(new WheelEvent("wheel", {deltaY: -100, clientX: r.left + before[0] - ox, clientY: r.top + before[1] - oy, bubbles: true, cancelable: true}));
+      near(head(), before, "zooming keeps the point under the pointer where it is");
+      q('[data-studio-view="top"]').click();
+      ok(Math.hypot(head()[0] - before[0], head()[1] - before[1]) > 2, "Top looks from above");
+      cv.dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true}));
+      near(head(), start, "Home goes back to the starting view");
+      cv.dispatchEvent(new KeyboardEvent("keydown", {key: "=", bubbles: true}));
+      ok(Math.hypot(head()[0] - start[0], head()[1] - start[1]) > 0.5, "+ zooms (the studio's tooltips promise it)");
+      q("#f3dStudioFront").click();
+      near(head(), start, "Reset view");
       await closeAll();
     });
 

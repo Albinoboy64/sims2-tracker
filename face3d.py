@@ -2309,6 +2309,18 @@ def scaled_anim(anim, k):
     return dict(anim, bones=bones)
 
 
+def scaled_pair_anim(anim, k, k_up):
+    """A two-Sim animation's half scaled by k across the floor (one amount for both Sims, so they meet) and by k_up
+    up and down (the Sim's own, so their hips and feet stay where their legs reach)."""
+    bones = {}
+    for name, ch in anim["bones"].items():
+        ch = dict(ch)
+        if "pos" in ch and (name == "root_trans" or re.search(r"ikctr|ikpole|handcontrol", name)) and len(ch["pos"]) == 3:
+            ch["pos"] = [[(t, v * f) for t, v in comp] for comp, f in zip(ch["pos"], (k, k, k_up))]
+        bones[name] = ch
+    return dict(anim, bones=bones)
+
+
 def trimmed_anim(anim, start, end):
     """The part of an animation from start to end (fractions of its length), its keys sampled ANIM_FPS a second
     from there, so it loops by itself."""
@@ -2366,6 +2378,19 @@ PAIR_KEYS = [k for k, *_ in PAIRS]
 # cuddle not the legs or hips, a bed's not the legs), the rest coming from sitting or lying on the piece
 PAIR_BASES = {"sofacuddle": "a-idle-outdoor-chairliving-deepbreath", "sofacuddle2": "a-idle-outdoor-chairliving-deepbreath",
               "bedspoon": "a2o-bed-sleep-side-loop", "bedkiss": "a2o-bed-relax-loop-breathe", "bedmakeout": "a2o-bed-relax-loop-breathe"}
+
+
+# A half the game has for each sex (7.79): the name in PAIRS, and the other sex's ("f" or "m") in its place
+PAIR_SEXED = {"a2a-soc-kisshand-kissee-accept-female": {"m": "a2a-soc-kisshand-kissee-accept-male"}}
+# Pairs whose second targets are the other Sim's hands even where the arms are keyed (holding hands): only the second
+# Sim's hands go to the first's (both reaching for the other's would chase each other), each to the hand facing it
+PAIR_HOLD = {"holdhands": {"b": {"l": "r_hand", "r": "l_hand"}}}
+# Pairs whose distance is fine-tuned so they touch (pair_distance): the first Sim's joints, the second's, and how far
+# apart those joints are when they touch (two head bones when lips meet; a head and the hand it kisses; two hands).
+# The others keep the distance measured for them (their contact is a hand on a chest or back, a bone inside the body).
+PAIR_TOUCH = {"peck": (("head",), ("head",), 0.18), "kiss": (("head",), ("head",), 0.18),
+              "handkiss": (("head",), ("r_hand", "l_hand"), 0.12), "highfive": (("r_hand", "l_hand"), ("r_hand", "l_hand"), 0.07),
+              "holdhands": (("r_hand", "l_hand"), ("r_hand", "l_hand"), 0.07)}
 
 
 def over_base(anim, base):
@@ -2426,7 +2451,41 @@ _ATTACH_TO = ("spine2", "neck", "l_clavicle", "r_clavicle", "head", "spine1", "s
               "l_forearm", "r_forearm", "l_hand", "r_hand")
 
 
-def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS):
+def pair_distance(skA, anA, skB, anB, dist, touch, ticks=None):
+    """dist fine-tuned (within a third either way) so the two Sims touch as the game has them (7.79): the closest the
+    first Sim's joints in touch (PAIR_TOUCH) come to the second's over the animation is brought to the gap they have
+    when touching, the two bodies not passing through each other. The typed distance alone missed for some pairs and Sims."""
+    ticks = ticks or [t * min(anA["ticks"], anB["ticks"]) / 24 for t in range(25)]
+    ka, kb, gap = touch
+    kb = tuple(kb) + ("spine2",)
+    poses = []
+    for t in ticks:
+        WA, WB = {}, {}
+        pose_skeleton(skA, anA, t, world_out=WA)
+        pose_skeleton(skB, anB, t, world_out=WB)
+        poses.append((WA, WB))
+    best = None
+    for step in range(-14, 15):
+        d = dist * (1 + step / 40)
+        score = 9.0
+        for WA, WB in poses:
+            # B stands at (0, d) turned half round: its point (x, y, z) is at (-x, d - y, z) in A's frame
+            pb = {n: (-WB[n][1][0], d - WB[n][1][1], WB[n][1][2]) for n in kb if n in WB}
+            if "spine2" in pb and "spine2" in WA and math.dist(WA["spine2"][1], pb["spine2"]) < 0.24:
+                score = 9.0
+                break
+            for a in ka:
+                if a in WA:
+                    for n, b in pb.items():
+                        if n != "spine2":
+                            score = min(score, math.dist(WA[a][1], b))
+        score = abs(score - gap) if score < 9 else score   # (touching: the joints that far apart, not through each other)
+        if best is None or score < best[0] - 1e-6 or (abs(score - best[0]) < 1e-6 and abs(step) < abs(best[2])):
+            best = (score, d, step)
+    return best[1] if best and best[0] < 9 else dist
+
+
+def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, hold=None):
     """Both Sims' frames of a two-Sim animation (PAIRS), each as anim_frames gives one, worked out together (7.78):
     a hand held by its second target ("handcontrol1") whose arm the animation doesn't key reaches for the other
     Sim, where the game puts it at play time. Which of the other Sim's bones carries the target isn't in the
@@ -2456,7 +2515,11 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS):
     def choose(who, sk, an, side):
         """The other Sim's bone the hand's second target hangs from, or None (the arm keeps its keys)."""
         w1 = side + "_handcontrol1_a"
-        if w1 not in an["ik"] or "rot" in an["bones"].get(side + "_upperarm", {}) or side + "_handcontrol1" not in an["bones"]:
+        keyed = "rot" in an["bones"].get(side + "_upperarm", {})
+        if hold is not None:   # (PAIR_HOLD: set hands, or none)
+            bone = hold.get(who, {}).get(side)
+            return bone if bone and w1 in an["ik"] and side + "_handcontrol1" in an["bones"] else None
+        if w1 not in an["ik"] or keyed or side + "_handcontrol1" not in an["bones"]:
             return None
         other = first["b" if who == "a" else "a"]
         held = [k for k, t in enumerate(ticks) if _key_at(an["ik"][w1], t) >= 0.5]
@@ -2496,6 +2559,7 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS):
                 data += list(q) + list(tt)
         out[who] = {"fps": fps, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(an, frames),
                     "held": {side: bone for side, bone in sides.items() if bone}}
+    out["dist"] = dist   # (where the second Sim stands: the page places them by it)
     return out
 
 
@@ -3610,6 +3674,7 @@ class Planner:
             want |= {pat + "_anim" for _, _, pats in PAIR_ANIMS + COUPLE_STANCES for pat in pats}
             want |= {pat + "_anim" for _, _, _, pats in OBJECT_POSES for pat in pats}
             want |= {name + "_anim" for name in PAIR_BASES.values()}
+            want |= {name + "_anim" for alt in PAIR_SEXED.values() for name in alt.values()}
             want |= {name + "_anim" for _, _, name in FACE_ANIMS}
             want |= {pat.format(l=x) + "_anim" for _, _, pats in PET_STANCES + PET_ANIMS for pat in pats for x in "dlfwk"}
             skels = set(SKELETONS.values()) | {x + "uskel_cres" for x in "dlfwk"}
@@ -3709,16 +3774,34 @@ class Planner:
 
     def pair(self, age_a, sex_a, age_b, sex_b, key):
         """A two-Sim animation (PAIRS) for these two, both Sims' frames worked out together (pair_frames), or None
-        if either half doesn't play for them."""
+        if either half doesn't play for them. 7.79: both halves are scaled by one amount (the two Sims' sizes
+        averaged; each scaled to its own Sim, a teen and an adult missed each other), each Sim gets the half for
+        their sex where the game has one (PAIR_SEXED), and a touching pair's distance is fine-tuned (pair_distance)."""
         entry = next((p for p in PAIRS if p[0] == key), None)
-        ga = self._anim(age_a, sex_a, "pair-%s-a" % key) if entry else None
-        gb = self._anim(age_b, sex_b, "pair-%s-b" % key) if entry else None
-        if not ga or not gb:
+        if not entry or not self._anim(age_a, sex_a, "pair-%s-a" % key) or not self._anim(age_b, sex_b, "pair-%s-b" % key):
             return None
+        halves = []
+        for age, sex, name in ((age_a, sex_a, entry[3]), (age_b, sex_b, entry[4])):
+            sk = self._body_res(SKELETONS.get(age, "auskel_cres"), read_skeleton)
+            an = self._body_res(PAIR_SEXED.get(name, {}).get(sex, name) + "_anim", read_anim) or self._body_res(name + "_anim", read_anim)
+            k = anim_scale(an, sk, lambda tag: self._body_res(tag + "_cres", read_skeleton), SKELETONS.get(age, "auskel_cres")[:-5]) if an and sk else None
+            if not k:
+                return None
+            halves.append([sk, an, k])
+        k = (halves[0][2] + halves[1][2]) / 2
         base = self._body_res(PAIR_BASES[key] + "_anim", read_anim) if key in PAIR_BASES else None
         if key in PAIR_BASES and not base:
             return None
-        return pair_frames(ga[0], over_base(ga[1], base), gb[0], over_base(gb[1], base), entry[2])
+        for h in halves:
+            h[1] = over_base(scaled_pair_anim(h[1], k, h[2]), scaled_pair_anim(base, k, h[2]) if base else None)
+            if len(entry) > 5:
+                h[1] = trimmed_anim(h[1], *entry[5])
+        dist = entry[2]
+        if isinstance(dist, (int, float)):
+            dist *= k
+            if key in PAIR_TOUCH:
+                dist = pair_distance(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, PAIR_TOUCH[key])
+        return pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, hold=PAIR_HOLD.get(key))
 
     def face_anim(self, key):
         """One of FACE_ANIMS frame by frame (morph_frames, with "fps" and "frames"), or None if it can't be had."""

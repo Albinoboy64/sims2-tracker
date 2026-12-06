@@ -943,9 +943,32 @@ class Face3dTests(unittest.TestCase):
         sk = face3d.read_skeleton(self._skeleton(self.LEG))
         an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.0)])])], ticks=1000))
         out = face3d.pair_frames(sk, an, sk, an, 0.5)
-        self.assertEqual(sorted(out), ["a", "b"])
+        self.assertEqual(sorted(out), ["a", "b", "dist"])
         self.assertEqual((out["a"]["frames"], out["b"]["held"]), (30, {}), "30 frames a second; no held hands here")
         self.assertTrue(set(face3d.PAIR_BASES) <= set(face3d.PAIR_KEYS))
+
+    def test_two_sims_line_up(self):
+        # 7.79: the hand-kiss partner's half follows their sex; one scale for both halves; touching pairs fine-tuned
+        self.assertEqual(face3d.PAIR_SEXED["a2a-soc-kisshand-kissee-accept-female"]["m"], "a2a-soc-kisshand-kissee-accept-male")
+        self.assertTrue(set(face3d.PAIR_TOUCH) <= set(face3d.PAIR_KEYS) and set(face3d.PAIR_HOLD) <= set(face3d.PAIR_KEYS))
+        from unittest import mock
+        p = face3d.Planner(os.path.join(os.path.dirname(__file__), "no-such-folder"))
+        sk = face3d.read_skeleton(self._skeleton(self.LEG))
+        an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.0)])])], ticks=1000))
+        seen = {}
+
+        def frames(skA, anA, skB, anB, dist, hold=None):
+            seen["dist"], seen["z"] = dist, [anA["bones"]["root_trans"]["pos"][2][0][1], anB["bones"]["root_trans"]["pos"][2][0][1]]
+            return {"dist": dist}
+        with mock.patch.object(p, "_anim", lambda age, sex, key: (sk, an)), \
+                mock.patch.object(p, "_body_res", lambda name, reader: sk if name.endswith("_cres") else an), \
+                mock.patch.object(face3d, "anim_scale", lambda a, s, f, own: 0.9 if own == "tuskel" else 1.0), \
+                mock.patch.object(face3d, "pair_frames", frames):
+            p.pair(3, "m", 2, "f", "chat")
+        # one scale across the floor for both, (1.0 + 0.9) / 2, the distance with it; each keeps their own height
+        self.assertEqual([round(z, 6) for z in seen["z"]], [1.0, 0.9])
+        self.assertAlmostEqual(seen["dist"], 0.62 * 0.95, places=6)
+        self.assertEqual(face3d.PAIR_HOLD["holdhands"], {"b": {"l": "r_hand", "r": "l_hand"}}, "the second Sim's hands to the facing ones")
 
     def test_furniture_read_from_the_games_files(self):
         # 7.77: a piece's seats are its "slot_<n>" transform nodes; its shape names its mesh, then (group, material)
