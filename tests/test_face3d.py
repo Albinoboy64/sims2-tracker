@@ -28,6 +28,76 @@ def gmdc_bytes(verts, uvs, faces, name="face"):
     return out
 
 
+
+# Builders for made-up custom content as CC tools make it (group 0x1C050000, "##0x1c050000!" names).
+CC = 0x1C050000
+
+
+def s7(t):
+    return bytes([len(t)]) + t
+
+
+def cc_prop(kind, name, value):
+    head = {"s": b"\x18\xea\x8b\x0b", "u": b"\xf7\xe4\x61\xeb"}[kind]
+    body = struct.pack("<I", len(value)) + value if kind == "s" else struct.pack("<I", value)
+    return head + struct.pack("<I", len(name)) + name + body
+
+
+def cc_part(name, overrides, outfit=1):
+    """A catalog part (outfit 1 hair, 4 top, 8 whole outfit) with "override<N>subset" -> reference list entry."""
+    d = b"\xe0\x50\xe7\xcb\x02\x00" + cc_prop("u", b"age", 8) + cc_prop("u", b"gender", 1) + cc_prop("s", b"name", name)
+    d += cc_prop("s", b"type", b"skin") + cc_prop("s", b"family", b"1f81d7fd-60f4-4f94-bd34-66d4b6c67ff7")
+    d += cc_prop("u", b"outfit", outfit) + cc_prop("u", b"category", 1) + cc_prop("u", b"resourcekeyidx", 0)
+    d += cc_prop("u", b"shapekeyidx", 1) + cc_prop("u", b"numoverrides", len(overrides))
+    for k, (sub, at) in enumerate(overrides):
+        d += cc_prop("u", b"override%dshape" % k, 0) + cc_prop("s", b"override%dsubset" % k, sub)
+        d += cc_prop("u", b"override%dresourcekeyidx" % k, at)
+    return d
+
+
+def cc_sg(name, kind=b""):
+    return b"cSGResource" + bytes(8) + s7(name) + (s7(b"desc") + s7(kind) if kind else b"")
+
+
+def cc_material(name, tex, blend, kind=b"SimStandardMaterial"):
+    return (struct.pack("<I", 1) + cc_sg(b"##0x1c050000!" + name + b"_txmt", kind) + s7(b"stdMatAlphaBlendMode")
+            + s7(blend) + s7(b"stdMatBaseTextureName") + s7(b"##0x1c050000!" + tex))
+
+
+def cc_texture(name):
+    """A 4 x 4 RGBA picture, one level."""
+    return (cc_sg(b"##0x1c050000!" + name + b"_txtr") + struct.pack("<4I", 4, 4, 1, 0) + bytes(12) + s7(b"")
+            + struct.pack("<I", 1) + b"\x00" + struct.pack("<I", 64) + bytes(range(64)))
+
+
+def cc_shape(mesh, parts):
+    """A shape: its geometry node's name, then (mesh group, material name) for each group."""
+    d = struct.pack("<2I", 0xFFFF0001, 0) + cc_sg(b"##0x1c050000!" + mesh + b"_shpe") + bytes(4)
+    d += s7(b"##0x1c050000!" + mesh + b"_tslocator_gmnd") + struct.pack("<I", len(parts))
+    return d + b"".join(s7(sub) + s7(b"##0x1c050000!" + mat) + bytes(9) for sub, mat in parts)
+
+
+def cc_refs(lst):
+    return struct.pack("<3I", 0xDEADBEEF, 2, len(lst)) + b"".join(struct.pack("<4I", t, CC, i, 0) for t, i in lst)
+
+
+def cc_mesh(path, mesh, groups, parts):
+    """A mesh package: shape 0x10, geometry node 0x11 and a mesh 0x12 with one triangle in each group."""
+    import helpers
+    one = gmdc_bytes([(0, 0, 0), (1, 0, 0), (0, 0, 1)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2], name=groups[0].decode())
+    if len(groups) > 1:   # more groups, each with the same triangle (the mesh's last part: its groups)
+        tail = struct.pack("<II", 0xFFFFFFFF, 0)
+        k = one.rindex(struct.pack("<I", 1) + struct.pack("<II", 2, 0) + s7(groups[0]))
+        grp = lambda name: struct.pack("<II", 2, 0) + s7(name) + struct.pack("<I", 3) + struct.pack("<3H", 0, 1, 2) + tail
+        one = one[:k] + struct.pack("<I", len(groups)) + b"".join(grp(n) for n in groups)
+    one = one.replace(s7(b"test_tslocator_gmdc"), s7(b"##0x1c050000!" + mesh + b"_tslocator_gmdc"))
+    return helpers.package(path, [
+        (face3d.T_SHPE, CC, 0x10, cc_shape(mesh, parts), False),
+        (face3d.T_GMND, CC, 0x11, struct.pack("<2I", 0xFFFF0001, 1) + struct.pack("<4I", CC, 0x12, 0, face3d.T_GMDC)
+         + cc_sg(b"##0x1c050000!" + mesh + b"_tslocator_gmnd"), False),
+        (face3d.T_GMDC, CC, 0x12, one, True)])
+
+
 class Face3dTests(unittest.TestCase):
     def test_reads_a_mesh(self):
         m = face3d.Mesh(gmdc_bytes([(0, 0, 0), (1, 0, 0), (0, 0, 1)], [(0, 0), (1, 0), (0, 1)], [0, 1, 2]))
@@ -256,6 +326,166 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(face3d._txmt_alpha_test(txmt(b"1", b"110")), 110)
         self.assertEqual(face3d._txmt_alpha_test(txmt(b"0", b"127")), 0, "the game's usual hair: no test")
         self.assertEqual(face3d._txmt_alpha_test(b"nothing"), 0)
+
+    def test_custom_hair_found_and_drawn(self):
+        # Custom hair as CC tools make it: a mesh package (shape, geometry node, mesh) and a recolour package
+        # (catalog part, its reference list, materials, texture) in their own Downloads subfolders, group
+        # 0x1C050000 and "##0x1c050000!" names. Before 7.65 a part was taken for hair only if it had a mesh group
+        # called "hair" and a name under 32 letters (the name's length byte is then not a letter), so most custom
+        # hair wasn't found and the game's own hairstyle was drawn in its place.
+        import tempfile
+        import helpers
+        long_name = b"casie_afhair_nouk_longwavy_layered_black"   # 40 letters: its length byte is "("
+        with tempfile.TemporaryDirectory() as tmp:
+            dl = os.path.join(tmp, "Downloads")
+            cc_mesh(os.path.join(dl, "Hair", "Mesh", "mine_MESH.package"), b"mine", [b"Base_Mesh"],
+                    [(b"Base_Mesh", b"mine_black"), (b"Strands", b"mine_strands_black")])
+            ref_list = [(0xE519C933, 0x9), (face3d.T_SHPE, 0x10), (face3d.T_TXMT, 0x31), (face3d.T_TXMT, 0x32)]
+            helpers.package(os.path.join(dl, "Hair", "Recolours", "mine_black.package"), [
+                # a long name, groups not called "hair", and overrides naming them
+                (face3d.T_GZPS, CC, 0x20, cc_part(long_name, [(b"Base_Mesh", 2), (b"Strands", 3)]), False),
+                (face3d.T_3IDR, CC, 0x20, cc_refs(ref_list), False),
+                # no overrides at all: the shape's own materials say what each group uses
+                (face3d.T_GZPS, CC, 0x21, cc_part(b"mine_nooverrides_black", []), False),
+                (face3d.T_3IDR, CC, 0x21, cc_refs(ref_list), False),
+                # not hair: a top whose mesh happens to have a group called "hair"
+                (face3d.T_GZPS, CC, 0x22, cc_part(b"mine_top", [(b"hair", 2)], outfit=4), False),
+                (face3d.T_3IDR, CC, 0x22, cc_refs(ref_list), False),
+                (face3d.T_TXMT, CC, 0x31, cc_material(b"mine_black", b"mine-black", b"none", b"SimSkin"), False),
+                (face3d.T_TXMT, CC, 0x32, cc_material(b"mine_strands_black", b"mine-black", b"blend"), False),
+                (face3d.T_TXTR, CC, 0x33, cc_texture(b"mine-black"), True)])
+            # another recolour without overrides, loaded later, whose materials have the same names as the first's
+            # (as recolours of one mesh often do): each part keeps the materials its own list holds
+            helpers.package(os.path.join(dl, "Hair", "Recolours", "mine_pink.package"), [
+                (face3d.T_GZPS, CC, 0x40, cc_part(b"mine_nooverrides_pink", []), False),
+                (face3d.T_3IDR, CC, 0x40, cc_refs([(0xE519C933, 0x9), (face3d.T_SHPE, 0x10), (face3d.T_TXMT, 0x41), (face3d.T_TXMT, 0x42)]), False),
+                (face3d.T_TXMT, CC, 0x41, cc_material(b"mine_black", b"mine-pink", b"none", b"SimSkin"), False),
+                (face3d.T_TXMT, CC, 0x42, cc_material(b"mine_strands_black", b"mine-pink", b"blend"), False),
+                (face3d.T_TXTR, CC, 0x43, cc_texture(b"mine-pink"), True)])
+            # one of the game's own packages: found as always, by a group called "hair" (its hats aren't added)
+            game = helpers.package(os.path.join(tmp, "Skins.package"), [
+                (face3d.T_GZPS, 0x2C17B74A, 1, cc_part(b"afhairlong_black", [(b"hair", 2)]), False),
+                (face3d.T_GZPS, 0x2C17B74A, 2, cc_part(b"afhairhatpirate_black", [(b"hat", 2)]), False)])
+            cc = face3d.Install._cc_packages(dl)
+            self.assertEqual([os.path.basename(p) for p in cc], ["mine_MESH.package", "mine_black.package", "mine_pink.package"],
+                             "subfolders read")
+            jobs = [(game, False)] + [(p, True) for p in cc]
+            idx = face3d._merge_index(face3d._scan_packages(jobs), [game] + cc, 1, "sig")
+            gz = idx["gzps"]
+            self.assertEqual(gz["1c050000:00000020"][0], long_name.decode(), "a long name, read by its own length")
+            self.assertEqual(gz["1c050000:00000020"][4], [["base_mesh", 2], ["strands", 3]])
+            self.assertEqual(gz["1c050000:00000021"][4], [], "no overrides: still hair")
+            self.assertNotIn("1c050000:00000022", gz, "a top isn't hair because of a group's name")
+            self.assertIn("2c17b74a:00000001", gz)
+            self.assertNotIn("2c17b74a:00000002", gz, "the game's own parts are found as before")
+            self.assertIn("mine_strands_black_txmt", idx["txmt"], "materials by name, for the shapes")
+            self.assertEqual(face3d._shape_parts(cc_shape(b"mine", [(b"Base_Mesh", b"mine_black")])), [("base_mesh", "mine_black")])
+            self.assertEqual(face3d._shape_parts(b"no shape here"), [])
+
+            p = face3d.Planner(tmp)
+            p.install.idx = idx
+            for key, colour in (("1c050000:00000020", "black"), ("1c050000:00000021", "black"), ("1c050000:00000040", "pink")):
+                mesh, tex, m = p._hair_materials(key)
+                self.assertEqual((mesh, tex), ("mine_tslocator_gmdc", "1c050000:mine-" + colour), key)
+                self.assertEqual(m, {"base_mesh": (tex, False, 0, False, "skin"), "strands": (tex, True, 0, False, "")},
+                                 "its own texture, the base solid with the scalp under it, the strands blended")
+                e = p._hair_entry(key, gz[key][0], own=True)
+                self.assertTrue(e and e["own"], key)
+                self.assertEqual(len(e["more"]), 1, "the base is drawn (it's the only group in this mesh)")
+                self.assertTrue(p.pngs[e["tex"]].startswith(b"S2TX"), "with its texture")
+
+    def test_custom_clothes_use_their_shapes_materials(self):
+        # a custom top with no overrides and two materials (a shirt with a jacket over it): each mesh group gets
+        # the material its shape names (from the part's own list first), not the first material for all
+        import tempfile
+        import helpers
+        with tempfile.TemporaryDirectory() as tmp:
+            dl = os.path.join(tmp, "Downloads")
+            cc_mesh(os.path.join(dl, "jacket_MESH.package"), b"jacket", [b"top", b"top2"],
+                    [(b"top", b"jacket_shirt"), (b"top2", b"jacket_coat")])
+            helpers.package(os.path.join(dl, "jacket_red.package"), [
+                (face3d.T_GZPS, CC, 0x20, cc_part(b"afbodyjacket_red", [], outfit=8), False),
+                (face3d.T_3IDR, CC, 0x20, cc_refs([(0xE519C933, 0x9), (face3d.T_SHPE, 0x10), (face3d.T_TXMT, 0x31), (face3d.T_TXMT, 0x32)]), False),
+                (face3d.T_TXMT, CC, 0x31, cc_material(b"jacket_shirt", b"jacket-shirt-red", b"none", b"SimSkin"), False),
+                (face3d.T_TXMT, CC, 0x32, cc_material(b"jacket_coat", b"jacket-coat-red", b"none"), False),
+                (face3d.T_TXTR, CC, 0x33, cc_texture(b"jacket-shirt-red"), True),
+                (face3d.T_TXTR, CC, 0x34, cc_texture(b"jacket-coat-red"), True)])
+            cc = face3d.Install._cc_packages(dl)
+            idx = face3d._merge_index(face3d._scan_packages([(x, True) for x in cc]), cc, 0, "sig")
+            p = face3d.Planner(tmp)
+            p.install.idx = idx
+            key = "1c050000:00000020"
+            parts = p._body_mesh(idx["outfits"][key], key, -1e9)
+            self.assertEqual(sorted((t, skin) for _, t, skin in parts),
+                             [("1c050000:jacket-coat-red", False), ("1c050000:jacket-shirt-red", True)])
+
+    def test_custom_make_up_found_by_its_group(self):
+        # make-up recolours often share one texture name and differ by the group code in front of it: the face
+        # layer keeps the code, and the texture is looked up by group first (the game's names are as before)
+        def layer(k, name):
+            return b"\x0bbaseTexture%d" % k + bytes([len(name)]) + name
+        d = layer(0, b"afface-s2") + layer(1, b"uuface-eye-dkblue") + layer(2, b"##0x5fec75bf!Blush~stdMatBaseTextureName")
+        names = face3d.face_layers(d)
+        self.assertEqual(names, ["afface-s2", "uuface-eye-dkblue", "##0x5fec75bf!blush~stdmatbasetexturename"])
+        self.assertEqual(face3d.face_layers(layer(0, b"##0x1c050000!afface-s2") + layer(1, b"uuface-eye-green"))[0],
+                         "##0x1c050000!afface-s2", "a skin in place of the game's: still a face")
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            p = face3d.Planner(tmp)
+            p.install.idx = {"tex": {"blush~stdmatbasetexturename_txtr": [0, 0, 0, 0], "5fec75bf:blush~stdmatbasetexturename_txtr": [0, 0, 0, 0],
+                                     "afface-s2_txtr": [0, 0, 0, 0], "uuface-eye-dkblue_txtr": [0, 0, 0, 0]}}
+            asked = []
+            p.tex = type("T", (), {"raw": staticmethod(lambda name, size: asked.append(name) or (4, 4, 4, bytes(8)))})()
+            self.assertEqual(len(p._layers(names)), 3)
+            self.assertEqual(asked, ["afface-s2", "uuface-eye-dkblue", "5fec75bf:blush~stdmatbasetexturename"])
+
+    def test_own_hair_that_cant_be_drawn_is_said(self):
+        # a Sim's saved hair that can't be drawn (custom hair missing from Downloads, or unreadable): the game's
+        # hairstyle shown instead, and the page told, so it can say so beside the face
+        from unittest import mock
+
+        class Head:
+            v, uv, t = [(0, 0, 0)], [(0, 0)], []
+
+        class Fake(face3d.Planner):
+            def __init__(self, drawable):
+                self.install = type("I", (), {"idx": {"gzps": {"cc:1": ["mine_black"], "game:1": ["afhairlong_black"]}}})()
+                self.model = type("M", (), {"head": staticmethod(lambda age, sex: Head())})()
+                self.drawable, self.tried = drawable, []
+
+            def _layers(self, names, size=0):
+                return []
+
+            def _keep_normals(self, rig, age, sex):
+                return None
+
+            def hair_plan(self, *a):
+                return {3: ["afhairlong_black"]}
+
+            def hair_names(self):
+                return {"afhairlong_black": "game:1"}
+
+            def _hair_entry(self, key, style, scalp=None, **extra):
+                self.tried.append(key)
+                return dict({"mesh": {}, "tex": "t", "more": []}, **extra) if key in self.drawable else None
+
+            def outfit_choices(self, *a):
+                return []
+        P = {"sex": "f", "tex": None, "style": None, "file": None, "own": None, "fit": None,
+             "outfits": {1: {1: "cc:1"}}, "outfits_by_age": {}}
+        with mock.patch.object(face3d, "face_normals", lambda *a: [(0, 0, 1)]), \
+                mock.patch.object(face3d, "turn_head", lambda h, V, N, t: (V, N)), \
+                mock.patch.object(face3d, "face_morphs", lambda *a: None):
+            f = Fake({"game:1"})
+            e = f._parent_face(P, {"hair": ["Black"]}, 1)
+            self.assertEqual(f.tried, ["cc:1", "game:1"], "their own first, then one of the game's")
+            self.assertFalse(e["hair"]["own"])
+            self.assertTrue(e["own_hair_missing"])
+            e = Fake({"cc:1", "game:1"})._parent_face(P, {"hair": ["Black"]}, 1)
+            self.assertTrue(e["hair"]["own"])
+            self.assertNotIn("own_hair_missing", e)
+            gone = dict(P, outfits={1: {1: "cc:2"}})   # a part no longer in Downloads
+            self.assertTrue(Fake({"game:1"})._parent_face(gone, {"hair": ["Black"]}, 1)["own_hair_missing"])
 
     def test_index_joined_in_the_games_load_order(self):
         def found(mesh_off, hair, idr=None):

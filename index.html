@@ -2100,6 +2100,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.65", ["Custom hair now shows in the 3D faces: most custom hairstyles weren't recognised before, so one of the game's was drawn instead. If a Sim's own hair still can't be drawn, Bigger view says so.",
+            "Custom clothes and make-up in the 3D faces use the right texture for each part and each recolour.",
+            "The first time you open the 3D faces after updating, the tracker reads the game's 3D files again, as it did the very first time."],
+    []],
   ["7.64", ["Settings is easier to use: it opens wider, with pages down the left (Look & comfort, Updates, TS2 Extender & Live link, Game folders & packs, Your data, Phone view) shown one at a time, and a search box at the top.",
             "A new version is easy to spot: a banner above the table says it's ready, with Update now, What's new and Later. It no longer hides behind other notices.",
             "The Settings and Help buttons in the top bar are never covered: windows such as a Sim's page, Custom content and the map now open below the top bar."],
@@ -7473,8 +7477,12 @@ function f3dBig(d, A, B, key) {
   const wears = it => {
     if (it.key[0] !== "p") return it.stage.body ? "an outfit picked from the game's" : "";
     const hair = it.stage.hair?.own, outfit = it.stage.body?.own;
+    // their own hairstyle (often custom content) was saved but couldn't be drawn: say so, not just "the game's"
+    const gameHair = it.stage.own_hair_missing ? "their own hairstyle couldn't be drawn here, so this one is the game's, in their hair colour"
+      : "the hairstyle is one of the game's in their hair colour";
     return hair && outfit ? "their own hairstyle and outfit, as the game saved them"
-      : outfit ? "their own outfit, as the game saved it (the hairstyle is one of the game's in their hair colour)"
+      : outfit ? `their own outfit, as the game saved it (${gameHair})`
+      : it.stage.own_hair_missing ? "a hairstyle and outfit picked from the game's (their own hairstyle couldn't be drawn here)"
       : hair ? "their own hairstyle, as the game saved it (the outfit is one picked from the game's)"
       : it.stage.body ? "a hairstyle and outfit picked from the game's (theirs couldn't be read)" : "";
   };

@@ -563,7 +563,10 @@ shows its description, and Lots shows the neighbourhood's own story.
   the game, so the baby's skin and eye colours are written under the faces instead. **Choose who a face part comes from** shows children with,
   say, their mum's nose, and **Show possible twins** adds a second child. The
   parents show their stubble, beards and make-up as the game paints them, and
-  their full beards and moustaches (which the game makes in 3D, like hair). Drag a
+  their full beards and moustaches (which the game makes in 3D, like hair). They
+  wear their own hairstyle and outfit, custom content included (since 7.65 custom
+  hair is recognised however it's made); if their own hair can't be drawn,
+  **Bigger view** says so beside the game's hairstyle shown instead. Drag a
   face to turn it, roll again for another child, and choose a girl or a boy and a
   hairstyle. **⤢ Bigger view** (or the ⤢ on any face, or a double-click) opens
   one face large: drag it to turn it sideways or up and down, scroll or use ＋ and
@@ -1425,6 +1428,29 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   drawn with its own; names can hold dots; older files have no version in
   their header. A custom skin's own bare-body texture (its "...topnaked..."
   part with the Sim's skin tone id) goes under the clothes.
+- Custom hair (fixed in 7.65): a catalog part is custom hair when its "outfit"
+  property is 1, and its name is read by its own length. Before, a part counted
+  as hair only if one of its mesh groups was called exactly "hair" and its name
+  was under 32 letters (a longer name's length byte is a printable letter, which
+  hid the name), so most custom hair wasn't found and one of the game's
+  hairstyles was drawn instead. Each mesh group uses the material its shape
+  names (the shape lists group, material name and 9 more bytes after its
+  geometry node names), unless the part overrides it; custom hair without any
+  "override" properties is drawn from the shape alone. A material the part's
+  own reference list holds comes first (a mesh's recolours often call their
+  materials the same), then one of that name anywhere. Outfits follow the same
+  rule (custom tops with a jacket over the shirt; in the game's own clothes only
+  the Grim Reaper's lei changes, now in its own texture). Face layers (make-up,
+  eyes, custom skins) keep the "##0x...!" group in front of a texture's name and
+  are looked up by group first, as recolours often share one name; the game's
+  own layers have none, and every saved Sim's layers read as before (3,936
+  checked). The game's own parts
+  are found as before, apart from those with long names: the 950 of those are
+  found too (a Sim wearing one now shows it), but the 30 long-named copies
+  ("..._clone") are left out of the hairstyles picked for children, so those
+  picks stay as they were. When a Sim's own saved hair still can't be drawn
+  (missing from Downloads, or unreadable), the Bigger view says so beside the
+  game's hairstyle shown instead, and tracker.log says why.
 - Hair is drawn as the game's materials say: the solid base first, then each
   see-through layer blended over it in the game's order (the number in the
   group's name: "alpha3" before "alpha5"), back faces before front ones. (The
