@@ -2130,6 +2130,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.78", ["The Photo studio has the game's cuddles: on a sofa or loveseat (gently or closely), and asleep, kissing or making out in a double bed. Add the furniture, then choose one under Together.",
+            "Arms that hold the other Sim, as in a romantic hug, a slow dance or making out, now reach for them instead of sticking out."],
+    []],
   ["7.77", ["The Photo studio has the game's own furniture: sofas, an armchair, a dining chair and table, beds, a plant, a lamp, a bookcase, a fireplace and more. Move and turn each piece.",
             "On furniture sits a Sim on a seat, or lays them in bed asleep or relaxing, as the game does.",
             "In the Photo studio, drag up and down to look down on them from above; Shift and drag moves up and down.",
@@ -7504,7 +7507,10 @@ function f3dStudio(d, who) {
     });
   };
   // -- two Sims together: the chosen Sim (the game's first part) and the other one
-  const pairsFor = (a, b) => (a?.stage?.pairs || []).filter(([k, , , r]) => r.includes("a") && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
+  // (7.78) a sofa's or a bed's pairs need that piece in the scene: a sofa or loveseat, or a double bed
+  const pieceFor = where => items.find(it => it.slots.length > 1 && it.use === (where === "sofa" ? "sit" : "bed"));
+  const pairsFor = (a, b) => (a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
+    && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
   const couplesFor = (a, b) => (a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
   const frameReader = anim => {   // face3d.anim_frames: every bone's place in the room, ANIM_FPS frames a second
@@ -7540,12 +7546,20 @@ function f3dStudio(d, who) {
     snapshot();
     A.busy = B.busy = true; show();
     try {
-      const [ra, rb] = await Promise.all([d.fetchSim(A.sim.guid, `&body=whole&anim=pair-${key}-a`), d.fetchSim(B.sim.guid, `&body=whole&anim=pair-${key}-b`)]);
-      const bad = [ra, rb].find(r => r?.error || !r?.face?.anim);
-      if (bad) throw new Error(bad.error || "the animation couldn't be read");
+      // (7.78) both Sims worked out together, so a hand that holds the other Sim reaches for them (face3d.pair_frames)
+      const got = await api(`/api/face3d/${encodeURIComponent(current)}/pair.json?pair=${key}&a=${A.sim.guid}&b=${B.sim.guid}`);
+      if (got?.error || !got?.a || !got?.b) throw new Error(got?.error || "the animation couldn't be read");
+      const ra = {face: {anim: got.a}}, rb = {face: {anim: got.b}};
       // where the second Sim stands: facing the first that far in front of them, or (made in one space) on the same spot
       const pa = places[A.i], t = pa.turn || 0;
-      Object.assign(places[B.i], info[2] === "shared" ? {...pa} : {x: pa.x - info[2] * Math.sin(t), y: pa.y + info[2] * Math.cos(t), turn: t + Math.PI});
+      if (info[2] === "sofa" || info[2] === "bed") {   // on a piece: both from its first seat, or the middle of the bed
+        const it = pieceFor(info[2]), s0 = it.slots[0], s1 = it.slots[1];
+        const o = info[2] === "sofa" ? s0 : [(s0[0] + s1[0]) / 2, (s0[1] + s1[1]) / 2, 0, s0[3]];
+        const tt = it.place.turn || 0, c = Math.cos(tt), sn = Math.sin(tt);
+        const spot = {x: it.place.x + c * o[0] - sn * o[1], y: it.place.y + sn * o[0] + c * o[1], turn: tt + o[3]};
+        A.seat = B.seat = null;
+        Object.assign(places[A.i], spot); Object.assign(places[B.i], spot);
+      } else Object.assign(places[B.i], info[2] === "shared" ? {...pa} : {x: pa.x - info[2] * Math.sin(t), y: pa.y + info[2] * Math.cos(t), turn: t + Math.PI});
       A.busy = B.busy = false;
       if (closed) return;
       show();

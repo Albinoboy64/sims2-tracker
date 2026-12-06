@@ -710,6 +710,9 @@ class ServerTests(TempCase):
         self.assertEqual(self.req("GET", url % "0000a001" + "?body=whole&anim=growl")[0], 400)
         # 7.77: the game's furniture, by name only
         self.assertEqual(self.req("GET", "/api/face3d/object/spaceship.json")[0], 404)
+        # 7.78: two Sims' animations together: only the pairs face3d knows, and only Sims' ids
+        self.assertEqual(self.req("GET", "/api/face3d/1~N001/pair.json?pair=moonwalk&a=0000a001&b=0000a002")[0], 400)
+        self.assertEqual(self.req("GET", "/api/face3d/1~N001/pair.json?pair=hug&a=nope&b=0000a002")[0], 400)
 
     def test_live_data_from_the_bridge(self):
         """v6.75: /api/live matches the bridge's live.json to the stored Sims, and tells it which ties to follow."""

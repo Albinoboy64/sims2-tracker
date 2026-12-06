@@ -1984,7 +1984,7 @@ _LIMBS = [("l_upperarm", "l_forearm", "l_hand", "l_handcontrol0", "l_hand_ikpole
           ("r_thigh", "r_calf", "r_foot", "r_foot_ikctr", "r_foot_ikpole", None)]
 
 
-def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None):
+def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None, attach=None, world_out=None):
     """{bone number: (q, t)}, each bone's place in the room for this moment of the animation: the animated bones
     turned and moved as it says, then each arm and leg bent (two-bone inverse kinematics) so the hand or foot
     reaches its target, the elbow or knee towards its pole, the hand or foot turned as its target is (the feet's
@@ -2023,7 +2023,15 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None):
             continue   # this hand isn't held by its target now
         held = weight and weight.replace("control0", "control1")
         if held and anim["ik"].get(held) is not None and _key_at(anim["ik"][held], tick) >= 0.5:
-            continue   # (7.76) held by its second target (on the other Sim or an object): the arm's own keys stand
+            goal1 = goal.replace("control0", "control1")
+            if not (attach and goal1 in attach and goal1 in room):
+                continue   # (7.76) held by its second target (on the other Sim or an object): the arm's own keys stand
+            # (7.78) that target is on the other Sim (pair_frames found where): its keyed place is relative to it
+            aq, at = attach[goal1]
+            gq, gt = _qmul(aq, room[goal1][0]), [a + b for a, b in zip(_qrot(aq, room[goal1][1]), at)]
+            rot = goal1 + "rot"
+            _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], _qmul(gq, room[rot][0] if rot in room else _HAND_ROT))
+            continue
         gq, gt = where(goal)
         if "hand" in goal:
             # the hand takes its target's turn as it is: the target's own, then its "...rot" node's (-90 degrees about
@@ -2039,6 +2047,8 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None):
     W = _skeleton_world(sk, local)
     if locals_out is not None:   # (the photo studio: each bone's turn and place relative to its parent)
         locals_out.update(local)
+    if world_out is not None:   # (pair_frames: every node's place by name)
+        world_out.update(W)
     return {sk[n]["bone"]: W[n] for n in sk if sk[n]["bone"] is not None}
 
 
@@ -2341,10 +2351,28 @@ PAIRS = [("chat", "Chat", 0.62, "a2a-soc-gossip-gossiper-accept", "a2a-soc-gossi
          ("slap", "Slap", 0.56, "a2a-soc-fight-slap-slapper", "a2a-soc-fight-slap-slappee"),
          ("fight", "Start a fight", 0.56, "a2a-soc-fightattack-fighter-start", "a2a-soc-fightattack-fightee-start", (0.0, 0.62)),
          ("headlock", "Headlock", "shared", "a2a-soc-fightattack-fighter-loopheadlock", "a2a-soc-fightattack-fightee-loopheadlock", (0.15, 0.8)),
-         ("pillow", "Pillow fight", 0.48, "a2a-pillowfight-fighter-loop1", "a2a-pillowfight-fightee-loop1")]
+         ("pillow", "Pillow fight", 0.48, "a2a-pillowfight-fighter-loop1", "a2a-pillowfight-fightee-loop1"),
+         # (7.78) on furniture, made in one space with the piece: "sofa", both from the first seat of a sofa or
+         # loveseat (the first Sim towards the next seat); "bed", both from the middle of a double bed
+         ("sofacuddle", "Cuddle on the sofa", "sofa", "a2a-sofa-cuddler-mild-loop1", "a2a-sofa-cuddlee-mild-loop1"),
+         ("sofacuddle2", "Cuddle closely on the sofa", "sofa", "a2a-sofa-cuddler-intense-loop1", "a2a-sofa-cuddlee-intense-loop1"),
+         ("bedspoon", "Cuddle asleep in bed", "bed", "a2a-bed-sleep-side-trans-cuddler-loop", "a2a-bed-sleep-side-trans-cuddlee-loop"),
+         ("bedkiss", "Kiss in bed", "bed", "a2a-bed-cuddler-kiss-smooch", "a2a-bed-cuddlee-kiss-smooch"),
+         ("bedmakeout", "Make out in bed", "bed", "a2a-bed-cuddler-makeout-loop", "a2a-bed-cuddlee-makeout-loop")]
 # (a sixth value: the part of the loops played; the game's fight loops begin and end with both Sims sunk into its
 # cloud of dust, below the floor)
 PAIR_KEYS = [k for k, *_ in PAIRS]
+# The furniture pairs are laid over a pose (the game plays them on top of one): they key only some bones (a sofa
+# cuddle not the legs or hips, a bed's not the legs), the rest coming from sitting or lying on the piece
+PAIR_BASES = {"sofacuddle": "a-idle-outdoor-chairliving-deepbreath", "sofacuddle2": "a-idle-outdoor-chairliving-deepbreath",
+              "bedspoon": "a2o-bed-sleep-side-loop", "bedkiss": "a2o-bed-relax-loop-breathe", "bedmakeout": "a2o-bed-relax-loop-breathe"}
+
+
+def over_base(anim, base):
+    """anim laid over base: base's bones, targets and weights where anim has none of its own."""
+    if not base:
+        return anim
+    return dict(anim, bones={**base["bones"], **anim["bones"]}, ik={**base["ik"], **anim["ik"]})
 # Each Sim's half as an animation key ("pair-hug-a", "pair-hug-b"), played as ANIMS are
 PAIR_ANIMS = [("pair-%s-%s" % (p[0], r), p[1], [nm]) for p in PAIRS for r, nm in (("a", p[3]), ("b", p[4]))]
 PAIR_WINDOWS = {"pair-%s-%s" % (p[0], r): p[5] for p in PAIRS if len(p) > 5 for r in "ab"}
@@ -2392,6 +2420,83 @@ def anim_frames(sk, anim, turns=None):
             q, t = bones[n]
             data += list(q) + list(t)
     return {"fps": ANIM_FPS, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(anim, frames)}
+
+
+_ATTACH_TO = ("spine2", "neck", "l_clavicle", "r_clavicle", "head", "spine1", "spine0", "pelvis", "l_upperarm", "r_upperarm",
+              "l_forearm", "r_forearm", "l_hand", "r_hand")
+
+
+def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS):
+    """Both Sims' frames of a two-Sim animation (PAIRS), each as anim_frames gives one, worked out together (7.78):
+    a hand held by its second target ("handcontrol1") whose arm the animation doesn't key reaches for the other
+    Sim, where the game puts it at play time. Which of the other Sim's bones carries the target isn't in the
+    animation, so it's the first of _ATTACH_TO that keeps the target within the arm's reach all through (a hug's
+    hands on the back, a cuddle's arm round the shoulders); the target's keyed place is relative to that bone.
+    dist: PAIRS' third value (a number: the second Sim stands that far in front of the first, facing them; else
+    the two share one spot). Arms the animation keys keep their keys, as before."""
+    if isinstance(dist, (int, float)):
+        rel = ((0.0, 0.0, 1.0, 0.0), [0.0, float(dist), 0.0])   # B's frame in A's (turned half round), and A's in B's: the same
+    else:
+        rel = ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 0.0])
+    frames = max(1, int(round(min(anA["ticks"], anB["ticks"]) * fps / 1000)))
+    ticks = [f * 1000 / fps for f in range(frames)]
+    first = {}
+    for who, sk, an in (("a", skA, anA), ("b", skB, anB)):
+        ws = []
+        for t in ticks:
+            W = {}
+            pose_skeleton(sk, an, t, world_out=W)
+            ws.append(W)
+        first[who] = ws
+
+    def placed(q, t):
+        rq, rt = rel
+        return _qmul(rq, q), [a + b for a, b in zip(_qrot(rq, t), rt)]
+
+    def choose(who, sk, an, side):
+        """The other Sim's bone the hand's second target hangs from, or None (the arm keeps its keys)."""
+        w1 = side + "_handcontrol1_a"
+        if w1 not in an["ik"] or "rot" in an["bones"].get(side + "_upperarm", {}) or side + "_handcontrol1" not in an["bones"]:
+            return None
+        other = first["b" if who == "a" else "a"]
+        held = [k for k, t in enumerate(ticks) if _key_at(an["ik"][w1], t) >= 0.5]
+        if not held:
+            return None
+        arm = (math.dist(first[who][0][side + "_upperarm"][1], first[who][0][side + "_forearm"][1])
+               + math.dist(first[who][0][side + "_forearm"][1], first[who][0][side + "_hand"][1]))
+        best = None
+        for bone in _ATTACH_TO:
+            if bone not in other[0]:
+                continue
+            ok = 0
+            for k in held:
+                bq, bt = placed(*other[k][bone])
+                ch = an["bones"][side + "_handcontrol1"]
+                off = [_key_at(c, ticks[k]) for c in ch["pos"]] if "pos" in ch else [0.0, 0.0, 0.0]
+                target = [a + b for a, b in zip(_qrot(bq, off), bt)]
+                if math.dist(target, first[who][k][side + "_upperarm"][1]) <= arm * 1.02:
+                    ok += 1
+            if ok >= 0.9 * len(held):
+                return bone
+            if best is None or ok > best[0]:
+                best = (ok, bone)
+        return best[1] if best and best[0] else None
+
+    out = {}
+    for who, sk, an in (("a", skA, anA), ("b", skB, anB)):
+        other = first["b" if who == "a" else "a"]
+        sides = {side: choose(who, sk, an, side) for side in "lr"}
+        nums = sorted(b["bone"] for b in sk.values() if b["bone"] is not None)
+        data = []
+        for k, t in enumerate(ticks):
+            attach = {side + "_handcontrol1": placed(*other[k][bone]) for side, bone in sides.items() if bone}
+            bones = pose_skeleton(sk, an, t, attach=attach or None)
+            for n in nums:
+                q, tt = bones[n]
+                data += list(q) + list(tt)
+        out[who] = {"fps": fps, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(an, frames),
+                    "held": {side: bone for side, bone in sides.items() if bone}}
+    return out
 
 
 def morph_frames(anim, frames=None):
@@ -3504,6 +3609,7 @@ class Planner:
             want = {pat.format(a=a, s=x) + "_anim" for _, _, pats in STANCES + ANIMS for pat in pats for a in "pctae" for x in "fm"}
             want |= {pat + "_anim" for _, _, pats in PAIR_ANIMS + COUPLE_STANCES for pat in pats}
             want |= {pat + "_anim" for _, _, _, pats in OBJECT_POSES for pat in pats}
+            want |= {name + "_anim" for name in PAIR_BASES.values()}
             want |= {name + "_anim" for _, _, name in FACE_ANIMS}
             want |= {pat.format(l=x) + "_anim" for _, _, pats in PET_STANCES + PET_ANIMS for pat in pats for x in "dlfwk"}
             skels = set(SKELETONS.values()) | {x + "uskel_cres" for x in "dlfwk"}
@@ -3600,6 +3706,19 @@ class Planner:
                     cache[ck] = (sk, an)
                     break
         return cache[ck]
+
+    def pair(self, age_a, sex_a, age_b, sex_b, key):
+        """A two-Sim animation (PAIRS) for these two, both Sims' frames worked out together (pair_frames), or None
+        if either half doesn't play for them."""
+        entry = next((p for p in PAIRS if p[0] == key), None)
+        ga = self._anim(age_a, sex_a, "pair-%s-a" % key) if entry else None
+        gb = self._anim(age_b, sex_b, "pair-%s-b" % key) if entry else None
+        if not ga or not gb:
+            return None
+        base = self._body_res(PAIR_BASES[key] + "_anim", read_anim) if key in PAIR_BASES else None
+        if key in PAIR_BASES and not base:
+            return None
+        return pair_frames(ga[0], over_base(ga[1], base), gb[0], over_base(gb[1], base), entry[2])
 
     def face_anim(self, key):
         """One of FACE_ANIMS frame by frame (morph_frames, with "fps" and "frames"), or None if it can't be had."""

@@ -933,6 +933,20 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
         self.assertTrue(all(re.fullmatch(r"[a-z\-]{1,30}", k) for k in keys), "keys fit the server's address")
 
+    def test_two_sims_worked_out_together(self):
+        # 7.78: a furniture pair is laid over its base pose (its own bones win), and pair_frames gives both halves
+        base = {"bones": {"l_thigh": {"rot": "base"}, "l_calf": {"rot": "base"}}, "ik": {"x_a": 1}}
+        mine = {"bones": {"l_calf": {"rot": "mine"}}, "ik": {}, "ticks": 1000}
+        got = face3d.over_base(mine, base)
+        self.assertEqual((got["bones"]["l_thigh"]["rot"], got["bones"]["l_calf"]["rot"], got["ik"]), ("base", "mine", {"x_a": 1}))
+        self.assertIs(face3d.over_base(mine, None), mine)
+        sk = face3d.read_skeleton(self._skeleton(self.LEG))
+        an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.0)])])], ticks=1000))
+        out = face3d.pair_frames(sk, an, sk, an, 0.5)
+        self.assertEqual(sorted(out), ["a", "b"])
+        self.assertEqual((out["a"]["frames"], out["b"]["held"]), (30, {}), "30 frames a second; no held hands here")
+        self.assertTrue(set(face3d.PAIR_BASES) <= set(face3d.PAIR_KEYS))
+
     def test_furniture_read_from_the_games_files(self):
         # 7.77: a piece's seats are its "slot_<n>" transform nodes; its shape names its mesh, then (group, material)
         s7 = lambda t: bytes([len(t)]) + t
@@ -965,7 +979,7 @@ class Face3dTests(unittest.TestCase):
         # 7.76: each pair is two halves played as animations, standing face to face or (made in one space) on one spot
         self.assertEqual(len(face3d.PAIR_ANIM_KEYS), 2 * len(face3d.PAIRS))
         for key, label, dist, a, b, *window in face3d.PAIRS:
-            self.assertTrue(dist == "shared" or 0.3 <= dist <= 1.0, key)
+            self.assertTrue(dist in ("shared", "sofa", "bed") or 0.3 <= dist <= 1.0, key)
             self.assertTrue(a.startswith("a2a-") and b.startswith("a2a-"), key)
         self.assertEqual(face3d.COUPLE_STANCE_KEYS[:2], ["c-armonshoulder-a", "c-armonshoulder-b"])
         an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x11, [(0, 0.0), (1000, 1.0)])])],

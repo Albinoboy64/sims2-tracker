@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.77"
+VERSION = "7.78"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2106,6 +2106,9 @@ class Handler(BaseHTTPRequestHandler):
         planner = self._get_planner()
         if path == "/api/face3d/status":
             return self._send(200, self._planner_start(planner, "retry" in qs))
+        m = re.fullmatch(r"/api/face3d/([^/]{1,80})/pair\.json", path)
+        if m:   # (7.78) two Sims' animation together: ?a=<guid>&b=<guid>&pair=<face3d.PAIRS key>
+            return self._face3d_pair(planner, m.group(1), qs)
         m = re.fullmatch(r"/api/face3d/object/([a-z]{1,30})\.json", path)
         if m:   # (7.77) one of the game's pieces of furniture for the photo studio (face3d.OBJECTS)
             if m.group(1) not in face3d.OBJECT_KEYS:
@@ -2201,6 +2204,29 @@ class Handler(BaseHTTPRequestHandler):
     FACE3D_AGES = ("Young Adult", "Adult", "Elder")
     # (7.74) every life stage in the 3D faces view: its face3d age (0 toddler ... 4 elder, 5 baby)
     FACE3D_STAGE = {"Baby": 5, "Toddler": 0, "Child": 1, "Teen": 2, "Young Adult": 3, "Adult": 3, "Elder": 4}
+
+    def _face3d_pair(self, planner, hood_key, qs):
+        """Both Sims' frames of a two-Sim animation, worked out together (face3d.pair_frames), for the photo studio."""
+        hood = self._hood(hood_key)
+        if not hood:
+            return self._send(404, {"error": "no such neighbourhood"})
+        key, ga, gb = (qs.get(k, [""])[0] for k in ("pair", "a", "b"))
+        if key not in face3d.PAIR_KEYS or not re.fullmatch(r"[0-9a-f]{8}", ga or "") or not re.fullmatch(r"[0-9a-f]{8}", gb or ""):
+            return self._send(400, {"error": "bad request"})
+        sims = {s["guid"]: s for s in (self.store.hood(hood) or {}).get("sims", [])}
+        if ga not in sims or gb not in sims:
+            return self._send(404, {"error": "That Sim isn't in this neighbourhood any more."})
+        if planner.status() != "ready":
+            return self._send(200, {"error": "The game's 3D files aren't read yet."})
+        who = [(self.FACE3D_STAGE.get(sims[g].get("age")), "f" if sims[g].get("gender") == "Female" else "m") for g in (ga, gb)]
+        if any(age not in (2, 3, 4) for age, _ in who):
+            return self._send(200, {"error": "Interactions are for teens and older."})
+        try:
+            got = planner.pair(who[0][0], who[0][1], who[1][0], who[1][1], key)
+        except Exception as e:  # noqa: BLE001 - one odd animation shouldn't break the studio
+            log.warning("3D pair %s failed: %s", key, e)
+            got = None
+        return self._send(200, got if got else {"error": "The game's animation for that couldn't be read."})
 
     def _face3d_one(self, planner, hood_key, guid, qs):
         """One Sim's saved face for the 3D Faces view, at their own life stage (babies to elders)."""

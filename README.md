@@ -612,7 +612,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   **Furniture** adds the game's own pieces (a sofa, loveseat, armchair, dining chair and table, coffee table,
   double and single bed, a plant, floor lamp, bookcase, fireplace, stereo and rug): move and turn each one, and
   **On furniture** sits a Sim on a seat or lays them in bed (asleep on their back, or relaxing) as the game does.
-  Drag up and down to look down on them from above (a bed); Shift and drag moves up and down.
+  Drag up and down to look down on them from above (a bed); Shift and drag moves up and down. Since 7.78
+  **Together** has the game's cuddles on furniture once a sofa or loveseat, or a double bed, is in the scene:
+  cuddling on the sofa (gently or closely), cuddling asleep, kissing and making out in bed. Arms that hold the
+  other Sim (in a romantic hug, a slow dance, making out, a back rub, a headlock and the cuddles) now reach for
+  them instead of sticking out.
   **Reset pose** goes back to the body pose's start, **Undo** (or Ctrl+Z) steps back
   one change at a time, and **Save picture** keeps it in your Downloads folder.
   **Face animation** (in the bigger view) plays one of the game's own face
@@ -1490,6 +1494,13 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   nuexpressions loops and the facepose loops) are only these. Every life stage in 3D faces: a younger Sim is
   drawn from the face shapes the game stored for their age and their saved face for it ("buskel_cres" is the
   babies' skeleton).
+- Cuddles and held hands (7.78): the furniture pairs ("a2a-sofa-cuddler/cuddlee-...", "a2a-bed-...", in the
+  Objects packages) were made in one space with the piece, from a sofa's first seat or a double bed's middle, and
+  key only some bones (not a sofa cuddle's legs or hips): the game plays them over a sitting or lying pose, so
+  they're laid over one here (over_base). A hand held by its second target ("handcontrol1") whose arm the
+  animation doesn't key is placed on the other Sim at play time; which bone carries it isn't in the animation, so
+  both Sims are worked out together (pair_frames) and it's the first of the other Sim's upper back, neck,
+  collarbones, head... that keeps the keyed target within the arm's reach all through.
 - Furniture (7.77): the game's pieces are put together from their shapes in the Objects packages
   ("<name>_..._shpe": the mesh node, then (mesh group, material) pairs; shadows and opacity planes left out), with
   their materials' and textures' own resources there (read by name, the install index isn't needed). A piece's
