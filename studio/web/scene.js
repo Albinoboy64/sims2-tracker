@@ -110,7 +110,7 @@
       timeline: {...tl()}};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
-    return {...r, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
+    return {...r, keys: r.keys || [], place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
   };
   const put = (part, v) => {
     if (part === "items") {
@@ -123,7 +123,7 @@
       else { S.scene.items = v.map(it => ({...it, place: {...it.place}})); syncItems(); }
       return;
     }
-    if (part === "bg") { Object.assign(S.scene, v); return; }
+    if (part === "bg") { Object.assign(S.scene, v, {timeline: {...(v.timeline || tl())}}); return; }
     if (part === "sims") {
       S.scene.sims = v.sims.map(r => ({...r, place: {...r.place}, seat: r.seat && {...r.seat}}));
       S.actors = S.scene.sims.map(r => newActor(r));   // (their drawings come from the cache: nothing is fetched again)
@@ -1028,6 +1028,7 @@
   }
   async function autosave(force) {
     if (!S.open && !force) return;
+    if (S.playing?.timeline && !force) return;   // (mid-play the places move: kept once it stops)
     if (!S.scene) return;
     if (!S.scene.sims.length && !S.scene.items.length) {   // emptied on purpose: the old one mustn't come back
       if (S.lastAuto !== "empty") try { await api("/api/studio/autosave", {clear: true}); S.lastAuto = "empty"; } catch {}
@@ -1053,7 +1054,7 @@
     S.scene.items = S.scene.items.map(r => ({...r, place: {...r.place}}));
     S.actors = S.scene.sims.map(newActor);
     S.items = []; syncItems();
-    S.id = id; S.sel = []; S.done = []; S.undone = []; S.dirty = false; S.err = ""; S.lastAuto = JSON.stringify(doc);
+    S.id = id; S.sel = []; S.done = []; S.undone = []; S.dirty = false; S.err = ""; S.lastAuto = JSON.stringify(doc); S.time = 0;
     S.viewKey = "";
     shell();
     await refresh();
@@ -1198,9 +1199,9 @@
   const keysOf = i => simRec(i)?.keys || [];
   const ease = w => w * w * (3 - 2 * w);
   function poseAt(a, at) {
-    const keys = (a.rec.keys || []).filter(k => a.sk && k.q.length === a.sk.q.length);
+    const len = tl().len, keys = (a.rec.keys || []).filter(k => a.sk && k.q.length === a.sk.q.length && k.at <= len);   // (poses past a shortened end wait there)
     if (!keys.length) return null;
-    const len = tl().len, loop = tl().loop && keys.length > 1;
+    const loop = tl().loop && keys.length > 1;
     let k0 = keys[keys.length - 1], k1 = keys[0], w = 0;
     if (keys.length === 1 || (!loop && at <= keys[0].at)) { k0 = k1 = keys[0]; }
     else if (!loop && at >= k0.at) { k1 = k0; }
@@ -1244,12 +1245,15 @@
     if (got) Object.assign(a.rec.place, got.place);
     const look = a.rec.look ? looking({...a, sk}) : sk;
     sk = look;
-    if (alive && !isPet(a)) breathe(sk, at, (a.blinks?.seed || 0) % 1);
-    S.view.poseActor(a.slot, M.bonesOf(sk, M.world(sk)));
+    a.blinks ||= {seed: Math.random() * 1000};
+    if (alive && !isPet(a)) breathe(sk, at, a.blinks.seed % 1);
+    const bones = M.bonesOf(sk, M.world(sk));
+    S.view.poseActor(a.slot, bones);
     const w = faceWeights(a) || {};
     const bl = alive && !isPet(a) ? blinkAt(a, at) : 0;
-    S.view.express(bl ? {...w, l_eye: Math.max(w.l_eye || 0, bl), r_eye: Math.max(w.r_eye || 0, bl)} : (faceWeights(a) || null), a.slot);
-    a.shown = {sk};
+    const face = bl ? {...w, l_eye: Math.max(w.l_eye || 0, bl), r_eye: Math.max(w.r_eye || 0, bl)} : (faceWeights(a) || null);
+    S.view.express(face, a.slot);
+    a.shown = {sk, bones, face};   // (as a pair animation's: Photo draws what's shown)
   }
   // moving the time along by hand: the Sims with poses on the timeline take that moment's pose, ready to change
   function scrub(at) {
@@ -1266,6 +1270,7 @@
     if (!S.view || S.playing) return;
     const len = tl().len, alive = tl().alive, who = S.actors.filter(a => a.slot !== undefined && a.sk);
     const me = S.playing = {who, raf: 0, timeline: true, record: null};
+    if (!record && !tl().loop && S.time >= len - 0.01) S.time = 0;   // (played to the end: from the start again)
     const start = performance.now() - (record ? 0 : S.time * 1000);
     if (record) {
       try {
@@ -1281,7 +1286,7 @@
           toast("Saved to your Downloads folder");
         };
         rec.start(); me.record = rec;
-      } catch (e) { S.playing = null; S.err = `Couldn't record a video: ${(e.message || "this window can't").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+      } catch (e) { S.playing = null; S.err = typeof MediaRecorder === "undefined" ? "Couldn't record a video: this window can't record one. Photo still works." : `Couldn't record a video: ${(e.message || "the recording didn't start").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
     }
     const tick = now => {
       if (S.playing !== me || !S.open || !S.view) return;
@@ -1303,8 +1308,9 @@
     const si = selSims().length ? selSims() : S.actors.map((_, i) => i).filter(i => keysOf(i).length);
     if (!si.length) return toast("Select the Sims to give a pose at this moment.");
     const at = Math.round(S.time * 100) / 100;
-    if (keysOf(si[0]).length >= 30 && !keysOf(si[0]).some(k => Math.abs(k.at - at) < 0.05)) return toast("A Sim can have up to 30 poses on the timeline.", true);
-    if (S.scene.sims.reduce((n, r) => n + (r.keys || []).length, 0) + si.length > 200) return toast("A scene can have up to 200 poses on its timeline.", true);
+    const adds = si.filter(i => !keysOf(i).some(k => Math.abs(k.at - at) < 0.05));   // (the rest only change a pose they have)
+    if (adds.some(i => keysOf(i).length >= 30)) return toast("A Sim can have up to 30 poses on the timeline.", true);
+    if (S.scene.sims.reduce((n, r) => n + (r.keys || []).length, 0) + adds.length > 200) return toast("A scene can have up to 200 poses on its timeline.", true);
     await change(si.map(i => "s" + i), () => {
       for (const i of si) {
         const a = act(i), r = simRec(i);
@@ -1332,7 +1338,7 @@
       const o = $("#scTimeNow"); if (o) o.textContent = fmt(S.time);
       return;
     }
-    const si = selSims(), shownKeys = (si.length ? si : S.actors.map((_, i) => i)).flatMap(i => keysOf(i).map(k => k.at));
+    const si = selSims(), shownKeys = (si.length ? si : S.actors.map((_, i) => i)).flatMap(i => keysOf(i).map(k => k.at)).filter(at => at <= T.len);
     const here = shownKeys.some(at => Math.abs(at - S.time) < 0.05);
     el.innerHTML = `<button type="button" class="btn small primary" id="scTPlay"${S.playing && !playing ? " disabled" : ""}>${playing ? "Stop" : "Play"}</button>`
       + `<div class="sc-tline"><input type="range" id="scTimeAt" min="0" max="${T.len}" step="0.05" value="${S.time}" aria-label="Moment on the timeline"${playing ? " disabled" : ""}>`
@@ -1341,8 +1347,8 @@
       + `<button type="button" class="btn small" id="scTKey" title="Keep the selected Sims' pose at this moment"${playing ? " disabled" : ""}>${here ? "Change this pose" : "Pose here"}</button>`
       + `<button type="button" class="btn small" id="scTDrop" title="Take this moment's pose off the timeline"${here && !playing ? "" : " disabled"}>Remove pose</button>`
       + `<label class="sc-tfield">Length <select id="scTLen"${playing ? " disabled" : ""}>${LENGTHS.map(n => `<option value="${n}"${n === T.len ? " selected" : ""}>${n} s</option>`).join("")}</select></label>`
-      + `<label class="sc-check"><input type="checkbox" id="scTLoop"${T.loop ? " checked" : ""}> Loop</label>`
-      + `<label class="sc-check" title="Breathing and blinking while it plays"><input type="checkbox" id="scTAlive"${T.alive ? " checked" : ""}> Alive</label>`
+      + `<label class="sc-check"><input type="checkbox" id="scTLoop"${T.loop ? " checked" : ""}${playing ? " disabled" : ""}> Loop</label>`
+      + `<label class="sc-check" title="Breathing and blinking while it plays"><input type="checkbox" id="scTAlive"${T.alive ? " checked" : ""}${playing ? " disabled" : ""}> Alive</label>`
       + `<button type="button" class="btn small" id="scTRec" title="Play it once and save it as a video"${S.playing ? " disabled" : ""}>Record a video</button>`;
   }
 
@@ -1900,7 +1906,7 @@
           if (t.id === "scTLoop") T.loop = t.checked;
           if (t.id === "scTAlive") T.alive = t.checked;
         });
-        return timeBar();
+        return scrub(S.time);
       }
       if (t.id === "scBg") {
         const v = t.value;
