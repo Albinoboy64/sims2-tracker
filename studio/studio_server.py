@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.16"
+VERSION = "0.17"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -652,8 +652,20 @@ def sim_at_age(h, hood_key, guid, qs):
         return h._send(200, {"error": "The game hasn't saved a 3D face for this Sim yet."})
     own = AGES.get("Adult" if sim.get("age") == "Young Adult" else sim.get("age"))
     try:
+        wear, whair = _wear_args(qs)
+    except Bad:
+        return h._send(400, {"error": "bad request"})
+    try:
         out = planner.sim_face(f, dict(sim.get("genes") or {}), outfit, oseed, "", whole=True, stance=stance, studio=True,
                                age=None if age == own and age in (3, 4) else age, other_age=age != own)
+        if wear or whair:
+            sex = {"Female": "f", "Male": "m"}.get(sim.get("gender"), "f")
+            m = re.search(r"face-s(\d)", ((out.get("face") or {}).get("tex") or [""])[0] or "")
+            tone = int(m.group(1)) if m else face3d.SKIN_NUM.get(((sim.get("genes") or {}).get("skin") or ["Medium"])[0], 2)
+            out = wear_on(planner, os.path.dirname(os.path.dirname(hood_dir)), out, age, sex, stance, wear, whair,
+                          tone=tone, skin_guid=face3d.character_info(f).get("skin_guid", ""))
+    except Bad as e:
+        return h._send(200, {"error": "Couldn't put that on them: %s. Try another." % e})
     except ValueError as e:
         return h._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't draw this Sim at that age: part of their saved face couldn't be read."})
     except Exception:  # noqa: BLE001 - one odd save or pack file shouldn't break the Studio
@@ -760,7 +772,7 @@ def _pose(v):
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
 SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
-            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound", "motion", "photo")
+            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound", "motion", "photo", "wear")
 # (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
@@ -823,7 +835,7 @@ def check_scene(s):
                          "age": _text(x.get("age"), 10, "|".join(AGES)),
                          "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid")),
                          "keys": _keys(x.get("keys")), "sound": _sim_sound(x.get("sound")),
-                         "motion": _motion(x.get("motion")), "photo": _text(x.get("photo"), 16, r"[0-9a-f]{16}")})
+                         "motion": _motion(x.get("motion")), "photo": _text(x.get("photo"), 16, r"[0-9a-f]{16}"), "wear": _wear(x.get("wear"))})
     if sum(len(x["keys"]) for x in out_sims) > MAX_SCENE_KEYS:
         raise Bad("the scene has too many poses on its timeline")
     if sum(len(x["motion"]["q"]) for x in out_sims if x["motion"]) > MAX_SCENE_MOTION:
@@ -949,6 +961,16 @@ def _motion(v):
             raise Bad("a number in the scene's copied movement is out of range")
     return {"at": _num(v.get("at", 0), 0, 60), "fps": fps, "bones": list(bones), "q": list(q), "lift": list(lift), "turn": list(turn),
             "name": _text(v.get("name"), 120), "src": _text(v.get("src"), 200)}
+
+
+def _wear(v):
+    """What a Sim was given to wear in Scene (step 12a): {outfit, hair}, each a key of the game's index, or None."""
+    if v is None:
+        return None
+    v = _dict(v, ("outfit", "hair", "oname", "hname"), "clothes")
+    out = {"outfit": _text(v.get("outfit"), 17, WEAR_KEY), "hair": _text(v.get("hair"), 17, WEAR_KEY),
+           "oname": _text(v.get("oname"), 120), "hname": _text(v.get("hname"), 120)}
+    return out if out["outfit"] or out["hair"] else None
 
 
 def _sim_sound(v):
@@ -1452,6 +1474,9 @@ WHATS_NEW = [
     ["0.16", ["A Sim from a photo: the game's own face sliders fitted to a face photo, with skin, eye and hair colour read from it.",
               "Change any slider or colour, save them in My photo Sims, and put them in a scene at any age.",
               "The photo isn't kept, and nothing is added to the game yet."]],
+    ["0.17", ["Try on: any installed outfit or hairstyle on a Sim in Scene, the game's and your custom content.",
+              "Custom content is listed first, with what the custom content checker found in its file.",
+              "What they're wearing is kept with the scene; Their own puts their own clothes back."]],
 ]
 
 
@@ -1570,6 +1595,110 @@ def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0):
     return {names[k]: round(w[i], 4) for i, k in enumerate(use) if abs(w[i]) >= 1e-4}
 
 
+# ---------------------------------------------------------------- your mod collection (step 12a, read only)
+# Every outfit and hairstyle the tracker's 3D index knows (the game's and the Downloads folder's), for one age and
+# sex, to try on a Sim in Scene: worn by the same code that dresses Sims (face3d's body and hair), under its lock.
+WEAR_KEY = r"[0-9a-f]{8}:[0-9a-f]{8}"
+
+
+def _is_cc(planner, pi):
+    return isinstance(pi, int) and pi >= planner.install.idx.get("cc_from", 1 << 30)
+
+
+def _cc_file(planner, pi, downloads=None):
+    """A custom content file's name inside the Downloads folder, as the custom content checker names it (the game's
+    files: "")."""
+    pkgs = planner.install.idx.get("pkgs") or []
+    if not _is_cc(planner, pi) or not 0 <= pi < len(pkgs):
+        return ""
+    p = os.path.normpath(pkgs[pi])
+    if downloads:
+        try:
+            rel = os.path.relpath(p, os.path.normpath(downloads))
+            if not rel.startswith(".."):
+                return rel.replace("/", "\\")
+        except ValueError:   # (another drive)
+            pass
+    return os.path.basename(p)
+
+
+def wardrobe(planner, age, sex, kind, downloads=None):
+    """[[key, name, file]] of what a Sim of this age and sex can wear: kind "outfit" (whole outfits and tops, every
+    category, as Create-a-Sim offers them) or "hair". file: the custom content file it's in ("" for the game's)."""
+    import face3d
+    idx = planner.install.idx
+    out = []
+    if kind == "outfit":
+        seen = set()
+        for cat in face3d.OUTFIT_CATS:
+            for k in planner.outfit_choices(age, sex, cat):
+                if k not in seen:
+                    seen.add(k)
+                    v = idx["outfits"][k]
+                    out.append([k, v[0], _cc_file(planner, v[1], downloads)])
+    else:
+        bit = face3d.AGE_BITS.get(age, 8)
+        for p in planner._hair_db()["parts"]:
+            if p["sex"] in (sex, "u") and p["ages"] & bit and not p["name"].startswith("casie_"):
+                out.append([p["key"], p["name"], _cc_file(planner, idx["gzps"][p["key"]][1], downloads)])
+    once = {}
+    for x in out:   # (the same part in several packs: listed once, from the first)
+        once.setdefault((x[1], x[2]), x)
+    return sorted(once.values(), key=lambda x: (not x[2], x[1]))   # (custom content first)
+
+
+def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid=""):
+    """The Sim in out (sim_face's or photo_face's) wearing this outfit or hairstyle instead (keys from wardrobe).
+    tone, skin_guid: their skin, as sim_face had it (a custom skin's body under the clothes)."""
+    import face3d
+    face = out.get("face") or {}
+    if tone is None:
+        m = re.search(r"face-s(\d)", (face.get("tex") or [""])[0] or "")
+        tone = int(m.group(1)) if m else 2
+    bit = face3d.AGE_BITS.get(age, 8)
+    with planner.__dict__.setdefault("_work", threading.Lock()):
+        if outfit and not any(outfit in planner.outfit_choices(age, sex, c) for c in face3d.OUTFIT_CATS):
+            raise Bad("it isn't made for their age and sex")
+        if hair:
+            p = planner._hair_db()["by_key"].get(hair)
+            if not p or p["sex"] not in (sex, "u") or not p["ages"] & bit or p["name"].startswith("casie_"):
+                raise Bad("it isn't made for their age and sex")
+        try:
+            planner._whole, planner._studio, planner._anim_key, planner._partner_age = True, True, "", None
+            planner._stance_key = stance if stance in face3d.STANCE_KEYS + face3d.OBJECT_POSE_KEYS else ""
+            planner._turns = planner._head_turns = None
+            planner._turns = planner._pose_turns(age, sex, None)
+            rig, _ = planner.rig(game)
+            href = ((rig or {}).get("heads") or {}).get((age, sex)) or planner.model.head(age, sex)
+            if outfit:
+                body = planner.body(outfit, age, sex, tone, href, skin_guid or "")
+                if not body:
+                    raise Bad("its file couldn't be read")
+                body["own"] = False
+                face["body"] = body
+            if hair:
+                was = (face.get("hair") or {}).get("more")
+                got = planner._hair_entry(hair, planner.install.idx["gzps"][hair][0], scalp=face3d.scalp_texture(age, sex, tone), own=True)   # (the part's key, then its name, as _parent_face asks)
+                if not got:
+                    raise Bad("its file couldn't be read")
+                if was:
+                    got.setdefault("more", []).extend(was)   # (a beard or moustache stays)
+                face["hair"] = got
+        finally:
+            planner._whole, planner._studio, planner._anim_key, planner._partner_age = False, False, "", None
+            planner._turns = planner._head_turns = None
+    return face3d._drop_private(out)
+
+
+def _wear_args(qs):
+    """(outfit key or None, hair key or None) from a request; Bad if they aren't keys."""
+    o, hk = qs.get("wear", [""])[0], qs.get("whair", [""])[0]
+    for k in (o, hk):
+        if k and not re.fullmatch(WEAR_KEY, k):
+            raise Bad("bad request")
+    return o or None, hk or None
+
+
 def _game_of(h, hood_key):
     """The game's save folder for a neighbourhood (where its Downloads and the rig are found), or None."""
     hood = h._hood(hood_key) if hood_key else None
@@ -1633,6 +1762,21 @@ def handle_get(h, path, qs):
             return h._send(200, _scenes(h).picture(qs.get("id", [""])[0]), "image/jpeg")
         if path == "/api/studio/poses":
             return h._send(200, _scenes(h).poses())
+        if path == "/api/studio/wardrobe.json":   # (what an age and sex can wear: the game's and custom content)
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            age, sex, kind = AGES.get(qs.get("age", [""])[0]), qs.get("sex", [""])[0], qs.get("kind", [""])[0]
+            if age is None or sex not in ("f", "m") or kind not in ("outfit", "hair"):
+                raise Bad("bad request")
+            game = _game_of(h, qs.get("hood", [""])[0])
+            if not game:
+                return h._send(404, {"error": "no such neighbourhood"})
+            downloads = os.path.join(game, "Downloads")
+            with planner.__dict__.setdefault("_work", threading.Lock()):   # (that game folder's custom content, as sim_face reads it)
+                planner.install.ready(downloads)
+                items = wardrobe(planner, age, sex, kind, downloads)
+            return h._send(200, {"items": items})
         if path == "/api/studio/photo/sliders.json":   # (Create-a-Sim's sliders the fit uses, by name)
             planner = h._get_planner()
             if planner.status() != "ready":
@@ -1666,7 +1810,16 @@ def handle_get(h, path, qs):
             if age is None or stance not in [""] + face3d.STANCE_KEYS + face3d.OBJECT_POSE_KEYS:
                 raise Bad("bad request")
             try:
-                return h._send(200, photo_face(planner, game, spec, qs.get("outfit", ["everyday"])[0], oseed, stance, age, whole=qs.get("view", [""])[0] != "face"))
+                wear, whair = _wear_args(qs)
+                out = photo_face(planner, game, spec, qs.get("outfit", ["everyday"])[0], oseed, stance, age, whole=qs.get("view", [""])[0] != "face")
+                if wear or whair:
+                    try:
+                        out = wear_on(planner, game, out, age, spec["sex"], stance, wear, whair, tone=spec["tone"])
+                    except Bad as e:
+                        return h._send(200, {"error": "Couldn't put that on them: %s. Try another." % e})
+                    except Exception:  # noqa: BLE001 - an odd custom content file shouldn't break the Studio
+                        return h._send(200, {"error": "Couldn't put that on them: its file couldn't be read. Try another."})
+                return h._send(200, out)
             except ValueError as e:
                 return h._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't draw that photo Sim: part of the game's face files couldn't be read."})
         if path == "/api/studio/video":
@@ -1775,5 +1928,5 @@ def handle_post(h, path, body):
     return h._send(404, {"error": "not found"})
 
 
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json"]
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json"]
 POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]

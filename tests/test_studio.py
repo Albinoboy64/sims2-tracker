@@ -498,6 +498,44 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.photo_fit(Planner(), "f", bad_rows, bad_d)
 
+    def test_your_mod_collection(self):
+        # what an age and sex can wear, the game's and custom content (first, with its file from Downloads on)
+        dl = os.path.join("C:" + os.sep, "Users", "x", "Documents", "EA Games", "The Sims 2", "Downloads")
+        class Install:
+            idx = {"pkgs": [os.path.join("C:" + os.sep, "Game", "Skins.package"), os.path.join(dl, "Tops", "MyTop.package")], "cc_from": 1,
+                   "outfits": {"00000001:00000001": ["afbodyjeans_blue", 0, 8, 1, 1, 8, 0], "00000002:00000002": ["afbodymytop_red", 1, 8, 1, 1, 8, 0],
+                               "00000003:00000003": ["cubodytee_red", 0, 2, 3, 1, 8, 0]},
+                   "gzps": {"00000004:00000004": ["afhairbob_brown", 0], "00000005:00000005": ["afhairmine_red", 1]}}
+        class Planner:
+            install = Install()
+            def outfit_choices(self, age, sex, cat):
+                return ["00000001:00000001", "00000002:00000002"] if (age, sex, cat) == (3, "f", "everyday") else []
+            def _hair_db(self):
+                parts = [{"key": "00000004:00000004", "name": "afhairbob_brown", "sex": "f", "ages": 8 | 64},
+                         {"key": "00000005:00000005", "name": "afhairmine_red", "sex": "f", "ages": 8 | 64}]
+                return {"parts": parts, "by_key": {p["key"]: p for p in parts}}
+        got = studio.wardrobe(Planner(), 3, "f", "outfit", dl)
+        self.assertEqual(got, [["00000002:00000002", "afbodymytop_red", "Tops\MyTop.package"], ["00000001:00000001", "afbodyjeans_blue", ""]])
+        self.assertEqual([x[0] for x in studio.wardrobe(Planner(), 3, "f", "hair")], ["00000005:00000005", "00000004:00000004"])
+        self.assertEqual(studio.wardrobe(Planner(), 3, "f", "outfit")[0][2], "MyTop.package")   # (no Downloads folder given: its name alone)
+        self.assertEqual(studio.wardrobe(Planner(), 1, "f", "hair"), [])   # (adult hair isn't for children)
+        # what they wear can't be something they can't (a child's top on an adult, a hairstyle of the other sex)
+        for outfit, hair in (("00000003:00000003", None), ("ffffffff:ffffffff", None), (None, "ffffffff:ffffffff")):
+            with self.subTest(outfit=outfit, hair=hair):
+                with self.assertRaises(studio.Bad):
+                    studio.wear_on(Planner(), "", {"face": {"tex": ["t-afface-s2"]}}, 3, "f", "", outfit, hair)
+        sc = a_scene()
+        sc["sims"][0]["wear"] = {"outfit": "2c17b74a:52aeb41a", "oname": "afbodydressformallong_whitewedding_clone"}
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["wear"]["outfit"], "2c17b74a:52aeb41a")
+        sc["sims"][0]["wear"] = {}
+        self.assertIsNone(studio.check_scene(sc)["sims"][0]["wear"])
+        for bad in ({"outfit": "../x"}, {"hair": "2c17b74a"}, {"outfit": "2c17b74a:52aeb41a", "colour": "red"}, "2c17b74a:52aeb41a"):
+            with self.subTest(bad=bad):
+                sc2 = a_scene()
+                sc2["sims"][0]["wear"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
+
     def test_own_sounds(self):
         wav = a_wav()
         got = self.sc.save_sound(base64.b64encode(wav).decode(), "  My voice  ")
@@ -752,6 +790,9 @@ class StudioRoutes(TempCase):
         self.assertEqual(self.req("POST", "/api/studio/photosim/delete", {"id": got["id"]})[0], 200)
         self.assertEqual(self.req("POST", "/api/studio/photosim/delete", {"id": got["id"]})[0], 400)
         self.assertEqual(self.req("GET", "/api/studio/photo/sliders.json")[0], 200)
+        for q in ("age=Adult&sex=x&kind=outfit", "age=Old&sex=f&kind=outfit", "age=Adult&sex=f&kind=shoes"):
+            with self.subTest(q=q):
+                self.assertIn(self.req("GET", "/api/studio/wardrobe.json?" + q)[0], (200, 400))   # (no 3D files in the test game: an answer, never a crash)
         self.assertIn(self.req("GET", "/api/studio/photo/face.json?hood=nowhere&spec=" + "%5B" * 5000)[0], (200, 400, 404))   # (deeply nested: refused, no crash)
 
     def test_photo_sims_limit(self):

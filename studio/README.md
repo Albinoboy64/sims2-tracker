@@ -16,6 +16,14 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.17** (step 12a, your mod collection, read only): Try on, for a Sim in Scene: every outfit (whole outfits and tops,
+  every category Create-a-Sim offers) and hairstyle the tracker's 3D index knows for their age and sex, the game's and
+  the Downloads folder's (custom content first, its file named, with what the custom content checker last found in
+  that file); worn by the same code that dresses Sims (face3d's body and hair), so what shows is what the tracker can
+  read. Kept with the scene (`wear`: the part's key and name); Other outfits and Their own put a game outfit back. A
+  couple pose keeps the Sim's own clothes (its route is the tracker's). Names are the game's part names, tidied
+  (Create-a-Sim's display names are in its catalogue strings, not read yet). Making, recolouring and editing items
+  (12b-12f) wait for the plan's gates G-g to G-i: each kind needs an in-game test before anything is written.
 - **0.16** (step 11, a Sim from a photo, the parts that need no game test): a photo is looked at in the page by
   MediaPipe's Face Landmarker (the face model, 3.7 MB, Apache 2.0, in `studio\vendor\mediapipe`); 478 face points. The same
   model is run on the game's plain head, drawn front on in software (no 3D context), which ties its points to the

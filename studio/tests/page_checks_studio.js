@@ -330,6 +330,18 @@
       await closeScene();
     });
 
+    await check("Studio: Try on lists clothes and hair, and says why when it can't", async () => {
+      await Studio.scene({guids: [sim("Arthur").guid]});
+      await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 1, "Arthur in the scene");
+      StudioScene.wardrobeDialog(0);
+      await until(() => q("[data-ward-kind=outfit]") && q("[data-ward-kind=hair]") && q("#scWardCC"), "Clothes, Hair and Only custom content");
+      await until(() => /Couldn.t list them|Wear|Nothing matches|No custom/.test(q("#scWardList").textContent), "a list or why not", 15000);
+      q("[data-ward-kind=hair]").click();
+      await until(() => q("[data-ward-kind=hair]").classList.contains("on"), "Hair chosen");
+      q("#scDialog [data-sc-dlg-close]").click();
+      await closeScene();
+    });
+
     await check("Studio: a dining set and a room are offered", async () => {
       // (the room's floors and walls come from the game's files, which these checks don't read: only the offer)
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");

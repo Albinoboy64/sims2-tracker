@@ -110,7 +110,7 @@
       timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}}))};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
-    return {...r, keys: r.keys || [], sound: r.sound || null, motion: r.motion || null, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
+    return {...r, keys: r.keys || [], sound: r.sound || null, motion: r.motion || null, wear: r.wear || null, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
   };
   const put = (part, v) => {
     if (part === "items") {
@@ -190,7 +190,7 @@
   const stageCache = new Map();
   const whoOf = g => simsByGuid().get(g) || (data.pets || []).find(p => p.guid === g) || null;
   const newActor = rec => ({rec, sim: whoOf(rec.guid), stage: null, start: null, sk: null, loaded: "", busy: false, err: "", slot: undefined, pending: rec.pose || null});
-  const loadKey = r => `${r.stance}|${r.with}|${r.outfit || ""}|${r.oseed || 0}|${r.age || ""}|${r.kid ? JSON.stringify(r.kid) : ""}`;
+  const loadKey = r => `${r.stance}|${r.with}|${r.outfit || ""}|${r.oseed || 0}|${r.age || ""}|${r.kid ? JSON.stringify(r.kid) : ""}|${r.wear ? JSON.stringify(r.wear) : ""}`;
   const AGES = ["Toddler", "Child", "Teen", "Adult", "Elder"];   // (G5: any of these; Scene draws from toddler up)
   const faceQuery = r => new URLSearchParams({outfit: r.outfit || "everyday", oseed: r.oseed || 0, pose: ""});   // (the outfit and seed, as Faces asks for them)
   async function ready3d() {   // the very first time, the game's 3D files are read once (a few minutes)
@@ -271,8 +271,9 @@
       const useKey = /^u-/.test(r.stance || "") ? r.stance : "";   // (step 4b) one of Studio's own poses: its skeleton comes from Studio's route
       if (r.stance && !useKey) q.set("stance", r.stance);
       if (mate) q.set("with", mate);
-      const ck = `${S.scene.hood}|${a.sim.guid}|${q}|${r.age || ""}`;
-      const url = r.age ? `/api/studio/sim/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${q}&age=${encodeURIComponent(r.age)}`
+      const wq = mate ? "" : wearQuery(r), own = a.sim.age === "Young Adult" ? "Adult" : a.sim.age;
+      const ck = `${S.scene.hood}|${a.sim.guid}|${q}|${r.age || ""}|${wq}`;
+      const url = r.age || wq ? `/api/studio/sim/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${q}&age=${encodeURIComponent(r.age || own)}${wq}`
         : `/api/face3d/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${q}`;
       const got = stageCache.get(ck) || await api(url);
       if (got?.error) throw new Error(got.error);
@@ -1869,6 +1870,84 @@
     return bufs;
   }
 
+  // ---------------------------------------------------------------- Try on (step 12a: your mod collection, read only)
+  // Every outfit and hairstyle installed for the Sim's age and sex, the game's and your Downloads folder's (custom
+  // content first, with what the custom content checker found in its file); one tried on is kept with the scene.
+  const WARD = {lists: new Map(), cc: null};
+  const wearQuery = r => r.wear ? `${r.wear.outfit ? "&wear=" + r.wear.outfit : ""}${r.wear.hair ? "&whair=" + r.wear.hair : ""}` : "";
+  // the game's part names a little plainer: "afbodydressformallong_whitewedding" -> "Dressformallong, whitewedding"
+  const wearName = n => {
+    const m = String(n).replace(/^casie_/, "").replace(/_clone$/, "").match(/^[a-z][mfu](?:body|top|bottom|hair)?(.*?)(?:_([a-z0-9]+))?$/);
+    const stem = (m?.[1] || n).replace(/_/g, " ").trim() || n, col = m?.[2];
+    return stem.charAt(0).toUpperCase() + stem.slice(1) + (col ? ", " + col : "");
+  };
+  async function ccFindings() {   // (the last check of this game folder's Downloads: {file: [finding...]})
+    if (WARD.cc && WARD.ccHood === S.scene.hood) return WARD.cc;
+    const by = {};
+    WARD.ccHood = S.scene.hood;
+    try {
+      const got = await api(`/api/ccscan?instance=${parseInt(S.scene.hood, 10)}`);
+      for (const f of got.report?.findings || []) for (const file of f.files || []) (by[String(file).replace(/\//g, "\\").toLowerCase()] ||= []).push(f);
+      WARD.checked = !!got.report;
+    } catch {}
+    return (WARD.cc = by);
+  }
+  function wardrobeDialog(i) {
+    const a = act(i), r = simRec(i);
+    if (!a?.sim) return;
+    const age = r.age || (a.sim.age === "Young Adult" ? "Adult" : a.sim.age), sex = a.sim.gender === "Male" ? "m" : "f";
+    let kind = store.get("scWardKind", "outfit"), only = false, find = "";
+    dialog(`Try on: ${esc(a.sim.first || r.name || "this Sim")}`,
+      `<div class="sc-seg" role="tablist" aria-label="What to try on"><button type="button" class="chip-btn" data-ward-kind="outfit" role="tab">Clothes</button><button type="button" class="chip-btn" data-ward-kind="hair" role="tab">Hair</button></div>`
+      + `<div class="sc-mvrow">${field("Find", `<input type="search" id="scWardFind" maxlength="60" placeholder="Part of a name">`)}</div>`
+      + `<label class="sc-check"><input type="checkbox" id="scWardCC"> Only custom content</label>`
+      + `<div id="scWardList" class="sc-sndlist"><p class="hint">Loading…</p></div>`
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scWardOwn"${r.wear ? "" : " disabled"}>Their own</button></div>`
+      + `<p class="hint">Custom content is from your Downloads folder; what the custom content checker found is shown beside it.</p>`, box => {
+      const list = box.querySelector("#scWardList");
+      const draw = async () => {
+        box.querySelectorAll("[data-ward-kind]").forEach(b => { const on = b.dataset.wardKind === kind; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+        const lk = `${S.scene.hood}|${age}|${sex}|${kind}`;
+        let items = WARD.lists.get(lk);
+        if (!items) {
+          try { const got = await api(`/api/studio/wardrobe.json?hood=${encodeURIComponent(S.scene.hood)}&age=${encodeURIComponent(age)}&sex=${sex}&kind=${kind}`); if (got.error) throw new Error(got.error); items = got.items || []; WARD.lists.set(lk, items); }
+          catch (e) { list.innerHTML = `<p class="err">Couldn't list them: ${esc(why(e))}. Try again.</p>`; return; }
+        }
+        const cc = await ccFindings(), f = find.toLowerCase(), cur = kind === "outfit" ? r.wear?.outfit : r.wear?.hair;
+        const shown = items.filter(([, name, file]) => (!only || file) && (!f || wearName(name).toLowerCase().includes(f) || name.toLowerCase().includes(f) || file.toLowerCase().includes(f))).slice(0, 300);
+        list.innerHTML = shown.length ? shown.map(([key, name, file]) => {
+          const finds = file ? cc[file.toLowerCase()] || [] : [];
+          const said = finds.slice(0, 2).map(x => `${x.level === "problem" ? "Problem" : "Note"}: ${esc(String(x.detail || "").slice(0, 160))}`).join("; ");
+          return `<div class="sc-sndrow${key === cur ? " on" : ""}"><span title="${esc(name)}">${esc(wearName(name))}${file ? `<small class="sc-wardfile">${esc(file)}${said ? " · " + said : WARD.checked ? " · nothing found in the last check" : ""}</small>` : ""}</span>`
+            + `<button type="button" class="btn small${key === cur ? "" : " primary"}" data-ward-wear="${key}" data-ward-name="${esc(name)}"${key === cur ? " disabled" : ""}>${key === cur ? "Wearing" : "Wear"}</button></div>`;
+        }).join("") + (items.length > 300 && shown.length === 300 ? `<p class="hint">The first 300 shown; type part of a name to find others.</p>` : "")
+          : `<p class="hint">${only ? "No custom content for this age and sex." : "Nothing matches."}</p>`;
+      };
+      box.addEventListener("click", async e => {
+        const k = e.target.closest("[data-ward-kind]");
+        if (k) { kind = k.dataset.wardKind; store.set("scWardKind", kind); return draw(); }
+        const w = e.target.closest("[data-ward-wear]");
+        if (w) {
+          const key = w.dataset.wardWear, name = w.dataset.wardName;
+          await change(["s" + i], async () => {
+            const was = r.wear || {};
+            r.wear = kind === "outfit" ? {...was, outfit: key, oname: name.slice(0, 120)} : {...was, hair: key, hname: name.slice(0, 120)};
+            a.pending = null; await refresh();
+          });
+          sideAndTop(); box.querySelector("#scWardOwn").disabled = !r.wear; return draw();
+        }
+        if (e.target.closest("#scWardOwn")) {
+          await change(["s" + i], async () => { r.wear = null; a.pending = null; await refresh(); });
+          sideAndTop(); box.querySelector("#scWardOwn").disabled = true; return draw();
+        }
+      });
+      let ft = 0;
+      box.querySelector("#scWardFind").addEventListener("input", e => { find = e.target.value.trim(); clearTimeout(ft); ft = setTimeout(draw, 200); });
+      box.querySelector("#scWardCC").addEventListener("change", e => { only = e.target.checked; draw(); });
+      draw();
+    });
+  }
+
   // ---------------------------------------------------------------- A Sim from a photo (step 11)
   // MediaPipe's Face Landmarker finds 478 face points in the photo, in the page (the photo isn't kept or sent). The
   // same model finds them on the game's plain head, drawn here front on, which ties each point to a point of the
@@ -2062,7 +2141,7 @@
       const q = new URLSearchParams({hood: S.scene.hood, id: r.photo, outfit: r.outfit || "everyday", oseed: r.oseed || 0, age: r.age || "Adult"});
       if (r.stance && !/^(c-|o-|u-)/.test(r.stance)) q.set("stance", r.stance);
       try { await ready3d(); } catch (e) { throw new Error(e.message || "the game's 3D files aren't read yet"); }
-      const ck = `photo|${q}`, got = stageCache.get(ck) || await api(`/api/studio/photo/face.json?${q}`);
+      const wq = wearQuery(r), ck = `photo|${q}${wq}`, got = stageCache.get(ck) || await api(`/api/studio/photo/face.json?${q}${wq}`);
       if (got?.error) throw new Error(got.error);
       if (!got?.face?.studio) throw new Error("its skeleton couldn't be read");
       stageCache.delete(ck); stageCache.set(ck, got);
@@ -2970,8 +3049,10 @@
           + field("Life stage", `<select id="scAge"${dis ? " disabled" : ""}><option value="">Their own age (${esc(a.sim?.age || "")})</option>`
             + AGES.filter(k => k !== (a.sim?.age === "Young Adult" ? "Adult" : a.sim?.age)).map(k => `<option value="${k}"${k === r.age ? " selected" : ""}>${k}</option>`).join("") + `</select>`)
           + field("Outfit", `<select id="scOutfit"${dis ? " disabled" : ""}>${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${k === (r.outfit || "everyday") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
-          + `<div class="sc-tools"><button type="button" class="btn small" id="scDress" title="Another outfit of the same kind"${dis ? " disabled" : ""}>Other outfits</button>`
-          + (r.oseed ? `<button type="button" class="btn small" id="scOwnOutfit"${dis ? " disabled" : ""}>Their own</button>` : "") + `</div>`
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scWard" title="Any installed outfit or hairstyle, custom content too"${dis ? " disabled" : ""}>Try on…</button>`
+          + `<button type="button" class="btn small" id="scDress" title="Another outfit of the same kind"${dis ? " disabled" : ""}>Other outfits</button>`
+          + (r.oseed || r.wear?.outfit ? `<button type="button" class="btn small" id="scOwnOutfit"${dis ? " disabled" : ""}>Their own</button>` : "") + `</div>`
+          + (r.wear && /^c-/.test(r.stance || "") ? `<p class="hint">In a couple pose they wear their own clothes and hair.</p>` : "")
           + `<div class="sc-tools"><button type="button" class="btn small" id="scAges" title="${esc(a.sim?.first || "")} at every life stage, side by side"${dis ? " disabled" : ""}>Through the ages</button></div>`
           + `<p class="hint">A new life stage or outfit starts the body pose again. At another age they wear their own clothes for it if the game kept some, else the game's.</p>` : "", false);
     } else if (si.length === 2 && !ii.length) {
@@ -3178,8 +3259,8 @@
         },
         scMirrorL: () => mirrorPose("l"), scMirrorR: () => mirrorPose("r"), scAges: () => throughAges(selSims()[0]),
         scAllLook: async () => { const si = selSims(); await change(si.map(i => "s" + i), () => si.forEach(i => { simRec(i).look = "camera"; })); si.forEach(i => posed(act(i))); draw(); },
-        scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 1 + Math.floor(Math.random() * 1e9); act(i).pending = null; await refresh(); }); sideAndTop(); },
-        scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 0; act(i).pending = null; await refresh(); }); sideAndTop(); },
+        scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = 1 + Math.floor(Math.random() * 1e9); if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },
+        scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = 0; if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scRoom: () => roomDialog(),
         scTCam: setCamKey, scTCamDrop: dropCamKey,
         scMoveHold: holdMove, scMoveStop: () => { stopPlay(); sideAndTop(); },
@@ -3193,6 +3274,7 @@
         scTKey: setKey, scTDrop: dropKey,
         scSndPick: () => soundDialog(selSims()[0]),
         scMvOpen: () => motionDialog(selSims()[0]),
+        scWard: () => wardrobeDialog(selSims()[0]),
         scPhEdit: async () => { const r = simRec(selSims()[0]), ps = (await photoSims()).find(x => x.id === r?.photo); if (ps) photoDialog(ps); else toast("Couldn't open that photo Sim: it isn't there any more. Try again.", true); },
         scMvOff: async () => { const i = selSims()[0]; await change(["s" + i], () => { simRec(i).motion = null; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
         scSndOff: () => { hush(); setSound(selSims()[0], null); },
@@ -3306,7 +3388,7 @@
       }
       if (t.id === "scOutfit") {
         const i = si[0];
-        await change(["s" + i], async () => { const r = simRec(i); r.outfit = t.value === "everyday" ? "" : t.value; r.oseed = 0; act(i).pending = null; await refresh(); });
+        await change(["s" + i], async () => { const r = simRec(i); r.outfit = t.value === "everyday" ? "" : t.value; r.oseed = 0; if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); });
         return sideAndTop();
       }
       if (t.id === "scPoseUse" && t.value) {
@@ -3559,5 +3641,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, soundDialog, motionDialog, photoDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();

@@ -179,3 +179,6 @@ body.studio-scene-open { overflow: hidden; }
 .sc-phview canvas { flex: 1; min-width: 0; max-width: 50%; max-height: 40vh; object-fit: contain; background: #000; border-radius: 8px; }
 .sc-phview canvas[hidden] { display: none; }
 .sc-phsliders { max-height: 30vh; overflow-y: auto; margin: 8px 0; }
+
+/* try on (0.17) */
+.sc-wardfile { display: block; color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
