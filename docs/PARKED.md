@@ -4,7 +4,7 @@ Ideas that aren't being built now, and why. Known problems a player might meet a
 **Known issues** section instead. When something here is built, take it off this list in the same commit; when an
 idea is turned down, move it to "Not doing" with the reason, so it isn't suggested again.
 
-Last checked: 5 December 2026, at 7.58.
+Last checked: 6 December 2026, at 7.80.
 
 ## Small tidy-ups
 
@@ -31,6 +31,31 @@ file by file (say what the file is, where it comes from and roughly how big it i
 
 - **Import more spreadsheet kinds** (from the 7.56 audit): SimPE's exported Sims file and Pleasant Sims' Extended
   sheet. Needs a sample of each to test with; worth it only if the owner uses either.
+
+## Photo studio: in the Studio plan
+
+These come from the 3D faces work after 7.79 and are in the Studio plan (the planning notes for the next round of
+Photo studio work, kept outside the repo); take each off here when it's built.
+
+- **Lying on the side and the playful cuddle in bed:** both fail the "do the legs reach" check (their leg targets
+  sit under the covers); offer them with that check relaxed for beds, after a look.
+- **Knitting while seated:** the game's knitting idles put the Sim behind the seat; an offset (the difference to
+  the plain sitting pose) would place them.
+- **More furniture:** a choice of style or colour per piece (the game's other names are already indexed), sectional
+  sofas, a dining table with chairs round it, custom content furniture.
+- **Rooms rather than backgrounds:** a floor, walls and a window from the game's own textures, and a soft shadow
+  under each Sim and piece.
+- **Using furniture:** watching TV, playing the stereo or piano, eating at the table (the game's `a2o-...`
+  animations; many hold an object in the hand, which the studio can't do yet).
+- **Children, toddlers and babies together:** the game's `a2c`, `c2c` and toddler animations, with each skeleton's
+  own scale.
+- **Pets in the Photo studio:** a posing skeleton for pets, and the game's Sim-with-dog and Sim-with-cat
+  animations (`a2d`, `a2f`).
+- **Pet faces:** a pet's head has 15 blend shapes, unused so far: pet expressions and face animations.
+- **Toddler expressions:** their face rig differs from the adults'; the game's toddler face poses need their own
+  reader.
+- **The whole fight:** the grapple and tackle loops fail the reach check (both Sims sink into the game's dust
+  cloud); a dust cloud, or trimming, could bring them in.
 
 ## Waiting on game research
 

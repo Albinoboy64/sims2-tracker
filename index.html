@@ -2130,6 +2130,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.80", ["In the Photo studio, couple poses line up with a teen and an adult, chatting Sims stand as far apart as in the game, and Sims making out face each other.",
+            "Interactions play again straight away, and the furniture list opens faster.",
+            "If your graphics card is reset, 3D pictures come back on their own."],
+    []],
   ["7.79", ["In the Photo studio, two Sims line up as the game has them, a teen with an adult too: lips meet in a kiss and hands meet when holding hands.",
             "It says which Sim leads an interaction, and Swap roles hands the lead to the other.",
             "Move round the Photo studio: drag to look round and tilt, right-drag to slide, zoom towards the pointer, and Front, Side, Top and Close-up views. Keys and touch work too.",
@@ -7307,6 +7311,7 @@ const F3D_HAND_SHAPES = {open: {thumb: [0, 0, 0], index: [0, 0], mid: [0, 0], pi
   point: {thumb: [40, -20, -60], index: [0, 0], mid: [86, 96], pinky: [88, 98]},
   thumbsup: {thumb: [0, 0, 0], index: [82, 95], mid: [86, 96], pinky: [88, 98]},
   peace: {thumb: [40, -20, -60], index: [0, 0], mid: [0, 0], pinky: [88, 98]}};
+let f3dStudioView = null;   // (7.80) the photo studio's 3D view, as f3dBigView is the bigger view's (page checks look at it)
 function f3dStudio(d, who) {
   if (!d?.fetchSim || !who.length) return;
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
@@ -7420,7 +7425,9 @@ function f3dStudio(d, who) {
   const load = async a => {
     a.busy = true; a.err = "";
     try {
-      const r = await d.fetchSim(a.sim.guid, "&body=whole&studio=1" + (a.stance ? "&stance=" + a.stance : ""));
+      // (7.80) a couple pose is scaled with the other Sim's (face3d Planner._stance), so a teen and an adult line up
+      const mate = /^c-/.test(a.stance || "") && actors[a === actors[sel] ? other : sel];
+      const r = await d.fetchSim(a.sim.guid, "&body=whole&studio=1" + (a.stance ? "&stance=" + a.stance : "") + (mate ? "&with=" + encodeURIComponent(mate.sim.guid) : ""));
       if (r?.error) throw new Error(r.error);
       if (!r?.face?.studio) throw new Error("this Sim's skeleton couldn't be read");
       a.stage = r.face; a.start = r.face.studio; a.sk = skeleton(a.start);
@@ -7812,7 +7819,7 @@ function f3dStudio(d, who) {
     const cv = $("#f3dStudioCv");
     actors.forEach(x => { x.slot = undefined; });
     if (have.length) {
-      view = f3dView(cv, have[0].stage, null, () => $("#f3dStudioWait")?.remove(), {whole: true, roomy: true, backdrop: () => backdropOf(),
+      view = f3dStudioView = f3dView(cv, have[0].stage, null, () => $("#f3dStudioWait")?.remove(), {whole: true, roomy: true, backdrop: () => backdropOf(),
                      actors: [...have.slice(1).map(x => x.stage), ...items.map(it => it.stage)], places: [...have.map(x => places[x.i]), ...items.map(it => it.place)]});
       items.forEach((it, k) => { it.slot = have.length + k; });
       // (the view counts its Sims in the order given: the first ready one is 0)
@@ -7824,6 +7831,7 @@ function f3dStudio(d, who) {
         view.projectSlot = pr;   // (furniture: by its own place in the view)
         view.unproject = (dx, dy, depth, i) => un(dx, dy, depth, i === undefined ? -1 : actors[i].slot);   // (none: the room's own frame)
         view.express = (pose, i) => ex(pose, actors[i].slot);
+        view.onRestore = () => draw();   // (7.80) after a graphics card reset: the studio's camera and handles again
         have.forEach(x => { posed(x); if (x.expr) view.express(d.expressions[x.expr] || null, x.i); });
       }
     }
@@ -7973,7 +7981,7 @@ function f3dStudio(d, who) {
     };
   };
   const redraw = () => { if (!playing) draw(); else place(); };
-  $("#lbNote").textContent = "Drag the round handles to pose: Whole body adds the chest, hips, shoulders, elbows and knees, and Fingers each finger. Drag the picture to look round, right-drag (or Shift+drag) to slide the view, scroll to zoom, and double-click a Sim to centre on them; the arrow keys slide the view, Q and E turn it, Page Up and Page Down tilt it, F fits everyone in and Home goes back to the start. With two or more Sims, Together plays the game's own interactions between them. Undo (Ctrl+Z) steps back one change at a time; Save picture keeps the picture, background included, in your Downloads folder.";
+  $("#lbNote").textContent = "Drag the round handles to pose: Whole body adds the chest, hips, shoulders, elbows and knees, and Fingers each finger. Drag the picture to look round, right-drag (or Shift+drag) to slide the view, scroll to zoom, and double-click a Sim or a piece of furniture to centre on it; the arrow keys slide the view, Q and E turn it, Page Up and Page Down tilt it, F fits everyone in and Home goes back to the start. With two or more Sims, Together plays the game's own interactions between them. Undo (Ctrl+Z) steps back one change at a time; Save picture keeps the picture, background included, in your Downloads folder.";
   // the keyboard: Undo, and moving round the scene (not while typing or choosing from a list)
   const keys = e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.target.matches("input[type=text], textarea")) { e.preventDefault(); undo(); return; }
@@ -7990,7 +7998,7 @@ function f3dStudio(d, who) {
     e.preventDefault(); act(); redraw();
   };
   $("#lightbox").addEventListener("keydown", keys);
-  lbCleanup = () => { closed = true; if (playing) cancelAnimationFrame(playing.raf); playing = null; view?.close(); view = null; $("#lightbox").removeEventListener("keydown", keys); };
+  lbCleanup = () => { closed = true; if (playing) cancelAnimationFrame(playing.raf); playing = null; view?.close(); view = f3dStudioView = null; $("#lightbox").removeEventListener("keydown", keys); };
   showLightbox();
   show();
   (async () => {
@@ -8252,21 +8260,26 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   const gl = canvas.getContext("webgl", {antialias: true, alpha: false, preserveDrawingBuffer: true});
   if (!gl) { canvas.replaceWith(Object.assign(document.createElement("p"), {className: "hint", textContent: "3D isn't available in this window."})); return null; }
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-  const prog = gl.createProgram();
-  gl.attachShader(prog, sh(gl.VERTEX_SHADER, F3D_VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, F3D_FS)); gl.linkProgram(prog);
-  gl.useProgram(prog);
-  const loc = {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
-               frame: gl.getUniformLocation(prog, "frame"), rot: gl.getUniformLocation(prog, "rot"), cut: gl.getUniformLocation(prog, "cut"),
-               place: gl.getUniformLocation(prog, "place"), pan: gl.getUniformLocation(prog, "pan"),
-               blend: gl.getUniformLocation(prog, "blend"), dist: gl.getUniformLocation(prog, "dist"),
-               L: gl.getUniformLocation(prog, "L"), K: gl.getUniformLocation(prog, "K"), gain: gl.getUniformLocation(prog, "gain")};
-  // the photo studio's background (opts.backdrop: a function giving its gradient stops, F3D_BACKDROPS)
-  const bgProg = opts.backdrop ? gl.createProgram() : null;
-  let bgBuf = null;
-  if (bgProg) {
-    gl.attachShader(bgProg, sh(gl.VERTEX_SHADER, F3D_BG_VS)); gl.attachShader(bgProg, sh(gl.FRAGMENT_SHADER, F3D_BG_FS)); gl.linkProgram(bgProg);
-    bgBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  }
+  // (7.80) the programs, made again if the graphics card is reset (see webglcontextrestored below)
+  let prog, loc, bgProg = null, bgBuf = null;
+  const setup = () => {
+    prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, F3D_VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, F3D_FS)); gl.linkProgram(prog);
+    gl.useProgram(prog);
+    loc = {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
+           frame: gl.getUniformLocation(prog, "frame"), rot: gl.getUniformLocation(prog, "rot"), cut: gl.getUniformLocation(prog, "cut"),
+           place: gl.getUniformLocation(prog, "place"), pan: gl.getUniformLocation(prog, "pan"),
+           blend: gl.getUniformLocation(prog, "blend"), dist: gl.getUniformLocation(prog, "dist"),
+           L: gl.getUniformLocation(prog, "L"), K: gl.getUniformLocation(prog, "K"), gain: gl.getUniformLocation(prog, "gain")};
+    // the photo studio's background (opts.backdrop: a function giving its gradient stops, F3D_BACKDROPS)
+    if (opts.backdrop) {
+      bgProg = gl.createProgram();
+      gl.attachShader(bgProg, sh(gl.VERTEX_SHADER, F3D_BG_VS)); gl.attachShader(bgProg, sh(gl.FRAGMENT_SHADER, F3D_BG_FS)); gl.linkProgram(bgProg);
+      bgBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      gl.useProgram(prog);
+    }
+  };
+  setup();
   const drawBackdrop = () => {
     const stops = bgProg && opts.backdrop();
     if (!stops?.length) return;
@@ -8282,6 +8295,14 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.useProgram(prog);
   };
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+  // a part's points, texture places, shading and triangles on the graphics card, as they are now (posed, with its
+  // expression: pt.out and pt.src), so a reset graphics card gets them back as they were
+  const toCard = pt => {
+    const buf = data => { const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return bb; };
+    pt.p = buf(pt.out || pt.src || pt.pos); pt.t = buf(pt.uv); pt.n = buf(pt.nout || pt.nor);
+    pt.i = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pt.tri, gl.STATIC_DRAW);
+    return pt;
+  };
   const build = m => {
     // big custom content meshes come with 32-bit indices: drawn with them where the graphics card can, else left out
     if (m.tri32 && !gl.getExtension("OES_element_index_uint")) return null;
@@ -8307,12 +8328,10 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       for (const k of g) { sum[0] += nor[k]; sum[1] += nor[k + 1]; sum[2] += nor[k + 2]; }
       for (const k of g) { nor[k] = sum[0]; nor[k + 1] = sum[1]; nor[k + 2] = sum[2]; }
     }
-    const buf = data => { const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return bb; };
-    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tri, gl.STATIC_DRAW);
     // an animation's mesh comes at rest with its bone data (its "rig", face3d.skin_json): 4 bones and weights a point, the bind pose
     const skin = m.rig ? {idx: new Uint8Array(bytes(m.rig.idx)), w: new Float32Array(bytes(m.rig.w)), joints: new Float32Array(bytes(m.rig.joints))} : null;
-    return {pos, p: buf(pos), t: buf(uv), n: buf(nor), nor, tri, i: ib, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
-            light: m.light || 0.4, oneside: !!m.oneside, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin};
+    return toCard({pos, uv, nor, tri, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
+                   light: m.light || 0.4, oneside: !!m.oneside, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
   };
   // drawn in this order: the outfit (neck and shoulders), the face over the top of its neck, then the hair
   const face = Object.assign(build(stage.face), {kind: "face"});
@@ -8398,18 +8417,18 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     }
     view.draw(view.yaw, view.tilt, view.zoom, view.lift);
   };
-  const texFor = (part, ids) => {
+  const texFor = (part, ids, again = false) => {   // (again: after a graphics card reset, onReady isn't called twice)
     if (ids?.coat) {   // a pet's coat, painted here from the game's colours and masks (f3dCoat)
       const flat = [...ids.coat.flatMap(([t, m]) => [t, m]), ids.alpha];
       Promise.all(flat.map(id => id ? f3dTex(id) : null)).then(imgs => {
         if (!imgs[0] || gl.isContextLost()) return;
         const layers = ids.coat.map((l, k) => [imgs[2 * k], imgs[2 * k + 1], l[2]]).filter(([t], k) => t || !k);
         upload(part, f3dCoat(layers, ids.alpha ? imgs[flat.length - 1] : null));
-      }).then(() => { if (part === face) onReady?.(); });
+      }).then(() => { if (part === face && !again) onReady?.(); });
       return;
     }
     const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
-    if (!list.length) return;
+    if (!list.length) { if (part === face && !again) onReady?.(); return; }   // (7.80) nothing to wait for: ready now
     Promise.all(list.map(f3dTex)).then(imgs => {
       if (part.kind === "hair") imgs = imgs.filter(Boolean);   // no scalp to be had: the hair's texture alone
       if (!imgs[0] || gl.isContextLost()) return;
@@ -8421,7 +8440,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
         imgs = [{w, h, rgba: new Uint8Array(w * h * 4)}, ...imgs];
       }
       upload(part, f3dLayers(imgs));
-    }).then(() => { if (part === face) onReady?.(); });
+    }).then(() => { if (part === face && !again) onReady?.(); });
   };
   // Expressions: each point of the face moves by up to 4 of the game's blend shapes, as much as the expression
   // sets each (only the adult-style face rig: its "faceblends" and teeth; toddlers keep a resting face).
@@ -8434,7 +8453,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   let stillPose = null;   // (the chosen expression, for when a face animation stops)
   const lastBones = [];   // (each Sim's last pose, poseActor: express puts it back on the face)
   const express = (pose, actor) => {
-    if (gl.isContextLost()) return;
+    // (7.80) worked out even while the graphics card is lost: it goes back on with everything else when restored
     if (actor === undefined) stillPose = pose;
     for (const rig of rigs) {
       if (actor !== undefined && rig.pt.actor !== actor) continue;   // (the photo studio: one Sim's expression)
@@ -8661,10 +8680,34 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
         gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
       }
     });
-  }, close() { stop(); gl.getExtension("WEBGL_lose_context")?.loseContext(); }};
-  texFor(face, stage.tex);
-  for (const [f2, tex] of extraFaces) texFor(f2, tex);
-  for (const pt of parts) if (pt.texIds) texFor(pt, pt.texIds);
+  }, close() { closed = true; stop(); gl.getExtension("WEBGL_lose_context")?.loseContext(); }};
+  const textures = (again = false) => {
+    texFor(face, stage.tex, again);
+    for (const [f2, tex] of extraFaces) texFor(f2, tex, again);
+    for (const pt of parts) if (pt.texIds) texFor(pt, pt.texIds, again);
+  };
+  textures();
+  // (7.80) A graphics card reset (a driver update, the card busy elsewhere, the browser short of memory) takes away
+  // everything on it, and drawing just stopped. Asked to keep the picture (preventDefault), the browser gives it
+  // back when it can: the programs, every part as it is now (its pose and expression) and its textures (from
+  // F3D_TEX, already decoded) go on again, and it's drawn again at the same camera. The photo studio keeps its own
+  // state, so nothing the player did is lost. A view closed on purpose (close) isn't restored.
+  let closed = false;
+  canvas.addEventListener("webglcontextlost", e => {
+    if (closed) return;
+    e.preventDefault();
+    const was = !!playing; halt(); view.wasPlaying = was;
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    if (closed) return;
+    if (parts.some(pt => pt.type === gl.UNSIGNED_INT)) gl.getExtension("OES_element_index_uint");
+    setup();
+    for (const pt of parts) { toCard(pt); pt.tex = null; }
+    textures(true);
+    if (view.wasPlaying && (bodyAnim || faceAnim)) loop();
+    view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
+    view.onRestore?.();
+  });
   return view;
 }
 /* The bigger view: one face filling most of the window, in the same pop-up as the life-stage pictures.

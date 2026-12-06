@@ -624,7 +624,10 @@ shows its description, and Lots shows the neighbourhood's own story.
   pinch and slide). **Front**, **Side**, **Top** and **Close-up** look at the chosen Sim, and **Reset view** goes
   back. Keys: the arrows or W, A, S, D slide, Q and E turn, Page Up and Page Down tilt, + and − zoom, F fits
   everyone in and Home resets. **Save picture** keeps a picture at least 1080 pixels tall, and double-clicking a piece of
-  furniture centres the view on it.
+  furniture centres the view on it. Since 7.80 a couple pose with a teen and an adult lines up too (a hand on the
+  other's shoulder stays on it), chatting Sims stand as far apart as the game puts them, two Sims making out face
+  each other, an interaction plays again straight away, and if the graphics card is reset (a driver update, say)
+  the 3D picture comes back on its own with everything as it was.
   **Reset pose** goes back to the body pose's start, **Undo** (or Ctrl+Z) steps back
   one change at a time, and **Save picture** keeps it in your Downloads folder.
   **Face animation** (in the bigger view) plays one of the game's own face
@@ -1088,6 +1091,18 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
 - **Object Limit Fix on the Legacy Collection:** the Mod The Sims list points to
   TS2 Extender for this, but TS2 Extender's own notes never mention it, so the
   tracker doesn't say it's covered.
+- **Photo studio hands on the other Sim:** where the game puts a hand that holds the
+  other Sim isn't in its animation files, so the tracker picks the nearest part of
+  them the hand can reach. Hugs, cuddles and the slow dance look right; in a make out,
+  a headlock and making out in bed the hands can be a little off, and the headlock's
+  two Sims don't come close enough for its arms to reach round the other's head.
+- **Photo studio arms with nothing to hold:** relaxing in bed holds the hands on the
+  bed itself in the game, which the studio can't do yet, so those arms stand out to
+  the sides.
+- **Photo studio bed spots** are worked out from the bed's shape (0.77 m from the
+  headboard, a third of a metre either side of the middle of a double bed): the game
+  keeps them in the bed's own model file, which isn't read yet. Right for the two beds
+  the studio has; other bed shapes would need checking.
 
 ## If something isn't right
 
@@ -1502,6 +1517,19 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   nuexpressions loops and the facepose loops) are only these. Every life stage in 3D faces: a younger Sim is
   drawn from the face shapes the game stored for their age and their saved face for it ("buskel_cres" is the
   babies' skeleton).
+- Photo studio fixes (7.80): a couple pose's two halves were each scaled to their own Sim, so a teen and an adult
+  didn't line up; with the other Sim's age (the page sends their guid as `with`), both are scaled across the floor
+  by one amount and up and down by their own (scaled_pair_anim), and a hand the game's pose puts on the other Sim
+  (within 0.15 m of one of their bones) is moved with that bone as the other Sim is drawn (couple_contacts). The
+  talking interactions (chat, joke, cheer up, apologise, yell at) stand 0.7 m apart: the game's global behaviour
+  "Route - Social Distance" (objects.package, Globals group 0x7FD46CD0, instance 0x227) sends a Sim to global
+  routing slot 33, else one of slots 23-30, else 34, all 0.7 tiles from the other Sim (the global SLOT resource,
+  instance 0x64). Make out is made facing (0 m apart: their heads 0.10 to 0.25 m apart, not 0.65 m on one spot), and
+  a pillow fight's left hand holds the pillow in the Sim's own right hand (PAIR_ATTACH, with "own:" bones). Two-Sim
+  animations are kept once worked out (the latest 16), and the furniture index is saved in the data folder as
+  face3d_objects.json with each Objects package's size and time. Every 3D view keeps its parts' points and
+  textures so that after webglcontextlost / webglcontextrestored it rebuilds its programs, buffers and textures and
+  draws again; a page check forces it with WEBGL_lose_context.
 - Lining up and the studio camera (7.79): each half of a two-Sim animation was scaled to its own Sim's hip height,
   so a teen and an adult missed each other; both are scaled by one amount now (the two Sims' sizes averaged), and
   the typed distance with them. Where the contact is clear (a kiss's two head bones about 0.18 m apart, a head and

@@ -2054,6 +2054,46 @@
       ok(Math.hypot(head()[0] - start[0], head()[1] - start[1]) > 0.5, "+ zooms (the studio's tooltips promise it)");
       q("#f3dStudioFront").click();
       near(head(), start, "Reset view");
+      // 7.80: a graphics card reset (forced here) gives the picture back, and the Sims keep their poses
+      const gl = cv.getContext("webgl"), lose = gl.getExtension("WEBGL_lose_context");
+      ok(lose, "the browser can't be asked to lose the graphics card (WEBGL_lose_context)");
+      {
+        const px = () => { const p = new Uint8Array(4); gl.readPixels(cv.width >> 1, cv.height >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); return [...p]; };
+        const was = px(), at = head();
+        let lost = false;
+        cv.addEventListener("webglcontextlost", () => { lost = true; }, {once: true});
+        lose.loseContext();
+        await until(() => lost, "the graphics card to be lost");   // (the view asks to keep it as the browser says so)
+        lose.restoreContext();
+        await until(() => !gl.isContextLost(), "the graphics card back");
+        await sleep(50);
+        eq(px(), was, "the picture drawn again (its background)");
+        near(head(), at, "the Sim's handles where they were");
+        ok(f3dStudioView && q("#f3dStudioCv") === cv, "the same studio view kept");
+      }
+      // 7.80: a double click on a piece of furniture centres the view on it
+      const real = window.api;
+      window.api = async (path, body) => path.startsWith("/api/face3d/object/") ? {label: "Rug", use: "", slots: [], item: "rug",
+        body: {parts: [{mesh: {pos: b64(new Float32Array([-0.6, -0.4, 0, 0.6, -0.4, 0, 0, 0.4, 0])), uv: b64(new Float32Array(6)), tri: b64(new Uint16Array([0, 1, 2]))}, tex: []}]}}
+        : real(path, body);
+      try {
+        const add = q("#f3dStudioAdd"); add.value = add.querySelector("option[value]:not([value=''])").value; add.dispatchEvent(new Event("change"));
+        await until(() => f3dStudioView?.projectSlot && q("#f3dStudioCv") && !q("#f3dStudioAdd")?.disabled && f3dStudioView.projectSlot([0, 0, 0.4], 2), "the furniture in the view");
+        const cv2 = q("#f3dStudioCv"), mid = () => f3dStudioView.projectSlot([0, 0, 0.4], 2);
+        const m0 = mid();
+        cv2.dispatchEvent(new MouseEvent("dblclick", {clientX: cv2.getBoundingClientRect().left + m0.x, clientY: cv2.getBoundingClientRect().top + m0.y, bubbles: true}));
+        near([mid().x, mid().y], [cv2.clientWidth / 2, cv2.clientHeight / 2], "the furniture's middle in the middle of the picture", 2);
+        // 7.80: Save picture draws it again at least 1080 pixels tall
+        const toBlob = HTMLCanvasElement.prototype.toBlob, click = HTMLAnchorElement.prototype.click;
+        let saved = null;
+        HTMLCanvasElement.prototype.toBlob = function (cb) { saved = [this.width, this.height]; cb(new Blob(["x"])); };
+        HTMLAnchorElement.prototype.click = function () {};
+        try {
+          q("#f3dStudioSave").click();
+          await until(() => saved, "the picture to be saved");
+        } finally { HTMLCanvasElement.prototype.toBlob = toBlob; HTMLAnchorElement.prototype.click = click; }
+        ok(saved[1] >= 1080 && Math.abs(saved[0] - Math.round(saved[1] * 264 / 320)) <= 1, `saved at ${saved}: at least 1080 pixels tall, the picture's shape`);
+      } finally { window.api = real; }
       await closeAll();
     });
 

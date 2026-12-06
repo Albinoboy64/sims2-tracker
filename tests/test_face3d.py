@@ -488,7 +488,7 @@ class Face3dTests(unittest.TestCase):
             p = face3d.Planner(d)
             pose = face3d.BodyPose(P, "k")
             pose.made = (sk, an, 0.0)
-            p._stance = lambda age, sex, key: pose if key == "stand" else None
+            p._stance = lambda age, sex, key, partner=None: pose if key == "stand" else None
             self.assertEqual(p.studio_for({"_who": (3, "f")})["studio"], rows, "Standing when the pose asked for isn't to be had")
             self.assertEqual(p.studio_for({}), {})
 
@@ -946,6 +946,15 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(sorted(out), ["a", "b", "dist"])
         self.assertEqual((out["a"]["frames"], out["b"]["held"]), (30, {}), "30 frames a second; no held hands here")
         self.assertTrue(set(face3d.PAIR_BASES) <= set(face3d.PAIR_KEYS))
+        # 7.80: where a held hand may go, for pairs the first reachable bone got wrong (a headlock round the head, a
+        # pillow fight's left hand on the pillow in the Sim's own right hand)
+        self.assertTrue(set(face3d.PAIR_ATTACH) <= set(face3d.PAIR_KEYS))
+        for key, who in face3d.PAIR_ATTACH.items():
+            self.assertTrue(set(who) <= {"a", "b"}, key)
+            for bones in who.values():
+                for hand in (bones.values() if isinstance(bones, dict) else [bones]):   # (each hand's, or both)
+                    self.assertTrue(hand and all(b in face3d._ATTACH_TO or b.startswith("own:") for b in hand), key)
+        self.assertEqual(face3d.PAIR_ATTACH["pillow"]["a"], ("own:r_hand",))
 
     def test_two_sims_line_up(self):
         # 7.79: the hand-kiss partner's half follows their sex; one scale for both halves; touching pairs fine-tuned
@@ -957,7 +966,7 @@ class Face3dTests(unittest.TestCase):
         an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.0)])])], ticks=1000))
         seen = {}
 
-        def frames(skA, anA, skB, anB, dist, hold=None):
+        def frames(skA, anA, skB, anB, dist, hold=None, attach_to=None):
             seen["dist"], seen["z"] = dist, [anA["bones"]["root_trans"]["pos"][2][0][1], anB["bones"]["root_trans"]["pos"][2][0][1]]
             return {"dist": dist}
         with mock.patch.object(p, "_anim", lambda age, sex, key: (sk, an)), \
@@ -967,8 +976,77 @@ class Face3dTests(unittest.TestCase):
             p.pair(3, "m", 2, "f", "chat")
         # one scale across the floor for both, (1.0 + 0.9) / 2, the distance with it; each keeps their own height
         self.assertEqual([round(z, 6) for z in seen["z"]], [1.0, 0.9])
-        self.assertAlmostEqual(seen["dist"], 0.62 * 0.95, places=6)
+        self.assertAlmostEqual(seen["dist"], 0.7 * 0.95, places=6)
+        # 7.80: the talking pairs stand as far apart as the game routes Sims for a social (Route - Social Distance)
+        self.assertEqual({k for k, _, d, *_ in face3d.PAIRS if d == face3d.SOCIAL_DISTANCE}, {"chat", "joke", "cheerup", "apologise", "yell"})
         self.assertEqual(face3d.PAIR_HOLD["holdhands"], {"b": {"l": "r_hand", "r": "l_hand"}}, "the second Sim's hands to the facing ones")
+
+    def test_furniture_index_saved_and_pairs_kept(self):
+        # 7.80: the furniture index is saved in the data folder and read back while the Objects packages are
+        # unchanged (made again when one changes); a two-Sim animation is worked out once, then kept
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            pkg = os.path.join(d, "Objects00.package")
+            with open(pkg, "wb") as f:
+                f.write(b"x" * 64)
+            p = face3d.Planner(d)
+            p.install.idx = {"pkgs": [pkg], "cc_from": 1}
+            reads = []
+
+            def index(path):
+                reads.append(path)
+                return [(face3d.T_CRES, 0, 0, 0, 0, 10, 0)]
+            with mock.patch.object(face3d, "_package_index", index), mock.patch.object(face3d, "_read_from", lambda *a, **k: b""),                     mock.patch.object(face3d, "_sgname", lambda b: "#0x1!sofaclub_cres"):
+                self.assertEqual(p._objects()["cres"], {"sofaclub_cres": (pkg, 0, 10, 0)})
+                self.assertTrue(os.path.exists(p.objects_file))
+                q = face3d.Planner(d)
+                q.install.idx = p.install.idx
+                self.assertEqual(q._objects()["cres"], {"sofaclub_cres": (pkg, 0, 10, 0)})
+                self.assertEqual(len(reads), 1, "read back from the data folder, not the packages")
+                with open(pkg, "ab") as f:
+                    f.write(b"y")   # (the package changed: its size with it)
+                r = face3d.Planner(d)
+                r.install.idx = p.install.idx
+                r._objects()
+                self.assertEqual(len(reads), 2, "a changed package: the index made again")
+            calls = []
+            with mock.patch.object(p, "_pair", lambda *a: calls.append(a) or {"dist": 0.7}):
+                p.pair(3, "m", 3, "f", "chat"); p.pair(3, "m", 3, "f", "chat"); p.pair(3, "m", 2, "f", "chat")
+            self.assertEqual(len(calls), 2, "the same two and pair again: kept")
+
+    def test_couple_poses_share_one_scale(self):
+        # 7.80: a couple pose's halves were each scaled to their own Sim, so a teen and an adult missed each other;
+        # with the other Sim's age both share one scale across the floor (as interactions do), each its own height
+        from unittest import mock
+        p = face3d.Planner(os.path.join(os.path.dirname(__file__), "no-such-folder"))
+        sk = face3d.read_skeleton(self._skeleton(self.LEG))
+        an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.0)])])], ticks=1000))
+        seen = []
+
+        def pair_scale(a, k, k_up):
+            seen.append((round(k, 6), round(k_up, 6)))
+            return a
+        with mock.patch.object(p, "_body_res", lambda name, reader: sk if name.endswith("_cres") else an),                 mock.patch.object(face3d, "anim_scale", lambda a, s, f, own: 0.9 if own == "tuskel" else 1.0),                 mock.patch.object(face3d, "scaled_pair_anim", pair_scale),                 mock.patch.object(face3d, "stance_reaches", lambda *a, **k: True):
+            self.assertIsNotNone(p._stance(2, "f", "c-armonshoulder-b", partner=3))
+            self.assertIsNotNone(p._stance(3, "m", "c-armonshoulder-a", partner=2))
+            # (each Sim's half, then the other's as drawn, for the hands that touch them: couple_contacts)
+            self.assertEqual(seen, [(0.95, 0.9), (0.95, 1.0), (0.95, 1.0), (0.95, 0.9)], "one amount across for both, each Sim's own up and down")
+            seen.clear()
+            p._stance(2, "f", "c-armonshoulder-a", partner=2)
+            p._stance(2, "f", "stand", partner=3)
+            self.assertEqual(seen, [], "the same age, or not a couple pose: scaled as before")
+        # a hand the game's pose puts on the other Sim (5 cm from their chest) stays there when they're drawn shorter;
+        # one nowhere near them keeps its target
+        def posed(sk, an, tick, world_out=None, **k):
+            world_out["spine2"] = ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, an["chest"]])
+        raw = {"bones": {"l_handcontrol0": {"pos": [[(0, 0.05)], [(0, 0.0)], [(0, 1.25)]]}, "r_handcontrol0": {"pos": [[(0, 0.6)], [(0, 0.0)], [(0, 1.0)]]}},
+               "ik": {}}
+        with mock.patch.object(face3d, "pose_skeleton", posed):
+            got, where = face3d.couple_contacts(raw, raw, None, {"chest": 1.2}, None, {"chest": 1.0}, 0.0)
+        self.assertEqual(where, {"l": "spine2"})
+        self.assertEqual([round(c[0][1], 6) for c in got["bones"]["l_handcontrol0"]["pos"]], [0.05, 0.0, 1.05])
+        self.assertIs(got["bones"]["r_handcontrol0"], raw["bones"]["r_handcontrol0"])
 
     def test_furniture_read_from_the_games_files(self):
         # 7.77: a piece's seats are its "slot_<n>" transform nodes; its shape names its mesh, then (group, material)
@@ -1002,7 +1080,7 @@ class Face3dTests(unittest.TestCase):
         # 7.76: each pair is two halves played as animations, standing face to face or (made in one space) on one spot
         self.assertEqual(len(face3d.PAIR_ANIM_KEYS), 2 * len(face3d.PAIRS))
         for key, label, dist, a, b, *window in face3d.PAIRS:
-            self.assertTrue(dist in ("shared", "sofa", "bed") or 0.3 <= dist <= 1.0, key)
+            self.assertTrue(dist in ("shared", "sofa", "bed") or 0.3 <= dist <= 1.0 or (key == "makeout" and dist == 0.0), key)
             self.assertTrue(a.startswith("a2a-") and b.startswith("a2a-"), key)
         self.assertEqual(face3d.COUPLE_STANCE_KEYS[:2], ["c-armonshoulder-a", "c-armonshoulder-b"])
         an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x11, [(0, 0.0), (1000, 1.0)])])],

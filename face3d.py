@@ -2340,10 +2340,16 @@ def trimmed_anim(anim, start, end):
 # second Sim stands that far (metres) in front of the first, facing them (worked out from where hands meet, or
 # the usual half a metre or so); "shared": made in one space, both stand on the same spot and the animations place
 # them. Teens and older only (the game's own pairs are for them; teens play the adults', scaled).
-PAIRS = [("chat", "Chat", 0.62, "a2a-soc-gossip-gossiper-accept", "a2a-soc-gossip-gossipee-accept"),
-         ("joke", "Tell a joke", 0.62, "a2a-insidejoke-accept-teller", "a2a-insidejoke-accept-listener"),
-         ("cheerup", "Cheer up", 0.56, "a2a-soc-cheerup-cheerer-accept", "a2a-soc-cheerup-cheeree-accept"),
-         ("apologise", "Apologise", 0.62, "a2a-soc-apologize-apologizer-standing", "a2a-soc-apologize-apologizee-standing"),
+# SOCIAL_DISTANCE (7.80): how far apart the game puts two Sims for a social that doesn't touch, read from the game's
+# objects.package (base game, read only): its global behaviour "Route - Social Distance" (Globals group 0x7FD46CD0,
+# 0x227) sends the Sim to global routing slot 33, else one of slots 23-30 (eight spots round the other Sim), else 34;
+# each is 0.7 tiles from the other Sim (the global SLOT resource, 0x64: minimum, maximum and best all 0.7; a tile
+# is one unit, as in the animations). The touching pairs keep the distance measured from their contact.
+SOCIAL_DISTANCE = 0.7
+PAIRS = [("chat", "Chat", SOCIAL_DISTANCE, "a2a-soc-gossip-gossiper-accept", "a2a-soc-gossip-gossipee-accept"),
+         ("joke", "Tell a joke", SOCIAL_DISTANCE, "a2a-insidejoke-accept-teller", "a2a-insidejoke-accept-listener"),
+         ("cheerup", "Cheer up", SOCIAL_DISTANCE, "a2a-soc-cheerup-cheerer-accept", "a2a-soc-cheerup-cheeree-accept"),
+         ("apologise", "Apologise", SOCIAL_DISTANCE, "a2a-soc-apologize-apologizer-standing", "a2a-soc-apologize-apologizee-standing"),
          ("highfive", "High five", 0.56, "a2a-greethighfive-greet-greeter", "a2a-greethighfive-greet-greetee"),
          ("hug", "Hug", 0.42, "a2a-soc-hugfriendly-hugger-accept", "a2a-soc-hugfriendly-huggee-accept"),
          ("bighug", "Big hug", 0.42, "a2a-soc-hugsqueeze-hugger-accept", "a2a-soc-hugsqueeze-huggee-accept"),
@@ -2352,12 +2358,14 @@ PAIRS = [("chat", "Chat", 0.62, "a2a-soc-gossip-gossiper-accept", "a2a-soc-gossi
          ("handkiss", "Kiss hand", 0.56, "a2a-soc-kisshand-kisser-accept", "a2a-soc-kisshand-kissee-accept-female"),
          ("peck", "Peck on the lips", 0.45, "a2a-soc-kisspeck-kisser-accept", "a2a-soc-kisspeck-kissee-accept"),
          ("kiss", "Romantic kiss", 0.5, "a2a-soc-kissromantic-kisser-accept", "a2a-soc-kissromantic-kissee-accept"),
-         ("makeout", "Make out", "shared", "a2a-soc-kissmakeout-kisser-loop1", "a2a-soc-kissmakeout-kissee-loop1"),
+         # (7.80) make out: the two halves share one spot, the second Sim turned to face the first (0 m apart); on
+         # the same spot facing the same way, as before, their heads stayed 0.65 m apart, here 0.10 to 0.25 m
+         ("makeout", "Make out", 0.0, "a2a-soc-kissmakeout-kisser-loop1", "a2a-soc-kissmakeout-kissee-loop1"),
          ("holdhands", "Hold hands", 0.56, "a2a-soc-flirtholdhands-flirter-accept", "a2a-soc-flirtholdhands-flirtee-accept"),
          ("backrub", "Back rub", "shared", "a2a-soc-backrub-backrubber-loop1", "a2a-soc-backrub-backrubbee-loop1"),
          ("tickle", "Tickle", 0.58, "a2a-soc-play-tickle-tickler-accept", "a2a-soc-play-tickle-ticklee-accept"),
          ("slowdance", "Slow dance", 0.52, "a2a-closedance-sima-loop1", "a2a-closedance-simb-loop1"),
-         ("yell", "Yell at", 0.8, "a2a-react-yellat-yeller", "a2a-react-yellat-yellee"),
+         ("yell", "Yell at", SOCIAL_DISTANCE, "a2a-react-yellat-yeller", "a2a-react-yellat-yellee"),
          ("poke", "Poke", 0.56, "a2a-soc-fightpoke-fighter", "a2a-soc-fightpoke-fightee"),
          ("shove", "Shove", 0.56, "a2a-soc-fightshove-shover", "a2a-soc-fightshove-shovee"),
          ("slap", "Slap", 0.56, "a2a-soc-fight-slap-slapper", "a2a-soc-fight-slap-slappee"),
@@ -2385,6 +2393,17 @@ PAIR_SEXED = {"a2a-soc-kisshand-kissee-accept-female": {"m": "a2a-soc-kisshand-k
 # Pairs whose second targets are the other Sim's hands even where the arms are keyed (holding hands): only the second
 # Sim's hands go to the first's (both reaching for the other's would chase each other), each to the hand facing it
 PAIR_HOLD = {"holdhands": {"b": {"l": "r_hand", "r": "l_hand"}}}
+# (7.80) Where a held hand may go, for pairs where the first reachable bone of _ATTACH_TO was wrong (a visual pass on
+# the game's animations; the animation files don't say): each Sim's bones to try, in order, still within reach
+# (or, as {"l": ..., "r": ...}, each hand's).
+# (The headlock's two Sims don't come close enough in its loop for its hands to reach the other's head, wherever
+# they stand: left as it was, a known issue.)
+# "own:" is the Sim's own bone: a pillow fight's left hand holds the pillow in their own right hand (its keyed
+# place, 6 cm from the target all through, is the pillow's grip), not the other Sim's arm.
+# Make out (facing, 0 m apart): the first bone in reach put both Sims' hands on the other's upper back, so close
+# to their own shoulders (a fifth of the arm's length) that the arms folded up; these keep each hand half to all
+# of an arm's length away all through: the first Sim's on the other's head and back, the second's on the back.
+PAIR_ATTACH = {"pillow": {"a": ("own:r_hand",), "b": ("own:r_hand",)}}
 # Pairs whose distance is fine-tuned so they touch (pair_distance): the first Sim's joints, the second's, and how far
 # apart those joints are when they touch (two head bones when lips meet; a head and the hand it kisses; two hands).
 # The others keep the distance measured for them (their contact is a hand on a chest or back, a bone inside the body).
@@ -2451,6 +2470,35 @@ _ATTACH_TO = ("spine2", "neck", "l_clavicle", "r_clavicle", "head", "spine1", "s
               "l_forearm", "r_forearm", "l_hand", "r_hand")
 
 
+def couple_contacts(an, raw, sk0, other_raw, osk, other, tick, near=0.15):
+    """A couple pose's hands that touch the other Sim, moved with them (7.80): an (this Sim's half, scaled) with each
+    hand target that the game's pose puts on the other Sim (within `near` of one of their bones, both halves posed
+    on the animation's own skeleton sk0: raw, other_raw) kept at the same place on that bone as the other Sim is
+    drawn (osk, other: their skeleton and half as scaled). A teen and an adult share one scale across the floor, but
+    each keeps their own height, so an adult's hand on a teen's shoulder floated above it."""
+    W0, W1, M = {}, {}, {}
+    pose_skeleton(sk0, other_raw, tick, world_out=W0)
+    pose_skeleton(osk, other, tick, world_out=W1)
+    bones = dict(an["bones"])
+    for side in "lr":
+        goal = side + "_handcontrol0"
+        ch = raw["bones"].get(goal) or {}
+        w = raw["ik"].get(goal + "_a")
+        if "pos" not in ch or (w and _key_at(w, tick) < 0.5):
+            continue
+        T = [_key_at(c, tick) for c in ch["pos"]]
+        best = min(((math.dist(T, W0[n][1]), n) for n in _ATTACH_TO if n in W0 and n in W1), default=None)
+        if not best or best[0] > near:
+            continue
+        q0, t0 = W0[best[1]]
+        q1, t1 = W1[best[1]]
+        off = _qrot(_qconj(q0), [a - b for a, b in zip(T, t0)])
+        new = [a + b for a, b in zip(_qrot(q1, off), t1)]
+        bones[goal] = dict(bones[goal], pos=[[(0, v)] for v in new])
+        M[side] = best[1]
+    return dict(an, bones=bones), M
+
+
 def pair_distance(skA, anA, skB, anB, dist, touch, ticks=None):
     """dist fine-tuned (within a third either way) so the two Sims touch as the game has them (7.79): the closest the
     first Sim's joints in touch (PAIR_TOUCH) come to the second's over the animation is brought to the gap they have
@@ -2485,14 +2533,15 @@ def pair_distance(skA, anA, skB, anB, dist, touch, ticks=None):
     return best[1] if best and best[0] < 9 else dist
 
 
-def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, hold=None):
+def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, hold=None, attach_to=None):
     """Both Sims' frames of a two-Sim animation (PAIRS), each as anim_frames gives one, worked out together (7.78):
     a hand held by its second target ("handcontrol1") whose arm the animation doesn't key reaches for the other
     Sim, where the game puts it at play time. Which of the other Sim's bones carries the target isn't in the
     animation, so it's the first of _ATTACH_TO that keeps the target within the arm's reach all through (a hug's
     hands on the back, a cuddle's arm round the shoulders); the target's keyed place is relative to that bone.
     dist: PAIRS' third value (a number: the second Sim stands that far in front of the first, facing them; else
-    the two share one spot). Arms the animation keys keep their keys, as before."""
+    the two share one spot). Arms the animation keys keep their keys, as before. attach_to: PAIR_ATTACH's entry,
+    the bones to try for each Sim in place of _ATTACH_TO."""
     if isinstance(dist, (int, float)):
         rel = ((0.0, 0.0, 1.0, 0.0), [0.0, float(dist), 0.0])   # B's frame in A's (turned half round), and A's in B's: the same
     else:
@@ -2512,8 +2561,16 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, hold=None):
         rq, rt = rel
         return _qmul(rq, q), [a + b for a, b in zip(_qrot(rq, t), rt)]
 
+    def carrier(who, bone, k):
+        """Where the bone a hand hangs from is at frame k, in the Sim's own frame ("own:": their own bone)."""
+        if bone.startswith("own:"):
+            return first[who][k].get(bone[4:])
+        got = first["b" if who == "a" else "a"][k].get(bone)
+        return placed(*got) if got else None
+
     def choose(who, sk, an, side):
-        """The other Sim's bone the hand's second target hangs from, or None (the arm keeps its keys)."""
+        """The bone the hand's second target hangs from (the other Sim's, or "own:" a bone of their own), or None
+        (the arm keeps its keys)."""
         w1 = side + "_handcontrol1_a"
         keyed = "rot" in an["bones"].get(side + "_upperarm", {})
         if hold is not None:   # (PAIR_HOLD: set hands, or none)
@@ -2521,19 +2578,19 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, hold=None):
             return bone if bone and w1 in an["ik"] and side + "_handcontrol1" in an["bones"] else None
         if w1 not in an["ik"] or keyed or side + "_handcontrol1" not in an["bones"]:
             return None
-        other = first["b" if who == "a" else "a"]
         held = [k for k, t in enumerate(ticks) if _key_at(an["ik"][w1], t) >= 0.5]
         if not held:
             return None
         arm = (math.dist(first[who][0][side + "_upperarm"][1], first[who][0][side + "_forearm"][1])
                + math.dist(first[who][0][side + "_forearm"][1], first[who][0][side + "_hand"][1]))
         best = None
-        for bone in _ATTACH_TO:
-            if bone not in other[0]:
+        cands = (attach_to or {}).get(who, _ATTACH_TO)
+        for bone in (cands.get(side, _ATTACH_TO) if isinstance(cands, dict) else cands):
+            if carrier(who, bone, 0) is None:
                 continue
             ok = 0
             for k in held:
-                bq, bt = placed(*other[k][bone])
+                bq, bt = carrier(who, bone, k)
                 ch = an["bones"][side + "_handcontrol1"]
                 off = [_key_at(c, ticks[k]) for c in ch["pos"]] if "pos" in ch else [0.0, 0.0, 0.0]
                 target = [a + b for a, b in zip(_qrot(bq, off), bt)]
@@ -2547,12 +2604,11 @@ def pair_frames(skA, anA, skB, anB, dist, fps=ANIM_FPS, hold=None):
 
     out = {}
     for who, sk, an in (("a", skA, anA), ("b", skB, anB)):
-        other = first["b" if who == "a" else "a"]
         sides = {side: choose(who, sk, an, side) for side in "lr"}
         nums = sorted(b["bone"] for b in sk.values() if b["bone"] is not None)
         data = []
         for k, t in enumerate(ticks):
-            attach = {side + "_handcontrol1": placed(*other[k][bone]) for side, bone in sides.items() if bone}
+            attach = {side + "_handcontrol1": carrier(who, bone, k) for side, bone in sides.items() if bone}
             bones = pose_skeleton(sk, an, t, attach=attach or None)
             for n in nums:
                 q, tt = bones[n]
@@ -3101,6 +3157,7 @@ class Planner:
         self._lookalikes = None
         self._lookalikes_dir = data_dir
         self.rig_file = os.path.join(data_dir, "face_rig.json")   # the game's face rig, read once (see rig)
+        self.objects_file = os.path.join(data_dir, "face3d_objects.json")   # (7.80) the furniture index (see _objects)
 
     def lookalikes(self):
         if self._lookalikes is None:
@@ -3709,12 +3766,16 @@ class Planner:
                 cache[name] = None
         return cache[name]
 
-    def _stance(self, age, sex, key):
+    def _stance(self, age, sex, key, partner=None):
         """A body pose (BodyPose) for this age and sex, with the head pose chosen added, or None if the game has no
-        animation for it that reads and reaches (see STANCES)."""
+        animation for it that reads and reaches (see STANCES). partner (7.80, a couple pose only): the other Sim's
+        age; both halves are then scaled across the floor by one amount, as Planner.pair scales an interaction's
+        (scaled_pair_anim), so a teen and an adult line up. Each scaled to its own Sim, an arm round the
+        shoulder floated or sank."""
         cache = self.__dict__.setdefault("_stances", {})
         head = self.__dict__.get("_head_turns")
-        ck = (age, sex, key, repr(head))
+        partner = partner if key in COUPLE_STANCE_KEYS and partner not in (None, age) else None
+        ck = (age, sex, key, repr(head), partner)
         if ck not in cache:
             cache[ck] = None
             sk = self._body_res(SKELETONS.get(age, "auskel_cres"), read_skeleton)
@@ -3725,7 +3786,21 @@ class Planner:
                                SKELETONS.get(age, "auskel_cres")[:-5]) if an else None
                 if not k:
                     continue
-                an = scaled_anim(an, k)
+                if partner is not None:   # (the other Sim's own scale for the same animation, averaged with this one's)
+                    psk = self._body_res(SKELETONS.get(partner, "auskel_cres"), read_skeleton)
+                    kp = anim_scale(an, psk, lambda tag: self._body_res(tag + "_cres", read_skeleton),
+                                    SKELETONS.get(partner, "auskel_cres")[:-5]) if psk else None
+                    raw, an = an, scaled_pair_anim(an, (k + kp) / 2 if kp else k, k)
+                    # a hand on the other Sim (their shoulder, their head) goes where that is as they're drawn
+                    oname = COUPLE_STANCES[COUPLE_STANCE_KEYS.index(key) ^ 1][2][0] + "_anim"   # (the other half: -a and -b are side by side)
+                    oraw, sk0 = self._body_res(oname, read_anim), self._body_res((raw.get("skeleton") or "") + "_cres", read_skeleton)
+                    if kp and oraw and sk0 and oraw.get("skeleton") == raw.get("skeleton"):
+                        try:
+                            an, _ = couple_contacts(an, raw, sk0, oraw, psk, scaled_pair_anim(oraw, (k + kp) / 2, kp), 0.0)
+                        except (KeyError, ValueError, ZeroDivisionError) as e:
+                            log.info("3D faces: %s's hands can't be moved with the other Sim: %s", name, e)
+                else:
+                    an = scaled_anim(an, k)
                 tick = _stance_moment(an) if "-cas-idle-" in name else 0.0
                 if tick is None:
                     continue
@@ -3735,7 +3810,7 @@ class Planner:
                     log.info("3D faces: %s can't be used for a body pose: %s", name, e)
                     continue
                 if stance_reaches(sk, an, bones, tick=tick):
-                    cache[ck] = BodyPose(bones, "%s/%d/%s" % (name, age, repr(head)))
+                    cache[ck] = BodyPose(bones, "%s/%d/%s/%s" % (name, age, repr(head), partner))
                     cache[ck].made = (sk, an, tick)   # (for the photo studio's start pose)
                     break
         return cache[ck]
@@ -3777,6 +3852,20 @@ class Planner:
         if either half doesn't play for them. 7.79: both halves are scaled by one amount (the two Sims' sizes
         averaged; each scaled to its own Sim, a teen and an adult missed each other), each Sim gets the half for
         their sex where the game has one (PAIR_SEXED), and a touching pair's distance is fine-tuned (pair_distance)."""
+        # (7.80) kept once worked out (1 to 4 seconds each), the latest few: playing it again is then instant
+        cache = self.__dict__.setdefault("_pairs", {})
+        ck = (age_a, sex_a, age_b, sex_b, key)
+        with self.__dict__.setdefault("_pair_lock", threading.Lock()):   # (two quick clicks: worked out once)
+            if ck not in cache:
+                got = self._pair(age_a, sex_a, age_b, sex_b, key)
+                while len(cache) >= 16:
+                    cache.pop(next(iter(cache)))
+                cache[ck] = got
+            else:
+                cache[ck] = cache.pop(ck)   # (most recently used last)
+            return cache[ck]
+
+    def _pair(self, age_a, sex_a, age_b, sex_b, key):
         entry = next((p for p in PAIRS if p[0] == key), None)
         if not entry or not self._anim(age_a, sex_a, "pair-%s-a" % key) or not self._anim(age_b, sex_b, "pair-%s-b" % key):
             return None
@@ -3801,7 +3890,7 @@ class Planner:
             dist *= k
             if key in PAIR_TOUCH:
                 dist = pair_distance(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, PAIR_TOUCH[key])
-        return pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, hold=PAIR_HOLD.get(key))
+        return pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, hold=PAIR_HOLD.get(key), attach_to=PAIR_ATTACH.get(key))
 
     def face_anim(self, key):
         """One of FACE_ANIMS frame by frame (morph_frames, with "fps" and "frames"), or None if it can't be had."""
@@ -4037,7 +4126,8 @@ class Planner:
                 self.job = None
                 self._whole, self._anim_key = False, ""
 
-    def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose="", whole=False, stance="", anim="", studio=False, age=None):
+    def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose="", whole=False, stance="", anim="", studio=False, age=None,
+                 partner=None):
         """One adult or elder Sim's own face as the game saved it, for the 3D Faces view: made by the same code as
         the parents beside the Baby Planner's children (_parent_face), so it looks the same in both places.
         whole: their outfit head to toe (see children)."""
@@ -4047,6 +4137,7 @@ class Planner:
                 self._whole, self._stance_key = bool(whole), stance if stance in STANCE_KEYS + COUPLE_STANCE_KEYS + OBJECT_POSE_KEYS else ""   # (couple poses, furniture: the photo studio)
                 self._anim_key = anim if whole and anim in ANIM_KEYS + PAIR_ANIM_KEYS else ""   # (two Sims together: the photo studio)
                 self._studio = bool(whole and studio and not self._anim_key)
+                self._partner_age = partner if partner in (2, 3, 4) else None   # (a couple pose: the other Sim's age, see _stance)
                 self.job = {"pct": 5, "text": "Reading the game's 3D files"}
                 game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(charfile)))))
                 self.install.ready(os.path.join(game, "Downloads"))
@@ -4069,7 +4160,7 @@ class Planner:
                 return _drop_private(out)
             finally:
                 self.job = None
-                self._whole, self._anim_key, self._studio = False, "", False
+                self._whole, self._anim_key, self._studio, self._partner_age = False, "", False, None
 
     def _pet_anim(self, letter, table, key):
         """One of a pet's body poses or animations (PET_STANCES, PET_ANIMS) for its letter, or None."""
@@ -4189,16 +4280,29 @@ class Planner:
         return tid if self._png(tid, lambda: self.tex.raw(name, TEXTURE_SIZE)) else None
 
     # -- furniture (7.77): the game's own pieces in the photo studio
+    OBJECTS_FORMAT = 1   # raise when what _objects keeps changes: a saved index is then made again
+
     def _objects(self):
         """{kind: {name: (package, offset, size, compressed)}} of the scene-graph resources in the game's Objects
-        packages ("cres", "shpe", "gmnd", "gmdc", "txmt", "txtr"), found once (a few seconds)."""
+        packages ("cres", "shpe", "gmnd", "gmdc", "txmt", "txtr"), found once (about 4 seconds). 7.80: saved in the
+        data folder (objects_file) with each package's size and time, so later runs don't read them again; it's
+        made again when any of them changes, or one is added or gone."""
         if self.__dict__.get("_objidx") is None:
             kinds = {T_CRES: "cres", T_SHPE: "shpe", T_GMND: "gmnd", T_GMDC: "gmdc", T_TXMT: "txmt", T_TXTR: "txtr"}
             out = {v: {} for v in kinds.values()}
             idx = self.install.idx
-            for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))]:
-                if not re.match(r"objects\d+\.package$", os.path.basename(p).lower()):
-                    continue
+            pkgs = [p for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))] if re.match(r"objects\d+\.package$", os.path.basename(p).lower())]
+            sig = [self.OBJECTS_FORMAT, Install._sig(pkgs)]
+            path = self.__dict__.get("objects_file")
+            try:
+                with open(path, encoding="utf-8") as f:
+                    saved = json.load(f)
+                if isinstance(saved, dict) and saved.get("sig") == sig and set(saved.get("index") or {}) == set(kinds.values()):
+                    self._objidx = {k: {n: (pkgs[v[0]],) + tuple(v[1:]) for n, v in d.items()} for k, d in saved["index"].items()}
+                    return self._objidx
+            except (OSError, ValueError, TypeError, AttributeError, IndexError):
+                pass   # (none yet, or damaged: read again)
+            for p in pkgs:
                 try:
                     with safefile.open_shared(p) as fh:
                         total = os.fstat(fh.fileno()).st_size
@@ -4212,6 +4316,12 @@ class Planner:
                 except (OSError, ValueError, struct.error):
                     continue
             self._objidx = out
+            if path and pkgs:
+                try:
+                    at = {p: k for k, p in enumerate(pkgs)}   # (each package by its place in sig: a third of the size)
+                    safefile.write_json(path, {"sig": sig, "index": {k: {n: [at[v[0]]] + list(v[1:]) for n, v in d.items()} for k, d in out.items()}})
+                except OSError as e:
+                    log.info("3D furniture: the index couldn't be saved: %s", e)
         return self._objidx
 
     def _obj_res(self, kind, name):
@@ -4311,7 +4421,7 @@ class Planner:
         who = entry.get("_who")
         if not who:
             return {}
-        pose = self._stance(*who, self.__dict__.get("_stance_key") or "stand") or self._stance(*who, "stand")
+        pose = self._stance(*who, self.__dict__.get("_stance_key") or "stand", self.__dict__.get("_partner_age")) or self._stance(*who, "stand")
         made = getattr(pose, "made", None)
         if not made:
             return {}
