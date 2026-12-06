@@ -151,14 +151,15 @@ void main() {
       }
     }
     if (!parts.length) { lo = 0; hi = 1.8; xa = -0.5; xb = 0.5; }
-    // (the first Sim's height sets the size, as f3dView's whole-body framing does for its first stage)
-    let flo = 1e9, fhi = -1e9;
-    for (const pt of parts) if (pt.actor === 0) for (let i = 2; i < pt.pos.length; i += 3) { flo = Math.min(flo, pt.pos[i]); fhi = Math.max(fhi, pt.pos[i]); }
-    if (flo > fhi) { flo = lo; fhi = hi; }
-    const dist = look.dist || 3.3868;
-    let s = 1.4 * dist / (Math.max(0.2, fhi - flo) * canvas.width / canvas.height);
+    // as f3dView's whole-body framing: everything's height range and middle (every Sim and piece), and wide enough
+    // for them all; a scene of furniture only is framed at least a Sim's height. opts.frame: another view's framing,
+    // kept exactly (Photo draws what the screen shows).
+    const dist = look.dist || 3.3868, anySim = stages.some(st => st?.face);
+    let s = 1.4 * dist / (Math.max(anySim ? 0.2 : 1.8, hi - lo) * canvas.width / canvas.height);
     if (stages.length > 1) s = Math.min(s, 1.6 * dist / Math.max(0.2, xb - xa));
-    const cx = (xa + xb) / 2, cz = (flo + fhi) / 2, range = [lo, hi];
+    let cx = (xa + xb) / 2, cz = (lo + hi) / 2;
+    if (opts.frame) ({s, cx, cz} = opts.frame);
+    const range = [lo, hi];
     const lightL = new Float32Array(24), lightK = new Float32Array(24);
     (look.lights || []).slice(0, 8).forEach(([l, k], i) => { const len = Math.hypot(...l) || 1; for (let c = 0; c < 3; c++) { lightL[3 * i + c] = l[c] / len; lightK[3 * i + c] = k[c]; } });
     let closed = false, deadTimer = 0, waiting = 0;
@@ -275,10 +276,11 @@ void main() {
       return [c * x + sn * y, -sn * x + c * y, z];
     };
     const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, express, project, unproject, placed, places, webgl2: true,
+      frame: {s, cx, cz},
       draw(yaw, tilt = 0, zoom = 1, lift = 0, pan = view.pan) {
         Object.assign(view, {yaw, tilt, zoom, lift, pan});
         if (gl.isContextLost() || closed) return;
-        gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.122, 0.137, 0.157, 1);
+        gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);   // (the size the browser actually gave) gl.clearColor(0.122, 0.137, 0.157, 1);
         gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         drawBackdrop();
         gl.uniform4fv(loc.frame, [cx, cz + lift, s * zoom, canvas.width / canvas.height]);

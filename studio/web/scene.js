@@ -51,20 +51,24 @@
   };
   // What Scene's own drawing (S3View) paints behind everyone: a gradient, or a picture ("pic:<id>", the player's own,
   // kept in the data folder; "lot:<id>", that lot's picture from the map). A picture still loading: the dark grey.
-  const pictures = new Map();   // key: ImageBitmap, or "loading" / "failed"
+  const pictures = new Map();   // "<hood>|<key>": ImageBitmap, or "loading" / "failed"
+  const picKey = key => `${S.scene.hood}|${key}`;
   const pictureUrl = key => key.startsWith("pic:") ? `/api/studio/picture?id=${encodeURIComponent(key.slice(4))}`
     : `/api/hood/${encodeURIComponent(S.scene.hood)}/lot/${encodeURIComponent(key.slice(4))}.jpg`;
   const isPicture = key => /^(pic|lot):/.test(key || "");
   function loadPicture(key) {
-    if (pictures.has(key)) return;
-    pictures.set(key, "loading");
+    const pk = picKey(key);
+    if (pictures.has(pk)) return;
+    pictures.set(pk, "loading");
+    for (const [k, v] of pictures) if (k !== pk && typeof v === "object" && k !== picKey(S.scene.backdrop) && pictures.size > 4) { v.close(); pictures.delete(k); }   // (at most a few kept)
     fetch(pictureUrl(key)).then(r => { if (!r.ok) throw new Error(); return r.blob(); }).then(createImageBitmap)
-      .then(img => { pictures.set(key, img); if (S.open && S.scene.backdrop === key) draw(); })
-      .catch(() => { pictures.set(key, "failed"); if (S.open && S.scene.backdrop === key) { S.err = "Couldn't show that picture behind the scene: it isn't there any more. Choose another background."; sideAndTop(); } });
+      .then(img => { pictures.set(pk, img); if (S.open && picKey(S.scene.backdrop) === pk) draw(); })
+      .catch(() => { pictures.set(pk, "failed"); if (S.open && picKey(S.scene.backdrop) === pk) { S.err = "Couldn't show that picture behind the scene: the tracker couldn't load it. Try again, or choose another background."; sideAndTop(); } });
   }
+  const retryPictures = () => { for (const [k, v] of pictures) if (v === "failed") pictures.delete(k); };
   const backdropOf = () => {
     const k = S.scene.backdrop;
-    if (isPicture(k)) { loadPicture(k); const img = pictures.get(k); if (img && typeof img === "object") return {image: img}; return F3D_BACKDROPS[0][2]; }
+    if (isPicture(k)) { loadPicture(k); const img = pictures.get(picKey(k)); if (img && typeof img === "object") return {image: img}; return F3D_BACKDROPS[0][2]; }
     return backdropStops();
   };
   const who = i => S.actors[i]?.sim?.first || simRec(i)?.name?.split(" ")[0] || "This Sim";
@@ -107,6 +111,7 @@
   const held = () => { if (!S.held) return false; toast("Wait a moment: the last change is still being made."); return true; };
   const change = async (parts, fn) => {
     if (held()) return false;
+    settle();
     stopPlay();
     const before = parts.map(take);
     let r = fn();
@@ -121,7 +126,8 @@
   };
   // a drag: the parts before it starts, and the step once it ends (one step per drag, not per movement)
   let dragStep = null;
-  const dragStart = parts => { if (held()) return false; stopPlay(); dragStep = {parts, before: parts.map(take)}; return true; };
+  const settle = () => { if (dragStep) { clearTimeout(keyStepT); dragEnd(); } };   // (an open run of key presses or a turn: finished first)
+  const dragStart = (parts, kind = "") => { if (held()) return false; settle(); stopPlay(); dragStep = {parts, kind, before: parts.map(take)}; return true; };
   const dragEnd = () => {
     if (!dragStep) return;
     const after = dragStep.parts.map(take);
@@ -133,6 +139,7 @@
   };
   const step = async back => {
     if (held()) return;
+    settle();
     const from = back ? S.done : S.undone, to = back ? S.undone : S.done, s = from.pop();
     if (!s) return;
     stopPlay();
@@ -437,7 +444,7 @@
         if (!d || e.ctrlKey || e.altKey || e.metaKey) return;
         e.preventDefault(); e.stopPropagation();
         const k = selSims()[0], x = act(k), n = e.shiftKey ? 24 : 6;
-        if (!dragStep && !dragStart(["s" + k])) return;
+        if (dragStep?.kind !== "key:" + k && !dragStart(["s" + k], "key:" + k)) return;
         dragHandle(x, h.dataset.handle, d[0] * n, d[1] * n); posed(x); draw();
         clearTimeout(keyStepT); keyStepT = setTimeout(dragEnd, 700);
       };
@@ -653,7 +660,7 @@
   function loadExtras() {   // the extra pieces this game has (asked once the game's 3D files are read)
     if (S.extras || extrasAsked) return;
     extrasAsked = true;
-    api("/api/studio/extras").then(r => { extrasAsked = false; if (r.extras) { S.extras = r.extras; if (S.open) sideAndTop(); } }).catch(() => { extrasAsked = false; });
+    api("/api/studio/extras").then(r => { extrasAsked = false; if (r.extras) { S.extras = r.extras; if (S.open) { sideAndTop(); draw(); } } }).catch(() => { extrasAsked = false; });
   }
   async function removeSel() {
     const si = selSims(), ii = selItems();
@@ -790,11 +797,11 @@
     try {
       await Promise.all([...ids].map(f3dTex));
       // drawn big enough that the frame (or the whole view) is at least 1080 pixels tall, then cut to the frame
-      const fr = frameRect(), k = Math.min(Math.max(1080 / fr.h, cv.height / cv.clientHeight), 8192 / Math.max(cv.clientWidth, cv.clientHeight));
+      const fr = frameRect(), k = Math.min(Math.max(1080 / fr.h, cv.height / cv.clientHeight), 4096 / Math.max(cv.clientWidth, cv.clientHeight));
       const w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k), big = document.createElement("canvas");
       const c = {...S.view.camera}, vz = S.view.zoom, vl = S.view.lift, vp = [...S.view.pan];
       let done; const ready = new Promise(r => { done = r; });
-      const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(),
+      const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(), frame: S.view.frame,
                         places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)]});
       if (!v2) throw new Error("3D isn't available");
       try {
@@ -1109,7 +1116,7 @@
       const acts = {
         scUndo: () => step(true), scRedo: () => step(false), scPhoto: photo, scSave: saveDialog, scOpen: openDialog, scKeys: keysCard, scClose: close,
         scShowLeft: () => { S.sheet = S.sheet === "left" ? "" : "left"; sideAndTop(); }, scShowRight: () => { S.sheet = S.sheet === "right" ? "" : "right"; sideAndTop(); },
-        scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); refresh(); },
+        scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(); sideAndTop(); },
         scSwap: () => {
           const was = !!S.playing; stopPlay();
@@ -1165,11 +1172,11 @@
       const t = e.target;
       if (t.id === "scTurn") {
         const i = selSims()[0];
-        if (!dragStep && !dragStart(["s" + i])) return sideAndTop();
+        if (dragStep?.kind !== "turn:" + i && !dragStart(["s" + i], "turn:" + i)) return sideAndTop();
         simRec(i).place.turn = +t.value * deg; simRec(i).seat = null; draw();
       } else if (t.id === "scItemTurn") {
         const k = selItems()[0];
-        if (!dragStep && !dragStart(["items", ...S.scene.sims.map((r, x) => r.seat ? "s" + x : null).filter(Boolean)])) return sideAndTop();
+        if (dragStep?.kind !== "item:" + k && !dragStart(["items", ...S.scene.sims.map((r, x) => r.seat ? "s" + x : null).filter(Boolean)], "item:" + k)) return sideAndTop();
         S.scene.items[k].place.turn = +t.value * deg;
         S.scene.sims.forEach((s, x) => { if (s.seat?.item === k) seatPlace(x); });
         draw();
