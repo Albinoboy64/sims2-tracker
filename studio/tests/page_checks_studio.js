@@ -203,6 +203,19 @@
       await closeScene();
     });
 
+    await check("Studio: Sims who have died can be added, as ghosts", async () => {
+      const S = StudioScene.state, old = sim("Old");
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      q("[data-sc-add=sim]").click();
+      const grp = qa("#scAddSim optgroup").find(g => /died/.test(g.label));
+      ok(grp && [...grp.querySelectorAll("option")].some(o => o.value === old.guid), "Old Roseland under Sims who have died");
+      key("Escape", q("#scAddSim"));
+      await Studio.scene({guids: [old.guid]});
+      await until(() => S.scene.sims.length === 1, "him in the scene");
+      eq([S.scene.sims[0].guid, S.scene.sims[0].ghost], [old.guid, "oldage"], "a ghost, old age to start with");
+      await closeScene();
+    });
+
     await check("Studio: group poses arrange everyone chosen in one step, undone together", async () => {
       const S = StudioScene.state, a = sim("Arthur"), b = sim("Beatrice");
       await Studio.scene({guids: [a.guid, b.guid]});

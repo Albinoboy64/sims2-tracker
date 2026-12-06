@@ -179,7 +179,10 @@ def _pose(v):
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
 SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
-            "outfit", "oseed", "face", "look", "age")
+            "outfit", "oseed", "face", "look", "age", "ghost")
+# (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
+GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
+          "sunlight", "rally", "hail", "wishingwell", "murphybed")
 ITEM_KEYS = ("key", "label", "place", "hidden", "locked")
 CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
 SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows")
@@ -235,7 +238,8 @@ def check_scene(s):
                          "pose": _pose(x.get("pose")), "hidden": _flag(x.get("hidden")), "locked": _flag(x.get("locked")),
                          "outfit": _text(x.get("outfit"), 20, WORD), "oseed": _seed(x.get("oseed")), "face": _face(x.get("face")),
                          "look": _text(x.get("look"), 16, r"camera|[0-9a-fA-F]{1,16}"),
-                         "age": _text(x.get("age"), 10, "|".join(AGES))})
+                         "age": _text(x.get("age"), 10, "|".join(AGES)),
+                         "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS))})
     cam = _dict(s.get("camera") or {}, CAMERA_KEYS, "camera")
     pan = cam.get("pan", [0, 0])
     if not isinstance(pan, list) or len(pan) != 2:

@@ -146,6 +146,17 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
 
+    def test_ghosts_in_a_scene(self):
+        sc = a_scene()
+        sc["sims"][0]["ghost"] = "drowning"
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["ghost"], "drowning")
+        self.assertEqual(studio.check_scene(a_scene())["sims"][0]["ghost"], "")   # (an older scene: as in life)
+        for bad in ("Drowning", "drown", "a b", 1, True):
+            with self.subTest(bad=bad):
+                sc["sims"][0]["ghost"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc)
+
     def test_autosave(self):
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
         self.sc.autosave(a_scene())

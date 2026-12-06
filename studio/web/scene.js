@@ -181,11 +181,13 @@
       if (s.error) throw new Error(s.error);
     }
   }
+  // who Scene can draw: as 3D faces can, and Sims who have died too (as ghosts, or as they were in life)
+  const sceneAble = x => !!x && !x.gone && !x.species && F3D_AGES.includes(x.age);
   async function loadActor(a) {
     const r = a.rec;
     a.busy = true; a.err = "";
     if (!a.sim) { a.sim = simsByGuid().get(r.guid) || null; }
-    if (!a.sim || !f3dAble(a.sim)) {
+    if (!a.sim || !sceneAble(a.sim)) {
       a.busy = false; a.stage = null; a.sk = null;
       a.err = `${r.name || "This Sim"} isn't in this neighbourhood any more, so they're left out of the picture.`;
       return;
@@ -318,7 +320,7 @@
     if (!have.length && !its.length) return true;
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
-    S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows});
+    S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows, ghost: ghostAt});
     S.viewSize = sz.w + "x" + sz.h; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     have.forEach((a, k) => { a.slot = k; });
@@ -668,7 +670,7 @@
     if (!await change(["sims"], async () => {
       for (const g of fresh) {
         const s = simsByGuid().get(g);
-        const rec = {guid: g, name: s ? fullName(s) : "", stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false};
+        const rec = {guid: g, name: s ? fullName(s) : "", stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false, ghost: s?.dead ? "oldage" : ""};
         S.scene.sims.push(rec); S.actors.push(newActor(rec));
       }
       S.actors.forEach(a => { if (!a.stage) a.busy = true; });   // (listed as "Getting ready" straight away)
@@ -926,7 +928,7 @@
       const w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k), big = document.createElement("canvas");
       const c = {...S.view.camera}, vz = S.view.zoom, vl = S.view.lift, vp = [...S.view.pan];
       let done; const ready = new Promise(r => { done = r; });
-      const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(), frame: S.view.frame, shadows: () => !S.scene.noshadows,
+      const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(), frame: S.view.frame, shadows: () => !S.scene.noshadows, ghost: ghostAt,
                         places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)]});
       if (!v2) throw new Error("3D isn't available");
       try {
@@ -1127,6 +1129,16 @@
   }
   // (step 4) several Sims arranged: in a row, two rows, a half circle, or a family portrait (tallest at the back,
   // shortest in front, from the middle out), round where they stand now, all facing the camera
+  // (G3) Sims who have died, drawn as ghosts in the game's colour for how they died (The Sims Wiki's list for The Sims 2;
+  // the shades are ours). The game keeps the cause on the Sim's grave, which the tracker doesn't read, so it's chosen
+  // here, old age (white) first.
+  const GHOSTS = [["oldage", "Old age", "#eef4ff"], ["drowning", "Drowning", "#3d7bff"], ["fire", "Fire", "#ff4636"],
+    ["electrocution", "Electrocution", "#ffe640"], ["starvation", "Starvation", "#a8d2ff"], ["fright", "Fright", "#ff8ccf"],
+    ["illness", "Illness", "#46ff66"], ["satellite", "Satellite", "#ff982c"], ["flies", "Flies", "#a062ff"],
+    ["cowplant", "Cowplant", "#b6e448"], ["sunlight", "Sunlight (vampire)", "#a8d2ff"], ["rally", "Rally forth", "#ffc838"],
+    ["hail", "Hail", "#ff38cc"], ["wishingwell", "Wishing well", "#eef4ff"], ["murphybed", "Murphy bed", "#a8d2ff"]];
+  const ghostRgb = key => { const g = GHOSTS.find(x => x[0] === key); if (!g) return null; const h = parseInt(g[2].slice(1), 16); return [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255]; };
+  const ghostAt = k => { const a = S.actors.find(x => x.slot === k); return a?.sim?.dead && a.rec.ghost ? ghostRgb(a.rec.ghost) : null; };
   const LAYOUTS = [["row", "In a row"], ["rows", "Two rows"], ["arc", "Half circle"], ["family", "Family portrait"]];
   // (step 4, E6) ready-made group poses: a layout and a body pose for each Sim, from the game's own Create-a-Sim
   // idles and camera poses (face3d.STANCES), the first one each Sim's age has. A wedding puts a married couple
@@ -1234,7 +1246,10 @@
           + `<details class="sc-more"><summary>Face sliders</summary>` + FACE_SLIDERS.map(([k, t, names]) =>
             field(t, `<input type="range" min="-100" max="100" step="5" data-sc-face="${k}" value="${Math.round(100 * ((r.face || {})[names[0]] || 0))}"${dis ? " disabled" : ""}>`)).join("")
           + `<div class="sc-tools"><button type="button" class="btn small" id="scFaceReset"${Object.keys(r.face || {}).length ? "" : " disabled"}>Back to the expression</button></div></details>` : "")
-        + sec("looks", "Looks", a.stage ? field("Life stage", `<select id="scAge"${dis ? " disabled" : ""}><option value="">Their own age (${esc(a.sim?.age || "")})</option>`
+        + sec("looks", "Looks", a.stage ? (a.sim?.dead ? field("Drawn as", `<select id="scGhost"${dis ? " disabled" : ""}><option value="">As they were in life</option>`
+            + GHOSTS.map(([k, t]) => `<option value="${k}"${k === r.ghost ? " selected" : ""}>A ghost: ${esc(t)}</option>`).join("") + `</select>`)
+            + `<p class="hint">The ghost's colour is for how they died. The tracker can't read that from your saves yet, so choose it here.</p>` : "")
+          + field("Life stage", `<select id="scAge"${dis ? " disabled" : ""}><option value="">Their own age (${esc(a.sim?.age || "")})</option>`
             + AGES.filter(k => k !== (a.sim?.age === "Young Adult" ? "Adult" : a.sim?.age)).map(k => `<option value="${k}"${k === r.age ? " selected" : ""}>${k}</option>`).join("") + `</select>`)
           + field("Outfit", `<select id="scOutfit"${dis ? " disabled" : ""}>${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${k === (r.outfit || "everyday") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
           + `<div class="sc-tools"><button type="button" class="btn small" id="scDress" title="Another outfit of the same kind"${dis ? " disabled" : ""}>Other outfits</button>`
@@ -1493,6 +1508,7 @@
         S.actors.forEach(posed); draw(); return sideAndTop();
       }
       if (t.id === "scLook") { const i = si[0]; await change(["s" + i], () => { simRec(i).look = t.value; }); posed(act(i)); return draw(); }
+      if (t.id === "scGhost") { const i = si[0]; await change(["s" + i], () => { simRec(i).ghost = t.value; }); draw(); return sideAndTop(); }
       if (t.id === "scShadows") { await change(["bg"], () => { S.scene.noshadows = !t.checked; }); return draw(); }
       if (t.id === "scLight") { await change(["bg"], () => { S.scene.light = t.value; }); draw(); return sideAndTop(); }
       if (t.id === "scAge") {
@@ -1571,11 +1587,11 @@
       const fams = data.families.filter(f => f.household && f.members.some(g => { const s = simsByGuid().get(g); return s && f3dAble(s); }))
         .sort((a, b) => a.name.localeCompare(b.name));
       // (G2) the legacy family's founder and each generation's heir, oldest generation first (the tracker's Legacy
-      // view: legacyAuto); those who have died can't be drawn yet and are named
+      // view: legacyAuto); those who have died come as ghosts
       const lg = typeof legacyAuto === "function" ? [...legacyAuto()].filter(([, v]) => v.role === "Founder" || v.role === "Heir").sort((a, b) => a[1].gen - b[1].gen) : [];
-      const lgSims = lg.map(([g]) => simsByGuid().get(g)).filter(Boolean), lgAble = lgSims.filter(f3dAble), lgGone = lgSims.filter(x => !f3dAble(x));
+      const lgSims = lg.map(([g]) => simsByGuid().get(g)).filter(Boolean), lgAble = lgSims.filter(sceneAble), lgGone = lgAble.filter(x => x.dead);
       const legacyRow = lgAble.length ? `<li class="sc-row"><div><b>A legacy line-up</b><small>${esc(lgAble.map(x => x.first).join(", "))}, founder first`
-        + `${lgGone.length ? `; ${esc(lgGone.map(x => x.first).join(", "))} can't be drawn (they've died)` : ""}</small></div>`
+        + `${lgGone.length ? `; ${esc(lgGone.map(x => x.first).join(", "))} as ${lgGone.length > 1 ? "ghosts" : "a ghost"}` : ""}</small></div>`
         + `<button type="button" class="btn small primary" data-sc-legacy="${lgAble.map(x => x.guid).join(",")}">Add</button></li>` : "";
       return dialog("Add a household", fams.length || legacyRow ? `<ul class="sc-list">` + legacyRow + fams.map(f => {
         const ms = f.members.map(g => simsByGuid().get(g)).filter(s => s && f3dAble(s));
@@ -1593,9 +1609,11 @@
     }
     const able = data.sims.filter(f3dAble).sort((x, y) => (y.playable - x.playable) || fullName(x).localeCompare(fullName(y)));
     const inScene = new Set(S.scene.sims.map(r => r.guid));
+    const gone = data.sims.filter(x => x.dead && sceneAble(x)).sort((x, y) => fullName(x).localeCompare(fullName(y)));
     const opts = list => list.map(x => `<option value="${x.guid}"${inScene.has(x.guid) ? " disabled" : ""}>${esc(fullName(x))} · ${esc(x.age)}${inScene.has(x.guid) ? " (in the scene)" : ""}</option>`).join("");
     dialog("Add a Sim", field("Sim", `<select id="scAddSim"><option value="">Choose a Sim</option><optgroup label="In your households">${opts(able.filter(x => x.playable))}</optgroup>`
-      + `<optgroup label="Townies &amp; other Sims">${opts(able.filter(x => !x.playable))}</optgroup></select>`)
+      + `<optgroup label="Townies &amp; other Sims">${opts(able.filter(x => !x.playable))}</optgroup>`
+      + (gone.length ? `<optgroup label="Sims who have died (as ghosts)">${opts(gone)}</optgroup>` : "") + `</select>`)
       + `<p class="hint">Pets join Scene in a later version.</p><div class="sc-dlg-end"><button type="button" class="btn primary" id="scAddGo" disabled>Add</button></div>`, box => {
       const s = box.querySelector("#scAddSim"), go = box.querySelector("#scAddGo");
       s.onchange = () => { go.disabled = !s.value; };
@@ -1692,7 +1710,7 @@
     if (opts.guids?.length) {   // from Faces, a Sim's page or a household: a new scene with them
       const prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: sceneDoc(), id: S.id} : null;
       if (!await openDoc(blank())) return;
-      await addSims(opts.guids.filter(g => { const s = simsByGuid().get(g); return s && f3dAble(s); }));
+      await addSims(opts.guids.filter(g => sceneAble(simsByGuid().get(g))));
       if (prev) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
       return;
     }

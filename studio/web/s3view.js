@@ -35,12 +35,16 @@ void main() {
   float depth = dist - q.y;
   gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, (depth - dist) * depth * 0.125, depth);
 }`;
+  const GHOST_ALPHA = 0.55;   // how see-through a ghost is (ours)
   const FS = `#version 300 es
-precision mediump float; uniform sampler2D tex; uniform float cut; uniform float blend; in vec2 vt; in vec3 vc; out vec4 o;
+precision mediump float; uniform sampler2D tex; uniform float cut; uniform float blend; uniform vec4 ghost; in vec2 vt; in vec3 vc; out vec4 o;
 void main() {
   vec4 c = texture(tex, vt);
   if (cut > 0.0 && c.a < cut) discard;
   o = vec4(min(2.0 * c.rgb * vc, vec3(1.0)), blend > 0.5 ? c.a : 1.0);
+  // (G3) a ghost: the Sim's own shading, washed in their ghost colour and see-through (ghost.a); ours, from how
+  // the game's ghosts look, as its own ghost drawing is in its object scripts, not the engine
+  if (ghost.a > 0.0) { float l = dot(o.rgb, vec3(0.3, 0.59, 0.11)); o = vec4(mix(o.rgb, ghost.rgb * (0.55 + 0.9 * l), 0.8), o.a * ghost.a); }
 }`;
   // the background: a vertical gradient (as f3dView's) or a picture covering the view (cut to fit, never stretched)
   // (G16) Sims' shadows on the floor, made the way the game makes them (its settings simShadows, shadowSize,
@@ -122,7 +126,7 @@ void main() {
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
-      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost"].map(k => [k, gl.getUniformLocation(prog, k)]));
       Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                           bi: gl.getAttribLocation(prog, "bi"), bw: gl.getAttribLocation(prog, "bw")});
       bgProg = program(BG_VS, BG_FS);
@@ -392,9 +396,11 @@ void main() {
       }
       return sh;
     };
+    // (G3) a ghost's colour, [r, g, b] from 0 to 1, or null for a Sim drawn as in life (opts.ghost, per actor)
+    const ghostOf = k => opts.ghost?.(k) || null;
     const freeShadow = k => { const sh = shadows.get(k); if (!sh) return; if (!gl.isContextLost()) { sh.tex.forEach(t => gl.deleteTexture(t)); sh.fbo.forEach(f => gl.deleteFramebuffer(f)); } shadows.delete(k); };
     const drawShadows = (cam) => {
-      const ks = [...new Set(parts.filter(pt => pt.tex).map(pt => pt.actor))];
+      const ks = [...new Set(parts.filter(pt => pt.tex && !ghostOf(pt.actor)).map(pt => pt.actor))];   // (ghosts cast none)
       if (!ks.length || opts.shadows?.() === false) return;
       const made = ks.map(k => [k, shadowOf(k)]);
       gl.useProgram(floorProg);
@@ -484,8 +490,7 @@ void main() {
         gl.uniform3fv(loc.L, lightL); gl.uniform3fv(loc.K, lightK);
         gl.uniform4f(loc.rot, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
         gl.activeTexture(gl.TEXTURE0); gl.uniform1i(loc.tex, 0);
-        for (const pt of parts) {
-          if (!pt.tex) continue;
+        const drawPart = (pt, ghost) => {
           const pl = places[pt.actor] || {x: 0, y: 0, turn: 0};
           gl.uniform4f(loc.place, pl.x || 0, pl.y || 0, Math.cos(pl.turn || 0), Math.sin(pl.turn || 0));
           gl.bindTexture(gl.TEXTURE_2D, pt.tex);
@@ -517,11 +522,31 @@ void main() {
             gl.uniform1f(loc.blend, 1.0); gl.enable(gl.CULL_FACE);
             const sides = pt.oneside ? [gl.BACK] : [gl.FRONT, gl.BACK];
             for (const [start, count, test, depth] of layers) for (const side of sides) {
-              gl.depthMask(!!depth); gl.uniform1f(loc.cut, (test || 0) / 255); gl.cullFace(side);
+              gl.depthMask(!!depth && !ghost); gl.uniform1f(loc.cut, (test || 0) / 255); gl.cullFace(side);
               gl.drawElements(gl.TRIANGLES, count, pt.type, start * pt.size);
             }
-            gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+            gl.depthMask(!ghost); gl.disable(gl.CULL_FACE); if (!ghost) gl.disable(gl.BLEND);
           }
+        };
+        // everyone solid first, as before; then each ghost: its nearest surfaces into the depth only, then drawn
+        // over them see-through, so a ghost shows the room behind it but not its own insides
+        gl.uniform4f(loc.ghost, 0, 0, 0, 0);
+        const ghosts = new Map();
+        for (const pt of parts) {
+          if (!pt.tex) continue;
+          const g = ghostOf(pt.actor);
+          if (g) (ghosts.get(pt.actor) || ghosts.set(pt.actor, [g, []]).get(pt.actor))[1].push(pt);
+          else drawPart(pt, false);
+        }
+        for (const [g, list] of ghosts.values()) {
+          gl.colorMask(false, false, false, false);
+          for (const pt of list) drawPart(pt, false);
+          gl.colorMask(true, true, true, true);
+          gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+          gl.uniform4f(loc.ghost, g[0], g[1], g[2], GHOST_ALPHA);
+          for (const pt of list) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); drawPart(pt, true); }
+          gl.uniform4f(loc.ghost, 0, 0, 0, 0);
+          gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS);
         }
         gl.disable(gl.POLYGON_OFFSET_FILL);
       },
