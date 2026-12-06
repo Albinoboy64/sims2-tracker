@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.58"
+VERSION = "7.59"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -80,6 +80,8 @@ LOOKS = ("pretty", "ugly", "pretty-like", "ugly-like")   # "-like": rated along 
 PIC_RE = re.compile(r"snapshot_[0-9a-f]{8}_[0-9a-f]{8}\.jpg")
 POLL_SECONDS = 2.0
 SETTLE_SECONDS = 1.5          # wait until the game has finished writing a save
+BELOW_NORMAL, NORMAL_PRIORITY = 0x00004000, 0x00000020   # Windows priority classes (resting while the game runs)
+SLOW_READ = 5.0               # seconds: a save taking longer than this to read says so in tracker.log
 CC_WAIT = 600   # s a second request waits for a running custom content check before giving up (audit S2)
 DEEP_SCAN_EVERY = 7 * 86400   # search the whole PC again weekly
 SUBJECT_RE = re.compile(r"(family:\d+|[0-9a-f]{8})")
@@ -342,7 +344,7 @@ class Watcher(threading.Thread):
         self._auto_failed = {}     # hood key -> (save stamp, when) of the last failed automatic backup
         self.started = time.time()
         self._update_checked_this_run = False   # one update check at every start, so the page can tell the player
-        self.resting = False       # in Windows' background mode because the game is running
+        self.resting = False       # at below-normal processor priority because the game is running
         self._deferred = {}        # hood key -> (path, name, stamp): pictures and health check after the game closes
         self._read_failed = {}     # hood key -> (save stamp, when) of a save that couldn't be read
         self.read_fails = {}       # hood key -> how many saves in a row couldn't be read (2 or more: possible damage)
@@ -686,10 +688,13 @@ class Watcher(threading.Thread):
                                  "pct": round(100 * (n - 1) / len(todo))}
             try:
                 since = 0.0 if (first_time or self.store.outdated(key)) else (self.store.stamp(key) or 0.0)
+                t_read = time.monotonic()
                 data = sims2data.load_neighborhood(path, with_faces=True, faces_since=since)
                 after = hood_stamp(path)
-                if after != stamp:
-                    continue  # changed while we read it; read again next round
+                took = time.monotonic() - t_read
+                if after != stamp:   # changed while we read it; read again next round (7.59: and say so)
+                    log.info("%s changed while it was being read (%.1f s): reading it again", folder, took)
+                    continue
                 data["id"], data["stamp"] = key, after
                 skipped = data.pop("skipped", 0)
                 self.unread[key] = data.pop("unread", None)
@@ -705,7 +710,9 @@ class Watcher(threading.Thread):
                     self._deferred[key] = (path, data["name"], after)
                 else:
                     self._after_save(key, path, data["name"], after)
-                log.info("%s (%s): save recorded, %d change%s", data["name"], key, changes, "" if changes == 1 else "s")
+                took = time.monotonic() - t_read
+                log.info("%s (%s): save recorded, %d change%s%s", data["name"], key, changes, "" if changes == 1 else "s",
+                         f" (took {took:.1f} s{', the game was running' if self.game_running else ''})" if took >= SLOW_READ else "")
             except Exception as e:  # noqa: BLE001
                 self.errors[key] = "The tracker couldn't read the latest save yet. It will keep trying."
                 if self._read_failed.get(key, (None,))[0] != stamp:   # log once per save, not every 2 seconds
@@ -757,8 +764,12 @@ class Watcher(threading.Thread):
                     self._after_save(key, path, name, stamp)
 
     def _set_resting(self, on):
-        """While The Sims 2 runs, the whole tracker drops to Windows' background mode: lower CPU,
-        disk and memory priority, so the game always comes first."""
+        """While The Sims 2 runs, the tracker drops to below-normal processor priority, so the game always comes
+        first for smoothness; the heavier extras (pictures, health check, backups) wait until it closes. 7.59: it
+        used Windows' background mode before, which also puts reading files at "very low" priority, behind
+        everything else: on a friend's PC (a neighbourhood of over 1,000 Sims) each save took 20-40 s to read while
+        playing, and the game's next write threw the reading away, so saves showed up minutes late. Reading a save
+        is a short burst right after the game has finished writing, so it now reads at normal disk priority."""
         if on == self.resting or os.name != "nt":
             return
         try:
@@ -766,10 +777,11 @@ class Watcher(threading.Thread):
             k32 = ctypes.WinDLL("kernel32")
             k32.GetCurrentProcess.restype = ctypes.c_void_p
             k32.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
-            if k32.SetPriorityClass(k32.GetCurrentProcess(), 0x00100000 if on else 0x00200000):
+            if k32.SetPriorityClass(k32.GetCurrentProcess(), BELOW_NORMAL if on else NORMAL_PRIORITY):
                 self.resting = on
-                log.info("The Sims 2 is %s: the tracker is %s.", "running" if on else "closed",
-                         "resting (background priority)" if on else "back to normal priority")
+                log.info("The Sims 2 is %s: %s", "running" if on else "closed",
+                         "the tracker gives it priority (saves are still read as you play)." if on
+                         else "the tracker is back to normal priority.")
         except Exception:  # noqa: BLE001
             log.exception("Couldn't change the tracker's priority")
 

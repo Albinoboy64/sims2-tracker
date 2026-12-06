@@ -3,6 +3,7 @@ import os
 import struct
 import time
 import unittest
+import unittest.mock
 
 from helpers import TempCase, make_hood, sim
 
@@ -112,6 +113,56 @@ class UnreadableSaveTests(TempCase):
             self.assertEqual(w.read_fails[key], n)
         w._scan()   # the same save again (within 5 minutes) isn't counted twice
         self.assertEqual(w.read_fails[key], 2)
+
+
+class RestingTests(TempCase):
+    def test_resting_lowers_only_the_processor_priority(self):
+        """7.59: Windows' background mode also put reading files at "very low" priority, so on a friend's PC (1,000+
+        Sims) saves took 20-40 s to read while playing. Resting is below-normal priority now, and back to normal."""
+        import ctypes
+        asked = []
+
+        class K32:
+            def __init__(self, *_a, **_k):
+                self.GetCurrentProcess = lambda: 1
+                self.SetPriorityClass = lambda proc, cls: asked.append(cls) or 1
+        real = ctypes.WinDLL
+        ctypes.WinDLL = K32
+        try:
+            w = server.Watcher(self.store, self.data, [])
+            with unittest.mock.patch.object(server.os, "name", "nt"):
+                w._set_resting(True)
+                w._set_resting(True)    # (already resting: nothing asked)
+                w._set_resting(False)
+        finally:
+            ctypes.WinDLL = real
+        self.assertEqual(asked, [server.BELOW_NORMAL, server.NORMAL_PRIORITY])
+        self.assertNotIn(0x00100000, asked, "never Windows' background mode")
+
+    def test_a_save_that_changes_while_it_is_read_is_logged_and_read_again(self):
+        """7.59: a reading thrown away because the game wrote again meanwhile used to leave no trace in tracker.log."""
+        folder = make_hood(self.hoods_dir, "N001")
+        old = time.time() - 600
+        for root, dirs, files in os.walk(folder):
+            for name in files + dirs:
+                os.utime(os.path.join(root, name), (old, old))
+        w = server.Watcher(self.store, self.data, [])
+        real_load, calls = sims2data.load_neighborhood, []
+
+        def load(path, **k):   # the game writes again while the tracker is reading
+            calls.append(path)
+            t = time.time() - 300
+            os.utime(os.path.join(path, "N001_Neighborhood.package"), (t, t))
+            return {"name": "Test", "sims": [], "families": []}
+        sims2data.load_neighborhood = load
+        try:
+            with self.assertLogs("tracker", level="INFO") as got:
+                w._scan()
+        finally:
+            sims2data.load_neighborhood = real_load
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(any("changed while it was being read" in m for m in got.output), got.output)
+        self.assertIsNone(self.store.stamp(self.home), "not recorded: it's read again next round")
 
 
 class QuietSaveTests(TempCase):

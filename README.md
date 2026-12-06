@@ -69,9 +69,13 @@ Click **More info → Run anyway**.
   household's name in a window for a short card about them.
 - **Shortcuts:** **Settings → Shortcuts** adds it to your desktop and Start menu.
 - **While you play:** keep it open. Each time you save in the game, it updates.
-  While The Sims 2 is open the tracker rests: it drops to low priority, its window
-  stops checking for changes while minimised, and the health check, new album
-  pictures and automatic backups wait until you close the game.
+  While The Sims 2 is open the tracker rests: it drops to below-normal priority for
+  the processor, so the game comes first, its window stops checking for changes while
+  minimised, and the health check, new album pictures and automatic backups wait until
+  you close the game. Saves are still read straight away: since 7.59 reading them isn't
+  slowed down too (it was, behind everything else, which made a big neighbourhood's
+  saves show up minutes late on a slower PC). tracker.log says when a save took more
+  than 5 seconds to read, and when the game changed it mid-reading.
 - **Appearance and Comfort** (Settings): light, dark or high contrast colours, or
   match Windows; text at 100, 115, 130 or 150%; easier reading (more space, no
   capital-letter labels); colour-blind safe colours (girls get a dashed ring,
