@@ -43,6 +43,49 @@ void main() {
   o = vec4(min(2.0 * c.rgb * vc, vec3(1.0)), blend > 0.5 ? c.a : 1.0);
 }`;
   // the background: a vertical gradient (as f3dView's) or a picture covering the view (cut to fit, never stretched)
+  // (G16) Sims' shadows on the floor, made the way the game makes them (its settings simShadows, shadowSize,
+  // shadowCameraDistance, shadowBlurRadius and shadowResolution, Code.c:585639-585760, and the "black boxes" a
+  // card without support showed): each Sim drawn from straight above into a small picture, blurred, and laid on the
+  // floor under them. The sizes and darkness are ours (the game's values aren't in its files).
+  const SKIN = `in vec3 p; in vec4 bi; in vec4 bw; uniform int skinned; uniform vec4 B[288]; uniform float H[96];
+vec3 xf(int b, vec3 v, float w1) { vec4 r0 = B[3 * b], r1 = B[3 * b + 1], r2 = B[3 * b + 2]; return vec3(dot(r0.xyz, v) + r0.w * w1, dot(r1.xyz, v) + r1.w * w1, dot(r2.xyz, v) + r2.w * w1); }
+vec3 skin() {
+  if (skinned != 1) return p;
+  vec3 sp = vec3(0.0); float tot = 0.0;
+  for (int k = 0; k < 4; k++) { float w = bw[k]; int b = int(bi[k]); if (w <= 0.0 || b >= 96 || H[b] < 0.5) continue; sp += w * xf(b, p, 1.0); tot += w; }
+  return tot > 0.0 ? sp / tot : p;
+}`;
+  const SH_VS = `#version 300 es
+${SKIN}
+uniform float hsz;
+void main() { vec3 P = skin(); gl_Position = vec4(P.x / hsz, P.y / hsz, 0.5, 1.0); }`;
+  const SH_FS = `#version 300 es
+precision mediump float; out vec4 o; void main() { o = vec4(0.0, 0.0, 0.0, 1.0); }`;
+  const BLUR_VS = `#version 300 es
+in vec2 q; out vec2 uv; void main() { uv = 0.5 + 0.5 * q; gl_Position = vec4(q, 0.0, 1.0); }`;
+  const BLUR_FS = `#version 300 es
+precision mediump float; uniform sampler2D img; uniform vec2 dir; in vec2 uv; out vec4 o;
+void main() {
+  float a = 0.0, w[5] = float[5](0.227, 0.194, 0.122, 0.054, 0.016);
+  a += texture(img, uv).a * w[0];
+  for (int i = 1; i < 5; i++) { a += texture(img, uv + dir * float(i)).a * w[i]; a += texture(img, uv - dir * float(i)).a * w[i]; }
+  o = vec4(0.0, 0.0, 0.0, a);
+}`;
+  const FLOOR_VS = `#version 300 es
+in vec2 q; uniform float hsz; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec4 place; uniform vec2 pan; out vec2 uv;
+vec3 turn(vec3 v) { float x = v.x * rot.x - v.y * rot.y, y = v.x * rot.y + v.y * rot.x; return vec3(x, y * rot.z - v.z * rot.w, y * rot.w + v.z * rot.z); }
+void main() {
+  uv = 0.5 + 0.5 * q;
+  vec3 p = vec3(q * hsz, 0.003);
+  vec3 pp = vec3(place.z * p.x - place.w * p.y + place.x, place.w * p.x + place.z * p.y + place.y, p.z);
+  vec3 v = turn(pp - vec3(frame.x + pan.x, pan.y, frame.y));
+  float depth = dist - v.y;
+  gl_Position = vec4(-v.x * frame.z, v.z * frame.z * frame.w, (depth - dist) * depth * 0.125, depth);
+}`;
+  const FLOOR_FS = `#version 300 es
+precision mediump float; uniform sampler2D img; uniform float strength; in vec2 uv; out vec4 o;
+void main() { float e = smoothstep(0.0, 0.08, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y))); o = vec4(0.0, 0.0, 0.0, texture(img, uv).a * strength * e); }`;
+  const SHADOW_RES = 128, SHADOW_STRENGTH = 0.5;
   const BG_VS = `#version 300 es
 in vec2 q; out float v; out vec2 uv; uniform vec4 fit;
 void main() { v = 0.5 - 0.5 * q.y; uv = vec2(0.5 + 0.5 * q.x * fit.x, 0.5 - 0.5 * q.y * fit.y); gl_Position = vec4(q, 0.0, 1.0); }`;
@@ -72,7 +115,8 @@ void main() {
     if (!gl) return null;
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     const program = (vs, fs) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; };
-    let prog, loc, bgProg, bgLoc, bgBuf, bgTex = null, bgImage = null;
+    let prog, loc, bgProg, bgLoc, bgBuf, bgTex = null, bgImage = null, shProg, shLoc, blurProg, blurLoc, floorProg, floorLoc;
+    const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
       loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H"].map(k => [k, gl.getUniformLocation(prog, k)]));
@@ -81,6 +125,12 @@ void main() {
       bgProg = program(BG_VS, BG_FS);
       bgLoc = Object.fromEntries(["at", "col", "n", "pic", "img", "fit"].map(k => [k, gl.getUniformLocation(bgProg, k)]));
       bgLoc.q = gl.getAttribLocation(bgProg, "q");
+      shProg = program(SH_VS, SH_FS); blurProg = program(BLUR_VS, BLUR_FS); floorProg = program(FLOOR_VS, FLOOR_FS);
+      const U = (pr, names) => Object.fromEntries(names.map(k => [k, gl.getUniformLocation(pr, k)]));
+      shLoc = {...U(shProg, ["hsz", "skinned", "B", "H"]), p: gl.getAttribLocation(shProg, "p"), bi: gl.getAttribLocation(shProg, "bi"), bw: gl.getAttribLocation(shProg, "bw")};
+      blurLoc = {...U(blurProg, ["img", "dir"]), q: gl.getAttribLocation(blurProg, "q")};
+      floorLoc = {...U(floorProg, ["hsz", "frame", "rot", "dist", "place", "pan", "img", "strength"]), q: gl.getAttribLocation(floorProg, "q")};
+      shadows.clear();
       bgBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
       bgTex = null; bgImage = null;
     };
@@ -284,8 +334,80 @@ void main() {
       gl.bindBuffer(gl.ARRAY_BUFFER, pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, out);
       gl.bindBuffer(gl.ARRAY_BUFFER, pt.n); gl.bufferSubData(gl.ARRAY_BUFFER, 0, nout);
     };
-    const poseActor = (actor, bones) => { lastBones[actor] = bones; for (const pt of parts) if (pt.actor === actor && pt.skin) pose(pt, bones); };
+    const poseActor = (actor, bones) => { lastBones[actor] = bones; for (const pt of parts) if (pt.actor === actor && pt.skin) pose(pt, bones); dirtyShadow(actor); };
+    // ---- (G16) the floor shadows: made again only when that Sim or piece changes (a pose, an expression, added)
+    const dirtyShadow = k => { const sh = shadows.get(k); if (sh) sh.dirty = true; };
+    const shadowOf = k => {
+      let sh = shadows.get(k);
+      if (!sh) {
+        const mk = () => {
+          const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SHADOW_RES, SHADOW_RES, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          for (const [n, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, n, v);
+          const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+          return [t, f];
+        };
+        const a = mk(), b = mk();
+        // its square on the floor: the piece's own footprint and a little more (at least 0.6 m)
+        let r = 0.3;
+        for (const pt of parts) if (pt.actor === k) for (let i = 0; i < pt.pos.length; i += 3) r = Math.max(r, Math.abs(pt.pos[i]), Math.abs(pt.pos[i + 1]));
+        sh = {tex: [a[0], b[0]], fbo: [a[1], b[1]], half: Math.min(3, r * 1.25 + 0.15), dirty: true};
+        shadows.set(k, sh);
+      }
+      if (sh.dirty) {
+        sh.dirty = false;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, sh.fbo[0]); gl.viewport(0, 0, SHADOW_RES, SHADOW_RES);
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+        gl.useProgram(shProg); gl.uniform1f(shLoc.hsz, sh.half);
+        for (const pt of parts) {
+          if (pt.actor !== k || pt.kind === "hair") continue;   // (see-through cards would cast squares)
+          gl.bindBuffer(gl.ARRAY_BUFFER, pt.p); gl.enableVertexAttribArray(shLoc.p); gl.vertexAttribPointer(shLoc.p, 3, gl.FLOAT, false, 0, 0);
+          if (pt.gpu && pt.mats) {
+            gl.uniform1i(shLoc.skinned, 1); gl.uniform4fv(shLoc.B, pt.mats); gl.uniform1fv(shLoc.H, pt.have);
+            gl.bindBuffer(gl.ARRAY_BUFFER, pt.bi); gl.enableVertexAttribArray(shLoc.bi); gl.vertexAttribPointer(shLoc.bi, 4, gl.UNSIGNED_BYTE, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, pt.bw); gl.enableVertexAttribArray(shLoc.bw); gl.vertexAttribPointer(shLoc.bw, 4, gl.FLOAT, false, 0, 0);
+          } else { gl.uniform1i(shLoc.skinned, 0); if (shLoc.bi >= 0) gl.disableVertexAttribArray(shLoc.bi); if (shLoc.bw >= 0) gl.disableVertexAttribArray(shLoc.bw); }
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i);
+          gl.drawElements(gl.TRIANGLES, pt.count, pt.type, 0);
+        }
+        // blurred across, then up and down (the game's shadowBlurRadius; ours: about 4 pixels of 128)
+        gl.useProgram(blurProg);
+        gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.enableVertexAttribArray(blurLoc.q); gl.vertexAttribPointer(blurLoc.q, 2, gl.FLOAT, false, 0, 0);
+        gl.activeTexture(gl.TEXTURE0); gl.uniform1i(blurLoc.img, 0);
+        for (const [from, to, dir] of [[0, 1, [1.6 / SHADOW_RES, 0]], [1, 0, [0, 1.6 / SHADOW_RES]]]) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, sh.fbo[to]); gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.bindTexture(gl.TEXTURE_2D, sh.tex[from]); gl.uniform2f(blurLoc.dir, dir[0], dir[1]);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+        gl.disableVertexAttribArray(blurLoc.q);
+        if (shLoc.bi >= 0) gl.disableVertexAttribArray(shLoc.bi);
+        if (shLoc.bw >= 0) gl.disableVertexAttribArray(shLoc.bw);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        gl.enable(gl.DEPTH_TEST);
+      }
+      return sh;
+    };
+    const freeShadow = k => { const sh = shadows.get(k); if (!sh) return; if (!gl.isContextLost()) { sh.tex.forEach(t => gl.deleteTexture(t)); sh.fbo.forEach(f => gl.deleteFramebuffer(f)); } shadows.delete(k); };
+    const drawShadows = (cam) => {
+      const ks = [...new Set(parts.filter(pt => pt.tex).map(pt => pt.actor))];
+      if (!ks.length || opts.shadows?.() === false) return;
+      const made = ks.map(k => [k, shadowOf(k)]);
+      gl.useProgram(floorProg);
+      gl.uniform4fv(floorLoc.frame, cam.frame); gl.uniform4f(floorLoc.rot, ...cam.rot); gl.uniform1f(floorLoc.dist, cam.dist); gl.uniform2f(floorLoc.pan, cam.pan[0], cam.pan[1]);
+      gl.uniform1f(floorLoc.strength, SHADOW_STRENGTH); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(floorLoc.img, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.enableVertexAttribArray(floorLoc.q); gl.vertexAttribPointer(floorLoc.q, 2, gl.FLOAT, false, 0, 0);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      for (const [k, sh] of made) {
+        const pl = places[k] || {x: 0, y: 0, turn: 0};
+        gl.uniform4f(floorLoc.place, pl.x || 0, pl.y || 0, Math.cos(pl.turn || 0), Math.sin(pl.turn || 0));
+        gl.uniform1f(floorLoc.hsz, sh.half); gl.bindTexture(gl.TEXTURE_2D, sh.tex[0]);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      gl.disableVertexAttribArray(floorLoc.q); gl.depthMask(true); gl.disable(gl.BLEND);
+      gl.useProgram(prog);
+    };
     const express = (weights, actor) => {
+      dirtyShadow(actor);
       for (const rig of rigs) {
         if (rig.pt.actor !== actor) continue;
         const w = rig.names.map((nm, k) => weights && /^(faceblends|topteethblends|botteethblends)$/.test(rig.groups[k]) ? weights[nm] || 0 : 0);
@@ -334,6 +456,7 @@ void main() {
       return k;
     };
     const dropStage = k => {
+      freeShadow(k);
       const gone = parts.filter(pt => pt.actor === k);
       parts = parts.filter(pt => pt.actor !== k); rigs = rigs.filter(r => r.pt.actor !== k);
       lastBones[k] = undefined; places[k] = undefined;
@@ -349,6 +472,7 @@ void main() {
         gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);   // (the size the browser actually gave) gl.clearColor(0.122, 0.137, 0.157, 1);
         gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         drawBackdrop();
+        drawShadows({frame: [cx, cz + lift, s * zoom, canvas.width / canvas.height], rot: [Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)], dist, pan});
         gl.uniform4fv(loc.frame, [cx, cz + lift, s * zoom, canvas.width / canvas.height]);
         view.camera = {cx, cz: cz + lift, px: pan[0], py: pan[1], base: [cx, cz], s: s * zoom, asp: canvas.width / canvas.height, dist, yaw, tilt};
         gl.uniform2f(loc.pan, pan[0], pan[1]); gl.uniform1f(loc.dist, dist);

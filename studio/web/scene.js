@@ -92,7 +92,7 @@
   // everything about them), or "bg" (background and point set). take() copies a part, put() puts a copy back.
   const take = part => {
     if (part === "items") return S.scene.items.map(it => ({...it, place: {...it.place}}));
-    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free};
+    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free, noshadows: !!S.scene.noshadows};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
     return {...r, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
@@ -166,7 +166,8 @@
   // drawings already fetched, by Sim and body pose, so Undo and Redo of adding or removing a Sim fetch nothing
   const stageCache = new Map();
   const newActor = rec => ({rec, sim: simsByGuid().get(rec.guid) || null, stage: null, start: null, sk: null, loaded: "", busy: false, err: "", slot: undefined, pending: rec.pose || null});
-  const loadKey = r => `${r.stance}|${r.with}|${r.outfit || ""}|${r.oseed || 0}`;
+  const loadKey = r => `${r.stance}|${r.with}|${r.outfit || ""}|${r.oseed || 0}|${r.age || ""}`;
+  const AGES = ["Toddler", "Child", "Teen", "Adult", "Elder"];   // (G5: any of these; Scene draws from toddler up)
   const faceQuery = r => new URLSearchParams({outfit: r.outfit || "everyday", oseed: r.oseed || 0, pose: ""});   // (the outfit and seed, as Faces asks for them)
   async function ready3d() {   // the very first time, the game's 3D files are read once (a few minutes)
     const first = await api("/api/face3d/status?retry=1");
@@ -196,8 +197,10 @@
       q.set("body", "whole"); q.set("studio", "1");
       if (r.stance) q.set("stance", r.stance);
       if (mate) q.set("with", mate);
-      const ck = `${S.scene.hood}|${a.sim.guid}|${q}`;
-      const got = stageCache.get(ck) || await api(`/api/face3d/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${q}`);
+      const ck = `${S.scene.hood}|${a.sim.guid}|${q}|${r.age || ""}`;
+      const url = r.age ? `/api/studio/sim/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${q}&age=${encodeURIComponent(r.age)}`
+        : `/api/face3d/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${q}`;
+      const got = stageCache.get(ck) || await api(url);
       if (got?.error) throw new Error(got.error);
       if (!got?.face?.studio) throw new Error("this Sim's skeleton couldn't be read");
       stageCache.delete(ck); stageCache.set(ck, got);
@@ -279,7 +282,7 @@
   }
   // each Sim or piece in the view by who it is and which drawing it has (two sofas share a drawing, not a slot)
   let uidN = 0;
-  const uid = o => (o.rec?.guid ? "sim" + o.rec.guid : (o.uid ||= ++uidN)) + ":" + stageId(o.stage);   // (a Sim by who they are: Undo keeps their drawing)
+  const uid = o => (o.rec?.guid ? "sim" + o.rec.guid + "@" + (o.rec.age || "") : (o.uid ||= ++uidN)) + ":" + stageId(o.stage);   // (a Sim by who they are: Undo keeps their drawing)
   function build() {
     const have = shown(), its = shownItems(), sz = canvasSize();
     const key = [...have.map(a => stageId(a.stage)), "|", ...its.map(it => stageId(it.stage)), "|", sz.w, sz.h].join(",");
@@ -313,7 +316,7 @@
     if (!have.length && !its.length) return true;
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
-    S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places});
+    S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows});
     S.viewSize = sz.w + "x" + sz.h; S.viewSlots = [...have, ...its].map(uid);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     have.forEach((a, k) => { a.slot = k; });
@@ -691,6 +694,27 @@
     Object.assign(rec.place, {x: along - (b.x0 + b.x1) / 2, y: -0.75 - b.y1});
     return it;
   }
+  // (G1) one Sim at every life stage they can be drawn at, in a row beside them, youngest on the left as you look
+  async function throughAges(i) {
+    const r = simRec(i), a = act(i);
+    if (!a?.sim) return;
+    const own = a.sim.age === "Young Adult" ? "Adult" : a.sim.age;
+    const have = new Set(S.scene.sims.filter(x => x.guid === r.guid).map(x => x.age || own));
+    const missing = AGES.filter(k => !have.has(k));
+    if (!missing.length) return toast("They're in the scene at every age already.");
+    if (S.scene.sims.length + missing.length > 64) return toast("A scene holds up to 64 Sims.", true);
+    if (!await change(["sims"], async () => {
+      const at = AGES.indexOf(r.age || own), t = r.place.turn || 0;
+      for (const k of missing) {
+        const n = AGES.indexOf(k) - at;   // (+x is to the left as you look: younger ones to the left)
+        const rec = {guid: r.guid, name: r.name, stance: "", with: "", expr: "", hands: "", seat: null, age: k === own ? "" : k,
+                     place: {x: r.place.x - Math.cos(t) * n * GAP, y: r.place.y - Math.sin(t) * n * GAP, turn: t}, pose: null, hidden: false, locked: false};
+        S.scene.sims.push(rec); S.actors.push(newActor(rec));
+      }
+      await refresh();
+    })) return;
+    render(); fit();
+  }
   async function addItem(key) {
     let it = null;
     if (!await change(["items"], async () => { it = await newItem(key); })) return;
@@ -900,7 +924,7 @@
       const w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k), big = document.createElement("canvas");
       const c = {...S.view.camera}, vz = S.view.zoom, vl = S.view.lift, vp = [...S.view.pan];
       let done; const ready = new Promise(r => { done = r; });
-      const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(), frame: S.view.frame,
+      const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(), frame: S.view.frame, shadows: () => !S.scene.noshadows,
                         places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)]});
       if (!v2) throw new Error("3D isn't available");
       try {
@@ -1007,7 +1031,7 @@
       + `<button type="button" class="sc-ico" data-sc-lock="${ref}" aria-pressed="${locked}" title="${locked ? "Unlock" : "Lock"} ${esc(label)}: a locked one can't be moved or posed" aria-label="${locked ? "Unlock" : "Lock"} ${esc(label)}">${locked ? "Locked" : "Lock"}</button></li>`;
     const sims = S.scene.sims.map((r, i) => {
       const a = act(i);
-      const sub = a.busy ? "Getting ready…" : a.err ? (a.sim ? "Couldn't be drawn" : "Not in this neighbourhood") : [a.sim?.age, r.seat ? "on furniture" : ""].filter(Boolean).join(" · ");
+      const sub = a.busy ? "Getting ready…" : a.err ? (a.sim ? "Couldn't be drawn" : "Not in this neighbourhood") : [r.age ? `${r.age} (shown younger or older)` : a.sim?.age, r.seat ? "on furniture" : ""].filter(Boolean).join(" · ");
       return row("s" + i, r.name || "A Sim", sub, r.hidden, r.locked, r.name.split(" ")[0] || "this Sim");
     }).join("");
     const items = S.scene.items.map((r, k) => row("i" + k, r.label || r.key, S.items[k]?.err ? "Couldn't be drawn" : "", r.hidden, r.locked, (r.label || "piece").toLowerCase())).join("");
@@ -1171,10 +1195,13 @@
           + `<details class="sc-more"><summary>Face sliders</summary>` + FACE_SLIDERS.map(([k, t, names]) =>
             field(t, `<input type="range" min="-100" max="100" step="5" data-sc-face="${k}" value="${Math.round(100 * ((r.face || {})[names[0]] || 0))}"${dis ? " disabled" : ""}>`)).join("")
           + `<div class="sc-tools"><button type="button" class="btn small" id="scFaceReset"${Object.keys(r.face || {}).length ? "" : " disabled"}>Back to the expression</button></div></details>` : "")
-        + sec("looks", "Clothes", a.stage ? field("Outfit", `<select id="scOutfit"${dis ? " disabled" : ""}>${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${k === (r.outfit || "everyday") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+        + sec("looks", "Looks", a.stage ? field("Life stage", `<select id="scAge"${dis ? " disabled" : ""}><option value="">Their own age (${esc(a.sim?.age || "")})</option>`
+            + AGES.filter(k => k !== (a.sim?.age === "Young Adult" ? "Adult" : a.sim?.age)).map(k => `<option value="${k}"${k === r.age ? " selected" : ""}>${k}</option>`).join("") + `</select>`)
+          + field("Outfit", `<select id="scOutfit"${dis ? " disabled" : ""}>${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${k === (r.outfit || "everyday") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
           + `<div class="sc-tools"><button type="button" class="btn small" id="scDress" title="Another outfit of the same kind"${dis ? " disabled" : ""}>Other outfits</button>`
           + (r.oseed ? `<button type="button" class="btn small" id="scOwnOutfit"${dis ? " disabled" : ""}>Their own</button>` : "") + `</div>`
-          + `<p class="hint">A new outfit starts the body pose again.</p>` : "", false);
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scAges" title="${esc(a.sim?.first || "")} at every life stage, side by side"${dis ? " disabled" : ""}>Through the ages</button></div>`
+          + `<p class="hint">A new life stage or outfit starts the body pose again. At another age they wear their own clothes for it if the game kept some, else the game's.</p>` : "", false);
     } else if (si.length === 2 && !ii.length) {
       const [i, j] = si, A = act(i), B = act(j), pairs = pairsFor(A, B), couples = couplesFor(A, B), busyAny = A.busy || B.busy || simRec(i).locked || simRec(j).locked;
       html += `<h3 class="sc-sel">${esc(who(i))} and ${esc(who(j))}</h3>`
@@ -1205,6 +1232,7 @@
           + (!booth && S.extras ? `<p class="hint">Nightlife adds the photo booth backdrop.</p>` : "")
           + `<input type="file" id="scPicFile" accept="image/png, image/jpeg, image/webp, image/gif, image/bmp" hidden>`)
         + sec("light", "Lighting", field("Lighting", `<select id="scLight">${LIGHTS.map(([k, t]) => `<option value="${k}"${k === (S.scene.light || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+          + `<label class="sc-check"><input type="checkbox" id="scShadows"${S.scene.noshadows ? "" : " checked"}> Shadows on the floor</label>`
           + (S.scene.light ? `<p class="hint">Our own lighting, not the game's; it stays with the camera, as the game's portrait lights do.</p>` : ""))
         + sec("framing", "Framing", field("Frame", `<select id="scGuide">${GUIDES.map(([k, t]) => `<option value="${k}"${k === (S.scene.guide || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
           + `<label class="sc-check"><input type="checkbox" id="scGrid"${S.scene.grid ? " checked" : ""}> Rule-of-thirds grid</label>`
@@ -1361,7 +1389,7 @@
           if (!pairsFor(act(j), act(i)).some(p => p[0] === S.scene.pair)) S.scene.pair = "";
           if (was && S.scene.pair) playPair(S.scene.pair); else sideAndTop();
         },
-        scMirrorL: () => mirrorPose("l"), scMirrorR: () => mirrorPose("r"),
+        scMirrorL: () => mirrorPose("l"), scMirrorR: () => mirrorPose("r"), scAges: () => throughAges(selSims()[0]),
         scAllLook: async () => { const si = selSims(); await change(si.map(i => "s" + i), () => si.forEach(i => { simRec(i).look = "camera"; })); si.forEach(i => posed(act(i))); draw(); },
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 1 + Math.floor(Math.random() * 1e9); act(i).pending = null; await refresh(); }); sideAndTop(); },
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 0; act(i).pending = null; await refresh(); }); sideAndTop(); },
@@ -1424,7 +1452,13 @@
         S.actors.forEach(posed); draw(); return sideAndTop();
       }
       if (t.id === "scLook") { const i = si[0]; await change(["s" + i], () => { simRec(i).look = t.value; }); posed(act(i)); return draw(); }
+      if (t.id === "scShadows") { await change(["bg"], () => { S.scene.noshadows = !t.checked; }); return draw(); }
       if (t.id === "scLight") { await change(["bg"], () => { S.scene.light = t.value; }); draw(); return sideAndTop(); }
+      if (t.id === "scAge") {
+        const i = si[0];
+        await change(["s" + i], async () => { const r = simRec(i); r.age = t.value; r.stance = ""; r.with = ""; r.seat = null; act(i).pending = null; await refresh(); });
+        return sideAndTop();
+      }
       if (t.id === "scOutfit") {
         const i = si[0];
         await change(["s" + i], async () => { const r = simRec(i); r.outfit = t.value === "everyday" ? "" : t.value; r.oseed = 0; act(i).pending = null; await refresh(); });

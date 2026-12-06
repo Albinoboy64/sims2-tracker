@@ -24,7 +24,7 @@ import time
 
 import safefile
 
-VERSION = "0.4"
+VERSION = "0.5"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -70,6 +70,53 @@ def extras(planner):
         except ValueError:
             pass
     return out
+
+
+# ---------------------------------------------------------------- any life stage (G5)
+# A Sim drawn at another life stage than their own: the game keeps every Sim's face shapes for every age (in their
+# character file, read by face3d.Planner._shape) and the face textures saved for each age. face3d.Planner.sim_face
+# draws the age asked for; other_age=True (added for the Studio, off everywhere else) gives them the game's clothes
+# and hair for that age when they had none saved for it, instead of their current ones. Toddler up (no babies).
+AGES = {"Toddler": 0, "Child": 1, "Teen": 2, "Adult": 3, "Elder": 4}
+
+
+def sim_at_age(h, hood_key, guid, qs):
+    """The tracker's /api/face3d/<hood>/<guid>.json for the photo studio (studio=1, whole body), at the age asked for.
+    Everything but the age is checked as the tracker's own route checks it."""
+    import face3d
+    planner = h._get_planner()
+    if planner.status() != "ready":
+        return h._send(200, {"error": "The game's 3D files aren't read yet."})
+    hood = h._hood(hood_key)
+    if not hood:
+        return h._send(404, {"error": "no such neighbourhood"})
+    age = AGES.get(qs.get("age", [""])[0])
+    outfit = qs.get("outfit", ["everyday"])[0] or "everyday"
+    stance = qs.get("stance", [""])[0]
+    try:
+        oseed = int(qs.get("oseed", ["0"])[0] or 0) % 2_000_000_000
+    except ValueError:
+        return h._send(400, {"error": "bad request"})
+    if age is None or outfit not in face3d.OUTFIT_CATS or stance not in [""] + face3d.STANCE_KEYS + face3d.OBJECT_POSE_KEYS:
+        return h._send(400, {"error": "bad request"})
+    sim = next((x for x in (h.store.hood(hood) or {}).get("sims", []) if x["guid"] == guid), None)
+    if not sim:
+        return h._send(404, {"error": "That Sim isn't in this neighbourhood any more."})
+    if sim.get("species"):
+        return h._send(200, {"error": "Pets can't be shown at another age."})
+    hood_dir = h.watcher.hood_path(hood)
+    f = face3d.character_file(hood_dir, guid) if hood_dir else None
+    if not f:
+        return h._send(200, {"error": "The game hasn't saved a 3D face for this Sim yet."})
+    own = AGES.get("Adult" if sim.get("age") == "Young Adult" else sim.get("age"))
+    try:
+        out = planner.sim_face(f, dict(sim.get("genes") or {}), outfit, oseed, "", whole=True, stance=stance, studio=True,
+                               age=None if age == own and age in (3, 4) else age, other_age=age != own)
+    except ValueError as e:
+        return h._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't draw this Sim at that age: part of their saved face couldn't be read."})
+    except Exception:  # noqa: BLE001 - one odd save or pack file shouldn't break the Studio
+        return h._send(200, {"error": "Couldn't draw this Sim at that age: part of their saved face couldn't be read."})
+    return h._send(200, out)
 
 
 # ---------------------------------------------------------------- the scene layout
@@ -132,10 +179,10 @@ def _pose(v):
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
 SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
-            "outfit", "oseed", "face", "look")
+            "outfit", "oseed", "face", "look", "age")
 ITEM_KEYS = ("key", "label", "place", "hidden", "locked")
 CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
-SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free")
+SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows")
 
 
 def _face(v):
@@ -187,7 +234,8 @@ def check_scene(s):
                          "hands": _text(x.get("hands"), 20, WORD), "seat": seat, "place": _place(x.get("place")),
                          "pose": _pose(x.get("pose")), "hidden": _flag(x.get("hidden")), "locked": _flag(x.get("locked")),
                          "outfit": _text(x.get("outfit"), 20, WORD), "oseed": _seed(x.get("oseed")), "face": _face(x.get("face")),
-                         "look": _text(x.get("look"), 16, r"camera|[0-9a-fA-F]{1,16}")})
+                         "look": _text(x.get("look"), 16, r"camera|[0-9a-fA-F]{1,16}"),
+                         "age": _text(x.get("age"), 10, "|".join(AGES))})
     cam = _dict(s.get("camera") or {}, CAMERA_KEYS, "camera")
     pan = cam.get("pan", [0, 0])
     if not isinstance(pan, list) or len(pan) != 2:
@@ -200,7 +248,7 @@ def check_scene(s):
             "backdrop": _text(s.get("backdrop"), 40, WORD), "pair": _text(s.get("pair"), 60, WORD),
             "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
             "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
-            "free": _flag(s.get("free"))}
+            "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows"))}
 
 
 def _bad(msg):
@@ -446,6 +494,9 @@ WHATS_NEW = [
              "Saved poses for each age group; outfits; lighting (daylight, sunset, night); face sliders; look at the camera or another Sim."]],
     ["0.4", ["Faster drawing: Sims are posed on the graphics card, and adding or removing one no longer makes the whole picture again.",
              "Arrange several Sims: in a row, two rows, a half circle or a family portrait; everyone can look at the camera."]],
+    ["0.5", ["Soft shadows on the floor under every Sim and piece, made the way the game makes its Sims' shadows.",
+             "Any life stage: show a Sim younger or older, in their own clothes for that age if the game kept some, else the game's.",
+             "Through the ages: one Sim at every life stage, side by side."]],
 ]
 
 
@@ -462,6 +513,9 @@ def handle_get(h, path, qs):
             return h._send(404, {"error": "not found"})
         with open(os.path.join(WEB, name), "rb") as f:
             return h._send(200, f.read(), FILES[name])
+    m = re.fullmatch(r"/api/studio/sim/([^/]{1,80})/([0-9a-fA-F]{1,16})[.]json", path)
+    if m:
+        return sim_at_age(h, m.group(1), m.group(2), qs)
     try:
         if path == "/api/studio/info":
             sc = _scenes(h)

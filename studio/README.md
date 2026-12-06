@@ -16,6 +16,14 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.5**: floor shadows (G16) made the game's way (its settings simShadows, shadowSize, shadowCameraDistance,
+  shadowBlurRadius, shadowResolution at Code.c:585639-585760; the game's files hold no values and no Sim shadow
+  texture, so the sizes and darkness are ours): each Sim or piece drawn from above into a 128-pixel picture,
+  blurred, laid on the floor, made again only when it changes; a tick box turns them off. Any life stage (G5) and
+  Through the ages (G1): `face3d.Planner.sim_face(..., other_age=True)`, a new option off everywhere else, keeps a
+  Sim's current clothes from being borrowed for an age they had none saved for (the game's clothes and hair for
+  that age instead). Checked: 42 face3d outputs (Sims at their own age plain, head to toe, posed and formal, and 18
+  babies from three couples) were identical before and after, hash for hash, and the face and genetics tests pass.
 - **0.4** (step 4, first part): faster drawing (G11): Scene's view poses the meshes on the graphics card (each part's
   96 bone matrices as uniforms, the processor path kept where a card hasn't room; a frame drawn both ways was
   identical pixel for pixel); one Sim or piece added, taken away or changed without making the rest again
@@ -64,8 +72,6 @@ Create parts) fill the window.
 
 - Faces and Babies still draw each face in its own 3D view (plan R3, one shared view, is waiting for the owner:
   it changes the 3D faces code the plan says stays as it is in stage 1).
-- Game-style ground shadows (G16) aren't drawn: the Sim's own ground shadow wasn't found among the game's
-  textures (only furniture shadows are there). Any life stage (G5) is still being checked.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) isn't traced yet.
 
 ## For the owner
