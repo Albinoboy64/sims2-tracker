@@ -35,7 +35,7 @@
     ...["l", "r"].flatMap(s => { const side = s === "l" ? "Left" : "Right"; return [[s + "_upear0", `${side} ear`], [s + "_flopear0", `${side} ear`],
       [s + "_upperarm", `${side} shoulder`], [s + "_forearm", `${side} front leg`], [s + "_hand", `${side} front paw`],
       [s + "_thigh", `${side} hip`], [s + "_calf", `${side} back leg`], [s + "_foot", `${side} back paw`]]; })];
-  const JOINT_NAME = Object.fromEntries([...PET_JOINTS, ...JOINTS]);
+  const JOINTS_BY_NAME = Object.fromEntries(JOINTS), PET_JOINT_NAME = Object.fromEntries(PET_JOINTS);
   const isPet = a => !!a?.sim?.species;
   const jointsOf = a => isPet(a) ? PET_JOINTS.filter(([b]) => a.sk?.at[b] !== undefined) : JOINTS;
   // the face's blend shapes as sliders (the same shapes the game's expressions set; -1 to 1 each way)
@@ -724,7 +724,7 @@
       for (const k of missing) {
         const n = AGES.indexOf(k) - at;   // (+x is to the left as you look: younger ones to the left)
         const rec = {guid: r.guid, name: r.name, stance: "", with: "", expr: "", hands: "", seat: null, age: k === own ? "" : k,
-                     place: {x: r.place.x - Math.cos(t) * n * GAP, y: r.place.y - Math.sin(t) * n * GAP, turn: t}, pose: null, hidden: false, locked: false};
+                     place: {x: r.place.x - Math.cos(t) * n * GAP, y: r.place.y - Math.sin(t) * n * GAP, turn: t}, pose: null, hidden: false, locked: false, ghost: r.ghost || ""};
         S.scene.sims.push(rec); S.actors.push(newActor(rec));
       }
       await refresh();
@@ -940,7 +940,8 @@
       const w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k), big = document.createElement("canvas");
       const c = {...S.view.camera}, vz = S.view.zoom, vl = S.view.lift, vp = [...S.view.pan];
       let done; const ready = new Promise(r => { done = r; });
-      const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(), frame: S.view.frame, shadows: () => !S.scene.noshadows, ghost: ghostAt,
+      const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(), frame: S.view.frame, shadows: () => !S.scene.noshadows,
+                        ghost: k => k < have.length ? ghostOfActor(have[k]) : null,   // (this view numbers them in order, not by the scene view's slots)
                         places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)]});
       if (!v2) throw new Error("3D isn't available");
       try {
@@ -1108,10 +1109,11 @@
     if ((S.scene.points || "main") !== "joints") return "";
     const n = S.joint, i = n && a.sk?.at[n];
     if (i === undefined || i === null || !a.start0) return `<p class="hint">Click a round handle to choose a joint, or drag it to turn it.</p>`;
-    const lim = M.limitOf(n), q0 = a.start0.q[i], q = a.sk.q[i];
+    const pet = isPet(a), lim = pet ? null : M.limitOf(n), q0 = a.start0.q[i], q = a.sk.q[i], free = S.scene.free || pet;   // (pets: no limits, ours are for people)
+    const JOINT_NAME = pet ? PET_JOINT_NAME : JOINTS_BY_NAME;
     const sl = (k, label, v, lo, hi) => field(label, `<input type="range" min="${lo}" max="${hi}" step="1" value="${Math.round(v)}" data-sc-joint="${k}"${dis ? " disabled" : ""} aria-label="${esc(JOINT_NAME[n] || n)}: ${label}">`);
-    if (lim?.hinge) return `<p class="sc-joint"><b>${esc(JOINT_NAME[n] || n)}</b></p>` + sl(0, "Bend", 2 * Math.atan2(q[0] * (q[3] < 0 ? -1 : 1), Math.abs(q[3])) / deg, S.scene.free ? -180 : lim.hinge[0], S.scene.free ? 180 : lim.hinge[1]);
-    const v = M.toAngles(M.qmul(M.conj(q0), q)).map(x => x / deg), r = S.scene.free ? 180 : (lim ? lim[0] : 90), tw = S.scene.free ? 180 : (lim ? lim[1] : 90);
+    if (lim?.hinge) return `<p class="sc-joint"><b>${esc(JOINT_NAME[n] || n)}</b></p>` + sl(0, "Bend", 2 * Math.atan2(q[0] * (q[3] < 0 ? -1 : 1), Math.abs(q[3])) / deg, free ? -180 : lim.hinge[0], free ? 180 : lim.hinge[1]);
+    const v = M.toAngles(M.qmul(M.conj(q0), q)).map(x => x / deg), r = free ? 180 : (lim ? lim[0] : 90), tw = free ? 180 : (lim ? lim[1] : 90);
     // (the twist is about the bone's own length: whichever of its axes that is; the other two bend it)
     let ax = [0, 1, 0];
     for (let k = 0; k < a.sk.parent.length; k++) if (a.sk.parent[k] === i && M.len(a.sk.t[k]) > 1e-4) { ax = M.unit(a.sk.t[k]); break; }
@@ -1150,7 +1152,8 @@
     ["cowplant", "Cowplant", "#b6e448"], ["sunlight", "Sunlight (vampire)", "#a8d2ff"], ["rally", "Rally forth", "#ffc838"],
     ["hail", "Hail", "#ff38cc"], ["wishingwell", "Wishing well", "#eef4ff"], ["murphybed", "Murphy bed", "#a8d2ff"]];
   const ghostRgb = key => { const g = GHOSTS.find(x => x[0] === key); if (!g) return null; const h = parseInt(g[2].slice(1), 16); return [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255]; };
-  const ghostAt = k => { const a = S.actors.find(x => x.slot === k); return a?.sim?.dead && a.rec.ghost ? ghostRgb(a.rec.ghost) : null; };
+  const ghostOfActor = a => a?.sim?.dead && a.rec.ghost ? ghostRgb(a.rec.ghost) : null;
+  const ghostAt = k => ghostOfActor(S.actors.find(x => x.slot === k));
   const LAYOUTS = [["row", "In a row"], ["rows", "Two rows"], ["arc", "Half circle"], ["family", "Family portrait"]];
   // (step 4, E6) ready-made group poses: a layout and a body pose for each Sim, from the game's own Create-a-Sim
   // idles and camera poses (face3d.STANCES), the first one each Sim's age has. A wedding puts a married couple
@@ -1161,6 +1164,8 @@
     ["party", "Party", "arc", {back: ["waving", "tadah", "thumbsup", "photo5", "photo2", "stand"]}]];
   const GROUP_TIPS = {portrait: "Tallest at the back, everyone standing neatly", wedding: "The couple in the middle, guests behind",
     team: "Two rows: serious at the back, thumbs up in front", party: "A half circle, waving and cheering"};
+  // a Sim already in the body pose chosen isn't fetched again: back to its start, as the rest of the group is
+  const startAgain = i => { const a = act(i); if (a?.start && a.loaded === loadKey(a.rec)) a.sk = M.skeleton(a.start); };
   async function arrange(kind, poses = null) {
     const si = selSims().filter(i => !simRec(i).locked);
     if (si.length < 2) return;
@@ -1202,7 +1207,7 @@
         // each Sim the first pose on the list their age has, taking turns along a row so a group isn't all alike
         const list = (poses[row.get(i)] || poses.back).filter(k => k === "stand" || act(i).stage?.stances?.includes(k));
         const k = list.length > 2 ? list[n++ % (list.length - 1)] : list[0];
-        if (k !== undefined) { r.stance = k === "stand" ? "" : k; r.with = ""; r.pose = null; act(i).pending = null; }
+        if (k !== undefined) { r.stance = k === "stand" ? "" : k; r.with = ""; r.pose = null; act(i).pending = null; startAgain(i); }
       }
       // (a couple pose broken up here no longer counts as the scene's couple)
       if (!couple && S.scene.couple && !S.scene.sims.some(r => /^c-/.test(r.stance || ""))) S.scene.couple = "";
@@ -1212,17 +1217,18 @@
         a.stance = `c-${couple}-a`; b.stance = `c-${couple}-b`; a.with = b.guid; b.with = a.guid; a.pose = b.pose = null;
         Object.assign(b.place, a.place, {x: (a.place.x + b.place.x) / 2, y: (a.place.y + b.place.y) / 2});
         Object.assign(a.place, b.place);   // (the game's couple portraits are made in one space)
-        act(i).pending = act(j).pending = null;
+        act(i).pending = act(j).pending = null; startAgain(i); startAgain(j);
       }
     });
     await refresh();
+    si.forEach(i => posed(act(i))); draw();
     if (couple || poses) sideAndTop();
   }
   // several Sims selected: the first one's pose onto the others (the bones they share)
   const groupHtml = si => sec("group", "Group", `<div class="sc-seg" role="group" aria-label="Arrange them">${LAYOUTS.map(([k, t]) => `<button type="button" class="chip-btn" data-sc-layout="${k}"${S.playing ? " disabled" : ""}>${t}</button>`).join("")}</div>`
     + `<div class="sc-seg" role="group" aria-label="Group poses">${GROUP_POSES.map(([k, t]) => `<button type="button" class="chip-btn" data-sc-group="${k}" title="${GROUP_TIPS[k]}"${S.playing ? " disabled" : ""}>${t}</button>`).join("")}</div>`
     + `<div class="sc-tools"><button type="button" class="btn small" id="scAllLook"${S.playing ? " disabled" : ""}>Everyone looks at the camera</button></div>`
-    + `<p class="hint">Arranged round where they stand now, facing the camera. Group poses also choose each Sim's body pose. Locked Sims stay where they are.</p>`);
+    + `<p class="hint">Arranged round where they stand now, facing the camera; group poses choose body poses too, and locked Sims stay put.</p>`);
   const copyHtml = si => `<div class="sc-tools sc-copy"><button type="button" class="btn small" id="scCopyPose" title="The same pose for ${esc(si.slice(1).map(who).join(", "))}"${S.playing ? " disabled" : ""}>Copy ${esc(who(si[0]))}'s pose to the others</button></div>`;
   const lookSel = (r, dis) => `<select id="scLook"${dis ? " disabled" : ""}><option value="">Ahead, as posed</option><option value="camera"${r.look === "camera" ? " selected" : ""}>The camera</option>`
     + S.scene.sims.filter(x => x.guid !== r.guid).map(x => `<option value="${esc(x.guid)}"${r.look === x.guid ? " selected" : ""}>${esc(x.name.split(" ")[0] || "A Sim")}</option>`).join("") + `</select>`;
@@ -1262,7 +1268,7 @@
           + `<div class="sc-tools"><button type="button" class="btn small" id="scFaceReset"${Object.keys(r.face || {}).length ? "" : " disabled"}>Back to the expression</button></div></details>` : "")
         + sec("looks", "Looks", a.stage && !isPet(a) ? (a.sim?.dead ? field("Drawn as", `<select id="scGhost"${dis ? " disabled" : ""}><option value="">As they were in life</option>`
             + GHOSTS.map(([k, t]) => `<option value="${k}"${k === r.ghost ? " selected" : ""}>A ghost: ${esc(t)}</option>`).join("") + `</select>`)
-            + `<p class="hint">The ghost's colour is for how they died. The tracker can't read that from your saves yet, so choose it here.</p>` : "")
+            + `<p class="hint">The colour is for how they died, which the tracker can't read from your saves yet.</p>` : "")
           + field("Life stage", `<select id="scAge"${dis ? " disabled" : ""}><option value="">Their own age (${esc(a.sim?.age || "")})</option>`
             + AGES.filter(k => k !== (a.sim?.age === "Young Adult" ? "Adult" : a.sim?.age)).map(k => `<option value="${k}"${k === r.age ? " selected" : ""}>${k}</option>`).join("") + `</select>`)
           + field("Outfit", `<select id="scOutfit"${dis ? " disabled" : ""}>${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${k === (r.outfit || "everyday") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
@@ -1471,7 +1477,7 @@
           await change(si.slice(1).map(i => "s" + i), () => {
             for (const i of si.slice(1)) {
               const a = act(i);
-              if (!a?.sk || simRec(i).locked) continue;
+              if (!a?.sk || simRec(i).locked || isPet(a) !== isPet(src)) continue;   // (a Sim's bones and a pet's only share names)
               src.sk.names.forEach((n, k) => { const b = a.sk.at[n]; if (b !== undefined && !/^(auskel|root_trans|root_rot)$/.test(n) && src.sk.num[k] >= 0) a.sk.q[b] = src.sk.q[k].slice(); });
               limit(a);
             }
@@ -1560,7 +1566,7 @@
         const i = selSims()[0], a = act(i), n = S.joint, b = a?.sk?.at[n];
         if (b === undefined) return;
         if (dragStep?.kind !== "joint:" + i && !dragStart(["s" + i], "joint:" + i)) return;
-        if (M.limitOf(n)?.hinge) a.sk.q[b] = M.axisQ([1, 0, 0], +t.value * deg);
+        if (!isPet(a) && M.limitOf(n)?.hinge) a.sk.q[b] = M.axisQ([1, 0, 0], +t.value * deg);
         else {
           const v = M.toAngles(M.qmul(M.conj(a.start0.q[b]), a.sk.q[b])), k = +t.dataset.scJoint;
           v[k] = +t.value * deg;

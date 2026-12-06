@@ -136,16 +136,26 @@
       eq(gl.getError(), gl.NO_ERROR, "a 3D error in the shared context");
       // a forced graphics card reset brings the faces back; closing frees what each face put on the card
       const lose = gl.getExtension("WEBGL_lose_context");
+      counts.made = counts.freed = 0;   // (from here: what every face makes again after the reset)
       lose.loseContext(); await sleep(100); lose.restoreContext();
       await until(() => !gl.isContextLost(), "the shared context back");
       await sleep(300);
       views[3].draw(1.2);
       eq(gl.getError(), gl.NO_ERROR, "a 3D error after the reset");
-      own.close(); views[0].close(); counts.freed = 0;   // (the first face was made before the count began)
+      own.close(); views[0].close(); counts.freed = 0;   // (the first face's proxy kept the uncounted createBuffer)
       views.slice(1).forEach(v => v.close());
       eq(Studio.sheets.views.size, 0, "views left after closing");
       ok(!gl.isContextLost(), "closing a face shouldn't take the shared context away");
       ok(counts.made > 0 && counts.freed === counts.made, `buffers made ${counts.made}, freed ${counts.freed}`);
+      // a face closed before its texture arrives: nothing is put on the card for it afterwards
+      let arrive; F3D_TEX.set("studio-late", new Promise(r => { arrive = r; }));
+      const mt = gl.createTexture; let textures = 0;
+      gl.createTexture = (...a) => { textures++; return mt.apply(gl, a); };
+      const late = f3dView(canvas(), {...stage, tex: ["studio-late"]});
+      late.close(); arrive({w: 4, h: 4, rgba}); await sleep(100);
+      eq(textures, 0, "textures made for a face after it closed");
+      eq(gl.getError(), gl.NO_ERROR, "a 3D error from a face closed early");
+      delete gl.createTexture; F3D_TEX.delete("studio-late");
       delete gl.createBuffer; delete gl.deleteBuffer;
       F3D_TEX.delete("studio-test"); box.remove();
     });

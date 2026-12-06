@@ -160,26 +160,41 @@
   // one 3D context however many faces it has, and each picture is the same, pixel for pixel. Only plain face
   // sheets share (no options, nothing waiting on it being ready); the bigger view and anything else keep their own.
   const realView = window.f3dView;
-  const SH = Studio.sheets = {realView, canvas: null, gl: null, views: new Set(), on: {webglcontextlost: new Set(), webglcontextrestored: new Set()}, drop: 0};
+  // SH.cur: the shared canvas now in use, {canvas, gl, restored: each of its faces' "given back" handlers, dead}
+  const SH = Studio.sheets = {realView, cur: null, views: new Set(), drop: 0,
+    get gl() { return SH.cur?.gl || null; }, get canvas() { return SH.cur?.canvas || null; }};
   const sharedGl = () => {
     clearTimeout(SH.drop);
-    if (SH.gl && !(SH.gl.isContextLost() && !SH.views.size)) return SH.gl;   // (one lost for good is made again once its faces have gone)
-    const c = SH.canvas = document.createElement("canvas");
+    if (SH.cur && !SH.cur.dead) return SH.cur;
+    const c = document.createElement("canvas");
     c.width = 264; c.height = 320;
     // (the same settings as f3dView's own, so the pictures match)
-    SH.gl = c.getContext("webgl", {antialias: true, alpha: false, preserveDrawingBuffer: true});
-    for (const type of Object.keys(SH.on)) c.addEventListener(type, e => { for (const fn of [...SH.on[type]]) fn(e); });
-    return SH.gl;
+    const cur = {canvas: c, gl: c.getContext("webgl", {antialias: true, alpha: false, preserveDrawingBuffer: true}), restored: new Set(), dead: false, wait: 0};
+    if (!cur.gl) return null;
+    // Lost: asked back once for all its faces (they keep their last picture meanwhile), and not counted against
+    // the few revivals a minute f3dView allows (Scene's own view may need one); still lost a moment later, the
+    // next sheet gets a new canvas. Given back: every face on this canvas puts its programs and parts back.
+    c.addEventListener("webglcontextlost", e => {
+      e.preventDefault();
+      clearTimeout(cur.wait);
+      cur.wait = setTimeout(() => { if (cur.gl.isContextLost()) cur.dead = true; }, F3D_DEAD_WAIT);
+    });
+    c.addEventListener("webglcontextrestored", e => { clearTimeout(cur.wait); cur.dead = false; for (const fn of [...cur.restored]) fn(e); });
+    SH.cur = cur;
+    return cur;
   };
   const MADE = {createBuffer: "deleteBuffer", createTexture: "deleteTexture", createProgram: "deleteProgram", createShader: "deleteShader"};
   const share = (canvas, stage, ref) => {
-    const gl = sharedGl(), c2 = canvas.getContext("2d");
-    if (!gl || !c2) return realView(canvas, stage, ref);
-    let w = 264, h = 320, prog = null;
-    const made = [], mine = {webglcontextlost: null, webglcontextrestored: null}, fns = new Map();
+    const cur = sharedGl(), c2 = canvas.getContext("2d");
+    if (!cur || !c2) return realView(canvas, stage, ref);
+    const gl = cur.gl;
+    let w = 264, h = 320, prog = null, closed = false, onRestored = null;
+    const made = [], fns = new Map(), nothing = () => null;
     // the shared context as this face's view sees it: what it makes is noted (freed when it closes), the program
-    // it last chose is put back before it draws, and losing the context on close only closes this face
+    // it last chose is put back before it draws, and losing the context on close only closes this face. Once closed
+    // it does nothing and says it's lost, so a texture arriving late is never put on the card (f3dView checks).
     const glp = new Proxy(gl, {get(t, k) {
+      if (closed) return k === "isContextLost" ? () => true : typeof t[k] === "function" ? nothing : t[k];
       if (fns.has(k)) return fns.get(k);
       const v = t[k];
       if (typeof v !== "function") return v;
@@ -195,30 +210,34 @@
       get height() { return h; }, set height(v) { h = v; },
       get clientWidth() { return canvas.clientWidth; }, get clientHeight() { return canvas.clientHeight; },
       getContext: () => glp,
-      addEventListener: (type, fn) => { if (SH.on[type]) { mine[type] = fn; SH.on[type].add(fn); } },
+      // (its "lost" handler isn't kept: the canvas asks for the context back for all its faces, above)
+      // (what it made before the reset went with the old context: only what it makes again is freed later)
+      addEventListener: (type, fn) => { if (type === "webglcontextrestored") { onRestored = e => { made.length = 0; fn(e); }; cur.restored.add(onRestored); } },
       replaceWith: (...a) => canvas.replaceWith(...a)};
     const view = realView(fake, stage, ref);
     if (!view) return null;
     canvas.width = w; canvas.height = h;
     const draw = view.draw, close = view.close;
     view.draw = function (...a) {
-      if (gl.isContextLost()) return;
-      if (SH.canvas.width !== w || SH.canvas.height !== h) { SH.canvas.width = w; SH.canvas.height = h; }
+      if (closed || gl.isContextLost()) return;
+      if (cur.canvas.width !== w || cur.canvas.height !== h) { cur.canvas.width = w; cur.canvas.height = h; }
       if (prog) gl.useProgram(prog);
       draw.apply(view, a);
-      c2.clearRect(0, 0, w, h); c2.drawImage(SH.canvas, 0, 0);
+      c2.clearRect(0, 0, w, h); c2.drawImage(cur.canvas, 0, 0);
     };
     view.close = function () {
-      if (!SH.views.delete(view)) return;
+      if (closed) return;
       close.apply(view);
-      for (const [type, fn] of Object.entries(mine)) if (fn) SH.on[type].delete(fn);
+      closed = true;
+      SH.views.delete(view);
+      if (onRestored) cur.restored.delete(onRestored);
       if (!gl.isContextLost()) for (const [del, o] of made) gl[del](o);
       made.length = 0;
       // the shared context itself goes a little after its last face (a sheet closes all its faces, then makes new ones)
       if (!SH.views.size) SH.drop = setTimeout(() => {
-        if (SH.views.size || !SH.gl) return;
-        SH.gl.getExtension("WEBGL_lose_context")?.loseContext();
-        SH.gl = SH.canvas = null;
+        if (SH.views.size || SH.cur !== cur) return;
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+        SH.cur = null;
       }, 30000);
     };
     view.shared = true;
