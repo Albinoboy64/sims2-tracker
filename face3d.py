@@ -4177,12 +4177,14 @@ class Planner:
                 return an
         return None
 
-    def pet_face(self, charfile, whole=False, stance="", anim=""):
+    def pet_face(self, charfile, whole=False, stance="", anim="", studio=False):
         """A pet as the game saved it (7.75), for the 3D Faces view: its own meshes from its character file (the
         game bakes the breed's shape into them), painted with its coat (coat_layers), standing in the game's pose
         for it (or, in Whole body, the body pose asked for). The head is "face"; the body, ears, tail, eyes and
         teeth are solid parts and the fur cards and a tail's brush see-through ones, drawn as a hairstyle's strands
         are. anim (Whole body): the meshes at rest with their bone data and that animation's frames, as for a Sim.
+        studio (Whole body, Studio's Scene): the meshes at rest with their bone data and the skeleton in the body
+        pose's start (studio_json), for the page to pose, as sim_face's studio does; off, nothing changes.
         ValueError if it can't be made."""
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
@@ -4211,6 +4213,7 @@ class Planner:
                 letter = pet_letter(species, age)
                 sk = self._body_res(letter + "uskel_cres", read_skeleton)
                 played = self._pet_anim(letter, PET_ANIMS, anim) if sk and whole and anim else None
+                studio = bool(studio and sk and whole and not played)
                 bones = None
                 if sk and not played:
                     used = stance if whole and stance in PET_STANCE_KEYS and self._pet_anim(letter, PET_STANCES, stance) else "stand"
@@ -4223,6 +4226,13 @@ class Planner:
                     if whole and bones:
                         stage["stance"] = used
                         stage["stances"] = [k for k in PET_STANCE_KEYS if self._pet_anim(letter, PET_STANCES, k)]
+                    if studio and bones:   # (Studio: the skeleton in the pose, the meshes at rest for the page to pose)
+                        local = {}
+                        pose_skeleton(sk, pose, 0.0, None, local)
+                        stage["studio"] = studio_json(sk, local)
+                        bones = None
+                    elif studio:
+                        studio = False
                 if sk and whole:
                     stage["anims"] = [k for k in PET_ANIM_KEYS if self._pet_anim(letter, PET_ANIMS, k)]
                 if played:
@@ -4264,7 +4274,7 @@ class Planner:
                         new = {j: k for k, j in enumerate(used)}
                         nor = [Nm[j] for j in used] if len(Nm) == len(V) else None
                         piece = mesh_json([V[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], nor)
-                        if played:
+                        if played or studio:
                             piece["rig"] = skin_json(mesh, used)
                         if gname == "face" and stage["face"] is None:
                             stage["face"], stage["tex"] = piece, tex

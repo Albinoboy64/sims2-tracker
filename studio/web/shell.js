@@ -93,16 +93,14 @@
     facesPanel();
     const all = simsAndPets(), A = all.get(panel.a || ""), B = panel.b ? all.get(panel.b) : null;
     const family = A && !A.species && A.family_id ? data.sims.filter(x => x.family_id === A.family_id && f3dAble(x)) : [];
-    const who = () => (panel.hh && family.length > 1 ? [A, ...family.filter(x => x.guid !== A.guid)] : [A, B]).filter(x => x && !x.species);
+    const who = () => (panel.hh && family.length > 1 ? [A, ...family.filter(x => x.guid !== A.guid)] : [A, B]).filter(Boolean);   // (pets too: Scene poses them)
     $("#dName").textContent = "Faces";
     $("#dHead .d-title p").textContent = "Any Sim or pet as the game saved them. Drag a face to turn it.";
     $("#dBody").querySelector(".faces-mode")?.remove();
     $("#f3dStudioBtn")?.remove();   // (the Photo studio is Scene now)
-    const pets = A?.species || B?.species;
     $("#dActions").innerHTML = partsBar("faces")
       + (A && who().length ? `<button type="button" class="btn small primary" id="studioToScene" title="Pose ${who().length > 1 ? "them together" : "them"} in Scene">Open in Scene</button>` : "")
-      + (A && B && !A.species && !B.species && !panel.hh ? `<button type="button" class="btn small" id="studioToBabies" title="${esc(A.first)} and ${esc(B.first)}'s likely children">Their children</button>` : "")
-      + (pets && !who().length ? `<span class="hint">Pets can't be posed in Scene yet.</span>` : "");
+      + (A && B && !A.species && !B.species && !panel.hh ? `<button type="button" class="btn small" id="studioToBabies" title="${esc(A.first)} and ${esc(B.first)}'s likely children">Their children</button>` : "");
     wireParts(A, B, who);
     $("#studioToScene") && ($("#studioToScene").onclick = () => Studio.scene({guids: who().map(x => x.guid)}));
     $("#studioToBabies") && ($("#studioToBabies").onclick = () => Studio.open("babies", {a: A.guid, b: B.guid}));

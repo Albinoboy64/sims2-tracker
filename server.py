@@ -2261,13 +2261,13 @@ class Handler(BaseHTTPRequestHandler):
         if not sim:
             return self._send(404, {"error": "That Sim isn't in this neighbourhood any more."})
         if sim.get("species"):   # (7.75) a pet, as the game saved it: its body poses and animations, no outfits
-            if studio:
+            if studio and not STUDIO:   # (Studio's Scene poses pets; the classic photo studio doesn't yet)
                 return self._send(200, {"error": "Pets can't be posed in the photo studio yet."})
             f = face3d.character_file(hood_dir, guid) if hood_dir else None
             if not f:
                 return self._send(200, {"error": "The game hasn't saved this pet in 3D yet."})
             try:
-                return self._send(200, planner.pet_face(f, whole == "whole", stance, anim))
+                return self._send(200, planner.pet_face(f, whole == "whole", stance, anim, studio=studio == "1"))
             except ValueError as e:
                 return self._send(200, {"error": str(e)})
             except Exception as e:  # noqa: BLE001 - one odd save shouldn't break the view

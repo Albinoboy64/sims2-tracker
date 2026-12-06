@@ -28,7 +28,16 @@
     ...["l", "r"].flatMap(s => { const side = s === "l" ? "Left" : "Right"; return [[s + "_clavicle", `${side} collarbone`], [s + "_upperarm", `${side} shoulder`],
       [s + "_forearm", `${side} elbow`], [s + "_wrist", `${side} forearm twist`], [s + "_hand", `${side} wrist`], [s + "_thigh", `${side} hip`], [s + "_calf", `${side} knee`],
       [s + "_foot", `${side} ankle`], [s + "_toe", `${side} toes`]]; })];
-  const JOINT_NAME = Object.fromEntries(JOINTS);
+  // (G4) a pet's: its own skeleton's bones (face3d's pet skeletons: front legs as arms, back legs with a knee)
+  const PET_HANDLES = [["head", "Head: drag to turn or nod it"], ["l_hand", "Front paw: drag to move the leg"], ["r_hand", "Front paw: drag to move the leg"]];
+  const PET_JOINTS = [["neck0", "Neck"], ["neck1", "Top of the neck"], ["head", "Head"], ["jaw", "Jaw"], ["spine0", "Lower back"], ["spine1", "Middle of the back"],
+    ["spine2", "Shoulders"], ["tail0", "Base of the tail"], ["tail2", "Middle of the tail"], ["tail4", "End of the tail"],
+    ...["l", "r"].flatMap(s => { const side = s === "l" ? "Left" : "Right"; return [[s + "_upear0", `${side} ear`], [s + "_flopear0", `${side} ear`],
+      [s + "_upperarm", `${side} shoulder`], [s + "_forearm", `${side} front leg`], [s + "_hand", `${side} front paw`],
+      [s + "_thigh", `${side} hip`], [s + "_calf", `${side} back leg`], [s + "_foot", `${side} back paw`]]; })];
+  const JOINT_NAME = Object.fromEntries([...PET_JOINTS, ...JOINTS]);
+  const isPet = a => !!a?.sim?.species;
+  const jointsOf = a => isPet(a) ? PET_JOINTS.filter(([b]) => a.sk?.at[b] !== undefined) : JOINTS;
   // the face's blend shapes as sliders (the same shapes the game's expressions set; -1 to 1 each way)
   const FACE_SLIDERS = [["brow", "Brows", ["l_brow", "r_brow"]], ["eye", "Eyelids", ["l_eye", "r_eye"]], ["corner", "Mouth corners", ["l_ycorner", "r_ycorner"]],
     ["jaw", "Jaw", ["zb_mouth"]], ["lips", "Lips", ["zt_mouth"]], ["cheek", "Cheeks", ["l_cheekpuff", "r_cheekpuff"]], ["nose", "Nose", ["l_scrunch", "r_scrunch"]]];
@@ -165,7 +174,8 @@
   // ---------------------------------------------------------------- Sims and furniture
   // drawings already fetched, by Sim and body pose, so Undo and Redo of adding or removing a Sim fetch nothing
   const stageCache = new Map();
-  const newActor = rec => ({rec, sim: simsByGuid().get(rec.guid) || null, stage: null, start: null, sk: null, loaded: "", busy: false, err: "", slot: undefined, pending: rec.pose || null});
+  const whoOf = g => simsByGuid().get(g) || (data.pets || []).find(p => p.guid === g) || null;
+  const newActor = rec => ({rec, sim: whoOf(rec.guid), stage: null, start: null, sk: null, loaded: "", busy: false, err: "", slot: undefined, pending: rec.pose || null});
   const loadKey = r => `${r.stance}|${r.with}|${r.outfit || ""}|${r.oseed || 0}|${r.age || ""}`;
   const AGES = ["Toddler", "Child", "Teen", "Adult", "Elder"];   // (G5: any of these; Scene draws from toddler up)
   const faceQuery = r => new URLSearchParams({outfit: r.outfit || "everyday", oseed: r.oseed || 0, pose: ""});   // (the outfit and seed, as Faces asks for them)
@@ -182,11 +192,11 @@
     }
   }
   // who Scene can draw: as 3D faces can, and Sims who have died too (as ghosts, or as they were in life)
-  const sceneAble = x => !!x && !x.gone && !x.species && F3D_AGES.includes(x.age);
+  const sceneAble = x => !!x && !x.gone && (x.species ? !x.dead : F3D_AGES.includes(x.age));
   async function loadActor(a) {
     const r = a.rec;
     a.busy = true; a.err = "";
-    if (!a.sim) { a.sim = simsByGuid().get(r.guid) || null; }
+    if (!a.sim) { a.sim = whoOf(r.guid); }
     if (!a.sim || !sceneAble(a.sim)) {
       a.busy = false; a.stage = null; a.sk = null;
       a.err = `${r.name || "This Sim"} isn't in this neighbourhood any more, so they're left out of the picture.`;
@@ -332,7 +342,7 @@
     return true;
   }
   // (step 3) joints kept within a body's range unless the scene allows more
-  const limit = a => { if (!S.scene.free && a.sk && a.start0) M.clampPose(a.sk, a.start0); };
+  const limit = a => { if (!S.scene.free && !isPet(a) && a.sk && a.start0) M.clampPose(a.sk, a.start0); };   // (ours are for people: none for pets)
   // (G12) where a Sim looks: the camera, or another Sim's face; the neck takes 40% of the turn, the head the rest,
   // within the joint limits (ours: the game's own look-at, cIKStrategyLookAt, isn't traced yet)
   function lookTarget(a) {
@@ -349,11 +359,12 @@
   }
   function looking(a) {
     const target = lookTarget(a), sk = a.sk;
-    if (!target || sk.at.head === undefined || sk.at.neck === undefined) return sk;
+    const neck = sk.at.neck !== undefined ? "neck" : "neck1";   // (a pet's top neck bone)
+    if (!target || sk.at.head === undefined || sk.at[neck] === undefined) return sk;
     const out = M.copySk(sk), pl = a.rec.place, c = Math.cos(-(pl.turn || 0)), sn = Math.sin(-(pl.turn || 0));
     const rel = [target[0] - pl.x, target[1] - pl.y, target[2]], tgt = [c * rel[0] - sn * rel[1], sn * rel[0] + c * rel[1], rel[2]];
     const W0 = M.world(a.start0), h0 = W0[out.at.head].q;
-    for (const [bone, share] of [["neck", 0.4], ["head", 1]]) {
+    for (const [bone, share] of [[neck, 0.4], ["head", 1]]) {
       // where the face points: straight ahead (+y) in the body pose's start, turned as the head has turned since
       const W = M.world(out), H = W[out.at.head].t, el = out.at.l_eye_grip, er = out.at.r_eye_grip;
       const eyes = el !== undefined && er !== undefined ? W[el].t.map((v, k2) => (v + W[er].t[k2]) / 2) : H;
@@ -362,7 +373,7 @@
       const ang = Math.atan2(sinA, M.dot(f, d)) * share;
       M.turnWorld(out, out.at[bone], M.unit(axis), Math.min(ang, 85 * deg));
     }
-    if (!S.scene.free && a.start0) M.clampPose(out, a.start0);
+    if (!S.scene.free && !isPet(a) && a.start0) M.clampPose(out, a.start0);
     return out;
   }
   const posed = a => { if (S.view && a.sk && a.slot !== undefined) { const sk = a.rec.look ? looking(a) : a.sk; S.view.poseActor(a.slot, M.bonesOf(sk, M.world(sk))); } };
@@ -512,7 +523,8 @@
     const i = selSims()[0], a = i === undefined ? null : act(i);
     if (S.tool !== "pose" || !S.view || !a?.sk || a.slot === undefined || a.rec.locked || S.playing || selSims().length !== 1) { box.innerHTML = ""; box.dataset.key = ""; return; }
     const W = M.world(a.sk), pts = S.scene.points || "main";
-    const list = pts === "joints" ? JOINTS.map(([b, t]) => [b, `${t}: drag to turn it, or click it to choose it`])
+    const list = pts === "joints" ? jointsOf(a).map(([b, t]) => [b, `${t}: drag to turn it, or click it to choose it`])
+      : isPet(a) ? PET_HANDLES.filter(([b]) => a.sk.at[b] !== undefined)
       : (pts === "fingers" ? HANDLES.main.filter(([h]) => h.endsWith("_hand")) : HANDLES.main).concat(pts === "main" ? [] : HANDLES[pts]);
     const key = i + ":" + pts + ":" + S.viewKey;
     if (box.dataset.key === key && box.children.length) {
@@ -669,7 +681,7 @@
     if (S.scene.sims.length + fresh.length > 64) return toast("A scene holds up to 64 Sims.", true);
     if (!await change(["sims"], async () => {
       for (const g of fresh) {
-        const s = simsByGuid().get(g);
+        const s = whoOf(g);
         const rec = {guid: g, name: s ? fullName(s) : "", stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false, ghost: s?.dead ? "oldage" : ""};
         S.scene.sims.push(rec); S.actors.push(newActor(rec));
       }
@@ -1108,7 +1120,7 @@
   }
   // whether the Sim would topple: their middle (an average of their main joints) outside their feet, standing only
   function balanceHint(a) {
-    if (!a.sk || a.rec.seat || /^(o-|c-)/.test(a.rec.stance || "")) return "";
+    if (!a.sk || isPet(a) || a.rec.seat || /^(o-|c-)/.test(a.rec.stance || "")) return "";
     const W = M.world(a.sk), at = b => W[a.sk.at[b]]?.t;
     const lf = at("l_foot"), rf = at("r_foot"), mid = ["pelvis", "spine1", "spine2", "neck", "head"].map(at).filter(Boolean);
     if (!lf || !rf || !mid.length) return "";
@@ -1212,6 +1224,8 @@
     + `<div class="sc-tools"><button type="button" class="btn small" id="scAllLook"${S.playing ? " disabled" : ""}>Everyone looks at the camera</button></div>`
     + `<p class="hint">Arranged round where they stand now, facing the camera. Group poses also choose each Sim's body pose. Locked Sims stay where they are.</p>`);
   const copyHtml = si => `<div class="sc-tools sc-copy"><button type="button" class="btn small" id="scCopyPose" title="The same pose for ${esc(si.slice(1).map(who).join(", "))}"${S.playing ? " disabled" : ""}>Copy ${esc(who(si[0]))}'s pose to the others</button></div>`;
+  const lookSel = (r, dis) => `<select id="scLook"${dis ? " disabled" : ""}><option value="">Ahead, as posed</option><option value="camera"${r.look === "camera" ? " selected" : ""}>The camera</option>`
+    + S.scene.sims.filter(x => x.guid !== r.guid).map(x => `<option value="${esc(x.guid)}"${r.look === x.guid ? " selected" : ""}>${esc(x.name.split(" ")[0] || "A Sim")}</option>`).join("") + `</select>`;
   function right() {
     const el = $("#scRight"); if (!el) return;
     el.classList.toggle("show", S.sheet === "right");
@@ -1228,25 +1242,25 @@
             + a.stage.stances.map(k => `<option value="${esc(k)}"${!/^c-/.test(r.stance) && !r.seat && k === (r.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("") + `</select>`) : "")
           + (seats.length ? field("On furniture", `<select id="scSeat"${dis ? " disabled" : ""}><option value="">Not on furniture</option>`
             + seats.map(([v, t]) => `<option value="${v}"${r.seat && v === `${r.seat.item}|${r.stance}|${r.seat.slot}` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
-          + field("Hands", `<select id="scHands"${dis ? " disabled" : ""}>${F3D_HANDS.map(([k, t]) => `<option value="${k}"${k === (r.hands || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
-          + `<div class="sc-seg" role="group" aria-label="Points to drag">${POINTS.map(([k, t]) => `<button type="button" class="chip-btn${(S.scene.points || "main") === k ? " on" : ""}" data-sc-points="${k}" aria-pressed="${(S.scene.points || "main") === k}">${t}</button>`).join("")}</div>`
+          + (isPet(a) ? "" : field("Hands", `<select id="scHands"${dis ? " disabled" : ""}>${F3D_HANDS.map(([k, t]) => `<option value="${k}"${k === (r.hands || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`))
+          + `<div class="sc-seg" role="group" aria-label="Points to drag">${(isPet(a) ? [["main", "Head and paws"], ["joints", "Joints"]] : POINTS).map(([k, t]) => `<button type="button" class="chip-btn${(S.scene.points || "main") === k ? " on" : ""}" data-sc-points="${k}" aria-pressed="${(S.scene.points || "main") === k}">${t}</button>`).join("")}</div>`
           + (S.tool !== "pose" ? `<p class="hint">Choose the Pose tool (P) to drag the round handles.</p>` : "")
           + jointHtml(a, dis)
           + turnSlider("scTurn", r.place.turn, `Turn ${r.name}`, dis)
-          + `<label class="sc-check"><input type="checkbox" id="scFree"${S.scene.free ? " checked" : ""}> Allow beyond a body's range</label>`
+          + (isPet(a) ? "" : `<label class="sc-check"><input type="checkbox" id="scFree"${S.scene.free ? " checked" : ""}> Allow beyond a body's range</label>`)
           + (balanceHint(a) ? `<p class="hint">${balanceHint(a)}</p>` : "")
           + `<div class="sc-tools"><button type="button" class="btn small" id="scResetPose"${dis || !a.sk ? " disabled" : ""}>Reset pose</button>`
-          + `<button type="button" class="btn small" id="scMirrorL" title="Pose the right arm, hand and leg as the left ones"${dis || !a.sk ? " disabled" : ""}>Left to right</button>`
-          + `<button type="button" class="btn small" id="scMirrorR" title="Pose the left arm, hand and leg as the right ones"${dis || !a.sk ? " disabled" : ""}>Right to left</button></div>`
-          + posesHtml(a, dis) : "")
-        + sec("face", "Face", a.stage && S.expressions && Object.keys(S.expressions).length ? field("Expression", `<select id="scExpr"${a.busy || playing ? " disabled" : ""}>`
+          + (isPet(a) ? "" : `<button type="button" class="btn small" id="scMirrorL" title="Pose the right arm, hand and leg as the left ones"${dis || !a.sk ? " disabled" : ""}>Left to right</button>`
+          + `<button type="button" class="btn small" id="scMirrorR" title="Pose the left arm, hand and leg as the right ones"${dis || !a.sk ? " disabled" : ""}>Right to left</button>`) + `</div>`
+          + (isPet(a) ? "" : posesHtml(a, dis)) : "")
+        + (isPet(a) ? sec("face", "Head", a.stage ? field("Look at", lookSel(r, dis)) : "") : "")
+        + sec("face", "Face", !isPet(a) && a.stage && S.expressions && Object.keys(S.expressions).length ? field("Expression", `<select id="scExpr"${a.busy || playing ? " disabled" : ""}>`
             + F3D_EXPRESSIONS.filter(([k]) => !k || S.expressions[k]).map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${t}</option>`).join("") + `</select>`)
-          + field("Look at", `<select id="scLook"${dis ? " disabled" : ""}><option value="">Ahead, as posed</option><option value="camera"${r.look === "camera" ? " selected" : ""}>The camera</option>`
-            + S.scene.sims.filter(x => x.guid !== r.guid).map(x => `<option value="${esc(x.guid)}"${r.look === x.guid ? " selected" : ""}>${esc(x.name.split(" ")[0] || "A Sim")}</option>`).join("") + `</select>`)
+          + field("Look at", lookSel(r, dis))
           + `<details class="sc-more"><summary>Face sliders</summary>` + FACE_SLIDERS.map(([k, t, names]) =>
             field(t, `<input type="range" min="-100" max="100" step="5" data-sc-face="${k}" value="${Math.round(100 * ((r.face || {})[names[0]] || 0))}"${dis ? " disabled" : ""}>`)).join("")
           + `<div class="sc-tools"><button type="button" class="btn small" id="scFaceReset"${Object.keys(r.face || {}).length ? "" : " disabled"}>Back to the expression</button></div></details>` : "")
-        + sec("looks", "Looks", a.stage ? (a.sim?.dead ? field("Drawn as", `<select id="scGhost"${dis ? " disabled" : ""}><option value="">As they were in life</option>`
+        + sec("looks", "Looks", a.stage && !isPet(a) ? (a.sim?.dead ? field("Drawn as", `<select id="scGhost"${dis ? " disabled" : ""}><option value="">As they were in life</option>`
             + GHOSTS.map(([k, t]) => `<option value="${k}"${k === r.ghost ? " selected" : ""}>A ghost: ${esc(t)}</option>`).join("") + `</select>`)
             + `<p class="hint">The ghost's colour is for how they died. The tracker can't read that from your saves yet, so choose it here.</p>` : "")
           + field("Life stage", `<select id="scAge"${dis ? " disabled" : ""}><option value="">Their own age (${esc(a.sim?.age || "")})</option>`
@@ -1610,11 +1624,13 @@
     const able = data.sims.filter(f3dAble).sort((x, y) => (y.playable - x.playable) || fullName(x).localeCompare(fullName(y)));
     const inScene = new Set(S.scene.sims.map(r => r.guid));
     const gone = data.sims.filter(x => x.dead && sceneAble(x)).sort((x, y) => fullName(x).localeCompare(fullName(y)));
+    const pets = (data.pets || []).filter(sceneAble).sort((x, y) => x.first.localeCompare(y.first));
     const opts = list => list.map(x => `<option value="${x.guid}"${inScene.has(x.guid) ? " disabled" : ""}>${esc(fullName(x))} · ${esc(x.age)}${inScene.has(x.guid) ? " (in the scene)" : ""}</option>`).join("");
     dialog("Add a Sim", field("Sim", `<select id="scAddSim"><option value="">Choose a Sim</option><optgroup label="In your households">${opts(able.filter(x => x.playable))}</optgroup>`
       + `<optgroup label="Townies &amp; other Sims">${opts(able.filter(x => !x.playable))}</optgroup>`
-      + (gone.length ? `<optgroup label="Sims who have died (as ghosts)">${opts(gone)}</optgroup>` : "") + `</select>`)
-      + `<p class="hint">Pets join Scene in a later version.</p><div class="sc-dlg-end"><button type="button" class="btn primary" id="scAddGo" disabled>Add</button></div>`, box => {
+      + (gone.length ? `<optgroup label="Sims who have died (as ghosts)">${opts(gone)}</optgroup>` : "")
+      + (pets.length ? `<optgroup label="Pets">${pets.map(x => `<option value="${x.guid}"${inScene.has(x.guid) ? " disabled" : ""}>${esc(x.first)} · ${esc(x.species)}${inScene.has(x.guid) ? " (in the scene)" : ""}</option>`).join("")}</optgroup>` : "") + `</select>`)
+      + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scAddGo" disabled>Add</button></div>`, box => {
       const s = box.querySelector("#scAddSim"), go = box.querySelector("#scAddGo");
       s.onchange = () => { go.disabled = !s.value; };
       go.onclick = () => { if (s.value) { closeDialog(); addSims([s.value]); } };
@@ -1710,7 +1726,7 @@
     if (opts.guids?.length) {   // from Faces, a Sim's page or a household: a new scene with them
       const prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: sceneDoc(), id: S.id} : null;
       if (!await openDoc(blank())) return;
-      await addSims(opts.guids.filter(g => sceneAble(simsByGuid().get(g))));
+      await addSims(opts.guids.filter(g => sceneAble(whoOf(g))));
       if (prev) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
       return;
     }

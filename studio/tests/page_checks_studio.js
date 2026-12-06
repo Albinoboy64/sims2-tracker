@@ -216,6 +216,20 @@
       await closeScene();
     });
 
+    await check("Studio: pets can be added to Scene", async () => {
+      const S = StudioScene.state, dog = [...(data.pets || []), ...data.sims].find(x => x.first === "Porthos");
+      ok(dog, "Porthos in the test data");
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      q("[data-sc-add=sim]").click();
+      const grp = qa("#scAddSim optgroup").find(g => g.label === "Pets");
+      ok(grp && [...grp.querySelectorAll("option")].some(o => o.value === dog.guid), "Porthos under Pets");
+      ok(!/later version/.test(q("#scDialog").textContent), "still says pets come later");
+      key("Escape", q("#scAddSim"));
+      await Studio.scene({guids: [dog.guid]});
+      await until(() => S.scene.sims.length === 1 && S.scene.sims[0].guid === dog.guid, "Porthos in the scene");
+      await closeScene();
+    });
+
     await check("Studio: group poses arrange everyone chosen in one step, undone together", async () => {
       const S = StudioScene.state, a = sim("Arthur"), b = sim("Beatrice");
       await Studio.scene({guids: [a.guid, b.guid]});
