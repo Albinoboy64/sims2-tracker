@@ -2071,6 +2071,15 @@
         near(head(), at, "the Sim's handles where they were");
         ok(f3dStudioView && q("#f3dStudioCv") === cv, "the same studio view kept");
       }
+      // 7.81: a picture the browser takes away for good (too many 3D pictures on the page) is made again on a fresh
+      // canvas, with the Sims where they were
+      {
+        const was = f3dStudioView, at = head();
+        lose.loseContext();   // (never given back here, as the browser does with the oldest picture)
+        await until(() => f3dStudioView && f3dStudioView !== was && q("#f3dStudioCv") !== cv
+                     && !q("#f3dStudioCv").getContext("webgl").isContextLost(), "the studio's picture to be made again", 4000);
+        near(head(), at, "the Sim's handles where they were after the picture is made again");
+      }
       // 7.80: a double click on a piece of furniture centres the view on it
       const real = window.api;
       window.api = async (path, body) => path.startsWith("/api/face3d/object/") ? {label: "Rug", use: "", slots: [], item: "rug",

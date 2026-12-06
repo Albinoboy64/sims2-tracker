@@ -627,7 +627,9 @@ shows its description, and Lots shows the neighbourhood's own story.
   furniture centres the view on it. Since 7.80 a couple pose with a teen and an adult lines up too (a hand on the
   other's shoulder stays on it), chatting Sims stand as far apart as the game puts them, two Sims making out face
   each other, an interaction plays again straight away, and if the graphics card is reset (a driver update, say)
-  the 3D picture comes back on its own with everything as it was.
+  the 3D picture comes back on its own with everything as it was. Since 7.81 that also covers the browser
+  dropping a picture because too many 3D pictures are open at once (Their children shows up to 14), which used to
+  leave the Photo studio blank with only its handles.
   **Reset pose** goes back to the body pose's start, **Undo** (or Ctrl+Z) steps back
   one change at a time, and **Save picture** keeps it in your Downloads folder.
   **Face animation** (in the bigger view) plays one of the game's own face

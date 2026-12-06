@@ -2130,6 +2130,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.81", ["The Photo studio no longer goes blank, with only its round handles showing, when lots of 3D pictures are open: the picture comes back by itself."],
+    []],
   ["7.80", ["In the Photo studio, couple poses line up with a teen and an adult, chatting Sims stand as far apart as in the game, and Sims making out face each other.",
             "Interactions play again straight away, and the furniture list opens faster.",
             "If your graphics card is reset, 3D pictures come back on their own."],
@@ -7833,6 +7835,7 @@ function f3dStudio(d, who) {
         view.unproject = (dx, dy, depth, i) => un(dx, dy, depth, i === undefined ? -1 : actors[i].slot);   // (none: the room's own frame)
         view.express = (pose, i) => ex(pose, actors[i].slot);
         view.onRestore = () => draw();   // (7.80) after a graphics card reset: the studio's camera and handles again
+        view.onDead = () => { if (!closed) { viewKey = ""; show(); } };   // (7.81) taken away for good: made again, as it is now
         have.forEach(x => { posed(x); if (x.expr) view.express(d.expressions[x.expr] || null, x.i); });
       }
     }
@@ -8251,6 +8254,17 @@ function f3dRef(d) {
    With opts.whole (the bigger view's Whole body, the stage's outfit sent head to toe) the whole Sim is framed
    instead of the face, and draw's fourth value moves the view up (+) or down (-) the body, in metres;
    view.range is [lowest, highest] of the Sim, so the bigger view knows how far it can go. */
+/* (7.81) A 3D picture the browser took away and didn't give back is made again (view.onDead), but no more than
+   a few times a minute, so a browser that keeps refusing 3D doesn't go round and round. */
+const F3D_DEAD_WAIT = 1500;
+let f3dRevivals = [];
+function f3dRevive() {
+  const now = Date.now();
+  f3dRevivals = f3dRevivals.filter(t => now - t < 60000);
+  if (f3dRevivals.length >= 4) return false;
+  f3dRevivals.push(now);
+  return true;
+}
 function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   // Drawn at the size it shows on screen (times the display's scaling, at least 264 px wide), not stretched.
   const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -8681,7 +8695,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
         gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
       }
     });
-  }, close() { closed = true; stop(); gl.getExtension("WEBGL_lose_context")?.loseContext(); }};
+  }, close() { closed = true; clearTimeout(deadTimer); stop(); gl.getExtension("WEBGL_lose_context")?.loseContext(); }};
   const textures = (again = false) => {
     texFor(face, stage.tex, again);
     for (const [f2, tex] of extraFaces) texFor(f2, tex, again);
@@ -8693,13 +8707,19 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   // back when it can: the programs, every part as it is now (its pose and expression) and its textures (from
   // F3D_TEX, already decoded) go on again, and it's drawn again at the same camera. The photo studio keeps its own
   // state, so nothing the player did is lost. A view closed on purpose (close) isn't restored.
-  let closed = false;
+  // (7.81) The browser keeps only so many 3D pictures (about 16) and takes the oldest one's away for good when
+  // there are more: it's never given back, and the picture went blank with only the photo studio's handles on it.
+  // A picture still lost a moment later is made again on a fresh canvas by whoever showed it (view.onDead).
+  let closed = false, deadTimer = 0;
   canvas.addEventListener("webglcontextlost", e => {
     if (closed) return;
     e.preventDefault();
     halt();   // (an animation's loop: started again when the card is back, below)
+    clearTimeout(deadTimer);
+    deadTimer = setTimeout(() => { if (!closed && gl.isContextLost() && f3dRevive()) view.onDead?.(); }, F3D_DEAD_WAIT);
   });
   canvas.addEventListener("webglcontextrestored", () => {
+    clearTimeout(deadTimer);
     if (closed) return;
     if (parts.some(pt => pt.type === gl.UNSIGNED_INT)) gl.getExtension("OES_element_index_uint");
     setup();
@@ -8806,6 +8826,7 @@ function f3dBig(d, A, B, key) {
     f3dBigView = stage ? f3dView(cv, stage, ref, () => $("#f3dBigWait")?.remove(), {whole, roomy: !!(animKey && stage.anim)}) : null;
     if (f3dBigView && animKey && stage.anim) f3dBigView.play(stage.anim);
     if (f3dBigView && faceKey && F3D_FACE_GOT.get(faceKey)) f3dBigView.playFace(F3D_FACE_GOT.get(faceKey));
+    if (f3dBigView) f3dBigView.onDead = () => { if (!closed) show(); };   // (7.81) taken away for good: made again
     if (!stage) $("#f3dBigWait").textContent = "This face couldn't be shown head to toe.";
     liftBy(0);   // (a lift kept from a taller Sim is brought within this one)
     f3dBigView?.express(panel?.f3d?.expr ? d.expressions?.[panel.f3d.expr] || null : null);
