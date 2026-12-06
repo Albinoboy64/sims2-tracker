@@ -351,6 +351,22 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc)
 
+    def test_sims_from_other_neighbourhoods(self):
+        """(0.22) a Sim and a child's parents can come from another neighbourhood than the scene's."""
+        sc = a_scene()
+        sc["sims"][0]["hood"] = "N002"
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["hood"], "N002")
+        self.assertEqual(studio.check_scene(a_scene())["sims"][0]["hood"], "")
+        kid = {"a": "0000a001", "b": "0000a002", "seed": 7, "sex": "", "style": "", "outfit": "", "oseed": 0, "pin": "",
+               "carrier": "", "twins": False, "firstborn": "", "k": "k1", "hb": "N002"}
+        sc["sims"][0]["kid"] = kid
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["kid"], kid)   # (ha left out: the scene's own)
+        for bad in ({"hb": "a\x01b"}, {"hb": 5}):
+            with self.subTest(bad=bad):
+                sc["sims"][0]["kid"] = dict(kid, **bad)
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc)
+
     def test_timeline_in_a_scene(self):
         pose = {"q": [[0, 0, 0, 1]] * 3, "t": [[0, 0, 0]] * 3}
         sc = a_scene(timeline={"len": 6, "loop": False, "alive": True})
@@ -636,6 +652,13 @@ class SceneFiles(TempCase):
                     self.sc.keep(*bad)
         with self.assertRaises(studio.Bad):
             self.sc.unkeep("0" * 16, "0000a001")
+        # (0.22) one picture of Sims from two neighbourhoods shows on each one's page; taking it off one leaves the other
+        self.sc.keep(jpeg, ["0000b001"], "N002")
+        self.assertEqual(len(self.sc.kept("N001", "0000a002")["kept"]), 1)
+        self.assertEqual(len(self.sc.kept("N002", "0000b001")["kept"]), 1)
+        self.sc.keep(jpeg, ["0000a002"], "N002")   # (the same ID in another neighbourhood)
+        self.sc.unkeep(pid, "0000a002", "N002")
+        self.assertEqual(len(self.sc.kept("N001", "0000a002")["kept"]), 1)
 
     def test_autosave(self):
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
@@ -706,6 +729,17 @@ class StudioRoutes(TempCase):
         raw = json.dumps({"scene": a_scene(sims=sims, items=[])}).encode()
         self.assertGreater(len(raw), server.MAX_BODY)
         self.assertEqual(self.req("POST", "/api/studio/scene", raw=raw)[0], 200)
+
+    def test_children_and_interactions_across_neighbourhoods(self):
+        """(0.22) Studio's routes for parents or partners from two neighbourhoods refuse what they can't use."""
+        for path in ("/api/studio/kids/0000a001/0000a002.json?ha=nowhere&hb=nowhere&seed=1",
+                     "/api/studio/pair.json?pair=hug&a=0000a001&ha=nowhere&b=0000a002&hb=nowhere"):
+            with self.subTest(path=path):
+                code, r = self.req("GET", path)
+                self.assertIn(code, (400, 404))
+                self.assertIn("error", r)
+        self.assertEqual(self.req("GET", "/api/studio/pair.json?pair=notakey&a=0000a001&ha=x&b=0000a002&hb=x")[0], 400)
+        self.assertEqual(self.req("GET", "/api/studio/kids/0000a001/zz.json")[0], 404)
 
     def test_background_pictures(self):
         soi, eoi = bytes((0xFF, 0xD8, 0xFF, 0xE0)), bytes((0xFF, 0xD9))

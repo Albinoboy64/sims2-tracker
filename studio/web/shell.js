@@ -16,7 +16,7 @@
   const Studio = window.Studio = {version: "", part: store.get("studioPart", "faces")};
   // (0.19) the Studio version these page files are; the server's own is asked for below. A test build left running while
   // it was updated serves new page files from an old program, and things such as picked videos and photos then fail.
-  const PAGE_VERSION = "0.21";
+  const PAGE_VERSION = "0.22";
 
   // ---- its styles
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "stylesheet", href: "/studio/studio.css"}));
@@ -83,6 +83,19 @@
       Studio.open(k, {a: A?.guid || "", b: B?.guid || ""});
     });
   };
+  // (0.22) Faces and Babies show the open neighbourhood's Sims: a list beside the part tabs opens another (the tracker's
+  // own neighbourhood switch, as its side bar does)
+  const hoodSel = () => typeof hoods !== "undefined" && hoods.length > 1
+    ? `<label class="studio-hood"><span class="sr">Neighbourhood</span><select id="studioHood" title="Show another neighbourhood's Sims">${hoods.map(h => `<option value="${esc(h.id)}"${h.id === current ? " selected" : ""}>${esc(h.name)}</option>`).join("")}</select></label>` : "";
+  const wireHood = part => {
+    const el = $("#studioHood");
+    if (el) el.onchange = async () => {
+      const id = el.value; el.disabled = true;
+      try { await select(id); } catch {}
+      if (current === id) return Studio.open(part, {});
+      el.disabled = false; el.value = current;   // (it didn't open: the list shows the one that's open)
+    };
+  };
   const simsAndPets = () => new Map([...simsByGuid(), ...(data.pets || []).map(p => [p.guid, p])]);
 
   // Faces: today's 3D faces; with two Sims, Their children opens in Babies
@@ -101,10 +114,10 @@
     $("#dHead .d-title p").textContent = "Any Sim or pet as the game saved them. Drag a face to turn it.";
     $("#dBody").querySelector(".faces-mode")?.remove();
     $("#f3dStudioBtn")?.remove();   // (the Photo studio is Scene now)
-    $("#dActions").innerHTML = partsBar("faces")
+    $("#dActions").innerHTML = partsBar("faces") + hoodSel()
       + (A && who().length ? `<button type="button" class="btn small primary" id="studioToScene" title="Pose ${who().length > 1 ? "them together" : "them"} in Scene">Open in Scene</button>` : "")
       + (A && B && !A.species && !B.species && !panel.hh ? `<button type="button" class="btn small" id="studioToBabies" title="${esc(A.first)} and ${esc(B.first)}'s likely children">Their children</button>` : "");
-    wireParts(A, B, who);
+    wireParts(A, B, who); wireHood("faces");
     $("#studioToScene") && ($("#studioToScene").onclick = () => Studio.scene({guids: who().map(x => x.guid)}));
     $("#studioToBabies") && ($("#studioToBabies").onclick = () => Studio.open("babies", {a: A.guid, b: B.guid}));
   };
@@ -116,8 +129,12 @@
     babyPanel();
     $("#dName") && ($("#dName").textContent = "Babies");
     const sims = simsByGuid(), A = sims.get(panel.a || ""), B = sims.get(panel.b || "");
-    $("#dActions").innerHTML = partsBar("babies");
-    wireParts(A, B, () => [A, B].filter(x => x && f3dAble(x)));
+    $("#dActions").innerHTML = partsBar("babies") + hoodSel();
+    wireParts(A, B, () => [A, B].filter(x => x && f3dAble(x))); wireHood("babies");
+    // (0.22) parents from two neighbourhoods: Scene makes their children (the same roll)
+    if (typeof hoods !== "undefined" && hoods.length > 1 && !$("#studioAcross")) $("#dBody")?.insertAdjacentHTML("afterbegin",
+      `<p class="hint studio-across" id="studioAcross">Parents from two neighbourhoods? Add both in Scene (Add a Sim has a neighbourhood list), select the two, then press Their child. <button type="button" class="btn link small" id="studioAcrossGo">Open Scene</button></p>`);
+    $("#studioAcrossGo") && ($("#studioAcrossGo").onclick = () => Studio.scene({}));
     const sec = $("#babyF3d");
     if (!sec || !A || !B || A.guid === B.guid) return;
     // First-Born mode, as Faces' Their children worked it out: the children are a copy of the couple's eldest
@@ -166,7 +183,7 @@
           + `<button type="button" class="btn small" data-studio-unkeep="${k.id}">Remove</button></figure>`).join("") + `</div></section>`);
       body.querySelectorAll("[data-studio-unkeep]").forEach(b => b.onclick = async () => {
         try {
-          const got = await api("/api/studio/kept/delete", {id: b.dataset.studioUnkeep, guid: s.guid});
+          const got = await api("/api/studio/kept/delete", {id: b.dataset.studioUnkeep, guid: s.guid, hood: current});
           if (got?.error) throw new Error(got.error);
           b.closest("figure")?.remove();
           if (!body.querySelector("#studioKept figure")) $("#studioKept")?.remove();

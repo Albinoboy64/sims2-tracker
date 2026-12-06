@@ -219,3 +219,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-jointbox { border-left: 3px solid var(--accent, #4a90d9); padding-left: 10px; margin: 8px 0; }
 .studio-scene .f3d-handle.swivel { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; background: color-mix(in srgb, #8a6fd1 80%, transparent); }
 .studio-scene .f3d-handle.pinned { border-radius: 3px; background: color-mix(in srgb, #d9534f 85%, transparent); box-shadow: 0 0 0 2px #fff; }
+/* (0.22) the neighbourhood list beside Faces' and Babies' part tabs */
+.studio-hood { display: inline-flex; margin-right: 8px; }
+.studio-hood select { max-width: 14em; }
+.studio-across { margin: 0 0 10px; }

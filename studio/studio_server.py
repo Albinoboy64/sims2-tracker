@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.21"
+VERSION = "0.22"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -833,6 +833,78 @@ def sim_at_age(h, hood_key, guid, qs):
     return h._send(200, out)
 
 
+def _sim_in(h, hood_key, guid):
+    """(hood, its folder, the Sim) for a Sim of any neighbourhood, or None."""
+    import server   # (the key already decoded from the query: checked as the tracker's _hood does, without decoding again)
+    hood = hood_key if isinstance(hood_key, str) and server.HOOD_KEY_RE.fullmatch(hood_key) and h.store.stamp(hood_key) is not None else None
+    if not hood or not re.fullmatch(r"[0-9a-f]{8}", guid or ""):
+        return None
+    sim = next((x for x in (h.store.hood(hood) or {}).get("sims", []) if x["guid"] == guid), None)
+    return (hood, h.watcher.hood_path(hood), sim) if sim else None
+
+
+def kids_across(h, ga, gb, qs):
+    """(0.22) /api/studio/kids/<a>/<b>.json?ha=<hood>&hb=<hood>&seed=...: two Sims' possible children when the parents
+    live in different neighbourhoods (Scene, every face with its skeleton, as the tracker's own child route sends them
+    with studio=1). The same roll as that route: face3d.Planner.children takes the two character files, so face3d is
+    unchanged. No First-Born mode (a first child is one of both of them, in one neighbourhood)."""
+    planner = h._get_planner()
+    A, B = _sim_in(h, qs.get("ha", [""])[0], ga), _sim_in(h, qs.get("hb", [""])[0], gb)
+    if not A or not B or not A[1] or not B[1]:
+        return h._send(404, {"error": "Those Sims aren't in their neighbourhoods any more."})
+    one = lambda k, d="": qs.get(k, [d])[0]
+    try:
+        seed = int(one("seed", "1")) % 2_000_000_000
+        oseed = int(one("oseed", "0") or 0) % 2_000_000_000
+    except ValueError:
+        return h._send(400, {"error": "bad request"})
+    import face3d
+    sex, style, outfit, pin, carrier, twins, stance = one("sex"), one("style"), one("outfit", "everyday") or "everyday", one("pin"), one("carrier"), one("twins", "0"), one("stance")
+    if sex not in ("", "m", "f") or not re.fullmatch(r"[a-z]{0,40}", style) or outfit not in face3d.OUTFIT_CATS \
+            or not re.fullmatch(r"(?:[12-]{6})?", pin) or carrier not in ("", ga, gb) or twins not in ("0", "1") \
+            or stance not in [""] + face3d.STANCE_KEYS:
+        return h._send(400, {"error": "bad request"})
+    if planner.status() != "ready":
+        return h._send(200, {"error": "The game's 3D files aren't read yet."})
+    a, b = A[2], B[2]
+    try:
+        fa, fb = face3d.character_file(A[1], ga), face3d.character_file(B[1], gb)
+        if not fa or not fb:
+            return h._send(200, {"error": "The game hasn't saved a 3D face for one of these Sims yet."})
+        genes = lambda x: dict(x.get("genes") or {}, no_genes=x.get("no_genes", 0))
+        out = planner.children(fa, fb, genes(a), genes(b), seed, sex or None, style or None, outfit, oseed, "",
+                               carrier="a" if carrier == ga else "b" if carrier == gb else None,
+                               pin=pin, twins=twins == "1", copy_of=None, whole=True, stance=stance, anim="", only="", studio=True)
+    except ValueError as e:
+        return h._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't make 3D faces for these two Sims: part of their saved faces couldn't be read."})
+    except Exception:  # noqa: BLE001 - one odd save or pack file shouldn't break the Studio
+        return h._send(200, {"error": "Couldn't make 3D faces for these two Sims: part of their saved faces couldn't be read."})
+    return h._send(200, out)
+
+
+def pair_across(h, qs):
+    """(0.22) /api/studio/pair.json?pair=<key>&a=<guid>&ha=<hood>&b=<guid>&hb=<hood>: two Sims' animation together when
+    they're from different neighbourhoods (only their ages and sexes matter, as the tracker's own pair route)."""
+    import face3d
+    planner = h._get_planner()
+    key = qs.get("pair", [""])[0]
+    if key not in face3d.PAIR_KEYS:
+        return h._send(400, {"error": "bad request"})
+    A, B = _sim_in(h, qs.get("ha", [""])[0], qs.get("a", [""])[0]), _sim_in(h, qs.get("hb", [""])[0], qs.get("b", [""])[0])
+    if not A or not B:
+        return h._send(404, {"error": "Those Sims aren't in their neighbourhoods any more."})
+    if planner.status() != "ready":
+        return h._send(200, {"error": "The game's 3D files aren't read yet."})
+    who = [(h.FACE3D_STAGE.get(x[2].get("age")), "f" if x[2].get("gender") == "Female" else "m") for x in (A, B)]
+    if any(age not in (2, 3, 4) for age, _ in who):
+        return h._send(200, {"error": "Interactions are for teens and older."})
+    try:
+        got = planner.pair(who[0][0], who[0][1], who[1][0], who[1][1], key)
+    except Exception:  # noqa: BLE001 - one odd animation shouldn't break the Studio
+        got = None
+    return h._send(200, got if got else {"error": "The game's animation for that couldn't be read."})
+
+
 def sim_use(h, what, hood_key, guid, qs):
     """/api/studio/uses/<hood>/<guid>.json: the USES this Sim can do ({"uses": [[key, label, use]]});
     /api/studio/use/<hood>/<guid>.json?use=<key>: their skeleton in that pose. ?age= as sim_at_age's."""
@@ -932,7 +1004,7 @@ def _pose(v):
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
 SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
-            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound", "motion", "photo", "wear")
+            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound", "motion", "photo", "wear", "hood")
 # (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
@@ -995,7 +1067,8 @@ def check_scene(s):
                          "age": _text(x.get("age"), 10, "|".join(AGES)),
                          "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid")),
                          "keys": _keys(x.get("keys")), "sound": _sim_sound(x.get("sound")),
-                         "motion": _motion(x.get("motion")), "photo": _text(x.get("photo"), 16, r"[0-9a-f]{16}"), "wear": _wear(x.get("wear"))})
+                         "motion": _motion(x.get("motion")), "photo": _text(x.get("photo"), 16, r"[0-9a-f]{16}"), "wear": _wear(x.get("wear")),
+                         "hood": _text(x.get("hood"), 200, r"[^\x00-\x1f]*")})   # (0.22: a Sim from another neighbourhood than the scene's)
     if sum(len(x["keys"]) for x in out_sims) > MAX_SCENE_KEYS:
         raise Bad("the scene has too many poses on its timeline")
     if sum(len(x["motion"]["q"]) for x in out_sims if x["motion"]) > MAX_SCENE_MOTION:
@@ -1152,7 +1225,7 @@ def _timeline(v):
     return {"len": _num(v.get("len", 4), 1, 60), "loop": _flag(v.get("loop", True)), "alive": _flag(v.get("alive", True))}
 
 
-KID_KEYS = ("a", "b", "seed", "sex", "style", "outfit", "oseed", "pin", "carrier", "twins", "firstborn", "k")
+KID_KEYS = ("a", "b", "seed", "sex", "style", "outfit", "oseed", "pin", "carrier", "twins", "firstborn", "k", "ha", "hb")
 
 
 def _kid(v):
@@ -1165,9 +1238,13 @@ def _kid(v):
            "sex": _text(v.get("sex"), 1, r"[mf]"), "style": _text(v.get("style"), 40, r"[a-z]{1,40}"),
            "outfit": _text(v.get("outfit"), 20, WORD), "oseed": _seed(v.get("oseed")), "pin": _text(v.get("pin"), 6, r"[12-]{6}"),
            "carrier": _text(v.get("carrier"), 8, r"[0-9a-f]{8}"), "twins": _flag(v.get("twins")),
-           "firstborn": _text(v.get("firstborn"), 8, r"[0-9a-f]{8}"), "k": _text(v.get("k"), 3, r"[kt]\d{1,2}")}
+           "firstborn": _text(v.get("firstborn"), 8, r"[0-9a-f]{8}"), "k": _text(v.get("k"), 3, r"[kt]\d{1,2}"),
+           "ha": _text(v.get("ha"), 200, r"[^\x00-\x1f]*"), "hb": _text(v.get("hb"), 200, r"[^\x00-\x1f]*")}   # (0.22: each parent's neighbourhood)
     if not out["a"] or not out["b"] or not out["k"]:
         raise Bad("a child in the scene isn't what the Studio writes")
+    for k in ("ha", "hb"):   # (only when a parent is from another neighbourhood than the scene's)
+        if not out[k]:
+            del out[k]
     return out
 
 
@@ -1389,8 +1466,10 @@ class Scenes:
         hood = _text(hood, 200, r"[^\x00-\x1f]*")
         pid = self.save_picture(b64)["id"]
         with _lock:
-            old = next((k for k in self._kept() if k["id"] == pid), None)   # (the same picture kept again: its Sims together)
-            kept = [k for k in self._kept() if k["id"] != pid]
+            # (the same picture kept again in the same neighbourhood: its Sims together; one of several neighbourhoods'
+            # Sims gets an entry for each, so it shows on every one's page)
+            old = next((k for k in self._kept() if k["id"] == pid and k.get("hood") == hood), None)
+            kept = [k for k in self._kept() if not (k["id"] == pid and k.get("hood") == hood)]
             kept.insert(0, {"id": pid, "guids": sorted(set(guids) | set((old or {}).get("guids") or [])), "hood": hood, "made": int(time.time())})
             os.makedirs(self.root, exist_ok=True)
             safefile.write_json(self._kept_path(), kept[:self.MAX_KEPT])
@@ -1401,14 +1480,15 @@ class Scenes:
             raise Bad("that Sim isn't one the Studio knows")
         return {"kept": [k for k in self._kept() if k.get("hood") == hood and guid in (k.get("guids") or [])]}
 
-    def unkeep(self, pid, guid):
-        """Takes a kept picture off one Sim's page (off everyone's when it was only theirs); returns it, for Undo."""
+    def unkeep(self, pid, guid, hood=None):
+        """Takes a kept picture off one Sim's page (off everyone's when it was only theirs); returns it, for Undo.
+        hood (0.22): only that neighbourhood's entry (a Sim with the same ID elsewhere keeps theirs)."""
         if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid) or not re.fullmatch(r"[0-9a-f]{8}", guid or ""):
             raise Bad("that picture isn't one the Studio knows")
         with _lock:
             kept, was = self._kept(), None
             for k in kept:
-                if k["id"] == pid and guid in k.get("guids", []):
+                if k["id"] == pid and guid in k.get("guids", []) and (hood is None or k.get("hood") == hood):
                     was = dict(k)
                     k["guids"] = [g for g in k["guids"] if g != guid]
             safefile.write_json(self._kept_path(), [k for k in kept if k.get("guids")])
@@ -1427,7 +1507,7 @@ class Scenes:
             raise Bad("those Sims aren't ones the Studio knows")
         with _lock:
             kept = self._kept()
-            have = next((k for k in kept if k["id"] == pid), None)
+            have = next((k for k in kept if k["id"] == pid and k.get("hood") == hood), None)
             if have:
                 have["guids"] = sorted(set(have["guids"]) | set(guids))
             else:
@@ -1680,6 +1760,9 @@ WHATS_NEW = [
     ["0.21", ["Pose any way round: click a part of the body, then drag its rings, or the ball inside to turn it any way.",
               "Every joint has sliders with number boxes, named for it (the head nods, tilts and turns); Reset joint and Same on the other side.",
               "Pin a hand or foot (P or a right-click) so it stays put; Shift or the wheel moves a hand nearer or further away."]],
+    ["0.22", ["Mix Sims from every neighbourhood in one scene: Add a Sim and Add a household have a neighbourhood list.",
+              "Two selected Sims get Their child, even from two neighbourhoods; interactions work between them too.",
+              "Faces and Babies have a neighbourhood list beside their tabs."]],
 ]
 
 
@@ -1951,6 +2034,11 @@ def handle_get(h, path, qs):
     m = re.fullmatch(r"/api/studio/(uses|use|moves|move)/([^/]{1,80})/([0-9a-fA-F]{1,16})[.]json", path)
     if m:
         return sim_use(h, m.group(1), m.group(2), m.group(3), qs)
+    m = re.fullmatch(r"/api/studio/kids/([0-9a-f]{8})/([0-9a-f]{8})[.]json", path)
+    if m:
+        return kids_across(h, m.group(1), m.group(2), qs)
+    if path == "/api/studio/pair.json":
+        return pair_across(h, qs)
     try:
         if path == "/api/studio/info":
             sc = _scenes(h)
@@ -2141,7 +2229,7 @@ def handle_post(h, path, body):
         if path == "/api/studio/keep":
             return h._send(200, sc.keep(body.get("data"), body.get("guids"), body.get("hood")))
         if path == "/api/studio/kept/delete":
-            return h._send(200, sc.unkeep(body.get("id"), body.get("guid")))
+            return h._send(200, sc.unkeep(body.get("id"), body.get("guid"), body["hood"] if isinstance(body.get("hood"), str) else None))
         if path == "/api/studio/kept/restore":
             return h._send(200, sc.rekeep(body.get("was")))
         if path == "/api/studio/autosave":

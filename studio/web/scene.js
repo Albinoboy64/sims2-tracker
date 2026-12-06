@@ -190,8 +190,33 @@
   // ---------------------------------------------------------------- Sims and furniture
   // drawings already fetched, by Sim and body pose, so Undo and Redo of adding or removing a Sim fetch nothing
   const stageCache = new Map();
-  const whoOf = g => simsByGuid().get(g) || (data.pets || []).find(p => p.guid === g) || null;
-  const newActor = rec => ({rec, sim: whoOf(rec.guid), stage: null, start: null, sk: null, loaded: "", busy: false, err: "", slot: undefined, pending: rec.pose || null});
+  // (0.22) Sims from every neighbourhood: each Sim keeps their own (rec.hood, when it isn't the scene's), and another
+  // neighbourhood's Sims are fetched once with the tracker's own /api/hood/<key> and kept while Scene is open
+  const hoodOf = r => r?.hood || S.scene.hood;
+  const HOODS = new Map();
+  const hoodData = async h => {
+    if (!h || h === current) return data;
+    if (!HOODS.has(h)) {
+      const p = api(`/api/hood/${encodeURIComponent(h)}`).then(d => { if (!d?.sims) throw new Error(d?.error || "it couldn't be read"); splitPets(d); p.done = d; return d; })   // (pets apart, as the tracker has them)
+        .catch(e => { HOODS.delete(h); throw e; });
+      HOODS.set(h, p);
+    }
+    return HOODS.get(h);
+  };
+  const hoodNow = h => {   // (the data already fetched, or null)
+    if (!h || h === current) return data;
+    const p = HOODS.get(h);
+    return p?.done || null;
+  };
+  const hoodLabel = h => (typeof hoods !== "undefined" && hoods.find(x => x.id === h)?.name) || "another neighbourhood";
+  const whoOf = (g, h) => {
+    const d = hoodNow(h);
+    if (!d) return null;
+    if (d === data) return simsByGuid().get(g) || (data.pets || []).find(p => p.guid === g) || null;
+    return d.sims.find(x => x.guid === g) || (d.pets || []).find(p => p.guid === g) || null;
+  };
+  const sameSim = (r, g, h) => r.guid === g && hoodOf(r) === (h || S.scene.hood);
+  const newActor = rec => ({rec, sim: whoOf(rec.guid, hoodOf(rec)), stage: null, start: null, sk: null, loaded: "", busy: false, err: "", slot: undefined, pending: rec.pose || null});
   const loadKey = r => `${r.stance}|${r.with}|${r.outfit || ""}|${r.oseed || 0}|${r.age || ""}|${r.kid ? JSON.stringify(r.kid) : ""}|${r.wear ? JSON.stringify(r.wear) : ""}`;
   const AGES = ["Toddler", "Child", "Teen", "Adult", "Elder"];   // (G5: any of these; Scene draws from toddler up)
   const faceQuery = r => new URLSearchParams({outfit: r.outfit || "everyday", oseed: r.oseed || 0, pose: ""});   // (the outfit and seed, as Faces asks for them)
@@ -215,10 +240,10 @@
   const usesBy = new Map();
   function usesOf(a) {
     if (!a?.sim || isPet(a) || isKid(a) || !a.stage) return [];
-    const k = `${S.scene.hood}|${a.sim.guid}|${a.rec.age || ""}`;
+    const k = `${hoodOf(a.rec)}|${a.sim.guid}|${a.rec.age || ""}`;
     if (!usesBy.has(k)) {
       usesBy.set(k, null);
-      api(`/api/studio/uses/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json${a.rec.age ? "?age=" + encodeURIComponent(a.rec.age) : ""}`)
+      api(`/api/studio/uses/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json${a.rec.age ? "?age=" + encodeURIComponent(a.rec.age) : ""}`)
         .then(r => { if (r?.uses) { usesBy.set(k, r.uses); if (S.open) right(); } else usesBy.delete(k); }).catch(() => usesBy.delete(k));
     }
     return usesBy.get(k) || [];
@@ -227,14 +252,18 @@
   const kidWord = (sex, A, B) => `${A?.first || "Their"}${B ? " and " + B.first + "'s" : ""} ${sex === "f" ? "daughter" : "son"}`;
   const kidCache = new Map();
   async function loadKid(a) {
-    const r = a.rec, k = r.kid, sims = simsByGuid(), A = sims.get(k.a), B = sims.get(k.b);
+    const r = a.rec, k = r.kid, ha = k.ha || S.scene.hood, hb = k.hb || S.scene.hood, across = ha !== S.scene.hood || hb !== S.scene.hood;
+    try { await Promise.all([hoodData(ha), hoodData(hb)]); }
+    catch (e) { a.busy = false; a.err = `Couldn't open their parents' neighbourhood: ${(e.message || "it didn't answer").replace(/\.$/, "")}. Try again.`; return; }
+    const A = whoOf(k.a, ha), B = whoOf(k.b, hb);
     try {
-      if (!A || !B) { a.err = `${r.name || "Their child"} is left out of the picture: their parents aren't in this neighbourhood any more.`; a.busy = false; return; }
+      if (!A || !B) { a.err = `${r.name || "Their child"} is left out of the picture: their parents aren't in ${across ? "their neighbourhoods" : "this neighbourhood"} any more.`; a.busy = false; return; }
       const q = new URLSearchParams({seed: k.seed, body: "whole", studio: "1"});
       for (const f of ["sex", "style", "outfit", "oseed", "pin", "carrier", "firstborn"]) if (k[f]) q.set(f, k[f]);
       if (k.twins) q.set("twins", "1");
       if (r.stance && !/^(c-|o-|u-)/.test(r.stance)) q.set("stance", r.stance);
-      const url = `/api/face3d/${encodeURIComponent(S.scene.hood)}/${k.a}/${k.b}.json?${q}`;
+      if (across) { q.delete("firstborn"); q.set("ha", ha); q.set("hb", hb); }   // (parents from two neighbourhoods: Studio's own route, the same roll)
+      const url = across ? `/api/studio/kids/${k.a}/${k.b}.json?${q}` : `/api/face3d/${encodeURIComponent(S.scene.hood)}/${k.a}/${k.b}.json?${q}`;
       try { await ready3d(); } catch (e) { throw new Error(e.message || "the game's 3D files aren't read yet"); }
       const got = kidCache.get(url) || await api(url);
       if (got?.error) throw new Error(got.error);
@@ -259,24 +288,29 @@
     a.busy = true; a.err = "";
     if (r.kid) return loadKid(a);
     if (r.photo) return loadPhoto(a);
-    if (!a.sim) { a.sim = whoOf(r.guid); }
+    const hood = hoodOf(r);
+    if (!a.sim) {
+      try { await hoodData(hood); } catch (e) { a.busy = false; a.err = `Couldn't open ${hoodLabel(hood)}: ${(e.message || "it didn't answer").replace(/\.$/, "")}. Try again.`; return; }
+      a.sim = whoOf(r.guid, hood);
+    }
     if (!a.sim || !sceneAble(a.sim)) {
       a.busy = false; a.stage = null; a.sk = null;
-      a.err = `${r.name || "This Sim"} isn't in this neighbourhood any more, so they're left out of the picture.`;
+      a.err = `${r.name || "This Sim"} isn't in ${hood === S.scene.hood ? "this neighbourhood" : hoodLabel(hood)} any more, so they're left out of the picture.`;
       return;
     }
     r.name = fullName(a.sim);
     try {
-      const mate = /^c-/.test(r.stance || "") && r.with ? r.with : "";
+      const mateRec = r.with && S.scene.sims.find(x => x.guid === r.with && hoodOf(x) === hood);   // (a couple pose: both from one neighbourhood)
+      const mate = /^c-/.test(r.stance || "") && mateRec ? r.with : "";
       const q = faceQuery(r);
       q.set("body", "whole"); q.set("studio", "1");
       const useKey = /^u-/.test(r.stance || "") ? r.stance : "";   // (step 4b) one of Studio's own poses: its skeleton comes from Studio's route
       if (r.stance && !useKey) q.set("stance", r.stance);
       if (mate) q.set("with", mate);
       const wq = mate ? "" : wearQuery(r), own = a.sim.age === "Young Adult" ? "Adult" : a.sim.age;
-      const ck = `${S.scene.hood}|${a.sim.guid}|${q}|${r.age || ""}|${wq}`;
-      const url = r.age || wq ? `/api/studio/sim/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${q}&age=${encodeURIComponent(r.age || own)}${wq}`
-        : `/api/face3d/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${q}`;
+      const ck = `${hood}|${a.sim.guid}|${q}|${r.age || ""}|${wq}`;
+      const url = r.age || wq ? `/api/studio/sim/${encodeURIComponent(hood)}/${a.sim.guid}.json?${q}&age=${encodeURIComponent(r.age || own)}${wq}`
+        : `/api/face3d/${encodeURIComponent(hood)}/${a.sim.guid}.json?${q}`;
       const got = stageCache.get(ck) || await api(url);
       if (got?.error) throw new Error(got.error);
       if (!got?.face?.studio) throw new Error("this Sim's skeleton couldn't be read");
@@ -291,9 +325,9 @@
       // shoulder, the waist, the cheek), checked for all six (ours; the shared photo studio code is unchanged).
       if (/^c-/.test(r.stance || "")) start = start.map(row => row[0] === "root_trans" ? [...row.slice(0, 7), -row[7], ...row.slice(8)] : row);
       if (useKey) {
-        const uk = `${S.scene.hood}|${a.sim.guid}|${r.age || ""}|${useKey}`;
+        const uk = `${hood}|${a.sim.guid}|${r.age || ""}|${useKey}`;
         let u = useCache.get(uk);
-        try { u ||= await api(`/api/studio/use/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?use=${encodeURIComponent(useKey)}${r.age ? "&age=" + encodeURIComponent(r.age) : ""}`); } catch (e) { u = {error: e.message}; }
+        try { u ||= await api(`/api/studio/use/${encodeURIComponent(hood)}/${a.sim.guid}.json?use=${encodeURIComponent(useKey)}${r.age ? "&age=" + encodeURIComponent(r.age) : ""}`); } catch (e) { u = {error: e.message}; }
         if (u?.studio) { useCache.set(uk, u); start = u.studio; }
         else {   // (a pose this game or age hasn't got: they stand instead, and are still drawn)
           S.err = `Couldn't use that pose for ${a.sim.first || r.name || "this Sim"}: ${(u?.error || "it couldn't be read").replace(/\.$/, "")}. Try again with another pose.`;
@@ -1053,7 +1087,7 @@
   const pieceFor = where => S.items.find(it => it.slots.length > 1 && it.use === (where === "sofa" ? "sit" : "bed") && !it.rec.hidden);
   const pairsFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) ? [] : a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
     && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
-  const couplesFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
+  const couplesFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) || hoodOf(a?.rec) !== hoodOf(b?.rec) ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
   const frameReader = anim => {   // face3d.anim_frames: every bone's place in the room, anim.fps frames a second
     const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
     const d = new Float32Array(bytes(anim.data)), nb = anim.bones.length;
@@ -1093,7 +1127,9 @@
     await change(["s" + i, "s" + j, "bg"], async () => {
       busy(`Getting ${A.sim.first} and ${B.sim.first} ready`, 30);
       try {
-        got = await api(`/api/face3d/${encodeURIComponent(S.scene.hood)}/pair.json?pair=${encodeURIComponent(key)}&a=${A.sim.guid}&b=${B.sim.guid}`);
+        const ha = hoodOf(A.rec), hb = hoodOf(B.rec);   // (0.22: from two neighbourhoods, Studio's own route; only their ages and sexes count)
+        got = await api(ha === hb ? `/api/face3d/${encodeURIComponent(ha)}/pair.json?pair=${encodeURIComponent(key)}&a=${A.sim.guid}&b=${B.sim.guid}`
+          : `/api/studio/pair.json?${new URLSearchParams({pair: key, a: A.sim.guid, ha, b: B.sim.guid, hb})}`);
         if (got?.error || !got?.a || !got?.b) throw new Error(got?.error || "the animation couldn't be read");
       } catch (e) { got = null; S.err = `Couldn't play that: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return; }
       finally { busy(""); }
@@ -1158,14 +1194,17 @@
     const xs = S.scene.sims.map(r => r.place.x);
     return {x: xs.length ? Math.min(...xs) - GAP : 0, y: 0, turn: 0};
   }
-  async function addSims(guids) {
-    const fresh = guids.filter(g => !S.scene.sims.some(r => r.guid === g));
+  async function addSims(guids, hood = S.scene.hood) {
+    hood ||= S.scene.hood;
+    try { await hoodData(hood); } catch (e) { return toast(`Couldn't open ${hoodLabel(hood)}: ${(e.message || "it didn't answer").replace(/\.$/, "")}. Try again.`, true); }
+    const fresh = guids.filter(g => !S.scene.sims.some(r => sameSim(r, g, hood)));
     if (!fresh.length) return toast(guids.length > 1 ? "They're all in the scene already." : "They're in the scene already.");
     if (S.scene.sims.length + fresh.length > 64) return toast("A scene holds up to 64 Sims.", true);
     if (!await change(["sims"], async () => {
       for (const g of fresh) {
-        const s = whoOf(g);
+        const s = whoOf(g, hood);
         const rec = {guid: g, name: s ? fullName(s) : "", stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false, ghost: s?.dead ? "oldage" : ""};
+        if (hood !== S.scene.hood) rec.hood = hood;
         S.scene.sims.push(rec); S.actors.push(newActor(rec));
       }
       S.actors.forEach(a => { if (!a.stage) a.busy = true; });   // (listed as "Getting ready" straight away)
@@ -1173,7 +1212,7 @@
       S.actors.forEach(a => { if (!a.stage) a.busy = false; });
       await refresh();
     })) return;
-    S.sel = fresh.map(g => "s" + S.scene.sims.findIndex(r => r.guid === g)).slice(0, 2);
+    S.sel = fresh.map(g => "s" + S.scene.sims.findIndex(r => sameSim(r, g, hood))).slice(0, 2);
     if (S.scene.sims.length === fresh.length) { render(); fit(); }
     sideAndTop();
   }
@@ -1218,7 +1257,7 @@
   // (step 5) a possible child at every age the roll has, beside them, youngest on the left as you look
   async function kidAges(i) {
     const r = simRec(i), a = act(i), tw = r.kid.k[0], n = a.family?.ages?.length || 0;
-    const have = new Set(S.scene.sims.filter(x => x.kid && x.kid.a === r.kid.a && x.kid.b === r.kid.b && x.kid.seed === r.kid.seed && x.kid.k[0] === tw).map(x => x.kid.k));
+    const have = new Set(S.scene.sims.filter(x => x.kid && x.kid.a === r.kid.a && x.kid.b === r.kid.b && (x.kid.ha || "") === (r.kid.ha || "") && (x.kid.hb || "") === (r.kid.hb || "") && x.kid.seed === r.kid.seed && x.kid.k[0] === tw).map(x => x.kid.k));
     const missing = [...Array(n).keys()].map(j => tw + j).filter(k => !have.has(k));
     if (!missing.length) return toast("They're in the scene at every age already.");
     if (S.scene.sims.length + missing.length > 64) return toast("A scene holds up to 64 Sims.", true);
@@ -1237,6 +1276,16 @@
   // a child's ID changes with its age or roll: anyone looking at them keeps looking
   const regard = (from, to) => S.scene.sims.forEach(x => { if (x.look === from) x.look = to; if (x.with === from) x.with = to; });
   // a child added from Babies (the roll as Babies has it) or another roll of the same parents
+  const kidsAble = a => !!a?.sim && !isPet(a) && !isKid(a) && !a.rec.photo && !a.sim.dead && /^(Young Adult|Adult|Elder|Teen)$/.test(a.sim.age || "");
+  // (0.22) another roll of two selected Sims' children, from any neighbourhoods
+  async function theirChild() {
+    const [i, j] = selSims(), A = act(i), B = act(j);
+    if (!kidsAble(A) || !kidsAble(B)) return;
+    const ha = hoodOf(A.rec), hb = hoodOf(B.rec);
+    await addKids([{a: A.sim.guid, b: B.sim.guid, seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: "", outfit: "", oseed: 0, pin: "", carrier: "", twins: false, firstborn: "", k: "k1",
+                    ...(ha !== S.scene.hood ? {ha} : {}), ...(hb !== S.scene.hood ? {hb} : {})}]);
+    sideAndTop();
+  }
   async function addKids(kids) {
     const fresh = kids.filter(k => !S.scene.sims.some(r => r.guid === kidGuid(k)));
     if (!fresh.length) return;
@@ -1590,13 +1639,14 @@
   // the picture, at least 1080 pixels tall, drawn again off-screen with the same camera (no handles)
   // (G7) a copy kept in the tracker's data folder, shown on each pictured Sim's page; never written to the game
   async function keepPicture(out, have) {
-    const guids = [...new Set(have.filter(a => a.sim && !isKid(a)).map(a => a.sim.guid))];
-    if (!guids.length) return;
+    const people = have.filter(a => a.sim && !isKid(a) && !a.rec.photo);
+    if (!people.length) return;
     const k = Math.min(1, 2048 / Math.max(out.width, out.height)), small = document.createElement("canvas");
     small.width = Math.round(out.width * k); small.height = Math.round(out.height * k);
     small.getContext("2d").drawImage(out, 0, 0, small.width, small.height);
     const jpeg = await new Promise(r => small.toBlob(r, "image/jpeg", 0.88));
-    await api("/api/studio/keep", {data: await blobB64(jpeg), guids, hood: S.scene.hood});
+    const data64 = await blobB64(jpeg);   // (kept with each Sim's page in their own neighbourhood)
+    for (const h of new Set(people.map(a => hoodOf(a.rec)))) await api("/api/studio/keep", {data: data64, guids: [...new Set(people.filter(a => hoodOf(a.rec) === h).map(a => a.sim.guid))], hood: h});
   }
   async function photo(o = {size: "1080", fmt: "png"}) {
     const have = shown(), its = drawnItems();
@@ -1902,10 +1952,10 @@
   const movesBy = new Map();
   function movesOf(a) {
     if (!a?.sim || isPet(a) || isKid(a) || !a.stage) return null;
-    const k = `${S.scene.hood}|${a.sim.guid}|${a.rec.age || ""}`;
+    const k = `${hoodOf(a.rec)}|${a.sim.guid}|${a.rec.age || ""}`;
     if (!movesBy.has(k)) {
       movesBy.set(k, null);
-      api(`/api/studio/moves/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json${a.rec.age ? "?age=" + encodeURIComponent(a.rec.age) : ""}`)
+      api(`/api/studio/moves/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json${a.rec.age ? "?age=" + encodeURIComponent(a.rec.age) : ""}`)
         .then(r => {
           if (r?.moves) movesBy.set(k, r.moves);
           else { movesBy.set(k, {error: r?.error || "the tracker didn't answer"}); setTimeout(() => movesBy.delete(k), 15000); }   // (asked again a little later)
@@ -1914,7 +1964,7 @@
     }
     return movesBy.get(k);
   }
-  const moveQuery = (a, extra = "") => `/api/studio/move/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${a.rec.age ? "age=" + encodeURIComponent(a.rec.age) + "&" : ""}${extra}`;
+  const moveQuery = (a, extra = "") => `/api/studio/move/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json?${a.rec.age ? "age=" + encodeURIComponent(a.rec.age) + "&" : ""}${extra}`;
   function playMove(i, key) {   // (moving through the list with the arrow keys asks only for the one it stops on)
     clearTimeout(moveTimer);
     const req = ++moveReq;
@@ -3599,7 +3649,7 @@
       + `<button type="button" class="sc-ico" data-sc-lock="${ref}" aria-pressed="${locked}" title="${locked ? "Unlock" : "Lock"} ${esc(label)}: a locked one can't be moved or posed" aria-label="${locked ? "Unlock" : "Lock"} ${esc(label)}">${locked ? "Locked" : "Lock"}</button></li>`;
     const sims = S.scene.sims.map((r, i) => {
       const a = act(i);
-      const sub = a.busy ? "Getting ready…" : a.err ? (a.sim ? "Couldn't be drawn" : "Not in this neighbourhood") : [r.age ? `${r.age} (shown younger or older)` : a.sim?.age, r.seat ? "on furniture" : ""].filter(Boolean).join(" · ");
+      const sub = a.busy ? "Getting ready…" : a.err ? (a.sim ? "Couldn't be drawn" : r.hood && r.hood !== S.scene.hood ? `Not in ${hoodLabel(r.hood)}` : "Not in this neighbourhood") : [r.age ? `${r.age} (shown younger or older)` : a.sim?.age, r.seat ? "on furniture" : "", r.hood && r.hood !== S.scene.hood ? hoodLabel(r.hood) : ""].filter(Boolean).join(" · ");   // (0.22: another neighbourhood's Sim says which)
       return row("s" + i, r.name || "A Sim", sub, r.hidden, r.locked, r.name.split(" ")[0] || "this Sim");
     }).join("");
     const items = S.scene.items.map((r, k) => row("i" + k, r.label || r.key, S.items[k]?.err ? "Couldn't be drawn" : "", r.hidden, r.locked, (r.label || "piece").toLowerCase())).join("");
@@ -3737,7 +3787,7 @@
     if (kind === "row") lineUp(si, 0);
     else if (kind === "wedding") {
       const wed = (a, b) => (simRec(a).age || simRec(b).age) ? false
-        : (simsByGuid().get(simRec(a).guid)?.tree?.spouses || []).includes(simRec(b).guid);
+        : hoodOf(simRec(a)) === hoodOf(simRec(b)) && (whoOf(simRec(a).guid, hoodOf(simRec(a)))?.tree?.spouses || []).includes(simRec(b).guid);
       pair = si.flatMap((a, k) => si.slice(k + 1).map(b => [a, b])).find(([a, b]) => wed(a, b)) || si.slice(0, 2);
       const guests = si.filter(i => !pair.includes(i));
       couple = ["armonshoulder", "armbehindback", "kisscheek"].find(k => couplesFor(act(pair[0]), act(pair[1])).some(p => p[0] === k));
@@ -3865,7 +3915,10 @@
             + `<button type="button" class="btn small" id="scSwap" title="${esc(who(j))} leads instead"${busyAny ? " disabled" : ""}>Swap roles</button></div>`
           : `<p class="hint">Interactions are for teens and older.</p>`)
           + (couples.length ? field("Couple pose", `<select id="scCouple"${busyAny || playing ? " disabled" : ""}><option value="">None</option>`
-            + couples.map(([k, t]) => `<option value="${k}"${k === S.scene.couple && simRec(i).stance === `c-${k}-a` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : ""))
+            + couples.map(([k, t]) => `<option value="${k}"${k === S.scene.couple && simRec(i).stance === `c-${k}-a` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
+          // (0.22) their possible child, whichever neighbourhoods they're from (the same roll Babies makes)
+          + (kidsAble(A) && kidsAble(B) ? `<div class="sc-tools"><button type="button" class="btn small" id="scTheirKids" title="Add one of their possible children to the scene"${playing ? " disabled" : ""}>Their child</button></div>`
+            + (hoodOf(A.rec) !== hoodOf(B.rec) ? `<p class="hint">From two neighbourhoods: ${esc(hoodLabel(hoodOf(A.rec)))} and ${esc(hoodLabel(hoodOf(B.rec)))}.</p>` : "") : ""))
         + groupHtml(si) + copyHtml(si);
     } else if (si.length || ii.length) {
       if (ii.length === 1 && !si.length) {
@@ -4064,7 +4117,7 @@
           if (!pairsFor(act(j), act(i)).some(p => p[0] === S.scene.pair)) S.scene.pair = "";
           if (was && S.scene.pair) playPair(S.scene.pair); else sideAndTop();
         },
-        scMirrorL: () => mirrorPose("l"), scMirrorR: () => mirrorPose("r"), scJointReset: () => resetJoint(), scJointMirror: () => mirrorJoint(),
+        scTheirKids: () => theirChild(), scMirrorL: () => mirrorPose("l"), scMirrorR: () => mirrorPose("r"), scJointReset: () => resetJoint(), scJointMirror: () => mirrorJoint(),
         scRings: () => { store.set("scRings", ringsOwn() ? "screen" : "own"); sideAndTop(); }, scAges: () => throughAges(selSims()[0]),
         scAllLook: async () => { const si = selSims(); await change(si.map(i => "s" + i), () => si.forEach(i => { simRec(i).look = "camera"; })); si.forEach(i => posed(act(i))); draw(); },
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { const r = simRec(i); r.oseed = 1 + Math.floor(Math.random() * 1e9); if (r.wear) r.wear = r.wear.hair ? {hair: r.wear.hair, hname: r.wear.hname} : null; act(i).pending = null; await refresh(); }); sideAndTop(); },
@@ -4290,48 +4343,64 @@
       const f = store.get("scFolds", {}); f[d.dataset.scFold] = d.open; store.set("scFolds", f);
     }, true);
   }
-  function addDialog(kind) {
+  // (0.22) Add a Sim and Add a household from any neighbourhood: its Sims are fetched once when it's chosen
+  const hoodPick = h => (typeof hoods !== "undefined" && hoods.length > 1)
+    ? field("Neighbourhood", `<select id="scAddHood">${hoods.map(x => `<option value="${esc(x.id)}"${x.id === h ? " selected" : ""}>${esc(x.name)}${x.id === S.scene.hood ? " (this scene's)" : ""}</option>`).join("")}</select>`) : "";
+  let addTok = 0;
+  async function addDialog(kind, hood = store.get("scAddHood", "") || S.scene.hood, fromList = false) {
+    if (typeof hoods === "undefined" || !hoods.some(x => x.id === hood)) hood = S.scene.hood;
+    const tok = ++addTok;
+    let d = hoodNow(hood);   // (the open neighbourhood, or one already fetched: the box opens at once)
+    if (!d) try { d = await hoodData(hood); } catch (e) { store.set("scAddHood", ""); if (tok !== addTok || !S.open) return; toast(`Couldn't open ${hoodLabel(hood)}: ${(e.message || "it didn't answer").replace(/\.$/, "")}. Try again.`, true); hood = S.scene.hood; d = data; }
+    // (fetched meanwhile: only the latest choice counts, and only while Scene, and the box it came from, are open)
+    if (tok !== addTok || !S.open || (fromList && $("#scDialog").hidden)) return;
+    const byGuid = new Map(d.sims.map(x => [x.guid, x]));
+    const wireHood = box => { const h = box.querySelector("#scAddHood"); if (h) h.onchange = () => { store.set("scAddHood", h.value === S.scene.hood ? "" : h.value); addDialog(kind, h.value, true); }; };
+    const here = hood === current;
     if (kind === "family") {
-      const fams = data.families.filter(f => f.household && f.members.some(g => { const s = simsByGuid().get(g); return s && f3dAble(s); }))
+      const fams = (d.families || []).filter(f => f.household && f.members.some(g => { const s = byGuid.get(g); return s && f3dAble(s); }))
         .sort((a, b) => a.name.localeCompare(b.name));
       // (G2) the legacy family's founder and each generation's heir, oldest generation first (the tracker's Legacy
-      // view: legacyAuto); those who have died come as ghosts
-      const lg = typeof legacyAuto === "function" ? [...legacyAuto()].filter(([, v]) => v.role === "Founder" || v.role === "Heir").sort((a, b) => a[1].gen - b[1].gen) : [];
-      const lgSims = lg.map(([g]) => simsByGuid().get(g)).filter(Boolean), lgAble = lgSims.filter(sceneAble), lgGone = lgAble.filter(x => x.dead);
+      // view: legacyAuto, the open neighbourhood's only); those who have died come as ghosts
+      const lg = here && typeof legacyAuto === "function" ? [...legacyAuto()].filter(([, v]) => v.role === "Founder" || v.role === "Heir").sort((a, b) => a[1].gen - b[1].gen) : [];
+      const lgSims = lg.map(([g]) => byGuid.get(g)).filter(Boolean), lgAble = lgSims.filter(sceneAble), lgGone = lgAble.filter(x => x.dead);
       const legacyRow = lgAble.length ? `<li class="sc-row"><div><b>A legacy line-up</b><small>${esc(lgAble.map(x => x.first).join(", "))}, founder first`
         + `${lgGone.length ? `; ${esc(lgGone.map(x => x.first).join(", "))} as ${lgGone.length > 1 ? "ghosts" : "a ghost"}` : ""}</small></div>`
         + `<button type="button" class="btn small primary" data-sc-legacy="${lgAble.map(x => x.guid).join(",")}">Add</button></li>` : "";
-      return dialog("Add a household", fams.length || legacyRow ? `<ul class="sc-list">` + legacyRow + fams.map(f => {
-        const ms = f.members.map(g => simsByGuid().get(g)).filter(s => s && f3dAble(s));
+      return dialog("Add a household", hoodPick(hood) + (fams.length || legacyRow ? `<ul class="sc-list">` + legacyRow + fams.map(f => {
+        const ms = f.members.map(g => byGuid.get(g)).filter(s => s && f3dAble(s));
         return `<li class="sc-row"><div><b>${esc(f.name)}</b><small>${esc(ms.map(s => s.first).join(", "))}</small></div><button type="button" class="btn small primary" data-sc-fam="${ms.map(s => s.guid).join(",")}">Add</button></li>`;
-      }).join("") + `</ul>` : `<p class="hint">No households with Sims who can be drawn.</p>`, box => {
-        box.querySelectorAll("[data-sc-fam]").forEach(b => b.onclick = () => { closeDialog(); addSims(b.dataset.scFam.split(",")); });
+      }).join("") + `</ul>` : `<p class="hint">No households with Sims who can be drawn.</p>`), box => {
+        wireHood(box);
+        box.querySelectorAll("[data-sc-fam]").forEach(b => b.onclick = () => { closeDialog(); addSims(b.dataset.scFam.split(","), hood); });
         box.querySelector("[data-sc-legacy]") && (box.querySelector("[data-sc-legacy]").onclick = async () => {
           const gs = box.querySelector("[data-sc-legacy]").dataset.scLegacy.split(","); closeDialog();
-          await addSims(gs);
-          S.sel = gs.map(g => S.scene.sims.findIndex(r => r.guid === g && !r.age)).filter(i => i >= 0).map(i => "s" + i);
+          await addSims(gs, hood);
+          S.sel = gs.map(g => S.scene.sims.findIndex(r => sameSim(r, g, hood) && !r.age)).filter(i => i >= 0).map(i => "s" + i);
           if (S.sel.length > 1) await arrange("row");
           S.sel = []; render(); fit();
         });
       });
     }
-    const able = data.sims.filter(f3dAble).sort((x, y) => (y.playable - x.playable) || fullName(x).localeCompare(fullName(y)));
-    const inScene = new Set(S.scene.sims.map(r => r.guid));
-    const gone = data.sims.filter(x => x.dead && sceneAble(x)).sort((x, y) => fullName(x).localeCompare(fullName(y)));
-    const pets = (data.pets || []).filter(sceneAble).sort((x, y) => x.first.localeCompare(y.first));
+    const able = d.sims.filter(f3dAble).sort((x, y) => (y.playable - x.playable) || fullName(x).localeCompare(fullName(y)));
+    const inScene = new Set(S.scene.sims.filter(r => hoodOf(r) === hood).map(r => r.guid));
+    const gone = d.sims.filter(x => x.dead && sceneAble(x)).sort((x, y) => fullName(x).localeCompare(fullName(y)));
+    const pets = (d.pets || []).filter(sceneAble).sort((x, y) => x.first.localeCompare(y.first));
     const opts = list => list.map(x => `<option value="${x.guid}"${inScene.has(x.guid) ? " disabled" : ""}>${esc(fullName(x))} · ${esc(x.age)}${inScene.has(x.guid) ? " (in the scene)" : ""}</option>`).join("");
-    dialog("Add a Sim", field("Sim", `<select id="scAddSim"><option value="">Choose a Sim</option><optgroup label="In your households">${opts(able.filter(x => x.playable))}</optgroup>`
+    dialog("Add a Sim", hoodPick(hood) + field("Sim", `<select id="scAddSim"><option value="">Choose a Sim</option><optgroup label="In your households">${opts(able.filter(x => x.playable))}</optgroup>`
       + `<optgroup label="Townies &amp; other Sims">${opts(able.filter(x => !x.playable))}</optgroup>`
       + (gone.length ? `<optgroup label="Sims who have died (as ghosts)">${opts(gone)}</optgroup>` : "")
-      + (PH.sims?.length ? `<optgroup label="My photo Sims">${PH.sims.map(x => `<option value="photo:${x.id}"${inScene.has(x.id) ? " disabled" : ""}>${esc(x.name)}${inScene.has(x.id) ? " (in the scene)" : ""}</option>`).join("")}</optgroup>` : "")
+      + (PH.sims?.length ? `<optgroup label="My photo Sims">${PH.sims.map(x => `<option value="photo:${x.id}"${S.scene.sims.some(r => r.guid === x.id) ? " disabled" : ""}>${esc(x.name)}${S.scene.sims.some(r => r.guid === x.id) ? " (in the scene)" : ""}</option>`).join("")}</optgroup>` : "")
       + (pets.length ? `<optgroup label="Pets">${pets.map(x => `<option value="${x.guid}"${inScene.has(x.guid) ? " disabled" : ""}>${esc(x.first)} · ${esc(x.species)}${inScene.has(x.guid) ? " (in the scene)" : ""}</option>`).join("")}</optgroup>` : "") + `</select>`)
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="scAddPhoto">A Sim from a photo…</button><button type="button" class="btn primary" id="scAddGo" disabled>Add</button></div>`, box => {
+      wireHood(box);
       const s = box.querySelector("#scAddSim"), go = box.querySelector("#scAddGo");
       s.onchange = () => { go.disabled = !s.value; };
-      go.onclick = () => { if (!s.value) return; closeDialog(); if (s.value.startsWith("photo:")) addPhoto(s.value.slice(6)); else addSims([s.value]); };
+      go.onclick = () => { if (!s.value) return; closeDialog(); if (s.value.startsWith("photo:")) addPhoto(s.value.slice(6)); else addSims([s.value], hood); };
       box.querySelector("#scAddPhoto").onclick = () => photoDialog();
     });
   }
+
   function keysCard() {
     const rows = [["Ctrl+Z", "Undo"], ["Ctrl+Y or Ctrl+Shift+Z", "Redo"], ["Ctrl+S", "Save scene"], ["V, P, L", "Select and move, Pose, Look round"],
                   ["Delete", "Remove what's selected from the scene"], ["Esc", "Close a box, clear the selection, then close Scene"],
@@ -4458,6 +4527,7 @@
     stopPlay(); soundStop(); mvStop(); faceModelClose();
     if (S.refVideo) { URL.revokeObjectURL(S.refVideo.url); S.refVideo = null; }
     S.open = false;
+    HOODS.clear();   // (other neighbourhoods' Sims fetched again next time: their newest saves)
     autosave(true);   // (the scene stays in memory; the window goes now)
     clearInterval(S.timer);
     window.removeEventListener("keydown", outside, true);

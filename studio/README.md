@@ -16,6 +16,22 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.22** (every neighbourhood, the owner's choice: mix Sims in a scene): each scene Sim keeps their own neighbourhood
+  (`hood` in the scene, only when it isn't the scene's; checked by `check_scene`). Add a Sim and Add a household have a
+  neighbourhood list (remembered); another neighbourhood's Sims are fetched once with the tracker's own
+  `/api/hood/<key>` and kept while Scene is open. Every per-Sim call uses that Sim's neighbourhood (drawing, Studio's
+  furniture poses, moves, pictures kept with each Sim's page). Two selected Sims get Their child (another roll of their
+  possible children); parents from two neighbourhoods use Studio's `/api/studio/kids/<a>/<b>.json?ha&hb`, the same
+  roll as the tracker's child route (face3d.Planner.children takes the two character files; face3d unchanged; no
+  First-Born mode across neighbourhoods). Interactions between two neighbourhoods use `/api/studio/pair.json` (only
+  ages and sexes count); couple poses stay within one neighbourhood (the game's couple portrait scales one Sim to the
+  other). The left list names another neighbourhood's Sims. Faces and Babies have a neighbourhood list beside their
+  tabs (the tracker's own switch); Babies says how to pair parents from two neighbourhoods in Scene. Tried on a copy
+  of the owner's saves: Angel Go (Belladonna Cove) with Cassandra Goth (Pleasantview), an interaction played, their
+  daughter drawn, saved and reopened. Not yet: lots and the wardrobe's custom content list stay the scene's
+  neighbourhood's (one game folder either way); looking at a Sim, bubbles and Through the ages find a Sim by their ID, so
+  two neighbourhoods copied from one another (the same IDs) can mix up who is meant.
+
 - **0.21** (posing any way round, from the owner's request and the posing research in the notes folder: Clip Studio,
   PoseMy.Art, DAZ, Blender, three.js): click a part of the body with Pose to choose the joint that turns it (the nearest
   bone on the screen; the forearm is the elbow's). It gets rings: three in the bone's own directions (twist red, the two
