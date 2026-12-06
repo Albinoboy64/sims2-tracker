@@ -14,6 +14,9 @@
                  ["babies", "Babies", "Two Sims' likely children: chances, colours and faces at every age"],
                  ["scene", "Scene", "Pose Sims together, add furniture and take pictures"]];
   const Studio = window.Studio = {version: "", part: store.get("studioPart", "faces")};
+  // (0.19) the Studio version these page files are; the server's own is asked for below. A test build left running while
+  // it was updated serves new page files from an old program, and things such as picked videos and photos then fail.
+  const PAGE_VERSION = "0.19";
 
   // ---- its styles
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "stylesheet", href: "/studio/studio.css"}));
@@ -295,7 +298,11 @@
   };
   redirect(TOURS); redirect(WHATS_NEW);
 
-  api("/api/studio/info").then(r => { Studio.version = r.version; }).catch(() => {});
+  api("/api/studio/info").then(r => {
+    Studio.version = r.version;
+    if (r.version && r.version !== PAGE_VERSION)
+      toast("Studio was updated while it was open: close Start Studio (test) and start it again, or videos and photos may not open.", true);
+  }).catch(() => {});
   if (panel?.kind === "faces" || panel?.kind === "baby") renderPanel();   // (already open when this arrived)
   syncRail();
 })();

@@ -16,6 +16,19 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.19** (files that open, trimming, several people): the owner's MP4s and JPEG were ordinary H.264 and JPEG files; a test
+  build left running across an update served new page files from the old program (no model files, no `blob:` media
+  policy), so they wouldn't open. `shell.js` now knows its own version (`PAGE_VERSION`, checked against the server's by
+  a test) and says to restart when they differ. Videos: .mov and .m4v too, drop a file on the dialog, plain reasons
+  (HEVC, sound only); a trim bar (two handles over a strip of frames, a playhead, Set start here / Set end here, I and O,
+  arrows); people found by a close look of their own each frame (a square round where they're heading, the pose nearest
+  its middle) plus the whole frame and a sweep of overlapping squares every 3 s, the clothes' colour (nine torso points)
+  telling people apart and lost people joined back up; MediaPipe thresholds 0.3. On the owner's three-dancer clip the
+  people were followed in 99%, 74% and 69% of frames (before: one person, swapping between dancers), 6 s in 32 s. Click a
+  person on the video to give them to the Sim. Photos: their own way up (EXIF), up to 1280 px, HEIC named; the pose model
+  finds the people and each head is looked at close, so full-length and group photos work (three tiny faces found in
+  0.5 s); several faces boxed and numbered, click one. Also: dialogs now hand their own box to what they listen for, so
+  listeners no longer pile up on the shared dialog layer (Try on and sound added one each time they opened).
 - **0.18** (step 13a research written up, 13b the lot shell): A lot from this neighbourhood, on the right with nothing
   selected: the game's low-detail model kept in each lot file (the "imposter" its neighbourhood view draws: the ground,
   each wall section with its own small texture, the roofs; the map's from-above pictures already read it), drawn around

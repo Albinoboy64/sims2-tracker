@@ -40,7 +40,9 @@ opens in your web browser at http://127.0.0.1:8850/.
 
 - It has its own data folder (data), started from a copy of your tracker's data. Notes, ratings and scenes you
   make here stay here; your own tracker is never changed.
-- It never updates itself. A new test build replaces the program and keeps this data folder.
+- It never updates itself. A new test build replaces the program and keeps this data folder. If it was open when a
+  new test build arrived, close it (Settings, then Close the tracker) and start it again, or new parts such as
+  videos and photos won't open.
 - Like the tracker, it only reads your saves and game files.
 - To stop it: Settings, then Close the tracker.
 """

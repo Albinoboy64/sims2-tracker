@@ -299,8 +299,16 @@
       const pt = (x, y) => [x, y], person = (x, y) => ({w: Array.from({length: 33}, () => [0, 0, 0, 1]), img: Array.from({length: 33}, () => pt(x, y))});
       const frames = [[person(0.2, 0.5), person(0.7, 0.5)], [person(0.72, 0.5), person(0.22, 0.5)], [person(0.24, 0.5)], [person(0.26, 0.5)], [person(0.27, 0.5)], [person(0.28, 0.5)], [person(0.29, 0.5)], [person(0.3, 0.5)], [person(0.31, 0.5)], [person(0.32, 0.5)], [person(0.33, 0.5), person(0.9, 0.1)]];
       const tr = StudioScene.follow(frames);
-      eq(tr.length, 1, "people followed (those seen in under a fifth of it left out)");
+      eq(tr.length, 2, "people followed (one seen in 2 of 11 frames kept, one in 1 of 11 left out: under 15%)");
       eq(tr[0].f.every(Boolean), true, "the first person in every frame");
+      // (0.19) people the frame reader already told apart (by their own close look) are kept apart as they are, and a
+      // person lost for a moment and found again in clothes of the same colour is joined back up
+      const idp = (id, x, col) => ({...person(x, 0.5), id, col});
+      const told = [[idp(0, 0.3, [20, 20, 20]), idp(1, 0.7, [200, 30, 30])], [idp(0, 0.31, [20, 20, 20]), idp(1, 0.69, [200, 30, 30])], [idp(0, 0.32, [20, 20, 20])],
+                    [idp(2, 0.33, [22, 20, 20]), idp(1, 0.68, [200, 30, 30])], [idp(2, 0.34, [21, 20, 20]), idp(1, 0.67, [200, 30, 30])]];
+      const tt = StudioScene.follow(told);
+      eq(tt.length, 2, "two people, the one lost for a frame joined back up");
+      eq(tt.map(t => t.f.filter(Boolean).length).sort(), [4, 5], "each in the frames they were seen in");
       const clean = StudioScene.cleanTrack({f: [null, ...tr[0].f.slice(1)]});
       eq(clean.length, 11, "a gap filled");
       q("#scDialog [data-sc-dlg-close]").click();

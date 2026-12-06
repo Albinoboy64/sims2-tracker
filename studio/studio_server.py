@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.18"
+VERSION = "0.19"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1651,6 +1651,9 @@ WHATS_NEW = [
     ["0.18", ["A lot as the backdrop: any lot of the neighbourhood around the scene, its ground, walls and roofs.",
               "Stand in front of the buildings, among them or in the middle of the lot, and turn the lot any way round.",
               "It's the lot as the neighbourhood view draws it; things on the lot come later."]],
+    ["0.19", ["Videos and photos: a warning when Studio was updated while it was open, plain reasons when a file can't be played.",
+              "Trim a video with a bar of its frames, and pick a person by clicking them; group and full-length photos find every face.",
+              "People are followed more surely through crowds: each gets a close look, and their clothes tell them apart."]],
 ]
 
 

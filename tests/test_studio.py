@@ -70,6 +70,12 @@ class SceneLayout(unittest.TestCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc)
 
+    def test_the_page_knows_its_own_version(self):
+        # (0.19) the page tells a test build left running across an update to be started again: its version must match
+        import re as _re
+        with open(os.path.join(studio.WEB, "shell.js"), encoding="utf-8") as f:
+            self.assertEqual(_re.search(r'const PAGE_VERSION = "([0-9.]+)"', f.read()).group(1), studio.VERSION)
+
     def test_switched_on_only_when_asked(self):
         self.assertFalse(studio.enabled([], {}))
         self.assertTrue(studio.enabled(["--studio"], {}))
