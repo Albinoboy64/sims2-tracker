@@ -1071,8 +1071,12 @@
       const steps = WHATS_NEW.slice(0, 60).flatMap(([v, , s]) => (s || []).map(st => [v, st])).filter(([, st]) => st.at);
       const missing = [];
       for (const [v, st] of steps) {
-        if (st.go) { await st.go(); await settle(); }   // a step that opens a panel first, as the tour does
-        if (!st.at.split(",").some(sel => document.querySelector(sel.trim()))) missing.push(`${v}: ${st.at}`);
+        const found = () => st.at.split(",").some(sel => document.querySelector(sel.trim()));
+        if (st.go) {   // a step that opens a panel first, as the tour does; a busy run can take a moment to draw it
+          await st.go(); await settle();
+          try { await until(found, st.at, 3000); } catch { /* counted as missing below */ }
+        }
+        if (!found()) missing.push(`${v}: ${st.at}`);
         if (st.go) await closeAll();
       }
       eq(missing, [], "steps pointing at nothing");
