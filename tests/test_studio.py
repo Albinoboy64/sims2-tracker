@@ -9,6 +9,7 @@ import io
 import json
 import math
 import os
+import re
 import struct
 import unittest
 import urllib.error
@@ -44,6 +45,19 @@ def a_scene(**over):
 
 
 @unittest.skipUnless(studio, "the studio folder isn't here")
+class StudioSources(unittest.TestCase):
+    def test_no_two_functions_share_a_name(self):
+        """(0.24) a second function of the same name silently replaces the first (Photo once opened A Sim from a photo)."""
+        import collections
+        web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
+        for name in ("scene.js", "shell.js", "s3math.js", "s3view.js"):
+            with open(os.path.join(web, name), encoding="utf-8") as f:
+                src = f.read()
+            names = re.findall(r"^\s{2}(?:async\s+)?function\s+(\w+)\s*\(", src, re.M) + re.findall(r"^\s{2}(?:const|let)\s+(\w+)\s*=", src, re.M)
+            with self.subTest(file=name):
+                self.assertEqual([k for k, c in collections.Counter(names).items() if c > 1], [])
+
+
 class SceneLayout(unittest.TestCase):
     def test_a_good_scene_comes_back_as_it_went_in(self):
         sc = studio.check_scene(a_scene())
@@ -830,6 +844,12 @@ class StudioRoutes(TempCase):
                 return Resp(mp4, length=video.MAX_VIDEO + 1)
             if url.endswith("/page.html"):
                 return Resp(b"<!doctype html><html>" + bytes(100))
+            if url.endswith("/drops.mp4"):   # (0.24) the connection drops part-way
+                r = Resp(mp4)
+                def broken(n=-1):
+                    raise ConnectionResetError("reset")
+                r.read = broken
+                return r
             return Resp(mp4)
         video._open = fake
         try:
@@ -841,7 +861,7 @@ class StudioRoutes(TempCase):
             for url, why in (("https://example.com/home", "internet"), ("http://127.0.0.1:8722/api/status", "internet"), ("http://localhost/x.mp4", "internet"),
                              ("file:///C:/Windows/win.ini", "http"), ("https://www.youtube.com/watch?v=x", "choose it instead"), ("https://example.com/big.mp4", "200 MB"),
                              ("https://example.com/page.html", "MP4 or WebM"), ("https://user:pw@example.com/a.mp4", "http"), ("http://[::1]/a.mp4", "internet"),
-                             ("http://10.0.0.5/a.mp4", "internet"), ("https://example.com:22/a.mp4", "internet")):
+                             ("http://10.0.0.5/a.mp4", "internet"), ("https://example.com:22/a.mp4", "internet"), ("https://example.com/drops.mp4", "stopped sending")):
                 with self.subTest(url=url):
                     code, r = self.req("POST", "/api/studio/video/fetch", {"url": url})
                     self.assertEqual(code, 400)

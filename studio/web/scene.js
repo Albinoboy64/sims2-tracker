@@ -117,7 +117,9 @@
     if (part === "items") {
       const sameList = v.length === S.scene.items.length && v.every((it, k) => it.key === S.scene.items[k].key);
       if (sameList) v.forEach((it, k) => {
-        const {place, ...rest} = it; Object.assign(S.scene.items[k], rest); Object.assign(S.scene.items[k].place, place);
+        const {place, ...rest} = it, cur = S.scene.items[k];
+        for (const key of Object.keys(cur)) if (key !== "place" && !(key in rest)) delete cur[key];   // (a style chosen after the copy: undone too)
+        Object.assign(cur, rest); Object.assign(cur.place, place);
         const x = S.items[k];   // (another style put back: fetched again, from the cache)
         if (x && (it.model || "") !== (x.stage?.model || "")) { x.stage = null; x.err = ""; }
       });
@@ -140,6 +142,7 @@
     const i = +part.slice(1), r = simRec(i), a = act(i);
     if (!r) return;
     const {place, pose, seat, ...rest} = v;
+    for (const key of Object.keys(r)) if (!["place", "pose", "seat"].includes(key) && !(key in rest)) delete r[key];   // (a setting they didn't have before, such as a look or a life stage, goes again)
     Object.assign(r, rest); Object.assign(r.place, place); r.seat = seat && {...seat};
     if (a) a.pending = pose;
   };
@@ -349,6 +352,7 @@
   function applyPending(a) {
     const p = a.pending;
     a.pending = null;
+    if (p) a.pins = null;   // (a whole pose put on, by Undo or a saved pose: pins let go)
     if (p && a.sk && p.t?.length === a.sk.t.length) sideFix(a, p.t);
     if (a.rec.keys?.some(k => oldSide(a, k.t))) a.rec.keys = a.rec.keys.map(k => ({...k, t: sideFix(a, k.t.map(x => x.slice()))}));
     if (!p || !a.sk || p.q.length !== a.sk.q.length) { if (a.sk && a.rec.hands) handShape(a, a.rec.hands); return; }
@@ -486,7 +490,8 @@
       const ct = Math.cos(k.tilt), st = Math.sin(k.tilt), D = k.dist;
       return [k.cx + k.px + D * ct * Math.sin(k.yaw), k.py + D * ct * Math.cos(k.yaw), k.cz - D * st];
     }
-    const j = S.scene.sims.findIndex(x => x.guid === r.look), b = j >= 0 && act(j), h = b && b.sk && worldOf(b, "head");
+    const j = S.scene.sims.findIndex(x => x.guid === r.look), b = j >= 0 && act(j);
+    const bs = b && (b.shown?.sk || b.sk), hi = bs?.at.head, h = b && bs && hi !== undefined && b.slot !== undefined ? S.view.placed(M.world(bs)[hi].t, b.slot) : null;   // (where their head is shown now: playing, it moves)
     return h ? [h[0], h[1], h[2] + 0.07] : null;
   }
   function looking(a) {
@@ -627,7 +632,7 @@
     limit(a); posed(a); draw();
   }
   function dragHandle(a, n, dx, dy, deep = false) {
-    if ((S.scene.points || "main") === "joints" && S.tool !== "move" && !HANDLES.swivel.some(([x]) => x === n)) return dragJoint(a, n, dx, dy);
+    if (!deep && (S.scene.points || "main") === "joints" && S.tool !== "move" && !HANDLES.swivel.some(([x]) => x === n)) return dragJoint(a, n, dx, dy);
     const sk = a.sk, i = sk.at[n], W = M.world(sk), side = n[0] === "r" ? 1 : -1;
     if (deep && (LIMBS[n] || n === "pelvis")) {   // (Shift or the wheel: nearer or further away, up the screen is further)
       const ax = camAxes(a, W[i].t);
@@ -676,6 +681,7 @@
     const i = selSims()[0], a = act(i);
     if (!a?.sk || isPet(a) || a.rec.locked || a.busy || S.playing) return;
     if (kind === "legs" && seated(a)) return toast("Their legs are as the seat has them.");
+    a.pins = null;   // (a new pose for the limbs: pins let go)
     await change(["s" + i], () => {
       const sk = a.sk, W = M.world(sk), at = n => sk.at[n] !== undefined ? W[sk.at[n]].t : null;
       const P = at("pelvis"), C = at("spine2") || P, H = at("head") || C;
@@ -744,7 +750,8 @@
     if (!box) return;
     const i = selSims()[0], a = i === undefined ? null : act(i);
     // (handles with Select and move too: one Sim selected can be posed without changing tool)
-    if (S.tool === "look" || !S.view || !a?.sk || a.slot === undefined || a.rec.locked || S.playing || selSims().length !== 1) { box.innerHTML = ""; box.dataset.key = ""; return; }
+    // (none on a Sim showing copied movement: the picture is the movement's, not the pose the handles would change)
+    if (S.tool === "look" || !S.view || !a?.sk || a.slot === undefined || a.rec.locked || S.playing || selSims().length !== 1 || a.shown) { box.innerHTML = ""; box.dataset.key = ""; return; }
     // (with Select and move only the head, hands and feet: the body's handles would cover where a Sim is grabbed)
     const W = M.world(a.sk), pts = S.tool === "move" ? "main" : S.scene.points || "main";
     const list = pts === "joints" ? jointsOf(a).map(([b, t]) => [b, `${t}: drag to turn it, or click it to choose it`])
@@ -925,7 +932,7 @@
   function gizmoJoint() {
     if (S.tool !== "pose" || !S.view || S.playing || selSims().length !== 1 || !S.joint) return null;
     const a = act(selSims()[0]);
-    if (!a?.sk || a.slot === undefined || a.rec.locked || a.busy || !a.start0) return null;
+    if (!a?.sk || a.slot === undefined || a.rec.locked || a.busy || !a.start0 || a.shown) return null;
     const i = a.sk.at[S.joint];
     if (i === undefined || !jointsOf(a).some(([b]) => b === S.joint)) return null;
     return {a, i};
@@ -1167,10 +1174,14 @@
     me.raf = requestAnimationFrame(tick);
   }
   async function couplePose(key) {
-    const [i, j] = selSims();
-    await change(["s" + i, "s" + j, "bg"], async () => {
+    const [i, j] = selSims(), ga = simRec(i).guid, gb = simRec(j).guid;
+    // (anyone either of them was in a couple pose with before is let go: no half couple left behind)
+    const old = S.scene.sims.map((x, k) => k !== i && k !== j && (x.with === ga || x.with === gb) && /^c-/.test(x.stance || "") ? k : -1).filter(k => k >= 0);
+    await change(["s" + i, "s" + j, "bg", ...old.map(k => "s" + k)], async () => {
+      for (const k of old) { simRec(k).stance = ""; simRec(k).with = ""; act(k).pending = null; }
       S.scene.couple = key;
       const a = simRec(i), b = simRec(j);
+      if (key) { a.seat = null; b.seat = null; }
       a.stance = key ? `c-${key}-a` : ""; b.stance = key ? `c-${key}-b` : "";
       a.with = key ? b.guid : ""; b.with = key ? a.guid : "";
       if (key) Object.assign(b.place, a.place);   // (the game's couple portraits are made in one space)
@@ -1217,7 +1228,9 @@
   }
   const furniture = () => F3D_OBJECTS;
   // a piece added to the scene: behind the Sims, by its middle
+  const MAX_PIECES = 64;
   async function newItem(key) {
+    if (S.scene.items.length >= MAX_PIECES) { toast(`A scene holds up to ${MAX_PIECES} pieces of furniture.`, true); return null; }
     const label = (furniture().find(o => o[0] === key) || [key, key])[1];
     const rec = {key, label, place: {x: 0, y: 0, turn: 0}, hidden: false, locked: false};
     S.scene.items.push(rec);
@@ -1246,7 +1259,7 @@
       for (const k of missing) {
         const n = AGES.indexOf(k) - at;   // (+x is to the left as you look: younger ones to the left)
         const rec = {guid: r.guid, name: r.name, stance: "", with: "", expr: "", hands: "", seat: null, age: k === own ? "" : k,
-                     place: {x: r.place.x - Math.cos(t) * n * GAP, y: r.place.y - Math.sin(t) * n * GAP, turn: t}, pose: null, hidden: false, locked: false, ghost: r.ghost || "", ...(r.photo ? {photo: r.photo} : {})};
+                     place: {x: r.place.x - Math.cos(t) * n * GAP, y: r.place.y - Math.sin(t) * n * GAP, turn: t}, pose: null, hidden: false, locked: false, ghost: r.ghost || "", ...(r.photo ? {photo: r.photo} : {}), ...(r.hood ? {hood: r.hood} : {})};
         S.scene.sims.push(rec); S.actors.push(newActor(rec));
       }
       await refresh();
@@ -1401,7 +1414,7 @@
           S.scene.room = room; S.err = "";
           if (room) S.scene.lot = null;   // (a room or a lot, not both)
           await loadRoom();
-          if (room && !S.room) { S.scene.room = was; S.scene.lot = wasLot; }   // (one that couldn't be made isn't kept)
+          if (room && !S.room) { S.scene.room = was; S.scene.lot = wasLot; if (was || wasLot) await loadRoom(); }   // (one that couldn't be made isn't kept; the one before is drawn again)
         });
         render();
       };
@@ -1530,7 +1543,7 @@
     return {...sc, sims: sc.sims.map((r, i) => {
       const a = act(i), pose = a?.sk ? {q: a.sk.q.map(x => x.map(c => Math.round(c * 1e5) / 1e5)), t: a.sk.t.map(x => x.map(c => Math.round(c * 1e5) / 1e5))} : r.pose || null;
       return {...r, pose};
-    }), items: sc.items.map(it => ({key: it.key, label: it.label || "", place: it.place, hidden: !!it.hidden, locked: !!it.locked})),
+    }), items: sc.items.map(it => ({key: it.key, label: it.label || "", place: it.place, hidden: !!it.hidden, locked: !!it.locked, model: it.model || ""})),
       camera: {...sc.camera, pan: [...sc.camera.pan]}};
   }
   async function autosave(force) {
@@ -1543,7 +1556,10 @@
     }
     const doc = sceneDoc(), sig = JSON.stringify(doc);
     if (sig === S.lastAuto) return;
-    try { await api("/api/studio/autosave", {scene: doc}); S.lastAuto = sig; } catch {}   // (tried again in a few seconds)
+    try { await api("/api/studio/autosave", {scene: doc}); S.lastAuto = sig; S.autoFail = 0; }
+    catch (e) {   // (tried again in a few seconds; said once if it keeps failing, so a crash doesn't lose the scene unannounced)
+      if (++S.autoFail === 3) toast(`Couldn't keep a copy of this scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try Save.`, true);
+    }
   }
   async function openDoc(doc, id = "") {
     if (doc.hood && doc.hood !== current) {
@@ -1623,9 +1639,10 @@
         const id = b.dataset.scDel;
         try {
           await api("/api/studio/scene/delete", {id});
-          if (S.id === id) S.id = "";
+          const wasOpen = S.id === id;
+          if (wasOpen) S.id = "";
           openDialog();
-          toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (!$("#scDialog").hidden) openDialog(); }).catch(e => toast(`Couldn't put it back: ${e.message.replace(/\.$/, "")}. Try again.`, true))}});
+          toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (wasOpen && !S.id) S.id = id; if (!$("#scDialog").hidden) openDialog(); }).catch(e => toast(`Couldn't put it back: ${e.message.replace(/\.$/, "")}. Try again.`, true))}});
         } catch (e) { toast(`Couldn't delete the scene: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
       });
       box.querySelector("#scNew").onclick = () => {
@@ -1639,13 +1656,14 @@
   // (G7) a copy kept in the tracker's data folder, shown on each pictured Sim's page; never written to the game
   async function keepPicture(out, have) {
     const people = have.filter(a => a.sim && !isKid(a) && !a.rec.photo);
-    if (!people.length) return;
+    if (!people.length) return 0;
     const k = Math.min(1, 2048 / Math.max(out.width, out.height)), small = document.createElement("canvas");
     small.width = Math.round(out.width * k); small.height = Math.round(out.height * k);
     small.getContext("2d").drawImage(out, 0, 0, small.width, small.height);
     const jpeg = await new Promise(r => small.toBlob(r, "image/jpeg", 0.88));
     const data64 = await blobB64(jpeg);   // (kept with each Sim's page in their own neighbourhood)
     for (const h of new Set(people.map(a => hoodOf(a.rec)))) await api("/api/studio/keep", {data: data64, guids: [...new Set(people.filter(a => hoodOf(a.rec) === h).map(a => a.sim.guid))], hood: h});
+    return people.length;
   }
   async function photo(o = {size: "1080", fmt: "png"}) {
     const have = shown(), its = drawnItems();
@@ -1694,7 +1712,7 @@
     } catch (e) { toast(`Couldn't save the picture: ${(e.message || "").replace(/\.$/, "")}. Try again.`, true); }
     busy("");
     if (keepOut) {
-      try { await keepPicture(keepOut, have); toast("Saved to your Downloads folder, and kept on their pages"); }
+      try { toast(await keepPicture(keepOut, have) ? "Saved to your Downloads folder, and kept on their pages" : "Saved to your Downloads folder"); }
       catch (e) { toast(`Couldn't keep the picture on their pages: ${lc(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
     }
   }
@@ -1853,11 +1871,11 @@
 
   // Photo (step 8): a size, PNG or JPG, and whether to keep it with the Sims in it (G7)
   const SIZES = [["window", "As the window"], ["1080", "1080p (1080 pixels tall)"], ["2160", "4K (2160 pixels tall)"], ["custom", "Another height…"]];
-  function photoDialog() {
+  function pictureDialog() {   // (the picture saved from the scene; photoDialog is a Sim from a photo)
     const have = shown();
     if (!S.view || (!have.length && !drawnItems().length)) return toast("Add a Sim or a piece of furniture first.");
     const p = store.get("scPhoto", {size: "1080", fmt: "png", h: 1440});
-    const keepable = have.filter(a => a.sim && !isKid(a));
+    const keepable = have.filter(a => a.sim && !isKid(a) && !a.rec.photo);   // (photo Sims have no page in the tracker)
     dialog("Photo", field("Size", `<select id="scPSize">${SIZES.map(([k, t]) => `<option value="${k}"${p.size === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)
       + field("Height in pixels", `<input type="number" id="scPH" min="200" max="4320" step="10" value="${p.h || 1440}"${p.size === "custom" ? "" : " disabled"}>`)
       + field("Format", `<select id="scPFmt"><option value="png"${p.fmt !== "jpg" ? " selected" : ""}>PNG (sharpest)</option><option value="jpg"${p.fmt === "jpg" ? " selected" : ""}>JPG (smaller file)</option></select>`)
@@ -2007,6 +2025,7 @@
     if (!m) return;
     const i = m.i, a = act(i);
     stopPlay();
+    if (a) a.pins = null;
     let got;
     try { got = await api(moveQuery(a, `name=${encodeURIComponent(m.key)}&tick=${m.ms.toFixed(1)}`)); } catch (e) { got = {error: e.message}; }
     if (!got?.studio) { S.err = `Couldn't keep that pose: ${lc(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
@@ -2191,7 +2210,7 @@
         let own;
         try { own = await ownSounds(); } catch (e) { body.innerHTML = `<p class="err">Couldn't list your sounds: ${esc(lc(e.message))}. Try again.</p>`; return; }
         body.innerHTML = `<div class="sc-sndlist">${own.length ? own.map(x => `<div class="sc-sndrow"><button type="button" class="btn small" data-snd-hear="own:${x.id}">Play</button><span>${esc(x.name)}</span><button type="button" class="btn small primary" data-snd-use="own:${x.id}" data-snd-name="${esc(x.name)}">Use</button></div>`).join("") : `<p class="hint">None yet.</p>`}</div>`
-          + `<div class="sc-tools"><button type="button" class="btn small" id="scSndFile">Add a sound file…</button><button type="button" class="btn small" id="scSndMic">Record with the microphone</button></div>`
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scSndFile">Add a sound file…</button><button type="button" class="btn small${SND.rec ? " on" : ""}" id="scSndMic">${SND.rec ? "Stop recording" : "Record with the microphone"}</button></div>`
           + `<input type="file" id="scSndFileIn" accept="audio/wav, audio/mpeg, audio/ogg, audio/mp4, audio/webm, .wav, .mp3, .ogg, .m4a, .webm" hidden>`
           + `<p class="hint">WAV, MP3, OGG or M4A, about 3 MB at most. They're kept in the tracker's data folder, never in the game.</p>`;
         const fin = body.querySelector("#scSndFileIn");
@@ -2216,12 +2235,13 @@
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         rec.onstop = () => {
           stream.getTracks().forEach(t => t.stop()); clearTimeout(rec.cut); if (SND.rec === rec) SND.rec = null;
-          if (!rec.keep || !btn.isConnected) return;
-          btn.textContent = "Record with the microphone"; btn.classList.remove("on");
+          const now = document.querySelector("#scSndMic");   // (the button as drawn now: the tab may have been drawn again)
+          if (now) { now.textContent = "Record with the microphone"; now.classList.remove("on"); }
+          if (!rec.keep || !document.querySelector("#scSndBody")) return;   // (kept unless the box was closed)
           const stamp = new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
           if (chunks.length) upload(new Blob(chunks, {type: rec.mimeType || "audio/webm"}), `Recording at ${stamp}`);
         };
-        rec.start(); rec.cut = setTimeout(() => { if (rec.state !== "inactive") { rec.keep = btn.isConnected; rec.stop(); } }, 30000);
+        rec.start(); rec.cut = setTimeout(() => { if (rec.state !== "inactive") { rec.keep = true; rec.stop(); } }, 30000);
         btn.textContent = "Stop recording"; btn.classList.add("on");
       };
       const gameTab = () => {
@@ -2664,7 +2684,7 @@
             ph.faces = got; ph.pick = 0;
           }
           if (n !== ph.run) return;
-          if (!ph.faces.length) { drawFaces(); prog.textContent = "Couldn't find a face in that photo: none is clear enough. Try another where the face can be seen."; return; }
+          if (!ph.faces.length) { ph.spec = null; set.innerHTML = ""; drawFaces(); prog.textContent = "Couldn't find a face in that photo: none is clear enough. Try another where the face can be seen."; return; }
           ph.L = ph.faces[ph.pick].L;
           drawFaces();
           const sex = box.querySelector("#scPhSex")?.value || "f", col = photoColours(ph.src, ph.L);
@@ -3256,7 +3276,7 @@
         let to = Math.max(f0, Math.min(dur, trim?.to ?? dur));
         if ((to - f0) / speed > MOTION_MAX) to = f0 + MOTION_MAX * speed;
         step = speed / MOTION_FPS; from = f0;
-        const n = Math.max(2, Math.floor((to - f0) / step + 1e-6) + 1), prog = body.querySelector("#scMvProg"), btn = body.querySelector("#scMvFind");
+        const n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor((to - f0) / step + 1e-6) + 1)), prog = body.querySelector("#scMvProg"), btn = body.querySelector("#scMvFind");
         if (MV.job) MV.job.off = true;
         const job = MV.job = {off: false, tick: (k, all) => { prog.textContent = `Finding the people: ${Math.round(100 * k / all)}%`; }};
         btn.disabled = true; prog.textContent = "Getting the pose model ready (the first time takes a few seconds)…"; v.pause();
@@ -3368,7 +3388,7 @@
           const got = await api("/api/studio/video/fetch", {url});
           const r = await fetch(`/api/studio/video?id=${got.id}`);
           if (!r.ok) throw new Error("the tracker didn't send it");
-          if (mine()) open(URL.createObjectURL(await r.blob()), (decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || "") || "A video").replace(/\.[^.]+$/, "").slice(0, 80));
+          if (mine()) open(URL.createObjectURL(await r.blob()), (((n) => { try { return decodeURIComponent(n); } catch { return n; } })(url.split(/[?#]/)[0].split("/").pop() || "") || "A video").replace(/\.[^.]+$/, "").slice(0, 80));
         } catch (err) {
           if (!mine()) return;
           const why = lc(String(err.message || "the tracker didn't answer")).replace(/\.$/, "");
@@ -3708,6 +3728,7 @@
   async function mirrorPose(from) {
     const i = selSims()[0], a = act(i);
     if (!a?.sk) return;
+    a.pins = null;
     await change(["s" + i], () => { M.mirror(a.sk, a.start0, from); limit(a); });
     posed(a); draw(); sideAndTop();
   }
@@ -4166,7 +4187,7 @@
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const id = t.closest("button")?.id;
       const acts = {
-        scUndo: () => step(true), scRedo: () => step(false), scPhoto: photoDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scKeys: keysCard, scClose: close,
+        scUndo: () => step(true), scRedo: () => step(false), scPhoto: pictureDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scKeys: keysCard, scClose: close,
         scShowLeft: () => { S.sheet = S.sheet === "left" ? "" : "left"; sideAndTop(); }, scShowRight: () => { S.sheet = S.sheet === "right" ? "" : "right"; sideAndTop(); },
         scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(); sideAndTop(); },
@@ -4317,6 +4338,7 @@
         const i = si[0], a = act(i), p2 = (savedPoses || []).find(x => x.id === t.value);
         t.value = "";
         if (!p2 || p2.bones.join() !== a.sk.names.join()) return;
+        a.pins = null;
         await change(["s" + i], () => { a.sk.q = p2.pose.q.map(x => x.slice()); a.sk.t = p2.pose.t.map(x => x.slice()); limit(a); });
         posed(a); draw(); return sideAndTop();
       }
@@ -4326,6 +4348,9 @@
         const dur = (m.lift.length - 1) / m.fps, at = Math.max(0, Math.min(60 - dur, Math.round((+t.value || 0) * 10) / 10));
         await change(["s" + i, "bg"], () => {
           simRec(i).motion = {...m, at};
+          // (a camera copied with this movement keeps in step with it)
+          const T = S.scene.camtrack;
+          if (T && Math.abs(T.at - m.at) < 1e-6) S.scene.camtrack = {...T, at: Math.max(0, Math.min(60, at))};
           if (tl().len < at + dur) tl().len = LENGTHS.find(x => x >= at + dur) || 60;
         });
         sideAndTop();

@@ -3268,7 +3268,9 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/") and path != "/api/ping" and not _served["page"]:
                 _served["page"] = True   # the page loaded and is asking for data: this version works, so no
                 UPDATER.started()        # rollback is needed any more (the launcher's ping isn't enough)
-        if UPDATER.state.get("installed") and path.startswith(("/api/cc/", "/api/face3d/", "/api/lookalikes/")):
+        if UPDATER.state.get("installed") and path.startswith(("/api/cc/", "/api/face3d/", "/api/lookalikes/", "/api/studio/sim/", "/api/studio/kids/",
+                                                               "/api/studio/uses/", "/api/studio/use/", "/api/studio/moves/", "/api/studio/move/",
+                                                               "/api/studio/lot.json", "/api/studio/photo/", "/api/studio/wardrobe.json")):
             return self._send(409, {"error": RESTARTING})   # the new version is in place: no new slow work (audit LN1)
         try:
             if STUDIO and path.startswith(("/studio/", "/api/studio/")):

@@ -16,7 +16,7 @@
   const Studio = window.Studio = {version: "", part: store.get("studioPart", "faces")};
   // (0.19) the Studio version these page files are; the server's own is asked for below. A test build left running while
   // it was updated serves new page files from an old program, and things such as picked videos and photos then fail.
-  const PAGE_VERSION = "0.23";
+  const PAGE_VERSION = "0.24";
 
   // ---- its styles
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "stylesheet", href: "/studio/studio.css"}));
@@ -133,7 +133,7 @@
     wireParts(A, B, () => [A, B].filter(x => x && f3dAble(x))); wireHood("babies");
     // (0.22) parents from two neighbourhoods: Scene makes their children (the same roll)
     if (typeof hoods !== "undefined" && hoods.length > 1 && !$("#studioAcross")) $("#dBody")?.insertAdjacentHTML("afterbegin",
-      `<p class="hint studio-across" id="studioAcross">Parents from two neighbourhoods? Add both in Scene (Add a Sim has a neighbourhood list), select the two, then press Their child. <button type="button" class="btn link small" id="studioAcrossGo">Open Scene</button></p>`);
+      `<p class="hint studio-across" id="studioAcross">For parents from two neighbourhoods, add both in Scene and use Their child there. <button type="button" class="btn link small" id="studioAcrossGo">Open Scene</button></p>`);
     $("#studioAcrossGo") && ($("#studioAcrossGo").onclick = () => Studio.scene({}));
     const sec = $("#babyF3d");
     if (!sec || !A || !B || A.guid === B.guid) return;

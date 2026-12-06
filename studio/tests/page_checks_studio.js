@@ -349,6 +349,9 @@
       ok(!q("#scViewMenu + .sc-menu-pop").hidden, "View opens");
       q("#scCv").dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
       ok(q("#scViewMenu + .sc-menu-pop").hidden && sceneOpen(), "Escape closes the menu first, not Scene");
+      q("#scPhoto").click();   // (an empty scene: Photo asks for a Sim first, and isn't A Sim from a photo)
+      await until(() => /Add a Sim or a piece of furniture first/.test(q("#toast")?.textContent || ""), "Photo's own message");
+      ok(q("#scDialog").hidden, "no photo Sim box from the Photo button");
       q("#scFileMenu").click(); q("#scOpen").click();
       await until(() => !q("#scDialog").hidden, "Open or start a scene");
       ok(q("#scFileMenu + .sc-menu-pop").hidden, "a choice closes the menu");

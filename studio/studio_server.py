@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.23"
+VERSION = "0.24"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1339,7 +1339,7 @@ class Scenes:
                             "saved": _num(doc.get("saved", os.path.getmtime(path)), 0, 1e11), "sims": len(sc["sims"]),
                             "who": [x["name"] for x in sc["sims"] if x["name"]][:6], "items": len(sc["items"])})
             except (Bad, OSError, OverflowError, TypeError, ValueError) as e:   # one damaged file is listed as such; the rest carry on
-                out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this scene: {e}."})
+                out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this scene: {e}. Try again."})
         out.sort(key=lambda r: -r.get("saved", 0))
         return out
 
@@ -1434,7 +1434,37 @@ class Scenes:
             path = os.path.join(folder, pid + ".jpg")
             if not os.path.isfile(path):
                 safefile.write_bytes(path, raw)
+            self._prune_pictures(folder, pid)
         return {"id": pid}
+
+    KEEP_LOOSE_PICTURES = 30
+
+    def _prune_pictures(self, folder, keep):
+        """(0.24) Pictures no scene, autosave or kept picture names any more are deleted, the newest few kept for Undo.
+        Called with _lock held; only ever touches <data>/studio/pictures."""
+        try:
+            names = [f for f in os.listdir(folder) if re.fullmatch(r"[0-9a-f]{16}\.jpg", f)]
+        except OSError:
+            return
+        if len(names) <= 2 * self.KEEP_LOOSE_PICTURES:
+            return
+        used = {keep}
+        for dp, _, fn in os.walk(self.root):   # (every scene, the autosave, deleted scenes and kept.json: any picture ID in them)
+            if os.path.normcase(dp).startswith(os.path.normcase(folder)):
+                continue
+            for f in fn:
+                if f.endswith(".json"):
+                    try:
+                        with open(os.path.join(dp, f), encoding="utf-8") as fh:
+                            used.update(re.findall(r"[0-9a-f]{16}", fh.read()))
+                    except OSError:
+                        return   # (anything unreadable: nothing deleted this time)
+        loose = sorted((f for f in names if f[:16] not in used), key=lambda f: os.path.getmtime(os.path.join(folder, f)), reverse=True)
+        for f in loose[self.KEEP_LOOSE_PICTURES:]:
+            try:
+                os.remove(os.path.join(folder, f))
+            except OSError:
+                pass
 
     def picture(self, pid):
         if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid):
@@ -1766,6 +1796,9 @@ WHATS_NEW = [
     ["0.23", ["A tidier Scene: the top bar is one row, with View and File menus.",
               "A selected Sim's settings are in four tabs: Pose, Face, Looks and Animate, with the joint sliders near the top.",
               "Plainer names, a shorter timeline bar with More for the rest, and three first steps along the top of the picture."]],
+    ["0.24", ["Every feature checked: Photo saves a picture again (it had opened A Sim from a photo).",
+              "Undo now takes back a first look, life stage, outfit or furniture style; a furniture style is saved with the scene.",
+              "30 seconds of copied movement saves, a recording isn't lost when you change tab, and many smaller fixes."]],
 ]
 
 
@@ -2000,14 +2033,16 @@ def _sound_sets(h, fresh=False):
     again only when the list is asked for (fresh) or after 10 minutes, not for every sound played."""
     import discovery
     from studio import sound
-    with _lock:
-        if fresh or time.time() - _sound_pkgs["at"] > 600:
-            pkgs = []
-            for root in discovery.game_folders(discovery.game_installs()):
-                for dp, dn, fn in os.walk(root):
-                    if os.path.basename(dp).lower() == "sound" and os.path.basename(os.path.dirname(dp)).lower() == "res":
-                        pkgs += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
+    # (the game folders walked without the Studio's lock, so a save or autosave never waits for it)
+    if fresh or time.time() - _sound_pkgs["at"] > 600:
+        pkgs = []
+        for root in discovery.game_folders(discovery.game_installs()):
+            for dp, dn, fn in os.walk(root):
+                if os.path.basename(dp).lower() == "sound" and os.path.basename(os.path.dirname(dp)).lower() == "res":
+                    pkgs += [os.path.join(dp, f) for f in fn if f.lower().endswith(".package")]
+        with _lock:
             _sound_pkgs.update(at=time.time(), pkgs=pkgs)
+    with _lock:
         pkgs = list(_sound_pkgs["pkgs"])
     return sound.sound_sets(pkgs)
 
@@ -2027,7 +2062,7 @@ def handle_get(h, path, qs):
             return h._send(200, f.read(), MP_FILES[name], {"Cache-Control": "private, max-age=604800"})
     if path.startswith("/studio/"):
         name = path[len("/studio/"):]
-        if name not in FILES:
+        if name not in FILES or not os.path.isfile(os.path.join(WEB, name)):   # (bench.js isn't in the test build)
             return h._send(404, {"error": "not found"})
         with open(os.path.join(WEB, name), "rb") as f:
             return h._send(200, f.read(), FILES[name])
@@ -2138,6 +2173,8 @@ def handle_get(h, path, qs):
                 return h._send(200, out)
             except ValueError as e:
                 return h._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't draw that photo Sim: part of the game's face files couldn't be read."})
+            except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio
+                return h._send(200, {"error": "Couldn't draw that photo Sim: part of the game's face files couldn't be read. Try again."})
         if path == "/api/studio/video":
             from studio import video
             try:

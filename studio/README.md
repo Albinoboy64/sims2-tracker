@@ -16,6 +16,30 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.24** (every feature checked): four read-only checks by area (Scene core, posing and animation, media, shell and
+  server) and a hands-on pass on a copy of the owner's saves (checklist in the notes folder, studio-check-0.24.md).
+  Fixed:
+  - Photo opened A Sim from a photo: two functions shared the name `photoDialog` since 0.16, the later one replacing
+    the picture export. Renamed `pictureDialog`; a test now refuses two top-level functions of one name in Studio's
+    scripts, and a page check presses Photo.
+  - Undo didn't take back a setting a Sim or piece didn't have before (a first Look at, face slider, life stage,
+    outfit, furniture style): `put` now removes keys the copy hadn't. A furniture style is saved with the scene.
+  - 30 seconds of copied movement made 451 frames, one more than the server allows, so the scene couldn't be saved.
+  - A link download that dropped part-way said "something went wrong"; now "the website stopped sending it".
+  - Pins let go when a whole pose is put on (Undo, saved pose, quick pose, Copy left or right, Hold this moment).
+  - No handles or rings on a Sim showing copied movement. The wheel in Every joint mode moves a hand nearer, not turns
+    it. Looking at another Sim follows them as they move on the timeline.
+  - The copied camera moves with its movement's Starts at. A microphone recording is kept when the tab changes. A link
+    with a bad % code is named plainly. A second photo with no face doesn't leave the first one's face to save. Photo
+    Sims aren't offered "Keep it with" (they have no page), and the message says only what happened.
+  - Through the ages keeps another neighbourhood's Sim's neighbourhood. A couple pose lets go of either Sim's old
+    partner and seat. Furniture stops at 64 pieces, as the server does, and autosave says once if it keeps failing. A
+    room that can't be made brings back the one before. Deleting the open scene and pressing Undo keeps it linked.
+  - Server: the game's sound folders are walked without holding the Studio's lock (saves never wait on it); Studio's
+    slow 3D routes stop once an update is installed, as the tracker's do; pictures nothing names any more are cleared
+    (the newest 30 kept for Undo); an odd game file in a photo Sim gives a "Couldn't" message; a page file missing from
+    the test build is "not found"; the test build refuses the source folder.
+
 - **0.23** (the Scene layout rebuilt, the owner approved the mock on 6 Dec 2026): the top bar is one row in groups
   (Studio's parts; Select, Pose, Look; Undo, Redo; View menu with Front, Side, Top, Close-up, Fit everyone in, Starting
   view; Photo and Animate; File menu with Save scene and Open or start a scene; Help; Close), wrapping to two rows below

@@ -71,8 +71,9 @@ def seed(src, data):
 def main():
     args = sys.argv[1:]
     out = os.path.abspath(args[args.index("--out") + 1]) if "--out" in args else os.path.join(os.path.dirname(ROOT), NAME)
-    if os.path.normcase(os.path.dirname(os.path.dirname(STUDIO))) == os.path.normcase(out):
-        sys.exit("Choose another folder for the test build.")
+    root = os.path.normcase(ROOT)
+    if os.path.normcase(os.path.dirname(ROOT)) == os.path.normcase(out) or os.path.normcase(out) == root or os.path.normcase(out).startswith(root + os.sep):
+        sys.exit("Choose another folder for the test build.")   # (never the source folder, inside it, or the folder holding it)
     bp.check_sources()
     if "--skip-tests" not in args:
         bp.run_tests()

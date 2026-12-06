@@ -147,7 +147,10 @@ def fetch(url, folder):
         while True:
             if time.monotonic() > end:
                 raise VideoError("the website was sending it too slowly")
-            chunk = resp.read(1 << 20)
+            try:
+                chunk = resp.read(1 << 20)
+            except (OSError, http.client.HTTPException):   # (a connection dropped part-way: said plainly)
+                raise VideoError("the website stopped sending it") from None
             if not chunk:
                 break
             data += chunk
