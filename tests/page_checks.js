@@ -1946,6 +1946,19 @@
       btn().click();
       await until(() => btn()?.getAttribute("aria-pressed") === "true", "Whole body to switch on again");
       eq(asked, 1, "the whole body is asked for once, then kept");
+      // 7.70: the body poses the tracker offers for this face, in a menu; each is asked for once
+      const poses = [];
+      const posed = {...d, fetchWhole: async k => { poses.push(k); return {parents: [{...stage, stances: ["stand", "relaxed", "photo1"], stance: k || "stand"}], stages: []}; }};
+      await closeAll();
+      f3dBig(posed, A, A, "p0");
+      btn().click();
+      await until(() => q("#f3dStance"), "the Body pose menu");
+      eq([...q("#f3dStance").options].map(o => o.textContent), ["Standing", "Relaxed", "Photo pose 1"], "pose names");
+      q("#f3dStance").value = "photo1"; q("#f3dStance").dispatchEvent(new Event("change"));
+      await until(() => q("#f3dStance")?.value === "photo1", "Photo pose 1 to show");
+      q("#f3dStance").value = "stand"; q("#f3dStance").dispatchEvent(new Event("change"));
+      await until(() => q("#f3dStance")?.value === "stand", "Standing again");
+      eq(poses, ["", "photo1"], "Standing is kept from the first time, Photo pose 1 asked for once");
       eq(+f3dWrap(Math.PI + 0.5).toFixed(4), +(0.5 - Math.PI).toFixed(4), "a turn past the back carries on round");
       await closeAll();
       f3dBig({...d, fetchWhole: async () => ({error: "The tracker is busy"})}, A, A, "p0");

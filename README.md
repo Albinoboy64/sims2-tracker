@@ -587,8 +587,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   parents and each age. **Whole body** shows the Sim head to toe in their outfit
   (a top gets their own saved trousers or skirt, or ones picked from the game's
   in the same colour where there are some): drag up and down, or use the up and
-  down arrow keys, to move along the body, and zoom in close. The faces in the
-  panel turn all the way round too. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
+  down arrow keys, to move along the body, and zoom in close. The Sim stands in
+  the game's own pose for their age, and **Body pose** picks another of the
+  game's: its Create-a-Sim stances (relaxed, neat, lazy and so on) and the
+  photo poses it uses for its own pictures of Sims (which ones depends on the
+  age). The faces in the panel turn all the way round too. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
   **Save picture** keeps it as a picture. **Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
   size of an adult's); otherwise each face is shown at an adult's size. Elder parents
@@ -1445,6 +1448,31 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   drawn with its own; names can hold dots; older files have no version in
   their header. A custom skin's own bare-body texture (its "...topnaked..."
   part with the Sim's skin tone id) goes under the clothes.
+- Body poses (7.70): in Whole body the Sim is posed with the game's own skeleton
+  and animations. The skeletons are resources of their own (Sims3D/Sims06:
+  "auskel_cres" for adults and elders, "tuskel_cres" teens, "cuskel_cres"
+  children, "puskel_cres" toddlers): a tree of nodes, each with its rest place and
+  turn relative to its parent and the bone number the meshes' weights use (the
+  adult skeleton at rest is within 7 mm of an outfit's own bind pose, all 65
+  bones). An animation (cAnimResourceConst; layout learnt from the OpenTS2
+  project's notes, keyframe packing confirmed in the decompiled game: packed
+  kinds 0/4/12 evenly spaced /128 /1024 /4096, 1/5/13 timed /128 /2048 /8192
+  with 17-bit values, 16-18 floats, ticks in milliseconds, 30 keys a second)
+  sets bones' turns as x, y, z degrees (x first) and places, replacing the rest
+  values. Arms and legs mostly aren't keyed: the animation places the hand and
+  foot targets in the room ("handcontrol0", "foot_ikctr") and poles for the
+  elbows and knees, and they're bent to reach them (two-bone inverse
+  kinematics; every standing pose's hands and feet land exactly on their
+  targets). Only the adult skeleton has nodes for the hand targets, and the
+  toddler's none for the feet: the animations carry them anyway. A hand is only
+  held by a target while the animation's weight says so; the second hand target
+  ("handcontrol1") is attached to something only known while the game plays, so
+  a Create-a-Sim stance is held at a moment (halfway, else the nearest quarter or
+  eighth) where neither hand uses it. A pose is offered only if it reads and its
+  hands and feet reach their targets within 2 cm on that age's skeleton (not,
+  for example, a child standing on a step for a family picture). The head view
+  and the small faces are unchanged: checked byte for byte against 7.69 on 96
+  families and single Sims.
 - Whole body (7.68): the 3D requests take `body=whole`, and then every outfit is
   sent whole instead of cut below the chest; a top (catalog outfit 4) comes with
   a bottom (outfit 16, now in the 3D index with its meshes, materials and

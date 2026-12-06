@@ -779,6 +779,8 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-big-sec .f3d-glabel { min-width: 0; }
 .f3d-big-side .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .f3d-big-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.f3d-big-stance { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; margin-top: 6px; }
+.f3d-big-stance select { flex: 1; min-width: 0; }
 .f3d-big-tools .btn { justify-content: center; }
 .f3d-big-tools .sq { min-width: 34px; padding-left: 0; padding-right: 0; font-size: 1rem; }
 .f3d-big-steps .btn { flex: 1; }
@@ -2107,6 +2109,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.70", ["Whole body shows Sims in the game's own standing pose for their age, instead of stiffly lowered arms.",
+            "A Body pose menu next to Whole body picks another of the game's poses: its Create-a-Sim stances and the photo poses it uses for its own pictures (which ones depends on the age)."],
+    []],
   ["7.69", ["The tracker now looks for a new version within a few seconds of starting, even while it's still reading a big neighbourhood, and tries again every 10 minutes if the PC wasn't online yet."],
     []],
   ["7.68", ["The 3D faces turn all the way round: drag sideways and keep going to see the back of the head.",
@@ -6953,7 +6958,7 @@ async function f3dLoad(A, B) {
     if (d.error) throw new Error(d.error);
     // the same family head to toe, asked for only when the bigger view's Whole body is first switched on
     const hood = current;
-    d.fetchWhole = () => api(`/api/face3d/${encodeURIComponent(hood)}/${A.guid}/${B.guid}.json?${q}&body=whole`);
+    d.fetchWhole = (stance = "") => api(`/api/face3d/${encodeURIComponent(hood)}/${A.guid}/${B.guid}.json?${q}&body=whole${stance ? "&stance=" + stance : ""}`);
     done = true; await poll;
     st.firstUse = false;
     show(100, "Done");
@@ -7036,10 +7041,10 @@ async function facesLoad(A, B) {
                expressions: faces[0].expressions, poses: faces[0].poses, outfit: faces[0].outfit};
     // the same Sims head to toe, asked for only when the bigger view's Whole body is first switched on
     const hood = current, who = [A, B].filter(Boolean);
-    st.data.fetchWhole = async () => {
+    st.data.fetchWhole = async (stance = "") => {
       const got = [];
       for (const x of who) {
-        const r = await api(`/api/face3d/${encodeURIComponent(hood)}/${x.guid}.json?${q}&body=whole`);
+        const r = await api(`/api/face3d/${encodeURIComponent(hood)}/${x.guid}.json?${q}&body=whole${stance ? "&stance=" + stance : ""}`);
         if (r.error) return r;
         got.push(r.face);
       }
@@ -7070,6 +7075,10 @@ function facesShow(d, A, B) {
     c.onpointerup = c.onpointercancel = () => { drag = null; };
   });
 }
+/* The bigger view's body poses (face3d.STANCES), in the order offered. */
+const F3D_STANCES = {stand: "Standing", relaxed: "Relaxed", neat: "Neat", nice: "Nice", shy: "Shy", serious: "Serious", lazy: "Lazy",
+  sloppy: "Sloppy", mean: "Mean", active: "Active", photo1: "Photo pose 1", photo2: "Photo pose 2", photo3: "Photo pose 3",
+  photo4: "Photo pose 4", photo5: "Photo pose 5", photo6: "Photo pose 6", photo7: "Photo pose 7", photo8: "Photo pose 8"};
 /* A turn kept between -pi and pi, so the faces turn all the way round and keep going. */
 const f3dWrap = a => ((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
 /* The chosen expression on every face shown (the family tree and the bigger view), straight away. */
@@ -7543,6 +7552,9 @@ function f3dBig(d, A, B, key) {
   let yaw = 0, tilt = 0, zoom = 1, lift = 0, spin = null;
   // Whole body: the same Sims with their outfits head to toe, asked for the first time it's switched on (d.fetchWhole)
   let whole = false, wholeData = null, wholeBusy = false, wholeErr = "", closed = false;
+  // its body pose (face3d.STANCES): each one asked for once, then kept
+  let stanceKey = "";
+  const wholeBy = {};
   const ref = f3dRef(d);
   const draw = () => f3dBigView?.draw(yaw, whole ? 0 : tilt, zoom, whole ? lift : 0);
   // all the way round: the turn keeps going past the back (kept between -pi and pi)
@@ -7592,6 +7604,8 @@ function f3dBig(d, A, B, key) {
       + `<button type="button" class="btn small" id="f3dBigReset">Face the front</button></div>`
       + `<div class="f3d-big-tools"><button type="button" class="btn small" id="f3dSpin" aria-pressed="false" title="Turn the face slowly from side to side, as in Create-a-Sim">Turn slowly</button>`
       + (d.fetchWhole ? `<button type="button" class="btn small" id="f3dWhole" aria-pressed="${whole}" title="Show the whole Sim, head to toe"${wholeBusy ? " disabled" : ""}>Whole body</button>` : "") + `</div>`
+      + (whole && stage?.stances?.length > 1 ? `<label class="f3d-big-stance">Body pose <select id="f3dStance"${wholeBusy ? " disabled" : ""}>`
+        + stage.stances.map(k => `<option value="${esc(k)}"${k === (stage.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("") + `</select></label>` : "")
       + (wholeErr ? `<p class="hint" role="alert" style="margin:0">${esc(wholeErr)}</p>` : whole ? `<p class="hint" style="margin:0">Drag up and down to move along the body.</p>` : "") + `</div>`
       + `<div class="f3d-big-end">` + (ref ? `<p class="hint" style="margin:0">Real sizes is on: every face is drawn to the same scale.</p>` : "")
       + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">Save picture</button></div></div></div>`;
@@ -7619,21 +7633,30 @@ function f3dBig(d, A, B, key) {
       $("#f3dSpin").setAttribute("aria-pressed", "true");
     };
     $("#f3dSpin").onclick = () => spin ? stopSpin() : spinOn();
-    $("#f3dWhole") && ($("#f3dWhole").onclick = async () => {
+    // the whole body in a body pose: asked for the first time, then kept (a pose the tracker couldn't make leaves
+    // the view as it was, with the reason)
+    const loadWhole = async key => {
       wholeErr = "";
-      if (whole || wholeData) { whole = !whole; zoom = 1; lift = 0; tilt = 0; return show(); }
+      if (wholeBy[key]) { wholeData = wholeBy[key]; stanceKey = key; whole = true; return show(); }
       wholeBusy = true; show();
       $("#f3dBigWait") && ($("#f3dBigWait").textContent = "Loading the whole body…");
       try {
-        const r = await d.fetchWhole();
+        const r = await d.fetchWhole(key);
         if (r?.error) throw new Error(r.error);
-        wholeData = r; whole = true; zoom = 1; lift = 0; tilt = 0;
+        wholeBy[key] = wholeData = r; stanceKey = key;
+        if (!whole) { whole = true; zoom = 1; lift = 0; tilt = 0; }
       } catch (e) {
         wholeErr = `Couldn't show the whole body: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`;
       }
       wholeBusy = false;
       if (!closed) show();
+    };
+    $("#f3dWhole") && ($("#f3dWhole").onclick = () => {
+      if (whole) { whole = false; wholeErr = ""; zoom = 1; lift = 0; tilt = 0; return show(); }
+      zoom = 1; lift = 0; tilt = 0;
+      loadWhole(stanceKey);
     });
+    $("#f3dStance") && ($("#f3dStance").onchange = e => loadWhole(e.target.value === "stand" ? "" : e.target.value));
     if (spinning) spinOn();
     $("#f3dBigSave").onclick = () => cv.toBlob(blob => {
       const a = document.createElement("a");
@@ -7672,7 +7695,7 @@ function f3dBig(d, A, B, key) {
   const step = (by, again) => { const n = cur + by; if (n < 0 || n >= items.length) return; cur = n; show(); (again ? $(`[data-f3d-step="${again}"]`) : null)?.focus(); };
   const keys = e => { if (e.target.id !== "f3dBigCv" && (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.target.matches("input, select, textarea")) { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); } };
   $("#lightbox").addEventListener("keydown", keys);
-  $("#lbNote").textContent = "Drag the face to turn it, all the way round or up and down, and scroll to zoom. Whole body shows the Sim head to toe: drag up and down to move along it. Keyboard: the arrow keys turn the face, + and − zoom, and elsewhere ← and → change face. Lit like the game's own portraits.";
+  $("#lbNote").textContent = "Drag the face to turn it, all the way round or up and down, and scroll to zoom. Whole body shows the Sim head to toe: drag up and down to move along it, and Body pose picks one of the game's poses. Keyboard: the arrow keys turn the face, + and − zoom, and elsewhere ← and → change face. Lit like the game's own portraits.";
   lbCleanup = () => { closed = true; stopSpin(); f3dBigView?.close(); f3dBigView = null; $("#lightbox").removeEventListener("keydown", keys); };
   showLightbox();
   show();

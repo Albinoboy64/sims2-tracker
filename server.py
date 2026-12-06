@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.69"
+VERSION = "7.70"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2138,7 +2138,8 @@ class Handler(BaseHTTPRequestHandler):
         twins = qs.get("twins", ["0"])[0]
         firstborn = qs.get("firstborn", [""])[0]
         whole = qs.get("body", [""])[0]   # "whole": every outfit head to toe (the bigger view's Whole body)
-        if whole not in ("", "whole"):
+        stance = qs.get("stance", [""])[0]   # its body pose (face3d.STANCES)
+        if whole not in ("", "whole") or stance not in [""] + face3d.STANCE_KEYS:
             return self._send(400, {"error": "bad request"})
         if sex not in ("", "m", "f") or not re.fullmatch(r"[a-z]{0,40}", style) or outfit not in face3d.OUTFIT_CATS \
                 or pose not in [""] + face3d.HEAD_POSES or not re.fullmatch(r"(?:[12-]{6})?", pin) \
@@ -2165,7 +2166,7 @@ class Handler(BaseHTTPRequestHandler):
             gb = dict(b.get("genes") or {}, no_genes=b.get("no_genes", 0))
             out = planner.children(fa, fb, ga, gb, seed, sex or None, style or None, outfit, oseed, pose,
                                    carrier="a" if carrier == a["guid"] else "b" if carrier == b["guid"] else None,
-                                   pin=pin, twins=twins == "1", copy_of=self._copy_of(hood_dir, kid), whole=whole == "whole")
+                                   pin=pin, twins=twins == "1", copy_of=self._copy_of(hood_dir, kid), whole=whole == "whole", stance=stance)
         except ValueError as e:   # something the player can act on (a Sim the game hasn't saved a face for...)
             log.warning("3D faces for %s + %s: %s", a.get("first"), b.get("first"), e)
             return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't make 3D faces for these two Sims: part of their saved faces couldn't be read."})
@@ -2188,7 +2189,8 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._send(400, {"error": "bad request"})
         whole = qs.get("body", [""])[0]   # "whole": their outfit head to toe
-        if outfit not in face3d.OUTFIT_CATS or pose not in [""] + face3d.HEAD_POSES or whole not in ("", "whole"):
+        stance = qs.get("stance", [""])[0]   # its body pose (face3d.STANCES)
+        if outfit not in face3d.OUTFIT_CATS or pose not in [""] + face3d.HEAD_POSES or whole not in ("", "whole")                 or stance not in [""] + face3d.STANCE_KEYS:
             return self._send(400, {"error": "bad request"})
         hood_dir = self.watcher.hood_path(hood)
         sim = next((s for s in (self.store.hood(hood) or {}).get("sims", []) if s["guid"] == guid), None)
@@ -2202,7 +2204,7 @@ class Handler(BaseHTTPRequestHandler):
             f = face3d.character_file(hood_dir, guid)
             if not f:
                 return self._send(200, {"error": "The game hasn't saved a 3D face for this Sim yet."})
-            out = planner.sim_face(f, dict(sim.get("genes") or {}), outfit, oseed, pose, whole=whole == "whole")
+            out = planner.sim_face(f, dict(sim.get("genes") or {}), outfit, oseed, pose, whole=whole == "whole", stance=stance)
         except ValueError as e:
             log.warning("3D face for %s: %s", sim.get("first"), e)
             return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't make a 3D face for this Sim: part of their saved face couldn't be read."})

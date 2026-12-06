@@ -225,6 +225,151 @@ class Face3dTests(unittest.TestCase):
             self.assertEqual(p.outfit_choices(1, "m", "everyday"), ["a:4"])
             self.assertEqual(p.outfit_choices(3, "m", "everyday"), [], "adults don't get young-adult-only clothes")
 
+    # 7.70: the game's body poses (skeleton, animations, inverse kinematics) for Whole body
+    @staticmethod
+    def _skeleton(bones):
+        """A skeleton resource like the game's: bones = [(name, parent index or None, (x, y, z), (x, y, z, w), number)]."""
+        s7 = lambda t: bytes([len(t)]) + t
+        out = struct.pack("<2I", 0xFFFF0001, 0) + struct.pack("<I", len(bones)) + struct.pack("<%dI" % len(bones), *[0x65246462] * len(bones))
+        for k, (name, parent, t, q, num) in enumerate(bones):
+            kids = [j for j, b in enumerate(bones) if b[1] == k]
+            out += s7(b"cTransformNode") + struct.pack("<2I", 0x65246462, 7)
+            out += s7(b"cCompositionTreeNode") + struct.pack("<2I", 0, 11) + s7(b"cObjectGraphNode") + struct.pack("<2I", 0, 4)
+            out += struct.pack("<I", 0) + s7(name.encode()) + struct.pack("<I", len(kids))
+            out += b"".join(b"\x01\x00" + struct.pack("<I", j) for j in kids)
+            out += struct.pack("<3f", *t) + struct.pack("<4f", *q) + struct.pack("<I", 0x7FFFFFFF if num is None else num)
+        return out
+
+    @staticmethod
+    def _anim(skeleton, channels, ticks=0, ik=()):
+        """An animation resource like the game's (cAnimResourceConst, version 6): channels = [(bone, kind 3 rotation
+        or 4 position, [(packed, [(tick, value), ...]) for x, y, z])], all on the skeleton's target; ik = [(name,
+        [(tick, weight)])] weight channels."""
+        s7 = lambda t: bytes([len(t)]) + t
+
+        def names(items):
+            b = b"".join(n.encode() + b"\x00" for n in items)
+            return b + bytes(range(len(b) % 4))
+        chans = [(n, k, comps) for n, k, comps in channels] + [(n, 0, [(0x10, keys)]) for n, keys in ik]
+        body = struct.pack("<3H", ticks, 1, 0) + bytes([0, 6, 1, 0, 0, len(skeleton)]) + bytes(16) + bytes(36)
+        body += names([skeleton, ""])[:len(skeleton) + 2] + bytes(range((len(skeleton) + 2) % 4))
+        body += struct.pack("<2I2H2BH3I", 0, 0, 1, len(chans), 0, 0, 0, 0, 0, 0) + names([skeleton])
+        for n, kind, comps in chans:
+            body += struct.pack("<6I", 0, 0, 0, 0, (len(comps) << 29) | (kind << 22) | (ticks & 0x7FFF), 0)
+        body += names([n for n, _, _ in chans])
+        for n, kind, comps in chans:
+            for packed, keys in comps:
+                body += struct.pack("<HBBI", len(keys), packed, 0, 0)
+        for n, kind, comps in chans:
+            for packed, keys in comps:
+                for t, v in keys:
+                    if packed == 0x10:
+                        body += struct.pack("<f", v)
+                    elif packed == 0x11:
+                        body += struct.pack("<HfH", t, v, 0)
+                    elif packed == 0x0D:   # timed, /8192: the value's lowest bit rides on the time's top bit
+                        raw = round(v * 8192) & 0x1FFFF
+                        body += struct.pack("<HHH", t | ((raw & 1) << 15), raw >> 1, 0)
+                    elif packed == 0x00:
+                        body += struct.pack("<h", round(v * 128))
+        head = s7(b"cAnimResourceConst") + struct.pack("<2I", face3d.T_ANIM, 6) + s7(b"cSGResource") + struct.pack("<2I", 0, 2) + s7(b"test_anim")
+        return b"\x01\xff\xff\x00" + head + struct.pack("<I", len(body)) + body
+
+    LEG = [("auskel", None, (0, 0, 0), (0, 0, 0, 1), 0),
+           ("root_trans", 0, (0, 0, 1.0), (0, 0, 0, 1), 1),
+           ("l_thigh", 1, (0.1, 0, 0), (-math.sqrt(0.5), 0, 0, math.sqrt(0.5)), 2),   # pointing down (-90 degrees about x)
+           ("l_calf", 2, (0, 0.5, 0), (0, 0, 0, 1), 3),
+           ("l_foot", 3, (0, 0.45, 0), (0, 0, 0, 1), 4),
+           ("l_foot_ikctr", 0, (0.1, 0, 0.05), (-math.sqrt(0.5), 0, 0, math.sqrt(0.5)), None),
+           ("l_foot_ikpole", 0, (0.1, 0.5, 0.5), (0, 0, 0, 1), None)]
+
+    def test_skeleton_and_animation_read(self):
+        sk = face3d.read_skeleton(self._skeleton(self.LEG))
+        self.assertEqual(sk["l_calf"]["parent"], "l_thigh")
+        self.assertEqual((sk["l_foot"]["bone"], sk["l_foot_ikctr"]["bone"]), (4, None), "helper nodes have no bone number")
+        self.assertEqual(sk["root_trans"]["t"], (0.0, 0.0, 1.0))
+        with self.assertRaises(ValueError):
+            face3d.read_skeleton(b"\x01\xff\xff\x00not a skeleton")
+        d = self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x11, [(0, 0.9), (1000, 0.8)])]),
+                                  ("l_calf", 3, [(0x0D, [(0, 3.5), (500, -3.25)]), (0x00, [(0, 1.5)]), (0x10, [(0, 0.0)])])],
+                       ticks=1000, ik=[("l_handcontrol0_a", [(0, 1.0)])])
+        an = face3d.read_anim(d)
+        self.assertEqual((an["ticks"], an["skeleton"]), (1000, "auskel"))
+        self.assertEqual(an["bones"]["l_calf"]["rot"][0], [(0, 3.5), (500, -3.25)], "timed /8192 keys (17 bits: up to 8)")
+        self.assertEqual(an["bones"]["l_calf"]["rot"][1], [(0.0, 1.5)], "an evenly spaced /128 key")
+        self.assertAlmostEqual(face3d._key_at(an["bones"]["root_trans"]["pos"][2], 500), 0.85, places=5)
+        self.assertEqual(face3d._key_at(an["ik"]["l_handcontrol0_a"], 0), 1.0)
+        with self.assertRaises(ValueError):
+            face3d.read_anim(d[:-3])   # cut short
+        with self.assertRaises(ValueError):
+            face3d.read_anim(b"no animation here")
+
+    def test_a_leg_bends_to_reach_its_target(self):
+        sk = face3d.read_skeleton(self._skeleton(self.LEG))
+        # the hip lowered 10 cm: the foot stays on its target on the floor, the knee bends forwards (to the pole)
+        an = face3d.read_anim(self._anim("auskel", [
+            ("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 0.9)])]),
+            ("l_foot_ikctr", 4, [(0x10, [(0, 0.1)]), (0x10, [(0, 0.05)]), (0x10, [(0, 0.05)])]),
+            ("l_foot_ikpole", 4, [(0x10, [(0, 0.1)]), (0x10, [(0, 0.6)]), (0x10, [(0, 0.5)])])]))
+        P = face3d.pose_skeleton(sk, an)
+        foot, knee, hip = P[4][1], P[3][1], P[2][1]
+        self.assertLess(math.dist(foot, (0.1, 0.05, 0.05)), 1e-6, "the foot on its target")
+        self.assertAlmostEqual(math.dist(hip, knee), 0.5, places=6)
+        self.assertAlmostEqual(math.dist(knee, foot), 0.45, places=6)
+        self.assertGreater(knee[1], 0.05, "the knee towards its pole (forwards)")
+        self.assertTrue(face3d.stance_reaches(sk, an, P))
+        # out of reach (the hip lifted 30 cm): the leg straightens and the pose isn't offered
+        far = face3d.read_anim(self._anim("auskel", [
+            ("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.3)])]),
+            ("l_foot_ikctr", 4, [(0x10, [(0, 0.1)]), (0x10, [(0, 0.0)]), (0x10, [(0, 0.05)])]),
+            ("l_foot_ikpole", 4, [(0x10, [(0, 0.1)]), (0x10, [(0, 0.5)]), (0x10, [(0, 0.5)])])]))
+        self.assertFalse(face3d.stance_reaches(sk, far, face3d.pose_skeleton(sk, far)))
+        # a limb the animation gives no target keeps its own keys (here its rest): the leg hangs straight down
+        free = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 1.0)])])]))
+        self.assertLess(math.dist(face3d.pose_skeleton(sk, free)[4][1], (0.1, 0.0, 0.05)), 1e-6)
+
+    def test_a_mesh_follows_the_pose_and_nothing_changes_without_one(self):
+        class M:
+            v = [(0.1, 0.0, 0.5), (0.1, 0.0, 1.0)]
+            n = [(0.0, 1.0, 0.0), (0.0, 1.0, 0.0)]
+            # bind pose: the mesh into each bone's space, (q, t) per bone number (here bones 0 and 3)
+            _g = {"joints": [((0, 0, 0, 1), (0, 0, 0))] * 3 + [((1, 0, 0, 0), (-0.1, 0.0, 0.5))]}
+        from unittest import mock
+        weights = [[(3, 1.0)], [(0, 1.0)]]
+        with mock.patch.object(face3d, "skin", lambda m: (weights, None)):
+            same = {0: ((0, 0, 0, 1), [0, 0, 0]), 3: ((1, 0, 0, 0), [0.1, 0.0, 0.5])}   # bones where the bind pose has them
+            V, N = face3d.pose_mesh(M, M.v, M.n, same)
+            self.assertTrue(all(math.dist(a, b) < 1e-9 for a, b in zip(V, M.v)), "the rest pose moves nothing")
+            moved = dict(same); moved[3] = ((1, 0, 0, 0), [0.1, 0.2, 0.5])   # the knee 20 cm forwards
+            V, _ = face3d.pose_mesh(M, M.v, M.n, moved)
+            self.assertLess(math.dist(V[0], (0.1, 0.2, 0.5)), 1e-9)
+            self.assertEqual(V[1], [0.1, 0.0, 1.0], "a point on another bone stays")
+            # a body pose goes where a head pose goes: turn_head hands it on
+            self.assertEqual(face3d.turn_head(M, M.v, M.n, face3d.BodyPose(moved, "k"))[0], V)
+        self.assertEqual(repr(face3d.BodyPose({}, "a-pose/3/None")), "BodyPose(a-pose/3/None)")
+
+    def test_body_poses_only_in_whole_body(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = face3d.Planner(d)
+            p._turns = p._head_turns = {6: (5.0, 0.0, 0.0)}
+            p._whole = False
+            self.assertIs(p._pose_turns(3, "f", {}), p._turns, "without Whole body: exactly as always")
+            sk = face3d.read_skeleton(self._skeleton(self.LEG))
+            stand = self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 0.95)])]),
+                                          ("l_foot_ikctr", 4, [(0x10, [(0, 0.1)]), (0x10, [(0, 0.0)]), (0x10, [(0, 0.05)])]),
+                                          ("l_foot_ikpole", 4, [(0x10, [(0, 0.1)]), (0x10, [(0, 0.5)]), (0x10, [(0, 0.5)])])])
+            res = {"auskel_cres": sk, "a-pose-neutral-stand-cas_anim": face3d.read_anim(stand)}
+            p._body_res = lambda name, reader: res.get(name)
+            p._whole, p._stance_key = True, "photo4"   # not to be had here: Standing instead, and said so
+            info = {}
+            pose = p._pose_turns(3, "f", info)
+            self.assertIsInstance(pose, face3d.BodyPose)
+            self.assertEqual(info, {"stance": "stand", "stances": ["stand"]})
+            self.assertIn("a-pose-neutral-stand-cas_anim", repr(pose))
+            self.assertIsNone(p._stance(0, "f", "stand"), "no toddler skeleton here: no body pose")
+            self.assertEqual(p.stances(0, "f"), [])
+
     def test_whole_body_adds_a_bottom_and_keeps_everything_else(self):
         # 7.68: the bigger view's Whole body. Bottoms (catalog outfit 16) are in the index but never picked as an
         # outfit; a top gets its own saved bottom, or one picked by the top itself (no dice, so the children and

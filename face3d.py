@@ -1196,7 +1196,10 @@ def _mat(m, v):
 def turn_head(mesh, V, N, turns):
     """V, N with the neck and head turned as a pose says ({bone number: (x, y, z) degrees about the bone's own
     axes}), each point moved by the mesh's own bone weights: the head turns about the head joint, then
-    everything on the neck (head included) about the neck joint. Unchanged without bone data or turns."""
+    everything on the neck (head included) about the neck joint. Unchanged without bone data or turns.
+    A BodyPose (the bigger view's Whole body) moves every bone instead (pose_mesh)."""
+    if isinstance(turns, BodyPose):
+        return pose_mesh(mesh, V, N, turns)
     if not turns:
         return V, N
     sk = skin(mesh)
@@ -1684,6 +1687,448 @@ def posed(mesh):
         ln = math.sqrt(sum(c * c for c in nacc)) or 1.0
         N.append([c / ln for c in nacc])
     return V, (N if have_n else mesh.n)
+
+
+# ---------------------------------------------------------------- body poses (the game's skeleton and animations)
+#
+# The game's skeletons are resources of their own ("auskel_cres" for adults and elders, "tuskel_cres" teens,
+# "cuskel_cres" children, "puskel_cres" toddlers, Sims3D/Sims06.package): a tree of transform nodes, each with a
+# name, its children, a rest position and rotation (x, y, z, w) relative to its parent, and a bone number. The bone
+# numbers are the ones every Sim mesh's bone weights use (checked 2026-12-06: the adult skeleton at rest puts all
+# 65 numbered bones within 7 mm of an adult outfit's own bind pose). The animations (cAnimResourceConst) set a
+# bone's rotation as x, y, z degrees (applied x, then y, then z, as the skeleton's own rest rotations read) and its
+# position, both replacing the rest values. Arms and legs mostly aren't animated bone by bone: the animation
+# places targets (the hands' "handcontrol" nodes, the feet's "foot_ikctr", and "ikpole" points the elbows and
+# knees aim at), positions in the room, and the game bends the arm or leg to reach them (inverse kinematics).
+# Layout of the animation resource: learnt from the OpenTS2 project's notes (MPL 2.0; no code taken), checked
+# against the game's files: every animation read here accounts for its bytes up to its IK and event sections.
+
+T_CRES = 0xE519C933
+SKELETONS = {0: "puskel_cres", 1: "cuskel_cres", 2: "tuskel_cres", 3: "auskel_cres", 4: "auskel_cres"}
+_SKEL_BLOCKS = {0x65246462: b"cTransformNode", 0xE9075BC5: b"cBoneDataExtension", 0x6A836D56: b"cDataListExtension",
+                0xE519C933: b"cResourceNode"}
+
+
+def read_skeleton(d):
+    """{bone name: {"parent", "t" (x, y, z), "q" (x, y, z, w), "bone" (number, or None for a helper node)}} from a
+    skeleton resource. ValueError if it can't be read whole."""
+    try:
+        links = struct.unpack_from("<I", d, 4)[0] if struct.unpack_from("<I", d, 0)[0] == 0xFFFF0001 else None
+        o = 8 + 16 * links if links is not None else 4 + 12 * struct.unpack_from("<I", d, 0)[0]
+        nb = struct.unpack_from("<I", d, o)[0]; o += 4
+        if not 0 < nb <= 2000:
+            raise ValueError("block count %d" % nb)
+        types = struct.unpack_from("<%dI" % nb, d, o); o += 4 * nb
+        starts = []
+        for t in types:
+            nm = _SKEL_BLOCKS.get(t)
+            if nm is None:
+                raise ValueError("block type %08x" % t)
+            j = d.find(bytes([len(nm)]) + nm + struct.pack("<I", t), o)
+            if j < 0:
+                raise ValueError("block %s not found" % nm)
+            starts.append(j); o = j + 1
+        info = {}
+        for bi, t in enumerate(types):
+            if t != 0x65246462:
+                continue
+            o = starts[bi] + 1 + 14 + 8                       # "cTransformNode", type, version
+            for nm in (b"cCompositionTreeNode", b"cObjectGraphNode"):
+                if d[o + 1:o + 1 + len(nm)] != nm:
+                    raise ValueError("expected %s" % nm)
+                o += 1 + len(nm) + 8
+            ne = struct.unpack_from("<I", d, o)[0]; o += 4 + 6 * ne
+            n = d[o]; name = d[o + 1:o + 1 + n].decode("latin1").lower(); o += 1 + n
+            nk = struct.unpack_from("<I", d, o)[0]; o += 4
+            if nk > 200:
+                raise ValueError("child count %d" % nk)
+            kids = [struct.unpack_from("<I", d, o + 6 * c + 2)[0] for c in range(nk)]; o += 6 * nk
+            tx = struct.unpack_from("<3f", d, o); q = struct.unpack_from("<4f", d, o + 12)
+            bone = struct.unpack_from("<I", d, o + 28)[0]
+            info[bi] = {"name": name, "t": tx, "q": q, "bone": bone if bone < 1000 else None, "kids": kids}
+    except (struct.error, IndexError, UnicodeDecodeError) as e:
+        raise ValueError("unreadable skeleton: %s" % e)
+    for v in info.values():
+        for c in v["kids"]:
+            if c in info:
+                info[c]["parent"] = v["name"]
+    out = {v["name"]: {"parent": v.get("parent"), "t": v["t"], "q": v["q"], "bone": v["bone"]} for v in info.values()}
+    if sum(1 for v in out.values() if v["parent"] is None) != 1:
+        raise ValueError("not one tree")
+    return out
+
+
+class _Reader:
+    def __init__(self, d, o):
+        self.d, self.o = d, o
+
+    def take(self, fmt):
+        v = struct.unpack_from("<" + fmt, self.d, self.o)
+        self.o += struct.calcsize("<" + fmt)
+        return v if len(v) > 1 else v[0]
+
+    def text(self):
+        e = self.d.index(b"\x00", self.o)
+        s = self.d[self.o:e].decode("latin1"); self.o = e + 1
+        return s
+
+    def pad(self, start):
+        """After a section of names come (its length mod 4) bytes 0, 1, 2 (not "up to a multiple of 4": checked on
+        the game's files; anything else isn't this format)."""
+        n = (self.o - start) % 4
+        if self.d[self.o:self.o + n] != bytes(range(n)):
+            raise ValueError("padding")
+        self.o += n
+
+
+def read_anim(d):
+    """{"ticks": length (milliseconds), "skeleton": its name, "bones": {bone name: {"rot": [keys x, keys y, keys z],
+    "pos": [...]}}, "ik": {name: weight keys}} of a Sim animation (the body only: the target named after its
+    skeleton; keys are [(tick, value), ...]). ValueError for anything else, so an animation this reader doesn't
+    understand is left out, never drawn wrong."""
+    k = d.find(b"cAnimResourceConst")
+    if k < 0:
+        raise ValueError("not an animation")
+    try:
+        r = _Reader(d, k + len(b"cAnimResourceConst") + 8)
+        r.o += 1 + d[r.o]; r.take("II"); r.o += 1 + d[r.o]   # its cSGResource header and name
+        r.take("I")
+        ticks, ntargets, nevents = r.take("HHH")
+        dslen, version, flags, prio, loco, sklen = r.take("BBBBBB")
+        r.take("4I"); r.take("9f")
+        sec = r.o
+        skeleton = r.text().lower(); r.text()
+        r.pad(sec)
+        targets = []
+        for _ in range(ntargets):
+            r.take("II"); kind, nch = r.take("HH"); r.take("BB"); r.take("H"); r.take("3I")
+            targets.append([kind, nch, None, []])
+        sec = r.o
+        for t in targets:
+            t[2] = r.text().lower()
+        r.pad(sec)
+        for t in targets:
+            for _ in range(t[1]):
+                w = r.take("6I")
+                t[3].append({"flags": w[4]})
+        sec = r.o
+        for t in targets:
+            for c in t[3]:
+                c["name"] = r.text().lower()
+        r.pad(sec)
+        for t in targets:
+            for c in t[3]:
+                c["comp"] = [r.take("HBBI")[:2] for _ in range((c["flags"] >> 29) & 7)]
+        out = {"ticks": ticks, "skeleton": skeleton, "bones": {}, "ik": {}}
+        for t in targets:
+            for c in t[3]:
+                kind = (c["flags"] >> 22) & 7
+                dur = (c["flags"] & 0x7FFF) or ticks
+                keys = [_anim_keys(r, nk, packed, dur) for nk, packed in c["comp"]]
+                if t[2] != skeleton:   # the body (auskel, tuskel, cuskel, puskel: the animation names its skeleton)
+                    continue
+                if kind == 3 and len(keys) == 3:
+                    out["bones"].setdefault(c["name"], {})["rot"] = keys
+                elif kind == 4 and len(keys) == 3:
+                    out["bones"].setdefault(c["name"], {})["pos"] = keys
+                elif kind == 0 and len(keys) == 1 and c["name"].endswith("_a"):
+                    out["ik"][c["name"]] = keys[0]
+    except (struct.error, IndexError, UnicodeDecodeError) as e:
+        raise ValueError("unreadable animation: %s" % e)
+    if not out["bones"]:
+        raise ValueError("no body in this animation")
+    return out
+
+
+def _anim_keys(r, count, packed, dur):
+    """One component's keys [(tick, value), ...]. packed: low 2 bits the curve (0 values only, evenly spaced; 1 time,
+    value, one tangent; 2 time, value, two tangents), bit 4 plain floats, else bits 2-4 a fixed-point kind: 0 ->
+    /128, 1 -> /1024, 3 -> /4096 for evenly spaced keys, and /128, /2048, /8192 for timed ones, whose value takes
+    the top bit of its 16-bit time as its lowest bit (17 bits in all)."""
+    curve = packed & 3
+    if curve == 3:
+        raise ValueError("curve 3")
+    fixed = not packed & 0x10
+    if fixed:
+        sel = (packed >> 2) & 7
+        div = {0: (128, 128), 1: (1024, 2048), 3: (4096, 8192)}.get(sel)
+        if div is None:
+            raise ValueError("value kind %d" % sel)
+        div = div[0] if curve == 0 else div[1]
+    out = []
+    for i in range(count):
+        if curve == 0:
+            v = r.take("h") / div if fixed else r.take("f")
+            out.append((dur * i / max(1, count), v))
+            continue
+        t = r.take("H")
+        if fixed:
+            raw = r.take("H")
+            val = (raw << 1) | (t >> 15)
+            if val & 0x10000:
+                val -= 0x20000
+            v = val / div
+            t &= 0x7FFF
+        else:
+            v = r.take("f")
+        r.take("H" if curve == 1 else "HH")
+        out.append((t, v))
+    return out
+
+
+def _key_at(keys, tick):
+    """A component's value at a tick (straight between keys; the first before them, the last after)."""
+    if not keys:
+        return 0.0
+    if tick <= keys[0][0]:
+        return keys[0][1]
+    for (t0, v0), (t1, v1) in zip(keys, keys[1:]):
+        if tick <= t1:
+            return v0 + (v1 - v0) * ((tick - t0) / (t1 - t0) if t1 > t0 else 1.0)
+    return keys[-1][1]
+
+
+def _euler_q(x, y, z):
+    """x, y, z degrees, applied x first, then y, then z, as a quaternion (x, y, z, w)."""
+    hx, hy, hz = (math.radians(a) / 2 for a in (x, y, z))
+    return _qmul((0.0, 0.0, math.sin(hz), math.cos(hz)), _qmul((0.0, math.sin(hy), 0.0, math.cos(hy)), (math.sin(hx), 0.0, 0.0, math.cos(hx))))
+
+
+def _qconj(q):
+    return (-q[0], -q[1], -q[2], q[3])
+
+
+def _q_from_axes(x, y, z):
+    """The rotation whose columns are the unit vectors x, y, z."""
+    m00, m11, m22 = x[0], y[1], z[2]
+    tr = m00 + m11 + m22
+    if tr > 0:
+        s = math.sqrt(tr + 1.0) * 2
+        return ((y[2] - z[1]) / s, (z[0] - x[2]) / s, (x[1] - y[0]) / s, 0.25 * s)
+    if m00 > m11 and m00 > m22:
+        s = math.sqrt(1.0 + m00 - m11 - m22) * 2
+        return (0.25 * s, (y[0] + x[1]) / s, (z[0] + x[2]) / s, (y[2] - z[1]) / s)
+    if m11 > m22:
+        s = math.sqrt(1.0 + m11 - m00 - m22) * 2
+        return ((y[0] + x[1]) / s, 0.25 * s, (z[1] + y[2]) / s, (z[0] - x[2]) / s)
+    s = math.sqrt(1.0 + m22 - m00 - m11) * 2
+    return ((z[0] + x[2]) / s, (z[1] + y[2]) / s, 0.25 * s, (x[1] - y[0]) / s)
+
+
+def _unit(v):
+    n = math.sqrt(sum(c * c for c in v)) or 1.0
+    return [c / n for c in v]
+
+
+def _cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def _skeleton_world(sk, local):
+    out = {}
+
+    def get(n):
+        if n not in out:
+            q, t = local[n]
+            p = sk[n]["parent"]
+            if p is None:
+                out[n] = (q, list(t))
+            else:
+                pq, pt = get(p)
+                out[n] = (_qmul(pq, q), [a + b for a, b in zip(pt, _qrot(pq, t))])
+        return out[n]
+    for n in sk:
+        get(n)
+    return out
+
+
+# Bones whose animated values are positions and turns in the room (the auskel root's space), not relative to
+# their parent: the hand targets hang from root_trans in the skeleton, but at rest they sit where the hands rest
+# by the hips, which only their values in the room give (checked against the game's standing animations).
+_IK_CONTROLS = re.compile(r"^[lr]_handcontrol\d(rot)?$")
+_HAND_ROT = (-math.sqrt(0.5), 0.0, 0.0, math.sqrt(0.5))   # -90 degrees about x
+_LIMBS = [("l_upperarm", "l_forearm", "l_hand", "l_handcontrol0", "l_hand_ikpole", "l_handcontrol0_a"),
+          ("r_upperarm", "r_forearm", "r_hand", "r_handcontrol0", "r_hand_ikpole", "r_handcontrol0_a"),
+          ("l_thigh", "l_calf", "l_foot", "l_foot_ikctr", "l_foot_ikpole", None),
+          ("r_thigh", "r_calf", "r_foot", "r_foot_ikctr", "r_foot_ikpole", None)]
+
+
+def pose_skeleton(sk, anim, tick=0.0, turns=None):
+    """{bone number: (q, t)}, each bone's place in the room for this moment of the animation: the animated bones
+    turned and moved as it says, then each arm and leg bent (two-bone inverse kinematics) so the hand or foot
+    reaches its target, the elbow or knee towards its pole, the hand or foot turned as its target is (the feet's
+    targets rest exactly as the feet do; a hand keeps its rest offset from its target). Only the adult skeleton
+    has nodes for the hand targets (and the toddler's none for the feet): the animations carry them all the same,
+    so a target the skeleton lacks is taken from the animation as it stands. turns: a head pose, {bone number:
+    (x, y, z) degrees} added on the neck and head about their own axes."""
+    local = {n: (b["q"], list(b["t"])) for n, b in sk.items()}
+    room = {}   # targets in the room: (q, t)
+    for name, ch in anim["bones"].items():
+        q, t = local[name] if name in sk else ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 0.0])
+        if "rot" in ch:
+            q = _euler_q(*(_key_at(k, tick) for k in ch["rot"]))
+        if "pos" in ch:
+            t = [_key_at(k, tick) for k in ch["pos"]]
+        if _IK_CONTROLS.match(name) or name not in sk:
+            room[name] = (q, t)
+        else:
+            local[name] = (q, t)
+    by_num = {b["bone"]: n for n, b in sk.items() if b["bone"] is not None}
+    for num, (ax, ay, az) in (turns or {}).items():
+        n = by_num.get(num)
+        if n:
+            local[n] = (_qmul(local[n][0], _euler_q(ax, ay, az)), local[n][1])
+    W = _skeleton_world(sk, local)
+    rest = _skeleton_world(sk, {n: (b["q"], b["t"]) for n, b in sk.items()})
+
+    def where(name):
+        return room.get(name) or (W[name] if name in sk else None)
+    for upper, mid, end, goal, pole, weight in _LIMBS:
+        if not all(n in sk for n in (upper, mid, end)) or goal not in anim["bones"] or where(pole) is None:
+            continue   # (only a limb the animation gives a target: else its own keys, or its rest, stand)
+        if weight and anim["ik"].get(weight) is not None and _key_at(anim["ik"][weight], tick) < 0.5:
+            continue   # this hand isn't held by its target now
+        gq, gt = where(goal)
+        if "hand" in goal:
+            # the hand target's own turn (the "...rot" node under it), and its rest: the adult skeleton's, -90
+            # degrees about x (its target rests unturned in the room, its "rot" node -90 degrees about x)
+            rot = goal + "rot"
+            gq = _qmul(gq, room[rot][0] if rot in room else sk[rot]["q"] if rot in sk else _HAND_ROT)
+            rest_goal = _HAND_ROT
+        else:
+            rest_goal = rest[goal][0] if goal in sk else rest[end][0]
+        end_q = _qmul(gq, _qmul(_qconj(rest_goal), rest[end][0]))   # the hand or foot as its target is turned
+        _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], end_q)
+    W = _skeleton_world(sk, local)
+    return {sk[n]["bone"]: W[n] for n in sk if sk[n]["bone"] is not None}
+
+
+def _two_bone(sk, local, W, upper, mid, end, target, pole, end_q):
+    """Bend upper (shoulder or hip) and mid (elbow or knee) so end reaches target, the joint towards pole, and end
+    turned to end_q. Both joints bend about their own x axis, towards their +z side (as the rest pose bends them).
+    W is brought up to date for the three bones."""
+    R, M, E = W[upper][1], W[mid][1], W[end][1]
+    a, b = math.dist(R, M), math.dist(M, E)
+    to = [t - r for t, r in zip(target, R)]
+    d = max(abs(a - b) + 1e-4, min(a + b - 1e-4, math.sqrt(sum(c * c for c in to)) or 1e-4))
+    u = _unit(to)
+    pp = [p - r for p, r in zip(pole, R)]
+    along = sum(x * y for x, y in zip(pp, u))
+    v = _unit([p - along * x for p, x in zip(pp, u)])
+    ca = max(-1.0, min(1.0, (a * a + d * d - b * b) / (2 * a * d)))
+    sa = math.sqrt(1 - ca * ca)
+    joint = [r + a * (ca * x + sa * y) for r, x, y in zip(R, u, v)]
+    goal = [r + d * x for r, x in zip(R, u)]
+    y_ax = _unit([j - r for j, r in zip(joint, R)])
+    inside = [g - r for g, r in zip(goal, R)]
+    k = sum(x * y for x, y in zip(inside, y_ax))
+    z_ax = _unit([c - k * y for c, y in zip(inside, y_ax)])
+    x_ax = _cross(y_ax, z_ax)
+    parent = sk[upper]["parent"]
+    upper_q = _q_from_axes(x_ax, y_ax, z_ax)
+    local[upper] = (_qmul(_qconj(W[parent][0]), upper_q), local[upper][1])
+    fore = _unit([g - j for g, j in zip(goal, joint)])
+    bend = math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(y_ax, fore)))))
+    local[mid] = ((math.sin(bend / 2), 0.0, 0.0, math.cos(bend / 2)), local[mid][1])
+    W.update(_skeleton_world(sk, local))
+    local[end] = (_qmul(_qconj(W[sk[end]["parent"]][0]), end_q), local[end][1])
+
+
+def pose_mesh(mesh, V, N, bones):
+    """V, N moved by the mesh's own bone weights to a pose ({bone number: (q, t)} in the room, pose_skeleton):
+    each point goes into each of its bones' space by the mesh's bind pose, then out to where that bone is now,
+    mixed by its weights. Unchanged without bone data."""
+    sk = skin(mesh)
+    if not sk:
+        return V, N
+    weights = sk[0]
+    joints = mesh._g["joints"]
+    have_n = N is not None and len(N) == len(V)
+    V2, N2 = [], []
+    for i, p in enumerate(V):
+        acc, nacc, tot = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 0.0
+        for b, w in (weights[i] if i < len(weights) else []):
+            if b >= len(joints) or b not in bones:
+                continue
+            bq, bt = joints[b]
+            wq, wt = bones[b]
+            pb = [c + e for c, e in zip(_qrot(bq, p), bt)]          # into the bone (mesh -> bone, the bind pose)
+            q = [c + e for c, e in zip(_qrot(wq, pb), wt)]          # out to where the bone is now
+            for k in range(3):
+                acc[k] += w * q[k]
+            if have_n:
+                m = _qrot(wq, _qrot(bq, N[i]))
+                for k in range(3):
+                    nacc[k] += w * m[k]
+            tot += w
+        if tot <= 0:
+            V2.append(list(p)); N2.append(list(N[i]) if have_n else None); continue
+        V2.append([c / tot for c in acc])
+        if have_n:
+            N2.append(_unit(nacc))
+    return V2, (N2 if have_n else N)
+
+
+
+class BodyPose(dict):
+    """A whole-body pose, {bone number: (q, t)} (pose_skeleton), passed where a head pose goes: turn_head and the
+    outfits then move every bone. Its key names it in caches."""
+
+    def __init__(self, bones, key):
+        super().__init__(bones)
+        self.key = key
+
+    def __repr__(self):
+        return "BodyPose(%s)" % self.key
+
+
+# The body poses offered in the bigger view's Whole body: (key, label, the game's animations to try, {a} the age
+# letter: a adult and young adult, e elder, t teen, c child, p toddler; {s} f or m). The first that reads and whose
+# hands and feet reach their targets on this age's skeleton (within 2 cm) is used; one that doesn't isn't offered.
+# The still poses (Standing, the photo poses) are held as they are; the Create-a-Sim stances are loops that start
+# from plain standing and move into the stance (the hands handing over from their standing targets to the arms'
+# own keys), so they're held halfway through, where the stance is formed. The photo poses are the game's own
+# "UI poses" (used for its pictures of Sims), without the vampire, werewolf and zombie ones.
+STANCES = [("stand", "Standing", ["{a}-pose-neutral-stand-cas", "{a}-pose-neutral-stand"]),
+           ("relaxed", "Relaxed", ["{a}-cas-idle-breathe-{s}", "{a}-cas-idle-breathe", "{a}-cas-idle-breatheloop50"]),
+           ("neat", "Neat", ["{a}-cas-idle-neat-{s}", "{a}-cas-idle-neat"]),
+           ("nice", "Nice", ["{a}-cas-idle-nice-{s}", "{a}-cas-idle-nice"]),
+           ("shy", "Shy", ["{a}-cas-idle-shy-{s}", "{a}-cas-idle-shy"]),
+           ("serious", "Serious", ["{a}-cas-idle-serious-{s}", "{a}-cas-idle-serious"]),
+           ("lazy", "Lazy", ["{a}-cas-idle-lazy-{s}", "{a}-cas-idle-lazy"]),
+           ("sloppy", "Sloppy", ["{a}-cas-idle-sloppy-{s}", "{a}-cas-idle-sloppy"]),
+           ("mean", "Mean", ["{a}-cas-idle-mean-{s}", "{a}-cas-idle-mean"]),
+           ("active", "Active", ["{a}-cas-idle-active-{s}", "{a}-cas-idle-active"])] +           [("photo%d" % k, "Photo pose %d" % k, ["{a}-uipose-{s}%02d" % k]) for k in range(1, 9)]
+STANCE_KEYS = [k for k, _, _ in STANCES]
+AGE_LETTER = {0: "p", 1: "c", 2: "t", 3: "a", 4: "e"}
+
+
+def _stance_moment(anim):
+    """The moment of a Create-a-Sim stance loop to hold: halfway through if it can be, else the nearest quarter or
+    eighth, where neither hand is held by its second target (handcontrol1: its values only make sense against
+    something the game attaches it to while playing, which isn't known here; the first target and the arms' own
+    keys are). None if there's no such moment."""
+    n = anim["ticks"]
+    for f in (0.5, 0.375, 0.625, 0.25, 0.75, 0.125, 0.875):
+        t = n * f
+        if all(_key_at(anim["ik"][w], t) < 0.5 for w in ("l_handcontrol1_a", "r_handcontrol1_a") if w in anim["ik"]):
+            return t
+    return None
+
+
+def stance_reaches(sk, anim, bones, within=0.02, tick=0.0):
+    """Do the hands and feet of a pose (pose_skeleton) reach the targets the animation gives them, within `within`
+    metres? (Not when the Sim is raised or crouched further than its arms and legs reach, e.g. a child standing
+    on a step for a family picture: such a pose isn't offered rather than drawn with floating feet.)"""
+    num = {n: b["bone"] for n, b in sk.items()}
+    for end, goal in (("l_hand", "l_handcontrol0"), ("r_hand", "r_handcontrol0"), ("l_foot", "l_foot_ikctr"), ("r_foot", "r_foot_ikctr")):
+        ch = anim["bones"].get(goal) or {}
+        weight = anim["ik"].get(goal + "_a")
+        if "pos" not in ch or num.get(end) not in bones or (weight and _key_at(weight, tick) < 0.5):
+            continue
+        if math.dist(bones[num[end]][1], [_key_at(k, tick) for k in ch["pos"]]) > within:
+            return False
+    return True
 
 
 def _layer_order(name):
@@ -2573,6 +3018,91 @@ class Planner:
             cache[key] = [k for _, k in sorted(out)]
         return cache[key]
 
+    # -- body poses (the bigger view's Whole body; see pose_skeleton)
+    def _body_files(self):
+        """{name: (package, offset, size, compressed)} of the game's Sim skeletons and the animations STANCES may
+        use, found once (in the Sims3D packages, where expressions() finds the faces' animations)."""
+        if self.__dict__.get("_bfiles") is None:
+            want = re.compile(r"^[pctae]-(pose-neutral-stand|cas-idle-|uipose-)")
+            skels = set(SKELETONS.values())
+            out = {}
+            for p in self.install.idx["pkgs"]:
+                if not os.path.basename(p).lower().startswith("sims0"):
+                    continue
+                try:
+                    entries = _package_index(p)
+                    with safefile.open_shared(p) as fh:
+                        total = os.fstat(fh.fileno()).st_size
+                        for t, g, i, i2, off, size, comp in entries:
+                            if t not in (T_ANIM, T_CRES) or size > 1 << 20:
+                                continue
+                            name = _sgname(_read_from(fh, off, size, comp, limit=200 if t == T_ANIM else 5000, total=total))
+                            if name and (want.match(name) if t == T_ANIM else name in skels):
+                                out.setdefault(name, (p, off, size, comp))
+                except (OSError, ValueError, struct.error):
+                    continue
+            self._bfiles = out
+        return self._bfiles
+
+    def _body_res(self, name, reader):
+        """A skeleton or animation read once (reader: read_skeleton or read_anim), or None if it can't be."""
+        cache = self.__dict__.setdefault("_bres", {})
+        if name not in cache:
+            loc = self._body_files().get(name)
+            try:
+                cache[name] = reader(read_res(*loc)) if loc else None
+            except (OSError, ValueError) as e:
+                log.info("3D faces: %s can't be used for a body pose: %s", name, e)
+                cache[name] = None
+        return cache[name]
+
+    def _stance(self, age, sex, key):
+        """A body pose (BodyPose) for this age and sex, with the head pose chosen added, or None if the game has no
+        animation for it that reads and reaches (see STANCES)."""
+        cache = self.__dict__.setdefault("_stances", {})
+        head = self.__dict__.get("_head_turns")
+        ck = (age, sex, key, repr(head))
+        if ck not in cache:
+            cache[ck] = None
+            sk = self._body_res(SKELETONS.get(age, "auskel_cres"), read_skeleton)
+            entry = next((x for x in STANCES if x[0] == key), None)
+            for pattern in (entry[2] if entry and sk else []):
+                name = pattern.format(a=AGE_LETTER.get(age, "a"), s=sex) + "_anim"
+                an = self._body_res(name, read_anim)
+                if not an:
+                    continue
+                tick = _stance_moment(an) if "-cas-idle-" in name else 0.0
+                if tick is None:
+                    continue
+                try:
+                    bones = pose_skeleton(sk, an, tick, head)
+                except (KeyError, ValueError, ZeroDivisionError) as e:
+                    log.info("3D faces: %s can't be used for a body pose: %s", name, e)
+                    continue
+                if stance_reaches(sk, an, bones, tick=tick):
+                    cache[ck] = BodyPose(bones, "%s/%d/%s" % (name, age, repr(head)))
+                    break
+        return cache[ck]
+
+    def stances(self, age, sex):
+        """The body poses offered for this age and sex (STANCE_KEYS that work)."""
+        return [k for k in STANCE_KEYS if self._stance(age, sex, k)]
+
+    def _pose_turns(self, age, sex, info=None):
+        """What a face of this age and sex is turned by: in Whole body the body pose asked for (else Standing),
+        with the head pose on top; otherwise the head pose alone, as always. info (a dict) is told the pose used
+        and the ones offered."""
+        if not self.__dict__.get("_whole"):
+            return self.__dict__.get("_turns")   # (exactly as always)
+        head = self.__dict__.get("_head_turns")
+        want = self.__dict__.get("_stance_key") or "stand"
+        pose = self._stance(age, sex, want)
+        used = want if pose else "stand"
+        pose = pose or self._stance(age, sex, "stand")
+        if info is not None and pose:
+            info["stance"], info["stances"] = used, self.stances(age, sex)
+        return pose or head
+
     def bottom_for(self, top_key, age, sex):
         """A bottom (trousers, skirt, shoes: catalog outfit 16) to go with a top in the whole body, as
         Create-a-Sim would offer it: same age and sex, sharing one of the top's categories (everyday, formal...),
@@ -2711,8 +3241,11 @@ class Planner:
         mesh = self._mesh(names[0]) if names else None
         if not mesh or not mesh.v or not mesh.uv:
             return None
-        V, Nm = posed(mesh)   # arms down, as Sims stand in the game, then cut off below the chest
-        V, Nm = turn_head(mesh, V, Nm, turns)   # a head pose turns the outfit's neck with it
+        if isinstance(turns, BodyPose):   # Whole body: the game's own pose, every bone
+            V, Nm = pose_mesh(mesh, mesh.v, mesh.n, turns)
+        else:
+            V, Nm = posed(mesh)   # arms down, as Sims stand in the game, then cut off below the chest
+            V, Nm = turn_head(mesh, V, Nm, turns)   # a head pose turns the outfit's neck with it
         first = next(iter(mats.values()))
         by_mat, at = {}, 0
         for gname, n in zip(mesh.groups, mesh.group_sizes):
@@ -2737,28 +3270,28 @@ class Planner:
 
     # -- children
     def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None, outfit="everyday", oseed=0, pose="",
-                 carrier=None, pin="", twins=False, copy_of=None, whole=False):
+                 carrier=None, pin="", twins=False, copy_of=None, whole=False, stance=""):
         """The children (and their parents beside them). whole: every outfit head to toe, for the bigger view's
         Whole body (the same children and outfits; see body)."""
         # one family at a time: two quick clicks never build the same caches at once or share the progress bar
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
-                self._turns = self.head_poses().get(pose) if pose else None
-                self._whole = bool(whole)
+                self._turns = self._head_turns = self.head_poses().get(pose) if pose else None
+                self._whole, self._stance_key = bool(whole), stance if stance in STANCE_KEYS else ""
                 return self._children(file_a, file_b, genes_a, genes_b, seed, sex, style, outfit, oseed, carrier, pin, twins,
                                       copy_of)
             finally:
                 self.job = None
                 self._whole = False
 
-    def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose="", whole=False):
+    def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose="", whole=False, stance=""):
         """One adult or elder Sim's own face as the game saved it, for the 3D Faces view: made by the same code as
         the parents beside the Baby Planner's children (_parent_face), so it looks the same in both places.
         whole: their outfit head to toe (see children)."""
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
-                self._turns = self.head_poses().get(pose) if pose else None
-                self._whole = bool(whole)
+                self._turns = self._head_turns = self.head_poses().get(pose) if pose else None
+                self._whole, self._stance_key = bool(whole), stance if stance in STANCE_KEYS else ""
                 self.job = {"pct": 5, "text": "Reading the game's 3D files"}
                 game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(charfile)))))
                 self.install.ready(os.path.join(game, "Downloads"))
@@ -2948,6 +3481,8 @@ class Planner:
             fp = "af" if fp == "tf" else fp       # the game has no teen-girl skin; it uses the adult one
             hcol = "grey" if age == 4 else colour
             names = ["%sface-s%d" % (fp, tone), "uuface-eye-" + eye_tex, "uuface-brow%s-%s" % (brow, hcol)]
+            pose_info = {}
+            self._turns = self._pose_turns(age, sex, pose_info)   # (Whole body: this age's body pose)
             N = face_normals(href, V, self._keep_normals(rig, age, sex01))
             try:
                 Vp, Np = turn_head(href, V, N, self.__dict__.get("_turns"))
@@ -2957,8 +3492,8 @@ class Planner:
                 morph = face_morphs(href, V, self.__dict__.get("_turns"))
             except Exception:  # noqa: BLE001
                 morph = None
-            stage = {"age": label, "face": dict(mesh_json(Vp, href.uv, href.t, Np), morph=morph),
-                     "tex": self._layers(names), "hair": None}
+            stage = dict({"age": label, "face": dict(mesh_json(Vp, href.uv, href.t, Np), morph=morph),
+                          "tex": self._layers(names), "hair": None}, **pose_info)
             for part in plan.get(age, [])[:12]:
                 try:
                     stage["hair"] = self._hair_entry(self.hair_names()[part], part, scalp=scalp_texture(age, sex, tone))
@@ -2975,6 +3510,8 @@ class Planner:
                 if stage["body"]:
                     break
             stages.append(stage)
+        if self.__dict__.get("_whole"):
+            self._turns = self.__dict__.get("_head_turns")
         # as a baby: every newborn has the same plain baby head in the game, so only its colours tell babies apart
         baby_look = {"skin": [skin_name, self._swatch("%sface-s%d" % (HEAD_PFX[5], tone))],
                      "eyes": [eye_name, self._swatch("uuface-eye-" + eye_tex, eye=True)]}
@@ -3082,6 +3619,8 @@ class Planner:
             names = list(P["tex"] or ["a%sface-s3" % sex, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
             # an elder's saved face is the elder one (wrinkled skin, grey brows): grey hair to match, as in the game
             age = 4 if bare(names[0])[:2] in ("ef", "em") else 3
+            pose_info = {}
+            self._turns = self._pose_turns(age, sex, pose_info)   # (Whole body: their body pose)
             href = (rig or {}).get("heads", {}).get((age, sex)) or self.model.head(age, sex)
             V = self._shape(P, age, 1 if sex == "f" else 0, rig) if rig else None
             if not V or len(V) != len(href.v):
@@ -3152,9 +3691,13 @@ class Planner:
                 if entry["body"]:
                     entry["body"]["own"] = okey in keys[:2]
                     break
+            entry.update(pose_info)
             return entry
         except Exception:  # noqa: BLE001 - the children still show without their parents
             return None
+        finally:
+            if self.__dict__.get("_whole"):
+                self._turns = self.__dict__.get("_head_turns")
 
 
 def _mend_shapes(shapes, rig, charfile=""):
