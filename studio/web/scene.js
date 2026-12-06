@@ -282,7 +282,9 @@
   }
   // each Sim or piece in the view by who it is and which drawing it has (two sofas share a drawing, not a slot)
   let uidN = 0;
-  const uid = o => (o.rec?.guid ? "sim" + o.rec.guid + "@" + (o.rec.age || "") : (o.uid ||= ++uidN)) + ":" + stageId(o.stage);   // (a Sim by who they are: Undo keeps their drawing)
+  const uid = (o, n = 0) => (o.rec?.guid ? "sim" + o.rec.guid + "@" + (o.rec.age || "") + "#" + n : (o.uid ||= ++uidN)) + ":" + stageId(o.stage);
+  // (each copy of the same Sim at the same age its own slot: the second such copy is #1, and so on)
+  const uids = list => { const seen = new Map(); return list.map(o => { const k = o.rec?.guid ? o.rec.guid + "@" + (o.rec.age || "") : ""; const n = seen.get(k) || 0; seen.set(k, n + 1); return uid(o, k ? n : 0); }); };   // (a Sim by who they are: Undo keeps their drawing)
   function build() {
     const have = shown(), its = shownItems(), sz = canvasSize();
     const key = [...have.map(a => stageId(a.stage)), "|", ...its.map(it => stageId(it.stage)), "|", sz.w, sz.h].join(",");
@@ -292,11 +294,11 @@
     // away; the rest stay as they are (no reload, no flicker)
     const want = [...have, ...its];
     if (S.view && S.viewSize === sz.w + "x" + sz.h && want.length && S.view.addStage) {
-      const ids = want.map(uid);
+      const ids = uids(want);
       S.viewSlots.forEach((id, k) => { if (id && !ids.includes(id)) { S.view.dropStage(k); S.viewSlots[k] = null; } });
       S.actors.forEach(a => { a.slot = undefined; }); S.items.forEach(it => { it.slot = undefined; });
-      for (const o of want) {
-        const id = uid(o);
+      for (const [w, o] of want.entries()) {
+        const id = ids[w];
         let k = S.viewSlots.indexOf(id);
         if (k < 0) { k = S.view.addStage(o.stage, o.rec.place); S.viewSlots[k] = id; }
         S.view.places[k] = o.rec.place; o.slot = k;
@@ -317,7 +319,7 @@
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows});
-    S.viewSize = sz.w + "x" + sz.h; S.viewSlots = [...have, ...its].map(uid);
+    S.viewSize = sz.w + "x" + sz.h; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     have.forEach((a, k) => { a.slot = k; });
     its.forEach((it, k) => { it.slot = have.length + k; });
@@ -557,9 +559,9 @@
 
   // ---------------------------------------------------------------- two Sims together
   const pieceFor = where => S.items.find(it => it.slots.length > 1 && it.use === (where === "sofa" ? "sit" : "bed") && !it.rec.hidden);
-  const pairsFor = (a, b) => (a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
+  const pairsFor = (a, b) => (a?.rec?.age || b?.rec?.age ? [] : a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
     && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
-  const couplesFor = (a, b) => (a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
+  const couplesFor = (a, b) => (a?.rec?.age || b?.rec?.age ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
   const frameReader = anim => {   // face3d.anim_frames: every bone's place in the room, anim.fps frames a second
     const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
     const d = new Float32Array(bytes(anim.data)), nb = anim.bones.length;
@@ -1456,7 +1458,13 @@
       if (t.id === "scLight") { await change(["bg"], () => { S.scene.light = t.value; }); draw(); return sideAndTop(); }
       if (t.id === "scAge") {
         const i = si[0];
-        await change(["s" + i], async () => { const r = simRec(i); r.age = t.value; r.stance = ""; r.with = ""; r.seat = null; act(i).pending = null; await refresh(); });
+        // (their partner in a couple pose stands normally again too: one step of Undo for both)
+        const r0 = simRec(i), mate = r0.with ? S.scene.sims.findIndex((x, k) => k !== i && x.with === r0.guid) : -1;
+        await change(["s" + i, ...(mate >= 0 ? ["s" + mate] : [])], async () => {
+          const r = simRec(i); r.age = t.value; r.stance = ""; r.with = ""; r.seat = null; act(i).pending = null;
+          if (mate >= 0) { const m = simRec(mate); m.stance = ""; m.with = ""; act(mate).pending = null; }
+          await refresh();
+        });
         return sideAndTop();
       }
       if (t.id === "scOutfit") {
@@ -1523,11 +1531,25 @@
     if (kind === "family") {
       const fams = data.families.filter(f => f.household && f.members.some(g => { const s = simsByGuid().get(g); return s && f3dAble(s); }))
         .sort((a, b) => a.name.localeCompare(b.name));
-      return dialog("Add a household", fams.length ? `<ul class="sc-list">` + fams.map(f => {
+      // (G2) the legacy family's founder and each generation's heir, oldest generation first (the tracker's Legacy
+      // view: legacyAuto); those who have died can't be drawn yet and are named
+      const lg = typeof legacyAuto === "function" ? [...legacyAuto()].filter(([, v]) => v.role === "Founder" || v.role === "Heir").sort((a, b) => a[1].gen - b[1].gen) : [];
+      const lgSims = lg.map(([g]) => simsByGuid().get(g)).filter(Boolean), lgAble = lgSims.filter(f3dAble), lgGone = lgSims.filter(x => !f3dAble(x));
+      const legacyRow = lgAble.length ? `<li class="sc-row"><div><b>A legacy line-up</b><small>${esc(lgAble.map(x => x.first).join(", "))}, founder first`
+        + `${lgGone.length ? `; ${esc(lgGone.map(x => x.first).join(", "))} can't be drawn (they've died)` : ""}</small></div>`
+        + `<button type="button" class="btn small primary" data-sc-legacy="${lgAble.map(x => x.guid).join(",")}">Add</button></li>` : "";
+      return dialog("Add a household", fams.length || legacyRow ? `<ul class="sc-list">` + legacyRow + fams.map(f => {
         const ms = f.members.map(g => simsByGuid().get(g)).filter(s => s && f3dAble(s));
         return `<li class="sc-row"><div><b>${esc(f.name)}</b><small>${esc(ms.map(s => s.first).join(", "))}</small></div><button type="button" class="btn small primary" data-sc-fam="${ms.map(s => s.guid).join(",")}">Add</button></li>`;
       }).join("") + `</ul>` : `<p class="hint">No households with Sims who can be drawn.</p>`, box => {
         box.querySelectorAll("[data-sc-fam]").forEach(b => b.onclick = () => { closeDialog(); addSims(b.dataset.scFam.split(",")); });
+        box.querySelector("[data-sc-legacy]") && (box.querySelector("[data-sc-legacy]").onclick = async () => {
+          const gs = box.querySelector("[data-sc-legacy]").dataset.scLegacy.split(","); closeDialog();
+          await addSims(gs);
+          S.sel = gs.map(g => S.scene.sims.findIndex(r => r.guid === g && !r.age)).filter(i => i >= 0).map(i => "s" + i);
+          if (S.sel.length > 1) await arrange("row");
+          S.sel = []; render(); fit();
+        });
       });
     }
     const able = data.sims.filter(f3dAble).sort((x, y) => (y.playable - x.playable) || fullName(x).localeCompare(fullName(y)));

@@ -113,8 +113,11 @@ void main() {
     canvas.width = opts.size[0]; canvas.height = opts.size[1];
     const gl = canvas.getContext("webgl2", {antialias: true, alpha: false, preserveDrawingBuffer: true});
     if (!gl) return null;
+    const gpuOK = !opts.cpuSkin && gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS) >= 480;
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-    const program = (vs, fs) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; };
+    // (the skinning arrays sized to what this card can hold: 96 bones, or 1 where skinning stays on the processor)
+    const sized = src => gpuOK ? src : src.replace("B[288]", "B[3]").replace("H[96]", "H[1]").replace("b >= 96", "b >= 1");
+    const program = (vs, fs) => { vs = sized(vs); const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; };
     let prog, loc, bgProg, bgLoc, bgBuf, bgTex = null, bgImage = null, shProg, shLoc, blurProg, blurLoc, floorProg, floorLoc;
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
@@ -137,7 +140,7 @@ void main() {
     setup();
     // (G11) skinning on the graphics card where it has room for 96 bones' matrices (WebGL 2 promises 256 vectors;
     // most cards have thousands), else on the processor as f3dView does; opts.cpuSkin asks for the processor
-    const gpu = !opts.cpuSkin && gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS) >= 340;
+    const gpu = !opts.cpuSkin && gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS) >= 480;
     const drawBackdrop = () => {
       const b = opts.backdrop?.();
       gl.useProgram(bgProg); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
@@ -351,7 +354,9 @@ void main() {
         // its square on the floor: the piece's own footprint and a little more (at least 0.6 m)
         let r = 0.3;
         for (const pt of parts) if (pt.actor === k) for (let i = 0; i < pt.pos.length; i += 3) r = Math.max(r, Math.abs(pt.pos[i]), Math.abs(pt.pos[i + 1]));
-        sh = {tex: [a[0], b[0]], fbo: [a[1], b[1]], half: Math.min(3, r * 1.25 + 0.15), dirty: true};
+        // (a Sim's square has room for arms out, lying down or a couple pose, which reach past their unposed mesh)
+        const isSim = parts.some(pt => pt.actor === k && pt.kind === "face");
+        sh = {tex: [a[0], b[0]], fbo: [a[1], b[1]], half: Math.min(3, isSim ? Math.max(1.6, r * 1.25 + 0.15) : r * 1.25 + 0.15), dirty: true};
         shadows.set(k, sh);
       }
       if (sh.dirty) {
