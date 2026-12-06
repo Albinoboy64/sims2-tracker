@@ -16,6 +16,23 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.16** (step 11, a Sim from a photo, the parts that need no game test): a photo is looked at in the page by
+  MediaPipe's Face Landmarker (the face model, 3.7 MB, Apache 2.0, in `studio\vendor\mediapipe`); 478 face points. The same
+  model is run on the game's plain head, drawn front on in software (no 3D context), which ties its points to the
+  head's own (246 of them to 158 head points for an adult woman). The photo's points are laid on the head's (Horn's
+  method) and the difference becomes moves of the head's points, which Create-a-Sim's own 54 sliders (the tracker's
+  face basis: the game's `uumod` shapes; fat, teeth, eyelashes, pinch and neck left out) are fitted to, each held within
+  -1..1 (`photo_fit`). Checked by fitting faces drawn from known sliders: a plain head gives every slider 0; the pose
+  model sees about half of a face's shape change (face length fully, nose size about 40%, jaw width hardly), so the
+  fit is made 1.5 times as strong by default (How closely to follow the photo, 50-200%); mouth width, chin height,
+  face length and nose size come back in the right direction, jaw width and eye size only faintly. A Sim-style
+  likeness, not a portrait. Skin tone (four game tones, by the cheeks' and forehead's brightness), eye colour (the
+  middle of each iris) and hair colour (above the forehead) are read from the photo and can be changed; brows chosen.
+  Kept in My photo Sims (`<data>\studio\photosims.json`: sliders and colours only, the photo isn't kept), drawn by the same code
+  as Babies' parents from a made-up parent record (no save file), and added to Scene from Add a Sim, at any life
+  stage, with furniture poses and moves; Change their face and colours on the right. Not built yet, as each needs a
+  game test first (the plan's gates G-b to G-f): a face template or saved Sim the game can open, babies from photo Sims,
+  hair and clothes matched to the photo.
 - **0.15** (step 10, copy movement from a video): a video file (or a direct link to an MP4 or WebM file, fetched by
   the tracker only on the Get it button: public addresses only, checked again on each redirect, 200 MB at most; sites
   such as YouTube are refused with a note to save the video and choose the file) is looked at in the page by
@@ -229,6 +246,9 @@ once they exist.
 - Pets: only the front paws have handles (the back legs have an extra knee that the two-joint reach doesn't
   handle); every joint can still be turned on its own.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) isn't traced yet.
+- A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one front photo only (no
+  side photo yet); glasses, beards and make-up aren't read. An elder's face is drawn on the adult head with elder
+  skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game.
 - Movement from a video: hands keep their own turn (wrists don't follow the person's), the feet don't slide across
   the floor (the Sim stays where it stands, turning on the spot), and fingers and face aren't copied. A video copied
   in an earlier visit doesn't play beside the Sim (videos aren't kept with the scene). Fast spins can confuse which

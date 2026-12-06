@@ -256,6 +256,7 @@
     const r = a.rec;
     a.busy = true; a.err = "";
     if (r.kid) return loadKid(a);
+    if (r.photo) return loadPhoto(a);
     if (!a.sim) { a.sim = whoOf(r.guid); }
     if (!a.sim || !sceneAble(a.sim)) {
       a.busy = false; a.stage = null; a.sk = null;
@@ -897,7 +898,7 @@
       for (const k of missing) {
         const n = AGES.indexOf(k) - at;   // (+x is to the left as you look: younger ones to the left)
         const rec = {guid: r.guid, name: r.name, stance: "", with: "", expr: "", hands: "", seat: null, age: k === own ? "" : k,
-                     place: {x: r.place.x - Math.cos(t) * n * GAP, y: r.place.y - Math.sin(t) * n * GAP, turn: t}, pose: null, hidden: false, locked: false, ghost: r.ghost || ""};
+                     place: {x: r.place.x - Math.cos(t) * n * GAP, y: r.place.y - Math.sin(t) * n * GAP, turn: t}, pose: null, hidden: false, locked: false, ghost: r.ghost || "", ...(r.photo ? {photo: r.photo} : {})};
         S.scene.sims.push(rec); S.actors.push(newActor(rec));
       }
       await refresh();
@@ -1868,6 +1869,353 @@
     return bufs;
   }
 
+  // ---------------------------------------------------------------- A Sim from a photo (step 11)
+  // MediaPipe's Face Landmarker finds 478 face points in the photo, in the page (the photo isn't kept or sent). The
+  // same model finds them on the game's plain head, drawn here front on, which ties each point to a point of the
+  // head; the tracker then fits Create-a-Sim's own sliders, within their ranges, so the head moves as the photo's face
+  // differs from it. Colours are read from the photo and can be changed. Nothing is written to the game.
+  const PH = {lm: null, lmP: null, maps: new Map(), sims: null};
+  const faceModelOnce = () => (PH.lmP ||= faceModel().then(m => (PH.lm = m), e => { PH.lmP = null; throw e; }));   // (one, however many ask at once)
+  function faceModelClose() { try { PH.lm?.close(); } catch {} PH.lm = null; PH.lmP = null; }
+  const TONES = [[1, "Light"], [2, "Medium"], [3, "Tan"], [4, "Dark"]];
+  const EYES = [["dkbrown", "Dark brown"], ["dkblue", "Dark blue"], ["ltblue", "Light blue"], ["green", "Green"], ["gray", "Grey"]];
+  const HAIRS = [["black", "Black"], ["brown", "Brown"], ["blond", "Blond"], ["red", "Red"]];
+  const BROWS = [["combed", "Combed"], ["bushy", "Bushy"], ["tweased", "Thin"]];
+  const SLIDER_GROUPS = [["head", "Head", /^(face|forehead|cheeks|chkbones)/], ["brow", "Brows", /^brow/], ["eyes", "Eyes", /^eye/], ["nose", "Nose", /^nose/],
+                         ["mouth", "Mouth", /^(mouth|lip)/], ["jaw", "Jaw and chin", /^(jaw|chin)/], ["ears", "Ears", /^ears/]];
+  const SLIDER_WORDS = ["chkbones", "forehead", "nostrils", "rosebud", "concave", "convex", "straight", "corners", "eyelash", "bridge", "square", "orbit", "squint",
+    "cheeks", "broad", "taper", "flare", "point", "angle", "shape", "scale", "thick", "width", "mouth", "narr", "moon", "wide", "weak", "strong", "brow", "arch", "back",
+    "fwd", "roll", "down", "chin", "ears", "only", "eyes", "face", "short", "long", "small", "nose", "thin", "flat", "turn", "jaw", "lip", "big", "fat", "out", "tip",
+    "rot", "in", "up", "z", "y", "l", "u"];
+  const WORD_SAY = {chkbones: "cheekbones", fwd: "forward", narr: "narrow", z: "depth", y: "height", l: "lower", u: "upper", rot: "turn", rosebud: "rosebud"};
+  function sliderLabel(name) {
+    let s = name.replace(/^uumod/, ""), out = [];
+    while (s) {
+      const w = SLIDER_WORDS.find(x => s.startsWith(x));
+      if (!w) { out.push(s); break; }
+      out.push(WORD_SAY[w] || w); s = s.slice(w.length);
+    }
+    const t = out.join(" ");
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  async function faceModel() {
+    const {FaceLandmarker} = await import("/studio/mp/vision_bundle.mjs");
+    return FaceLandmarker.createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
+      {baseOptions: {modelAssetPath: "/studio/mp/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 1});
+  }
+  const why = (e, dflt = "the tracker didn't answer") => lc(String(e?.message || dflt)).replace(/[.?!]+$/, "");   // (a reason after "Couldn't X: ")
+  const b64 = (s, T) => { const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)); return new T(b.buffer, 0, b.byteLength / T.BYTES_PER_ELEMENT); };
+  // a head drawn front on in software (no 3D context): its own axes, x across, y to the front, z up; each point's
+  // place in the picture, and whether it can be seen
+  async function drawHead(entry, size, opts = {}) {
+    const f = entry.face, P = b64(f.pos, Float32Array), U = b64(f.uv, Float32Array), T = b64(f.tri, f.tri32 ? Uint32Array : Uint16Array), N = f.nor ? b64(f.nor, Float32Array) : null, n = f.n;
+    const imgs = await Promise.all((entry.tex || []).map(f3dTex)), tex = imgs[0] ? f3dLayers(imgs) : null;
+    const flip = opts.back ? -1 : 1;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let v = 0; v < n; v++) { x0 = Math.min(x0, P[3 * v]); x1 = Math.max(x1, P[3 * v]); y0 = Math.min(y0, P[3 * v + 2]); y1 = Math.max(y1, P[3 * v + 2]); }
+    const S = size * 0.82 / Math.max(x1 - x0, y1 - y0), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const sx = new Float32Array(n), sy = new Float32Array(n), sz = new Float32Array(n);
+    for (let v = 0; v < n; v++) { sx[v] = size / 2 + flip * (P[3 * v] - cx) * S; sy[v] = size / 2 - (P[3 * v + 2] - cy) * S; sz[v] = flip * P[3 * v + 1]; }
+    const cv = document.createElement("canvas"); cv.width = cv.height = size;
+    const g = cv.getContext("2d"), im = g.createImageData(size, size), D = im.data, zb = new Float32Array(size * size).fill(-1e9);
+    for (let k = 0; k < D.length; k += 4) { D[k] = D[k + 1] = D[k + 2] = 150; D[k + 3] = 255; }
+    for (let t = 0; t < T.length; t += 3) {
+      const a = T[t], b = T[t + 1], c = T[t + 2];
+      const ax = sx[a], ay = sy[a], bx = sx[b], by = sy[b], qx = sx[c], qy = sy[c];
+      const area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax);
+      if (Math.abs(area) < 1e-6) continue;
+      const lx = Math.max(0, Math.floor(Math.min(ax, bx, qx))), hx = Math.min(size - 1, Math.ceil(Math.max(ax, bx, qx)));
+      const ly = Math.max(0, Math.floor(Math.min(ay, by, qy))), hy = Math.min(size - 1, Math.ceil(Math.max(ay, by, qy)));
+      for (let y = ly; y <= hy; y++) for (let x = lx; x <= hx; x++) {
+        const px = x + 0.5, py = y + 0.5;
+        const w0 = ((bx - px) * (qy - py) - (by - py) * (qx - px)) / area, w1 = ((qx - px) * (ay - py) - (qy - py) * (ax - px)) / area, w2 = 1 - w0 - w1;
+        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+        const z = w0 * sz[a] + w1 * sz[b] + w2 * sz[c], o = y * size + x;
+        if (z <= zb[o]) continue;
+        zb[o] = z;
+        let r = 200, gg = 170, bb = 150;
+        if (tex) {
+          const u = w0 * U[2 * a] + w1 * U[2 * b] + w2 * U[2 * c], vv = w0 * U[2 * a + 1] + w1 * U[2 * b + 1] + w2 * U[2 * c + 1];
+          const tx = Math.max(0, Math.min(tex.w - 1, Math.floor(u * tex.w))), ty = Math.max(0, Math.min(tex.h - 1, Math.floor((opts.vflip ? 1 - vv : vv) * tex.h))), ti = 4 * (ty * tex.w + tx);
+          r = tex.rgba[ti]; gg = tex.rgba[ti + 1]; bb = tex.rgba[ti + 2];
+        }
+        const lit = N ? 0.55 + 0.45 * Math.max(0, flip * (w0 * N[3 * a + 1] + w1 * N[3 * b + 1] + w2 * N[3 * c + 1])) : 1;
+        D[4 * o] = r * lit; D[4 * o + 1] = gg * lit; D[4 * o + 2] = bb * lit;
+      }
+    }
+    g.putImageData(im, 0, 0);
+    const seen = new Uint8Array(n);
+    for (let v = 0; v < n; v++) {
+      const x = Math.round(sx[v] - 0.5), y = Math.round(sy[v] - 0.5);
+      if (x >= 0 && y >= 0 && x < size && y < size && sz[v] >= zb[y * size + x] - 0.004) seen[v] = 1;
+    }
+    return {cv, sx, sy, sz, seen, S, flip, n};
+  }
+  const PH_SIZE = 512;
+  // which head point each of MediaPipe's face points sits on, for one sex (worked out once per visit)
+  async function headMap(sex) {
+    if (PH.maps.has(sex)) return PH.maps.get(sex);
+    const spec = {name: "", sex, fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown"};
+    const got = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify(spec))}`);
+    if (got?.error) throw new Error(got.error);
+    const lm = await faceModelOnce();
+    for (const opts of [{}, {vflip: true}, {back: true}, {back: true, vflip: true}]) {   // (the first way round the face is found)
+      const h = await drawHead(got.face, PH_SIZE, opts);
+      const r = lm.detect(h.cv), L = r.faceLandmarks?.[0];
+      if (!L) continue;
+      const vert = new Int32Array(L.length).fill(-1);
+      for (let k = 0; k < Math.min(468, L.length); k++) {
+        const px = L[k].x * PH_SIZE, py = L[k].y * PH_SIZE;
+        let best = -1, bd = 36;   // (within 6 pixels)
+        for (let v = 0; v < h.n; v++) {
+          if (!h.seen[v]) continue;
+          const d = (h.sx[v] - px) ** 2 + (h.sy[v] - py) ** 2;
+          if (d < bd) { bd = d; best = v; }
+        }
+        vert[k] = best;
+      }
+      const map = {L: L.map(p => [p.x * PH_SIZE, p.y * PH_SIZE, p.z * PH_SIZE]), vert, S: h.S, flip: h.flip, opts};
+      PH.maps.set(sex, map);
+      return map;
+    }
+    throw new Error("the face model couldn't find the face on the game's plain head");
+  }
+  // the turn, size and shift that best lays points Q on points R (Horn's method: a quaternion from the 4x4 matrix's
+  // largest eigenvector, found by repeated multiplication)
+  function lay(Q, R) {
+    const n = Q.length, mq = [0, 1, 2].map(i => Q.reduce((s, p) => s + p[i], 0) / n), mr = [0, 1, 2].map(i => R.reduce((s, p) => s + p[i], 0) / n);
+    const S3x = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (let k = 0; k < n; k++) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) S3x[i][j] += (Q[k][i] - mq[i]) * (R[k][j] - mr[j]);
+    const [[xx, xy, xz], [yx, yy, yz], [zx, zy, zz]] = S3x;
+    const Nm = [[xx + yy + zz, yz - zy, zx - xz, xy - yx], [yz - zy, xx - yy - zz, xy + yx, zx + xz], [zx - xz, xy + yx, -xx + yy - zz, yz + zy], [xy - yx, zx + xz, yz + zy, -xx - yy + zz]];
+    const q = topEigen(Nm), rot = [q[1], q[2], q[3], q[0]];   // ([x, y, z, w], as S3's)
+    let num = 0, den = 0;
+    const rq = Q.map(p => M.qrot(rot, M.sub(p, mq)));
+    for (let k = 0; k < n; k++) { num += M.dot(rq[k], M.sub(R[k], mr)); den += M.dot(rq[k], rq[k]); }
+    const s = den ? num / den : 1;
+    return rq.map(p => M.add(M.scale(p, s), mr));
+  }
+  // the eigenvector of a symmetric 4x4 matrix with the largest eigenvalue (Jacobi's method)
+  function topEigen(A0) {
+    const A = A0.map(r => r.slice()), V = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+    for (let sweep = 0; sweep < 50; sweep++) {
+      let off = 0;
+      for (let p = 0; p < 4; p++) for (let q = p + 1; q < 4; q++) off += A[p][q] * A[p][q];
+      if (off < 1e-20) break;
+      for (let p = 0; p < 4; p++) for (let q = p + 1; q < 4; q++) {
+        if (Math.abs(A[p][q]) < 1e-30) continue;
+        const th = (A[q][q] - A[p][p]) / (2 * A[p][q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+        for (let k = 0; k < 4; k++) { const akp = A[k][p], akq = A[k][q]; A[k][p] = c * akp - s * akq; A[k][q] = s * akp + c * akq; }
+        for (let k = 0; k < 4; k++) { const apk = A[p][k], aqk = A[q][k]; A[p][k] = c * apk - s * aqk; A[q][k] = s * apk + c * aqk; }
+        for (let k = 0; k < 4; k++) { const vkp = V[k][p], vkq = V[k][q]; V[k][p] = c * vkp - s * vkq; V[k][q] = s * vkp + c * vkq; }
+      }
+    }
+    const best = [0, 1, 2, 3].reduce((b, i) => (A[i][i] > A[b][b] ? i : b), 0), v = V.map(r => r[best]), m = Math.hypot(...v) || 1;
+    return v.map(x => x / m);
+  }
+  // the photo's colours at a few face points: skin (cheeks, forehead), eyes (the middle of each iris), hair (above
+  // the forehead); each matched to the nearest of the game's choices
+  function photoColours(cv, L) {
+    const g = cv.getContext("2d"), W = cv.width, H = cv.height;
+    const at = (x, y, r) => {
+      const x0 = Math.max(0, Math.round(x - r)), y0 = Math.max(0, Math.round(y - r)), w = Math.max(1, Math.min(W - x0, Math.round(2 * r))), h = Math.max(1, Math.min(H - y0, Math.round(2 * r)));
+      const d = g.getImageData(x0, y0, w, h).data, s = [0, 0, 0];
+      for (let k = 0; k < d.length; k += 4) { s[0] += d[k]; s[1] += d[k + 1]; s[2] += d[k + 2]; }
+      return s.map(v => v / (d.length / 4) / 255);
+    };
+    const P = k => [L[k].x * W, L[k].y * H], face = Math.hypot(P(10)[0] - P(152)[0], P(10)[1] - P(152)[1]);
+    const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    const skin = [50, 280, 151].map(k => at(...P(k), face * 0.03)).reduce((s, c) => s.map((v, i) => v + c[i] / 3), [0, 0, 0]);
+    const ls = lum(skin), tone = ls > 0.62 ? 1 : ls > 0.47 ? 2 : ls > 0.3 ? 3 : 4;
+    let eye = "dkbrown";
+    if (L.length > 473) {
+      const ir = Math.hypot(P(469)[0] - P(471)[0], P(469)[1] - P(471)[1]) / 2;
+      const e = [468, 473].map(k => at(...P(k), Math.max(1, ir * 0.45))).reduce((s, c) => s.map((v, i) => v + c[i] / 2), [0, 0, 0]);
+      const le = lum(e), sat = Math.max(...e) - Math.min(...e);
+      eye = e[2] > e[0] + 0.03 ? (le > 0.4 ? "ltblue" : "dkblue") : e[1] > e[0] && e[1] > e[2] ? "green" : sat < 0.06 && le > 0.3 ? "gray" : "dkbrown";
+    }
+    const top = P(10), up = [top[0], top[1] - face * 0.12];
+    const hc = at(...up, face * 0.04), lh = lum(hc), hs = Math.max(...hc) - Math.min(...hc);
+    const hair = lh < 0.16 ? "black" : hc[0] > hc[1] * 1.25 && hs > 0.15 ? "red" : lh > 0.5 && hc[2] < hc[0] * 0.85 ? "blond" : "brown";
+    return {tone, eye, hair, grey: hs < 0.07 && lh > 0.38};
+  }
+  async function photoSims(again = false) {
+    if (!PH.sims || again) { const got = await api("/api/studio/photosims"); PH.sims = got.sims || []; }
+    return PH.sims;
+  }
+  async function addPhoto(id) {
+    const ps = (await photoSims()).find(x => x.id === id);
+    if (!ps) return toast("Couldn't add that photo Sim: it isn't there any more. Try again.", true);
+    if (S.scene.sims.length >= 64) return toast("A scene holds up to 64 Sims.", true);
+    await change(["sims"], async () => {
+      const rec = {guid: id, name: ps.name, stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false, photo: id};
+      S.scene.sims.push(rec); S.actors.push(newActor(rec));
+      await refresh();
+    });
+    S.sel = ["s" + (S.scene.sims.length - 1)];
+    if (S.scene.sims.length === 1) { render(); fit(); }
+    sideAndTop();
+  }
+  async function loadPhoto(a) {
+    const r = a.rec;
+    try {
+      const q = new URLSearchParams({hood: S.scene.hood, id: r.photo, outfit: r.outfit || "everyday", oseed: r.oseed || 0, age: r.age || "Adult"});
+      if (r.stance && !/^(c-|o-|u-)/.test(r.stance)) q.set("stance", r.stance);
+      try { await ready3d(); } catch (e) { throw new Error(e.message || "the game's 3D files aren't read yet"); }
+      const ck = `photo|${q}`, got = stageCache.get(ck) || await api(`/api/studio/photo/face.json?${q}`);
+      if (got?.error) throw new Error(got.error);
+      if (!got?.face?.studio) throw new Error("its skeleton couldn't be read");
+      stageCache.delete(ck); stageCache.set(ck, got);
+      const ps = (await photoSims()).find(x => x.id === r.photo);
+      if (got.portrait?.lights?.length) F3D_LOOK = got.portrait;
+      if (got.expressions && Object.keys(got.expressions).length) S.expressions = got.expressions;
+      a.sim = {guid: r.guid, first: ps?.name || r.name || "A photo Sim", last: "", age: "Adult", gender: ps?.sex === "m" ? "Male" : "Female", photo: true};
+      r.name = a.sim.first;
+      a.stage = got.face; a.start = got.face.studio; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      applyPending(a);
+    } catch (e) {
+      const w = why(e);
+      a.err = `Couldn't put ${r.name || "this photo Sim"} in the scene: ${w}.${/isn.t there any more/.test(w) ? " They were removed from My photo Sims." : " Try again."}`;
+    }
+    a.busy = false;
+  }
+  // the dialog: a photo, then the face fitted to it beside it, its colours and sliders to change, then Save
+  function photoDialog(edit = null) {
+    const ph = {run: 0, spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: 1.5, raw: null, id: edit?.id || null, n: 0};   // (1.5: the pose model sees only about half a face's shape, checked by fitting faces drawn from known sliders)
+    dialog(edit ? `Change ${esc(edit.name)}` : "A Sim from a photo",
+      (edit ? "" : `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhFile">Choose a photo…</button>`
+        + field("Sex", `<select id="scPhSex"><option value="f">Female</option><option value="m">Male</option></select>`) + `</div>`
+        + `<input type="file" id="scPhIn" accept="image/png, image/jpeg, image/webp" hidden>`
+        + `<p class="hint">A clear photo, face on, works best; it isn't kept, only the face's slider amounts and colours are.</p>`)
+      + `<div class="sc-phview"><canvas id="scPhPhoto" aria-label="The photo"${edit ? " hidden" : ""}></canvas><canvas id="scPhSim" aria-label="The Sim's face"></canvas></div>`
+      + `<p class="hint" id="scPhProg" aria-live="polite"></p><div id="scPhSet"></div>`, box => {
+      const prog = box.querySelector("#scPhProg"), set = box.querySelector("#scPhSet"), simCv = box.querySelector("#scPhSim");
+      const show = async () => {   // (the fitted face, drawn front on beside the photo)
+        const n = ++ph.n;
+        try {
+          const got = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify(ph.spec))}`);
+          if (got?.error) throw new Error(got.error);
+          const map = PH.maps.get(ph.spec.sex) || {opts: {}};
+          const h = await drawHead(got.face, 360, map.opts);
+          if (n !== ph.n || !box.isConnected) return;
+          simCv.width = simCv.height = 360; simCv.getContext("2d").drawImage(h.cv, 0, 0);
+        } catch (e) { if (n === ph.n) prog.textContent = `Couldn't draw the face: ${lc(String(e.message || "the tracker didn't answer")).replace(/\.$/, "")}. Try again.`; }
+      };
+      let showT = 0;
+      const later = () => { clearTimeout(showT); showT = setTimeout(show, 250); };
+      const settings = () => {
+        const sp = ph.spec, opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${t}</option>`).join("");
+        const grp = store.get("scPhGroup", "nose"), names = Object.keys(S.photoSliders || {});
+        set.innerHTML = field("Name", `<input type="text" id="scPhName" maxlength="60" value="${esc(sp.name)}">`)
+          + `<div class="sc-mvrow">${field("Skin", `<select id="scPhTone">${opt(TONES, sp.tone)}</select>`)}${field("Eyes", `<select id="scPhEye">${opt(EYES, sp.eye)}</select>`)}`
+          + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hair)}</select>`)}${field("Brows", `<select id="scPhBrow">${opt(BROWS, sp.brow)}</select>`)}</div>`
+          + (ph.L ? field("How closely to follow the photo", `<input type="range" id="scPhStrength" min="50" max="200" step="10" value="${Math.round(ph.strength * 100)}">`) : "")
+          + `<div class="sc-seg" role="group" aria-label="Face sliders">${SLIDER_GROUPS.map(([k, t]) => `<button type="button" class="chip-btn${k === grp ? " on" : ""}" data-ph-grp="${k}" aria-pressed="${k === grp}">${t}</button>`).join("")}</div>`
+          + `<div class="sc-phsliders">${names.filter(n => (SLIDER_GROUPS.find(g => g[0] === grp)?.[2] || /x^/).test(n.replace(/^uumod/, ""))).map(n =>
+              field(esc(sliderLabel(n)), `<input type="range" min="-100" max="100" step="5" data-ph-slider="${n}" value="${Math.round(100 * (sp.fit[n] || 0))}">`)).join("")}</div>`
+          + `<div class="sc-dlg-end">${ph.id ? `<button type="button" class="btn" id="scPhDel">Remove from My photo Sims</button>` : ""}<button type="button" class="btn primary" id="scPhSave">${ph.id ? "Save" : "Save and add to the scene"}</button></div>`;
+      };
+      const fitNow = async (n = ph.run) => {
+        const sex = ph.spec.sex, spec = ph.spec, map = await headMap(sex);
+        if (n !== ph.run) return;
+        const pairs = [];
+        for (let k = 0; k < Math.min(468, ph.L.length); k++) if (map.vert[k] >= 0) pairs.push(k);
+        if (pairs.length < 40) throw new Error("too few face points matched");
+        const Q = pairs.map(k => [ph.L[k].x * ph.cv.width, ph.L[k].y * ph.cv.height, ph.L[k].z * ph.cv.width]), R = pairs.map(k => map.L[k]);
+        const laid = lay(Q, R), by = new Map();
+        pairs.forEach((k, j) => {   // (in the head's own units and axes; several face points on one head point: their average)
+          const d = [(laid[j][0] - R[j][0]) / map.S * map.flip, -(laid[j][2] - R[j][2]) / map.S * map.flip, -(laid[j][1] - R[j][1]) / map.S], v = map.vert[k];
+          const was = by.get(v) || [0, 0, 0, 0];
+          by.set(v, [was[0] + d[0], was[1] + d[1], was[2] + d[2], was[3] + 1]);
+        });
+        const rows = [...by.keys()], d = rows.map(v => { const s = by.get(v); return [s[0] / s[3], s[1] / s[3], s[2] / s[3]].map(x => Math.max(-0.99, Math.min(0.99, x))); });
+        const got = await api("/api/studio/photo/fit", {sex, rows, d, wz: 0.3, strength: ph.strength});
+        if (got?.error) throw new Error(got.error);
+        if (n === ph.run) spec.fit = got.fit || {};
+      };
+      const run = async () => {
+        if (!ph.cv) return;
+        const n = ++ph.run;
+        prog.textContent = "Finding the face (the first time takes a few seconds)…";
+        try {
+          const lm = await faceModelOnce();
+          if (n !== ph.run) return;
+          ph.L = lm.detect(ph.cv).faceLandmarks?.[0] || null;
+          if (!ph.L) { prog.textContent = "Couldn't find a face in that photo: none is clear enough. Try another, face on."; return; }
+          const sex = box.querySelector("#scPhSex")?.value || "f", col = photoColours(ph.cv, ph.L);
+          ph.spec = {name: ph.spec?.name || ph.raw || "A photo Sim", sex, fit: {}, tone: col.tone, eye: col.eye, brow: "combed", hair: col.hair};
+          prog.textContent = "Fitting the game's face sliders…";
+          await fitNow(n);
+          if (n !== ph.run) return;
+          prog.textContent = col.grey ? "Done. The hair looks grey: put them in the scene as an elder for grey hair." : "Done. Change anything below.";
+          settings(); show();
+        } catch (e) { if (n === ph.run) prog.textContent = `Couldn't make the face: ${why(e, "the face model didn't start")}. Try again.`; console.warn("photo Sim:", e); }
+      };
+      const fin = box.querySelector("#scPhIn");
+      box.querySelector("#scPhFile")?.addEventListener("click", () => fin.click());
+      fin?.addEventListener("change", async () => {
+        const f = fin.files[0]; fin.value = "";
+        if (!f) return;
+        if (f.size > 25e6) return toast("Couldn't use that photo: it's bigger than 25 MB. Try a smaller one.", true);
+        let bmp;
+        try { bmp = await createImageBitmap(f); } catch { return toast("Couldn't use that photo: this window can't open it. Try a JPG or PNG.", true); }
+        const k = Math.min(1, 1024 / Math.max(bmp.width, bmp.height)), cv = box.querySelector("#scPhPhoto");
+        cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+        cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close?.();
+        ph.cv = cv; ph.raw = f.name.replace(/\.[^.]+$/, "").slice(0, 60);
+        run();
+      });
+      box.querySelector("#scPhSex")?.addEventListener("change", run);
+      set.addEventListener("input", e => {
+        const t = e.target;
+        if (t.dataset.phSlider) { ph.spec.fit[t.dataset.phSlider] = +t.value / 100; later(); }
+      });
+      set.addEventListener("change", async e => {
+        const t = e.target, sp = ph.spec;
+        if (t.id === "scPhName") sp.name = t.value.trim().slice(0, 60) || "A photo Sim";
+        if (t.id === "scPhTone") { sp.tone = +t.value; show(); }
+        if (t.id === "scPhEye") { sp.eye = t.value; show(); }
+        if (t.id === "scPhHair") { sp.hair = t.value; show(); }
+        if (t.id === "scPhBrow") { sp.brow = t.value; show(); }
+        if (t.id === "scPhStrength") { ph.strength = +t.value / 100; const n = ++ph.run; prog.textContent = "Fitting the game's face sliders…"; try { await fitNow(n); if (n !== ph.run) return; prog.textContent = "Done."; settings(); show(); } catch (er) { if (n === ph.run) prog.textContent = `Couldn't fit the face: ${why(er)}. Try again.`; } }
+      });
+      set.addEventListener("click", async e => {
+        const g = e.target.closest("[data-ph-grp]");
+        if (g) { store.set("scPhGroup", g.dataset.phGrp); settings(); return; }
+        if (e.target.closest("#scPhDel")) {
+          let got;
+          try { got = await api("/api/studio/photosim/delete", {id: ph.id}); } catch (er) { return toast(`Couldn't remove them: ${why(er)}. Try again.`, true); }
+          PH.sims = null; closeDialog();
+          toast("Removed from My photo Sims", false, 0, {action: {label: "Undo", run: async () => {
+            try { await api("/api/studio/photosim", {sim: got.was, id: got.was.id}); PH.sims = null; S.actors.forEach(a => { if (a.rec.photo === got.was.id) { a.loaded = ""; a.err = ""; } }); await refresh(); render(); sideAndTop(); }
+            catch (er) { toast(`Couldn't put them back: ${why(er)}. Try again.`, true); }
+          }}});
+          for (const k of [...stageCache.keys()]) if (k.startsWith("photo|")) stageCache.delete(k);
+          S.actors.forEach(a => { if (a.rec.photo === ph.id) { a.loaded = ""; a.stage = null; a.sk = null; } });
+          await refresh(); render(); return sideAndTop();
+        }
+        if (e.target.closest("#scPhSave")) {
+          const sp = ph.spec;
+          sp.name = (box.querySelector("#scPhName")?.value || sp.name).trim().slice(0, 60) || "A photo Sim";
+          let got;
+          try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair}, id: ph.id}); }
+          catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
+          await photoSims(true); closeDialog();
+          if (ph.id) {   // (changed: everyone in the scene who is them drawn again)
+            S.actors.forEach(a => { if (a.rec.photo === ph.id) { a.loaded = ""; a.stage = null; } });
+            for (const k of [...stageCache.keys()]) if (k.startsWith("photo|")) stageCache.delete(k);
+            toast("Saved"); return refresh().then(() => { render(); sideAndTop(); });
+          }
+          return addPhoto(got.id);
+        }
+      });
+      (async () => {   // (the sliders' names, from the game's own face basis, once)
+        if (!S.photoSliders) { const got = await api(`/api/studio/photo/sliders.json`).catch(() => null); if (Object.keys(got?.sliders || {}).length) S.photoSliders = got.sliders; }
+        if (edit) { try { await headMap(edit.sex); } catch {} settings(); show(); }
+      })();
+    });
+  }
+
   // ---------------------------------------------------------------- Copy movement from a video (step 10)
   // MediaPipe's pose model (studio/vendor/mediapipe, Apache 2.0) finds the people in each frame, in the page: the video
   // never leaves the PC. S3.fromPoints turns one person's points into bone turns on the chosen Sim, kept as that Sim's
@@ -2614,6 +2962,8 @@
           + `<div class="sc-tools"><button type="button" class="btn small" id="scKidRoll" title="Another possible child of the same parents"${dis ? " disabled" : ""}>Another child</button>`
           + `<button type="button" class="btn small" id="scAges" title="This child at every age, side by side"${dis ? " disabled" : ""}>Through the ages</button></div>`
           + `<p class="hint">One of their possible children, as Babies rolled them; the game rolls its own at the birth.</p>`, false) : "")
+        + (a.sim?.photo ? sec("photo", "Photo Sim", `<div class="sc-tools"><button type="button" class="btn small" id="scPhEdit"${dis ? " disabled" : ""}>Change their face and colours…</button></div>`
+            + `<p class="hint">Made from a photo; only in the Studio, not in the game.</p>`, false) : "")
         + sec("looks", "Looks", a.stage && !isPet(a) && !isKid(a) ? (a.sim?.dead ? field("Drawn as", `<select id="scGhost"${dis ? " disabled" : ""}><option value="">As they were in life</option>`
             + GHOSTS.map(([k, t]) => `<option value="${k}"${k === r.ghost ? " selected" : ""}>A ghost: ${esc(t)}</option>`).join("") + `</select>`)
             + `<p class="hint">The colour is for how they died, which the tracker can't read from your saves yet.</p>` : "")
@@ -2843,6 +3193,7 @@
         scTKey: setKey, scTDrop: dropKey,
         scSndPick: () => soundDialog(selSims()[0]),
         scMvOpen: () => motionDialog(selSims()[0]),
+        scPhEdit: async () => { const r = simRec(selSims()[0]), ps = (await photoSims()).find(x => x.id === r?.photo); if (ps) photoDialog(ps); else toast("Couldn't open that photo Sim: it isn't there any more. Try again.", true); },
         scMvOff: async () => { const i = selSims()[0]; await change(["s" + i], () => { simRec(i).motion = null; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
         scSndOff: () => { hush(); setSound(selSims()[0], null); },
         scSndHear: () => { const s = simRec(selSims()[0])?.sound; if (s) hear(s.src, t.closest("button")); },
@@ -3069,11 +3420,13 @@
     dialog("Add a Sim", field("Sim", `<select id="scAddSim"><option value="">Choose a Sim</option><optgroup label="In your households">${opts(able.filter(x => x.playable))}</optgroup>`
       + `<optgroup label="Townies &amp; other Sims">${opts(able.filter(x => !x.playable))}</optgroup>`
       + (gone.length ? `<optgroup label="Sims who have died (as ghosts)">${opts(gone)}</optgroup>` : "")
+      + (PH.sims?.length ? `<optgroup label="My photo Sims">${PH.sims.map(x => `<option value="photo:${x.id}"${inScene.has(x.id) ? " disabled" : ""}>${esc(x.name)}${inScene.has(x.id) ? " (in the scene)" : ""}</option>`).join("")}</optgroup>` : "")
       + (pets.length ? `<optgroup label="Pets">${pets.map(x => `<option value="${x.guid}"${inScene.has(x.guid) ? " disabled" : ""}>${esc(x.first)} · ${esc(x.species)}${inScene.has(x.guid) ? " (in the scene)" : ""}</option>`).join("")}</optgroup>` : "") + `</select>`)
-      + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scAddGo" disabled>Add</button></div>`, box => {
+      + `<div class="sc-dlg-end"><button type="button" class="btn" id="scAddPhoto">A Sim from a photo…</button><button type="button" class="btn primary" id="scAddGo" disabled>Add</button></div>`, box => {
       const s = box.querySelector("#scAddSim"), go = box.querySelector("#scAddGo");
       s.onchange = () => { go.disabled = !s.value; };
-      go.onclick = () => { if (s.value) { closeDialog(); addSims([s.value]); } };
+      go.onclick = () => { if (!s.value) return; closeDialog(); if (s.value.startsWith("photo:")) addPhoto(s.value.slice(6)); else addSims([s.value]); };
+      box.querySelector("#scAddPhoto").onclick = () => photoDialog();
     });
   }
   function keysCard() {
@@ -3156,6 +3509,7 @@
     const first = !S.open;
     S.returnTo = first ? document.activeElement : S.returnTo;
     S.open = true;
+    if (!PH.sims) photoSims().catch(() => {});   // (My photo Sims, for Add a Sim)
     S.tool = store.get("scTool", "move");
     if (first) {
       shell(); wire();
@@ -3193,7 +3547,7 @@
   }
   async function close() {
     if (!S.open) return;
-    stopPlay(); soundStop(); mvStop();
+    stopPlay(); soundStop(); mvStop(); faceModelClose();
     if (S.refVideo) { URL.revokeObjectURL(S.refVideo.url); S.refVideo = null; }
     S.open = false;
     autosave(true);   // (the scene stays in memory; the window goes now)
@@ -3205,5 +3559,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, soundDialog, motionDialog, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, soundDialog, motionDialog, photoDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();

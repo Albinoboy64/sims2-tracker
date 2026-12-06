@@ -308,6 +308,28 @@
       await closeScene();
     });
 
+    await check("Studio: a Sim from a photo: the dialog, slider names and the face model", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      q("[data-sc-add=sim]").click();
+      await until(() => q("#scAddPhoto"), "A Sim from a photo in Add a Sim");
+      q("#scAddPhoto").click();
+      await until(() => q("#scPhFile") && q("#scPhSex"), "Choose a photo and Sex");
+      ok(/isn.t kept/.test(q("#scDialog").textContent), "says the photo isn't kept");
+      eq([StudioScene.sliderLabel("uumodnosesmallbig"), StudioScene.sliderLabel("uumodchkbonesupdown"), StudioScene.sliderLabel("uumodmouthlipthickthinu")],
+         ["Nose small big", "Cheekbones up down", "Mouth lip thick thin upper"], "slider names in words");
+      // points turned, moved and made bigger are laid back where they were
+      const R = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1]], c = Math.cos(0.5), s = Math.sin(0.5);
+      const Q = R.map(([x, y, z]) => [2 * (c * x - s * y) + 5, 2 * (s * x + c * y) - 3, 2 * z + 1]);
+      const back = StudioScene.lay(Q, R);
+      ok(back.every((p, k) => p.every((v, i) => Math.abs(v - R[k][i]) < 1e-6)), "laid back on the points they came from");
+      const fm = await StudioScene.faceModel();
+      ok(fm && typeof fm.detect === "function", "the face model is ready");
+      fm.close();
+      for (let k = errors.length - 1; k >= 0; k--) if (/TensorFlow Lite|XNNPACK|landmark_projection/.test(errors[k])) errors.splice(k, 1);
+      q("#scDialog [data-sc-dlg-close]").click();
+      await closeScene();
+    });
+
     await check("Studio: a dining set and a room are offered", async () => {
       // (the room's floors and walls come from the game's files, which these checks don't read: only the offer)
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");

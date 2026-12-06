@@ -437,6 +437,67 @@ class SceneFiles(TempCase):
         with self.assertRaises(studio.Bad):
             studio.check_scene(many)
 
+    def test_photo_sims(self):
+        good = {"name": "  Dolma\x07 ", "sex": "f", "fit": {"uumodnosesmallbig": 0.4, "uumodjawnarrwide": -1}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
+        pid = self.sc.save_photo_sim(good)["id"]
+        got = self.sc.photo_sim(pid)
+        self.assertEqual((got["name"], got["fit"], got["tone"]), ("Dolma", {"uumodnosesmallbig": 0.4, "uumodjawnarrwide": -1.0}, 3))
+        self.assertEqual(self.sc.save_photo_sim(dict(good, name="Dolma 2"), pid)["id"], pid)   # (changed in place)
+        self.assertEqual([x["name"] for x in self.sc.photo_sims()["sims"]], ["Dolma 2"])
+        for bad in (dict(good, sex="x"), dict(good, tone=5), dict(good, tone=2.0), dict(good, tone=True), dict(good, eye="alien"), dict(good, hair="pink"), dict(good, brow="none"),
+                    dict(good, fit={"uumodnose": 2}), dict(good, fit={"../x": 0.1}), dict(good, fit={"nose": 0.1}), dict(good, extra=1), dict(good, fit=[1])):
+            with self.subTest(bad=str(bad)[:60]):
+                with self.assertRaises(studio.Bad):
+                    self.sc.save_photo_sim(bad)
+        for bad in ("../x", "0" * 15, 7):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    self.sc.save_photo_sim(good, bad)
+        was = self.sc.delete_photo_sim(pid)["was"]
+        self.assertEqual(self.sc.photo_sims()["sims"], [])
+        with self.assertRaises(studio.Bad):
+            self.sc.photo_sim(pid)
+        self.sc.save_photo_sim(was, was["id"])   # (Undo puts them back, the same id)
+        self.assertEqual(self.sc.photo_sim(pid)["name"], "Dolma 2")
+        with open(os.path.join(self.sc.root, "photosims.json"), "w", encoding="utf-8") as f:   # (a damaged entry is left out, the rest listed)
+            json.dump([{"id": pid, "sex": "q"}, dict(good, id="0123456789abcdef")], f)
+        self.assertEqual([x["id"] for x in self.sc.photo_sims()["sims"]], ["0123456789abcdef"])
+        sc = a_scene()
+        sc["sims"][0]["photo"] = "0123456789abcdef"
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["photo"], "0123456789abcdef")
+        sc["sims"][0]["photo"] = "../x"
+        with self.assertRaises(studio.Bad):
+            studio.check_scene(sc)
+
+    def test_photo_fit_finds_the_sliders(self):
+        # a made-up face basis: three sliders' point moves; the fit gets back the amounts that made a face's moves,
+        # each held within -1..1; sliders that aren't fitted (fat) are left out
+        import random
+        rnd = random.Random(5)
+        V = 40
+        names = ["uumodnosesmallbig", "uumodjawnarrwide", "uumodfat", "Cara"]
+        cols = [[rnd.uniform(-0.01, 0.01) for _ in range(3 * V)] for _ in names]
+        class Model:
+            def basis(self, age, sex):
+                return names, cols, None
+        class Planner:
+            model = Model()
+        def moves(w):
+            return [[sum(w.get(n, 0) * cols[k][3 * v + i] for k, n in enumerate(names)) for i in range(3)] for v in range(V)]
+        rows = list(range(V))
+        got = studio.photo_fit(Planner(), "f", rows, moves({"uumodnosesmallbig": 0.6, "uumodjawnarrwide": -0.4}), wz=1.0)
+        self.assertAlmostEqual(got["uumodnosesmallbig"], 0.6, delta=0.05)
+        self.assertAlmostEqual(got["uumodjawnarrwide"], -0.4, delta=0.05)
+        self.assertNotIn("uumodfat", got)
+        self.assertNotIn("Cara", got)
+        big = studio.photo_fit(Planner(), "f", rows, moves({"uumodnosesmallbig": 3.0}), wz=1.0)
+        self.assertEqual(big["uumodnosesmallbig"], 1.0)   # (never past the slider's end)
+        self.assertEqual(studio.photo_fit(Planner(), "f", rows, moves({}), wz=1.0), {})   # (a plain face: nothing moved)
+        for bad_rows, bad_d in (([V], [[0, 0, 0]]), (["x"], [[0, 0, 0]]), ([0], [[0, 0]]), ([0], [[5, 0, 0]])):
+            with self.subTest(rows=bad_rows, d=bad_d):
+                with self.assertRaises(studio.Bad):
+                    studio.photo_fit(Planner(), "f", bad_rows, bad_d)
+
     def test_own_sounds(self):
         wav = a_wav()
         got = self.sc.save_sound(base64.b64encode(wav).decode(), "  My voice  ")
@@ -678,6 +739,30 @@ class StudioRoutes(TempCase):
         conn = video._checked(http.client.HTTPConnection)("127.0.0.1", self.port)   # (the connection's own check: this PC refused)
         with self.assertRaisesRegex(video.VideoError, "internet"):
             conn.connect()
+
+    def test_photo_sims_through_the_routes(self):
+        sim = {"name": "Dolma", "sex": "f", "fit": {"uumodnosesmallbig": 0.4}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
+        code, got = self.req("POST", "/api/studio/photosim", {"sim": sim})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.req("GET", "/api/studio/photosims")[1]["sims"][0]["id"], got["id"])
+        self.assertEqual(self.req("POST", "/api/studio/photosim", {"sim": dict(sim, sex="q")})[0], 400)
+        self.assertEqual(self.req("POST", "/api/studio/photo/fit", {"sex": "f", "rows": [1] * 5, "d": [[0, 0, 0]] * 5})[0], 400)   # (too few points)
+        self.assertEqual(self.req("POST", "/api/studio/photo/fit", {"sex": "x", "rows": [1] * 20, "d": [[0, 0, 0]] * 20})[0], 400)
+        self.assertIn(self.req("GET", f"/api/studio/photo/face.json?hood=nowhere&id={got['id']}")[0], (200, 404))   # (no 3D files or no such neighbourhood: never a crash)
+        self.assertEqual(self.req("POST", "/api/studio/photosim/delete", {"id": got["id"]})[0], 200)
+        self.assertEqual(self.req("POST", "/api/studio/photosim/delete", {"id": got["id"]})[0], 400)
+        self.assertEqual(self.req("GET", "/api/studio/photo/sliders.json")[0], 200)
+        self.assertIn(self.req("GET", "/api/studio/photo/face.json?hood=nowhere&spec=" + "%5B" * 5000)[0], (200, 400, 404))   # (deeply nested: refused, no crash)
+
+    def test_photo_sims_limit(self):
+        sc = studio.Scenes(self.data)
+        sc.MAX_PHOTO_SIMS = 3
+        sim = {"name": "A", "sex": "f", "fit": {}, "tone": 1, "eye": "dkbrown", "brow": "combed", "hair": "black"}
+        for k in range(3):
+            sc.save_photo_sim(sim, "%016x" % k)
+        with self.assertRaises(studio.Bad):   # (a made-up new id counts as a new one)
+            sc.save_photo_sim(sim, "%016x" % 99)
+        sc.save_photo_sim(dict(sim, name="B"), "%016x" % 1)   # (changing one already there is fine)
 
     def test_extra_backgrounds_wait_for_the_game_files(self):
         self.assertEqual(self.req("GET", "/api/studio/extras"), (200, {"extras": None}))   # the test game has no 3D files

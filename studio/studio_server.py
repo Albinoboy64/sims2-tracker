@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.15"
+VERSION = "0.16"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -37,7 +37,8 @@ FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascr
 # npm's SHA-512) and its pose model, Apache 2.0, in vendor/mediapipe; served from /studio/mp/ by this fixed list only
 MP = os.path.join(HERE, "vendor", "mediapipe")
 MP_FILES = {"vision_bundle.mjs": "text/javascript; charset=utf-8", "vision_wasm_internal.js": "text/javascript; charset=utf-8",
-            "vision_wasm_internal.wasm": "application/wasm", "pose_landmarker_full.task": "application/octet-stream"}
+            "vision_wasm_internal.wasm": "application/wasm", "pose_landmarker_full.task": "application/octet-stream",
+            "face_landmarker.task": "application/octet-stream"}
 
 
 def page_policy(csp):
@@ -668,6 +669,9 @@ def sim_use(h, what, hood_key, guid, qs):
         return h._send(200, {"error": "The game's 3D files aren't read yet."})
     hood = h._hood(hood_key)
     sim = next((x for x in (h.store.hood(hood) or {}).get("sims", []) if x["guid"] == guid), None) if hood else None
+    if not sim and hood and re.fullmatch(r"[0-9a-f]{16}", guid):   # (a photo Sim: an adult of their sex, at any age asked for)
+        ps = next((x for x in _scenes(h).photo_sims()["sims"] if x["id"] == guid), None)
+        sim = ps and {"age": "Adult", "gender": "Female" if ps["sex"] == "f" else "Male"}
     if not sim or sim.get("species"):
         return h._send(404, {"error": "That Sim isn't in this neighbourhood any more."})
     own = AGES.get("Adult" if sim.get("age") == "Young Adult" else sim.get("age"))
@@ -756,7 +760,7 @@ def _pose(v):
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
 SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
-            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound", "motion")
+            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound", "motion", "photo")
 # (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
@@ -819,7 +823,7 @@ def check_scene(s):
                          "age": _text(x.get("age"), 10, "|".join(AGES)),
                          "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid")),
                          "keys": _keys(x.get("keys")), "sound": _sim_sound(x.get("sound")),
-                         "motion": _motion(x.get("motion"))})
+                         "motion": _motion(x.get("motion")), "photo": _text(x.get("photo"), 16, r"[0-9a-f]{16}")})
     if sum(len(x["keys"]) for x in out_sims) > MAX_SCENE_KEYS:
         raise Bad("the scene has too many poses on its timeline")
     if sum(len(x["motion"]["q"]) for x in out_sims if x["motion"]) > MAX_SCENE_MOTION:
@@ -1279,6 +1283,54 @@ class Scenes:
         except FileNotFoundError:
             raise Bad("that sound isn't there any more") from None
 
+    # Photo Sims (step 11): [{id, name, sex, fit, tone, eye, brow, hair, made}] in <data>/studio/photosims.json
+    MAX_PHOTO_SIMS = 200
+
+    def photo_sims(self):
+        try:
+            with open(os.path.join(self.root, "photosims.json"), encoding="utf-8") as f:
+                got = json.load(f)
+        except (OSError, ValueError):
+            return {"sims": []}
+        out = []
+        for x in got if isinstance(got, list) else []:
+            try:
+                if isinstance(x, dict) and re.fullmatch(r"[0-9a-f]{16}", str(x.get("id", ""))):
+                    out.append(dict(_photo_spec(x), id=x["id"], made=int(x.get("made") or 0)))
+            except (Bad, ValueError, TypeError):
+                continue   # (a damaged entry: left out, the rest listed)
+        return {"sims": out}
+
+    def photo_sim(self, pid):
+        x = next((x for x in self.photo_sims()["sims"] if x["id"] == pid), None) if isinstance(pid, str) else None
+        if not x:
+            raise Bad("that photo Sim isn't there any more")
+        return x
+
+    def save_photo_sim(self, spec, pid=None):
+        spec = _photo_spec(spec)
+        if pid is not None and not (isinstance(pid, str) and re.fullmatch(r"[0-9a-f]{16}", pid)):
+            raise Bad("that photo Sim isn't one the Studio knows")
+        with _lock:
+            have = self.photo_sims()["sims"]
+            if not any(x["id"] == pid for x in have) and len(have) >= self.MAX_PHOTO_SIMS:
+                raise Bad("there are 200 photo Sims already; remove some first")
+            pid = pid or secrets.token_hex(8)
+            have = [x for x in have if x["id"] != pid]
+            have.insert(0, dict(spec, id=pid, made=int(time.time())))
+            os.makedirs(self.root, exist_ok=True)
+            safefile.write_json(os.path.join(self.root, "photosims.json"), have)
+        return {"id": pid}
+
+    def delete_photo_sim(self, pid):
+        with _lock:
+            have = self.photo_sims()["sims"]
+            was = next((x for x in have if x["id"] == pid), None)
+            if not was:
+                raise Bad("that photo Sim isn't there any more")
+            safefile.write_json(os.path.join(self.root, "photosims.json"), [x for x in have if x["id"] != pid])
+        return {"was": was}
+
     # Saved poses (step 3): [{id, name, bones: [names], pose: {q, t}}] in <data>/studio/poses.json. A pose fits a Sim
     # whose skeleton has the same bones (one age group); the page only offers those.
     MAX_POSES = 300   # (about 24 kB each: the file stays well under POSES_FILE)
@@ -1397,10 +1449,132 @@ WHATS_NEW = [
     ["0.15", ["Copy movement from a video: choose a video file, and a Sim moves as the person in it does.",
               "Up to 30 seconds and four people; choose the part, the speed and which Sim copies whom.",
               "The video plays beside the Sim while the timeline plays. Videos never leave your PC."]],
+    ["0.16", ["A Sim from a photo: the game's own face sliders fitted to a face photo, with skin, eye and hair colour read from it.",
+              "Change any slider or colour, save them in My photo Sims, and put them in a scene at any age.",
+              "The photo isn't kept, and nothing is added to the game yet."]],
 ]
 
 
 _sound_pkgs = {"at": 0.0, "pkgs": []}
+
+
+# ---------------------------------------------------------------- a Sim from a photo (step 11)
+# The face: Create-a-Sim's own sliders (the game's "uumod" shapes, the tracker's face basis), fitted in the page's
+# photo to the points MediaPipe's Face Landmarker finds, each within its range. Drawn by the same code as Babies'
+# parents (face3d's _parent_face) from a made-up parent record: no save file, nothing written to the game.
+PHOTO_EYES = ("dkbrown", "dkblue", "ltblue", "green", "gray")
+PHOTO_HAIR = ("black", "brown", "blond", "red")
+PHOTO_BROWS = ("combed", "bushy", "tweased")   # (the install spells it "tweased")
+SLIDER = r"uumod[a-z]{3,40}"
+NOT_FITTED = ("uumodfat", "uumodteethonly", "uumodeyelashbigsmall", "uumodpinchorpullface", "uumodunderneckupdown")
+
+
+def _photo_spec(v):
+    """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "made", "id"), "photo Sim")
+    fit = v.get("fit") or {}
+    if not isinstance(fit, dict) or len(fit) > 80 or any(not isinstance(k, str) or not re.fullmatch(SLIDER, k) for k in fit):
+        raise Bad("that photo Sim's face isn't what the Studio writes")
+    if v.get("sex") not in ("f", "m") or type(v.get("tone")) is not int or v.get("tone") not in (1, 2, 3, 4) or v.get("eye") not in PHOTO_EYES \
+            or v.get("brow") not in PHOTO_BROWS or v.get("hair") not in PHOTO_HAIR:
+        raise Bad("that photo Sim isn't what the Studio writes")
+    name = re.sub(r"[\x00-\x1f\x7f]+", " ", v.get("name") if isinstance(v.get("name"), str) else "").strip()[:60]
+    return {"name": name or "A photo Sim", "sex": v["sex"], "fit": {k: round(_num(x, -1, 1), 4) for k, x in fit.items()},
+            "tone": v["tone"], "eye": v["eye"], "brow": v["brow"], "hair": v["hair"]}
+
+
+def _photo_names(spec, age):
+    """The face's texture layers at a life stage (skin, eyes, brows), named as Babies' children's are."""
+    import face3d
+    fp = face3d.HEAD_PFX[age] if age in (0, 1, 5) else face3d.HEAD_PFX[age] + spec["sex"]
+    fp = "af" if fp == "tf" else fp   # (the game has no teen-girl skin: it uses the adult one)
+    return ["%sface-s%d" % (fp, spec["tone"]), "uuface-eye-" + spec["eye"], "uuface-brow%s-%s" % (spec["brow"], "grey" if age == 4 else spec["hair"])]
+
+
+def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=None, whole=True):
+    """{"face": ...} for a photo Sim, as sim_face gives a saved Sim's (whole body, Studio's skeleton). whole=False: the
+    face alone, its head untilted (no body pose), for the photo dialog: quicker, and in the head's own axes."""
+    import random
+    import face3d
+    with planner.__dict__.setdefault("_work", threading.Lock()):
+        try:
+            planner._turns = planner._head_turns = None
+            planner._whole, planner._stance_key = bool(whole), stance if whole and stance in face3d.STANCE_KEYS + face3d.OBJECT_POSE_KEYS else ""
+            planner._anim_key, planner._studio, planner._partner_age = "", bool(whole), None
+            outfit = outfit if outfit in face3d.OUTFIT_CATS else "everyday"
+            planner.job = {"pct": 5, "text": "Reading the game's 3D files"}
+            planner.install.ready(os.path.join(game, "Downloads"))
+            rig, why = planner.rig(game)
+            if rig is None:
+                raise ValueError(why)
+            planner.job = {"pct": 60, "text": "Making the face"}
+            P = {"sex": spec["sex"], "shapes": None, "fit": dict(spec["fit"]), "own": None, "file": None,
+                 "faces": {a: _photo_names(spec, a) for a in (0, 1, 2, 3, 4, 5)}, "tex": _photo_names(spec, 4 if age == 4 else 3), "style": None,
+                 "outfits": {}, "outfits_by_age": {}, "skin_guid": ""}
+            genes = {"hair": [spec["hair"].capitalize()], "skin": [("Light", "Medium", "Medium-Dark", "Dark")[spec["tone"] - 1]]}
+            face = planner._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig,
+                                        None if age in (None, 3, 4) else age)   # (an elder: from their elder skin, as a saved elder's)
+            if not face:
+                raise ValueError("The tracker couldn't make a 3D face for this photo Sim.")
+            if whole:
+                face.update(planner.studio_for(face) or {})
+            return face3d._drop_private({"face": face, "outfit": outfit, "expressions": planner.expressions(), "poses": sorted(planner.head_poses()),
+                                         "portrait": planner.portrait(game)})
+        finally:
+            planner.job = None
+            planner._whole, planner._anim_key, planner._studio, planner._partner_age = False, "", False, None
+
+
+def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0):
+    """{slider: amount}: Create-a-Sim's sliders that move these points of the plain adult head (rows: point numbers
+    in the head's order) by these amounts (metres, the head's own axes), each kept within -1..1 (a ridge fit, then
+    held within range one slider at a time). wz: how much the depth counts (the photo's is a guess)."""
+    names, cols, _ = planner.model.basis(3, sex)
+    use = [k for k, n in enumerate(names) if re.fullmatch(SLIDER, n) and n not in NOT_FITTED]
+    if not use:
+        raise Bad("the game's face sliders aren't read yet")
+    W = (1.0, wz, 1.0)   # (the head's axes: x across, y to the front (the photo's guess of depth), z up)
+    A = []   # (row of the basis, weight, target)
+    V = len(cols[0]) // 3
+    for v, d in zip(rows, deltas):
+        if not (isinstance(v, int) and 0 <= v < V) or not (isinstance(d, list) and len(d) == 3):
+            raise Bad("those face points aren't what the Studio sends")
+        for i in range(3):
+            A.append((3 * v + i, W[i], _num(d[i], -1, 1) * strength))
+    n = len(use)
+    G = [[0.0] * n for _ in range(n)]
+    b = [0.0] * n
+    for r, w, y in A:
+        x = [cols[k][r] for k in use]
+        for i in range(n):
+            if x[i]:
+                b[i] += w * x[i] * y
+                for j in range(i, n):
+                    G[i][j] += w * x[i] * x[j]
+    for i in range(n):
+        for j in range(i):
+            G[i][j] = G[j][i]
+    lam = 0.02 * (sum(G[i][i] for i in range(n)) / n or 1.0)
+    for i in range(n):
+        G[i][i] += lam
+    w = [0.0] * n
+    for _ in range(300):   # (box-constrained: one slider at a time, each held within -1..1; converges, G is positive)
+        moved = 0.0
+        for i in range(n):
+            s = b[i] - sum(G[i][j] * w[j] for j in range(n) if j != i)
+            new = max(-1.0, min(1.0, s / G[i][i]))
+            moved = max(moved, abs(new - w[i]))
+            w[i] = new
+        if moved < 1e-6:
+            break
+    return {names[k]: round(w[i], 4) for i, k in enumerate(use) if abs(w[i]) >= 1e-4}
+
+
+def _game_of(h, hood_key):
+    """The game's save folder for a neighbourhood (where its Downloads and the rig are found), or None."""
+    hood = h._hood(hood_key) if hood_key else None
+    hood_dir = h.watcher.hood_path(hood) if hood else None
+    return os.path.dirname(os.path.dirname(hood_dir)) if hood_dir else None
 
 
 def _sound_sets(h, fresh=False):
@@ -1459,6 +1633,42 @@ def handle_get(h, path, qs):
             return h._send(200, _scenes(h).picture(qs.get("id", [""])[0]), "image/jpeg")
         if path == "/api/studio/poses":
             return h._send(200, _scenes(h).poses())
+        if path == "/api/studio/photo/sliders.json":   # (Create-a-Sim's sliders the fit uses, by name)
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"sliders": {}})
+            names = planner.model.basis(3, "f")[0]
+            return h._send(200, {"sliders": {n: 1 for n in names if re.fullmatch(SLIDER, n) and n not in NOT_FITTED}})
+        if path == "/api/studio/photosims":
+            return h._send(200, _scenes(h).photo_sims())
+        if path == "/api/studio/photo/face.json":   # (a saved photo Sim by id, or one being made, by its spec)
+            import face3d
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            game = _game_of(h, qs.get("hood", [""])[0])
+            if not game:
+                return h._send(404, {"error": "no such neighbourhood"})
+            pid = qs.get("id", [""])[0]
+            if pid:
+                spec = _scenes(h).photo_sim(pid)
+            else:
+                try:
+                    spec = _photo_spec(json.loads(qs.get("spec", ["{}"])[0][:6000]))
+                except (ValueError, RecursionError):
+                    raise Bad("that photo Sim isn't what the Studio writes") from None
+            age = AGES.get(qs.get("age", ["Adult"])[0] or "Adult")
+            stance = qs.get("stance", [""])[0]
+            try:
+                oseed = int(qs.get("oseed", ["0"])[0] or 0) % 2_000_000_000
+            except ValueError:
+                raise Bad("bad request") from None
+            if age is None or stance not in [""] + face3d.STANCE_KEYS + face3d.OBJECT_POSE_KEYS:
+                raise Bad("bad request")
+            try:
+                return h._send(200, photo_face(planner, game, spec, qs.get("outfit", ["everyday"])[0], oseed, stance, age, whole=qs.get("view", [""])[0] != "face"))
+            except ValueError as e:
+                return h._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't draw that photo Sim: part of the game's face files couldn't be read."})
         if path == "/api/studio/video":
             from studio import video
             try:
@@ -1532,6 +1742,18 @@ def handle_post(h, path, body):
             return h._send(200, sc.delete_pose(body.get("id")))
         if path == "/api/studio/mysound":
             return h._send(200, sc.save_sound(body.get("data"), body.get("name")))
+        if path == "/api/studio/photosim":
+            return h._send(200, sc.save_photo_sim(body.get("sim"), body.get("id")))
+        if path == "/api/studio/photosim/delete":
+            return h._send(200, sc.delete_photo_sim(body.get("id")))
+        if path == "/api/studio/photo/fit":
+            rows, deltas = body.get("rows"), body.get("d")
+            if body.get("sex") not in ("f", "m") or not isinstance(rows, list) or not isinstance(deltas, list) or not 10 <= len(rows) == len(deltas) <= 600:
+                raise Bad("those face points aren't what the Studio sends")
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            return h._send(200, {"fit": photo_fit(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2))})
         if path == "/api/studio/video/fetch":   # (only on the player's button press: a direct link to a video file)
             from studio import video
             try:
@@ -1553,5 +1775,5 @@ def handle_post(h, path, body):
     return h._send(404, {"error": "not found"})
 
 
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video"]
-POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch"]
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json"]
+POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]
