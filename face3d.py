@@ -3602,7 +3602,12 @@ class Planner:
         without them gets a face fitted to their stored adult face (see _shape)."""
         st = os.stat(charfile); key = (charfile, st.st_mtime_ns, st.st_size)
         if key in self.parents:
-            return self.parents[key]
+            hit = self.parents[key]
+            # (a record kept from a call that didn't need an adult face: one that does gets the error a fresh read
+            # gives, so no result depends on what was drawn first)
+            if need_adult and not hit["shapes"] and hit["fit"] is None:
+                raise ValueError("no stored adult face")
+            return hit
         info = character_info(charfile)
         sex = info["sex"] or "m"
         shapes = None
