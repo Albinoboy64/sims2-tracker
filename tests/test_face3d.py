@@ -305,6 +305,25 @@ class Face3dTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             face3d.read_anim(b"no animation here")
 
+    def test_joint_orientations_come_before_the_keyed_turn(self):
+        # 7.72: a bone's cBoneDataExtension holds a joint orientation (the collarbones -14 degrees about x): an
+        # animation's turn comes after it, so the game's standing pose leaves the collarbones at rest (no hunch)
+        s7 = lambda t: bytes([len(t)]) + t
+        q = (-math.sin(math.radians(7)), 0.0, 0.0, math.cos(math.radians(7)))
+        ext = (s7(b"cBoneDataExtension") + struct.pack("<2I", 0xE9075BC5, 4) + s7(b"cExtension") + struct.pack("<2I", 0, 3)
+               + struct.pack("<3I", 3, 0, 1) + struct.pack("<f", 0.7) + struct.pack("<4f", *q))
+        self.assertEqual(tuple(round(c, 6) for c in face3d._bone_orient(ext, 0)), tuple(round(c, 6) for c in q))
+        plain = ext[:-16] + struct.pack("<4f", 0, 0, 0, 1)
+        self.assertIsNone(face3d._bone_orient(plain, 0), "an unturned one counts as none")
+        sk = face3d.read_skeleton(self._skeleton(self.LEG))
+        self.assertIsNone(sk["l_calf"]["orient"])
+        sk["l_calf"]["orient"] = q
+        an = face3d.read_anim(self._anim("auskel", [("l_calf", 3, [(0x10, [(0, 10.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 0.0)])])]))
+        num = {n: b["bone"] for n, b in sk.items()}
+        P = face3d.pose_skeleton(sk, an)
+        want = face3d._qmul(face3d._qmul(face3d._qmul(sk["root_trans"]["q"], sk["l_thigh"]["q"]), q), face3d._euler_q(10, 0, 0))
+        self.assertTrue(all(abs(abs(a) - abs(b)) < 1e-6 for a, b in zip(P[num["l_calf"]][0], want)), "orientation, then the 10 degrees")
+
     def test_a_leg_bends_to_reach_its_target(self):
         sk = face3d.read_skeleton(self._skeleton(self.LEG))
         # the hip lowered 10 cm: the foot stays on its target on the floor, the knee bends forwards (to the pole)

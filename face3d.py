@@ -1737,7 +1737,9 @@ def read_skeleton(d):
                 if d[o + 1:o + 1 + len(nm)] != nm:
                     raise ValueError("expected %s" % nm)
                 o += 1 + len(nm) + 8
-            ne = struct.unpack_from("<I", d, o)[0]; o += 4 + 6 * ne
+            ne = struct.unpack_from("<I", d, o)[0]
+            exts = [struct.unpack_from("<I", d, o + 4 + 6 * k + 2)[0] for k in range(ne)]
+            o += 4 + 6 * ne
             n = d[o]; name = d[o + 1:o + 1 + n].decode("latin1").lower(); o += 1 + n
             nk = struct.unpack_from("<I", d, o)[0]; o += 4
             if nk > 200:
@@ -1745,17 +1747,37 @@ def read_skeleton(d):
             kids = [struct.unpack_from("<I", d, o + 6 * c + 2)[0] for c in range(nk)]; o += 6 * nk
             tx = struct.unpack_from("<3f", d, o); q = struct.unpack_from("<4f", d, o + 12)
             bone = struct.unpack_from("<I", d, o + 28)[0]
-            info[bi] = {"name": name, "t": tx, "q": q, "bone": bone if bone < 1000 else None, "kids": kids}
+            info[bi] = {"name": name, "t": tx, "q": q, "bone": bone if bone < 1000 else None, "kids": kids,
+                        "orient": next((_bone_orient(d, starts[e]) for e in exts if 0 <= e < nb and types[e] == 0xE9075BC5), None)}
     except (struct.error, IndexError, UnicodeDecodeError) as e:
         raise ValueError("unreadable skeleton: %s" % e)
     for v in info.values():
         for c in v["kids"]:
             if c in info:
                 info[c]["parent"] = v["name"]
-    out = {v["name"]: {"parent": v.get("parent"), "t": v["t"], "q": v["q"], "bone": v["bone"]} for v in info.values()}
+    out = {v["name"]: {"parent": v.get("parent"), "t": v["t"], "q": v["q"], "bone": v["bone"], "orient": v["orient"]}
+           for v in info.values()}
     if sum(1 for v in out.values() if v["parent"] is None) != 1:
         raise ValueError("not one tree")
     return out
+
+
+def _bone_orient(d, at):
+    """A bone's joint orientation (x, y, z, w) from its cBoneDataExtension, or None if it has none (an unturned
+    one). After the extension's header: a count, 0, a kind, a weight (0.25 for the neck and head, 0.9 the upper
+    spine, 0.7 the collarbones: not used here), then the turn. The collarbones' is -14 degrees about x, the thumbs'
+    45: an animation's turn for the bone comes after it (orientation, then the keyed x, y, z), which puts the
+    standing pose's collarbones on their rest within about 1 degree (14 without it, a hunch). Checked 2026-12-06."""
+    k = d.find(b"cExtension", at)
+    if k < 0:
+        return None
+    try:
+        q = struct.unpack_from("<4f", d, k + len(b"cExtension") + 8 + 16)
+    except struct.error:
+        return None
+    if abs(q[3]) > 0.99999 or not 0.99 < sum(c * c for c in q) < 1.01:
+        return None
+    return q
 
 
 class _Reader:
@@ -1967,6 +1989,8 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None):
         q, t = local[name] if name in sk else ((0.0, 0.0, 0.0, 1.0), [0.0, 0.0, 0.0])
         if "rot" in ch:
             q = _euler_q(*(_key_at(k, tick) for k in ch["rot"]))
+            if name in sk and sk[name].get("orient"):   # the joint's orientation, then the keyed turn (_bone_orient)
+                q = _qmul(sk[name]["orient"], q)
         if "pos" in ch:
             t = [_key_at(k, tick) for k in ch["pos"]]
         if _IK_CONTROLS.match(name) or name not in sk:

@@ -2109,6 +2109,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.72", ["In Whole body, poses and animations no longer hunch the shoulders: the neck looks natural, with no ridge at the back.",
+            "Animations play smoothly at your screen's own rate (60 frames a second on most screens)."],
+    []],
   ["7.71", ["Whole body has an Animation menu: the Sim plays one of the game's own animations over and over, such as cheering, clapping, a shrug, a yawn, dances or jumping jacks.",
             "Body pose has the game's camera poses too (waving, thumbs up, ta-dah), and teens and elders get more poses."],
     []],
@@ -7534,9 +7537,16 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     stop();
     const data = new Float32Array(bytes(anim.data)), nb = anim.bones.length, skinned = parts.filter(pt => pt.skin);
     if (!skinned.length || !anim.frames) return false;
-    const frameBones = f => {
-      const bones = [];
-      anim.bones.forEach((b, k) => { const o = 7 * (f * nb + k); bones[b] = {q: [data[o], data[o + 1], data[o + 2], data[o + 3]], t: [data[o + 4], data[o + 5], data[o + 6]]}; });
+    // between two of the game's frames (30 a second), each bone blended smoothly from one to the next, so the
+    // picture changes at the screen's own rate (60 a second on most screens), not in steps
+    const frameBones = at => {
+      const f0 = Math.floor(at) % anim.frames, f1 = (f0 + 1) % anim.frames, a = at - Math.floor(at), bones = [];
+      anim.bones.forEach((b, k) => {
+        const o = 7 * (f0 * nb + k), p = 7 * (f1 * nb + k);
+        const dot = data[o] * data[p] + data[o + 1] * data[p + 1] + data[o + 2] * data[p + 2] + data[o + 3] * data[p + 3], sg = dot < 0 ? -1 : 1;
+        const q = [0, 1, 2, 3].map(c => data[o + c] * (1 - a) + sg * data[p + c] * a), len = Math.hypot(...q) || 1;
+        bones[b] = {q: q.map(c => c / len), t: [4, 5, 6].map(c => data[o + c] * (1 - a) + data[p + c] * a)};
+      });
       return bones;
     };
     const me = playing = {last: -1, t0: performance.now(), away: 0, seen: performance.now()};
@@ -7544,7 +7554,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       if (playing !== me || gl.isContextLost()) return;
       if (document.hidden) { me.away += now - me.seen; me.seen = now; me.raf = setTimeout(() => requestAnimationFrame(tick), 250); return; }
       me.seen = now;
-      const f = Math.floor((now - me.t0 - me.away) * anim.fps / 1000) % anim.frames;
+      const f = ((now - me.t0 - me.away) * anim.fps / 1000) % anim.frames;   // (a fraction: between frames)
       if (f !== me.last) {
         me.last = f;
         const bones = frameBones(f);

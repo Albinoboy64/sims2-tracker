@@ -1451,6 +1451,15 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   drawn with its own; names can hold dots; older files have no version in
   their header. A custom skin's own bare-body texture (its "...topnaked..."
   part with the Sim's skin tone id) goes under the clothes.
+- Joint orientations and smoother playback (7.72): a skeleton bone can carry a
+  cBoneDataExtension: a count, 0, a kind, a weight, then a turn (x, y, z, w). Only
+  the collarbones (-14 degrees about x) and thumbs (45) have one. An animation's
+  keyed turn comes after it (orientation, then x, y, z); without it the game's
+  standing pose rolled the collarbones 14 degrees, hunching the shoulders and
+  leaving a ridge across the back of the neck; with it they sit within about a
+  degree of the skeleton's rest. Animations are keyed 30 times a second; the page
+  blends each bone between keys, so they play at the screen's own rate (60 a
+  second on most screens).
 - Animations (7.71): Whole body can play the game's animations. The tracker
   sends the one face being animated (`anim` and `only` on the 3D request) at rest,
   each mesh with its bone data (its "rig": 4 bone numbers and weights a point, and
