@@ -298,7 +298,7 @@
       S.sel = []; StudioScene.state.done.length = 0;
       const bg = q("#scBg"); bg.value = other; bg.dispatchEvent(new Event("change", {bubbles: true})); await sleep(80);
       eq(S.scene.backdrop, other, "the background changed");
-      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "couple", "free", "light", "noshadows", "pair", "room", "timeline"], "the step keeps only the scene-wide settings");
+      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "camkeys", "captions", "couple", "free", "fx", "light", "noshadows", "pair", "room", "timeline"], "the step keeps only the scene-wide settings");
       key("z", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, was, "Ctrl+Z");
       key("y", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, other, "Ctrl+Y");
       key("z", q("#scCv"), {ctrlKey: true, shiftKey: true}); await sleep(80);

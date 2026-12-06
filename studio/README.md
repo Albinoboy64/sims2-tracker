@@ -16,6 +16,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.13** (step 8, photo and video export): Photo asks for a size (as the window, 1080p, 4K, or a height from 200
+  to 4320 pixels) and PNG or JPG. Camera effects (G14), live over the view and on pictures and videos: colour looks
+  (warm, cool, black and white, old photo; ours) and bloom, vignette, film grain and letterbox, the four settings
+  the game's cinematic camera has on its post-processing material (`cameraBloom`, `cameraVignette`,
+  `camerafilmgrain`, `cameraletterbox`, read at Code.c:2504062; their amounts are keyed in each cinematic's own
+  camera animation, "cinecam" in Sims00.package, so ours). Captions and speech or thought bubbles (G6, up to 10;
+  a bubble's tail follows its Sim's head; dragged into place on the picture). Camera points on the timeline (2 to 5,
+  eased between while it plays). Record one loop of an interaction, pose or dance as it plays (the timeline's Record
+  a video too, with the effects and captions). Keep with the Sim (G7): a copy of a picture (a JPEG of at most 2048
+  pixels) in `<data>\studio\pictures`, listed in `kept.json`, shown under "Studio pictures" on each pictured Sim's
+  page with Remove and Undo; never written to the game's Album. Not yet: story pages (several shots and text as one
+  picture), MP4, sound (step 9).
 - **0.12** (owner's requests): couple poses the right way round. The game's six couple portrait poses came with each
   Sim's offset to one side mirrored, so the two stood on the wrong sides: an arm round the shoulder reached into the
   air and a kiss on the cheek missed (each hand 50-80 cm from the other Sim). Mirrored back when Scene loads a couple

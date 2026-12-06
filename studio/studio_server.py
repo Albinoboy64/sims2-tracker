@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.12"
+VERSION = "0.13"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -747,7 +747,7 @@ GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
 ITEM_KEYS = ("key", "label", "place", "hidden", "locked", "model")
 CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
-SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline")
+SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys")
 
 
 def _face(v):
@@ -819,7 +819,8 @@ def check_scene(s):
             "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
             "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
             "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room")),
-            "timeline": _timeline(s.get("timeline"))}
+            "timeline": _timeline(s.get("timeline")), "fx": _fx(s.get("fx")), "captions": _captions(s.get("captions"), out_sims),
+            "camkeys": _camkeys(s.get("camkeys"))}
 
 
 MAX_KEYS = 30   # poses on the timeline per Sim (step 6)
@@ -839,6 +840,57 @@ def _keys(v):
         if pose is None:
             raise Bad("a pose on the timeline has no skeleton")
         out.append({"at": _num(k.get("at"), 0, 60), **pose, "place": _place(k.get("place"))})
+    return sorted(out, key=lambda k: k["at"])
+
+
+FX_LOOKS = ("", "warm", "cool", "bw", "old")
+
+
+def _fx(v):
+    """Camera effects (step 8): a colour look, and bloom, vignette, film grain and letterbox on or off."""
+    if v is None:
+        return {}
+    v = _dict(v, ("look", "bloom", "vignette", "grain", "letterbox"), "camera effects")
+    look = v.get("look") or ""
+    if look not in FX_LOOKS:
+        raise Bad("the scene's camera effects aren't what the Studio writes")
+    return {"look": look, **{k: _flag(v.get(k)) for k in ("bloom", "vignette", "grain", "letterbox")}}
+
+
+def _captions(v, sims):
+    """Captions and bubbles (step 8): [{id, kind, text, x, y, who}], up to 10; a bubble points at a Sim in the scene."""
+    if v is None:
+        return []
+    if not isinstance(v, list) or len(v) > 10:
+        raise Bad("the scene has too many captions")
+    guids, out = {x["guid"] for x in sims}, []
+    for c in v:
+        c = _dict(c, ("id", "kind", "text", "x", "y", "who"), "captions")
+        kind = c.get("kind") or "caption"
+        who = _text(c.get("who"), 16, GUID)
+        if kind not in ("caption", "speech", "thought") or (who and who not in guids):
+            raise Bad("a caption in the scene isn't what the Studio writes")
+        out.append({"id": _text(c.get("id"), 16, r"[0-9a-f]{1,16}") or _bad("a caption has no ID"), "kind": kind,
+                    "text": _text(c.get("text"), 200, r"[^\x00-\x09\x0b-\x1f]*"), "x": _num(c.get("x", 0.5), 0, 1), "y": _num(c.get("y", 0.5), 0, 1),
+                    "who": who})
+    return out
+
+
+def _camkeys(v):
+    """Camera points on the timeline (step 8): up to 5 [{at, camera}], in time order."""
+    if v is None:
+        return []
+    if not isinstance(v, list) or len(v) > 5:
+        raise Bad("the scene has too many camera points")
+    out = []
+    for k in v:
+        k = _dict(k, ("at", "camera"), "camera points")
+        cam = _dict(k.get("camera") or {}, CAMERA_KEYS, "camera points")
+        pan = cam.get("pan", [0, 0])
+        if not isinstance(pan, list) or len(pan) != 2:
+            raise Bad("a camera point isn't what the Studio writes")
+        out.append({"at": _num(k.get("at"), 0, 60), "camera": {"yaw": _num(cam.get("yaw", 0), -10, 10), "pitch": _num(cam.get("pitch", 0), -90, 90),
+                    "zoom": _num(cam.get("zoom", 1), 0.01, 100), "lift": _num(cam.get("lift", 0), -100, 100), "pan": [_num(pan[0], -1000, 1000), _num(pan[1], -1000, 1000)]}})
     return sorted(out, key=lambda k: k["at"])
 
 
@@ -1035,6 +1087,72 @@ class Scenes:
         except FileNotFoundError:
             raise Bad("that picture isn't there any more") from None
 
+    # Pictures kept with Sims (step 8, G7): [{id (a picture above), guids, hood, made}] in <data>/studio/kept.json,
+    # newest first, at most MAX_KEPT; shown on each pictured Sim's page. Never written to the game's Album.
+    MAX_KEPT = 500
+
+    def _kept_path(self):
+        return os.path.join(self.root, "kept.json")
+
+    def _kept(self):
+        try:
+            with open(self._kept_path(), encoding="utf-8") as f:
+                got = json.load(f)
+            return [k for k in got if isinstance(k, dict) and re.fullmatch(r"[0-9a-f]{16}", str(k.get("id", "")))] if isinstance(got, list) else []
+        except (OSError, ValueError):
+            return []
+
+    def keep(self, b64, guids, hood):
+        if not isinstance(guids, list) or not 0 < len(guids) <= 64 or not all(isinstance(g, str) and re.fullmatch(r"[0-9a-f]{8}", g) for g in guids):
+            raise Bad("those Sims aren't ones the Studio knows")
+        hood = _text(hood, 200, r"[^\x00-\x1f]*")
+        pid = self.save_picture(b64)["id"]
+        with _lock:
+            kept = [k for k in self._kept() if k["id"] != pid]
+            kept.insert(0, {"id": pid, "guids": sorted(set(guids)), "hood": hood, "made": int(time.time())})
+            os.makedirs(self.root, exist_ok=True)
+            safefile.write_json(self._kept_path(), kept[:self.MAX_KEPT])
+        return {"id": pid}
+
+    def kept(self, hood, guid):
+        if not re.fullmatch(r"[0-9a-f]{8}", guid or ""):
+            raise Bad("that Sim isn't one the Studio knows")
+        return {"kept": [k for k in self._kept() if k.get("hood") == hood and guid in (k.get("guids") or [])]}
+
+    def unkeep(self, pid, guid):
+        """Takes a kept picture off one Sim's page (off everyone's when it was only theirs); returns it, for Undo."""
+        if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid) or not re.fullmatch(r"[0-9a-f]{8}", guid or ""):
+            raise Bad("that picture isn't one the Studio knows")
+        with _lock:
+            kept, was = self._kept(), None
+            for k in kept:
+                if k["id"] == pid and guid in k.get("guids", []):
+                    was = dict(k)
+                    k["guids"] = [g for g in k["guids"] if g != guid]
+            safefile.write_json(self._kept_path(), [k for k in kept if k.get("guids")])
+        if not was:
+            raise Bad("that picture isn't kept with them any more")
+        return {"was": was}
+
+    def rekeep(self, entry):
+        """Undo of unkeep: the Sim back on that picture's list."""
+        if not isinstance(entry, dict):
+            raise Bad("that picture isn't one the Studio knows")
+        pid, guids, hood = entry.get("id"), entry.get("guids"), entry.get("hood")
+        if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid) or not os.path.isfile(os.path.join(self.root, "pictures", pid + ".jpg")):
+            raise Bad("that picture isn't there any more")
+        if not isinstance(guids, list) or not all(isinstance(g, str) and re.fullmatch(r"[0-9a-f]{8}", g) for g in guids) or not guids:
+            raise Bad("those Sims aren't ones the Studio knows")
+        with _lock:
+            kept = self._kept()
+            have = next((k for k in kept if k["id"] == pid), None)
+            if have:
+                have["guids"] = sorted(set(have["guids"]) | set(guids))
+            else:
+                kept.insert(0, {"id": pid, "guids": sorted(set(guids)), "hood": _text(hood, 200, r"[^\x00-\x1f]*"), "made": int(time.time())})
+            safefile.write_json(self._kept_path(), kept[:self.MAX_KEPT])
+        return {"id": pid}
+
     # Saved poses (step 3): [{id, name, bones: [names], pose: {q, t}}] in <data>/studio/poses.json. A pose fits a Sim
     # whose skeleton has the same bones (one age group); the page only offers those.
     MAX_POSES = 300   # (about 24 kB each: the file stays well under POSES_FILE)
@@ -1144,6 +1262,9 @@ WHATS_NEW = [
               "Choose one to play it, then Hold this moment to keep that pose and change it by hand."]],
     ["0.12", ["Couple poses the right way round: an arm round the shoulder or a kiss on the cheek now reaches the other Sim.",
               "Easier posing: quick poses for the arms, legs and head, Mirror as you pose, and handles with Select and move too."]],
+    ["0.13", ["Photo: choose the size (up to 4K or your own height) and PNG or JPG, and keep it on the Sims' pages.",
+              "Camera effects: warm, cool, black and white, old photo, bloom, vignette, film grain and letterbox.",
+              "Captions and speech or thought bubbles; camera points on the timeline; Record one loop of what's playing."]],
 ]
 
 
@@ -1180,6 +1301,8 @@ def handle_get(h, path, qs):
             return h._send(200, _scenes(h).picture(qs.get("id", [""])[0]), "image/jpeg")
         if path == "/api/studio/poses":
             return h._send(200, _scenes(h).poses())
+        if path == "/api/studio/kept":
+            return h._send(200, _scenes(h).kept(qs.get("hood", [""])[0], qs.get("guid", [""])[0]))
         if path == "/api/studio/extras":
             return h._send(200, {"extras": extras(h._get_planner())})
         if path == "/api/studio/models":
@@ -1220,6 +1343,12 @@ def handle_post(h, path, body):
             return h._send(200, sc.save_pose(body.get("pose")))
         if path == "/api/studio/pose/delete":
             return h._send(200, sc.delete_pose(body.get("id")))
+        if path == "/api/studio/keep":
+            return h._send(200, sc.keep(body.get("data"), body.get("guids"), body.get("hood")))
+        if path == "/api/studio/kept/delete":
+            return h._send(200, sc.unkeep(body.get("id"), body.get("guid")))
+        if path == "/api/studio/kept/restore":
+            return h._send(200, sc.rekeep(body.get("was")))
         if path == "/api/studio/autosave":
             if body.get("clear") is True:
                 return h._send(200, sc.clear_autosave())
@@ -1229,5 +1358,5 @@ def handle_post(h, path, body):
     return h._send(404, {"error": "not found"})
 
 
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses"]
-POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete"]
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept"]
+POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore"]

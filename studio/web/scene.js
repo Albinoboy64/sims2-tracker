@@ -107,7 +107,7 @@
   const take = part => {
     if (part === "items") return S.scene.items.map(it => ({...it, place: {...it.place}}));
     if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null,
-      timeline: {...tl()}};
+      timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}}))};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
     return {...r, keys: r.keys || [], place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
@@ -419,6 +419,7 @@
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows, ghost: ghostAt});
+    if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture)
     S.viewSize = sz.w + "x" + sz.h; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     have.forEach((a, k) => { a.slot = k; });
@@ -763,6 +764,7 @@
     cancelAnimationFrame(S.playing.raf);
     const was = S.playing; S.playing = null;
     if (was.record) { try { was.record.stop(); } catch {} }
+    if (was.rec && was.rec.state !== "inactive") { try { was.rec.stop(); } catch {} }
     for (const a of was.who) { a.shown = null; posed(a); express(a); }
     if (was.timeline) { scrub(S.time); sideAndTop(); }
   }
@@ -796,7 +798,7 @@
     if (!got || !S.open) return sideAndTop();
     render();
     const runs = [[A, frameReader(got.a)], [B, frameReader(got.b)]], t0 = performance.now();
-    const me = S.playing = {who: [A, B], raf: 0, key};
+    const me = S.playing = {who: [A, B], raf: 0, key, loopMs: Math.max(...runs.map(([, r]) => r.frames / r.fps)) * 1000};
     place(); sideAndTop();
     const tick = now => {
       if (S.playing !== me || !S.open || !S.view) return;
@@ -1216,7 +1218,18 @@
     });
   }
   // the picture, at least 1080 pixels tall, drawn again off-screen with the same camera (no handles)
-  async function photo() {
+  // (G7) a copy kept in the tracker's data folder, shown on each pictured Sim's page; never written to the game
+  async function keepPicture(out, have) {
+    const guids = [...new Set(have.filter(a => a.sim && !isKid(a)).map(a => a.sim.guid))];
+    if (!guids.length) return;
+    const k = Math.min(1, 2048 / Math.max(out.width, out.height)), small = document.createElement("canvas");
+    small.width = Math.round(out.width * k); small.height = Math.round(out.height * k);
+    small.getContext("2d").drawImage(out, 0, 0, small.width, small.height);
+    const jpeg = await new Promise(r => small.toBlob(r, "image/jpeg", 0.88));
+    const r = await api("/api/studio/keep", {data: await blobB64(jpeg), guids, hood: S.scene.hood});
+    if (r?.error) throw new Error(r.error);
+  }
+  async function photo(o = {size: "1080", fmt: "png"}) {
     const have = shown(), its = drawnItems();
     if (!S.view || (!have.length && !its.length)) return toast("Add a Sim or a piece of furniture first.");
     const cv = $("#scCv"), ids = new Set();
@@ -1228,7 +1241,8 @@
     try {
       await Promise.all([...ids].map(f3dTex));
       // drawn big enough that the frame (or the whole view) is at least 1080 pixels tall, then cut to the frame
-      const fr = frameRect(), k = Math.min(Math.max(1080 / fr.h, cv.height / cv.clientHeight), 4096 / Math.max(cv.clientWidth, cv.clientHeight));
+      const fr = frameRect(), tall = o.size === "window" ? fr.h * (cv.height / cv.clientHeight) : o.size === "custom" ? o.h : +o.size || 1080;
+      const k = Math.min(tall / fr.h, 8192 / Math.max(cv.clientWidth, cv.clientHeight));   // (as tall as asked, within what a graphics card draws)
       const w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k), big = document.createElement("canvas");
       const c = {...S.view.camera}, vz = S.view.zoom, vl = S.view.lift, vp = [...S.view.pan];
       let done; const ready = new Promise(r => { done = r; });
@@ -1248,17 +1262,242 @@
       v2.draw(c.yaw, c.tilt, vz, vl, vp);
       const out = document.createElement("canvas");
       out.width = Math.round(fr.w * k); out.height = Math.round(fr.h * k);
-      out.getContext("2d").drawImage(big, Math.round(fr.x * k), Math.round(fr.y * k), out.width, out.height, 0, 0, out.width, out.height);
-      blob = await new Promise(r => out.toBlob(r));
+      // (the effects and captions as the screen shows them, at this size)
+      compose(big, out.getContext("2d"), out.width, out.height, {sx: Math.round(fr.x * k), sy: Math.round(fr.y * k), sw: out.width, sh: out.height, frame: fr});
+      blob = await new Promise(r => out.toBlob(r, o.fmt === "jpg" ? "image/jpeg" : "image/png", 0.92));
+      if (o.keep) await keepPicture(out, have);
       } finally { v2.close(); }
       const l = document.createElement("a");
       l.href = URL.createObjectURL(blob);
-      l.download = `${S.scene.name || sceneTitle()}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
+      l.download = `${S.scene.name || sceneTitle()}.${o.fmt === "jpg" ? "jpg" : "png"}`.replace(/[^\p{L}\p{N} .'-]/gu, "");
       document.body.appendChild(l); l.click(); l.remove();
       setTimeout(() => URL.revokeObjectURL(l.href), 4000);
       toast("Saved to your Downloads folder");
     } catch (e) { toast(`Couldn't save the picture: ${(e.message || "").replace(/\.$/, "")}. Try again.`, true); }
     busy("");
+  }
+
+  // ---------------------------------------------------------------- pictures and videos (step 8)
+  // Camera effects (G14): the game's cinematic camera has bloom, vignette, film grain and letterbox settings on its
+  // post-processing material ("cameraBloom", "cameraVignette", "camerafilmgrain", "cameraletterbox", read at
+  // Code.c:2504062), keyed differently in each cinematic's own camera animation ("cinecam", Sims00.package), so the
+  // amounts here are ours. Plus colour looks (ours). The same picture is made
+  // live over the 3D view, for Photo and for videos, with the captions on top.
+  const LOOKS = [["", "As it is"], ["warm", "Warm"], ["cool", "Cool"], ["bw", "Black and white"], ["old", "Old photo"]];
+  const LOOK_FILTER = {warm: "sepia(0.22) saturate(1.18) hue-rotate(-8deg)", cool: "saturate(0.92) hue-rotate(12deg) brightness(1.02)",
+                       bw: "grayscale(1) contrast(1.08)", old: "sepia(0.75) contrast(0.9) brightness(1.05) saturate(0.85)"};
+  const fxOf = () => S.scene.fx || {};
+  const fxOn = () => { const f = fxOf(); return !!(f.look || f.bloom || f.vignette || f.grain || f.letterbox || (S.scene.captions || []).length); };
+  let grainPat = null;
+  function compose(src, ctx, w, h, opts = {}) {
+    const f = fxOf();
+    ctx.save();
+    ctx.filter = LOOK_FILTER[f.look] || "none";
+    ctx.drawImage(src, opts.sx || 0, opts.sy || 0, opts.sw || src.width, opts.sh || src.height, 0, 0, w, h);
+    ctx.filter = "none";
+    if (f.bloom) {   // the light parts glowing: a soft, brightened copy laid over the top
+      ctx.globalCompositeOperation = "screen"; ctx.globalAlpha = 0.32;
+      ctx.filter = `blur(${Math.max(2, Math.round(w * 0.012))}px) brightness(1.15) ${LOOK_FILTER[f.look] || ""}`;
+      ctx.drawImage(src, opts.sx || 0, opts.sy || 0, opts.sw || src.width, opts.sh || src.height, 0, 0, w, h);
+      ctx.filter = "none"; ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+    }
+    if (f.vignette) {   // darker towards the corners
+      const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) / 2);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.55)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    }
+    if (f.grain) {
+      if (!grainPat) {
+        const n = document.createElement("canvas"); n.width = n.height = 128;
+        const nc = n.getContext("2d"), img = nc.createImageData(128, 128);
+        for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data.set([v, v, v, 40], i); }
+        nc.putImageData(img, 0, 0); grainPat = n;
+      }
+      ctx.globalCompositeOperation = "overlay"; ctx.fillStyle = ctx.createPattern(grainPat, "repeat"); ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = "source-over";
+    }
+    if (f.letterbox) { ctx.fillStyle = "#000"; const b = Math.round(h * 0.1); ctx.fillRect(0, 0, w, b); ctx.fillRect(0, h - b, w, b); }
+    drawCaptions(ctx, w, h, opts);
+    ctx.restore();
+  }
+  // the live picture: drawn over the 3D view whenever there's an effect or a caption
+  function fxLive() {
+    const fx = $("#scFx"), cv = $("#scCv");
+    if (!fx || !cv) return;
+    const on = fxOn();
+    fx.hidden = !on;
+    placeCaptions();
+    if (!on) return;
+    if (fx.width !== cv.width || fx.height !== cv.height) { fx.width = cv.width; fx.height = cv.height; }
+    fx.style.width = cv.style.width; fx.style.height = cv.style.height;
+    compose(cv, fx.getContext("2d"), fx.width, fx.height, {scale: cv.width / (cv.clientWidth || cv.width), live: true});
+  }
+
+  // Captions and bubbles (G6): text on the picture, a speech or thought bubble pointing at a Sim. Each is placed by
+  // the middle of its box as a share of the picture (x, y from 0 to 1), so it lands in the same place in Photo.
+  const CAPTION_KINDS = [["caption", "Caption"], ["speech", "Speech bubble"], ["thought", "Thought bubble"]];
+  const capsOf = () => S.scene.captions || [];
+  function headPx(guid) {   // where a Sim's head is on the picture, in CSS pixels, or null
+    const j = S.scene.sims.findIndex(r => r.guid === guid), a = j >= 0 && act(j);
+    if (!a?.sk || a.slot === undefined || !S.view) return null;
+    const i = a.sk.at.head; if (i === undefined) return null;
+    const t = M.world(a.shown?.sk || a.sk)[i].t;
+    return S.view.project([t[0], t[1], t[2] + 0.12], a.slot);
+  }
+  function drawCaptions(ctx, w, h, opts = {}) {
+    const list = capsOf();
+    if (!list.length) return;
+    const cv = $("#scCv"), cw = cv?.clientWidth || w, ch = cv?.clientHeight || h;
+    // (in Photo the picture is the frame cut out of the view: places are mapped into it)
+    const fr = opts.frame || {x: 0, y: 0, w: cw, h: ch}, sx = w / fr.w, sy = h / fr.h;
+    const font = Math.max(12, Math.round(18 * sx));
+    ctx.font = `600 ${font}px "Segoe UI", system-ui, sans-serif`; ctx.textBaseline = "middle"; ctx.textAlign = "center";
+    for (const c of list) {
+      const lines = String(c.text || "").split("\n").slice(0, 4), tw = Math.max(...lines.map(l => ctx.measureText(l).width), font * 2);
+      const bw = tw + font * 1.4, bh = lines.length * font * 1.3 + font * 0.8;
+      const x = (c.x * cw - fr.x) * sx, y = (c.y * ch - fr.y) * sy;
+      if (c.kind === "caption") {
+        ctx.fillStyle = "rgba(0,0,0,0.55)"; roundRect(ctx, x - bw / 2, y - bh / 2, bw, bh, font * 0.3); ctx.fill();
+        ctx.fillStyle = "#fff";
+      } else {
+        const hp = c.who && headPx(c.who);
+        ctx.fillStyle = "#fff"; ctx.strokeStyle = "#222"; ctx.lineWidth = Math.max(1.5, 2 * sx);
+        if (hp) {   // the tail: to the Sim's head (a speech bubble), or little circles (a thought)
+          const hx = (hp.x - fr.x) * sx, hy = (hp.y - fr.y) * sy, ax = x, ay = y + (hy > y ? bh / 2 : -bh / 2);
+          if (c.kind === "speech") {
+            const dx = hx - ax, dy = hy - ay, L = Math.hypot(dx, dy) || 1, nx = -dy / L * font * 0.45, ny = dx / L * font * 0.45;
+            const ex = ax + dx * 0.75, ey = ay + dy * 0.75;
+            ctx.beginPath(); ctx.moveTo(ax + nx, ay + ny); ctx.lineTo(ex, ey); ctx.lineTo(ax - nx, ay - ny); ctx.closePath(); ctx.fill(); ctx.stroke();
+          } else {
+            for (const [f, r] of [[0.35, 0.28], [0.6, 0.18], [0.8, 0.1]]) { ctx.beginPath(); ctx.arc(ax + (hx - ax) * f, ay + (hy - ay) * f, font * r, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
+          }
+        }
+        ctx.beginPath();
+        if (c.kind === "thought") ctx.ellipse(x, y, bw * 0.6, bh * 0.75, 0, 0, 2 * Math.PI); else roundRect(ctx, x - bw / 2, y - bh / 2, bw, bh, font * 0.7);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#111";
+      }
+      lines.forEach((l, k) => ctx.fillText(l, x, y + (k - (lines.length - 1) / 2) * font * 1.3));
+    }
+  }
+  function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  // invisible handles over each caption, to drag it into place
+  function placeCaptions() {
+    const box = $("#scCaps"), cv = $("#scCv");
+    if (!box || !cv) return;
+    const list = capsOf(), key = list.map(c => c.id).join(",");
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.innerHTML = list.map(c => `<button type="button" class="sc-cap" data-sc-cap="${c.id}" title="Drag to move it" aria-label="Move the ${esc(c.kind === "caption" ? "caption" : "bubble")}"></button>`).join("");
+      box.querySelectorAll("[data-sc-cap]").forEach(b => b.onpointerdown = e => {
+        e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch {}
+        const c = capsOf().find(x => x.id === b.dataset.scCap); if (!c) return;
+        if (!dragStart(["bg"])) return;
+        const r = cv.getBoundingClientRect();
+        b.onpointermove = ev => { c.x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)); c.y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)); fxLive(); };
+        b.onpointerup = b.onpointercancel = () => { b.onpointermove = null; dragEnd(); };
+      });
+    }
+    for (const b of box.children) {
+      const c = list.find(x => x.id === b.dataset.scCap); if (!c) continue;
+      b.style.left = (c.x * 100) + "%"; b.style.top = (c.y * 100) + "%";
+    }
+  }
+  async function addCaption(kind) {
+    if (capsOf().length >= 10) return toast("A scene can have up to 10 captions and bubbles.", true);
+    const who = selSims().length === 1 ? simRec(selSims()[0]).guid : (S.scene.sims[0]?.guid || "");
+    await change(["bg"], () => {
+      S.scene.captions = [...capsOf(), {id: Math.random().toString(16).slice(2, 10), kind, text: kind === "caption" ? "A caption" : kind === "speech" ? "Hello!" : "Hmm…",
+                                        x: 0.5, y: kind === "caption" ? 0.88 : 0.18, who: kind === "caption" ? "" : who}];
+    });
+    sideAndTop(); draw();
+  }
+  const captionsHtml = () => capsOf().map((c, n) => `<div class="sc-capedit" data-sc-capid="${c.id}">`
+      + field(n ? `${CAPTION_KINDS.find(k => k[0] === c.kind)?.[1] || "Caption"} ${n + 1}` : (CAPTION_KINDS.find(k => k[0] === c.kind)?.[1] || "Caption"),
+              `<textarea rows="2" maxlength="200" data-sc-captext="${c.id}" aria-label="Its words">${esc(c.text)}</textarea>`)
+      + (c.kind !== "caption" ? field("Pointing at", `<select data-sc-capwho="${c.id}"><option value="">No one</option>${S.scene.sims.map((r, j) => `<option value="${esc(r.guid)}"${r.guid === c.who ? " selected" : ""}>${esc(who(j))}</option>`).join("")}</select>`) : "")
+      + `<button type="button" class="btn small" data-sc-capdel="${c.id}">Remove</button></div>`).join("")
+    + `<div class="sc-tools">${CAPTION_KINDS.map(([k, t]) => `<button type="button" class="btn small" data-sc-capadd="${k}">Add a ${t.toLowerCase()}</button>`).join("")}</div>`
+    + `<p class="hint">Drag one on the picture to move it; Photo and videos show them as they are.</p>`;
+  const effectsHtml = () => { const f = fxOf(); return field("Look", `<select id="scFxLook">${LOOKS.map(([k, t]) => `<option value="${k}"${(f.look || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+    + [["bloom", "Bloom"], ["vignette", "Vignette"], ["grain", "Film grain"], ["letterbox", "Letterbox"]].map(([k, t]) => `<label class="sc-check"><input type="checkbox" data-sc-fx="${k}"${f[k] ? " checked" : ""}> ${t}</label>`).join("")
+    + `<p class="hint">As the game's cinematic camera has them; the amounts are ours.</p>`; };
+
+  // Photo (step 8): a size, PNG or JPG, and whether to keep it with the Sims in it (G7)
+  const SIZES = [["window", "As the window"], ["1080", "1080p (1080 pixels tall)"], ["2160", "4K (2160 pixels tall)"], ["custom", "Another height…"]];
+  function photoDialog() {
+    const have = shown();
+    if (!S.view || (!have.length && !drawnItems().length)) return toast("Add a Sim or a piece of furniture first.");
+    const p = store.get("scPhoto", {size: "1080", fmt: "png", h: 1440});
+    const keepable = have.filter(a => a.sim && !isKid(a));
+    dialog("Photo", field("Size", `<select id="scPSize">${SIZES.map(([k, t]) => `<option value="${k}"${p.size === k ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+      + field("Height in pixels", `<input type="number" id="scPH" min="200" max="4320" step="10" value="${p.h || 1440}"${p.size === "custom" ? "" : " disabled"}>`)
+      + field("Format", `<select id="scPFmt"><option value="png"${p.fmt !== "jpg" ? " selected" : ""}>PNG (sharpest)</option><option value="jpg"${p.fmt === "jpg" ? " selected" : ""}>JPG (smaller file)</option></select>`)
+      + (keepable.length ? `<label class="sc-check"><input type="checkbox" id="scPKeep"${p.keep ? " checked" : ""}> Keep it with ${esc(keepable.length > 2 ? "the Sims in it" : keepable.map(a => a.sim.first).join(" and "))} too</label>` : "")
+      + `<p class="hint">It goes to your Downloads folder; kept pictures also show on each Sim's page, never in the game.</p>`
+      + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scPGo">Save picture</button></div>`, box => {
+      const sz = box.querySelector("#scPSize"), hi = box.querySelector("#scPH");
+      sz.onchange = () => { hi.disabled = sz.value !== "custom"; };
+      box.querySelector("#scPGo").onclick = () => {
+        const o = {size: sz.value, h: Math.max(200, Math.min(4320, +hi.value || 1440)), fmt: box.querySelector("#scPFmt").value, keep: !!box.querySelector("#scPKeep")?.checked};
+        store.set("scPhoto", o); closeDialog(); photo(o);
+      };
+    });
+  }
+
+  // Recording (step 8): whatever plays (an interaction, a pose or dance, the timeline), from the picture with its
+  // effects and captions, for one loop of it or a set length
+  function recordFrom() { return fxOn() ? $("#scFx") : $("#scCv"); }
+  function startRecording(ms, onDone) {
+    const src = recordFrom();
+    if (typeof MediaRecorder === "undefined" || !src?.captureStream) { S.err = "Couldn't record a video: this window can't record one. Photo still works."; sideAndTop(); return null; }
+    try {
+      const chunks = [], type = MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm";
+      const rec = new MediaRecorder(src.captureStream(30), {mimeType: type});
+      rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      rec.onstop = () => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob(chunks, {type: "video/webm"}));
+        a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} video.webm`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        toast("Saved to your Downloads folder");
+        onDone?.();
+      };
+      rec.start();
+      if (ms) setTimeout(() => { if (rec.state !== "inactive") rec.stop(); }, ms);
+      return rec;
+    } catch (e) { S.err = `Couldn't record a video: ${lc(e.message || "the recording didn't start").replace(/\.$/, "")}. Try again.`; sideAndTop(); return null; }
+  }
+  function recordLoop() {
+    const p = S.playing;
+    if (!p?.loopMs || p.rec) return;
+    p.rec = startRecording(p.loopMs, () => { if (S.playing === p) p.rec = null; sideAndTop(); });
+    sideAndTop();
+  }
+
+  // Camera points on the timeline (step 8): 2 to 5 views the camera moves smoothly between while it plays
+  const camKeys = () => S.scene.camkeys || [];
+  function camAt(at) {
+    const ks = camKeys().filter(k => k.at <= tl().len);
+    if (ks.length < 2) return null;
+    let k0 = ks[0], k1 = ks[ks.length - 1], w = 0;
+    if (at <= k0.at) k1 = k0; else if (at >= k1.at) k0 = k1;
+    else { const n = ks.findIndex(k => k.at > at); k0 = ks[n - 1]; k1 = ks[n]; w = ease((at - k0.at) / Math.max(1e-6, k1.at - k0.at)); }
+    const a = k0.camera, b = k1.camera, mix = (x, y) => x + (y - x) * w;
+    return {yaw: a.yaw + M.wrap(b.yaw - a.yaw) * w, pitch: mix(a.pitch, b.pitch), zoom: a.zoom * Math.pow(b.zoom / a.zoom, w), lift: mix(a.lift, b.lift), pan: [mix(a.pan[0], b.pan[0]), mix(a.pan[1], b.pan[1])]};
+  }
+  async function setCamKey() {
+    const at = Math.round(S.time * 100) / 100, c = cam(), have = camKeys().filter(k => Math.abs(k.at - at) >= 0.05);
+    if (have.length >= 5) return toast("The camera can have up to 5 points.", true);
+    await change(["bg"], () => { S.scene.camkeys = [...have, {at, camera: {yaw: c.yaw, pitch: c.pitch, zoom: c.zoom, lift: c.lift, pan: [...c.pan]}}].sort((x, y) => x.at - y.at); });
+    timeBar();
+  }
+  async function dropCamKey() {
+    const at = S.time;
+    if (!camKeys().some(k => Math.abs(k.at - at) < 0.05)) return;
+    await change(["bg"], () => { S.scene.camkeys = camKeys().filter(k => Math.abs(k.at - at) >= 0.05); });
+    timeBar();
   }
 
   // ---------------------------------------------------------------- the window
@@ -1319,7 +1558,7 @@
     while (moveFrames.size > 6) moveFrames.delete(moveFrames.keys().next().value);
     stopPlay();   // (anything started while it loaded stops first)
     const r = frameReader(got.anim), t0 = performance.now();
-    const me = S.playing = {who: [a], raf: 0, move: {key, i, ms: 0}};
+    const me = S.playing = {who: [a], raf: 0, move: {key, i, ms: 0}, loopMs: r.frames / r.fps * 1000};
     place(); sideAndTop();
     const tick = now => {
       if (S.playing !== me || !S.open || !S.view || a.slot === undefined) return;
@@ -1438,6 +1677,7 @@
   // moving the time along by hand: the Sims with poses on the timeline take that moment's pose, ready to change
   function scrub(at) {
     S.time = Math.max(0, Math.min(tl().len, at));
+    const ca = camAt(S.time); if (ca) Object.assign(cam(), ca, {pan: [...ca.pan]});   // (the camera as it is at that moment)
     for (const a of S.actors) {
       const got = poseAt(a, S.time);
       if (!got) continue;
@@ -1454,7 +1694,7 @@
     const start = performance.now() - (record ? 0 : S.time * 1000);
     if (record) {
       try {
-        const stream = $("#scCv").captureStream(30), chunks = [];
+        const stream = recordFrom().captureStream(30), chunks = [];
         const rec = new MediaRecorder(stream, {mimeType: MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm"});
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         rec.onstop = () => {
@@ -1474,7 +1714,7 @@
       const end = at >= len && (record || !tl().loop);
       at = end ? len : at % len;
       for (const a of who) showAt(a, at, alive);
-      const c = cam();
+      const c = camAt(at) || cam();
       S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
       S.time = at; timeBar(true);
       if (end) { stopPlay(); return; }
@@ -1519,16 +1759,19 @@
       return;
     }
     const si = selSims(), shownKeys = (si.length ? si : S.actors.map((_, i) => i)).flatMap(i => keysOf(i).map(k => k.at)).filter(at => at <= T.len);
-    const here = shownKeys.some(at => Math.abs(at - S.time) < 0.05);
+    const here = shownKeys.some(at => Math.abs(at - S.time) < 0.05), camHere = camKeys().some(k => Math.abs(k.at - S.time) < 0.05);
     el.innerHTML = `<button type="button" class="btn small primary" id="scTPlay"${S.playing && !playing ? " disabled" : ""}>${playing ? "Stop" : "Play"}</button>`
       + `<div class="sc-tline"><input type="range" id="scTimeAt" min="0" max="${T.len}" step="0.05" value="${S.time}" aria-label="Moment on the timeline"${playing ? " disabled" : ""}>`
-      + `<div class="sc-tkeys" aria-hidden="true">${[...new Set(shownKeys)].map(at => `<i style="left:${(100 * at / T.len).toFixed(2)}%"></i>`).join("")}</div></div>`
+      + `<div class="sc-tkeys" aria-hidden="true">${[...new Set(shownKeys)].map(at => `<i style="left:${(100 * at / T.len).toFixed(2)}%"></i>`).join("")}`
+      + camKeys().filter(k => k.at <= T.len).map(k => `<i class="cam" style="left:${(100 * k.at / T.len).toFixed(2)}%"></i>`).join("") + `</div></div>`
       + `<output id="scTimeNow">${fmt(S.time)}</output>`
       + `<button type="button" class="btn small" id="scTKey" title="Keep the selected Sims' pose at this moment"${playing ? " disabled" : ""}>${here ? "Change this pose" : "Pose here"}</button>`
       + `<button type="button" class="btn small" id="scTDrop" title="Take this moment's pose off the timeline"${here && !playing ? "" : " disabled"}>Remove pose</button>`
       + `<label class="sc-tfield">Length <select id="scTLen"${playing ? " disabled" : ""}>${LENGTHS.map(n => `<option value="${n}"${n === T.len ? " selected" : ""}>${n} s</option>`).join("")}</select></label>`
       + `<label class="sc-check"><input type="checkbox" id="scTLoop"${T.loop ? " checked" : ""}${playing ? " disabled" : ""}> Loop</label>`
       + `<label class="sc-check" title="Breathing and blinking while it plays"><input type="checkbox" id="scTAlive"${T.alive ? " checked" : ""}${playing ? " disabled" : ""}> Alive</label>`
+      + `<button type="button" class="btn small" id="scTCam" title="Keep the view as it is now at this moment"${playing ? " disabled" : ""}>${camHere ? "Change camera point" : "Camera point here"}</button>`
+      + `<button type="button" class="btn small" id="scTCamDrop"${camHere && !playing ? "" : " disabled"}>Remove camera point</button>`
       + `<button type="button" class="btn small" id="scTRec" title="Play it once and save it as a video"${S.playing ? " disabled" : ""}>Record a video</button>`;
   }
 
@@ -1544,7 +1787,7 @@
     el.innerHTML = `<header class="sc-top" id="scTop"></header>`
       + `<div class="sc-body"><aside class="sc-left" id="scLeft" aria-label="In the scene"></aside>`
       + `<main class="sc-mid"><div class="sc-stage" id="scStage"><canvas id="scCv" tabindex="0" aria-label="The scene. Drag to look round or move, right-drag or Shift+drag to slide the view, scroll to zoom. The ? key lists every key."></canvas>`
-      + `<div id="scFrame" class="sc-frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div><div id="scHandles" class="f3d-handles"></div><div class="sc-busy" id="scBusy" hidden></div><div class="sc-empty" id="scEmpty" hidden></div></div>`
+      + `<div id="scFrame" class="sc-frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div><canvas id="scFx" class="sc-fx" hidden aria-hidden="true"></canvas><div id="scCaps" class="sc-caps"></div><div id="scHandles" class="f3d-handles"></div><div class="sc-busy" id="scBusy" hidden></div><div class="sc-empty" id="scEmpty" hidden></div></div>`
       + `<div class="sc-time" id="scTime" role="group" aria-label="Timeline" hidden></div>`
       + `<p class="sc-hint" id="scHint" aria-live="polite"></p></main>`
       + `<aside class="sc-right" id="scRight" aria-label="Selected"></aside></div>`
@@ -1583,7 +1826,8 @@
       + `<div class="sc-tools">` + btn("scUndo", "Undo", "Undo the last change (Ctrl+Z)", S.done.length ? "" : " disabled") + btn("scRedo", "Redo", "Redo what was undone (Ctrl+Y)", S.undone.length ? "" : " disabled") + `</div>`
       + `<div class="sc-seg" role="group" aria-label="View">` + VIEWS.map(([k, n, tip]) => `<button type="button" class="chip-btn" data-sc-view="${k}" title="${esc(tip)}">${n}</button>`).join("")
       + `<button type="button" class="chip-btn" data-sc-view="reset" title="Back to the starting view (Home)">Reset</button></div>`
-      + `<div class="sc-tools">` + btn("scAnim", "Animate", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`) + btn("scPhoto", "Photo", "Save this picture in your Downloads folder")
+      + `<div class="sc-tools">` + btn("scAnim", "Animate", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`) + btn("scPhoto", "Photo", "Save this picture: size, format and more")
+      + (S.playing?.loopMs ? btn("scRecLoop", S.playing.rec ? "Recording…" : "Record one loop", "Save one run of what's playing as a video", S.playing.rec ? " disabled" : "") : "")
       + btn("scSave", "Save scene", "Keep this scene to open again later (Ctrl+S)") + btn("scOpen", "Open scene", "Open a saved scene, or start a new one")
       + btn("scKeys", "Keys", "Every key Scene understands (?)") + `</div>`
       + `<div class="sc-sheets">` + btn("scShowLeft", "In the scene", "Show the list of Sims and furniture", ` aria-expanded="${S.sheet === "left"}"`)
@@ -1879,6 +2123,8 @@
         + sec("light", "Lighting", field("Lighting", `<select id="scLight">${LIGHTS.map(([k, t]) => `<option value="${k}"${k === (S.scene.light || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
           + `<label class="sc-check"><input type="checkbox" id="scShadows"${S.scene.noshadows ? "" : " checked"}> Shadows on the floor</label>`
           + (S.scene.light ? `<p class="hint">Our own lighting, not the game's; it stays with the camera, as the game's portrait lights do.</p>` : ""))
+        + sec("fx", "Camera effects", effectsHtml(), false)
+        + sec("captions", "Captions and bubbles", captionsHtml(), false)
         + sec("framing", "Framing", field("Frame", `<select id="scGuide">${GUIDES.map(([k, t]) => `<option value="${k}"${k === (S.scene.guide || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
           + `<label class="sc-check"><input type="checkbox" id="scGrid"${S.scene.grid ? " checked" : ""}> Rule-of-thirds grid</label>`
           + `<p class="hint">Photo saves what's inside the frame.</p>`)
@@ -2020,6 +2266,9 @@
       }
       const add = t.closest("[data-sc-add]"); if (add) return addDialog(add.dataset.scAdd);
       if (t.closest("[data-sc-open-dlg]")) return openDialog();
+      const ca = t.closest("[data-sc-capadd]"); if (ca) return addCaption(ca.dataset.scCapadd);
+      const cd = t.closest("[data-sc-capdel]");
+      if (cd) { await change(["bg"], () => { S.scene.captions = capsOf().filter(c => c.id !== cd.dataset.scCapdel); }); sideAndTop(); return draw(); }
       const qp = t.closest("[data-sc-quick]"); if (qp) { const [k, h] = qp.dataset.scQuick.split("|"); return quickPose(k, h); }
       const mt = t.closest("[data-sc-movetab]"); if (mt) { S.moveTab = mt.dataset.scMovetab; return right(); }
       const lay = t.closest("[data-sc-layout]"); if (lay) return arrange(lay.dataset.scLayout);
@@ -2029,7 +2278,7 @@
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const id = t.closest("button")?.id;
       const acts = {
-        scUndo: () => step(true), scRedo: () => step(false), scPhoto: photo, scSave: saveDialog, scOpen: openDialog, scKeys: keysCard, scClose: close,
+        scUndo: () => step(true), scRedo: () => step(false), scPhoto: photoDialog, scRecLoop: recordLoop, scSave: saveDialog, scOpen: openDialog, scKeys: keysCard, scClose: close,
         scShowLeft: () => { S.sheet = S.sheet === "left" ? "" : "left"; sideAndTop(); }, scShowRight: () => { S.sheet = S.sheet === "right" ? "" : "right"; sideAndTop(); },
         scRemove: removeSel, scErrX: () => { S.err = ""; S.actors.forEach(a => { if (a.sim || a.rec.kid) a.err = ""; }); S.items.forEach(it => { it.err = ""; }); sideAndTop(); retryPictures(); refresh(); draw(); },
         scPlay: () => S.scene.pair && playPair(S.scene.pair), scStop: () => { stopPlay(); sideAndTop(); },
@@ -2044,6 +2293,7 @@
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 1 + Math.floor(Math.random() * 1e9); act(i).pending = null; await refresh(); }); sideAndTop(); },
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 0; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scRoom: () => roomDialog(),
+        scTCam: setCamKey, scTCamDrop: dropCamKey,
         scMoveHold: holdMove, scMoveStop: () => { stopPlay(); sideAndTop(); },
         scAnim: () => { S.anim = !S.anim; if (!S.anim && S.playing?.timeline) stopPlay(); sideAndTop(); onResize(); },
         scTPlay: () => (S.playing?.timeline ? stopPlay() : playTimeline()),
@@ -2085,6 +2335,12 @@
       const t = e.target, si = selSims();
       if (t.id === "scAddItem" && t.value) { const k = t.value; t.value = ""; return k === "+dining" ? addDiningSet() : addItem(k); }
       if (t.id === "scModel") return setModel(selItems()[0], t.value);
+      if (t.id === "scFxLook" || t.dataset.scFx) {
+        await change(["bg"], () => { const f = {...fxOf()}; if (t.id === "scFxLook") f.look = t.value; else f[t.dataset.scFx] = t.checked; S.scene.fx = f; });
+        return draw();
+      }
+      if (t.dataset.scCapwho) { const id = t.dataset.scCapwho; await change(["bg"], () => { S.scene.captions = capsOf().map(c => c.id === id ? {...c, who: t.value} : c); }); return draw(); }
+      if (t.dataset.scCaptext) { const id = t.dataset.scCaptext; await change(["bg"], () => { S.scene.captions = capsOf().map(c => c.id === id ? {...c, text: t.value.slice(0, 200)} : c); }); return draw(); }
       if (t.id === "scMirrorLive") { store.set("scMirrorLive", t.checked); return; }
       if (t.id === "scMove" && t.value) return playMove(si[0], t.value);
       if (t.id === "scTLen" || t.id === "scTLoop" || t.id === "scTAlive") {
@@ -2170,6 +2426,7 @@
     el.addEventListener("input", e => {
       const t = e.target;
       if (t.id === "scTimeAt") return scrub(+t.value);
+      if (t.dataset.scCaptext) { const c = capsOf().find(x => x.id === t.dataset.scCaptext); if (c) { c.text = t.value.slice(0, 200); fxLive(); } return; }   // (as it's typed; kept for Undo when it's left)
       if (t.id === "scMoveFind") {   // (the list follows the search as it's typed; the box keeps its place)
         S.moveFind = t.value; const at = t.selectionStart; right();
         const box = $("#scMoveFind"); if (box) { box.focus(); try { box.setSelectionRange(at, at); } catch {} }

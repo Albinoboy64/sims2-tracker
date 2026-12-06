@@ -149,7 +149,28 @@
     if (!s || !f3dAble(s) || panel.kind !== "sim") return;
     const btn = $("#dActions").querySelector("[data-faces3d]");
     btn?.insertAdjacentHTML("afterend", `<button class="btn small" type="button" data-studio-scene="${s.guid}" title="Pose ${esc(s.first)} in Scene">Pose in Studio</button>`);
+    keptStrip(s);
   };
+  // (step 8, G7) pictures from Scene kept with this Sim: shown on their page, with Remove (and Undo); never in the game
+  function keptStrip(s) {
+    const body = $("#dBody");
+    if (!body) return;
+    api(`/api/studio/kept?hood=${encodeURIComponent(current)}&guid=${s.guid}`).then(r => {
+      if (panel?.kind !== "sim" || panel.guid !== s.guid || !r?.kept?.length) return;
+      $("#studioKept")?.remove();
+      body.insertAdjacentHTML("beforeend", `<section class="studio-kept" id="studioKept" aria-label="Studio pictures"><h3>Studio pictures</h3><div class="studio-kept-row">`
+        + r.kept.map(k => `<figure><a href="/api/studio/picture?id=${k.id}" target="_blank" rel="noopener"><img src="/api/studio/picture?id=${k.id}" alt="A Studio picture of ${esc(s.first)}" loading="lazy"></a>`
+          + `<button type="button" class="btn small" data-studio-unkeep="${k.id}">Remove</button></figure>`).join("") + `</div></section>`);
+      body.querySelectorAll("[data-studio-unkeep]").forEach(b => b.onclick = async () => {
+        try {
+          const got = await api("/api/studio/kept/delete", {id: b.dataset.studioUnkeep, guid: s.guid});
+          if (got?.error) throw new Error(got.error);
+          b.closest("figure")?.remove();
+          toast("Removed from their page", false, 0, {action: {label: "Undo", run: async () => { await api("/api/studio/kept/restore", {was: got.was}); if (panel?.guid === s.guid) renderPanel(); }}});
+        } catch (e) { toast(`Couldn't remove the picture: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`, true); }
+      });
+    }).catch(() => {});
+  }
   const familyPanel = renderFamilyPanel;
   renderFamilyPanel = function () {
     familyPanel();

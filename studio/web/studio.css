@@ -135,3 +135,17 @@ body.studio-scene-open { overflow: hidden; }
 .sc-quick b { width: 100%; font-size: 0.75rem; font-weight: 600; color: var(--muted, #8b949e); }
 .studio-scene .f3d-handle { transition: transform 0.08s ease; }
 .studio-scene .f3d-handle:hover, .studio-scene .f3d-handle:focus-visible { transform: scale(1.4); }
+
+/* (step 8) the effects picture over the 3D view, and the captions' drag handles */
+.sc-fx { position: absolute; left: 0; top: 0; pointer-events: none; }
+.sc-caps { position: absolute; inset: 0; pointer-events: none; }
+.sc-cap { position: absolute; width: 44px; height: 28px; margin: -14px 0 0 -22px; border: 1px dashed rgba(255,255,255,0.6); border-radius: 6px; background: transparent; pointer-events: auto; cursor: move; opacity: 0; }
+.sc-stage:hover .sc-cap, .sc-cap:focus-visible { opacity: 1; }
+.sc-tkeys i.cam { background: #d9a441; top: auto; height: 6px; bottom: 0; }
+.sc-capedit { border-top: 1px solid var(--line, #3a4048); padding-top: 6px; margin-top: 6px; }
+.sc-capedit textarea { width: 100%; resize: vertical; }
+
+/* (step 8) Studio pictures on a Sim's page */
+.studio-kept-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.studio-kept figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.studio-kept img { max-width: 160px; max-height: 120px; border-radius: 6px; display: block; }

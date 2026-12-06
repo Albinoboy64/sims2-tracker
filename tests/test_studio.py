@@ -243,6 +243,37 @@ class SceneFiles(TempCase):
                 self.assertIn(menu, ("poses", "dances", "moves"))
                 self.assertTrue(rx.startswith("a-"), "families are named by the adults' animations")
 
+    def test_effects_captions_and_camera_points_in_a_scene(self):
+        sc = a_scene(fx={"look": "old", "bloom": True, "vignette": False, "grain": True, "letterbox": False},
+                     captions=[{"id": "ab12", "kind": "speech", "text": "Hello!\nHow are you?", "x": 0.4, "y": 0.2, "who": "0000a001"}],
+                     camkeys=[{"at": 3, "camera": {"yaw": 1, "pitch": 10, "zoom": 2, "lift": 0, "pan": [0, 0]}}, {"at": 0, "camera": {}}])
+        got = studio.check_scene(sc)
+        self.assertEqual(got["fx"]["look"], "old")
+        self.assertEqual(got["captions"][0]["text"], "Hello!\nHow are you?")
+        self.assertEqual([k["at"] for k in got["camkeys"]], [0, 3])
+        for bad in ({"fx": {"look": "neon"}}, {"captions": [{"id": "1", "kind": "shout"}]}, {"captions": [{"id": "1", "kind": "speech", "who": "0000ffff"}]},
+                    {"captions": [{"id": "1", "text": "x" * 201}]}, {"captions": [{"id": str(n)} for n in range(11)]}, {"camkeys": [{"at": 0, "camera": {}}] * 6}):
+            with self.subTest(bad=str(bad)[:50]):
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(a_scene(**bad))
+
+    def test_pictures_kept_with_sims(self):
+        jpeg = base64.b64encode(bytes((0xFF, 0xD8, 0xFF, 0xE0)) + b"x" * 100 + bytes((0xFF, 0xD9))).decode()
+        pid = self.sc.keep(jpeg, ["0000a001", "0000a002"], "N001")["id"]
+        self.assertEqual([k["id"] for k in self.sc.kept("N001", "0000a001")["kept"]], [pid])
+        self.assertEqual(self.sc.kept("N002", "0000a001")["kept"], [])   # (by neighbourhood)
+        was = self.sc.unkeep(pid, "0000a001")["was"]
+        self.assertEqual(self.sc.kept("N001", "0000a001")["kept"], [])
+        self.assertEqual(len(self.sc.kept("N001", "0000a002")["kept"]), 1)   # (still on the other Sim's page)
+        self.sc.rekeep(was)
+        self.assertEqual(len(self.sc.kept("N001", "0000a001")["kept"]), 1)
+        for bad in ((jpeg, [], "N001"), (jpeg, ["<b>"], "N001"), ("notapicture", ["0000a001"], "N001")):
+            with self.subTest(bad=bad[1:]):
+                with self.assertRaises(studio.Bad):
+                    self.sc.keep(*bad)
+        with self.assertRaises(studio.Bad):
+            self.sc.unkeep("0" * 16, "0000a001")
+
     def test_autosave(self):
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
         self.sc.autosave(a_scene())
