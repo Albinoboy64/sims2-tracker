@@ -482,7 +482,10 @@ shows its description, and Lots shows the neighbourhood's own story.
   start the last time the game ran, Game mods, Live and the line at the top of
   Custom content say so: usually an older TS2 Extender, or one that isn't loading.
   That line, above the findings, shows TS2 Extender's state and the Live link's at a
-  glance, with a link down to Game mods.
+  glance, with a link down to Game mods. Since 7.62 the same controls are in the
+  **Live** panel (their home: always one click away in the side bar, or the L key) and
+  in **Settings → TS2 Extender and the Live link**, and the Live button shows a badge
+  when an update, a restart or a Live link that didn't start needs you.
   **Recommended fixes:** Game mods also links to the fixes most players use,
   picked from the Mod The Sims essential mods list for your copy of the game:
   Object Limit Fix and Sim Shadow Fix (Ultimate Collection and disc copies),

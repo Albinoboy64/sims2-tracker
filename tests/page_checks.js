@@ -1225,7 +1225,7 @@
       ok(qa("#dBody .bk-acts").every(a => a.querySelector('[data-ver-act="restore"]') && a.querySelector('.bk-more [data-ver-act="delbk"]')), "Restore is in sight and Delete is under ⋯");
       openPanel({kind: "settings"});
       await until(() => q("#dBody .set-toc"), "Settings");
-      eq(qa("#dBody .set-toc [data-set-jump]").map(b => b.textContent), ["Appearance", "Comfort", "Updates", "Reminders", "Phone view", "Game folders", "Copies of the game", "Packs", "Your data", "Close the tracker"], "the sections");
+      eq(qa("#dBody .set-toc [data-set-jump]").map(b => b.textContent), ["Appearance", "Comfort", "Updates", "Reminders", "Phone view", "Game folders", "TS2 Extender and the Live link", "Copies of the game", "Packs", "Your data", "Close the tracker"], "the sections");
       ok(qa("#dBody .set-toc [data-set-jump]").every(b => q("#" + b.dataset.setJump)), "a section link goes nowhere");
       await until(() => q("#dataCopies"), "the data copies setting in Your data");
       ok(q("#setData").compareDocumentPosition(q("#dataCopies")) & Node.DOCUMENT_POSITION_FOLLOWING, "the data copies aren't under Your data");
@@ -1609,6 +1609,29 @@
         eq(liveState(), liveNow?.sims && Object.keys(liveNow.sims).length ? "on" : "setup", "Live needs setting up when the Live link didn't start");
         ok(/didn't start the last time you played/.test(liveSetupHtml(fbState[current])), "Live's own setup message says so");
       } finally { fbState[current] = was; }
+    });
+
+    await check("7.62: TS2 Extender and the Live link live in the Live panel, with a badge when they need you", async () => {
+      await closeAll();
+      const was = fbState[current], wasLive = liveNow, now = Date.now() / 1000;
+      try {
+        liveNow = null;
+        fbState[current] = {install: "x", location: "y", extender: true, note: {installed: "1.0.0", file_check: "latest"}, latest: {version: "1.0.0", checked: now},
+                            bridge: {installed: true, current: true, live: {seen: now - 60}}, backups: []};
+        liveRail();
+        eq(q("#liveBadge").textContent, "", "nothing needs you: no badge");
+        openPanel({kind: "live"});
+        await until(() => q("#dBody #liveGame"), "the TS2 Extender and Live link section in Live");
+        ok(/the latest release/.test(q("#liveGame").textContent) && q('#liveGame [data-gm="latest"]'), "its version and the Check button");
+        fbState[current] = {...fbState[current], bridge: {installed: true, current: true, silent: now - 3600}};
+        liveRail();
+        eq(q("#liveBadge").textContent, "1", "a badge when the Live link didn't start");
+        ok(/didn't start/i.test(q("#liveBtn").title), "and the button says why: " + q("#liveBtn").title);
+        openPanel({kind: "settings"});
+        await until(() => q("#dBody #setLive"), "the Settings section");
+        ok(q('#dBody [data-gm="latest"]'), "Settings has the same controls");
+      } finally { fbState[current] = was; liveNow = wasLive; liveRail(); }
+      await closeAll();
     });
 
     await check("7.40: a load order clash offers Load last first, on every file but the one read last", async () => {

@@ -1665,7 +1665,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
     <button class="rail-item rail-home" id="homeBtn" type="button" title="Close what's open and go back to the table of Sims"><span class="ic-slot" data-ic="home" aria-hidden="true"></span><span class="lbl">Main screen</span></button>
     <div class="rail-group" role="group" aria-label="Playing"><div class="rail-head" aria-hidden="true">Playing</div>
       <button class="rail-item" id="todayBtn" type="button" title="Playing now, up next, birthdays soon and anything worth a look"><span class="ic-slot" data-ic="calendar" aria-hidden="true"></span><span class="lbl">Today</span><kbd aria-hidden="true">Y</kbd></button>
-      <button class="rail-item" id="liveBtn" type="button" title="Live: your Sims' mood and needs while you play a lot (L)"><span class="ic-slot" data-ic="live" aria-hidden="true"></span><span class="lbl">Live</span><span class="live-state" aria-hidden="true"></span><kbd aria-hidden="true">L</kbd></button>
+      <button class="rail-item" id="liveBtn" type="button" title="Live: your Sims' mood and needs while you play a lot (L)"><span class="ic-slot" data-ic="live" aria-hidden="true"></span><span class="lbl">Live</span><span class="live-state" aria-hidden="true"></span><span class="badge" id="liveBadge"></span><kbd aria-hidden="true">L</kbd></button>
       <button class="rail-item" id="rotBtn" type="button" title="Which household to play next, and how long to play them"><span class="ic-slot" data-ic="arrow_repeat_all" aria-hidden="true"></span><span class="lbl">Rotation</span><span class="nextchip" id="rotNext"></span><span class="badge soft" id="rotBadge"></span><kbd aria-hidden="true">R</kbd></button>
       <button class="rail-item" id="bdayBtn" type="button" hidden title="Who grows up next"><span class="ic-slot" data-ic="gift" aria-hidden="true"></span><span class="lbl">Birthdays</span><span class="badge soft" id="bdayBadge"></span></button>
       <button class="rail-item" id="recentBtn" type="button" title="Everything that has changed in this neighbourhood, newest first"><span class="ic-slot" data-ic="history" aria-hidden="true"></span><span class="lbl">Timeline</span><kbd aria-hidden="true">N</kbd></button>
@@ -2054,10 +2054,10 @@ const TOURS = {
     {at: "#rotBtn", title: "Rotation", text: "Which household to play next, and for how long. The tracker notices who you played and moves the rotation on by itself."},
     {go: tourPanel({kind: "rotation", tab: "now"}), at: "#dBody", title: "Your play order", text: "Drag households to set your own order, or leave some out. The household up next shows each Sim's wants and fears from their last save. <b>Birthdays</b> is a tab here too, and <b>Settings</b> has the round number, if you were further along before the tracker."},
     {at: "#recentBtn", title: "Timeline", text: "Everything that changed, newest first: births, deaths, promotions, new couples, moves and your album photos on the day they were taken."},
-    {at: "#chalBtn", title: "Challenges", text: "Run the Legacy Challenge or your own for a household, scored from your saves; every point says where it came from. With the <b>Live link</b> (Custom content → Game mods), Sim Shrink visits, reloads and Re-Nu-You changes count by themselves as you play."},
+    {at: "#chalBtn", title: "Challenges", text: "Run the Legacy Challenge or your own for a household, scored from your saves; every point says where it came from. With the <b>Live link</b> (set up in Live), Sim Shrink visits, reloads and Re-Nu-You changes count by themselves as you play."},
     {go: tourPanel({kind: "challenge", tab: "legacy"}), at: "#dTabs", title: "Legacy family", text: "Follow your legacy family: every generation and each generation's heir. Its score is on the Challenges tab."},
     {go: () => closePanel(), at: "#status", title: "Playing now", text: "With TS2 Extender and the Live link, this line shows which household you're playing, on which lot, and the game's clock. Click it for Live."},
-    {at: "#liveBtn", title: "Live", text: "Every Sim on the lot you're playing, with mood and needs. The dot shows whether it's on or needs setting up."}]},
+    {at: "#liveBtn", title: "Live", text: "Every Sim on the lot you're playing, with mood and needs. TS2 Extender and the Live link are set up here too, and a badge shows when they need you."}]},
   family: {icon: "people", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
     {at: "#treeBtn", title: "Family tree", text: "Anyone's family tree. Click a Sim for their page, or ⤢ for their own tree."},
     {at: "#relBtn", title: "Relationships", text: "Couples, crushes, best friends and enemies across the whole neighbourhood."},
@@ -2075,7 +2075,7 @@ const TOURS = {
   cc: {icon: "puzzle_piece", title: "Custom content", about: "Checking, tidying and updating your mods safely", steps: [
     {at: "#ccBtn", title: "Custom content", text: "Checks everything in your Downloads folder: damaged files, mods that clash, missing meshes or textures and duplicates, each in plain words."},
     {go: () => openCc(), at: "#ccview", title: "Safe changes, only on your click", text: "<b>Put aside</b> moves a file out of Downloads (never deleted), with the game closed, and <b>Undo</b> puts everything back. The page opens on the last check; <b>Check again</b> is at the top."},
-    {at: "#ccview", title: "Game mods and the Live link", text: "<b>Game mods</b> lists mods next to the game's program. It can install, update or undo TS2 Extender for you, and turn the Live link on or off. <b>Recommended fixes</b> links to the fixes that suit your copy of the game."}]},
+    {at: "#ccview", title: "Game mods and the Live link", text: "<b>Game mods</b> lists mods next to the game's program. It can install, update or undo TS2 Extender for you, and turn the Live link on or off (the Live panel has the same). <b>Recommended fixes</b> links to the fixes that suit your copy of the game."}]},
   extras: {icon: "settings", title: "Settings, phone & export", about: "Settings, the phone view, updates and Excel", steps: [
     {at: "#exportBtn", title: "Export", text: "Above the table: this neighbourhood as an Excel spreadsheet, or the rotation sheet in play order."},
     {go: tourPanel({kind: "settings"}), at: ".set-toc, #dBody", title: "Settings", text: "The list on the left jumps to each section: appearance, comfort, updates, reminders, the phone view, game folders, packs and your data."},
@@ -2084,6 +2084,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.62", ["TS2 Extender and the Live link have a home in the Live panel: which version you have, whether it's the latest, when the Live link last heard from the game, and the buttons to check, install, update or undo. Settings has the same, and Custom content still has them under Game mods.",
+            "The Live button shows a badge when TS2 Extender or the Live link needs you: an update, a restart, or a Live link that didn't start."],
+    [{at: "#liveBtn", title: "TS2 Extender and the Live link", text: "Open <b>Live</b> to see and set up TS2 Extender and the Live link. A badge on this button means one of them needs you."}]],
   ["7.61", ["Tidier wording: error messages say what couldn't be done and why, a few decorative emoji are gone from labels and messages, and help no longer points at old toolbar icons that aren't there any more."],
     []],
   ["7.60", ["TS2 Extender's version is checked properly: Check for the latest version now compares the installed file with the latest release's, so an older build whose file says 1.0 is no longer taken for the current one.",
@@ -4354,18 +4357,42 @@ function liveRail() {
   const s = liveState();
   if (btn.dataset.live && btn.dataset.live !== s && panel?.kind === "today") queueMicrotask(renderPanel);   // Today's Playing now follows
   btn.dataset.live = s;
-  btn.title = {on: "Live: your Sims on the lot right now (L)", wait: gameOpen && playingNow?.where === "lot" ? "Live: waiting for the game (L)" : "Live: open a lot in the game to see your Sims here (L)",
+  const att = liveAttention(fbState[current]);   // (7.62) something about TS2 Extender or the Live link needs you
+  if ($("#liveBadge")) $("#liveBadge").textContent = att ? "1" : "";
+  btn.title = att ? `Live: ${att.toLowerCase()} (L)` : {on: "Live: your Sims on the lot right now (L)", wait: gameOpen && playingNow?.where === "lot" ? "Live: waiting for the game (L)" : "Live: open a lot in the game to see your Sims here (L)",
                setup: "Live: needs setting up, click for how (L)", off: "Live: your Sims' mood and needs while you play a lot (L)"}[s];
 }
+/* What about TS2 Extender or the Live link needs you, in a few words, or "" (7.62: the Live button's badge). */
+function liveAttention(st) {
+  const n = st?.note || {}, br = st?.bridge || {};
+  if (!st?.install || st.blocked || !st.extender) return "";
+  if (br.silent) return "The Live link didn't start";
+  if (br.restart) return "Restart the game to finish updating";
+  if (n.file_check === "different" || n.kind === "update") return "A TS2 Extender update";
+  if (br.installed && br.current === false) return "A Live link update";
+  return "";
+}
+/* TS2 Extender and the Live link, in the Live panel and Settings (7.62: their home; they were only under Custom
+   content → Game mods, after all the custom content findings). Folded while Live is showing the lot, unless
+   something needs you. */
+function liveGameHtml(st, folded) {
+  const inner = st?.install ? gmManageHtml(st) : "";
+  if (!inner) return "";
+  const att = liveAttention(st);
+  return folded
+    ? `<details class="card live-game" id="liveGame"${panel?.gameBox || att ? " open" : ""}><summary><b>TS2 Extender and the Live link</b>${att ? ` <span class="tag warn">${esc(att)}</span>` : ""}</summary>${inner}</details>`
+    : `<section class="card live-game" id="liveGame"><h3 class="sec" style="margin-top:0">TS2 Extender and the Live link</h3>${inner}</section>`;
+}
+document.addEventListener("toggle", e => { if (e.target.id === "liveGame" && panel?.kind === "live") panel.gameBox = e.target.open; }, true);
 function liveSetupHtml(st) {   // what's missing for Live on this copy of the game, and the one step to take
   const br = st?.bridge;
   if (!st || !st.install) return `<p>Live needs TS2 Extender and the tracker's Live link in the game. The tracker hasn't found this neighbourhood's game yet.</p>`;
   if (st.blocked) return `<p>Live needs TS2 Extender, which can't be installed on this copy of the game: ${esc(st.blocked)}</p>`;
   if (!st.extender) return `<p><b>To turn it on:</b> install TS2 Extender (a free game fix) with the Live link. The tracker can do it for you, with the game closed, and Undo takes it out again.</p>`
-    + `<p><button class="btn small primary" data-gm="manage">Open Game mods</button></p>`;
+    + `<p class="hint">TS2 Extender and the Live link are just below.</p>`;
   if (!br?.installed) return `<p><b>To turn it on:</b> add the Live link, then start the game (or restart it, if it's open). The game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Add the Live link</button></p>`;
   if (br.current === false) return `<p><b>A newer Live link is ready.</b> Update it, then restart the game: the game only loads the Live link when it starts.</p><p><button class="btn small primary" data-gm="bridge-on">Update the Live link</button></p>`;
-  if (br.silent) return gmSilentHtml(br) + `<p><button class="btn small primary" data-gm="manage">Open Game mods</button></p>`;
+  if (br.silent) return gmSilentHtml(br);
   return "";
 }
 /* Live (7.49): the turn so far, each Sim's aspiration meter, and what changed since the last save. */
@@ -4463,7 +4490,7 @@ function renderLivePanel() {
     body.innerHTML = `<section class="card today-card"><h3 class="sec">${s === "wait" ? (playingNow?.where === "lot" ? "Waiting for the game" : "Open a lot in the game") : s === "setup" ? "Set up Live" : "Live starts when you play"}</h3>`
       + (s === "wait" ? (playingNow?.where === "lot" ? `<p>The game is on a lot, but nothing has come through yet. It usually takes a few seconds.</p>` : `<p>The game is open. Load a household's lot and their Sims appear here.</p>`)
         : s === "off" ? `<p>Start the game and load a lot. Every Sim there shows here with their mood and needs, updated every few seconds.</p>` : "")
-      + setup + `</section>`
+      + setup + `</section>` + liveGameHtml(st, false)
       + `<p class="hint">Live reads the game while you play and never changes it. When you save, the save takes over again.</p>`;
     return;
   }
@@ -4501,7 +4528,8 @@ function renderLivePanel() {
     + (unseen.length ? `<section class="card live-unseen"><h3 class="sec">Not seen on the lot</h3><div class="live-unseen-list">`
       + unseen.map(x => `<span class="live-who">${faceHtml(x)}<button class="simlink" data-open-sim="${x.guid}">${esc(fullName(x))}</button></span>`).join("")
       + `</div><p class="hint">Away at work or school, or the Live link hasn't found them yet. It keeps looking.</p></section>` : "")
-    + `<p class="hint">Needs, mood, aspiration and what they're doing update every few seconds while you play. Click a name for their skills, relationships and the rest, from the last save.</p>`;
+    + `<p class="hint">Needs, mood, aspiration and what they're doing update every few seconds while you play. Click a name for their skills, relationships and the rest, from the last save.</p>`
+    + liveGameHtml(st, true);
 }
 document.addEventListener("click", e => {
   if (e.target.closest("[data-open-live]")) return openPanel({kind: "live"});
@@ -8599,7 +8627,7 @@ function packsHtml(st) {
   }).join("") + `<p class="hint">Found from the folders in your game's install folder. The tracker only reads folder names here.</p>`;
 }
 const SET_SECTIONS = [["setLook", "Appearance"], ["setComfort", "Comfort"], ["setUpd", "Updates"], ["setRemind", "Reminders"], ["setPhone", "Phone view"],
-  ["setGames", "Game folders"], ["setCopies", "Copies of the game"], ["setPacks", "Packs"], ["setData", "Your data"], ["setQuit", "Close the tracker"]];
+  ["setGames", "Game folders"], ["setLive", "TS2 Extender and the Live link"], ["setCopies", "Copies of the game"], ["setPacks", "Packs"], ["setData", "Your data"], ["setQuit", "Close the tracker"]];
 async function renderSettingsPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("settings")}</span><div class="d-title"><h2 id="dName">Settings</h2><p>How the tracker looks, updates, reminders and your game folders</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
@@ -8635,7 +8663,10 @@ async function renderSettingsPanel() {
     + sec("setPhone", "Phone view") + `<div id="phoneBox">${loadingHtml("Checking")}</div>`
     + (st.portable ? `<h4 id="setShortcuts">Shortcuts</h4><p style="margin:0 0 8px">Start the tracker from your desktop or the Start menu.</p>
     <button class="btn" data-act2="shortcuts">Add desktop and Start menu shortcuts</button>` : "")
-    + gamesHtml + sec("setCopies", "Copies of the game") + `<div id="copiesBox">${loadingHtml("Checking")}</div>` + packsHtml(st)
+    + gamesHtml + sec("setLive", "TS2 Extender and the Live link")
+    + (gmState()?.install ? `<p class="hint" style="margin-top:0">For the game that plays ${esc(data?.name || "this neighbourhood")}. The same is in the Live panel.</p>` + gmManageHtml(gmState())
+       : `<p class="hint" style="margin-top:0">The tracker hasn't found the game that plays this neighbourhood yet. <button class="btn link small" data-open-live>Open Live</button></p>`)
+    + sec("setCopies", "Copies of the game") + `<div id="copiesBox">${loadingHtml("Checking")}</div>` + packsHtml(st)
     + sec("setData", "Your data")
     + `<p style="margin:0">Your notes, heirs, goals, history and photos are kept in:</p>
     <p class="hint" style="overflow-wrap:anywhere;margin-top:4px">${esc(st.data)}</p>
@@ -11291,7 +11322,7 @@ function renderModsNote() {
   if (!st?.install || !st.location || !n?.kind || st.snoozed || gmBusy) { if (!gmBusy) el.innerHTML = ""; return; }
   if (n.kind === "remove") {   // TS2 Extender on an edition it stops from starting
     el.innerHTML = `<div class="mods-note" role="alert"><span aria-hidden="true">⚠️</span><span class="mn-text"><b>TS2 Extender</b> is in this game, but it doesn't work with this edition (${esc(st.edition || "this game")}). Undo it in Game mods.</span><span class="mn-btns">
-      <button class="btn small primary" type="button" data-gm="manage">Open Game mods</button>
+      <button class="btn small primary" type="button" data-gm="manage">See TS2 Extender</button>
       <button class="btn small" type="button" data-gm="snooze" title="Hide this note for 30 days">Not now</button></span></div>`;
     return;
   }
@@ -11334,7 +11365,7 @@ async function gmAct(act, btn) {
   const st = gmState(), hood = current;
   if (!st) return;
   try {
-    if (act === "manage") { openCc(curLoc); return; }
+    if (act === "manage") { openPanel({kind: "live"}); setTimeout(() => $("#liveGame")?.scrollIntoView({block: "start", behavior: "smooth"}), 80); return; }
     if (act === "copy") {
       await api("/api/gamemods", {hood, action: "copy", install: btn.dataset.install});
       fbState[hood] = await api(`/api/hood/${encodeURIComponent(hood)}/firstborn`);
@@ -11342,7 +11373,7 @@ async function gmAct(act, btn) {
       toast("Noted: the tracker checks that copy of the game.");
       return;
     }
-    if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; renderModsNote(); toast("Hidden for 30 days. Custom content → Game mods has it any time."); return; }
+    if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; renderModsNote(); toast("Hidden for 30 days. The Live panel has it any time."); return; }
     if (act === "what") {
       api("/api/gamemods", {hood, action: "latest"}).then(r => { fbState[hood] = r; renderModsNote(); }).catch(() => {});
       if (await ask({title: "What TS2 Extender fixes", html: gmFixesHtml(st), ok: st.extender ? "Close" : "Install TS2 Extender for me…", no: st.extender ? "" : "Not now"}) && !st.extender) return gmDoIt();
@@ -11375,6 +11406,8 @@ async function gmAct(act, btn) {
     renderModsNote();
     if (["bridge-on", "bridge-off", "undo", "finish"].includes(act)) liveLinkChanged(hood);
     gmCcRefresh();
+    liveRail();
+    if (panel && ["live", "settings"].includes(panel.kind)) renderPanel();   // (7.62: the controls are there too)
   } catch (e) { toast(e.message, true); }
 }
 function gmCcRefresh() {   // the Game mods list is worked out again by the server
