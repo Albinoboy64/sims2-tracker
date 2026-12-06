@@ -64,7 +64,7 @@
   Studio.scene = async (opts = {}) => {
     Studio.part = "scene"; store.set("studioPart", "scene");
     try {
-      loading ||= script("/studio/s3math.js").then(() => script("/studio/scene.js"));
+      loading ||= script("/studio/s3math.js").then(() => script("/studio/s3view.js")).then(() => script("/studio/scene.js"));
       await loading;
     } catch (e) { loading = null; return toast(`Couldn't open Scene: ${e.message}. Try again.`, true); }
     await window.StudioScene.open(opts);
@@ -125,7 +125,7 @@
       panel.f3d = {pair: A.guid + B.guid, seed: 1 + Math.floor(Math.random() * 1e9), sex: "", style: "", pins: {}, twins: false, firstborn: "", outfit: "everyday", pose: "", expr: ""};
     const want = fbKid && f3dFb[pk] === fbKid.guid ? fbKid.guid : "";
     if (panel.f3d.firstborn !== want) { panel.f3d.firstborn = want; panel.f3d.data = null; }
-    if (!fbState[current]) api(`/api/hood/${encodeURIComponent(current)}/firstborn`).then(r => { fbState[current] = r; if (panel?.kind === "baby") renderPanel(); }).catch(() => {});
+    if (!fbState[current]) api(`/api/hood/${encodeURIComponent(current)}/firstborn`).then(r => { fbState[current] = r || {}; if (panel?.kind === "baby") renderPanel(); }).catch(() => {});
     sec.outerHTML = f3dHtml(A, B)
       + (fbKid ? `<label class="fb-mode"><input type="checkbox" id="studioFb"${want ? " checked" : ""}> <b>First-Born mode:</b> show the likely first baby of your next play session, a copy of ${esc(fbKid.first)}</label>` : "");
     $("#studioFb") && ($("#studioFb").onchange = e => { f3dFb[pk] = e.target.checked ? fbKid.guid : ""; renderPanel(); });

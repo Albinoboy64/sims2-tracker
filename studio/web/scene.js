@@ -4,7 +4,7 @@
       items: [{key, label, place, hidden, locked}], camera: {yaw, pitch, zoom, lift, pan}, backdrop, pair, couple}
    (studio/studio_server.py check_scene is the same layout). Each Sim's pose lives in its skeleton while Scene is
    open (S.actors[i].sk) and is written into the scene object when it's saved.
-   It draws with the tracker's own 3D view (f3dView) and asks the tracker's own routes for Sims, interactions and
+   It draws with Studio's own WebGL 2 view (s3view.js, drawn as the tracker's f3dView draws) and asks the tracker's own routes for Sims, interactions and
    furniture, the same ones the Photo studio uses (face3d.py: studio skeletons, pair_frames, game furniture).
    Undo and Redo keep only what each change touched (one Sim, the furniture, the background), 200 steps. */
 "use strict";
@@ -45,6 +45,7 @@
   const selSims = () => S.sel.filter(r => r[0] === "s").map(r => +r.slice(1)).filter(i => S.actors[i]);
   const selItems = () => S.sel.filter(r => r[0] === "i").map(r => +r.slice(1)).filter(i => S.items[i]);
   const backdropStops = () => (F3D_BACKDROPS.find(b => b[0] === S.scene.backdrop) || F3D_BACKDROPS[0])[2];
+  const backdropOf = () => backdropStops();   // (what Scene's own drawing paints behind everyone: S3View)
   const who = i => S.actors[i]?.sim?.first || simRec(i)?.name?.split(" ")[0] || "This Sim";
 
   // ---------------------------------------------------------------- Undo and Redo: only what changed
@@ -70,7 +71,7 @@
       S.actors = S.scene.sims.map(r => newActor(r));   // (their drawings come from the cache: nothing is fetched again)
       v.sims.forEach((r, i) => { S.actors[i].pending = r.pose; });
       put("items", v.items);
-      S.sel = S.sel.filter(r => r[0] === "s" ? S.actors[+r.slice(1)] : S.items[+r.slice(1)]);
+      S.sel = [];   // (indices move when Sims come and go: nothing stays selected by mistake)
       return;
     }
     const i = +part.slice(1), r = simRec(i), a = act(i);
@@ -80,20 +81,26 @@
     if (a) a.pending = pose;
   };
   // change(parts, fn): one step of Undo. fn changes the scene; async fns are awaited before "after" is taken.
+  // A change that waits (fetching a Sim, an interaction) holds the scene until it's done, so no other step can slip
+  // in between its "before" and "after" (S.held; drags and other changes are refused meanwhile).
+  const held = () => { if (!S.held) return false; toast("Wait a moment: the last change is still being made."); return true; };
   const change = async (parts, fn) => {
+    if (held()) return false;
     stopPlay();
     const before = parts.map(take);
-    const r = fn();
-    if (r?.then) await r;
+    let r = fn();
+    if (r?.then) { S.held = true; try { r = await r; } finally { S.held = false; } }
+    if (!S.open || !S.scene) return false;
     const after = parts.map(take);
-    if (JSON.stringify(before) === JSON.stringify(after)) return;
+    if (JSON.stringify(before) === JSON.stringify(after)) return true;
     S.done.push({parts, before, after});
     if (S.done.length > UNDO_MAX) S.done.shift();
     S.undone = []; S.dirty = true;
+    return true;
   };
   // a drag: the parts before it starts, and the step once it ends (one step per drag, not per movement)
   let dragStep = null;
-  const dragStart = parts => { stopPlay(); dragStep = {parts, before: parts.map(take)}; };
+  const dragStart = parts => { if (held()) return false; stopPlay(); dragStep = {parts, before: parts.map(take)}; return true; };
   const dragEnd = () => {
     if (!dragStep) return;
     const after = dragStep.parts.map(take);
@@ -104,6 +111,7 @@
     dragStep = null; sideAndTop();
   };
   const step = async back => {
+    if (held()) return;
     const from = back ? S.done : S.undone, to = back ? S.undone : S.done, s = from.pop();
     if (!s) return;
     stopPlay();
@@ -231,7 +239,7 @@
     const key = [...have.map(a => stageId(a.stage)), "|", ...its.map(it => stageId(it.stage)), "|", sz.w, sz.h].join(",");
     if (S.view && key === S.viewKey) return false;
     stopPlay();
-    if (S.view) { S.view.close(); S.view = null; f3dStudioView = null; }
+    if (S.view) { S.view.close(); S.view = null; }
     const old = $("#scCv"), cv = old.cloneNode(false);   // (a closed view's canvas can't be drawn on again)
     old.replaceWith(cv);
     cv.style.width = sz.w + "px"; cv.style.height = sz.h + "px";
@@ -240,11 +248,10 @@
     wireCanvas(cv);
     cv.style.background = f3dBackdropCss(backdropStops());
     if (!have.length && !its.length) return true;
-    const first = have[0]?.stage || its[0].stage;
-    const rest = [...have.slice(1).map(a => a.stage), ...(have.length ? its : its.slice(1)).map(it => it.stage)];
+    if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
-    S.view = f3dView(cv, first, null, null, {whole: true, roomy: true, backdrop: backdropStops, size: sz.px, actors: rest, places});
-    if (!S.view) { S.err = "3D isn't available in this window, so Scene can't draw."; return true; }
+    S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places});
+    if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     have.forEach((a, k) => { a.slot = k; });
     its.forEach((it, k) => { it.slot = have.length + k; });
     S.view.onRestore = () => draw();   // after a graphics card reset (7.80)
@@ -305,7 +312,7 @@
     if (!pts.length || !S.view) return resetView();
     const lo = [0, 1, 2].map(k => Math.min(...pts.map(p => p[k]))), hi = [0, 1, 2].map(k => Math.max(...pts.map(p => p[k])));
     const span = Math.max(hi[0] - lo[0], hi[1] - lo[1], (hi[2] - lo[2]) * 1.1, 0.5);
-    cam().zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], 1.8 / span));
+    cam().zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], 1.55 / span));   // (a little room round them)
     draw();
     lookAt([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2]);
   }
@@ -392,7 +399,7 @@
       h.onpointerdown = e => {
         e.preventDefault(); e.stopPropagation(); try { h.setPointerCapture(e.pointerId); } catch {}
         const k = selSims()[0], x = act(k);
-        dragStart(["s" + k]);
+        if (!dragStart(["s" + k])) return;
         let last = [e.clientX, e.clientY];
         h.onpointermove = ev => {
           const dx = ev.clientX - last[0], dy = ev.clientY - last[1]; last = [ev.clientX, ev.clientY];
@@ -440,13 +447,14 @@
     if (!info || !S.view) return;
     let got;
     await change(["s" + i, "s" + j, "bg"], async () => {
-      S.scene.pair = key;
       busy(`Getting ${A.sim.first} and ${B.sim.first} ready`, 30);
       try {
         got = await api(`/api/face3d/${encodeURIComponent(S.scene.hood)}/pair.json?pair=${encodeURIComponent(key)}&a=${A.sim.guid}&b=${B.sim.guid}`);
         if (got?.error || !got?.a || !got?.b) throw new Error(got?.error || "the animation couldn't be read");
       } catch (e) { got = null; S.err = `Couldn't play that: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return; }
       finally { busy(""); }
+      if (act(i) !== A || act(j) !== B) { got = null; return; }   // (the scene changed meanwhile)
+      S.scene.pair = key;
       const pa = simRec(i).place, t = pa.turn || 0;
       if (info[2] === "sofa" || info[2] === "bed") {
         const it = pieceFor(info[2]), s0 = it.slots[0], s1 = it.slots[1];
@@ -510,7 +518,7 @@
     const fresh = guids.filter(g => !S.scene.sims.some(r => r.guid === g));
     if (!fresh.length) return toast(guids.length > 1 ? "They're all in the scene already." : "They're in the scene already.");
     if (S.scene.sims.length + fresh.length > 64) return toast("A scene holds up to 64 Sims.", true);
-    await change(["sims"], async () => {
+    if (!await change(["sims"], async () => {
       for (const g of fresh) {
         const s = simsByGuid().get(g);
         const rec = {guid: g, name: s ? fullName(s) : "", stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false};
@@ -520,14 +528,14 @@
       sideAndTop();
       S.actors.forEach(a => { if (!a.stage) a.busy = false; });
       await refresh();
-    });
+    })) return;
     S.sel = fresh.map(g => "s" + S.scene.sims.findIndex(r => r.guid === g)).slice(0, 2);
     if (S.scene.sims.length === fresh.length) { render(); fit(); }
     sideAndTop();
   }
   async function addItem(key) {
     const label = (F3D_OBJECTS.find(o => o[0] === key) || [key, key])[1];
-    await change(["items"], async () => {
+    if (!await change(["items"], async () => {
       const rec = {key, label, place: {x: 0, y: 0, turn: 0}, hidden: false, locked: false};
       S.scene.items.push(rec);
       const it = {key, rec, stage: null, use: "", slots: [], label, err: "", slot: undefined};
@@ -538,22 +546,23 @@
       if (it.err) { S.scene.items.pop(); S.items.pop(); S.err = it.err; return; }
       const b = pieceBox(it.stage), k = S.scene.items.length - 1, along = k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.9 : 0;
       Object.assign(rec.place, {x: along - (b.x0 + b.x1) / 2, y: -0.75 - b.y1});   // behind the Sims, by its middle
-    });
+    })) return;
     S.sel = ["i" + (S.scene.items.length - 1)];
     render();
   }
   async function removeSel() {
     const si = selSims(), ii = selItems();
     if (!si.length && !ii.length) return;
-    await change(["sims"], () => {
+    if (!await change(["sims"], () => {
       S.scene.sims = S.scene.sims.filter((_, i) => !si.includes(i)); S.actors = S.actors.filter((_, i) => !si.includes(i));
       const keep = S.scene.items.map((_, k) => !ii.includes(k)), moved = [];
       let n = 0; keep.forEach(k => moved.push(k ? n++ : -1));
       S.scene.items = S.scene.items.filter((_, k) => keep[k]); S.items = S.items.filter((_, k) => keep[k]);
       S.scene.sims.forEach(r => { if (r.seat) r.seat = moved[r.seat.item] >= 0 ? {...r.seat, item: moved[r.seat.item]} : null; });
-    });
+      S.scene.sims.forEach((r, k) => { if (r.with && !S.scene.sims.some(x => x.guid === r.with)) { r.with = ""; r.stance = ""; S.actors[k].pending = null; } });
+    })) return;
     S.sel = [];
-    render();
+    await refresh();
   }
 
   // ---------------------------------------------------------------- saving and opening
@@ -567,7 +576,11 @@
   }
   async function autosave(force) {
     if (!S.open && !force) return;
-    if (!S.scene || (!S.scene.sims.length && !S.scene.items.length)) return;
+    if (!S.scene) return;
+    if (!S.scene.sims.length && !S.scene.items.length) {   // emptied on purpose: the old one mustn't come back
+      if (S.lastAuto !== "empty") try { await api("/api/studio/autosave", {clear: true}); S.lastAuto = "empty"; } catch {}
+      return;
+    }
     const doc = sceneDoc(), sig = JSON.stringify(doc);
     if (sig === S.lastAuto) return;
     try { await api("/api/studio/autosave", {scene: doc}); S.lastAuto = sig; } catch {}   // (tried again in a few seconds)
@@ -579,7 +592,7 @@
       const note = toast(`Opening ${h.name}…`);
       await select(doc.hood);
       note?.remove();
-      if (current !== doc.hood || !data) { toast(`Couldn't open ${h.name}. The message at the top says why.`, true); return false; }
+      if (current !== doc.hood || !data) { toast(`Couldn't open ${h.name}: the message at the top says why. Try again.`, true); return false; }
     }
     if (!S.open) return false;   // (closed while it was opening)
     stopPlay();
@@ -652,7 +665,7 @@
           await api("/api/studio/scene/delete", {id});
           if (S.id === id) S.id = "";
           openDialog();
-          toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (!$("#scDialog").hidden) openDialog(); }).catch(e => toast(`Couldn't put it back: ${e.message}`, true))}});
+          toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/scene/restore", {id}).then(() => { if (!$("#scDialog").hidden) openDialog(); }).catch(e => toast(`Couldn't put it back: ${e.message.replace(/\.$/, "")}. Try again.`, true))}});
         } catch (e) { toast(`Couldn't delete the scene: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
       });
       box.querySelector("#scNew").onclick = () => {
@@ -671,15 +684,17 @@
       if (k === "tex" || k === "coat") (Array.isArray(v) ? v.flat(2) : [v]).forEach(t => typeof t === "string" ? ids.add(t) : walk(t)); else if (k !== "pos" && k !== "uv" && k !== "tri") walk(v); } };
     walk([have.map(a => a.stage), its.map(it => it.stage)]);
     busy("Making the picture", 40);
+    let blob = null;
     try {
       await Promise.all([...ids].map(f3dTex));
       const h = Math.max(1080, cv.height), w = Math.round(h * cv.clientWidth / cv.clientHeight), big = document.createElement("canvas");
       big.width = w; big.height = h; big.style.width = cv.clientWidth + "px"; big.style.height = cv.clientHeight + "px";
+      const c = {...S.view.camera}, vz = S.view.zoom, vl = S.view.lift, vp = [...S.view.pan];
       let done; const ready = new Promise(r => { done = r; });
-      const first = have[0]?.stage || its[0].stage, rest = [...have.slice(1).map(a => a.stage), ...(have.length ? its : its.slice(1)).map(it => it.stage)];
-      const v2 = f3dView(big, first, null, () => done(), {whole: true, roomy: true, backdrop: backdropStops, size: [w, h], actors: rest,
-                         places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)]});
+      const v2 = S3View(big, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: [w, h], onReady: () => done(),
+                        places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)]});
       if (!v2) throw new Error("3D isn't available");
+      try {
       await Promise.race([ready, new Promise(r => setTimeout(r, 4000))]);
       await new Promise(r => setTimeout(r, 150));
       have.forEach((a, k) => {
@@ -687,10 +702,9 @@
         if (a.sk) v2.poseActor(k, M.bonesOf(a.sk, M.world(a.sk)));
         if (a.rec.expr) v2.express((S.expressions || {})[a.rec.expr] || null, k);
       });
-      const c = S.view.camera;
-      v2.draw(c.yaw, c.tilt, S.view.zoom, S.view.lift, S.view.pan);
-      const blob = await new Promise(r => big.toBlob(r));
-      v2.close();
+      v2.draw(c.yaw, c.tilt, vz, vl, vp);
+      blob = await new Promise(r => big.toBlob(r));
+      } finally { v2.close(); }
       const l = document.createElement("a");
       l.href = URL.createObjectURL(blob);
       l.download = `${S.scene.name || sceneTitle()}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
@@ -773,7 +787,7 @@
     el.classList.toggle("show", S.sheet === "left");
     const row = (ref, name, sub, hidden, locked, label) => `<li class="sc-item${S.sel.includes(ref) ? " on" : ""}${hidden ? " off" : ""}">`
       + `<button type="button" class="sc-pick" data-sc-pick="${ref}" aria-pressed="${S.sel.includes(ref)}"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`
-      + `<button type="button" class="sc-ico" data-sc-hide="${ref}" aria-pressed="${hidden}" title="${hidden ? "Show" : "Hide"} ${esc(label)}" aria-label="${hidden ? "Show" : "Hide"} ${esc(label)}">${hidden ? "Hidden" : "Shown"}</button>`
+      + `<button type="button" class="sc-ico" data-sc-hide="${ref}" aria-pressed="${hidden}" title="${hidden ? "Show" : "Hide"} ${esc(label)}" aria-label="${hidden ? "Show" : "Hide"} ${esc(label)}">${hidden ? "Hidden" : "Hide"}</button>`
       + `<button type="button" class="sc-ico" data-sc-lock="${ref}" aria-pressed="${locked}" title="${locked ? "Unlock" : "Lock"} ${esc(label)}: a locked one can't be moved or posed" aria-label="${locked ? "Unlock" : "Lock"} ${esc(label)}">${locked ? "Locked" : "Lock"}</button></li>`;
     const sims = S.scene.sims.map((r, i) => {
       const a = act(i);
@@ -873,7 +887,7 @@
         if (ref && !S.sel.includes(ref)) { S.sel = [ref]; sideAndTop(); }
         if (!ref) { how = "look"; return; }   // empty floor: look round (a click without moving clears the selection)
         const parts = [...new Set([...selSims().map(x => "s" + x), ...(selItems().length ? ["items"] : []), ...(selItems().length ? S.scene.sims.map((r, x) => r.seat ? "s" + x : null).filter(Boolean) : [])])];
-        dragStart(parts); how = "move";
+        how = dragStart(parts) ? "move" : "none";
       }
     };
     cv.onpointermove = e => {
@@ -1024,11 +1038,11 @@
       const t = e.target;
       if (t.id === "scTurn") {
         const i = selSims()[0];
-        if (!dragStep) dragStart(["s" + i]);
+        if (!dragStep && !dragStart(["s" + i])) return sideAndTop();
         simRec(i).place.turn = +t.value * deg; simRec(i).seat = null; draw();
       } else if (t.id === "scItemTurn") {
         const k = selItems()[0];
-        if (!dragStep) dragStart(["items", ...S.scene.sims.map((r, x) => r.seat ? "s" + x : null).filter(Boolean)]);
+        if (!dragStep && !dragStart(["items", ...S.scene.sims.map((r, x) => r.seat ? "s" + x : null).filter(Boolean)])) return sideAndTop();
         S.scene.items[k].place.turn = +t.value * deg;
         S.scene.sims.forEach((s, x) => { if (s.seat?.item === k) seatPlace(x); });
         draw();
@@ -1075,7 +1089,7 @@
         try {
           const r = await api("/api/studio/info");
           box.querySelector("#scNews").innerHTML = r.whats_new.map(([v, lines]) => `<h4>${esc(v)}</h4><ul>${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>`).join("");
-        } catch (e) { box.querySelector("#scNews").innerHTML = `<p class="hint">Couldn't load what's new: ${esc(e.message)}</p>`; }
+        } catch (e) { box.querySelector("#scNews").innerHTML = `<p class="hint">Couldn't load what's new: ${esc(e.message.replace(/\.$/, ""))}. Try again.</p>`; }
       }, {once: true});
     });
   }
@@ -1180,12 +1194,12 @@
   async function close() {
     if (!S.open) return;
     stopPlay();
-    await autosave(true);
     S.open = false;
+    autosave(true);   // (the scene stays in memory; the window goes now)
     clearInterval(S.timer);
     window.removeEventListener("keydown", outside, true);
     window.removeEventListener("resize", onResize);
-    S.view?.close(); S.view = null; f3dStudioView = null; S.viewKey = "";
+    S.view?.close(); S.view = null; S.viewKey = "";
     $("#studioScene")?.remove();
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});

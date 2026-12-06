@@ -24,7 +24,7 @@ import build_portable as bp  # noqa: E402
 
 NAME = "Sims 2 Tracker Studio (test)"
 STUDIO_FILES = ["studio/__init__.py", "studio/studio_server.py", "studio/run_test_build.py",
-                "studio/web/shell.js", "studio/web/scene.js", "studio/web/s3math.js", "studio/web/studio.css"]
+                "studio/web/shell.js", "studio/web/scene.js", "studio/web/s3math.js", "studio/web/s3view.js", "studio/web/studio.css"]
 SEED_FILES = ["face3d_index.json", "face3d_packages.json", "face_rig.json", "genetics_catalog.json"]
 BAT = '@echo off\r\nrem Sims 2 Tracker Studio (test): the tracker with the Studio, on its own data and port.\r\n' \
       'start "" "%~dp0runtime\\pythonw.exe" "%~dp0app\\studio\\run_test_build.py"\r\n'

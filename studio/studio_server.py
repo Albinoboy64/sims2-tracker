@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
-         "s3math.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8"}
+         "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8"}
 
 MAX_BODY = 4_000_000        # a scene with 64 posed Sims is about 1.5 MB; the tracker's own limit (200 kB) is for forms
 MAX_SCENES = 500
@@ -52,7 +52,11 @@ class Bad(ValueError):
 
 
 def _num(v, lo=-1e4, hi=1e4):
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo <= v <= hi:
+    try:
+        ok = not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v) and lo <= v <= hi
+    except (OverflowError, TypeError):   # (a whole number too big for a float, in a damaged file)
+        ok = False
+    if not ok:
         raise Bad("a number in the scene is out of range")
     return round(float(v), 5)
 
@@ -110,8 +114,10 @@ SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair"
 def check_scene(s):
     """The scene in the Studio's fixed layout, with every value checked and numbers rounded; raises Bad otherwise."""
     s = _dict(s, SCENE_KEYS, "layout")
-    if s.get("v") != 1:
+    if isinstance(s.get("v"), int) and not isinstance(s.get("v"), bool) and s["v"] > 1:
         raise Bad("the scene was saved by a newer Studio")
+    if s.get("v") != 1 or isinstance(s.get("v"), bool):
+        raise Bad("the file isn't a Studio scene")
     sims, items = s.get("sims") or [], s.get("items") or []
     if not isinstance(sims, list) or not isinstance(items, list) or len(sims) > MAX_SIMS or len(items) > MAX_ITEMS:
         raise Bad("the scene has too many Sims or pieces")
@@ -198,7 +204,7 @@ class Scenes:
                 out.append({"id": fn[:16], "name": sc["name"] or "Untitled scene", "hood": sc["hood"],
                             "saved": _num(doc.get("saved", os.path.getmtime(path)), 0, 1e11), "sims": len(sc["sims"]),
                             "who": [x["name"] for x in sc["sims"] if x["name"]][:6], "items": len(sc["items"])})
-            except (Bad, OSError) as e:   # one damaged file is listed as such; the rest carry on
+            except (Bad, OSError, OverflowError, TypeError, ValueError) as e:   # one damaged file is listed as such; the rest carry on
                 out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this scene: {e}."})
         out.sort(key=lambda r: -r.get("saved", 0))
         return out
@@ -216,7 +222,8 @@ class Scenes:
         with _lock:
             os.makedirs(self.dir, exist_ok=True)
             if sid:
-                self._path(sid)
+                if not os.path.isfile(self._path(sid)):   # (saving again: only a scene that's there)
+                    raise Bad("that saved scene isn't there any more")
             else:
                 if len([f for f in os.listdir(self.dir) if f.endswith(".json")]) >= MAX_SCENES:
                     raise Bad(f"there are already {MAX_SCENES} saved scenes; delete some first")

@@ -46,7 +46,7 @@ import phone
 import face3d
 try:   # Sims 2 Tracker Studio, stage 1: only in Studio work copies and test builds, never in the released zip
     from studio import studio_server as _studio_mod
-except ImportError:
+except Exception:  # noqa: BLE001 - a broken Studio work copy mustn't stop the tracker starting without it
     _studio_mod = None
 import challenges
 from challenges import legacy_roles

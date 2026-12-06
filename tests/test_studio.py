@@ -52,7 +52,8 @@ class SceneLayout(unittest.TestCase):
                a_scene(sims=[{"guid": "0000a001", "pose": {"q": [[0, 0, 0, 1]] * 300, "t": [[0, 0, 0]] * 300}}]),
                a_scene(sims=[{"guid": "0000a001", "stance": "a b"}]), a_scene(items=[{"key": "../x"}]),
                a_scene(sims=[{"guid": "0000a001"}] * 65), a_scene(camera={"pan": [0]}), a_scene(hidden="yes"),
-               a_scene(sims=[{"guid": "0000a001", "hidden": "yes"}]), [], "scene", None]
+               a_scene(sims=[{"guid": "0000a001", "hidden": "yes"}]), a_scene(camera={"zoom": 10 ** 400}),
+               a_scene(v=None), a_scene(v=True), [], "scene", None]
         for sc in bad:
             with self.subTest(sc=str(sc)[:120]):
                 with self.assertRaises(studio.Bad):
@@ -86,6 +87,8 @@ class SceneFiles(TempCase):
         self.assertEqual(len(self.sc.list()), 1)
         with self.assertRaises(studio.Bad):
             self.sc.save(a_scene(name="  "))   # a scene needs a name
+        with self.assertRaises(studio.Bad):
+            self.sc.save(a_scene(), "0123456789abcdef")   # saving again: only under the id of a scene that's there
 
     def test_ids_that_arent_its_own_are_refused(self):
         for sid in ("../../tracker", "0000", "ZZZZZZZZZZZZZZZZ", None, 5, "0123456789abcdef/.."):
@@ -101,8 +104,10 @@ class SceneFiles(TempCase):
             f.write('{"scene": {"v": 1, "sims": [{"guid": "<b>"}]}}')
         with open(os.path.join(self.sc.dir, "fedcba9876543210.json"), "w") as f:
             f.write("not json")
+        with open(os.path.join(self.sc.dir, "00000000000000aa.json"), "w") as f:
+            f.write('{"scene": {"v": 1, "camera": {"zoom": 1' + "0" * 400 + '}}}')   # a number too big for a float
         rows = self.sc.list()
-        self.assertEqual(sorted(bool(x.get("error")) for x in rows), [False, True, True])
+        self.assertEqual(sorted(bool(x.get("error")) for x in rows), [False, True, True, True])
         with self.assertRaises(studio.Bad):
             self.sc.get("fedcba9876543210")
 

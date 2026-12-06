@@ -1,0 +1,359 @@
+/* Sims 2 Tracker Studio: Scene's own 3D drawing (plan R2), with WebGL 2. It draws exactly as the tracker's 3D view
+   (f3dView in index.html) draws a photo studio: the same game meshes, textures (f3dTex, f3dLayers, f3dCoat), lights
+   (F3D_LOOK), framing, hair layers and blend shapes. What it adds: a picture behind the Sims (the player's own, or
+   a lot's), WebGL 2 for what later steps need, and 32-bit indices everywhere.
+   S3View(canvas, stages, opts): stages is [stage, ...] (a Sim or a piece as the server sends it), opts.places one
+   place per stage ({x, y, turn}, read at every draw), opts.backdrop() gives the background: gradient stops
+   (F3D_BACKDROPS) or {image} (an ImageBitmap). Returns null without WebGL 2. */
+"use strict";
+(() => {
+  const VS = `#version 300 es
+in vec3 p; in vec2 t; in vec3 n; uniform vec4 frame; uniform vec4 rot; uniform float dist; uniform vec4 place; uniform vec2 pan;
+uniform vec3 L[8]; uniform vec3 K[8]; uniform float gain;
+out vec2 vt; out vec3 vc;
+vec3 turn(vec3 q) { float x = q.x * rot.x - q.y * rot.y, y = q.x * rot.y + q.y * rot.x; return vec3(x, y * rot.z - q.z * rot.w, y * rot.w + q.z * rot.z); }
+void main() {
+  vec3 pp = vec3(place.z * p.x - place.w * p.y + place.x, place.w * p.x + place.z * p.y + place.y, p.z);
+  vec3 nn = vec3(place.z * n.x - place.w * n.y, place.w * n.x + place.z * n.y, n.z);
+  vec3 q = turn(pp - vec3(frame.x + pan.x, pan.y, frame.y)), m = turn(nn), dif = vec3(0.0);
+  for (int i = 0; i < 8; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
+  vc = min(gain * dif, vec3(1.0)); vt = t;
+  float depth = dist - q.y;
+  gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, (depth - dist) * depth * 0.125, depth);
+}`;
+  const FS = `#version 300 es
+precision mediump float; uniform sampler2D tex; uniform float cut; uniform float blend; in vec2 vt; in vec3 vc; out vec4 o;
+void main() {
+  vec4 c = texture(tex, vt);
+  if (cut > 0.0 && c.a < cut) discard;
+  o = vec4(min(2.0 * c.rgb * vc, vec3(1.0)), blend > 0.5 ? c.a : 1.0);
+}`;
+  // the background: a vertical gradient (as f3dView's) or a picture covering the view (cut to fit, never stretched)
+  const BG_VS = `#version 300 es
+in vec2 q; out float v; out vec2 uv; uniform vec4 fit;
+void main() { v = 0.5 - 0.5 * q.y; uv = vec2(0.5 + 0.5 * q.x * fit.x, 0.5 - 0.5 * q.y * fit.y); gl_Position = vec4(q, 0.0, 1.0); }`;
+  const BG_FS = `#version 300 es
+precision mediump float; uniform float at[8]; uniform vec3 col[8]; uniform int n; uniform int pic; uniform sampler2D img; in float v; in vec2 uv; out vec4 o;
+void main() {
+  if (pic == 1) { o = vec4(texture(img, uv).rgb, 1.0); return; }
+  vec3 c = col[0];
+  for (int i = 1; i < 8; i++) {
+    if (i >= n) break;
+    float span = max(at[i] - at[i - 1], 0.0001);
+    if (v >= at[i - 1]) c = mix(col[i - 1], col[i], clamp((v - at[i - 1]) / span, 0.0, 1.0));
+  }
+  o = vec4(c, 1.0);
+}`;
+  const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+  const qmul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+  const qrot = (q, v) => {
+    const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+    return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
+  };
+
+  function S3View(canvas, stages, opts = {}) {
+    canvas.width = opts.size[0]; canvas.height = opts.size[1];
+    const gl = canvas.getContext("webgl2", {antialias: true, alpha: false, preserveDrawingBuffer: true});
+    if (!gl) return null;
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const program = (vs, fs) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; };
+    let prog, loc, bgProg, bgLoc, bgBuf, bgTex = null, bgImage = null;
+    const setup = () => {
+      prog = program(VS, FS);
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n")});
+      bgProg = program(BG_VS, BG_FS);
+      bgLoc = Object.fromEntries(["at", "col", "n", "pic", "img", "fit"].map(k => [k, gl.getUniformLocation(bgProg, k)]));
+      bgLoc.q = gl.getAttribLocation(bgProg, "q");
+      bgBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      bgTex = null; bgImage = null;
+    };
+    setup();
+    const drawBackdrop = () => {
+      const b = opts.backdrop?.();
+      gl.useProgram(bgProg); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+      if (b?.image) {
+        if (bgImage !== b.image) {   // (a new picture: onto the card once)
+          if (bgTex) gl.deleteTexture(bgTex);
+          bgTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, bgTex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, b.image);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          bgImage = b.image;
+        }
+        const va = canvas.width / canvas.height, ia = b.image.width / b.image.height;
+        gl.uniform4f(bgLoc.fit, ia > va ? va / ia : 1, ia > va ? 1 : ia / va, 0, 0);
+        gl.uniform1i(bgLoc.pic, 1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bgTex); gl.uniform1i(bgLoc.img, 0);
+      } else {
+        const stops = Array.isArray(b) && b.length ? b : [[0, "#1f2328"], [1, "#1f2328"]];
+        const at = new Float32Array(8), col = new Float32Array(24);
+        stops.slice(0, 8).forEach(([a, c], i) => { const h = parseInt(c.slice(1), 16); at[i] = a; col.set([(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255], 3 * i); });
+        gl.uniform1fv(bgLoc.at, at); gl.uniform3fv(bgLoc.col, col); gl.uniform1i(bgLoc.n, Math.min(8, stops.length)); gl.uniform1i(bgLoc.pic, 0);
+        gl.uniform4f(bgLoc.fit, 1, 1, 0, 0);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.enableVertexAttribArray(bgLoc.q); gl.vertexAttribPointer(bgLoc.q, 2, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.disableVertexAttribArray(bgLoc.q);
+      gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.useProgram(prog);
+    };
+    const toCard = pt => {
+      const buf = d => { const bb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); return bb; };
+      pt.p = buf(pt.out || pt.src || pt.pos); pt.t = buf(pt.uv); pt.n = buf(pt.nout || pt.nor);
+      pt.i = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, pt.tri, gl.STATIC_DRAW);
+      return pt;
+    };
+    const build = m => {   // as f3dView's build: normals worked out for reshaped faces, shared across texture seams
+      const pos = new Float32Array(bytes(m.pos)), uv = new Float32Array(bytes(m.uv)), tri = m.tri32 ? new Uint32Array(bytes(m.tri)) : new Uint16Array(bytes(m.tri));
+      const nor = m.nor ? new Float32Array(bytes(m.nor)) : new Float32Array(pos.length);
+      for (let i = 0; i < tri.length && !m.nor; i += 3) {
+        const [a, b, c] = [tri[i] * 3, tri[i + 1] * 3, tri[i + 2] * 3];
+        const e1 = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]], e2 = [pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]];
+        const nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
+        for (const k of [a, b, c]) { nor[k] += nx; nor[k + 1] += ny; nor[k + 2] += nz; }
+      }
+      if (!m.nor) {
+        const same = new Map();
+        for (let k = 0; k < pos.length; k += 3) {
+          const key = `${Math.round(pos[k] * 2e4)},${Math.round(pos[k + 1] * 2e4)},${Math.round(pos[k + 2] * 2e4)}`;
+          const g = same.get(key); if (g) g.push(k); else same.set(key, [k]);
+        }
+        for (const g of same.values()) {
+          if (g.length < 2) continue;
+          const sum = [0, 0, 0];
+          for (const k of g) { sum[0] += nor[k]; sum[1] += nor[k + 1]; sum[2] += nor[k + 2]; }
+          for (const k of g) { nor[k] = sum[0]; nor[k + 1] = sum[1]; nor[k + 2] = sum[2]; }
+        }
+      }
+      const skin = m.rig ? {idx: new Uint8Array(bytes(m.rig.idx)), w: new Float32Array(bytes(m.rig.w)), joints: new Float32Array(bytes(m.rig.joints))} : null;
+      return toCard({pos, uv, nor, tri, count: tri.length, tex: null, solid: m.solid, tested: m.tested, layers: m.layers, morph: m.morph,
+                     light: m.light || 0.4, oneside: !!m.oneside, type: m.tri32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, size: m.tri32 ? 4 : 2, skin});
+    };
+    // every stage's parts: outfit, face, then hair (a piece of furniture: its "body" parts and see-through "hair")
+    const parts = [], faces = [];
+    stages.forEach((stg, k) => {
+      const add = (m, kind, texIds) => { const b = m && build(m); if (b) parts.push(Object.assign(b, {kind, texIds, actor: k})); };
+      for (const bp of stg?.body?.parts || (stg?.body?.mesh ? [stg.body] : [])) add(bp.mesh, "body", bp.tex);
+      if (stg?.face) { const f = build(stg.face); parts.push(Object.assign(f, {kind: "face", actor: k, texIds: stg.tex})); faces.push(f); }
+      for (const hp of stg?.hair?.more || []) add(hp.mesh, "hair", hp.tex);
+      add(stg?.hair?.mesh, "hair", stg?.hair?.tex);
+    });
+    parts.sort((a, b) => (a.kind === "hair") - (b.kind === "hair"));   // (every body and face before any hair)
+    const places = opts.places || [];
+    // framed as f3dView frames a whole-body photo studio: everyone head to toe, the middle of them all
+    const look = F3D_LOOK;
+    let lo = 1e9, hi = -1e9, xa = 1e9, xb = -1e9;
+    for (const pt of parts) {
+      const pl = places[pt.actor] || {x: 0, y: 0, turn: 0}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
+      for (let i = 0; i < pt.pos.length; i += 3) {
+        lo = Math.min(lo, pt.pos[i + 2]); hi = Math.max(hi, pt.pos[i + 2]);
+        const x = c * pt.pos[i] - sn * pt.pos[i + 1] + (pl.x || 0); xa = Math.min(xa, x); xb = Math.max(xb, x);
+      }
+    }
+    if (!parts.length) { lo = 0; hi = 1.8; xa = -0.5; xb = 0.5; }
+    // (the first Sim's height sets the size, as f3dView's whole-body framing does for its first stage)
+    let flo = 1e9, fhi = -1e9;
+    for (const pt of parts) if (pt.actor === 0) for (let i = 2; i < pt.pos.length; i += 3) { flo = Math.min(flo, pt.pos[i]); fhi = Math.max(fhi, pt.pos[i]); }
+    if (flo > fhi) { flo = lo; fhi = hi; }
+    const dist = look.dist || 3.3868;
+    let s = 1.4 * dist / (Math.max(0.2, fhi - flo) * canvas.width / canvas.height);
+    if (stages.length > 1) s = Math.min(s, 1.6 * dist / Math.max(0.2, xb - xa));
+    const cx = (xa + xb) / 2, cz = (flo + fhi) / 2, range = [lo, hi];
+    const lightL = new Float32Array(24), lightK = new Float32Array(24);
+    (look.lights || []).slice(0, 8).forEach(([l, k], i) => { const len = Math.hypot(...l) || 1; for (let c = 0; c < 3; c++) { lightL[3 * i + c] = l[c] / len; lightK[3 * i + c] = k[c]; } });
+    let closed = false, deadTimer = 0, waiting = 0;
+    const upload = (part, src) => {
+      part.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part.tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, src.w, src.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src.rgba);
+      const wrap = part.kind === "hair" ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);   // (WebGL 2: any size)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      const an = gl.getExtension("EXT_texture_filter_anisotropic");
+      if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      if (!closed) view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
+    };
+    const texFor = (part, ids) => {
+      if (ids?.coat) {
+        const flat = [...ids.coat.flatMap(([t, m]) => [t, m]), ids.alpha];
+        return Promise.all(flat.map(id => id ? f3dTex(id) : null)).then(imgs => {
+          if (!imgs[0] || gl.isContextLost() || closed) return;
+          const layers = ids.coat.map((l, k) => [imgs[2 * k], imgs[2 * k + 1], l[2]]).filter(([t], k) => t || !k);
+          upload(part, f3dCoat(layers, ids.alpha ? imgs[flat.length - 1] : null));
+        });
+      }
+      const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
+      if (!list.length) return Promise.resolve();
+      return Promise.all(list.map(f3dTex)).then(imgs => {
+        if (part.kind === "hair") imgs = imgs.filter(Boolean);
+        if (!imgs[0] || gl.isContextLost() || closed) return;
+        if (imgs.length === 1) return upload(part, imgs[0]);
+        if (part.kind === "hair") {
+          const w = Math.max(...imgs.map(m => m?.w || 0)), h = Math.max(...imgs.map(m => m?.h || 0));
+          imgs = [{w, h, rgba: new Uint8Array(w * h * 4)}, ...imgs];
+        }
+        upload(part, f3dLayers(imgs));
+      });
+    };
+    const textures = () => Promise.all(parts.map(pt => texFor(pt, pt.texIds))).then(() => { if (!closed) opts.onReady?.(); });
+    // expressions (the face's blend shapes, as f3dView's express) and poses (skinning on the processor for now, as
+    // f3dView's pose: step 4 moves it to the graphics card)
+    const rigs = parts.filter(pt => pt.morph).map(pt => ({pt, idx: Uint8Array.from(atob(pt.morph.idx), ch => ch.charCodeAt(0)),
+                               d: new Float32Array(bytes(pt.morph.d)), names: pt.morph.names, groups: pt.morph.groups, base: pt.pos.slice()}));
+    const lastBones = [];
+    const pose = (pt, bones) => {
+      const sk = pt.skin, n = pt.pos.length / 3, J = sk.joints, mats = new Float32Array(256 * 12), have = new Uint8Array(256);
+      for (let b = 0; b < 256 && 7 * b + 6 < J.length; b++) {
+        const W = bones[b]; if (!W) continue;
+        const bq = [J[7 * b], J[7 * b + 1], J[7 * b + 2], J[7 * b + 3]], q = qmul(W.q, bq), t = qrot(W.q, [J[7 * b + 4], J[7 * b + 5], J[7 * b + 6]]);
+        const [x, y, z, w] = q, o = 12 * b;
+        mats.set([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), t[0] + W.t[0],
+                  2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), t[1] + W.t[1],
+                  2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), t[2] + W.t[2]], o);
+        have[b] = 1;
+      }
+      const src = pt.src || pt.pos, ns = pt.nor, out = pt.out || (pt.out = new Float32Array(src.length)), nout = pt.nout || (pt.nout = new Float32Array(src.length));
+      for (let v = 0; v < n; v++) {
+        let px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0, tot = 0;
+        const x = src[3 * v], y = src[3 * v + 1], z = src[3 * v + 2], a = ns[3 * v], bb = ns[3 * v + 1], c = ns[3 * v + 2];
+        for (let k = 0; k < 4; k++) {
+          const w = sk.w[4 * v + k], b = sk.idx[4 * v + k];
+          if (!w || !have[b]) continue;
+          const o = 12 * b;
+          px += w * (mats[o] * x + mats[o + 1] * y + mats[o + 2] * z + mats[o + 3]);
+          py += w * (mats[o + 4] * x + mats[o + 5] * y + mats[o + 6] * z + mats[o + 7]);
+          pz += w * (mats[o + 8] * x + mats[o + 9] * y + mats[o + 10] * z + mats[o + 11]);
+          nx += w * (mats[o] * a + mats[o + 1] * bb + mats[o + 2] * c);
+          ny += w * (mats[o + 4] * a + mats[o + 5] * bb + mats[o + 6] * c);
+          nz += w * (mats[o + 8] * a + mats[o + 9] * bb + mats[o + 10] * c);
+          tot += w;
+        }
+        if (tot > 0) { out[3 * v] = px / tot; out[3 * v + 1] = py / tot; out[3 * v + 2] = pz / tot; nout[3 * v] = nx; nout[3 * v + 1] = ny; nout[3 * v + 2] = nz; }
+        else { out[3 * v] = x; out[3 * v + 1] = y; out[3 * v + 2] = z; nout[3 * v] = a; nout[3 * v + 1] = bb; nout[3 * v + 2] = c; }
+      }
+      if (gl.isContextLost()) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, out);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pt.n); gl.bufferSubData(gl.ARRAY_BUFFER, 0, nout);
+    };
+    const poseActor = (actor, bones) => { lastBones[actor] = bones; for (const pt of parts) if (pt.actor === actor && pt.skin) pose(pt, bones); };
+    const express = (weights, actor) => {
+      for (const rig of rigs) {
+        if (rig.pt.actor !== actor) continue;
+        const w = rig.names.map((nm, k) => weights && /^(faceblends|topteethblends|botteethblends)$/.test(rig.groups[k]) ? weights[nm] || 0 : 0);
+        const p = rig.base.slice();
+        if (weights) for (let v = 0; v < p.length / 3; v++) for (let k = 0; k < 4; k++) {
+          const f = w[rig.idx[4 * v + k]];
+          if (f) for (let c = 0; c < 3; c++) p[3 * v + c] += f * rig.d[12 * v + 3 * k + c];
+        }
+        rig.pt.src = p;
+        const held = rig.pt.skin && lastBones[rig.pt.actor];
+        if (held) pose(rig.pt, held);
+        else if (!gl.isContextLost()) { rig.pt.out = rig.pt.nout = null; gl.bindBuffer(gl.ARRAY_BUFFER, rig.pt.p); gl.bufferSubData(gl.ARRAY_BUFFER, 0, p); }
+      }
+    };
+    const placed = (p, actor) => {
+      const pl = places[actor] || {x: 0, y: 0, turn: 0}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
+      return [c * p[0] - sn * p[1] + (pl.x || 0), sn * p[0] + c * p[1] + (pl.y || 0), p[2]];
+    };
+    const project = (p, actor = 0) => {
+      const k = view.camera; if (!k) return null;
+      const w = placed(p, actor), x = w[0] - k.cx - k.px, y = w[1] - k.py, z = w[2] - k.cz;
+      const cy = Math.cos(k.yaw), sy = Math.sin(k.yaw), ct = Math.cos(k.tilt), st = Math.sin(k.tilt);
+      const qx = x * cy - y * sy, y1 = x * sy + y * cy, qy = y1 * ct - z * st, qz = y1 * st + z * ct, depth = k.dist - qy;
+      const nx = -qx * k.s / depth, ny = qz * k.s * k.asp / depth;
+      return {x: (nx + 1) / 2 * canvas.clientWidth, y: (1 - ny) / 2 * canvas.clientHeight, depth};
+    };
+    const unproject = (dx, dy, depth, actor = 0) => {
+      const k = view.camera; if (!k) return [0, 0, 0];
+      const ndx = 2 * dx / canvas.clientWidth, ndy = -2 * dy / canvas.clientHeight;
+      const qx = -ndx * depth / k.s, qz = ndy * depth / (k.s * k.asp);
+      const cy = Math.cos(k.yaw), sy = Math.sin(k.yaw), ct = Math.cos(k.tilt), st = Math.sin(k.tilt);
+      const y1 = qz * st, z = qz * ct, x = qx * cy + y1 * sy, y = -qx * sy + y1 * cy;
+      const pl = places[actor] || {turn: 0}, c = Math.cos(pl.turn || 0), sn = Math.sin(pl.turn || 0);
+      return [c * x + sn * y, -sn * x + c * y, z];
+    };
+    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, express, project, unproject, placed, places, webgl2: true,
+      draw(yaw, tilt = 0, zoom = 1, lift = 0, pan = view.pan) {
+        Object.assign(view, {yaw, tilt, zoom, lift, pan});
+        if (gl.isContextLost() || closed) return;
+        gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.122, 0.137, 0.157, 1);
+        gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        drawBackdrop();
+        gl.uniform4fv(loc.frame, [cx, cz + lift, s * zoom, canvas.width / canvas.height]);
+        view.camera = {cx, cz: cz + lift, px: pan[0], py: pan[1], base: [cx, cz], s: s * zoom, asp: canvas.width / canvas.height, dist, yaw, tilt};
+        gl.uniform2f(loc.pan, pan[0], pan[1]); gl.uniform1f(loc.dist, dist);
+        gl.uniform3fv(loc.L, lightL); gl.uniform3fv(loc.K, lightK);
+        gl.uniform4f(loc.rot, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt));
+        gl.activeTexture(gl.TEXTURE0); gl.uniform1i(loc.tex, 0);
+        for (const pt of parts) {
+          if (!pt.tex) continue;
+          const pl = places[pt.actor] || {x: 0, y: 0, turn: 0};
+          gl.uniform4f(loc.place, pl.x || 0, pl.y || 0, Math.cos(pl.turn || 0), Math.sin(pl.turn || 0));
+          gl.bindTexture(gl.TEXTURE_2D, pt.tex);
+          gl.uniform1f(loc.gain, pt.light);
+          for (const [a, b, size] of [[loc.p, pt.p, 3], [loc.t, pt.t, 2], [loc.n, pt.n, 3]]) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
+          }
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pt.i);
+          // hair and see-through layers exactly as f3dView draws them (solid base, alpha-tested parts, blended layers)
+          const solid = pt.kind === "hair" ? Math.min(pt.solid ?? 0, pt.count) : pt.count;
+          if (pt.kind === "hair") { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); } else gl.disable(gl.POLYGON_OFFSET_FILL);
+          gl.uniform1f(loc.cut, 0.0); gl.uniform1f(loc.blend, 0.0);
+          if (solid) gl.drawElements(gl.TRIANGLES, solid, pt.type, 0);
+          const tested = pt.kind === "hair" ? pt.tested || [] : [];
+          for (const [start, count, test] of tested) { gl.uniform1f(loc.cut, test / 255); gl.drawElements(gl.TRIANGLES, count, pt.type, start * pt.size); }
+          const done = tested.reduce((m, [start, count]) => Math.max(m, start + count), solid);
+          if (done < pt.count) {
+            const layers = pt.layers?.length ? pt.layers : [[done, pt.count - done, pt.solid == null ? 127 : 0]];
+            gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.uniform1f(loc.blend, 1.0); gl.enable(gl.CULL_FACE);
+            const sides = pt.oneside ? [gl.BACK] : [gl.FRONT, gl.BACK];
+            for (const [start, count, test, depth] of layers) for (const side of sides) {
+              gl.depthMask(!!depth); gl.uniform1f(loc.cut, (test || 0) / 255); gl.cullFace(side);
+              gl.drawElements(gl.TRIANGLES, count, pt.type, start * pt.size);
+            }
+            gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+          }
+        }
+        gl.disable(gl.POLYGON_OFFSET_FILL);
+      },
+      close() {
+        closed = true; clearTimeout(deadTimer);
+        for (const pt of parts) { for (const b of [pt.p, pt.t, pt.n, pt.i]) gl.deleteBuffer(b); if (pt.tex) gl.deleteTexture(pt.tex); }
+        gl.getExtension("WEBGL_lose_context")?.loseContext();
+      }};
+    textures();
+    // a graphics card reset: everything back as it was (7.80's rule); taken away for good: whoever showed it makes it
+    // again (7.81's onDead, with f3dRevive's limit of a few a minute)
+    canvas.addEventListener("webglcontextlost", e => {
+      if (closed) return;
+      e.preventDefault();
+      clearTimeout(deadTimer);
+      deadTimer = setTimeout(() => { if (!closed && gl.isContextLost() && f3dRevive()) view.onDead?.(); }, F3D_DEAD_WAIT);
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      clearTimeout(deadTimer);
+      if (closed) return;
+      setup();
+      for (const pt of parts) { toCard(pt); pt.tex = null; }
+      textures();
+      view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
+      view.onRestore?.();
+    });
+    void waiting;
+    return view;
+  }
+  // can this window draw with WebGL 2? (asked once, on a throwaway canvas that's let go straight away)
+  let able = null;
+  S3View.able = () => {
+    if (able === null) {
+      const c = document.createElement("canvas"), gl = c.getContext("webgl2");
+      able = !!gl;
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+    return able;
+  };
+  window.S3View = S3View;
+})();
