@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.73"
+VERSION = "7.74"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2106,6 +2106,14 @@ class Handler(BaseHTTPRequestHandler):
         planner = self._get_planner()
         if path == "/api/face3d/status":
             return self._send(200, self._planner_start(planner, "retry" in qs))
+        m = re.fullmatch(r"/api/face3d/faceanim/([a-z\-]{1,30})\.json", path)
+        if m:   # one of the game's face animations, frame by frame (face3d.FACE_ANIMS); the 3D files must be read first
+            if m.group(1) not in face3d.FACE_ANIM_KEYS:
+                return self._send(404, {"error": "not found"})
+            if planner.status() != "ready":
+                return self._send(200, {"error": "The game's 3D files aren't read yet."})
+            got = planner.face_anim(m.group(1))
+            return self._send(200, got if got else {"error": "The game hasn't got that face animation."})
         m = re.fullmatch(r"/api/face3d/tex/([a-z0-9_\-]{1,160})\.bin", path)
         if m:   # a texture as the game stores it; the page decodes it (see f3dTex in index.html)
             data = planner.texture(m.group(1))
@@ -2179,9 +2187,11 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, out)
 
     FACE3D_AGES = ("Young Adult", "Adult", "Elder")
+    # (7.74) every life stage in the 3D faces view: its face3d age (0 toddler ... 4 elder, 5 baby)
+    FACE3D_STAGE = {"Baby": 5, "Toddler": 0, "Child": 1, "Teen": 2, "Young Adult": 3, "Adult": 3, "Elder": 4}
 
     def _face3d_one(self, planner, hood_key, guid, qs):
-        """One Sim's saved face for the 3D Faces view (adults and elders: younger Sims come later)."""
+        """One Sim's saved face for the 3D Faces view, at their own life stage (babies to elders)."""
         hood = self._hood(hood_key)
         if not hood:
             return self._send(404, {"error": "no such neighbourhood"})
@@ -2204,8 +2214,9 @@ class Handler(BaseHTTPRequestHandler):
         sim = next((s for s in (self.store.hood(hood) or {}).get("sims", []) if s["guid"] == guid), None)
         if not sim:
             return self._send(404, {"error": "That Sim isn't in this neighbourhood any more."})
-        if sim.get("age") not in self.FACE3D_AGES:
-            return self._send(200, {"error": "3D faces are for adults and elders for now. Teens, children and toddlers come later."})
+        stage = self.FACE3D_STAGE.get(sim.get("age"))
+        if stage is None:
+            return self._send(200, {"error": "This Sim can't be shown in 3D yet."})
         if not hood_dir:
             return self._send(200, {"error": "The game hasn't saved a 3D face for this Sim yet."})
         try:
@@ -2213,7 +2224,7 @@ class Handler(BaseHTTPRequestHandler):
             if not f:
                 return self._send(200, {"error": "The game hasn't saved a 3D face for this Sim yet."})
             out = planner.sim_face(f, dict(sim.get("genes") or {}), outfit, oseed, pose, whole=whole == "whole", stance=stance, anim=anim,
-                                   studio=studio == "1")
+                                   studio=studio == "1", age=stage if stage not in (3, 4) else None)
         except ValueError as e:
             log.warning("3D face for %s: %s", sim.get("first"), e)
             return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't make a 3D face for this Sim: part of their saved face couldn't be read."})

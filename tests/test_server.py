@@ -699,8 +699,12 @@ class ServerTests(TempCase):
         self.assertEqual(self.req("GET", url % "0000a001" + "?body=whole&studio=2")[0], 400)
         self.assertEqual(self.req("GET", "/api/face3d/9~X999/0000a001.json")[0], 404)
         self.assertEqual(self.req("GET", url % "0000ffff")[0], 404)
-        self.assertIn("adults and elders", self.req("GET", url % "0000a002")[1]["error"])
+        # 7.74: every life stage (Alexander is a child): no longer turned away, just no character file in this test
+        self.assertIn("hasn't saved a 3D face", self.req("GET", url % "0000a002")[1]["error"])
         self.assertIn("hasn't saved a 3D face", self.req("GET", url % "0000a001")[1]["error"])   # no character file here
+        # 7.74: the game's face animations, by name only
+        self.assertEqual(self.req("GET", "/api/face3d/faceanim/moonwalk.json")[0], 404)
+        self.assertEqual(self.req("GET", "/api/face3d/faceanim/../x.json")[0], 404)
 
     def test_live_data_from_the_bridge(self):
         """v6.75: /api/live matches the bridge's live.json to the stored Sims, and tells it which ties to follow."""

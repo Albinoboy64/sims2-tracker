@@ -693,7 +693,7 @@
       ok(/Choose a Sim/.test(q("#dBody").textContent), "no prompt before a Sim is chosen");
       const adult = data.sims.find(x => f3dAble(x)), child = data.sims.find(x => !x.dead && x.age === "Child");
       ok(adult, "no adult in the test neighbourhood");
-      ok(![...q("#facesA").options].some(o => o.value === child?.guid), "a child is offered");
+      ok(!child || [...q("#facesA").options].some(o => o.value === child.guid), "a child isn't offered (every age since 7.74)");
       await closeAll();
       openPanel({kind: "sim", guid: adult.guid, tab: "overview"});
       await until(() => q(`#dActions [data-faces3d="${adult.guid}"]`), "See in 3D");
@@ -1090,6 +1090,10 @@
       [panel.a, panel.b] = [A.guid, B.guid]; renderPanel();
       await until(() => /No First-Born fix found/.test(q("#fbNote")?.textContent || ""), "the First-Born note (no fix in the test game)");
       ok(q("#fbMode"), "First-Born mode isn't offered");
+      ok(q("#babyTo3d") && q('.baby-card .jump [data-jump="babyF3d"]') && q('.baby-card .jump [data-jump="babyColours"]'), "no 3D button or jump bar in the Baby Planner");
+      // (7.74) the children in 3D are in 3D faces now, as its Their children view
+      q("#babyTo3d").onclick = null; openPanel({kind: "faces", a: A.guid, b: B.guid, mode: "kids"});
+      await until(() => q("#f3dSex") && q('[data-faces-mode="kids"].on'), "3D faces showing Their children");
       const kid = (sex, extra = {}) => ({seed: 5, sex, hair: "Black", eyes: "dkbrown", eye_name: "Dark Brown", skin: 1, skin_name: "Light", brow: "combed",
         custom: {}, carries: {hair: "Blond", eyes: ""}, style: null, regions: {nose: "B", brow: "A", mouth: "A", eyes: "B", jaw: "A", ears: "A", cheekbones: "B", cheeks: "A"},
         dominant: ["nose"], dna: {}, stages: [], ...extra});
@@ -1112,14 +1116,16 @@
       ok(q("#f3dTwins")?.checked, "the twins box isn't ticked");
       eq(qa(".f3d-group .f3d-glabel").map(t => t.textContent), ["Child", "View"], "the 3D toolbar isn't in Child and View groups");
       ok(q(".f3d-group #f3dRoll") && q(".f3d-group #f3dExpr") && q("#f3dRoll").closest(".f3d-group") !== q("#f3dExpr").closest(".f3d-group"), "Another child and Expression are in the same group");
-      ok(q('.baby-card .jump [data-jump="babyF3d"]') && q('.baby-card .jump [data-jump="babyColours"]'), "no jump bar in the Baby Planner");
       panel.f3d.pins = {0: B.guid, 4: A.guid};
       eq(f3dPinParam(panel.f3d, A, B), "1---2-", "pins are sent as the game's parent 1 / parent 2");
-      panel.f3d.firstborn = "0000a003";
+      panel.f3d.firstborn = f3dFb[[A.guid, B.guid].sort().join()] = "0000a003";
+      ok(q("#facesFb"), "First-Born mode isn't offered in 3D faces");
       panel.f3d.data = {...panel.f3d.data, first_born: true, twin: null, regions: {}};
       renderPanel();
       await until(() => /a copy of Clara/.test(q(".f3d-hero")?.textContent || ""), "the First-Born label");
       ok(!q("#f3dRoll") && !q("#f3dTwins") && !q("[data-f3d-pin]"), "no rolls, twins or pins for the First-Born copy");
+      ok(q("#facesFb").checked, "First-Born mode isn't ticked in 3D faces");
+      f3dFb[[A.guid, B.guid].sort().join()] = "";
       panel.f3d = null;
       await closeAll();
     });

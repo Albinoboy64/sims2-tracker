@@ -1193,19 +1193,21 @@ def _mat(m, v):
             m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2]]
 
 
-def turn_head(mesh, V, N, turns):
+def turn_head(mesh, V, N, turns, weld=None):
     """V, N with the neck and head turned as a pose says ({bone number: (x, y, z) degrees about the bone's own
     axes}), each point moved by the mesh's own bone weights: the head turns about the head joint, then
     everything on the neck (head included) about the neck joint. Unchanged without bone data or turns.
     A BodyPose (the bigger view's Whole body) moves every bone instead (pose_mesh)."""
     if isinstance(turns, BodyPose):
-        return pose_mesh(mesh, V, N, turns)
+        return pose_mesh(mesh, V, N, turns, weld)
     if not turns:
         return V, N
     sk = skin(mesh)
     if not sk or len(sk[1]) <= max(POSE_BONES.values()):
         return V, N
     weights, J = sk
+    if weld:   # (an outfit's points on the head's neck ring move as the head's do: seam_weld)
+        weights = [weld.get(i, w) for i, w in enumerate(weights)]
     joints = mesh._g["joints"]
     rot = {}
     for b, (ax, ay, az) in turns.items():
@@ -1704,7 +1706,7 @@ def posed(mesh):
 # against the game's files: every animation read here accounts for its bytes up to its IK and event sections.
 
 T_CRES = 0xE519C933
-SKELETONS = {0: "puskel_cres", 1: "cuskel_cres", 2: "tuskel_cres", 3: "auskel_cres", 4: "auskel_cres"}
+SKELETONS = {0: "puskel_cres", 1: "cuskel_cres", 2: "tuskel_cres", 3: "auskel_cres", 4: "auskel_cres", 5: "buskel_cres"}
 _SKEL_BLOCKS = {0x65246462: b"cTransformNode", 0xE9075BC5: b"cBoneDataExtension", 0x6A836D56: b"cDataListExtension",
                 0xE519C933: b"cResourceNode"}
 
@@ -1803,6 +1805,9 @@ class _Reader:
         self.o += n
 
 
+_FACE_TARGETS = ("faceblends", "topteethblends", "botteethblends")   # an animation's face: blend shape weights
+
+
 def read_anim(d):
     """{"ticks": length (milliseconds), "skeleton": its name, "bones": {bone name: {"rot": [keys x, keys y, keys z],
     "pos": [...]}}, "ik": {name: weight keys}} of a Sim animation (the body only: the target named after its
@@ -1841,12 +1846,15 @@ def read_anim(d):
         for t in targets:
             for c in t[3]:
                 c["comp"] = [r.take("HBBI")[:2] for _ in range((c["flags"] >> 29) & 7)]
-        out = {"ticks": ticks, "skeleton": skeleton, "bones": {}, "ik": {}}
+        out = {"ticks": ticks, "skeleton": skeleton, "bones": {}, "ik": {}, "morphs": {}}
         for t in targets:
             for c in t[3]:
                 kind = (c["flags"] >> 22) & 7
                 dur = (c["flags"] & 0x7FFF) or ticks
                 keys = [_anim_keys(r, nk, packed, dur) for nk, packed in c["comp"]]
+                if t[2] in _FACE_TARGETS and kind == 0 and len(keys) == 1:   # the face's blend shapes (expressions)
+                    out["morphs"][c["name"]] = keys[0]
+                    continue
                 if t[2] != skeleton:   # the body (auskel, tuskel, cuskel, puskel: the animation names its skeleton)
                     continue
                 if kind == 3 and len(keys) == 3:
@@ -1857,8 +1865,8 @@ def read_anim(d):
                     out["ik"][c["name"]] = keys[0]
     except (struct.error, IndexError, UnicodeDecodeError) as e:
         raise ValueError("unreadable animation: %s" % e)
-    if not out["bones"]:
-        raise ValueError("no body in this animation")
+    if not out["bones"] and not out["morphs"]:
+        raise ValueError("nothing for a Sim in this animation")
     return out
 
 
@@ -2014,14 +2022,15 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None):
             continue   # this hand isn't held by its target now
         gq, gt = where(goal)
         if "hand" in goal:
-            # the hand target's own turn (the "...rot" node under it), and its rest: the adult skeleton's, -90
-            # degrees about x (its target rests unturned in the room, its "rot" node -90 degrees about x)
+            # the hand takes its target's turn as it is: the target's own, then its "...rot" node's (-90 degrees about
+            # x at rest). Checked against the game's animations, 2026-12-06: where a hand is held by its target and
+            # its arm is keyed too, the keyed hand and its target's turn agree within about 2 degrees (with the rest
+            # pose's offset added, as before 7.74, they were 90 degrees apart: twisted wrists)
             rot = goal + "rot"
-            gq = _qmul(gq, room[rot][0] if rot in room else sk[rot]["q"] if rot in sk else _HAND_ROT)
-            rest_goal = _HAND_ROT
-        else:
+            end_q = _qmul(gq, room[rot][0] if rot in room else sk[rot]["q"] if rot in sk else _HAND_ROT)
+        else:   # a foot: its target rests exactly as the foot does
             rest_goal = rest[goal][0] if goal in sk else rest[end][0]
-        end_q = _qmul(gq, _qmul(_qconj(rest_goal), rest[end][0]))   # the hand or foot as its target is turned
+            end_q = _qmul(gq, _qmul(_qconj(rest_goal), rest[end][0]))
         _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], end_q)
     W = _skeleton_world(sk, local)
     if locals_out is not None:   # (the photo studio: each bone's turn and place relative to its parent)
@@ -2085,7 +2094,35 @@ def _two_bone(sk, local, W, upper, mid, end, target, pole, end_q):
     local[end] = (_qmul(_qconj(W[sk[end]["parent"]][0]), end_q), local[end][1])
 
 
-def pose_mesh(mesh, V, N, bones):
+_WELDS = {}   # (outfit mesh, head mesh) -> seam_weld
+
+
+def seam_weld(mesh, head):
+    """{outfit point: the head's bone weights} for an outfit's points that sit on the head's neck ring (the head's
+    open ring at the bottom of its neck, neck_weights 0). The head's ring is weighted to the neck alone and an
+    outfit's matching points to the neck and spine together, so when the neck turns against the spine (a head
+    pose, a body pose, an animation) the two rings drift apart, up to about 9 mm in the game's animations, and
+    a crack shows: welded, both rings move as the head's does. {} without bone data. Kept per pair of meshes."""
+    key = (id(mesh), id(head))
+    if key in _WELDS:
+        return _WELDS[key]
+    out = {}
+    hs, ms = skin(head), skin(mesh)
+    if hs and ms and len(hs[0]) == len(head.v):
+        nw = neck_weights(head)
+        ring = [(head.v[i], hs[0][i]) for i, w in enumerate(nw) if w == 0.0]
+        if ring:
+            lo, hi = min(p[2] for p, _ in ring) - 0.003, max(p[2] for p, _ in ring) + 0.003
+            for j, p in enumerate(mesh.v):
+                if lo <= p[2] <= hi:
+                    near = min(ring, key=lambda r: math.dist(r[0], p))
+                    if math.dist(near[0], p) < 0.002:
+                        out[j] = list(near[1])
+    _WELDS[key] = out
+    return out
+
+
+def pose_mesh(mesh, V, N, bones, weld=None):
     """V, N moved by the mesh's own bone weights to a pose ({bone number: (q, t)} in the room, pose_skeleton):
     each point goes into each of its bones' space by the mesh's bind pose, then out to where that bone is now,
     mixed by its weights. Unchanged without bone data."""
@@ -2093,6 +2130,8 @@ def pose_mesh(mesh, V, N, bones):
     if not sk:
         return V, N
     weights = sk[0]
+    if weld:   # (seam_weld)
+        weights = [weld.get(i, w) for i, w in enumerate(weights)]
     joints = mesh._g["joints"]
     have_n = N is not None and len(N) == len(V)
     V2, N2 = [], []
@@ -2166,7 +2205,7 @@ STANCES = [("stand", "Standing", ["{a}-pose-neutral-stand-cas", "{a}-pose-neutra
            ("tadah", "Ta-dah", ["{a}-camerapose-tadah-breathe"])] + \
           [("photo%d" % k, "Photo pose %d" % k, ["{a}-uipose-{s}%02d" % k]) for k in range(1, 9)]
 STANCE_KEYS = [k for k, _, _ in STANCES]
-AGE_LETTER = {0: "p", 1: "c", 2: "t", 3: "a", 4: "e"}
+AGE_LETTER = {0: "p", 1: "c", 2: "t", 3: "a", 4: "e", 5: "b"}
 
 
 def _stance_moment(anim):
@@ -2256,7 +2295,8 @@ def anim_plays(sk, anim):
 
 def anim_frames(sk, anim, turns=None):
     """Every frame of an animation (ANIM_FPS a second) as the page plays it: {"fps", "frames", "bones": [bone
-    numbers], "data": base64 float32, per frame per bone (qx, qy, qz, qw, x, y, z) in the room}."""
+    numbers], "data": base64 float32, per frame per bone (qx, qy, qz, qw, x, y, z) in the room, "morph": its face
+    (morph_frames) or None}."""
     nums = sorted(b["bone"] for b in sk.values() if b["bone"] is not None)
     frames = max(1, int(round(anim["ticks"] * ANIM_FPS / 1000)))
     data = []
@@ -2265,10 +2305,39 @@ def anim_frames(sk, anim, turns=None):
         for n in nums:
             q, t = bones[n]
             data += list(q) + list(t)
-    return {"fps": ANIM_FPS, "frames": frames, "bones": nums, "data": _b64("f", data)}
+    return {"fps": ANIM_FPS, "frames": frames, "bones": nums, "data": _b64("f", data), "morph": morph_frames(anim, frames)}
 
 
-def skin_json(mesh, used=None):
+def morph_frames(anim, frames=None):
+    """An animation's face, frame by frame (ANIM_FPS a second): {"names": [blend shape], "data": base64 float32, per
+    frame per name its weight (1 = full)}, or None if it moves no blend shape. Body animations carry their faces
+    this way too (a Sim yawns with its face), as do the game's face animations (FACE_ANIMS)."""
+    names = [n for n, keys in sorted(anim.get("morphs", {}).items()) if any(abs(v) > 1e-4 for _, v in keys)]
+    if not names:
+        return None
+    frames = frames or max(1, int(round(anim["ticks"] * ANIM_FPS / 1000)))
+    data = [_key_at(anim["morphs"][n], f * 1000 / ANIM_FPS) for f in range(frames) for n in names]
+    return {"names": names, "data": _b64("f", data)}
+
+
+# The game's face animations, for the face alone (key, label, its animation): its "natural" loops with blinking and
+# swallowing, and the expression loops the Expression menu's still faces come from. Adults' faces (the face rig is
+# the adults'; toddlers keep a resting face, as with expressions).
+FACE_ANIMS = [("natural", "Natural, blinking", "a-face-nuexpressions-natural-loop-blink"),
+              ("swallow", "Natural, swallowing", "a-face-nuexpressions-natural-loop-swallow"),
+              ("happy", "Happy, blinking", "a-face-nuexpressions-happy-blink"),
+              ("veryhappy", "Very happy", "a-face-nuexpressions-veryhappy-blink"),
+              ("sad", "Sad, blinking", "a-face-nuexpressions-sad-blink"),
+              ("verysad", "Very sad", "a-face-nuexpressions-verysad-blink"),
+              ("surprisenu", "Surprised", "a-face-nuexpressions-surprise"),
+              ("disgust", "Disgusted", "a-face-nuexpressions-disgust")] + \
+             [("pose-" + e, e.capitalize(), "a-facepose-%s-loop" % e)
+              for e in ("smile", "laugh", "kiss", "winkl", "pout", "tired", "interested", "surprise", "embarrassedsmile",
+                        "anger", "confused", "disgusted", "embarrassed", "fear", "frown", "horror", "sorrow", "yelling")]
+FACE_ANIM_KEYS = [k for k, _, _ in FACE_ANIMS]
+
+
+def skin_json(mesh, used=None, weld=None):
     """A mesh's bone data for the page to move it itself (an animation; sent as its "rig", as "skin" already marks
     a hairstyle's base with the scalp under it): per point 4 bone numbers ("idx", bytes) and
     4 weights ("w", float32), and the mesh's bind pose ("joints": per bone (qx, qy, qz, qw, x, y, z), mesh to
@@ -2278,6 +2347,8 @@ def skin_json(mesh, used=None):
     if not sk:
         return None
     weights = sk[0]
+    if weld:   # (seam_weld)
+        weights = [weld.get(i, w) for i, w in enumerate(weights)]
     keep = used if used is not None else range(len(weights))
     idx, w = [], []
     for j in keep:
@@ -3069,7 +3140,7 @@ class Planner:
             rig["heads"][(age, sex)] = h
 
     # -- parents
-    def parent(self, charfile, rig=None):
+    def parent(self, charfile, rig=None, need_adult=True):
         """A parent's sex, faces, face texture layers, hairstyle and outfits from their character file. Their faces
         are the game's own stored face shapes (every age, both sexes: what the game blends a baby from); a Sim
         without them gets a face fitted to their stored adult face (see _shape)."""
@@ -3089,16 +3160,17 @@ class Planner:
                         log.warning("3D faces: couldn't read the stored face shapes in %s: %s", os.path.basename(charfile), e)
                     break
             _mend_shapes(shapes, rig, charfile)
-        p = {"sex": sex, "shapes": shapes, "fit": None, "own": None, "file": charfile,
+        p = {"sex": sex, "shapes": shapes, "fit": None, "own": None, "file": charfile, "faces": info["faces"],
              "tex": info["faces"].get(3) or info["faces"].get(4)
              or next(iter(info["faces"].values()), None), "style": None, "outfits": info.get("outfits", {}),
              "outfits_by_age": info.get("outfits_by_age", {}), "skin_guid": info.get("skin_guid", "")}
         if not shapes:
             faces = self.model.baked(charfile, sex)
             age = 3 if 3 in faces else 7 if 7 in faces else None   # an elder's face has other points: not fitted
-            if age is None:
+            if age is None and need_adult:
                 raise ValueError("no stored adult face")
-            p["fit"], p["own"] = self.model.settings(sex, faces[age], 3), faces[age]
+            if age is not None:   # (a younger Sim shown as they are needn't have one: their own age's face is drawn)
+                p["fit"], p["own"] = self.model.settings(sex, faces[age], 3), faces[age]
         db = self._hair_db()
         for key2 in info["hair"]:
             hit = db["by_key"].get(key2)
@@ -3200,6 +3272,7 @@ class Planner:
         use, found once (in the Sims3D packages, where expressions() finds the faces' animations)."""
         if self.__dict__.get("_bfiles") is None:
             want = {pat.format(a=a, s=x) + "_anim" for _, _, pats in STANCES + ANIMS for pat in pats for a in "pctae" for x in "fm"}
+            want |= {name + "_anim" for _, _, name in FACE_ANIMS}
             skels = set(SKELETONS.values())
             out = {}
             for p in self.install.idx["pkgs"]:
@@ -3292,6 +3365,16 @@ class Planner:
                     cache[ck] = (sk, an)
                     break
         return cache[ck]
+
+    def face_anim(self, key):
+        """One of FACE_ANIMS frame by frame (morph_frames, with "fps" and "frames"), or None if it can't be had."""
+        entry = next((x for x in FACE_ANIMS if x[0] == key), None)
+        an = self._body_res(entry[2] + "_anim", read_anim) if entry else None
+        if not an:
+            return None
+        frames = max(1, int(round(an["ticks"] * ANIM_FPS / 1000)))
+        got = morph_frames(an, frames)
+        return dict(got, fps=ANIM_FPS, frames=frames) if got else None
 
     def animations(self, age, sex):
         """The animations offered for this age and sex (ANIM_KEYS that play right)."""
@@ -3399,7 +3482,7 @@ class Planner:
             if made is cache:
                 ov = self.install.idx.get("outfits", {}).get(key)
                 try:
-                    made = self._body_mesh(ov, key, cut, turns) if ov else None
+                    made = self._body_mesh(ov, key, cut, turns, head) if ov else None
                 except Exception as e:  # noqa: BLE001 - an odd outfit (often custom content): another one is used
                     log.info("3D faces: outfit %s couldn't be shown: %s", ov[0] if ov else key, e)
                     made = None
@@ -3436,7 +3519,7 @@ class Planner:
                 out["own_bottom"] = under == bottom
         return out
 
-    def _body_mesh(self, v, okey, cut, turns=None):
+    def _body_mesh(self, v, okey, cut, turns=None, head=None):
         pi, g, i = v[1], *okey.split(":")
         d = self.install.get("idr", "%d:%s:%s" % (pi, g, i))
         if not d or len(d) < 12:
@@ -3468,11 +3551,12 @@ class Planner:
         mesh = self._mesh(names[0]) if names else None
         if not mesh or not mesh.v or not mesh.uv:
             return None
+        weld = seam_weld(mesh, head) if head is not None and turns else None   # (the neck seam stays shut: seam_weld)
         if isinstance(turns, BodyPose):   # Whole body: the game's own pose, every bone
-            V, Nm = pose_mesh(mesh, mesh.v, mesh.n, turns)
+            V, Nm = pose_mesh(mesh, mesh.v, mesh.n, turns, weld)
         else:
             V, Nm = posed(mesh)   # arms down, as Sims stand in the game, then cut off below the chest
-            V, Nm = turn_head(mesh, V, Nm, turns)   # a head pose turns the outfit's neck with it
+            V, Nm = turn_head(mesh, V, Nm, turns, weld)   # a head pose turns the outfit's neck with it
         first = next(iter(mats.values()))
         by_mat, at = {}, 0
         for gname, n in zip(mesh.groups, mesh.group_sizes):
@@ -3490,7 +3574,7 @@ class Planner:
             nor = [Nm[j] for j in used] if len(Nm) == len(V) else None
             piece = mesh_json([V[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in keep], nor)
             if getattr(turns, "skin", False):
-                piece["rig"] = skin_json(mesh, used)
+                piece["rig"] = skin_json(mesh, used, weld)
             parts.append((piece, tex, skin))
         return parts or None
 
@@ -3516,7 +3600,7 @@ class Planner:
                 self.job = None
                 self._whole, self._anim_key = False, ""
 
-    def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose="", whole=False, stance="", anim="", studio=False):
+    def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose="", whole=False, stance="", anim="", studio=False, age=None):
         """One adult or elder Sim's own face as the game saved it, for the 3D Faces view: made by the same code as
         the parents beside the Baby Planner's children (_parent_face), so it looks the same in both places.
         whole: their outfit head to toe (see children)."""
@@ -3533,10 +3617,10 @@ class Planner:
                 if rig is None:
                     raise ValueError(rule_why)
                 self.job = {"pct": 40, "text": "Reading their face"}
-                P = self.parent(charfile, rig)
+                P = self.parent(charfile, rig, need_adult=age in (None, 3, 4))
                 outfit = outfit if outfit in OUTFIT_CATS else "everyday"
                 self.job = {"pct": 70, "text": "Making the face"}
-                face = self._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig)
+                face = self._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig, age)
                 if not face:
                     raise ValueError("The tracker couldn't make a 3D face for this Sim.")
                 out = {"face": face, "outfit": outfit, "expressions": self.expressions(), "poses": sorted(self.head_poses()),
@@ -3889,18 +3973,26 @@ class Planner:
                 log.info("3D faces: %s: a piece on the face isn't drawn: %s", os.path.basename(charfile), e)
         return out
 
-    def _parent_face(self, P, genes, seed, outfit="everyday", orng=None, rig=None):
+    def _parent_face(self, P, genes, seed, outfit="everyday", orng=None, rig=None, age=None):
         """A parent's own face as the game stored it for their age (an elder's elder face), skin, eyes, brows and
-        hairstyle, to show beside the children. None if it can't be made."""
+        hairstyle, to show beside the children. None if it can't be made. age (the 3D faces view, 7.74): the Sim's
+        own life stage (0 toddler ... 4 elder, 5 baby), drawn from their stored face shapes and saved face for it."""
         try:
             sex = P["sex"]
-            names = list(P["tex"] or ["a%sface-s3" % sex, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
-            # an elder's saved face is the elder one (wrinkled skin, grey brows): grey hair to match, as in the game
-            age = 4 if bare(names[0])[:2] in ("ef", "em") else 3
+            if age is not None and age not in (3, 4):
+                skin0 = "%sface-s3" % (HEAD_PFX[age] if age in (0, 1, 5) else "af" if sex == "f" else "tm")
+                names = list((P.get("faces") or {}).get(age) or [skin0, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
+            else:
+                names = list(P["tex"] or ["a%sface-s3" % sex, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
+                # an elder's saved face is the elder one (wrinkled skin, grey brows): grey hair to match, as in the game
+                age = 4 if bare(names[0])[:2] in ("ef", "em") else 3
             pose_info = {}
             self._turns = self._pose_turns(age, sex, pose_info)   # (Whole body: their body pose)
             href = (rig or {}).get("heads", {}).get((age, sex)) or self.model.head(age, sex)
             V = self._shape(P, age, 1 if sex == "f" else 0, rig) if rig else None
+            if (not V or len(V) != len(href.v)) and age not in (3, 4):   # a younger Sim without stored shapes: the plain head
+                href = self.model.head(age, sex) or href
+                V = [list(v) for v in href.v]
             if not V or len(V) != len(href.v):
                 href = self.model.head(3, sex)
                 own = P.get("own")
@@ -3926,7 +4018,7 @@ class Planner:
                 entry["face"]["rig"] = skin_json(href)
             colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
             # the outfits saved for the life stage shown (an elder's saved face is shown with their elder clothes)
-            want = 16 if age == 4 else 8 | 64
+            want = AGE_BITS.get(age, 8 | 64)
             own = next((v for a, v in (P.get("outfits_by_age") or {}).items() if a & want and v), None) or P.get("outfits") or {}
             # their own hair as the game saved it (custom hair too); else one of the game's in their colour
             saved = list(dict.fromkeys(t.get(1) for t in (own.get(OUTFIT_CATS.get(outfit, 1), {}), own.get(1, {})) if t.get(1)))

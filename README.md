@@ -566,7 +566,8 @@ shows its description, and Lots shows the neighbourhood's own story.
   reading. **Who they might take after** shows, for each
   likely look, the relatives who share it (the parents, their own children,
   grandparents, aunts and uncles), with every life-stage picture the tracker
-  has of them. **3D faces** shows one possible child as a toddler, child, teen,
+  has of them. **Show 3D faces** opens the 3D faces panel's **Their children** view (since 7.74; it was part of the
+  Baby planner before), which shows one possible child as a toddler, child, teen,
   adult and elder, made from the two parents' saved faces exactly the way
   the game blends them at birth (checked point for point against a real baby),
   with the game's own skin, eyes, eyebrows and hairstyles, lit, shaded and
@@ -600,8 +601,14 @@ shows its description, and Lots shows the neighbourhood's own story.
   expression, turn them, and switch on **Move** to drag them around the floor.
   Drag the round handles on a Sim's hands and feet to move an arm or leg (it bends
   at the elbow or knee to follow), or the one on the head to turn or nod it.
-  **Reset pose** goes back to the body pose's start, and **Save picture** keeps it
-  in your Downloads folder. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
+  **Reset pose** goes back to the body pose's start, **Undo** (or Ctrl+Z) steps back
+  one change at a time, and **Save picture** keeps it in your Downloads folder.
+  **Face animation** (in the bigger view) plays one of the game's own face
+  animations over and over: natural blinking and swallowing, happy, sad, a laugh,
+  a wink, anger and more. A Sim's face moves with a body animation too, as in the
+  game (since 7.74). The **3D faces** panel (key F) shows any Sim, baby to elder,
+  townies and the Social Bunny included; pick a second Sim to see them side by
+  side, or **Their children** for their possible children. Pets aren't shown yet. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
   **Save picture** keeps it as a picture. **Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
   size of an adult's); otherwise each face is shown at an adult's size. Elder parents
@@ -1458,6 +1465,17 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   drawn with its own; names can hold dots; older files have no version in
   their header. A custom skin's own bare-body texture (its "...topnaked..."
   part with the Sim's skin tone id) goes under the clothes.
+- 7.74: the neck seam is welded: the outfit's points on the head's neck ring (within 2 mm) take the
+  head ring's bone weights (seam_weld), so the two rings can't drift apart when the neck turns against the
+  spine (up to 9 mm in the game's animations before, 0 after). A hand's turn in an animation is the turn of
+  its target (handcontrol) itself, times the hand's own rest turn when the animation keys none (-90 degrees
+  about x); the median gap to the game's keyed hands went from 90 degrees to 1.5. Animations carry the face
+  as "faceblends" (and teeth) channels, kind 0 with one component, on their own target: read_anim keeps them
+  as morphs and the page sets the blend shapes each frame; the game's face animations (FACE_ANIMS: the
+  nuexpressions loops and the facepose loops) are only these. Every life stage in 3D faces: a younger Sim is
+  drawn from the face shapes the game stored for their age and their saved face for it ("buskel_cres" is the
+  babies' skeleton). Pets have skeletons of their own in Sims06 ("duskel", "luskel", "fuskel", "kuskel",
+  "wuskel") and bodies shaped by breed morphs with fur meshes and painted coats: not drawn yet.
 - Photo studio (7.73): a single-Sim 3D request with `studio=1` (Whole body only)
   sends the Sim at rest with each mesh's bone data, as for an animation, plus its
   skeleton in the body pose's start (studio_json: each bone's name, parent, bone

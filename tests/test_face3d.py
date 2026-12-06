@@ -3,6 +3,7 @@ mesh reading) and the server's input checks."""
 import base64
 import math
 import os
+import re
 import struct
 import unittest
 import zlib
@@ -511,7 +512,7 @@ class Face3dTests(unittest.TestCase):
             self.assertIsNone(p.bottom_for("a:1", 3, "m"), "no men's bottoms here")
             asked = []
 
-            def made(v, key, cut, turns=None):
+            def made(v, key, cut, turns=None, head=None):
                 asked.append((key, cut))
                 return [({"pos": key}, "tex-" + key, False)]
             p._body_mesh = made
@@ -914,6 +915,40 @@ class Face3dTests(unittest.TestCase):
             t.join()
         self.assertEqual(errors, [])
         self.assertLessEqual(len(tex.cache), 201)
+
+    def test_an_animations_face_read_and_sent_frame_by_frame(self):
+        # 7.74: an animation's "faceblends" channels move the face's blend shapes (a Sim cheers with its face too),
+        # and the game's face animations are only these: read without any bones
+        an = face3d.read_anim(self._anim("faceblends", [], ticks=1000,
+                                         ik=[("l_ycorner", [(0, 0.0), (1000, 1.0)]), ("pinch", [(0, 0.0)])]))
+        self.assertEqual(an["bones"], {})
+        self.assertEqual(set(an["morphs"]), {"l_ycorner", "pinch"})
+        m = face3d.morph_frames(an)
+        self.assertEqual(m["names"], ["l_ycorner"], "a channel that never moves is left out")
+        data = struct.unpack("<%df" % face3d.ANIM_FPS, base64.b64decode(m["data"]))
+        # (plain keys are spread evenly over the length: here at 0 and 500 ms; 200 ms is 0.4 of the way)
+        self.assertAlmostEqual(data[round(0.2 * face3d.ANIM_FPS)], 0.4, places=5)
+        self.assertIsNone(face3d.morph_frames({"ticks": 1000, "morphs": {}}))
+        keys = [k for k, _, _ in face3d.FACE_ANIMS]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertTrue(all(re.fullmatch(r"[a-z\-]{1,30}", k) for k in keys), "keys fit the server's address")
+
+    def test_the_neck_seam_is_welded_to_the_heads_ring(self):
+        # 7.74: an outfit's points on the head's neck ring take the head's bone weights, so the two can't part
+        class Head:
+            v = [(0.0, 0.0, 1.50), (0.01, 0.0, 1.50), (0.0, 0.0, 1.60)]
+        class Mesh:
+            v = [(0.0005, 0.0, 1.50), (0.2, 0.0, 1.50), (0.0, 0.0, 1.30)]
+        from unittest import mock
+        weights = {id(Head): [[(5, 1.0)], [(5, 1.0)], [(6, 1.0)]], id(Mesh): [[(4, 0.5), (5, 0.5)], [(4, 1.0)], [(3, 1.0)]]}
+        with mock.patch.object(face3d, "skin", lambda m: (weights[id(m)], None)), \
+                mock.patch.object(face3d, "neck_weights", lambda h: [0.0, 0.0, 1.0]):
+            face3d._WELDS.clear()
+            self.assertEqual(face3d.seam_weld(Mesh, Head), {0: [(5, 1.0)]}, "only the point on the ring, given the head's weights")
+        with mock.patch.object(face3d, "skin", lambda m: None):
+            face3d._WELDS.clear()
+            self.assertEqual(face3d.seam_weld(Mesh, Head), {}, "nothing without bone data")
+        face3d._WELDS.clear()
 
     def test_face_pose_animations_read(self):
         # the shape of the game's facepose animations: names, a record per channel, then the keys at the end
