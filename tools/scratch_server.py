@@ -35,6 +35,7 @@ def main():
     ap.add_argument("scratch")
     ap.add_argument("--copy-saves", action="store_true", help="copy your game's Neighborhoods folder in first")
     ap.add_argument("--port", type=int, default=8801)
+    ap.add_argument("--studio", action="store_true", help="switch on Sims 2 Tracker Studio (its folder must be here)")
     a = ap.parse_args()
     if not port_ok(a.port):
         sys.exit("Ports 8722 to 8799 are kept for your own tracker: use another one (8801 is the usual).")
@@ -81,7 +82,7 @@ def main():
     modinstall.run_elevated = lambda *x, **k: "declined"
     bridge.install = lambda user_dir: real_bridge(user_dir) if inside(user_dir) else None
     bridge.remove = lambda user_dir: real_remove(user_dir) if inside(user_dir) else False
-    sys.argv = ["server", game, "--port", str(a.port), "--data", os.path.join(scratch, "data"), "--no-browser", "--no-deep-scan"]
+    sys.argv = ["server", game, "--port", str(a.port), "--data", os.path.join(scratch, "data"), "--no-browser", "--no-deep-scan"] + (["--studio"] if a.studio else [])
     server.main()
 
 

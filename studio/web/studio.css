@@ -1,0 +1,102 @@
+/* Sims 2 Tracker Studio: its own styles, built on the tracker's colours, type and spacing (index.html's :root). */
+
+/* ---- the side bar: Studio and its menu of parts */
+.studio-rail { position: relative; display: flex; align-items: center; }
+.studio-rail #studioBtn { flex: 1; min-width: 0; }
+.studio-rail .studio-more { width: 28px; height: 28px; flex: none; color: var(--muted); }
+.studio-menu { position: absolute; left: calc(100% - 8px); top: 0; }
+.studio-menu a { display: block; padding: 7px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+.studio-menu a:hover, .studio-menu a:focus-visible { background: var(--hh); }
+.studio-menu a small { display: block; color: var(--muted); font-size: .75rem; }
+:root[data-rail-mini] .studio-rail .studio-more { display: none; }
+@media (max-width: 1279px) { .studio-rail .studio-more { display: none; } }
+
+/* ---- the part tabs on Faces and Babies */
+.studio-parts { display: inline-flex; gap: 4px; margin-right: 8px; }
+#dActions .studio-parts + .btn { margin-left: auto; }
+
+/* ---- Scene: the whole window */
+.studio-scene { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
+.studio-scene[hidden] { display: none; }
+body.studio-scene-open { overflow: hidden; }
+.sc-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.sc-title { font-size: 1rem; margin: 0; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 60px; }
+.sc-title small { color: var(--muted); font-weight: 400; font-size: .75rem; }
+.sc-parts, .sc-seg, .sc-tools { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.sc-sheets { display: none; gap: 4px; }
+.sc-close { margin-left: auto; }
+.sc-body { flex: 1; min-height: 0; display: flex; }
+.sc-left, .sc-right { width: 270px; flex: none; overflow: auto; background: var(--panel); padding: 10px 12px; }
+.sc-left { border-right: 1px solid var(--line); }
+.sc-right { width: 300px; border-left: 1px solid var(--line); }
+.sc-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sc-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.sc-stage canvas { position: absolute; left: 0; top: 0; display: block; outline: none; cursor: grab; }
+.sc-stage canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-strong); }
+.sc-stage canvas:active { cursor: grabbing; }
+.sc-hint { margin: 0; padding: 6px 14px; font-size: .8125rem; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); min-height: 1.6em; }
+.sc-busy { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(420px, 80%); background: var(--panel); padding: 12px 14px;
+           border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--elev-flyout); }
+.sc-busy[hidden] { display: none; }
+.sc-empty { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: min(440px, 86%); text-align: center; background: var(--panel);
+            padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); }
+.sc-empty[hidden] { display: none; }
+.sc-empty .sc-tools { justify-content: center; }
+
+/* the side panels' contents */
+.sc-sec { margin: 0 0 14px; }
+.sc-sec > summary { cursor: pointer; list-style: revert; }
+.sc-h { font-size: .8125rem; font-weight: 600; margin: 0 0 6px; color: var(--muted); }
+.sc-h .count { font-weight: 400; }
+.sc-sel { font-size: 1rem; margin: 0 0 10px; }
+.sc-items { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sc-item { display: flex; align-items: center; gap: 4px; border-radius: var(--r-sm); }
+.sc-item.on { background: var(--accent-soft); }
+.sc-item.off .sc-pick { opacity: .55; }
+.sc-pick { flex: 1; min-width: 0; text-align: left; border: 0; background: none; color: var(--ink); font: inherit; padding: 5px 6px; border-radius: var(--r-sm); cursor: pointer; }
+.sc-pick b { display: block; font-weight: 600; font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-pick small { display: block; color: var(--muted); font-size: .75rem; }
+.sc-pick:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.sc-ico { border: 1px solid var(--line); background: var(--panel); color: var(--muted); font: inherit; font-size: .6875rem; padding: 1px 6px; border-radius: var(--r-pill); cursor: pointer; }
+.sc-ico[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
+.sc-field { display: flex; flex-direction: column; gap: 3px; margin: 0 0 10px; font-size: .8125rem; }
+.sc-field > span { color: var(--muted); }
+.sc-field select, .sc-field input[type=text] { width: 100%; }
+.sc-field input[type=range] { width: 100%; }
+.sc-end { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sc-err { color: var(--danger, #b42318); }
+.sc-seg + .hint, .sc-tools + .hint { margin-top: 6px; }
+.sc-right .sc-seg { margin-bottom: 10px; }
+
+/* a box over Scene: save, open, add, keys */
+.sc-dialog { position: absolute; inset: 0; z-index: 2; background: color-mix(in srgb, #000 35%, transparent); display: flex; align-items: center; justify-content: center; }
+.sc-dialog[hidden] { display: none; }
+.sc-dlg { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; background: var(--panel); color: var(--ink);
+          border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; box-shadow: var(--elev-flyout); }
+.sc-dlg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.sc-dlg-head h3 { margin: 0; flex: 1; font-size: 1rem; }
+.sc-dlg-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.sc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sc-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+.sc-row > div { flex: 1; min-width: 0; }
+.sc-row small { display: block; color: var(--muted); font-size: .75rem; }
+.sc-row.bad { color: var(--muted); }
+.sc-keys { border-collapse: collapse; width: 100%; font-size: .875rem; }
+.sc-keys th, .sc-keys td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); font-weight: 400; vertical-align: top; }
+.sc-keys th { white-space: nowrap; width: 1%; }
+
+/* narrower windows: the side panels become sheets that slide over the picture */
+@media (max-width: 1099px) {
+  .sc-sheets { display: inline-flex; }
+  .sc-left, .sc-right { position: absolute; top: 0; bottom: 0; z-index: 1; box-shadow: var(--elev-flyout); display: none; }
+  .sc-left { left: 0; }
+  .sc-right { right: 0; }
+  .sc-left.show, .sc-right.show { display: block; }
+  .sc-body { position: relative; }
+}
+
+.sc-about { margin-top: 12px; font-size: .875rem; }
+.sc-about summary { cursor: pointer; color: var(--muted); }
+.sc-about h4 { margin: 8px 0 2px; font-size: .8125rem; }
+.sc-about ul, .sc-first { margin: 0; padding-left: 18px; }
+.sc-first li { margin: 0 0 6px; }

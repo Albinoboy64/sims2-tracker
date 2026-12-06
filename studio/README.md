@@ -1,0 +1,55 @@
+# Sims 2 Tracker Studio
+
+Studio is being built here, on `main` but hidden from releases (stage 1 of the Studio plan). It has five parts:
+Faces, Babies, Scene, Create a Sim and Create. Faces and Babies open in the side drawer; Scene (and later the two
+Create parts) fill the window.
+
+## Trying it
+
+- **Test build:** `py studio\test_build.py --seed-from "<your tracker's data folder>"` makes
+  `Desktop\Claude\Sims 2 Tracker Studio (test)`. Double-click **Start Studio (test).bat** in it. It has its own
+  data folder (a copy of yours, made once; automatic neighbourhood backups switched off there, because they'd only
+  repeat yours), its own port (8850) and no update check. A new build keeps its data folder.
+- **Scratch tracker:** `py tools\scratch_server.py <scratch folder> --copy-saves --studio --port 8811`.
+- Studio is on only when this folder is present and the tracker is started with `--studio` (or `S2T_STUDIO=1`).
+  The released zip never contains this folder (`tools\build_portable.py` copies only `APP_FILES`).
+
+## What's new
+
+- **0.1**: Studio in the side bar (D), with Faces (F) and Babies (B). Babies is the Baby planner with the children
+  in 3D in the same panel. Scene fills the window: Sims and furniture listed on the left (hide, lock, remove), the
+  selected Sim, pair, piece or the scene's background on the right, tools (Select and move, Pose, Look round), view
+  buttons, Photo, saved scenes, an autosave every few seconds, Undo and Redo (Ctrl+Y). "Pose in Studio" on a Sim's
+  page and a household page.
+
+## How it fits together
+
+- `studio_server.py`: routes under `/studio/` (its page files, a fixed list) and `/api/studio/` (scenes, autosave,
+  info). Scenes are JSON in `<data>\studio\scenes`, checked against a fixed layout (`check_scene`) on the way in and
+  out; deleting moves a file to `<data>\studio\removed` (Undo puts it back). Requests up to 4 MB (a scene of 64 posed
+  Sims is about 1.5 MB).
+- `server.py` touch points: the optional import, two lines that hand `/studio/` and `/api/studio/` over, the larger
+  body limit for those routes, `studio` in `/api/status`, and the `--studio` switch.
+- `index.html` touch point: `studioBoot` loads `web/shell.js` when `/api/status` says Studio is on.
+- `web/shell.js` (always loaded in Studio builds): changes the side bar, keys F/B/D, wraps `renderFacesPanel`,
+  `renderBabyPanel`, `renderSimPanel` and `renderFamilyPanel` to add the part tabs and buttons (their own code is
+  unchanged), and points tour steps at Studio.
+- `web/scene.js` and `web/s3math.js`: loaded the first time Scene opens. Scene draws with the tracker's `f3dView`
+  (WebGL 1) and the same server routes as the Photo studio. One scene object holds everything; Undo and Redo keep
+  only the parts a change touched (one Sim with their pose, the furniture list, the background), 200 steps.
+- Tests: `tests\test_studio.py` (layout, files, routes, hostile requests) and `tests\test_studio_page.py` (its own
+  page-test part, `studio\tests\page_checks_studio.js`). Both are skipped where this folder isn't present.
+
+## Known issues
+
+- Scene uses WebGL 1 (the tracker's own 3D view). The WebGL 2 drawing (plan R2) comes with faster drawing (G11) in
+  step 4, the step that needs it.
+- Faces and Babies still draw each face in its own 3D view (plan R3, one shared view, is waiting for the owner:
+  it changes the 3D faces code the plan says stays as it is in stage 1).
+- The Pose tool can turn joints past what a body can do; joint limits come in step 3.
+- Adding or removing a Sim, a piece or a body pose makes the whole picture again (step 4 changes that).
+
+## For the owner
+
+- Try the test build: Faces, Babies, Scene, saving a scene, Photo. Screenshots of 0.1 are in the session notes.
+- Decide R3 (above) and whether the side bar's Relationships should be called Couples, as the plan's list says.

@@ -1,0 +1,45 @@
+"""Sims 2 Tracker Studio (stage 1): its page checks (studio/tests/page_checks_studio.js), its own part of the page
+test, in an invisible Edge window with the same made-up neighbourhood as test_page and Studio switched on. Skipped
+where the studio folder isn't present (Sims 2 Tracker Classic) or Edge isn't installed."""
+import os
+import unittest
+
+import helpers  # noqa: F401 - puts the tracker's folder on the path
+import server
+import test_page
+
+try:
+    from studio import studio_server as studio
+except ImportError:
+    studio = None
+
+
+@unittest.skipUnless(studio and test_page.EDGE, "the studio folder or Edge isn't here")
+class StudioPage(test_page.PageTests):
+    PARTS = 1
+    test_part_1 = test_part_2 = test_part_3 = test_part_4 = None   # (test_page runs those)
+
+    def setUp(self):
+        super().setUp()
+        self._studio = server.STUDIO
+        server.STUDIO = studio
+        with open(os.path.join(server.HERE, "index.html"), "rb") as f:
+            body = f.read()
+        with open(os.path.join(server.HERE, "studio", "tests", "page_checks_studio.js"), "rb") as f:
+            checks = f.read()
+        self.assertNotIn(b"</script>", checks)
+        at = body.index(b"<script>")
+        body = body[:at] + b"<script>" + checks + b"</script>\n" + body[at:]
+        self.first_line, self.added = body[:at].count(b"\n") + 1, checks.count(b"\n") + 1
+        server.page = lambda: (body, server.csp_for(body))
+
+    def tearDown(self):
+        server.STUDIO = self._studio
+        super().tearDown()
+
+    def test_studio_page(self):
+        self.run_part(1)
+
+
+if __name__ == "__main__":
+    unittest.main()

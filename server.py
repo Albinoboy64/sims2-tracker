@@ -44,6 +44,10 @@ import loadorder
 import modchanges
 import phone
 import face3d
+try:   # Sims 2 Tracker Studio, stage 1: only in Studio work copies and test builds, never in the released zip
+    from studio import studio_server as _studio_mod
+except ImportError:
+    _studio_mod = None
 import challenges
 from challenges import legacy_roles
 import bridge
@@ -1648,6 +1652,7 @@ def _cached_page(cache, name):
 
 
 _served = {"page": False}
+STUDIO = None   # the Studio module once it's switched on (main(): --studio); see studio/studio_server.py
 
 
 class BadInput(ValueError):
@@ -3264,6 +3269,8 @@ class Handler(BaseHTTPRequestHandler):
         if UPDATER.state.get("installed") and path.startswith(("/api/cc/", "/api/face3d/", "/api/lookalikes/")):
             return self._send(409, {"error": RESTARTING})   # the new version is in place: no new slow work (audit LN1)
         try:
+            if STUDIO and path.startswith(("/studio/", "/api/studio/")):
+                return STUDIO.handle_get(self, path, qs)
             if path in ("/", "/index.html"):
                 body, csp = page()
                 return self._send(200, body, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
@@ -3279,7 +3286,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION, "portable": PORTABLE, "instance": INSTANCE,
                                         "data": os.path.abspath(self.store.path), "instances": self.store.instances(),
                                         "packs": self._packs(), "pack_list": discovery.PACKS, "playing": self._playing(),
-                                        "online_only": self._online_only()})
+                                        "online_only": self._online_only(), "studio": STUDIO.VERSION if STUDIO else None})
             if path == "/api/live":   # the Sims on the lot being played, read through the tracker bridge (live.py)
                 return self._send(200, {"live": self._live(), "last": self.app.last_visit})
             if path == "/api/hoods":
@@ -3871,7 +3878,7 @@ class Handler(BaseHTTPRequestHandler):
             if length < 0:
                 self.close_connection = True
                 return self._send(400, {"error": "bad request"})
-            if length > MAX_BODY:
+            if length > (STUDIO.MAX_BODY if STUDIO and path.startswith("/api/studio/") else MAX_BODY):
                 self.close_connection = True
                 return self._send(413, {"error": "too large"})
             try:
@@ -3885,6 +3892,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "bad request"})
             if UPDATER.state.get("installed") and path not in ("/api/clientlog", "/api/quit", "/api/update"):
                 return self._send(409, {"error": RESTARTING})   # the new version is in place: nothing new starts (LN1)
+            if STUDIO and path.startswith("/api/studio/"):
+                return STUDIO.handle_post(self, path, body)
 
             # ----- app-level actions -----
             if path == "/api/clientlog":   # the page's safety net: an error nobody caught, written to tracker.log
@@ -4278,8 +4287,11 @@ def main():
     ap.add_argument("--no-deep-scan", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--exit-when-idle", type=int, default=0, help="quit when no window has been open this many seconds")
     ap.add_argument("--launcher", type=int, default=0, help=argparse.SUPPRESS)   # 2: it restarts the tracker after an update
+    ap.add_argument("--studio", action="store_true", help=argparse.SUPPRESS)   # Studio work copies and test builds only
     args = ap.parse_args()
     globals()["LAUNCHER"] = args.launcher
+    if _studio_mod and _studio_mod.enabled(["--studio"] if args.studio else []):
+        globals()["STUDIO"] = _studio_mod
 
     data_dir = os.path.abspath(args.data or default_data_dir())
     setup_logging(data_dir)

@@ -13796,6 +13796,11 @@ document.addEventListener("keydown", e => {
   api("/api/options").then(o => { OPTS = o; if ((panel?.kind === "sim" && (panel.goalForm || panel.goalItem)) || panel?.kind === "guides") renderPanel(); })
     .catch(() => setTimeout(() => loadOptions(Math.min(wait * 2, 30000)), wait));
 })(2000);
+/* Sims 2 Tracker Studio (stage 1): only a Studio build's server says it's here, and then its own script adds it. */
+(function studioBoot(wait) {
+  api("/api/status").then(s => { if (s.studio && !$("#studioShell")) document.head.appendChild(Object.assign(document.createElement("script"), {id: "studioShell", src: "/studio/shell.js"})); })
+    .catch(() => setTimeout(() => studioBoot(Math.min(wait * 2, 30000)), wait));
+})(2000);
 loadHoods().then(() => { if (store.get("startToday", false) && data && !panel) openPanel({kind: "today"}); }).catch(() => {   // (7.63) Open on Today
   offline = true;
   $("#dot").className = "dot off"; $("#status").textContent = "Tracker not running";

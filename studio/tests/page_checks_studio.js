@@ -1,0 +1,213 @@
+/* Sims 2 Tracker Studio: checks for its page parts (shell.js, scene.js, s3math.js), run by tests/test_studio_page.py
+   in an invisible Edge window with the made-up neighbourhood, Studio switched on. The test's game has no 3D files, so
+   Scene's drawing itself isn't checked here (the reference scenes on a scratch tracker do that); everything around it
+   is: the side bar, keys, part tabs, entry points, tours, Scene's window, its boxes, Undo and Redo, saved scenes. */
+"use strict";
+(() => {
+  const errors = [], checks = [];
+  addEventListener("error", e => errors.push(`${e.message} (line ${e.lineno})`));
+  addEventListener("unhandledrejection", e => errors.push("unhandled: " + (e.reason && (e.reason.stack || e.reason))));
+  const realError = console.error.bind(console);
+  console.error = (...a) => { errors.push("console.error: " + a.map(x => (x && x.stack) || String(x)).join(" ")); realError(...a); };
+  window.confirm = () => true;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)];
+  async function until(test, what, ms = 8000) {
+    const end = Date.now() + ms;
+    for (;;) {
+      let v;
+      try { v = test(); } catch { v = false; }
+      if (v) return v;
+      if (Date.now() > end) throw new Error("waited too long for " + what);
+      await sleep(40);
+    }
+  }
+  const eq = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); };
+  const ok = (v, what) => { if (!v) throw new Error(what); };
+  async function check(name, fn) {
+    const before = errors.length, t0 = Date.now();
+    let why = "";
+    try { await fn(); await sleep(60); } catch (e) { why = String((e && e.message) || e); }
+    const extra = errors.splice(before);
+    if (extra.length) why = (why ? why + " | " : "") + "script errors: " + extra.join(" | ");
+    checks.push(why ? {name, ok: false, why, ms: Date.now() - t0} : {name, ok: true, ms: Date.now() - t0});
+  }
+  const key = (k, el = document.body, more = {}) => el.dispatchEvent(new KeyboardEvent("keydown", {key: k, bubbles: true, cancelable: true, ...more}));
+  const sim = first => data.sims.find(s => s.first === first);
+  const scripts = () => qa("script[src]").map(s => new URL(s.src).pathname);
+  const sceneOpen = () => !!q("#studioScene");
+  async function closeScene() { for (let i = 0; i < 5 && sceneOpen(); i++) { key("Escape", q("#scCv") || q("#studioScene")); await sleep(120); } ok(!sceneOpen(), "Escape didn't close Scene"); }
+
+  async function run() {
+    await check("Studio: the page loads with Studio on", async () => {
+      await until(() => qa("#grid .simlink").length, "the table");
+      await until(() => q("#tourNext"), "the welcome tour");
+      for (let i = 0; i < 20 && q("#tourCard"); i++) { await until(() => q("#tourNext"), "the next step"); q("#tourNext").click(); await sleep(60); }
+      ok(!q("#tourCard"), "the welcome tour didn't finish");
+      await until(() => window.Studio && q("#studioBtn"), "the Studio button");
+    });
+
+    await check("Studio: the 3D maths module passes its own tests", async () => {
+      await Studio.scene({});   // (loads s3math.js and scene.js)
+      await until(() => sceneOpen(), "Scene");
+      eq(S3.check(), [], "S3.check");
+      await closeScene();
+    });
+
+    await check("Studio: the side bar has Studio in place of Baby planner and 3D faces", async () => {
+      ok(q("#babyBtn").hidden && q("#facesBtn").hidden, "Baby planner and 3D faces are still in the side bar");
+      const order = qa("#rail [role=group]")[1].querySelectorAll(".rail-item:not([hidden])");
+      eq([...order].map(b => b.querySelector(".lbl").textContent), ["Family tree", "Relationships", "Studio", "Find a partner"], "Family & love");
+      eq(q("#studioBtn").getAttribute("aria-keyshortcuts"), "D", "its key");
+    });
+
+    await check("Studio: F opens Faces, B opens Babies, D the part used last", async () => {
+      closePanel(true);
+      key("f"); await until(() => panel?.kind === "faces", "Faces");
+      eq(q("#dName").textContent, "Faces", "the heading");
+      ok(q("#studioBtn").getAttribute("aria-current") === "page", "Studio isn't marked as open");
+      key("b"); await until(() => panel?.kind === "baby", "Babies");
+      eq(q("#dName").textContent, "Babies", "the heading");
+      closePanel(true);
+      key("d"); await until(() => panel?.kind === "baby", "D opened Babies, used last");
+      closePanel(true);
+    });
+
+    await check("Studio: the Studio menu lists the parts and opens them", async () => {
+      q("#studioMore").click();
+      ok(!q("#studioMenu").hidden, "the menu didn't open");
+      eq(qa("#studioMenu [data-studio-part]").map(a => a.querySelector("b").textContent), ["Faces", "Babies", "Scene"], "the parts");
+      key("Escape", q("#studioMenu a"));
+      ok(q("#studioMenu").hidden, "Escape didn't close the menu");
+      q("#studioMore").click(); q("#studioMenu [data-studio-part=faces]").click();
+      await until(() => panel?.kind === "faces", "Faces from the menu");
+      closePanel(true);
+    });
+
+    await check("Studio: Faces and Babies have the part tabs, and Their children moves to Babies", async () => {
+      const a = sim("Arthur"), b = sim("Beatrice");
+      openPanel({kind: "faces", a: a.guid, b: b.guid}); await sleep(150);
+      eq(qa("#dActions [data-studio-go]").map(x => x.textContent), ["Faces", "Babies", "Scene"], "the tabs on Faces");
+      ok(q("#studioToScene") && q("#studioToBabies"), "Open in Scene and Their children");
+      ok(!q("#dBody .faces-mode"), "Faces still has its Side by side / Their children switch");
+      q("#studioToBabies").click();
+      await until(() => panel?.kind === "baby" && panel.a === a.guid && panel.b === b.guid, "Babies with the same two");
+      ok(q("#babyF3d") && !q("#babyTo3d"), "Babies should draw the children itself, not send you to 3D faces");
+      openPanel({kind: "faces", a: a.guid, b: b.guid, mode: "kids"}); await sleep(150);   // an old link to Their children
+      eq(panel.kind, "baby", "an old Their children link opens Babies");
+      ok(!scripts().includes("/studio/scene.js") || window.StudioScene, "(loaded earlier by the maths check)");
+      closePanel(true);
+    });
+
+    await check("Studio: a Sim's page and a household page offer Pose in Studio", async () => {
+      openPanel({kind: "sim", guid: sim("Arthur").guid, tab: "overview"}); await sleep(120);
+      ok(q("#dActions [data-studio-scene]"), "no Pose in Studio on Arthur's page");
+      openPanel({kind: "family", id: 1, tab: "members"}); await sleep(120);
+      const fam = q("#dActions [data-studio-scene]");
+      ok(fam && fam.dataset.studioScene.split(",").length >= 3, "no Pose in Studio for the Roseland household");
+      closePanel(true);
+    });
+
+    await check("Studio: tour steps point at Studio, not the old buttons", async () => {
+      const bad = [];
+      const walk = (o, where) => { if (Array.isArray(o)) o.forEach((x, i) => walk(x, where + "." + i)); else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
+        if (k === "at" && typeof v === "string" && /#facesBtn|#babyBtn/.test(v)) bad.push(where); else walk(v, where + "." + k); } };
+      walk(TOURS, "TOURS"); walk(WHATS_NEW, "WHATS_NEW");
+      eq(bad, [], "steps still pointing at the old buttons");
+    });
+
+    await check("Studio: Scene opens full window, with its parts, and Escape steps back", async () => {
+      await Studio.scene({});
+      await until(() => sceneOpen() && q("#scTop .sc-parts"), "Scene");
+      ok(q("#scLeft") && q("#scRight") && q("#scCv"), "Scene's panels");
+      ok(!q("#scEmpty").hidden, "the empty scene says what to do");
+      q("#scKeys").click(); ok(!q("#scDialog").hidden && /Undo/.test(q("#scDialog").textContent), "the Keys box");
+      key("Escape", q("#scDialog button")); ok(q("#scDialog").hidden, "Escape closes the box first");
+      key("t", q("#scCv")); await sleep(80);
+      ok(!q("#treeview").classList.contains("show"), "a tracker key reached the page behind Scene");
+      key("Escape", q("#scCv")); await sleep(150);
+      ok(!sceneOpen(), "Escape with nothing selected closes Scene");
+    });
+
+    await check("Studio: Scene's boxes: add a Sim, add a household, open a scene", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      q("[data-sc-add=sim]").click();
+      ok(q("#scAddSim") && q("#scAddSim").options.length > 3, "the Sim list");
+      key("Escape", q("#scAddSim"));
+      q("[data-sc-add=family]").click();
+      ok(qa("#scDialog [data-sc-fam]").length >= 1, "the household list");
+      ok(!/<b>/.test(q("#scDialog").innerHTML.replace(/<b>[^<]*<\/b>/g, "")) && !q("img[src='x']"), "a name ran as HTML");
+      key("Escape", q("#scDialog button"));
+      q("#scOpen").click(); await until(() => !q("#scDialog").hidden, "the Open box");
+      ok(/No saved scenes|Open/.test(q("#scDialog").textContent), "the Open box's contents");
+      key("Escape", q("#scDialog button"));
+      await closeScene();
+    });
+
+    await check("Studio: a Sim who can't be drawn shows why, and nothing breaks", async () => {
+      await Studio.scene({guids: [sim("Arthur").guid, sim("Beatrice").guid]});
+      await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 2, "two Sims in the scene");
+      await until(() => /Couldn.t/.test(q("#scRight").textContent) || !StudioScene.state.busy, "an answer", 15000);
+      eq(qa("#scLeft .sc-pick").length, 2, "both listed on the left");
+      await closeScene();
+    });
+
+    await check("Studio: Undo and Redo keep only what changed", async () => {
+      const S = StudioScene.state;
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      const was = S.scene.backdrop, other = F3D_BACKDROPS.find(b => b[0] !== was)[0];
+      S.sel = []; StudioScene.state.done.length = 0;
+      const bg = q("#scBg"); bg.value = other; bg.dispatchEvent(new Event("change", {bubbles: true})); await sleep(80);
+      eq(S.scene.backdrop, other, "the background changed");
+      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "couple", "pair"], "the step keeps only the background");
+      key("z", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, was, "Ctrl+Z");
+      key("y", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, other, "Ctrl+Y");
+      key("z", q("#scCv"), {ctrlKey: true, shiftKey: true}); await sleep(80);
+      key("z", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, was, "back to the start");
+      ok(q("#scRedo").disabled === false, "Redo is offered");
+      await closeScene();
+    });
+
+    await check("Studio: a scene is saved, listed, opened again and deleted with Undo", async () => {
+      const S = StudioScene.state;
+      await Studio.scene({guids: [sim("Arthur").guid]}); await until(() => sceneOpen() && S.scene.sims.length === 1, "Arthur in the scene");
+      await until(() => !S.busy, "loading finished", 15000);
+      q("#scSave").click(); await until(() => q("#scSaveName"), "the Save box");
+      q("#scSaveName").value = "Arthur <b>alone</b>";
+      q("#scSaveGo").click(); await until(() => S.id, "saved");
+      ok(/Arthur <b>alone<\/b>/.test(q("#scTitle").textContent), "the name is shown as text");
+      const list = (await api("/api/studio/scenes")).scenes;
+      eq(list.map(s => s.name), ["Arthur <b>alone</b>"], "listed by the tracker");
+      q("#scOpen").click(); await until(() => q("#scDialog [data-sc-del]"), "the Open box");
+      q("#scDialog [data-sc-del]").click(); await until(() => /No saved scenes/.test(q("#scDialog").textContent), "deleted");
+      const undo = qa("#toast .toast-act").find(b => b.textContent === "Undo"); ok(undo, "an Undo for the delete"); undo.click();
+      for (let i = 0; i < 50 && (await api("/api/studio/scenes")).scenes.length !== 1; i++) await sleep(100);
+      eq((await api("/api/studio/scenes")).scenes.length, 1, "put back");
+      key("Escape", q("#scDialog button"));
+      await closeScene();
+      ok(!q("img[src='x']") && !window.__pwned, "a name ran as HTML");
+    });
+
+    await check("Studio: the scene is kept while away and comes back with D", async () => {
+      await sleep(200);
+      const last = await api("/api/studio/autosave");
+      ok(last.scene && last.scene.sims.length === 1, "the autosave has Arthur");
+      closePanel(true);
+      key("d"); await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 1, "D reopens the last scene");
+      await closeScene();
+    });
+
+    await check("Studio: narrow windows get the side panels as sheets", async () => {
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      const s = getComputedStyle(q(".sc-sheets")).display, wide = innerWidth >= 1100;
+      ok(wide ? s === "none" : s !== "none", `the sheet buttons at ${innerWidth} px`);
+      await closeScene();
+    });
+
+    const rest = errors.splice(0);
+    await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
+  }
+  addEventListener("load", () => setTimeout(() => run().catch(e => fetch("/__page_checks", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({checks, errors: ["the checks themselves failed: " + ((e && e.stack) || e)]})})), 50));
+})();

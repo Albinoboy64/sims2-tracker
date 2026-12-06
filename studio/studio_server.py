@@ -1,0 +1,343 @@
+"""Sims 2 Tracker Studio: the server side (stage 1, hidden from releases).
+
+The tracker's server (server.py) hands every request under /studio/ and /api/studio/ to this module, but only when
+the studio folder is present and the tracker was started with --studio (or S2T_STUDIO=1); see enabled(). The
+released zip never carries this folder (tools/build_portable.py copies only APP_FILES).
+
+What it does:
+- serves the Studio's own page scripts and styles from studio/web (a fixed list of names, nothing else);
+- keeps saved scenes and the autosave as JSON files in the tracker's data folder (<data>/studio), each checked
+  against a fixed layout before it's written or sent back (check_scene), so a damaged or hand-edited file can't put
+  anything unexpected into the page.
+
+It never reads or writes saves or game files.
+"""
+import json
+import math
+import os
+import re
+import secrets
+import threading
+import time
+
+import safefile
+
+VERSION = "0.1"
+HERE = os.path.dirname(os.path.abspath(__file__))
+WEB = os.path.join(HERE, "web")
+# The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
+FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
+         "s3math.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8"}
+
+MAX_BODY = 4_000_000        # a scene with 64 posed Sims is about 1.5 MB; the tracker's own limit (200 kB) is for forms
+MAX_SCENES = 500
+MAX_SIMS = 64
+MAX_ITEMS = 64
+MAX_BONES = 256
+NAME_LEN = 80
+_lock = threading.Lock()
+
+
+def enabled(argv=None, environ=None):
+    """Studio is on when its folder is here and the tracker was asked for it (stage 1: test builds and Studio work
+    only). Other copies of the tracker, and every test that doesn't ask, keep the classic page."""
+    argv = list(argv if argv is not None else [])
+    environ = environ if environ is not None else os.environ
+    return os.path.isfile(os.path.join(WEB, "shell.js")) and ("--studio" in argv or environ.get("S2T_STUDIO") == "1")
+
+
+# ---------------------------------------------------------------- the scene layout
+class Bad(ValueError):
+    """A scene (or request) that doesn't fit the layout. The message is shown to the player."""
+
+
+def _num(v, lo=-1e4, hi=1e4):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo <= v <= hi:
+        raise Bad("a number in the scene is out of range")
+    return round(float(v), 5)
+
+
+def _text(v, n, pattern=None):
+    if v is None:
+        return ""
+    if not isinstance(v, str) or len(v) > n or (pattern and v and not re.fullmatch(pattern, v)):
+        raise Bad("some text in the scene isn't what the Studio writes")
+    return v
+
+
+def _flag(v):
+    if v is None:
+        return False
+    if not isinstance(v, bool):
+        raise Bad("a setting in the scene isn't on or off")
+    return v
+
+
+def _dict(v, keys, what):
+    if not isinstance(v, dict):
+        raise Bad(f"the scene's {what} isn't what the Studio writes")
+    extra = set(v) - set(keys)
+    if extra:
+        raise Bad(f"the scene's {what} has something the Studio doesn't know ({sorted(extra)[0][:30]})")
+    return v
+
+
+def _place(v):
+    v = _dict(v or {}, ("x", "y", "turn"), "places")
+    return {"x": _num(v.get("x", 0), -1000, 1000), "y": _num(v.get("y", 0), -1000, 1000), "turn": _num(v.get("turn", 0), -100, 100)}
+
+
+def _pose(v):
+    if v is None:
+        return None
+    v = _dict(v, ("q", "t"), "poses")
+    q, t = v.get("q"), v.get("t")
+    if not isinstance(q, list) or not isinstance(t, list) or len(q) != len(t) or not 0 < len(q) <= MAX_BONES:
+        raise Bad("a pose in the scene isn't what the Studio writes")
+    if any(not isinstance(r, list) or len(r) != 4 for r in q) or any(not isinstance(r, list) or len(r) != 3 for r in t):
+        raise Bad("a pose in the scene isn't what the Studio writes")
+    return {"q": [[_num(c, -2, 2) for c in r] for r in q], "t": [[_num(c, -100, 100) for c in r] for r in t]}
+
+
+GUID = r"[0-9a-fA-F]{1,16}"
+WORD = r"[A-Za-z0-9_.:|-]{1,60}"
+SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked")
+ITEM_KEYS = ("key", "label", "place", "hidden", "locked")
+CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
+SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points")
+
+
+def check_scene(s):
+    """The scene in the Studio's fixed layout, with every value checked and numbers rounded; raises Bad otherwise."""
+    s = _dict(s, SCENE_KEYS, "layout")
+    if s.get("v") != 1:
+        raise Bad("the scene was saved by a newer Studio")
+    sims, items = s.get("sims") or [], s.get("items") or []
+    if not isinstance(sims, list) or not isinstance(items, list) or len(sims) > MAX_SIMS or len(items) > MAX_ITEMS:
+        raise Bad("the scene has too many Sims or pieces")
+    out_items = []
+    for it in items:
+        it = _dict(it, ITEM_KEYS, "furniture")
+        out_items.append({"key": _text(it.get("key"), 40, r"[a-z0-9_]+") or _bad("a piece of furniture has no name"),
+                          "label": _text(it.get("label"), NAME_LEN), "place": _place(it.get("place")),
+                          "hidden": _flag(it.get("hidden")), "locked": _flag(it.get("locked"))})
+    out_sims = []
+    for x in sims:
+        x = _dict(x, SIM_KEYS, "Sims")
+        seat = x.get("seat")
+        if seat is not None:
+            seat = _dict(seat, ("item", "slot"), "seats")
+            item, slot = seat.get("item"), seat.get("slot")
+            if not all(isinstance(n, int) and not isinstance(n, bool) for n in (item, slot)) or not (0 <= item < len(out_items) and 0 <= slot < 16):
+                raise Bad("a Sim's seat in the scene isn't on a piece of furniture")
+            seat = {"item": item, "slot": slot}
+        out_sims.append({"guid": _text(x.get("guid"), 16, GUID) or _bad("a Sim in the scene has no ID"),
+                         "name": _text(x.get("name"), 120), "stance": _text(x.get("stance"), 60, WORD),
+                         "with": _text(x.get("with"), 16, GUID), "expr": _text(x.get("expr"), 40, WORD),
+                         "hands": _text(x.get("hands"), 20, WORD), "seat": seat, "place": _place(x.get("place")),
+                         "pose": _pose(x.get("pose")), "hidden": _flag(x.get("hidden")), "locked": _flag(x.get("locked"))})
+    cam = _dict(s.get("camera") or {}, CAMERA_KEYS, "camera")
+    pan = cam.get("pan", [0, 0])
+    if not isinstance(pan, list) or len(pan) != 2:
+        raise Bad("the scene's camera isn't what the Studio writes")
+    return {"v": 1, "name": _text(s.get("name"), NAME_LEN).strip(), "hood": _text(s.get("hood"), 200, r"[^\x00-\x1f]*"),
+            "sims": out_sims, "items": out_items,
+            "camera": {"yaw": _num(cam.get("yaw", 0), -10, 10), "pitch": _num(cam.get("pitch", 0), -90, 90),
+                       "zoom": _num(cam.get("zoom", 1), 0.01, 100), "lift": _num(cam.get("lift", 0), -100, 100),
+                       "pan": [_num(pan[0], -1000, 1000), _num(pan[1], -1000, 1000)]},
+            "backdrop": _text(s.get("backdrop"), 40, WORD), "pair": _text(s.get("pair"), 60, WORD),
+            "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
+            "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD)}
+
+
+def _bad(msg):
+    raise Bad(msg)
+
+
+# ---------------------------------------------------------------- scene files
+class Scenes:
+    """Saved scenes in <data>/studio/scenes/<id>.json and the autosave in <data>/studio/autosave.json."""
+
+    def __init__(self, data_dir):
+        self.root = os.path.join(data_dir, "studio")
+        self.dir = os.path.join(self.root, "scenes")
+
+    def _path(self, sid):
+        if not isinstance(sid, str) or not re.fullmatch(r"[0-9a-f]{16}", sid):
+            raise Bad("that saved scene isn't one the Studio knows")
+        return os.path.join(self.dir, sid + ".json")
+
+    @staticmethod
+    def _read(path):
+        try:
+            with open(path, "rb") as f:
+                raw = f.read(MAX_BODY + 1)
+        except FileNotFoundError:
+            return None
+        if len(raw) > MAX_BODY:
+            raise Bad("the file is too big")
+        try:
+            doc = json.loads(raw)
+        except ValueError:
+            raise Bad("the file is damaged") from None
+        if not isinstance(doc, dict):
+            raise Bad("the file is damaged")
+        return doc
+
+    def list(self):
+        out = []
+        if not os.path.isdir(self.dir):
+            return out
+        for fn in os.listdir(self.dir):
+            if not re.fullmatch(r"[0-9a-f]{16}\.json", fn):
+                continue
+            path = os.path.join(self.dir, fn)
+            try:
+                doc = self._read(path) or {}
+                sc = check_scene(doc.get("scene"))
+                out.append({"id": fn[:16], "name": sc["name"] or "Untitled scene", "hood": sc["hood"],
+                            "saved": _num(doc.get("saved", os.path.getmtime(path)), 0, 1e11), "sims": len(sc["sims"]),
+                            "who": [x["name"] for x in sc["sims"] if x["name"]][:6], "items": len(sc["items"])})
+            except (Bad, OSError) as e:   # one damaged file is listed as such; the rest carry on
+                out.append({"id": fn[:16], "name": "", "error": f"Couldn't read this scene: {e}."})
+        out.sort(key=lambda r: -r.get("saved", 0))
+        return out
+
+    def get(self, sid):
+        doc = self._read(self._path(sid))
+        if doc is None:
+            raise Bad("that saved scene isn't there any more")
+        return {"id": sid, "saved": _num(doc.get("saved", 0), 0, 1e11), "scene": check_scene(doc.get("scene"))}
+
+    def save(self, scene, sid=None):
+        sc = check_scene(scene)
+        if not sc["name"]:
+            raise Bad("give the scene a name")
+        with _lock:
+            os.makedirs(self.dir, exist_ok=True)
+            if sid:
+                self._path(sid)
+            else:
+                if len([f for f in os.listdir(self.dir) if f.endswith(".json")]) >= MAX_SCENES:
+                    raise Bad(f"there are already {MAX_SCENES} saved scenes; delete some first")
+                sid = secrets.token_hex(8)
+            now = time.time()
+            safefile.write_json(self._path(sid), {"saved": now, "scene": sc}, ensure_ascii=False, separators=(",", ":"))
+        return {"id": sid, "saved": now, "name": sc["name"]}
+
+    def delete(self, sid):
+        """Moved to <data>/studio/removed (kept for Undo), never deleted outright."""
+        path = self._path(sid)
+        with _lock:
+            if not os.path.isfile(path):
+                raise Bad("that saved scene isn't there any more")
+            gone = os.path.join(self.root, "removed")
+            os.makedirs(gone, exist_ok=True)
+            os.replace(path, os.path.join(gone, sid + ".json"))
+        return {"ok": True}
+
+    def restore(self, sid):
+        path = self._path(sid)
+        src = os.path.join(self.root, "removed", sid + ".json")
+        with _lock:
+            if not os.path.isfile(src) or os.path.exists(path):
+                raise Bad("that scene can't be put back")
+            os.makedirs(self.dir, exist_ok=True)
+            os.replace(src, path)
+        return {"ok": True}
+
+    def autosave(self, scene):
+        sc = check_scene(scene)
+        with _lock:
+            os.makedirs(self.root, exist_ok=True)
+            safefile.write_json(os.path.join(self.root, "autosave.json"), {"saved": time.time(), "scene": sc},
+                                ensure_ascii=False, separators=(",", ":"))
+        return {"ok": True}
+
+    def last_autosave(self):
+        try:
+            doc = self._read(os.path.join(self.root, "autosave.json"))
+            if doc is None:
+                return {"scene": None}
+            return {"saved": _num(doc.get("saved", 0), 0, 1e11), "scene": check_scene(doc.get("scene"))}
+        except Bad as e:
+            return {"scene": None, "error": f"Couldn't read the last autosave: {e}."}
+
+    def clear_autosave(self):
+        with _lock:
+            try:
+                os.remove(os.path.join(self.root, "autosave.json"))
+            except FileNotFoundError:
+                pass
+        return {"ok": True}
+
+    def usage(self):
+        """Bytes the Studio keeps in the data folder (Settings shows it)."""
+        total = 0
+        for d, _, fs in os.walk(self.root):
+            for f in fs:
+                try:
+                    total += os.path.getsize(os.path.join(d, f))
+                except OSError:
+                    pass
+        return total
+
+
+# ---------------------------------------------------------------- requests
+WHATS_NEW = [
+    ["0.1", ["Studio: Faces, Babies and Scene in one place, on the D key.",
+             "Scene fills the window: Sims and furniture listed on the left, what's selected on the right.",
+             "Save a scene and open it again later; the Studio also keeps your work every few seconds.",
+             "Redo (Ctrl+Y) beside Undo."]],
+]
+
+
+def _scenes(h):
+    data_dir = os.path.dirname(os.path.abspath(h.store.path))
+    return Scenes(data_dir)
+
+
+def handle_get(h, path, qs):
+    """A GET under /studio/ or /api/studio/. h is server.Handler; returns its reply."""
+    if path.startswith("/studio/"):
+        name = path[len("/studio/"):]
+        if name not in FILES:
+            return h._send(404, {"error": "not found"})
+        with open(os.path.join(WEB, name), "rb") as f:
+            return h._send(200, f.read(), FILES[name])
+    try:
+        if path == "/api/studio/info":
+            sc = _scenes(h)
+            return h._send(200, {"version": VERSION, "whats_new": WHATS_NEW, "usage": sc.usage()})
+        if path == "/api/studio/scenes":
+            return h._send(200, {"scenes": _scenes(h).list()})
+        if path == "/api/studio/scene":
+            return h._send(200, _scenes(h).get(qs.get("id", [""])[0]))
+        if path == "/api/studio/autosave":
+            return h._send(200, _scenes(h).last_autosave())
+    except Bad as e:
+        return h._send(400, {"error": str(e)})
+    return h._send(404, {"error": "not found"})
+
+
+def handle_post(h, path, body):
+    """A POST under /api/studio/, body already read as a JSON object."""
+    try:
+        sc = _scenes(h)
+        if path == "/api/studio/scene":
+            return h._send(200, sc.save(body.get("scene"), body.get("id") or None))
+        if path == "/api/studio/scene/delete":
+            return h._send(200, sc.delete(body.get("id")))
+        if path == "/api/studio/scene/restore":
+            return h._send(200, sc.restore(body.get("id")))
+        if path == "/api/studio/autosave":
+            if body.get("clear") is True:
+                return h._send(200, sc.clear_autosave())
+            return h._send(200, sc.autosave(body.get("scene")))
+    except Bad as e:
+        return h._send(400, {"error": str(e)})
+    return h._send(404, {"error": "not found"})
+
+
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave"]
+POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave"]

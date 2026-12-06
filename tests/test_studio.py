@@ -1,0 +1,209 @@
+"""Sims 2 Tracker Studio (stage 1): its server part, studio/studio_server.py. Studio is switched on only when its folder
+is here and the tracker is asked for it; scenes are kept in the tracker's data folder, checked against a fixed layout;
+its routes refuse other websites and anything that isn't what its page sends. Skipped where the studio folder isn't
+present (Sims 2 Tracker Classic)."""
+import http.client
+import json
+import os
+import unittest
+
+from helpers import TempCase
+
+import server
+
+try:
+    from studio import studio_server as studio
+except ImportError:
+    studio = None
+
+CROSS_SITE = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}
+
+
+def a_scene(**over):
+    pose = {"q": [[0, 0, 0, 1]] * 3, "t": [[0, 0, 0], [0, 0.1, 0], [0, 0.2, 0]]}
+    sc = {"v": 1, "name": "Roselands at home", "hood": "1~N001",
+          "sims": [{"guid": "0000a001", "name": "Arthur Roseland", "stance": "", "with": "", "expr": "smile", "hands": "",
+                    "seat": None, "place": {"x": 0, "y": 0, "turn": 0.5}, "pose": pose, "hidden": False, "locked": False},
+                   {"guid": "0000a002", "name": "Beatrice Roseland", "stance": "c-hug-b", "with": "0000a001", "expr": "",
+                    "hands": "fist", "seat": {"item": 0, "slot": 1}, "place": {"x": -0.7, "y": 0, "turn": 0}, "pose": None}],
+          "items": [{"key": "sofa", "label": "Sofa", "place": {"x": 0, "y": -1, "turn": 0}}],
+          "camera": {"yaw": 0.2, "pitch": 10, "zoom": 1.5, "lift": 0, "pan": [0, 0]}, "backdrop": "dark", "pair": "", "couple": "hug"}
+    sc.update(over)
+    return sc
+
+
+@unittest.skipUnless(studio, "the studio folder isn't here")
+class SceneLayout(unittest.TestCase):
+    def test_a_good_scene_comes_back_as_it_went_in(self):
+        sc = studio.check_scene(a_scene())
+        self.assertEqual(sc["sims"][1]["seat"], {"item": 0, "slot": 1})
+        self.assertEqual(sc["sims"][0]["pose"]["t"][2], [0, 0.2, 0])
+        self.assertEqual(sc["camera"]["pan"], [0.0, 0.0])
+        self.assertEqual(sc["sims"][1]["hidden"], False)   # (missing on/off settings are off)
+
+    def test_anything_unexpected_is_refused(self):
+        bad = [a_scene(v=2), a_scene(extra=1), a_scene(sims="x"), a_scene(name="x" * 81),
+               a_scene(sims=[{"guid": "<script>"}]), a_scene(sims=[{"guid": "0000a001", "evil": 1}]),
+               a_scene(sims=[{"guid": "0000a001", "place": {"x": float("inf")}}]),
+               a_scene(sims=[{"guid": "0000a001", "place": {"x": 1e9}}]),
+               a_scene(sims=[{"guid": "0000a001", "place": {"x": True}}]),
+               a_scene(sims=[{"guid": "0000a001", "seat": {"item": 5, "slot": 0}}]),   # no fifth piece
+               a_scene(sims=[{"guid": "0000a001", "pose": {"q": [[0, 0, 0]], "t": [[0, 0, 0]]}}]),
+               a_scene(sims=[{"guid": "0000a001", "pose": {"q": [[0, 0, 0, 1]] * 300, "t": [[0, 0, 0]] * 300}}]),
+               a_scene(sims=[{"guid": "0000a001", "stance": "a b"}]), a_scene(items=[{"key": "../x"}]),
+               a_scene(sims=[{"guid": "0000a001"}] * 65), a_scene(camera={"pan": [0]}), a_scene(hidden="yes"),
+               a_scene(sims=[{"guid": "0000a001", "hidden": "yes"}]), [], "scene", None]
+        for sc in bad:
+            with self.subTest(sc=str(sc)[:120]):
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc)
+
+    def test_switched_on_only_when_asked(self):
+        self.assertFalse(studio.enabled([], {}))
+        self.assertTrue(studio.enabled(["--studio"], {}))
+        self.assertTrue(studio.enabled([], {"S2T_STUDIO": "1"}))
+
+
+@unittest.skipUnless(studio, "the studio folder isn't here")
+class SceneFiles(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.sc = studio.Scenes(self.data)
+
+    def test_save_list_open_delete_and_put_back(self):
+        r = self.sc.save(a_scene())
+        self.assertRegex(r["id"], r"^[0-9a-f]{16}$")
+        rows = self.sc.list()
+        self.assertEqual([(x["name"], x["sims"], x["items"], x["who"]) for x in rows],
+                         [("Roselands at home", 2, 1, ["Arthur Roseland", "Beatrice Roseland"])])
+        self.assertEqual(self.sc.get(r["id"])["scene"]["sims"][0]["expr"], "smile")
+        self.sc.save(a_scene(name="Renamed"), r["id"])   # saved again under the same id
+        self.assertEqual([x["name"] for x in self.sc.list()], ["Renamed"])
+        self.sc.delete(r["id"])
+        self.assertEqual(self.sc.list(), [])
+        self.assertTrue(os.path.isfile(os.path.join(self.data, "studio", "removed", r["id"] + ".json")))   # kept for Undo
+        self.sc.restore(r["id"])
+        self.assertEqual(len(self.sc.list()), 1)
+        with self.assertRaises(studio.Bad):
+            self.sc.save(a_scene(name="  "))   # a scene needs a name
+
+    def test_ids_that_arent_its_own_are_refused(self):
+        for sid in ("../../tracker", "0000", "ZZZZZZZZZZZZZZZZ", None, 5, "0123456789abcdef/.."):
+            with self.subTest(sid=sid):
+                with self.assertRaises(studio.Bad):
+                    self.sc.get(sid)
+                with self.assertRaises(studio.Bad):
+                    self.sc.delete(sid)
+
+    def test_a_damaged_file_is_listed_as_such_and_the_rest_carry_on(self):
+        self.sc.save(a_scene())
+        with open(os.path.join(self.sc.dir, "0123456789abcdef.json"), "w") as f:
+            f.write('{"scene": {"v": 1, "sims": [{"guid": "<b>"}]}}')
+        with open(os.path.join(self.sc.dir, "fedcba9876543210.json"), "w") as f:
+            f.write("not json")
+        rows = self.sc.list()
+        self.assertEqual(sorted(bool(x.get("error")) for x in rows), [False, True, True])
+        with self.assertRaises(studio.Bad):
+            self.sc.get("fedcba9876543210")
+
+    def test_autosave(self):
+        self.assertEqual(self.sc.last_autosave(), {"scene": None})
+        self.sc.autosave(a_scene())
+        self.assertEqual(self.sc.last_autosave()["scene"]["name"], "Roselands at home")
+        with open(os.path.join(self.sc.root, "autosave.json"), "w") as f:
+            f.write("{")
+        self.assertIn("Couldn't read the last autosave", self.sc.last_autosave()["error"])
+        self.sc.clear_autosave()
+        self.assertEqual(self.sc.last_autosave(), {"scene": None})
+        self.assertGreaterEqual(self.sc.usage(), 0)
+
+
+@unittest.skipUnless(studio, "the studio folder isn't here")
+class StudioRoutes(TempCase):
+    def setUp(self):
+        super().setUp()
+        self._was = server.STUDIO
+        server.STUDIO = studio
+        self.httpd = self.start_server()
+        self.port = self.httpd.server_address[1]
+
+    def tearDown(self):
+        server.STUDIO = self._was
+        super().tearDown()
+
+    def req(self, method, path, body=None, headers=None, raw=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        h = {"Host": f"127.0.0.1:{self.port}"}
+        if body is not None or raw is not None:
+            h["Content-Type"] = "application/json"
+        h.update(headers or {})
+        c.request(method, path, body=raw if raw is not None else (None if body is None else json.dumps(body)), headers=h)
+        r = c.getresponse()
+        got = r.read()
+        c.close()
+        try:
+            return r.status, json.loads(got)
+        except ValueError:
+            return r.status, got
+
+    def test_status_says_studio_is_here(self):
+        self.assertEqual(self.req("GET", "/api/status")[1]["studio"], studio.VERSION)
+
+    def test_its_page_files_and_nothing_else(self):
+        for name in studio.FILES:
+            with self.subTest(name=name):
+                code, body = self.req("GET", "/studio/" + name)
+                self.assertEqual(code, 200)
+                self.assertGreater(len(body), 100)
+        for path in ("/studio/studio_server.py", "/studio/../server.py", "/studio/web/shell.js", "/studio/", "/studio/%2e%2e/server.py"):
+            with self.subTest(path=path):
+                self.assertEqual(self.req("GET", path)[0], 404)
+
+    def test_scenes_through_the_routes(self):
+        code, r = self.req("POST", "/api/studio/scene", {"scene": a_scene()})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.req("GET", "/api/studio/scenes")[1]["scenes"][0]["id"], r["id"])
+        self.assertEqual(self.req("GET", f"/api/studio/scene?id={r['id']}")[1]["scene"]["name"], "Roselands at home")
+        self.assertEqual(self.req("POST", "/api/studio/scene/delete", {"id": r["id"]})[0], 200)
+        self.assertEqual(self.req("POST", "/api/studio/scene/restore", {"id": r["id"]})[0], 200)
+        self.assertEqual(self.req("POST", "/api/studio/autosave", {"scene": a_scene()})[0], 200)
+        self.assertEqual(self.req("GET", "/api/studio/autosave")[1]["scene"]["couple"], "hug")
+        self.assertEqual(self.req("POST", "/api/studio/autosave", {"clear": True})[0], 200)
+        # a big scene (64 posed Sims) fits, though it's bigger than the tracker's own limit for forms
+        pose = {"q": [[0.1, 0.2, 0.3, 0.9]] * 120, "t": [[0.12345, 0.23456, 0.34567]] * 120}
+        sims = [{"guid": f"{i:08x}", "name": f"Sim {i}", "place": {"x": i, "y": 0, "turn": 0}, "pose": pose} for i in range(64)]
+        raw = json.dumps({"scene": a_scene(sims=sims, items=[])}).encode()
+        self.assertGreater(len(raw), server.MAX_BODY)
+        self.assertEqual(self.req("POST", "/api/studio/scene", raw=raw)[0], 200)
+
+    def test_what_isnt_sent_by_its_page_is_refused(self):
+        for path in studio.POST_ROUTES:
+            for raw in (b"[1, 2]", b"not json", b'"text"', b'{"scene": {"v": 1, "sims": [{"guid": "x y"}]}}'):
+                with self.subTest(path=path, raw=raw):
+                    self.assertEqual(self.req("POST", path, raw=raw)[0], 400)
+        self.assertEqual(self.req("GET", "/api/studio/scene?id=../../x")[0], 400)
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)   # too big: refused before it's read
+        c.putrequest("POST", "/api/studio/scene")
+        for k, v in (("Host", f"127.0.0.1:{self.port}"), ("Content-Type", "application/json"), ("Content-Length", str(studio.MAX_BODY + 1))):
+            c.putheader(k, v)
+        c.endheaders()
+        self.assertEqual(c.getresponse().status, 413)
+        c.close()
+
+    def test_another_website_is_refused(self):
+        for path in studio.GET_ROUTES + ["/studio/shell.js"]:
+            with self.subTest(path=path):
+                self.assertEqual(self.req("GET", path, headers=CROSS_SITE)[0], 403)
+        for path in studio.POST_ROUTES:
+            with self.subTest(path=path):
+                self.assertEqual(self.req("POST", path, {}, headers=CROSS_SITE)[0], 403)
+
+    def test_switched_off_the_routes_dont_exist(self):
+        server.STUDIO = None
+        self.assertEqual(self.req("GET", "/api/studio/info")[0], 404)
+        self.assertEqual(self.req("GET", "/studio/shell.js")[0], 404)
+        self.assertIsNone(self.req("GET", "/api/status")[1]["studio"])
+
+
+if __name__ == "__main__":
+    unittest.main()
