@@ -1128,40 +1128,77 @@
   // (step 4) several Sims arranged: in a row, two rows, a half circle, or a family portrait (tallest at the back,
   // shortest in front, from the middle out), round where they stand now, all facing the camera
   const LAYOUTS = [["row", "In a row"], ["rows", "Two rows"], ["arc", "Half circle"], ["family", "Family portrait"]];
-  async function arrange(kind) {
+  // (step 4, E6) ready-made group poses: a layout and a body pose for each Sim, from the game's own Create-a-Sim
+  // idles and camera poses (face3d.STANCES), the first one each Sim's age has. A wedding puts a married couple
+  // (or the first two chosen) in the middle in one of the game's couple portrait poses, the guests behind them.
+  const GROUP_POSES = [["portrait", "Family portrait", "family", {back: ["neat", "nice", "photo1", "stand"], front: ["nice", "photo3", "neat", "stand"]}],
+    ["wedding", "Wedding", "wedding", {back: ["nice", "neat", "photo2", "stand"], front: ["nice", "photo2", "stand"]}],
+    ["team", "Team photo", "rows", {back: ["serious", "neat", "photo4", "stand"], front: ["thumbsup", "tadah", "photo6", "stand"]}],
+    ["party", "Party", "arc", {back: ["waving", "tadah", "thumbsup", "photo5", "photo2", "stand"]}]];
+  const GROUP_TIPS = {portrait: "Tallest at the back, everyone standing neatly", wedding: "The couple in the middle, guests behind",
+    team: "Two rows: serious at the back, thumbs up in front", party: "A half circle, waving and cheering"};
+  async function arrange(kind, poses = null) {
     const si = selSims().filter(i => !simRec(i).locked);
     if (si.length < 2) return;
     const height = i => { const a = act(i), h = a.sk && a.slot !== undefined && worldOf(a, "head"); return h ? h[2] : 1.6; };
     const mid = [0, 1].map(k => si.reduce((t, i) => t + [simRec(i).place.x, simRec(i).place.y][k], 0) / si.length);
     const face = -cam().yaw, c = Math.cos(face), sn = Math.sin(face), gap = 0.62;
     // places worked out facing +y (towards the starting camera), then turned to face the camera as it is now
-    const out = new Map();
-    const lineUp = (list, y, off = 0) => list.forEach((i, k) => out.set(i, [(list.length - 1) * gap / 2 - k * gap + off, y]));
+    const out = new Map(), row = new Map();
+    const lineUp = (list, y, off = 0, which = "front") => list.forEach((i, k) => { out.set(i, [(list.length - 1) * gap / 2 - k * gap + off, y]); row.set(i, which); });
     const fromMiddle = list => { const o = []; list.forEach((i, k) => { if (k % 2) o.push(i); else o.unshift(i); }); return o; };
+    let pair = null, couple = "";
     if (kind === "row") lineUp(si, 0);
-    else if (kind === "rows" || kind === "family") {
+    else if (kind === "wedding") {
+      const wed = (a, b) => (simRec(a).age || simRec(b).age) ? false
+        : (simsByGuid().get(simRec(a).guid)?.tree?.spouses || []).includes(simRec(b).guid);
+      pair = si.flatMap((a, k) => si.slice(k + 1).map(b => [a, b])).find(([a, b]) => wed(a, b)) || si.slice(0, 2);
+      const guests = si.filter(i => !pair.includes(i));
+      couple = ["armonshoulder", "armbehindback", "kisscheek"].find(k => couplesFor(act(pair[0]), act(pair[1])).some(p => p[0] === k));
+      // (the guests' faces between the couple's heads: half a place along when one would stand right behind)
+      lineUp(pair, 0); lineUp(fromMiddle([...guests].sort((a, b) => height(b) - height(a))), -0.6, (guests.length % 2) === (couple ? 1 : 0) ? gap / 2 : 0, "back");
+    } else if (kind === "rows" || kind === "family") {
       const byH = kind === "family" ? [...si].sort((a, b) => height(b) - height(a)) : si;
       const back = byH.slice(0, Math.ceil(byH.length / 2)), front = byH.slice(back.length);
       // (the back row half a place along when the rows are the same length, so its faces show between the front's)
       const off = back.length === front.length ? gap / 2 : 0;
-      lineUp(kind === "family" ? fromMiddle(back) : back, -0.55, off); lineUp(kind === "family" ? fromMiddle(front) : front, 0);
+      lineUp(kind === "family" ? fromMiddle(back) : back, -0.55, off, "back"); lineUp(kind === "family" ? fromMiddle(front) : front, 0);
     } else {
       const r = Math.max(1.1, si.length * 0.32), span = Math.min(Math.PI * 0.8, si.length * 0.45);
-      si.forEach((i, k) => { const t = si.length > 1 ? -span / 2 + span * k / (si.length - 1) : 0; out.set(i, [-r * Math.sin(t), r * (1 - Math.cos(t)) - r * 0.3]); });
+      si.forEach((i, k) => { const t = si.length > 1 ? -span / 2 + span * k / (si.length - 1) : 0; out.set(i, [-r * Math.sin(t), r * (1 - Math.cos(t)) - r * 0.3]); row.set(i, "back"); });
     }
-    await change(si.map(i => "s" + i), () => {
+    const parts = si.map(i => "s" + i).concat(["bg"]);
+    await change(parts, () => {
+      let n = 0;
       for (const [i, [x, y]] of out) {
         const r = simRec(i);
         r.seat = null; if (/^(o-|c-)/.test(r.stance || "")) { r.stance = ""; r.with = ""; }
         Object.assign(r.place, {x: mid[0] + c * x - sn * y, y: mid[1] + sn * x + c * y, turn: face});
+        if (!poses) continue;
+        // each Sim the first pose on the list their age has, taking turns along a row so a group isn't all alike
+        const list = (poses[row.get(i)] || poses.back).filter(k => k === "stand" || act(i).stage?.stances?.includes(k));
+        const k = list.length > 2 ? list[n++ % (list.length - 1)] : list[0];
+        if (k !== undefined) { r.stance = k === "stand" ? "" : k; r.with = ""; r.pose = null; act(i).pending = null; }
+      }
+      // (a couple pose broken up here no longer counts as the scene's couple)
+      if (!couple && S.scene.couple && !S.scene.sims.some(r => /^c-/.test(r.stance || ""))) S.scene.couple = "";
+      if (couple) {
+        const [i, j] = pair, a = simRec(i), b = simRec(j);
+        S.scene.couple = couple;
+        a.stance = `c-${couple}-a`; b.stance = `c-${couple}-b`; a.with = b.guid; b.with = a.guid; a.pose = b.pose = null;
+        Object.assign(b.place, a.place, {x: (a.place.x + b.place.x) / 2, y: (a.place.y + b.place.y) / 2});
+        Object.assign(a.place, b.place);   // (the game's couple portraits are made in one space)
+        act(i).pending = act(j).pending = null;
       }
     });
     await refresh();
+    if (couple || poses) sideAndTop();
   }
   // several Sims selected: the first one's pose onto the others (the bones they share)
   const groupHtml = si => sec("group", "Group", `<div class="sc-seg" role="group" aria-label="Arrange them">${LAYOUTS.map(([k, t]) => `<button type="button" class="chip-btn" data-sc-layout="${k}"${S.playing ? " disabled" : ""}>${t}</button>`).join("")}</div>`
+    + `<div class="sc-seg" role="group" aria-label="Group poses">${GROUP_POSES.map(([k, t]) => `<button type="button" class="chip-btn" data-sc-group="${k}" title="${GROUP_TIPS[k]}"${S.playing ? " disabled" : ""}>${t}</button>`).join("")}</div>`
     + `<div class="sc-tools"><button type="button" class="btn small" id="scAllLook"${S.playing ? " disabled" : ""}>Everyone looks at the camera</button></div>`
-    + `<p class="hint">Arranged round where they stand now, facing the camera. Locked Sims stay where they are.</p>`);
+    + `<p class="hint">Arranged round where they stand now, facing the camera. Group poses also choose each Sim's body pose. Locked Sims stay where they are.</p>`);
   const copyHtml = si => `<div class="sc-tools sc-copy"><button type="button" class="btn small" id="scCopyPose" title="The same pose for ${esc(si.slice(1).map(who).join(", "))}"${S.playing ? " disabled" : ""}>Copy ${esc(who(si[0]))}'s pose to the others</button></div>`;
   function right() {
     const el = $("#scRight"); if (!el) return;
@@ -1377,6 +1414,8 @@
       const add = t.closest("[data-sc-add]"); if (add) return addDialog(add.dataset.scAdd);
       if (t.closest("[data-sc-open-dlg]")) return openDialog();
       const lay = t.closest("[data-sc-layout]"); if (lay) return arrange(lay.dataset.scLayout);
+      const grp = t.closest("[data-sc-group]"), gp = grp && GROUP_POSES.find(g => g[0] === grp.dataset.scGroup);
+      if (gp) return arrange(gp[2], gp[3]);
       const pts = t.closest("[data-sc-points]");
       if (pts) { S.scene.points = pts.dataset.scPoints; return sideAndTop(); }
       const id = t.closest("button")?.id;

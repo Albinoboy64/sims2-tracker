@@ -203,6 +203,29 @@
       await closeScene();
     });
 
+    await check("Studio: group poses arrange everyone chosen in one step, undone together", async () => {
+      const S = StudioScene.state, a = sim("Arthur"), b = sim("Beatrice");
+      await Studio.scene({guids: [a.guid, b.guid]});
+      await until(() => sceneOpen() && S.scene.sims.length === 2, "two Sims in the scene");
+      S.sel = ["s0", "s1"]; q("[data-sc-pick=s0]").click();
+      q("[data-sc-pick=s1]").dispatchEvent(new MouseEvent("click", {bubbles: true, shiftKey: true}));
+      await until(() => q("[data-sc-group]"), "the group poses");
+      eq(qa("[data-sc-group]").map(x => x.textContent), ["Family portrait", "Wedding", "Team photo", "Party"], "the group poses");
+      ok(qa("[data-sc-group]").every(x => x.title && x.title.split(" ").length <= 12), "a tooltip of 12 words or fewer");
+      const where = () => S.scene.sims.map(r => [+r.place.x.toFixed(3), +r.place.y.toFixed(3)]);
+      const before = where(), steps = S.done.length;
+      q("[data-sc-group=team]").click();
+      await until(() => S.done.length === steps + 1, "one step for the group pose");
+      const after = where();
+      ok(Math.abs(after[0][1] - after[1][1]) > 0.3, `two rows, one behind the other: ${JSON.stringify(after)}`);
+      key("z", q("#scCv"), {ctrlKey: true}); await sleep(120);
+      eq(where(), before, "one Undo puts everyone back");
+      q("[data-sc-group=wedding]").click();
+      await until(() => S.done.length === steps + 1 && JSON.stringify(where()) !== JSON.stringify(before), "the wedding");
+      eq(S.scene.couple, "", "no couple pose for Sims who can't be drawn");
+      await closeScene();
+    });
+
     await check("Studio: Undo and Redo keep only what changed", async () => {
       const S = StudioScene.state;
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
