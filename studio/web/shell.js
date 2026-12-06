@@ -155,6 +155,84 @@
     if (b) Studio.scene({guids: b.dataset.studioScene.split(",")});
   });
 
+  // ---- one 3D context for every face on Faces and Babies (R3)
+  // A browser keeps about 16 3D pictures at once and takes the oldest away past that; Babies alone can show 14
+  // faces next to Scene's view (the 7.81 blank studio). Here every face of a sheet is drawn by the tracker's own
+  // f3dView, unchanged, into one shared off-screen 3D canvas and copied to its place on the page, so a sheet costs
+  // one 3D context however many faces it has, and each picture is the same, pixel for pixel. Only plain face
+  // sheets share (no options, nothing waiting on it being ready); the bigger view and anything else keep their own.
+  const realView = window.f3dView;
+  const SH = Studio.sheets = {realView, canvas: null, gl: null, views: new Set(), on: {webglcontextlost: new Set(), webglcontextrestored: new Set()}, drop: 0};
+  const sharedGl = () => {
+    clearTimeout(SH.drop);
+    if (SH.gl && !(SH.gl.isContextLost() && !SH.views.size)) return SH.gl;   // (one lost for good is made again once its faces have gone)
+    const c = SH.canvas = document.createElement("canvas");
+    c.width = 264; c.height = 320;
+    // (the same settings as f3dView's own, so the pictures match)
+    SH.gl = c.getContext("webgl", {antialias: true, alpha: false, preserveDrawingBuffer: true});
+    for (const type of Object.keys(SH.on)) c.addEventListener(type, e => { for (const fn of [...SH.on[type]]) fn(e); });
+    return SH.gl;
+  };
+  const MADE = {createBuffer: "deleteBuffer", createTexture: "deleteTexture", createProgram: "deleteProgram", createShader: "deleteShader"};
+  const share = (canvas, stage, ref) => {
+    const gl = sharedGl(), c2 = canvas.getContext("2d");
+    if (!gl || !c2) return realView(canvas, stage, ref);
+    let w = 264, h = 320, prog = null;
+    const made = [], mine = {webglcontextlost: null, webglcontextrestored: null}, fns = new Map();
+    // the shared context as this face's view sees it: what it makes is noted (freed when it closes), the program
+    // it last chose is put back before it draws, and losing the context on close only closes this face
+    const glp = new Proxy(gl, {get(t, k) {
+      if (fns.has(k)) return fns.get(k);
+      const v = t[k];
+      if (typeof v !== "function") return v;
+      let fn = v.bind(t);
+      if (MADE[k]) fn = (...a) => { const o = v.apply(t, a); if (o) made.push([MADE[k], o]); return o; };
+      else if (k === "useProgram") fn = p => { prog = p; t.useProgram(p); };
+      else if (k === "getExtension") fn = name => name === "WEBGL_lose_context" ? {loseContext() {}, restoreContext() {}} : t.getExtension(name);
+      fns.set(k, fn);
+      return fn;
+    }});
+    const fake = {
+      get width() { return w; }, set width(v) { w = v; },
+      get height() { return h; }, set height(v) { h = v; },
+      get clientWidth() { return canvas.clientWidth; }, get clientHeight() { return canvas.clientHeight; },
+      getContext: () => glp,
+      addEventListener: (type, fn) => { if (SH.on[type]) { mine[type] = fn; SH.on[type].add(fn); } },
+      replaceWith: (...a) => canvas.replaceWith(...a)};
+    const view = realView(fake, stage, ref);
+    if (!view) return null;
+    canvas.width = w; canvas.height = h;
+    const draw = view.draw, close = view.close;
+    view.draw = function (...a) {
+      if (gl.isContextLost()) return;
+      if (SH.canvas.width !== w || SH.canvas.height !== h) { SH.canvas.width = w; SH.canvas.height = h; }
+      if (prog) gl.useProgram(prog);
+      draw.apply(view, a);
+      c2.clearRect(0, 0, w, h); c2.drawImage(SH.canvas, 0, 0);
+    };
+    view.close = function () {
+      if (!SH.views.delete(view)) return;
+      close.apply(view);
+      for (const [type, fn] of Object.entries(mine)) if (fn) SH.on[type].delete(fn);
+      if (!gl.isContextLost()) for (const [del, o] of made) gl[del](o);
+      made.length = 0;
+      // the shared context itself goes a little after its last face (a sheet closes all its faces, then makes new ones)
+      if (!SH.views.size) SH.drop = setTimeout(() => {
+        if (SH.views.size || !SH.gl) return;
+        SH.gl.getExtension("WEBGL_lose_context")?.loseContext();
+        SH.gl = SH.canvas = null;
+      }, 30000);
+    };
+    view.shared = true;
+    SH.views.add(view);
+    view.draw(view.yaw, view.tilt, view.zoom, view.lift);
+    return view;
+  };
+  window.f3dView = function (canvas, stage, ref = null, onReady = null, opts = {}) {
+    if (onReady || Object.keys(opts || {}).length || !canvas?.getContext) return realView(canvas, stage, ref, onReady, opts);
+    return share(canvas, stage, ref);
+  };
+
   // ---- tours and What's new: steps that lit up 3D faces or the Baby planner light up Studio instead
   const redirect = o => {
     if (Array.isArray(o)) return o.forEach(redirect);

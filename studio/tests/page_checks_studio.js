@@ -99,6 +99,57 @@
       closePanel(true);
     });
 
+    await check("Studio: every face on a sheet shares one 3D context, each picture the same as its own view's", async () => {
+      // a face with a texture (put straight into the texture cache), drawn the shared way 16 times and its own way once
+      const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+      const rgba = new Uint8Array(4 * 4 * 4).map((_, i) => i % 4 === 3 ? 255 : (i * 37) % 256);
+      F3D_TEX.set("studio-test", Promise.resolve({w: 4, h: 4, rgba}));
+      const stage = {face: {pos: b64(new Float32Array([-0.1, 0, 1.5, 0.1, 0, 1.5, 0, 0, 1.75, 0.08, -0.05, 1.7])), uv: b64(new Float32Array([0, 0, 1, 0, 0.5, 1, 1, 1])),
+                            tri: b64(new Uint16Array([0, 1, 2, 1, 3, 2]))}, tex: ["studio-test"], hair: null};
+      const box = document.body.appendChild(Object.assign(document.createElement("div"), {style: "position:fixed;left:0;top:0;opacity:0;pointer-events:none"}));
+      const canvas = () => box.appendChild(Object.assign(document.createElement("canvas"), {style: "width:132px;height:160px"}));
+      const counts = {made: 0, freed: 0};
+      const views = [f3dView(canvas(), stage)];
+      const gl = Studio.sheets.gl;
+      ok(gl, "no shared 3D context");
+      const mk = gl.createBuffer, dl = gl.deleteBuffer;
+      gl.createBuffer = (...a) => { counts.made++; return mk.apply(gl, a); };
+      gl.deleteBuffer = (...a) => { counts.freed++; return dl.apply(gl, a); };
+      for (let i = 1; i < 16; i++) views.push(f3dView(canvas(), stage));
+      ok(views.every(v => v?.shared), "a plain face sheet's view should be shared");
+      eq(Studio.sheets.views.size, 16, "shared views");
+      const own = Studio.sheets.realView(canvas(), stage);
+      await sleep(300);
+      ok(!own.shared && own.gl !== gl, "the comparison view has its own context");
+      views[7].draw(0.6); own.draw(0.6);
+      const cv = box.querySelectorAll("canvas")[7], w = cv.width, h = cv.height;
+      const mine = cv.getContext("2d").getImageData(0, 0, w, h).data, theirs = new Uint8Array(w * h * 4);
+      own.gl.readPixels(0, 0, w, h, own.gl.RGBA, own.gl.UNSIGNED_BYTE, theirs);
+      let diff = 0, lit = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < 4; k++) {
+        const a = mine[(y * w + x) * 4 + k], b = theirs[((h - 1 - y) * w + x) * 4 + k];
+        if (a !== b) diff++;
+        if (k === 0 && Math.abs(a - 31) > 3) lit++;
+      }
+      eq(diff, 0, "values that differ between the shared picture and its own view's");
+      ok(lit > 100, "the face wasn't drawn");
+      eq(gl.getError(), gl.NO_ERROR, "a 3D error in the shared context");
+      // a forced graphics card reset brings the faces back; closing frees what each face put on the card
+      const lose = gl.getExtension("WEBGL_lose_context");
+      lose.loseContext(); await sleep(100); lose.restoreContext();
+      await until(() => !gl.isContextLost(), "the shared context back");
+      await sleep(300);
+      views[3].draw(1.2);
+      eq(gl.getError(), gl.NO_ERROR, "a 3D error after the reset");
+      own.close(); views[0].close(); counts.freed = 0;   // (the first face was made before the count began)
+      views.slice(1).forEach(v => v.close());
+      eq(Studio.sheets.views.size, 0, "views left after closing");
+      ok(!gl.isContextLost(), "closing a face shouldn't take the shared context away");
+      ok(counts.made > 0 && counts.freed === counts.made, `buffers made ${counts.made}, freed ${counts.freed}`);
+      delete gl.createBuffer; delete gl.deleteBuffer;
+      F3D_TEX.delete("studio-test"); box.remove();
+    });
+
     await check("Studio: a Sim's page and a household page offer Pose in Studio", async () => {
       openPanel({kind: "sim", guid: sim("Arthur").guid, tab: "overview"}); await sleep(120);
       ok(q("#dActions [data-studio-scene]"), "no Pose in Studio on Arthur's page");
