@@ -115,8 +115,9 @@ Click **More info → Run anyway**.
   seconds), pause while you point at them, and errors stay until you close them.
 - **Keyboard:** **/** searches, and single letters open each tool (**R** Rotation,
   **B** Baby planner, **T** Family tree…); **? Help** lists them all.
-- **Updates:** the tracker checks for a new version each time it starts (and
-  once a day while it runs). When there is one, a notice above the table says so, and
+- **Updates:** the tracker checks for a new version a few seconds after it
+  starts (and once a day while it runs, and every 10 minutes until it can reach
+  GitHub if the PC wasn't online yet). When there is one, a notice above the table says so, and
   once things are quiet a window shows what's new:
   click **Update now** and it updates itself, keeping all your notes and history,
   then restarts by itself and the page comes back on the new version. If a new

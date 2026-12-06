@@ -2173,6 +2173,7 @@
     });
 
     await check("audit PG3: no Undo for a change that couldn't be saved", async () => {
+      qa("#toast .toast").forEach(x => x.remove());   // (7.69) an older message timing out mid-check made this flaky
       const real = window.api, acts = () => qa("#toast .toast-act").length, before = acts();
       window.api = async (path, body) => { if (/\/api\/rotation\//.test(path)) throw Object.assign(new Error("made-up failure"), {status: 500}); return real(path, body); };
       try {

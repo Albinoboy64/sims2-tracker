@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.68"
+VERSION = "7.69"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -92,6 +92,8 @@ HEADLESS = sys.stdout is None  # started with pythonw (the portable app): no con
 PORTABLE = os.path.isdir(os.path.join(os.path.dirname(HERE), "runtime"))
 UPDATER = updater.Updater(VERSION, HERE, PORTABLE)
 UPDATE_EVERY = 86400          # look for a new version once a day (if the player allows it)
+UPDATE_START = 3              # (7.69) and a few seconds after every start, once the page is up
+UPDATE_RETRY = 600            # (7.69) a check that couldn't reach GitHub (not online yet) is tried again in 10 minutes
 
 
 def default_data_dir():
@@ -363,6 +365,8 @@ class Watcher(threading.Thread):
         self._auto_failed = {}     # hood key -> (save stamp, when) of the last failed automatic backup
         self.started = time.time()
         self._update_checked_this_run = False   # one update check at every start, so the page can tell the player
+        self._update_retry_at = None              # (7.69) when to try again after a check that couldn't reach GitHub
+        self._update_lock = threading.Lock()      # (7.69) the launch timer and the regular jobs both ask
         self.resting = False       # at below-normal processor priority because the game is running
         self._deferred = {}        # hood key -> (path, name, stamp): pictures and health check after the game closes
         self._read_failed = {}     # hood key -> (save stamp, when) of a save that couldn't be read
@@ -871,6 +875,7 @@ class Watcher(threading.Thread):
             log.exception("Couldn't read career and want names from the game")
 
     def run(self):
+        threading.Thread(target=self._launch_update_check, daemon=True, name="update-at-start").start()
         try:
             self.ensure_tables()
             self.progress = {"busy": True, "message": "Looking for your Sims 2 games…"}
@@ -912,12 +917,33 @@ class Watcher(threading.Thread):
                 log_once(step.__name__, "Couldn't do a regular job (%s)", step.__name__[4:])
 
     def _hk_update(self, now):
-        last = self.store.setting("update_checked", 0) or 0
-        if self.store.setting("update_auto", True) and now - self.started > 20 \
-                and (now - last > UPDATE_EVERY or not self._update_checked_this_run):
+        """Look for a new version at every start (a few seconds in), once a day after that, and again every 10
+        minutes while a check couldn't reach GitHub (a PC that starts the tracker before it's online)."""
+        if not self.store.setting("update_auto", True) or now - self.started < UPDATE_START:
+            return
+        with self._update_lock:
+            last = self.store.setting("update_checked", 0) or 0
+            retry = self._update_retry_at is not None and now >= self._update_retry_at
+            if self._update_checked_this_run and now - last <= UPDATE_EVERY and not retry:
+                return
             self._update_checked_this_run = True
+            self._update_retry_at = None
             self.store.set_setting("update_checked", now)
-            threading.Thread(target=UPDATER.check, daemon=True, name="update-check").start()
+        threading.Thread(target=self._update_check, daemon=True, name="update-check").start()
+
+    def _launch_update_check(self):
+        """(7.69) The check at start, on its own timer: the regular jobs only run after the first read of every
+        save, which can take minutes on a big or slow neighbourhood."""
+        if not self.stop_event.wait(UPDATE_START):
+            try:
+                self._hk_update(time.time())
+            except Exception:  # noqa: BLE001
+                log.exception("Couldn't start the update check")
+
+    def _update_check(self):
+        st = UPDATER.check() or {}
+        if st.get("error"):
+            self._update_retry_at = time.time() + UPDATE_RETRY
 
     def _hk_game(self, now):
         if now - self._last_game_check <= 10:   # is the game open? (to time play sessions)

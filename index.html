@@ -2107,6 +2107,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.69", ["The tracker now looks for a new version within a few seconds of starting, even while it's still reading a big neighbourhood, and tries again every 10 minutes if the PC wasn't online yet."],
+    []],
   ["7.68", ["The 3D faces turn all the way round: drag sideways and keep going to see the back of the head.",
             "Bigger view has a Whole body button: the Sim head to toe in their outfit. Drag up and down to move along the body, and zoom in close.",
             "The first time you open the 3D faces after updating, the tracker reads the game's 3D files again (it now keeps trousers and skirts too)."],
@@ -9760,7 +9762,7 @@ function renderHelpPanel() {
     <p>When the game opens and someone is expecting or a couple lives together, a reminder suggests rolling the pacifier in Create-a-Sim so new babies don't copy an older sibling's looks. Turn it off in <b>Settings → Reminders</b>.</p>
     </section>
     <section class="help-topic"><h3>Updates</h3>
-    <p>The tracker looks for a new version on its GitHub page each time it starts, and once a day while it runs. When there is one, a window pops up with what's new: click <b>Update now</b> and it updates itself, keeping all your notes and history. Not now? <b>Update ready</b> stays in the top-right corner until you update. You can also check by hand in <b>Settings → Updates</b>. If an update can't finish, the window stays open with <b>Try again</b> and <b>Download from GitHub</b>; your tracker stays as it was.</p>
+    <p>The tracker looks for a new version on its GitHub page each time it starts, and once a day while it runs. If it couldn't reach GitHub, it tries again every 10 minutes. When there is one, a window pops up with what's new: click <b>Update now</b> and it updates itself, keeping all your notes and history. Not now? <b>Update ready</b> stays in the top-right corner until you update. You can also check by hand in <b>Settings → Updates</b>. If an update can't finish, the window stays open with <b>Try again</b> and <b>Download from GitHub</b>; your tracker stays as it was.</p>
     </section>
     <section class="help-topic"><h3>Where's my data?</h3>
     <p>In the tracker's <b>data</b> folder, next to Sims 2 Tracker.exe (<b>Settings → Your data</b> shows exactly where, and opens it), with your neighbourhood backups and stored versions. A copy of the tracker's own data is made every day; choose how many are kept in Settings → Your data. If something goes wrong, <b>tracker.log</b> in that folder says what happened. To move the tracker to another PC, copy the whole Sims 2 Tracker folder. Your data comes with it.</p>
@@ -11808,7 +11810,8 @@ async function waitForNewVersion(old, reload = () => location.reload(), tries = 
 document.addEventListener("click", e => { const b = e.target.closest("[data-upd]"); if (b) updAction(b.dataset.upd); });
 document.addEventListener("change", e => { const c = e.target.closest?.("[data-upd-auto]"); if (c) api("/api/update", {action: "auto", value: c.checked}).then(() => { UPD.auto = c.checked; toast(c.checked ? "Will check for updates daily" : "Won't check for updates automatically"); }).catch(err => toast(err.message, true)); });
 setTimeout(loadUpdate, 1500);
-setTimeout(loadUpdate, 30 * 1000);   // the tracker looks for a new version about 20 seconds after it starts
+setTimeout(loadUpdate, 8 * 1000);    // (7.69) the tracker looks for a new version about 3 seconds after it starts
+setTimeout(loadUpdate, 30 * 1000);   // (and a slow connection may take a while to answer)
 setTimeout(loadUpdate, 75 * 1000);
 setInterval(() => { if (!trackerClosed) loadUpdate(); }, 10 * 60 * 1000);
 

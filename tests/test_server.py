@@ -173,6 +173,17 @@ class ServerTests(TempCase):
         app.parts = mock.Mock(ready=lambda prog: {})
         self.store.stamp = lambda hood: 1   # a neighbourhood the tracker knows
         inside, go, calls, got = threading.Event(), threading.Event(), [], []
+        waiting, real_lock = threading.Event(), threading.Lock()
+
+        class Lock:   # (7.69) says when the second ask starts waiting, instead of guessing with a sleep
+            def acquire(self, blocking=True, timeout=-1):
+                if blocking:
+                    waiting.set()
+                return real_lock.acquire(blocking, timeout)
+
+            def release(self):
+                real_lock.release()
+        app.cc_lock = Lock()
 
         def slow_check(*a):
             calls.append(1)
@@ -185,7 +196,7 @@ class ServerTests(TempCase):
             self.assertTrue(inside.wait(5), got)
             second = threading.Thread(target=lambda: got.append(self.req("GET", f"/api/cc/{self.home}")))
             second.start()
-            time.sleep(0.2)   # the second ask is now waiting on the first
+            self.assertTrue(waiting.wait(5), "the second ask waits on the first")
             go.set()
             first.join(5)
             second.join(5)
