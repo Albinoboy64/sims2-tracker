@@ -310,6 +310,17 @@
       eq(tt.length, 2, "two people, the one lost for a frame joined back up");
       eq(tt.map(t => t.f.filter(Boolean).length).sort(), [4, 5], "each in the frames they were seen in");
       const clean = StudioScene.cleanTrack({f: [null, ...tr[0].f.slice(1)]});
+      // (0.20) the camera copied: smoothing that keeps a steady value steady and follows a step; a copied camera track
+      // read at a moment in between its frames
+      const fe = StudioScene.oneEuro(15);
+      ok([1, 1, 1].map(x => fe.f(x)).every(x => x === 1), "a steady value stays steady");
+      const st = [0, 0, 0, 10, 10, 10, 10, 10, 10, 10, 10, 10].map(x => fe.f(x));
+      ok(st.at(-1) > 9, "a step is followed (got " + st.at(-1).toFixed(2) + ")");
+      const S2 = StudioScene.state, keep = S2.scene.camtrack;
+      S2.scene.camtrack = {at: 1, fps: 10, pitch: 5, yaw: [0, 1], zoom: [1, 2], px: [0, 1], py: [0, 0], lift: [0, 0]};
+      const mid = StudioScene.camTrackAt(1.05);
+      eq([+mid.zoom.toFixed(6), +mid.yaw.toFixed(6), mid.pitch, StudioScene.camTrackAt(0.5)], [1.5, 0.5, 5, null], "half way between two frames; nothing before it starts");
+      S2.scene.camtrack = keep;
       eq(clean.length, 11, "a gap filled");
       q("#scDialog [data-sc-dlg-close]").click();
       ok(q("#scDialog").hidden, "closed");
@@ -398,7 +409,7 @@
       S.sel = []; StudioScene.state.done.length = 0;
       const bg = q("#scBg"); bg.value = other; bg.dispatchEvent(new Event("change", {bubbles: true})); await sleep(80);
       eq(S.scene.backdrop, other, "the background changed");
-      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "camkeys", "captions", "couple", "free", "fx", "light", "lot", "noshadows", "pair", "room", "timeline"], "the step keeps only the scene-wide settings");
+      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "camkeys", "camtrack", "captions", "couple", "free", "fx", "light", "lot", "noshadows", "pair", "room", "timeline"], "the step keeps only the scene-wide settings");
       key("z", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, was, "Ctrl+Z");
       key("y", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, other, "Ctrl+Y");
       key("z", q("#scCv"), {ctrlKey: true, shiftKey: true}); await sleep(80);

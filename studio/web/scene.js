@@ -107,7 +107,7 @@
   const take = part => {
     if (part === "items") return S.scene.items.map(it => ({...it, place: {...it.place}}));
     if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null, lot: S.scene.lot ? {...S.scene.lot} : null,
-      timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}}))};
+      timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}})), camtrack: S.scene.camtrack || null};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
     return {...r, keys: r.keys || [], sound: r.sound || null, motion: r.motion || null, wear: r.wear || null, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
@@ -2407,6 +2407,114 @@
     });
   }
 
+  // ---------------------------------------------------------------- the camera copied from a video (0.20)
+  // Ours, measured two ways. (a) The framing of the person the Sim copies: how big they are in the picture gives the
+  // zoom, where they are gives the pan and height (in their own body heights, so it holds whatever the zoom). (b) How
+  // the background moves (a small grey copy of each frame, the person left out, matched shift by shift): a sudden
+  // jump is a cut, where the smoothing starts again; a background sliding while they turn suggests the camera went
+  // round them. Every channel smoothed with a One Euro filter (Casiez et al.), which keeps quick moves and calms jitter.
+  const SIM_HEIGHT = 1.7;
+  function oneEuro(fps, mincut = 1, beta = 0.3, dcut = 1) {
+    let x = null, dx = 0;
+    const alpha = c => { const te = 1 / fps, tau = 1 / (2 * Math.PI * c); return 1 / (1 + tau / te); };
+    return {reset() { x = null; dx = 0; }, f(v) {
+      if (x === null) { x = v; return v; }
+      const d = (v - x) * fps, ad = alpha(dcut);
+      dx = ad * d + (1 - ad) * dx;
+      const a = alpha(mincut + beta * Math.abs(dx));
+      return (x = a * v + (1 - a) * x);
+    }};
+  }
+  // the background's shift from one small grey frame to the next (pixels), and how different they still are after it;
+  // the person's box (a little bigger) left out
+  function bgShift(a, b, w, h, box) {
+    const R = 6, step = 3;
+    const out = (x, y) => box && x >= (box[0] - 0.05) * w && x <= (box[2] + 0.05) * w && y >= (box[1] - 0.05) * h && y <= (box[3] + 0.05) * h;
+    const sadAt = (dx, dy) => {
+      let sum = 0, n = 0;
+      for (let y = R; y < h - R; y += step) for (let x = R; x < w - R; x += step) {
+        if (out(x, y)) continue;
+        sum += Math.abs(a[y * w + x] - b[(y + dy) * w + x + dx]); n++;
+      }
+      return n < 60 ? NaN : sum / n;   // (too little background to tell: the person fills the frame)
+    };
+    // (every second shift first, then the eight round the best: about a third of the work of trying them all)
+    let best = {dx: 0, dy: 0, sad: Infinity};
+    const tryAt = (dx, dy) => { const v = sadAt(dx, dy); if (v < best.sad) best = {dx, dy, sad: v}; return v; };
+    if (isNaN(tryAt(0, 0))) return {dx: 0, dy: 0, sad: NaN};
+    for (let dy = -R; dy <= R; dy += 2) for (let dx = -R; dx <= R; dx += 2) if (dx || dy) tryAt(dx, dy);
+    const c = best;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = c.dx + dx, y = c.dy + dy;
+      if ((dx || dy) && Math.abs(x) <= R && Math.abs(y) <= R) tryAt(x, y);
+    }
+    return best;
+  }
+  // [{dx, dy, sad, cut}] for every frame (the first: no move), from bodyPoints' small grey frames
+  function backgroundMoves(frames, track) {
+    if (frames._bg?.track === track) return frames._bg.out;   // (worked out once for each person followed)
+    const g = frames.grey, w = frames.gw, h = frames.gh, out = [{dx: 0, dy: 0, sad: 0, cut: false}];
+    if (!g?.length) return frames.map(() => ({dx: 0, dy: 0, sad: 0, cut: false}));
+    for (let f = 1; f < g.length; f++) {
+      const p = track?.[f] || track?.[f - 1];
+      out.push(bgShift(g[f - 1], g[f], w, h, p ? boxOf(p.img) : null));
+    }
+    const sads = out.map(o => o.sad).filter(isFinite).sort((x, y) => x - y), med = sads[Math.floor(sads.length / 2)] || 0;
+    for (const o of out) o.cut = o.sad > Math.max(30, 4 * med);   // (a cut: far more different than frames usually are; unknown: none)
+    frames._bg = {track, out};
+    return out;
+  }
+  // whether the camera looks to have gone round them while they turned: the background sliding sideways in the
+  // frames where their facing changes
+  function orbitLikely(frames, track, motion) {
+    const bg = backgroundMoves(frames, track);
+    let slide = 0, n = 0;
+    for (let f = 1; f < motion.turn.length; f++) {
+      if (Math.abs(motion.turn[f] - motion.turn[f - 1]) < 20 || bg[f].cut) continue;   // (turning: 0.02 rad a frame or more)
+      slide += Math.abs(bg[f].dx); n++;
+    }
+    return n >= 4 && slide / n > 1.2;
+  }
+  // the camera track: each frame's turn, zoom, pan and height, from the scene's camera as it is now
+  // (a copy made again starts from the scene's own camera, not from wherever the last copy had left it: a track's
+  // first frame is that camera; in orbit mode the camera looks at the lead Sim's hips, so it goes round them)
+  function cameraFrom(track, frames, motion, orbit, at, lead) {
+    const T = S.scene.camtrack, now = cam();
+    const c0 = T ? {yaw: T.yaw[0], pitch: T.pitch, zoom: T.zoom[0], lift: T.lift[0], pan: [T.px[0], T.py[0]]} : {...now, pan: [...now.pan]};
+    const hip0 = orbit && lead && worldOf(lead, "pelvis"), b = S.view?.camera?.base;
+    if (hip0 && b) { c0.pan = [hip0[0] - b[0], hip0[1]]; c0.lift = hip0[2] - b[1]; }
+    const n = motion.lift.length, W = frames.vw || 1, H = frames.vh || 1, bg = backgroundMoves(frames, track);
+    const fe = {zoom: oneEuro(MOTION_FPS, 0.8, 0.2), px: oneEuro(MOTION_FPS, 0.8, 0.2), py: oneEuro(MOTION_FPS, 0.8, 0.2), lift: oneEuro(MOTION_FPS, 0.8, 0.2), yaw: oneEuro(MOTION_FPS, 1, 0.3)};
+    const out = {at, fps: MOTION_FPS, pitch: c0.pitch, yaw: [], zoom: [], px: [], py: [], lift: []};
+    let ref = null, last = null;
+    for (let f = 0; f < n; f++) {
+      const p = track[f] || last;
+      if (bg[f]?.cut) for (const k in fe) fe[k].reset();   // (a cut: no smoothing across it)
+      if (!p) { for (const k of ["yaw", "zoom", "px", "py", "lift"]) out[k].push(out[k].length ? out[k].at(-1) : (k === "yaw" ? c0.yaw : k === "zoom" ? c0.zoom : k === "px" ? c0.pan[0] : k === "py" ? c0.pan[1] : c0.lift)); continue; }
+      last = p;
+      const bx = boxOf(p.img), hgt = Math.max(0.05, bx[3] - bx[1]), hip = hipOf(p);
+      // (where they are from the middle of the picture, in their own body heights, so a zoom alone doesn't move them)
+      const fromMid = [(hip[0] - 0.5) * W / H / hgt, (hip[1] - 0.5) / hgt];
+      ref ||= {hgt, fromMid};
+      const yaw = c0.yaw + (orbit ? motion.turn[f] / 1000 : 0);
+      const zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], c0.zoom * Math.max(0.25, Math.min(4, hgt / ref.hgt))));
+      const dxb = fromMid[0] - ref.fromMid[0], dyb = fromMid[1] - ref.fromMid[1];
+      out.yaw.push(fe.yaw.f(yaw)); out.zoom.push(fe.zoom.f(zoom));
+      out.px.push(fe.px.f(c0.pan[0] + dxb * SIM_HEIGHT * Math.cos(yaw))); out.py.push(fe.py.f(c0.pan[1] - dxb * SIM_HEIGHT * Math.sin(yaw)));
+      out.lift.push(fe.lift.f(c0.lift + dyb * SIM_HEIGHT));
+    }
+    for (const k of ["yaw", "zoom", "px", "py", "lift"]) out[k] = out[k].map(v => Math.round(v * 1000) / 1000);
+    return out;
+  }
+  // the scene's camera as its copied track has it at this moment (before it starts and after it ends: none, so camera
+  // points and the camera moved by hand work there)
+  function camTrackAt(at) {
+    const T = S.scene.camtrack;
+    if (!T || at < T.at || at > T.at + (T.zoom.length - 1) / T.fps + 1e-6) return null;
+    const n = T.zoom.length, f = Math.min(n - 1, (at - T.at) * T.fps), f0 = Math.floor(f), f1 = Math.min(n - 1, f0 + 1), w = f - f0, mix = k => T[k][f0] + (T[k][f1] - T[k][f0]) * w;
+    return {yaw: mix("yaw"), pitch: T.pitch, zoom: mix("zoom"), lift: mix("lift"), pan: [mix("px"), mix("py")]};
+  }
+
   // ---------------------------------------------------------------- Copy movement from a video (step 10)
   // MediaPipe's pose model (studio/vendor/mediapipe, Apache 2.0) finds the people in each frame, in the page: the video
   // never leaves the PC. S3.fromPoints turns one person's points into bone turns on the chosen Sim, kept as that Sim's
@@ -2480,12 +2588,18 @@
     try {
       full = await poseModel("VIDEO", 4); near = await poseModel("IMAGE", 3);
       const out = [];
+      out.grey = []; out.gw = fc.width; out.gh = fc.height; out.vw = W; out.vh = H;   // (0.20: for the background's moves)
       for (let k = 0; k < n; k++) {
         if (job.off) return null;
         const t = from + k * step;
         await seekTo(v, t);
         const r = full.detectForVideo(v, Math.round(t * 1000) + 1);
         fc.getContext("2d", {willReadFrequently: true}).drawImage(v, 0, 0, fc.width, fc.height); fc._px = null;
+        {
+          const d = fc.getContext("2d", {willReadFrequently: true}).getImageData(0, 0, fc.width, fc.height).data, gr = new Uint8Array(fc.width * fc.height);
+          for (let q = 0; q < gr.length; q++) gr[q] = (d[4 * q] * 77 + d[4 * q + 1] * 150 + d[4 * q + 2] * 29) >> 8;
+          out.grey.push(gr); fc._px = d;
+        }
         let dets = (r.worldLandmarks || []).map((w, p) => ({w: w.map(q => [q.x, q.y, q.z, q.visibility ?? 1]), img: (r.landmarks?.[p] || []).map(q => [q.x, q.y])}))
           .filter(p => p.img.length === 33);
         if (k % Math.max(1, Math.round(3 / step)) === 0 || (!people.length && k % 8 === 0)) {   // (the sweep: squares of 75% of the short side, a quarter overlapping)
@@ -2798,9 +2912,13 @@
         tracks = follow(frames);
         if (!tracks.length) { prog.textContent = "No one was found in that part of the video. Try a part where a whole person is in view."; body.querySelector("#scMvWho").innerHTML = ""; return; }
         prog.textContent = tracks.length > 1 ? `${tracks.length} people found: click one on the video to give them to ${act(i)?.sim?.first || "this Sim"}, or choose below.` : "One person found.";
+        const lead = tracks[0], orbitGuess = (() => { try { return orbitLikely(frames, lead.f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(lead), true)); } catch { return false; } })();
         const who = people(), sel = (k, dflt) => `<select data-mv-who="${k}"><option value="">Not used</option>${who.map(([j, a]) => `<option value="${j}"${j === dflt ? " selected" : ""}>${esc(a.rec.name || "A Sim")}</option>`).join("")}</select>`;
         body.querySelector("#scMvWho").innerHTML = tracks.map((tr, k) => field(`Person ${k + 1} (in ${Math.round(tr.seen * 100)}% of it)`, sel(k, k === 0 ? i : (who[k]?.[0] ?? -1)))).join("")
           + `<label class="sc-check"><input type="checkbox" id="scMvFeet" checked> Keep feet on the floor</label>`
+          + `<label class="sc-check"><input type="checkbox" id="scMvCam"> Copy the camera's moves too (zoom, framing)</label>`
+          + field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${orbitGuess ? " selected" : ""}>The camera goes round them</option></select>`)
+          + (orbitGuess ? `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
           + field("Starts at (seconds on the timeline)", `<input type="number" id="scMvStart" min="0" max="59" step="0.1" value="${(Math.round(S.time * 10) / 10).toFixed(1)}">`)
           + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scMvUse">Use</button></div>`;
         body.querySelector("#scMvUse").onclick = () => use(n);
@@ -2851,12 +2969,21 @@
         const dur = (n - 1) / MOTION_FPS, feet = !!body.querySelector("#scMvFeet")?.checked;
         const at = Math.max(0, Math.min(60 - dur, Math.round((+body.querySelector("#scMvStart").value || 0) * 10) / 10)), len = LENGTHS.find(x => x >= at + dur) || LENGTHS[LENGTHS.length - 1];
         const made = picks.map(([k, j]) => [j, {...motionFrom(act(j), cleanTrack(tracks[k]), feet), at, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]);
+        // (0.20) the camera copied from the framing of the person this was opened for (else the first chosen); when the
+        // camera goes round them, their turning is the camera's and the others turn by what's left of theirs
+        let camtrack = null;
+        if (body.querySelector("#scMvCam")?.checked) {
+          const orbit = !!body.querySelector("#scMvOrbit")?.value, leadPick = picks.find(([, j]) => j === i) || picks[0], leadM = made.find(([j]) => j === leadPick[1])[1];
+          camtrack = {...cameraFrom(tracks[leadPick[0]].f, MV.frames, leadM, orbit, at, act(leadPick[1])), name: name.slice(0, 120)};
+          if (orbit) { const base = leadM.turn.slice(); for (const [, m] of made) m.turn = m.turn.map((v, f) => Math.max(-63000, Math.min(63000, v - (base[f] || 0)))); }
+        }
         MV.used = true;
         S.refVideo && S.refVideo.url !== MV.url && URL.revokeObjectURL(S.refVideo.url);
         S.refVideo = {url: MV.url, from, speed: step * MOTION_FPS, who: made.map(([j]) => S.scene.sims[j].guid)};
         closeDialog();
         await change(["bg", ...made.map(([j]) => "s" + j)], () => {
           for (const [j, m] of made) simRec(j).motion = m;
+          if (camtrack) S.scene.camtrack = camtrack;
           if (tl().len < at + dur) tl().len = len;
         });
         S.anim = true; S.time = at; scrub(at); sideAndTop(); onResize();
@@ -2978,7 +3105,7 @@
   // moving the time along by hand: the Sims with poses on the timeline take that moment's pose, ready to change
   function scrub(at) {
     S.time = Math.max(0, Math.min(tl().len, at));
-    const ca = camAt(S.time); if (ca) Object.assign(cam(), ca, {pan: [...ca.pan]});   // (the camera as it is at that moment)
+    const ca = camTrackAt(S.time) || camAt(S.time); if (ca) Object.assign(cam(), ca, {pan: [...ca.pan], yaw: M.wrap(ca.yaw)});   // (the camera as it is at that moment; a copied orbit's turns brought back within one round)
     for (const a of S.actors) {
       const got = poseAt(a, S.time);
       if (!got) continue;
@@ -3032,9 +3159,8 @@
       at = end ? len : at % len;
       if (round !== turn && !end) { refVideoAt(me, at, turn >= 0); turn = round; soundsFrom(me, at); }   // (the sounds again at each turn of the loop)
       else refVideoAt(me, at, false);
-      S.playCam = camAt(at);
+      const c = S.playCam = camTrackAt(at) || camAt(at) || cam();   // (before the Sims: one looking at the camera follows it)
       for (const a of who) showAt(a, at, alive);
-      const c = S.playCam = camAt(at) || cam();
       S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
       S.time = at; timeBar(true);
       if (end) { stopPlay(); return; }
@@ -3093,7 +3219,8 @@
       + `<label class="sc-check" title="Breathing and blinking while it plays"><input type="checkbox" id="scTAlive"${T.alive ? " checked" : ""}${playing ? " disabled" : ""}> Alive</label>`
       + `<button type="button" class="btn small" id="scTCam" title="Keep the view as it is now at this moment"${playing ? " disabled" : ""}>${camHere ? "Change camera point" : "Camera point here"}</button>`
       + `<button type="button" class="btn small" id="scTCamDrop"${camHere && !playing ? "" : " disabled"}>Remove camera point</button>`
-      + `<button type="button" class="btn small" id="scTRec" title="Play it once and save it as a video"${S.playing ? " disabled" : ""}>Record a video</button>`;
+      + `<button type="button" class="btn small" id="scTRec" title="Play it once and save it as a video"${S.playing ? " disabled" : ""}>Record a video</button>`
+      + (S.scene.camtrack ? `<button type="button" class="btn small" id="scTCamTrackOff" title="The camera stops following the video's moves"${playing ? " disabled" : ""}>Remove the copied camera</button>` : "");
   }
 
   function shell() {
@@ -3623,6 +3750,7 @@
         scRoom: () => roomDialog(),
         scLot: () => lotSceneDialog(),
         scTCam: setCamKey, scTCamDrop: dropCamKey,
+        scTCamTrackOff: async () => { await change(["bg"], () => { S.scene.camtrack = null; }); timeBar(); draw(); },
         scMoveHold: holdMove, scMoveStop: () => { stopPlay(); sideAndTop(); },
         scAnim: () => {
           S.anim = !S.anim;
@@ -4001,5 +4129,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, oneEuro, camTrackAt, cameraFrom, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();

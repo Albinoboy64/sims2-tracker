@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.19"
+VERSION = "0.20"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -938,7 +938,7 @@ GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
 ITEM_KEYS = ("key", "label", "place", "hidden", "locked", "model")
 CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
-SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys", "lot")
+SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys", "lot", "camtrack")
 
 
 def _face(v):
@@ -1012,7 +1012,7 @@ def check_scene(s):
             "backdrop": _text(s.get("backdrop"), 40, WORD), "pair": _text(s.get("pair"), 60, WORD),
             "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
             "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
-            "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room")), "lot": _lot_ref(s.get("lot")),
+            "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room")), "lot": _lot_ref(s.get("lot")), "camtrack": _camtrack(s.get("camtrack")),
             "timeline": _timeline(s.get("timeline")), "fx": _fx(s.get("fx")), "captions": _captions(s.get("captions"), out_sims),
             "camkeys": _camkeys(s.get("camkeys"))}
 
@@ -1169,6 +1169,26 @@ def _kid(v):
     if not out["a"] or not out["b"] or not out["k"]:
         raise Bad("a child in the scene isn't what the Studio writes")
     return out
+
+
+def _camtrack(v):
+    """The camera copied from a video (0.20): {at, fps, pitch, yaw, zoom, px, py, lift, name}; the five lists one value
+    a frame, the same length, up to 30 seconds."""
+    if v is None:
+        return None
+    v = _dict(v, ("at", "fps", "pitch", "yaw", "zoom", "px", "py", "lift", "name"), "copied camera")
+    fps = v.get("fps")
+    if fps not in (10, 12, 15, 20, 24, 25, 30):
+        raise Bad("the scene's copied camera isn't what the Studio writes")
+    lists = {k: v.get(k) for k in ("yaw", "zoom", "px", "py", "lift")}
+    if any(not isinstance(x, list) for x in lists.values()):
+        raise Bad("the scene's copied camera isn't what the Studio writes")
+    n = len(lists["zoom"])
+    if not 2 <= n <= MAX_MOTION_SECONDS * fps or any(len(x) != n for x in lists.values()):
+        raise Bad("the scene's copied camera isn't what the Studio writes")
+    lim = {"yaw": (-100, 100), "zoom": (0.05, 20), "px": (-1000, 1000), "py": (-1000, 1000), "lift": (-100, 100)}
+    out = {k: [_num(x, *lim[k]) for x in arr] for k, arr in lists.items()}
+    return dict(out, at=_num(v.get("at", 0), 0, 60), fps=fps, pitch=_num(v.get("pitch", 0), -90, 90), name=_text(v.get("name"), 120))
 
 
 def _lot_ref(v):
@@ -1654,6 +1674,9 @@ WHATS_NEW = [
     ["0.19", ["Videos and photos: a warning when Studio was updated while it was open, plain reasons when a file can't be played.",
               "Trim a video with a bar of its frames, and pick a person by clicking them; group and full-length photos find every face.",
               "People are followed more surely through crowds: each gets a close look, and their clothes tell them apart."]],
+    ["0.20", ["Copy the camera's moves from a video too: its zooms and framing follow the dancer, cut for cut.",
+              "When they turn, choose whether they turn or the camera goes round them; Studio suggests which from the background.",
+              "The copied camera plays on the timeline and can be removed again."]],
 ]
 
 

@@ -587,6 +587,16 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(a_scene(lot=bad))
 
+    def test_a_camera_copied_from_a_video(self):
+        T = {"at": 1, "fps": 15, "pitch": 10, "yaw": [0, 0.1, 0.2], "zoom": [1, 1.1, 1.2], "px": [0, 0.01, 0.02], "py": [0, 0, 0], "lift": [0, 0.05, 0.1], "name": "Dance"}
+        self.assertEqual(studio.check_scene(a_scene(camtrack=T))["camtrack"]["zoom"], [1.0, 1.1, 1.2])
+        self.assertIsNone(studio.check_scene(a_scene())["camtrack"])
+        for bad in (dict(T, fps=7), dict(T, zoom=[1, 1]), dict(T, zoom=[0, 1, 1]), dict(T, yaw="x"), dict(T, extra=1), dict(T, lift=[0] * 3, zoom=[1] * 3, yaw=[0] * 3, px=[0] * 3, py=[0] * 2),
+                    dict(T, **{k: [0.5] * 451 for k in ("yaw", "zoom", "px", "py", "lift")})):
+            with self.subTest(bad=str(bad)[:60]):
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(a_scene(camtrack=bad))
+
     def test_own_sounds(self):
         wav = a_wav()
         got = self.sc.save_sound(base64.b64encode(wav).decode(), "  My voice  ")

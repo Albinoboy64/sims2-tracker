@@ -16,6 +16,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.20** (copy the camera from a video): Copy the camera's moves too, in Copy movement from a video. Ours, two ways: (a) the
+  framing of the person the Sim copies (their height in the picture gives the zoom, their hips' place the pan and height,
+  in their own body heights); (b) the background (bodyPoints keeps a 160-pixel grey copy of each frame; the shift that
+  best matches one frame to the next, the person's box left out): a sudden jump is a cut, where smoothing starts again,
+  and a background sliding while they turn suggests the camera went round them (When they turn: They turn / The camera
+  goes round them; then the others turn by what's left of theirs). One Euro filtering on every channel. Kept as the
+  scene's camera track (one value a frame, 15 a second, `_camtrack` checked), played on the timeline before camera
+  points, with Undo, and Remove the copied camera. Tried on the owner's music video (8 s, four dancers, six cuts found):
+  zoom 0.49 to 0.98 and a metre of pan followed the framing. Not yet: the camera's tilt (the picture's own up can't be
+  told from the dancer leaning), a camera that moves round them with no turning (needs the background's depth), and
+  roll.
 - **0.19** (files that open, trimming, several people): the owner's MP4s and JPEG were ordinary H.264 and JPEG files; a test
   build left running across an update served new page files from the old program (no model files, no `blob:` media
   policy), so they wouldn't open. `shell.js` now knows its own version (`PAGE_VERSION`, checked against the server's by
