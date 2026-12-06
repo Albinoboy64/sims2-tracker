@@ -92,7 +92,7 @@
   // everything about them), or "bg" (background and point set). take() copies a part, put() puts a copy back.
   const take = part => {
     if (part === "items") return S.scene.items.map(it => ({...it, place: {...it.place}}));
-    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair};
+    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
     return {...r, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
@@ -307,8 +307,10 @@
   // (G12) where a Sim looks: the camera, or another Sim's face; the neck takes 40% of the turn, the head the rest,
   // within the joint limits (ours: the game's own look-at, cIKStrategyLookAt, isn't traced yet)
   function lookTarget(a) {
-    const r = a.rec, k = S.view?.camera;
-    if (!r.look || !k) return null;
+    const r = a.rec, f = S.view?.frame, c = cam();
+    if (!r.look || !f) return null;
+    // the camera as this draw will place it (view.camera is the last draw's)
+    const k = {cx: f.cx, cz: f.cz + c.lift, px: c.pan[0], py: c.pan[1], yaw: c.yaw, tilt: -c.pitch * deg, dist: S.view.camera?.dist || 3.3868};
     if (r.look === "camera") {
       const ct = Math.cos(k.tilt), st = Math.sin(k.tilt), D = k.dist;
       return [k.cx + k.px + D * ct * Math.sin(k.yaw), k.py + D * ct * Math.cos(k.yaw), k.cz - D * st];
@@ -349,7 +351,7 @@
     if (!S.view) { place(); return; }
     const c = cam();
     S.view.setLights?.(lights());
-    for (const a of S.actors) if (a.rec.look === "camera" && !a.shown) posed(a);   // (they follow the camera as it moves)
+    for (const a of S.actors) if (a.rec.look && !a.shown) posed(a);   // (they follow the camera, or the Sim they look at, as either moves)
     S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
     place();
   }
@@ -444,7 +446,7 @@
     M.turnWorld(sk, i, M.unit(r2), dy * 0.01);
   }
   function dragHandle(a, n, dx, dy) {
-    if ((S.scene.points || "main") === "joints") { S.joint = n; return dragJoint(a, n, dx, dy); }
+    if ((S.scene.points || "main") === "joints") return dragJoint(a, n, dx, dy);
     const sk = a.sk, i = sk.at[n], W = M.world(sk), side = n[0] === "r" ? 1 : -1;
     if (n === "head") sk.q[i] = M.qmul(M.qmul(sk.q[i], M.axisQ([0, 1, 0], -dx * 0.01)), M.axisQ([1, 0, 0], dy * 0.01));
     else if (LIMBS[n]) {
@@ -483,9 +485,12 @@
     const W = M.world(a.sk), pts = S.scene.points || "main";
     const list = pts === "joints" ? JOINTS.map(([b, t]) => [b, `${t}: drag to turn it, or click it to choose it`])
       : (pts === "fingers" ? HANDLES.main.filter(([h]) => h.endsWith("_hand")) : HANDLES.main).concat(pts === "main" ? [] : HANDLES[pts]);
-    const key = i + ":" + pts + ":" + S.viewKey + ":" + (pts === "joints" ? S.joint : "");
+    const key = i + ":" + pts + ":" + S.viewKey;
     if (box.dataset.key === key && box.children.length) {
-      for (const h of box.children) { const p = S.view.project(W[a.sk.at[h.dataset.handle]].t, a.slot); if (p) { h.style.left = p.x + "px"; h.style.top = p.y + "px"; } }
+      for (const h of box.children) {
+        const p = S.view.project(W[a.sk.at[h.dataset.handle]].t, a.slot); if (p) { h.style.left = p.x + "px"; h.style.top = p.y + "px"; }
+        h.classList.toggle("on", pts === "joints" && S.joint === h.dataset.handle);
+      }
       return;
     }
     box.dataset.key = key;
@@ -498,14 +503,15 @@
     box.querySelectorAll("[data-handle]").forEach(h => {
       h.onpointerdown = e => {
         e.preventDefault(); e.stopPropagation(); try { h.setPointerCapture(e.pointerId); } catch {}
-        const k = selSims()[0], x = act(k);
+        const k = selSims()[0], x = act(k), was = S.joint;
+        if (pts === "joints") S.joint = h.dataset.handle;
         if (!dragStart(["s" + k])) return;
         let last = [e.clientX, e.clientY];
         h.onpointermove = ev => {
           const dx = ev.clientX - last[0], dy = ev.clientY - last[1]; last = [ev.clientX, ev.clientY];
           dragHandle(x, h.dataset.handle, dx, dy); limit(x); posed(x); draw();
         };
-        h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; dragEnd(); if (pts === "joints" && S.joint !== h.dataset.handle) { S.joint = h.dataset.handle; sideAndTop(); } };
+        h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; dragEnd(); if (pts === "joints" && was !== S.joint) sideAndTop(); };
       };
       // (G10) posing without a mouse: Tab to a handle, then the arrow keys (Shift for bigger steps); one step of
       // Undo for each run of key presses
@@ -514,6 +520,7 @@
         if (!d || e.ctrlKey || e.altKey || e.metaKey) return;
         e.preventDefault(); e.stopPropagation();
         const k = selSims()[0], x = act(k), n = e.shiftKey ? 24 : 6;
+        if (pts === "joints" && S.joint !== h.dataset.handle) { S.joint = h.dataset.handle; right(); }
         if (dragStep?.kind !== "key:" + k && !dragStart(["s" + k], "key:" + k)) return;
         dragHandle(x, h.dataset.handle, d[0] * n, d[1] * n); limit(x); posed(x); draw();
         clearTimeout(keyStepT); keyStepT = setTimeout(dragEnd, 700);
@@ -1041,7 +1048,11 @@
     const sl = (k, label, v, lo, hi) => field(label, `<input type="range" min="${lo}" max="${hi}" step="1" value="${Math.round(v)}" data-sc-joint="${k}"${dis ? " disabled" : ""} aria-label="${esc(JOINT_NAME[n] || n)}: ${label}">`);
     if (lim?.hinge) return `<p class="sc-joint"><b>${esc(JOINT_NAME[n] || n)}</b></p>` + sl(0, "Bend", 2 * Math.atan2(q[0] * (q[3] < 0 ? -1 : 1), Math.abs(q[3])) / deg, S.scene.free ? -180 : lim.hinge[0], S.scene.free ? 180 : lim.hinge[1]);
     const v = M.toAngles(M.qmul(M.conj(q0), q)).map(x => x / deg), r = S.scene.free ? 180 : (lim ? lim[0] : 90), tw = S.scene.free ? 180 : (lim ? lim[1] : 90);
-    return `<p class="sc-joint"><b>${esc(JOINT_NAME[n] || n)}</b></p>` + sl(0, "Forwards and back", v[0], -r, r) + sl(2, "Side to side", v[2], -r, r) + sl(1, "Twist", v[1], -tw, tw);
+    // (the twist is about the bone's own length: whichever of its axes that is; the other two bend it)
+    let ax = [0, 1, 0];
+    for (let k = 0; k < a.sk.parent.length; k++) if (a.sk.parent[k] === i && M.len(a.sk.t[k]) > 1e-4) { ax = M.unit(a.sk.t[k]); break; }
+    const twistK = [0, 1, 2].reduce((m, k) => Math.abs(ax[k]) > Math.abs(ax[m]) ? k : m, 0), bends = [0, 1, 2].filter(k => k !== twistK);
+    return `<p class="sc-joint"><b>${esc(JOINT_NAME[n] || n)}</b></p>` + sl(bends[0], "Forwards and back", v[bends[0]], -r, r) + sl(bends[1], "Side to side", v[bends[1]], -r, r) + sl(twistK, "Twist", v[twistK], -tw, tw);
   }
   // whether the Sim would topple: their middle (an average of their main joints) outside their feet, standing only
   function balanceHint(a) {
@@ -1057,7 +1068,7 @@
   let savedPoses = null;
   function posesHtml(a, dis) {
     if (!a.sk) return "";
-    if (savedPoses === null) { savedPoses = []; api("/api/studio/poses").then(r => { savedPoses = r.poses || []; if (S.open) sideAndTop(); }).catch(() => { savedPoses = null; }); }
+    if (savedPoses === null) { savedPoses = []; api("/api/studio/poses").then(r => { savedPoses = r.poses || []; if (r.error) { S.err = r.error.replace(/\.$/, "") + ". Try again."; } if (S.open) sideAndTop(); }).catch(() => { savedPoses = null; }); }
     const sig = a.sk.names.join(), fit = savedPoses.filter(p => p.bones.join() === sig);
     return field("Saved poses", `<select id="scPoseUse"${dis ? " disabled" : ""}><option value="">${fit.length ? "Choose a saved pose…" : "None saved for this age yet"}</option>`
       + fit.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("") + `</select>`)
@@ -1098,7 +1109,7 @@
           + field("Look at", `<select id="scLook"${dis ? " disabled" : ""}><option value="">Ahead, as posed</option><option value="camera"${r.look === "camera" ? " selected" : ""}>The camera</option>`
             + S.scene.sims.filter(x => x.guid !== r.guid).map(x => `<option value="${esc(x.guid)}"${r.look === x.guid ? " selected" : ""}>${esc(x.name.split(" ")[0] || "A Sim")}</option>`).join("") + `</select>`)
           + `<details class="sc-more"><summary>Face sliders</summary>` + FACE_SLIDERS.map(([k, t, names]) =>
-            field(t, `<input type="range" min="-100" max="100" step="5" data-sc-face="${k}" value="${Math.round(100 * ((r.face || {})[names[0]] || 0))}"${a.busy || playing ? " disabled" : ""}>`)).join("")
+            field(t, `<input type="range" min="-100" max="100" step="5" data-sc-face="${k}" value="${Math.round(100 * ((r.face || {})[names[0]] || 0))}"${dis ? " disabled" : ""}>`)).join("")
           + `<div class="sc-tools"><button type="button" class="btn small" id="scFaceReset"${Object.keys(r.face || {}).length ? "" : " disabled"}>Back to the expression</button></div></details>` : "")
         + sec("looks", "Clothes", a.stage ? field("Outfit", `<select id="scOutfit"${dis ? " disabled" : ""}>${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${k === (r.outfit || "everyday") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
           + `<div class="sc-tools"><button type="button" class="btn small" id="scDress" title="Another outfit of the same kind"${dis ? " disabled" : ""}>Other outfits</button>`
@@ -1346,7 +1357,10 @@
         return sideAndTop();
       }
       if (t.id === "scHands") { const i = si[0], a = act(i); await change(["s" + i], () => { simRec(i).hands = t.value; handShape(a, t.value); }); posed(a); return draw(); }
-      if (t.id === "scFree") { S.scene.free = t.checked; S.dirty = true; if (!t.checked) for (const a of S.actors) { limit(a); posed(a); } draw(); return sideAndTop(); }
+      if (t.id === "scFree") {   // (one step of Undo, with every pose it brings back within range)
+        await change(["bg", ...S.scene.sims.map((_, i) => "s" + i)], () => { S.scene.free = t.checked; if (!t.checked) S.actors.forEach(limit); });
+        S.actors.forEach(posed); draw(); return sideAndTop();
+      }
       if (t.id === "scLook") { const i = si[0]; await change(["s" + i], () => { simRec(i).look = t.value; }); posed(act(i)); return draw(); }
       if (t.id === "scLight") { await change(["bg"], () => { S.scene.light = t.value; }); draw(); return sideAndTop(); }
       if (t.id === "scOutfit") {

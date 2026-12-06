@@ -77,7 +77,7 @@
     thumb0: [60, 20], thumb1: [80, 10], thumb2: [80, 10], index0: [90, 15], index1: [100, 5], mid0: [90, 15], mid1: [100, 5],
     pinky0: [90, 15], pinky1: [100, 5]};
   const limitOf = name => LIMITS[String(name).replace(/^[lr]_/, "")];
-  const qnorm = q => { const n = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return q.map(c => c / n); };
+  const qnorm = q => { const n = Math.hypot(q[0], q[1], q[2], q[3]); return n < 1e-9 ? [0, 0, 0, 1] : q.map(c => c / n); };
   const angleOf = q => 2 * Math.acos(Math.min(1, Math.abs(q[3])));
   // a turn scaled down to at most `max` radians (keeping its axis)
   const capTurn = (q, max) => {
@@ -96,11 +96,11 @@
     const lim = limitOf(sk.names[i]);
     if (!lim) return false;
     const q = sk.q[i], q0 = start.q[i];
-    if (Math.abs(q[0] - q0[0]) + Math.abs(q[1] - q0[1]) + Math.abs(q[2] - q0[2]) + Math.abs(q[3] - q0[3]) < 1e-7) return false;   // (untouched)
-    if (lim.hinge) {
+    // (untouched: within the rounding a saved scene or pose uses, so opening one doesn't count as a change)
+    if (Math.abs(q[0] - q0[0]) + Math.abs(q[1] - q0[1]) + Math.abs(q[2] - q0[2]) + Math.abs(q[3] - q0[3]) < 1e-4) return false;
+    if (lim.hinge) {   // (only a bend outside the range is brought back; a game pose's own small sideways part is kept)
       const ang = 2 * Math.atan2(q[0] * (q[3] < 0 ? -1 : 1), Math.abs(q[3])), lo = lim.hinge[0] * deg, hi = lim.hinge[1] * deg;
-      const off = Math.hypot(q[1], q[2]) > 1e-4;
-      if (ang >= lo - 1e-6 && ang <= hi + 1e-6 && !off) return false;
+      if (ang >= lo - 1e-6 && ang <= hi + 1e-6) return false;
       sk.q[i] = axisQ([1, 0, 0], Math.max(lo, Math.min(hi, ang)));
       return true;
     }
@@ -130,13 +130,16 @@
   // right, so a turn's y and z change sign): each bone's change from the start, in the Sim's own space
   const MIRRORED = ["clavicle", "upperarm", "forearm", "wrist", "hand", "thumb0", "thumb1", "thumb2", "index0", "index1",
                     "mid0", "mid1", "pinky0", "pinky1", "thigh", "calf", "foot", "toe"];
+  // (each bone's own change from the start, against its parent, in the Sim's space: a turned or leaning back isn't
+  // copied into the other arm)
   function mirror(sk, start, from) {
-    const to = from === "l" ? "r" : "l", Ws = world(start);
+    const to = from === "l" ? "r" : "l", Ws = world(start), pw = (k, i) => { const p = sk.parent[i]; return p < 0 ? [0, 0, 0, 1] : Ws[p].q; };
     for (const b of MIRRORED) {
       const i = sk.at[from + "_" + b], j = sk.at[to + "_" + b];
       if (i === undefined || j === undefined) continue;
-      const W = world(sk), D = qmul(W[i].q, conj(Ws[i].q));
-      keepTurn(sk, j, qnorm(qmul([D[0], -D[1], -D[2], D[3]], Ws[j].q)));
+      const Pi = pw(0, i), Pj = pw(0, j);
+      const C = qmul(qmul(Pi, qmul(sk.q[i], conj(start.q[i]))), conj(Pi)), Cm = [C[0], -C[1], -C[2], C[3]];
+      sk.q[j] = qnorm(qmul(qmul(qmul(conj(Pj), Cm), Pj), start.q[j]));
     }
   }
 
@@ -190,6 +193,12 @@
     two.q[1] = axisQ([0, 1, 0], -60 * deg); mirror(two, two0, "l");
     const Wm = world(two);
     t(near(Wm[4].t, [-Wm[3].t[0], Wm[3].t[1], Wm[3].t[2]], 1e-6), "a mirrored arm reaches the mirrored place");
+    // a twisted back isn't mirrored into the other arm
+    const tw = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["spine2", 0, 1, 0, 0, 0, 1, 0, 0, 1.2], ["l_upperarm", 1, 2, 0, 0, 0, 1, -0.2, 0, 0.2], ["r_upperarm", 1, 3, 0, 0, 0, 1, 0.2, 0, 0.2]]);
+    const tw0 = copySk(tw);
+    tw.q[1] = axisQ([0, 0, 1], 30 * deg); mirror(tw, tw0, "l");
+    t(near(tw.q[3], [0, 0, 0, 1], 1e-9), "turning the back alone leaves the other arm as it was");
+    t(near(qnorm([0, 0, 0, 0]), [0, 0, 0, 1]), "a turn of nothing stays a turn of nothing");
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,

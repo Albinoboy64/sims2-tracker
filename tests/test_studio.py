@@ -121,6 +121,14 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     self.sc.save_pose(bad)
         self.assertEqual(self.sc.delete_pose(r["id"])["pose"]["name"], "Wave")
+        path = os.path.join(self.sc.root, "poses.json")   # a damaged file is never written over
+        with open(path, "w") as f:
+            f.write("{damaged")
+        with self.assertRaises(studio.Bad):
+            self.sc.save_pose(pose)
+        with open(path) as f:
+            self.assertEqual(f.read(), "{damaged")
+        os.remove(path)
         self.assertEqual(self.sc.poses()["poses"], [])
         with self.assertRaises(studio.Bad):
             self.sc.delete_pose(r["id"])

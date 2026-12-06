@@ -221,13 +221,13 @@ class Scenes:
         return os.path.join(self.dir, sid + ".json")
 
     @staticmethod
-    def _read(path):
+    def _read(path, limit=MAX_BODY):
         try:
             with open(path, "rb") as f:
-                raw = f.read(MAX_BODY + 1)
+                raw = f.read(limit + 1)
         except FileNotFoundError:
             return None
-        if len(raw) > MAX_BODY:
+        if len(raw) > limit:
             raise Bad("the file is too big")
         try:
             doc = json.loads(raw)
@@ -360,14 +360,15 @@ class Scenes:
 
     # Saved poses (step 3): [{id, name, bones: [names], pose: {q, t}}] in <data>/studio/poses.json. A pose fits a Sim
     # whose skeleton has the same bones (one age group); the page only offers those.
-    MAX_POSES = 500
+    MAX_POSES = 300   # (about 24 kB each: the file stays well under POSES_FILE)
+    POSES_FILE = 16_000_000
 
     def _poses_path(self):
         return os.path.join(self.root, "poses.json")
 
     def poses(self):
         try:
-            doc = self._read(self._poses_path())
+            doc = self._read(self._poses_path(), self.POSES_FILE)
         except Bad as e:
             return {"poses": [], "error": f"Couldn't read the saved poses: {e}."}
         out = []
@@ -398,7 +399,10 @@ class Scenes:
         p = self._check_pose({**p, "id": secrets.token_hex(8)})
         with _lock:
             os.makedirs(self.root, exist_ok=True)
-            have = self.poses()["poses"]
+            got = self.poses()
+            if got.get("error"):   # (never write over a file that couldn't be read: that would lose every pose in it)
+                raise Bad("the saved poses couldn't be read, so nothing was saved (the file is kept as it is)")
+            have = got["poses"]
             if len(have) >= self.MAX_POSES:
                 raise Bad(f"there are already {self.MAX_POSES} saved poses; delete some first")
             safefile.write_json(self._poses_path(), {"poses": have + [p]}, ensure_ascii=False, separators=(",", ":"))
@@ -406,7 +410,10 @@ class Scenes:
 
     def delete_pose(self, pid):
         with _lock:
-            have = self.poses()["poses"]
+            got = self.poses()
+            if got.get("error"):
+                raise Bad("the saved poses couldn't be read")
+            have = got["poses"]
             keep = [p for p in have if p["id"] != pid]
             if len(keep) == len(have):
                 raise Bad("that pose isn't there any more")
