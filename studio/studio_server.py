@@ -24,7 +24,7 @@ import time
 
 import safefile
 
-VERSION = "0.6"
+VERSION = "0.7"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -666,6 +666,9 @@ WHATS_NEW = [
              "Sims who have died can join a scene as ghosts, in the colour for how they died, or as they were in life.",
              "Pets join Scene: their body poses, head and paws to drag, every joint down to the tail.",
              "Faces and Babies draw all their faces through one 3D view, so a big family never goes blank."]],
+    ["0.7", ["Every piece of furniture comes in the game's other styles: choose one under Style.",
+             "A dining set: a table with a chair at each side.",
+             "A room behind your Sims, with the game's own floors and wallpaper."]],
 ]
 
 

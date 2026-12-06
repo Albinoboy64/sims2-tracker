@@ -16,6 +16,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.7** (step 4b, first part): furniture styles: each of the photo studio's 14 kinds of piece offers every style
+  of that kind in the game's Objects packages (shapes named the same way, "sofa...", "beddouble...", lower-detail
+  copies left out), named from the game's own run-together names split into words (`studio_server._words`);
+  `face3d.Planner.object_stage(key, model=None)` gets the model option, off everywhere else (the 14 pieces without
+  it hashed identical before and after). A dining set (table and four chairs facing it). Rooms: a floor 8 by 6 tiles
+  and three walls 3 m high in the game's own coverings (`floor_..._txmt` and `wall_..._txmt` from the Objects
+  packages; a wall's picture is kept as "<name>-base"; coverings made of others, trims and test pieces left out),
+  drawn first with the floor shadows laid on top, left out of the framing and the shadows, saved with the scene.
+  Not yet in 4b: Sims using furniture (TV, stereo, piano, eating) from the game's `a2o` animations, bed spots from
+  each bed's own slots, seated knitting, colours (the game's recolours) and custom furniture from Downloads.
 - **0.6** (step 4, the rest, and R3): one 3D context for every face on Faces and Babies (R3): `shell.js` wraps the
   tracker's `f3dView` (unchanged) so each plain face sheet draws into one shared off-screen WebGL canvas and is copied
   to its place; a page check finds each picture identical, value for value, to the face's own view, a forced graphics
