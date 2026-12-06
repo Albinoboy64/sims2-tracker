@@ -18,7 +18,7 @@ Create parts) fill the window.
 
 - **0.8** (step 4b, Sims using furniture): 13 more poses on furniture from the game's own object animations
   (`studio_server.USES`; adults' "a2o-..." and children's "c2o-..." where the game has them; read by Studio from
-  the same packages as face3d's body poses, indexed once in `<data>\studionims.json`): legs crossed, dozing,
+  the same packages as face3d's body poses, indexed once in `<data>\studio\anims.json`): legs crossed, dozing,
   knitting, lounging and napping along a sofa, at the table legs crossed, knitting at the table, eating from a bowl,
   relaxing / watching TV / listening to music / asleep on one side in bed, and warming hands by the fire. Ours,
   labelled: the game holds most of these hands to points on the piece that it attaches while playing (the hand
