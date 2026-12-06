@@ -1,5 +1,6 @@
 """Baby Planner 3D faces: the parts that don't need the game installed (decoders, the birth rules,
 mesh reading) and the server's input checks."""
+import base64
 import math
 import os
 import struct
@@ -365,10 +366,77 @@ class Face3dTests(unittest.TestCase):
             info = {}
             pose = p._pose_turns(3, "f", info)
             self.assertIsInstance(pose, face3d.BodyPose)
-            self.assertEqual(info, {"stance": "stand", "stances": ["stand"]})
+            self.assertEqual(info, {"stance": "stand", "stances": ["stand"], "anims": [], "_who": (3, "f")})
             self.assertIn("a-pose-neutral-stand-cas_anim", repr(pose))
             self.assertIsNone(p._stance(0, "f", "stand"), "no toddler skeleton here: no body pose")
             self.assertEqual(p.stances(0, "f"), [])
+
+    def test_animations_checked_and_sent_frame_by_frame(self):
+        # 7.71: the game's animations, played in the bigger view: offered only if the feet stay on their targets all
+        # the way through, the Sim stays in place and neither hand uses its second target; sent as every bone's
+        # place for every frame (30 a second)
+        sk = face3d.read_skeleton(self._skeleton(self.LEG))
+        hip = lambda keys: ("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x11, keys)])
+        foot = ("l_foot_ikctr", 4, [(0x10, [(0, 0.1)]), (0x10, [(0, 0.0)]), (0x10, [(0, 0.05)])])
+        pole = ("l_foot_ikpole", 4, [(0x10, [(0, 0.1)]), (0x10, [(0, 0.5)]), (0x10, [(0, 0.5)])])
+        bob = face3d.read_anim(self._anim("auskel", [hip([(0, 0.95), (500, 0.85), (1000, 0.95)]), foot, pole], ticks=1000))
+        self.assertTrue(face3d.anim_plays(sk, bob), "bobbing at the knees: the foot stays put")
+        fr = face3d.anim_frames(sk, bob)
+        self.assertEqual((fr["fps"], fr["frames"], fr["bones"]), (30, 30, [0, 1, 2, 3, 4]))
+        data = struct.unpack("<%df" % (30 * 5 * 7), base64.b64decode(fr["data"]))
+        hips = [data[7 * (f * 5 + 1) + 6] for f in (0, 15)]
+        self.assertAlmostEqual(hips[0], 0.95, places=5)
+        self.assertAlmostEqual(hips[1], 0.85, places=5)
+        feet = [data[7 * (f * 5 + 4) + 4:7 * (f * 5 + 4) + 7] for f in (0, 15)]
+        self.assertTrue(all(math.dist(f, (0.1, 0.0, 0.05)) < 1e-5 for f in feet), "the foot on its target in every frame")
+        jump = face3d.read_anim(self._anim("auskel", [hip([(0, 0.95), (500, 1.4), (1000, 0.95)]), foot, pole], ticks=1000))
+        self.assertFalse(face3d.anim_plays(sk, jump), "a foot leaving its target isn't played")
+        held = face3d.read_anim(self._anim("auskel", [hip([(0, 0.95), (1000, 0.95)]), foot, pole], ticks=1000,
+                                           ik=[("l_handcontrol1_a", [(0, 1.0)])]))
+        self.assertFalse(face3d.anim_plays(sk, held), "a hand on its second target isn't played")
+        # an adult animation on a teen: its hip and targets scaled to the teen's hip height
+        teen = dict(sk, root_trans=dict(sk["root_trans"], t=(0.0, 0.0, 0.9)))
+        adult = {"auskel": sk}
+        self.assertEqual(face3d.anim_scale(bob, teen, adult.get, "auskel"), 1.0, "its own skeleton")
+        self.assertAlmostEqual(face3d.anim_scale(bob, teen, adult.get, "tuskel"), 0.9, places=6)
+        self.assertIsNone(face3d.anim_scale(bob, teen, {}.get, "tuskel"), "the animation's skeleton isn't to be had")
+        small = face3d.scaled_anim(bob, 0.5)
+        self.assertAlmostEqual(small["bones"]["root_trans"]["pos"][2][0][1], 0.475, places=6)
+        self.assertAlmostEqual(small["bones"]["l_foot_ikctr"]["pos"][0][0][1], 0.05, places=6)
+        self.assertIs(face3d.scaled_anim(bob, 1.0), bob)
+        self.assertEqual(face3d.anim_names(["{a}-cheer-{s}"], 2, "f"), ["t-cheer-f_anim", "a-cheer-f_anim"], "teens: theirs, then the adults'")
+        self.assertEqual(face3d.anim_names(["{a}-cheer-{s}"], 1, "m"), ["c-cheer-m_anim"])
+
+    def test_meshes_sent_with_their_bone_data_for_one_face(self):
+        from unittest import mock
+
+        class M:
+            _g = {"joints": [((0, 0, 0, 1), (0.0, 0.0, 0.0)), ((0, 0, 0, 1), (1.0, 2.0, 3.0))]}
+        weights = [[(1, 0.2), (0, 0.6)], [(1, 1.0)], []]
+        with mock.patch.object(face3d, "skin", lambda m: (weights, None)):
+            got = face3d.skin_json(M)
+            self.assertEqual(list(base64.b64decode(got["idx"])), [0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], "heaviest first, 4 a point")
+            w = struct.unpack("<12f", base64.b64decode(got["w"]))
+            self.assertAlmostEqual(w[0], 0.75, places=6)
+            self.assertAlmostEqual(w[1], 0.25, places=6)
+            self.assertEqual(w[4:8], (1.0, 0.0, 0.0, 0.0))
+            self.assertEqual(struct.unpack("<14f", base64.b64decode(got["joints"]))[7:], (0, 0, 0, 1, 1.0, 2.0, 3.0))
+            self.assertEqual(list(base64.b64decode(face3d.skin_json(M, [1])["idx"])), [1, 0, 0, 0], "only the points kept")
+        with mock.patch.object(face3d, "skin", lambda m: None):
+            self.assertIsNone(face3d.skin_json(M))
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = face3d.Planner(d)
+            p._anim_key = "cheer"
+            p.anim_for = lambda e: {"anim": {"frames": 2}} if e.get("_who") else {}
+            out = {"parents": [{"_who": (3, "f")}, {"_who": (3, "m")}], "stages": [{"_who": (0, "f")}, {"_who": (1, "f")}],
+                   "twin": {"stages": [{"_who": (0, "m")}]}}
+            got = p.with_anim(out, "k1")
+            self.assertEqual(got["parents"], [None, None])
+            self.assertEqual(got["stages"], [None, {"anim": {"frames": 2}}], "that face only, with its frames, without notes")
+            self.assertEqual(got["twin"]["stages"], [None])
+            with self.assertRaises(ValueError):
+                p.with_anim({"stages": []}, "x9")
 
     def test_whole_body_adds_a_bottom_and_keeps_everything_else(self):
         # 7.68: the bigger view's Whole body. Bottoms (catalog outfit 16) are in the index but never picked as an

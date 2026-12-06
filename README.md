@@ -590,8 +590,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   down arrow keys, to move along the body, and zoom in close. The Sim stands in
   the game's own pose for their age, and **Body pose** picks another of the
   game's: its Create-a-Sim stances (relaxed, neat, lazy and so on) and the
-  photo poses it uses for its own pictures of Sims (which ones depends on the
-  age). The faces in the panel turn all the way round too. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
+  photo poses it uses for its own pictures of Sims, and its camera poses (waving,
+  thumbs up, ta-dah); which ones depends on the age. **Animation** plays one of
+  the game's own animations on the Sim, over and over: cheering, clapping, a fist
+  pump, a shrug, a yawn, dances, jumping jacks, stretches and Create-a-Sim idles
+  (children have fewer, toddlers none). The faces in the panel turn all the way round too. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
   **Save picture** keeps it as a picture. **Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
   size of an adult's); otherwise each face is shown at an adult's size. Elder parents
@@ -1448,6 +1451,22 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   drawn with its own; names can hold dots; older files have no version in
   their header. A custom skin's own bare-body texture (its "...topnaked..."
   part with the Sim's skin tone id) goes under the clothes.
+- Animations (7.71): Whole body can play the game's animations. The tracker
+  sends the one face being animated (`anim` and `only` on the 3D request) at rest,
+  each mesh with its bone data (its "rig": 4 bone numbers and weights a point, and
+  its bind pose), and every bone's place in the room for every frame, 30 a second
+  (pose_skeleton per frame, the hands and feet bent to their targets each time).
+  The page moves the points itself each frame, the same way as pose_mesh, so it
+  plays without asking again. An animation is offered only if, all the way
+  through, the hands and feet reach their targets (within 2 cm), the Sim stays
+  within 35 cm of where it started and neither hand uses its second target.
+  Teens and elders use the adults' animations, as in the game: elders share the
+  adult skeleton, and for teens the hip and target positions are scaled by the
+  two skeletons' hip heights (0.94), which puts every hand and foot exactly on
+  its target (the teen skeleton's top node is called "auskel" too, so the
+  skeleton is known by its file's name). The body poses do the same for teens
+  and elders. The game's camera poses ("camerapose-...-breathe") are held poses
+  with a little breathing, so they're body poses here, not animations.
 - Body poses (7.70): in Whole body the Sim is posed with the game's own skeleton
   and animations. The skeletons are resources of their own (Sims3D/Sims06:
   "auskel_cres" for adults and elders, "tuskel_cres" teens, "cuskel_cres"

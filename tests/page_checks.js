@@ -1963,6 +1963,26 @@
       q("#f3dStance").value = "stand"; q("#f3dStance").dispatchEvent(new Event("change"));
       await until(() => q("#f3dStance")?.value === "stand", "Standing again");
       eq(poses, ["", "photo1"], "Standing is kept from the first time, Photo pose 1 asked for once");
+      // 7.71: an animation for the face shown, asked for once (that face only); None goes back to the pose
+      const plays = [];
+      const frame = btoa(String.fromCharCode(...new Uint8Array(new Float32Array([0, 0, 0, 1, 0, 0, 0]).buffer)));
+      const moving = {...d, fetchWhole: async (k, a, only) => {
+        plays.push([k, a, only]);
+        return a ? {parents: [{...stage, anim: {fps: 30, frames: 1, bones: [0], data: frame}}], stages: []}
+                 : {parents: [{...stage, anims: ["cheer", "clap"]}], stages: []};
+      }};
+      await closeAll();
+      f3dBig(moving, A, A, "p0");
+      btn().click();
+      await until(() => q("#f3dAnim"), "the Animation menu");
+      eq([...q("#f3dAnim").options].map(o => o.textContent), ["None", "Cheer", "Clap"], "animation names");
+      const pickAnim = async v => { q("#f3dAnim").value = v; q("#f3dAnim").dispatchEvent(new Event("change"));
+        await until(() => q("#f3dAnim")?.value === v && !q("#f3dAnim").disabled, "the animation menu to show " + (v || "None")); };
+      await pickAnim("cheer");
+      eq(plays.at(-1), ["", "cheer", "p0"], "asked for this face's animation");
+      await pickAnim("");
+      await pickAnim("cheer");
+      eq(plays.filter(x => x[1]).length, 1, "an animation is asked for once, then kept");
       eq(+f3dWrap(Math.PI + 0.5).toFixed(4), +(0.5 - Math.PI).toFixed(4), "a turn past the back carries on round");
       await closeAll();
       f3dBig({...d, fetchWhole: async () => ({error: "The tracker is busy"})}, A, A, "p0");
