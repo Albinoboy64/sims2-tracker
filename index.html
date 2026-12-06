@@ -781,6 +781,19 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-big-tools { display: flex; gap: 6px; flex-wrap: wrap; }
 .f3d-big-stance { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; margin-top: 6px; }
 .f3d-handles { position: absolute; inset: 0; pointer-events: none; }
+.f3d-sec { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.f3d-sec:last-of-type { border-bottom: 0; }
+.f3d-sec h4 { margin: 0; }
+.f3d-sec .hint { margin: 0; }
+.f3d-field { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 0.85rem; }
+.f3d-field select, .f3d-field input { min-width: 0; width: 100%; }
+.f3d-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.faces-hh { display: flex; align-items: center; font-size: 0.85rem; color: var(--muted); }
+.faces-pick #facesHH { align-self: end; }
+#facesHH[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
+.f3d-studio .f3d-big-side { gap: 12px; overflow-y: auto; max-height: min(72vh, 720px); padding-right: 4px; }
+.f3d-handle.body { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: color-mix(in srgb, #4a90d9 75%, transparent); }
+.f3d-handle.finger { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-width: 1.5px; background: color-mix(in srgb, #e0a030 80%, transparent); }
 .f3d-handle { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; padding: 0; pointer-events: auto;
   border: 2px solid #fff; background: color-mix(in srgb, var(--accent) 70%, transparent); cursor: grab; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
 .f3d-handle:active { cursor: grabbing; }
@@ -2115,6 +2128,12 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.76", ["Long hair no longer sticks out at the sides in Whole body.",
+            "The Photo studio poses more of the body: the chest, hips, shoulders, elbows, knees and every finger, and has hand shapes such as a fist, pointing and a peace sign.",
+            "With two or more Sims in the Photo studio, Together plays the game's own interactions between them, such as a hug, a kiss, a chat, a slap or a fight, and couple poses.",
+            "Whole household shows everyone in a Sim's household in 3D faces and the Photo studio, and the studio has backgrounds such as a sky, a garden and a living room.",
+            "The 3D menus are grouped more clearly: Clothes, Face and Open in 3D faces; Who, View, and Pose and animate in the bigger view."],
+    [{at: "#facesBtn", title: "3D faces", text: "Whole household, more posing points and the game's own interactions are in the Photo studio."}]],
   ["7.75", ["Pets are in 3D faces: dogs, cats, puppies and kittens, with their own coat, ears and tail as the game saved them.",
             "In Whole body a pet can stand, sit, lie down or sleep, and play the game's pet animations, such as panting, playing, growling and grooming.",
             "The first time you open 3D faces after this update, the tracker reads the game's 3D files again, which takes a few minutes."],
@@ -7003,9 +7022,13 @@ const f3dAble = s => !s.dead && !s.gone && F3D_AGES.includes(s.age);
 function renderFacesPanel() {
   const pets = (data.pets || []).filter(p => !p.dead && !p.gone && (p.first || p.last));   // (7.75) pets too, as saved
   const sims = new Map([...simsByGuid(), ...pets.map(p => [p.guid, p])]), A = sims.get(panel.a || ""), B = panel.b ? sims.get(panel.b) : null;
-  const anyPet = !!(A?.species || B?.species);
-  if (anyPet && panel.mode === "kids") panel.mode = "";
-  const key = [A?.guid || "", B?.guid || ""].join(), kids = !!(A && B && panel.mode === "kids");
+  // (7.76) the Sim's whole household: everyone living in it, the Sim first (pets aren't posed)
+  const family = A && !A.species && A.family_id ? data.sims.filter(x => x.family_id === A.family_id && f3dAble(x)) : [];
+  const household = panel.hh && family.length > 1 ? [A, ...family.filter(x => x.guid !== A.guid)] : null;
+  const people = household || [A, B].filter(Boolean);
+  const anyPet = people.some(x => x.species);
+  if ((anyPet || household) && panel.mode === "kids") panel.mode = "";
+  const key = household ? "hh:" + people.map(x => x.guid).join() : [A?.guid || "", B?.guid || ""].join(), kids = !!(A && B && panel.mode === "kids");
   const want = kids ? A.guid + B.guid : "faces:" + key, prev = panel.f3d;
   panel.f3dKeep ||= {};
   if (prev && prev.pair !== want) { panel.f3dKeep[prev.pair] = prev; panel.f3d = panel.f3dKeep[want] || null; }
@@ -7030,8 +7053,11 @@ function renderFacesPanel() {
   }
   const men = kids && A.gender === "Male" && B.gender === "Male";
   $("#dBody").innerHTML = `<div class="baby-pick faces-pick"><label>Sim <select id="facesA">${opts(A?.guid)}</select></label>`
-    + `<label>${kids ? "With" : "Beside them (optional)"} <select id="facesB">${opts(B?.guid, "Nobody")}</select></label></div>`
-    + (A && B && !anyPet ? `<div class="chips faces-mode" role="group" aria-label="Show">`
+    + (household ? `<div class="faces-hh"><span>With their household: ${esc(people.slice(1).map(x => x.first).join(", "))}</span></div>`
+      : `<label>${kids ? "With" : "Beside them (optional)"} <select id="facesB">${opts(B?.guid, "Nobody")}</select></label>`)
+    + (family.length > 1 ? `<button type="button" class="btn small" id="facesHH" aria-pressed="${!!household}" title="Everyone living in ${esc(A.first)}'s household">Whole household</button>` : "")
+    + `</div>`
+    + (A && B && !anyPet && !household ? `<div class="chips faces-mode" role="group" aria-label="Show">`
       + [["", "Side by side"], ["kids", "Their children"]].map(([m, t]) => `<button type="button" class="chip-btn${(panel.mode || "") === m ? " on" : ""}" aria-pressed="${(panel.mode || "") === m}" data-faces-mode="${m}">${t}</button>`).join("")
       + `</div>` : "")
     + (kids ? (men ? `<div class="baby-carrier"><label>Alien pregnancy: who's carrying? <select id="facesCarrier">${[A, B].map(x => `<option value="${x.guid}"${(babyCarrier[pk] || A.guid) === x.guid ? " selected" : ""}>${esc(x.first)}</option>`).join("")}</select></label></div>` : "")
@@ -7040,14 +7066,17 @@ function renderFacesPanel() {
       + `<p class="hint">Their chances of each hair, eye and skin colour are in the Baby planner. <button type="button" class="btn small" id="facesPlanner">Open the Baby planner</button></p>`
     : !A ? `<p class="hint">Choose a Sim to see their face in 3D.</p>`
       : `<section class="f3d-hero" aria-label="3D faces">`
-        + (d ? `<div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGView"><span class="f3d-glabel" id="f3dGView">View</span>`
-            + ([A, B].some(x => x && !x.species) ? f3dOutfitSel(st) + f3dExprSel(st) + f3dPoseSel(st)
-              + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind, or their own saved one">Other outfits</button>` : "")
-            + `<button class="btn small" type="button" data-f3d-big="p0" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
-            + (anyPet ? "" : `<button class="btn small" type="button" id="f3dStudioBtn" title="Pose ${B ? "them together" : "them"} for a picture">Photo studio</button>`) + `</div>` : "")
+        + (d ? (people.some(x => !x.species)
+              ? `<div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGClothes"><span class="f3d-glabel" id="f3dGClothes">Clothes</span>` + f3dOutfitSel(st)
+                + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind, or their own saved one">Other outfits</button></div>`
+                + `<div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGFace"><span class="f3d-glabel" id="f3dGFace">Face</span>` + f3dExprSel(st) + f3dPoseSel(st) + `</div>` : "")
+            + `<div class="f3d-bar f3d-group" role="group" aria-labelledby="f3dGView"><span class="f3d-glabel" id="f3dGView">Open</span>`
+            + `<button class="btn small" type="button" data-f3d-big="p0" title="See a face big, head to toe, posed and animated">⤢ Bigger view</button>`
+            + (people.some(x => !x.species) ? `<button class="btn small primary" type="button" id="f3dStudioBtn" title="Pose ${people.length > 1 ? "them together" : "them"} for a picture">Photo studio</button>` : "") + `</div>` : "")
         + `<div id="f3dProg"></div><div id="f3dOut">${st.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`);
   $("#facesA").onchange = e => { panel.a = e.target.value; if (panel.b === panel.a) panel.b = ""; renderPanel(); };
-  $("#facesB").onchange = e => { panel.b = e.target.value === panel.a ? "" : e.target.value; renderPanel(); };
+  $("#facesB") && ($("#facesB").onchange = e => { panel.b = e.target.value === panel.a ? "" : e.target.value; renderPanel(); });
+  $("#facesHH") && ($("#facesHH").onclick = () => { f3dCloseViews(); panel.hh = !household; renderPanel(); });
   if (!A) return;
   $("#dBody").querySelectorAll("[data-faces-mode]").forEach(b => b.onclick = () => { f3dCloseViews(); panel.mode = b.dataset.facesMode; renderPanel(); });
   if (kids) {
@@ -7058,17 +7087,17 @@ function renderFacesPanel() {
     if (panel.f3dGo) { panel.f3dGo = false; f3dLoad(A, B); }
     return;
   }
-  $("#f3dStudioBtn") && ($("#f3dStudioBtn").onclick = () => f3dStudio(d, [A, B].filter(Boolean)));
+  $("#f3dStudioBtn") && ($("#f3dStudioBtn").onclick = () => f3dStudio(d, people.filter(x => !x.species)));
   if (d) {
-    $("#f3dOutfit") && ($("#f3dOutfit").onchange = e => { st.outfit = e.target.value; st.oseed = 0; facesLoad(A, B); });
-    $("#f3dDress") && ($("#f3dDress").onclick = () => { st.oseed = 1 + Math.floor(Math.random() * 1e9); facesLoad(A, B); });
-    $("#f3dPose") && ($("#f3dPose").onchange = e => { st.pose = e.target.value; facesLoad(A, B); });
+    $("#f3dOutfit") && ($("#f3dOutfit").onchange = e => { st.outfit = e.target.value; st.oseed = 0; facesLoad(people); });
+    $("#f3dDress") && ($("#f3dDress").onclick = () => { st.oseed = 1 + Math.floor(Math.random() * 1e9); facesLoad(people); });
+    $("#f3dPose") && ($("#f3dPose").onchange = e => { st.pose = e.target.value; facesLoad(people); });
     $("#f3dExpr") && ($("#f3dExpr").onchange = e => { st.expr = e.target.value; f3dExpress(); });
-    facesShow(d, A, B);
-  } else if (!st.busy && !st.msg) facesLoad(A, B);
+    facesShow(d, people);
+  } else if (!st.busy && !st.msg) facesLoad(people);
   if (st.busy) f3dBar(st.pct || 0, st.text || "");
 }
-async function facesLoad(A, B) {
+async function facesLoad(who) {   // who: the Sims (or pets) shown, in order
   const st = panel.f3d;
   if (st.busy) return;
   st.busy = true; st.msg = "";
@@ -7088,19 +7117,21 @@ async function facesLoad(A, B) {
     }
     const q = new URLSearchParams({outfit: st.outfit || "everyday", oseed: st.oseed || 0, pose: st.pose || ""});
     const faces = [];
-    for (const [i, x] of [A, B].filter(Boolean).entries()) {
-      show(30 + 35 * i, `Making ${x.first}'s face`);
+    for (const [i, x] of who.entries()) {
+      show(30 + 65 * i / who.length, `Making ${x.first}'s face`);
       const r = await api(`/api/face3d/${encodeURIComponent(current)}/${x.guid}.json?${q}`);
-      if (r.error) throw new Error(B ? `${x.first}: ${r.error}` : r.error);
+      if (r.error) throw new Error(who.length > 1 ? `${x.first}: ${r.error}` : r.error);
       faces.push(r);
     }
     st.firstUse = false;
-    st.data = {parents: [faces[0].face, faces[1]?.face || null], stages: [], portrait: faces[0].portrait,
-               expressions: faces[0].expressions, poses: faces[0].poses, outfit: faces[0].outfit};
+    const pad = list => list.length > 1 ? list : [...list, null];   // (one Sim: the second place empty, as before)
+    st.data = {parents: pad(faces.map(f => f.face)), stages: [], portrait: faces[0].portrait, who,
+               expressions: faces.find(f => Object.keys(f.expressions || {}).length)?.expressions || faces[0].expressions, poses: faces[0].poses, outfit: faces[0].outfit};
     // the same Sims head to toe, asked for only when the bigger view's Whole body is first switched on
-    const hood = current, who = [A, B].filter(Boolean);
+    const hood = current;
     // the photo studio: one Sim at rest with its skeleton, in a body pose (f3dStudio)
     st.data.fetchStudio = (i, stance = "") => api(`/api/face3d/${encodeURIComponent(hood)}/${who[i].guid}.json?${q}&body=whole&studio=1` + (stance ? "&stance=" + stance : ""));
+    st.data.fetchSim = (guid, extra = "") => api(`/api/face3d/${encodeURIComponent(hood)}/${guid}.json?${q}${extra}`);   // (the photo studio: any Sim)
     st.data.fetchWhole = async (stance = "", anim = "", only = "") => {
       const got = [];
       for (const [i, x] of who.entries()) {
@@ -7109,15 +7140,15 @@ async function facesLoad(A, B) {
         if (r.error) return r;
         got.push(r.face);
       }
-      return {parents: [got[0], got[1] || null], stages: []};
+      return {parents: pad(got), stages: []};
     };
   } catch (e) { st.msg = e.message || "Couldn't make the 3D face."; st.data = null; }
   st.busy = false;
   if (panel?.f3d === st) renderPanel();
 }
-function facesShow(d, A, B) {
+function facesShow(d, who) {
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
-  const who = [A, B].filter(Boolean), out = $("#f3dOut");
+  const out = $("#f3dOut"), [A, B] = [who[0], who[1] || who[0]];
   const words = x => x.species ? petKind(x) : [genesText(x), x.age === "Elder" ? "hair grey with age" : ""].filter(Boolean).join(" · ");
   out.innerHTML = `<div class="f3d-tree"><div class="f3d-par faces-row" role="group" aria-label="Their faces">` + who.map((x, i) =>
       `<figure><canvas width="264" height="320" data-f3dp="${i}" aria-label="${esc(x.first)}, from their saved face"></canvas>`
@@ -7127,12 +7158,12 @@ function facesShow(d, A, B) {
   for (const v of f3dViews) try { v.close(); } catch {}
   const views = f3dViews = [...out.querySelectorAll("canvas[data-f3dp]")].map(c => f3dView(c, d.parents[+c.dataset.f3dp], ref));
   f3dExpress();
-  $("#dBody").querySelectorAll("[data-f3d-big]").forEach(b => b.onclick = () => f3dBig(d, A, B || A, b.dataset.f3dBig));
+  $("#dBody").querySelectorAll("[data-f3d-big]").forEach(b => b.onclick = () => f3dBig(d, A, B, b.dataset.f3dBig));
   let yaw = 0, drag = null;
   out.querySelectorAll("canvas").forEach(c => {
     c.onpointerdown = e => { drag = e.clientX; c.setPointerCapture(e.pointerId); };
     c.onpointermove = e => { if (drag === null) return; yaw = f3dWrap(yaw + (e.clientX - drag) * 0.012); drag = e.clientX; views.forEach(v => v && v.draw(yaw)); };
-    c.ondblclick = () => f3dBig(d, A, B || A, "p" + c.dataset.f3dp);
+    c.ondblclick = () => f3dBig(d, A, B, "p" + c.dataset.f3dp);
     c.onpointerup = c.onpointercancel = () => { drag = null; };
   });
 }
@@ -7236,8 +7267,29 @@ function f3dShow(d, A, B) {
    picture to keep. Each Sim comes at rest with its bone data and the game's skeleton in a start pose (face3d.studio_json),
    and is posed here: drag a hand or foot and its arm or leg bends to reach (two-bone inverse kinematics, as in
    face3d.pose_skeleton), drag the head to turn or nod it. Its body pose and expression are its own. */
+/* The photo studio (7.73; 7.76: more points to pose and the fingers, hand shapes, two Sims' interactions and couple
+   poses, any number of Sims (a whole household), backgrounds and the game's own furniture). Each Sim is sent at
+   rest with its skeleton in a body pose's start (face3d.studio_json); the page walks the skeleton itself and moves
+   the meshes by it. who: the Sims, in order. */
+const F3D_BACKDROPS = [["dark", "Dark grey", [[0, "#1f2328"], [1, "#1f2328"]]], ["light", "Light grey", [[0, "#eef0f2"], [1, "#c6cbd1"]]],
+  ["white", "White", [[0, "#ffffff"], [1, "#ffffff"]]], ["sky", "Blue sky", [[0, "#5d9bd5"], [0.62, "#cfe6f6"], [0.62, "#9cbf72"], [1, "#6f9650"]]],
+  ["garden", "Garden", [[0, "#9ccbe8"], [0.58, "#e2f1f9"], [0.58, "#7fb069"], [1, "#4f7f3f"]]],
+  ["room", "Living room", [[0, "#efe4cf"], [0.6, "#dccbab"], [0.6, "#9b7653"], [1, "#6f5038"]]],
+  ["sunset", "Sunset", [[0, "#2b2d5c"], [0.4, "#c4566f"], [0.62, "#f6b26b"], [0.62, "#6b4f3a"], [1, "#3e2e22"]]],
+  ["night", "Night", [[0, "#070b1d"], [0.62, "#1d2b4f"], [0.62, "#22272e"], [1, "#121519"]]]];
+const f3dBackdropCss = stops => `linear-gradient(${stops.map(([at, c]) => `${c} ${Math.round(at * 100)}%`).join(", ")})`;
+/* Hand shapes (degrees): each finger's two joints curled about their own z axis (the right hand's way; the left's
+   mirrored), the thumb's base swung about z and its joints curled about x (checked against the game's animations). */
+const F3D_HANDS = [["", "As the pose has them"], ["open", "Open"], ["relaxed", "Relaxed"], ["fist", "Fist"], ["point", "Pointing"],
+  ["thumbsup", "Thumbs up"], ["peace", "Peace sign"]];
+const F3D_HAND_SHAPES = {open: {thumb: [0, 0, 0], index: [0, 0], mid: [0, 0], pinky: [0, 0]},
+  relaxed: {thumb: [15, -5, -10], index: [12, 18], mid: [16, 22], pinky: [20, 26]},
+  fist: {thumb: [40, -20, -60], index: [82, 95], mid: [86, 96], pinky: [88, 98]},
+  point: {thumb: [40, -20, -60], index: [0, 0], mid: [86, 96], pinky: [88, 98]},
+  thumbsup: {thumb: [0, 0, 0], index: [82, 95], mid: [86, 96], pinky: [88, 98]},
+  peace: {thumb: [40, -20, -60], index: [0, 0], mid: [0, 0], pinky: [88, 98]}};
 function f3dStudio(d, who) {
-  if (!d?.fetchStudio || !who.length) return;
+  if (!d?.fetchSim || !who.length) return;
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
   const qmul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
     a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
@@ -7250,6 +7302,7 @@ function f3dStudio(d, who) {
   const unit = v => { const n = Math.hypot(...v) || 1; return v.map(c => c / n); };
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const axisQ = (axis, ang) => { const h = ang / 2, sn = Math.sin(h); return [axis[0] * sn, axis[1] * sn, axis[2] * sn, Math.cos(h)]; };
+  const deg = Math.PI / 180;
   const fromAxes = (x, y, z) => {   // the turn whose columns are x, y, z (face3d._q_from_axes)
     const tr = x[0] + y[1] + z[2];
     if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; return [(y[2] - z[1]) / s, (z[0] - x[2]) / s, (x[1] - y[0]) / s, s / 4]; }
@@ -7260,12 +7313,19 @@ function f3dStudio(d, who) {
   // a Sim's skeleton as sent: names, parents, bone numbers, and its pose (each bone's turn and place to its parent)
   const skeleton = rows => ({names: rows.map(r => r[0]), parent: rows.map(r => r[1]), num: rows.map(r => r[2]),
                              q: rows.map(r => r.slice(3, 7)), t: rows.map(r => r.slice(7, 10)), at: Object.fromEntries(rows.map((r, i) => [r[0], i]))});
+  const copySk = a => a && {...a, q: a.q.map(x => x.slice()), t: a.t.map(x => x.slice())};
   const world = a => {
     const W = [];
     a.q.forEach((q, i) => { const p = a.parent[i]; W[i] = p < 0 ? {q, t: a.t[i]} : {q: qmul(W[p].q, q), t: qrot(W[p].q, a.t[i]).map((c, k) => c + W[p].t[k])}; });
     return W;
   };
   const bonesOf = (a, W) => { const out = []; a.num.forEach((n, i) => { if (n >= 0) out[n] = W[i]; }); return out; };
+  // a bone turned about an axis in the Sim's own space (x its right, y its front, z up), about its own joint
+  const turnWorld = (a, i, axis, ang) => {
+    const W = world(a), p = a.parent[i];
+    a.q[i] = qmul(p < 0 ? [0, 0, 0, 1] : conj(W[p].q), qmul(axisQ(axis, ang), W[i].q));
+  };
+  const keepTurn = (a, i, q) => { const W = world(a), p = a.parent[i]; a.q[i] = qmul(conj(W[p].q), q); };   // a bone back to a turn in the room
   // bend upper and mid (shoulder and elbow, hip and knee) so end reaches target, the joint bending the way it does now,
   // end keeping its turn in the room (face3d._two_bone)
   const reach = (a, upper, mid, end, target) => {
@@ -7290,24 +7350,36 @@ function f3dStudio(d, who) {
   };
   const LIMBS = {l_hand: ["l_upperarm", "l_forearm", "l_hand"], r_hand: ["r_upperarm", "r_forearm", "r_hand"],
                  l_foot: ["l_thigh", "l_calf", "l_foot"], r_foot: ["r_thigh", "r_calf", "r_foot"]};
-  const HANDLES = [["head", "Head: drag to turn or nod"], ["l_hand", "Hand: drag to move the arm"], ["r_hand", "Hand: drag to move the arm"],
-                   ["l_foot", "Foot: drag to move the leg"], ["r_foot", "Foot: drag to move the leg"]];
+  const FINGERS = {thumb: ["thumb0", "thumb1", "thumb2"], index: ["index0", "index1"], mid: ["mid0", "mid1"], pinky: ["pinky0", "pinky1"]};
+  // The handles: which bone each sits on, what dragging it does, and which set of points it belongs to
+  const HANDLES = {
+    main: [["head", "Head: drag to turn or nod it"], ["l_hand", "Hand: drag to move the arm"], ["r_hand", "Hand: drag to move the arm"],
+           ["l_foot", "Foot: drag to move the leg"], ["r_foot", "Foot: drag to move the leg"]],
+    body: [["spine2", "Chest: drag to lean or twist"], ["pelvis", "Hips: drag to crouch or shift (the feet stay put)"],
+           ["l_clavicle", "Shoulder: drag to shrug"], ["r_clavicle", "Shoulder: drag to shrug"],
+           ["l_forearm", "Elbow: drag sideways to swing it"], ["r_forearm", "Elbow: drag sideways to swing it"],
+           ["l_calf", "Knee: drag sideways to swing it"], ["r_calf", "Knee: drag sideways to swing it"]],
+    fingers: ["l", "r"].flatMap(s => [[s + "_thumb2", "Thumb: drag down to curl, sideways to swing"], [s + "_index1", "Index finger: drag down to curl, sideways to spread"],
+           [s + "_mid1", "Middle and ring fingers: drag down to curl, sideways to spread"], [s + "_pinky1", "Little finger: drag down to curl, sideways to spread"]])};
+  const SETS = [["main", "Head, hands and feet"], ["body", "Whole body"], ["fingers", "Fingers"]];
+  const n = who.length;
   const actors = who.map((sim, i) => ({sim, i, stage: null, start: null, sk: null, stance: "", expr: "", busy: false, err: ""}));
-  // side by side, the first on the left as you look (the camera looks along -y, so the room's +x is to the left)
-  const places = who.map((_, i) => ({x: who.length > 1 ? (i ? -0.35 : 0.35) : 0, y: 0, turn: 0}));
-  let sel = 0, view = null, yaw = 0, zoom = 1, lift = 0, moving = false, closed = false, waiting = true;
-  // Undo, step by step: a snapshot before each change (a drag, a turn, a pose, an expression, Reset pose)
+  // side by side in a row, the first on the left as you look (the camera looks along -y, so the room's +x is to the left)
+  const gap = 0.7, places = who.map((_, i) => ({x: (n - 1) * gap / 2 - i * gap, y: 0, turn: 0}));
+  let sel = 0, other = n > 1 ? 1 : 0, view = null, yaw = 0, zoom = 1, lift = 0, moving = false, closed = false, waiting = true, ready = 0;
+  let points = "main", backdrop = store.get("f3dBackdrop", "dark"), pairKey = "", coupleKey = "", playing = null, playErr = "";
+  // Undo, step by step: a snapshot before each change (a drag, a turn, a pose, an expression, a hand shape...)
   const history = [];
   const snapshot = () => {
-    history.push({sims: actors.map(a => ({sk: a.sk && {...a.sk, q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())},
-                                         stage: a.stage, start: a.start, stance: a.stance, expr: a.expr})),
-                  places: places.map(p => ({...p}))});
+    history.push({sims: actors.map(a => ({sk: copySk(a.sk), stage: a.stage, start: a.start, stance: a.stance, expr: a.expr})),
+                  places: places.map(p => ({...p})), coupleKey});
     if (history.length > 200) history.shift();
     const b = $("#f3dStudioUndo"); if (b) b.disabled = false;
   };
   const undo = () => {
     const was = history.pop();
     if (!was) return;
+    stopPlay();
     let rebuild = false;
     was.sims.forEach((w, i) => {
       const a = actors[i];
@@ -7315,120 +7387,199 @@ function f3dStudio(d, who) {
       Object.assign(a, {sk: w.sk, stage: w.stage, start: w.start, stance: w.stance, expr: w.expr});
     });
     was.places.forEach((p, i) => Object.assign(places[i], p));
+    coupleKey = was.coupleKey;
     if (rebuild || !view) return show();
     actors.forEach(a => { if (a.stage) { posed(a); view.express(d.expressions?.[a.expr] || null, a.i); } });
-    const t = $("#f3dStudioTurn"); if (t) t.value = Math.round((places[sel].turn || 0) * 180 / Math.PI);
-    const e = $("#f3dStudioExpr"); if (e) e.value = actors[sel].expr || "";
-    const b = $("#f3dStudioUndo"); if (b) b.disabled = !history.length;
-    draw();
+    show();
   };
   const load = async a => {
     a.busy = true; a.err = "";
     try {
-      const r = await d.fetchStudio(a.i, a.stance);
+      const r = await d.fetchSim(a.sim.guid, "&body=whole&studio=1" + (a.stance ? "&stance=" + a.stance : ""));
       if (r?.error) throw new Error(r.error);
       if (!r?.face?.studio) throw new Error("this Sim's skeleton couldn't be read");
       a.stage = r.face; a.start = r.face.studio; a.sk = skeleton(a.start);
     } catch (e) { a.err = `Couldn't put ${a.sim.first} in the studio: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
     a.busy = false;
   };
-  const posed = a => { if (view && a.sk) view.poseActor(a.i, bonesOf(a.sk, world(a.sk))); };
+  const posed = a => { if (view && a.sk && a.slot !== undefined) view.poseActor(a.i, bonesOf(a.sk, world(a.sk))); };
   const draw = () => { if (!view) return; view.draw(yaw, 0, zoom, lift); place(); };
-  // the handles on the chosen Sim, where its head, hands and feet are in the picture
+  // -- hand shapes: every finger of both hands of a Sim set to a shape (F3D_HAND_SHAPES), or back to the pose's own
+  const handShape = (a, key) => {
+    const start = skeleton(a.start);
+    for (const s of ["l", "r"]) {
+      const sign = s === "r" ? 1 : -1, shape = F3D_HAND_SHAPES[key];
+      for (const [f, bones] of Object.entries(FINGERS)) bones.forEach((b, j) => {
+        const i = a.sk.at[s + "_" + b];
+        if (i === undefined) return;
+        if (!shape) { a.sk.q[i] = start.q[i].slice(); return; }
+        const v = shape[f][j];
+        if (f !== "thumb") a.sk.q[i] = axisQ([0, 0, 1], sign * v * deg);
+        else if (j === 0) a.sk.q[i] = qmul([0.3827, 0, 0, 0.9239], axisQ([0, 0, 1], sign * v * deg));   // (its joint orientation, 45 degrees about x)
+        else a.sk.q[i] = axisQ([1, 0, 0], v * deg);
+      });
+    }
+  };
+  // -- dragging a handle: what each kind of point does
+  const dragHandle = (a, n, dx, dy) => {
+    const i = a.sk.at[n], W = world(a.sk), side = n[0] === "r" ? 1 : -1;
+    if (n === "head") {   // turn about its own upright, nod about its own side axis
+      a.sk.q[i] = qmul(qmul(a.sk.q[i], axisQ([0, 1, 0], -dx * 0.01)), axisQ([1, 0, 0], dy * 0.01));
+    } else if (LIMBS[n]) {
+      const at = view.project(W[i].t, a.i), mv = view.unproject(dx, dy, at.depth, a.i);
+      reach(a.sk, ...LIMBS[n], W[i].t.map((c, k) => c + mv[k]));
+    } else if (n === "spine2") {   // lean forwards and back (dragging down leans forwards), twist side to side, over the whole back
+      for (const b of ["spine1", "spine2"]) if (a.sk.at[b] !== undefined) { turnWorld(a.sk, a.sk.at[b], [1, 0, 0], -dy * 0.005); turnWorld(a.sk, a.sk.at[b], [0, 0, 1], dx * 0.005); }
+    } else if (n === "pelvis") {   // the body moves, the feet stay where they are (bending the knees)
+      const feet = ["l_foot", "r_foot"].map(f => [f, W[a.sk.at[f]]?.t]);
+      const at = view.project(W[i].t, a.i), mv = view.unproject(dx, dy, at.depth, a.i), r = a.sk.at.root_trans ?? i;
+      a.sk.t[r] = a.sk.t[r].map((c, k) => c + mv[k]);
+      for (const [f, was] of feet) if (was) reach(a.sk, ...LIMBS[f], was);
+    } else if (n.endsWith("_clavicle")) {   // shrug: up and down about the Sim's front axis
+      turnWorld(a.sk, i, [0, 1, 0], side * dy * 0.008);
+    } else if (n.endsWith("_forearm") || n.endsWith("_calf")) {   // swing the elbow or knee about the line from shoulder to hand
+      const [up, , end] = LIMBS[n[0] + (n.endsWith("_forearm") ? "_hand" : "_foot")], U = a.sk.at[up], E = a.sk.at[end], endQ = W[E].q;
+      turnWorld(a.sk, U, unit(sub(W[E].t, W[U].t)), dx * 0.01);
+      keepTurn(a.sk, E, endQ);
+    } else {   // a finger: curl (drag down) and spread (sideways)
+      const f = Object.keys(FINGERS).find(k => n.includes(k)), s = n[0], bones = FINGERS[f].map(b => a.sk.at[s + "_" + b]);
+      if (f === "thumb") {
+        for (const b of bones.slice(1)) if (b !== undefined) a.sk.q[b] = qmul(a.sk.q[b], axisQ([1, 0, 0], -dy * 0.012));
+        if (bones[0] !== undefined) a.sk.q[bones[0]] = qmul(a.sk.q[bones[0]], axisQ([0, 0, 1], side * dx * 0.01));
+      } else {
+        bones.forEach((b, j) => { if (b !== undefined) a.sk.q[b] = qmul(a.sk.q[b], axisQ([0, 0, 1], side * dy * 0.012 * (j ? 1.15 : 1))); });
+        if (bones[0] !== undefined) a.sk.q[bones[0]] = qmul(a.sk.q[bones[0]], axisQ([1, 0, 0], dx * 0.006));
+      }
+    }
+  };
+  // the handles on the chosen Sim, where its points are in the picture
   const place = () => {
     const a = actors[sel], box = $("#f3dStudioHandles");
     if (!box) return;
-    if (!view || !a?.sk || moving) { box.innerHTML = ""; return; }
+    if (!view || !a?.sk || moving || playing) { box.innerHTML = ""; box.dataset.sim = ""; return; }
     const W = world(a.sk), cvs = $("#f3dStudioCv"), ox = cvs?.offsetLeft || 0, oy = cvs?.offsetTop || 0;
-    if (box.dataset.sim === String(sel) && box.children.length) {   // (already there: only moved, so a drag in hand carries on)
+    const list = (points === "fingers" ? HANDLES.main.filter(([h]) => h.endsWith("_hand")) : HANDLES.main).concat(points === "main" ? [] : HANDLES[points]);
+    const key = sel + ":" + points;
+    if (box.dataset.sim === key && box.children.length) {   // (already there: only moved, so a drag in hand carries on)
       for (const h of box.children) {
         const at = view.project(W[a.sk.at[h.dataset.handle]].t, a.i);
         if (at) { h.style.left = at.x + ox + "px"; h.style.top = at.y + oy + "px"; }
       }
       return;
     }
-    box.dataset.sim = String(sel);
-    box.innerHTML = HANDLES.map(([n, tip]) => {
-      const i = a.sk.at[n]; if (i === undefined) return "";
+    box.dataset.sim = key;
+    box.innerHTML = list.map(([h, tip]) => {
+      const i = a.sk.at[h]; if (i === undefined) return "";
       const at = view.project(W[i].t, a.i); if (!at) return "";
-      return `<button type="button" class="f3d-handle" data-handle="${n}" title="${esc(tip)}" aria-label="${esc(tip)}" style="left:${at.x + ox}px;top:${at.y + oy}px"></button>`;
+      const kind = HANDLES.fingers.some(([x]) => x === h) ? " finger" : HANDLES.body.some(([x]) => x === h) ? " body" : "";
+      return `<button type="button" class="f3d-handle${kind}" data-handle="${h}" title="${esc(tip)}" aria-label="${esc(tip)}" style="left:${at.x + ox}px;top:${at.y + oy}px"></button>`;
     }).join("");
     box.querySelectorAll("[data-handle]").forEach(h => {
       h.onpointerdown = e => {
         e.preventDefault(); e.stopPropagation(); try { h.setPointerCapture(e.pointerId); } catch {}
         snapshot();
-        const n = h.dataset.handle, i = a.sk.at[n];
         let last = [e.clientX, e.clientY];
         h.onpointermove = ev => {
           const dx = ev.clientX - last[0], dy = ev.clientY - last[1]; last = [ev.clientX, ev.clientY];
-          if (n === "head") {   // turn about its own upright, nod about its own side axis
-            a.sk.q[i] = qmul(qmul(a.sk.q[i], axisQ([0, 1, 0], -dx * 0.01)), axisQ([1, 0, 0], dy * 0.01));
-          } else {
-            const W = world(a.sk), at = view.project(W[i].t, a.i), mv = view.unproject(dx, dy, at.depth, a.i);
-            reach(a.sk, ...LIMBS[n], W[i].t.map((c, k) => c + mv[k]));
-          }
+          dragHandle(a, h.dataset.handle, dx, dy);
           posed(a); draw();
         };
         h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; };
       };
     });
   };
-  const show = () => {
-    const a = actors[sel];
-    $("#lbTitle").textContent = who.length > 1 ? `${who[0].first} and ${who[1].first} in the photo studio` : `${who[0].first} in the photo studio`;
-    view?.close(); view = null;
-    const err = actors.map(x => x.err).find(Boolean);
-    $("#lbStages").innerHTML = `<div class="f3d-big"><div class="f3d-big-cv"><canvas id="f3dStudioCv" width="264" height="320" tabindex="0" aria-label="The photo studio. Drag to turn the view, or drag a handle to pose."></canvas>`
-      + `<div id="f3dStudioHandles" class="f3d-handles"></div>`
-      + (waiting ? `<div class="f3d-big-wait" id="f3dStudioWait" aria-hidden="true">Getting them ready…</div>` : "") + `</div>`
-      + `<div class="f3d-big-side">`
-      + (who.length > 1 ? `<div class="f3d-big-sec"><span class="f3d-glabel" id="f3dStudioWho">Posing</span><div class="chips" role="group" aria-labelledby="f3dStudioWho">`
-        + who.map((x, i) => `<button type="button" class="chip-btn${i === sel ? " on" : ""}" data-studio-pick="${i}" aria-pressed="${i === sel}">${esc(x.first)}</button>`).join("") + `</div></div>` : "")
-      + (a.stage?.stances?.length > 1 ? `<label class="f3d-big-stance">Body pose <select id="f3dStudioPose"${a.busy ? " disabled" : ""}>`
-        + a.stage.stances.map(k => `<option value="${esc(k)}"${k === (a.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("") + `</select></label>` : "")
-      + (d.expressions && Object.keys(d.expressions).length ? `<label class="f3d-big-stance">Expression <select id="f3dStudioExpr">`
-        + F3D_EXPRESSIONS.filter(([k]) => !k || d.expressions[k]).map(([k, t]) => `<option value="${k}"${k === a.expr ? " selected" : ""}>${t}</option>`).join("") + `</select></label>` : "")
-      + `<label class="f3d-big-stance">Turn <input type="range" id="f3dStudioTurn" min="-180" max="180" step="5" value="${Math.round((places[sel].turn || 0) * 180 / Math.PI)}"></label>`
-      + `<div class="f3d-big-tools"><button type="button" class="btn small" id="f3dStudioMove" aria-pressed="${moving}" title="Drag the picture to move them around the floor">Move</button>`
-      + `<button type="button" class="btn small" id="f3dStudioReset" title="Back to the body pose's start">Reset pose</button>`
-      + `<button type="button" class="btn small" id="f3dStudioUndo" title="Undo the last change (Ctrl+Z)"${history.length ? "" : " disabled"}>Undo</button></div>`
-      + `<p class="hint" style="margin:0">${moving ? "Drag the picture to move them around the floor." : "Drag a handle to pose their head, hands or feet. Drag elsewhere to turn the view."}</p>`
-      + (err ? `<p class="hint" role="alert" style="margin:0">${esc(err)}</p>` : "")
-      + `<div class="f3d-big-tools"><button type="button" class="btn small sq" data-studio-zoom="1" aria-label="Zoom in" title="Zoom in (+)">＋</button><button type="button" class="btn small sq" data-studio-zoom="-1" aria-label="Zoom out" title="Zoom out (−)">－</button>`
-      + `<button type="button" class="btn small" id="f3dStudioFront">Face the front</button></div>`
-      + `<div class="f3d-big-end"><button type="button" class="btn small" id="f3dStudioSave" title="Save this picture in your Downloads folder">Save picture</button></div></div></div>`;
-    const cv = $("#f3dStudioCv"), ready = actors.filter(x => x.stage);
-    if (ready.length) {
-      view = f3dView(cv, ready[0].stage, null, () => $("#f3dStudioWait")?.remove(), {whole: true, roomy: true, actors: ready.slice(1).map(x => x.stage), places: ready.map(x => places[x.i])});
-      // (the view counts its Sims in the order given: the first ready one is 0)
-      ready.forEach((x, k) => { x.slot = k; });
-      if (view) {
-        const pa = view.poseActor, pr = view.project, un = view.unproject, ex = view.express;
-        view.poseActor = (i, b) => pa(actors[i].slot, b);
-        view.project = (p, i) => pr(p, actors[i].slot);
-        view.unproject = (dx, dy, depth, i) => un(dx, dy, depth, i === undefined ? undefined : actors[i].slot);
-        view.express = (pose, i) => ex(pose, actors[i].slot);
-        ready.forEach(x => { posed(x); if (x.expr) view.express(d.expressions[x.expr] || null, x.i); });
-      }
+  // -- two Sims together: the chosen Sim (the game's first part) and the other one
+  const pairsFor = (a, b) => (a?.stage?.pairs || []).filter(([k, , , r]) => r.includes("a") && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
+  const couplesFor = (a, b) => (a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
+  const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+  const frameReader = anim => {   // face3d.anim_frames: every bone's place in the room, ANIM_FPS frames a second
+    const data = new Float32Array(bytes(anim.data)), nb = anim.bones.length;
+    const morph = anim.morph && {names: anim.morph.names, data: new Float32Array(bytes(anim.morph.data))};
+    return {fps: anim.fps, frames: anim.frames, bonesAt: at => {
+      const f0 = Math.floor(at) % anim.frames, f1 = (f0 + 1) % anim.frames, w = at - Math.floor(at), bones = [];
+      anim.bones.forEach((b, k) => {
+        const o = 7 * (f0 * nb + k), p = 7 * (f1 * nb + k);
+        const dt = data[o] * data[p] + data[o + 1] * data[p + 1] + data[o + 2] * data[p + 2] + data[o + 3] * data[p + 3], sg = dt < 0 ? -1 : 1;
+        const q = [0, 1, 2, 3].map(c => data[o + c] * (1 - w) + sg * data[p + c] * w), len = Math.hypot(...q) || 1;
+        bones[b] = {q: q.map(c => c / len), t: [4, 5, 6].map(c => data[o + c] * (1 - w) + data[p + c] * w)};
+      });
+      return bones;
+    }, faceAt: at => {
+      if (!morph) return null;
+      const f0 = Math.floor(at) % anim.frames, f1 = (f0 + 1) % anim.frames, w = at - Math.floor(at), k = morph.names.length, out = {};
+      morph.names.forEach((nm, j) => { out[nm] = morph.data[f0 * k + j] * (1 - w) + morph.data[f1 * k + j] * w; });
+      return out;
+    }};
+  };
+  const stopPlay = () => {
+    if (!playing) return;
+    cancelAnimationFrame(playing.raf);
+    const was = playing; playing = null;
+    for (const x of was.who) { posed(x); view?.express(d.expressions?.[x.expr] || null, x.i); }
+  };
+  const playPair = async key => {
+    stopPlay(); playErr = "";
+    const A = actors[sel], B = actors[other], info = pairsFor(A, B).find(p => p[0] === key);
+    if (!info || !view) return;
+    const was = places.map(p => ({...p}));
+    snapshot();
+    A.busy = B.busy = true; show();
+    try {
+      const [ra, rb] = await Promise.all([d.fetchSim(A.sim.guid, `&body=whole&anim=pair-${key}-a`), d.fetchSim(B.sim.guid, `&body=whole&anim=pair-${key}-b`)]);
+      const bad = [ra, rb].find(r => r?.error || !r?.face?.anim);
+      if (bad) throw new Error(bad.error || "the animation couldn't be read");
+      // where the second Sim stands: facing the first that far in front of them, or (made in one space) on the same spot
+      const pa = places[A.i], t = pa.turn || 0;
+      Object.assign(places[B.i], info[2] === "shared" ? {...pa} : {x: pa.x - info[2] * Math.sin(t), y: pa.y + info[2] * Math.cos(t), turn: t + Math.PI});
+      A.busy = B.busy = false;
+      if (closed) return;
+      show();
+      const runs = [[A, frameReader(ra.face.anim)], [B, frameReader(rb.face.anim)]], t0 = performance.now();
+      const me = playing = {who: [A, B], raf: 0};
+      place();   // (no handles while it plays; Stop on, posing off)
+      $("#f3dStudioStop") && ($("#f3dStudioStop").disabled = false);
+      $("#f3dStudioPlay") && ($("#f3dStudioPlay").textContent = "Play again");
+      ["#f3dStudioPose", "#f3dStudioHands", "#f3dStudioCouple", "#f3dStudioTurn", "#f3dStudioMove", "#f3dStudioReset"].forEach(id => { const el = $(id); if (el) el.disabled = true; });
+      const hint = $(".f3d-studio .f3d-sec .hint"); if (hint) hint.textContent = "Stop the animation to pose them again.";
+      const tick = now => {
+        if (playing !== me || closed || !view) return;
+        for (const [x, r] of runs) {
+          const at = ((now - t0) * r.fps / 1000) % r.frames;
+          const face = r.faceAt(at);
+          if (face) view.express(face, x.i);
+          view.poseActor(x.i, r.bonesAt(at));
+        }
+        view.draw(yaw, 0, zoom, lift);
+        me.raf = requestAnimationFrame(tick);
+      };
+      me.raf = requestAnimationFrame(tick);
+    } catch (e) {
+      places.forEach((p, i) => Object.assign(p, was[i]));
+      A.busy = B.busy = false;
+      playErr = `Couldn't play that: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`;
+      show();
     }
-    draw();
-    $("#lbStages").querySelectorAll("[data-studio-pick]").forEach(b => b.onclick = () => { sel = +b.dataset.studioPick; show(); });
-    $("#f3dStudioPose") && ($("#f3dStudioPose").onchange = async e => {
-      snapshot();
-      const x = actors[sel]; x.stance = e.target.value === "stand" ? "" : e.target.value;
-      x.busy = true; show(); await load(x); if (!closed) show();
-    });
-    $("#f3dStudioExpr") && ($("#f3dStudioExpr").onchange = e => { snapshot(); const x = actors[sel]; x.expr = e.target.value; view?.express(d.expressions[x.expr] || null, x.i); draw(); });
-    // (one snapshot per turn: when the slider is taken hold of, or a key starts a turn)
-    let turning = false;
-    $("#f3dStudioTurn").oninput = e => { if (!turning) { snapshot(); turning = true; } places[sel].turn = +e.target.value * Math.PI / 180; draw(); };
-    $("#f3dStudioTurn").onchange = () => { turning = false; };
-    $("#f3dStudioMove").onclick = () => { moving = !moving; show(); };
-    $("#f3dStudioReset").onclick = () => { const x = actors[sel]; if (x.start) { snapshot(); x.sk = skeleton(x.start); posed(x); draw(); } };
-    $("#f3dStudioUndo").onclick = undo;
-    $("#f3dStudioFront").onclick = () => { yaw = 0; zoom = 1; lift = 0; draw(); };
-    $("#lbStages").querySelectorAll("[data-studio-zoom]").forEach(b => b.onclick = () => { zoom = Math.max(0.6, Math.min(6, zoom * (+b.dataset.studioZoom > 0 ? 1.15 : 1 / 1.15))); draw(); });
-    $("#f3dStudioSave").onclick = () => cv.toBlob(blob => {
+  };
+  const couplePose = async key => {
+    stopPlay(); snapshot();
+    const A = actors[sel], B = actors[other];
+    coupleKey = key;
+    A.stance = key ? `c-${key}-a` : ""; B.stance = key ? `c-${key}-b` : "";
+    if (key) Object.assign(places[B.i], places[A.i]);   // (the game's couple portraits are made in one space)
+    else Object.assign(places[B.i], {x: places[A.i].x - gap, y: places[A.i].y, turn: places[A.i].turn});
+    A.busy = B.busy = true; show();
+    await load(A); await load(B);
+    if (!closed) show();
+  };
+  const backdropOf = () => (F3D_BACKDROPS.find(b => b[0] === backdrop) || F3D_BACKDROPS[0])[2];
+  const save = () => {
+    const cv = $("#f3dStudioCv"), out = document.createElement("canvas");
+    out.width = cv.width; out.height = cv.height;
+    const c = out.getContext("2d"), g = c.createLinearGradient(0, 0, 0, out.height);
+    for (const [at, col] of backdropOf()) g.addColorStop(at, col);
+    c.fillStyle = g; c.fillRect(0, 0, out.width, out.height);
+    c.drawImage(cv, 0, 0);
+    out.toBlob(blob => {
       const l = document.createElement("a");
       l.href = URL.createObjectURL(blob);
       l.download = `${$("#lbTitle").textContent}.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
@@ -7436,6 +7587,96 @@ function f3dStudio(d, who) {
       setTimeout(() => URL.revokeObjectURL(l.href), 4000);
       toast("Saved to your Downloads folder");
     });
+  };
+  const sec = (id, title, body) => body ? `<section class="f3d-sec" aria-labelledby="${id}"><h4 class="f3d-glabel" id="${id}">${title}</h4>${body}</section>` : "";
+  const field = (label, control) => `<label class="f3d-field"><span>${label}</span>${control}</label>`;
+  const show = () => {
+    const a = actors[sel], b = actors[other], names = who.map(x => x.first);
+    $("#lbTitle").textContent = n === 1 ? `${names[0]} in the photo studio` : n === 2 ? `${names[0]} and ${names[1]} in the photo studio`
+      : `${names.slice(0, -1).join(", ")} and ${names[n - 1]} in the photo studio`;
+    view?.close(); view = null; if (playing) { cancelAnimationFrame(playing.raf); playing = null; }
+    const err = actors.map(x => x.err).find(Boolean) || playErr;
+    const pairs = n > 1 && sel !== other ? pairsFor(a, b) : [], couples = n > 1 && sel !== other ? couplesFor(a, b) : [];
+    const busy = actors.some(x => x.busy);
+    $("#lbStages").innerHTML = `<div class="f3d-big f3d-studio"><div class="f3d-big-cv"><canvas id="f3dStudioCv" width="264" height="320" tabindex="0" style="background:${f3dBackdropCss(backdropOf())}" aria-label="The photo studio. Drag to turn the view, or drag a handle to pose."></canvas>`
+      + `<div id="f3dStudioHandles" class="f3d-handles"></div>`
+      + (waiting ? `<div class="f3d-big-wait" id="f3dStudioWait" aria-hidden="true">Getting them ready${n > 2 ? ` (${ready} of ${n})` : ""}…</div>` : "") + `</div>`
+      + `<div class="f3d-big-side">`
+      + (n > 1 ? sec("f3dStudioWho", "Posing", `<div class="chips" role="group" aria-labelledby="f3dStudioWho">`
+        + who.map((x, i) => `<button type="button" class="chip-btn${i === sel ? " on" : ""}" data-studio-pick="${i}" aria-pressed="${i === sel}">${esc(x.first)}</button>`).join("") + `</div>`) : "")
+      + sec("f3dStudioPoseH", "Pose",
+          (a.stage?.stances?.length > 1 ? field("Body pose", `<select id="f3dStudioPose"${a.busy || playing ? " disabled" : ""}>`
+            + (coupleKey ? `<option value="" selected>Couple pose</option>` : "")
+            + a.stage.stances.map(k => `<option value="${esc(k)}"${!coupleKey && k === (a.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("") + `</select>`) : "")
+          + (d.expressions && Object.keys(d.expressions).length ? field("Expression", `<select id="f3dStudioExpr">`
+            + F3D_EXPRESSIONS.filter(([k]) => !k || d.expressions[k]).map(([k, t]) => `<option value="${k}"${k === a.expr ? " selected" : ""}>${t}</option>`).join("") + `</select>`) : "")
+          + field("Hands", `<select id="f3dStudioHands"${playing ? " disabled" : ""}>${F3D_HANDS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select>`)
+          + `<div class="f3d-seg" role="group" aria-label="Points to drag">${SETS.map(([k, t]) => `<button type="button" class="chip-btn${points === k ? " on" : ""}" data-studio-points="${k}" aria-pressed="${points === k}">${t}</button>`).join("")}</div>`
+          + `<p class="hint">${moving ? "Drag the picture to move them around the floor." : playing ? "Stop the animation to pose them again." : "Drag a round handle to pose. Drag elsewhere to turn the view."}</p>`)
+      + (n > 1 ? sec("f3dStudioTogether", "Together",
+          (n > 2 ? field("With", `<select id="f3dStudioOther">${who.map((x, i) => i === sel ? "" : `<option value="${i}"${i === other ? " selected" : ""}>${esc(x.first)}</option>`).join("")}</select>`) : "")
+          + (pairs.length ? field("Interaction", `<select id="f3dStudioPair"${busy ? " disabled" : ""}><option value="">Choose one</option>${pairs.map(([k, t]) => `<option value="${k}"${k === pairKey ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`)
+            + `<div class="f3d-big-tools"><button type="button" class="btn small primary" id="f3dStudioPlay"${pairKey && !busy ? "" : " disabled"}>${playing ? "Play again" : "Play"}</button>`
+            + `<button type="button" class="btn small" id="f3dStudioStop"${playing ? "" : " disabled"}>Stop</button></div>`
+            : `<p class="hint">Interactions are for teens and older.</p>`)
+          + (couples.length ? field("Couple pose", `<select id="f3dStudioCouple"${busy || playing ? " disabled" : ""}><option value="">None</option>${couples.map(([k, t]) => `<option value="${k}"${k === coupleKey ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`) : "")) : "")
+      + sec("f3dStudioScene", "Scene", field("Background", `<select id="f3dStudioBg">${F3D_BACKDROPS.map(([k, t]) => `<option value="${k}"${k === backdrop ? " selected" : ""}>${t}</option>`).join("")}</select>`))
+      + sec("f3dStudioPlace", "Place and view",
+          field("Turn", `<input type="range" id="f3dStudioTurn" min="-180" max="180" step="5" value="${Math.round(((places[sel].turn || 0) / deg + 540) % 360 - 180)}"${playing ? " disabled" : ""}>`)
+          + `<div class="f3d-big-tools"><button type="button" class="btn small" id="f3dStudioMove" aria-pressed="${moving}" title="Drag the picture to move them around the floor"${playing ? " disabled" : ""}>Move</button>`
+          + `<button type="button" class="btn small sq" data-studio-zoom="1" aria-label="Zoom in" title="Zoom in (+)">＋</button><button type="button" class="btn small sq" data-studio-zoom="-1" aria-label="Zoom out" title="Zoom out (−)">－</button>`
+          + `<button type="button" class="btn small" id="f3dStudioFront">Face the front</button></div>`)
+      + (err ? `<p class="hint" role="alert" style="margin:0">${esc(err)}</p>` : "")
+      + `<div class="f3d-big-end"><div class="f3d-big-tools"><button type="button" class="btn small" id="f3dStudioUndo" title="Undo the last change (Ctrl+Z)"${history.length ? "" : " disabled"}>Undo</button>`
+      + `<button type="button" class="btn small" id="f3dStudioReset" title="Back to the body pose's start"${playing ? " disabled" : ""}>Reset pose</button></div>`
+      + `<button type="button" class="btn small primary" id="f3dStudioSave" title="Save this picture in your Downloads folder">Save picture</button></div></div></div>`;
+    const cv = $("#f3dStudioCv"), have = actors.filter(x => x.stage);
+    actors.forEach(x => { x.slot = undefined; });
+    if (have.length) {
+      view = f3dView(cv, have[0].stage, null, () => $("#f3dStudioWait")?.remove(), {whole: true, roomy: true, clear: true, actors: have.slice(1).map(x => x.stage), places: have.map(x => places[x.i])});
+      // (the view counts its Sims in the order given: the first ready one is 0)
+      have.forEach((x, k) => { x.slot = k; });
+      if (view) {
+        const pa = view.poseActor, pr = view.project, un = view.unproject, ex = view.express;
+        view.poseActor = (i, bb) => pa(actors[i].slot, bb);
+        view.project = (p, i) => pr(p, actors[i].slot);
+        view.unproject = (dx, dy, depth, i) => un(dx, dy, depth, i === undefined ? undefined : actors[i].slot);
+        view.express = (pose, i) => ex(pose, actors[i].slot);
+        have.forEach(x => { posed(x); if (x.expr) view.express(d.expressions[x.expr] || null, x.i); });
+      }
+    }
+    draw();
+    const lb = $("#lbStages");
+    lb.querySelectorAll("[data-studio-pick]").forEach(btn => btn.onclick = () => {
+      sel = +btn.dataset.studioPick;
+      if (other === sel) other = (sel + 1) % n;
+      show();
+    });
+    lb.querySelectorAll("[data-studio-points]").forEach(btn => btn.onclick = () => { points = btn.dataset.studioPoints; show(); });
+    $("#f3dStudioPose") && ($("#f3dStudioPose").onchange = async e => {
+      snapshot(); stopPlay();
+      const x = actors[sel]; x.stance = e.target.value === "stand" ? "" : e.target.value;
+      if (coupleKey) { coupleKey = ""; }
+      x.busy = true; show(); await load(x); if (!closed) show();
+    });
+    $("#f3dStudioExpr") && ($("#f3dStudioExpr").onchange = e => { snapshot(); const x = actors[sel]; x.expr = e.target.value; view?.express(d.expressions[x.expr] || null, x.i); draw(); });
+    $("#f3dStudioHands").onchange = e => { const x = actors[sel]; if (!x.sk) return; snapshot(); handShape(x, e.target.value); posed(x); draw(); };
+    $("#f3dStudioOther") && ($("#f3dStudioOther").onchange = e => { other = +e.target.value; show(); });
+    $("#f3dStudioPair") && ($("#f3dStudioPair").onchange = e => { pairKey = e.target.value; if (pairKey) playPair(pairKey); else { stopPlay(); show(); } });
+    $("#f3dStudioPlay") && ($("#f3dStudioPlay").onclick = () => pairKey && playPair(pairKey));
+    $("#f3dStudioStop") && ($("#f3dStudioStop").onclick = () => { stopPlay(); show(); });
+    $("#f3dStudioCouple") && ($("#f3dStudioCouple").onchange = e => couplePose(e.target.value));
+    $("#f3dStudioBg").onchange = e => { backdrop = e.target.value; store.set("f3dBackdrop", backdrop); cv.style.background = f3dBackdropCss(backdropOf()); };
+    // (one snapshot per turn: when the slider is taken hold of)
+    let turning = false;
+    $("#f3dStudioTurn").oninput = e => { if (!turning) { snapshot(); turning = true; } places[sel].turn = +e.target.value * deg; draw(); };
+    $("#f3dStudioTurn").onchange = () => { turning = false; };
+    $("#f3dStudioMove").onclick = () => { moving = !moving; show(); };
+    $("#f3dStudioReset").onclick = () => { const x = actors[sel]; if (x.start) { snapshot(); x.sk = skeleton(x.start); posed(x); draw(); } };
+    $("#f3dStudioUndo").onclick = undo;
+    $("#f3dStudioFront").onclick = () => { yaw = 0; zoom = 1; lift = 0; draw(); };
+    lb.querySelectorAll("[data-studio-zoom]").forEach(btn => btn.onclick = () => { zoom = Math.max(0.6, Math.min(6, zoom * (+btn.dataset.studioZoom > 0 ? 1.15 : 1 / 1.15))); draw(); });
+    $("#f3dStudioSave").onclick = save;
     // dragging the picture: turns the view and moves along it, or (Move) moves the chosen Sim around the floor
     let drag = null;
     cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; try { cv.setPointerCapture(e.pointerId); } catch {} if (moving) snapshot(); };
@@ -7455,19 +7696,19 @@ function f3dStudio(d, who) {
         yaw = f3dWrap(yaw + dx * 0.008);
         lift += dy * ((view.range?.[1] ?? 1) - (view.range?.[0] ?? 0)) / (cv.clientHeight || 320) / zoom;
       }
-      draw();
+      if (!playing) draw(); else place();
     };
     cv.onpointerup = cv.onpointercancel = () => { drag = null; };
-    cv.onwheel = e => { e.preventDefault(); zoom = Math.max(0.6, Math.min(6, zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))); draw(); };
+    cv.onwheel = e => { e.preventDefault(); zoom = Math.max(0.6, Math.min(6, zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))); if (!playing) draw(); };
   };
-  $("#lbNote").textContent = "Drag a handle to pose a Sim's head, hands or feet; Move moves them around the floor, and Turn turns them. Undo (Ctrl+Z) steps back one change at a time. Drag elsewhere to turn the view, and scroll to zoom. Save picture keeps it in your Downloads folder.";
+  $("#lbNote").textContent = "Drag the round handles to pose: Whole body adds the chest, hips, shoulders, elbows and knees, and Fingers each finger. With two or more Sims, Together plays the game's own interactions between them. Undo (Ctrl+Z) steps back one change at a time; Save picture keeps the picture, background included, in your Downloads folder.";
   const keys = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.target.matches("input[type=text], textarea")) { e.preventDefault(); undo(); } };
   $("#lightbox").addEventListener("keydown", keys);
-  lbCleanup = () => { closed = true; view?.close(); view = null; $("#lightbox").removeEventListener("keydown", keys); };
+  lbCleanup = () => { closed = true; if (playing) cancelAnimationFrame(playing.raf); playing = null; view?.close(); view = null; $("#lightbox").removeEventListener("keydown", keys); };
   showLightbox();
   show();
   (async () => {
-    for (const a of actors) await load(a);
+    for (const a of actors) { await load(a); ready++; if (!closed && waiting) { const w = $("#f3dStudioWait"); if (w) w.textContent = `Getting them ready${n > 2 ? ` (${ready} of ${n})` : ""}…`; } }
     waiting = false;
     if (!closed) show();
   })();
@@ -7697,7 +7938,8 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   canvas.height = Math.round(canvas.width * 320 / 264);
   // Opaque (alpha: false), so hair edges softened by alpha-to-coverage never show the page through;
   // preserveDrawingBuffer so "Save as a picture" can copy it.
-  const gl = canvas.getContext("webgl", {antialias: true, alpha: false, preserveDrawingBuffer: true});
+  // (opts.clear: a see-through picture, the photo studio's background showing behind it)
+  const gl = canvas.getContext("webgl", {antialias: true, alpha: !!opts.clear, premultipliedAlpha: false, preserveDrawingBuffer: true});
   if (!gl) { canvas.replaceWith(Object.assign(document.createElement("p"), {className: "hint", textContent: "3D isn't available in this window."})); return null; }
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = gl.createProgram();
@@ -8022,7 +8264,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     if (gl.isContextLost()) return;
     // a dark backdrop, as the game's own portraits have: hair strands are drawn see-through at their edges, as
     // in the game, and over a light background the gaps between them showed as light streaks
-    gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.122, 0.137, 0.157, 1);
+    gl.viewport(0, 0, canvas.width, canvas.height); if (opts.clear) gl.clearColor(0, 0, 0, 0); else gl.clearColor(0.122, 0.137, 0.157, 1);
     gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniform4fv(loc.frame, [cx, cz + lift, s * zoom, canvas.width / canvas.height]);
     view.camera = {cx, cz: cz + lift, s: s * zoom, asp: canvas.width / canvas.height, dist: look.dist || 3.3868, yaw, tilt};
@@ -8059,7 +8301,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       if (done < pt.count) {
         // (a mesh sent without the split: blended, cut at half transparency)
         const layers = pt.layers?.length ? pt.layers : [[done, pt.count - done, pt.solid == null ? 127 : 0]];
-        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);   // (see-through hair over a background keeps its own transparency)
         gl.uniform1f(loc.blend, 1.0);
         gl.enable(gl.CULL_FACE);
         // Blended layers don't hide what's drawn after them (the game's sim materials don't write depth for a
@@ -8093,7 +8335,8 @@ function f3dBig(d, A, B, key) {
   F3D_LOOK = d.portrait?.lights?.length ? d.portrait : F3D_GAME_LOOK;
   const kid = d.sex === "f" ? "daughter" : "son";
   const items = [];
-  (d.parents || []).forEach((p, i) => p && items.push({key: "p" + i, label: [A, B][i].first, title: `${[A, B][i].first}, ${p.pet ? "as the game saved them" : "from their saved face"}`, stage: p}));
+  const people = d.who || [A, B];   // (3D faces: everyone shown, a whole household too)
+  (d.parents || []).forEach((p, i) => p && items.push({key: "p" + i, label: people[i].first, title: `${people[i].first}, ${p.pet ? "as the game saved them" : "from their saved face"}`, stage: p}));
   d.stages.forEach((s, i) => items.push({key: "k" + i, label: s.age, title: `${A.first} and ${B.first}'s ${kid} as ${aAge(s.age)}`, stage: s}));
   (d.twin?.stages || []).forEach((s, i) => items.push({key: "t" + i, label: `Twin · ${s.age}`, title: `${A.first} and ${B.first}'s possible twin as ${aAge(s.age)}`, stage: s}));
   let cur = Math.max(0, items.findIndex(x => x.key === key));
@@ -8135,7 +8378,7 @@ function f3dBig(d, A, B, key) {
       : hair ? "their own hairstyle, as the game saved it (the outfit is one picked from the game's)"
       : it.stage.body ? "a hairstyle and outfit picked from the game's (theirs couldn't be read)" : "";
   };
-  const colours = it => it.stage.pet ? `${petKind([A, B][+it.key[1]])}. Its own coat, as the game saved it` : [it.key[0] === "p" ? [genesText([A, B][+it.key[1]]), [A, B][+it.key[1]].age === "Elder" ? "hair grey with age" : ""].filter(Boolean).join(" · ")
+  const colours = it => it.stage.pet ? `${petKind(people[+it.key.slice(1)])}. Its own coat, as the game saved it` : [it.key[0] === "p" ? [genesText(people[+it.key.slice(1)]), people[+it.key.slice(1)].age === "Elder" ? "hair grey with age" : ""].filter(Boolean).join(" · ")
     : it.key[0] === "t" ? `${d.twin.hair} hair · ${f3dEye(d.twin.eyes)} eyes · ${(d.twin.skin_name || "tone " + d.twin.skin).toLowerCase()} skin`.replace(/^./, c => c.toUpperCase())
     : `${d.hair} hair · ${f3dEye(d.eyes)} eyes · ${(d.skin_name || "tone " + d.skin).toLowerCase()} skin`.replace(/^./, c => c.toUpperCase()),
     wears(it) ? "Wearing " + wears(it) : "",
@@ -8151,23 +8394,28 @@ function f3dBig(d, A, B, key) {
     const posed = whole ? (wholeData && {...stageOfPosed(it)}) : null;   // (the menus: the posed face's poses and animations)
     $("#lbStages").innerHTML = `<div class="f3d-big"><div class="f3d-big-cv"><canvas id="f3dBigCv" width="264" height="320" tabindex="0" aria-label="${esc(it.title)}. ${whole ? "Drag sideways or use the left and right arrow keys to turn, up and down to move along the body" : "Drag or use the arrow keys to turn"}, plus and minus to zoom."></canvas>`
       + `<div class="f3d-big-wait" id="f3dBigWait" aria-hidden="true">${whole ? "Loading the whole body…" : "Loading the face…"}</div></div>`
-      + `<div class="f3d-big-side"><div class="f3d-big-sec"><span class="f3d-glabel" id="f3dBigWho">Whose face</span><div class="chips" role="group" aria-labelledby="f3dBigWho">${items.map((x, i) => `<button type="button" class="chip-btn${i === cur ? " on" : ""}" data-f3d-pick="${i}" aria-pressed="${i === cur}">${esc(x.label)}</button>`).join("")}</div>`
-      + `<div class="f3d-big-tools f3d-big-steps"><button type="button" class="btn small" data-f3d-step="-1" aria-label="The face before" title="The face before (←)"${cur ? "" : " disabled"}>‹ Previous</button>`
-      + `<button type="button" class="btn small" data-f3d-step="1" aria-label="The next face" title="The next face (→)"${cur < items.length - 1 ? "" : " disabled"}>Next ›</button></div></div>`
-      + (colours(it) ? `<p class="f3d-big-looks">${esc(colours(it))}</p>` : "")
-      + `<div class="f3d-big-sec" role="group" aria-labelledby="f3dBigTurn"><span class="f3d-glabel" id="f3dBigTurn">Turn and zoom</span>`
+      + `<div class="f3d-big-side"><section class="f3d-sec" aria-labelledby="f3dBigWho"><h4 class="f3d-glabel" id="f3dBigWho">Who</h4>`
+      + (items.length > 1 ? `<div class="chips" role="group" aria-labelledby="f3dBigWho">${items.map((x, i) => `<button type="button" class="chip-btn${i === cur ? " on" : ""}" data-f3d-pick="${i}" aria-pressed="${i === cur}">${esc(x.label)}</button>`).join("")}</div>`
+        + `<div class="f3d-big-tools f3d-big-steps"><button type="button" class="btn small" data-f3d-step="-1" aria-label="The face before" title="The face before (←)"${cur ? "" : " disabled"}>‹ Previous</button>`
+        + `<button type="button" class="btn small" data-f3d-step="1" aria-label="The next face" title="The next face (→)"${cur < items.length - 1 ? "" : " disabled"}>Next ›</button></div>` : `<p class="hint"><b>${esc(items[0]?.label || "")}</b></p>`)
+      + (colours(it) ? `<p class="f3d-big-looks">${esc(colours(it))}</p>` : "") + `</section>`
+      + `<section class="f3d-sec" aria-labelledby="f3dBigTurn"><h4 class="f3d-glabel" id="f3dBigTurn">View</h4>`
+      + `<div class="f3d-seg" role="group" aria-label="How much to show"><button type="button" class="chip-btn${whole ? "" : " on"}" data-f3d-show="face" aria-pressed="${!whole}">Head and shoulders</button>`
+      + (d.fetchWhole ? `<button type="button" class="chip-btn${whole ? " on" : ""}" id="f3dWhole" data-f3d-show="whole" aria-pressed="${whole}" title="Show the whole Sim, head to toe"${wholeBusy ? " disabled" : ""}>Whole body</button>` : "") + `</div>`
       + `<div class="f3d-big-tools"><button type="button" class="btn small sq" data-f3d-zoom="1" aria-label="Zoom in" title="Zoom in (+)">＋</button><button type="button" class="btn small sq" data-f3d-zoom="-1" aria-label="Zoom out" title="Zoom out (−)">－</button>`
-      + `<button type="button" class="btn small" id="f3dBigReset">Face the front</button></div>`
-      + `<div class="f3d-big-tools"><button type="button" class="btn small" id="f3dSpin" aria-pressed="false" title="Turn the face slowly from side to side, as in Create-a-Sim">Turn slowly</button>`
-      + (d.fetchWhole ? `<button type="button" class="btn small" id="f3dWhole" aria-pressed="${whole}" title="Show the whole Sim, head to toe"${wholeBusy ? " disabled" : ""}>Whole body</button>` : "") + `</div>`
-      + (whole && posed?.stances?.length > 1 ? `<label class="f3d-big-stance">Body pose <select id="f3dStance"${wholeBusy || animKey ? " disabled" : ""}${animKey ? ' title="Choose None under Animation to pick a pose"' : ""}>`
-        + posed.stances.map(k => `<option value="${esc(k)}"${k === (posed.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("") + `</select></label>` : "")
-      + (stage?.pet ? "" : `<label class="f3d-big-stance">Face animation <select id="f3dFaceAnim"><option value="">None</option>`
-        + F3D_FACE_ANIMS.map(([k, t]) => `<option value="${k}"${k === faceKey ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select></label>`)
-      + (faceErr ? `<p class="hint" role="alert" style="margin:0">${esc(faceErr)}</p>` : "")
-      + (whole && posed?.anims?.length ? `<label class="f3d-big-stance">Animation <select id="f3dAnim"${animBusy ? " disabled" : ""}><option value="">None</option>`
-        + posed.anims.map(k => `<option value="${esc(k)}"${k === animKey ? " selected" : ""}>${esc(F3D_ANIMS[k] || k)}</option>`).join("") + `</select></label>` : "")
-      + (wholeErr ? `<p class="hint" role="alert" style="margin:0">${esc(wholeErr)}</p>` : whole ? `<p class="hint" style="margin:0">Drag up and down to move along the body.</p>` : "") + `</div>`
+      + `<button type="button" class="btn small" id="f3dBigReset">Face the front</button>`
+      + `<button type="button" class="btn small" id="f3dSpin" aria-pressed="false" title="Turn the face slowly from side to side, as in Create-a-Sim">Turn slowly</button></div>`
+      + (whole ? `<p class="hint">Drag up and down to move along the body.</p>` : "") + `</section>`
+      + ((whole && posed?.stances?.length > 1) || !stage?.pet || (whole && posed?.anims?.length) ? `<section class="f3d-sec" aria-labelledby="f3dBigMove"><h4 class="f3d-glabel" id="f3dBigMove">Pose and animate</h4>`
+        + (whole && posed?.stances?.length > 1 ? `<label class="f3d-field"><span>Body pose</span><select id="f3dStance"${wholeBusy || animKey ? " disabled" : ""}${animKey ? ' title="Choose None under Animation to pick a pose"' : ""}>`
+          + posed.stances.map(k => `<option value="${esc(k)}"${k === (posed.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("") + `</select></label>` : "")
+        + (whole && posed?.anims?.length ? `<label class="f3d-field"><span>Animation</span><select id="f3dAnim"${animBusy ? " disabled" : ""}><option value="">None</option>`
+          + posed.anims.map(k => `<option value="${esc(k)}"${k === animKey ? " selected" : ""}>${esc(F3D_ANIMS[k] || k)}</option>`).join("") + `</select></label>` : "")
+        + (stage?.pet ? "" : `<label class="f3d-field"><span>Face</span><select id="f3dFaceAnim"><option value="">Still</option>`
+          + F3D_FACE_ANIMS.map(([k, t]) => `<option value="${k}"${k === faceKey ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select></label>`)
+        + (!whole && d.fetchWhole ? `<p class="hint">Body poses and animations are in Whole body.</p>` : "")
+        + (faceErr ? `<p class="hint" role="alert">${esc(faceErr)}</p>` : "") + `</section>` : "")
+      + (wholeErr ? `<p class="hint" role="alert" style="margin:0">${esc(wholeErr)}</p>` : "")
       + `<div class="f3d-big-end">` + (ref ? `<p class="hint" style="margin:0">Real sizes is on: every face is drawn to the same scale.</p>` : "")
       + `<button type="button" class="btn small" id="f3dBigSave" title="Save this face as a picture in your Downloads folder">Save picture</button></div></div></div>`;
     const cv = $("#f3dBigCv");
@@ -8219,6 +8467,7 @@ function f3dBig(d, A, B, key) {
       zoom = 1; lift = 0; tilt = 0;
       loadWhole(stanceKey);
     });
+    $("#lbStages").querySelector('[data-f3d-show="face"]').onclick = () => { if (whole) $("#f3dWhole")?.click(); };
     $("#f3dStance") && ($("#f3dStance").onchange = e => loadWhole(e.target.value === "stand" ? "" : e.target.value));
     $("#f3dFaceAnim") && ($("#f3dFaceAnim").onchange = async e => {
       faceKey = e.target.value; faceErr = "";
@@ -10274,7 +10523,7 @@ function renderHelpPanel() {
     <p><b>Who they might take after</b> shows, for each likely look (hair and eye colour, with its chance), the relatives who share it: the couple's own children first, then the parents, half-brothers and sisters, grandparents, aunts and uncles. You see every life-stage picture the tracker has of them; click one to see it bigger. The game shapes each baby's face from both parents itself, so this is a family resemblance rather than a photo of the baby.</p>
     </section>
     <section class="help-topic"><h3>3D faces</h3>
-    <p>Click <b>3D faces</b> in the side bar (key F), or <b>See in 3D</b> on a Sim's page, to see any Sim, baby to elder, as the game saved them, with their own hairstyle and outfit when the game kept them. Pets are in the list too, with their own coats; in Whole body they can sit, lie down and play the game's pet animations. Drag a face to turn it, or open the <b>Bigger view</b> to turn and zoom it, play a face animation, or see them head to toe.</p>
+    <p>Click <b>3D faces</b> in the side bar (key F), or <b>See in 3D</b> on a Sim's page, to see any Sim, baby to elder, as the game saved them, with their own hairstyle and outfit when the game kept them. Pets are in the list too, with their own coats; in Whole body they can sit, lie down and play the game's pet animations. <b>Whole household</b> shows everyone in the Sim's household. In the <b>Photo studio</b>, drag the round handles to pose (Whole body adds the chest, hips, shoulders, elbows and knees, and Fingers each finger), pick a hand shape and a background, and with two or more Sims play the game's own interactions between them (a hug, a kiss, a chat, a slap, a fight and more) or a couple pose. Drag a face to turn it, or open the <b>Bigger view</b> to turn and zoom it, play a face animation, or see them head to toe.</p>
     <p>Pick a second Sim to see them side by side, or choose <b>Their children</b> to see one of their possible children at every age, made the way the game mixes two faces. <b>Show 3D faces</b> in the Baby planner opens the same view.</p>
     </section>
     <section class="help-topic"><h3>Find a partner</h3>

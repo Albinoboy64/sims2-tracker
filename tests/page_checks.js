@@ -2009,7 +2009,9 @@
                      studio: [["auskel", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["head", 0, 7, 0, 0, 0, 1, 0, 0, 1.6]]};
       const sims = data.sims.filter(s => s.age === "Adult").slice(0, 2);
       const asked = [];
-      const d = {expressions: {smile: {}}, fetchStudio: async (i, stance) => { asked.push([i, stance]); return {face: {...stage, stance: stance || "stand"}}; }};
+      const d = {expressions: {smile: {}}, fetchSim: async (guid, extra) => {
+        const stance = (extra.match(/stance=([\w-]+)/) || [])[1] || "";
+        asked.push([sims.findIndex(s => s.guid === guid), stance]); return {face: {...stage, stance: stance || "stand"}}; }};
       f3dStudio(d, sims);
       await until(() => !q("#f3dStudioWait") && q("#f3dStudioPose"), "the studio to be ready");
       eq(asked, [[0, ""], [1, ""]], "both Sims asked for, in Standing");

@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.75"
+VERSION = "7.76"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2208,7 +2208,8 @@ class Handler(BaseHTTPRequestHandler):
         if studio not in ("", "1") or (studio and whole != "whole"):
             return self._send(400, {"error": "bad request"})
         if outfit not in face3d.OUTFIT_CATS or pose not in [""] + face3d.HEAD_POSES or whole not in ("", "whole") \
-                or stance not in [""] + face3d.STANCE_KEYS + face3d.PET_STANCE_KEYS or anim not in [""] + face3d.ANIM_KEYS + face3d.PET_ANIM_KEYS \
+                or stance not in [""] + face3d.STANCE_KEYS + face3d.PET_STANCE_KEYS + face3d.COUPLE_STANCE_KEYS \
+                or anim not in [""] + face3d.ANIM_KEYS + face3d.PET_ANIM_KEYS + face3d.PAIR_ANIM_KEYS \
                 or (anim and whole != "whole"):
             return self._send(400, {"error": "bad request"})
         hood_dir = self.watcher.hood_path(hood)

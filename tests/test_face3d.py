@@ -933,6 +933,30 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
         self.assertTrue(all(re.fullmatch(r"[a-z\-]{1,30}", k) for k in keys), "keys fit the server's address")
 
+    def test_hair_follows_the_head_in_whole_body(self):
+        # 7.76: long hair weighted to the skeleton's hair bones (60-64) flicked out at the shoulders in Whole body:
+        # their weight goes to the head (7), for Sims; a pet's bone numbers mean other bones and are left alone
+        class M:
+            _g = {"joints": [None] * 65}
+        w = [[(62, 0.6), (7, 0.4)], [(6, 1.0)], [(60, 0.5), (64, 0.5)]]
+        self.assertEqual(face3d.held_hair(M, w), [[(7, 1.0)], [(6, 1.0)], [(7, 1.0)]])
+        class Pet(M):
+            pet = True
+        self.assertEqual(face3d.held_hair(Pet, w), w)
+
+    def test_two_sims_animations_listed_and_trimmed(self):
+        # 7.76: each pair is two halves played as animations, standing face to face or (made in one space) on one spot
+        self.assertEqual(len(face3d.PAIR_ANIM_KEYS), 2 * len(face3d.PAIRS))
+        for key, label, dist, a, b, *window in face3d.PAIRS:
+            self.assertTrue(dist == "shared" or 0.3 <= dist <= 1.0, key)
+            self.assertTrue(a.startswith("a2a-") and b.startswith("a2a-"), key)
+        self.assertEqual(face3d.COUPLE_STANCE_KEYS[:2], ["c-armonshoulder-a", "c-armonshoulder-b"])
+        an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x11, [(0, 0.0), (1000, 1.0)])])],
+                                         ticks=1000))
+        cut = face3d.trimmed_anim(an, 0.5, 1.0)
+        self.assertLess(abs(cut["ticks"] - 467), 40, "the second half, sampled 30 times a second")
+        self.assertAlmostEqual(face3d._key_at(cut["bones"]["root_trans"]["pos"][2], 0), 0.5, places=5)
+
     def test_a_pets_coat_read_from_its_material(self):
         # 7.75: a pet's material (SimSkin) names its coat's colours, masks and amounts; values are scene-graph strings,
         # so the long composite name has a 2-byte length

@@ -2020,6 +2020,9 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None):
             continue   # (only a limb the animation gives a target: else its own keys, or its rest, stand)
         if weight and anim["ik"].get(weight) is not None and _key_at(anim["ik"][weight], tick) < 0.5:
             continue   # this hand isn't held by its target now
+        held = weight and weight.replace("control0", "control1")
+        if held and anim["ik"].get(held) is not None and _key_at(anim["ik"][held], tick) >= 0.5:
+            continue   # (7.76) held by its second target (on the other Sim or an object): the arm's own keys stand
         gq, gt = where(goal)
         if "hand" in goal:
             # the hand takes its target's turn as it is: the target's own, then its "...rot" node's (-90 degrees about
@@ -2122,6 +2125,30 @@ def seam_weld(mesh, head):
     return out
 
 
+# A Sim skeleton's hair bones (c_, f_, r_, l_ and b_hair, the same numbers at every age; children of the head's
+# "head_grip"). The game moves them with the hair's own motion each frame; at the skeleton's rest they point
+# outwards, so long hair weighted to them flicked out at the shoulders in Whole body (7.76). Their weight goes to
+# the head instead: the hair keeps its own shape and follows the head, as it does in the head view.
+HAIR_BONES, HEAD_BONE = frozenset((60, 61, 62, 63, 64)), 7
+
+
+def held_hair(mesh, weights):
+    """weights with any weight on a hair bone (HAIR_BONES) moved to the head, for a Sim's mesh that has the head's
+    bind pose; a pet's (mesh.pet: its own skeleton numbers its bones differently) is left as it is."""
+    if getattr(mesh, "pet", False) or len(mesh._g.get("joints") or []) <= HEAD_BONE:
+        return weights
+    out = []
+    for ws in weights:
+        if any(b in HAIR_BONES for b, _ in ws):
+            merged = {}
+            for b, w in ws:
+                b = HEAD_BONE if b in HAIR_BONES else b
+                merged[b] = merged.get(b, 0.0) + w
+            ws = list(merged.items())
+        out.append(ws)
+    return out
+
+
 def pose_mesh(mesh, V, N, bones, weld=None):
     """V, N moved by the mesh's own bone weights to a pose ({bone number: (q, t)} in the room, pose_skeleton):
     each point goes into each of its bones' space by the mesh's bind pose, then out to where that bone is now,
@@ -2129,7 +2156,7 @@ def pose_mesh(mesh, V, N, bones, weld=None):
     sk = skin(mesh)
     if not sk:
         return V, N
-    weights = sk[0]
+    weights = held_hair(mesh, sk[0])
     if weld:   # (seam_weld)
         weights = [weld.get(i, w) for i, w in enumerate(weights)]
     joints = mesh._g["joints"]
@@ -2271,8 +2298,66 @@ def scaled_anim(anim, k):
     return dict(anim, bones=bones)
 
 
-def anim_plays(sk, anim):
-    """Does an animation play right on this skeleton all the way through (see ANIMS)?"""
+def trimmed_anim(anim, start, end):
+    """The part of an animation from start to end (fractions of its length), its keys sampled ANIM_FPS a second
+    from there, so it loops by itself."""
+    t0, t1 = anim["ticks"] * start, anim["ticks"] * end
+    n = max(2, int((t1 - t0) * ANIM_FPS / 1000))
+    times = [i * 1000 / ANIM_FPS for i in range(n)]
+
+    def cut(keys):
+        return [(t, _key_at(keys, t0 + t)) for t in times]
+    bones = {name: {kind: [cut(comp) for comp in comps] for kind, comps in ch.items()} for name, ch in anim["bones"].items()}
+    return dict(anim, ticks=int(times[-1]), bones=bones, ik={k: cut(v) for k, v in anim["ik"].items()},
+                morphs={k: cut(v) for k, v in anim.get("morphs", {}).items()})
+
+
+# Two Sims together (7.76): the game's paired social animations ("a2a-...", one for each Sim). key, label, how
+# they stand, the first Sim's animation, the second's. "face": each was made at its own spot facing forward, so the
+# second Sim stands that far (metres) in front of the first, facing them (worked out from where hands meet, or
+# the usual half a metre or so); "shared": made in one space, both stand on the same spot and the animations place
+# them. Teens and older only (the game's own pairs are for them; teens play the adults', scaled).
+PAIRS = [("chat", "Chat", 0.62, "a2a-soc-gossip-gossiper-accept", "a2a-soc-gossip-gossipee-accept"),
+         ("joke", "Tell a joke", 0.62, "a2a-insidejoke-accept-teller", "a2a-insidejoke-accept-listener"),
+         ("cheerup", "Cheer up", 0.56, "a2a-soc-cheerup-cheerer-accept", "a2a-soc-cheerup-cheeree-accept"),
+         ("apologise", "Apologise", 0.62, "a2a-soc-apologize-apologizer-standing", "a2a-soc-apologize-apologizee-standing"),
+         ("highfive", "High five", 0.56, "a2a-greethighfive-greet-greeter", "a2a-greethighfive-greet-greetee"),
+         ("hug", "Hug", 0.42, "a2a-soc-hugfriendly-hugger-accept", "a2a-soc-hugfriendly-huggee-accept"),
+         ("bighug", "Big hug", 0.42, "a2a-soc-hugsqueeze-hugger-accept", "a2a-soc-hugsqueeze-huggee-accept"),
+         ("romhug", "Romantic hug", 0.5, "a2a-soc-hugromantic-hugger-accept", "a2a-soc-hugromantic-huggee-accept"),
+         ("leaphug", "Leap into arms", 0.6, "a2a-soc-hugleapintoarms-hugger-accept", "a2a-soc-hugleapintoarms-huggee-accept"),
+         ("handkiss", "Kiss hand", 0.56, "a2a-soc-kisshand-kisser-accept", "a2a-soc-kisshand-kissee-accept-female"),
+         ("peck", "Peck on the lips", 0.45, "a2a-soc-kisspeck-kisser-accept", "a2a-soc-kisspeck-kissee-accept"),
+         ("kiss", "Romantic kiss", 0.5, "a2a-soc-kissromantic-kisser-accept", "a2a-soc-kissromantic-kissee-accept"),
+         ("makeout", "Make out", "shared", "a2a-soc-kissmakeout-kisser-loop1", "a2a-soc-kissmakeout-kissee-loop1"),
+         ("holdhands", "Hold hands", 0.56, "a2a-soc-flirtholdhands-flirter-accept", "a2a-soc-flirtholdhands-flirtee-accept"),
+         ("backrub", "Back rub", "shared", "a2a-soc-backrub-backrubber-loop1", "a2a-soc-backrub-backrubbee-loop1"),
+         ("tickle", "Tickle", 0.58, "a2a-soc-play-tickle-tickler-accept", "a2a-soc-play-tickle-ticklee-accept"),
+         ("slowdance", "Slow dance", 0.52, "a2a-closedance-sima-loop1", "a2a-closedance-simb-loop1"),
+         ("yell", "Yell at", 0.8, "a2a-react-yellat-yeller", "a2a-react-yellat-yellee"),
+         ("poke", "Poke", 0.56, "a2a-soc-fightpoke-fighter", "a2a-soc-fightpoke-fightee"),
+         ("shove", "Shove", 0.56, "a2a-soc-fightshove-shover", "a2a-soc-fightshove-shovee"),
+         ("slap", "Slap", 0.56, "a2a-soc-fight-slap-slapper", "a2a-soc-fight-slap-slappee"),
+         ("fight", "Start a fight", 0.56, "a2a-soc-fightattack-fighter-start", "a2a-soc-fightattack-fightee-start", (0.0, 0.62)),
+         ("headlock", "Headlock", "shared", "a2a-soc-fightattack-fighter-loopheadlock", "a2a-soc-fightattack-fightee-loopheadlock", (0.15, 0.8)),
+         ("pillow", "Pillow fight", 0.48, "a2a-pillowfight-fighter-loop1", "a2a-pillowfight-fightee-loop1")]
+# (a sixth value: the part of the loops played; the game's fight loops begin and end with both Sims sunk into its
+# cloud of dust, below the floor)
+PAIR_KEYS = [k for k, *_ in PAIRS]
+# Each Sim's half as an animation key ("pair-hug-a", "pair-hug-b"), played as ANIMS are
+PAIR_ANIMS = [("pair-%s-%s" % (p[0], r), p[1], [nm]) for p in PAIRS for r, nm in (("a", p[3]), ("b", p[4]))]
+PAIR_WINDOWS = {"pair-%s-%s" % (p[0], r): p[5] for p in PAIRS if len(p) > 5 for r in "ab"}
+PAIR_ANIM_KEYS = [k for k, _, _ in PAIR_ANIMS]
+# The game's photo poses for two (its couple portraits), made in one space: a body pose for each ("c-...-a", "-b")
+COUPLE_POSES = [("armonshoulder", "Arm round the shoulder"), ("armbehindback", "Arm behind the back"), ("bunnyears", "Bunny ears"),
+                ("kisscheek", "Kiss on the cheek"), ("kneelingarmonshoulder", "Kneeling together"), ("kneelingsquatbeside", "Crouching together")]
+COUPLE_STANCES = [("c-%s-%s" % (k, r), lab, ["a2a-couple-sim%s-portraitpose-%s" % (r, k)]) for k, lab in COUPLE_POSES for r in "ab"]
+COUPLE_STANCE_KEYS = [k for k, _, _ in COUPLE_STANCES]
+
+
+def anim_plays(sk, anim, roam=False):
+    """Does an animation play right on this skeleton all the way through (see ANIMS)? roam: it may move the Sim
+    about (two Sims' animations: one steps in to the other)."""
     num = {n: b["bone"] for n, b in sk.items()}
     hipname = "pelvis" if "pelvis" in num else "root_trans"
     if num.get(hipname) is None:
@@ -2281,14 +2366,14 @@ def anim_plays(sk, anim):
     start = None
     for f in range(0, frames + 1, max(1, frames // 40)):
         t = min(anim["ticks"], f * 1000 / ANIM_FPS)
-        if any(_key_at(anim["ik"][w], t) >= 0.5 for w in ("l_handcontrol1_a", "r_handcontrol1_a") if w in anim["ik"]):
-            return False
+        if not roam and any(_key_at(anim["ik"][w], t) >= 0.5 for w in ("l_handcontrol1_a", "r_handcontrol1_a") if w in anim["ik"]):
+            return False   # (two Sims' animations: a hand held by its second target follows its arm's own keys)
         bones = pose_skeleton(sk, anim, t)
         if not stance_reaches(sk, anim, bones, tick=t):
             return False
         hip = bones[num[hipname]][1]
         start = start or hip
-        if math.hypot(hip[0] - start[0], hip[1] - start[1]) > 0.35:
+        if not roam and math.hypot(hip[0] - start[0], hip[1] - start[1]) > 0.35:
             return False
     return True
 
@@ -2346,7 +2431,7 @@ def skin_json(mesh, used=None, weld=None):
     sk = skin(mesh)
     if not sk:
         return None
-    weights = sk[0]
+    weights = held_hair(mesh, sk[0])
     if weld:   # (seam_weld)
         weights = [weld.get(i, w) for i, w in enumerate(weights)]
     keep = used if used is not None else range(len(weights))
@@ -3356,6 +3441,7 @@ class Planner:
         use, found once (in the Sims3D packages, where expressions() finds the faces' animations)."""
         if self.__dict__.get("_bfiles") is None:
             want = {pat.format(a=a, s=x) + "_anim" for _, _, pats in STANCES + ANIMS for pat in pats for a in "pctae" for x in "fm"}
+            want |= {pat + "_anim" for _, _, pats in PAIR_ANIMS + COUPLE_STANCES for pat in pats}
             want |= {name + "_anim" for _, _, name in FACE_ANIMS}
             want |= {pat.format(l=x) + "_anim" for _, _, pats in PET_STANCES + PET_ANIMS for pat in pats for x in "dlfwk"}
             skels = set(SKELETONS.values()) | {x + "uskel_cres" for x in "dlfwk"}
@@ -3399,7 +3485,7 @@ class Planner:
         if ck not in cache:
             cache[ck] = None
             sk = self._body_res(SKELETONS.get(age, "auskel_cres"), read_skeleton)
-            entry = next((x for x in STANCES if x[0] == key), None)
+            entry = next((x for x in STANCES + COUPLE_STANCES if x[0] == key), None)
             for name in (anim_names(entry[2], age, sex) if entry and sk else []):   # (teens and elders: then the adults')
                 an = self._body_res(name, read_anim)
                 k = anim_scale(an, sk, lambda tag: self._body_res(tag + "_cres", read_skeleton),
@@ -3433,7 +3519,7 @@ class Planner:
         if ck not in cache:
             cache[ck] = None
             sk = self._body_res(SKELETONS.get(age, "auskel_cres"), read_skeleton)
-            entry = next((x for x in ANIMS if x[0] == key), None)
+            entry = next((x for x in ANIMS + PAIR_ANIMS if x[0] == key), None)
             for name in (anim_names(entry[2], age, sex) if entry and sk else []):
                 an = self._body_res(name, read_anim)
                 k = anim_scale(an, sk, lambda tag: self._body_res(tag + "_cres", read_skeleton),
@@ -3441,8 +3527,10 @@ class Planner:
                 if not k:
                     continue
                 an = scaled_anim(an, k)
+                if key in PAIR_WINDOWS:
+                    an = trimmed_anim(an, *PAIR_WINDOWS[key])
                 try:
-                    ok = anim_plays(sk, an)
+                    ok = anim_plays(sk, an, roam=key in PAIR_ANIM_KEYS)
                 except (KeyError, ValueError, ZeroDivisionError) as e:
                     log.info("3D faces: %s can't be played: %s", name, e)
                     ok = False
@@ -3692,8 +3780,8 @@ class Planner:
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
                 self._turns = self._head_turns = self.head_poses().get(pose) if pose else None
-                self._whole, self._stance_key = bool(whole), stance if stance in STANCE_KEYS else ""
-                self._anim_key = anim if whole and anim in ANIM_KEYS else ""
+                self._whole, self._stance_key = bool(whole), stance if stance in STANCE_KEYS + COUPLE_STANCE_KEYS else ""   # (couple poses: the photo studio)
+                self._anim_key = anim if whole and anim in ANIM_KEYS + PAIR_ANIM_KEYS else ""   # (two Sims together: the photo studio)
                 self._studio = bool(whole and studio and not self._anim_key)
                 self.job = {"pct": 5, "text": "Reading the game's 3D files"}
                 game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(charfile)))))
@@ -3793,6 +3881,7 @@ class Planner:
                     mesh = Mesh(md)
                     if not mesh.v or not mesh.uv:
                         continue
+                    mesh.pet = True   # (its own skeleton's bone numbers: held_hair leaves them be)
                     V, Nm = (pose_mesh(mesh, mesh.v, mesh.n, bones) if bones else (mesh.v, mesh.n))
                     by_group, at = {}, 0
                     for gname, n in zip(mesh.groups, mesh.group_sizes):
@@ -3848,7 +3937,17 @@ class Planner:
         sk, an, tick = made
         local = {}
         pose_skeleton(sk, an, tick, self.__dict__.get("_head_turns"), local)
-        return {"studio": studio_json(sk, local)}
+        out = {"studio": studio_json(sk, local)}
+        age, sex = who
+        if age in (2, 3, 4):   # (7.76) what this Sim can do with another: each pair's halves and couple poses it plays
+            try:
+                out["pairs"] = [[k, lab, dist, "".join(r for r in "ab" if self._anim(age, sex, "pair-%s-%s" % (k, r)))]
+                                for k, lab, dist, *_ in PAIRS]
+                out["couples"] = [[k, lab, "".join(r for r in "ab" if self._stance(age, sex, "c-%s-%s" % (k, r)))] for k, lab in COUPLE_POSES]
+            except Exception as e:  # noqa: BLE001 - the studio still opens for posing without them
+                log.info("3D faces: two Sims' animations can't be listed: %s", e)
+                out.pop("pairs", None)
+        return out
 
     def anim_for(self, entry):
         """{"anim": frames} for one face (its age and sex as _pose_turns noted them), or {} if it can't play."""

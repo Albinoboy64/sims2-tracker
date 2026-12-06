@@ -601,6 +601,14 @@ shows its description, and Lots shows the neighbourhood's own story.
   expression, turn them, and switch on **Move** to drag them around the floor.
   Drag the round handles on a Sim's hands and feet to move an arm or leg (it bends
   at the elbow or knee to follow), or the one on the head to turn or nod it.
+  Since 7.76 the studio's **Whole body** points add the chest, hips (crouch with the feet kept where they are),
+  shoulders, elbows and knees, and **Fingers** each finger and thumb (drag down to curl, sideways to spread);
+  **Hands** sets both hands to a shape (open, relaxed, a fist, pointing, thumbs up, a peace sign). With two or more
+  Sims, **Together** plays the game's own interactions between the one you're posing and another: chatting, a joke,
+  hugs, kisses, holding hands, a back rub, tickling, a slow dance, yelling, a poke, a shove, a slap, a fight, a
+  headlock and a pillow fight; **Couple pose** puts them in the game's own couple portrait poses. **Whole household**
+  in 3D faces shows everyone in the Sim's household, and the studio takes them all. **Background** puts them in front
+  of a plain colour, a sky, a garden, a living room, a sunset or night, kept in the saved picture.
   **Reset pose** goes back to the body pose's start, **Undo** (or Ctrl+Z) steps back
   one change at a time, and **Save picture** keeps it in your Downloads folder.
   **Face animation** (in the bigger view) plays one of the game's own face
@@ -1478,6 +1486,18 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   nuexpressions loops and the facepose loops) are only these. Every life stage in 3D faces: a younger Sim is
   drawn from the face shapes the game stored for their age and their saved face for it ("buskel_cres" is the
   babies' skeleton).
+- Studio and two Sims (7.76): long hairstyles are weighted partly to the skeleton's hair bones (c_, f_, r_, l_ and
+  b_hair, numbers 60-64 at every age, hanging from the head's "head_grip"); the game moves them with the hair's own
+  motion, and at the skeleton's rest they point outwards, so posed on the skeleton the hair flicked out at the
+  shoulders. Their weight is given to the head (held_hair). The fingers curl about their own z axis (the right hand
+  positive, the left negative, up to about 100 degrees) and spread about x; the thumb's joints curl about x (read from
+  the game's fist and clap animations). Two Sims' animations are the game's "a2a-" pairs, one for each Sim: most were
+  made with each Sim at its own spot facing forward, so the second stands in front of the first facing them (0.42 m
+  for a hug to 0.62 m for a chat, from where hands meet); a few (making out, a back rub, a headlock) were made in one
+  space, so both stand on one spot. A hand held by its second target ("handcontrol1", the other Sim or an object)
+  follows the arm's own keys, which the pairs carry. The fight loops begin and end with both Sims sunk below the
+  floor (inside the game's dust cloud), so only their middle part is played. The couple poses
+  ("a2a-couple-sima/simb-portraitpose-...") were made in one space too.
 - Pets (7.75): a pet's character file holds its own finished meshes, per life stage ("age3_<n>_gmdc" adults,
   "age4" elders, "age5" puppies and kittens; <n>: 0 head with eyes and teeth, 1 body, 2 fur cards, 3 tail, 4
   ears), with the breed's shape already in them, and a material per mesh group. Each material (SimSkin) paints the
