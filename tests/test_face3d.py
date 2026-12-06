@@ -933,6 +933,30 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
         self.assertTrue(all(re.fullmatch(r"[a-z\-]{1,30}", k) for k in keys), "keys fit the server's address")
 
+    def test_a_pets_coat_read_from_its_material(self):
+        # 7.75: a pet's material (SimSkin) names its coat's colours, masks and amounts; values are scene-graph strings,
+        # so the long composite name has a 2-byte length
+        def sg(t):
+            t = t.encode()
+            n = len(t)
+            return (bytes([n & 0x7F | 0x80, n >> 7]) if n > 127 else bytes([n])) + t
+        props = [("baseMask0", "dubodyaccfurcards-mflowing"), ("baseMask1", "dubodyfl-mallbody"), ("baseMask2", "dubodyfl-mwolf"),
+                 ("baseMaskAmount1", "35"), ("baseTexture0", "dubodyfl-cblack"), ("baseTexture1", "dubodyfl-cwhite"),
+                 ("baseTexture2", "dubodyfl-cmedbrown"), ("compositeBaseTextureName", "x" * 200), ("numTexturesToComposite", "3"),
+                 ("stdMatAlphaBlendMode", "blend")]
+        d = (b"\x0bcSGResource" + struct.pack("<2I", 0, 2) + sg("#0x6f000677!ss_custompart_1_cmpm_txmt") + sg("ss_custompart_1_cmpm")
+             + sg("SimSkin") + struct.pack("<I", len(props)) + b"".join(sg(k) + sg(v) for k, v in props))
+        got = face3d._txmt_props(d)
+        self.assertEqual(got["compositeBaseTextureName"], "x" * 200)
+        self.assertEqual(face3d.coat_layers(got), ([("dubodyfl-cblack", None, 255), ("dubodyfl-cwhite", "dubodyfl-mallbody", 35),
+                                                    ("dubodyfl-cmedbrown", "dubodyfl-mwolf", 255)], "dubodyaccfurcards-mflowing"))
+        self.assertEqual(face3d._txmt_props(d[:40]), {}, "cut short: nothing")
+        self.assertEqual(face3d.coat_layers({}), ([], None))
+        # each pet's skeleton and animations by its letter; puppies of both sizes share one
+        self.assertEqual([face3d.pet_letter(sp, age) for sp, age in ((2, 8), (4, 16), (8, 8), (2, 32), (4, 32), (8, 32))],
+                         ["d", "l", "f", "w", "w", "k"])
+        self.assertFalse(set(face3d.PET_STANCE_KEYS) - {"stand"} & set(face3d.STANCE_KEYS), "a pet's pose keys don't clash with a Sim's")
+
     def test_the_neck_seam_is_welded_to_the_heads_ring(self):
         # 7.74: an outfit's points on the head's neck ring take the head's bone weights, so the two can't part
         class Head:

@@ -96,7 +96,7 @@ BROW_STYLES = ["combed", "bushy", "tweased"]   # the game picks one at birth; it
 # The eye colours' face textures, by the colour's name in the game's catalog.
 EYE_TEX = {"Dark Brown": "dkbrown", "Dark Blue": "dkblue", "Alien": "alien", "Light Blue": "ltblue", "Green": "green", "Grey": "gray"}
 SKIN_NUM = {"Light": 1, "Medium": 2, "Medium-Dark": 3, "Tan": 3, "Dark": 4}   # "Tan": older tracker data
-INDEX_VERSION = 11   # 11: bottoms (outfit 16), for the whole body; 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
+INDEX_VERSION = 12   # 12: pets' coat pictures (du..., fu...); 11: bottoms (outfit 16), for the whole body; 10: custom hair found by its kind, materials by name; 9: each hair group's material; 8: the genetics colour catalog; 7: names by group, geometry nodes, all outfit materials; 6: custom content; 5: outfits
 BASES_VERSION = 1   # raise when FaceModel.basis changes: older saved bases are then made again
 AGE_BITS = {0: 1, 1: 2, 2: 4, 3: 8 | 64, 4: 16, 5: 32}   # catalog "age" flags: toddler, child, teen, adult (+young adult), elder, baby
 # Outfit categories: the catalog's "category" bits (everyday parts carry 1, 2 and 4) and the keys of a Sim's
@@ -506,7 +506,7 @@ def _scan_packages(jobs, owner=None, total=None):
     materials and shapes by type and instance too, as its own references often give no group.
     Module-level, so helper processes can run it."""
     keep_mesh = re.compile(r"(face|hair|arch|mask|mod|body|top|bottom)")
-    keep_tex = re.compile(r"(face|hair|eye|brow|body|top|bottom)")
+    keep_tex = re.compile(r"(face|hair|eye|brow|body|top|bottom)|^[df]u[a-z]")   # (12: dogs' and cats' coats, ears and tails)
     found = {}
     for n, (path, cc) in enumerate(jobs):
         if owner is not None:
@@ -2451,6 +2451,90 @@ def hair_json(hm, turns=None, mats=None, tex=None, skip=()):
     return main
 
 
+def _txmt_props(d):
+    """A material's properties {name: value} (its kind's name, then a count and that many name, value pairs, each a
+    scene-graph string: _sg_str), or {} if it can't be read."""
+    k = d.find(b"cSGResource")
+    if k < 0:
+        return {}
+    try:
+        i = k + 11 + 8
+        for _ in range(3):   # its name, its description's name, its kind ("SimSkin", "StandardMaterial"...)
+            i = _sg_str(d, i)[1]
+        count = struct.unpack_from("<I", d, i)[0]
+        i += 4
+        out = {}
+        for _ in range(min(count, 400)):   # (a long value, such as the coat's composite name, has a 2-byte length)
+            name, i = _sg_str(d, i)
+            out[name], i = _sg_str(d, i)
+        return out
+    except (IndexError, struct.error):
+        return {}
+
+
+def coat_layers(props):
+    """A pet's coat as its material paints it (7.75): [(texture, mask or None, amount 0-255), ...], the first the
+    whole coat's base colour, then each colour laid over it where its mask is light, by its amount (the game leaves
+    out a full 255), and the mask that makes the whole piece see-through where it's dark (baseMask0: fur cards,
+    a tail's brush), or None. The colours, masks and eyes are the game's own pictures; the pattern the player
+    painted is in which colour each mask gets."""
+    try:
+        n = int(props.get("numTexturesToComposite") or 0)
+    except ValueError:
+        n = 0
+    layers = []
+    for k in range(max(n, 1)):
+        tex = (props.get("baseTexture%d" % k) or "").strip().lower()
+        if not tex:
+            if k == 0:
+                return [], None
+            continue
+        mask = (props.get("baseMask%d" % k) or "").strip().lower() if k else ""
+        try:
+            amount = max(0, min(255, int(props.get("baseMaskAmount%d" % k) or 255)))
+        except ValueError:
+            amount = 255
+        layers.append((tex, mask or None, amount))
+    alpha = (props.get("baseMask0") or "").strip().lower() or None
+    return layers, alpha
+
+
+# A pet's life stage (its record's "age" bits) -> the meshes the game saved for it in its character file ("age3_..."):
+# adults 3, elders 4, puppies and kittens 5. The game bakes a pet's breed shape, ears and tail into these (its
+# skeleton, "duskel" dogs, "fuskel" cats..., isn't needed for a pet standing as saved).
+PET_MESH_AGE = {8: 3, 16: 4, 32: 5}
+PET_SPECIES = {2: "Large dog", 4: "Small dog", 8: "Cat"}
+
+
+def pet_letter(species, age):
+    """A pet's skeleton and animations by their letter ("duskel_cres", "d-pose-neutral-stand"): d large dogs, l
+    small dogs, f cats, w puppies (both sizes), k kittens. The meshes saved for a pet are already in its own
+    skeleton's shape (checked: posed on it at rest, nothing moves)."""
+    if age == 32:
+        return "k" if species == 8 else "w"
+    return {2: "d", 4: "l", 8: "f"}.get(species, "d")
+
+
+# A pet's body poses and animations (7.75), as STANCES and ANIMS are for Sims: {l} is the pet's letter. Floppy ears
+# stick out sideways in the saved meshes; the game's standing pose lets them hang, so a pet always stands in one.
+PET_STANCES = [("stand", "Standing", ["{l}-pose-neutral-stand", "{l}-neutral-pose-stand"]),
+               ("sit", "Sitting", ["{l}-idle-sit-pose"]),
+               ("down", "Lying down", ["{l}-down-pose", "{l}-idle-down-pose"]),
+               ("sleep", "Asleep", ["{l}-floor-sleep-pose", "{l}-idle-floor-sleep-pose"])]
+PET_ANIMS = [("breathe", "Breathe", ["{l}-idle-stand-breathe"]),
+             ("sitbreathe", "Sit and breathe", ["{l}-idle-sit-breathe"]),
+             ("pant", "Pant", ["{l}-idle-stand-breathe-pant-loop"]),
+             ("wait1", "Waiting 1", ["{l}-cap-idle-loop1"]), ("wait2", "Waiting 2", ["{l}-cap-idle-loop2"]),
+             ("wait3", "Waiting 3", ["{l}-cap-idle-loop3"]), ("wait4", "Waiting 4", ["{l}-cap-idle-loop4"]),
+             ("playful", "Playful", ["{l}-cap-friendly-playful"]), ("growl", "Growl", ["{l}-cap-agressive-growl"]),
+             ("whine", "Whine", ["{l}-cap-cowardly-whine"]), ("attention", "Ask for attention", ["{l}-cap-hyper-interactwithme"]),
+             ("meow", "Meow", ["{l}-cap-friendly-meow"]), ("hiss", "Hiss", ["{l}-cap-agressive-hiss"]),
+             ("jump", "Jump", ["{l}-cap-hyper-jump"]), ("groom", "Groom", ["{l}-cap-finicky-groomself"]),
+             ("scratch", "Scratch", ["{l}-cap-pigpen-scratch"])]
+PET_STANCE_KEYS = [k for k, _, _ in PET_STANCES]
+PET_ANIM_KEYS = [k for k, _, _ in PET_ANIMS]
+
+
 def mesh_json(V, uv, tris, normals=None):
     big = len(V) > 65535   # big custom content meshes: 32-bit indices (the page draws them with them)
     out = {"pos": _b64("f", [c for p in V for c in p]), "uv": _b64("f", [c for p in uv for c in p]),
@@ -3273,7 +3357,8 @@ class Planner:
         if self.__dict__.get("_bfiles") is None:
             want = {pat.format(a=a, s=x) + "_anim" for _, _, pats in STANCES + ANIMS for pat in pats for a in "pctae" for x in "fm"}
             want |= {name + "_anim" for _, _, name in FACE_ANIMS}
-            skels = set(SKELETONS.values())
+            want |= {pat.format(l=x) + "_anim" for _, _, pats in PET_STANCES + PET_ANIMS for pat in pats for x in "dlfwk"}
+            skels = set(SKELETONS.values()) | {x + "uskel_cres" for x in "dlfwk"}
             out = {}
             for p in self.install.idx["pkgs"]:
                 if not os.path.basename(p).lower().startswith("sims0"):
@@ -3633,6 +3718,122 @@ class Planner:
             finally:
                 self.job = None
                 self._whole, self._anim_key, self._studio = False, "", False
+
+    def _pet_anim(self, letter, table, key):
+        """One of a pet's body poses or animations (PET_STANCES, PET_ANIMS) for its letter, or None."""
+        entry = next((x for x in table if x[0] == key), None)
+        for pat in (entry[2] if entry else []):
+            an = self._body_res(pat.format(l=letter) + "_anim", read_anim)
+            if an and an.get("bones"):
+                return an
+        return None
+
+    def pet_face(self, charfile, whole=False, stance="", anim=""):
+        """A pet as the game saved it (7.75), for the 3D Faces view: its own meshes from its character file (the
+        game bakes the breed's shape into them), painted with its coat (coat_layers), standing in the game's pose
+        for it (or, in Whole body, the body pose asked for). The head is "face"; the body, ears, tail, eyes and
+        teeth are solid parts and the fur cards and a tail's brush see-through ones, drawn as a hairstyle's strands
+        are. anim (Whole body): the meshes at rest with their bone data and that animation's frames, as for a Sim.
+        ValueError if it can't be made."""
+        with self.__dict__.setdefault("_work", threading.Lock()):
+            try:
+                self.job = {"pct": 30, "text": "Reading the pet"}
+                game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(charfile)))))
+                self.install.ready(os.path.join(game, "Downloads"))
+                res, age, species = {}, None, None
+                for t, g, i, i2, off, size, comp in _package_index(charfile):
+                    if t == T_AGED and age is None:
+                        props = gz_props(read_res(charfile, off, size, comp))
+                        age, species = props.get("age"), props.get("species")
+                    elif t in (T_SHPE, T_GMDC, T_TXMT):
+                        d = read_res(charfile, off, size, comp)
+                        name = (_sgname(d) or "").split("!")[-1]   # (without its "#0x6f000677!" prefix)
+                        if name:
+                            res.setdefault((t, name), d)
+                if species not in PET_SPECIES:
+                    raise ValueError("This isn't a pet the tracker can show in 3D.")
+                ages = sorted({int(m.group(1)) for (t, n) in res if t == T_SHPE for m in [re.match(r"age(\d+)_\d+_shpe$", n)] if m})
+                want = PET_MESH_AGE.get(age)
+                mage = want if want in ages else (ages[0] if ages else None)
+                if mage is None:
+                    raise ValueError("The game hasn't saved this pet's 3D shape yet.")
+                self.job = {"pct": 60, "text": "Making the pet"}
+                stage = {"age": "Pet", "face": None, "tex": None, "hair": {"more": []}, "body": {"parts": []}, "pet": PET_SPECIES[species]}
+                letter = pet_letter(species, age)
+                sk = self._body_res(letter + "uskel_cres", read_skeleton)
+                played = self._pet_anim(letter, PET_ANIMS, anim) if sk and whole and anim else None
+                bones = None
+                if sk and not played:
+                    used = stance if whole and stance in PET_STANCE_KEYS and self._pet_anim(letter, PET_STANCES, stance) else "stand"
+                    pose = self._pet_anim(letter, PET_STANCES, used)
+                    if pose:
+                        try:
+                            bones = pose_skeleton(sk, pose, 0.0)
+                        except (KeyError, ValueError, ZeroDivisionError) as e:
+                            log.info("3D faces: a pet's pose %s can't be used: %s", used, e)
+                    if whole and bones:
+                        stage["stance"] = used
+                        stage["stances"] = [k for k in PET_STANCE_KEYS if self._pet_anim(letter, PET_STANCES, k)]
+                if sk and whole:
+                    stage["anims"] = [k for k in PET_ANIM_KEYS if self._pet_anim(letter, PET_ANIMS, k)]
+                if played:
+                    stage["anim"] = anim_frames(sk, played)
+                for (t, name) in sorted(k for k in res if k[0] == T_SHPE and k[1].startswith("age%d_" % mage)):
+                    sd = res[(t, name)]
+                    texts = [x.decode("latin1").lower() for x in re.findall(rb"[\x20-\x7e]{4,}", sd)]
+                    node = next((x.split("!")[-1] for x in texts if x.endswith("_gmnd") and "lod" not in x), None)
+                    md = res.get((T_GMDC, node[:-5] + "_gmdc")) if node else None
+                    if not md:
+                        continue
+                    mats = {}
+                    for x in texts:
+                        m = re.fullmatch(r"([a-z0-9_]+)!([a-z0-9_]+_cmpm)", x)
+                        if m:
+                            mats[m.group(1)] = res.get((T_TXMT, m.group(2) + "_txmt"))
+                    mesh = Mesh(md)
+                    if not mesh.v or not mesh.uv:
+                        continue
+                    V, Nm = (pose_mesh(mesh, mesh.v, mesh.n, bones) if bones else (mesh.v, mesh.n))
+                    by_group, at = {}, 0
+                    for gname, n in zip(mesh.groups, mesh.group_sizes):
+                        by_group.setdefault(gname.lower(), []).extend(mesh.t[at:at + n])
+                        at += n
+                    for gname, tris in by_group.items():
+                        mat = mats.get(gname)
+                        if not mat or not tris:
+                            continue
+                        props = _txmt_props(mat)
+                        layers, alpha = coat_layers(props)
+                        if not layers:
+                            continue
+                        tex = {"coat": [[self._coat_tex(a), self._coat_tex(b) if b else None, c] for a, b, c in layers],
+                               "alpha": self._coat_tex(alpha) if alpha and _txmt_blended(mat) else None}
+                        if not tex["coat"][0][0]:
+                            continue
+                        used = sorted({j for tr in tris for j in tr})
+                        new = {j: k for k, j in enumerate(used)}
+                        nor = [Nm[j] for j in used] if len(Nm) == len(V) else None
+                        piece = mesh_json([V[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], nor)
+                        if played:
+                            piece["rig"] = skin_json(mesh, used)
+                        if gname == "face" and stage["face"] is None:
+                            stage["face"], stage["tex"] = piece, tex
+                        elif tex["alpha"]:
+                            stage["hair"]["more"].append({"mesh": dict(piece, solid=0), "tex": tex})
+                        else:
+                            stage["body"]["parts"].append({"mesh": piece, "tex": tex})
+                if stage["face"] is None:
+                    raise ValueError("The tracker couldn't make this pet in 3D: its saved head couldn't be read.")
+                if not stage["hair"]["more"]:
+                    stage["hair"] = None
+                return {"face": stage, "outfit": "everyday", "expressions": {}, "poses": [], "portrait": self.portrait(game), "pet": True}
+            finally:
+                self.job = None
+
+    def _coat_tex(self, name):
+        """A picture id for one of a coat's game pictures (coat_layers), or None if the install hasn't got it."""
+        tid = self._tid("t", name)
+        return tid if self._png(tid, lambda: self.tex.raw(name, TEXTURE_SIZE)) else None
 
     def studio_for(self, entry):
         """{"studio": skeleton in its start pose (studio_json)} for one face in the photo studio: the body pose asked

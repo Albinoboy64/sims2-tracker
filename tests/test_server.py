@@ -705,6 +705,9 @@ class ServerTests(TempCase):
         # 7.74: the game's face animations, by name only
         self.assertEqual(self.req("GET", "/api/face3d/faceanim/moonwalk.json")[0], 404)
         self.assertEqual(self.req("GET", "/api/face3d/faceanim/../x.json")[0], 404)
+        # 7.75: a pet's poses and animations are for pets only
+        self.assertEqual(self.req("GET", url % "0000a001" + "?body=whole&stance=sit")[0], 400)
+        self.assertEqual(self.req("GET", url % "0000a001" + "?body=whole&anim=growl")[0], 400)
 
     def test_live_data_from_the_bridge(self):
         """v6.75: /api/live matches the bridge's live.json to the stored Sims, and tells it which ties to follow."""

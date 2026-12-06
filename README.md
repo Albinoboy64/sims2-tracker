@@ -608,7 +608,10 @@ shows its description, and Lots shows the neighbourhood's own story.
   a wink, anger and more. A Sim's face moves with a body animation too, as in the
   game (since 7.74). The **3D faces** panel (key F) shows any Sim, baby to elder,
   townies and the Social Bunny included; pick a second Sim to see them side by
-  side, or **Their children** for their possible children. Pets aren't shown yet. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
+  side, or **Their children** for their possible children. Pets are there too (since 7.75): dogs, cats,
+  puppies and kittens, with their own coat, ears and tail as the game saved them; in Whole body they can stand,
+  sit, lie down or sleep, and play the game's own pet animations (panting, playing, growling, meowing,
+  grooming and more). The first time after the update, the tracker reads the game's 3D files again (a few minutes). **Turn slowly** turns it from side to side, as in Create-a-Sim, and
   **Save picture** keeps it as a picture. **Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
   size of an adult's); otherwise each face is shown at an adult's size. Elder parents
@@ -1474,8 +1477,20 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   as morphs and the page sets the blend shapes each frame; the game's face animations (FACE_ANIMS: the
   nuexpressions loops and the facepose loops) are only these. Every life stage in 3D faces: a younger Sim is
   drawn from the face shapes the game stored for their age and their saved face for it ("buskel_cres" is the
-  babies' skeleton). Pets have skeletons of their own in Sims06 ("duskel", "luskel", "fuskel", "kuskel",
-  "wuskel") and bodies shaped by breed morphs with fur meshes and painted coats: not drawn yet.
+  babies' skeleton).
+- Pets (7.75): a pet's character file holds its own finished meshes, per life stage ("age3_<n>_gmdc" adults,
+  "age4" elders, "age5" puppies and kittens; <n>: 0 head with eyes and teeth, 1 body, 2 fur cards, 3 tail, 4
+  ears), with the breed's shape already in them, and a material per mesh group. Each material (SimSkin) paints the
+  coat: baseTexture0 all over, then each baseTexture<k> over it where baseMask<k> is light, by baseMaskAmount<k>
+  (out of 255; a full 255 isn't written), numTexturesToComposite of them; the colours and masks are the game's own
+  pictures (dubodyfl-cblack, dufacefl-mbanditmask, uubody-meye for the eyes...), so the pattern the player painted
+  is which colour each mask gets. Fur cards and a tail's brush also have baseMask0, whose transparency makes them
+  see-through, and blend. A material's values are scene-graph strings (the long composite name has a 2-byte
+  length). The meshes are already in the pet's own skeleton's shape (Sims06: "duskel" large dogs, "luskel" small
+  dogs, "fuskel" cats, "wuskel" puppies of both sizes, "kuskel" kittens; posed on it at rest, nothing moves), but
+  floppy ears stick out sideways until a pose lets them hang, so a pet stands in the game's "<l>-pose-neutral-stand".
+  Species in the record: 2 large dog, 4 small dog, 8 cat; age bits 8 adult, 16 elder, 32 young. The pets' coat
+  pictures (du..., fu...) joined the install index in version 12.
 - Photo studio (7.73): a single-Sim 3D request with `studio=1` (Whole body only)
   sends the Sim at rest with each mesh's bone data, as for an animation, plus its
   skeleton in the body pose's start (studio_json: each bone's name, parent, bone
