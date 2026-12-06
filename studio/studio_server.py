@@ -25,13 +25,28 @@ import time
 
 import safefile
 
-VERSION = "0.14"
+VERSION = "0.15"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
          "bench.js": "text/javascript; charset=utf-8"}   # (bench.js: loaded by hand on a scratch tracker only)
+
+# MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
+# npm's SHA-512) and its pose model, Apache 2.0, in vendor/mediapipe; served from /studio/mp/ by this fixed list only
+MP = os.path.join(HERE, "vendor", "mediapipe")
+MP_FILES = {"vision_bundle.mjs": "text/javascript; charset=utf-8", "vision_wasm_internal.js": "text/javascript; charset=utf-8",
+            "vision_wasm_internal.wasm": "application/wasm", "pose_landmarker_full.task": "application/octet-stream"}
+
+
+def page_policy(csp):
+    """The tracker page's Content-Security-Policy with what Studio needs added: WebAssembly (the pose model) and video
+    or sound from the page's own memory (a chosen file). Connections stay to the tracker only ('self'), so nothing the
+    page loads can send anything elsewhere (MediaPipe's own usage logging is refused by the browser)."""
+    csp = csp.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", 1)
+    return csp.replace("default-src 'self';", "default-src 'self'; media-src 'self' blob:;", 1)
+
 
 MAX_BODY = 4_000_000        # a scene with 64 posed Sims is about 1.5 MB; the tracker's own limit (200 kB) is for forms
 MAX_SCENES = 500
@@ -741,7 +756,7 @@ def _pose(v):
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
 SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
-            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound")
+            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound", "motion")
 # (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
@@ -803,9 +818,12 @@ def check_scene(s):
                          "look": _text(x.get("look"), 16, r"camera|[0-9a-fA-F]{1,16}"),
                          "age": _text(x.get("age"), 10, "|".join(AGES)),
                          "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid")),
-                         "keys": _keys(x.get("keys")), "sound": _sim_sound(x.get("sound"))})
+                         "keys": _keys(x.get("keys")), "sound": _sim_sound(x.get("sound")),
+                         "motion": _motion(x.get("motion"))})
     if sum(len(x["keys"]) for x in out_sims) > MAX_SCENE_KEYS:
         raise Bad("the scene has too many poses on its timeline")
+    if sum(len(x["motion"]["q"]) for x in out_sims if x["motion"]) > MAX_SCENE_MOTION:
+        raise Bad("the scene has too much movement copied from videos")
     cam = _dict(s.get("camera") or {}, CAMERA_KEYS, "camera")
     pan = cam.get("pan", [0, 0])
     if not isinstance(pan, list) or len(pan) != 2:
@@ -894,6 +912,39 @@ def _camkeys(v):
         out.append({"at": _num(k.get("at"), 0, 60), "camera": {"yaw": _num(cam.get("yaw", 0), -10, 10), "pitch": _num(cam.get("pitch", 0), -90, 90),
                     "zoom": _num(cam.get("zoom", 1), 0.01, 100), "lift": _num(cam.get("lift", 0), -100, 100), "pan": [_num(pan[0], -1000, 1000), _num(pan[1], -1000, 1000)]}})
     return sorted(out, key=lambda k: k["at"])
+
+
+MAX_MOTION_SECONDS = 30
+MAX_SCENE_MOTION = 400_000   # (numbers in all the Sims' copied movement: about 2 MB of a scene)
+MOTION_BONE = r"[a-z][a-z0-9_]{0,23}"
+
+
+def _motion(v):
+    """Movement copied from a video (step 10): {at, fps, bones, q, lift, turn, name, src}. q: each frame's turn of each
+    bone in `bones`, as whole numbers (x 10,000), frame after frame; lift: the hips' height change per frame (mm);
+    turn: the body's turn per frame (milliradians)."""
+    if v is None:
+        return None
+    v = _dict(v, ("at", "fps", "bones", "q", "lift", "turn", "name", "src"), "copied movement")
+    fps = v.get("fps")
+    bones = v.get("bones")
+    if fps not in (10, 12, 15, 20, 24, 25, 30) or not isinstance(bones, list) or not 1 <= len(bones) <= 32 or \
+            len(set(map(str, bones))) != len(bones) or any(not isinstance(b, str) or not re.fullmatch(MOTION_BONE, b) for b in bones):
+        raise Bad("the scene's copied movement isn't what the Studio writes")
+    q, lift, turn = v.get("q"), v.get("lift"), v.get("turn")
+    if not isinstance(lift, list) or not isinstance(turn, list) or not isinstance(q, list):
+        raise Bad("the scene's copied movement isn't what the Studio writes")
+    frames = len(lift)
+    if not 2 <= frames <= MAX_MOTION_SECONDS * fps or len(turn) != frames or len(q) != frames * len(bones) * 4:
+        raise Bad("the scene's copied movement isn't what the Studio writes")
+    for arr, lim in ((q, 10000), (lift, 3000), (turn, 63000)):
+        if any(isinstance(n, bool) or not isinstance(n, int) or not -lim <= n <= lim for n in arr):
+            raise Bad("a number in the scene's copied movement is out of range")
+    for k in range(0, len(q), 4):   # (each a turn: about 10,000 long, never nothing)
+        if not 0.81e8 <= q[k] * q[k] + q[k + 1] * q[k + 1] + q[k + 2] * q[k + 2] + q[k + 3] * q[k + 3] <= 1.21e8:
+            raise Bad("a number in the scene's copied movement is out of range")
+    return {"at": _num(v.get("at", 0), 0, 60), "fps": fps, "bones": list(bones), "q": list(q), "lift": list(lift), "turn": list(turn),
+            "name": _text(v.get("name"), 120), "src": _text(v.get("src"), 200)}
 
 
 def _sim_sound(v):
@@ -1343,6 +1394,9 @@ WHATS_NEW = [
     ["0.14", ["Sound: give a Sim one of the game's voices, music or sound effects, or your own file or recording.",
               "Lip sync: their mouth moves with the sound while the timeline plays.",
               "Record a video keeps the sound too."]],
+    ["0.15", ["Copy movement from a video: choose a video file, and a Sim moves as the person in it does.",
+              "Up to 30 seconds and four people; choose the part, the speed and which Sim copies whom.",
+              "The video plays beside the Sim while the timeline plays. Videos never leave your PC."]],
 ]
 
 
@@ -1373,6 +1427,12 @@ def _scenes(h):
 
 def handle_get(h, path, qs):
     """A GET under /studio/ or /api/studio/. h is server.Handler; returns its reply."""
+    if path.startswith("/studio/mp/"):
+        name = path[len("/studio/mp/"):]
+        if name not in MP_FILES:
+            return h._send(404, {"error": "not found"})
+        with open(os.path.join(MP, name), "rb") as f:
+            return h._send(200, f.read(), MP_FILES[name], {"Cache-Control": "private, max-age=604800"})
     if path.startswith("/studio/"):
         name = path[len("/studio/"):]
         if name not in FILES:
@@ -1399,6 +1459,13 @@ def handle_get(h, path, qs):
             return h._send(200, _scenes(h).picture(qs.get("id", [""])[0]), "image/jpeg")
         if path == "/api/studio/poses":
             return h._send(200, _scenes(h).poses())
+        if path == "/api/studio/video":
+            from studio import video
+            try:
+                ctype, data = video.read(os.path.join(_scenes(h).root, "videos"), qs.get("id", [""])[0])
+            except video.VideoError as e:
+                raise Bad(str(e)) from None
+            return h._send(200, data, ctype, {"Cache-Control": "private, max-age=86400"})
         if path == "/api/studio/mysounds":
             return h._send(200, _scenes(h).sounds())
         if path == "/api/studio/mysound":
@@ -1465,6 +1532,12 @@ def handle_post(h, path, body):
             return h._send(200, sc.delete_pose(body.get("id")))
         if path == "/api/studio/mysound":
             return h._send(200, sc.save_sound(body.get("data"), body.get("name")))
+        if path == "/api/studio/video/fetch":   # (only on the player's button press: a direct link to a video file)
+            from studio import video
+            try:
+                return h._send(200, video.fetch(body.get("url"), os.path.join(sc.root, "videos")))
+            except video.VideoError as e:
+                raise Bad(str(e)) from None
         if path == "/api/studio/keep":
             return h._send(200, sc.keep(body.get("data"), body.get("guids"), body.get("hood")))
         if path == "/api/studio/kept/delete":
@@ -1480,5 +1553,5 @@ def handle_post(h, path, body):
     return h._send(404, {"error": "not found"})
 
 
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds"]
-POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound"]
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video"]
+POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch"]

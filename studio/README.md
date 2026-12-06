@@ -16,6 +16,25 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.15** (step 10, copy movement from a video): a video file (or a direct link to an MP4 or WebM file, fetched by
+  the tracker only on the Get it button: public addresses only, checked again on each redirect, 200 MB at most; sites
+  such as YouTube are refused with a note to save the video and choose the file) is looked at in the page by
+  MediaPipe's Pose Landmarker (tasks-vision 1.2.3 from npm, checked against npm's SHA-512, and the "full" pose model;
+  Apache 2.0; in `studio\vendor\mediapipe`, about 24 MB). It runs on the processor (no extra 3D context beside
+  Scene's own): about 16 frames a second here. People are followed from frame to frame by where their hips are (up to
+  4; the model card says it's made for one person, so more is best effort). Our own retargeting (`S3.fromPoints` in
+  `s3math.js`, with its own tests): the back turns to match the hips-to-shoulders line and shoulder line, the head
+  turns by its change from the clip's usual, hands and feet go where the person's are (scaled to the Sim's limbs, through
+  `reach()`, elbows and knees bending towards the person's), the hips drop so the lower foot stays on the floor ("Keep
+  feet on the floor"), and the whole body turns as the person does. Kept as the Sim's copied movement on the timeline:
+  18 bones at 15 frames a second, up to 30 seconds (about 50 kB for 10 seconds), with when it starts; speed is chosen
+  before (half speed to twice as fast). The video plays beside the Sim while the timeline plays (in the same visit).
+  Tried on a 13-second ballet clip from Wikimedia Commons (CC BY-SA 4.0): the dancer was found in 99% of frames and the
+  Sim's passé matched hers. MediaPipe's script has a usage log that would post to Google every minute: the page's
+  policy only lets it connect to the tracker, so the browser refuses it and it stops trying (nothing leaves the PC).
+  The page's policy gains `'wasm-unsafe-eval'` and `media-src blob:` only when Studio is on. Also fixed: Scene's
+  dialogs sat under the pose handles; Undo of a pose could fail in `oldSide` (since 0.12; it read the wrong skeleton);
+  a limb reaching straight out at full length bent nowhere in `reach()` (now towards its pole).
 - **0.14** (step 9, sound): each Sim can have one sound on the timeline, with when it starts. The game's own: every
   Sound package in Base and each pack (`TSData\Res\Sound`), found once in about 4.5 s and kept until a package
   changes, grouped as voices, music and radio, sound effects and other sounds (166 sets, about 280,000 clips here,
@@ -182,6 +201,9 @@ once they exist.
 - `web/shell.js` also holds the shared face drawing (R3, `Studio.sheets`): only plain face sheets share (no options,
   nothing waiting on them being ready); the bigger view and the classic photo studio keep their own.
 - `web/bench.js`: the benchmark above; served but never loaded by the page.
+- `video.py` (0.15): a video from a pasted link (public addresses only, MP4 or WebM, 200 MB at most), kept in
+  `<data>\studio\videos` (the last 5). `vendor/mediapipe`: the pose model and its script, served from `/studio/mp/`
+  by a fixed list.
 - `sound.py` (0.14): the game's sound sets and its three formats, and the player's own sound types; read only. Its
   Speex library is `vendor/libspeex-1.dll` (with `vendor/LICENSE-speex.txt`), loaded only after its hash matches.
 - `web/scene.js`, `web/s3math.js` and `web/s3view.js`: loaded the first time Scene opens. Scene draws with its own
@@ -207,6 +229,10 @@ once they exist.
 - Pets: only the front paws have handles (the back legs have an extra knee that the two-joint reach doesn't
   handle); every joint can still be turned on its own.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) isn't traced yet.
+- Movement from a video: hands keep their own turn (wrists don't follow the person's), the feet don't slide across
+  the floor (the Sim stays where it stands, turning on the spot), and fingers and face aren't copied. A video copied
+  in an earlier visit doesn't play beside the Sim (videos aren't kept with the scene). Fast spins can confuse which
+  way the person faces.
 - Sound: the game's voice clips aren't tied to a voice, age or sex yet (its track lists name them only by hashes),
   so a clip can be any Sim's voice; one sound per Sim, no whole-scene music track yet. Lip sync is checked by eye on
   one Sim, not against the game's own lip sync.

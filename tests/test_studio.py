@@ -5,11 +5,13 @@ present (Sims 2 Tracker Classic)."""
 import base64
 import ctypes
 import http.client
+import io
 import json
 import math
 import os
 import struct
 import unittest
+import urllib.error
 
 from helpers import TempCase, package
 
@@ -21,8 +23,9 @@ except ImportError:
     studio = None
 try:
     from studio import sound
+    from studio import video
 except ImportError:
-    sound = None
+    sound = video = None
 
 CROSS_SITE = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty"}
 
@@ -412,6 +415,28 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
 
+    def test_movement_copied_from_a_video_in_a_scene(self):
+        m = {"at": 1.5, "fps": 15, "bones": ["pelvis", "l_upperarm"], "q": [0, 0, 0, 10000] * 2 * 3, "lift": [0, -20, -40], "turn": [0, 100, 200],
+             "name": "Dance, person 1", "src": ""}
+        sc = a_scene()
+        sc["sims"][0]["motion"] = m
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["motion"], m)
+        self.assertIsNone(studio.check_scene(a_scene())["sims"][0]["motion"])
+        for bad in (dict(m, fps=7), dict(m, bones=["pelvis", "pelvis"]), dict(m, bones=["Pelvis!", "x"]), dict(m, q=m["q"][:-1]),
+                    dict(m, lift=[0, 0]), dict(m, turn=[0, 0, 0, 0]), dict(m, q=[0.5] * 24), dict(m, q=[20000] + m["q"][1:]),
+                    dict(m, lift=[True, 0, 0]), dict(m, q=[0, 0, 0, 0] + m["q"][4:]), dict(m, q=[0, 0, 0, 5000] + m["q"][4:]), dict(m, extra=1), dict(m, lift=[0], turn=[0], q=[0, 0, 0, 10000] * 2),
+                    dict(m, lift=[0] * 451, turn=[0] * 451, q=[0, 0, 0, 10000] * 2 * 451), dict(m, at=61), "motion"):
+            with self.subTest(bad=str(bad)[:70]):
+                sc2 = a_scene()
+                sc2["sims"][0]["motion"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
+        many = a_scene()   # (too much copied movement in one scene)
+        big = dict(m, bones=["b%d" % k for k in range(32)], lift=[0] * 450, turn=[0] * 450, q=[0, 0, 0, 10000] * 32 * 450)
+        many["sims"] = [dict(many["sims"][0], guid="0000a%03x" % n, motion=big) for n in range(8)]
+        with self.assertRaises(studio.Bad):
+            studio.check_scene(many)
+
     def test_own_sounds(self):
         wav = a_wav()
         got = self.sc.save_sound(base64.b64encode(wav).decode(), "  My voice  ")
@@ -568,6 +593,91 @@ class StudioRoutes(TempCase):
         self.assertEqual(self.req("GET", f"/api/studio/mysound?id={got['id']}"), (200, wav))
         self.assertEqual(self.req("GET", "/api/studio/mysound?id=../x")[0], 400)
         self.assertEqual(self.req("POST", "/api/studio/mysound", {"data": base64.b64encode(b"<script>").decode(), "name": "x"})[0], 400)
+
+    def test_the_pose_model_files_and_the_page_policy(self):
+        for name, ctype in studio.MP_FILES.items():
+            with self.subTest(name=name):
+                c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+                c.request("GET", "/studio/mp/" + name, headers={"Host": f"127.0.0.1:{self.port}"})
+                r = c.getresponse()
+                self.assertEqual((r.status, r.getheader("Content-Type")), (200, ctype))
+                self.assertGreater(len(r.read()), 1000)
+                c.close()
+        for path in ("/studio/mp/LICENSE-mediapipe.txt", "/studio/mp/../sound.py", "/studio/mp/vision_bundle.mjs.map"):
+            with self.subTest(path=path):
+                self.assertEqual(self.req("GET", path)[0], 404)
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("GET", "/", headers={"Host": f"127.0.0.1:{self.port}"})
+        r = c.getresponse()
+        csp = r.getheader("Content-Security-Policy")
+        r.read()
+        c.close()
+        self.assertIn("script-src 'self' 'wasm-unsafe-eval'", csp)
+        self.assertIn("media-src 'self' blob:", csp)
+        self.assertIn("connect-src 'self';", csp)   # (nothing the page loads can send anything elsewhere)
+        self.assertNotIn("unsafe-eval'", csp.replace("'wasm-unsafe-eval'", ""))
+        body, plain = server.page()
+        self.assertNotIn("wasm", plain)   # (without Studio the page's policy is as it was)
+
+    def test_a_video_from_a_link(self):
+        class Resp(io.BytesIO):
+            def __init__(self, data, length=None):
+                super().__init__(data)
+                self.headers = {"Content-Length": str(len(data) if length is None else length)}
+        mp4 = bytes(4) + b"ftypisom" + bytes(500)
+        asked, was = [], video._open
+        def fake(url):
+            asked.append(url)
+            if url.endswith("/moved"):
+                raise urllib.error.HTTPError(url, 302, "Found", {"Location": "https://cdn.example.com/dance.mp4"}, None)
+            if url.endswith("/home"):
+                raise urllib.error.HTTPError(url, 302, "Found", {"Location": "http://192.168.1.1/x.mp4"}, None)
+            if url.endswith("/big.mp4"):
+                return Resp(mp4, length=video.MAX_VIDEO + 1)
+            if url.endswith("/page.html"):
+                return Resp(b"<!doctype html><html>" + bytes(100))
+            return Resp(mp4)
+        video._open = fake
+        try:
+            code, got = self.req("POST", "/api/studio/video/fetch", {"url": "https://example.com/moved"})
+            self.assertEqual(code, 200)
+            self.assertEqual((got["ext"], got["size"]), ("mp4", len(mp4)))
+            self.assertEqual(asked, ["https://example.com/moved", "https://cdn.example.com/dance.mp4"])
+            self.assertEqual(self.req("GET", f"/api/studio/video?id={got['id']}"), (200, mp4))
+            for url, why in (("https://example.com/home", "internet"), ("http://127.0.0.1:8722/api/status", "internet"), ("http://localhost/x.mp4", "internet"),
+                             ("file:///C:/Windows/win.ini", "http"), ("https://www.youtube.com/watch?v=x", "choose it instead"), ("https://example.com/big.mp4", "200 MB"),
+                             ("https://example.com/page.html", "MP4 or WebM"), ("https://user:pw@example.com/a.mp4", "http"), ("http://[::1]/a.mp4", "internet"),
+                             ("http://10.0.0.5/a.mp4", "internet"), ("https://example.com:22/a.mp4", "internet")):
+                with self.subTest(url=url):
+                    code, r = self.req("POST", "/api/studio/video/fetch", {"url": url})
+                    self.assertEqual(code, 400)
+                    self.assertIn(why, r["error"])
+            self.assertEqual(self.req("GET", "/api/studio/video?id=../x")[0], 400)
+        finally:
+            video._open = was
+
+    def test_video_link_addresses(self):
+        # a name is looked up and every address it gives must be public; IPv6 forms that carry an IPv4 address are
+        # judged by that one; the connection itself is checked too (a name that changes its answer gets nowhere)
+        for a, ok in (("93.184.215.14", True), ("127.0.0.1", False), ("192.168.1.1", False), ("10.1.2.3", False), ("169.254.1.1", False),
+                      ("::1", False), ("fe80::1%3", False), ("fc00::1", False), ("::ffff:127.0.0.1", False), ("::ffff:93.184.215.14", True),
+                      ("64:ff9b::7f00:1", False), ("::127.0.0.1", False), ("2002:7f00:1::", False), ("2606:2800:220:1:248:1893:25c8:1946", True), ("not an address", False)):
+            with self.subTest(a=a):
+                self.assertEqual(video.addr_ok(a), ok)
+        import socket
+        was = socket.getaddrinfo
+        try:
+            socket.getaddrinfo = lambda host, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 0))]
+            with self.assertRaisesRegex(video.VideoError, "internet"):
+                video._open("https://sneaky.example.com/a.mp4")
+            socket.getaddrinfo = lambda host, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", 0)), (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 0))]
+            with self.assertRaisesRegex(video.VideoError, "internet"):
+                video._open("https://half.example.com/a.mp4")
+        finally:
+            socket.getaddrinfo = was
+        conn = video._checked(http.client.HTTPConnection)("127.0.0.1", self.port)   # (the connection's own check: this PC refused)
+        with self.assertRaisesRegex(video.VideoError, "internet"):
+            conn.connect()
 
     def test_extra_backgrounds_wait_for_the_game_files(self):
         self.assertEqual(self.req("GET", "/api/studio/extras"), (200, {"extras": None}))   # the test game has no 3D files

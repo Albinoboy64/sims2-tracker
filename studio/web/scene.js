@@ -110,7 +110,7 @@
       timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}}))};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
-    return {...r, keys: r.keys || [], sound: r.sound || null, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
+    return {...r, keys: r.keys || [], sound: r.sound || null, motion: r.motion || null, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
   };
   const put = (part, v) => {
     if (part === "items") {
@@ -304,7 +304,7 @@
   // a saved pose (or one put back by Undo) on a skeleton that has the same bones
   // a couple pose's root as Studio drew it before 0.12 (its sideways offset not yet mirrored back): turned round
   const oldSide = (a, t) => {
-    const r = a.sk?.at.root_trans, x0 = r !== undefined && a.start ? a.start.t[r][0] : 0;
+    const r = a.sk?.at.root_trans, x0 = r !== undefined ? (a.start0?.t[r]?.[0] ?? 0) : 0;   // (start0: the body pose's own skeleton)
     return /^c-/.test(a.rec.stance || "") && r !== undefined && t?.[r] && Math.abs(x0) > 0.02 && Math.abs(t[r][0] + x0) < 0.005;
   };
   const sideFix = (a, t) => { if (oldSide(a, t)) { const r = a.sk.at.root_trans; t[r] = [-t[r][0], t[r][1], t[r][2]]; } return t; };
@@ -768,6 +768,7 @@
     cancelAnimationFrame(S.playing.raf);
     const was = S.playing; S.playing = null;
     soundsOff(was);
+    if (was.refVid) { was.refVid.pause(); was.refVid.remove(); }
     if (was.record) { try { was.record.stop(); } catch {} }
     if (was.rec && was.rec.state !== "inactive") { try { was.rec.stop(); } catch {} }
     for (const a of was.who) { a.shown = null; posed(a); express(a); }
@@ -1164,7 +1165,7 @@
     wire?.(box);
     (box.querySelector("input, select, .btn.primary") || box.querySelector("button"))?.focus();
   };
-  const closeDialog = () => { soundStop(); const box = $("#scDialog"); if (box) { box.hidden = true; box.innerHTML = ""; } $("#scCv")?.focus({preventScroll: true}); };
+  const closeDialog = () => { soundStop(); mvStop(); const box = $("#scDialog"); if (box) { box.hidden = true; box.innerHTML = ""; } $("#scCv")?.focus({preventScroll: true}); };
   function saveDialog() {
     if (!S.scene.sims.length && !S.scene.items.length) return toast("Add a Sim or a piece of furniture first.");
     const names = S.scene.sims.map(r => r.name.split(" ")[0]).filter(Boolean);
@@ -1867,8 +1868,269 @@
     return bufs;
   }
 
+  // ---------------------------------------------------------------- Copy movement from a video (step 10)
+  // MediaPipe's pose model (studio/vendor/mediapipe, Apache 2.0) finds the people in each frame, in the page: the video
+  // never leaves the PC. S3.fromPoints turns one person's points into bone turns on the chosen Sim, kept as that Sim's
+  // copied movement on the timeline (15 frames a second, up to 30 seconds).
+  const MOTION_FPS = 15, MOTION_MAX = 30;
+  const MOTION_BONES = ["pelvis", "spine0", "spine1", "spine2", "neck", "head", "l_upperarm", "l_forearm", "l_hand", "r_upperarm", "r_forearm", "r_hand",
+                        "l_thigh", "l_calf", "l_foot", "r_thigh", "r_calf", "r_foot"];
+  const SPEEDS = [[0.5, "Half speed"], [1, "As filmed"], [1.5, "One and a half times"], [2, "Twice as fast"]];
+  const MV = {job: null, url: "", used: false, token: null};
+  async function poseModel() {
+    const {PoseLandmarker} = await import("/studio/mp/vision_bundle.mjs");
+    return PoseLandmarker.createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
+      {baseOptions: {modelAssetPath: "/studio/mp/pose_landmarker_full.task", delegate: "CPU"}, runningMode: "VIDEO", numPoses: 4});   // (CPU: no extra 3D context next to Scene's own)
+  }
+  const seekTo = (v, t) => new Promise(ok => {
+    const done = () => { v.removeEventListener("seeked", done); clearTimeout(tm); ok(); };
+    const tm = setTimeout(done, 4000);
+    v.addEventListener("seeked", done); v.currentTime = t;
+  });
+  // each frame's people: [{w: 33 points in metres [x, y, z, how sure], img: the same 33 in the picture [x, y], 0 to 1}]
+  async function bodyPoints(v, from, n, step, job) {
+    const lm = await poseModel();
+    try {
+      const out = [];
+      for (let k = 0; k < n; k++) {
+        if (job.off) return null;
+        await seekTo(v, from + k * step);
+        const r = lm.detectForVideo(v, (k + 1) * 40);   // (the model's own clock: always later than the frame before)
+        out.push((r.worldLandmarks || []).map((w, p) => ({w: w.map(q => [q.x, q.y, q.z, q.visibility ?? 1]), img: (r.landmarks?.[p] || []).map(q => [q.x, q.y])})));
+        job.tick?.(k + 1, n);
+      }
+      return out;
+    } finally { lm.close(); }
+  }
+  // the same people from frame to frame, by where their hips are in the picture (the nearest, within a fifth of it)
+  function follow(frames) {
+    const tracks = [], hip = p => [(p.img[23][0] + p.img[24][0]) / 2, (p.img[23][1] + p.img[24][1]) / 2];
+    frames.forEach((ppl, f) => {
+      const used = new Set();
+      for (const p of ppl) {
+        if (p.img.length < 33 || p.w.length < 33) continue;
+        const h = hip(p);
+        let best = null, bd = 0.2;
+        for (const tr of tracks) {
+          if (used.has(tr)) continue;
+          const d = Math.hypot(h[0] - tr.last[0], h[1] - tr.last[1]);
+          if (d < bd) { bd = d; best = tr; }
+        }
+        if (!best && tracks.length < 4) tracks.push(best = {f: new Array(frames.length).fill(null), last: h});
+        if (!best) continue;
+        used.add(best); best.f[f] = p; best.last = h;
+      }
+    });
+    return tracks.map(tr => ({f: tr.f, seen: tr.f.filter(Boolean).length / Math.max(1, frames.length)})).filter(tr => tr.seen >= 0.2);
+  }
+  // one person's points, frame by frame: gaps filled from the frame before (or the first seen), points the model
+  // wasn't sure of kept from the frame before, then smoothed over three frames
+  function cleanTrack(tr) {
+    const n = tr.f.length, out = new Array(n);
+    let last = null;
+    for (let f = 0; f < n; f++) {
+      const p = tr.f[f];
+      if (p) last = p.w.map((v, i) => (v[3] < 0.3 && last ? last[i] : v));
+      out[f] = last;
+    }
+    const first = out.find(Boolean);
+    for (let f = 0; f < n && !out[f]; f++) out[f] = first;
+    return out.map((pts, f) => pts.map((v, i) => [0, 1, 2].map(c => 0.25 * out[Math.max(0, f - 1)][i][c] + 0.5 * v[c] + 0.25 * out[Math.min(n - 1, f + 1)][i][c])));
+  }
+  // a Sim's copied movement from one person's points: each frame's turns of the main bones (whole numbers, x 10,000),
+  // how far the hips rise or drop (mm) and how far the body has turned since the start (milliradians)
+  function motionFrom(a, pts, feet) {
+    const base = M.copySk(a.start0 || a.sk), frames = [];
+    for (const p of pts) frames.push(M.bodyFrame(p, frames.length ? frames[frames.length - 1].heading : null));
+    const rest = M.headRest(frames.map(f => f.pts)), h0 = frames[0].heading;
+    const bones = MOTION_BONES.filter(n => base.at[n] !== undefined), q = [], lift = [], turn = [];
+    let was = 0;
+    for (const fr of frames) {
+      const got = M.fromPoints(base, fr.pts, {rest, feet});
+      if (!S.scene.free) M.clampPose(got.sk, base);
+      for (const n of bones) {
+        const r = got.sk.q[base.at[n]], s = Math.hypot(...r) || 1;
+        q.push(...r.map(c => Math.max(-10000, Math.min(10000, Math.round(c / s * 1e4)))));
+      }
+      lift.push(Math.max(-3000, Math.min(3000, Math.round(got.lift * 1000))));
+      was += M.wrap(M.wrap(fr.heading - h0) - was);   // (continuous: a full turn round keeps counting)
+      turn.push(Math.max(-63000, Math.min(63000, Math.round(was * 1000))));
+    }
+    return {fps: MOTION_FPS, bones, q, lift, turn};
+  }
+  // a Sim as their copied movement has them at this moment of the timeline (before it starts: as posed; after it
+  // ends: its last frame). sk is a copy, changed in place.
+  function moved(a, sk, at) {
+    const m = a.rec.motion;
+    if (!m || !sk || at < m.at) return sk;
+    const n = m.lift.length, f = Math.min(n - 1, (at - m.at) * m.fps), f0 = Math.floor(f), f1 = Math.min(n - 1, f0 + 1), w = f - f0, B = m.bones.length;
+    const qa = (fr, b) => { const o = (fr * B + b) * 4; return [m.q[o] / 1e4, m.q[o + 1] / 1e4, m.q[o + 2] / 1e4, m.q[o + 3] / 1e4]; };
+    m.bones.forEach((nm, b) => {
+      const i = sk.at[nm];
+      if (i === undefined) return;
+      const r = M.slerp(qa(f0, b), qa(f1, b), w), s = Math.hypot(...r) || 1;
+      sk.q[i] = r.map(c => c / s);
+    });
+    const pi = sk.at.pelvis;
+    if (pi !== undefined) {
+      const lift = (m.lift[f0] + (m.lift[f1] - m.lift[f0]) * w) / 1000, turn = (m.turn[f0] + (m.turn[f1] - m.turn[f0]) * w) / 1000;
+      const pp = sk.parent[pi], W = M.world(sk);
+      if (lift) sk.t[pi] = M.add(sk.t[pi], M.qrot(pp < 0 ? [0, 0, 0, 1] : M.conj(W[pp].q), [0, 0, lift]));
+      if (turn) M.turnWorld(sk, pi, [0, 0, 1], turn);
+    }
+    return sk;
+  }
+  function mvStop() {
+    MV.token = null;
+    if (MV.job) MV.job.off = true;
+    MV.job = null;
+    if (MV.url && !MV.used) URL.revokeObjectURL(MV.url);
+    MV.url = ""; MV.used = false;
+  }
+  function motionHtml(a, r, dis) {
+    const m = r.motion, first = esc(a.sim?.first || r.name || "this Sim");
+    return (m ? `<p class="sc-snd">${esc(m.name || "Copied from a video")}, ${((m.lift.length - 1) / m.fps).toFixed(1)} s</p>`
+        + field("Starts at (seconds)", `<input type="number" id="scMvAt" min="0" max="60" step="0.1" value="${m.at}"${dis ? " disabled" : ""}>`)
+      : `<p class="hint">Copy how someone moves in a video onto ${first}.</p>`)
+      + `<div class="sc-tools"><button type="button" class="btn small" id="scMvOpen"${dis ? " disabled" : ""}>${m ? "Another video…" : "Copy movement from a video…"}</button>`
+      + (m ? `<button type="button" class="btn small" id="scMvOff"${dis ? " disabled" : ""}>Remove</button>` : "") + `</div>`
+      + (m && !S.anim ? `<p class="hint">It plays with the timeline: choose Animate at the top.</p>` : "");
+  }
+  // the dialog: a video (a file, or a direct link fetched on the button), the part to use and its speed, then who is who
+  function motionDialog(i) {
+    mvStop();
+    const token = MV.token = {}, mine = () => MV.token === token;   // (a fetch or search from a dialog closed since is dropped)
+    const people = () => S.actors.map((a, k) => [k, a]).filter(([, a]) => a.sk && !isPet(a));
+    dialog("Copy movement from a video",
+      `<div class="sc-tools"><button type="button" class="btn small primary" id="scMvFile">Choose a video…</button></div>`
+      + `<input type="file" id="scMvFileIn" accept="video/mp4, video/webm, .mp4, .webm" hidden>`
+      + `<div class="sc-mvlink">${field("Or a link to a video file", `<input type="url" id="scMvUrl" maxlength="2000" placeholder="https://…/dance.mp4">`)}<button type="button" class="btn small" id="scMvGet">Get it</button></div>`
+      + `<p class="hint">Sites such as YouTube don't allow downloading their videos; if you have the video file, choose it above. The video is only looked at on this PC.</p>`
+      + `<div id="scMvBody"></div>`, box => {
+      const body = box.querySelector("#scMvBody"), fin = box.querySelector("#scMvFileIn");
+      let name = "", tracks = null, from = 0, step = 1 / MOTION_FPS;
+      const open = (url, nm) => {
+        if (!mine()) { URL.revokeObjectURL(url); return; }
+        if (MV.url && !MV.used) URL.revokeObjectURL(MV.url);
+        MV.url = url; MV.used = false; name = nm; tracks = null;
+        body.innerHTML = `<div class="sc-mvview"><video id="scMvVid" muted playsinline controls preload="auto"></video><canvas id="scMvDots" aria-hidden="true"></canvas></div><div id="scMvSet"><p class="hint">Opening the video…</p></div>`;
+        const v = body.querySelector("#scMvVid");
+        v.onerror = () => { body.querySelector("#scMvSet").innerHTML = `<p class="err">Couldn't open that video: this window can't play it. Try an MP4 or WebM file.</p>`; };
+        v.onloadedmetadata = () => settings(v);
+        v.ontimeupdate = v.onseeked = () => dots(v);
+        v.src = url;
+      };
+      const settings = v => {
+        const dur = Math.max(0.2, v.duration || 0);
+        body.querySelector("#scMvSet").innerHTML = `<div class="sc-mvrow">${field("From (seconds)", `<input type="number" id="scMvFrom" min="0" max="${dur.toFixed(1)}" step="0.1" value="0">`)}`
+          + field("To (seconds)", `<input type="number" id="scMvTo" min="0" max="${dur.toFixed(1)}" step="0.1" value="${Math.min(dur, 10).toFixed(1)}">`)
+          + field("Speed", `<select id="scMvSpeed">${SPEEDS.map(([k, t]) => `<option value="${k}"${k === 1 ? " selected" : ""}>${t}</option>`).join("")}</select>`) + `</div>`
+          + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMvFind">Find the people</button></div><p class="hint" id="scMvProg" aria-live="polite">Up to 30 seconds of movement, and up to 4 people.</p><div id="scMvWho"></div>`;
+        body.querySelector("#scMvFind").onclick = () => find(v, dur);
+      };
+      const find = async (v, dur) => {
+        const f0 = Math.max(0, Math.min(dur, +body.querySelector("#scMvFrom").value || 0)), speed = +body.querySelector("#scMvSpeed").value || 1;
+        let to = Math.max(f0, Math.min(dur, +body.querySelector("#scMvTo").value || dur));
+        if ((to - f0) / speed > MOTION_MAX) to = f0 + MOTION_MAX * speed;
+        step = speed / MOTION_FPS; from = f0;
+        const n = Math.max(2, Math.floor((to - f0) / step + 1e-6) + 1), prog = body.querySelector("#scMvProg"), btn = body.querySelector("#scMvFind");
+        if (MV.job) MV.job.off = true;
+        const job = MV.job = {off: false, tick: (k, all) => { prog.textContent = `Finding the people: ${Math.round(100 * k / all)}%`; }};
+        btn.disabled = true; prog.textContent = "Getting the pose model ready (the first time takes a few seconds)…"; v.pause();
+        let frames;
+        try { frames = await bodyPoints(v, f0, n, step, job); }
+        catch (e) { console.warn("pose model:", e); if (MV.job === job && mine()) { prog.textContent = ""; btn.disabled = false; toast("Couldn't find the people: the pose model didn't start. Try again.", true); } return; }
+        if (!frames || MV.job !== job || !mine()) return;
+        MV.job = null; btn.disabled = false;
+        tracks = follow(frames);
+        if (!tracks.length) { prog.textContent = "No one was found in that part of the video. Try a part where a whole person is in view."; body.querySelector("#scMvWho").innerHTML = ""; return; }
+        prog.textContent = tracks.length > 1 ? `${tracks.length} people found. The numbers on the video show who is who.` : "One person found.";
+        const who = people(), sel = (k, dflt) => `<select data-mv-who="${k}"><option value="">Not used</option>${who.map(([j, a]) => `<option value="${j}"${j === dflt ? " selected" : ""}>${esc(a.rec.name || "A Sim")}</option>`).join("")}</select>`;
+        body.querySelector("#scMvWho").innerHTML = tracks.map((tr, k) => field(`Person ${k + 1} (in ${Math.round(tr.seen * 100)}% of it)`, sel(k, k === 0 ? i : (who[k]?.[0] ?? -1)))).join("")
+          + `<label class="sc-check"><input type="checkbox" id="scMvFeet" checked> Keep feet on the floor</label>`
+          + field("Starts at (seconds on the timeline)", `<input type="number" id="scMvStart" min="0" max="59" step="0.1" value="${(Math.round(S.time * 10) / 10).toFixed(1)}">`)
+          + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scMvUse">Use</button></div>`;
+        body.querySelector("#scMvUse").onclick = () => use(n);
+        v.currentTime = f0; dots(v);
+      };
+      const dots = v => {   // (who is who: each person's lines and number on the video)
+        const cv = body.querySelector("#scMvDots");
+        if (!cv || !v.videoWidth) return;
+        cv.width = v.clientWidth; cv.height = v.clientHeight;
+        const g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height);
+        if (!tracks) return;
+        const sc = Math.min(cv.width / v.videoWidth, cv.height / v.videoHeight), ox = (cv.width - v.videoWidth * sc) / 2, oy = (cv.height - v.videoHeight * sc) / 2;
+        const f = Math.round((v.currentTime - from) / step), xy = p => [ox + p[0] * v.videoWidth * sc, oy + p[1] * v.videoHeight * sc];
+        const LINES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+        tracks.forEach((tr, k) => {
+          const p = tr.f[f];
+          if (!p) return;
+          g.strokeStyle = ["#4fc3f7", "#ffb74d", "#aed581", "#f06292"][k]; g.lineWidth = 3;
+          for (const [x, y] of LINES) { const [ax, ay] = xy(p.img[x]), [bx, by] = xy(p.img[y]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); }
+          const [nx, ny] = xy(p.img[0]);
+          g.font = "bold 16px system-ui, sans-serif"; g.fillStyle = "#000"; g.fillRect(nx - 10, ny - 34, 20, 22); g.fillStyle = g.strokeStyle; g.fillText(String(k + 1), nx - 5, ny - 17);
+        });
+      };
+      const use = async n => {
+        const picks = [...body.querySelectorAll("[data-mv-who]")].map(s => [+s.dataset.mvWho, s.value === "" ? -1 : +s.value]).filter(([, j]) => j >= 0 && act(j)?.sk);
+        if (!picks.length) return toast("Choose which Sim copies each person.", true);
+        if (new Set(picks.map(p => p[1])).size !== picks.length) return toast("Each Sim can copy one person.", true);
+        const dur = (n - 1) / MOTION_FPS, feet = !!body.querySelector("#scMvFeet")?.checked;
+        const at = Math.max(0, Math.min(60 - dur, Math.round((+body.querySelector("#scMvStart").value || 0) * 10) / 10)), len = LENGTHS.find(x => x >= at + dur) || LENGTHS[LENGTHS.length - 1];
+        const made = picks.map(([k, j]) => [j, {...motionFrom(act(j), cleanTrack(tracks[k]), feet), at, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]);
+        MV.used = true;
+        S.refVideo && S.refVideo.url !== MV.url && URL.revokeObjectURL(S.refVideo.url);
+        S.refVideo = {url: MV.url, from, speed: step * MOTION_FPS, who: made.map(([j]) => S.scene.sims[j].guid)};
+        closeDialog();
+        await change(["bg", ...made.map(([j]) => "s" + j)], () => {
+          for (const [j, m] of made) simRec(j).motion = m;
+          if (tl().len < at + dur) tl().len = len;
+        });
+        S.anim = true; S.time = at; scrub(at); sideAndTop(); onResize();
+        toast(made.length > 1 ? "Their movement is on the timeline" : "The movement is on the timeline");
+      };
+      box.querySelector("#scMvFile").onclick = () => fin.click();
+      fin.onchange = () => { const f = fin.files[0]; fin.value = ""; if (f) open(URL.createObjectURL(f), f.name.replace(/\.[^.]+$/, "").slice(0, 80) || "A video"); };
+      box.querySelector("#scMvGet").onclick = async e => {
+        const url = box.querySelector("#scMvUrl").value.trim(), b = e.currentTarget;
+        if (!url) return box.querySelector("#scMvUrl").focus();
+        b.disabled = true; body.innerHTML = `<p class="hint">Getting the video…</p>`;
+        try {
+          const got = await api("/api/studio/video/fetch", {url});
+          const r = await fetch(`/api/studio/video?id=${got.id}`);
+          if (!r.ok) throw new Error("the tracker didn't send it");
+          if (mine()) open(URL.createObjectURL(await r.blob()), (decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || "") || "A video").replace(/\.[^.]+$/, "").slice(0, 80));
+        } catch (err) {
+          if (!mine()) return;
+          const why = lc(String(err.message || "the tracker didn't answer")).replace(/\.$/, "");
+          body.innerHTML = `<p class="err">Couldn't get that video: ${esc(why)}.${/choose it instead/.test(why) ? "" : " Try again."}</p>`;
+        }
+        finally { b.disabled = false; }
+      };
+    });
+  }
+  // (the video beside the Sim while the timeline plays, when it was copied in this visit)
+  const refMotion = me => me.who.find(a => S.refVideo?.who.includes(a.rec.guid) && a.rec.motion)?.rec.motion;
+  function refVideoStart(me, at) {
+    const R = S.refVideo, st = $("#scStage"), m = refMotion(me);
+    if (!R || !st || !m) return;
+    const v = document.createElement("video");
+    v.className = "sc-refvid"; v.muted = true; v.playsInline = true; v.src = R.url; v.setAttribute("aria-hidden", "true");
+    st.appendChild(v); me.refVid = v;
+    const t = R.from + Math.max(0, at - m.at) * R.speed;
+    v.addEventListener("loadedmetadata", () => { v.currentTime = t; v.playbackRate = R.speed; if (at >= m.at) v.play().catch(() => {}); }, {once: true});
+  }
+  function refVideoAt(me, at, jumped) {
+    const v = me.refVid, R = S.refVideo, m = refMotion(me);
+    if (!v || !R || !m || !v.duration) return;
+    const want = R.from + (at - m.at) * R.speed;
+    if (at < m.at) { if (!v.paused) v.pause(); if (jumped) v.currentTime = R.from; return; }
+    if (jumped || Math.abs(v.currentTime - want) > 0.35) v.currentTime = want;
+    if (v.paused && want < v.duration) v.play().catch(() => {});
+  }
+
   const tl = () => (S.scene.timeline ||= {len: 4, loop: true, alive: true});
-  const LENGTHS = [2, 4, 6, 8, 10, 15, 20, 30];
+  const LENGTHS = [2, 4, 6, 8, 10, 15, 20, 30, 45, 60];
   const keysOf = i => simRec(i)?.keys || [];
   const ease = w => w * w * (3 - 2 * w);
   function poseAt(a, at) {
@@ -1914,7 +2176,7 @@
   function showAt(a, at, alive) {
     if (a.slot === undefined || !a.sk || !S.view) return;
     const got = poseAt(a, at);
-    let sk = got ? got.sk : M.copySk(a.sk);
+    let sk = moved(a, got ? got.sk : M.copySk(a.sk), at);
     if (got) Object.assign(a.rec.place, got.place);
     const look = a.rec.look ? looking({...a, sk}) : sk;
     sk = look;
@@ -1938,6 +2200,7 @@
       a.sk = got.sk; Object.assign(a.rec.place, got.place); a.shown = null;
       posed(a); express(a);
     }
+    if (S.anim) for (const a of S.actors) if (a.rec.motion && a.sk) showAt(a, S.time, false);   // (as their copied movement has them)
     draw(); timeBar();
   }
   async function playTimeline(record = false) {
@@ -1982,7 +2245,8 @@
       const end = at >= len && (record || !tl().loop);
       const round = Math.floor(at / len);
       at = end ? len : at % len;
-      if (round !== turn && !end) { turn = round; soundsFrom(me, at); }   // (the sounds again at each turn of the loop)
+      if (round !== turn && !end) { refVideoAt(me, at, turn >= 0); turn = round; soundsFrom(me, at); }   // (the sounds again at each turn of the loop)
+      else refVideoAt(me, at, false);
       S.playCam = camAt(at);
       for (const a of who) showAt(a, at, alive);
       const c = S.playCam = camAt(at) || cam();
@@ -1992,6 +2256,7 @@
       me.raf = requestAnimationFrame(tick);
     };
     place(); sideAndTop(); timeBar();
+    refVideoStart(me, S.time);
     me.raf = requestAnimationFrame(tick);
   }
   // this moment's pose for the Sims selected (everyone with a pose on the timeline, if no one is)
@@ -2337,6 +2602,7 @@
         + (a.stage && !isPet(a) && !isKid(a) ? sec("moves", "Poses, dances and moves", movesHtml(a, dis), false) : "")
         + (isPet(a) ? sec("face", "Head", a.stage ? field("Look at", lookSel(r, dis)) : "") : "")
         + (a.stage ? sec("sound", "Sound", soundHtml(a, r, dis), !!r.sound) : "")
+        + (a.stage && !isPet(a) ? sec("motion", "Movement from a video", motionHtml(a, r, dis), !!r.motion) : "")
         + sec("face", "Face", !isPet(a) && a.stage && S.expressions && Object.keys(S.expressions).length ? field("Expression", `<select id="scExpr"${a.busy || playing ? " disabled" : ""}>`
             + F3D_EXPRESSIONS.filter(([k]) => !k || S.expressions[k]).map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${t}</option>`).join("") + `</select>`)
           + field("Look at", lookSel(r, dis))
@@ -2567,10 +2833,17 @@
         scRoom: () => roomDialog(),
         scTCam: setCamKey, scTCamDrop: dropCamKey,
         scMoveHold: holdMove, scMoveStop: () => { stopPlay(); sideAndTop(); },
-        scAnim: () => { S.anim = !S.anim; if (!S.anim && S.playing?.timeline) stopPlay(); sideAndTop(); onResize(); },
+        scAnim: () => {
+          S.anim = !S.anim;
+          if (!S.anim && S.playing?.timeline) stopPlay();
+          for (const a of S.actors) if (a.rec.motion) { a.shown = null; if (S.anim) showAt(a, S.time, false); else posed(a); }
+          sideAndTop(); onResize(); draw();
+        },
         scTPlay: () => (S.playing?.timeline ? stopPlay() : playTimeline()),
         scTKey: setKey, scTDrop: dropKey,
         scSndPick: () => soundDialog(selSims()[0]),
+        scMvOpen: () => motionDialog(selSims()[0]),
+        scMvOff: async () => { const i = selSims()[0]; await change(["s" + i], () => { simRec(i).motion = null; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
         scSndOff: () => { hush(); setSound(selSims()[0], null); },
         scSndHear: () => { const s = simRec(selSims()[0])?.sound; if (s) hear(s.src, t.closest("button")); },
         scTRec: () => playTimeline(true),
@@ -2691,6 +2964,17 @@
         if (!p2 || p2.bones.join() !== a.sk.names.join()) return;
         await change(["s" + i], () => { a.sk.q = p2.pose.q.map(x => x.slice()); a.sk.t = p2.pose.t.map(x => x.slice()); limit(a); });
         posed(a); draw(); return sideAndTop();
+      }
+      if (t.id === "scMvAt") {
+        const i = si[0], m = simRec(i)?.motion;
+        if (!m) return;
+        const dur = (m.lift.length - 1) / m.fps, at = Math.max(0, Math.min(60 - dur, Math.round((+t.value || 0) * 10) / 10));
+        await change(["s" + i, "bg"], () => {
+          simRec(i).motion = {...m, at};
+          if (tl().len < at + dur) tl().len = LENGTHS.find(x => x >= at + dur) || 60;
+        });
+        sideAndTop();
+        return scrub(S.time);
       }
       if (t.id === "scSndAt" || t.id === "scSndLips") {
         const i = si[0], s = simRec(i)?.sound;
@@ -2909,7 +3193,8 @@
   }
   async function close() {
     if (!S.open) return;
-    stopPlay(); soundStop();
+    stopPlay(); soundStop(); mvStop();
+    if (S.refVideo) { URL.revokeObjectURL(S.refVideo.url); S.refVideo = null; }
     S.open = false;
     autosave(true);   // (the scene stays in memory; the window goes now)
     clearInterval(S.timer);
@@ -2920,5 +3205,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, soundDialog, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, soundDialog, motionDialog, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();

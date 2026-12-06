@@ -3275,6 +3275,8 @@ class Handler(BaseHTTPRequestHandler):
                 return STUDIO.handle_get(self, path, qs)
             if path in ("/", "/index.html"):
                 body, csp = page()
+                if STUDIO:   # (Studio only: its pose model runs as WebAssembly, and a chosen video plays from the page's memory)
+                    csp = STUDIO.page_policy(csp)
                 return self._send(200, body, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
             if path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")

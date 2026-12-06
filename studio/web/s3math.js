@@ -55,10 +55,14 @@
     const pp = sub(pole || J, R), along = dot(pp, u);
     let v = sub(pp, scale(u, along));
     if (len(v) < 1e-6) v = cross(u, [1, 0, 0]);
+    if (len(v) < 1e-6) v = cross(u, [0, 0, 1]);   // (pointing along x: any square direction will do)
     v = unit(v);
     const ca = Math.max(-1, Math.min(1, (la * la + dist * dist - lb * lb) / (2 * la * dist))), sa = Math.sqrt(1 - ca * ca);
     const joint = R.map((c, k) => c + la * (ca * u[k] + sa * v[k])), goal = R.map((c, k) => c + dist * u[k]);
-    const y = unit(sub(joint, R)), g = sub(goal, R), k = dot(g, y), z = unit(sub(g, scale(y, k))), x = cross(y, z);
+    const y = unit(sub(joint, R)), g = sub(goal, R), k = dot(g, y);
+    let zz = sub(g, scale(y, k));
+    if (len(zz) < 1e-6) zz = sub(v, scale(y, dot(v, y)));   // (a limb straight at its full length: bent towards the pole, not nowhere)
+    const z = unit(zz), x = cross(y, z);
     a.q[U] = qmul(conj(W[a.parent[U]].q), fromAxes(x, y, z));
     const bend = Math.acos(Math.max(-1, Math.min(1, dot(y, unit(sub(goal, joint))))));
     a.q[M] = [Math.sin(bend / 2), 0, 0, Math.cos(bend / 2)];
@@ -144,6 +148,92 @@
     }
   }
 
+  // ---- (step 10) a pose from body points, ours: MediaPipe's 33 "world" points of a person (metres from the middle of
+  // their hips; x to the picture's right, y down, z away from the camera) as bone turns on a Sim's skeleton. The back
+  // and head turn to match; each hand and foot is sent where the person's is, from the shoulder or hip, scaled to the
+  // Sim's own limb, elbows and knees bending towards the person's; the hips drop so the lower foot stays on the floor.
+  const MPP = {nose: 0, lear: 7, rear: 8, lsh: 11, rsh: 12, lel: 13, rel: 14, lwr: 15, rwr: 16, lhip: 23, rhip: 24, lkn: 25, rkn: 26, lank: 27, rank: 28};
+  const mid = (a, b) => scale(add(a, b), 0.5);
+  const angleOfQ = q => 2 * Math.acos(Math.min(1, Math.abs(q[3])));
+  // the turn whose z is `up` and whose x is `right` (made square to up)
+  const frameOf = (up, right) => { const z = unit(up), x = unit(sub(right, scale(z, dot(right, z)))); return fromAxes(x, cross(z, x), z); };
+  // the points in the person's own space (x to their right, y to their front, z up, from the middle of the hips), and
+  // which way they face (radians about the up direction, against the camera)
+  // prev: the heading of the frame before, kept when the hips are one above the other (lying on one side, a cartwheel)
+  function bodyFrame(raw, prev = null) {
+    const p = raw.map(v => [v[0], v[2], -v[1]]);
+    const hr = sub(p[MPP.rhip], p[MPP.lhip]), flat = Math.hypot(hr[0], hr[1]) < 0.02 && prev !== null;
+    const R = flat ? cross([Math.cos(prev), Math.sin(prev), 0], [0, 0, 1]) : unit([hr[0], hr[1], 0]), F = cross([0, 0, 1], R), o = mid(p[MPP.lhip], p[MPP.rhip]);
+    return {pts: p.map(v => { const d = sub(v, o); return [dot(d, R), dot(d, F), d[2]]; }), heading: Math.atan2(F[1], F[0])};
+  }
+  const chestOf = P => frameOf(sub(mid(P[MPP.lsh], P[MPP.rsh]), mid(P[MPP.lhip], P[MPP.rhip])), sub(P[MPP.rsh], P[MPP.lsh]));
+  const headOf = P => frameOf(sub(mid(P[MPP.lear], P[MPP.rear]), mid(P[MPP.lsh], P[MPP.rsh])), sub(P[MPP.rear], P[MPP.lear]));
+  // the head's usual turn against the chest over a whole clip (its average): the head moves from this, so a person who
+  // holds their head a little forward doesn't give the Sim a bowed head
+  function headRest(frames) {
+    const sum = [0, 0, 0, 0];
+    for (const P of frames) {
+      const r = qmul(conj(chestOf(P)), headOf(P)), sg = dot([sum[0], sum[1], sum[2]], [r[0], r[1], r[2]]) + sum[3] * r[3] < 0 ? -1 : 1;
+      for (let k = 0; k < 4; k++) sum[k] += sg * r[k];
+    }
+    return qnorm(sum);
+  }
+  // a turn (in the Sim's space) about bone i's own joint
+  const turnBy = (sk, i, q) => {
+    const ang = angleOfQ(q);
+    if (ang < 1e-7) return;
+    const s = q[3] < 0 ? -1 : 1;
+    turnWorld(sk, i, unit([q[0] * s, q[1] * s, q[2] * s]), ang);
+  };
+  const part = (q, t) => slerp([0, 0, 0, 1], q, t);
+  // {sk, lift}: the Sim's skeleton (base, not changed) posed as the person's points P (in bodyFrame's space).
+  // opts.feet (true unless false): hips lowered or raised so the lower foot stays on the floor; opts.rest: headRest's
+  function fromPoints(base, P, opts = {}) {
+    const sk = copySk(base), at = n => sk.at[n], has = n => at(n) !== undefined;
+    let W = world(sk);
+    const T = n => (has(n) ? W[at(n)].t : null);
+    let lift = 0;
+    const legs = ["l_thigh", "l_calf", "l_foot", "r_thigh", "r_calf", "r_foot"].every(has);
+    if (opts.feet !== false && legs && has("pelvis")) {
+      const legS = (len(sub(T("l_calf"), T("l_thigh"))) + len(sub(T("l_foot"), T("l_calf"))) + len(sub(T("r_calf"), T("r_thigh"))) + len(sub(T("r_foot"), T("r_calf")))) / 2;
+      const legP = (len(sub(P[MPP.lkn], P[MPP.lhip])) + len(sub(P[MPP.lank], P[MPP.lkn])) + len(sub(P[MPP.rkn], P[MPP.rhip])) + len(sub(P[MPP.rank], P[MPP.rkn]))) / 2;
+      const floor = Math.min(T("l_foot")[2], T("r_foot")[2]), hipS = mid(T("l_thigh"), T("r_thigh"))[2] - floor;
+      const hipP = -Math.min(P[MPP.lank][2], P[MPP.rank][2]) * legS / Math.max(0.05, legP);
+      lift = Math.max(-hipS * 0.8, Math.min(0.3, hipP - hipS));
+      const pi = at("pelvis"), pp = sk.parent[pi];
+      sk.t[pi] = add(sk.t[pi], qrot(pp < 0 ? [0, 0, 0, 1] : conj(W[pp].q), [0, 0, lift]));
+      W = world(sk);
+    }
+    const spine = ["spine0", "spine1", "spine2"].filter(has);
+    const torso = spine.length && ["l_upperarm", "r_upperarm", "l_thigh", "r_thigh"].every(has);
+    if (torso) {   // (the back: hips-to-shoulders line and shoulder line, shared out along the spine)
+      const Q0 = frameOf(sub(mid(T("l_upperarm"), T("r_upperarm")), mid(T("l_thigh"), T("r_thigh"))), sub(T("r_upperarm"), T("l_upperarm")));
+      const each = part(qmul(chestOf(P), conj(Q0)), 1 / spine.length);
+      for (const n of spine) turnBy(sk, at(n), each);
+      W = world(sk);
+    }
+    if (has("head") && opts.rest && torso) {   // (the head: its change from the clip's usual, against the chest)
+      const d = qmul(qmul(conj(chestOf(P)), headOf(P)), conj(opts.rest));
+      const C = frameOf(sub(mid(T("l_upperarm"), T("r_upperarm")), mid(T("l_thigh"), T("r_thigh"))), sub(T("r_upperarm"), T("l_upperarm")));
+      const dw = qmul(qmul(C, d), conj(C));
+      if (has("neck")) turnBy(sk, at("neck"), part(dw, 0.4));
+      turnBy(sk, at("head"), part(dw, has("neck") ? 0.6 : 1));
+      W = world(sk);
+    }
+    const limb = (sd, a, b, c, pa, pb, pc) => {
+      const A = T(sd + a), B = T(sd + b), C = T(sd + c);
+      if (!A || !B || !C) return;
+      const k = (len(sub(B, A)) + len(sub(C, B))) / Math.max(0.05, len(sub(P[pb], P[pa])) + len(sub(P[pc], P[pb])));
+      reach(sk, sd + a, sd + b, sd + c, add(A, scale(sub(P[pc], P[pa]), k)), add(A, scale(sub(P[pb], P[pa]), k)));
+      W = world(sk);
+    };
+    limb("l_", "upperarm", "forearm", "hand", MPP.lsh, MPP.lel, MPP.lwr);
+    limb("r_", "upperarm", "forearm", "hand", MPP.rsh, MPP.rel, MPP.rwr);
+    limb("l_", "thigh", "calf", "foot", MPP.lhip, MPP.lkn, MPP.lank);
+    limb("r_", "thigh", "calf", "foot", MPP.rhip, MPP.rkn, MPP.rank);
+    return {sk, lift};
+  }
+
   // ---- its own tests
   // (step 6) the turn part way from a to b, along the shorter way round (spherical, at an even speed)
   const slerp = (a, b, t) => {
@@ -217,8 +307,49 @@
     reach(limb, "up", "mid", "end", [0, 0.4, 0], [0, 0.2, 1]);
     const Wa = world(limb);
     t(near(Wa[3].t, [0, 0.4, 0], 1e-4) && Wa[2].t[2] > 0.1, "an elbow bends towards its pole");
+    // (step 10) a person standing with arms out to the sides, facing the camera: the Sim's hands go out sideways at
+    // shoulder height, the feet stay on the floor; crouching lowers the hips; turning round only changes the heading
+    const man = (() => {
+      const down = axisQ([1, 0, 0], -90 * deg), r = [];
+      const row = (n, p, q, t) => r.push([n, p, r.length, ...q, ...t]);
+      row("pelvis", -1, [0, 0, 0, 1], [0, 0, 1]); row("spine0", 0, [0, 0, 0, 1], [0, 0, 0.1]); row("spine1", 1, [0, 0, 0, 1], [0, 0, 0.15]);
+      row("spine2", 2, [0, 0, 0, 1], [0, 0, 0.15]); row("neck", 3, [0, 0, 0, 1], [0, 0, 0.15]); row("head", 4, [0, 0, 0, 1], [0, 0, 0.1]);
+      for (const [sd, x] of [["l", -1], ["r", 1]]) {
+        const u = r.length; row(sd + "_upperarm", 3, down, [x * 0.18, 0, 0.12]); row(sd + "_forearm", u, [0, 0, 0, 1], [0, 0.3, 0]); row(sd + "_hand", u + 1, [0, 0, 0, 1], [0, 0.25, 0]);
+        const g = r.length; row(sd + "_thigh", 0, down, [x * 0.1, 0, -0.05]); row(sd + "_calf", g, [0, 0, 0, 1], [0, 0.45, 0]); row(sd + "_foot", g + 1, [0, 0, 0, 1], [0, 0.45, 0]);
+      }
+      return skeleton(r);
+    })();
+    const person = (o = {}) => {   // (MediaPipe's layout: x to the picture's right, y down, z away; the person's left is on the right)
+      const p = Array.from({length: 33}, () => [0, 0, 0, 1]), put = (i, x, y, z = 0) => { p[i] = [x, y, z, 1]; };
+      const ank = o.crouch ? 0.6 : 0.9, kz = o.crouch ? -0.3 : 0;
+      put(MPP.lhip, 0.1, 0); put(MPP.rhip, -0.1, 0); put(MPP.lkn, 0.1, ank / 2, kz); put(MPP.rkn, -0.1, ank / 2, kz); put(MPP.lank, 0.1, ank); put(MPP.rank, -0.1, ank);
+      put(MPP.lsh, 0.18, -0.5); put(MPP.rsh, -0.18, -0.5); put(MPP.lel, 0.46, -0.5); put(MPP.rel, -0.46, -0.5); put(MPP.lwr, 0.7, -0.5); put(MPP.rwr, -0.7, -0.5);
+      put(MPP.lear, 0.07, -0.68); put(MPP.rear, -0.07, -0.68); put(MPP.nose, 0, -0.65, -0.08);
+      if (o.turn) for (const v of p) { const [x, z] = [v[0], v[2]]; v[0] = x * Math.cos(o.turn) - z * Math.sin(o.turn); v[2] = x * Math.sin(o.turn) + z * Math.cos(o.turn); }
+      return p;
+    };
+    const fr = bodyFrame(person()), rest = headRest([fr.pts]);
+    t(near(fr.heading, -90 * deg, 1e-9), "a person facing the camera faces towards it");
+    const got = fromPoints(man, fr.pts, {rest}), Wg = world(got.sk), Wb = world(man), ix = n => man.at[n];
+    t(Math.abs(Wg[ix("l_hand")].t[2] - Wg[ix("l_upperarm")].t[2]) < 0.03 && Wg[ix("l_hand")].t[0] < Wg[ix("l_upperarm")].t[0] - 0.45, "arms out: the left hand out to the left at shoulder height");
+    t(Wg[ix("r_hand")].t[0] > Wg[ix("r_upperarm")].t[0] + 0.45, "arms out: the right hand out to the right");
+    const straight = copySk(man);   // (an arm reaching as far as it goes, straight out along x)
+    reach(straight, "l_upperarm", "l_forearm", "l_hand", add(world(straight)[ix("l_upperarm")].t, [-2, 0, 0]));
+    t(world(straight).every(b => b.t.every(Number.isFinite) && b.q.every(Number.isFinite)) && world(straight)[ix("l_hand")].t[0] < -0.7, "a limb reaching straight out at full length stays a limb");
+    t(Math.abs(Wg[ix("l_foot")].t[2] - Wb[ix("l_foot")].t[2]) < 0.02 && Math.abs(got.lift) < 0.03, "standing: the feet stay where they were");
+    t(near(Wg[ix("head")].q.map(Math.abs), Wb[ix("head")].q.map(Math.abs), 1e-6), "a head held as usual isn't turned");
+    t(near(man.q[ix("l_upperarm")], axisQ([1, 0, 0], -90 * deg), 1e-12), "the Sim's own skeleton isn't changed");
+    const low = fromPoints(man, bodyFrame(person({crouch: true})).pts, {rest}), Wl = world(low.sk);
+    t(low.lift < -0.15 && Math.abs(Math.min(Wl[ix("l_foot")].t[2], Wl[ix("r_foot")].t[2]) - Wb[ix("l_foot")].t[2]) < 0.04, "crouching: the hips drop and the feet stay on the floor");
+    t(Wl[ix("l_calf")].t[1] > 0.1, "crouching: the knees go forward");
+    const turned = bodyFrame(person({turn: 60 * deg}));
+    t(near(wrap(turned.heading - fr.heading), 60 * deg, 1e-9), "turning round changes the heading");
+    const side = person(); side[MPP.rhip] = [0.1, -0.2, 0, 1];   // (hips one above the other: the heading of the frame before)
+    t(near(bodyFrame(side, 0.5).heading, 0.5, 1e-9), "lying on one side keeps the heading");
+    t(turned.pts.every((v, i) => near(v, fr.pts[i], 1e-9)), "turning round doesn't change the pose");
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
-               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, mirror, MIRRORED, check};
+               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

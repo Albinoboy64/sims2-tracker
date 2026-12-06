@@ -285,6 +285,29 @@
       await closeScene();
     });
 
+    await check("Studio: Copy movement from a video: the dialog, and the pose model runs in the page", async () => {
+      await Studio.scene({guids: [sim("Arthur").guid]});
+      await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 1, "Arthur in the scene");
+      StudioScene.motionDialog(0);
+      await until(() => q("#scMvFile") && q("#scMvUrl") && q("#scMvGet"), "Choose a video, a link and Get it");
+      ok(/YouTube/.test(q("#scDialog").textContent), "says to save videos from sites that forbid downloading");
+      const lm = await StudioScene.poseModel();   // (WebAssembly allowed by the page's policy, the model file served)
+      ok(lm && typeof lm.detectForVideo === "function", "the pose model is ready");
+      lm.close();
+      for (let k = errors.length - 1; k >= 0; k--) if (/TensorFlow Lite|XNNPACK/.test(errors[k])) errors.splice(k, 1);   // (MediaPipe's own "INFO" line, written as an error)
+      // two people seen in turn, then one: followed by where their hips are; someone in under a fifth of it is dropped
+      const pt = (x, y) => [x, y], person = (x, y) => ({w: Array.from({length: 33}, () => [0, 0, 0, 1]), img: Array.from({length: 33}, () => pt(x, y))});
+      const frames = [[person(0.2, 0.5), person(0.7, 0.5)], [person(0.72, 0.5), person(0.22, 0.5)], [person(0.24, 0.5)], [person(0.26, 0.5)], [person(0.27, 0.5)], [person(0.28, 0.5)], [person(0.29, 0.5)], [person(0.3, 0.5)], [person(0.31, 0.5)], [person(0.32, 0.5)], [person(0.33, 0.5), person(0.9, 0.1)]];
+      const tr = StudioScene.follow(frames);
+      eq(tr.length, 1, "people followed (those seen in under a fifth of it left out)");
+      eq(tr[0].f.every(Boolean), true, "the first person in every frame");
+      const clean = StudioScene.cleanTrack({f: [null, ...tr[0].f.slice(1)]});
+      eq(clean.length, 11, "a gap filled");
+      q("#scDialog [data-sc-dlg-close]").click();
+      ok(q("#scDialog").hidden, "closed");
+      await closeScene();
+    });
+
     await check("Studio: a dining set and a room are offered", async () => {
       // (the room's floors and walls come from the game's files, which these checks don't read: only the offer)
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
