@@ -135,6 +135,14 @@ whose name says it's a backup (say `TS2UC_backup_20261202`) is listed as "(a
 copy)" and hidden, so its neighbourhoods don't show up twice; show it from the
 game folder menu if you want it.
 
+Saves that OneDrive keeps online only (a cloud icon in File Explorer) can't be
+read until they're on the PC. The tracker says so on the neighbourhood and on
+its game folder in Settings, instead of treating it as a damaged save. Choose
+**Always keep on this device** on the folder. If that does nothing (often an old
+OneDrive folder left on another drive, which OneDrive no longer looks after, and
+where Windows answers "Invalid argument"), copy the saves back from OneDrive
+online, or hide the game folder if it's an old copy you don't play.
+
 For the Legacy Collection on Steam, the tracker looks in every Steam library
 (including ones on other drives) for `steamapps\common\The Sims 2 Legacy
 Collection`, and finds your saves in `Documents\EA Games\The Sims 2 Legacy`.

@@ -1680,6 +1680,20 @@
       ok(!document.body.classList.contains("set-open"), "and goes back to normal width");
     });
 
+    await check("7.67: saves OneDrive keeps online only are named on the game folder and the neighbourhood", async () => {
+      ok(onlineOnlyHtml([]) === "" && onlineOnlyHtml(undefined) === "", "nothing when every save can be read");
+      const two = onlineOnlyHtml(["N001", "N002"]), one = onlineOnlyHtml(["N001"]);
+      ok(/2 neighbourhoods here are stored online only in OneDrive/.test(two) && /Always keep on this device/.test(two), "two folders, with what to do");
+      ok(/1 neighbourhood here is stored online only/.test(one) && !/N001/.test(one.replace(/title="[^"]*"/, "")), "one folder; folder codes only in the tooltip");
+      const was = data, wasProg = progress;
+      try {
+        progress = null;   // (not busy, so the status and banner are drawn)
+        data = {...data, online_only: true, warning: "x", read_fails: 3};
+        setStatus();
+        ok(/OneDrive keeps it online only/.test(q("#banner").textContent) && !/sign of damage/.test(q("#banner").textContent), "the neighbourhood's banner says OneDrive, not damage");
+      } finally { data = was; progress = wasProg; setStatus(); }
+    });
+
     await check("7.66: a new player is offered the Live link once, and long explanations fold behind More about this", async () => {
       await closeAll();
       const was = fbState[current], offered = store.get("liveOffered", false);

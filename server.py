@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.66"
+VERSION = "7.67"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -314,6 +314,24 @@ def hood_stamp(hood_dir):
     return stamp
 
 
+# (7.67) Windows marks a cloud placeholder (OneDrive's "online only", or another sync app's) with these: OFFLINE,
+# RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS. Its folder and dates look normal, but opening it needs the sync app to fetch
+# it, and when that app no longer looks after the folder (an old OneDrive on another drive) Windows answers
+# "[Errno 22] Invalid argument" straight away.
+ONLINE_ONLY_ATTRS = 0x1000 | 0x40000 | 0x400000
+
+
+def online_only(hood_dir):
+    """True when a neighbourhood's main file is stored online only, so it can't be read until it's on this PC."""
+    try:
+        for name in os.listdir(hood_dir):
+            if name.lower().endswith("_neighborhood.package"):
+                return bool(getattr(os.stat(os.path.join(hood_dir, name)), "st_file_attributes", 0) & ONLINE_ONLY_ATTRS)
+    except OSError:
+        pass
+    return False
+
+
 class Watcher(threading.Thread):
     """Finds Sims 2 locations and stores every new save in the database."""
 
@@ -321,6 +339,7 @@ class Watcher(threading.Thread):
         super().__init__(daemon=True, name="watcher")
         self.store, self.data_dir, self.extra_paths = store, data_dir, list(extra_paths)
         self.errors = {}          # hood key -> message
+        self.online_only = {}     # hood key -> folder name, for saves stored online only (OneDrive) that can't be read (7.67)
         self.status = {}          # hood key -> "live" | "missing"
         self.scan_lock = threading.Lock()
         self.progress = {"busy": True, "message": "Starting…"}
@@ -679,6 +698,8 @@ class Watcher(threading.Thread):
                 continue   # couldn't read this save a moment ago: try again in 5 minutes or after the next save
             if self.store.stamp(key) != stamp or self.store.outdated(key):
                 todo.append((key, folder, path, stamp))
+        for key in [k for k in self.online_only if k not in live]:   # gone, hidden or no longer watched
+            self.online_only.pop(key, None)
         for n, (key, folder, path, stamp) in enumerate(todo, 1):
             if time.time() - stamp < SETTLE_SECONDS:
                 continue  # the game is probably still writing; catch it next round
@@ -702,6 +723,7 @@ class Watcher(threading.Thread):
                 self.errors.pop(key, None)
                 self._read_failed.pop(key, None)
                 self.read_fails.pop(key, None)
+                self.online_only.pop(key, None)
                 if skipped:
                     log.warning("%s: %d damaged record%s left out", data["name"], skipped, "" if skipped == 1 else "s")
                 if any((self.unread[key] or {}).values()):
@@ -714,7 +736,17 @@ class Watcher(threading.Thread):
                 log.info("%s (%s): save recorded, %d change%s%s", data["name"], key, changes, "" if changes == 1 else "s",
                          f" (took {took:.1f} s{', the game was running' if self.game_running else ''})" if took >= SLOW_READ else "")
             except Exception as e:  # noqa: BLE001
-                self.errors[key] = "The tracker couldn't read the latest save yet. It will keep trying."
+                cloud = isinstance(e, OSError) and online_only(path)
+                if cloud:   # (7.67) not damage: the files are in OneDrive, not on this PC
+                    self.online_only[key] = folder
+                    self.errors[key] = "These saves are stored online only in OneDrive, so the tracker can't read them."
+                else:
+                    self.online_only.pop(key, None)
+                    self.errors[key] = "The tracker couldn't read the latest save yet. It will keep trying."
+                if self._read_failed.get(key, (None,))[0] != stamp and cloud:
+                    log.warning("Couldn't read %s: its files are stored online only (OneDrive) and Windows couldn't fetch them (%s)", path, e)
+                    self._read_failed[key] = (stamp, time.time())
+                    continue
                 if self._read_failed.get(key, (None,))[0] != stamp:   # log once per save, not every 2 seconds
                     log.warning("Couldn't read %s: %s", path, e)
                     self.read_fails[key] = self.read_fails.get(key, 0) + 1
@@ -1712,6 +1744,13 @@ class Handler(BaseHTTPRequestHandler):
         if not f:
             raise ValueError("The game hasn't saved a 3D face for %s yet." % (kid.get("first") or "their first child"))
         return f, dict(kid.get("genes") or {})
+
+    def _online_only(self):
+        """(7.67) {game folder id: [neighbourhood folders]} whose saves are stored online only, for Settings' Game folders."""
+        out = {}
+        for key, folder in sorted(dict(self.watcher.online_only).items()):
+            out.setdefault(key.split("~", 1)[0], []).append(folder)
+        return out
 
     def _playing(self):
         """Where the game is right now, from the tracker bridge (TS2 Extender), while the game runs: {"where", "since"}."""
@@ -3129,7 +3168,8 @@ class Handler(BaseHTTPRequestHandler):
                 w = self.watcher
                 return self._send(200, {"progress": w.progress, "deep": w.deep, "version": VERSION, "portable": PORTABLE, "instance": INSTANCE,
                                         "data": os.path.abspath(self.store.path), "instances": self.store.instances(),
-                                        "packs": self._packs(), "pack_list": discovery.PACKS, "playing": self._playing()})
+                                        "packs": self._packs(), "pack_list": discovery.PACKS, "playing": self._playing(),
+                                        "online_only": self._online_only()})
             if path == "/api/live":   # the Sims on the lot being played, read through the tracker bridge (live.py)
                 return self._send(200, {"live": self._live(), "last": self.app.last_visit})
             if path == "/api/hoods":
@@ -3466,6 +3506,7 @@ class Handler(BaseHTTPRequestHandler):
                 data["time_mods"] = self._time_mods(inst_id, hood) if inst_id is not None else {"names": [], "community": False, "timesync": False}
                 data["custom_names"] = self._custom_names(inst_id) if inst_id is not None else {}
                 data["warning"] = self.watcher.errors.get(hood)
+                data["online_only"] = hood in self.watcher.online_only
                 data["read_fails"] = self.watcher.read_fails.get(hood, 0)
                 # the game's colour strengths for the Baby Planner's chances (with this game's custom colours, once
                 # the 3D faces have read them; the base game's own values until then)

@@ -2107,6 +2107,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.67", ["Saves that OneDrive keeps online only, so the tracker can't read them, are now named as such: a plain note on the neighbourhood and on its game folder in Settings says what to do, instead of \"it will keep trying\"."],
+    []],
   ["7.66", ["New players are offered the Live link once, after the welcome tour: a short note above the table with Set it up and Not now.",
             "Settings and Help are shorter to read: long explanations keep their first sentence or paragraph, and the rest folds behind More about this. Searching Help still finds the folded text."],
     []],
@@ -3598,7 +3600,8 @@ function setStatus() {
   $("#status").title = !live ? "This neighbourhood isn't in your game's save folder right now, so you're seeing what the tracker remembers."
     : gameOpen ? `The Sims 2 is open, so the tracker runs at low priority and keeps out of the game's way. Saves still show here within a few seconds; the health check and new album pictures wait until you close the game. Last save ${when(data.stamp)}.`
     : `Watching your game. Last save ${when(data.stamp)}. Save in The Sims 2 and this page updates within a few seconds.`;
-  setHtml($("#banner"), data.warning ? `<div class="banner" role="alert">⚠ <div><b>The tracker couldn't read your latest save.</b> It keeps trying, and shows the save it last read OK (${esc(when(data.stamp))}).`
+  setHtml($("#banner"), data.online_only ? `<div class="banner" role="alert">⚠ <div><b>The tracker can't read this neighbourhood's latest save: OneDrive keeps it online only.</b> It shows the save it last read OK (${esc(when(data.stamp))}). In File Explorer, right-click the neighbourhood's folder and choose Always keep on this device.</div></div>`
+    : data.warning ? `<div class="banner" role="alert">⚠ <div><b>The tracker couldn't read your latest save.</b> It keeps trying, and shows the save it last read OK (${esc(when(data.stamp))}).`
     + (data.read_fails >= 2 ? ` <b>It has failed on ${data.read_fails} saves in a row, which can be a sign of damage:</b> keep your backups, and check before playing on.` : "")
     + ` <button class="btn link small" data-open-health style="padding:0">Open the Health check</button></div></div>` : "");
 }
@@ -8752,6 +8755,14 @@ function setSearch(text) {
   body.querySelectorAll("[data-set-page]").forEach(b => b.setAttribute("aria-current", String(!q && b.dataset.setPage === store.get("setPage", "look"))));
   const none = $("#setNone"); if (none) none.hidden = !q || found > 0;
 }
+/* (7.67) Saves OneDrive keeps online only can't be read: their files look normal, but opening one fails (often
+   "[Errno 22]") when OneDrive no longer looks after that folder, such as an old OneDrive folder on another drive. */
+function onlineOnlyHtml(folders) {
+  if (!folders?.length) return "";
+  const n = folders.length;
+  return `<p class="hint cc-bad" data-online-only title="${esc(folders.join(", "))}">⚠ ${n === 1 ? "1 neighbourhood here is" : n + " neighbourhoods here are"} stored online only in OneDrive, so the tracker can't read ${n === 1 ? "it" : "them"}.`
+    + ` If you play ${n === 1 ? "it" : "them"}, right-click this folder in File Explorer and choose Always keep on this device. If that does nothing, OneDrive no longer looks after this folder: copy the saves back from OneDrive online, or hide this game folder if it's an old copy you don't play. The tracker tries again by itself.</p>`;
+}
 async function renderSettingsPanel() {
   $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("settings")}</span><div class="d-title"><h2 id="dName">Settings</h2><p>How the tracker looks, updates, reminders and your game folders</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
@@ -8768,6 +8779,7 @@ async function renderSettingsPanel() {
     + shown.map(i => `<div class="loc-row${i.enabled ? "" : " off"}" data-inst="${i.id}">
         <div class="loc-name"><label class="sr" for="ln-${i.id}">Name of this game folder</label><input class="name" id="ln-${i.id}" value="${esc(i.label)}" maxlength="80" data-inst-label="${i.id}" title="Click to rename"><span class="ic-slot" aria-hidden="true">${ic("edit")}</span></div>
         <div class="path">${esc(i.path)}<br>${(e => e ? esc(e) + " · " : "")(instances.find(x => x.id === i.id)?.edition)}${i.hood_count} neighbourhood${i.hood_count === 1 ? "" : "s"} · ${i.available ? "folder found" : "⚠ folder not found right now"} · ${i.source === "manual" ? "added by you" : "found automatically"}</div>
+        ${onlineOnlyHtml(st.online_only?.[i.id])}
         <div class="btns"><label class="switch"><input type="checkbox" data-inst-watch="${i.id}" ${i.enabled ? "checked" : ""}> Watch for new saves</label>
         <span class="spacer"></span>${i.available ? `<button class="btn small" data-inst-open="${i.id}">Open folder</button>` : ""}
         <button class="btn small" data-inst-hide="${i.id}" title="Hide this folder from the tracker. Nothing is deleted.">Hide…</button></div></div>`).join("")
