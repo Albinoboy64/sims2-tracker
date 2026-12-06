@@ -16,6 +16,15 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.10** (step 6, own animations, E4 and G13): Animate shows a timeline under the picture (2 to 30 seconds).
+  Pose here keeps the selected Sims' poses at that moment (each Sim's `keys` in the scene: every bone's turn and
+  place, and where they stand; up to 30 a Sim and 200 a scene); moving along the timeline shows that moment, ready
+  to change. Playing moves each Sim smoothly between their poses (every bone turned the shorter way round, eased in
+  and out of each pose), once or round and round; Record a video plays it once and saves a WebM video. Alive (ours):
+  breathing in the chest about every 3.6 seconds and blinking for 0.15 s every 2 to 6 seconds while it plays, off
+  for photos. Checked in the decompile: the game's "kBlinkOnTime" / "kBlinkOffTime" (read at Code.c:1177375) are
+  its interface's flashing (kBlinkOnTime=500 in the UI package), not Sims' eyes; the game blinks with its face
+  animations. Not yet: the game's own animations as a starting point on the timeline (step 7).
 - **0.9** (step 5, parents with their possible children): Babies' Open in Scene brings both parents and the
   child of the roll shown (and the twin, if shown), each posed like any Sim. A child is a scene record of its own
   (`kid`: the roll as the tracker's child route takes it, and which face), fetched through that route with

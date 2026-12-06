@@ -144,6 +144,14 @@
   }
 
   // ---- its own tests
+  // (step 6) the turn part way from a to b, along the shorter way round (spherical, at an even speed)
+  const slerp = (a, b, t) => {
+    let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    const s = d < 0 ? -1 : 1; d *= s;
+    if (d > 0.9995) return qnorm(a.map((c, i) => c + (s * b[i] - c) * t));
+    const th = Math.acos(d), k0 = Math.sin((1 - t) * th) / Math.sin(th), k1 = s * Math.sin(t * th) / Math.sin(th);
+    return a.map((c, i) => k0 * c + k1 * b[i]);
+  };
   const near = (a, b, e = 1e-6) => (Array.isArray(a) ? a.every((c, i) => Math.abs(c - b[i]) < e) : Math.abs(a - b) < e);
   function check() {
     const bad = [];
@@ -199,8 +207,12 @@
     tw.q[1] = axisQ([0, 0, 1], 30 * deg); mirror(tw, tw0, "l");
     t(near(tw.q[3], [0, 0, 0, 1], 1e-9), "turning the back alone leaves the other arm as it was");
     t(near(qnorm([0, 0, 0, 0]), [0, 0, 0, 1]), "a turn of nothing stays a turn of nothing");
+    t(near(slerp([0, 0, 0, 1], axisQ([0, 0, 1], 90 * deg), 0.5), axisQ([0, 0, 1], 45 * deg)), "halfway between no turn and a quarter turn is an eighth");
+    const qn = axisQ([0, 0, 1], 90 * deg).map(c => -c);   // (the same turn written the other way)
+    t(near(slerp([0, 0, 0, 1], qn, 0.5).map(Math.abs), axisQ([0, 0, 1], 45 * deg)), "the shorter way round, however the turn is written");
+    t(near(slerp(q90, q90, 0.3), q90), "between a turn and itself it stays");
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
-               turnWorld, keepTurn, reach, wrap, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, mirror, MIRRORED, check};
+               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, mirror, MIRRORED, check};
 })();

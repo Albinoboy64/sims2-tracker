@@ -63,6 +63,7 @@
     open: false, scene: null, id: "", saved: "", actors: [], items: [], sel: [], tool: "move",
     view: null, viewKey: "", stageN: 0, ids: new WeakMap(), done: [], undone: [], dirty: false, lastAuto: "",
     playing: null, err: "", busy: "", sheet: "", returnTo: null, expressions: null, timer: 0, closedAt: 0,
+    anim: false, time: 0,
   };
   const blank = () => ({v: 1, name: "", hood: current, sims: [], items: [], camera: {yaw: 0, pitch: 0, zoom: 1, lift: 0, pan: [0, 0]},
                         backdrop: store.get("f3dBackdrop", "dark"), pair: "", couple: "", guide: "", grid: false, points: "main"});
@@ -105,7 +106,8 @@
   // everything about them), or "bg" (background and point set). take() copies a part, put() puts a copy back.
   const take = part => {
     if (part === "items") return S.scene.items.map(it => ({...it, place: {...it.place}}));
-    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null};
+    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null,
+      timeline: {...tl()}};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
     return {...r, place: {...r.place}, seat: r.seat && {...r.seat}, pose: a?.sk ? {q: a.sk.q.map(x => x.slice()), t: a.sk.t.map(x => x.slice())} : r.pose};
@@ -673,7 +675,9 @@
     if (!S.playing) return;
     cancelAnimationFrame(S.playing.raf);
     const was = S.playing; S.playing = null;
+    if (was.record) { try { was.record.stop(); } catch {} }
     for (const a of was.who) { a.shown = null; posed(a); express(a); }
+    if (was.timeline) { scrub(S.time); sideAndTop(); }
   }
   async function playPair(key) {
     const [i, j] = selSims();
@@ -1182,6 +1186,166 @@
     if (text) { box.innerHTML = progHtml(pct, text); $("#scEmpty") && ($("#scEmpty").hidden = true); }
   }
   // the whole window, once; then render() and sideAndTop() fill its parts
+  // ---------------------------------------------------------------- own animations (step 6, E4)
+  // Each Sim can have poses at points on a timeline (rec.keys: [{at: seconds, q, t: their skeleton's turns and
+  // places, place}]); Scene moves smoothly between them (each bone turned the shorter way round, eased in and out of
+  // every pose), once or round and round. A Sim with no poses on the timeline stays as posed. While it plays, Sims
+  // can look alive (G13): breathing in their chest and blinking now and then (ours: the game's "kBlinkOnTime" and
+  // "kBlinkOffTime", read at Code.c:1177375, turned out to be its interface's flashing, kBlinkOnTime=500 in the
+  // UI package, not Sims' eyes; the game blinks with its face animations, "Natural, blinking" and so on).
+  const tl = () => (S.scene.timeline ||= {len: 4, loop: true, alive: true});
+  const LENGTHS = [2, 4, 6, 8, 10, 15, 20, 30];
+  const keysOf = i => simRec(i)?.keys || [];
+  const ease = w => w * w * (3 - 2 * w);
+  function poseAt(a, at) {
+    const keys = (a.rec.keys || []).filter(k => a.sk && k.q.length === a.sk.q.length);
+    if (!keys.length) return null;
+    const len = tl().len, loop = tl().loop && keys.length > 1;
+    let k0 = keys[keys.length - 1], k1 = keys[0], w = 0;
+    if (keys.length === 1 || (!loop && at <= keys[0].at)) { k0 = k1 = keys[0]; }
+    else if (!loop && at >= k0.at) { k1 = k0; }
+    else {
+      const next = keys.findIndex(k => k.at > at);
+      if (next > 0) { k0 = keys[next - 1]; k1 = keys[next]; w = (at - k0.at) / Math.max(1e-6, k1.at - k0.at); }
+      else {   // (round the end of the loop: from the last pose back to the first)
+        const span = len - k0.at + k1.at, d = at >= k0.at ? at - k0.at : len - k0.at + at;
+        w = d / Math.max(1e-6, span);
+      }
+    }
+    w = ease(Math.min(1, Math.max(0, w)));
+    const sk = M.copySk(a.sk);
+    sk.q = k0.q.map((q, b) => M.slerp(q, k1.q[b], w));
+    sk.t = k0.t.map((t, b) => t.map((c, j) => c + (k1.t[b][j] - c) * w));
+    const p0 = k0.place, p1 = k1.place, dt = M.wrap((p1.turn || 0) - (p0.turn || 0));
+    return {sk, place: {x: p0.x + (p1.x - p0.x) * w, y: p0.y + (p1.y - p0.y) * w, turn: (p0.turn || 0) + dt * w}};
+  }
+  // breathing (ours): the chest rising and falling about every 3.6 seconds, a degree or so
+  function breathe(sk, at, phase) {
+    const b = Math.sin(2 * Math.PI * (at / 3.6 + phase));
+    for (const [n, amt] of [["spine1", 0.6], ["spine2", 0.9], ["l_clavicle", 0.5], ["r_clavicle", 0.5]]) {
+      const i = sk.at[n];
+      if (i !== undefined) sk.q[i] = M.qmul(sk.q[i], M.axisQ([1, 0, 0], -b * amt * deg));
+    }
+  }
+  // blinking (ours): eyes closed for 0.15 s, every 2 to 6 seconds, at each Sim's own times
+  function blinkAt(a, at) {
+    a.blinks ||= {seed: Math.random() * 1000};
+    const rnd = n => { const x = Math.sin(a.blinks.seed + n * 12.9898) * 43758.5453; return x - Math.floor(x); };
+    let t = rnd(0) * 3, n = 1;
+    while (t + 0.15 < at) { t += 2 + 4 * rnd(n++); if (n > 500) break; }
+    const d = at - t;
+    return d >= 0 && d < 0.15 ? Math.sin(Math.PI * d / 0.15) : 0;
+  }
+  // a Sim as they are at this moment of the timeline: their pose and place there, plus breathing and blinking
+  function showAt(a, at, alive) {
+    if (a.slot === undefined || !a.sk || !S.view) return;
+    const got = poseAt(a, at);
+    let sk = got ? got.sk : M.copySk(a.sk);
+    if (got) Object.assign(a.rec.place, got.place);
+    const look = a.rec.look ? looking({...a, sk}) : sk;
+    sk = look;
+    if (alive && !isPet(a)) breathe(sk, at, (a.blinks?.seed || 0) % 1);
+    S.view.poseActor(a.slot, M.bonesOf(sk, M.world(sk)));
+    const w = faceWeights(a) || {};
+    const bl = alive && !isPet(a) ? blinkAt(a, at) : 0;
+    S.view.express(bl ? {...w, l_eye: Math.max(w.l_eye || 0, bl), r_eye: Math.max(w.r_eye || 0, bl)} : (faceWeights(a) || null), a.slot);
+    a.shown = {sk};
+  }
+  // moving the time along by hand: the Sims with poses on the timeline take that moment's pose, ready to change
+  function scrub(at) {
+    S.time = Math.max(0, Math.min(tl().len, at));
+    for (const a of S.actors) {
+      const got = poseAt(a, S.time);
+      if (!got) continue;
+      a.sk = got.sk; Object.assign(a.rec.place, got.place); a.shown = null;
+      posed(a); express(a);
+    }
+    draw(); timeBar();
+  }
+  function playTimeline(record = false) {
+    if (!S.view || S.playing) return;
+    const len = tl().len, alive = tl().alive, who = S.actors.filter(a => a.slot !== undefined && a.sk);
+    const me = S.playing = {who, raf: 0, timeline: true, record: null};
+    const start = performance.now() - (record ? 0 : S.time * 1000);
+    if (record) {
+      try {
+        const stream = $("#scCv").captureStream(30), chunks = [];
+        const rec = new MediaRecorder(stream, {mimeType: MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm"});
+        rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+        rec.onstop = () => {
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob(chunks, {type: "video/webm"}));
+          a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} animation.webm`;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+          toast("Saved to your Downloads folder");
+        };
+        rec.start(); me.record = rec;
+      } catch (e) { S.playing = null; S.err = `Couldn't record a video: ${(e.message || "this window can't").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+    }
+    const tick = now => {
+      if (S.playing !== me || !S.open || !S.view) return;
+      let at = (now - start) / 1000;
+      const end = at >= len && (record || !tl().loop);
+      at = end ? len : at % len;
+      for (const a of who) showAt(a, at, alive);
+      const c = cam();
+      S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
+      S.time = at; timeBar(true);
+      if (end) { stopPlay(); return; }
+      me.raf = requestAnimationFrame(tick);
+    };
+    place(); sideAndTop(); timeBar();
+    me.raf = requestAnimationFrame(tick);
+  }
+  // this moment's pose for the Sims selected (everyone with a pose on the timeline, if no one is)
+  async function setKey() {
+    const si = selSims().length ? selSims() : S.actors.map((_, i) => i).filter(i => keysOf(i).length);
+    if (!si.length) return toast("Select the Sims to give a pose at this moment.");
+    const at = Math.round(S.time * 100) / 100;
+    if (keysOf(si[0]).length >= 30 && !keysOf(si[0]).some(k => Math.abs(k.at - at) < 0.05)) return toast("A Sim can have up to 30 poses on the timeline.", true);
+    if (S.scene.sims.reduce((n, r) => n + (r.keys || []).length, 0) + si.length > 200) return toast("A scene can have up to 200 poses on its timeline.", true);
+    await change(si.map(i => "s" + i), () => {
+      for (const i of si) {
+        const a = act(i), r = simRec(i);
+        if (!a?.sk) continue;
+        const key = {at, q: a.sk.q.map(q => q.map(c => Math.round(c * 1e5) / 1e5)), t: a.sk.t.map(t => t.map(c => Math.round(c * 1e5) / 1e5)), place: {...r.place}};
+        r.keys = [...keysOf(i).filter(k => Math.abs(k.at - at) >= 0.05), key].sort((x, y) => x.at - y.at);
+      }
+    });
+    timeBar(); sideAndTop();
+  }
+  async function dropKey() {
+    const at = S.time, si = (selSims().length ? selSims() : S.actors.map((_, i) => i)).filter(i => keysOf(i).some(k => Math.abs(k.at - at) < 0.05));
+    if (!si.length) return;
+    await change(si.map(i => "s" + i), () => { for (const i of si) simRec(i).keys = keysOf(i).filter(k => Math.abs(k.at - at) >= 0.05); });
+    timeBar(); sideAndTop();
+  }
+  // the bar under the picture while Animate is on
+  function timeBar(onlyTime = false) {
+    const el = $("#scTime"); if (!el) return;
+    el.hidden = !S.anim;
+    if (!S.anim) return;
+    const T = tl(), playing = !!S.playing?.timeline, fmt = x => x.toFixed(1) + " s";
+    if (onlyTime && el.firstChild) {
+      const r = $("#scTimeAt"); if (r) r.value = S.time;
+      const o = $("#scTimeNow"); if (o) o.textContent = fmt(S.time);
+      return;
+    }
+    const si = selSims(), shownKeys = (si.length ? si : S.actors.map((_, i) => i)).flatMap(i => keysOf(i).map(k => k.at));
+    const here = shownKeys.some(at => Math.abs(at - S.time) < 0.05);
+    el.innerHTML = `<button type="button" class="btn small primary" id="scTPlay"${S.playing && !playing ? " disabled" : ""}>${playing ? "Stop" : "Play"}</button>`
+      + `<div class="sc-tline"><input type="range" id="scTimeAt" min="0" max="${T.len}" step="0.05" value="${S.time}" aria-label="Moment on the timeline"${playing ? " disabled" : ""}>`
+      + `<div class="sc-tkeys" aria-hidden="true">${[...new Set(shownKeys)].map(at => `<i style="left:${(100 * at / T.len).toFixed(2)}%"></i>`).join("")}</div></div>`
+      + `<output id="scTimeNow">${fmt(S.time)}</output>`
+      + `<button type="button" class="btn small" id="scTKey" title="Keep the selected Sims' pose at this moment"${playing ? " disabled" : ""}>${here ? "Change this pose" : "Pose here"}</button>`
+      + `<button type="button" class="btn small" id="scTDrop" title="Take this moment's pose off the timeline"${here && !playing ? "" : " disabled"}>Remove pose</button>`
+      + `<label class="sc-tfield">Length <select id="scTLen"${playing ? " disabled" : ""}>${LENGTHS.map(n => `<option value="${n}"${n === T.len ? " selected" : ""}>${n} s</option>`).join("")}</select></label>`
+      + `<label class="sc-check"><input type="checkbox" id="scTLoop"${T.loop ? " checked" : ""}> Loop</label>`
+      + `<label class="sc-check" title="Breathing and blinking while it plays"><input type="checkbox" id="scTAlive"${T.alive ? " checked" : ""}> Alive</label>`
+      + `<button type="button" class="btn small" id="scTRec" title="Play it once and save it as a video"${S.playing ? " disabled" : ""}>Record a video</button>`;
+  }
+
   function shell() {
     if (S.view) { S.view.close(); S.view = null; }   // (its canvas goes with the old window: made again on the new one)
     S.viewKey = ""; S.viewSize = "";
@@ -1195,6 +1359,7 @@
       + `<div class="sc-body"><aside class="sc-left" id="scLeft" aria-label="In the scene"></aside>`
       + `<main class="sc-mid"><div class="sc-stage" id="scStage"><canvas id="scCv" tabindex="0" aria-label="The scene. Drag to look round or move, right-drag or Shift+drag to slide the view, scroll to zoom. The ? key lists every key."></canvas>`
       + `<div id="scFrame" class="sc-frame" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div><div id="scHandles" class="f3d-handles"></div><div class="sc-busy" id="scBusy" hidden></div><div class="sc-empty" id="scEmpty" hidden></div></div>`
+      + `<div class="sc-time" id="scTime" role="group" aria-label="Timeline" hidden></div>`
       + `<p class="sc-hint" id="scHint" aria-live="polite"></p></main>`
       + `<aside class="sc-right" id="scRight" aria-label="Selected"></aside></div>`
       + `<div class="sc-dialog" id="scDialog" hidden></div>`;
@@ -1212,7 +1377,7 @@
   }
   function sideAndTop() {
     if (!S.open) return;
-    top(); left(); right(); hint();
+    top(); left(); right(); hint(); timeBar();
     const empty = $("#scEmpty");
     if (empty) {
       const none = !S.scene.sims.length && !S.scene.items.length;
@@ -1232,7 +1397,7 @@
       + `<div class="sc-tools">` + btn("scUndo", "Undo", "Undo the last change (Ctrl+Z)", S.done.length ? "" : " disabled") + btn("scRedo", "Redo", "Redo what was undone (Ctrl+Y)", S.undone.length ? "" : " disabled") + `</div>`
       + `<div class="sc-seg" role="group" aria-label="View">` + VIEWS.map(([k, n, tip]) => `<button type="button" class="chip-btn" data-sc-view="${k}" title="${esc(tip)}">${n}</button>`).join("")
       + `<button type="button" class="chip-btn" data-sc-view="reset" title="Back to the starting view (Home)">Reset</button></div>`
-      + `<div class="sc-tools">` + btn("scPhoto", "Photo", "Save this picture in your Downloads folder")
+      + `<div class="sc-tools">` + btn("scAnim", "Animate", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`) + btn("scPhoto", "Photo", "Save this picture in your Downloads folder")
       + btn("scSave", "Save scene", "Keep this scene to open again later (Ctrl+S)") + btn("scOpen", "Open scene", "Open a saved scene, or start a new one")
       + btn("scKeys", "Keys", "Every key Scene understands (?)") + `</div>`
       + `<div class="sc-sheets">` + btn("scShowLeft", "In the scene", "Show the list of Sims and furniture", ` aria-expanded="${S.sheet === "left"}"`)
@@ -1688,6 +1853,10 @@
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 1 + Math.floor(Math.random() * 1e9); act(i).pending = null; await refresh(); }); sideAndTop(); },
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 0; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scRoom: () => roomDialog(),
+        scAnim: () => { S.anim = !S.anim; if (!S.anim && S.playing?.timeline) stopPlay(); sideAndTop(); onResize(); },
+        scTPlay: () => (S.playing?.timeline ? stopPlay() : playTimeline()),
+        scTKey: setKey, scTDrop: dropKey,
+        scTRec: () => { S.time = 0; playTimeline(true); },
         scKidRoll: async () => {   // another roll of the same parents, in the same place; everyone else keeps their pose
           const i = selSims()[0], r = simRec(i);
           if (!r?.kid) return;
@@ -1724,6 +1893,15 @@
       const t = e.target, si = selSims();
       if (t.id === "scAddItem" && t.value) { const k = t.value; t.value = ""; return k === "+dining" ? addDiningSet() : addItem(k); }
       if (t.id === "scModel") return setModel(selItems()[0], t.value);
+      if (t.id === "scTLen" || t.id === "scTLoop" || t.id === "scTAlive") {
+        await change(["bg"], () => {
+          const T = tl();
+          if (t.id === "scTLen") { T.len = +t.value; S.time = Math.min(S.time, T.len); }
+          if (t.id === "scTLoop") T.loop = t.checked;
+          if (t.id === "scTAlive") T.alive = t.checked;
+        });
+        return timeBar();
+      }
       if (t.id === "scBg") {
         const v = t.value;
         if (v === "+pic") { t.value = S.scene.backdrop; return $("#scPicFile").click(); }
@@ -1797,6 +1975,7 @@
     // turning with a slider: one step of Undo per turn (when it's let go)
     el.addEventListener("input", e => {
       const t = e.target;
+      if (t.id === "scTimeAt") return scrub(+t.value);
       if (t.dataset.scJoint !== undefined) {   // (a joint's slider: its three angles from the start, kept within its range)
         const i = selSims()[0], a = act(i), n = S.joint, b = a?.sk?.at[n];
         if (b === undefined) return;

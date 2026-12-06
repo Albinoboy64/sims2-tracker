@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.9"
+VERSION = "0.10"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -555,13 +555,13 @@ def _pose(v):
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
 SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
-            "outfit", "oseed", "face", "look", "age", "ghost", "kid")
+            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys")
 # (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
 ITEM_KEYS = ("key", "label", "place", "hidden", "locked", "model")
 CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
-SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room")
+SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline")
 
 
 def _face(v):
@@ -616,7 +616,10 @@ def check_scene(s):
                          "outfit": _text(x.get("outfit"), 20, WORD), "oseed": _seed(x.get("oseed")), "face": _face(x.get("face")),
                          "look": _text(x.get("look"), 16, r"camera|[0-9a-fA-F]{1,16}"),
                          "age": _text(x.get("age"), 10, "|".join(AGES)),
-                         "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid"))})
+                         "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid")),
+                         "keys": _keys(x.get("keys"))})
+    if sum(len(x["keys"]) for x in out_sims) > MAX_SCENE_KEYS:
+        raise Bad("the scene has too many poses on its timeline")
     cam = _dict(s.get("camera") or {}, CAMERA_KEYS, "camera")
     pan = cam.get("pan", [0, 0])
     if not isinstance(pan, list) or len(pan) != 2:
@@ -629,7 +632,36 @@ def check_scene(s):
             "backdrop": _text(s.get("backdrop"), 40, WORD), "pair": _text(s.get("pair"), 60, WORD),
             "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
             "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
-            "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room"))}
+            "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room")),
+            "timeline": _timeline(s.get("timeline"))}
+
+
+MAX_KEYS = 30   # poses on the timeline per Sim (step 6)
+MAX_SCENE_KEYS = 200   # and in the whole scene (about 1.6 MB of poses, inside MAX_BODY)
+
+
+def _keys(v):
+    """A Sim's poses on the timeline: [{at: seconds, q, t: their skeleton's turns and places, place}], in time order."""
+    if v is None:
+        return []
+    if not isinstance(v, list) or len(v) > MAX_KEYS:
+        raise Bad("a Sim's poses on the timeline aren't what the Studio writes")
+    out = []
+    for k in v:
+        k = _dict(k, ("at", "q", "t", "place"), "timeline poses")
+        pose = _pose({"q": k.get("q"), "t": k.get("t")})
+        if pose is None:
+            raise Bad("a pose on the timeline has no skeleton")
+        out.append({"at": _num(k.get("at"), 0, 60), **pose, "place": _place(k.get("place"))})
+    return sorted(out, key=lambda k: k["at"])
+
+
+def _timeline(v):
+    """The timeline's settings: its length in seconds, whether it loops, whether Sims breathe and blink."""
+    if v is None:
+        return {"len": 4, "loop": True, "alive": True}
+    v = _dict(v, ("len", "loop", "alive"), "timeline")
+    return {"len": _num(v.get("len", 4), 1, 60), "loop": _flag(v.get("loop", True)), "alive": _flag(v.get("alive", True))}
 
 
 KID_KEYS = ("a", "b", "seed", "sex", "style", "outfit", "oseed", "pin", "carrier", "twins", "firstborn", "k")
@@ -920,6 +952,8 @@ WHATS_NEW = [
              "Warming hands by the fire, under Body pose."]],
     ["0.9", ["Babies: Open in Scene brings both parents and their possible child, to pose together.",
              "Show the child at any age, every age side by side, or roll another child without moving anyone else."]],
+    ["0.10", ["Animate: give Sims poses at moments on a timeline and Scene moves them smoothly from one to the next.",
+              "Play it once or round and round, with Sims breathing and blinking, or record it as a video."]],
 ]
 
 

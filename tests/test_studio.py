@@ -204,6 +204,30 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc)
 
+    def test_timeline_in_a_scene(self):
+        pose = {"q": [[0, 0, 0, 1]] * 3, "t": [[0, 0, 0]] * 3}
+        sc = a_scene(timeline={"len": 6, "loop": False, "alive": True})
+        sc["sims"][0]["keys"] = [dict(pose, at=2.5, place={"x": 1, "y": 0, "turn": 0}), dict(pose, at=0, place={"x": 0, "y": 0, "turn": 0})]
+        got = studio.check_scene(sc)
+        self.assertEqual([k["at"] for k in got["sims"][0]["keys"]], [0, 2.5])   # (in time order)
+        self.assertEqual(got["timeline"], {"len": 6, "loop": False, "alive": True})
+        self.assertEqual(studio.check_scene(a_scene())["timeline"], {"len": 4, "loop": True, "alive": True})
+        for bad in ([dict(pose, at=61, place={})], [{"at": 1, "q": [], "t": [], "place": {}}],
+                    [dict(pose, at=1, place={}, extra=1)], [dict(pose, at=1, place={})] * 31, "keys"):
+            with self.subTest(bad=str(bad)[:60]):
+                sc2 = a_scene()
+                sc2["sims"][0]["keys"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
+        many = a_scene()
+        many["sims"] = [dict(many["sims"][0], guid="0000a%03x" % n, keys=[dict(pose, at=k, place={}) for k in range(30)]) for n in range(7)]
+        with self.assertRaises(studio.Bad):   # (more than 200 poses in the whole scene)
+            studio.check_scene(many)
+        for bad in ({"len": 0}, {"len": 61}, {"loop": "yes"}, {"speed": 2}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(a_scene(timeline=bad))
+
     def test_autosave(self):
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
         self.sc.autosave(a_scene())

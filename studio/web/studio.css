@@ -119,3 +119,13 @@ body.studio-scene-open { overflow: hidden; }
 .sc-joint { margin: 0 0 6px; font-size: .875rem; }
 .f3d-handle.on { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
 .sc-copy { margin-top: 10px; }
+
+/* (step 6) the timeline under the picture */
+.sc-time { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border-top: 1px solid var(--line, #3a4048); background: var(--panel, #1f2328); }
+.sc-time[hidden] { display: none; }
+.sc-tline { position: relative; flex: 1 1 220px; min-width: 160px; }
+.sc-tline input[type=range] { width: 100%; }
+.sc-tkeys { position: absolute; left: 8px; right: 8px; top: 0; bottom: 0; pointer-events: none; }
+.sc-tkeys i { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--accent, #3fb27f); }
+.sc-time output { min-width: 3.5em; font-variant-numeric: tabular-nums; }
+.sc-tfield { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; }

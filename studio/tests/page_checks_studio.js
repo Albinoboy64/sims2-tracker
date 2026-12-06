@@ -240,6 +240,25 @@
       await closeScene();
     });
 
+    await check("Studio: Animate shows the timeline; its length goes through Undo", async () => {
+      const S = StudioScene.state;
+      await Studio.scene({}); await until(() => sceneOpen(), "Scene");
+      ok(q("#scTime").hidden, "the timeline shows before Animate is pressed");
+      q("#scAnim").click();
+      await until(() => !q("#scTime").hidden && q("#scTPlay") && q("#scTimeAt"), "the timeline");
+      eq(q("#scAnim").getAttribute("aria-pressed"), "true", "Animate pressed");
+      const was = S.scene.timeline?.len ?? 4, steps = S.done.length;
+      q("#scTLen").value = "10"; q("#scTLen").dispatchEvent(new Event("change", {bubbles: true}));
+      await until(() => S.scene.timeline.len === 10 && S.done.length === steps + 1, "a 10 second timeline, one step");
+      eq(q("#scTimeAt").max, "10", "the slider's end");
+      key("z", q("#scCv"), {ctrlKey: true}); await sleep(100);
+      eq(S.scene.timeline.len, was, "Undo puts the length back");
+      ok(q("#scTRec") && q("#scTAlive") && q("#scTLoop"), "Record a video, Alive and Loop");
+      q("#scAnim").click(); await sleep(50);
+      ok(q("#scTime").hidden, "Animate again hides it");
+      await closeScene();
+    });
+
     await check("Studio: a dining set and a room are offered", async () => {
       // (the room's floors and walls come from the game's files, which these checks don't read: only the offer)
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
@@ -279,7 +298,7 @@
       S.sel = []; StudioScene.state.done.length = 0;
       const bg = q("#scBg"); bg.value = other; bg.dispatchEvent(new Event("change", {bubbles: true})); await sleep(80);
       eq(S.scene.backdrop, other, "the background changed");
-      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "couple", "free", "light", "noshadows", "pair", "room"], "the step keeps only the scene-wide settings");
+      eq(Object.keys(S.done.at(-1).before[0]).sort(), ["backdrop", "couple", "free", "light", "noshadows", "pair", "room", "timeline"], "the step keeps only the scene-wide settings");
       key("z", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, was, "Ctrl+Z");
       key("y", q("#scCv"), {ctrlKey: true}); await sleep(80); eq(S.scene.backdrop, other, "Ctrl+Y");
       key("z", q("#scCv"), {ctrlKey: true, shiftKey: true}); await sleep(80);
