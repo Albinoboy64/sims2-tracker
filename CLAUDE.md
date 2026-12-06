@@ -21,7 +21,10 @@ touches their real game or their own copy of the tracker.
 - Never launch The Sims 2 without asking first.
 - Network: the tracker contacts GitHub (its own update check; TS2 Extender's latest release and download, only when
   the owner opens its note or presses a button) and, only when the owner presses a custom content button, Mod The
-  Sims' own domains (`ccsources.mts_host`). Tests never touch the network (stub `ccsources._get`, `modinstall._get`).
+  Sims' own domains (`ccsources.mts_host`). Studio only (owner approved, 6 Dec 2026): a video from a link the player
+  pastes, only on their Get it button (`studio/video.py`: public addresses only, checked on the connection itself;
+  MP4 or WebM; 200 MB and 5 minutes at most). Tests never touch the network (stub `ccsources._get`, `modinstall._get`,
+  `studio.video._open`).
 - The owner's own tracker runs from their Downloads folder and updates itself from GitHub releases: don't quit it.
   `dist\` is only the build output.
 - The tests never touch real saves, the network or other windows: keep it that way (stub `os.startfile`,
