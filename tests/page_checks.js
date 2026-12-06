@@ -1634,6 +1634,18 @@
       await closeAll();
     });
 
+    await check("7.63: Find anything opens the quick finder, Open on Today is in Settings, and the side bar is in sentence case", async () => {
+      await closeAll();
+      q("#finderBtn").click();
+      await until(() => q("#finder")?.open, "the quick finder from its button");
+      q("#finder").close();
+      openPanel({kind: "settings"});
+      await until(() => q('#dBody [data-pref="startToday"]'), "Open on Today in Settings");
+      const labels = qa("#rail .rail-item .lbl").map(x => x.textContent);
+      ok(labels.includes("Family tree") && labels.includes("Baby planner") && labels.includes("Find a partner") && labels.includes("3D faces"), "sentence case: " + labels.join(", "));
+      await closeAll();
+    });
+
     await check("7.40: a load order clash offers Load last first, on every file but the one read last", async () => {
       const box = document.createElement("div");
       box.innerHTML = ccFilesHtml({order: ["a.package", "Hair\b.package", "z.package"], files: [], level: "warn"});

@@ -68,6 +68,10 @@ Click **More info → Run anyway**.
   very first time you open the tracker. Rest the mouse on a Sim's or
   household's name in a window for a short card about them.
 - **Shortcuts:** **Settings → Shortcuts** adds it to your desktop and Start menu.
+- **Getting around:** the side bar has every tool (each with a key, such as R for
+  Rotation), and **Find anything** beside the search box (or Ctrl+K) jumps to any tool,
+  tab, setting, Sim, household or lot. **Settings → Comfort → Open on Today** starts each
+  session on Today.
 - **While you play:** keep it open. Each time you save in the game, it updates.
   While The Sims 2 is open the tracker rests: it drops to below-normal priority for
   the processor, so the game comes first, its window stops checking for changes while
@@ -100,7 +104,7 @@ Click **More info → Run anyway**.
 - **Messages** at the bottom stay about a second per ten words (at least four
   seconds), pause while you point at them, and errors stay until you close them.
 - **Keyboard:** **/** searches, and single letters open each tool (**R** Rotation,
-  **B** Baby Planner, **T** Family Tree…); **? Help** lists them all.
+  **B** Baby planner, **T** Family tree…); **? Help** lists them all.
 - **Updates:** the tracker checks for a new version each time it starts (and
   once a day while it runs). When there is one, a notice above the table says so, and
   once things are quiet a window shows what's new:
@@ -203,7 +207,7 @@ jobs, hobbies, Family Funds and partners, all straight from your save.
   comes true. Goals stay in the tracker: they don't appear in the game.
 - **Click a household name** for its members, couples, album,
   notes and history. Pets are listed there with their species and age; they
-  aren't counted as Sims anywhere else (the table, Find a Partner, the Baby
+  aren't counted as Sims anywhere else (the table, Find a partner, the Baby
   Planner, stats), but they do count toward a household's 8 places.
 - **Click a face** to see that Sim at every life stage.
 - **Views ▾** has ready-made views (My households, Single townies, Heirs, Sims
@@ -411,14 +415,14 @@ shows its description, and Lots shows the neighbourhood's own story.
 
 ### Family & love
 
-- **Family Tree:** grandparents down to grandchildren, opening on the last
+- **Family tree:** grandparents down to grandchildren, opening on the last
   Sim you looked at; each card's **⋯** opens, centres, shows life stages or marks
   the heir. Switch to **👑 Legacy**, pick a founder and see every generation, mark
   each generation's heir, and save the tree as a picture.
 - **Relationships:** couples first, then crushes, love triangles, best
   friends, enemies and Sims without friends, with jump chips, a household filter,
-  the Baby Planner for each couple and Find a partner for Sims with no friends.
-- **Baby Planner:** pick any two Sims, townies included, and see the exact
+  the Baby planner for each couple and Find a partner for Sims with no friends.
+- **Baby planner:** pick any two Sims, townies included, and see the exact
   chances for their children's hair and eye colours, skin tone and face parts.
   They are the game's own rules, read from its program and checked against a
   real birth: which colours win (by the strength the game gives each colour,
@@ -432,7 +436,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   (11%, never in a household of more than 6), children they already have
   together, how they get on, how much room their household has, and **how
   they're related** (cousins, half-brother and sister, step-family, in-laws and
-  so on, from the family tree; Find a Partner marks relatives the same way).
+  so on, from the family tree; Find a partner marks relatives the same way).
   **A personality like theirs** suggests a baby's personality from the
   parents': the game itself rolls a random one, so this is for players who set
   inherited personalities by hand (like ModTheSims' Personality Inheritance
@@ -461,7 +465,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   Legacy Collection and one for the Ultimate Collection and fully patched disc
   copies, and both need Mansion & Garden Stuff. It's known to run on the Steam
   Legacy Collection. On any other copy the tracker offers it only from Custom
-  content → Game mods and the Baby Planner (never as a note on the main screen),
+  content → Game mods and the Baby planner (never as a note on the main screen),
   and first says it hasn't been tried with that copy: if the game crashes or
   won't start, come back and use **↩ Undo** to take it out. Nothing changes
   until you choose **Install at my own risk**. On the EA app's Ultimate
@@ -582,7 +586,7 @@ shows its description, and Lots shows the neighbourhood's own story.
   again only if the game's 3D files change). The faces are drawn by the
   graphics card at the size they show on screen, with smoothed edges (hair
   included) and textures that stay crisp when small.
-- **Find a Partner:** choose any single Sim (from your households, the
+- **Find a partner:** choose any single Sim (from your households, the
   Family Bin or a townie) to see everyone the right age they could date or marry,
   with close family left out. Sort by best match, who already likes them or name,
   or show only turn-on matches; each row opens for details. Tags show where each Sim lives: 🏠 household,
@@ -1067,7 +1071,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   `ccscan.py` (the full custom content checker for a Downloads folder), `hoodmap.py`
   (the neighbourhood map: land, water, roads, trees and lots read from the save, and who lived where), `safefile.py`
   (safe writes of the tracker's own files, and tidying up after a crash), `face3d.py` (the
-  Baby Planner's 3D faces, read from the game's own 3D files) and `index.html`
+  Baby planner's 3D faces, read from the game's own 3D files) and `index.html`
   (the page).
 - How the map is read (worked out on three saves and the game's 13 neighbourhood
   templates, every one read to its last byte): the land is resource `0xABCB5DA4`
@@ -1122,7 +1126,7 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   talent badges are inventory tokens at 333/666/1000 for bronze/silver/gold.
   Each was checked in game on test Sims. Skill offsets were matched against the
   game's career requirements; personality order against zodiac signs.
-- Baby Planner genetics (`ts2gen\`), decoded from the game's program
+- Baby planner genetics (`ts2gen\`), decoded from the game's program
   (Sims2EP9.exe) and checked against a real birth: parent 1 is the Sim carrying
   the baby. Each parent passes one of their two genes, 50/50. Hair (gene 1) and
   eyes (gene 3, eye overlays of subtype 3): the colour with the lower "genetic"

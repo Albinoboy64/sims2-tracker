@@ -286,6 +286,9 @@ td.looks { white-space: nowrap; }
 .search input { width: 100%; padding: 8px 12px 8px 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .search input:focus { border-color: var(--accent); }
 .search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.find-any { flex: none; white-space: nowrap; }   /* (7.63) the quick finder, findable without knowing Ctrl+K */
+.find-any kbd { margin-left: 4px; font-size: .7rem; opacity: .75; }
+@media (max-width: 900px) { .find-any { display: none; } }
 .btn { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; white-space: nowrap; line-height: 1.2; }
 
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -752,7 +755,7 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-par .wed-down { grid-column: 2; grid-row: 2; align-self: stretch; justify-self: center; width: 0; border-left: 2px solid var(--line3d); }
 .f3d-par .wed::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--line3d); z-index: 0; }
 .f3d-par .wed::after { content: ""; position: absolute; left: calc(50% - 1px); top: 50%; bottom: 0; border-left: 2px solid var(--line3d); }
-.f3d-par.faces-row { display: flex; justify-content: center; gap: var(--sp4); }   /* 3D Faces: one or two Sims, bigger */
+.f3d-par.faces-row { display: flex; justify-content: center; gap: var(--sp4); }   /* 3D faces: one or two Sims, bigger */
 .faces-row figure { flex: 0 1 240px; min-width: 0; grid-template-rows: auto auto; }
 .f3d-par .wed span { position: relative; z-index: 1; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); padding: 0 2px; }
 .f3d-down { height: 10px; width: 0; margin: 0 auto; border-left: 2px solid var(--line3d); }
@@ -1646,6 +1649,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
     <label class="sr" for="q">Search</label>
     <input type="search" id="q" placeholder="Search Sims…  (/)" title="Search names, careers, wants, turn-ons, notes and more (/ or Ctrl+K)" autocomplete="off">
   </div>
+  <button class="btn small subtle find-any" id="finderBtn" type="button" title="Find any tool, tab, setting, Sim, household or lot" aria-keyshortcuts="Control+K">Find anything <kbd>Ctrl+K</kbd></button>
   <div class="status"><span class="dot idle" id="dot"></span><span id="status" role="status">Starting…</span><span id="stClock" class="st-more"></span>
       <button class="btn small" id="saveWait" type="button" hidden title="A new save arrived while you were busy in the table">New save · show</button></div>
 <div class="sr" id="saveSay" role="status" aria-live="polite"></div>
@@ -1672,11 +1676,11 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
       <button class="rail-item" id="chalBtn" type="button" title="Legacy and your own challenges, scored from your saves"><span class="ic-slot" data-ic="trophy" aria-hidden="true"></span><span class="lbl">Challenges</span><kbd aria-hidden="true">E</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Family &amp; love"><div class="rail-head" aria-hidden="true">Family &amp; love</div>
-      <button class="rail-item" id="treeBtn" type="button" title="Family trees, including the legacy view"><span class="ic-slot" data-ic="organization" aria-hidden="true"></span><span class="lbl">Family Tree</span><kbd aria-hidden="true">T</kbd></button>
+      <button class="rail-item" id="treeBtn" type="button" title="Family trees, including the legacy view"><span class="ic-slot" data-ic="organization" aria-hidden="true"></span><span class="lbl">Family tree</span><kbd aria-hidden="true">T</kbd></button>
       <button class="rail-item" id="relBtn" type="button" title="Couples, crushes, best friends and enemies"><span class="ic-slot" data-ic="people" aria-hidden="true"></span><span class="lbl">Relationships</span><kbd aria-hidden="true">O</kbd></button>
-      <button class="rail-item" id="babyBtn" type="button" title="What two Sims' children could look like"><span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Baby Planner</span><kbd aria-hidden="true">B</kbd></button>
-      <button class="rail-item" id="facesBtn" type="button" title="Any adult or elder Sim's face in 3D, as saved"><span class="ic-slot" data-ic="eye" aria-hidden="true"></span><span class="lbl">3D Faces</span><kbd aria-hidden="true">F</kbd></button>
-      <button class="rail-item" id="partnerBtn" type="button" title="A partner for a single Sim, with turn-on matches"><span class="ic-slot" data-ic="heart" aria-hidden="true"></span><span class="lbl">Find a Partner</span><kbd aria-hidden="true">P</kbd></button>
+      <button class="rail-item" id="babyBtn" type="button" title="What two Sims' children could look like"><span class="ic-slot" data-ic="person" aria-hidden="true"></span><span class="lbl">Baby planner</span><kbd aria-hidden="true">B</kbd></button>
+      <button class="rail-item" id="facesBtn" type="button" title="Any adult or elder Sim's face in 3D, as saved"><span class="ic-slot" data-ic="eye" aria-hidden="true"></span><span class="lbl">3D faces</span><kbd aria-hidden="true">F</kbd></button>
+      <button class="rail-item" id="partnerBtn" type="button" title="A partner for a single Sim, with turn-on matches"><span class="ic-slot" data-ic="heart" aria-hidden="true"></span><span class="lbl">Find a partner</span><kbd aria-hidden="true">P</kbd></button>
     </div>
     <div class="rail-group" role="group" aria-label="Neighbourhood"><div class="rail-head" aria-hidden="true">Neighbourhood</div>
       <button class="rail-item" id="mapBtn" type="button" title="The neighbourhood map, with who lived where over time"><span class="ic-slot" data-ic="map" aria-hidden="true"></span><span class="lbl">Map</span><kbd aria-hidden="true">M</kbd></button>
@@ -2061,7 +2065,7 @@ const TOURS = {
   family: {icon: "people", title: "Family & love", about: "Family trees, relationships, babies in 3D and finding partners", steps: [
     {at: "#treeBtn", title: "Family tree", text: "Anyone's family tree. Click a Sim for their page, or ⤢ for their own tree."},
     {at: "#relBtn", title: "Relationships", text: "Couples, crushes, best friends and enemies across the whole neighbourhood."},
-    {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "Baby Planner", text: "Pick any two Sims to see their children: the chances for hair, eyes and skin by the game's own rules, and <b>3D faces</b> of a possible child from toddler to elder. ⤢ opens a bigger face you can turn and save."},
+    {go: tourPanel({kind: "baby"}), at: ".f3d-hero, #dBody", title: "Baby planner", text: "Pick any two Sims to see their children: the chances for hair, eyes and skin by the game's own rules, and <b>3D faces</b> of a possible child from toddler to elder. ⤢ opens a bigger face you can turn and save."},
     {at: "#partnerBtn", title: "Find a partner", text: "For a single Sim: who's free, turn-on matches, and what their children could look like."}]},
   hood: {icon: "map", title: "Your neighbourhood", about: "The map, lots, album, stats and guides", steps: [
     {at: "#mapBtn", title: "Map", text: "The neighbourhood drawn from your save. Click a lot for its picture and history; the slider at the bottom goes back through who lived where. <b>Lots</b> at the top lists every lot."},
@@ -2084,6 +2088,10 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.63", ["A Find anything button beside the search box opens the quick finder (Ctrl+K): any tool, tab, setting, Sim, household or lot.",
+            "Settings → Comfort has Open on Today, to start each session on Today.",
+            "The side bar's names follow one style: Family tree, Baby planner, 3D faces and Find a partner."],
+    [{at: "#finderBtn", title: "Find anything", text: "Type a few letters to jump to any tool, tab, setting, Sim, household or lot. <b>Ctrl+K</b> opens it from anywhere."}]],
   ["7.62", ["TS2 Extender and the Live link have a home in the Live panel: which version you have, whether it's the latest, when the Live link last heard from the game, and the buttons to check, install, update or undo. Settings has the same, and Custom content still has them under Game mods.",
             "The Live button shows a badge when TS2 Extender or the Live link needs you: an update, a restart, or a Live link that didn't start."],
     [{at: "#liveBtn", title: "TS2 Extender and the Live link", text: "Open <b>Live</b> to see and set up TS2 Extender and the Live link. A badge on this button means one of them needs you."}]],
@@ -4000,7 +4008,7 @@ function openPanel(p) {
   closeMenus(); hideHover();
   if (!panel) lastFocus = document.activeElement;
   if (panel !== p) navRemember();   // what was open before (a window or a full view), for Back
-  if (panel?.f3d && panel !== p) f3dCloseViews();   // leaving the Baby Planner: its 3D faces let go
+  if (panel?.f3d && panel !== p) f3dCloseViews();   // leaving the Baby planner: its 3D faces let go
   panel = p; panelDirty = false; panelStale = false;
   document.body.classList.add("panel-open");
   $("#drawer").setAttribute("aria-modal", String(!panelWide()));
@@ -6398,7 +6406,7 @@ function genRegionOdds(regions1, regions2, useDominance = true) {
   }
   return out;
 }
-/* ---- The Baby Planner's use of it ---- */
+/* ---- The Baby planner's use of it ---- */
 let babyCarrier = {};   // two men: who's carrying (an alien pregnancy), per couple
 /* The two Sims the game makes a couple's baby from. Parent 1 carries the baby (the woman; with two men, the one
    abducted). If exactly one of them passes on no genes (the game's Unsavory Charlatans), the other is used twice
@@ -6447,7 +6455,7 @@ function babyShown(ch, key) {
   }
   return list.sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
 }
-/* Chances as a list of [colour, percent], for the Baby Planner's bars (rank: no longer used). */
+/* Chances as a list of [colour, percent], for the Baby planner's bars (rank: no longer used). */
 function odds(a, b, key, rank) { return babyShown(babyChances(a, b), key); }
 function skinOdds(a, b) { return babyShown(babyChances(a, b), "skin"); }
 /* Plain text: "hair Black 50%, Brown 50% · eyes Grey 100% · skin medium" (or "" if genes are missing). */
@@ -6695,7 +6703,7 @@ async function firstBornWire(A, B, fresh) {
   if (panel.f3d?.firstborn && (st.fix || !fbEldest(A, B))) { panel.f3d.firstborn = ""; panel.f3d.data = null; renderPanel(); }
 }
 function renderBabyPanel() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("person")}</span><div class="d-title"><h2 id="dName">Baby Planner</h2><p>See two Sims' children in 3D at every age, and their likely hair, eyes and skin: any Sims, townies included</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("person")}</span><div class="d-title"><h2 id="dName">Baby planner</h2><p>See two Sims' children in 3D at every age, and their likely hair, eyes and skin: any Sims, townies included</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   const sims = simsByGuid();
   const able = data.sims.filter(x => !x.dead && !x.gone && x.genes?.hair && (x.first || x.last))
@@ -6808,7 +6816,7 @@ const F3D_POSES = [["", "Facing ahead"], ["down", "Looking down"], ["downright",
   ["tiltleft", "Head tilted one way"], ["tiltright", "Head tilted the other way"]];
 const F3D_OUTFITS = [["everyday", "Everyday clothes"], ["formal", "Formal wear"], ["pyjamas", "Pyjamas"],
   ["swimwear", "Swimwear"], ["athletic", "Athletic wear"], ["outerwear", "Outerwear"]];
-/* The outfit, expression and head-pose menus, shared by the Baby Planner and 3D Faces. */
+/* The outfit, expression and head-pose menus, shared by the Baby planner and 3D faces. */
 const f3dOutfitSel = st => `<select id="f3dOutfit" aria-label="Outfits">${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${(st.outfit || "everyday") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`;
 const f3dExprSel = st => `<select id="f3dExpr" aria-label="Expression">${F3D_EXPRESSIONS.filter(([k]) => !k || st.data.expressions?.[k]).map(([k, t]) => `<option value="${k}"${(st.expr || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`;
 const f3dPoseSel = st => `<select id="f3dPose" aria-label="Head pose">${F3D_POSES.filter(([k]) => !k || st.data.poses?.includes(k)).map(([k, t]) => `<option value="${k}"${(st.pose || "") === k ? " selected" : ""}>${t}</option>`).join("")}</select>`;
@@ -6887,9 +6895,9 @@ async function f3dLoad(A, B) {
   st.busy = false;
   if (panel?.f3d === st && panel.f3d.pair === pair) renderPanel();
 }
-/* ================= 3D Faces =================
+/* ================= 3D faces =================
    Any adult or elder Sim's face as the game saved it, made by the same server code as the parents beside the
-   Baby Planner's children and drawn by the same viewer (f3dView, and f3dBig for the bigger view), with the same
+   Baby planner's children and drawn by the same viewer (f3dView, and f3dBig for the bigger view), with the same
    outfit, expression and pose menus. Two Sims side by side can go straight on to their children in the Baby
    Planner. Teens, children and toddlers come later. */
 const F3D_AGES = ["Young Adult", "Adult", "Elder"];
@@ -6899,7 +6907,7 @@ function renderFacesPanel() {
   const key = [A?.guid || "", B?.guid || ""].join();
   if (!panel.f3d || panel.f3d.pair !== "faces:" + key) panel.f3d = {pair: "faces:" + key, outfit: panel.f3d?.outfit || "everyday", pose: panel.f3d?.pose || "", expr: panel.f3d?.expr || "", oseed: 0};
   const st = panel.f3d;
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("eye")}</span><div class="d-title"><h2 id="dName">3D Faces</h2>`
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("eye")}</span><div class="d-title"><h2 id="dName">3D faces</h2>`
     + `<p>Any adult or elder, as the game saved them. Drag a face to turn it.</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   const able = data.sims.filter(f3dAble).sort((x, y) => (y.playable - x.playable) || fullName(x).localeCompare(fullName(y)));
@@ -6915,7 +6923,7 @@ function renderFacesPanel() {
             + f3dOutfitSel(st) + f3dExprSel(st) + f3dPoseSel(st)
             + `<button class="btn small" id="f3dDress" type="button" title="Other outfits of the same kind, or their own saved one">Other outfits</button>`
             + `<button class="btn small" type="button" data-f3d-big="p0" title="See a face big, and turn and zoom it">⤢ Bigger view</button>`
-            + (B ? `<button class="btn primary small" type="button" id="facesKids" title="Their possible children in 3D, in the Baby Planner">See their children</button>` : "") + `</div>` : "")
+            + (B ? `<button class="btn primary small" type="button" id="facesKids" title="Their possible children in 3D, in the Baby planner">See their children</button>` : "") + `</div>` : "")
         + `<div id="f3dProg"></div><div id="f3dOut">${st.msg ? `<p class="hint">${esc(st.msg)}</p>` : ""}</div></section>`);
   $("#facesA").onchange = e => { panel.a = e.target.value; if (panel.b === panel.a) panel.b = ""; renderPanel(); };
   $("#facesB").onchange = e => { panel.b = e.target.value === panel.a ? "" : e.target.value; renderPanel(); };
@@ -6987,7 +6995,7 @@ function facesShow(d, A, B) {
 /* The chosen expression on every face shown (the family tree and the bigger view), straight away. */
 let f3dViews = [];
 /* Each 3D face holds a WebGL context and the browser allows only about 16: the old ones are let go before new
-   ones are drawn, and when the panel closes or moves on from the Baby Planner. */
+   ones are drawn, and when the panel closes or moves on from the Baby planner. */
 function f3dCloseViews() {
   for (const v of f3dViews) try { v.close(); } catch {}
   f3dViews = [];
@@ -7592,11 +7600,11 @@ function lookalikesHtml(A, B) {
 }
 function babyHtml(a, b) {
   const line = babyLine(a, b);
-  return line ? `<div class="baby"><b>Their children (chances):</b> ${esc(line)} <button class="btn link small" data-baby-open="${a.guid},${b.guid}" style="padding:0">Baby Planner ›</button></div>` : "";
+  return line ? `<div class="baby"><b>Their children (chances):</b> ${esc(line)} <button class="btn link small" data-baby-open="${a.guid},${b.guid}" style="padding:0">Baby planner ›</button></div>` : "";
 }
 let pickQ = "";
 function renderMatchPicker() {
-  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("heart")}</span><div class="d-title"><h2 id="dName">Find a Partner</h2><p>Choose who needs a partner</p></div>` + closeBtn;
+  $("#dHead").innerHTML = `<span class="face icon" aria-hidden="true">${ic("heart")}</span><div class="d-title"><h2 id="dName">Find a partner</h2><p>Choose who needs a partner</p></div>` + closeBtn;
   $("#dActions").innerHTML = ""; setTabs([]);
   const singles = data.sims.filter(x => canDate(x) && !isTaken(x) && (x.first || x.last));
   const row = x => `<button class="pick-row" data-match="${x.guid}" data-name="${esc(fullName(x).toLowerCase())}">${faceHtml(x)}<span><b>${esc(fullName(x))}</b> ${whereTag(x)}<small>${esc([x.age, isHeir(x) ? "👑 heir" : "", x.turn_ons?.length ? "turn-ons: " + x.turn_ons.join(", ") : ""].filter(Boolean).join(" · "))}</small></span><span class="go">Find ›</span></button>`;
@@ -8381,7 +8389,7 @@ function sameDnaFinding() {
   if (!pairs.length) return [];
   return [{level: "warn", title: "Your First-Born fix may not be active", names: pairs.map(([a, b]) => `${fullName(a)} and ${fullName(b)}`),
     detail: "These brothers and sisters, born since the tracker started watching, have exactly the same genes. That's what First-Born Syndrome does when no fix is working.",
-    advice: "Check that TS2 Extender (or Sims2RPC) is installed for this game and that you start the game the way it needs. The Baby Planner has the links."}];
+    advice: "Check that TS2 Extender (or Sims2RPC) is installed for this game and that you start the game the way it needs. The Baby planner has the links."}];
 }
 /* One Health check row: is a First-Born Syndrome fix installed in the game that plays this neighbourhood? */
 function fbFinding(fb) {
@@ -8406,7 +8414,7 @@ function fbFinding(fb) {
 function ccGameModsHtml(gm) {
   if (!gm?.install) return "";
   const fix = gm.fix ? `First-Born fix: ${gm.fix === "official" ? "fixed in your game's version" : gm.fix === "manual" ? "you've said it's fixed another way" : FB_NAME[gm.fix] + " found"}`
-    : "First-Born fix: not found (see the Baby Planner)";
+    : "First-Born fix: not found (see the Baby planner)";
   return `<section class="cc-group" id="ccGm"><h3>Game mods (in the game folder) <span class="count">${gm.mod_files.length}</span></h3>`
     + `<p>Mods that go next to the game's program instead of in Downloads. ${esc(fix)}.</p>`
     + (gm.mod_files.length ? `<ul>${gm.mod_files.map(f => `<li><code>${esc(f.name)}</code> <small class="hint">${esc(when(f.modified))}</small></li>`).join("")}</ul>` : `<p class="hint">None found.</p>`)
@@ -8740,6 +8748,7 @@ const LOOK_CHECKS = [
   ["cbSafe", "Colour-blind safe colours", "Colours told apart by most colour-blind players, with a dashed ring for girls and a mark on warning dots."],
 ];
 const COMFORT_CHECKS = [
+  ["startToday", "Open on Today", "Start on Today when the tracker opens: who you're playing, who's up next and birthdays."],
   ["gameFocus", "Give the game the mouse and keyboard back after a click", "For a second screen: the game reacts at once after you click here, except while you type."],
 ];
 function lookHtml() {
@@ -9432,29 +9441,29 @@ function renderHelpPanel() {
     </section></section>
     <section class="help-sec" aria-labelledby="hg2"><h2 class="help-group" id="hg2">Family &amp; love</h2>
     <section class="help-topic"><h3>Family tree</h3>
-    <p><b>Family Tree</b> shows grandparents down to grandchildren. Click anyone for their details, or click ⤢ to see their own tree.</p>
+    <p><b>Family tree</b> shows grandparents down to grandchildren. Click anyone for their details, or click ⤢ to see their own tree.</p>
     <p>Switch to <b>👑 Legacy</b> and pick a founder to see every generation of their descendants. Select 👑 on a card to mark each generation's heir. Generation and Role then fill themselves in for the whole family. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>
     </section>
     <section class="help-topic"><h3>Legacy</h3>
-    <p><b>Challenges → Legacy family</b> follows one family through the generations. Choose the founder (the tracker asks first, and you can undo it), or start a Legacy Challenge, which sets it for you. It lists every generation, lets you mark each generation's heir, and shows the household's challenge score. The whole tree, with spouses who married in, is in Family Tree → 👑 Legacy.</p>
+    <p><b>Challenges → Legacy family</b> follows one family through the generations. Choose the founder (the tracker asks first, and you can undo it), or start a Legacy Challenge, which sets it for you. It lists every generation, lets you mark each generation's heir, and shows the household's challenge score. The whole tree, with spouses who married in, is in Family tree → 👑 Legacy.</p>
     </section>
     <section class="help-topic"><h3>Relationships</h3>
     <p><b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in the Timeline.</p>
     </section>
-    <section class="help-topic"><h3>Baby Planner</h3>
-    <p>Click <b>Baby Planner</b> in the side bar, pick any two Sims, townies included (or one of your couples), and see the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). The chances are exact: the game's own rules, read from its program and checked against a real birth, applied to the genes in your save (including which parent each face part comes from, and custom colours). What no one can know in advance is which of them the game's dice will land on. The <b>First-Born fix</b> note says whether a mod that fixes First-Born Syndrome (TS2 Extender or Sims2RPC) is in your game's program folder; without one, <b>First-Born mode</b> shows the likely copy of the couple's first child. <b>See their children in 3D</b> shows one possible child at every age from baby to elder; 📌 chooses who a face part comes from, and <b>Show possible twins</b> adds a second.</p>
+    <section class="help-topic"><h3>Baby planner</h3>
+    <p>Click <b>Baby planner</b> in the side bar, pick any two Sims, townies included (or one of your couples), and see the chances for their children's hair and eye colours and their skin, with each parent's genes. It also shows the hidden colours the children could carry, whether the two can try for a baby by the game's rules, children they already have together, how they get on, and how much room their household has (8 Sims at most). The chances are exact: the game's own rules, read from its program and checked against a real birth, applied to the genes in your save (including which parent each face part comes from, and custom colours). What no one can know in advance is which of them the game's dice will land on. The <b>First-Born fix</b> note says whether a mod that fixes First-Born Syndrome (TS2 Extender or Sims2RPC) is in your game's program folder; without one, <b>First-Born mode</b> shows the likely copy of the couple's first child. <b>See their children in 3D</b> shows one possible child at every age from baby to elder; 📌 chooses who a face part comes from, and <b>Show possible twins</b> adds a second.</p>
     <p><b>Who they might take after</b> shows, for each likely look (hair and eye colour, with its chance), the relatives who share it: the couple's own children first, then the parents, half-brothers and sisters, grandparents, aunts and uncles. You see every life-stage picture the tracker has of them; click one to see it bigger. The game shapes each baby's face from both parents itself, so this is a family resemblance rather than a photo of the baby.</p>
     </section>
-    <section class="help-topic"><h3>3D Faces</h3>
-    <p>Click <b>3D Faces</b> in the side bar (key F), or <b>See in 3D</b> on a Sim's page, to see an adult or elder's face as the game saved it, with their own hairstyle and outfit when the game kept them. Drag a face to turn it, or open the <b>Bigger view</b> to turn and zoom it. The outfit, expression and head pose menus are the same as in the Baby Planner.</p>
-    <p>Pick a second Sim to see them side by side, then <b>See their children</b> opens the Baby Planner with their possible children in 3D. Teens, children and toddlers aren't shown yet.</p>
+    <section class="help-topic"><h3>3D faces</h3>
+    <p>Click <b>3D faces</b> in the side bar (key F), or <b>See in 3D</b> on a Sim's page, to see an adult or elder's face as the game saved it, with their own hairstyle and outfit when the game kept them. Drag a face to turn it, or open the <b>Bigger view</b> to turn and zoom it. The outfit, expression and head pose menus are the same as in the Baby planner.</p>
+    <p>Pick a second Sim to see them side by side, then <b>See their children</b> opens the Baby planner with their possible children in 3D. Teens, children and toddlers aren't shown yet.</p>
     </section>
     <section class="help-topic"><h3>Find a partner</h3>
-    <p>Click <b>Find a Partner</b> in the side bar and choose any single Sim, from your households or a townie (or use the button on any Sim's panel). Tags show where each Sim lives: 🏠 one of your households, 📦 the Family Bin, 🚶 a townie. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first. 💬 shows topics both Sims like talking about, and Sims who wouldn't be attracted to each other (from the attraction scores in your save) go further down.</p>
+    <p>Click <b>Find a partner</b> in the side bar and choose any single Sim, from your households or a townie (or use the button on any Sim's panel). Tags show where each Sim lives: 🏠 one of your households, 📦 the Family Bin, 🚶 a townie. You'll see every single Sim of the right age, with close family (up to cousins) left out and Sims they already like first. 💬 shows topics both Sims like talking about, and Sims who wouldn't be attracted to each other (from the attraction scores in your save) go further down.</p>
     <p><b>⚡ Chemistry in your game</b> is the game's own chemistry figure, read from your save, for pairs it has worked out: it's what shows as lightning bolts in the game's Relationships panel (<b>✗ Negative chemistry</b> is the crossed-out bolt). It also shows on each Sim's Relationships tab. For everyone else, the <b>✓ and ✗</b> lines show the game's attraction rules: zodiac signs that attract or repel, aspirations that suit or clash, and very similar or very different personalities. The game also counts outfits, makeup and scent, which aren't in the save, so treat them as a guide rather than a bolt count.</p>
     <p><b>Hobby enthusiasm</b> (Free Time): each Sim's Overview shows how keen they are on every hobby, as the game's 10-step bars, with 💚 on the hobby they were born to love.</p>
     <p><b>Hidden skills &amp; abilities</b>: each Sim's Overview also shows what the game keeps out of sight: fitness, dance skill, influence, Apartment Life reputation, painting, writing, meditation, homework and pool practice, alien abductions, grilled cheese eaten, Tai Chi, breakdancing, fire dancing, a witch's good or evil magic, and what they've learned (from their memories). Fitness and the learned list match the game; the others can't be seen anywhere in the game, so they couldn't be compared.</p>
-    <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a Partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
+    <p>Each Sim's <span class="chip">Overview</span> shows their <b>talent badges</b> (bronze, silver or gold), <b>turn-ons</b>, <b>turn-off</b> and <b>genes</b> (the hair and eye colours that show, and the hidden ones they can pass on). In Find a partner, ⚡ marks the matches the tracker can see (natural hair colour, no job, a skill of 5 or more), Sims who match come first, and 👶 estimates what their children's hair and eyes could be. Couples who are already together show the same estimate on each partner's Overview, in their household's panel and in 💞 Relationships.</p>
     </section></section>
     <section class="help-sec" aria-labelledby="hg3"><h2 class="help-group" id="hg3">Neighbourhood</h2>
     <section class="help-topic"><h3>Map</h3>
@@ -9520,7 +9529,7 @@ function renderHelpPanel() {
     <p>The <b>Looks</b> column lets you rate any Sim <b>💖 pretty</b> or <b>👎 ugly</b> with one click (click again to clear), handy for going through townies to find ones you'd like to play with. On a Sim's page, <b>Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save (not skin, hair or make-up: many townies share one of the game's ready-made face shapes), so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Show ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>
     </section>
     <section class="help-topic"><h3>Your own info</h3>
-    <p>Everything in the table comes from your saved game. <b>Role</b> and <b>Generation</b> appear once you choose a legacy founder in Family Tree → 👑 Legacy, and follow the heirs you mark there.</p>
+    <p>Everything in the table comes from your saved game. <b>Role</b> and <b>Generation</b> appear once you choose a legacy founder in Family tree → 👑 Legacy, and follow the heirs you mark there.</p>
     </section>
     <section class="help-topic"><h3>Notes</h3>
     <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add note</b> in the Notes column, or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
@@ -9856,7 +9865,7 @@ function personalityHtml(s) {
   }).join("") + `</div>` + bornPersonalityHtml(s);
 }
 /* The "genetic" personality the game stores for each Sim (it doesn't pass it on: babies roll their own). Shown only
-   when it differs from today's. The Baby Planner uses the parents' for its personality suggestion. */
+   when it differs from today's. The Baby planner uses the parents' for its personality suggestion. */
 function bornPersonalityHtml(s) {
   const b = s.born_personality, p = s.personality;
   if (!b || !p || TRAITS.every(([k]) => (b[k] ?? 0) === (p[k] ?? 0))) return "";
@@ -10060,7 +10069,7 @@ function renderRelsPanel() {
     ["couples", "💑 Couples", "No couples yet.", couples.filter(([a, b]) => keep(a, b)).map(([a, b, f]) => pairRow(a, b, f & REL.married ? "💍" : f & REL.engaged ? "💍" : "💑",
       (f & REL.married ? "Married" : f & REL.engaged ? "Engaged" : "Going steady")
       + (sims.get(a) && sims.get(b) && babyLine(sims.get(a), sims.get(b)) ? ` · children: ${esc(babyLine(sims.get(a), sims.get(b)))}` : ""),
-      `<button class="btn link small" data-baby-open="${a},${b}">Baby Planner</button>`))],
+      `<button class="btn link small" data-baby-open="${a},${b}">Baby planner</button>`))],
     ["crushes", "💘 Crushes", "No crushes outside couples right now.", secret.filter(([a, b]) => keep(a, b)).map(([a, b, mutual]) => pairRow(a, b, mutual ? "💞" : "💘", mutual ? "They both feel it, but they're not a couple yet." : `${esc(sims.get(b)?.first)} doesn't feel the same way (yet).`))],
     ["triangles", "Love triangles", "Nobody with a partner has eyes for someone else.", triangles.filter(([a, b, p]) => keep(a, b, p)).map(([a, b, p]) => pairRow(a, b, (relOf(a, b)[4] & REL.love) ? "💕" : "💘", `${esc(sims.get(a)?.first)} is with ${esc(fullName(sims.get(p) || {}))}, but has feelings for ${esc(sims.get(b)?.first)}.`))],
     ["best", "⭐ Best friends", "No best friends yet.", best.filter(([a, b]) => keep(a, b)).map(([a, b]) => pairRow(a, b, "⭐"))],
@@ -11145,7 +11154,7 @@ function populationCard() {
     + `<table class="pop"><thead><tr><th>Life stage</th><th>Women</th><th>Men</th></tr></thead><tbody>`
     + rows.map(([a, f, ma]) => `<tr><td>${a}</td><td>${f}</td><td>${ma}</td></tr>`).join("")
     + `<tr class="tot"><td>Total</td><td>${rows.reduce((t, r) => t + r[1], 0)}</td><td>${rows.reduce((t, r) => t + r[2], 0)}</td></tr></tbody></table>`
-    + `<p class="pop-line">💍 Single young adults and adults: <b>${w}</b> women, <b>${m}</b> men. <span class="hint">Use 💍 Find a Partner in the toolbar.</span></p>`
+    + `<p class="pop-line">💍 Single young adults and adults: <b>${w}</b> women, <b>${m}</b> men. <span class="hint">Use 💍 Find a partner in the toolbar.</span></p>`
     + (old.length ? `<p class="pop-line">⌛ Elders near the end of their age bar: ${old.map(s => `<button class="simlink" data-open-sim="${s.guid}">${esc(fullName(s))}</button> <span class="hint">(${daysTxt(s.age_days_left)})</span>`).join(", ")}</p>` : "")
     + warn.map(x => `<p class="pop-line" style="color:var(--warn)">⚠ ${esc(x)}</p>`).join("") + `</div>`;
 }
@@ -11794,7 +11803,7 @@ new MutationObserver(noticesUpdate).observe($("#notices"), {childList: true, sub
 /* Back: what you had open before, in the same window (Alt+Left or the mouse's back button too). */
 let navStack = [], navBack = false;
 const NAV_NAME = {legacy: "Legacy", sim: "the Sim", family: "the household", today: "Today", rotation: "Rotation", recent: "the Timeline",
-  challenge: "the challenge", rels: "Relationships", baby: "the Baby Planner", match: "Find a Partner", pictures: "the Album",
+  challenge: "the challenge", rels: "Relationships", baby: "the Baby planner", match: "Find a partner", pictures: "the Album",
   guides: "Guides", lots: "Lots", health: "the Health check", versions: "Versions", settings: "Settings", help: "Help",
   map: "the map", tree: "the family tree", stats: "Stats", cc: "Custom content"};
 /* Where you are now: the open window (with the full view under it, if any), or a full view on its own. */
@@ -12013,6 +12022,7 @@ function finderDraw() {
   $("#fq").setAttribute("aria-activedescendant", finderList.length ? "fo" + finderAt : "");
   $("#fList").querySelector('[aria-selected="true"]')?.scrollIntoView({block: "nearest"});
 }
+document.getElementById("finderBtn")?.addEventListener("click", () => finderOpen());
 function finderOpen() {
   const d = $("#finder");
   if (d.open) return $("#fq").select();
@@ -12296,7 +12306,7 @@ document.addEventListener("keydown", e => {
   api("/api/options").then(o => { OPTS = o; if ((panel?.kind === "sim" && (panel.goalForm || panel.goalItem)) || panel?.kind === "guides") renderPanel(); })
     .catch(() => setTimeout(() => loadOptions(Math.min(wait * 2, 30000)), wait));
 })(2000);
-loadHoods().catch(() => {
+loadHoods().then(() => { if (store.get("startToday", false) && data && !panel) openPanel({kind: "today"}); }).catch(() => {   // (7.63) Open on Today
   offline = true;
   $("#dot").className = "dot off"; $("#status").textContent = "Tracker not running";
   $("#main").innerHTML = `<div class="welcome"><h2>The tracker isn't running</h2><p>Open <b>Sims 2 Tracker</b> again. This page reconnects by itself.</p></div>`;
