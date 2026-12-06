@@ -361,7 +361,10 @@
       const S = StudioScene.state;
       await Studio.scene({}); await until(() => sceneOpen(), "Scene");
       S.sel = []; q("#scTop [data-sc-tool=move]").click(); await sleep(80);
-      ok(!qa("#scBg option").some(o => o.value === "photobooth"), "the photo booth backdrop is offered without the game's files");
+      // (the photo booth backdrop exactly when the game's files have it: these checks may find a real game install,
+      // read by the time they get here or not, so either is right as long as the menu matches what the tracker read)
+      const booth = (S.extras || []).some(x => x.key === "photobooth");
+      eq(qa("#scBg option").some(o => o.value === "photobooth"), booth, "the photo booth backdrop offered exactly when the game has it");
       const send = async file => { const inp = q("#scPicFile"), dt = new DataTransfer(); dt.items.add(file); inp.files = dt.files; inp.dispatchEvent(new Event("change", {bubbles: true})); };
       await send(new File(["<svg onload=alert(1)>"], "x.png", {type: "image/png"}));
       await until(() => /Couldn.t use that picture/.test(q("#toast").textContent), "the refusal");

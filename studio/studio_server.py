@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.11"
+VERSION = "0.12"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1142,6 +1142,8 @@ WHATS_NEW = [
               "Play it once or round and round, with Sims breathing and blinking, or record it as a video."]],
     ["0.11", ["Poses, dances and moves: the game's own, from the photo booth and Create-a-Sim to rave dancing and cheering.",
               "Choose one to play it, then Hold this moment to keep that pose and change it by hand."]],
+    ["0.12", ["Couple poses the right way round: an arm round the shoulder or a kiss on the cheek now reaches the other Sim.",
+              "Easier posing: quick poses for the arms, legs and head, Mirror as you pose, and handles with Select and move too."]],
 ]
 
 

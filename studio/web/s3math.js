@@ -44,14 +44,15 @@
   const keepTurn = (a, i, q) => { const W = world(a), p = a.parent[i]; a.q[i] = qmul(p < 0 ? [0, 0, 0, 1] : conj(W[p].q), q); };
   // bend upper and mid (shoulder and elbow, hip and knee) so that end reaches target, the joint bending the way it
   // does now, end keeping its turn (face3d._two_bone). Too far away: as far as the limb goes, pointing at it.
-  const reach = (a, upper, mid, end, target) => {
+  // pole (optional): a point the elbow or knee bends towards; without it the joint keeps the way it bends now
+  const reach = (a, upper, mid, end, target, pole = null) => {
     const [U, M, E] = [upper, mid, end].map(n => a.at[n]);
     if ([U, M, E].some(i => i === undefined)) return false;
     let W = world(a);
     const R = W[U].t, J = W[M].t, P = W[E].t, endQ = W[E].q;
     const la = len(sub(J, R)), lb = len(sub(P, J)), to = sub(target, R);
     const dist = Math.max(Math.abs(la - lb) + 1e-4, Math.min(la + lb - 1e-4, len(to) || 1e-4)), u = unit(to);
-    const pp = sub(J, R), along = dot(pp, u);
+    const pp = sub(pole || J, R), along = dot(pp, u);
     let v = sub(pp, scale(u, along));
     if (len(v) < 1e-6) v = cross(u, [1, 0, 0]);
     v = unit(v);
@@ -211,6 +212,11 @@
     const qn = axisQ([0, 0, 1], 90 * deg).map(c => -c);   // (the same turn written the other way)
     t(near(slerp([0, 0, 0, 1], qn, 0.5).map(Math.abs), axisQ([0, 0, 1], 45 * deg)), "the shorter way round, however the turn is written");
     t(near(slerp(q90, q90, 0.3), q90), "between a turn and itself it stays");
+    // an elbow sent towards a pole bends that way, and the hand still reaches
+    const limb = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["up", 0, 1, 0, 0, 0, 1, 0, 0, 0], ["mid", 1, 2, 0, 0, 0, 1, 0, 0.3, 0], ["end", 2, 3, 0, 0, 0, 1, 0, 0.3, 0]]);
+    reach(limb, "up", "mid", "end", [0, 0.4, 0], [0, 0.2, 1]);
+    const Wa = world(limb);
+    t(near(Wa[3].t, [0, 0.4, 0], 1e-4) && Wa[2].t[2] > 0.1, "an elbow bends towards its pole");
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,

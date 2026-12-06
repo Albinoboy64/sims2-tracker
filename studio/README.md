@@ -16,6 +16,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.12** (owner's requests): couple poses the right way round. The game's six couple portrait poses came with each
+  Sim's offset to one side mirrored, so the two stood on the wrong sides: an arm round the shoulder reached into the
+  air and a kiss on the cheek missed (each hand 50-80 cm from the other Sim). Mirrored back when Scene loads a couple
+  pose, the hands land on the other Sim (10-20 cm: shoulder, waist, cheek), measured for all six; the interactions
+  (hug and the rest) were already right. Ours, in Scene only; the shared photo studio code is unchanged. Easier
+  posing: Quick poses (arms down, on hips, crossed, together, behind the back, up, wave; feet together, apart, a step
+  forward; head ahead, left, right, up, down, tilt), each hand or foot sent to a place on the body with the elbow or
+  knee pointing naturally (`S3.reach` takes an optional pole), one step of Undo each; Mirror as you pose (the other
+  side follows a hand or foot as it's dragged); the round handles show with Select and move too, and grow under the
+  pointer.
 - **0.11** (step 7, quick poses, dances and moves; source 1, the game's own): a section for the selected Sim with
   Poses (Nightlife's photo booth: normal, goofy, romantic, vampire; the camera poses; Create-a-Sim's, a man's or a
   woman's; dance practice), Dances (on the spot, goofy, rave, the slap dance, the fire dance) and Moves (cheering,

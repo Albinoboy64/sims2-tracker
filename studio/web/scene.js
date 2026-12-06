@@ -277,6 +277,11 @@
       if (got.portrait?.lights?.length) F3D_LOOK = got.portrait;
       if (got.expressions && Object.keys(got.expressions).length) S.expressions = got.expressions;
       let start = got.face.studio;
+      // (couple poses) The game's couple portraits come with each Sim's offset to one side mirrored: as read, the two
+      // stood on the wrong sides, an arm round the shoulder reached into the air (hands 50-80 cm from the other Sim)
+      // and a kiss on the cheek missed. Mirrored back, each pose's hands land on the other Sim (10-20 cm: the
+      // shoulder, the waist, the cheek), checked for all six (ours; the shared photo studio code is unchanged).
+      if (/^c-/.test(r.stance || "")) start = start.map(row => row[0] === "root_trans" ? [...row.slice(0, 7), -row[7], ...row.slice(8)] : row);
       if (useKey) {
         const uk = `${S.scene.hood}|${a.sim.guid}|${r.age || ""}|${useKey}`;
         let u = useCache.get(uk);
@@ -590,13 +595,71 @@
       }
     }
   }
+  // (easier posing) one click for the arms, legs or head: each hand or foot sent to a place on the Sim's own body
+  // (they face +y, their left at -x) and the limb bent to reach it, as dragging its handle does; one step of Undo
+  const QUICK = {arms: [["down", "Arms down"], ["hips", "Hands on hips"], ["cross", "Arms crossed"], ["front", "Hands together"],
+                        ["behind", "Hands behind back"], ["up", "Arms up"], ["wave", "Wave"]],
+                 legs: [["together", "Feet together"], ["apart", "Feet apart"], ["step", "Step forward"]],
+                 head: [["ahead", "Ahead"], ["left", "Look left"], ["right", "Look right"], ["up", "Look up"], ["down", "Look down"], ["tilt", "Tilt"]]};
+  async function quickPose(kind, how) {
+    const i = selSims()[0], a = act(i);
+    if (!a?.sk || isPet(a) || a.rec.locked) return;
+    await change(["s" + i], () => {
+      const sk = a.sk, W = M.world(sk), at = n => sk.at[n] !== undefined ? W[sk.at[n]].t : null;
+      const P = at("pelvis"), C = at("spine2") || P, H = at("head") || C;
+      if (!P) return;
+      const put = (n, p, pole) => LIMBS[n] && sk.at[n] !== undefined && M.reach(sk, ...LIMBS[n], p, pole);
+      const off = (p, x, y, z) => [p[0] + x, p[1] + y, p[2] + z];
+      if (kind === "arms") {
+        for (const sd of ["l", "r"]) {
+          const s = sd === "l" ? -1 : 1, sh = at(sd + "_upperarm") || C;
+          const wave = how === "wave" && sd === "r";
+          // where the hand goes, and the way the elbow points (out to the side and back for hands on hips, forward
+          // for crossed arms...)
+          const [goal, pole] = {down: [off(P, s * 0.24, 0.02, -0.12), off(sh, s * 0.1, -0.3, -0.3)],
+                                hips: [off(P, s * 0.18, -0.01, 0.06), off(sh, s * 0.5, -0.25, -0.2)],
+                                cross: [off(C, -s * 0.15, 0.16, -0.15), off(sh, s * 0.25, 0.45, -0.25)],
+                                front: [off(C, s * 0.03, 0.3, -0.12), off(sh, s * 0.35, 0.1, -0.4)],
+                                behind: [off(P, s * 0.08, -0.16, 0.06), off(sh, s * 0.2, -0.4, -0.3)],
+                                up: [off(sh, s * 0.14, 0.05, 0.6), off(sh, s * 0.5, 0, 0.2)],
+                                wave: wave ? [off(sh, 0.28, 0.06, 0.38), off(sh, 0.5, 0, -0.1)] : [off(P, -0.24, 0.02, -0.12), off(sh, -0.1, -0.3, -0.3)]}[how] || [];
+          if (goal) put(sd + "_hand", goal, pole);
+        }
+      } else if (kind === "legs") {
+        for (const sd of ["l", "r"]) {
+          const s = sd === "l" ? -1 : 1, f = at(sd + "_foot");
+          if (!f) continue;
+          const goal = {together: [P[0] + s * 0.07, P[1], f[2]], apart: [P[0] + s * 0.24, P[1], f[2]],
+                        step: sd === "l" ? [P[0] - 0.1, P[1] + 0.28, f[2]] : [P[0] + 0.1, P[1] - 0.05, f[2]]}[how];
+          if (goal) put(sd + "_foot", goal, at(sd + "_thigh") ? off(at(sd + "_thigh"), 0, 0.5, -0.3) : null);   // (knees forward)
+        }
+      } else if (kind === "head" && sk.at.head !== undefined) {
+        const h = sk.at.head, n = sk.at.neck;
+        if (a.start0) { sk.q[h] = a.start0.q[h].slice(); if (n !== undefined) sk.q[n] = a.start0.q[n].slice(); }   // (from the body pose's own)
+        const turn = (axis, ang) => { if (n !== undefined) M.turnWorld(sk, n, axis, ang * 0.4); M.turnWorld(sk, h, axis, ang * 0.6); };
+        if (how === "left") turn([0, 0, 1], 30 * deg);
+        if (how === "right") turn([0, 0, 1], -30 * deg);
+        if (how === "up") turn([1, 0, 0], 22 * deg);
+        if (how === "down") turn([1, 0, 0], -22 * deg);
+        if (how === "tilt") turn([0, 1, 0], 14 * deg);
+      }
+      limit(a);
+    });
+    posed(a); draw(); sideAndTop();
+  }
+  const quickHtml = (a, dis) => isPet(a) ? "" : `<details class="sc-more" data-sc-fold="quick"${(store.get("scFolds", {}).quick ?? true) ? " open" : ""}><summary>Quick poses</summary>`
+    + Object.entries(QUICK).map(([k, list]) => `<div class="sc-quick" role="group" aria-label="${k === "arms" ? "Arms" : k === "legs" ? "Legs" : "Head"}"><b>${k === "arms" ? "Arms" : k === "legs" ? "Legs" : "Head"}</b>`
+      + list.map(([h, t]) => `<button type="button" class="chip-btn" data-sc-quick="${k}|${h}"${dis ? " disabled" : ""}>${t}</button>`).join("") + `</div>`).join("")
+    + `<label class="sc-check"><input type="checkbox" id="scMirrorLive"${store.get("scMirrorLive", false) ? " checked" : ""}> Mirror as you pose</label>`
+    + `<p class="hint">Then drag the round handles to fine-tune; each click is one step of Undo.</p></details>`;
   let keyStepT = 0;
   // the round handles on the selected Sim (Pose tool only)
   function place() {
     const box = $("#scHandles");
     if (!box) return;
     const i = selSims()[0], a = i === undefined ? null : act(i);
-    if (S.tool !== "pose" || !S.view || !a?.sk || a.slot === undefined || a.rec.locked || S.playing || selSims().length !== 1) { box.innerHTML = ""; box.dataset.key = ""; return; }
+    // (handles with Select and move too: one Sim selected can be posed without changing tool)
+    if (S.tool === "look" || !S.view || !a?.sk || a.slot === undefined || a.rec.locked || S.playing || selSims().length !== 1) { box.innerHTML = ""; box.dataset.key = ""; return; }
     const W = M.world(a.sk), pts = S.scene.points || "main";
     const list = pts === "joints" ? jointsOf(a).map(([b, t]) => [b, `${t}: drag to turn it, or click it to choose it`])
       : isPet(a) ? PET_HANDLES.filter(([b]) => a.sk.at[b] !== undefined)
@@ -625,7 +688,9 @@
         let last = [e.clientX, e.clientY];
         h.onpointermove = ev => {
           const dx = ev.clientX - last[0], dy = ev.clientY - last[1]; last = [ev.clientX, ev.clientY];
-          dragHandle(x, h.dataset.handle, dx, dy); limit(x); posed(x); draw();
+          dragHandle(x, h.dataset.handle, dx, dy);
+          if (store.get("scMirrorLive", false) && /^[lr]_/.test(h.dataset.handle) && !isPet(x)) M.mirror(x.sk, x.start0, h.dataset.handle[0]);   // (the other side follows)
+          limit(x); posed(x); draw();
         };
         h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; dragEnd(); if (pts === "joints" && was !== S.joint) sideAndTop(); };
       };
@@ -1722,7 +1787,8 @@
               + seats.filter(x => x[2] === k).map(([v, t]) => `<option value="${v}"${r.seat && v === `${r.seat.item}|${r.stance}|${r.seat.slot}` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</optgroup>`).join("") + `</select>`) : "")
           + (isPet(a) ? "" : field("Hands", `<select id="scHands"${dis ? " disabled" : ""}>${F3D_HANDS.map(([k, t]) => `<option value="${k}"${k === (r.hands || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`))
           + `<div class="sc-seg" role="group" aria-label="Points to drag">${(isPet(a) ? [["main", "Head and paws"], ["joints", "Joints"]] : POINTS).map(([k, t]) => `<button type="button" class="chip-btn${(S.scene.points || "main") === k ? " on" : ""}" data-sc-points="${k}" aria-pressed="${(S.scene.points || "main") === k}">${t}</button>`).join("")}</div>`
-          + (S.tool !== "pose" ? `<p class="hint">Choose the Pose tool (P) to drag the round handles.</p>` : "")
+          + quickHtml(a, dis)
+          + (S.tool === "look" ? `<p class="hint">Choose Select and move or Pose to drag the round handles.</p>` : "")
           + jointHtml(a, dis)
           + turnSlider("scTurn", r.place.turn, `Turn ${r.name}`, dis)
           + (isPet(a) ? "" : `<label class="sc-check"><input type="checkbox" id="scFree"${S.scene.free ? " checked" : ""}> Allow beyond a body's range</label>`)
@@ -1805,6 +1871,7 @@
     h.textContent = S.playing ? "Playing. Stop it (or press Space) to pose them again."
       : S.tool === "pose" ? (selSims().length === 1 ? "Drag a round handle to pose. Drag elsewhere to look round." : "Select one Sim to pose them.")
       : S.tool === "look" ? "Drag to look round. Right-drag or Shift+drag slides the view; scroll zooms."
+      : selSims().length === 1 ? "Drag a Sim to move them, or a round handle to pose them. Right-drag slides the view."
       : "Click to select, Shift+click for several, and drag to move them round the floor. Right-drag slides the view.";
   }
 
@@ -1931,6 +1998,7 @@
       }
       const add = t.closest("[data-sc-add]"); if (add) return addDialog(add.dataset.scAdd);
       if (t.closest("[data-sc-open-dlg]")) return openDialog();
+      const qp = t.closest("[data-sc-quick]"); if (qp) { const [k, h] = qp.dataset.scQuick.split("|"); return quickPose(k, h); }
       const mt = t.closest("[data-sc-movetab]"); if (mt) { S.moveTab = mt.dataset.scMovetab; return right(); }
       const lay = t.closest("[data-sc-layout]"); if (lay) return arrange(lay.dataset.scLayout);
       const grp = t.closest("[data-sc-group]"), gp = grp && GROUP_POSES.find(g => g[0] === grp.dataset.scGroup);
@@ -1995,6 +2063,7 @@
       const t = e.target, si = selSims();
       if (t.id === "scAddItem" && t.value) { const k = t.value; t.value = ""; return k === "+dining" ? addDiningSet() : addItem(k); }
       if (t.id === "scModel") return setModel(selItems()[0], t.value);
+      if (t.id === "scMirrorLive") { store.set("scMirrorLive", t.checked); return; }
       if (t.id === "scMove" && t.value) return playMove(si[0], t.value);
       if (t.id === "scTLen" || t.id === "scTLoop" || t.id === "scTAlive") {
         await change(["bg"], () => {

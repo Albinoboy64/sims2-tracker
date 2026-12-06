@@ -129,3 +129,9 @@ body.studio-scene-open { overflow: hidden; }
 .sc-tkeys i { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--accent, #3fb27f); }
 .sc-time output { min-width: 3.5em; font-variant-numeric: tabular-nums; }
 .sc-tfield { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; }
+
+/* (easier posing) quick poses, and handles that grow under the pointer */
+.sc-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0; }
+.sc-quick b { width: 100%; font-size: 0.75rem; font-weight: 600; color: var(--muted, #8b949e); }
+.studio-scene .f3d-handle { transition: transform 0.08s ease; }
+.studio-scene .f3d-handle:hover, .studio-scene .f3d-handle:focus-visible { transform: scale(1.4); }
