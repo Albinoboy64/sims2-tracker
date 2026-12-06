@@ -933,6 +933,23 @@ class Face3dTests(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
         self.assertTrue(all(re.fullmatch(r"[a-z\-]{1,30}", k) for k in keys), "keys fit the server's address")
 
+    def test_furniture_read_from_the_games_files(self):
+        # 7.77: a piece's seats are its "slot_<n>" transform nodes; its shape names its mesh, then (group, material)
+        s7 = lambda t: bytes([len(t)]) + t
+        def node(name, t):
+            return (s7(b"cTransformNode") + struct.pack("<2I", 0x65246462, 7) + s7(b"cCompositionTreeNode") + struct.pack("<2I", 0, 11)
+                    + s7(b"cObjectGraphNode") + struct.pack("<2I", 0, 4) + struct.pack("<I", 0) + s7(name) + struct.pack("<I", 0)
+                    + struct.pack("<3f", *t) + struct.pack("<4f", 0, 0, 0, 1) + struct.pack("<I", 0xFFFFFFFF))
+        d = b"cres head" + node(b"slot_1", (1.0, 0.05, 0.0)) + node(b"slot_0", (0.2, 0.05, 0.0)) + node(b"chairliving", (0, 0, 0))
+        slots = face3d.object_slots(d)
+        self.assertEqual(sorted(slots), ["slot_0", "slot_1"], "only the seats")
+        self.assertAlmostEqual(slots["slot_1"][0][0], 1.0, places=5)
+        shape = b"\x01\x02" + s7(b"#0x1!sofaclub_tslocator_gmnd") + s7(b"fabric") + s7(b"sofaclub_fabric_red") + b"\x00\t" + s7(b"groundshadow")
+        self.assertEqual(face3d._sg_texts(shape), ["#0x1!sofaclub_tslocator_gmnd", "fabric", "sofaclub_fabric_red", "groundshadow"])
+        self.assertEqual(len(face3d.OBJECT_KEYS), len(set(face3d.OBJECT_KEYS)))
+        self.assertTrue(all(use in ("", "sit", "dine", "bed") for *_, use in face3d.OBJECTS))
+        self.assertTrue(all(use in ("sit", "dine", "bed") for _, _, use, _ in face3d.OBJECT_POSES))
+
     def test_hair_follows_the_head_in_whole_body(self):
         # 7.76: long hair weighted to the skeleton's hair bones (60-64) flicked out at the shoulders in Whole body:
         # their weight goes to the head (7), for Sims; a pet's bone numbers mean other bones and are left alone

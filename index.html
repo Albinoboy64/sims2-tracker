@@ -788,6 +788,8 @@ table.careers .here::before { content: "★ "; color: var(--accent); }
 .f3d-field { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 0.85rem; }
 .f3d-field select, .f3d-field input { min-width: 0; width: 100%; }
 .f3d-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.f3d-item { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto auto; align-items: center; gap: 6px; font-size: 0.85rem; }
+.f3d-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .faces-hh { display: flex; align-items: center; font-size: 0.85rem; color: var(--muted); }
 .faces-pick #facesHH { align-self: end; }
 #facesHH[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 700; }
@@ -2128,6 +2130,11 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.77", ["The Photo studio has the game's own furniture: sofas, an armchair, a dining chair and table, beds, a plant, a lamp, a bookcase, a fireplace and more. Move and turn each piece.",
+            "On furniture sits a Sim on a seat, or lays them in bed asleep or relaxing, as the game does.",
+            "In the Photo studio, drag up and down to look down on them from above; Shift and drag moves up and down.",
+            "Backgrounds are now part of the picture, so hair and necks look right against light backgrounds."],
+    []],
   ["7.76", ["Long hair no longer sticks out at the sides in Whole body.",
             "The Photo studio poses more of the body: the chest, hips, shoulders, elbows, knees and every finger, and has hand shapes such as a fist, pointing and a peace sign.",
             "With two or more Sims in the Photo studio, Together plays the game's own interactions between them, such as a hug, a kiss, a chat, a slap or a fight, and couple poses.",
@@ -7277,6 +7284,10 @@ const F3D_BACKDROPS = [["dark", "Dark grey", [[0, "#1f2328"], [1, "#1f2328"]]], 
   ["room", "Living room", [[0, "#efe4cf"], [0.6, "#dccbab"], [0.6, "#9b7653"], [1, "#6f5038"]]],
   ["sunset", "Sunset", [[0, "#2b2d5c"], [0.4, "#c4566f"], [0.62, "#f6b26b"], [0.62, "#6b4f3a"], [1, "#3e2e22"]]],
   ["night", "Night", [[0, "#070b1d"], [0.62, "#1d2b4f"], [0.62, "#22272e"], [1, "#121519"]]]];
+/* The game's furniture the studio offers (face3d.OBJECTS). */
+const F3D_OBJECTS = [["sofa", "Sofa"], ["loveseat", "Loveseat"], ["armchair", "Armchair"], ["diningchair", "Dining chair"], ["diningtable", "Dining table"],
+  ["coffeetable", "Coffee table"], ["doublebed", "Double bed"], ["singlebed", "Single bed"], ["plant", "Potted plant"], ["lamp", "Floor lamp"],
+  ["bookcase", "Bookcase"], ["fireplace", "Fireplace"], ["stereo", "Stereo"], ["rug", "Rug"]];
 const f3dBackdropCss = stops => `linear-gradient(${stops.map(([at, c]) => `${c} ${Math.round(at * 100)}%`).join(", ")})`;
 /* Hand shapes (degrees): each finger's two joints curled about their own z axis (the right hand's way; the left's
    mirrored), the thumb's base swung about z and its joints curled about x (checked against the game's animations). */
@@ -7366,13 +7377,15 @@ function f3dStudio(d, who) {
   const actors = who.map((sim, i) => ({sim, i, stage: null, start: null, sk: null, stance: "", expr: "", busy: false, err: ""}));
   // side by side in a row, the first on the left as you look (the camera looks along -y, so the room's +x is to the left)
   const gap = 0.7, places = who.map((_, i) => ({x: (n - 1) * gap / 2 - i * gap, y: 0, turn: 0}));
-  let sel = 0, other = n > 1 ? 1 : 0, view = null, yaw = 0, zoom = 1, lift = 0, moving = false, closed = false, waiting = true, ready = 0;
+  let sel = 0, other = n > 1 ? 1 : 0, view = null, yaw = 0, tilt = 0, zoom = 1, lift = 0, moving = false, closed = false, waiting = true, ready = 0;
   let points = "main", backdrop = store.get("f3dBackdrop", "dark"), pairKey = "", coupleKey = "", playing = null, playErr = "";
+  // furniture (7.77): each {key, label, stage, place, use, slots}; moving: false, true (the chosen Sim) or "item:<n>"
+  let items = [], itemErr = "", itemBusy = false;
   // Undo, step by step: a snapshot before each change (a drag, a turn, a pose, an expression, a hand shape...)
   const history = [];
   const snapshot = () => {
-    history.push({sims: actors.map(a => ({sk: copySk(a.sk), stage: a.stage, start: a.start, stance: a.stance, expr: a.expr})),
-                  places: places.map(p => ({...p})), coupleKey});
+    history.push({sims: actors.map(a => ({sk: copySk(a.sk), stage: a.stage, start: a.start, stance: a.stance, expr: a.expr, seat: a.seat})),
+                  places: places.map(p => ({...p})), coupleKey, items: items.map(it => ({...it, place: {...it.place}}))});
     if (history.length > 200) history.shift();
     const b = $("#f3dStudioUndo"); if (b) b.disabled = false;
   };
@@ -7384,10 +7397,12 @@ function f3dStudio(d, who) {
     was.sims.forEach((w, i) => {
       const a = actors[i];
       if (w.stage !== a.stage) rebuild = true;
-      Object.assign(a, {sk: w.sk, stage: w.stage, start: w.start, stance: w.stance, expr: w.expr});
+      Object.assign(a, {sk: w.sk, stage: w.stage, start: w.start, stance: w.stance, expr: w.expr, seat: w.seat});
     });
     was.places.forEach((p, i) => Object.assign(places[i], p));
     coupleKey = was.coupleKey;
+    if (was.items.length !== items.length || was.items.some((it, k) => it.stage !== items[k]?.stage)) rebuild = true;
+    items = was.items;
     if (rebuild || !view) return show();
     actors.forEach(a => { if (a.stage) { posed(a); view.express(d.expressions?.[a.expr] || null, a.i); } });
     show();
@@ -7403,7 +7418,7 @@ function f3dStudio(d, who) {
     a.busy = false;
   };
   const posed = a => { if (view && a.sk && a.slot !== undefined) view.poseActor(a.i, bonesOf(a.sk, world(a.sk))); };
-  const draw = () => { if (!view) return; view.draw(yaw, 0, zoom, lift); place(); };
+  const draw = () => { if (!view) return; view.draw(yaw, tilt, zoom, lift); place(); };
   // -- hand shapes: every finger of both hands of a Sim set to a shape (F3D_HAND_SHAPES), or back to the pose's own
   const handShape = (a, key) => {
     const start = skeleton(a.start);
@@ -7549,7 +7564,7 @@ function f3dStudio(d, who) {
           if (face) view.express(face, x.i);
           view.poseActor(x.i, r.bonesAt(at));
         }
-        view.draw(yaw, 0, zoom, lift);
+        view.draw(yaw, tilt, zoom, lift);
         me.raf = requestAnimationFrame(tick);
       };
       me.raf = requestAnimationFrame(tick);
@@ -7571,14 +7586,36 @@ function f3dStudio(d, who) {
     await load(A); await load(B);
     if (!closed) show();
   };
+  const seatPlace = x => {   // a Sim on a piece of furniture stands at its slot, turned with it
+    const it = items[x.seat?.item], sl = it?.slots?.[x.seat?.slot];
+    if (!sl) { x.seat = null; return; }
+    const t = it.place.turn || 0, c = Math.cos(t), sn = Math.sin(t);
+    Object.assign(places[x.i], {x: it.place.x + c * sl[0] - sn * sl[1], y: it.place.y + sn * sl[0] + c * sl[1], turn: t + sl[3]});
+  };
+  const addItem = async key => {
+    itemErr = ""; itemBusy = true; show();
+    try {
+      const r = await api(`/api/face3d/object/${key}.json`);
+      if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
+      // behind the Sims, its middle on the centre line (a piece's own origin is often at one end)
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const pt of [...r.body.parts, ...(r.hair?.more || [])]) {
+        const p = new Float32Array(bytes(pt.mesh.pos));
+        for (let k = 0; k < p.length; k += 3) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); y0 = Math.min(y0, p[k + 1]); y1 = Math.max(y1, p[k + 1]); }
+      }
+      snapshot();
+      // in a row behind the Sims, the first in the middle and the next ones to either side
+      const k = items.length, along = k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.9 : 0;
+      items.push({key, label: r.label, stage: r, use: r.use, slots: r.slots || [], place: {x: along - (x0 + x1) / 2, y: -0.75 - y1, turn: 0}});
+    } catch (e) { itemErr = `Couldn't add that: ${(e.message || "").replace(/\.$/, "")}. Try again.`; }
+    itemBusy = false;
+    if (!closed) show();
+  };
   const backdropOf = () => (F3D_BACKDROPS.find(b => b[0] === backdrop) || F3D_BACKDROPS[0])[2];
   const save = () => {
     const cv = $("#f3dStudioCv"), out = document.createElement("canvas");
     out.width = cv.width; out.height = cv.height;
-    const c = out.getContext("2d"), g = c.createLinearGradient(0, 0, 0, out.height);
-    for (const [at, col] of backdropOf()) g.addColorStop(at, col);
-    c.fillStyle = g; c.fillRect(0, 0, out.width, out.height);
-    c.drawImage(cv, 0, 0);
+    out.getContext("2d").drawImage(cv, 0, 0);   // (the background is painted in the picture: F3D_BG_FS)
     out.toBlob(blob => {
       const l = document.createElement("a");
       l.href = URL.createObjectURL(blob);
@@ -7598,6 +7635,9 @@ function f3dStudio(d, who) {
     const err = actors.map(x => x.err).find(Boolean) || playErr;
     const pairs = n > 1 && sel !== other ? pairsFor(a, b) : [], couples = n > 1 && sel !== other ? couplesFor(a, b) : [];
     const busy = actors.some(x => x.busy);
+    // the furniture the chosen Sim can sit or lie on: each pose it can do there, at each place on it
+    const seats = items.flatMap((it, k) => (a.stage?.object_poses || []).filter(p => p[2] === it.use)
+      .flatMap(([pk, pt]) => it.slots.map((_, sl) => [`${k}|${pk}|${sl}`, `${it.label}: ${pt.toLowerCase()}${it.slots.length > 1 ? ` (${it.use === "bed" ? (sl ? "right side" : "left side") : "seat " + (sl + 1)})` : ""}`])));
     $("#lbStages").innerHTML = `<div class="f3d-big f3d-studio"><div class="f3d-big-cv"><canvas id="f3dStudioCv" width="264" height="320" tabindex="0" style="background:${f3dBackdropCss(backdropOf())}" aria-label="The photo studio. Drag to turn the view, or drag a handle to pose."></canvas>`
       + `<div id="f3dStudioHandles" class="f3d-handles"></div>`
       + (waiting ? `<div class="f3d-big-wait" id="f3dStudioWait" aria-hidden="true">Getting them ready${n > 2 ? ` (${ready} of ${n})` : ""}…</div>` : "") + `</div>`
@@ -7610,9 +7650,11 @@ function f3dStudio(d, who) {
             + a.stage.stances.map(k => `<option value="${esc(k)}"${!coupleKey && k === (a.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("") + `</select>`) : "")
           + (d.expressions && Object.keys(d.expressions).length ? field("Expression", `<select id="f3dStudioExpr">`
             + F3D_EXPRESSIONS.filter(([k]) => !k || d.expressions[k]).map(([k, t]) => `<option value="${k}"${k === a.expr ? " selected" : ""}>${t}</option>`).join("") + `</select>`) : "")
+          + (seats.length ? field("On furniture", `<select id="f3dStudioSeat"${a.busy || playing ? " disabled" : ""}><option value="">Not on furniture</option>`
+            + seats.map(([v, t]) => `<option value="${v}"${a.seat && v === `${a.seat.item}|${a.stance}|${a.seat.slot}` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
           + field("Hands", `<select id="f3dStudioHands"${playing ? " disabled" : ""}>${F3D_HANDS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select>`)
           + `<div class="f3d-seg" role="group" aria-label="Points to drag">${SETS.map(([k, t]) => `<button type="button" class="chip-btn${points === k ? " on" : ""}" data-studio-points="${k}" aria-pressed="${points === k}">${t}</button>`).join("")}</div>`
-          + `<p class="hint">${moving ? "Drag the picture to move them around the floor." : playing ? "Stop the animation to pose them again." : "Drag a round handle to pose. Drag elsewhere to turn the view."}</p>`)
+          + `<p class="hint">${moving ? "Drag the picture to move them around the floor." : playing ? "Stop the animation to pose them again." : "Drag a round handle to pose. Drag elsewhere to turn the view or look down; Shift and drag moves up and down."}</p>`)
       + (n > 1 ? sec("f3dStudioTogether", "Together",
           (n > 2 ? field("With", `<select id="f3dStudioOther">${who.map((x, i) => i === sel ? "" : `<option value="${i}"${i === other ? " selected" : ""}>${esc(x.first)}</option>`).join("")}</select>`) : "")
           + (pairs.length ? field("Interaction", `<select id="f3dStudioPair"${busy ? " disabled" : ""}><option value="">Choose one</option>${pairs.map(([k, t]) => `<option value="${k}"${k === pairKey ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`)
@@ -7620,7 +7662,13 @@ function f3dStudio(d, who) {
             + `<button type="button" class="btn small" id="f3dStudioStop"${playing ? "" : " disabled"}>Stop</button></div>`
             : `<p class="hint">Interactions are for teens and older.</p>`)
           + (couples.length ? field("Couple pose", `<select id="f3dStudioCouple"${busy || playing ? " disabled" : ""}><option value="">None</option>${couples.map(([k, t]) => `<option value="${k}"${k === coupleKey ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`) : "")) : "")
-      + sec("f3dStudioScene", "Scene", field("Background", `<select id="f3dStudioBg">${F3D_BACKDROPS.map(([k, t]) => `<option value="${k}"${k === backdrop ? " selected" : ""}>${t}</option>`).join("")}</select>`))
+      + sec("f3dStudioScene", "Scene", field("Background", `<select id="f3dStudioBg">${F3D_BACKDROPS.map(([k, t]) => `<option value="${k}"${k === backdrop ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+          + field("Furniture", `<select id="f3dStudioAdd"${itemBusy || playing ? " disabled" : ""}><option value="">Add a piece…</option>${F3D_OBJECTS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select>`)
+          + items.map((it, k) => `<div class="f3d-item"><span>${esc(it.label)}</span>`
+            + `<input type="range" min="-180" max="180" step="15" value="${Math.round(((it.place.turn || 0) / deg + 540) % 360 - 180)}" data-item-turn="${k}" aria-label="Turn the ${esc(it.label.toLowerCase())}"${playing ? " disabled" : ""}>`
+            + `<button type="button" class="btn small" data-item-move="${k}" aria-pressed="${moving === "item:" + k}" title="Drag the picture to move it"${playing ? " disabled" : ""}>Move</button>`
+            + `<button type="button" class="btn small sq" data-item-del="${k}" aria-label="Take away the ${esc(it.label.toLowerCase())}" title="Take it away"${playing ? " disabled" : ""}>✕</button></div>`).join("")
+          + (itemErr ? `<p class="hint" role="alert">${esc(itemErr)}</p>` : ""))
       + sec("f3dStudioPlace", "Place and view",
           field("Turn", `<input type="range" id="f3dStudioTurn" min="-180" max="180" step="5" value="${Math.round(((places[sel].turn || 0) / deg + 540) % 360 - 180)}"${playing ? " disabled" : ""}>`)
           + `<div class="f3d-big-tools"><button type="button" class="btn small" id="f3dStudioMove" aria-pressed="${moving}" title="Drag the picture to move them around the floor"${playing ? " disabled" : ""}>Move</button>`
@@ -7633,13 +7681,16 @@ function f3dStudio(d, who) {
     const cv = $("#f3dStudioCv"), have = actors.filter(x => x.stage);
     actors.forEach(x => { x.slot = undefined; });
     if (have.length) {
-      view = f3dView(cv, have[0].stage, null, () => $("#f3dStudioWait")?.remove(), {whole: true, roomy: true, clear: true, actors: have.slice(1).map(x => x.stage), places: have.map(x => places[x.i])});
+      view = f3dView(cv, have[0].stage, null, () => $("#f3dStudioWait")?.remove(), {whole: true, roomy: true, backdrop: () => backdropOf(),
+                     actors: [...have.slice(1).map(x => x.stage), ...items.map(it => it.stage)], places: [...have.map(x => places[x.i]), ...items.map(it => it.place)]});
+      items.forEach((it, k) => { it.slot = have.length + k; });
       // (the view counts its Sims in the order given: the first ready one is 0)
       have.forEach((x, k) => { x.slot = k; });
       if (view) {
         const pa = view.poseActor, pr = view.project, un = view.unproject, ex = view.express;
         view.poseActor = (i, bb) => pa(actors[i].slot, bb);
         view.project = (p, i) => pr(p, actors[i].slot);
+        view.projectSlot = pr;   // (furniture: by its own place in the view)
         view.unproject = (dx, dy, depth, i) => un(dx, dy, depth, i === undefined ? undefined : actors[i].slot);
         view.express = (pose, i) => ex(pose, actors[i].slot);
         have.forEach(x => { posed(x); if (x.expr) view.express(d.expressions[x.expr] || null, x.i); });
@@ -7666,7 +7717,35 @@ function f3dStudio(d, who) {
     $("#f3dStudioPlay") && ($("#f3dStudioPlay").onclick = () => pairKey && playPair(pairKey));
     $("#f3dStudioStop") && ($("#f3dStudioStop").onclick = () => { stopPlay(); show(); });
     $("#f3dStudioCouple") && ($("#f3dStudioCouple").onchange = e => couplePose(e.target.value));
-    $("#f3dStudioBg").onchange = e => { backdrop = e.target.value; store.set("f3dBackdrop", backdrop); cv.style.background = f3dBackdropCss(backdropOf()); };
+    $("#f3dStudioAdd").onchange = e => { if (e.target.value) addItem(e.target.value); };
+    lb.querySelectorAll("[data-item-del]").forEach(btn => btn.onclick = () => {
+      snapshot();
+      const k = +btn.dataset.itemDel;
+      items.splice(k, 1);
+      actors.forEach(x => { if (x.seat) { if (x.seat.item === k) x.seat = null; else if (x.seat.item > k) x.seat.item--; } });
+      if (moving === "item:" + k) moving = false;
+      show();
+    });
+    lb.querySelectorAll("[data-item-move]").forEach(btn => btn.onclick = () => { const v = "item:" + btn.dataset.itemMove; moving = moving === v ? false : v; show(); });
+    let turningItem = false;
+    lb.querySelectorAll("[data-item-turn]").forEach(r => {
+      r.oninput = () => {
+        if (!turningItem) { snapshot(); turningItem = true; }
+        const it = items[+r.dataset.itemTurn]; it.place.turn = +r.value * deg;
+        actors.forEach(x => { if (x.seat?.item === +r.dataset.itemTurn) seatPlace(x); });
+        draw();
+      };
+      r.onchange = () => { turningItem = false; };
+    });
+    $("#f3dStudioSeat") && ($("#f3dStudioSeat").onchange = async e => {
+      snapshot(); stopPlay();
+      const x = actors[sel];
+      if (!e.target.value) { x.seat = null; x.stance = ""; places[x.i].y = 0; }
+      else { const [k, pk, sl] = e.target.value.split("|"); x.seat = {item: +k, slot: +sl}; x.stance = pk; seatPlace(x); }
+      coupleKey = "";
+      x.busy = true; show(); await load(x); if (!closed) show();
+    });
+    $("#f3dStudioBg").onchange = e => { backdrop = e.target.value; store.set("f3dBackdrop", backdrop); cv.style.background = f3dBackdropCss(backdropOf()); draw(); };
     // (one snapshot per turn: when the slider is taken hold of)
     let turning = false;
     $("#f3dStudioTurn").oninput = e => { if (!turning) { snapshot(); turning = true; } places[sel].turn = +e.target.value * deg; draw(); };
@@ -7674,7 +7753,7 @@ function f3dStudio(d, who) {
     $("#f3dStudioMove").onclick = () => { moving = !moving; show(); };
     $("#f3dStudioReset").onclick = () => { const x = actors[sel]; if (x.start) { snapshot(); x.sk = skeleton(x.start); posed(x); draw(); } };
     $("#f3dStudioUndo").onclick = undo;
-    $("#f3dStudioFront").onclick = () => { yaw = 0; zoom = 1; lift = 0; draw(); };
+    $("#f3dStudioFront").onclick = () => { yaw = 0; tilt = 0; zoom = 1; lift = 0; draw(); };
     lb.querySelectorAll("[data-studio-zoom]").forEach(btn => btn.onclick = () => { zoom = Math.max(0.6, Math.min(6, zoom * (+btn.dataset.studioZoom > 0 ? 1.15 : 1 / 1.15))); draw(); });
     $("#f3dStudioSave").onclick = save;
     // dragging the picture: turns the view and moves along it, or (Move) moves the chosen Sim around the floor
@@ -7683,7 +7762,15 @@ function f3dStudio(d, who) {
     cv.onpointermove = e => {
       if (!drag || !view) return;
       const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; drag = [e.clientX, e.clientY];
-      if (moving) {
+      if (moving && String(moving).startsWith("item:")) {   // a piece of furniture around the floor, anyone on it with it
+        const k = +moving.slice(5), it = items[k], at = it && view.projectSlot([0, 0, 0.4], it.slot);
+        if (at) {
+          const c = view.camera, cy = Math.cos(c.yaw), sy = Math.sin(c.yaw);
+          const sideways = -2 * dx / cv.clientWidth * at.depth / c.s, away = -2 * dy / cv.clientHeight * at.depth / c.s;
+          it.place.x += sideways * cy + away * sy; it.place.y += -sideways * sy + away * cy;
+          actors.forEach(x => { if (x.seat?.item === k) seatPlace(x); });
+        }
+      } else if (moving) {
         const x = actors[sel], hip = x.sk && world(x.sk)[x.sk.at.pelvis ?? x.sk.at.root_trans], at = hip && view.project(hip.t, x.i);
         if (at) {
           const k = view.camera, cy = Math.cos(k.yaw), sy = Math.sin(k.yaw);
@@ -7691,10 +7778,13 @@ function f3dStudio(d, who) {
           // across the picture moves them sideways; up and down the picture, away and nearer
           const sideways = -ndx * at.depth / k.s, away = ndy * at.depth / k.s;
           places[sel].x += sideways * cy + away * sy; places[sel].y += -sideways * sy + away * cy;
+          if (x.seat) x.seat = null;   // (moved off the furniture)
         }
       } else {
+        // sideways turns the view; up and down looks down on them from above (a bed), or with Shift moves up and down
         yaw = f3dWrap(yaw + dx * 0.008);
-        lift += dy * ((view.range?.[1] ?? 1) - (view.range?.[0] ?? 0)) / (cv.clientHeight || 320) / zoom;
+        if (e.shiftKey) lift += dy * ((view.range?.[1] ?? 1) - (view.range?.[0] ?? 0)) / (cv.clientHeight || 320) / zoom;
+        else tilt = Math.max(-1.2, Math.min(0.15, tilt - dy * 0.006));   // (dragging down looks down from above)
       }
       if (!playing) draw(); else place();
     };
@@ -7785,7 +7875,9 @@ void main() {
   for (int i = 0; i < 8; i++) dif += K[i] * max(dot(m, L[i]), 0.0);
   vc = min(gain * dif, vec3(1.0)); vt = t;
   float depth = dist - q.y;   // the camera looks along -y from (frame.x, dist, frame.y)
-  gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, (depth - dist) * depth, depth);
+  // (depth: up to 8 m either side of the middle of the view is kept; it was 1 m, which cut away a Sim sitting far
+  // back in the photo studio, seen from the front)
+  gl_Position = vec4(-q.x * frame.z, q.z * frame.z * frame.w, (depth - dist) * depth * 0.125, depth);
 }`;
 /* The game's portrait lights and camera (UIPieMenu, as face3d.py reads it), for when the tracker didn't send them. */
 const F3D_GAME_LOOK = {dist: 3.3868, fov: 8.5, lift: 0.005, lights: [
@@ -7794,6 +7886,20 @@ const F3D_GAME_LOOK = {dist: 3.3868, fov: 8.5, lift: 0.005, lights: [
 let F3D_LOOK = F3D_GAME_LOOK;
 const F3D_ADULT_FACE = 0.239;   // an adult's face, chin to crown (m): each face is shown at this size unless Real sizes is on
 // cut: the material's alpha test (0 to 1, 0 = none); blend: 1 for a blended material (its transparency kept)
+/* The photo studio's background (7.77), painted in the picture itself before the Sims, so see-through hair and the
+   face's neck blend against it as against the dark portrait backdrop (a see-through picture over a CSS background
+   let the page show through them): a vertical gradient of up to 8 stops. */
+const F3D_BG_VS = `attribute vec2 q; varying float v; void main() { v = 0.5 - 0.5 * q.y; gl_Position = vec4(q, 0.0, 1.0); }`;
+const F3D_BG_FS = `precision mediump float; uniform float at[8]; uniform vec3 col[8]; uniform int n; varying float v;
+void main() {
+  vec3 c = col[0];
+  for (int i = 1; i < 8; i++) {
+    if (i >= n) break;
+    float span = max(at[i] - at[i - 1], 0.0001);
+    if (v >= at[i - 1]) c = mix(col[i - 1], col[i], clamp((v - at[i - 1]) / span, 0.0, 1.0));
+  }
+  gl_FragColor = vec4(c, 1.0);
+}`;
 const F3D_FS = `precision mediump float; uniform sampler2D tex; uniform float cut; uniform float blend; varying vec2 vt; varying vec3 vc;
 void main() {
   vec4 c = texture2D(tex, vt);
@@ -7938,8 +8044,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
   canvas.height = Math.round(canvas.width * 320 / 264);
   // Opaque (alpha: false), so hair edges softened by alpha-to-coverage never show the page through;
   // preserveDrawingBuffer so "Save as a picture" can copy it.
-  // (opts.clear: a see-through picture, the photo studio's background showing behind it)
-  const gl = canvas.getContext("webgl", {antialias: true, alpha: !!opts.clear, premultipliedAlpha: false, preserveDrawingBuffer: true});
+  const gl = canvas.getContext("webgl", {antialias: true, alpha: false, preserveDrawingBuffer: true});
   if (!gl) { canvas.replaceWith(Object.assign(document.createElement("p"), {className: "hint", textContent: "3D isn't available in this window."})); return null; }
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = gl.createProgram();
@@ -7950,6 +8055,27 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
                place: gl.getUniformLocation(prog, "place"),
                blend: gl.getUniformLocation(prog, "blend"), dist: gl.getUniformLocation(prog, "dist"),
                L: gl.getUniformLocation(prog, "L"), K: gl.getUniformLocation(prog, "K"), gain: gl.getUniformLocation(prog, "gain")};
+  // the photo studio's background (opts.backdrop: a function giving its gradient stops, F3D_BACKDROPS)
+  const bgProg = opts.backdrop ? gl.createProgram() : null;
+  let bgBuf = null;
+  if (bgProg) {
+    gl.attachShader(bgProg, sh(gl.VERTEX_SHADER, F3D_BG_VS)); gl.attachShader(bgProg, sh(gl.FRAGMENT_SHADER, F3D_BG_FS)); gl.linkProgram(bgProg);
+    bgBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  }
+  const drawBackdrop = () => {
+    const stops = bgProg && opts.backdrop();
+    if (!stops?.length) return;
+    gl.useProgram(bgProg); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+    const at = new Float32Array(8), col = new Float32Array(24);
+    stops.slice(0, 8).forEach(([a, c], i) => { const h = parseInt(c.slice(1), 16); at[i] = a; col.set([(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255], 3 * i); });
+    gl.uniform1fv(gl.getUniformLocation(bgProg, "at"), at); gl.uniform3fv(gl.getUniformLocation(bgProg, "col"), col);
+    gl.uniform1i(gl.getUniformLocation(bgProg, "n"), Math.min(8, stops.length));
+    const a = gl.getAttribLocation(bgProg, "q");
+    gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.disableVertexAttribArray(a);   // (the Sims' draws enable their own, part by part)
+    gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.useProgram(prog);
+  };
   const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
   const build = m => {
     // big custom content meshes come with 32-bit indices: drawn with them where the graphics card can, else left out
@@ -8264,8 +8390,9 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
     if (gl.isContextLost()) return;
     // a dark backdrop, as the game's own portraits have: hair strands are drawn see-through at their edges, as
     // in the game, and over a light background the gaps between them showed as light streaks
-    gl.viewport(0, 0, canvas.width, canvas.height); if (opts.clear) gl.clearColor(0, 0, 0, 0); else gl.clearColor(0.122, 0.137, 0.157, 1);
+    gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.122, 0.137, 0.157, 1);
     gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    drawBackdrop();
     gl.uniform4fv(loc.frame, [cx, cz + lift, s * zoom, canvas.width / canvas.height]);
     view.camera = {cx, cz: cz + lift, s: s * zoom, asp: canvas.width / canvas.height, dist: look.dist || 3.3868, yaw, tilt};
     gl.uniform1f(loc.dist, look.dist || 3.3868);
@@ -8301,7 +8428,7 @@ function f3dView(canvas, stage, ref = null, onReady = null, opts = {}) {
       if (done < pt.count) {
         // (a mesh sent without the split: blended, cut at half transparency)
         const layers = pt.layers?.length ? pt.layers : [[done, pt.count - done, pt.solid == null ? 127 : 0]];
-        gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);   // (see-through hair over a background keeps its own transparency)
+        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.uniform1f(loc.blend, 1.0);
         gl.enable(gl.CULL_FACE);
         // Blended layers don't hide what's drawn after them (the game's sim materials don't write depth for a
@@ -10523,7 +10650,7 @@ function renderHelpPanel() {
     <p><b>Who they might take after</b> shows, for each likely look (hair and eye colour, with its chance), the relatives who share it: the couple's own children first, then the parents, half-brothers and sisters, grandparents, aunts and uncles. You see every life-stage picture the tracker has of them; click one to see it bigger. The game shapes each baby's face from both parents itself, so this is a family resemblance rather than a photo of the baby.</p>
     </section>
     <section class="help-topic"><h3>3D faces</h3>
-    <p>Click <b>3D faces</b> in the side bar (key F), or <b>See in 3D</b> on a Sim's page, to see any Sim, baby to elder, as the game saved them, with their own hairstyle and outfit when the game kept them. Pets are in the list too, with their own coats; in Whole body they can sit, lie down and play the game's pet animations. <b>Whole household</b> shows everyone in the Sim's household. In the <b>Photo studio</b>, drag the round handles to pose (Whole body adds the chest, hips, shoulders, elbows and knees, and Fingers each finger), pick a hand shape and a background, and with two or more Sims play the game's own interactions between them (a hug, a kiss, a chat, a slap, a fight and more) or a couple pose. Drag a face to turn it, or open the <b>Bigger view</b> to turn and zoom it, play a face animation, or see them head to toe.</p>
+    <p>Click <b>3D faces</b> in the side bar (key F), or <b>See in 3D</b> on a Sim's page, to see any Sim, baby to elder, as the game saved them, with their own hairstyle and outfit when the game kept them. Pets are in the list too, with their own coats; in Whole body they can sit, lie down and play the game's pet animations. <b>Whole household</b> shows everyone in the Sim's household. In the <b>Photo studio</b>, drag the round handles to pose (Whole body adds the chest, hips, shoulders, elbows and knees, and Fingers each finger), pick a hand shape and a background, and with two or more Sims play the game's own interactions between them (a hug, a kiss, a chat, a slap, a fight and more) or a couple pose. <b>Furniture</b> adds the game's own sofas, chairs, beds, tables and more, and <b>On furniture</b> sits a Sim down or lays them in bed. Drag a face to turn it, or open the <b>Bigger view</b> to turn and zoom it, play a face animation, or see them head to toe.</p>
     <p>Pick a second Sim to see them side by side, or choose <b>Their children</b> to see one of their possible children at every age, made the way the game mixes two faces. <b>Show 3D faces</b> in the Baby planner opens the same view.</p>
     </section>
     <section class="help-topic"><h3>Find a partner</h3>

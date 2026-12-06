@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.76"
+VERSION = "7.77"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2106,6 +2106,18 @@ class Handler(BaseHTTPRequestHandler):
         planner = self._get_planner()
         if path == "/api/face3d/status":
             return self._send(200, self._planner_start(planner, "retry" in qs))
+        m = re.fullmatch(r"/api/face3d/object/([a-z]{1,30})\.json", path)
+        if m:   # (7.77) one of the game's pieces of furniture for the photo studio (face3d.OBJECTS)
+            if m.group(1) not in face3d.OBJECT_KEYS:
+                return self._send(404, {"error": "not found"})
+            if planner.status() != "ready":
+                return self._send(200, {"error": "The game's 3D files aren't read yet."})
+            try:
+                got = planner.object_stage(m.group(1))
+            except Exception as e:  # noqa: BLE001 - one odd game file shouldn't break the studio
+                log.warning("3D furniture %s failed: %s", m.group(1), e)
+                got = None
+            return self._send(200, got if got else {"error": "The tracker couldn't read that piece of furniture from the game."})
         m = re.fullmatch(r"/api/face3d/faceanim/([a-z\-]{1,30})\.json", path)
         if m:   # one of the game's face animations, frame by frame (face3d.FACE_ANIMS); the 3D files must be read first
             if m.group(1) not in face3d.FACE_ANIM_KEYS:
@@ -2208,7 +2220,7 @@ class Handler(BaseHTTPRequestHandler):
         if studio not in ("", "1") or (studio and whole != "whole"):
             return self._send(400, {"error": "bad request"})
         if outfit not in face3d.OUTFIT_CATS or pose not in [""] + face3d.HEAD_POSES or whole not in ("", "whole") \
-                or stance not in [""] + face3d.STANCE_KEYS + face3d.PET_STANCE_KEYS + face3d.COUPLE_STANCE_KEYS \
+                or stance not in [""] + face3d.STANCE_KEYS + face3d.PET_STANCE_KEYS + face3d.COUPLE_STANCE_KEYS + face3d.OBJECT_POSE_KEYS \
                 or anim not in [""] + face3d.ANIM_KEYS + face3d.PET_ANIM_KEYS + face3d.PAIR_ANIM_KEYS \
                 or (anim and whole != "whole"):
             return self._send(400, {"error": "bad request"})

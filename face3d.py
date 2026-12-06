@@ -1000,8 +1000,9 @@ class Textures:
         page to decode on its own (in the browser, in another process); the nearest mip no wider than `want`."""
         return self._load(name, want, decode=False)   # not kept here: the Planner keeps the packed copy
 
-    def _load(self, name, want, decode=True):
-        d = self.ins.get("tex", name + "_txtr")
+    def _load(self, name, want, decode=True, get=None):
+        get = get or (lambda key: self.ins.get("tex", key))   # (furniture: its own packages, Planner._objects)
+        d = get(name + "_txtr")
         if not d:
             return None
         tag = ((name.split(":", 1)[1] if ":" in name else name) + "_txtr").encode("latin1", "replace")
@@ -1025,7 +1026,7 @@ class Textures:
                 continue
             data = levels[k]
             if isinstance(data, str):
-                dd = self.ins.get("tex", bare(data))
+                dd = get(bare(data))
                 if not dd:
                     continue
                 j = dd.find(data.encode("latin1", "replace")) + len(data)
@@ -2620,6 +2621,66 @@ PET_STANCE_KEYS = [k for k, _, _ in PET_STANCES]
 PET_ANIM_KEYS = [k for k, _, _ in PET_ANIMS]
 
 
+def _sg_texts(d):
+    """The scene-graph strings in a resource, in order (each a length byte, then 3 to 127 printable letters): a
+    shape's mesh node, then its (mesh group, material) pairs."""
+    out, i = [], 0
+    while i < len(d):
+        n = d[i]
+        if 3 <= n < 128 and i + 1 + n <= len(d) and all(32 <= c < 127 for c in d[i + 1:i + 1 + n]):
+            out.append(d[i + 1:i + 1 + n].decode("latin1").lower())
+            i += 1 + n
+        else:
+            i += 1
+    return out
+
+
+def object_slots(d):
+    """The named places in a piece of furniture's scene graph ({name: ((x, y, z), (qx, qy, qz, qw))}, "slot_0"...:
+    where Sims sit or lie on it), found by their transform nodes alone (the furniture's other blocks aren't read).
+    {} if there are none."""
+    out = {}
+    tag = bytes([14]) + b"cTransformNode" + struct.pack("<I", 0x65246462)
+    at = d.find(tag)
+    while at >= 0:
+        try:
+            o = at + 1 + 14 + 8
+            for nm in (b"cCompositionTreeNode", b"cObjectGraphNode"):
+                if d[o + 1:o + 1 + len(nm)] != nm:
+                    raise ValueError(nm)
+                o += 1 + len(nm) + 8
+            ne = struct.unpack_from("<I", d, o)[0]
+            o += 4 + 6 * ne
+            n = d[o]; name = d[o + 1:o + 1 + n].decode("latin1").lower(); o += 1 + n
+            nk = struct.unpack_from("<I", d, o)[0]; o += 4 + 6 * nk
+            t = struct.unpack_from("<3f", d, o); q = struct.unpack_from("<4f", d, o + 12)
+            if re.fullmatch(r"slot_\d+", name) and all(math.isfinite(c) for c in t + q):
+                out[name] = (t, q)
+        except (struct.error, IndexError, ValueError, UnicodeDecodeError):
+            pass
+        at = d.find(tag, at + 1)
+    return out
+
+
+# The game's furniture in the photo studio (7.77): key, label, the piece's name in the game's files (its shapes are
+# "<name>_..._shpe"), and what Sims can do with it (OBJECT_POSES). One of each kind, picked from the base game.
+OBJECTS = [("sofa", "Sofa", "sofaclub", "sit"), ("loveseat", "Loveseat", "loveseatclub", "sit"),
+           ("armchair", "Armchair", "chairlivingclub", "sit"), ("diningchair", "Dining chair", "chairdiningclub", "dine"),
+           ("diningtable", "Dining table", "tablediningclub", ""), ("coffeetable", "Coffee table", "tablecoffeeclub1x1", ""),
+           ("doublebed", "Double bed", "beddoublecountry", "bed"), ("singlebed", "Single bed", "bedsinglecheap", "bed"),
+           ("plant", "Potted plant", "plantficus", ""), ("lamp", "Floor lamp", "lightingfloorclublamptorch", ""),
+           ("bookcase", "Bookcase", "bookcasecolonial", ""), ("fireplace", "Fireplace", "fireplacemantlecolonial", ""),
+           ("stereo", "Stereo", "stereomoderate", ""), ("rug", "Rug", "rugclassic", "")]
+OBJECT_KEYS = [k for k, *_ in OBJECTS]
+# Body poses on furniture (a Sim's place is then one of the piece's slots): key, label, what it's for, the game's
+# animation (the pose is its first moment). Sitting on a living-room seat or a dining chair, lying in bed.
+OBJECT_POSES = [("o-sit", "Sitting", "sit", ["a-idle-outdoor-chairliving-deepbreath"]),
+                ("o-dine", "Sitting at the table", "dine", ["a-idle-outdoor-chairdining-deepbreath"]),
+                ("o-sleepback", "Asleep on their back", "bed", ["a2o-bed-sleep-back-loop"]),
+                ("o-relax", "Relaxing in bed", "bed", ["a2o-bed-relax-loop-breathe"])]
+OBJECT_POSE_KEYS = [k for k, *_ in OBJECT_POSES]
+
+
 def mesh_json(V, uv, tris, normals=None):
     big = len(V) > 65535   # big custom content meshes: 32-bit indices (the page draws them with them)
     out = {"pos": _b64("f", [c for p in V for c in p]), "uv": _b64("f", [c for p in uv for c in p]),
@@ -3442,12 +3503,13 @@ class Planner:
         if self.__dict__.get("_bfiles") is None:
             want = {pat.format(a=a, s=x) + "_anim" for _, _, pats in STANCES + ANIMS for pat in pats for a in "pctae" for x in "fm"}
             want |= {pat + "_anim" for _, _, pats in PAIR_ANIMS + COUPLE_STANCES for pat in pats}
+            want |= {pat + "_anim" for _, _, _, pats in OBJECT_POSES for pat in pats}
             want |= {name + "_anim" for _, _, name in FACE_ANIMS}
             want |= {pat.format(l=x) + "_anim" for _, _, pats in PET_STANCES + PET_ANIMS for pat in pats for x in "dlfwk"}
             skels = set(SKELETONS.values()) | {x + "uskel_cres" for x in "dlfwk"}
             out = {}
             for p in self.install.idx["pkgs"]:
-                if not os.path.basename(p).lower().startswith("sims0"):
+                if not re.match(r"(sims0|objects\d)", os.path.basename(p).lower()):   # (7.77: furniture's own animations too)
                     continue
                 try:
                     entries = _package_index(p)
@@ -3485,7 +3547,7 @@ class Planner:
         if ck not in cache:
             cache[ck] = None
             sk = self._body_res(SKELETONS.get(age, "auskel_cres"), read_skeleton)
-            entry = next((x for x in STANCES + COUPLE_STANCES if x[0] == key), None)
+            entry = next((x for x in STANCES + COUPLE_STANCES + [(k, lab, pats) for k, lab, _, pats in OBJECT_POSES] if x[0] == key), None)
             for name in (anim_names(entry[2], age, sex) if entry and sk else []):   # (teens and elders: then the adults')
                 an = self._body_res(name, read_anim)
                 k = anim_scale(an, sk, lambda tag: self._body_res(tag + "_cres", read_skeleton),
@@ -3780,7 +3842,7 @@ class Planner:
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
                 self._turns = self._head_turns = self.head_poses().get(pose) if pose else None
-                self._whole, self._stance_key = bool(whole), stance if stance in STANCE_KEYS + COUPLE_STANCE_KEYS else ""   # (couple poses: the photo studio)
+                self._whole, self._stance_key = bool(whole), stance if stance in STANCE_KEYS + COUPLE_STANCE_KEYS + OBJECT_POSE_KEYS else ""   # (couple poses, furniture: the photo studio)
                 self._anim_key = anim if whole and anim in ANIM_KEYS + PAIR_ANIM_KEYS else ""   # (two Sims together: the photo studio)
                 self._studio = bool(whole and studio and not self._anim_key)
                 self.job = {"pct": 5, "text": "Reading the game's 3D files"}
@@ -3924,6 +3986,123 @@ class Planner:
         tid = self._tid("t", name)
         return tid if self._png(tid, lambda: self.tex.raw(name, TEXTURE_SIZE)) else None
 
+    # -- furniture (7.77): the game's own pieces in the photo studio
+    def _objects(self):
+        """{kind: {name: (package, offset, size, compressed)}} of the scene-graph resources in the game's Objects
+        packages ("cres", "shpe", "gmnd", "gmdc", "txmt", "txtr"), found once (a few seconds)."""
+        if self.__dict__.get("_objidx") is None:
+            kinds = {T_CRES: "cres", T_SHPE: "shpe", T_GMND: "gmnd", T_GMDC: "gmdc", T_TXMT: "txmt", T_TXTR: "txtr"}
+            out = {v: {} for v in kinds.values()}
+            idx = self.install.idx
+            for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))]:
+                if not re.match(r"objects\d+\.package$", os.path.basename(p).lower()):
+                    continue
+                try:
+                    with safefile.open_shared(p) as fh:
+                        total = os.fstat(fh.fileno()).st_size
+                        for t, g, i, i2, off, size, comp in _package_index(p):
+                            kind = kinds.get(t)
+                            if not kind or size > 32 << 20:
+                                continue
+                            name = _sgname(_read_from(fh, off, size, comp, limit=300, total=total))
+                            if name:
+                                out[kind].setdefault(name.split("!")[-1], (p, off, size, comp))
+                except (OSError, ValueError, struct.error):
+                    continue
+            self._objidx = out
+        return self._objidx
+
+    def _obj_res(self, kind, name):
+        loc = self._objects()[kind].get(name)
+        try:
+            return read_res(*loc) if loc else None
+        except (OSError, ValueError):
+            return None
+
+    def object_stage(self, key):
+        """One of OBJECTS as the page draws it: {"body": {"parts": [{"mesh", "tex"}]} (one per material, its
+        shadows left out), "hair": see-through parts or None, "slots": [[x, y, z, turn]] where Sims sit or lie,
+        "use": OBJECTS' fourth value, "label"}, in the piece's own space; None if it can't be had."""
+        entry = next((o for o in OBJECTS if o[0] == key), None)
+        if not entry:
+            return None
+        cache = self.__dict__.setdefault("_objstages", {})
+        if key in cache:
+            return cache[key]
+        _, label, base, use = entry
+        objs = self._objects()
+        parts, more = [], []
+        for sname in sorted(n for n in objs["shpe"] if n.startswith(base + "_") and not re.search(r"thumbnail|lod\d|shadow", n)):
+            sd = self._obj_res("shpe", sname)
+            texts = _sg_texts(sd or b"")
+            node = next((x for x in texts if x.endswith("_gmnd") and "lod" not in x), None)
+            md = self._obj_res("gmdc", node.split("!")[-1][:-5] + "_gmdc") if node else None
+            if not md:
+                continue
+            k = texts.index(node) + 1
+            mats = {}
+            while k + 1 < len(texts):   # then (mesh group, material) pairs
+                group, mat = texts[k], texts[k + 1]
+                k += 2
+                if "shadow" in group or "shadow" in mat or "opacity" in mat:
+                    continue
+                md2 = self._obj_res("txmt", mat + "_txmt")
+                tex = _txmt_texture(md2) if md2 else None
+                if tex:
+                    mats[group] = (tex, _txmt_blended(md2), _txmt_alpha_test(md2))
+            try:
+                mesh = Mesh(md)
+            except (ValueError, struct.error, IndexError):
+                continue
+            if not mesh.v or not mesh.uv:
+                continue
+            at = 0
+            for gname, n in zip(mesh.groups, mesh.group_sizes):
+                tris = mesh.t[at:at + n]
+                at += n
+                mat = mats.get(gname.lower())
+                if not mat or not tris:
+                    continue
+                tid = self._tid("o", mat[0])
+                if not self._png(tid, lambda name=mat[0]: self.tex._load(name, TEXTURE_SIZE, decode=False, get=lambda key: self._obj_res("txtr", key))):
+                    continue
+                used = sorted({j for t in tris for j in t})
+                new = {j: i for i, j in enumerate(used)}
+                nor = [mesh.n[j] for j in used] if len(mesh.n) == len(mesh.v) else None
+                piece = mesh_json([mesh.v[j] for j in used], [mesh.uv[j] for j in used], [(new[a], new[b], new[c]) for a, b, c in tris], nor)
+                if mat[1]:
+                    more.append({"mesh": dict(piece, solid=0, **({"tested": [[0, len(tris) * 3, mat[2]]]} if mat[2] else {})), "tex": tid})
+                else:
+                    parts.append({"mesh": piece, "tex": tid})
+        if not parts and not more:
+            cache[key] = None
+            return None
+        slots = {}
+        for cname in (n for n in objs["cres"] if n.startswith(base + "_")):
+            slots.update(object_slots(self._obj_res("cres", cname) or b""))
+        out = {"body": {"parts": parts}, "hair": {"more": more} if more else None, "use": use, "label": label, "item": key,
+               "slots": [[round(t[0], 4), round(t[1], 4), round(t[2], 4), round(2 * math.atan2(q[2], q[3]), 4)]
+                         for _, (t, q) in sorted(slots.items(), key=lambda kv: int(kv[0].split("_")[1]))]}
+        if use == "sit":
+            # The sitting animation's Sim stands 0.18 m further forward than a living-room seat's slot: there its
+            # back meets the cushions (checked on the sofa and armchair: the back cushions start 0.13 m behind the
+            # slot, a seated Sim's back 0.1 m behind its spine)
+            out["slots"] = [[round(x - 0.18 * math.sin(t), 4), round(y + 0.18 * math.cos(t), 4), z, t] for x, y, z, t in out["slots"]]
+        if not out["slots"] and use in ("bed", "dine"):
+            pts = [c for part in parts for c in struct.unpack("<%df" % (len(base64.b64decode(part["mesh"]["pos"])) // 4), base64.b64decode(part["mesh"]["pos"]))]
+            xs, ys = pts[0::3], pts[1::3]
+            if use == "dine":
+                out["slots"] = [[0.0, 0.0, 0.0, 0.0]]
+            else:
+                # A bed's headboard is at its back (-y, as a sofa's is) and its foot at the front; a Sim lies along
+                # the animation's x, head first, about 0.32 m from where it stands, so it stands 0.77 m from the
+                # headboard, turned to face the foot; a double bed has room for two side by side.
+                cx, y0 = (min(xs) + max(xs)) / 2, min(ys)
+                across = [cx - 0.33, cx + 0.33] if max(xs) - min(xs) > 1.3 else [cx]
+                out["slots"] = [[round(x, 4), round(y0 + 0.77, 4), 0.0, round(math.pi / 2, 4)] for x in across]
+        cache[key] = out
+        return out
+
     def studio_for(self, entry):
         """{"studio": skeleton in its start pose (studio_json)} for one face in the photo studio: the body pose asked
         for (else Standing), or {} if there's none to be had."""
@@ -3944,6 +4123,7 @@ class Planner:
                 out["pairs"] = [[k, lab, dist, "".join(r for r in "ab" if self._anim(age, sex, "pair-%s-%s" % (k, r)))]
                                 for k, lab, dist, *_ in PAIRS]
                 out["couples"] = [[k, lab, "".join(r for r in "ab" if self._stance(age, sex, "c-%s-%s" % (k, r)))] for k, lab in COUPLE_POSES]
+                out["object_poses"] = [[k, lab, use] for k, lab, use, _ in OBJECT_POSES if self._stance(age, sex, k)]
             except Exception as e:  # noqa: BLE001 - the studio still opens for posing without them
                 log.info("3D faces: two Sims' animations can't be listed: %s", e)
                 out.pop("pairs", None)

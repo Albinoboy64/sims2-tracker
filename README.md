@@ -608,7 +608,11 @@ shows its description, and Lots shows the neighbourhood's own story.
   hugs, kisses, holding hands, a back rub, tickling, a slow dance, yelling, a poke, a shove, a slap, a fight, a
   headlock and a pillow fight; **Couple pose** puts them in the game's own couple portrait poses. **Whole household**
   in 3D faces shows everyone in the Sim's household, and the studio takes them all. **Background** puts them in front
-  of a plain colour, a sky, a garden, a living room, a sunset or night, kept in the saved picture.
+  of a plain colour, a sky, a garden, a living room, a sunset or night, kept in the saved picture. Since 7.77
+  **Furniture** adds the game's own pieces (a sofa, loveseat, armchair, dining chair and table, coffee table,
+  double and single bed, a plant, floor lamp, bookcase, fireplace, stereo and rug): move and turn each one, and
+  **On furniture** sits a Sim on a seat or lays them in bed (asleep on their back, or relaxing) as the game does.
+  Drag up and down to look down on them from above (a bed); Shift and drag moves up and down.
   **Reset pose** goes back to the body pose's start, **Undo** (or Ctrl+Z) steps back
   one change at a time, and **Save picture** keeps it in your Downloads folder.
   **Face animation** (in the bigger view) plays one of the game's own face
@@ -1486,6 +1490,16 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   nuexpressions loops and the facepose loops) are only these. Every life stage in 3D faces: a younger Sim is
   drawn from the face shapes the game stored for their age and their saved face for it ("buskel_cres" is the
   babies' skeleton).
+- Furniture (7.77): the game's pieces are put together from their shapes in the Objects packages
+  ("<name>_..._shpe": the mesh node, then (mesh group, material) pairs; shadows and opacity planes left out), with
+  their materials' and textures' own resources there (read by name, the install index isn't needed). A piece's
+  seats are the "slot_<n>" transform nodes in its scene graph (a sofa's three at 0.8 m apart); the sitting
+  animation ("a-idle-outdoor-chairliving-deepbreath") has the Sim 0.18 m further forward than a living-room seat's
+  slot, where its back meets the cushions; a dining chair seats at its middle. Beds have no slots in their files:
+  the sleeping animations ("a2o-bed-sleep-back-loop", "a2o-bed-relax-loop-breathe", in the Objects packages) lie a
+  Sim along their x axis, head first, so the Sim stands 0.77 m from the headboard (the back, -y), turned to face
+  the foot, two side by side in a double bed. The 3D views kept only 1 m either side of the middle of the view in
+  depth; a Sim sitting far back was cut away from the front, so it's 8 m now.
 - Studio and two Sims (7.76): long hairstyles are weighted partly to the skeleton's hair bones (c_, f_, r_, l_ and
   b_hair, numbers 60-64 at every age, hanging from the head's "head_grip"); the game moves them with the hair's own
   motion, and at the skeleton's rest they point outwards, so posed on the skeleton the hair flicked out at the
