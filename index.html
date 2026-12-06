@@ -2084,6 +2084,8 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.61", ["Tidier wording: error messages say what couldn't be done and why, a few decorative emoji are gone from labels and messages, and help no longer points at old toolbar icons that aren't there any more."],
+    []],
   ["7.60", ["TS2 Extender's version is checked properly: Check for the latest version now compares the installed file with the latest release's, so an older build whose file says 1.0 is no longer taken for the current one.",
             "If the Live link didn't start the last time you played, Custom content, Game mods and Live say so. This usually means an older TS2 Extender.",
             "Custom content starts with one line about TS2 Extender and the Live link, above the findings, with a link to Game mods."],
@@ -8351,26 +8353,26 @@ function sameDnaFinding() {
   if (!pairs.length) return [];
   return [{level: "warn", title: "Your First-Born fix may not be active", names: pairs.map(([a, b]) => `${fullName(a)} and ${fullName(b)}`),
     detail: "These brothers and sisters, born since the tracker started watching, have exactly the same genes. That's what First-Born Syndrome does when no fix is working.",
-    advice: "Check that TS2 Extender (or Sims2RPC) is installed for this game and that you start the game the way it needs. The 👶 Baby Planner has the links."}];
+    advice: "Check that TS2 Extender (or Sims2RPC) is installed for this game and that you start the game the way it needs. The Baby Planner has the links."}];
 }
 /* One Health check row: is a First-Born Syndrome fix installed in the game that plays this neighbourhood? */
 function fbFinding(fb) {
   if (fb.blocked && fb.fix === "extender") return {level: "info", title: "TS2 Extender is installed", names: [],
-    detail: fb.blocked, advice: "🧵 Custom content → Game mods can undo the install."};
+    detail: fb.blocked, advice: "Custom content → Game mods can undo the install."};
   if (fb.blocked && !fb.fix) return {level: "info", title: "First-Born fix: not found", names: [],
     detail: "Without a fix, the first baby born each time you load the game copies the couple's first child (same colours and face). " + fb.blocked,
     advice: "Sims2RPC (db.modthesims.info/d/648220) fixes it when you start the game with Sims2RPC.exe."};
   if (fb.fix === "extender" && fb.warn) return {level: "info", title: "TS2 Extender hasn't been tried with this copy", names: [],
-    detail: "TS2 Extender is installed, so every baby gets fresh genetics dice. " + fb.warn, advice: "🧵 Custom content → Game mods → Undo takes it out."};
+    detail: "TS2 Extender is installed, so every baby gets fresh genetics dice. " + fb.warn, advice: "Custom content → Game mods → Undo takes it out."};
   if (fb.fix === "extender") return {level: "info", title: `TS2 Extender ${fb.note?.installed || "(version unknown)"}`, names: [],
     detail: "TS2 Extender is installed, so every baby gets fresh genetics dice." + (fb.note?.kind === "update" ? ` Version ${fb.note.latest} is out: the note at the top of the main screen updates it.` : ""),
-    advice: fb.note?.installed ? "" : "🧵 Custom content → Game mods can check for the latest version, or reinstall it."};
+    advice: fb.note?.installed ? "" : "Custom content → Game mods can check for the latest version, or reinstall it."};
   const found = fb.fix ? (fb.fix === "official" ? "fixed in your game's version" : fb.fix === "manual" ? "you've said it's fixed another way" : (FB_NAME[fb.fix] || "A fix") + " found") : "";
   return {level: "info", title: `First-Born fix: ${found ? "found" : "not found"}`, names: [],
     detail: found ? `${found[0].toUpperCase() + found.slice(1)}, so every baby gets fresh genetics dice.`
       : "Without a fix, the first baby born each time you load the game copies the couple's first child (same colours and face).",
     advice: found ? (fb.fix === "rpc" ? "Its author now recommends TS2 Extender, which works without a launcher: the note at the top of the main screen can switch you over." : "")
-      : "Install TS2 Extender (github.com/LazyDuchess/TS2-Extender): the note at the top of the main screen can do it for you, or 🧵 Custom content → Game mods."};
+      : "Install TS2 Extender (github.com/LazyDuchess/TS2-Extender): the note at the top of the main screen can do it for you, or Custom content → Game mods."};
 }
 /* The custom content panel's "Game mods" list: mod files in the game's own program folder (not Downloads). */
 function ccGameModsHtml(gm) {
@@ -8408,7 +8410,7 @@ function gmStatusHtml(gm) {
     : br.silent ? " · Live link didn't start last time"
     : br.live?.seen ? ` · Live link on, last heard ${esc(when(br.live.seen))}` : " · Live link on, not heard from the game yet";
   const warn = gm.extender && (n.file_check === "different" || n.kind === "update" || br.silent);
-  return `<div class="banner${warn ? "" : " good"} gm-status" role="${warn ? "alert" : "status"}">${warn ? "⚠" : "🎮"} <div>${ext}${live}. <button class="btn link small" type="button" data-cc-jump="ccGm">Game mods</button></div></div>`;
+  return `<div class="banner${warn ? "" : " good"} gm-status" role="${warn ? "alert" : "status"}">${warn ? "⚠" : "✅"} <div>${ext}${live}. <button class="btn link small" type="button" data-cc-jump="ccGm">Game mods</button></div></div>`;
 }
 /* TS2 Extender: what the tracker can do for this game (install, update, undo, the bridge). */
 function gmManageHtml(gm) {
@@ -8761,7 +8763,7 @@ async function renderPhoneBox(r) {
 }
 document.addEventListener("change", async e => {
   if (e.target.id !== "phoneOn") return;
-  try { renderPhoneBox(await api("/api/phone", {on: e.target.checked})); toast(e.target.checked ? "📱 Phone view on" : "Phone view off"); }
+  try { renderPhoneBox(await api("/api/phone", {on: e.target.checked})); toast(e.target.checked ? "Phone view on" : "Phone view off"); }
   catch (err) { toast(err.message, true); e.target.checked = !e.target.checked; }
 });
 document.addEventListener("click", async e => {
@@ -8928,7 +8930,7 @@ function verHowHtml(h) {
     <dt>📦 Version</dt><dd>A whole, separate copy of ${nm}, with its own Sims, notes, history and backups. Your game holds one version at a time; the others wait here until you swap one in.</dd>
     <dt>🏙 Attached area</dt><dd>A University, Downtown, shopping district or holiday spot you attached to ${nm} in the game. It's part of ${nm}, not a copy: backups and versions always include it.</dd>
     <dt>🏭 Fresh Maxis start</dt><dd>A brand-new copy of ${nm}, as it came with the game. The version you're playing is stored as a version first.</dd>
-    <dt>🛟 Nothing is lost</dt><dd>Making a backup or a version never changes or deletes anything. A version is only deleted if you choose Delete and type its name.</dd></dl></details>`;
+    <dt>Nothing is lost</dt><dd>Making a backup or a version never changes or deletes anything. A version is only deleted if you choose Delete and type its name.</dd></dl></details>`;
 }
 /* Where everything is kept on this PC, with buttons to look. */
 /* What's using space in the tracker's data folder, with tidy-ups that only ever use the Recycle Bin. */
@@ -9034,7 +9036,7 @@ function verSettingsHtml(r) {
     ${r.copy_dir ? `<p class="hint" style="margin:2px 0 0;overflow-wrap:anywhere">${esc(r.copy_dir)}</p>` : ""}
     <p class="hint" style="margin:2px 0 10px">Also keeps each new backup on another drive, a USB stick or OneDrive, in case this PC's drive ever fails.</p>
     ${last ? `<p class="hint" style="color:var(--danger)">⚠ ${esc(last.copy_error || last.message)}</p>` : ""}
-    <p class="hint" style="margin-bottom:0">Only the oldest automatic and 💾 Back up backups are cleared out. Stored versions are never removed by themselves. Of the backups made before a restore, and the ones kept because something went missing, the newest 3 of each stay and older ones go to the Recycle Bin.</p>
+    <p class="hint" style="margin-bottom:0">Only the oldest automatic and Back up backups are cleared out. Stored versions are never removed by themselves. Of the backups made before a restore, and the ones kept because something went missing, the newest 3 of each stay and older ones go to the Recycle Bin.</p>
     <p class="hint">The tracker's own daily data copies are in <button class="btn link small" data-open-settings style="padding:0">Settings → Your data</button>.</p></div>`;
 }
 
@@ -9080,7 +9082,7 @@ function spaceCheck(need) {
   const blocked = free - need * 1.1 < reserve
     ? `There isn't enough free space: this needs about ${gbTxt(need)} and the drive has ${gbTxt(free)} free. The tracker always leaves at least ${gbTxt(reserve)} free so The Sims 2 can save safely.` : "";
   const tight = !blocked && free - need < 3e9;
-  return {blocked, html: `<p class="space-need${blocked || tight ? " bad" : ""}">💽 Needs about ${gbTxt(need)} · ${gbTxt(free)} free on this drive${tight ? ". That will leave the drive nearly full." : "."}</p>`
+  return {blocked, html: `<p class="space-need${blocked || tight ? " bad" : ""}">Needs about ${gbTxt(need)} · ${gbTxt(free)} free on this drive${tight ? ". That will leave the drive nearly full." : "."}</p>`
     + (blocked ? `<p class="warnbox">⛔ ${blocked}</p>` : "")};
 }
 async function refreshHoodCounts() {
@@ -9131,7 +9133,7 @@ async function verAction(btn) {
              <ol style="margin:0 0 10px;padding-left:20px"><li><b>${esc(v.name)}</b> is taken out of your game and stored here as a version, with its notes, history and backups. <b>It isn't deleted.</b></li>
              <li>A brand-new ${hoodName} is copied into your game from the game's own original files.</li>
              <li>To go back, choose <b>▶ Put in my game</b> on the stored version.</li></ol>
-             <p class="warnbox" style="margin-bottom:0">⇄ This swaps the neighbourhood in your game. If you only want a safety copy, cancel and choose 💾 Back up; to keep a copy alongside, choose 📦 New version.</p>`,
+             <p class="warnbox" style="margin-bottom:0">⇄ This swaps the neighbourhood in your game. If you only want a safety copy, cancel and choose Back up; to keep a copy alongside, choose 📦 New version.</p>`,
       input: {label: "Name for the version being stored", value: v.name === h.hood ? `${v.name} (my game, ${today})` : v.name}});
     if (name) verRun({action: "maxis", home: key, store_as: name});
     return;
@@ -9195,7 +9197,7 @@ $("#dBody").addEventListener("click", async e => {
   const td = e.target.closest("[data-ver-tidy]");
   if (td) {
     const kept = td.dataset.verTidy === "kept";
-    const ok = await ask({title: kept ? "🧹 Clear older kept backups" : "🧹 Clear backups of neighbourhoods that are gone", ok: "Move to the Recycle Bin",
+    const ok = await ask({title: kept ? "Clear older kept backups" : "Clear backups of neighbourhoods that are gone", ok: "Move to the Recycle Bin",
       html: kept ? `<p>For each neighbourhood, the newest backup kept because something went missing stays. Older ones (${vSize(+td.dataset.size)}) go to the Recycle Bin.</p>`
                  : `<p>These backups belong to neighbourhoods the tracker no longer has (${vSize(+td.dataset.size)}). They go to the Recycle Bin.</p>`});
     if (!ok) return;
@@ -9403,7 +9405,7 @@ function renderHelpPanel() {
     <p>Switch to <b>👑 Legacy</b> and pick a founder to see every generation of their descendants. Select 👑 on a card to mark each generation's heir. Generation and Role then fill themselves in for the whole family. <b>Save as picture</b> saves the tree you're looking at to your Downloads folder.</p>
     </section>
     <section class="help-topic"><h3>Legacy</h3>
-    <p><b>Challenges → Legacy family</b> follows one family through the generations. Choose the founder (the tracker asks first, and you can undo it), or start a Legacy Challenge, which sets it for you. It lists every generation, lets you mark each generation's heir, and shows the household's challenge score. The whole tree, with spouses who married in, is in 🌳 Family Tree → 👑 Legacy.</p>
+    <p><b>Challenges → Legacy family</b> follows one family through the generations. Choose the founder (the tracker asks first, and you can undo it), or start a Legacy Challenge, which sets it for you. It lists every generation, lets you mark each generation's heir, and shows the household's challenge score. The whole tree, with spouses who married in, is in Family Tree → 👑 Legacy.</p>
     </section>
     <section class="help-topic"><h3>Relationships</h3>
     <p><b>Relationships</b> lists couples, crushes, love triangles, best friends, enemies and Sims who haven't made a friend yet. Each Sim's <span class="chip">Relationships</span> tab shows how they feel about everyone they know. New crushes, best friends and enemies appear in the Timeline.</p>
@@ -9487,7 +9489,7 @@ function renderHelpPanel() {
     <p>The <b>Looks</b> column lets you rate any Sim <b>💖 pretty</b> or <b>👎 ugly</b> with one click (click again to clear), handy for going through townies to find ones you'd like to play with. On a Sim's page, <b>Similar faces</b> lists everyone whose face shape is like theirs, from the 3D faces in your save (not skin, hair or make-up: many townies share one of the game's ready-made face shapes), so you can rate them all at once. Townies you rated pretty are listed first, ugly ones last, and <b>Show ▾</b> can hide the ugly ones. Ratings stay in the tracker; the game never sees them.</p>
     </section>
     <section class="help-topic"><h3>Your own info</h3>
-    <p>Everything in the table comes from your saved game. <b>Role</b> and <b>Generation</b> appear once you choose a legacy founder in 🌳 Family Tree → 👑 Legacy, and follow the heirs you mark there.</p>
+    <p>Everything in the table comes from your saved game. <b>Role</b> and <b>Generation</b> appear once you choose a legacy founder in Family Tree → 👑 Legacy, and follow the heirs you mark there.</p>
     </section>
     <section class="help-topic"><h3>Notes</h3>
     <p>Write as many notes as you like on any Sim or household: stories, birthdays, plans for the next round. Click <b>＋ Add note</b> in the Notes column, or open the Sim's <span class="chip">Notes</span> tab. You can edit or delete notes any time.</p>
@@ -10134,7 +10136,7 @@ function lastPlayedText(f, long) {
 const TURN_CHOICES = [1, 2, 3, 4, 5, 6, 7, 10, 14];
 function turnBoxHtml() {
   const def = data.prefs?.turn_days || 0;
-  return `<div class="turn-box"><label for="turnDays">⏱ Each household's turn:</label> <select id="turnDays">${opt(0, "no set length", !def)}`
+  return `<div class="turn-box"><label for="turnDays">Each household's turn:</label> <select id="turnDays">${opt(0, "no set length", !def)}`
     + TURN_CHOICES.map(n => opt(n, daysTxt(n), n === def)).join("") + `</select>`
     + `<span class="hint" style="margin:0">${def ? "Change it for one household in its ⋯ menu on This round." : "Choose how many Sim days to play each household per round."}</span></div>`;
 }
@@ -10356,7 +10358,7 @@ function renderRotationPanel() {
            : rd.typical_days ? ` · play about <b>${daysTxt(Math.max(1, rd.typical_days - (nextInfo.drift || 0)))}</b> to keep in step` : driftTxt(nextInfo.drift)) + `</div>`
         + sessionPlanHtml(next) + nextWantsHtml(next) + `</div>` : "")
       + awayChoiceHtml(r, true)
-      + (order.length > 1 ? `<div class="draghint">✋ <span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
+      + (order.length > 1 ? `<div class="draghint"><span><b>Drag households</b> by the ⠿ grip to put them in the order you want to play.`
         + (r.fixed?.length ? ` You're using your own order. Settings can go back to the automatic one.` : ` Until you do, they're numbered in the order you played them.`) + `</span></div>` : "")
       + (order.length ? `<div id="rotList">${order.map((f, i) => rotRow(f, r, i)).join("")}</div>` : `<p class="hint">No households on a lot yet.</p>`)
       + (out.length ? `<h3 class="sec">Left out of the rotation <span class="count">${out.length}</span></h3><p class="hint" style="margin-top:0">They don't count towards rounds until you add them back.</p>`
@@ -10404,7 +10406,7 @@ function renderRotationPanel() {
       + `<h3 class="sec">Out of step</h3>` + (list.some(x => x.i.drift)
         ? `<ul class="hint" style="color:var(--ink)">${list.filter(x => x.i.drift).sort((a, b) => a.i.drift - b.i.drift).map(({f, i}) => `<li><b>${esc(f.name)}</b>: ${i.drift < 0 ? `${daysTxt(-i.drift)} behind. Play them ${daysTxt(-i.drift)} longer next time` : `${daysTxt(i.drift)} ahead. Play them ${daysTxt(i.drift)} less next time`}</li>`).join("")}</ul>`
         + `<p class="hint">Compared over finished rounds with a typical household, so a household still waiting for its turn this round doesn't count as behind.</p>`
-        : `<p class="hint" style="margin-top:0">${r.round?.tracked > 1 ? "Everyone is in step. 👌" : "This compares households once a round has been finished."}</p>`)
+        : `<p class="hint" style="margin-top:0">${r.round?.tracked > 1 ? "Everyone is in step." : "This compares households once a round has been finished."}</p>`)
       + `<h3 class="sec">Real time played</h3>` + `<div class="bars" style="grid-template-columns:max-content 1fr max-content">`
       + list.map(({f, i}) => `<span class="lbl">${esc(f.name)}</span><span class="bar"><i style="width:${(i.total_secs || 0) / Math.max(1, ...list.map(x => x.i.total_secs || 0)) * 100}%;background:var(--s7)"></i></span><span class="val">${i.total_secs ? shortDur(i.total_secs) : "–"}</span>`).join("") + `</div>`
       + `<p class="hint">Sim days come from each household's age bars before and after you play them. Real time is measured while the tracker is running: from when the game opened, or from when you last saved another household, to this household's save. It includes loading screens.</p>`
@@ -11340,7 +11342,7 @@ async function gmAct(act, btn) {
       toast("Noted: the tracker checks that copy of the game.");
       return;
     }
-    if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; renderModsNote(); toast("Hidden for 30 days. 🧵 Custom content → Game mods has it any time."); return; }
+    if (act === "snooze") { await api("/api/gamemods", {hood, action: "snooze"}); st.snoozed = true; renderModsNote(); toast("Hidden for 30 days. Custom content → Game mods has it any time."); return; }
     if (act === "what") {
       api("/api/gamemods", {hood, action: "latest"}).then(r => { fbState[hood] = r; renderModsNote(); }).catch(() => {});
       if (await ask({title: "What TS2 Extender fixes", html: gmFixesHtml(st), ok: st.extender ? "Close" : "Install TS2 Extender for me…", no: st.extender ? "" : "Not now"}) && !st.extender) return gmDoIt();
@@ -11402,7 +11404,7 @@ async function gmDoIt() {
     + (st.warn ? `<br><small class="hint">Left off for a copy TS2 Extender hasn't been tried with, so you know which one to blame if the game won't start. Add it later from Game mods.</small>` : "") + `</p>`
     + (plan.needs_admin ? `<p>🔒 The game is in a protected folder, so <b>Windows will ask for permission</b>. The prompt names Python, the program the tracker runs on.</p>` : "")
     + (plan.rpc ? `<p>From now on, start the game the normal way (EA app, Steam or its shortcut), not with Sims2RPC.exe.</p>` : "")
-    + `<p class="hint">Everything replaced or set aside is backed up first, and 🧵 Custom content → Game mods can undo it all. Keep the game closed until it's done.</p>`;
+    + `<p class="hint">Everything replaced or set aside is backed up first, and Custom content → Game mods can undo it all. Keep the game closed until it's done.</p>`;
   const onChange = e => { if (e.target.name === "gmLoader") loader = e.target.value; if (e.target.id === "gmBridge") addBridge = e.target.checked; };
   document.addEventListener("change", onChange);
   const yes = await ask({title: `${verb} TS2 Extender ${plan.version}?`, html, ok: `${verb} Now`, no: "Cancel"});
@@ -11422,7 +11424,7 @@ async function gmDoIt() {
     <li>To check in the game: press <b>Ctrl+Shift+C</b> and type <code>ts2extender</code>. It shows the version. A new splash screen also appears as the game starts.</li>
     <li>If Steam's "Verify integrity" or the EA app's "Repair" runs, it can undo mods. The note on the main screen comes back if so.</li>
     <li>Antivirus tools sometimes flag the .asi file. That's expected for this kind of mod (TS2 Extender's own page says so).</li>
-    <li>${st.warn ? "<b>If the game crashes or won't start</b>, come back to" : "Changed your mind?"} 🧵 Custom content → Game mods → ↩ Undo puts everything back.</li></ul>`});
+    <li>${st.warn ? "<b>If the game crashes or won't start</b>, come back to" : "Changed your mind?"} Custom content → Game mods → ↩ Undo puts everything back.</li></ul>`});
   gmCcRefresh();
 }
 document.addEventListener("click", e => { const b = e.target.closest?.("[data-gm]"); if (b) { e.preventDefault(); gmAct(b.dataset.gm, b); } });

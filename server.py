@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.60"
+VERSION = "7.61"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -1956,7 +1956,7 @@ class Handler(BaseHTTPRequestHandler):
                 latest = modinstall.latest_release()
             except Exception as e:  # noqa: BLE001
                 log.info("TS2 Extender version check failed: %s", e)
-                return self._send(502, {"error": "Couldn't reach GitHub to check TS2 Extender's latest version. Are you online?"})
+                return self._send(502, {"error": "Couldn't check TS2 Extender's latest version: GitHub couldn't be reached. Check you're online, then try again."})
             # 7.60: with TS2 Extender installed, the release's own program file too (from the author's GitHub release,
             # checked against GitHub's checksum), so the tracker can say whether the installed file is that release's
             ed = gamemods.extender_zip(state.get("kind") or "")
@@ -2033,7 +2033,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(e)})
         except OSError as e:
             log.exception("TS2 Extender change failed")
-            return self._send(500, {"error": f"Windows wouldn't allow that ({e.strerror or e}). Nothing was left half-changed."})
+            return self._send(500, {"error": f"Couldn't change TS2 Extender: Windows wouldn't allow it ({e.strerror or e}). Nothing was left half-changed. Try again."})
         finally:
             self.app.mods_lock.release()
 
@@ -2100,10 +2100,10 @@ class Handler(BaseHTTPRequestHandler):
                                    pin=pin, twins=twins == "1", copy_of=self._copy_of(hood_dir, kid))
         except ValueError as e:   # something the player can act on (a Sim the game hasn't saved a face for...)
             log.warning("3D faces for %s + %s: %s", a.get("first"), b.get("first"), e)
-            return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "The tracker couldn't build 3D faces for these two Sims."})
+            return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't make 3D faces for these two Sims: part of their saved faces couldn't be read."})
         except Exception as e:   # one odd save or pack file shouldn't break the panel
             log.warning("3D faces for %s + %s failed: %s", a.get("first"), b.get("first"), e)
-            return self._send(200, {"error": "The tracker couldn't build 3D faces for these two Sims."})
+            return self._send(200, {"error": "Couldn't make 3D faces for these two Sims: part of their saved faces couldn't be read."})
         return self._send(200, out)
 
     FACE3D_AGES = ("Young Adult", "Adult", "Elder")
@@ -2136,10 +2136,10 @@ class Handler(BaseHTTPRequestHandler):
             out = planner.sim_face(f, dict(sim.get("genes") or {}), outfit, oseed, pose)
         except ValueError as e:
             log.warning("3D face for %s: %s", sim.get("first"), e)
-            return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "The tracker couldn't build a 3D face for this Sim."})
+            return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't make a 3D face for this Sim: part of their saved face couldn't be read."})
         except Exception as e:  # noqa: BLE001 - one odd save or pack file shouldn't break the view
             log.warning("3D face for %s failed: %s", sim.get("first"), e)
-            return self._send(200, {"error": "The tracker couldn't build a 3D face for this Sim."})
+            return self._send(200, {"error": "Couldn't make a 3D face for this Sim: part of their saved face couldn't be read."})
         return self._send(200, out)
 
     def _old_copies(self, body):
@@ -2324,7 +2324,7 @@ class Handler(BaseHTTPRequestHandler):
         planner = self._get_planner()
         st = self._planner_start(planner, True)
         if st["error"]:
-            return self._send(200, {"state": "error", "error": "The tracker couldn't read the game's 3D files, so it can't compare faces."})
+            return self._send(200, {"state": "error", "error": "Couldn't compare faces: the game's 3D files couldn't be read."})
         if st["state"] != "ready":
             p = st["progress"] or {}
             return self._send(200, {"state": "working", "pct": round((p.get("pct") or 0) * 0.5), "text": p.get("text") or "Reading the game's 3D files"})
@@ -2348,7 +2348,7 @@ class Handler(BaseHTTPRequestHandler):
         shapes = job.get("shapes")
         if shapes is None:
             if job["state"] == "error":
-                return self._send(200, {"state": "error", "error": "The tracker couldn't compare the faces in this neighbourhood."})
+                return self._send(200, {"state": "error", "error": "Couldn't compare the faces in this neighbourhood. Try again."})
             return self._send(200, {"state": "working", "pct": job["pct"], "text": "Comparing everyone's faces (only slow the first time)"})
         near, levels = face3d.nearest(shapes, m.group(2))
         if near is None:
@@ -2445,7 +2445,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except OSError as e:
-            return self._send(200, {"error": f"Mod The Sims couldn't be reached ({e}). Try again later."})
+            return self._send(200, {"error": f"Couldn't reach Mod The Sims ({e}). Try again later."})
         return self._send(200, {"ok": True, "source": entry})
 
     def _update_action(self, body):
@@ -2813,7 +2813,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, res)
             except OSError as e:
                 log.exception("Undo of custom content changes failed")
-                return self._send(500, {"error": f"Windows wouldn't let the tracker move a file back ({e.strerror or e}). Nothing else was changed."})
+                return self._send(500, {"error": f"Couldn't move a file back: Windows wouldn't allow it ({e.strerror or e}). Nothing else was changed. Try again."})
         if action == "load_last":   # rename one file so the game reads it after the others it clashes with
             rel, others = body.get("file"), body.get("others")
             if (not isinstance(rel, str) or not isinstance(others, list) or not others or len(others) > 50
@@ -2833,7 +2833,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(409, {"error": str(e), **self._mods_status(inst_id)})
             except OSError as e:
                 log.exception("Renaming custom content failed")
-                return self._send(500, {"error": f"Windows wouldn't let the tracker rename it ({e.strerror or e}). Close anything using it and try again."})
+                return self._send(500, {"error": f"Couldn't rename it: Windows wouldn't allow it ({e.strerror or e}). Close anything using it and try again."})
             self.app.sources.moved(inst_id, rel, new)
             return self._send(200, {"renamed": rel, "to": new, **self._mods_status(inst_id)})
         if action == "load_order":   # rename what the suggested order needs, in order, as one change set
@@ -2887,7 +2887,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(e), **self._mods_status(inst_id)})
         except OSError as e:
             log.exception("Putting custom content aside failed")
-            return self._send(500, {"error": f"Windows wouldn't let the tracker move a file ({e.strerror or e}). Close anything using it and try again."})
+            return self._send(500, {"error": f"Couldn't move a file: Windows wouldn't allow it ({e.strerror or e}). Close anything using it and try again."})
         return self._send(200, {"moved": moved, **self._mods_status(inst_id)})
 
     def _game_index(self):
@@ -3371,7 +3371,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {**area, **hoodmap.read_map(os.path.join(folder, area["file"]))})
                 except (OSError, ValueError, struct.error) as e:
                     log.warning("Map: couldn't read %s: %s", area["file"], e)
-                    return self._send(500, {"error": "The tracker couldn't read that area's map from the save."})
+                    return self._send(500, {"error": "Couldn't read that area's map from the save."})
             m = re.fullmatch(r"/api/hood/([^/]+)/lot/(\d{1,6})/above\.png", path)
             if m:   # a lot seen from above, for the map (from the lot's own file; drawn once per change of the file)
                 hood = self._hood(m.group(1))
@@ -3696,7 +3696,7 @@ class Handler(BaseHTTPRequestHandler):
                 if backup not in {b["name"] for b in savebackup.list_backups(self.watcher.data_dir, key)}:
                     return self._send(404, {"error": "That backup isn't there any more."})
                 if vm.job.get("running") or self.watcher.backing_up == key:
-                    return self._send(409, {"error": "Please wait until the change that's running has finished."})
+                    return self._send(409, {"error": "Wait until the change that's running has finished, then try again."})
                 hoodversions.recycle(savebackup.backup_path(self.watcher.data_dir, key, backup))
                 last = self.watcher.backup_result.get(key)
                 if savebackup.is_kept(backup) and last and last.get("kept"):
@@ -3921,7 +3921,7 @@ class Handler(BaseHTTPRequestHandler):
                     games = [os.path.normcase(os.path.realpath(p)) for p in
                              [i["path"] for i in self.store.instances()] + list(discovery.cached_installs())]
                     if any(real == g or real.startswith(g + os.sep) for g in games):   # saves and installs (audit SV9)
-                        return self._send(400, {"error": "Please choose a folder outside your Sims 2 game folders. "
+                        return self._send(400, {"error": "Choose a folder outside your Sims 2 game folders. "
                                                          "Backups are kept apart from the game so they stay safe."})
                     own = os.path.normcase(os.path.realpath(self.watcher.data_dir))
                     if real == own or real.startswith(own + os.sep):
@@ -4185,7 +4185,7 @@ def main():
 
     log.info("Sims 2 Tracker %s  |  data: %s  |  %s", VERSION, data_dir, url)
     if not HEADLESS:
-        print("\nReady! Leave this window open while you play. Close it to stop the tracker.\n")
+        print("\nReady. Leave this window open while you play. Close it to stop the tracker.\n")
     if not args.no_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:
