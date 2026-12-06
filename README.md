@@ -68,6 +68,10 @@ Click **More info → Run anyway**.
   very first time you open the tracker. Rest the mouse on a Sim's or
   household's name in a window for a short card about them.
 - **Shortcuts:** **Settings → Shortcuts** adds it to your desktop and Start menu.
+- **New to the tracker?** The welcome tour starts by itself, and then a note above the
+  table offers to set up the Live link (once; **Not now** is fine, Live in the side bar has
+  it any time). Long explanations in Settings and Help fold behind **More about this**
+  (since 7.66).
 - **Settings** (the gear at the top right, always in reach) has pages down the left, shown
   one at a time: Look & comfort, Updates, TS2 Extender & Live link, Game folders & packs,
   Your data, Phone view and Close the tracker, with a search box at the top (since 7.64).

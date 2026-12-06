@@ -1680,6 +1680,40 @@
       ok(!document.body.classList.contains("set-open"), "and goes back to normal width");
     });
 
+    await check("7.66: a new player is offered the Live link once, and long explanations fold behind More about this", async () => {
+      await closeAll();
+      const was = fbState[current], offered = store.get("liveOffered", false);
+      try {
+        store.set("liveOffered", false);
+        fbState[current] = {install: "x", location: "y", extender: false, bridge: {installed: false}};
+        await offerLive();
+        ok(!q("#liveOffer").hidden && /See your Sims live/.test(q("#liveOffer").textContent), "the offer shows above the table");
+        q('#liveOffer [data-live-offer="no"]').click();
+        ok(q("#liveOffer").hidden && store.get("liveOffered", false), "Not now hides it for good");
+        await offerLive();
+        ok(q("#liveOffer").hidden, "and it isn't offered again");
+        store.set("liveOffered", false);
+        fbState[current] = {install: "x", location: "y", extender: true, bridge: {installed: true}};
+        await offerLive();
+        ok(q("#liveOffer").hidden, "not offered when the Live link is already in");
+      } finally { fbState[current] = was; store.set("liveOffered", offered); q("#liveOffer").hidden = true; qa("#toast .toast").forEach(x => x.remove()); }
+      openPanel({kind: "settings"});
+      await until(() => q("#dBody .set-page"), "Settings");
+      const box = document.createElement("div");
+      box.innerHTML = '<p class="hint">' + "A first sentence that says what this is about in plain words. " + "Then a much longer explanation that goes on for a while, with details most people never need, and more of them. ".repeat(3) + "</p>";
+      foldMore(box);
+      ok(box.querySelector("details.more") && /^A first sentence/.test(box.querySelector("p").firstChild.textContent), "a long hint keeps its first sentence and folds the rest");
+      openPanel({kind: "help"});
+      await until(() => q("#dBody .help-topic"), "Help");
+      ok(q("#dBody .help-topic details.more.block"), "long Help topics fold after their first paragraph");
+      const hq = q("#helpQ"), folded = q("#dBody .help-topic details.more.block");
+      const word = (folded.textContent.match(/[A-Za-z]{9,}/) || ["tracker"])[0];
+      hq.value = word; helpFilter();
+      ok([...qa("#dBody .help-topic:not([hidden]) details.more")].some(d => d.open), "searching opens folded text that matches: " + word);
+      hq.value = ""; helpFilter();
+      await closeAll();
+    });
+
     await check("7.40: a load order clash offers Load last first, on every file but the one read last", async () => {
       const box = document.createElement("div");
       box.innerHTML = ccFilesHtml({order: ["a.package", "Hair\b.package", "z.package"], files: [], level: "warn"});

@@ -875,6 +875,12 @@ dialog.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margi
 .set-search { margin: 0 0 12px; }
 .set-search input { width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
 .set-page > h3.sec:first-child { margin-top: 0; }
+details.more { display: inline; }
+details.more > summary { display: inline; cursor: pointer; color: var(--accent-strong); font-size: .8125rem; list-style: none; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more[open] > summary { margin-right: 4px; }
+details.more.block { display: block; margin-top: 4px; }
+details.more.block > summary { display: inline-block; margin-bottom: 4px; }
 body.set-open .drawer { width: min(860px, 100vw); }   /* (7.64) Settings opens wider */
 @media (min-width: 1280px) { body.set-open.panel-open .app-main { margin-right: min(860px, 100vw); } }
 @media (max-width: 700px) { .set-wrap { grid-template-columns: 1fr !important; } .set-toc { position: static; flex-direction: row; flex-wrap: wrap; gap: 4px 6px; } .set-tab { width: auto; } }
@@ -1779,6 +1785,7 @@ tr.hh:hover .hh-add, .hh-add:focus-visible { opacity: 1; }
   <div class="notices" id="notices">
     <div id="banner"></div>
     <div id="updNote" class="notice-line" hidden></div>
+    <div id="liveOffer" class="notice-line" hidden></div>
     <div id="spaceBanner"></div>
     <div id="tipBanner"></div>
     <div id="modsNote"></div>
@@ -2100,6 +2107,9 @@ const TOURS = {
 /* What's new in each version, newest first: a few words per change and (optionally) steps to show it.
    After an update, everything since the version you last used is shown, however many you skipped. */
 const WHATS_NEW = [
+  ["7.66", ["New players are offered the Live link once, after the welcome tour: a short note above the table with Set it up and Not now.",
+            "Settings and Help are shorter to read: long explanations keep their first sentence or paragraph, and the rest folds behind More about this. Searching Help still finds the folded text."],
+    []],
   ["7.65", ["Custom hair now shows in the 3D faces: most custom hairstyles weren't recognised before, so one of the game's was drawn instead. If a Sim's own hair still can't be drawn, Bigger view says so.",
             "Custom clothes and make-up in the 3D faces use the right texture for each part and each recolour.",
             "The first time you open the 3D faces after updating, the tracker reads the game's 3D files again, as it did the very first time."],
@@ -2701,6 +2711,30 @@ function tourKeys(e) {
     e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
   }
 }
+/* (7.66) The first-run guide's last step: after the welcome tour, a notice offering to set up the Live link, shown
+   until answered, once, only when it isn't set up yet and TS2 Extender can be used with this game. "Set it up" opens the Live panel,
+   where TS2 Extender and the Live link are installed with the player's own click. */
+let firstRunTour = false;   // the welcome tour a new player gets by itself (not one started from Help)
+async function offerLive() {
+  if (store.get("liveOffered", false) || !current) return;
+  let st = fbState[current];
+  if (!st) { try { st = fbState[current] = await api(`/api/hood/${encodeURIComponent(current)}/firstborn`); } catch { return; } }
+  if (!st?.install || st.blocked || (st.extender && st.bridge?.installed)) { store.set("liveOffered", true); return; }
+  const box = $("#liveOffer");
+  if (!box) return;
+  box.innerHTML = `<span class="ic-slot" data-ic="live" aria-hidden="true"></span><span><b>See your Sims live while you play?</b> With TS2 Extender (a free fix for the game) and the tracker's Live link, the tracker shows your Sims' needs, mood and what they're doing as you play. It only reads the game.</span>`
+    + `<button class="btn small primary" type="button" data-live-offer="yes">Set it up</button><button class="btn small" type="button" data-live-offer="no" title="You can do it any time from Live in the side bar">Not now</button>`;
+  box.hidden = false;
+  drawIcons(box);
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-live-offer]");
+  if (!b) return;
+  store.set("liveOffered", true);
+  $("#liveOffer").hidden = true; $("#liveOffer").innerHTML = "";
+  if (b.dataset.liveOffer === "yes") gmAct("manage");
+  else toast("You can set it up any time from Live in the side bar.");
+});
 function endTour(tidy) {
   if (!tour) return;
   const name = tour.name, before = tour.before;
@@ -2708,7 +2742,7 @@ function endTour(tidy) {
   ["#tourHole", "#tourBlock", "#tourCard"].forEach(s => $(s)?.remove());
   document.removeEventListener("keydown", tourKeys, true);
   window.removeEventListener("resize", tourPlace);
-  if (name === "basics") store.set("toured", true);
+  if (name === "basics") { store.set("toured", true); if (firstRunTour) { firstRunTour = false; setTimeout(offerLive, 500); } }   // (7.66) then, once, the Live link
   if (tidy) {   // close what the tour opened
     if (panel) closePanel();
     for (const [view, btn] of [["#ccview", "#ccClose"], ["#mapview", "#mapClose"], ["#statsview", "#statsClose"], ["#treeview", "#treeClose"]])
@@ -3497,7 +3531,7 @@ async function refresh(force) {
     if (first) loadModsNote();
     if (first && !welcomed) {   // once per start: the basics tour for a new player, or what's new after an update
       welcomed = true;
-      if (!store.get("toured", false)) { store.set("seenVersion", pageVersion || ""); setTimeout(() => !tour && !$("#ask").open && startTour("basics"), 600); }
+      if (!store.get("toured", false)) { store.set("seenVersion", pageVersion || ""); setTimeout(() => { if (!tour && !$("#ask").open) { firstRunTour = true; startTour("basics"); } }, 600); }
       else whatsNewCheck(pageVersion);
     }
   } catch (e) {
@@ -8661,6 +8695,35 @@ function packsHtml(st) {
 }
 const SET_SECTIONS = [["setLook", "Appearance"], ["setComfort", "Comfort"], ["setUpd", "Updates"], ["setRemind", "Reminders"], ["setPhone", "Phone view"],
   ["setGames", "Game folders"], ["setLive", "TS2 Extender and the Live link"], ["setCopies", "Copies of the game"], ["setPacks", "Packs"], ["setData", "Your data"], ["setQuit", "Close the tracker"]];
+/* (7.66) "More about this" (CLAUDE.md: a hint is one sentence, the rest behind "More about this"): a long hint keeps
+   its first sentence and folds the rest; a long Help topic keeps its first paragraph. Searching still finds folded text. */
+function foldMore(root, maxChars = 170) {
+  if (!root) return;
+  const more = () => { const d = document.createElement("details"); d.className = "more"; d.innerHTML = "<summary>More about this</summary>"; return d; };
+  for (const p of root.querySelectorAll("p.hint")) {
+    if (p.closest("details.more") || p.textContent.length <= maxChars) continue;
+    // the first top-level text after which a sentence ends, at least 40 characters in
+    let seen = 0, cut = null;
+    for (const n of p.childNodes) {
+      if (n.nodeType === 3) {
+        const m = /[.!?]\s+(?=[A-Z(“"])/.exec(n.data.slice(Math.max(0, 40 - seen)));
+        if (m) { cut = {node: n, at: Math.max(0, 40 - seen) + m.index + 1}; break; }
+      }
+      seen += n.textContent.length;
+    }
+    if (!cut || p.textContent.length - (seen + cut.at) < 40) continue;
+    const rest = cut.node.splitText(cut.at), d = more(), span = document.createElement("span");
+    for (let n = rest; n;) { const next = n.nextSibling; span.append(n); n = next; }
+    d.append(span); p.append(" ", d);
+  }
+  for (const t of root.querySelectorAll(".help-topic")) {
+    const ps = [...t.children].filter(x => x.tagName !== "H3" && !x.matches("details.more"));
+    if (ps.length < 2 || t.textContent.length <= 420) continue;
+    const d = more(); d.classList.add("block");
+    ps.slice(1).forEach(x => d.append(x));
+    t.append(d);
+  }
+}
 /* (7.64) Settings as pages, one at a time, instead of one long scroll of 11 sections: each page holds the sections
    listed here, by their ids. The list on the left switches page; the search box finds the page with what you type;
    a section asked for by id (Ctrl+K, a link) opens its page and scrolls to it. */
@@ -8674,6 +8737,7 @@ function setShowPage(key) {
   if (!SET_PAGES.some(([k]) => k === key)) key = "look";
   store.set("setPage", key);
   body.querySelectorAll(".set-page").forEach(p => { p.hidden = p.dataset.page !== key; });
+  foldMore(body);   // (boxes filled in after the page was drawn: fold their long hints too)
   body.querySelectorAll("[data-set-page]").forEach(b => b.setAttribute("aria-current", String(b.dataset.setPage === key)));
   const q = $("#setQ"); if (q && q.value) { q.value = ""; setSearch(""); }
 }
@@ -8745,6 +8809,7 @@ async function renderSettingsPanel() {
   renderPhoneBox();
   renderCopiesBox();
   $("#pacifierChk").onchange = e => { store.set("pacifierOff", !e.target.checked); toast(e.target.checked ? "Pacifier reminder on" : "Pacifier reminder off"); };
+  foldMore($("#dBody"));
   if (panel.section) { const t = $("#" + panel.section); panel.section = null; t?.scrollIntoView({block: "start"}); }
 }
 $("#dBody").addEventListener("click", e => { const b = e.target.closest("[data-set-page]"); if (b && panel?.kind === "settings") setShowPage(b.dataset.setPage); });
@@ -9629,6 +9694,7 @@ function renderHelpPanel() {
     <p>Just close the tracker window. It stops by itself shortly after. You can also use <b>Settings → Close the tracker</b>.</p>
     </section></section>
   </div>`;
+  foldMore($("#dBody"));   // (7.66) long topics: the first paragraph, the rest behind More about this
   if (panel.q) { $("#helpQ").value = panel.q; helpFilter(); }
 }
 /* Search help: only the topics with every word typed; groups with none fold away. */
@@ -9638,7 +9704,10 @@ function helpFilter() {
   let any = false;
   for (const sec of $("#dBody").querySelectorAll(".help-sec")) {
     let n = 0;
-    for (const t of sec.querySelectorAll(".help-topic")) { const hit = words.every(w => t.textContent.toLowerCase().includes(w)); t.hidden = !hit; n += hit; }
+    for (const t of sec.querySelectorAll(".help-topic")) {
+      const hit = words.every(w => t.textContent.toLowerCase().includes(w)); t.hidden = !hit; n += hit;
+      t.querySelectorAll("details.more").forEach(d => { d.open = hit && words.length > 0; });   // (7.66) a match opens the folded text
+    }
     sec.hidden = !n; any ||= n > 0;
   }
   $("#helpNone").hidden = any;
