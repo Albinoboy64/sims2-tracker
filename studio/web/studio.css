@@ -137,8 +137,8 @@ body.studio-scene-open { overflow: hidden; }
 .studio-scene .f3d-handle:hover, .studio-scene .f3d-handle:focus-visible { transform: scale(1.4); }
 
 /* (step 8) the effects picture over the 3D view, and the captions' drag handles */
-.sc-fx { position: absolute; left: 0; top: 0; pointer-events: none; }
-.sc-caps { position: absolute; inset: 0; pointer-events: none; }
+.sc-fx { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; }   /* (under the frame guide and handles) */
+.sc-caps { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 .sc-cap { position: absolute; width: 44px; height: 28px; margin: -14px 0 0 -22px; border: 1px dashed rgba(255,255,255,0.6); border-radius: 6px; background: transparent; pointer-events: auto; cursor: move; opacity: 0; }
 .sc-stage:hover .sc-cap, .sc-cap:focus-visible { opacity: 1; }
 .sc-tkeys i.cam { background: #d9a441; top: auto; height: 6px; bottom: 0; }
@@ -149,3 +149,6 @@ body.studio-scene-open { overflow: hidden; }
 .studio-kept-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .studio-kept figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .studio-kept img { max-width: 160px; max-height: 120px; border-radius: 6px; display: block; }
+
+.studio-scene .sc-frame { z-index: 2; }
+.studio-scene .f3d-handles { z-index: 4; }

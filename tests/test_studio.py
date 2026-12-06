@@ -251,8 +251,9 @@ class SceneFiles(TempCase):
         self.assertEqual(got["fx"]["look"], "old")
         self.assertEqual(got["captions"][0]["text"], "Hello!\nHow are you?")
         self.assertEqual([k["at"] for k in got["camkeys"]], [0, 3])
-        for bad in ({"fx": {"look": "neon"}}, {"captions": [{"id": "1", "kind": "shout"}]}, {"captions": [{"id": "1", "kind": "speech", "who": "0000ffff"}]},
-                    {"captions": [{"id": "1", "text": "x" * 201}]}, {"captions": [{"id": str(n)} for n in range(11)]}, {"camkeys": [{"at": 0, "camera": {}}] * 6}):
+        gone = studio.check_scene(a_scene(captions=[{"id": "1", "kind": "speech", "text": "a	b", "who": "0000ffff"}]))["captions"][0]
+        self.assertEqual((gone["who"], gone["text"]), ("", "a	b"))   # (a Sim no longer in the scene: no one; a tab is fine)
+        for bad in ({"fx": {"look": "neon"}}, {"captions": [{"id": "1", "kind": "shout"}]}, {"captions": [{"id": "1", "text": "x" * 201}]}, {"captions": [{"id": str(n)} for n in range(11)]}, {"camkeys": [{"at": 0, "camera": {}}] * 6}):
             with self.subTest(bad=str(bad)[:50]):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(a_scene(**bad))

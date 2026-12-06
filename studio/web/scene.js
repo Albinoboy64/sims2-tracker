@@ -123,7 +123,11 @@
       else { S.scene.items = v.map(it => ({...it, place: {...it.place}})); syncItems(); }
       return;
     }
-    if (part === "bg") { Object.assign(S.scene, v, {timeline: {...(v.timeline || tl())}}); return; }
+    if (part === "bg") {
+      Object.assign(S.scene, v, {timeline: {...(v.timeline || tl())}, fx: {...(v.fx || {})}, captions: (v.captions || []).map(c => ({...c})),
+                                camkeys: (v.camkeys || []).map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}}))});
+      return;
+    }
     if (part === "sims") {
       S.scene.sims = v.sims.map(r => ({...r, place: {...r.place}, seat: r.seat && {...r.seat}}));
       S.actors = S.scene.sims.map(r => newActor(r));   // (their drawings come from the cache: nothing is fetched again)
@@ -415,7 +419,7 @@
     S.actors.forEach(a => { a.slot = undefined; }); S.items.forEach(it => { it.slot = undefined; });
     wireCanvas(cv);
     cv.style.background = f3dBackdropCss(backdropStops());
-    if (!have.length && !its.length) return true;
+    if (!have.length && !its.length) { fxLive(); return true; }
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows, ghost: ghostAt});
@@ -435,7 +439,7 @@
   // (G12) where a Sim looks: the camera, or another Sim's face; the neck takes 40% of the turn, the head the rest,
   // within the joint limits (ours: the game's own look-at, cIKStrategyLookAt, isn't traced yet)
   function lookTarget(a) {
-    const r = a.rec, f = S.view?.frame, c = cam();
+    const r = a.rec, f = S.view?.frame, c = S.playCam || cam();   // (as it plays with camera points: where the camera is then)
     if (!r.look || !f) return null;
     // the camera as this draw will place it (view.camera is the last draw's)
     const k = {cx: f.cx, cz: f.cz + c.lift, px: c.pan[0], py: c.pan[1], yaw: c.yaw, tilt: -c.pitch * deg, dist: S.view.camera?.dist || 3.3868};
@@ -766,7 +770,7 @@
     if (was.record) { try { was.record.stop(); } catch {} }
     if (was.rec && was.rec.state !== "inactive") { try { was.rec.stop(); } catch {} }
     for (const a of was.who) { a.shown = null; posed(a); express(a); }
-    if (was.timeline) { scrub(S.time); sideAndTop(); }
+    if (was.timeline) { S.playCam = null; scrub(S.time); sideAndTop(); }
   }
   async function playPair(key) {
     const [i, j] = selSims();
@@ -1097,8 +1101,9 @@
   async function removeSel() {
     const si = selSims(), ii = selItems();
     if (!si.length && !ii.length) return;
-    if (!await change(["sims"], () => {
+    if (!await change(["sims", "bg"], () => {
       S.scene.sims = S.scene.sims.filter((_, i) => !si.includes(i)); S.actors = S.actors.filter((_, i) => !si.includes(i));
+      if (capsOf().some(c => c.who && !S.scene.sims.some(x => x.guid === c.who))) S.scene.captions = capsOf().map(c => c.who && !S.scene.sims.some(x => x.guid === c.who) ? {...c, who: ""} : c);
       dropItems((r, k) => ii.includes(k));
       S.scene.sims.forEach((r, k) => { if (r.with && !S.scene.sims.some(x => x.guid === r.with)) { r.with = ""; r.stance = ""; S.actors[k].pending = null; } });
     })) return;
@@ -1226,8 +1231,7 @@
     small.width = Math.round(out.width * k); small.height = Math.round(out.height * k);
     small.getContext("2d").drawImage(out, 0, 0, small.width, small.height);
     const jpeg = await new Promise(r => small.toBlob(r, "image/jpeg", 0.88));
-    const r = await api("/api/studio/keep", {data: await blobB64(jpeg), guids, hood: S.scene.hood});
-    if (r?.error) throw new Error(r.error);
+    await api("/api/studio/keep", {data: await blobB64(jpeg), guids, hood: S.scene.hood});
   }
   async function photo(o = {size: "1080", fmt: "png"}) {
     const have = shown(), its = drawnItems();
@@ -1237,7 +1241,7 @@
       if (k === "tex" || k === "coat") (Array.isArray(v) ? v.flat(2) : [v]).forEach(t => typeof t === "string" ? ids.add(t) : walk(t)); else if (k !== "pos" && k !== "uv" && k !== "tri") walk(v); } };
     walk([have.map(a => a.stage), its.map(it => it.stage)]);
     busy("Making the picture", 40);
-    let blob = null;
+    let blob = null, keepOut = null;
     try {
       await Promise.all([...ids].map(f3dTex));
       // drawn big enough that the frame (or the whole view) is at least 1080 pixels tall, then cut to the frame
@@ -1265,7 +1269,7 @@
       // (the effects and captions as the screen shows them, at this size)
       compose(big, out.getContext("2d"), out.width, out.height, {sx: Math.round(fr.x * k), sy: Math.round(fr.y * k), sw: out.width, sh: out.height, frame: fr});
       blob = await new Promise(r => out.toBlob(r, o.fmt === "jpg" ? "image/jpeg" : "image/png", 0.92));
-      if (o.keep) await keepPicture(out, have);
+      if (o.keep) keepOut = out;
       } finally { v2.close(); }
       const l = document.createElement("a");
       l.href = URL.createObjectURL(blob);
@@ -1275,6 +1279,10 @@
       toast("Saved to your Downloads folder");
     } catch (e) { toast(`Couldn't save the picture: ${(e.message || "").replace(/\.$/, "")}. Try again.`, true); }
     busy("");
+    if (keepOut) {
+      try { await keepPicture(keepOut, have); toast("Saved to your Downloads folder, and kept on their pages"); }
+      catch (e) { toast(`Couldn't keep the picture on their pages: ${lc(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
+    }
   }
 
   // ---------------------------------------------------------------- pictures and videos (step 8)
@@ -1301,10 +1309,12 @@
       ctx.drawImage(src, opts.sx || 0, opts.sy || 0, opts.sw || src.width, opts.sh || src.height, 0, 0, w, h);
       ctx.filter = "none"; ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
     }
+    // (live with a frame guide on: the vignette and letterbox inside the frame, where Photo puts them)
+    const R = opts.live && S.scene.guide ? (fr => ({x: fr.x * opts.scale, y: fr.y * opts.scale, w: fr.w * opts.scale, h: fr.h * opts.scale}))(frameRect()) : {x: 0, y: 0, w, h};
     if (f.vignette) {   // darker towards the corners
-      const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.hypot(w, h) / 2);
+      const g = ctx.createRadialGradient(R.x + R.w / 2, R.y + R.h / 2, Math.min(R.w, R.h) * 0.35, R.x + R.w / 2, R.y + R.h / 2, Math.hypot(R.w, R.h) / 2);
       g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.55)");
-      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = g; ctx.fillRect(R.x, R.y, R.w, R.h);
     }
     if (f.grain) {
       if (!grainPat) {
@@ -1316,7 +1326,7 @@
       ctx.globalCompositeOperation = "overlay"; ctx.fillStyle = ctx.createPattern(grainPat, "repeat"); ctx.fillRect(0, 0, w, h);
       ctx.globalCompositeOperation = "source-over";
     }
-    if (f.letterbox) { ctx.fillStyle = "#000"; const b = Math.round(h * 0.1); ctx.fillRect(0, 0, w, b); ctx.fillRect(0, h - b, w, b); }
+    if (f.letterbox) { ctx.fillStyle = "#000"; const b = Math.round(R.h * 0.1); ctx.fillRect(R.x, R.y, R.w, b); ctx.fillRect(R.x, R.y + R.h - b, R.w, b); }
     drawCaptions(ctx, w, h, opts);
     ctx.restore();
   }
@@ -1324,7 +1334,7 @@
   function fxLive() {
     const fx = $("#scFx"), cv = $("#scCv");
     if (!fx || !cv) return;
-    const on = fxOn();
+    const on = fxOn() && !!S.view;
     fx.hidden = !on;
     placeCaptions();
     if (!on) return;
@@ -1337,11 +1347,12 @@
   // the middle of its box as a share of the picture (x, y from 0 to 1), so it lands in the same place in Photo.
   const CAPTION_KINDS = [["caption", "Caption"], ["speech", "Speech bubble"], ["thought", "Thought bubble"]];
   const capsOf = () => S.scene.captions || [];
+  const capText = v => String(v || "").replace(/\t/g, " ").replace(/[\x00-\x08\x0b-\x1f]/g, "").slice(0, 200);   // (a pasted tab or control character never stops a save)
   function headPx(guid) {   // where a Sim's head is on the picture, in CSS pixels, or null
     const j = S.scene.sims.findIndex(r => r.guid === guid), a = j >= 0 && act(j);
     if (!a?.sk || a.slot === undefined || !S.view) return null;
     const i = a.sk.at.head; if (i === undefined) return null;
-    const t = M.world(a.shown?.sk || a.sk)[i].t;
+    const t = a.shown?.sk ? M.world(a.shown.sk)[i].t : a.shown?.bones?.[a.sk.num[i]]?.t || M.world(a.sk)[i].t;   // (as it plays: the bones shown)
     return S.view.project([t[0], t[1], t[2] + 0.12], a.slot);
   }
   function drawCaptions(ctx, w, h, opts = {}) {
@@ -1352,7 +1363,8 @@
     const fr = opts.frame || {x: 0, y: 0, w: cw, h: ch}, sx = w / fr.w, sy = h / fr.h;
     const font = Math.max(12, Math.round(18 * sx));
     ctx.font = `600 ${font}px "Segoe UI", system-ui, sans-serif`; ctx.textBaseline = "middle"; ctx.textAlign = "center";
-    for (const c of list) {
+    for (const c0 of list) {
+      const c = S.capDraft?.id === c0.id ? {...c0, text: S.capDraft.text} : c0;
       const lines = String(c.text || "").split("\n").slice(0, 4), tw = Math.max(...lines.map(l => ctx.measureText(l).width), font * 2);
       const bw = tw + font * 1.4, bh = lines.length * font * 1.3 + font * 0.8;
       const x = (c.x * cw - fr.x) * sx, y = (c.y * ch - fr.y) * sy;
@@ -1391,8 +1403,10 @@
       box.innerHTML = list.map(c => `<button type="button" class="sc-cap" data-sc-cap="${c.id}" title="Drag to move it" aria-label="Move the ${esc(c.kind === "caption" ? "caption" : "bubble")}"></button>`).join("");
       box.querySelectorAll("[data-sc-cap]").forEach(b => b.onpointerdown = e => {
         e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch {}
-        const c = capsOf().find(x => x.id === b.dataset.scCap); if (!c) return;
+        if (!capsOf().some(x => x.id === b.dataset.scCap)) return;
         if (!dragStart(["bg"])) return;
+        S.scene.captions = capsOf().map(x => ({...x}));   // (its own copies: history keeps the ones from before)
+        const c = capsOf().find(x => x.id === b.dataset.scCap);
         const r = cv.getBoundingClientRect();
         b.onpointermove = ev => { c.x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)); c.y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)); fxLive(); };
         b.onpointerup = b.onpointercancel = () => { b.onpointermove = null; dragEnd(); };
@@ -1713,8 +1727,9 @@
       let at = (now - start) / 1000;
       const end = at >= len && (record || !tl().loop);
       at = end ? len : at % len;
+      S.playCam = camAt(at);
       for (const a of who) showAt(a, at, alive);
-      const c = camAt(at) || cam();
+      const c = S.playCam = camAt(at) || cam();
       S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
       S.time = at; timeBar(true);
       if (end) { stopPlay(); return; }
@@ -2340,7 +2355,7 @@
         return draw();
       }
       if (t.dataset.scCapwho) { const id = t.dataset.scCapwho; await change(["bg"], () => { S.scene.captions = capsOf().map(c => c.id === id ? {...c, who: t.value} : c); }); return draw(); }
-      if (t.dataset.scCaptext) { const id = t.dataset.scCaptext; await change(["bg"], () => { S.scene.captions = capsOf().map(c => c.id === id ? {...c, text: t.value.slice(0, 200)} : c); }); return draw(); }
+      if (t.dataset.scCaptext) { const id = t.dataset.scCaptext; S.capDraft = null; await change(["bg"], () => { S.scene.captions = capsOf().map(c => c.id === id ? {...c, text: capText(t.value)} : c); }); return draw(); }
       if (t.id === "scMirrorLive") { store.set("scMirrorLive", t.checked); return; }
       if (t.id === "scMove" && t.value) return playMove(si[0], t.value);
       if (t.id === "scTLen" || t.id === "scTLoop" || t.id === "scTAlive") {
@@ -2426,7 +2441,7 @@
     el.addEventListener("input", e => {
       const t = e.target;
       if (t.id === "scTimeAt") return scrub(+t.value);
-      if (t.dataset.scCaptext) { const c = capsOf().find(x => x.id === t.dataset.scCaptext); if (c) { c.text = t.value.slice(0, 200); fxLive(); } return; }   // (as it's typed; kept for Undo when it's left)
+      if (t.dataset.scCaptext) { S.capDraft = {id: t.dataset.scCaptext, text: capText(t.value)}; fxLive(); return; }   // (shown as it's typed; one step of Undo when it's left)
       if (t.id === "scMoveFind") {   // (the list follows the search as it's typed; the box keeps its place)
         S.moveFind = t.value; const at = t.selectionStart; right();
         const box = $("#scMoveFind"); if (box) { box.focus(); try { box.setSelectionRange(at, at); } catch {} }

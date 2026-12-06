@@ -166,8 +166,12 @@
           const got = await api("/api/studio/kept/delete", {id: b.dataset.studioUnkeep, guid: s.guid});
           if (got?.error) throw new Error(got.error);
           b.closest("figure")?.remove();
-          toast("Removed from their page", false, 0, {action: {label: "Undo", run: async () => { await api("/api/studio/kept/restore", {was: got.was}); if (panel?.guid === s.guid) renderPanel(); }}});
-        } catch (e) { toast(`Couldn't remove the picture: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`, true); }
+          if (!body.querySelector("#studioKept figure")) $("#studioKept")?.remove();
+          toast("Removed from their page", false, 0, {action: {label: "Undo", run: async () => {
+            try { await api("/api/studio/kept/restore", {was: got.was}); if (panel?.guid === s.guid) renderPanel(); }
+            catch (e) { toast(`Couldn't put the picture back: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
+          }}});
+        } catch (e) { toast(`Couldn't remove the picture: ${(e.message || "the tracker didn't answer").replace(/[.?!]$/, "")}. Try again.`, true); }
       });
     }).catch(() => {});
   }

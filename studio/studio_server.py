@@ -868,10 +868,12 @@ def _captions(v, sims):
         c = _dict(c, ("id", "kind", "text", "x", "y", "who"), "captions")
         kind = c.get("kind") or "caption"
         who = _text(c.get("who"), 16, GUID)
-        if kind not in ("caption", "speech", "thought") or (who and who not in guids):
+        if kind not in ("caption", "speech", "thought"):
             raise Bad("a caption in the scene isn't what the Studio writes")
+        if who not in guids:
+            who = ""   # (a Sim no longer in the scene: the bubble points at no one, and the scene still saves)
         out.append({"id": _text(c.get("id"), 16, r"[0-9a-f]{1,16}") or _bad("a caption has no ID"), "kind": kind,
-                    "text": _text(c.get("text"), 200, r"[^\x00-\x09\x0b-\x1f]*"), "x": _num(c.get("x", 0.5), 0, 1), "y": _num(c.get("y", 0.5), 0, 1),
+                    "text": _text(c.get("text"), 200, r"[^\x00-\x08\x0b-\x1f]*"), "x": _num(c.get("x", 0.5), 0, 1), "y": _num(c.get("y", 0.5), 0, 1),
                     "who": who})
     return out
 
@@ -1108,8 +1110,9 @@ class Scenes:
         hood = _text(hood, 200, r"[^\x00-\x1f]*")
         pid = self.save_picture(b64)["id"]
         with _lock:
+            old = next((k for k in self._kept() if k["id"] == pid), None)   # (the same picture kept again: its Sims together)
             kept = [k for k in self._kept() if k["id"] != pid]
-            kept.insert(0, {"id": pid, "guids": sorted(set(guids)), "hood": hood, "made": int(time.time())})
+            kept.insert(0, {"id": pid, "guids": sorted(set(guids) | set((old or {}).get("guids") or [])), "hood": hood, "made": int(time.time())})
             os.makedirs(self.root, exist_ok=True)
             safefile.write_json(self._kept_path(), kept[:self.MAX_KEPT])
         return {"id": pid}
