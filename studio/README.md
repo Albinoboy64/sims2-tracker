@@ -16,6 +16,15 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.11** (step 7, quick poses, dances and moves; source 1, the game's own): a section for the selected Sim with
+  Poses (Nightlife's photo booth: normal, goofy, romantic, vampire; the camera poses; Create-a-Sim's, a man's or a
+  woman's; dance practice), Dances (on the spot, goofy, rave, the slap dance, the fire dance) and Moves (cheering,
+  reactions), grouped, with a search box. Found once in the game's packages (`studio_server.MOVE_FAMILIES`, kept in
+  `<data>\studio\moves.json`; 385 animations, the adults' 150 or so offered at their age, children's where the game
+  has them, start, stop and teaching clips left out), named from the game's own names in plain words. Choosing one
+  plays it on the Sim (face3d.anim_frames on their own skeleton); Hold this moment keeps that pose (the skeleton at
+  that moment, face3d.pose_skeleton) as one step of Undo, to change by hand. Shared code unchanged. Not yet: the
+  two-Sim photo booth poses, carry poses, pose packs from Downloads, and the famous dances the game hasn't got.
 - **0.10** (step 6, own animations, E4 and G13): Animate shows a timeline under the picture (2 to 30 seconds).
   Pose here keeps the selected Sims' poses at that moment (each Sim's `keys` in the scene: every bone's turn and
   place, and where they stand; up to 30 a Sim and 200 a scene); moving along the timeline shows that moment, ready

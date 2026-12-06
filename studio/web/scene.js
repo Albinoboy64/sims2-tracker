@@ -63,7 +63,7 @@
     open: false, scene: null, id: "", saved: "", actors: [], items: [], sel: [], tool: "move",
     view: null, viewKey: "", stageN: 0, ids: new WeakMap(), done: [], undone: [], dirty: false, lastAuto: "",
     playing: null, err: "", busy: "", sheet: "", returnTo: null, expressions: null, timer: 0, closedAt: 0,
-    anim: false, time: 0,
+    anim: false, time: 0, moveTab: "poses", moveFind: "",
   };
   const blank = () => ({v: 1, name: "", hood: current, sims: [], items: [], camera: {yaw: 0, pitch: 0, zoom: 1, lift: 0, pan: [0, 0]},
                         backdrop: store.get("f3dBackdrop", "dark"), pair: "", couple: "", guide: "", grid: false, points: "main"});
@@ -1187,6 +1187,79 @@
     if (text) { box.innerHTML = progHtml(pct, text); $("#scEmpty") && ($("#scEmpty").hidden = true); }
   }
   // the whole window, once; then render() and sideAndTop() fill its parts
+  // ---------------------------------------------------------------- poses, dances and moves (step 7)
+  // The game's own animations for the selected Sim, from Studio's catalogue for their age and sex (studio_server
+  // MOVE_FAMILIES): choosing one plays it on them; "Hold this moment" keeps the pose they're in, to change by hand.
+  const MOVE_TABS = [["poses", "Poses"], ["dances", "Dances"], ["moves", "Moves"]];
+  const movesBy = new Map();
+  function movesOf(a) {
+    if (!a?.sim || isPet(a) || isKid(a) || !a.stage) return null;
+    const k = `${S.scene.hood}|${a.sim.guid}|${a.rec.age || ""}`;
+    if (!movesBy.has(k)) {
+      movesBy.set(k, null);
+      api(`/api/studio/moves/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json${a.rec.age ? "?age=" + encodeURIComponent(a.rec.age) : ""}`)
+        .then(r => { if (r?.moves?.length) { movesBy.set(k, r.moves); if (S.open) right(); } else movesBy.delete(k); }).catch(() => movesBy.delete(k));
+    }
+    return movesBy.get(k);
+  }
+  const moveQuery = (a, extra = "") => `/api/studio/move/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${a.rec.age ? "age=" + encodeURIComponent(a.rec.age) + "&" : ""}${extra}`;
+  async function playMove(i, key) {
+    stopPlay();
+    const a = act(i);
+    if (!a?.sk || !S.view || a.slot === undefined) return;
+    busy("Getting the animation ready", 40);
+    let got;
+    try { got = await api(moveQuery(a, "name=" + encodeURIComponent(key))); } catch (e) { got = {error: e.message}; }
+    busy("");
+    if (!got?.anim) { S.err = `Couldn't play that: ${(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+    if (act(i) !== a || !S.open) return;
+    const r = frameReader(got.anim), t0 = performance.now();
+    const me = S.playing = {who: [a], raf: 0, move: {key, i, ms: 0}};
+    place(); sideAndTop();
+    const tick = now => {
+      if (S.playing !== me || !S.open || !S.view || a.slot === undefined) return;
+      const at = ((now - t0) * r.fps / 1000) % r.frames, bones = r.bonesAt(at), face = r.faceAt(at);
+      if (face) S.view.express(face, a.slot);
+      S.view.poseActor(a.slot, bones);
+      a.shown = {bones, face};
+      me.move.ms = at * 1000 / r.fps;
+      const c = cam();
+      S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
+      me.raf = requestAnimationFrame(tick);
+    };
+    me.raf = requestAnimationFrame(tick);
+  }
+  // the moment it's at, as the Sim's own pose (one step of Undo), to change by hand from there
+  async function holdMove() {
+    const m = S.playing?.move;
+    if (!m) return;
+    const i = m.i, a = act(i);
+    stopPlay();
+    let got;
+    try { got = await api(moveQuery(a, `name=${encodeURIComponent(m.key)}&tick=${m.ms.toFixed(1)}`)); } catch (e) { got = {error: e.message}; }
+    if (!got?.studio) { S.err = `Couldn't keep that pose: ${(got?.error || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+    const sk = M.skeleton(got.studio);
+    if (act(i) !== a || !a.sk || sk.q.length !== a.sk.q.length) return;
+    await change(["s" + i], () => { a.sk.q = sk.q; a.sk.t = sk.t; simRec(i).hands = ""; });
+    posed(a); draw(); sideAndTop();
+  }
+  function movesHtml(a, dis) {
+    const list = movesOf(a);
+    if (!list) return a?.sim && !isPet(a) && !isKid(a) ? `<p class="hint">Reading the game's poses, dances and moves…</p>` : "";
+    const find = S.moveFind.trim().toLowerCase(), tab = S.moveTab;
+    const shown = list.filter(x => x[1] === tab && (!find || (x[2] + " " + x[3]).toLowerCase().includes(find)));
+    const groups = [...new Set(shown.map(x => x[2]))];
+    const playing = S.playing?.move;
+    return `<div class="sc-seg" role="group" aria-label="Poses, dances and moves">${MOVE_TABS.map(([k, t]) => `<button type="button" class="chip-btn${tab === k ? " on" : ""}" data-sc-movetab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}</div>`
+      + `<label class="sc-field"><span class="sr">Find</span><input type="search" id="scMoveFind" placeholder="Find…" value="${esc(S.moveFind)}" aria-label="Find a pose, dance or move"></label>`
+      + (shown.length ? `<select id="scMove" size="8" aria-label="${esc(MOVE_TABS.find(x => x[0] === tab)[1])}"${dis && !playing ? " disabled" : ""}>`
+        + groups.map(g => `<optgroup label="${esc(g)}">${shown.filter(x => x[2] === g).map(x => `<option value="${esc(x[0])}"${playing?.key === x[0] ? " selected" : ""}>${esc(x[3])}</option>`).join("")}</optgroup>`).join("") + `</select>`
+        : `<p class="hint">Nothing here matches.</p>`)
+      + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMoveHold"${playing ? "" : " disabled"} title="Keep the pose they're in now, to change by hand">Hold this moment</button>`
+      + `<button type="button" class="btn small" id="scMoveStop"${playing ? "" : " disabled"}>Stop</button></div>`
+      + `<p class="hint">The game's own animations; choosing one plays it.</p>`;
+  }
+
   // ---------------------------------------------------------------- own animations (step 6, E4)
   // Each Sim can have poses at points on a timeline (rec.keys: [{at: seconds, q, t: their skeleton's turns and
   // places, place}]); Scene moves smoothly between them (each bone turned the shorter way round, eased in and out of
@@ -1638,6 +1711,7 @@
           + (isPet(a) ? "" : `<button type="button" class="btn small" id="scMirrorL" title="Pose the right arm, hand and leg as the left ones"${dis || !a.sk ? " disabled" : ""}>Left to right</button>`
           + `<button type="button" class="btn small" id="scMirrorR" title="Pose the left arm, hand and leg as the right ones"${dis || !a.sk ? " disabled" : ""}>Right to left</button>`) + `</div>`
           + (isPet(a) ? "" : posesHtml(a, dis)) : "")
+        + (a.stage && !isPet(a) && !isKid(a) ? sec("moves", "Poses, dances and moves", movesHtml(a, dis), false) : "")
         + (isPet(a) ? sec("face", "Head", a.stage ? field("Look at", lookSel(r, dis)) : "") : "")
         + sec("face", "Face", !isPet(a) && a.stage && S.expressions && Object.keys(S.expressions).length ? field("Expression", `<select id="scExpr"${a.busy || playing ? " disabled" : ""}>`
             + F3D_EXPRESSIONS.filter(([k]) => !k || S.expressions[k]).map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${t}</option>`).join("") + `</select>`)
@@ -1837,6 +1911,7 @@
       }
       const add = t.closest("[data-sc-add]"); if (add) return addDialog(add.dataset.scAdd);
       if (t.closest("[data-sc-open-dlg]")) return openDialog();
+      const mt = t.closest("[data-sc-movetab]"); if (mt) { S.moveTab = mt.dataset.scMovetab; return right(); }
       const lay = t.closest("[data-sc-layout]"); if (lay) return arrange(lay.dataset.scLayout);
       const grp = t.closest("[data-sc-group]"), gp = grp && GROUP_POSES.find(g => g[0] === grp.dataset.scGroup);
       if (gp) return arrange(gp[2], gp[3]);
@@ -1859,6 +1934,7 @@
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 1 + Math.floor(Math.random() * 1e9); act(i).pending = null; await refresh(); }); sideAndTop(); },
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 0; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scRoom: () => roomDialog(),
+        scMoveHold: holdMove, scMoveStop: () => { stopPlay(); sideAndTop(); },
         scAnim: () => { S.anim = !S.anim; if (!S.anim && S.playing?.timeline) stopPlay(); sideAndTop(); onResize(); },
         scTPlay: () => (S.playing?.timeline ? stopPlay() : playTimeline()),
         scTKey: setKey, scTDrop: dropKey,
@@ -1899,6 +1975,7 @@
       const t = e.target, si = selSims();
       if (t.id === "scAddItem" && t.value) { const k = t.value; t.value = ""; return k === "+dining" ? addDiningSet() : addItem(k); }
       if (t.id === "scModel") return setModel(selItems()[0], t.value);
+      if (t.id === "scMove" && t.value) return playMove(si[0], t.value);
       if (t.id === "scTLen" || t.id === "scTLoop" || t.id === "scTAlive") {
         await change(["bg"], () => {
           const T = tl();
@@ -1982,6 +2059,11 @@
     el.addEventListener("input", e => {
       const t = e.target;
       if (t.id === "scTimeAt") return scrub(+t.value);
+      if (t.id === "scMoveFind") {   // (the list follows the search as it's typed; the box keeps its place)
+        S.moveFind = t.value; const at = t.selectionStart; right();
+        const box = $("#scMoveFind"); if (box) { box.focus(); try { box.setSelectionRange(at, at); } catch {} }
+        return;
+      }
       if (t.dataset.scJoint !== undefined) {   // (a joint's slider: its three angles from the start, kept within its range)
         const i = selSims()[0], a = act(i), n = S.joint, b = a?.sk?.at[n];
         if (b === undefined) return;

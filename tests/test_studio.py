@@ -228,6 +228,21 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(a_scene(timeline=bad))
 
+    def test_poses_dances_and_moves_named_plainly(self):
+        for rest, group, want in [("goofy-01", "Photo booth", "Goofy 1"), ("crazyarms-loopbreathe", "Camera poses", "Crazy arms"),
+                                  ("dif-posabodyroll", "Rave", "Hard: body roll"), ("confusedloopa", "Slap dance", "Confused a"),
+                                  ("03", "Create-a-Sim", "Pose 3"), ("loop2", "Fire dance", "Part 2"), ("", "Cheering", "Cheering"),
+                                  ("inplace-hipshift-armsup", "On the spot", "Hip shift arms up")]:
+            with self.subTest(rest=rest):
+                self.assertEqual(studio._move_label(rest, group), want)
+        clips = ["a-dance-shy-transatob", "a-react-cheer-start-standing", "a-camerapose-peace-stop", "a-firedance-learningsim-fail"]
+        self.assertTrue(all(studio._SKIP_CLIP.search(c) for c in clips), "a start, stop or teaching clip offered")
+        self.assertFalse(studio._SKIP_CLIP.search("a-dance-shy-loopstep"))
+        for menu, group, rx in studio.MOVE_FAMILIES:
+            with self.subTest(group=group):
+                self.assertIn(menu, ("poses", "dances", "moves"))
+                self.assertTrue(rx.startswith("a-"), "families are named by the adults' animations")
+
     def test_autosave(self):
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
         self.sc.autosave(a_scene())

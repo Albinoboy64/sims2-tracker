@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.10"
+VERSION = "0.11"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -420,6 +420,182 @@ def uses_for(planner, age, sex):
             if any(n in files for n in face3d.anim_names(pats, age, sex)) and use_pose(planner, age, sex, k)]
 
 
+# ---------------------------------------------------------------- poses, dances and moves (step 7)
+# The game's own animations, offered in three menus: each family a group, by the adults' names ("a-..."); a Sim of
+# another age gets their own age's copy where the game has one (face3d.anim_names: teens and elders the adults').
+# Loops and single poses only: the clips that start or stop one ("-start", "-stop", "-trans...") are left out.
+MOVE_FAMILIES = [("poses", "Photo booth", r"a-photobooth-pose-(.+)"), ("poses", "Camera poses", r"a-camerapose-(.+)"),
+                 ("poses", "Create-a-Sim", r"a-uipose-(.+)"), ("poses", "Dance practice", r"a-signatureidle-hobby-dance-practiceposes-?(.*)"),
+                 ("dances", "On the spot", r"a-dance-(?:inplace-)?(.+)"), ("dances", "Goofy", r"a-solodance-goofy-(.+)"),
+                 ("dances", "Rave", r"a-solodance-rave-(.+)"), ("dances", "Slap dance", r"a-slapdance-?(.*)"),
+                 ("dances", "Fire dance", r"a-firedance-perform-sim-(.+)"),
+                 ("moves", "Cheering", r"a-react-cheer-(.+)-standing"), ("moves", "Reactions", r"a-react-(?!cheer)(.+)-standing(?:fullbody)?")]
+_SKIP_CLIP = re.compile(r"-(start|stop)\b|-trans|-(start|stop)\d|beg-pos|tile2tile|-turn-|learningsim|-teach")
+MOVES_FORMAT = 1
+
+
+def _move_files(planner):
+    """{animation name: (package, offset, size, compressed)} of every animation in MOVE_FAMILIES, at any age letter,
+    found once in the same packages as face3d's body poses and kept in <data>/studio/moves.json (as _use_files)."""
+    cache = _cache(planner)
+    if "_moves" in cache:
+        return cache["_moves"]
+    import face3d
+    rx = re.compile("|".join("(?:%s)" % f[2].replace("a-", "[pctae]-", 1) for f in MOVE_FAMILIES))
+    idx = planner.install.idx
+    pkgs = [p for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))] if re.match(r"(sims0|objects\d)", os.path.basename(p).lower())]
+    sig = [MOVES_FORMAT, hashlib.sha256(rx.pattern.encode()).hexdigest()[:16], face3d.Install._sig(pkgs)]
+    obj = getattr(planner, "objects_file", None)
+    path = os.path.join(os.path.dirname(obj), "studio", "moves.json") if obj else None
+    try:
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+        if isinstance(saved, dict) and saved.get("sig") == sig and isinstance(saved.get("index"), dict):
+            out = {}
+            for n, v in saved["index"].items():
+                if (not isinstance(n, str) or not rx.fullmatch(n[:-5]) or not isinstance(v, list) or len(v) != 4
+                        or not all(type(x) is int for x in v[:3]) or not 0 <= v[0] < len(pkgs) or v[1] < 0 or not 0 < v[2] <= 1 << 22):
+                    raise ValueError("bad entry")
+                out[n] = (pkgs[v[0]], *v[1:])
+            cache["_moves"] = out
+            return out
+    except (OSError, TypeError, ValueError, AttributeError):
+        pass
+    out, whole = {}, True
+    for p in pkgs:
+        try:
+            with safefile.open_shared(p) as fh:
+                total = os.fstat(fh.fileno()).st_size
+                for t, g, i, i2, off, size, comp in face3d._package_index(p):
+                    if t != face3d.T_ANIM or size > 1 << 22:
+                        continue
+                    name = face3d._sgname(face3d._read_from(fh, off, size, comp, limit=200, total=total))
+                    if name and name.endswith("_anim") and rx.fullmatch(name[:-5]):
+                        out.setdefault(name, (p, off, size, comp))
+        except (OSError, ValueError, struct.error):
+            whole = False
+            continue
+    cache["_moves"] = out
+    if path and whole:
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            at = {p: k for k, p in enumerate(pkgs)}
+            safefile.write_json(path, {"sig": sig, "index": {n: [at[v[0]]] + list(v[1:]) for n, v in out.items()}})
+        except OSError:
+            pass
+    return out
+
+
+# Movement names: whole tokens put in plain words, then the rest split from a list of movement words (longest
+# first; a stretch not on it stays whole). The game's spelling slips ("breatehloop", "morrocan") are its own.
+MOVE_TOKENS = {"loopbreathe": "", "breatheloop": "", "breatehloop": "", "breathe": "", "loop": "", "inplace": "", "standingfullbody": "",
+               "fullbody": "", "beg": "easy", "med": "medium", "dif": "hard", "layonfloor": "lying on the floor",
+               "sitcrossleg": "sitting cross-legged", "rawkon": "rock on", "mooseears": "moose ears", "crazyarms": "crazy arms",
+               "normal": "normal", "goofy": "goofy", "romantic": "romantic", "vampire": "vampire", "werewolf": "werewolf",
+               "transatob": "", "transbtoa": "", "trans": "", "armswingdance": "arm swing", "werewolf": "werewolf", "hipshift": "hip shift"}
+MOVE_WORDS = sorted(set("""arm arms body bounce booty clap confused cross crazy double down ears fall fist floor flow foot hand hands
+head hip hop kick lay lean leg legs moose muscle peace point pointy pump punch rock roll shake shift shoulder shoulders side
+sit slide spin step sway swing touch turn twist up weight woohoo base bob high low medium catcall raspberry thumbs sob wail
+admire annoyed sigh drop cry boo whistle wolf swoon languish hey you clear throat half above center dance hula slap
+confusion embarrassed giggle laugh point scratch sniff stretch yawn angry happy sad shocked surprised hello wave wink
+aspiration romance fist pump air guitar hips pose werewolf""".split()), key=len, reverse=True)
+
+
+def _move_words(tok):
+    out, i, odd = [], 0, ""
+    while i < len(tok):
+        w = next((w for w in MOVE_WORDS if tok.startswith(w, i)), None)
+        if w:
+            if odd:
+                out.append(odd); odd = ""
+            out.append(w); i += len(w)
+        elif tok[i].isdigit():
+            if odd:
+                out.append(odd); odd = ""
+            j = i
+            while j < len(tok) and tok[j].isdigit():
+                j += 1
+            out.append(str(int(tok[i:j]))); i = j
+        else:
+            odd += tok[i]; i += 1
+    if odd:
+        out.append(odd)
+    return " ".join(out)
+
+
+def _move_label(rest, group):
+    """'goofy-01' -> 'Goofy 1', 'dif-posabodyroll' -> 'Hard: body roll': the game's name in plain words."""
+    out = []
+    for tok in re.split(r"[-_]+", rest or ""):
+        tok = MOVE_TOKENS.get(tok, tok)
+        if re.fullmatch(r"pos[abc].+", tok):   # (a rave move's starting position)
+            tok = tok[4:]
+        if tok.startswith("loop") and len(tok) > 4:
+            tok = tok[4:]
+        tok = re.sub(r"(?<=.)loop([a-d])$", r" \1", tok)   # ("confusedloopa": the slap dance's confused part A)
+        tok = tok.replace("bdance", "breakdance ")
+        if tok:
+            out.append(tok if " " in tok else _move_words(tok))
+    text = " ".join(out).strip()
+    if re.fullmatch(r"\d+", text):
+        text = ("pose " if group == "Create-a-Sim" else "part ") + text
+    if group == "Rave" and text.split(" ", 1)[0] in ("easy", "medium", "hard") and " " in text:
+        text = text.replace(" ", ": ", 1)
+    return text[:1].upper() + text[1:] if text else group
+
+
+def moves_for(planner, age, sex):
+    """[[name ("{a}-..."), menu, group, label], ...] of MOVE_FAMILIES this age and sex has an animation for."""
+    import face3d
+    with _USE_LOCK:
+        files = _move_files(planner)
+    out, seen = [], set()
+    for n in sorted(files):
+        base = n[:-5]
+        if not n.startswith("a-") or _SKIP_CLIP.search(base):
+            continue
+        for menu, group, rx in MOVE_FAMILIES:
+            m = re.fullmatch(rx, base)
+            if not m:
+                continue
+            if group == "Create-a-Sim" and not re.match(r"[%s]" % sex, m.group(1) or ""):
+                break   # (Create-a-Sim's poses are a man's or a woman's)
+            key = "{a}" + base[1:]
+            if key not in seen and any(x in files for x in face3d.anim_names([key], age, sex)):
+                seen.add(key)
+                out.append([key, menu, group, _move_label(m.group(1) if group != "Create-a-Sim" else m.group(1)[1:], group)])
+            break
+    return out
+
+
+def move_anim(planner, age, sex, key, tick=None):
+    """The Sim's own skeleton playing one of moves_for's animations: {"anim": face3d.anim_frames, "ticks"} or, with
+    tick (milliseconds), {"studio": the skeleton at that moment (face3d.studio_json)}; None if it can't be had."""
+    import face3d
+    skn = face3d.SKELETONS.get(age)
+    sk = planner._body_res(skn, face3d.read_skeleton) if skn and age != 5 else None
+    with _USE_LOCK:
+        files = _move_files(planner)
+    for name in face3d.anim_names([key], age, sex) if sk else []:
+        loc = files.get(name)
+        if not loc:
+            continue
+        try:
+            an = face3d.read_anim(face3d.read_res(*loc))
+            k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
+            if not k:
+                continue
+            an = face3d.scaled_anim(an, k)
+            if tick is None:
+                return {"anim": face3d.anim_frames(sk, an), "ticks": an["ticks"]}
+            local = {}
+            face3d.pose_skeleton(sk, an, max(0.0, min(float(an["ticks"]), tick)), None, local)
+            return {"studio": face3d.studio_json(sk, local)}
+        except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError, struct.error):
+            continue
+    return None
+
+
 # ---------------------------------------------------------------- any life stage (G5)
 # A Sim drawn at another life stage than their own: the game keeps every Sim's face shapes for every age (in their
 # character file, read by face3d.Planner._shape) and the face textures saved for each age. face3d.Planner.sim_face
@@ -482,8 +658,16 @@ def sim_use(h, what, hood_key, guid, qs):
     age = AGES.get(want) if want else own
     sex = {"Female": "f", "Male": "m"}.get(sim.get("gender"))
     if age is None or sex is None:
-        return h._send(200, {"uses": []} if what == "uses" else {"error": "This Sim can't be posed like that."})
+        return h._send(200, {"uses": []} if what == "uses" else {"moves": []} if what == "moves" else {"error": "This Sim can't be posed like that."})
     try:
+        if what == "moves":
+            return h._send(200, {"moves": moves_for(planner, age, sex)})
+        if what == "move":
+            key, tick = qs.get("name", [""])[0], qs.get("tick", [""])[0]
+            if key not in {x[0] for x in moves_for(planner, age, sex)} or not re.fullmatch(r"(\d{1,6}(\.\d{1,3})?)?", tick):
+                return h._send(400, {"error": "bad request"})
+            got = move_anim(planner, age, sex, key, float(tick) if tick else None)
+            return h._send(200, got or {"error": "The game's animation for that couldn't be read."})
         if what == "uses":
             return h._send(200, {"uses": uses_for(planner, age, sex)})
         key = qs.get("use", [""])[0]
@@ -954,6 +1138,8 @@ WHATS_NEW = [
              "Show the child at any age, every age side by side, or roll another child without moving anyone else."]],
     ["0.10", ["Animate: give Sims poses at moments on a timeline and Scene moves them smoothly from one to the next.",
               "Play it once or round and round, with Sims breathing and blinking, or record it as a video."]],
+    ["0.11", ["Poses, dances and moves: the game's own, from the photo booth and Create-a-Sim to rave dancing and cheering.",
+              "Choose one to play it, then Hold this moment to keep that pose and change it by hand."]],
 ]
 
 
@@ -973,7 +1159,7 @@ def handle_get(h, path, qs):
     m = re.fullmatch(r"/api/studio/sim/([^/]{1,80})/([0-9a-fA-F]{1,16})[.]json", path)
     if m:
         return sim_at_age(h, m.group(1), m.group(2), qs)
-    m = re.fullmatch(r"/api/studio/(uses|use)/([^/]{1,80})/([0-9a-fA-F]{1,16})[.]json", path)
+    m = re.fullmatch(r"/api/studio/(uses|use|moves|move)/([^/]{1,80})/([0-9a-fA-F]{1,16})[.]json", path)
     if m:
         return sim_use(h, m.group(1), m.group(2), m.group(3), qs)
     try:
