@@ -132,6 +132,8 @@ once they exist.
 
 - Hands on furniture are ours (see 0.8): where the game holds a hand to the piece, Studio rests it on the Sim's own
   body instead; things held (a bowl, knitting needles) aren't drawn yet.
+- Children's poses on furniture (their own "c2o-..." animations) aren't moved onto the seat as adults' are (the
+  game's plain sitting pose Studio measures against is an adult's): to check how they sit.
 
 - A ghost's cause of death is chosen by hand: the game keeps it on the Sim's grave, which the tracker doesn't read.
 - Couple portrait poses (Arm round the shoulder and the rest) look the same as in the tracker's photo studio, where

@@ -273,9 +273,14 @@ def _rest_hands(sk, an, tick, local, holds):
     if not need or not all(n in W for n in ("l_thigh", "r_thigh", "l_calf", "r_calf", "spine0", "head")):
         return
     unit = lambda v: (lambda n: [c / n for c in v])(math.sqrt(sum(c * c for c in v)) or 1.0)
-    lr = unit([a - b for a, b in zip(W["l_thigh"][1], W["r_thigh"][1])])   # (towards the Sim's left)
-    up = [0.0, 0.0, 1.0]
-    fwd = unit([up[1] * lr[2] - up[2] * lr[1], up[2] * lr[0] - up[0] * lr[2], up[0] * lr[1] - up[1] * lr[0]])
+    # the body's own directions, from its bones (so lying down works too): its left (in these skeletons the Sim
+    # faces +y with its left at -x), up its back, and the way its front faces
+    lr = unit([a - b for a, b in zip(W["l_thigh"][1], W["r_thigh"][1])])
+    back = unit([a - b for a, b in zip(W["spine2"][1] if "spine2" in W else W["head"][1], W["pelvis"][1] if "pelvis" in W else W["spine0"][1])])
+    cross = lambda a, b: [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    fwd = unit(cross(lr, back))
+    # "up" from the lap: the sky when sitting up, the way the front faces when lying down
+    up = [0.0, 0.0, 1.0] if abs(back[2]) >= 0.5 else fwd
     at = lambda p, *moves: [p[k] + sum(m * d[k] for m, d in moves) for k in range(3)]
     knee = lambda s, f: [a + f * (b - a) for a, b in zip(W[s + "_thigh"][1], W[s + "_calf"][1])]
     for s, hold in zip("lr", holds):
@@ -288,15 +293,18 @@ def _rest_hands(sk, an, tick, local, holds):
             mid = [(a + b) / 2 for a, b in zip(knee("l", 0.6), knee("r", 0.6))]
             goal = at(mid, (0.14, up), (0.05, fwd), (0.05 * side, lr))
         elif hold == "head":
-            goal = at(W["head"][1], (-0.1, fwd), (0.02, up), (0.08 * side, lr))
+            goal = at(W["head"][1], (-0.1, fwd), (0.02, back), (0.08 * side, lr))
         else:   # "belly"
-            goal = at(W["spine0"][1], (0.16, fwd), (0.03, up), (0.07 * side, lr))
+            goal = at(W["spine0"][1], (0.16, fwd), (0.03, back), (0.07 * side, lr))
         sh = W[s + "_upperarm"][1]
-        pole = at(sh, (0.35 * side, lr), (-0.3, fwd), (-0.25, up))
+        pole = at(sh, (0.35 * side, lr), (-0.3, fwd), (-0.25, back))
         F._two_bone(sk, local, W, s + "_upperarm", s + "_forearm", s + "_hand", goal, pole, W[s + "_hand"][0])
         local[s + "_hand"] = ((0.0, 0.0, 0.0, 1.0), local[s + "_hand"][1])   # (the wrist straight)
         W = F._skeleton_world(sk, local)
 USES_FORMAT = 1   # (raise when what the saved index keeps changes)
+
+
+_USE_LOCK = threading.Lock()   # (one Sim's pose worked out at a time: two requests at once never see a half-made one)
 
 
 def _use_files(planner):
@@ -319,14 +327,15 @@ def _use_files(planner):
         if isinstance(saved, dict) and saved.get("sig") == sig and isinstance(saved.get("index"), dict):
             out = {}
             for n, v in saved["index"].items():
-                if n not in want or not isinstance(v, list) or len(v) != 4 or type(v[0]) is not int or not 0 <= v[0] < len(pkgs):
+                if (n not in want or not isinstance(v, list) or len(v) != 4 or not all(type(x) is int for x in v[:3])
+                        or not 0 <= v[0] < len(pkgs) or v[1] < 0 or not 0 < v[2] <= 1 << 21):
                     raise ValueError("bad entry")
                 out[n] = (pkgs[v[0]], *v[1:])
             cache["_anims"] = out
             return out
     except (OSError, TypeError, ValueError, AttributeError):
         pass
-    out = {}
+    out, whole = {}, True
     for p in pkgs:
         try:
             with safefile.open_shared(p) as fh:
@@ -338,9 +347,10 @@ def _use_files(planner):
                     if name in want:
                         out.setdefault(name, (p, off, size, comp))
         except (OSError, ValueError, struct.error):
+            whole = False   # (a package that couldn't be read now: the index isn't saved, so it's read again next time)
             continue
     cache["_anims"] = out
-    if path:
+    if path and whole:
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             at = {p: k for k, p in enumerate(pkgs)}
@@ -357,6 +367,12 @@ def use_pose(planner, age, sex, key):
     entry = next((u for u in USES if u[0] == key), None)
     if not entry or age not in face3d.SKELETONS or age == 5 or sex not in ("f", "m"):
         return None
+    with _USE_LOCK:
+        return _use_pose(planner, age, sex, key, entry)
+
+
+def _use_pose(planner, age, sex, key, entry):
+    import face3d
     cache = _cache(planner).setdefault("_uses", {})
     ck = (age, sex, key)
     if ck in cache:
@@ -388,7 +404,7 @@ def use_pose(planner, age, sex, key):
                     want, got = face3d._skeleton_world(sk, bl)["pelvis"][1], face3d._skeleton_world(sk, local)["pelvis"][1]
                     q, t = local["root_trans"]
                     local["root_trans"] = (q, [t[0] + want[0] - got[0], t[1] + want[1] - got[1], t[2]])
-        except (OSError, ValueError, KeyError, ZeroDivisionError, struct.error):
+        except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError, struct.error):
             continue
         cache[ck] = {"studio": face3d.studio_json(sk, local), "use": entry[2], "key": key}
         break
@@ -397,7 +413,8 @@ def use_pose(planner, age, sex, key):
 
 def uses_for(planner, age, sex):
     """[[key, label, use], ...] of USES the game has an animation for at this age and sex."""
-    files = _use_files(planner)
+    with _USE_LOCK:
+        files = _use_files(planner)
     import face3d
     return [[k, lab, use] for k, lab, use, pats, _ in USES
             if any(n in files for n in face3d.anim_names(pats, age, sex)) and use_pose(planner, age, sex, k)]

@@ -241,9 +241,13 @@
       let start = got.face.studio;
       if (useKey) {
         const uk = `${S.scene.hood}|${a.sim.guid}|${r.age || ""}|${useKey}`;
-        const u = useCache.get(uk) || await api(`/api/studio/use/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?use=${encodeURIComponent(useKey)}${r.age ? "&age=" + encodeURIComponent(r.age) : ""}`);
-        if (u?.error || !u?.studio) throw new Error(u?.error || "that pose couldn't be read");
-        useCache.set(uk, u); start = u.studio;
+        let u = useCache.get(uk);
+        try { u ||= await api(`/api/studio/use/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?use=${encodeURIComponent(useKey)}${r.age ? "&age=" + encodeURIComponent(r.age) : ""}`); } catch (e) { u = {error: e.message}; }
+        if (u?.studio) { useCache.set(uk, u); start = u.studio; }
+        else {   // (a pose this game or age hasn't got: they stand instead, and are still drawn)
+          S.err = `Couldn't use that pose for ${a.sim.first || r.name || "this Sim"}: ${(u?.error || "it couldn't be read").replace(/\.$/, "")}. Try again with another pose.`;
+          r.stance = ""; r.seat = null; a.pending = null;
+        }
       }
       a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       applyPending(a);
@@ -1247,7 +1251,7 @@
   }
   // whether the Sim would topple: their middle (an average of their main joints) outside their feet, standing only
   function balanceHint(a) {
-    if (!a.sk || isPet(a) || a.rec.seat || /^(o-|c-)/.test(a.rec.stance || "")) return "";
+    if (!a.sk || isPet(a) || a.rec.seat || /^(o-|c-|u-)/.test(a.rec.stance || "")) return "";
     const W = M.world(a.sk), at = b => W[a.sk.at[b]]?.t;
     const lf = at("l_foot"), rf = at("r_foot"), mid = ["pelvis", "spine1", "spine2", "neck", "head"].map(at).filter(Boolean);
     if (!lf || !rf || !mid.length) return "";
@@ -1326,7 +1330,8 @@
       let n = 0;
       for (const [i, [x, y]] of out) {
         const r = simRec(i);
-        r.seat = null; if (/^(o-|c-)/.test(r.stance || "")) { r.stance = ""; r.with = ""; }
+        const sat = !!r.seat;   // (a pose on furniture ends with the seat: they stand in the line-up)
+        r.seat = null; if (/^(o-|c-)/.test(r.stance || "") || (sat && /^u-/.test(r.stance || ""))) { r.stance = ""; r.with = ""; act(i).pending = null; }
         Object.assign(r.place, {x: mid[0] + c * x - sn * y, y: mid[1] + sn * x + c * y, turn: face});
         if (!poses) continue;
         // each Sim the first pose on the list their age has, taking turns along a row so a group isn't all alike
@@ -1366,7 +1371,7 @@
       const i = si[0], a = act(i), r = simRec(i), dis = a.busy || playing || r.locked;
       const uses = usesOf(a), standUses = uses.filter(u => !u[2]);
       // (Studio's "Relaxing in bed" has the hands resting; the photo studio's own has them straight out)
-      const own = (a.stage?.object_poses || []).filter(p => !(p[0] === "o-relax" && uses.some(u => u[0] === "u-relax")));
+      const own = (a.stage?.object_poses || []).filter(p => !(p[0] === "o-relax" && r.stance !== "o-relax" && uses.some(u => u[0] === "u-relax")));
       const seats = S.items.flatMap((it, k) => [...own, ...uses].filter(p => p[2] && p[2] === it.use && !it.rec.hidden)
         .flatMap(([pk, pt]) => ALONG.has(pk)   // (lying along a sofa: once, from its middle seat; not on an armchair)
           ? (["sofa", "loveseat"].includes(it.key) && it.slots.length ? [[`${k}|${pk}|${Math.floor((it.slots.length - 1) / 2)}`, pt, k]] : [])
