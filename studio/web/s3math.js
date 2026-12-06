@@ -67,6 +67,79 @@
   };
   const wrap = a => { const t = (a + Math.PI) % (2 * Math.PI); return (t < 0 ? t + 2 * Math.PI : t) - Math.PI; };
 
+  // ---- joint limits (step 3). Ours, not the game's: common human range-of-motion figures, measured from the body
+  // pose's own start (the game's stance). [cone, twist]: how far (degrees) a bone may swing away from its start and
+  // twist about its own length either way; {hinge: [min, max]}: elbows and knees, which bend about their own x axis
+  // only and are straight at 0 (as face3d._two_bone and reach() bend them).
+  const LIMITS = {spine0: [30, 20], spine1: [30, 20], spine2: [30, 20], neck: [45, 50], head: [40, 40],
+    clavicle: [20, 10], upperarm: [150, 90], forearm: {hinge: [0, 150]}, wrist: [30, 80], hand: [70, 30],
+    thigh: [110, 45], calf: {hinge: [0, 150]}, foot: [45, 20], toe: [40, 5],
+    thumb0: [60, 20], thumb1: [80, 10], thumb2: [80, 10], index0: [90, 15], index1: [100, 5], mid0: [90, 15], mid1: [100, 5],
+    pinky0: [90, 15], pinky1: [100, 5]};
+  const limitOf = name => LIMITS[String(name).replace(/^[lr]_/, "")];
+  const qnorm = q => { const n = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return q.map(c => c / n); };
+  const angleOf = q => 2 * Math.acos(Math.min(1, Math.abs(q[3])));
+  // a turn scaled down to at most `max` radians (keeping its axis)
+  const capTurn = (q, max) => {
+    const a = angleOf(q);
+    if (a <= max) return q;
+    const s = q[3] < 0 ? -1 : 1, v = [q[0] * s, q[1] * s, q[2] * s], n = Math.hypot(...v) || 1;
+    return axisQ([v[0] / n, v[1] / n, v[2] / n], max);
+  };
+  // a bone's own length (towards its first child that has one), in its own frame; [0, 1, 0] at the tips
+  const axisOf = (sk, i) => {
+    for (let k = 0; k < sk.parent.length; k++) if (sk.parent[k] === i && len(sk.t[k]) > 1e-4) return unit(sk.t[k]);
+    return [0, 1, 0];
+  };
+  // one bone back within its limit; true if it had to move
+  function clampBone(sk, start, i) {
+    const lim = limitOf(sk.names[i]);
+    if (!lim) return false;
+    const q = sk.q[i], q0 = start.q[i];
+    if (Math.abs(q[0] - q0[0]) + Math.abs(q[1] - q0[1]) + Math.abs(q[2] - q0[2]) + Math.abs(q[3] - q0[3]) < 1e-7) return false;   // (untouched)
+    if (lim.hinge) {
+      const ang = 2 * Math.atan2(q[0] * (q[3] < 0 ? -1 : 1), Math.abs(q[3])), lo = lim.hinge[0] * deg, hi = lim.hinge[1] * deg;
+      const off = Math.hypot(q[1], q[2]) > 1e-4;
+      if (ang >= lo - 1e-6 && ang <= hi + 1e-6 && !off) return false;
+      sk.q[i] = axisQ([1, 0, 0], Math.max(lo, Math.min(hi, ang)));
+      return true;
+    }
+    const d = qmul(conj(q0), q), a = axisOf(sk, i), p = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+    let twist = qnorm([a[0] * p, a[1] * p, a[2] * p, d[3]]);
+    if (!isFinite(twist[3])) twist = [0, 0, 0, 1];
+    let swing = qmul(d, conj(twist));
+    const tw = 2 * Math.atan2(twist[0] * a[0] + twist[1] * a[1] + twist[2] * a[2], twist[3]);
+    const twMax = lim[1] * deg, wrapTw = Math.atan2(Math.sin(tw), Math.cos(tw));
+    const sw2 = capTurn(swing, lim[0] * deg), tw2 = Math.max(-twMax, Math.min(twMax, wrapTw));
+    if (sw2 === swing && tw2 === wrapTw) return false;
+    sk.q[i] = qnorm(qmul(q0, qmul(sw2, axisQ(a, tw2))));
+    return true;
+  }
+  // every limited bone back within its limit (after a drag, a slider or a pose); how many had to move
+  const clampPose = (sk, start) => { let n = 0; for (let i = 0; i < sk.q.length; i++) if (clampBone(sk, start, i)) n++; return n; };
+  // a turn as three angles (radians) about the bone's own x, y and z, applied in that order, and back again
+  const toAngles = q => {
+    const [x, y, z, w] = q;
+    const ax = Math.atan2(2 * (w * x - y * z), 1 - 2 * (x * x + y * y));
+    const ay = Math.asin(Math.max(-1, Math.min(1, 2 * (w * y + x * z))));
+    const az = Math.atan2(2 * (w * z - x * y), 1 - 2 * (y * y + z * z));
+    return [ax, ay, az];
+  };
+  const fromAngles = ([ax, ay, az]) => qmul(qmul(axisQ([1, 0, 0], ax), axisQ([0, 1, 0], ay)), axisQ([0, 0, 1], az));
+  // one side's arm, hand and leg posed as the other side's, mirrored across the Sim's middle (their x is to their
+  // right, so a turn's y and z change sign): each bone's change from the start, in the Sim's own space
+  const MIRRORED = ["clavicle", "upperarm", "forearm", "wrist", "hand", "thumb0", "thumb1", "thumb2", "index0", "index1",
+                    "mid0", "mid1", "pinky0", "pinky1", "thigh", "calf", "foot", "toe"];
+  function mirror(sk, start, from) {
+    const to = from === "l" ? "r" : "l", Ws = world(start);
+    for (const b of MIRRORED) {
+      const i = sk.at[from + "_" + b], j = sk.at[to + "_" + b];
+      if (i === undefined || j === undefined) continue;
+      const W = world(sk), D = qmul(W[i].q, conj(Ws[i].q));
+      keepTurn(sk, j, qnorm(qmul([D[0], -D[1], -D[2], D[3]], Ws[j].q)));
+    }
+  }
+
   // ---- its own tests
   const near = (a, b, e = 1e-6) => (Array.isArray(a) ? a.every((c, i) => Math.abs(c - b[i]) < e) : Math.abs(a - b) < e);
   function check() {
@@ -96,8 +169,29 @@
     t(len(world(arm)[3].t) <= 0.6 + 1e-6, "a point out of reach: as far as the arm goes");
     const cp = copySk(arm); cp.q[1][0] = 9;
     t(arm.q[1][0] !== 9, "a copied skeleton is its own");
+    // limits: an elbow can't bend past 150 degrees or backwards; a head can't turn past 40
+    const body = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["l_forearm", 0, 1, 0, 0, 0, 1, 0, 0, 0], ["l_wrist", 1, 2, 0, 0, 0, 1, 0, 0.25, 0],
+                           ["head", 0, 3, 0, 0, 0, 1, 0, 0, 0.5], ["head_top", 3, -1, 0, 0, 0, 1, 0, 0, 0.2]]);
+    const start = copySk(body);
+    body.q[1] = axisQ([1, 0, 0], 170 * deg); clampPose(body, start);
+    t(near(2 * Math.atan2(body.q[1][0], body.q[1][3]), 150 * deg, 1e-6), "an elbow stops at 150 degrees");
+    body.q[1] = axisQ([1, 0, 0], -30 * deg); clampPose(body, start);
+    t(near(body.q[1], [0, 0, 0, 1], 1e-6), "an elbow doesn't bend backwards");
+    body.q[3] = axisQ([1, 0, 0], 80 * deg); clampPose(body, start);
+    t(near(angleOf(body.q[3]), 40 * deg, 1e-6), "a head nods no more than 40 degrees");
+    body.q[3] = axisQ([0, 0, 1], 70 * deg); clampPose(body, start);   // (its length is z: a turn about z is a twist)
+    t(near(angleOf(body.q[3]), 40 * deg, 1e-6), "a head turns no more than 40 degrees");
+    body.q[3] = axisQ([1, 0, 0], 20 * deg); t(clampPose(body, start) === 0, "a turn within the limit isn't changed");
+    for (const v of [[0.3, -0.7, 1.1], [-2, 0.4, 0.2], [0, 0, 0]]) t(near(toAngles(fromAngles(v)), v, 1e-9), "three angles and back");
+    // mirroring: a left arm raised gives a right arm raised the same way on the other side
+    const two = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["l_upperarm", 0, 1, 0, 0, 0, 1, -0.2, 0, 1.4], ["r_upperarm", 0, 2, 0, 0, 0, 1, 0.2, 0, 1.4],
+                          ["l_forearm", 1, 3, 0, 0, 0, 1, 0, 0, -0.3], ["r_forearm", 2, 4, 0, 0, 0, 1, 0, 0, -0.3]]);
+    const two0 = copySk(two);
+    two.q[1] = axisQ([0, 1, 0], -60 * deg); mirror(two, two0, "l");
+    const Wm = world(two);
+    t(near(Wm[4].t, [-Wm[3].t[0], Wm[3].t[1], Wm[3].t[2]], 1e-6), "a mirrored arm reaches the mirrored place");
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
-               turnWorld, keepTurn, reach, wrap, check};
+               turnWorld, keepTurn, reach, wrap, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, mirror, MIRRORED, check};
 })();

@@ -112,6 +112,32 @@ class SceneFiles(TempCase):
         with self.assertRaises(studio.Bad):
             self.sc.get("fedcba9876543210")
 
+    def test_saved_poses(self):
+        pose = {"name": "Wave", "bones": ["root", "l_hand"], "pose": {"q": [[0, 0, 0, 1], [0.1, 0, 0, 0.99]], "t": [[0, 0, 0], [0, 0.3, 0]]}}
+        r = self.sc.save_pose(pose)
+        self.assertEqual([(p["name"], p["bones"]) for p in self.sc.poses()["poses"]], [("Wave", ["root", "l_hand"])])
+        for bad in ({**pose, "name": " "}, {**pose, "bones": ["root"]}, {**pose, "bones": ["root", "<b>"]}, {**pose, "extra": 1}, None, []):
+            with self.subTest(bad=str(bad)[:60]):
+                with self.assertRaises(studio.Bad):
+                    self.sc.save_pose(bad)
+        self.assertEqual(self.sc.delete_pose(r["id"])["pose"]["name"], "Wave")
+        self.assertEqual(self.sc.poses()["poses"], [])
+        with self.assertRaises(studio.Bad):
+            self.sc.delete_pose(r["id"])
+
+    def test_step_3_settings_in_a_scene(self):
+        sc = a_scene(light="sunset", free=True)
+        sc["sims"][0].update(outfit="formal", oseed=12345, face={"r_brow": 0.5, "l_brow": -0.25}, look="camera")
+        sc["sims"][1].update(look="0000a001")
+        got = studio.check_scene(sc)
+        self.assertEqual((got["light"], got["free"], got["sims"][0]["face"], got["sims"][1]["look"]), ("sunset", True, {"r_brow": 0.5, "l_brow": -0.25}, "0000a001"))
+        for bad in ({"face": {"r_brow": 2}}, {"face": {"a b": 0}}, {"face": [1]}, {"oseed": -1}, {"oseed": True}, {"look": "the camera"}):
+            with self.subTest(bad=bad):
+                sc2 = a_scene()
+                sc2["sims"][0].update(bad)
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
+
     def test_autosave(self):
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
         self.sc.autosave(a_scene())

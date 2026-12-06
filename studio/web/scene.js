@@ -22,7 +22,21 @@
            ["l_calf", "Knee: drag sideways to swing it"], ["r_calf", "Knee: drag sideways to swing it"]],
     fingers: ["l", "r"].flatMap(s => [[s + "_thumb2", "Thumb: drag down to curl, sideways to swing"], [s + "_index1", "Index finger: drag down to curl, sideways to spread"],
            [s + "_mid1", "Middle and ring fingers: drag down to curl, sideways to spread"], [s + "_pinky1", "Little finger: drag down to curl, sideways to spread"]])};
-  const POINTS = [["main", "Head, hands and feet"], ["body", "Whole body"], ["fingers", "Fingers"]];
+  const POINTS = [["main", "Head, hands and feet"], ["body", "Whole body"], ["fingers", "Fingers"], ["joints", "Joints"]];
+  // (step 3) every joint that can be turned on its own, in plain words, with its handle's place
+  const JOINTS = [["neck", "Neck"], ["head", "Head"], ["spine0", "Lower back"], ["spine1", "Middle of the back"], ["spine2", "Upper back"],
+    ...["l", "r"].flatMap(s => { const side = s === "l" ? "Left" : "Right"; return [[s + "_clavicle", `${side} collarbone`], [s + "_upperarm", `${side} shoulder`],
+      [s + "_forearm", `${side} elbow`], [s + "_wrist", `${side} forearm twist`], [s + "_hand", `${side} wrist`], [s + "_thigh", `${side} hip`], [s + "_calf", `${side} knee`],
+      [s + "_foot", `${side} ankle`], [s + "_toe", `${side} toes`]]; })];
+  const JOINT_NAME = Object.fromEntries(JOINTS);
+  // the face's blend shapes as sliders (the same shapes the game's expressions set; -1 to 1 each way)
+  const FACE_SLIDERS = [["brow", "Brows", ["l_brow", "r_brow"]], ["eye", "Eyelids", ["l_eye", "r_eye"]], ["corner", "Mouth corners", ["l_ycorner", "r_ycorner"]],
+    ["jaw", "Jaw", ["zb_mouth"]], ["lips", "Lips", ["zt_mouth"]], ["cheek", "Cheeks", ["l_cheekpuff", "r_cheekpuff"]], ["nose", "Nose", ["l_scrunch", "r_scrunch"]]];
+  // lighting: the game's portrait lights, and three of ours (directions as the game's: they stay with the camera)
+  const LIGHTS = [["", "As the game lights portraits"],
+    ["daylight", "Daylight", [[[0.3, 0.6, 0.75], [1.5, 1.45, 1.35]], [[0, 0, 1], [0.6, 0.7, 0.85]], [[0, 0.8, -0.6], [0.35, 0.33, 0.3]], [[-0.4, -0.9, 0.2], [0.4, 0.45, 0.55]]]],
+    ["sunset", "Sunset", [[[0.9, 0.35, 0.15], [1.8, 1.0, 0.5]], [[-0.6, 0.5, 0.4], [0.45, 0.4, 0.6]], [[-0.3, -0.9, 0.3], [0.6, 0.4, 0.3]], [[0, 0, 1], [0.25, 0.22, 0.3]]]],
+    ["night", "Night, with a lamp", [[[0, 0, 1], [0.35, 0.4, 0.6]], [[0, 0.9, 0.4], [0.25, 0.28, 0.4]], [[0.85, 0.3, 0.4], [1.4, 1.0, 0.6]]]]];
   const TOOLS = [["move", "Select and move", "Click to select; drag to move what's selected round the floor (V)"],
                  ["pose", "Pose", "Drag the round handles to pose the selected Sim (P)"],
                  ["look", "Look round", "Drag to look round the scene (L)"]];
@@ -152,8 +166,8 @@
   // drawings already fetched, by Sim and body pose, so Undo and Redo of adding or removing a Sim fetch nothing
   const stageCache = new Map();
   const newActor = rec => ({rec, sim: simsByGuid().get(rec.guid) || null, stage: null, start: null, sk: null, loaded: "", busy: false, err: "", slot: undefined, pending: rec.pose || null});
-  const loadKey = r => `${r.stance}|${r.with}`;
-  const faceQuery = () => new URLSearchParams({outfit: "everyday", oseed: 0, pose: ""});   // (the outfit and seed as Faces asks for them)
+  const loadKey = r => `${r.stance}|${r.with}|${r.outfit || ""}|${r.oseed || 0}`;
+  const faceQuery = r => new URLSearchParams({outfit: r.outfit || "everyday", oseed: r.oseed || 0, pose: ""});   // (the outfit and seed, as Faces asks for them)
   async function ready3d() {   // the very first time, the game's 3D files are read once (a few minutes)
     const first = await api("/api/face3d/status?retry=1");
     if (first.error) throw new Error(first.error);
@@ -178,7 +192,7 @@
     r.name = fullName(a.sim);
     try {
       const mate = /^c-/.test(r.stance || "") && r.with ? r.with : "";
-      const q = faceQuery();
+      const q = faceQuery(r);
       q.set("body", "whole"); q.set("studio", "1");
       if (r.stance) q.set("stance", r.stance);
       if (mate) q.set("with", mate);
@@ -190,7 +204,7 @@
       while (stageCache.size > 48) stageCache.delete(stageCache.keys().next().value);
       if (got.portrait?.lights?.length) F3D_LOOK = got.portrait;
       if (got.expressions && Object.keys(got.expressions).length) S.expressions = got.expressions;
-      a.stage = got.face; a.start = got.face.studio; a.sk = M.skeleton(a.start); a.loaded = loadKey(r);
+      a.stage = got.face; a.start = got.face.studio; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       applyPending(a);
     } catch (e) { a.err = `Couldn't put ${a.sim.first} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
     a.busy = false;
@@ -288,11 +302,54 @@
     have.forEach(a => { posed(a); express(a); });
     return true;
   }
-  const posed = a => { if (S.view && a.sk && a.slot !== undefined) S.view.poseActor(a.slot, M.bonesOf(a.sk, M.world(a.sk))); };
-  const express = a => { if (S.view && a.slot !== undefined) S.view.express((S.expressions || {})[a.rec.expr] || null, a.slot); };
+  // (step 3) joints kept within a body's range unless the scene allows more
+  const limit = a => { if (!S.scene.free && a.sk && a.start0) M.clampPose(a.sk, a.start0); };
+  // (G12) where a Sim looks: the camera, or another Sim's face; the neck takes 40% of the turn, the head the rest,
+  // within the joint limits (ours: the game's own look-at, cIKStrategyLookAt, isn't traced yet)
+  function lookTarget(a) {
+    const r = a.rec, k = S.view?.camera;
+    if (!r.look || !k) return null;
+    if (r.look === "camera") {
+      const ct = Math.cos(k.tilt), st = Math.sin(k.tilt), D = k.dist;
+      return [k.cx + k.px + D * ct * Math.sin(k.yaw), k.py + D * ct * Math.cos(k.yaw), k.cz - D * st];
+    }
+    const j = S.scene.sims.findIndex(x => x.guid === r.look), b = j >= 0 && act(j), h = b && b.sk && worldOf(b, "head");
+    return h ? [h[0], h[1], h[2] + 0.07] : null;
+  }
+  function looking(a) {
+    const target = lookTarget(a), sk = a.sk;
+    if (!target || sk.at.head === undefined || sk.at.neck === undefined) return sk;
+    const out = M.copySk(sk), pl = a.rec.place, c = Math.cos(-(pl.turn || 0)), sn = Math.sin(-(pl.turn || 0));
+    const rel = [target[0] - pl.x, target[1] - pl.y, target[2]], tgt = [c * rel[0] - sn * rel[1], sn * rel[0] + c * rel[1], rel[2]];
+    const W0 = M.world(a.start0), h0 = W0[out.at.head].q;
+    for (const [bone, share] of [["neck", 0.4], ["head", 1]]) {
+      // where the face points: straight ahead (+y) in the body pose's start, turned as the head has turned since
+      const W = M.world(out), H = W[out.at.head].t, el = out.at.l_eye_grip, er = out.at.r_eye_grip;
+      const eyes = el !== undefined && er !== undefined ? W[el].t.map((v, k2) => (v + W[er].t[k2]) / 2) : H;
+      const f = M.unit(M.qrot(M.qmul(W[out.at.head].q, M.conj(h0)), [0, 1, 0])), d = M.unit(M.sub(tgt, eyes)), axis = M.cross(f, d), sinA = M.len(axis);
+      if (sinA < 1e-5) continue;
+      const ang = Math.atan2(sinA, M.dot(f, d)) * share;
+      M.turnWorld(out, out.at[bone], M.unit(axis), Math.min(ang, 85 * deg));
+    }
+    if (!S.scene.free && a.start0) M.clampPose(out, a.start0);
+    return out;
+  }
+  const posed = a => { if (S.view && a.sk && a.slot !== undefined) { const sk = a.rec.look ? looking(a) : a.sk; S.view.poseActor(a.slot, M.bonesOf(sk, M.world(sk))); } };
+  // the expression with the face sliders added on top
+  const faceWeights = a => {
+    const base = (S.expressions || {})[a.rec.expr] || null, extra = a.rec.face || {};
+    if (!Object.keys(extra).length) return base;
+    const w = {...(base || {})};
+    for (const [k, v] of Object.entries(extra)) w[k] = (w[k] || 0) + v;
+    return w;
+  };
+  const express = a => { if (S.view && a.slot !== undefined) S.view.express(faceWeights(a), a.slot); };
+  const lights = () => (LIGHTS.find(l => l[0] === (S.scene.light || "")) || LIGHTS[0])[2] || null;
   function draw() {
     if (!S.view) { place(); return; }
     const c = cam();
+    S.view.setLights?.(lights());
+    for (const a of S.actors) if (a.rec.look === "camera" && !a.shown) posed(a);   // (they follow the camera as it moves)
     S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
     place();
   }
@@ -375,7 +432,19 @@
       });
     }
   }
+  // (step 3) a joint turned by a drag: sideways about the upright, up and down about the camera's sideways line (an
+  // elbow or knee only bends); in the Sim's own space
+  function dragJoint(a, n, dx, dy) {
+    const sk = a.sk, i = sk.at[n];
+    if (i === undefined) return;
+    if (M.limitOf(n)?.hinge) { sk.q[i] = M.qmul(sk.q[i], M.axisQ([1, 0, 0], dy * 0.01)); return; }
+    const c = S.view.camera, t = a.rec.place.turn || 0, cs = Math.cos(-t), sn = Math.sin(-t);
+    const right = [-Math.cos(c.yaw), Math.sin(c.yaw), 0], r2 = [cs * right[0] - sn * right[1], sn * right[0] + cs * right[1], 0];
+    M.turnWorld(sk, i, [0, 0, 1], dx * 0.01);
+    M.turnWorld(sk, i, M.unit(r2), dy * 0.01);
+  }
   function dragHandle(a, n, dx, dy) {
+    if ((S.scene.points || "main") === "joints") { S.joint = n; return dragJoint(a, n, dx, dy); }
     const sk = a.sk, i = sk.at[n], W = M.world(sk), side = n[0] === "r" ? 1 : -1;
     if (n === "head") sk.q[i] = M.qmul(M.qmul(sk.q[i], M.axisQ([0, 1, 0], -dx * 0.01)), M.axisQ([1, 0, 0], dy * 0.01));
     else if (LIMBS[n]) {
@@ -412,8 +481,9 @@
     const i = selSims()[0], a = i === undefined ? null : act(i);
     if (S.tool !== "pose" || !S.view || !a?.sk || a.slot === undefined || a.rec.locked || S.playing || selSims().length !== 1) { box.innerHTML = ""; box.dataset.key = ""; return; }
     const W = M.world(a.sk), pts = S.scene.points || "main";
-    const list = (pts === "fingers" ? HANDLES.main.filter(([h]) => h.endsWith("_hand")) : HANDLES.main).concat(pts === "main" ? [] : HANDLES[pts]);
-    const key = i + ":" + pts + ":" + S.viewKey;
+    const list = pts === "joints" ? JOINTS.map(([b, t]) => [b, `${t}: drag to turn it, or click it to choose it`])
+      : (pts === "fingers" ? HANDLES.main.filter(([h]) => h.endsWith("_hand")) : HANDLES.main).concat(pts === "main" ? [] : HANDLES[pts]);
+    const key = i + ":" + pts + ":" + S.viewKey + ":" + (pts === "joints" ? S.joint : "");
     if (box.dataset.key === key && box.children.length) {
       for (const h of box.children) { const p = S.view.project(W[a.sk.at[h.dataset.handle]].t, a.slot); if (p) { h.style.left = p.x + "px"; h.style.top = p.y + "px"; } }
       return;
@@ -422,7 +492,7 @@
     box.innerHTML = list.map(([h, tip]) => {
       const b = a.sk.at[h]; if (b === undefined) return "";
       const p = S.view.project(W[b].t, a.slot); if (!p) return "";
-      const kind = HANDLES.fingers.some(([x]) => x === h) ? " finger" : HANDLES.body.some(([x]) => x === h) ? " body" : "";
+      const kind = pts === "joints" ? " body" + (S.joint === h ? " on" : "") : HANDLES.fingers.some(([x]) => x === h) ? " finger" : HANDLES.body.some(([x]) => x === h) ? " body" : "";
       return `<button type="button" class="f3d-handle${kind}" data-handle="${h}" title="${esc(tip)}" aria-label="${esc(tip)}" style="left:${p.x}px;top:${p.y}px"></button>`;
     }).join("");
     box.querySelectorAll("[data-handle]").forEach(h => {
@@ -433,9 +503,9 @@
         let last = [e.clientX, e.clientY];
         h.onpointermove = ev => {
           const dx = ev.clientX - last[0], dy = ev.clientY - last[1]; last = [ev.clientX, ev.clientY];
-          dragHandle(x, h.dataset.handle, dx, dy); posed(x); draw();
+          dragHandle(x, h.dataset.handle, dx, dy); limit(x); posed(x); draw();
         };
-        h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; dragEnd(); };
+        h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; dragEnd(); if (pts === "joints" && S.joint !== h.dataset.handle) { S.joint = h.dataset.handle; sideAndTop(); } };
       };
       // (G10) posing without a mouse: Tab to a handle, then the arrow keys (Shift for bigger steps); one step of
       // Undo for each run of key presses
@@ -445,7 +515,7 @@
         e.preventDefault(); e.stopPropagation();
         const k = selSims()[0], x = act(k), n = e.shiftKey ? 24 : 6;
         if (dragStep?.kind !== "key:" + k && !dragStart(["s" + k], "key:" + k)) return;
-        dragHandle(x, h.dataset.handle, d[0] * n, d[1] * n); posed(x); draw();
+        dragHandle(x, h.dataset.handle, d[0] * n, d[1] * n); limit(x); posed(x); draw();
         clearTimeout(keyStepT); keyStepT = setTimeout(dragEnd, 700);
       };
       h.onfocus = () => { const p = $("#scHint"); if (p) p.textContent = `${h.getAttribute("aria-label")}. With the keyboard: the arrow keys, Shift for bigger steps; Tab goes to the next point.`; };
@@ -807,10 +877,11 @@
       try {
       await Promise.race([ready, new Promise(r => setTimeout(r, 4000))]);
       await new Promise(r => setTimeout(r, 150));
+      v2.setLights(lights());
       have.forEach((a, k) => {
         if (a.shown) { if (a.shown.face) v2.express(a.shown.face, k); v2.poseActor(k, a.shown.bones); return; }
-        if (a.sk) v2.poseActor(k, M.bonesOf(a.sk, M.world(a.sk)));
-        if (a.rec.expr) v2.express((S.expressions || {})[a.rec.expr] || null, k);
+        if (a.sk) { const sk = a.rec.look ? looking(a) : a.sk; v2.poseActor(k, M.bonesOf(sk, M.world(sk))); }
+        v2.express(faceWeights(a), k);
       });
       v2.draw(c.yaw, c.tilt, vz, vl, vp);
       const out = document.createElement("canvas");
@@ -920,6 +991,81 @@
   const sec = (id, title, body, open = true) => body ? `<details class="sc-sec" data-sc-fold="${id}"${(store.get("scFolds", {})[id] ?? open) ? " open" : ""}><summary class="sc-h">${title}</summary>${body}</details>` : "";
   const field = (label, control) => `<label class="sc-field"><span>${label}</span>${control}</label>`;
   const turnSlider = (id, turn, label, dis) => field("Turn", `<input type="range" id="${id}" min="-180" max="180" step="5" value="${Math.round(((turn || 0) / deg + 540) % 360 - 180)}" aria-label="${esc(label)}"${dis ? " disabled" : ""}>`);
+  async function mirrorPose(from) {
+    const i = selSims()[0], a = act(i);
+    if (!a?.sk) return;
+    await change(["s" + i], () => { M.mirror(a.sk, a.start0, from); limit(a); });
+    posed(a); draw(); sideAndTop();
+  }
+  function savePoseDialog() {
+    const a = act(selSims()[0]);
+    if (!a?.sk) return;
+    dialog("Save this pose", field("Name", `<input type="text" id="scPoseName" maxlength="80" value="">`)
+      + `<p class="hint">Saved poses fit any Sim of the same age group, in any scene. They're kept in the tracker's data folder.</p>`
+      + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scPoseGo">Save pose</button></div>`, box => {
+      const go = async () => {
+        const name = box.querySelector("#scPoseName").value.trim();
+        if (!name) { box.querySelector("#scPoseName").focus(); return toast("Give the pose a name.", true); }
+        try {
+          const round = x => x.map(c => Math.round(c * 1e5) / 1e5);
+          await api("/api/studio/pose", {pose: {name, bones: a.sk.names, pose: {q: a.sk.q.map(round), t: a.sk.t.map(round)}}});
+          savedPoses = null; closeDialog(); toast("Saved"); sideAndTop();
+        } catch (e) { toast(`Couldn't save the pose: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+      };
+      box.querySelector("#scPoseGo").onclick = go;
+      box.querySelector("#scPoseName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
+    });
+  }
+  function posesDialog() {
+    const list = savedPoses || [];
+    dialog("Saved poses", list.length ? `<ul class="sc-list">` + list.map(p => `<li class="sc-row"><div><b>${esc(p.name)}</b><small>${p.bones.length} joints</small></div>`
+        + `<button type="button" class="btn small sq" data-sc-pose-del="${p.id}" aria-label="Delete ${esc(p.name)}" title="Delete this saved pose">✕</button></li>`).join("") + `</ul>`
+      : `<p class="hint">No saved poses yet.</p>`, box => {
+      box.querySelectorAll("[data-sc-pose-del]").forEach(b => b.onclick = async () => {
+        try {
+          const r = await api("/api/studio/pose/delete", {id: b.dataset.scPoseDel});
+          savedPoses = (savedPoses || []).filter(p => p.id !== b.dataset.scPoseDel);
+          posesDialog(); sideAndTop();
+          toast("Deleted", false, 0, {action: {label: "Undo", run: () => api("/api/studio/pose", {pose: {name: r.pose.name, bones: r.pose.bones, pose: r.pose.pose}})
+            .then(() => { savedPoses = null; sideAndTop(); }).catch(e => toast(`Couldn't put it back: ${e.message.replace(/\.$/, "")}. Try again.`, true))}});
+        } catch (e) { toast(`Couldn't delete the pose: ${e.message.replace(/\.$/, "")}. Try again.`, true); }
+      });
+    });
+  }
+  // the chosen joint's sliders (Joints points): bend, side to side and twist, in degrees from the body pose's start
+  function jointHtml(a, dis) {
+    if ((S.scene.points || "main") !== "joints") return "";
+    const n = S.joint, i = n && a.sk?.at[n];
+    if (i === undefined || i === null || !a.start0) return `<p class="hint">Click a round handle to choose a joint, or drag it to turn it.</p>`;
+    const lim = M.limitOf(n), q0 = a.start0.q[i], q = a.sk.q[i];
+    const sl = (k, label, v, lo, hi) => field(label, `<input type="range" min="${lo}" max="${hi}" step="1" value="${Math.round(v)}" data-sc-joint="${k}"${dis ? " disabled" : ""} aria-label="${esc(JOINT_NAME[n] || n)}: ${label}">`);
+    if (lim?.hinge) return `<p class="sc-joint"><b>${esc(JOINT_NAME[n] || n)}</b></p>` + sl(0, "Bend", 2 * Math.atan2(q[0] * (q[3] < 0 ? -1 : 1), Math.abs(q[3])) / deg, S.scene.free ? -180 : lim.hinge[0], S.scene.free ? 180 : lim.hinge[1]);
+    const v = M.toAngles(M.qmul(M.conj(q0), q)).map(x => x / deg), r = S.scene.free ? 180 : (lim ? lim[0] : 90), tw = S.scene.free ? 180 : (lim ? lim[1] : 90);
+    return `<p class="sc-joint"><b>${esc(JOINT_NAME[n] || n)}</b></p>` + sl(0, "Forwards and back", v[0], -r, r) + sl(2, "Side to side", v[2], -r, r) + sl(1, "Twist", v[1], -tw, tw);
+  }
+  // whether the Sim would topple: their middle (an average of their main joints) outside their feet, standing only
+  function balanceHint(a) {
+    if (!a.sk || a.rec.seat || /^(o-|c-)/.test(a.rec.stance || "")) return "";
+    const W = M.world(a.sk), at = b => W[a.sk.at[b]]?.t;
+    const lf = at("l_foot"), rf = at("r_foot"), mid = ["pelvis", "spine1", "spine2", "neck", "head"].map(at).filter(Boolean);
+    if (!lf || !rf || !mid.length) return "";
+    const m = [0, 1].map(k => mid.reduce((s2, p) => s2 + p[k], 0) / mid.length);
+    const x0 = Math.min(lf[0], rf[0]) - 0.12, x1 = Math.max(lf[0], rf[0]) + 0.12, y0 = Math.min(lf[1], rf[1]) - 0.1, y1 = Math.max(lf[1], rf[1]) + 0.16;
+    return m[0] < x0 || m[0] > x1 || m[1] < y0 || m[1] > y1 ? "Their weight is outside their feet: standing like this, they'd fall over." : "";
+  }
+  // saved poses that fit this Sim's skeleton (the same bones: the same age group)
+  let savedPoses = null;
+  function posesHtml(a, dis) {
+    if (!a.sk) return "";
+    if (savedPoses === null) { savedPoses = []; api("/api/studio/poses").then(r => { savedPoses = r.poses || []; if (S.open) sideAndTop(); }).catch(() => { savedPoses = null; }); }
+    const sig = a.sk.names.join(), fit = savedPoses.filter(p => p.bones.join() === sig);
+    return field("Saved poses", `<select id="scPoseUse"${dis ? " disabled" : ""}><option value="">${fit.length ? "Choose a saved pose…" : "None saved for this age yet"}</option>`
+      + fit.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("") + `</select>`)
+      + `<div class="sc-tools"><button type="button" class="btn small" id="scPoseSave"${dis ? " disabled" : ""}>Save this pose…</button>`
+      + (savedPoses.length ? `<button type="button" class="btn small" id="scPoseList">Saved poses…</button>` : "") + `</div>`;
+  }
+  // several Sims selected: the first one's pose onto the others (the bones they share)
+  const copyHtml = si => `<div class="sc-tools sc-copy"><button type="button" class="btn small" id="scCopyPose" title="The same pose for ${esc(si.slice(1).map(who).join(", "))}"${S.playing ? " disabled" : ""}>Copy ${esc(who(si[0]))}'s pose to the others</button></div>`;
   function right() {
     const el = $("#scRight"); if (!el) return;
     el.classList.toggle("show", S.sheet === "right");
@@ -939,10 +1085,25 @@
           + field("Hands", `<select id="scHands"${dis ? " disabled" : ""}>${F3D_HANDS.map(([k, t]) => `<option value="${k}"${k === (r.hands || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
           + `<div class="sc-seg" role="group" aria-label="Points to drag">${POINTS.map(([k, t]) => `<button type="button" class="chip-btn${(S.scene.points || "main") === k ? " on" : ""}" data-sc-points="${k}" aria-pressed="${(S.scene.points || "main") === k}">${t}</button>`).join("")}</div>`
           + (S.tool !== "pose" ? `<p class="hint">Choose the Pose tool (P) to drag the round handles.</p>` : "")
+          + jointHtml(a, dis)
           + turnSlider("scTurn", r.place.turn, `Turn ${r.name}`, dis)
-          + `<div class="sc-tools"><button type="button" class="btn small" id="scResetPose"${dis || !a.sk ? " disabled" : ""}>Reset pose</button></div>` : "")
+          + `<label class="sc-check"><input type="checkbox" id="scFree"${S.scene.free ? " checked" : ""}> Allow beyond a body's range</label>`
+          + (balanceHint(a) ? `<p class="hint">${balanceHint(a)}</p>` : "")
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scResetPose"${dis || !a.sk ? " disabled" : ""}>Reset pose</button>`
+          + `<button type="button" class="btn small" id="scMirrorL" title="Pose the right arm, hand and leg as the left ones"${dis || !a.sk ? " disabled" : ""}>Left to right</button>`
+          + `<button type="button" class="btn small" id="scMirrorR" title="Pose the left arm, hand and leg as the right ones"${dis || !a.sk ? " disabled" : ""}>Right to left</button></div>`
+          + posesHtml(a, dis) : "")
         + sec("face", "Face", a.stage && S.expressions && Object.keys(S.expressions).length ? field("Expression", `<select id="scExpr"${a.busy || playing ? " disabled" : ""}>`
-            + F3D_EXPRESSIONS.filter(([k]) => !k || S.expressions[k]).map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${t}</option>`).join("") + `</select>`) : "");
+            + F3D_EXPRESSIONS.filter(([k]) => !k || S.expressions[k]).map(([k, t]) => `<option value="${k}"${k === (r.expr || "") ? " selected" : ""}>${t}</option>`).join("") + `</select>`)
+          + field("Look at", `<select id="scLook"${dis ? " disabled" : ""}><option value="">Ahead, as posed</option><option value="camera"${r.look === "camera" ? " selected" : ""}>The camera</option>`
+            + S.scene.sims.filter(x => x.guid !== r.guid).map(x => `<option value="${esc(x.guid)}"${r.look === x.guid ? " selected" : ""}>${esc(x.name.split(" ")[0] || "A Sim")}</option>`).join("") + `</select>`)
+          + `<details class="sc-more"><summary>Face sliders</summary>` + FACE_SLIDERS.map(([k, t, names]) =>
+            field(t, `<input type="range" min="-100" max="100" step="5" data-sc-face="${k}" value="${Math.round(100 * ((r.face || {})[names[0]] || 0))}"${a.busy || playing ? " disabled" : ""}>`)).join("")
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scFaceReset"${Object.keys(r.face || {}).length ? "" : " disabled"}>Back to the expression</button></div></details>` : "")
+        + sec("looks", "Clothes", a.stage ? field("Outfit", `<select id="scOutfit"${dis ? " disabled" : ""}>${F3D_OUTFITS.map(([k, t]) => `<option value="${k}"${k === (r.outfit || "everyday") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scDress" title="Another outfit of the same kind"${dis ? " disabled" : ""}>Other outfits</button>`
+          + (r.oseed ? `<button type="button" class="btn small" id="scOwnOutfit"${dis ? " disabled" : ""}>Their own</button>` : "") + `</div>`
+          + `<p class="hint">A new outfit starts the body pose again.</p>` : "", false);
     } else if (si.length === 2 && !ii.length) {
       const [i, j] = si, A = act(i), B = act(j), pairs = pairsFor(A, B), couples = couplesFor(A, B), busyAny = A.busy || B.busy || simRec(i).locked || simRec(j).locked;
       html += `<h3 class="sc-sel">${esc(who(i))} and ${esc(who(j))}</h3>`
@@ -954,13 +1115,15 @@
             + `<button type="button" class="btn small" id="scSwap" title="${esc(who(j))} leads instead"${busyAny ? " disabled" : ""}>Swap roles</button></div>`
           : `<p class="hint">Interactions are for teens and older.</p>`)
           + (couples.length ? field("Couple pose", `<select id="scCouple"${busyAny || playing ? " disabled" : ""}><option value="">None</option>`
-            + couples.map(([k, t]) => `<option value="${k}"${k === S.scene.couple && simRec(i).stance === `c-${k}-a` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : ""));
+            + couples.map(([k, t]) => `<option value="${k}"${k === S.scene.couple && simRec(i).stance === `c-${k}-a` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : ""))
+        + copyHtml(si);
     } else if (si.length || ii.length) {
       if (ii.length === 1 && !si.length) {
         const k = ii[0], r = S.scene.items[k];
         html += `<h3 class="sc-sel">${esc(r.label || r.key)}</h3>` + sec("piece", "Furniture", turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
           + (r.locked ? `<p class="hint">Locked: unlock it on the left to move it.</p>` : `<p class="hint">With Select and move, drag it round the floor; anyone on it goes with it.</p>`));
-      } else html += `<h3 class="sc-sel">${si.length + ii.length} selected</h3><p class="hint">With Select and move, drag in the picture to move them all together. Group poses come in a later version.</p>`;
+      } else html += `<h3 class="sc-sel">${si.length + ii.length} selected</h3><p class="hint">With Select and move, drag in the picture to move them all together. Group poses come in a later version.</p>`
+        + (si.length > 1 ? copyHtml(si) : "");
     } else {
       const bg = S.scene.backdrop, booth = (S.extras || []).find(x => x.key === "photobooth");
       html += `<h3 class="sc-sel">Scene</h3>` + sec("scene", "Background", field("Background", `<select id="scBg">`
@@ -970,6 +1133,8 @@
           + `<option value="+pic">Your own picture…</option><option value="+lot">A lot's picture…</option></select>`)
           + (!booth && S.extras ? `<p class="hint">Nightlife adds the photo booth backdrop.</p>` : "")
           + `<input type="file" id="scPicFile" accept="image/png, image/jpeg, image/webp, image/gif, image/bmp" hidden>`)
+        + sec("light", "Lighting", field("Lighting", `<select id="scLight">${LIGHTS.map(([k, t]) => `<option value="${k}"${k === (S.scene.light || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+          + (S.scene.light ? `<p class="hint">Our own lighting, not the game's; it stays with the camera, as the game's portrait lights do.</p>` : ""))
         + sec("framing", "Framing", field("Frame", `<select id="scGuide">${GUIDES.map(([k, t]) => `<option value="${k}"${k === (S.scene.guide || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
           + `<label class="sc-check"><input type="checkbox" id="scGrid"${S.scene.grid ? " checked" : ""}> Rule-of-thirds grid</label>`
           + `<p class="hint">Photo saves what's inside the frame.</p>`)
@@ -1124,6 +1289,24 @@
           if (!pairsFor(act(j), act(i)).some(p => p[0] === S.scene.pair)) S.scene.pair = "";
           if (was && S.scene.pair) playPair(S.scene.pair); else sideAndTop();
         },
+        scMirrorL: () => mirrorPose("l"), scMirrorR: () => mirrorPose("r"),
+        scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 1 + Math.floor(Math.random() * 1e9); act(i).pending = null; await refresh(); }); sideAndTop(); },
+        scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 0; act(i).pending = null; await refresh(); }); sideAndTop(); },
+        scFaceReset: async () => { const i = selSims()[0]; await change(["s" + i], () => { simRec(i).face = {}; }); express(act(i)); draw(); sideAndTop(); },
+        scPoseSave: () => savePoseDialog(), scPoseList: () => posesDialog(),
+        scCopyPose: async () => {
+          const si = selSims(), src = act(si[0]);
+          if (!src?.sk) return;
+          await change(si.slice(1).map(i => "s" + i), () => {
+            for (const i of si.slice(1)) {
+              const a = act(i);
+              if (!a?.sk || simRec(i).locked) continue;
+              src.sk.names.forEach((n, k) => { const b = a.sk.at[n]; if (b !== undefined && !/^(auskel|root_trans|root_rot)$/.test(n) && src.sk.num[k] >= 0) a.sk.q[b] = src.sk.q[k].slice(); });
+              limit(a);
+            }
+          });
+          si.forEach(i => posed(act(i))); draw(); sideAndTop();
+        },
         scResetPose: async () => {
           const i = selSims()[0], a = act(i);
           await change(["s" + i], () => { a.sk = M.skeleton(a.start); simRec(i).hands = ""; });
@@ -1163,13 +1346,50 @@
         return sideAndTop();
       }
       if (t.id === "scHands") { const i = si[0], a = act(i); await change(["s" + i], () => { simRec(i).hands = t.value; handShape(a, t.value); }); posed(a); return draw(); }
+      if (t.id === "scFree") { S.scene.free = t.checked; S.dirty = true; if (!t.checked) for (const a of S.actors) { limit(a); posed(a); } draw(); return sideAndTop(); }
+      if (t.id === "scLook") { const i = si[0]; await change(["s" + i], () => { simRec(i).look = t.value; }); posed(act(i)); return draw(); }
+      if (t.id === "scLight") { await change(["bg"], () => { S.scene.light = t.value; }); draw(); return sideAndTop(); }
+      if (t.id === "scOutfit") {
+        const i = si[0];
+        await change(["s" + i], async () => { const r = simRec(i); r.outfit = t.value === "everyday" ? "" : t.value; r.oseed = 0; act(i).pending = null; await refresh(); });
+        return sideAndTop();
+      }
+      if (t.id === "scPoseUse" && t.value) {
+        const i = si[0], a = act(i), p2 = (savedPoses || []).find(x => x.id === t.value);
+        t.value = "";
+        if (!p2 || p2.bones.join() !== a.sk.names.join()) return;
+        await change(["s" + i], () => { a.sk.q = p2.pose.q.map(x => x.slice()); a.sk.t = p2.pose.t.map(x => x.slice()); limit(a); });
+        posed(a); draw(); return sideAndTop();
+      }
       if (t.id === "scExpr") { const i = si[0]; await change(["s" + i], () => { simRec(i).expr = t.value; }); express(act(i)); return draw(); }
+      if (t.dataset.scJoint !== undefined || t.dataset.scFace !== undefined) { dragEnd(); return sideAndTop(); }
       if (t.id === "scPair") { if (t.value) playPair(t.value); else { stopPlay(); S.scene.pair = ""; sideAndTop(); } return; }
       if (t.id === "scCouple") return couplePose(t.value);
     });
     // turning with a slider: one step of Undo per turn (when it's let go)
     el.addEventListener("input", e => {
       const t = e.target;
+      if (t.dataset.scJoint !== undefined) {   // (a joint's slider: its three angles from the start, kept within its range)
+        const i = selSims()[0], a = act(i), n = S.joint, b = a?.sk?.at[n];
+        if (b === undefined) return;
+        if (dragStep?.kind !== "joint:" + i && !dragStart(["s" + i], "joint:" + i)) return;
+        if (M.limitOf(n)?.hinge) a.sk.q[b] = M.axisQ([1, 0, 0], +t.value * deg);
+        else {
+          const v = M.toAngles(M.qmul(M.conj(a.start0.q[b]), a.sk.q[b])), k = +t.dataset.scJoint;
+          v[k] = +t.value * deg;
+          a.sk.q[b] = M.qmul(a.start0.q[b], M.fromAngles(v));
+        }
+        limit(a); posed(a); draw();
+        return;
+      }
+      if (t.dataset.scFace !== undefined) {
+        const i = selSims()[0], r = simRec(i), names = FACE_SLIDERS.find(f => f[0] === t.dataset.scFace)[2];
+        if (dragStep?.kind !== "face:" + i && !dragStart(["s" + i], "face:" + i)) return;
+        r.face = {...(r.face || {})};
+        for (const nm of names) { if (+t.value) r.face[nm] = +t.value / 100; else delete r.face[nm]; }
+        express(act(i)); draw();
+        return;
+      }
       if (t.id === "scTurn") {
         const i = selSims()[0];
         if (dragStep?.kind !== "turn:" + i && !dragStart(["s" + i], "turn:" + i)) return sideAndTop();

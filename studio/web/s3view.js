@@ -161,7 +161,14 @@ void main() {
     if (opts.frame) ({s, cx, cz} = opts.frame);
     const range = [lo, hi];
     const lightL = new Float32Array(24), lightK = new Float32Array(24);
-    (look.lights || []).slice(0, 8).forEach(([l, k], i) => { const len = Math.hypot(...l) || 1; for (let c = 0; c < 3; c++) { lightL[3 * i + c] = l[c] / len; lightK[3 * i + c] = k[c]; } });
+    let lit = null;
+    const setLights = list => {   // (step 3) other lights than the game's portrait ones; null: the game's again
+      const use = list || look.lights || [];
+      if (use === lit) return;
+      lit = use; lightL.fill(0); lightK.fill(0);
+      use.slice(0, 8).forEach(([l, k], i) => { const len = Math.hypot(...l) || 1; for (let c = 0; c < 3; c++) { lightL[3 * i + c] = l[c] / len; lightK[3 * i + c] = k[c]; } });
+    };
+    setLights(null);
     let closed = false, deadTimer = 0, waiting = 0;
     const upload = (part, src) => {
       part.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part.tex);
@@ -276,7 +283,7 @@ void main() {
       return [c * x + sn * y, -sn * x + c * y, z];
     };
     const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, express, project, unproject, placed, places, webgl2: true,
-      frame: {s, cx, cz},
+      frame: {s, cx, cz}, setLights,
       draw(yaw, tilt = 0, zoom = 1, lift = 0, pan = view.pan) {
         Object.assign(view, {yaw, tilt, zoom, lift, pan});
         if (gl.isContextLost() || closed) return;

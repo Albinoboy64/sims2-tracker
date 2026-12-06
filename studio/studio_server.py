@@ -24,7 +24,7 @@ import time
 
 import safefile
 
-VERSION = "0.2"
+VERSION = "0.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -131,10 +131,28 @@ def _pose(v):
 
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
-SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked")
+SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
+            "outfit", "oseed", "face", "look")
 ITEM_KEYS = ("key", "label", "place", "hidden", "locked")
 CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
-SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points")
+SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free")
+
+
+def _face(v):
+    """A Sim's face sliders: {blend shape: amount}, at most 40 of them, each -1 to 1."""
+    if v is None:
+        return {}
+    if not isinstance(v, dict) or len(v) > 40:
+        raise Bad("a Sim's face in the scene isn't what the Studio writes")
+    return {_text(k, 40, WORD): _num(x, -1, 1) for k, x in v.items()}
+
+
+def _seed(v):
+    if v is None:
+        return 0
+    if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v < 2_000_000_000:
+        raise Bad("a number in the scene is out of range")
+    return v
 
 
 def check_scene(s):
@@ -167,7 +185,9 @@ def check_scene(s):
                          "name": _text(x.get("name"), 120), "stance": _text(x.get("stance"), 60, WORD),
                          "with": _text(x.get("with"), 16, GUID), "expr": _text(x.get("expr"), 40, WORD),
                          "hands": _text(x.get("hands"), 20, WORD), "seat": seat, "place": _place(x.get("place")),
-                         "pose": _pose(x.get("pose")), "hidden": _flag(x.get("hidden")), "locked": _flag(x.get("locked"))})
+                         "pose": _pose(x.get("pose")), "hidden": _flag(x.get("hidden")), "locked": _flag(x.get("locked")),
+                         "outfit": _text(x.get("outfit"), 20, WORD), "oseed": _seed(x.get("oseed")), "face": _face(x.get("face")),
+                         "look": _text(x.get("look"), 16, r"camera|[0-9a-fA-F]{1,16}")})
     cam = _dict(s.get("camera") or {}, CAMERA_KEYS, "camera")
     pan = cam.get("pan", [0, 0])
     if not isinstance(pan, list) or len(pan) != 2:
@@ -179,7 +199,8 @@ def check_scene(s):
                        "pan": [_num(pan[0], -1000, 1000), _num(pan[1], -1000, 1000)]},
             "backdrop": _text(s.get("backdrop"), 40, WORD), "pair": _text(s.get("pair"), 60, WORD),
             "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
-            "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD)}
+            "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
+            "free": _flag(s.get("free"))}
 
 
 def _bad(msg):
@@ -337,6 +358,61 @@ class Scenes:
         except FileNotFoundError:
             raise Bad("that picture isn't there any more") from None
 
+    # Saved poses (step 3): [{id, name, bones: [names], pose: {q, t}}] in <data>/studio/poses.json. A pose fits a Sim
+    # whose skeleton has the same bones (one age group); the page only offers those.
+    MAX_POSES = 500
+
+    def _poses_path(self):
+        return os.path.join(self.root, "poses.json")
+
+    def poses(self):
+        try:
+            doc = self._read(self._poses_path())
+        except Bad as e:
+            return {"poses": [], "error": f"Couldn't read the saved poses: {e}."}
+        out = []
+        for p in (doc or {}).get("poses", []) if isinstance(doc, dict) else []:
+            try:
+                out.append(self._check_pose(p))
+            except (Bad, TypeError, ValueError, OverflowError):
+                continue   # (one damaged pose is left out; the rest carry on)
+        return {"poses": out}
+
+    @staticmethod
+    def _check_pose(p):
+        p = _dict(p, ("id", "name", "bones", "pose"), "pose")
+        bones = p.get("bones")
+        if not isinstance(bones, list) or not 0 < len(bones) <= MAX_BONES or not all(isinstance(b, str) and re.fullmatch(r"[A-Za-z0-9_]{1,40}", b) for b in bones):
+            raise Bad("that pose isn't what the Studio writes")
+        pose = _pose(p.get("pose"))
+        if len(pose["q"]) != len(bones):
+            raise Bad("that pose isn't what the Studio writes")
+        name = _text(p.get("name"), NAME_LEN).strip()
+        if not name:
+            raise Bad("give the pose a name")
+        return {"id": _text(p.get("id"), 16, r"[0-9a-f]{16}"), "name": name, "bones": bones, "pose": pose}
+
+    def save_pose(self, p):
+        if not isinstance(p, dict):
+            raise Bad("that pose isn't what the Studio writes")
+        p = self._check_pose({**p, "id": secrets.token_hex(8)})
+        with _lock:
+            os.makedirs(self.root, exist_ok=True)
+            have = self.poses()["poses"]
+            if len(have) >= self.MAX_POSES:
+                raise Bad(f"there are already {self.MAX_POSES} saved poses; delete some first")
+            safefile.write_json(self._poses_path(), {"poses": have + [p]}, ensure_ascii=False, separators=(",", ":"))
+        return {"id": p["id"]}
+
+    def delete_pose(self, pid):
+        with _lock:
+            have = self.poses()["poses"]
+            keep = [p for p in have if p["id"] != pid]
+            if len(keep) == len(have):
+                raise Bad("that pose isn't there any more")
+            safefile.write_json(self._poses_path(), {"poses": keep}, ensure_ascii=False, separators=(",", ":"))
+        return {"ok": True, "pose": next(p for p in have if p["id"] == pid)}
+
     def usage(self):
         """Bytes the Studio keeps in the data folder (Settings shows it)."""
         total = 0
@@ -358,6 +434,9 @@ WHATS_NEW = [
     ["0.2", ["Your own picture or a lot's picture behind the Sims, or the colour of Nightlife's photo booth backdrop.",
              "Framing guides for pictures: square, 4:5, 16:9 and 9:16, with a rule-of-thirds grid.",
              "Pose from the keyboard: Tab to a round handle, then the arrow keys (Shift for bigger steps)."]],
+    ["0.3", ["Natural posing: joints stay within a body's range (a tick box allows more), and Joints turns any joint on its own with sliders.",
+             "Mirror an arm, hand and leg to the other side, copy one Sim's pose to others, and a note when a pose would topple.",
+             "Saved poses for each age group; outfits; lighting (daylight, sunset, night); face sliders; look at the camera or another Sim."]],
 ]
 
 
@@ -386,6 +465,8 @@ def handle_get(h, path, qs):
             return h._send(200, _scenes(h).last_autosave())
         if path == "/api/studio/picture":
             return h._send(200, _scenes(h).picture(qs.get("id", [""])[0]), "image/jpeg")
+        if path == "/api/studio/poses":
+            return h._send(200, _scenes(h).poses())
         if path == "/api/studio/extras":
             return h._send(200, {"extras": extras(h._get_planner())})
     except Bad as e:
@@ -405,6 +486,10 @@ def handle_post(h, path, body):
             return h._send(200, sc.restore(body.get("id")))
         if path == "/api/studio/picture":
             return h._send(200, sc.save_picture(body.get("data")))
+        if path == "/api/studio/pose":
+            return h._send(200, sc.save_pose(body.get("pose")))
+        if path == "/api/studio/pose/delete":
+            return h._send(200, sc.delete_pose(body.get("id")))
         if path == "/api/studio/autosave":
             if body.get("clear") is True:
                 return h._send(200, sc.clear_autosave())
@@ -414,5 +499,5 @@ def handle_post(h, path, body):
     return h._send(404, {"error": "not found"})
 
 
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras"]
-POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture"]
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses"]
+POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete"]

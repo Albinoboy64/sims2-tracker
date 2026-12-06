@@ -113,3 +113,9 @@ body.studio-scene-open { overflow: hidden; }
 .sc-frame i:nth-child(3) { top: 33.333%; } .sc-frame i:nth-child(4) { top: 66.667%; }
 .sc-check { display: flex; align-items: center; gap: 6px; font-size: .8125rem; margin: 0 0 8px; }
 .sc-lots img { width: 64px; height: 48px; object-fit: cover; border-radius: var(--r-sm); background: var(--panel-2); flex: none; }
+
+.sc-more { margin: 4px 0 10px; font-size: .8125rem; }
+.sc-more > summary { cursor: pointer; color: var(--muted); margin-bottom: 6px; }
+.sc-joint { margin: 0 0 6px; font-size: .875rem; }
+.f3d-handle.on { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.sc-copy { margin-top: 10px; }

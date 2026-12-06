@@ -16,6 +16,13 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.3** (step 3, natural posing): joint limits (ours, from human range-of-motion figures, measured from the body
+  pose's start; elbows and knees bend 0-150 degrees only) with "Allow beyond a body's range"; a Joints set of handles
+  with sliders for the chosen joint; Left to right / Right to left mirroring; copy one Sim's pose to the others
+  selected; a balance note; saved poses (`<data>\studio\poses.json`, offered for Sims with the same bones);
+  outfits per Sim (Other outfits, Their own); lighting presets (ours) besides the game's portrait lights; face
+  sliders on the game's own blend shapes; look at the camera or another Sim (ours until the game's
+  cIKStrategyLookAt is traced). Research notes: `side-session-notes\...\studio-step3-note.md`.
 - **0.2**: Backgrounds: your own picture (read in the page, drawn again as a JPEG of at most 2048 pixels and kept
   in `<data>\studio\pictures`), a lot's picture from the map, and the colour of Nightlife's photo booth backdrop
   (read from the game's own material, `photoboothbackdrop_backdrop_txmt`: the game's panel has no picture, only
@@ -53,7 +60,9 @@ Create parts) fill the window.
   graphics card with faster drawing (G11) in step 4.
 - Faces and Babies still draw each face in its own 3D view (plan R3, one shared view, is waiting for the owner:
   it changes the 3D faces code the plan says stays as it is in stage 1).
-- The Pose tool can turn joints past what a body can do; joint limits come in step 3.
+- Game-style ground shadows (G16) aren't drawn: the Sim's own ground shadow wasn't found among the game's
+  textures (only furniture shadows are there). Any life stage (G5) is still being checked.
+- Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) isn't traced yet.
 - Adding or removing a Sim, a piece or a body pose makes the whole picture again (step 4 changes that).
 
 ## For the owner
