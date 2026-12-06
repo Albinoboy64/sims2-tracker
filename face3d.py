@@ -1975,7 +1975,7 @@ _LIMBS = [("l_upperarm", "l_forearm", "l_hand", "l_handcontrol0", "l_hand_ikpole
           ("r_thigh", "r_calf", "r_foot", "r_foot_ikctr", "r_foot_ikpole", None)]
 
 
-def pose_skeleton(sk, anim, tick=0.0, turns=None):
+def pose_skeleton(sk, anim, tick=0.0, turns=None, locals_out=None):
     """{bone number: (q, t)}, each bone's place in the room for this moment of the animation: the animated bones
     turned and moved as it says, then each arm and leg bent (two-bone inverse kinematics) so the hand or foot
     reaches its target, the elbow or knee towards its pole, the hand or foot turned as its target is (the feet's
@@ -2024,7 +2024,34 @@ def pose_skeleton(sk, anim, tick=0.0, turns=None):
         end_q = _qmul(gq, _qmul(_qconj(rest_goal), rest[end][0]))   # the hand or foot as its target is turned
         _two_bone(sk, local, W, upper, mid, end, gt, where(pole)[1], end_q)
     W = _skeleton_world(sk, local)
+    if locals_out is not None:   # (the photo studio: each bone's turn and place relative to its parent)
+        locals_out.update(local)
     return {sk[n]["bone"]: W[n] for n in sk if sk[n]["bone"] is not None}
+
+
+def studio_json(sk, local):
+    """A skeleton in a pose for the page to pose further itself (the photo studio): [[name, parent's index or -1,
+    bone number or -1, qx, qy, qz, qw, x, y, z], ...], parents before their children, each bone's turn and place
+    relative to its parent (pose_skeleton's locals_out)."""
+    order, seen = [], set()
+
+    def add(n):
+        if n in seen:
+            return
+        p = sk[n]["parent"]
+        if p is not None:
+            add(p)
+        seen.add(n)
+        order.append(n)
+    for n in sorted(sk):
+        add(n)
+    at = {n: i for i, n in enumerate(order)}
+    out = []
+    for n in order:
+        q, t = local[n]
+        b = sk[n]["bone"]
+        out.append([n, at.get(sk[n]["parent"], -1), -1 if b is None else b] + [round(c, 6) for c in list(q) + list(t)])
+    return out
 
 
 def _two_bone(sk, local, W, upper, mid, end, target, pole, end_q):
@@ -3232,6 +3259,7 @@ class Planner:
                     continue
                 if stance_reaches(sk, an, bones, tick=tick):
                     cache[ck] = BodyPose(bones, "%s/%d/%s" % (name, age, repr(head)))
+                    cache[ck].made = (sk, an, tick)   # (for the photo studio's start pose)
                     break
         return cache[ck]
 
@@ -3286,7 +3314,10 @@ class Planner:
         if info is not None:
             info["anims"] = self.animations(age, sex)
             info["_who"] = (age, sex)   # (for anim_for; not sent)
-        if self.__dict__.get("_anim_key"):   # an animation: the Sim at rest, its meshes with their bone data
+        if self.__dict__.get("_anim_key") or self.__dict__.get("_studio"):   # an animation or the photo studio: the Sim at rest, its meshes with their bone data
+            if info is not None and self.__dict__.get("_studio"):   # (the studio's Body pose menu)
+                want = self.__dict__.get("_stance_key") or "stand"
+                info["stance"], info["stances"] = (want if self._stance(age, sex, want) else "stand"), self.stances(age, sex)
             rest = self._rest_pose(age)
             if rest:
                 return rest
@@ -3485,7 +3516,7 @@ class Planner:
                 self.job = None
                 self._whole, self._anim_key = False, ""
 
-    def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose="", whole=False, stance="", anim=""):
+    def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose="", whole=False, stance="", anim="", studio=False):
         """One adult or elder Sim's own face as the game saved it, for the 3D Faces view: made by the same code as
         the parents beside the Baby Planner's children (_parent_face), so it looks the same in both places.
         whole: their outfit head to toe (see children)."""
@@ -3494,6 +3525,7 @@ class Planner:
                 self._turns = self._head_turns = self.head_poses().get(pose) if pose else None
                 self._whole, self._stance_key = bool(whole), stance if stance in STANCE_KEYS else ""
                 self._anim_key = anim if whole and anim in ANIM_KEYS else ""
+                self._studio = bool(whole and studio and not self._anim_key)
                 self.job = {"pct": 5, "text": "Reading the game's 3D files"}
                 game = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(charfile)))))
                 self.install.ready(os.path.join(game, "Downloads"))
@@ -3511,10 +3543,27 @@ class Planner:
                        "portrait": self.portrait(game)}
                 if self._anim_key:
                     face.update(self.anim_for(face) or {})
+                if self._studio:
+                    face.update(self.studio_for(face) or {})
                 return _drop_private(out)
             finally:
                 self.job = None
-                self._whole, self._anim_key = False, ""
+                self._whole, self._anim_key, self._studio = False, "", False
+
+    def studio_for(self, entry):
+        """{"studio": skeleton in its start pose (studio_json)} for one face in the photo studio: the body pose asked
+        for (else Standing), or {} if there's none to be had."""
+        who = entry.get("_who")
+        if not who:
+            return {}
+        pose = self._stance(*who, self.__dict__.get("_stance_key") or "stand") or self._stance(*who, "stand")
+        made = getattr(pose, "made", None)
+        if not made:
+            return {}
+        sk, an, tick = made
+        local = {}
+        pose_skeleton(sk, an, tick, self.__dict__.get("_head_turns"), local)
+        return {"studio": studio_json(sk, local)}
 
     def anim_for(self, entry):
         """{"anim": frames} for one face (its age and sex as _pose_turns noted them), or {} if it can't play."""

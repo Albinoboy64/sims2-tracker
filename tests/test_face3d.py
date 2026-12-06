@@ -457,6 +457,40 @@ class Face3dTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 p.with_anim({"stages": []}, "x9")
 
+    def test_the_photo_studio_gets_a_skeleton_in_its_start_pose(self):
+        # 7.73: the photo studio poses a Sim itself: its skeleton in the body pose's start (each bone's turn and place
+        # to its parent), parents first
+        sk = face3d.read_skeleton(self._skeleton(self.LEG))
+        an = face3d.read_anim(self._anim("auskel", [("root_trans", 4, [(0x10, [(0, 0.0)]), (0x10, [(0, 0.0)]), (0x10, [(0, 0.9)])]),
+                                                    ("l_foot_ikctr", 4, [(0x10, [(0, 0.1)]), (0x10, [(0, 0.05)]), (0x10, [(0, 0.05)])]),
+                                                    ("l_foot_ikpole", 4, [(0x10, [(0, 0.1)]), (0x10, [(0, 0.6)]), (0x10, [(0, 0.5)])])]))
+        local = {}
+        P = face3d.pose_skeleton(sk, an, 0, None, local)
+        rows = face3d.studio_json(sk, local)
+        names = [r[0] for r in rows]
+        self.assertTrue(all(r[1] < i for i, r in enumerate(rows)), "parents before their children")
+        self.assertEqual(rows[names.index("l_calf")][1], names.index("l_thigh"))
+        self.assertEqual(rows[names.index("l_foot_ikpole")][2], -1, "a helper node has no bone number")
+        self.assertEqual(rows[names.index("root_trans")][7:], [0.0, 0.0, 0.9])
+        # the page's own walk down the skeleton puts the foot where the pose did
+        W = {}
+        for r in rows:
+            q, t = tuple(r[3:7]), r[7:10]
+            if r[1] < 0:
+                W[r[0]] = (q, t)
+            else:
+                pq, pt = W[rows[r[1]][0]]
+                W[r[0]] = (face3d._qmul(pq, q), [a + b for a, b in zip(pt, face3d._qrot(pq, t))])
+        self.assertLess(math.dist(W["l_foot"][1], P[4][1]), 1e-5)
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = face3d.Planner(d)
+            pose = face3d.BodyPose(P, "k")
+            pose.made = (sk, an, 0.0)
+            p._stance = lambda age, sex, key: pose if key == "stand" else None
+            self.assertEqual(p.studio_for({"_who": (3, "f")})["studio"], rows, "Standing when the pose asked for isn't to be had")
+            self.assertEqual(p.studio_for({}), {})
+
     def test_whole_body_adds_a_bottom_and_keeps_everything_else(self):
         # 7.68: the bigger view's Whole body. Bottoms (catalog outfit 16) are in the index but never picked as an
         # outfit; a top gets its own saved bottom, or one picked by the top itself (no dice, so the children and

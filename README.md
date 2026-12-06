@@ -594,7 +594,14 @@ shows its description, and Lots shows the neighbourhood's own story.
   thumbs up, ta-dah); which ones depends on the age. **Animation** plays one of
   the game's own animations on the Sim, over and over: cheering, clapping, a fist
   pump, a shrug, a yawn, dances, jumping jacks, stretches and Create-a-Sim idles
-  (children have fewer, toddlers none). The faces in the panel turn all the way round too. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
+  (children have fewer, toddlers none). The faces in the panel turn all the way round too.
+  **Photo studio** (in 3D faces, with one Sim or two) puts them head to toe in one
+  picture: choose who you're posing, give each their own body pose and
+  expression, turn them, and switch on **Move** to drag them around the floor.
+  Drag the round handles on a Sim's hands and feet to move an arm or leg (it bends
+  at the elbow or knee to follow), or the one on the head to turn or nod it.
+  **Reset pose** goes back to the body pose's start, and **Save picture** keeps it
+  in your Downloads folder. **Turn slowly** turns it from side to side, as in Create-a-Sim, and
   **Save picture** keeps it as a picture. **Real sizes** draws every age to the
   same scale, as the game makes them (a toddler's head is about two-thirds the
   size of an adult's); otherwise each face is shown at an adult's size. Elder parents
@@ -1451,6 +1458,18 @@ Things the tracker can't do yet, or can only guess. Ideas left for later are in
   drawn with its own; names can hold dots; older files have no version in
   their header. A custom skin's own bare-body texture (its "...topnaked..."
   part with the Sim's skin tone id) goes under the clothes.
+- Photo studio (7.73): a single-Sim 3D request with `studio=1` (Whole body only)
+  sends the Sim at rest with each mesh's bone data, as for an animation, plus its
+  skeleton in the body pose's start (studio_json: each bone's name, parent, bone
+  number, and turn and place relative to its parent, parents first). The page
+  walks the skeleton itself, moves the points by it (as pose_mesh does), and bends
+  an arm or leg to a dragged hand or foot with the same two-bone solver as
+  pose_skeleton (the joint keeps bending the way it does, the hand or foot keeps
+  its turn); the head turns about its own axes. Each Sim has a place (x, y and a
+  turn about the upright) the vertex shader applies; every other view's place is
+  (0, 0, no turn), so they're drawn exactly as before. With more than one Sim,
+  every body and face is drawn before any hair (see-through hair writes no
+  depth). Positions to and from the picture use the shader's own camera maths.
 - Joint orientations and smoother playback (7.72): a skeleton bone can carry a
   cBoneDataExtension: a count, 0, a kind, a weight, then a turn (x, y, z, w). Only
   the collarbones (-14 degrees about x) and thumbs (45) have one. An animation's

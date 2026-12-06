@@ -62,7 +62,7 @@ import updater
 from db import AGE_ORDER, RULES, Store
 from xlsx import write_workbook, write_xlsx
 
-VERSION = "7.72"
+VERSION = "7.73"
 INSTANCE = secrets.token_hex(8)   # this run's token: /api/quit needs it (an old launcher can't stop a newer tracker)
 LAUNCHER = 0   # the launcher's version (--launcher): 2 and up start the new version by themselves after an update
 HOME = None   # this tracker's data folder as a short ID (home_id), sent by /api/ping: set in main()
@@ -2194,6 +2194,9 @@ class Handler(BaseHTTPRequestHandler):
         whole = qs.get("body", [""])[0]   # "whole": their outfit head to toe
         stance = qs.get("stance", [""])[0]   # its body pose (face3d.STANCES)
         anim = qs.get("anim", [""])[0]   # an animation (face3d.ANIMS)
+        studio = qs.get("studio", [""])[0]   # "1": the photo studio (the Sim at rest with its skeleton)
+        if studio not in ("", "1") or (studio and whole != "whole"):
+            return self._send(400, {"error": "bad request"})
         if outfit not in face3d.OUTFIT_CATS or pose not in [""] + face3d.HEAD_POSES or whole not in ("", "whole") \
                 or stance not in [""] + face3d.STANCE_KEYS or anim not in [""] + face3d.ANIM_KEYS or (anim and whole != "whole"):
             return self._send(400, {"error": "bad request"})
@@ -2209,7 +2212,8 @@ class Handler(BaseHTTPRequestHandler):
             f = face3d.character_file(hood_dir, guid)
             if not f:
                 return self._send(200, {"error": "The game hasn't saved a 3D face for this Sim yet."})
-            out = planner.sim_face(f, dict(sim.get("genes") or {}), outfit, oseed, pose, whole=whole == "whole", stance=stance, anim=anim)
+            out = planner.sim_face(f, dict(sim.get("genes") or {}), outfit, oseed, pose, whole=whole == "whole", stance=stance, anim=anim,
+                                   studio=studio == "1")
         except ValueError as e:
             log.warning("3D face for %s: %s", sim.get("first"), e)
             return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't make a 3D face for this Sim: part of their saved face couldn't be read."})

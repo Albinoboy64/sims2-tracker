@@ -695,6 +695,8 @@ class ServerTests(TempCase):
         self.assertEqual(self.req("GET", url % "0000a001" + "?body=whole&stance=dance")[0], 400)   # only face3d.STANCES (7.70)
         self.assertEqual(self.req("GET", url % "0000a001" + "?anim=cheer")[0], 400)   # an animation is for Whole body (7.71)
         self.assertEqual(self.req("GET", url % "0000a001" + "?body=whole&anim=moonwalk")[0], 400)
+        self.assertEqual(self.req("GET", url % "0000a001" + "?studio=1")[0], 400)   # the photo studio is head to toe (7.73)
+        self.assertEqual(self.req("GET", url % "0000a001" + "?body=whole&studio=2")[0], 400)
         self.assertEqual(self.req("GET", "/api/face3d/9~X999/0000a001.json")[0], 404)
         self.assertEqual(self.req("GET", url % "0000ffff")[0], 404)
         self.assertIn("adults and elders", self.req("GET", url % "0000a002")[1]["error"])

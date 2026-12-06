@@ -1996,6 +1996,27 @@
       await closeAll();
     });
 
+    await check("7.73: the photo studio puts both Sims in, each with their own pose", async () => {
+      const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+      const stage = {face: {pos: b64(new Float32Array([0, 0, 1.5, 0.1, 0, 1.5, 0, 0, 1.7])), uv: b64(new Float32Array([0, 0, 1, 0, 0, 1])),
+                            tri: b64(new Uint16Array([0, 1, 2]))}, tex: [], hair: null, stances: ["stand", "relaxed"], stance: "stand",
+                     studio: [["auskel", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["head", 0, 7, 0, 0, 0, 1, 0, 0, 1.6]]};
+      const sims = data.sims.filter(s => s.age === "Adult").slice(0, 2);
+      const asked = [];
+      const d = {expressions: {smile: {}}, fetchStudio: async (i, stance) => { asked.push([i, stance]); return {face: {...stage, stance: stance || "stand"}}; }};
+      f3dStudio(d, sims);
+      await until(() => !q("#f3dStudioWait") && q("#f3dStudioPose"), "the studio to be ready");
+      eq(asked, [[0, ""], [1, ""]], "both Sims asked for, in Standing");
+      ok(q("#lbTitle").textContent.includes("photo studio"), "the title says what it is");
+      eq([...document.querySelectorAll("[data-studio-pick]")].map(b => b.textContent), sims.map(s => s.first), "a chip for each Sim");
+      q('[data-studio-pick="1"]').click();
+      q("#f3dStudioPose").value = "relaxed"; q("#f3dStudioPose").dispatchEvent(new Event("change"));
+      await until(() => asked.length === 3 && !q("#f3dStudioPose")?.disabled, "the second Sim's new pose");
+      eq(asked[2], [1, "relaxed"], "only that Sim asked for again");
+      ok(q("#f3dStudioMove") && q("#f3dStudioReset") && q("#f3dStudioSave"), "Move, Reset pose and Save picture");
+      await closeAll();
+    });
+
     await check("v6.78: a double click saves once", async () => {
       let n = 0;
       const save = oneAtATime(async () => { n++; await sleep(80); });
