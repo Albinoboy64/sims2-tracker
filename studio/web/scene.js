@@ -37,6 +37,10 @@
       [s + "_thigh", `${side} hip`], [s + "_calf", `${side} back leg`], [s + "_foot", `${side} back paw`]]; })];
   const JOINTS_BY_NAME = Object.fromEntries(JOINTS), PET_JOINT_NAME = Object.fromEntries(PET_JOINTS);
   const isPet = a => !!a?.sim?.species;
+  // (step 5) one of two Sims' possible children (rec.kid: the Babies roll and which face, "k<n>" or "t<n>" for a
+  // twin), fetched through the tracker's child route with Studio's skeletons; not a Sim in the neighbourhood
+  const isKid = a => !!(a?.rec || a)?.kid;
+  const kidGuid = k => "c" + (k.seed >>> 0).toString(16) + (k.k[0] === "t" ? "e" : "d") + k.k.slice(1);
   const jointsOf = a => isPet(a) ? PET_JOINTS.filter(([b]) => a.sk?.at[b] !== undefined) : JOINTS;
   // the face's blend shapes as sliders (the same shapes the game's expressions set; -1 to 1 each way)
   const FACE_SLIDERS = [["brow", "Brows", ["l_brow", "r_brow"]], ["eye", "Eyelids", ["l_eye", "r_eye"]], ["corner", "Mouth corners", ["l_ycorner", "r_ycorner"]],
@@ -180,7 +184,7 @@
   const stageCache = new Map();
   const whoOf = g => simsByGuid().get(g) || (data.pets || []).find(p => p.guid === g) || null;
   const newActor = rec => ({rec, sim: whoOf(rec.guid), stage: null, start: null, sk: null, loaded: "", busy: false, err: "", slot: undefined, pending: rec.pose || null});
-  const loadKey = r => `${r.stance}|${r.with}|${r.outfit || ""}|${r.oseed || 0}|${r.age || ""}`;
+  const loadKey = r => `${r.stance}|${r.with}|${r.outfit || ""}|${r.oseed || 0}|${r.age || ""}|${r.kid ? JSON.stringify(r.kid) : ""}`;
   const AGES = ["Toddler", "Child", "Teen", "Adult", "Elder"];   // (G5: any of these; Scene draws from toddler up)
   const faceQuery = r => new URLSearchParams({outfit: r.outfit || "everyday", oseed: r.oseed || 0, pose: ""});   // (the outfit and seed, as Faces asks for them)
   async function ready3d() {   // the very first time, the game's 3D files are read once (a few minutes)
@@ -202,7 +206,7 @@
   // (step 4b) what each Sim can do on furniture besides the game's own seat poses (Studio's USES), asked for once
   const usesBy = new Map();
   function usesOf(a) {
-    if (!a?.sim || isPet(a) || !a.stage) return [];
+    if (!a?.sim || isPet(a) || isKid(a) || !a.stage) return [];
     const k = `${S.scene.hood}|${a.sim.guid}|${a.rec.age || ""}`;
     if (!usesBy.has(k)) {
       usesBy.set(k, null);
@@ -211,9 +215,39 @@
     }
     return usesBy.get(k) || [];
   }
+  // a possible child: the whole family as the child route sends it (cached), then this one face
+  const kidWord = (sex, A, B) => `${A?.first || "Their"}${B ? " and " + B.first + "'s" : ""} ${sex === "f" ? "daughter" : "son"}`;
+  async function loadKid(a) {
+    const r = a.rec, k = r.kid, sims = simsByGuid(), A = sims.get(k.a), B = sims.get(k.b);
+    try {
+      if (!A || !B) throw new Error("their parents aren't in this neighbourhood any more");
+      const q = new URLSearchParams({seed: k.seed, body: "whole", studio: "1"});
+      for (const f of ["sex", "style", "outfit", "oseed", "pin", "carrier", "firstborn"]) if (k[f]) q.set(f, k[f]);
+      if (k.twins) q.set("twins", "1");
+      if (r.stance && !/^(c-|o-|u-)/.test(r.stance)) q.set("stance", r.stance);
+      const url = `/api/face3d/${encodeURIComponent(S.scene.hood)}/${k.a}/${k.b}.json?${q}`;
+      try { await ready3d(); } catch (e) { throw new Error(e.message || "the game's 3D files aren't read yet"); }
+      const got = stageCache.get(url) || await api(url);
+      if (got?.error) throw new Error(got.error);
+      const list = k.k[0] === "t" ? got.twin?.stages : got.stages, st = list?.[+k.k.slice(1)];
+      if (!st?.studio) throw new Error("that child couldn't be drawn");
+      stageCache.delete(url); stageCache.set(url, got);
+      while (stageCache.size > 48) stageCache.delete(stageCache.keys().next().value);
+      if (got.portrait?.lights?.length) F3D_LOOK = got.portrait;
+      if (got.expressions && Object.keys(got.expressions).length) S.expressions = got.expressions;
+      const sex = k.k[0] === "t" ? got.twin?.sex : got.sex;
+      a.family = {ages: list.map(x => x.age), twin: !!got.twin, sex};
+      a.sim = {guid: r.guid, first: kidWord(sex, A, B), last: "", age: st.age, gender: sex === "f" ? "Female" : "Male", kid: true};
+      r.name = `${kidWord(sex, A, B)}, as ${aAge(st.age)}`;
+      a.stage = st; a.start = st.studio; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      applyPending(a);
+    } catch (e) { a.err = `Couldn't put ${r.name || "their child"} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
+    a.busy = false;
+  }
   async function loadActor(a) {
     const r = a.rec;
     a.busy = true; a.err = "";
+    if (r.kid) return loadKid(a);
     if (!a.sim) { a.sim = whoOf(r.guid); }
     if (!a.sim || !sceneAble(a.sim)) {
       a.busy = false; a.stage = null; a.sk = null;
@@ -610,9 +644,9 @@
 
   // ---------------------------------------------------------------- two Sims together
   const pieceFor = where => S.items.find(it => it.slots.length > 1 && it.use === (where === "sofa" ? "sit" : "bed") && !it.rec.hidden);
-  const pairsFor = (a, b) => (a?.rec?.age || b?.rec?.age ? [] : a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
+  const pairsFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) ? [] : a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
     && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
-  const couplesFor = (a, b) => (a?.rec?.age || b?.rec?.age ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
+  const couplesFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
   const frameReader = anim => {   // face3d.anim_frames: every bone's place in the room, anim.fps frames a second
     const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
     const d = new Float32Array(bytes(anim.data)), nb = anim.bones.length;
@@ -751,6 +785,7 @@
   async function throughAges(i) {
     const r = simRec(i), a = act(i);
     if (!a?.sim) return;
+    if (r.kid) return kidAges(i);
     const own = a.sim.age === "Young Adult" ? "Adult" : a.sim.age;
     const have = new Set(S.scene.sims.filter(x => x.guid === r.guid).map(x => x.age || own));
     const missing = AGES.filter(k => !have.has(k));
@@ -767,6 +802,38 @@
       await refresh();
     })) return;
     render(); fit();
+  }
+  // (step 5) a possible child at every age the roll has, beside them, youngest on the left as you look
+  async function kidAges(i) {
+    const r = simRec(i), a = act(i), tw = r.kid.k[0], n = a.family?.ages?.length || 0;
+    const have = new Set(S.scene.sims.filter(x => x.kid && x.kid.a === r.kid.a && x.kid.b === r.kid.b && x.kid.seed === r.kid.seed && x.kid.k[0] === tw).map(x => x.kid.k));
+    const missing = [...Array(n).keys()].map(j => tw + j).filter(k => !have.has(k));
+    if (!missing.length) return toast("They're in the scene at every age already.");
+    if (S.scene.sims.length + missing.length > 64) return toast("A scene holds up to 64 Sims.", true);
+    if (!await change(["sims"], async () => {
+      const at = +r.kid.k.slice(1), t = r.place.turn || 0;
+      for (const k of missing) {
+        const d = +k.slice(1) - at, kid = {...r.kid, k};
+        const rec = {guid: kidGuid(kid), name: "", stance: "", with: "", expr: "", hands: "", seat: null, kid,
+                     place: {x: r.place.x - Math.cos(t) * d * GAP, y: r.place.y - Math.sin(t) * d * GAP, turn: t}, pose: null, hidden: false, locked: false};
+        S.scene.sims.push(rec); S.actors.push(newActor(rec));
+      }
+      await refresh();
+    })) return;
+    render(); fit();
+  }
+  // a child added from Babies (the roll as Babies has it) or another roll of the same parents
+  async function addKids(kids) {
+    const fresh = kids.filter(k => !S.scene.sims.some(r => r.guid === kidGuid(k)));
+    if (!fresh.length) return;
+    if (S.scene.sims.length + fresh.length > 64) return toast("A scene holds up to 64 Sims.", true);
+    await change(["sims"], async () => {
+      for (const kid of fresh) {
+        const rec = {guid: kidGuid(kid), name: "", stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false, kid: {...kid}};
+        S.scene.sims.push(rec); S.actors.push(newActor(rec));
+      }
+      await refresh();
+    });
   }
   // (step 4b) the game's other styles of a kind of piece, asked for once
   const models = new Map();
@@ -1372,7 +1439,7 @@
       const uses = usesOf(a), standUses = uses.filter(u => !u[2]);
       // (Studio's "Relaxing in bed" has the hands resting; the photo studio's own has them straight out)
       const own = (a.stage?.object_poses || []).filter(p => !(p[0] === "o-relax" && r.stance !== "o-relax" && uses.some(u => u[0] === "u-relax")));
-      const seats = S.items.flatMap((it, k) => [...own, ...uses].filter(p => p[2] && p[2] === it.use && !it.rec.hidden)
+      const seats = isKid(a) ? [] : S.items.flatMap((it, k) => [...own, ...uses].filter(p => p[2] && p[2] === it.use && !it.rec.hidden)
         .flatMap(([pk, pt]) => ALONG.has(pk)   // (lying along a sofa: once, from its middle seat; not on an armchair)
           ? (["sofa", "loveseat"].includes(it.key) && it.slots.length ? [[`${k}|${pk}|${Math.floor((it.slots.length - 1) / 2)}`, pt, k]] : [])
           : it.slots.map((_, sl) => [`${k}|${pk}|${sl}`, `${pt}${it.slots.length > 1 ? ` (${it.use === "bed" ? (sl ? "right side" : "left side") : "seat " + (sl + 1)})` : ""}`, k])));
@@ -1403,7 +1470,12 @@
           + `<details class="sc-more"><summary>Face sliders</summary>` + FACE_SLIDERS.map(([k, t, names]) =>
             field(t, `<input type="range" min="-100" max="100" step="5" data-sc-face="${k}" value="${Math.round(100 * ((r.face || {})[names[0]] || 0))}"${dis ? " disabled" : ""}>`)).join("")
           + `<div class="sc-tools"><button type="button" class="btn small" id="scFaceReset"${Object.keys(r.face || {}).length ? "" : " disabled"}>Back to the expression</button></div></details>` : "")
-        + sec("looks", "Looks", a.stage && !isPet(a) ? (a.sim?.dead ? field("Drawn as", `<select id="scGhost"${dis ? " disabled" : ""}><option value="">As they were in life</option>`
+        + (isKid(a) && a.stage ? sec("looks", "Looks", field("Life stage", `<select id="scKidAge"${dis ? " disabled" : ""}>`
+            + (a.family?.ages || []).map((t, n) => `<option value="${r.kid.k[0]}${n}"${r.kid.k === r.kid.k[0] + n ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)
+          + `<div class="sc-tools"><button type="button" class="btn small" id="scKidRoll" title="Another possible child of the same parents"${dis ? " disabled" : ""}>Another child</button>`
+          + `<button type="button" class="btn small" id="scAges" title="This child at every age, side by side"${dis ? " disabled" : ""}>Through the ages</button></div>`
+          + `<p class="hint">One of their possible children, as Babies rolled them; the game rolls its own at the birth.</p>`, false) : "")
+        + sec("looks", "Looks", a.stage && !isPet(a) && !isKid(a) ? (a.sim?.dead ? field("Drawn as", `<select id="scGhost"${dis ? " disabled" : ""}><option value="">As they were in life</option>`
             + GHOSTS.map(([k, t]) => `<option value="${k}"${k === r.ghost ? " selected" : ""}>A ghost: ${esc(t)}</option>`).join("") + `</select>`)
             + `<p class="hint">The colour is for how they died, which the tracker can't read from your saves yet.</p>` : "")
           + field("Life stage", `<select id="scAge"${dis ? " disabled" : ""}><option value="">Their own age (${esc(a.sim?.age || "")})</option>`
@@ -1612,6 +1684,12 @@
         scDress: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 1 + Math.floor(Math.random() * 1e9); act(i).pending = null; await refresh(); }); sideAndTop(); },
         scOwnOutfit: async () => { const i = selSims()[0]; await change(["s" + i], async () => { simRec(i).oseed = 0; act(i).pending = null; await refresh(); }); sideAndTop(); },
         scRoom: () => roomDialog(),
+        scKidRoll: async () => {   // another roll of the same parents, in the same place; everyone else keeps their pose
+          const i = selSims()[0], r = simRec(i);
+          if (!r?.kid) return;
+          await change(["s" + i], async () => { r.kid = {...r.kid, seed: 1 + Math.floor(Math.random() * 1e9), oseed: 0, firstborn: ""}; r.guid = kidGuid(r.kid); r.stance = ""; r.pose = null; act(i).pending = null; await refresh(); });
+          sideAndTop();
+        },
         scFaceReset: async () => { const i = selSims()[0]; await change(["s" + i], () => { simRec(i).face = {}; }); express(act(i)); draw(); sideAndTop(); },
         scPoseSave: () => savePoseDialog(), scPoseList: () => posesDialog(),
         scCopyPose: async () => {
@@ -1672,6 +1750,11 @@
         S.actors.forEach(posed); draw(); return sideAndTop();
       }
       if (t.id === "scLook") { const i = si[0]; await change(["s" + i], () => { simRec(i).look = t.value; }); posed(act(i)); return draw(); }
+      if (t.id === "scKidAge") {   // (the same child at another age: their pose starts again)
+        const i = si[0];
+        await change(["s" + i], async () => { const r = simRec(i); r.kid = {...r.kid, k: t.value}; r.guid = kidGuid(r.kid); r.stance = ""; r.pose = null; act(i).pending = null; await refresh(); });
+        return sideAndTop();
+      }
       if (t.id === "scGhost") { const i = si[0]; await change(["s" + i], () => { simRec(i).ghost = t.value; }); draw(); return sideAndTop(); }
       if (t.id === "scShadows") { await change(["bg"], () => { S.scene.noshadows = !t.checked; }); return draw(); }
       if (t.id === "scLight") { await change(["bg"], () => { S.scene.light = t.value; }); draw(); return sideAndTop(); }
@@ -1877,6 +1960,7 @@
       const prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: sceneDoc(), id: S.id} : null;
       if (!await openDoc(blank())) return;
       await addSims(opts.guids.filter(g => sceneAble(whoOf(g))));
+      if (opts.kids?.length) { await addKids(opts.kids); S.sel = []; render(); fit(); }
       if (prev) toast("Started a new scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
       return;
     }

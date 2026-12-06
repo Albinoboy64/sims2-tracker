@@ -129,6 +129,16 @@
     $("#studioFb") && ($("#studioFb").onchange = e => { f3dFb[pk] = e.target.checked ? fbKid.guid : ""; renderPanel(); });
     f3dWire(A, B);
     if (panel.f3dGo) { panel.f3dGo = false; f3dLoad(A, B); }
+    // (step 5) both parents and this roll's child (and twin) in Scene, as Babies has them; any age from there
+    if (f3dAble(A) && f3dAble(B)) {
+      $("#dActions").insertAdjacentHTML("beforeend", `<button type="button" class="btn small primary" id="studioKidsScene" title="Pose them with this possible child in Scene">Open in Scene</button>`);
+      $("#studioKidsScene").onclick = () => {
+        const st = panel.f3d || {}, kid = k => ({a: A.guid, b: B.guid, seed: st.seed || 1, sex: st.sex || "", style: st.style || "", outfit: st.outfit && st.outfit !== "everyday" ? st.outfit : "",
+          oseed: st.oseed || 0, pin: (f3dPinParam(st, A, B) || "").replace(/^-+$/, ""), twins: !!st.twins, firstborn: st.firstborn || "",
+          carrier: A.gender === B.gender ? (babyCarrier[[A.guid, B.guid].sort().join()] || "") : "", k});
+        Studio.scene({guids: [A.guid, B.guid], kids: [kid("k1"), ...(st.twins && !st.data?.first_born ? [kid("t1")] : [])]});
+      };
+    }
   };
 
   // ---- Pose in Studio on a Sim's page and a household page

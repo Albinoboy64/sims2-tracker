@@ -357,6 +357,18 @@
 
     const rest = errors.splice(0);
     await fetch("/__page_checks", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({checks, errors: rest})});
+    await check("Studio: Babies' Open in Scene brings both parents and their possible child", async () => {
+      const S = StudioScene.state, a = sim("Arthur"), b = sim("Beatrice");
+      openPanel({kind: "baby", a: a.guid, b: b.guid}); await sleep(200);
+      await until(() => q("#studioKidsScene"), "Open in Scene on Babies");
+      q("#studioKidsScene").click();
+      await until(() => sceneOpen() && S.scene.sims.length === 3, "the parents and the child in Scene");
+      eq(S.scene.sims.slice(0, 2).map(r => r.guid), [a.guid, b.guid], "the parents first");
+      const k = S.scene.sims[2].kid;
+      ok(k && k.a === a.guid && k.b === b.guid && k.k === "k1", `the child as Babies rolled them: ${JSON.stringify(k)}`);
+      ok(/^c[0-9a-f]+d1$/.test(S.scene.sims[2].guid), "the child's own ID");
+      await closeScene();
+    });
   }
   addEventListener("load", () => setTimeout(() => run().catch(e => fetch("/__page_checks", {
     method: "POST", headers: {"Content-Type": "application/json"},

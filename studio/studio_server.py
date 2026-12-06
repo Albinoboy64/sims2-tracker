@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.8"
+VERSION = "0.9"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -555,7 +555,7 @@ def _pose(v):
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
 SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
-            "outfit", "oseed", "face", "look", "age", "ghost")
+            "outfit", "oseed", "face", "look", "age", "ghost", "kid")
 # (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
@@ -616,7 +616,7 @@ def check_scene(s):
                          "outfit": _text(x.get("outfit"), 20, WORD), "oseed": _seed(x.get("oseed")), "face": _face(x.get("face")),
                          "look": _text(x.get("look"), 16, r"camera|[0-9a-fA-F]{1,16}"),
                          "age": _text(x.get("age"), 10, "|".join(AGES)),
-                         "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS))})
+                         "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid"))})
     cam = _dict(s.get("camera") or {}, CAMERA_KEYS, "camera")
     pan = cam.get("pan", [0, 0])
     if not isinstance(pan, list) or len(pan) != 2:
@@ -630,6 +630,25 @@ def check_scene(s):
             "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
             "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
             "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room"))}
+
+
+KID_KEYS = ("a", "b", "seed", "sex", "style", "outfit", "oseed", "pin", "carrier", "twins", "firstborn", "k")
+
+
+def _kid(v):
+    """(step 5) One of two Sims' possible children: the Babies roll as the tracker's child route takes it, and which
+    face ("k<n>", or "t<n>" for a twin); None for a Sim."""
+    if v is None:
+        return None
+    v = _dict(v, KID_KEYS, "children")
+    out = {"a": _text(v.get("a"), 8, r"[0-9a-f]{8}"), "b": _text(v.get("b"), 8, r"[0-9a-f]{8}"), "seed": _seed(v.get("seed")),
+           "sex": _text(v.get("sex"), 1, r"[mf]"), "style": _text(v.get("style"), 40, r"[a-z]{1,40}"),
+           "outfit": _text(v.get("outfit"), 20, WORD), "oseed": _seed(v.get("oseed")), "pin": _text(v.get("pin"), 6, r"[12-]{6}"),
+           "carrier": _text(v.get("carrier"), 8, r"[0-9a-f]{8}"), "twins": _flag(v.get("twins")),
+           "firstborn": _text(v.get("firstborn"), 8, r"[0-9a-f]{8}"), "k": _text(v.get("k"), 3, r"[kt]\d{1,2}")}
+    if not out["a"] or not out["b"] or not out["k"]:
+        raise Bad("a child in the scene isn't what the Studio writes")
+    return out
 
 
 def _room(v):
@@ -899,6 +918,8 @@ WHATS_NEW = [
     ["0.8", ["More to do on furniture: legs crossed, dozing, knitting, lounging or napping on a sofa, eating at the table.",
              "In bed: watching TV, listening to music, asleep on one side, and relaxing with the hands resting.",
              "Warming hands by the fire, under Body pose."]],
+    ["0.9", ["Babies: Open in Scene brings both parents and their possible child, to pose together.",
+             "Show the child at any age, every age side by side, or roll another child without moving anyone else."]],
 ]
 
 

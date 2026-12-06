@@ -4114,22 +4114,32 @@ class Planner:
 
     # -- children
     def children(self, file_a, file_b, genes_a, genes_b, seed, sex=None, style=None, outfit="everyday", oseed=0, pose="",
-                 carrier=None, pin="", twins=False, copy_of=None, whole=False, stance="", anim="", only=""):
+                 carrier=None, pin="", twins=False, copy_of=None, whole=False, stance="", anim="", only="", studio=False):
         """The children (and their parents beside them). whole: every outfit head to toe, for the bigger view's
         Whole body (the same children and outfits; see body). anim (with whole): one face ("p0", "p1", "k<n>",
-        "t<n>": only) sent at rest with its bone data and that animation's frames (see with_anim)."""
+        "t<n>": only) sent at rest with its bone data and that animation's frames (see with_anim). studio (with
+        whole; Sims 2 Tracker Studio): every face sent at rest with its bone data and its skeleton in the body
+        pose's start (studio_for), as sim_face's studio sends one Sim; off, nothing changes."""
         # one family at a time: two quick clicks never build the same caches at once or share the progress bar
         with self.__dict__.setdefault("_work", threading.Lock()):
             try:
                 self._turns = self._head_turns = self.head_poses().get(pose) if pose else None
                 self._whole, self._stance_key = bool(whole), stance if stance in STANCE_KEYS else ""
                 self._anim_key = anim if whole and anim in ANIM_KEYS else ""
+                if studio:
+                    self._studio = bool(whole and not self._anim_key)
                 out = self._children(file_a, file_b, genes_a, genes_b, seed, sex, style, outfit, oseed, carrier, pin, twins,
                                      copy_of)
+                if self.__dict__.get("_studio"):
+                    for entry in (out.get("parents") or []) + (out.get("stages") or []) + ((out.get("twin") or {}).get("stages") or []):
+                        if isinstance(entry, dict):
+                            entry.update(self.studio_for(entry) or {})
                 return self.with_anim(out, only) if self._anim_key else _drop_private(out)
             finally:
                 self.job = None
                 self._whole, self._anim_key = False, ""
+                if studio:
+                    self._studio = False
 
     def sim_face(self, charfile, genes, outfit="everyday", oseed=0, pose="", whole=False, stance="", anim="", studio=False, age=None,
                  partner=None, other_age=False):

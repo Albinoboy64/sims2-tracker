@@ -2168,8 +2168,10 @@ class Handler(BaseHTTPRequestHandler):
         whole = qs.get("body", [""])[0]   # "whole": every outfit head to toe (the bigger view's Whole body)
         stance = qs.get("stance", [""])[0]   # its body pose (face3d.STANCES)
         anim, only = qs.get("anim", [""])[0], qs.get("only", [""])[0]   # an animation for one face (face3d.ANIMS)
+        kids_studio = qs.get("studio", [""])[0]   # (Studio's Scene, only when Studio is on: every face with its skeleton)
         if whole not in ("", "whole") or stance not in [""] + face3d.STANCE_KEYS or anim not in [""] + face3d.ANIM_KEYS \
-                or (anim and (whole != "whole" or not re.fullmatch(r"[pkt]\d{1,2}", only))):
+                or (anim and (whole != "whole" or not re.fullmatch(r"[pkt]\d{1,2}", only))) \
+                or kids_studio not in ("", "1") or (kids_studio and (not STUDIO or whole != "whole" or anim)):
             return self._send(400, {"error": "bad request"})
         if sex not in ("", "m", "f") or not re.fullmatch(r"[a-z]{0,40}", style) or outfit not in face3d.OUTFIT_CATS \
                 or pose not in [""] + face3d.HEAD_POSES or not re.fullmatch(r"(?:[12-]{6})?", pin) \
@@ -2197,7 +2199,7 @@ class Handler(BaseHTTPRequestHandler):
             out = planner.children(fa, fb, ga, gb, seed, sex or None, style or None, outfit, oseed, pose,
                                    carrier="a" if carrier == a["guid"] else "b" if carrier == b["guid"] else None,
                                    pin=pin, twins=twins == "1", copy_of=self._copy_of(hood_dir, kid), whole=whole == "whole", stance=stance,
-                                   anim=anim, only=only)
+                                   anim=anim, only=only, **({"studio": True} if kids_studio else {}))
         except ValueError as e:   # something the player can act on (a Sim the game hasn't saved a face for...)
             log.warning("3D faces for %s + %s: %s", a.get("first"), b.get("first"), e)
             return self._send(200, {"error": str(e) if str(e)[:1].isupper() else "Couldn't make 3D faces for these two Sims: part of their saved faces couldn't be read."})

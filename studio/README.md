@@ -16,6 +16,14 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.9** (step 5, parents with their possible children): Babies' Open in Scene brings both parents and the
+  child of the roll shown (and the twin, if shown), each posed like any Sim. A child is a scene record of its own
+  (`kid`: the roll as the tracker's child route takes it, and which face), fetched through that route with
+  `studio=1`, accepted only when Studio is on; `face3d.Planner.children(..., studio=False)` sends every face's
+  skeleton (studio_for) when asked. Checked: the 62 face3d outputs (Sims, 18 babies, 20 pet views) identical before
+  and after, and again with Studio fetching children with skeletons first. Life stage menu (toddler to elder),
+  Through the ages, and Another child (a new roll in the same place; everyone else keeps their pose). Body poses
+  work; furniture poses, interactions and couple poses aren't offered for a child yet.
 - **0.8** (step 4b, Sims using furniture): 13 more poses on furniture from the game's own object animations
   (`studio_server.USES`; adults' "a2o-..." and children's "c2o-..." where the game has them; read by Studio from
   the same packages as face3d's body poses, indexed once in `<data>\studio\anims.json`): legs crossed, dozing,
@@ -129,6 +137,10 @@ once they exist.
   page-test part, `studio\tests\page_checks_studio.js`). Both are skipped where this folder isn't present.
 
 ## Known issues
+
+- A possible child (step 5) can't yet sit on furniture or play an interaction with another Sim (the game's
+  "a2c" animations need the pair machinery to take a child who isn't a Sim in the neighbourhood); toddler
+  expressions aren't read yet.
 
 - Hands on furniture are ours (see 0.8): where the game holds a hand to the piece, Studio rests it on the Sim's own
   body instead; things held (a bowl, knitting needles) aren't drawn yet.

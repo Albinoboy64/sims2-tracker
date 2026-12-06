@@ -191,6 +191,19 @@ class SceneFiles(TempCase):
                 self.assertTrue(all("{a}" in p for p in pats))
         self.assertTrue(set(studio.USE_BASE) <= uses)
 
+    def test_possible_children_in_a_scene(self):
+        kid = {"a": "0000a001", "b": "0000a002", "seed": 12345, "sex": "f", "style": "", "outfit": "", "oseed": 0, "pin": "1-2---",
+               "carrier": "", "twins": True, "firstborn": "", "k": "t2"}
+        sc = a_scene()
+        sc["sims"][0]["kid"] = kid
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["kid"], kid)
+        self.assertIsNone(studio.check_scene(a_scene())["sims"][0]["kid"])
+        for bad in ({"k": "x1"}, {"k": ""}, {"a": "nothex!!"}, {"seed": -1}, {"sex": "x"}, {"pin": "123"}, {"twins": "yes"}, {"extra": 1}):
+            with self.subTest(bad=bad):
+                sc["sims"][0]["kid"] = dict(kid, **bad)
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc)
+
     def test_autosave(self):
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
         self.sc.autosave(a_scene())
