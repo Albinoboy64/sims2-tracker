@@ -16,6 +16,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.8** (step 4b, Sims using furniture): 13 more poses on furniture from the game's own object animations
+  (`studio_server.USES`; adults' "a2o-..." and children's "c2o-..." where the game has them; read by Studio from
+  the same packages as face3d's body poses, indexed once in `<data>\studionims.json`): legs crossed, dozing,
+  knitting, lounging and napping along a sofa, at the table legs crossed, knitting at the table, eating from a bowl,
+  relaxing / watching TV / listening to music / asleep on one side in bed, and warming hands by the fire. Ours,
+  labelled: the game holds most of these hands to points on the piece that it attaches while playing (the hand
+  targets `l_handcontrol1` / `r_handcontrol1` keep only a few centimetres of offset, and their parent isn't in the
+  animation), so the arms had no keys and stood straight out; each hand now rests on a point on the Sim's own body
+  (thigh, lap, belly, behind the head) with the arm bent to reach it (face3d's own two-bone solver). The game's
+  seated idles start elsewhere on the seat (knitting sat behind the sofa's back), so each use is moved across the
+  floor until the hips are where the game's plain sitting or relaxing pose has them (the plan's "offset the
+  knitting idles"). Things held (a bowl, knitting) aren't drawn. Shared code unchanged.
 - **0.7** (step 4b, first part): furniture styles: each of the photo studio's 14 kinds of piece offers every style
   of that kind in the game's Objects packages (shapes named the same way, "sofa...", "beddouble...", lower-detail
   copies left out), named from the game's own run-together names split into words (`studio_server._words`);
@@ -117,6 +129,9 @@ once they exist.
   page-test part, `studio\tests\page_checks_studio.js`). Both are skipped where this folder isn't present.
 
 ## Known issues
+
+- Hands on furniture are ours (see 0.8): where the game holds a hand to the piece, Studio rests it on the Sim's own
+  body instead; things held (a bowl, knitting needles) aren't drawn yet.
 
 - A ghost's cause of death is chosen by hand: the game keeps it on the Sim's grave, which the tracker doesn't read.
 - Couple portrait poses (Arm round the shoulder and the rest) look the same as in the tracker's photo studio, where

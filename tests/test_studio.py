@@ -176,6 +176,21 @@ class SceneFiles(TempCase):
             with self.subTest(name=name):
                 self.assertEqual(studio._words(name), want)
 
+    def test_furniture_uses_table(self):
+        import face3d
+        keys = [u[0] for u in studio.USES]
+        self.assertEqual(len(keys), len(set(keys)))
+        uses = {o[3] for o in face3d.OBJECTS}
+        for k, label, use, pats, holds in studio.USES:
+            with self.subTest(k=k):
+                self.assertRegex(k, r"^u-[a-z]+$")   # (a body pose the scene layout and the face3d route tell apart)
+                self.assertTrue(use == "" or use in uses, use)
+                self.assertTrue(label[:1].isupper() and len(label.split()) <= 6, label)
+                self.assertEqual(len(holds), 2)
+                self.assertTrue(set(holds) <= {"lap", "together", "head", "belly"}, holds)
+                self.assertTrue(all("{a}" in p for p in pats))
+        self.assertTrue(set(studio.USE_BASE) <= uses)
+
     def test_autosave(self):
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
         self.sc.autosave(a_scene())

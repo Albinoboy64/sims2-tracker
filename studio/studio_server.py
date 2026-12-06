@@ -19,12 +19,13 @@ import math
 import os
 import re
 import secrets
+import struct
 import threading
 import time
 
 import safefile
 
-VERSION = "0.7"
+VERSION = "0.8"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -231,6 +232,177 @@ def room_stage(planner, floor, wall):
             "hair": None, "room": True, "noshadow": True, "noframe": True, "label": "Room", "slots": [], "use": ""}
 
 
+# ---------------------------------------------------------------- Sims using furniture (step 4b)
+# More things a Sim can do on a piece, from the game's own object animations ("a2o-...", adults; "c2o-..." where the
+# game has a child's), posed at a moment of the loop as the photo studio's body poses are (face3d.pose_skeleton).
+# Each says which pieces it's for (face3d.OBJECTS' uses: "sit" living-room seats, "dine" dining chairs, "bed"),
+# or "" for a body pose anywhere. Things held (a bowl, knitting) aren't drawn: the game attaches them as objects.
+# The game holds most of these hands to points on the piece it attaches while it plays (the hand targets
+# "l_handcontrol1" and "r_handcontrol1", with only a few centimetres of offset in the animation); those points
+# aren't in its files, so the arms had no keys and stood straight out. Where a hand is held like that, ours: each
+# hand rests on a point on the Sim's own body (HOLD: "lap" on its thigh, "together" in front of the lap, "belly",
+# "head" behind it), the arm bent to reach it (face3d._two_bone), the elbow out and back.
+USES = [("u-crossleg", "Sitting, legs crossed", "sit", ["{a}2o-chairliving-idle-crossedlegs-breathe"], ("together", "together")),
+        ("u-doze", "Dozing", "sit", ["{a}2o-chairliving-idle-snoozeloop"], ("lap", "lap")),
+        ("u-knit", "Knitting", "sit", ["{a}-idle-knit-sittingliving-loop"], ("together", "together")),
+        ("u-lounge", "Lounging along it", "sit", ["{a}2o-sofa-lounge-idle-loopbreathe"], ("head", "belly")),
+        ("u-nap", "Napping on it", "sit", ["{a}2o-sofa-nap-loopbreathe"], ("belly", "belly")),
+        ("u-dinecross", "At the table, legs crossed", "dine", ["{a}2o-chairdining-idle-crossedlegs-breathe"], ("together", "together")),
+        ("u-dineknit", "Knitting at the table", "dine", ["{a}-idle-knit-sittingdining-loop"], ("together", "together")),
+        ("u-eat", "Eating from a bowl", "dine", ["{a}2o-bowl-eat-loopnormal-table"], ("lap", "lap")),
+        ("u-relax", "Relaxing in bed", "bed", ["{a}2o-bed-relax-loop-breathe"], ("belly", "head")),
+        ("u-bedtv", "Watching TV in bed", "bed", ["{a}2o-bed-relax-tv-loopneutral"], ("belly", "belly")),
+        ("u-bedmusic", "Listening to music in bed", "bed", ["{a}2o-bed-relax-listenmusic-headbob"], ("head", "belly")),
+        ("u-sleepside", "Asleep on their side", "bed", ["{a}2o-bed-sleep-side-loop"], ("belly", "belly")),
+        ("u-warmhands", "Warming hands by the fire", "", ["{a}2o-fireplace-warmhands"], ("together", "together"))]
+USE_KEYS = [k for k, *_ in USES]
+# Each use is placed where the game's plain pose for that piece puts the Sim (the photo studio's seat and bed spots
+# are measured with these): its hips moved across the floor to where that pose has them. The game's own seated
+# idles ("a-idle-knit-sittingliving...") start from another place on the seat (behind the sofa's back, unmoved).
+USE_BASE = {"sit": "a-idle-outdoor-chairliving-deepbreath_anim", "dine": "a-idle-outdoor-chairdining-deepbreath_anim",
+            "bed": "a2o-bed-relax-loop-breathe_anim"}
+
+
+def _rest_hands(sk, an, tick, local, holds):
+    """Ours (see USES): each hand the game holds to the piece (its second target on, its arm unkeyed) bent to rest
+    on a point on the Sim's own body instead. local: pose_skeleton's locals, changed in place."""
+    import face3d as F
+    W = F._skeleton_world(sk, local)
+    need = [s for s in "lr" if (an["ik"].get(s + "_handcontrol1_a") is not None and F._key_at(an["ik"][s + "_handcontrol1_a"], tick) >= 0.5
+                               and "rot" not in an["bones"].get(s + "_upperarm", {}))]
+    if not need or not all(n in W for n in ("l_thigh", "r_thigh", "l_calf", "r_calf", "spine0", "head")):
+        return
+    unit = lambda v: (lambda n: [c / n for c in v])(math.sqrt(sum(c * c for c in v)) or 1.0)
+    lr = unit([a - b for a, b in zip(W["l_thigh"][1], W["r_thigh"][1])])   # (towards the Sim's left)
+    up = [0.0, 0.0, 1.0]
+    fwd = unit([up[1] * lr[2] - up[2] * lr[1], up[2] * lr[0] - up[0] * lr[2], up[0] * lr[1] - up[1] * lr[0]])
+    at = lambda p, *moves: [p[k] + sum(m * d[k] for m, d in moves) for k in range(3)]
+    knee = lambda s, f: [a + f * (b - a) for a, b in zip(W[s + "_thigh"][1], W[s + "_calf"][1])]
+    for s, hold in zip("lr", holds):
+        if s not in need:
+            continue
+        side = 1.0 if s == "l" else -1.0
+        if hold == "lap":
+            goal = at(knee(s, 0.6), (0.07, up), (0.03 * side, lr))
+        elif hold == "together":
+            mid = [(a + b) / 2 for a, b in zip(knee("l", 0.6), knee("r", 0.6))]
+            goal = at(mid, (0.14, up), (0.05, fwd), (0.05 * side, lr))
+        elif hold == "head":
+            goal = at(W["head"][1], (-0.1, fwd), (0.02, up), (0.08 * side, lr))
+        else:   # "belly"
+            goal = at(W["spine0"][1], (0.16, fwd), (0.03, up), (0.07 * side, lr))
+        sh = W[s + "_upperarm"][1]
+        pole = at(sh, (0.35 * side, lr), (-0.3, fwd), (-0.25, up))
+        F._two_bone(sk, local, W, s + "_upperarm", s + "_forearm", s + "_hand", goal, pole, W[s + "_hand"][0])
+        local[s + "_hand"] = ((0.0, 0.0, 0.0, 1.0), local[s + "_hand"][1])   # (the wrist straight)
+        W = F._skeleton_world(sk, local)
+USES_FORMAT = 1   # (raise when what the saved index keeps changes)
+
+
+def _use_files(planner):
+    """{animation name: (package, offset, size, compressed)} of USES' animations, found once in the same packages as
+    face3d's body poses (about half a minute the first time), then kept in <data>/studio/anims.json with the
+    packages' sizes and times, so it's read again only when they change."""
+    cache = _cache(planner)
+    if "_anims" in cache:
+        return cache["_anims"]
+    import face3d
+    want = {pat.format(a=a) + "_anim" for _, _, _, pats, _ in USES for pat in pats for a in "pctae"}
+    idx = planner.install.idx
+    pkgs = [p for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))] if re.match(r"(sims0|objects\d)", os.path.basename(p).lower())]
+    sig = [USES_FORMAT, hashlib.sha256(" ".join(sorted(want)).encode()).hexdigest()[:16], face3d.Install._sig(pkgs)]   # (a new pose in USES: read again)
+    obj = getattr(planner, "objects_file", None)   # (the planner's data folder, as face3d keeps its furniture index there)
+    path = os.path.join(os.path.dirname(obj), "studio", "anims.json") if obj else None
+    try:
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+        if isinstance(saved, dict) and saved.get("sig") == sig and isinstance(saved.get("index"), dict):
+            out = {}
+            for n, v in saved["index"].items():
+                if n not in want or not isinstance(v, list) or len(v) != 4 or type(v[0]) is not int or not 0 <= v[0] < len(pkgs):
+                    raise ValueError("bad entry")
+                out[n] = (pkgs[v[0]], *v[1:])
+            cache["_anims"] = out
+            return out
+    except (OSError, TypeError, ValueError, AttributeError):
+        pass
+    out = {}
+    for p in pkgs:
+        try:
+            with safefile.open_shared(p) as fh:
+                total = os.fstat(fh.fileno()).st_size
+                for t, g, i, i2, off, size, comp in face3d._package_index(p):
+                    if t != face3d.T_ANIM or size > 1 << 21:
+                        continue
+                    name = face3d._sgname(face3d._read_from(fh, off, size, comp, limit=200, total=total))
+                    if name in want:
+                        out.setdefault(name, (p, off, size, comp))
+        except (OSError, ValueError, struct.error):
+            continue
+    cache["_anims"] = out
+    if path:
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            at = {p: k for k, p in enumerate(pkgs)}
+            safefile.write_json(path, {"sig": sig, "index": {n: [at[v[0]]] + list(v[1:]) for n, v in out.items()}})
+        except OSError:
+            pass
+    return out
+
+
+def use_pose(planner, age, sex, key):
+    """{"studio": the Sim's skeleton in that use's pose (face3d.studio_json), "use": its kind} for an age (face3d's
+    stage numbers) and sex ("f"/"m"), or None if the game has no animation for it that reads."""
+    import face3d
+    entry = next((u for u in USES if u[0] == key), None)
+    if not entry or age not in face3d.SKELETONS or age == 5 or sex not in ("f", "m"):
+        return None
+    cache = _cache(planner).setdefault("_uses", {})
+    ck = (age, sex, key)
+    if ck in cache:
+        return cache[ck]
+    cache[ck] = None
+    skn = face3d.SKELETONS[age]
+    sk = planner._body_res(skn, face3d.read_skeleton)
+    files = _use_files(planner)
+    for name in face3d.anim_names(entry[3], age, sex) if sk else []:
+        loc = files.get(name)
+        if not loc:
+            continue
+        try:
+            an = face3d.read_anim(face3d.read_res(*loc))
+            k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
+            if not k:
+                continue
+            an = face3d.scaled_anim(an, k)
+            tick = face3d._stance_moment(an)
+            local, tick = {}, 0.0 if tick is None else tick
+            face3d.pose_skeleton(sk, an, tick, None, local)
+            _rest_hands(sk, an, tick, local, entry[4])
+            base = planner._body_res(USE_BASE[entry[2]], face3d.read_anim) if entry[2] in USE_BASE and age in (2, 3, 4) else None
+            if base and "pelvis" in sk and "root_trans" in local:
+                kb = face3d.anim_scale(base, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
+                if kb:
+                    bl, b0 = {}, face3d.scaled_anim(base, kb)
+                    face3d.pose_skeleton(sk, b0, face3d._stance_moment(b0) or 0.0, None, bl)
+                    want, got = face3d._skeleton_world(sk, bl)["pelvis"][1], face3d._skeleton_world(sk, local)["pelvis"][1]
+                    q, t = local["root_trans"]
+                    local["root_trans"] = (q, [t[0] + want[0] - got[0], t[1] + want[1] - got[1], t[2]])
+        except (OSError, ValueError, KeyError, ZeroDivisionError, struct.error):
+            continue
+        cache[ck] = {"studio": face3d.studio_json(sk, local), "use": entry[2], "key": key}
+        break
+    return cache[ck]
+
+
+def uses_for(planner, age, sex):
+    """[[key, label, use], ...] of USES the game has an animation for at this age and sex."""
+    files = _use_files(planner)
+    import face3d
+    return [[k, lab, use] for k, lab, use, pats, _ in USES
+            if any(n in files for n in face3d.anim_names(pats, age, sex)) and use_pose(planner, age, sex, k)]
+
+
 # ---------------------------------------------------------------- any life stage (G5)
 # A Sim drawn at another life stage than their own: the game keeps every Sim's face shapes for every age (in their
 # character file, read by face3d.Planner._shape) and the face textures saved for each age. face3d.Planner.sim_face
@@ -276,6 +448,34 @@ def sim_at_age(h, hood_key, guid, qs):
     except Exception:  # noqa: BLE001 - one odd save or pack file shouldn't break the Studio
         return h._send(200, {"error": "Couldn't draw this Sim at that age: part of their saved face couldn't be read."})
     return h._send(200, out)
+
+
+def sim_use(h, what, hood_key, guid, qs):
+    """/api/studio/uses/<hood>/<guid>.json: the USES this Sim can do ({"uses": [[key, label, use]]});
+    /api/studio/use/<hood>/<guid>.json?use=<key>: their skeleton in that pose. ?age= as sim_at_age's."""
+    planner = h._get_planner()
+    if planner.status() != "ready":
+        return h._send(200, {"error": "The game's 3D files aren't read yet."})
+    hood = h._hood(hood_key)
+    sim = next((x for x in (h.store.hood(hood) or {}).get("sims", []) if x["guid"] == guid), None) if hood else None
+    if not sim or sim.get("species"):
+        return h._send(404, {"error": "That Sim isn't in this neighbourhood any more."})
+    own = AGES.get("Adult" if sim.get("age") == "Young Adult" else sim.get("age"))
+    want = qs.get("age", [""])[0]
+    age = AGES.get(want) if want else own
+    sex = {"Female": "f", "Male": "m"}.get(sim.get("gender"))
+    if age is None or sex is None:
+        return h._send(200, {"uses": []} if what == "uses" else {"error": "This Sim can't be posed like that."})
+    try:
+        if what == "uses":
+            return h._send(200, {"uses": uses_for(planner, age, sex)})
+        key = qs.get("use", [""])[0]
+        if key not in USE_KEYS:
+            return h._send(400, {"error": "bad request"})
+        got = use_pose(planner, age, sex, key)
+    except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio
+        got = None
+    return h._send(200, got or {"error": "The game hasn't got that pose for this Sim."})
 
 
 # ---------------------------------------------------------------- the scene layout
@@ -679,6 +879,9 @@ WHATS_NEW = [
     ["0.7", ["Every piece of furniture comes in the game's other styles: choose one under Style.",
              "A dining set: a table with a chair at each side.",
              "A room behind your Sims, with the game's own floors and wallpaper."]],
+    ["0.8", ["More to do on furniture: legs crossed, dozing, knitting, lounging or napping on a sofa, eating at the table.",
+             "In bed: watching TV, listening to music, asleep on one side, and relaxing with the hands resting.",
+             "Warming hands by the fire, under Body pose."]],
 ]
 
 
@@ -698,6 +901,9 @@ def handle_get(h, path, qs):
     m = re.fullmatch(r"/api/studio/sim/([^/]{1,80})/([0-9a-fA-F]{1,16})[.]json", path)
     if m:
         return sim_at_age(h, m.group(1), m.group(2), qs)
+    m = re.fullmatch(r"/api/studio/(uses|use)/([^/]{1,80})/([0-9a-fA-F]{1,16})[.]json", path)
+    if m:
+        return sim_use(h, m.group(1), m.group(2), m.group(3), qs)
     try:
         if path == "/api/studio/info":
             sc = _scenes(h)

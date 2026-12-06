@@ -197,6 +197,20 @@
   }
   // who Scene can draw: as 3D faces can, and Sims who have died too (as ghosts, or as they were in life)
   const sceneAble = x => !!x && !x.gone && (x.species ? !x.dead : F3D_AGES.includes(x.age));
+  const useCache = new Map();
+  const ALONG = new Set(["u-lounge", "u-nap"]);
+  // (step 4b) what each Sim can do on furniture besides the game's own seat poses (Studio's USES), asked for once
+  const usesBy = new Map();
+  function usesOf(a) {
+    if (!a?.sim || isPet(a) || !a.stage) return [];
+    const k = `${S.scene.hood}|${a.sim.guid}|${a.rec.age || ""}`;
+    if (!usesBy.has(k)) {
+      usesBy.set(k, null);
+      api(`/api/studio/uses/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json${a.rec.age ? "?age=" + encodeURIComponent(a.rec.age) : ""}`)
+        .then(r => { if (r?.uses) { usesBy.set(k, r.uses); if (S.open) right(); } else usesBy.delete(k); }).catch(() => usesBy.delete(k));
+    }
+    return usesBy.get(k) || [];
+  }
   async function loadActor(a) {
     const r = a.rec;
     a.busy = true; a.err = "";
@@ -211,7 +225,8 @@
       const mate = /^c-/.test(r.stance || "") && r.with ? r.with : "";
       const q = faceQuery(r);
       q.set("body", "whole"); q.set("studio", "1");
-      if (r.stance) q.set("stance", r.stance);
+      const useKey = /^u-/.test(r.stance || "") ? r.stance : "";   // (step 4b) one of Studio's own poses: its skeleton comes from Studio's route
+      if (r.stance && !useKey) q.set("stance", r.stance);
       if (mate) q.set("with", mate);
       const ck = `${S.scene.hood}|${a.sim.guid}|${q}|${r.age || ""}`;
       const url = r.age ? `/api/studio/sim/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?${q}&age=${encodeURIComponent(r.age)}`
@@ -223,7 +238,14 @@
       while (stageCache.size > 48) stageCache.delete(stageCache.keys().next().value);
       if (got.portrait?.lights?.length) F3D_LOOK = got.portrait;
       if (got.expressions && Object.keys(got.expressions).length) S.expressions = got.expressions;
-      a.stage = got.face; a.start = got.face.studio; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      let start = got.face.studio;
+      if (useKey) {
+        const uk = `${S.scene.hood}|${a.sim.guid}|${r.age || ""}|${useKey}`;
+        const u = useCache.get(uk) || await api(`/api/studio/use/${encodeURIComponent(S.scene.hood)}/${a.sim.guid}.json?use=${encodeURIComponent(useKey)}${r.age ? "&age=" + encodeURIComponent(r.age) : ""}`);
+        if (u?.error || !u?.studio) throw new Error(u?.error || "that pose couldn't be read");
+        useCache.set(uk, u); start = u.studio;
+      }
+      a.stage = got.face; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       applyPending(a);
     } catch (e) { a.err = `Couldn't put ${a.sim.first || r.name || "this Sim"} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
     a.busy = false;
@@ -1342,15 +1364,22 @@
     let html = "";
     if (si.length === 1 && !ii.length) {
       const i = si[0], a = act(i), r = simRec(i), dis = a.busy || playing || r.locked;
-      const seats = S.items.flatMap((it, k) => (a.stage?.object_poses || []).filter(p => p[2] === it.use && !it.rec.hidden)
-        .flatMap(([pk, pt]) => it.slots.map((_, sl) => [`${k}|${pk}|${sl}`, `${it.label}: ${pt.toLowerCase()}${it.slots.length > 1 ? ` (${it.use === "bed" ? (sl ? "right side" : "left side") : "seat " + (sl + 1)})` : ""}`])));
+      const uses = usesOf(a), standUses = uses.filter(u => !u[2]);
+      // (Studio's "Relaxing in bed" has the hands resting; the photo studio's own has them straight out)
+      const own = (a.stage?.object_poses || []).filter(p => !(p[0] === "o-relax" && uses.some(u => u[0] === "u-relax")));
+      const seats = S.items.flatMap((it, k) => [...own, ...uses].filter(p => p[2] && p[2] === it.use && !it.rec.hidden)
+        .flatMap(([pk, pt]) => ALONG.has(pk)   // (lying along a sofa: once, from its middle seat; not on an armchair)
+          ? (["sofa", "loveseat"].includes(it.key) && it.slots.length ? [[`${k}|${pk}|${Math.floor((it.slots.length - 1) / 2)}`, pt, k]] : [])
+          : it.slots.map((_, sl) => [`${k}|${pk}|${sl}`, `${pt}${it.slots.length > 1 ? ` (${it.use === "bed" ? (sl ? "right side" : "left side") : "seat " + (sl + 1)})` : ""}`, k])));
       html += `<h3 class="sc-sel">${esc(r.name || "A Sim")}</h3>`
         + (r.locked ? `<p class="hint">Locked: unlock them on the left to move or pose them.</p>` : "")
         + sec("pose", "Pose", a.stage ? (a.stage.stances?.length > 1 ? field("Body pose", `<select id="scStance"${dis ? " disabled" : ""}>`
             + (/^c-/.test(r.stance) ? `<option value="" selected>Couple pose</option>` : r.seat ? `<option value="" selected>On furniture</option>` : "")
-            + a.stage.stances.map(k => `<option value="${esc(k)}"${!/^c-/.test(r.stance) && !r.seat && k === (r.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("") + `</select>`) : "")
+            + a.stage.stances.map(k => `<option value="${esc(k)}"${!/^c-/.test(r.stance) && !r.seat && k === (r.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("")
+            + standUses.map(([k, t]) => `<option value="${esc(k)}"${!r.seat && k === r.stance ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
           + (seats.length ? field("On furniture", `<select id="scSeat"${dis ? " disabled" : ""}><option value="">Not on furniture</option>`
-            + seats.map(([v, t]) => `<option value="${v}"${r.seat && v === `${r.seat.item}|${r.stance}|${r.seat.slot}` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
+            + [...new Set(seats.map(x => x[2]))].map(k => `<optgroup label="${esc(S.items[k].label)}${S.items.filter(x => x.label === S.items[k].label).length > 1 ? " " + (S.items.filter((x, n) => n <= k && x.label === S.items[k].label).length) : ""}">`
+              + seats.filter(x => x[2] === k).map(([v, t]) => `<option value="${v}"${r.seat && v === `${r.seat.item}|${r.stance}|${r.seat.slot}` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</optgroup>`).join("") + `</select>`) : "")
           + (isPet(a) ? "" : field("Hands", `<select id="scHands"${dis ? " disabled" : ""}>${F3D_HANDS.map(([k, t]) => `<option value="${k}"${k === (r.hands || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`))
           + `<div class="sc-seg" role="group" aria-label="Points to drag">${(isPet(a) ? [["main", "Head and paws"], ["joints", "Joints"]] : POINTS).map(([k, t]) => `<button type="button" class="chip-btn${(S.scene.points || "main") === k ? " on" : ""}" data-sc-points="${k}" aria-pressed="${(S.scene.points || "main") === k}">${t}</button>`).join("")}</div>`
           + (S.tool !== "pose" ? `<p class="hint">Choose the Pose tool (P) to drag the round handles.</p>` : "")
