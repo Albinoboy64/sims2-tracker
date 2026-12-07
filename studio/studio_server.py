@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.54"
+VERSION = "0.55"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1896,7 +1896,7 @@ def _motion(v):
     turn: the body's turn per frame (milliradians)."""
     if v is None:
         return None
-    v = _dict(v, ("at", "fps", "bones", "q", "lift", "turn", "x", "y", "face", "name", "src"), "copied movement")
+    v = _dict(v, ("at", "fps", "bones", "q", "lift", "turn", "x", "y", "face", "name", "src", "cuts"), "copied movement")
     fps = v.get("fps")
     bones = v.get("bones")
     if fps not in (10, 12, 15, 20, 24, 25, 30) or not isinstance(bones, list) or not 1 <= len(bones) <= 48 or \
@@ -1923,6 +1923,13 @@ def _motion(v):
            "name": _text(v.get("name"), 120), "src": _text(v.get("src"), 200)}
     if x is not None:
         out["x"], out["y"] = list(x), list(y)
+    # (0.55) cuts: the frames where a new shot starts, rising, so playback doesn't blend across them
+    cuts = v.get("cuts")
+    if cuts is not None:
+        if not isinstance(cuts, list) or len(cuts) > 400 or any(isinstance(c, bool) or not isinstance(c, int) or not 0 < c < frames for c in cuts)                 or any(b <= a for a, b in zip(cuts, cuts[1:])):
+            raise Bad("the scene's copied movement isn't what the Studio writes")
+        if cuts:
+            out["cuts"] = list(cuts)
     # (0.28) face: the face's movements copied too, {names: up to 16 face shapes, v: each frame's values x 1000}
     face = v.get("face")
     if face is not None:
@@ -2719,6 +2726,7 @@ WHATS_NEW = [
     ["0.52", ["Pick who to follow: click the person you want in each shot, and the movement keeps to them across cuts and swaps. Afterwards it shows the moments it wasn't sure of, to click them there too."]],
     ["0.53", ["The capture helper follows the person you picked too, shot by shot, instead of whoever it saw most."]],
     ["0.54", ["Smooth and fix, for a copied movement: steadier, still where they stand still, on the floor and never through it, planted feet kept still, with before and after figures. Undo puts it back."]],
+    ["0.55", ["A copied movement faces the camera the way the person faces it in every shot, and a camera that follows them keeps the Sim in view instead of letting them wander off."]],
 ]
 
 

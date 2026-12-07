@@ -16,6 +16,23 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.55** (the owner's list, item 3, second part): **facing and staying in view.** A copied movement's turn used to
+  count from the person's first clear frame and carry on across each cut, so someone a little turned at the start, or
+  a cut to a new angle, left the Sim facing away while the person faced the camera (Vroom Vroom 116-130 s: 35 to 70
+  degrees off, 0.6 to 1.4 rad). Now the Sim faces the scene's camera as the person faces the video's, in every shot
+  (their place's own turn is where the camera is): within a shot every turn is kept, and each shot is moved as a whole
+  by how far its turns are from the camera-facing ones (the middle value). Measured against the person's facing in
+  each frame: Vroom Vroom 0.08 rad on average (was 0.6 to 1.4), the woman walking towards the camera 0.04 rad. With a
+  camera that moved (followed or panned), the Sim's travel across the floor follows where the person is across the
+  picture, as a still camera's did since 0.31; how far away is still left to the planted feet, since a zoom looks the
+  same as coming nearer. Vroom Vroom: across the floor within 23 cm either way (was 0 to 53 cm wandering one way), and
+  planted feet slide less. The path from the picture is now in the scene's camera's terms (across is the Sim's side to
+  side), the same for every shot. A movement now keeps its cuts (`cuts`, checked by the tracker), so playing it
+  changes at the cut itself instead of curving across it, Smooth and fix leaves a cut's change of angle alone, a cut
+  turns the short way round, a movement put after another carries on from where that one left them, and a copied
+  camera going round them starts from the scene's camera. Known limit: someone walking away, seen from behind, can be read as facing the camera
+  for a while (the man in the Pexels walking-away clip), which the Sim then copies.
+
 - **0.54** (the owner's list, item 3, first part): **Smooth and fix.** A Sim with a copied movement has Smooth and
   fix… in Animate, which works on the movement already copied, without tracking the video again, each step a tick
   box: sudden turns-around undone (a jump of more than 2 rad in a frame, where the hips seemed to swap sides), spikes

@@ -3610,7 +3610,7 @@
       // (where they are from the middle of the picture, in their own body heights, so a zoom alone doesn't move them)
       const fromMid = [(hip[0] - 0.5) * W / H / hgt, (hip[1] - 0.5) / hgt];
       ref ||= {hgt, fromMid};
-      const yaw = c0.yaw + (orbit ? motion.turn[f] / 1000 : 0);
+      const yaw = c0.yaw + (orbit ? (motion.turn[f] - motion.turn[0]) / 1000 : 0);   // (0.55: from the scene's camera as it is)
       const zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], c0.zoom * Math.max(0.25, Math.min(4, hgt / ref.hgt))));
       const dxb = fromMid[0] - ref.fromMid[0], dyb = fromMid[1] - ref.fromMid[1];
       out.yaw.push(fe.yaw.f(yaw)); out.zoom.push(fe.zoom.f(zoom));
@@ -4395,7 +4395,11 @@
     res.cuts = cuts;   // (for motionFrom: the turn and travel carry on across a cut rather than jumping with the camera)
     // (0.31) the path across the floor from the picture, when the camera stood still: smoothed over about a second
     // (within each shot), gaps filled, and each new shot carrying on from where the last one ended
-    if (still && tr.root?.some(Boolean)) {
+    // (0.55) with a camera that moved, their place across the picture too: a camera that follows a dancer keeps them
+    // where they are in the picture, so the Sim stays where they are too, rather than wandering off with the planted
+    // feet's small slips added up. How far away isn't taken from it (a zoom looks the same as coming nearer): that's
+    // left to the planted feet
+    if (typeof still === "boolean" && tr.root?.some(Boolean)) {
       const rt = tr.root, has = rt.map((v, f) => v ? f : -1).filter(f => f >= 0), path = new Array(n);
       for (let f = 0; f < n; f++) {
         if (rt[f]) { path[f] = rt[f]; continue; }
@@ -4405,6 +4409,7 @@
       const sm = path.map((_, f) => { let a = [0, 0], sw = 0; for (let k = -7; k <= 7; k++) { const g = f + k; if (g < 0 || g >= n || shot[g] !== shot[f]) continue; const w = 8 - Math.abs(k); a = [a[0] + w * path[g][0], a[1] + w * path[g][1]]; sw += w; } return [a[0] / sw, a[1] / sw]; });
       let off = [0, 0];
       res.root = sm.map((v, f) => { if (f && shot[f] !== shot[f - 1]) off = [off[0] + sm[f - 1][0] - v[0], off[1] + sm[f - 1][1] - v[1]]; return [v[0] + off[0], v[1] + off[1]]; });
+      res.root.across = still === false;   // (only across the picture: how far away is left to the planted feet)
     }
     return res;
   }
@@ -4525,6 +4530,27 @@
         p.lift = lifts[f]; p.h = hs[f];
       });
     }
+    // (0.55) the way they face the camera, in every shot: the Sim faces the scene's camera as the person faces the
+    // video's (their place's own turn is where the camera is). Before, the turn counted from the first clear frame and
+    // carried on across each cut, so someone a little turned at the start, or a cut from a new angle, left the Sim facing
+    // away while the person faced the camera (Vroom Vroom: 35 to 70 degrees off). Within a shot every turn is kept as it
+    // was; each shot is moved as a whole, by how far its turns are from the camera-facing ones in the middle of the shot,
+    // so a cut changes the Sim's facing as the video's camera changed.
+    const FRONT = -Math.PI / 2;   // (bodyFrame's heading for someone facing the camera)
+    if (P.length) {
+      const shotOf = new Array(P.length).fill(0);
+      for (let f = 1; f < P.length; f++) shotOf[f] = shotOf[f - 1] + (pts.cuts?.has(f) ? 1 : 0);
+      for (let s0 = 0, f = 0; f < P.length; s0 = f) {
+        while (f < P.length && shotOf[f] === shotOf[s0]) f++;
+        const ds = [];
+        for (let g = Math.max(s0, clear); g < f; g++) { const d = M.wrap(P[g].fr.heading - FRONT - P[g].h); ds.push(ds.length ? ds[0] + M.wrap(d - ds[0]) : d); }
+        if (!ds.length) for (let g = s0; g < f; g++) ds.push(M.wrap(P[g].fr.heading - FRONT - P[g].h));
+        ds.sort((x, y) => x - y);
+        let off = ds[ds.length >> 1];
+        if (s0 > 0) { const jump = P[s0].h + off - P[s0 - 1].h; off -= 2 * Math.PI * Math.round(jump / (2 * Math.PI)); }   // (the short way round at the cut)
+        for (let g = s0; g < f; g++) P[g].h += off;
+      }
+    }
     // pass 1b (0.29): limbs out of view. A hand or foot out of the picture (the model only guesses at it there)
     // doesn't steer the limb: it keeps the pose it last had in view, easing to the Sim's own relaxed pose over a
     // second or so, and eases back into what the video shows when it comes back. With both legs out of view the hips'
@@ -4577,7 +4603,9 @@
       let acc = [0, 0];
       path = pts.root.map((v, f) => {
         if (f <= clear) return [0, 0];
-        const rot = Math.PI / 2 - P[f].hb, cr = Math.cos(rot), sr = Math.sin(rot), d = [v[0] - pts.root[f - 1][0], v[1] - pts.root[f - 1][1]];
+        // (0.55: the camera is at the front of the Sim's place, as the turn above has it, so across the picture is the
+        // Sim's side to side and away from the camera is their back)
+        const rot = Math.PI / 2 - FRONT, cr = Math.cos(rot), sr = Math.sin(rot), d = [v[0] - pts.root[f - 1][0], v[1] - pts.root[f - 1][1]];
         acc = [acc[0] + cr * d[0] - sr * d[1], acc[1] + sr * d[0] + cr * d[1]];
         return acc.slice();
       });
@@ -4586,10 +4614,11 @@
     // didn't show (a dark set): the planted feet carry the body instead, as before)
     if (path) {
       const fps = MOTION_FPS, ds = pts.root.map(v => v[1]);
-      const fast = path.some((v, f) => f > clear && Math.hypot(v[0] - path[f - 1][0], v[1] - path[f - 1][1]) * fps > 2.0);
-      if (fast || Math.max(...ds) - Math.min(...ds) > 6) path = null;
+      const across0 = !!pts.root.across, fast = path.some((v, f) => f > clear && Math.hypot(v[0] - path[f - 1][0], across0 ? 0 : v[1] - path[f - 1][1]) * fps > 2.0);
+      if (fast || (!across0 && Math.max(...ds) - Math.min(...ds) > 6)) path = null;
     }
-    if (path && !(feet && FEET.length && P.length > 2)) P.forEach((p, f) => { p.T = path[f].slice(); });
+    const across = !!pts.root?.across;   // (0.55: a camera that moved: the picture gives only across, the planted feet the rest)
+    if (path && !(feet && FEET.length && P.length > 2)) P.forEach((p, f) => { p.T = across ? [path[f][0], 0] : path[f].slice(); });
     if (body && feet && FEET.length && P.length > 2) {
       const footAt = (p, n) => turned(p, M.world(p.sk)[base.at[n]].t);
       const zs = P.flatMap(p => FEET.map(n => footAt(p, n)[2])).sort((x, y) => x - y), floor = zs[Math.floor(zs.length * 0.1)];
@@ -4600,7 +4629,7 @@
       P.forEach((p, f) => {
         const cands = [];
         if (pts.cuts?.has(f)) for (const n in lock) delete lock[n];   // (0.29: a cut: planted feet plant again, the travel carrying on)
-        if (path) cur = path[f].slice();   // (0.31: the body goes where the picture has it; planted feet stay put on the floor meanwhile)
+        if (path) cur = across ? [path[f][0], cur[1]] : path[f].slice();   // (0.31: the body goes where the picture has it; planted feet stay put on the floor meanwhile)
         FEET.forEach((n, k) => {
           const at = footAt(p, n);
           if (!down[f][k]) { delete lock[n]; return; }
@@ -4610,7 +4639,7 @@
           if (!lock[n]) lock[n] = [at[0] + cur[0], at[1] + cur[1], floor];
           cands.push([lock[n][0] - at[0], lock[n][1] - at[1]]);
         });
-        if (cands.length && !path) cur = [cands.reduce((s2, c) => s2 + c[0], 0) / cands.length, cands.reduce((s2, c) => s2 + c[1], 0) / cands.length];
+        if (cands.length && (!path || across)) { const y = cands.reduce((s2, c) => s2 + c[1], 0) / cands.length; cur = path ? [cur[0], y] : [cands.reduce((s2, c) => s2 + c[0], 0) / cands.length, y]; }
         p.T = cur.slice(); p.locks = {...lock};
       });
       // (the travel smoothed a little so a change of planted foot doesn't jolt; each planted foot then bent onto its spot)
@@ -4676,7 +4705,8 @@
     const travels = tx.some(Boolean) || ty.some(Boolean);
     if (detail) report.hands = detail.handsSeen ?? null, report.face = detail.faceSeen ?? null;
     report.unseenArms = Math.max(unseen.l_upperarm || 0, unseen.r_upperarm || 0); report.unseenLegs = Math.max(unseen.l_thigh || 0, unseen.r_thigh || 0);
-    return {fps: MOTION_FPS, bones, q, lift, turn, ...(travels ? {x: tx, y: ty} : {}), ...(hasFace ? {face: {names: FACE_CHANNELS.slice(), v: face}} : {}), report};
+    const cutList = [...(pts.cuts || [])].filter(c => c > 0 && c < turn.length).sort((x, y) => x - y).slice(0, 400);   // (0.55: where the shots change, so nothing is blended across them)
+    return {fps: MOTION_FPS, bones, q, lift, turn, ...(travels ? {x: tx, y: ty} : {}), ...(cutList.length ? {cuts: cutList} : {}), ...(hasFace ? {face: {names: FACE_CHANNELS.slice(), v: face}} : {}), report};
   }
   // (0.28) the closer pass, for the people being copied: each frame, a square round each wrist for MediaPipe's hand model
   // (its 21 points give every finger's bend) and, if asked, one round the head for the face model (its 52 face
@@ -4834,7 +4864,10 @@
     // (0.30) a smooth curve through the frames (Catmull-Rom, through each frame and the ones either side), not a
     // straight line from one to the next: 15 frames a second played at 60 changed speed at every frame, which looked
     // mechanical
-    const fm = Math.max(0, f0 - 1), f2 = Math.min(n - 1, f1 + 1), w2 = w * w, w3 = w2 * w;
+    // (0.55) a cut: the new shot from its first frame, and no curve reaching across it
+    const C = m.cuts;
+    if (C && f1 > f0 && C.includes(f1)) return movedOne({...m, cuts: null}, sk, m.at + f0 / m.fps);
+    const fm = C?.includes(f0) ? f0 : Math.max(0, f0 - 1), f2 = C?.includes(f1 + 1) ? f1 : Math.min(n - 1, f1 + 1), w2 = w * w, w3 = w2 * w;
     const cr = (p0, p1, p2, p3) => 0.5 * (2 * p1 + (p2 - p0) * w + (2 * p0 - 5 * p1 + 4 * p2 - p3) * w2 + (3 * p1 - p0 - 3 * p2 + p3) * w3);
     const qa = (fr, b) => { const o = (fr * B + b) * 4; return [m.q[o] / 1e4, m.q[o + 1] / 1e4, m.q[o + 2] / 1e4, m.q[o + 3] / 1e4]; };
     m.bones.forEach((nm, b) => {
@@ -4901,7 +4934,7 @@
     const n = m.lift.length, P = [], base = a.start0 || a.sk, {floor: floorRest, parts} = fixParts(base);
     for (let f = 0; f < n; f++) { const sk = movedOne({...m, at: 0}, M.copySk(base), f / m.fps), W = M.world(sk); P.push(Object.fromEntries(parts.map(([b, r]) => [b, [W[sk.at[b]].t, r]]))); }
     let jit = 0, jn = 0, slide = 0, sn = 0, under = 0, flips = 0;
-    for (let f = 1; f + 1 < n; f++) for (const b of ["l_hand", "r_hand", "l_foot", "r_foot", "head"]) {
+    for (let f = 1; f + 1 < n; f++) if (!m.cuts?.includes(f) && !m.cuts?.includes(f + 1)) for (const b of ["l_hand", "r_hand", "l_foot", "r_foot", "head"]) {
       const p0 = P[f - 1][b]?.[0], p1 = P[f][b]?.[0], p2 = P[f + 1][b]?.[0];
       if (p0 && p1 && p2) { jit += Math.hypot(p2[0] - 2 * p1[0] + p0[0], p2[1] - 2 * p1[1] + p0[1], p2[2] - 2 * p1[2] + p0[2]); jn++; }
     }
@@ -4915,7 +4948,7 @@
       if (Math.hypot(r1[0] - r0[0], r1[1] - r0[1]) * m.fps < 0.35) { slide += Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * m.fps; sn++; }
     }
     for (let f = 0; f < n; f++) if (Math.min(...Object.values(P[f]).map(([p, r]) => p[2] - r)) < floorRest - 0.02) under++;
-    for (let f = 1; f < n; f++) if (Math.abs(m.turn[f] - m.turn[f - 1]) > 2000) flips++;
+    for (let f = 1; f < n; f++) if (Math.abs(m.turn[f] - m.turn[f - 1]) > 2000 && !m.cuts?.includes(f)) flips++;   // (0.55: a cut to a new angle may turn them)
     return {jitter: jn ? 1000 * jit / jn : 0, slide: sn ? 100 * slide / sn : 0, under, flips};
   }
   function smoothFix(a, m0, o) {
@@ -4925,11 +4958,13 @@
     if (o.flips) {   // (turns-around: more than 2 rad in one frame is no person's turn; whole half-turns taken off)
       let off = 0;
       const t = m.turn.slice();
-      for (let f = 1; f < n; f++) { const d = t[f] - t[f - 1]; if (Math.abs(d) > 2000) off -= Math.round(d / 3141.59) * 3141.59; m.turn[f] = t[f] + off; }
+      for (let f = 1; f < n; f++) { const d = t[f] - t[f - 1]; if (Math.abs(d) > 2000 && !m.cuts?.includes(f)) off -= Math.round(d / 3141.59) * 3141.59; m.turn[f] = t[f] + off; }
     }
     if (o.stay) { delete m.x; delete m.y; }
     if (half) {
-      for (const k of ["lift", "turn", "x", "y"]) if (m[k]) m[k] = smoothSeries(m[k], half);
+      for (const k of ["lift", "x", "y"]) if (m[k]) m[k] = smoothSeries(m[k], half);
+      const edges = [0, ...(m.cuts || []), n];   // (0.55: the turn smoothed shot by shot, so a cut's change stays at the cut)
+      m.turn = edges.slice(1).flatMap((e, k) => smoothSeries(m.turn.slice(edges[k], e), half));
       for (let b = 0; b < B; b++) {   // (each bone's turn: the same way round frame to frame, smoothed, made whole again)
         const Q = Array.from({length: n}, (_, f) => [0, 1, 2, 3].map(c => m.q[(f * B + b) * 4 + c]));
         for (let f = 1; f < n; f++) if (Q[f].reduce((t, c, j) => t + c * Q[f - 1][j], 0) < 0) Q[f] = Q[f].map(c => -c);
@@ -5479,7 +5514,7 @@
       // sliders, if that was ticked), in one step of Undo
       // (0.31) several people copied together: each Sim placed as their person stands, across the picture and how far
       // from the camera (the path from the picture, cleanTrack's root, at the start), round where the Sims are now,
-      // seen from where the scene's camera looks. Only when the camera stood still. [[j, {x, y}], ...]
+      // seen from where the scene's camera looks (0.55: with a camera that moved too, as they stand in its first frame). [[j, {x, y}], ...]
       const layoutFrom = picks => {
         if (picks.length < 2) return [];
         picks = picks.filter(([, j]) => !simRec(j)?.locked && !simRec(j)?.seat);   // (locked or seated Sims stay where they are)
@@ -5674,7 +5709,8 @@
             const have = chains[q];
             if (!have.length) return;   // (no movement yet: this is their first, at the shared start)
             const last = have.at(-1), n = last.lift.length, T = last.turn[n - 1] / 1000, X = last.x?.[n - 1] || 0, Y = last.y?.[n - 1] || 0, c = Math.cos(T), s2 = Math.sin(T);
-            m.turn = m.turn.map(v => Math.max(-63000, Math.min(63000, Math.round(v + T * 1000))));
+            const t0 = m.turn[0];   // (0.55: the turn starts as the person faces the camera; after a movement it carries on from where that one left them)
+            m.turn = m.turn.map(v => Math.max(-63000, Math.min(63000, Math.round(v - t0 + T * 1000))));
             const xs = m.x || m.lift.map(() => 0), ys = m.y || m.lift.map(() => 0);
             if (X || Y || m.x) { m.x = xs.map((v, f) => Math.max(-100000, Math.min(100000, Math.round(X + c * v - s2 * ys[f])))); m.y = ys.map((v, f) => Math.max(-100000, Math.min(100000, Math.round(Y + s2 * v + c * ys[f])))); }
             m.after = true;

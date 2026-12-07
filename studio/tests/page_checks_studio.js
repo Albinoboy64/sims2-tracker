@@ -384,6 +384,40 @@
       await closeScene();
     });
 
+    await check("Studio: a copied movement faces the camera as the person does, shot by shot, and stays in view", async () => {
+      await Studio.scene({guids: [sim("Arthur").guid]});
+      await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 1, "Arthur in the scene");
+      const bones = [["pelvis", -1, [0, 0, 1]], ["l_thigh", 0, [-0.08, 0, -0.05]], ["l_calf", 1, [0, 0, -0.45]], ["l_foot", 2, [0, 0, -0.43]], ["l_toe", 3, [0, 0.12, -0.054]],
+                     ["r_thigh", 0, [0.08, 0, -0.05]], ["r_calf", 5, [0, 0, -0.45]], ["r_foot", 6, [0, 0, -0.43]], ["r_toe", 7, [0, 0.12, -0.054]],
+                     ["spine1", 0, [0, 0, 0.15]], ["spine2", 9, [0, 0, 0.15]], ["head", 10, [0, 0, 0.3]],
+                     ["l_upperarm", 10, [-0.18, 0, 0.1]], ["l_forearm", 12, [0, 0, -0.28]], ["l_hand", 13, [0, 0, -0.26]],
+                     ["r_upperarm", 10, [0.18, 0, 0.1]], ["r_forearm", 15, [0, 0, -0.28]], ["r_hand", 16, [0, 0, -0.26]]];
+      const sk = {names: bones.map(b => b[0]), at: Object.fromEntries(bones.map((b, i) => [b[0], i])), parent: bones.map(b => b[1]), t: bones.map(b => b[2]), q: bones.map(() => [0, 0, 0, 1])};
+      // (a person standing, as the pose model gives them: metres from the hips, x to the picture's right, y down, z away;
+      // turned by th from facing the camera)
+      const J = [[0, -0.62, -0.08], [0.03, -0.66, -0.07], [0.03, -0.66, -0.07], [0.04, -0.66, -0.06], [-0.03, -0.66, -0.07], [-0.03, -0.66, -0.07], [-0.04, -0.66, -0.06], [0.07, -0.64, 0], [-0.07, -0.64, 0],
+                 [0.02, -0.57, -0.07], [-0.02, -0.57, -0.07], [0.18, -0.45, 0], [-0.18, -0.45, 0], [0.22, -0.18, 0], [-0.22, -0.18, 0], [0.24, 0.08, -0.02], [-0.24, 0.08, -0.02],
+                 [0.25, 0.13, -0.03], [-0.25, 0.13, -0.03], [0.24, 0.14, -0.04], [-0.24, 0.14, -0.04], [0.23, 0.12, -0.04], [-0.23, 0.12, -0.04], [0.1, 0, 0], [-0.1, 0, 0],
+                 [0.1, 0.42, -0.01], [-0.1, 0.42, -0.01], [0.1, 0.82, 0.02], [-0.1, 0.82, 0.02], [0.1, 0.86, 0.06], [-0.1, 0.86, 0.06], [0.11, 0.88, -0.1], [-0.11, 0.88, -0.1]];
+      const person = th => J.map(([x, y, z]) => [x * Math.cos(th) - z * Math.sin(th), y, x * Math.sin(th) + z * Math.cos(th), 1]);
+      const pts = [...Array.from({length: 10}, () => person(0.5)), ...Array.from({length: 10}, () => person(-0.3))];
+      pts.cuts = new Set([10]);
+      const m = StudioScene.motionFrom({sk, start0: sk}, pts, true, false);
+      eq([m.turn[5], m.turn[15]], [500, -300], "turned from the camera as they are in each shot, not counted from the first frame and carried across the cut");
+      eq(m.cuts, [10], "the cut kept with the movement, so playing it doesn't blend across it");
+      const fx = StudioScene.smoothFix({sk, start0: sk}, m, {flips: true, smooth: "normal"});
+      eq([fx.turn[5], fx.turn[15]], [500, -300], "Smooth and fix leaves a cut's change of angle alone");
+      const back = [...Array.from({length: 10}, () => person(3.0)), ...Array.from({length: 10}, () => person(-3.0))];
+      back.cuts = new Set([10]);
+      const mb = StudioScene.motionFrom({sk, start0: sk}, back, true, false);
+      ok(Math.abs(mb.turn[10] - mb.turn[9] - 283) < 5, "from nearly facing away to nearly facing away the other side: the short way round (" + (mb.turn[10] - mb.turn[9]) + ")");
+      const walk = Array.from({length: 20}, () => person(0));
+      walk.cuts = new Set(); walk.root = Array.from({length: 20}, (_, f) => [0.015 * f, 2.5 + 0.03 * f]); walk.root.across = true;   // (a camera that moved: across the picture only)
+      const w = StudioScene.motionFrom({sk, start0: sk}, walk, true, false);
+      ok(Math.abs(w.x[19] - w.x[0] + 285) < 40 && w.y[19] === 0, "across the picture is across the floor, and growing in a moving camera's picture isn't walking (" + [w.x[0], w.x[19], w.y[19]] + ")");
+      await closeScene();
+    });
+
     await check("Studio: Copy movement from a video: the dialog, and the pose model runs in the page", async () => {
       await Studio.scene({guids: [sim("Arthur").guid]});
       await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 1, "Arthur in the scene");

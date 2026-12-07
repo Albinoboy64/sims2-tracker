@@ -684,6 +684,18 @@ class SceneFiles(TempCase):
                 sc2["sims"][0]["motion"] = bad
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
+        # (0.55) where the shots change: frames inside the movement, rising
+        cut = dict(m, cuts=[1])
+        sc["sims"][0]["motion"] = cut
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["motion"], cut)
+        sc["sims"][0]["motion"] = dict(m, cuts=[])
+        self.assertNotIn("cuts", studio.check_scene(sc)["sims"][0]["motion"])
+        for bad in (dict(m, cuts=[0]), dict(m, cuts=[3]), dict(m, cuts=[2, 1]), dict(m, cuts=[1, 1]), dict(m, cuts=[True]), dict(m, cuts=[1.0]), dict(m, cuts=1), dict(m, cuts=[1] * 401)):
+            with self.subTest(bad=str(bad)[-40:]):
+                sc2 = a_scene()
+                sc2["sims"][0]["motion"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
         # (0.28) the face copied too: named face shapes, each frame's values within -1000..1000
         faced = dict(m, face={"names": ["zb_mouth", "l_brow"], "v": [0, 0, 500, -200, 1000, 0]})
         sc["sims"][0]["motion"] = faced
