@@ -392,6 +392,14 @@
         fr.push({t: k / 25, x: k === 35 || k === 36 ? StudioScene.greyOf(new Uint8ClampedArray(64 * 36 * 4)) : StudioScene.greyOf(rgba(base, k, light, add))});   // (black at 35-36)
       }
       eq(fr[35].x, null, "a black frame is left out");
+      // (0.52) someone clicked keeps their number through a cut; in a shot with a click, the piece of theirs the click
+      // wasn't on (someone the clothes match took after the cut) is someone else
+      const body = (x, id, extra = {}) => ({id, col: [[20, 20, 20], null, null, null], w: [], img: Array.from({length: 33}, (_, q) => [x, q >= 23 ? 0.5 : q >= 11 ? 0.3 : 0.2]), ...extra});
+      const fk = Array.from({length: 20}, (_, f) => f < 10 ? [body(0.3, 100), body(0.5, 0)] : f < 15 ? [body(0.3, 100), body(0.7, 0), body(0.5, 101)] : [body(0.3, 100), body(0.5, 0, f === 15 ? {pinned: true} : {}), body(0.7, 101)]);
+      Object.assign(fk, {cuts: new Set([10]), picked: new Set([0]), pinned: new Map([[15, [0]]])});
+      const tk = StudioScene.follow(fk), mine = tk.find(t => t.pick === 0);
+      ok(mine && tk[0] === mine, "the clicked person comes first");
+      eq(mine.f.map(p => p ? p.img[23][0] : null), [...Array(10).fill(0.5), ...Array(5).fill(null), ...Array(5).fill(0.5)], "theirs where they were clicked, not the one wrongly given their number after the cut");
       eq(StudioScene.cutsFrom(fr), [0.999], "the one new picture is the one cut: not the flash, the black frames or the light going down");
       const down = StudioScene.faceFrom({browDownLeft: 0.8, browDownRight: 0.8, mouthPucker: 1, eyeBlinkRight: 1});
       ok(down.l_brow > 0.7 && down.zt_mouth > 0.5 && down.r_eye > 0.9 && down.l_eye === 0, "a frown, a pucker and the right eye shut (" + JSON.stringify(down) + ")");

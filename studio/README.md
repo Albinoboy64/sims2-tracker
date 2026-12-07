@@ -16,6 +16,36 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.52** (the owner's list, item 2, first part: keeping the person wanted, and choosing them by hand): **Pick who
+  to follow.**
+  - In Copy movement, Pick who to follow… stops the video at each shot of the part being used, one after another
+    (just after each cut), and a click on a person pins them as Person 1 (or 2 to 6, chosen above the buttons) from
+    that moment; the next shot comes up by itself. The video can also be stopped anywhere and clicked. Pins show as a
+    ring with the number. Previous, Next, Clear here and Done; kept until another video is chosen (and with a search
+    left running in the background).
+  - In the search (`bodyPoints`), at a pinned frame the person under the click (inside their outline, not beside it)
+    takes that number, and whoever had it gives it up; a click just after a cut counts from the shot's first frame,
+    so the clothes match after a cut never gives the number to someone else there. If no one is found under the
+    click, the spot is looked at close: narrow (the person's own width, so a clearer neighbour isn't taken instead),
+    then brightened (dark clothes on a dark background). A clicked person's close look is always just their own
+    width, at their usual height (a squashed half of them, the whole body crammed into the top, isn't taken), is
+    brightened when it misses, keeps going across a background flipping white to black (their colours aren't used
+    to rule them out), allows a little more distance, and waits three times as long before giving up on them.
+  - Joining the pieces (`follow`): a clicked person's pieces are never joined to anyone else's; in a shot with a
+    click only what runs on smoothly from each click (both ways: no jump of more than most of a torso, more over a
+    gap, and no gap of more than half a second) is theirs, the rest someone else; they're listed first, "(picked)".
+  - Not sure of N moments, Check them: where a picked person goes missing for more than 0.4 s of the movement in a shot (in
+    between, late in it, before its end, or the whole shot), or jumps further than a person moves; black frames
+    and moments already clicked are left out. Check them steps through those moments to click, then Find the people
+    again.
+  - Measured on the owner's Vroom Vroom, 1:55-2:10 (seven shots, five dancers in black, black and white
+    backgrounds), the centre dancer clicked once per shot: without clicks, no number stayed on her (her frames split
+    over three numbers, each also jumping onto the dancers beside her); with them, Person 1 is on her in 123 frames,
+    every one checked on contact sheets, none on anyone else. Where she's still missed it's black on black; those
+    are the moments Check them offers. One click there raised her share of the part from 53% to 59%.
+  - Not yet: the capture helper keeps to the person picked (it still follows the one it finds most), and a model
+    that tells people apart by look across cuts: the next parts of item 2.
+
 - **0.51** (the owner's list, item 1: cuts quicker, and lighting changes aren't cuts): **a new cut search.**
   - Every frame of an MP4 is read by the browser's own decoder (WebCodecs), the file read by mp4box.js (GPAC,
     BSD-3-Clause, 147 KB, vendored in `studio\vendor\mp4box` with its licence and pinned by SHA-256 as the pose
