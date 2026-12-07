@@ -712,6 +712,16 @@ class SceneFiles(TempCase):
         with self.assertRaises(studio.Bad):
             studio.check_scene(sc)
 
+    def test_the_test_build_has_every_studio_model_file(self):
+        """(0.48) every MediaPipe file the Studio serves is copied into the test build (one was missed once)."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("studio_test_build", os.path.join(os.path.dirname(studio.__file__), "test_build.py"))
+        tb = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tb)
+        for name in studio.MP_FILES:
+            with self.subTest(name=name):
+                self.assertIn("studio/vendor/mediapipe/" + name, tb.STUDIO_FILES)
+
     def test_a_photo_sims_hairstyle(self):
         """(0.48) a photo Sim keeps a hairstyle by its key (older ones have none); hairstyles' outlines are cells a
         mesh covers front on, asked for with a checked box and range."""
