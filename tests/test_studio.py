@@ -990,6 +990,33 @@ class StudioRoutes(TempCase):
         self.assertEqual(self.req("GET", "/api/studio/pair.json?pair=notakey&a=0000a001&ha=x&b=0000a002&hb=x")[0], 400)
         self.assertEqual(self.req("GET", "/api/studio/kids/0000a001/zz.json")[0], 404)
 
+    def test_childrens_interactions(self):
+        """(0.36) the interactions with children and toddlers: the table is the game's own halves for each pair of
+        ages, the list goes to the page, and the route takes only ages, sexes and a key it has for those ages."""
+        kinds = {"a2c": ("a2c-", "c2a-"), "c2c": ("c2c-", "c2c-"), "a2p": ("a2p-", "p2a-"), "c2p": ("c2p-", "p2c-"), "p2p": ("p2p-", "p2p-")}
+        seen = set()
+        for key, label, kind, dist, a, b in studio.KID_PAIRS:
+            with self.subTest(key=key, kind=kind):
+                self.assertNotIn((key, kind), seen)
+                seen.add((key, kind))
+                self.assertTrue(a.startswith(kinds[kind][0]) and b.startswith(kinds[kind][1]), (a, b))
+                self.assertTrue(dist == "shared" or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
+                self.assertTrue(label[:1].isupper() and len(label.split()) <= 5 and "!" not in label, label)
+        self.assertEqual(studio.kid_kind(3, 1), "a2c")
+        self.assertEqual(studio.kid_kind(1, 3), None)   # (the older one leads: the page swaps them)
+        self.assertEqual(studio.kid_kind(0, 0), "p2p")
+        self.assertEqual(studio.kid_kind(3, 3), None)   # (two teens or older have face3d's own)
+        code, r = self.req("GET", "/api/studio/kidpairs.json")
+        self.assertEqual(code, 200)
+        self.assertEqual(len(r["pairs"]), len(studio.KID_PAIRS))
+        for q in ("pair=hug&aa=3&sa=f&ab=3&sb=m", "pair=hug&aa=1&sa=f&ab=3&sb=m", "pair=hug&aa=x&sa=f&ab=1&sb=m",
+                  "pair=hug&aa=3&sa=q&ab=1&sb=m", "pair=notakey&aa=3&sa=f&ab=1&sb=m", "pair=marymack&aa=3&sa=f&ab=1&sb=m"):
+            with self.subTest(q=q):
+                self.assertEqual(self.req("GET", "/api/studio/kidpair.json?" + q)[0], 400)
+        code, r = self.req("GET", "/api/studio/kidpair.json?pair=hug&aa=3&sa=f&ab=1&sb=m")
+        self.assertEqual(code, 200)
+        self.assertIn("error", r)   # (no game files here: refused plainly)
+
     def test_background_pictures(self):
         soi, eoi = bytes((0xFF, 0xD8, 0xFF, 0xE0)), bytes((0xFF, 0xD9))
         jpeg = soi + bytes(200) + eoi

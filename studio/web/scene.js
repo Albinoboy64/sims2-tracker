@@ -30,7 +30,11 @@
       [s + "_forearm", `${side} elbow`], [s + "_wrist", `${side} forearm twist`], [s + "_hand", `${side} wrist`], [s + "_thigh", `${side} hip`], [s + "_calf", `${side} knee`],
       [s + "_foot", `${side} ankle`], [s + "_toe", `${side} toes`]]; })];
   // (G4) a pet's: its own skeleton's bones (face3d's pet skeletons: front legs as arms, back legs with a knee)
-  const PET_HANDLES = [["head", "Head: drag to turn or nod it"], ["l_hand", "Front paw: drag to move the leg"], ["r_hand", "Front paw: drag to move the leg"]];
+  const PET_HANDLES = [["head", "Head: drag to turn or nod it"], ["l_hand", "Front paw: drag to move the leg"], ["r_hand", "Front paw: drag to move the leg"],
+                       ["l_foot", "Back paw: drag to move the leg"], ["r_foot", "Back paw: drag to move the leg"]];
+  // (0.36) a pet's back leg has three bones above the paw (thigh, knee, calf): the knee and calf bend to reach, the
+  // thigh stays as it is (the two-bone reach lands the paw exactly; from the thigh it missed by 15 cm)
+  const limbOf = (a, n) => isPet(a) && /^[lr]_foot$/.test(n) && a.sk?.at[n[0] + "_knee"] !== undefined ? [n[0] + "_knee", n[0] + "_calf", n] : LIMBS[n];
   const PET_JOINTS = [["neck0", "Neck"], ["neck1", "Top of the neck"], ["head", "Head"], ["jaw", "Jaw"], ["spine0", "Lower back"], ["spine1", "Middle of the back"],
     ["spine2", "Shoulders"], ["tail0", "Base of the tail"], ["tail2", "Middle of the tail"], ["tail4", "End of the tail"],
     ...["l", "r"].flatMap(s => { const side = s === "l" ? "Left" : "Right"; return [[s + "_upear0", `${side} ear`], [s + "_flopear0", `${side} ear`],
@@ -676,27 +680,27 @@
   function dragHandle(a, n, dx, dy, deep = false) {
     if (!deep && (S.scene.points || "main") === "joints" && S.tool !== "move" && !HANDLES.swivel.some(([x]) => x === n)) return dragJoint(a, n, dx, dy);
     const sk = a.sk, i = sk.at[n], W = M.world(sk), side = n[0] === "r" ? 1 : -1;
-    if (deep && (LIMBS[n] || n === "pelvis")) {   // (Shift or the wheel: nearer or further away, up the screen is further)
+    if (deep && (limbOf(a, n) || n === "pelvis")) {   // (Shift or the wheel: nearer or further away, up the screen is further)
       const ax = camAxes(a, W[i].t);
       if (!ax) return;
       const mv = M.scale(ax.f, -dy * ax.mpp);
-      if (LIMBS[n]) return void M.reach(sk, ...LIMBS[n], M.add(W[i].t, mv));
+      if (limbOf(a, n)) return void M.reach(sk, ...limbOf(a, n), M.add(W[i].t, mv));
       const feet = ["l_foot", "r_foot"].map(f => [f, W[sk.at[f]]?.t]), r = sk.at.root_trans ?? i;
       sk.t[r] = M.add(sk.t[r], mv);
-      for (const [f, was] of feet) if (was) M.reach(sk, ...LIMBS[f], was);
+      for (const [f, was] of feet) if (was) M.reach(sk, ...limbOf(a, f), was);
       return;
     }
     if (n === "head") sk.q[i] = M.qmul(M.qmul(sk.q[i], M.axisQ([0, 1, 0], -dx * 0.01)), M.axisQ([1, 0, 0], dy * 0.01));
-    else if (LIMBS[n]) {
+    else if (limbOf(a, n)) {
       const at = S.view.project(W[i].t, a.slot), mv = S.view.unproject(dx, dy, at.depth, a.slot);
-      M.reach(sk, ...LIMBS[n], M.add(W[i].t, mv));
+      M.reach(sk, ...limbOf(a, n), M.add(W[i].t, mv));
     } else if (n === "spine2") {
       for (const b of ["spine1", "spine2"]) if (sk.at[b] !== undefined) { M.turnWorld(sk, sk.at[b], [1, 0, 0], -dy * 0.005); M.turnWorld(sk, sk.at[b], [0, 0, 1], dx * 0.005); }
     } else if (n === "pelvis") {
       const feet = ["l_foot", "r_foot"].map(f => [f, W[sk.at[f]]?.t]);
       const at = S.view.project(W[i].t, a.slot), mv = S.view.unproject(dx, dy, at.depth, a.slot), r = sk.at.root_trans ?? i;
       sk.t[r] = M.add(sk.t[r], mv);
-      for (const [f, was] of feet) if (was) M.reach(sk, ...LIMBS[f], was);
+      for (const [f, was] of feet) if (was) M.reach(sk, ...limbOf(a, f), was);
     } else if (n.endsWith("_clavicle")) M.turnWorld(sk, i, [0, 1, 0], side * dy * 0.008);
     else if (n.endsWith("_forearm") || n.endsWith("_calf")) {
       const [up, , end] = LIMBS[n[0] + (n.endsWith("_forearm") ? "_hand" : "_foot")], U = sk.at[up], E = sk.at[end], endQ = W[E].q;
@@ -731,7 +735,7 @@
       // (an adult's measurements, scaled to this Sim by their hip height: a child's hands stay on their own hips)
       const k = Math.max(0.35, Math.min(1.2, (P[2] - (at("l_foot")?.[2] ?? 0)) / 1.05));
       const off = (p, x, y, z) => [p[0] + x * k, p[1] + y * k, p[2] + z * k];
-      const put = (n, p, pole) => LIMBS[n] && sk.at[n] !== undefined && M.reach(sk, ...LIMBS[n], p, pole);
+      const put = (n, p, pole) => limbOf(a, n) && sk.at[n] !== undefined && M.reach(sk, ...limbOf(a, n), p, pole);
       if (kind === "arms") {
         for (const sd of ["l", "r"]) {
           const s = sd === "l" ? -1 : 1, sh = at(sd + "_upperarm") || C;
@@ -928,15 +932,16 @@
     if (!P) return;
     const W = M.world(a.sk);
     for (const [n, p] of Object.entries(P)) {
-      if (n === except || !LIMBS[n] || a.sk.at[n] === undefined || (joint && LIMBS[n].includes(joint))) continue;
+      const L = limbOf(a, n);
+      if (n === except || !L || a.sk.at[n] === undefined || (joint && L.includes(joint))) continue;
       if (M.len(M.sub(W[a.sk.at[n]].t, p)) < 1e-4) continue;
-      M.reach(a.sk, ...LIMBS[n], p);
+      M.reach(a.sk, ...L, p);
     }
   }
   function togglePin(a, n) {
     if (!LIMBS[n] || !a?.sk || a.sk.at[n] === undefined) return;
     if (a.pinSk !== a.sk) { a.pins = {}; a.pinSk = a.sk; }
-    const name = (n.endsWith("_hand") ? (isPet(a) ? "paw" : "hand") : "foot");
+    const name = isPet(a) ? "paw" : n.endsWith("_hand") ? "hand" : "foot";
     if (a.pins[n]) { delete a.pins[n]; toast(`The ${name} is free again`); }
     else { a.pins[n] = M.world(a.sk)[a.sk.at[n]].t.slice(); toast(`The ${name} is pinned: it stays put while you pose the rest`); }
     const box = $("#scHandles"); if (box) box.dataset.key = "";
@@ -1133,7 +1138,30 @@
 
   // ---------------------------------------------------------------- two Sims together
   const pieceFor = where => S.items.find(it => it.slots.length > 1 && it.use === (where === "sofa" ? "sit" : "bed") && !it.rec.hidden);
-  const pairsFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) ? [] : a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
+  // (0.36) with a child or toddler: the game's own halves for their ages (studio_server.KID_PAIRS, asked for once), the
+  // older Sim leading. [key, label, dist, "ab", {kid: true, swap: the second selected leads}]; null for two teens or
+  // older (their own list below), [] where there's nothing for these two.
+  const AGE_CODE = {Toddler: 0, Child: 1, Teen: 2, "Young Adult": 3, Adult: 3, Elder: 4};
+  const ageCode = a => AGE_CODE[a?.rec?.age || a?.sim?.age];
+  const sexOf = a => a?.sim?.gender === "Female" ? "f" : "m";
+  const KID_KINDS = {a2c: [[2, 3, 4], [1]], c2c: [[1], [1]], a2p: [[2, 3, 4], [0]], c2p: [[1], [0]], p2p: [[0], [0]]};
+  const kidKind = (x, y) => Object.keys(KID_KINDS).find(k => KID_KINDS[k][0].includes(x) && KID_KINDS[k][1].includes(y));
+  function kidPairsFor(a, b) {
+    if (!a?.sim || !b?.sim || isPet(a) || isPet(b)) return [];
+    const x = ageCode(a), y = ageCode(b);
+    if (x === undefined || y === undefined) return [];
+    if (x >= 2 && y >= 2) return null;
+    if (!S.kidPairs) {
+      S.kidPairs = []; S.kidPairsErr = "";
+      api("/api/studio/kidpairs.json").then(r => { if (!r?.pairs) throw new Error(r?.error || "the tracker didn't send them"); S.kidPairs = r.pairs; })
+        .catch(e => { S.kidPairs = null; S.kidPairsErr = `Couldn't get the interactions for children: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; })
+        .finally(() => { if (S.open) sideAndTop(); });
+      return [];
+    }
+    const kind = kidKind(x, y) || kidKind(y, x), swap = !kidKind(x, y);
+    return S.kidPairs.filter(p => p[2] === kind).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap}]);
+  }
+  const pairsFor = (a, b) => kidPairsFor(a, b) || (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) ? [] : a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
     && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
   const couplesFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) || hoodOf(a?.rec) !== hoodOf(b?.rec) ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
   const frameReader = anim => {   // face3d.anim_frames: every bone's place in the room, anim.fps frames a second
@@ -1169,15 +1197,18 @@
     if (Q.redo) { Q.redo = false; setTimeout(() => { if (S.open && !S.playing) render(); }, 0); }   // (0.33: Auto's simpler drawing, now)
   }
   async function playPair(key) {
-    const [i, j] = selSims();
-    const A = act(i), B = act(j), info = pairsFor(A, B).find(p => p[0] === key);
+    let [i, j] = selSims();
+    const info = pairsFor(act(i), act(j)).find(p => p[0] === key);
     if (!info || !S.view) return;
+    if (info[4]?.swap) [i, j] = [j, i];   // (0.36: the older one leads, as the game's halves are made)
+    const A = act(i), B = act(j);
     let got;
     await change(["s" + i, "s" + j, "bg"], async () => {
       busy(`Getting ${A.sim.first} and ${B.sim.first} ready`, 30);
       try {
         const ha = hoodOf(A.rec), hb = hoodOf(B.rec);   // (0.22: from two neighbourhoods, Studio's own route; only their ages and sexes count)
-        got = await api(ha === hb ? `/api/face3d/${encodeURIComponent(ha)}/pair.json?pair=${encodeURIComponent(key)}&a=${A.sim.guid}&b=${B.sim.guid}`
+        got = await api(info[4]?.kid ? `/api/studio/kidpair.json?${new URLSearchParams({pair: key, aa: ageCode(A), sa: sexOf(A), ab: ageCode(B), sb: sexOf(B)})}`
+          : ha === hb ? `/api/face3d/${encodeURIComponent(ha)}/pair.json?pair=${encodeURIComponent(key)}&a=${A.sim.guid}&b=${B.sim.guid}`
           : `/api/studio/pair.json?${new URLSearchParams({pair: key, a: A.sim.guid, ha, b: B.sim.guid, hb})}`);
         if (got?.error || !got?.a || !got?.b) throw new Error(got?.error || "the animation couldn't be read");
       } catch (e) { got = null; S.err = `Couldn't play that: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; return; }
@@ -1757,6 +1788,15 @@
       blob = await new Promise(r => out.toBlob(r, o.fmt === "jpg" ? "image/jpeg" : "image/png", 0.92));
       if (o.keep) keepOut = out;
       } finally { v2.close(); }
+      if (!blob) throw new Error("the picture came out empty");
+      if (o.story) {   // (0.36: a shot for the story page, kept while Scene is open, not downloaded)
+        // (a data URL: the page's rules show pictures from the tracker or data: only, not blob:)
+        const url = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = () => no(new Error("the shot couldn't be kept")); f.readAsDataURL(blob); });
+        STORY.shots.push({url, caption: ""});
+        busy("");
+        toast(`Added to the story page (${STORY.shots.length} of ${STORY_MAX}).`, false, 0, {action: {label: "Open the story page", run: storyDialog}});
+        return;
+      }
       const l = document.createElement("a");
       l.href = URL.createObjectURL(blob);
       l.download = `${S.scene.name || sceneTitle()}.${o.fmt === "jpg" ? "jpg" : "png"}`.replace(/[^\p{L}\p{N} .'-]/gu, "");
@@ -1935,9 +1975,13 @@
       + field("Format", `<select id="scPFmt"><option value="png"${p.fmt !== "jpg" ? " selected" : ""}>PNG (sharpest)</option><option value="jpg"${p.fmt === "jpg" ? " selected" : ""}>JPG (smaller file)</option></select>`)
       + (keepable.length ? `<label class="sc-check"><input type="checkbox" id="scPKeep"${p.keep ? " checked" : ""}> Keep it with ${esc(keepable.length > 2 ? "the Sims in it" : keepable.map(a => a.sim.first).join(" and "))} too</label>` : "")
       + `<p class="hint">It goes to your Downloads folder; kept pictures also show on each Sim's page, never in the game.</p>`
-      + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scPGo">Save picture</button></div>`, box => {
+      + `<div class="sc-dlg-end">${STORY.shots.length ? `<button type="button" class="btn" id="scPStory">Story page (${STORY.shots.length})…</button>` : ""}`
+      + `<button type="button" class="btn" id="scPAdd" title="Collect this shot for a page of several, with captions"${STORY.shots.length >= STORY_MAX ? " disabled" : ""}>Add to a story page</button>`
+      + `<button type="button" class="btn primary" id="scPGo">Save picture</button></div>`, box => {
       const sz = box.querySelector("#scPSize"), hi = box.querySelector("#scPH");
       sz.onchange = () => { hi.disabled = sz.value !== "custom"; };
+      box.querySelector("#scPAdd").onclick = () => { closeDialog(); photo({size: "1080", fmt: "jpg", story: true}); };
+      box.querySelector("#scPStory") && (box.querySelector("#scPStory").onclick = storyDialog);
       box.querySelector("#scPGo").onclick = () => {
         const o = {size: sz.value, h: Math.max(200, Math.min(4320, +hi.value || 1440)), fmt: box.querySelector("#scPFmt").value, keep: !!box.querySelector("#scPKeep")?.checked};
         store.set("scPhoto", o); closeDialog(); photo(o);
@@ -1945,6 +1989,60 @@
     });
   }
 
+  // (0.36) Story pages (G6): up to six shots collected from Photo, laid out two across (one for a single shot) with a
+  // caption under each and a title on top, saved as one picture. The shots last while Scene is open.
+  const STORY = {shots: [], title: ""}, STORY_MAX = 6;
+  function storyDialog() {
+    if (!STORY.shots.length) return toast("Add a shot to the story page from Photo first.");
+    const rows = STORY.shots.map((s, i) => `<li class="sc-row sc-storyrow"><img src="${s.url}" alt="Shot ${i + 1}" class="sc-storythumb">`
+      + `<label class="sc-field"><span>Caption</span><input type="text" maxlength="120" data-sc-cap="${i}" value="${esc(s.caption)}"></label>`
+      + `<div class="sc-tools"><button type="button" class="btn small" data-sc-up="${i}" title="Earlier on the page"${i ? "" : " disabled"}>Up</button>`
+      + `<button type="button" class="btn small" data-sc-drop="${i}" title="Take this shot off the page">Remove</button></div></li>`).join("");
+    dialog("Story page", field("Title", `<input type="text" id="scStTitle" maxlength="80" value="${esc(STORY.title)}">`) + `<ul class="sc-list">${rows}</ul>`
+      + `<p class="hint">Shots are laid out two across with their captions, and saved to your Downloads folder as one picture.</p>`
+      + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scStGo">Save story page</button></div>`, box => {
+      const keep = () => { STORY.title = box.querySelector("#scStTitle").value.trim(); box.querySelectorAll("[data-sc-cap]").forEach(c => { STORY.shots[+c.dataset.scCap].caption = c.value.trim(); }); };
+      box.querySelectorAll("[data-sc-up]").forEach(b => b.onclick = () => { keep(); const i = +b.dataset.scUp; [STORY.shots[i - 1], STORY.shots[i]] = [STORY.shots[i], STORY.shots[i - 1]]; storyDialog(); });
+      box.querySelectorAll("[data-sc-drop]").forEach(b => b.onclick = () => { keep(); STORY.shots.splice(+b.dataset.scDrop, 1); STORY.shots.length ? storyDialog() : closeDialog(); });
+      box.querySelector("#scStGo").onclick = async () => { keep(); closeDialog(); await saveStory(); };
+    });
+  }
+  async function saveStory() {
+    busy("Making the story page", 50);
+    try {
+      const imgs = await Promise.all(STORY.shots.map(s => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("a shot couldn't be read")); i.src = s.url; })));
+      const cols = imgs.length > 1 ? 2 : 1, W = 2000, pad = 40, cw = (W - pad * (cols + 1)) / cols, font = "Segoe UI, system-ui, sans-serif";
+      const titleH = STORY.title ? 110 : 0, capH = STORY.shots.some(s => s.caption) ? 80 : 0;
+      const rows = [];
+      for (let i = 0; i < imgs.length; i += cols) rows.push(imgs.slice(i, i + cols).map((im, j) => ({im, i: i + j, h: cw * im.height / im.width})));
+      const H = Math.round(pad + titleH + rows.reduce((t, r) => t + Math.max(...r.map(c => c.h)) + capH + pad, 0));
+      const cv = document.createElement("canvas"); cv.width = W; cv.height = Math.min(16000, H);
+      const g = cv.getContext("2d");
+      g.fillStyle = "#f6f3ee"; g.fillRect(0, 0, W, cv.height);
+      g.fillStyle = "#222"; g.textAlign = "center"; g.textBaseline = "middle";
+      if (STORY.title) { g.font = `600 64px ${font}`; g.fillText(STORY.title, W / 2, pad + titleH / 2 - 10, W - 2 * pad); }
+      let y = pad + titleH;
+      for (const r of rows) {
+        const rh = Math.max(...r.map(c => c.h)), x0 = r.length < cols ? (W - cw) / 2 : pad;   // (an odd one out sits in the middle)
+        r.forEach((c, j) => {
+          const x = x0 + j * (cw + pad);
+          g.drawImage(c.im, x, y + (rh - c.h) / 2, cw, c.h);
+          const cap = STORY.shots[c.i].caption;
+          if (cap) { g.font = `400 36px ${font}`; g.fillStyle = "#333"; g.fillText(cap, x + cw / 2, y + rh + capH / 2, cw); }
+        });
+        y += rh + capH + pad;
+      }
+      const blob = await new Promise(r => cv.toBlob(r, "image/png"));
+      if (!blob) throw new Error("the picture came out empty");
+      const l = document.createElement("a");
+      l.href = URL.createObjectURL(blob);
+      l.download = `${STORY.title || S.scene.name || sceneTitle()} story page.png`.replace(/[^\p{L}\p{N} .'-]/gu, "");
+      document.body.appendChild(l); l.click(); l.remove();
+      setTimeout(() => URL.revokeObjectURL(l.href), 4000);
+      toast("Saved to your Downloads folder");
+    } catch (e) { toast(`Couldn't save the story page: ${(e.message || "").replace(/\.$/, "")}. Try again.`, true); }
+    busy("");
+  }
   // Recording (step 8): whatever plays (an interaction, a pose or dance, the timeline), from the picture with its
   // effects and captions, for one loop of it or a set length
   function recordFrom() { return fxOn() ? $("#scFx") : $("#scCv"); }
@@ -5165,11 +5263,11 @@
       html += `<h3 class="sc-sel">${esc(who(i))} and ${esc(who(j))}</h3>`
         + sec("together", "Together", (pairs.length ? field("Interaction", `<select id="scPair"${busyAny ? " disabled" : ""}><option value="">Choose one</option>`
             + pairs.map(([k, t]) => `<option value="${k}"${k === S.scene.pair ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)
-            + `<p class="hint">${esc(who(i))} leads, ${esc(who(j))} answers.</p>`
+            + (pairs[0][4]?.swap ? `<p class="hint">${esc(who(j))} leads, ${esc(who(i))} answers.</p>` : `<p class="hint">${esc(who(i))} leads, ${esc(who(j))} answers.</p>`)
             + `<div class="sc-tools"><button type="button" class="btn small primary" id="scPlay"${S.scene.pair && !busyAny ? "" : " disabled"}>${playing ? "Play again" : "Play"}</button>`
             + `<button type="button" class="btn small" id="scStop"${playing ? "" : " disabled"}>Stop</button>`
-            + `<button type="button" class="btn small" id="scSwap" title="${esc(who(j))} leads instead"${busyAny ? " disabled" : ""}>Swap roles</button></div>`
-          : `<p class="hint">Interactions are for teens and older.</p>`)
+            + (pairs[0][4]?.kid && ageCode(A) !== ageCode(B) && !(ageCode(A) >= 2 && ageCode(B) >= 2) ? "" : `<button type="button" class="btn small" id="scSwap" title="${esc(who(j))} leads instead"${busyAny ? " disabled" : ""}>Swap roles</button>`) + `</div>`
+          : `<p class="hint">${isPet(A) || isPet(B) ? "Interactions with pets aren't in Studio yet." : S.kidPairsErr && kidPairsFor(A, B) !== null ? esc(S.kidPairsErr) : "No interactions for these two yet."}</p>`)
           + (couples.length ? field("Couple pose", `<select id="scCouple"${busyAny || playing ? " disabled" : ""}><option value="">None</option>`
             + couples.map(([k, t]) => `<option value="${k}"${k === S.scene.couple && simRec(i).stance === `c-${k}-a` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
           // (0.22) their possible child, whichever neighbourhoods they're from (the same roll Babies makes)
@@ -5869,6 +5967,7 @@
     } else await openDoc(blank());
   }
   async function close() {
+    STORY.shots = []; STORY.title = "";   // (0.36: the story page's shots last while Scene is open)
     if (!S.open) return;
     stopPlay(); soundStop(); mvStopAll(); faceModelClose();
     if (S.refVideo) { URL.revokeObjectURL(S.refVideo.url); S.refVideo = null; }

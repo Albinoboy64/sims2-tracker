@@ -16,6 +16,25 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.36** (children and pets together, from the plan):
+  - **Interactions with children and toddlers:** two Sims where one or both are a child or toddler get the game's
+    own halves for their ages (`KID_PAIRS`, 26 in all): with a teen or older and a child, Tell a joke, Cheer up, High
+    five, Hug, Kiss goodnight, Tickle, Dance on their feet, Rock, paper, scissors, Yell at; two children, Chat,
+    Apologise, the clapping game, Pillow fight, Slow dance and the rest; a teen or older and a toddler, Tickle and
+    Peekaboo; a child and a toddler, Peekaboo, Tickle, Talk; two toddlers, a hug. The older one leads. They're found
+    in the game's files once (`kidpairs.json`, as the moves are), and worked out as the adults' are, with face3d's
+    own pair code (unchanged). Possible children from Babies play them too, as only ages and sexes count. Distances
+    are the adults' measures for the same social; the toddler ones, which adults don't have, were set by eye.
+  - **Children on furniture:** a child's poses on a seat or bed are lined up against a child's own sitting idle
+    (`c-idle-outdoor-chairliving-deepbreath` and the rest), as an adult's are against an adult's, so a child lounging
+    on a sofa lies along the seat rather than beside it (only across the floor: the height is the pose's own).
+  - **Pets' back legs:** each back paw has a handle; the knee and calf bend to reach and the thigh stays (the
+    two-bone reach then lands the paw exactly; from the thigh it missed by 15 cm).
+  - **Story pages (G6):** Photo's "Add to a story page" collects up to six shots; "Story page" lays them out two
+    across with a caption under each and a title, saved as one picture.
+  - **Tried and left out:** carrying a toddler (and the snuggle and toss, which start from a carry). The game aims
+    the carrier's arms at the toddler as it plays, which Studio doesn't do yet, so the arms stood straight out.
+
 - **0.35** (the leftovers from the overnight run):
   - **People at the edges:** someone half out of the picture at the side was rarely found, because a square that
     held them also held a whole person and the model took the whole one. Each sweep now also looks at the two edges
@@ -644,20 +663,18 @@ once they exist.
 
 ## Known issues
 
-- A possible child (step 5) can't yet sit on furniture or play an interaction with another Sim (the game's
-  "a2c" animations need the pair machinery to take a child who isn't a Sim in the neighbourhood); toddler
-  expressions aren't read yet.
+- A possible child (step 5) can't yet sit on furniture (it plays interactions since 0.36); toddler expressions
+  aren't read yet.
+- Carrying a toddler or baby isn't in yet (see 0.36), nor interactions between a Sim and a pet (`a2d`, `a2f`) or a
+  pet's face shapes (a pet's head has 15 blend shapes, not read yet).
 
 - Hands on furniture are ours (see 0.8): where the game holds a hand to the piece, Studio rests it on the Sim's own
   body instead; things held (a bowl, knitting needles) aren't drawn yet.
-- Children's poses on furniture (their own "c2o-..." animations) aren't moved onto the seat as adults' are (the
-  game's plain sitting pose Studio measures against is an adult's): to check how they sit.
 
 - A ghost's cause of death is chosen by hand: the game keeps it on the Sim's grave, which the tracker doesn't read.
 - Couple portrait poses (Arm round the shoulder and the rest) look the same as in the tracker's photo studio, where
   the two Sims stand closer together than they seem to in the game: to compare in game.
-- Pets: only the front paws have round handles (the back legs have an extra knee that the two-joint reach doesn't
-  handle); clicking a back leg (0.21) still chooses its joints for the rings and sliders.
+- Pets: a back paw's handle (0.36) bends the knee and calf only; the hip is turned with the rings.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) isn't traced yet.
 - A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one front photo only (no
   side photo yet); glasses, beards and make-up aren't read. An elder's face is drawn on the adult head with elder

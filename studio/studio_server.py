@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.35"
+VERSION = "0.36"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -481,6 +481,10 @@ USE_KEYS = [k for k, *_ in USES]
 # idles ("a-idle-knit-sittingliving...") start from another place on the seat (behind the sofa's back, unmoved).
 USE_BASE = {"sit": "a-idle-outdoor-chairliving-deepbreath_anim", "dine": "a-idle-outdoor-chairdining-deepbreath_anim",
             "bed": "a2o-bed-relax-loop-breathe_anim"}
+# (0.36) and a child's: the game's own child idles on the same pieces, so a child's poses land on the seat as an
+# adult's do (found in _use_files' index, as they aren't among face3d's body poses)
+USE_BASE_CHILD = {"sit": "c-idle-outdoor-chairliving-deepbreath_anim", "dine": "c-idle-outdoor-chairdining-deepbreath_anim",
+                  "bed": "c2o-bed-relax-loopbreathe_anim"}
 
 
 def _rest_hands(sk, an, tick, local, holds):
@@ -535,7 +539,7 @@ def _use_files(planner):
     if "_anims" in cache:
         return cache["_anims"]
     import face3d
-    want = {pat.format(a=a) + "_anim" for _, _, _, pats, _ in USES for pat in pats for a in "pctae"}
+    want = {pat.format(a=a) + "_anim" for _, _, _, pats, _ in USES for pat in pats for a in "pctae"} | set(USE_BASE_CHILD.values())
     idx = planner.install.idx
     pkgs = [p for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))] if re.match(r"(sims0|objects\d)", os.path.basename(p).lower())]
     sig = [USES_FORMAT, hashlib.sha256(" ".join(sorted(want)).encode()).hexdigest()[:16], face3d.Install._sig(pkgs)]   # (a new pose in USES: read again)
@@ -616,6 +620,11 @@ def _use_pose(planner, age, sex, key, entry):
             face3d.pose_skeleton(sk, an, tick, None, local)
             _rest_hands(sk, an, tick, local, entry[4])
             base = planner._body_res(USE_BASE[entry[2]], face3d.read_anim) if entry[2] in USE_BASE and age in (2, 3, 4) else None
+            if age == 1 and files.get(USE_BASE_CHILD.get(entry[2], "")):   # (0.36: a child, against a child's own idle there)
+                try:
+                    base = face3d.read_anim(face3d.read_res(*files[USE_BASE_CHILD[entry[2]]]))
+                except (OSError, ValueError, KeyError, TypeError, struct.error):
+                    base = None   # (unreadable: the pose as it comes, as before 0.36)
             if base and "pelvis" in sk and "root_trans" in local:
                 kb = face3d.anim_scale(base, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5])
                 if kb:
@@ -657,16 +666,22 @@ MOVES_FORMAT = 1
 def _move_files(planner):
     """{animation name: (package, offset, size, compressed)} of every animation in MOVE_FAMILIES, at any age letter,
     found once in the same packages as face3d's body poses and kept in <data>/studio/moves.json (as _use_files)."""
-    cache = _cache(planner)
-    if "_moves" in cache:
-        return cache["_moves"]
-    import face3d
     rx = re.compile("|".join("(?:%s)" % f[2].replace("a-", "[pctae]-", 1) for f in MOVE_FAMILIES))
+    return _anim_index(planner, rx, "_moves", "moves.json", MOVES_FORMAT)
+
+
+def _anim_index(planner, rx, key, filename, fmt):
+    """(0.36: _move_files' search for any set of names) {animation name: (package, offset, size, compressed)} of every
+    animation whose name (without "_anim") fully matches rx, kept with the planner and in <data>/studio/<filename>."""
+    cache = _cache(planner)
+    if key in cache:
+        return cache[key]
+    import face3d
     idx = planner.install.idx
     pkgs = [p for p in idx["pkgs"][:idx.get("cc_from", len(idx["pkgs"]))] if re.match(r"(sims0|objects\d)", os.path.basename(p).lower())]
-    sig = [MOVES_FORMAT, hashlib.sha256(rx.pattern.encode()).hexdigest()[:16], face3d.Install._sig(pkgs)]
+    sig = [fmt, hashlib.sha256(rx.pattern.encode()).hexdigest()[:16], face3d.Install._sig(pkgs)]
     obj = getattr(planner, "objects_file", None)
-    path = os.path.join(os.path.dirname(obj), "studio", "moves.json") if obj else None
+    path = os.path.join(os.path.dirname(obj), "studio", filename) if obj else None
     try:
         with open(path, encoding="utf-8") as f:
             saved = json.load(f)
@@ -677,7 +692,7 @@ def _move_files(planner):
                         or not all(type(x) is int for x in v[:3]) or not 0 <= v[0] < len(pkgs) or v[1] < 0 or not 0 < v[2] <= 1 << 22):
                     raise ValueError("bad entry")
                 out[n] = (pkgs[v[0]], *v[1:])
-            cache["_moves"] = out
+            cache[key] = out
             return out
     except (OSError, TypeError, ValueError, AttributeError):
         pass
@@ -695,7 +710,7 @@ def _move_files(planner):
         except (OSError, ValueError, struct.error):
             whole = False
             continue
-    cache["_moves"] = out
+    cache[key] = out
     if path and whole:
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -788,6 +803,118 @@ def moves_for(planner, age, sex):
                 out.append([key, menu, group, _move_label(m.group(1) if group != "Create-a-Sim" else m.group(1)[1:], group)])
             break
     return out
+
+
+# (0.36) Two-Sim animations with children and toddlers: the game's own halves, the older Sim's first. kind says who
+# plays them: "a2c" a teen or older with a child, "c2c" two children, "a2p" a teen or older with a toddler, "c2p" a
+# child with a toddler, "p2p" two toddlers. dist as face3d's PAIRS (metres in front, facing; "shared": one space,
+# both on the same spot), the adults' measures for the same social, scaled with the Sims as theirs are; those with a
+# toddler, which the adults don't have, set by eye (each half is made standing on its own spot). Carrying
+# (a2p-carry, the snuggle and the toss) isn't here: the game aims the carrier's arms at the toddler as it plays
+# (their hands keyed only by targets on the toddler), which Studio doesn't do yet, so the arms stood straight out.
+KID_PAIRS = [("joke", "Tell a joke", "a2c", 0.7, "a2c-insidejoke-accept-teller", "c2a-insidejoke-accept-listener"),
+             ("cheerup", "Cheer up", "a2c", 0.7, "a2c-soc-cheerup-cheerer-accept", "c2a-soc-cheerup-cheeree-accept"),
+             ("highfive", "High five", "a2c", 0.56, "a2c-greethighfive-greet", "c2a-greethighfive-greet"),
+             ("hug", "Hug", "a2c", 0.42, "a2c-soc-hugfriendly-hugger-accept", "c2a-soc-hugfriendly-huggee-accept"),
+             ("kissfamily", "Kiss goodnight", "a2c", 0.45, "a2c-soc-kissfamily-kisser-accept", "c2a-soc-kissfamily-kissee-accept"),
+             ("tickle", "Tickle", "a2c", 0.58, "a2c-soc-play-tickle-tickler-accept", "c2a-soc-play-tickle-ticklee-accept"),
+             ("danceonfeet", "Dance on their feet", "a2c", "shared", "a2c-soc-danceonfeet-dance-loop1", "c2a-soc-danceonfeet-dance-loop1"),
+             ("rps", "Rock, paper, scissors", "a2c", 0.6, "a2c-soc-rps-player-rock-win", "c2a-soc-rps-playee-scissors-lose"),
+             ("yell", "Yell at", "a2c", 0.7, "a2c-react-yellat-yeller", "c2a-react-yellat-yellee"),
+             ("chat", "Chat", "c2c", 0.7, "c2c-soc-gossip-gossiper-accept", "c2c-soc-gossip-gossipee-accept"),
+             ("joke", "Tell a joke", "c2c", 0.7, "c2c-insidejoke-accept-teller", "c2c-insidejoke-accept-listener"),
+             ("cheerup", "Cheer up", "c2c", 0.7, "c2c-soc-cheerup-cheerer-accept", "c2c-soc-cheerup-cheeree-accept"),
+             ("apologise", "Apologise", "c2c", 0.7, "c2c-soc-apologize-apologizer-standing", "c2c-soc-apologize-apologizee-standing"),
+             ("highfive", "High five", "c2c", 0.56, "c2c-greethighfive-greet-greeter", "c2c-greethighfive-greet-greetee"),
+             ("hug", "Hug", "c2c", 0.42, "c2c-soc-hugfriendly-hugger-accept", "c2c-soc-hugfriendly-huggee-accept"),
+             ("tickle", "Tickle", "c2c", 0.58, "c2c-soc-play-tickle-tickler-accept", "c2c-soc-play-tickle-ticklee-accept"),
+             ("marymack", "Clapping game", "c2c", 0.5, "c2c-soc-play-marymack-player-accept", "c2c-soc-play-marymack-playee-accept"),
+             ("pillow", "Pillow fight", "c2c", 0.48, "c2c-pillowfight-fighter-loop1", "c2c-pillowfight-fightee-loop1"),
+             ("slowdance", "Slow dance", "c2c", 0.52, "c2c-slowdance-sima-loop1", "c2c-slowdance-simb-loop1"),
+             ("yell", "Yell at", "c2c", 0.7, "c2c-react-yellat-yeller", "c2c-react-yellat-yellee"),
+             ("tickle", "Tickle", "a2p", 0.5, "a2p-soc-play-tickle-tickler-accept", "p2a-soc-play-tickle-ticklee-accept"),
+             ("peekaboo", "Peekaboo", "a2p", 0.65, "a2p-peekaboo-loop1", "p2a-peekaboo-loop1"),
+             ("peekaboo", "Peekaboo", "c2p", 0.7, "c2p-peekaboo-loop1", "p2c-peekaboo-loop1"),
+             ("tickle", "Tickle", "c2p", 0.45, "c2p-soc-play-tickle-accept", "p2c-soc-play-tickle-ticklee-accept"),
+             ("talk", "Talk", "c2p", 0.6, "c2p-soc-sit-talk", "p2c-soc-sit-talk"),
+             ("hug", "Hug", "p2p", 0.32, "p2p-toddlerhug-accepter", "p2p-toddlerhug-acceptee")]
+KID_KINDS = {"a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,))}
+KID_PAIRS_FORMAT = 1
+
+
+def kid_kind(age_a, age_b):
+    """The KID_PAIRS kind for two Sims of these ages (face3d's 0 toddler to 4 elder) in this order, or None."""
+    return next((k for k, (x, y) in KID_KINDS.items() if age_a in x and age_b in y), None)
+
+
+def kid_pair(planner, key, age_a, sex_a, age_b, sex_b):
+    """(0.36) A KID_PAIRS animation for these two, worked out as face3d's Planner.pair does (both halves scaled by one
+    amount, each on its own skeleton, pair_frames) from the game's own halves; None if it can't be had. The latest
+    few are kept, as the adults' are."""
+    import face3d
+    kind = kid_kind(age_a, age_b)
+    entry = next((p for p in KID_PAIRS if p[0] == key and p[2] == kind), None)
+    if not entry:
+        return None
+    cache = _cache(planner).setdefault("_kid_pairs", {})
+    ck = (key, age_a, sex_a, age_b, sex_b)
+    with _KID_LOCK:   # (two quick clicks: worked out once, as face3d's Planner.pair does)
+        if ck in cache:
+            cache[ck] = cache.pop(ck)
+            return cache[ck]
+        got = _kid_pair(planner, entry, ck)
+        while len(cache) >= 12:
+            cache.pop(next(iter(cache)))
+        cache[ck] = got
+        return got
+
+
+_KID_LOCK = threading.Lock()
+
+
+def _kid_pair(planner, entry, ck):
+    import face3d
+    key, age_a, sex_a, age_b, sex_b = ck
+    with _USE_LOCK:
+        files = _anim_index(planner, re.compile("|".join(re.escape(n) for p in KID_PAIRS for n in p[4:6])), "_kid_pair_files", "kidpairs.json", KID_PAIRS_FORMAT)
+    halves = []
+    for age, name in ((age_a, entry[4]), (age_b, entry[5])):
+        skn = face3d.SKELETONS.get(age)
+        sk = planner._body_res(skn, face3d.read_skeleton) if skn else None
+        loc = files.get(name + "_anim")
+        if not sk or not loc:
+            return None
+        an = face3d.read_anim(face3d.read_res(*loc))
+        k = face3d.anim_scale(an, sk, lambda tag: planner._body_res(tag + "_cres", face3d.read_skeleton), skn[:-5]) if an else None
+        if not k:
+            return None
+        halves.append([sk, an, k])
+    k = (halves[0][2] + halves[1][2]) / 2
+    for h in halves:
+        h[1] = face3d.scaled_pair_anim(h[1], k, h[2])
+    dist = entry[3] * k if isinstance(entry[3], (int, float)) else entry[3]
+    return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist)
+
+
+def kid_pair_route(h, qs):
+    """/api/studio/kidpair.json?pair=<key>&aa=<age>&sa=<f|m>&ab=<age>&sb=<f|m> (ages as face3d's, 0 toddler to 4
+    elder): only ages and sexes count, so a possible child from Babies plays as a neighbourhood child does."""
+    planner = h._get_planner()
+    try:
+        ages = [int(qs.get(n, [""])[0]) for n in ("aa", "ab")]
+    except ValueError:
+        return h._send(400, {"error": "bad request"})
+    sexes = [qs.get(n, [""])[0] for n in ("sa", "sb")]
+    key = qs.get("pair", [""])[0]
+    if not all(s in ("f", "m") for s in sexes) or not kid_kind(*ages) or not any(p[0] == key and p[2] == kid_kind(*ages) for p in KID_PAIRS):
+        return h._send(400, {"error": "bad request"})
+    if planner.status() != "ready":
+        return h._send(200, {"error": "The game's 3D files aren't read yet."})
+    try:
+        got = kid_pair(planner, key, ages[0], sexes[0], ages[1], sexes[1])
+    except Exception:  # noqa: BLE001 - one odd animation shouldn't break the Studio
+        got = None
+    return h._send(200, got if got else {"error": "The game's animation for that couldn't be read."})
 
 
 def move_anim(planner, age, sex, key, tick=None):
@@ -1978,6 +2105,10 @@ WHATS_NEW = [
               "Add a household offers each couple with their children, set out as a family.",
               "Keep, and add another: a possible child stays while another is rolled beside them.",
               "A piece of furniture lists who's on it."]],
+    ["0.36", ["Interactions with children and toddlers: a hug, a tickle, peekaboo, a clapping game and more, from the game's own.",
+              "Children sit and lie on furniture in the right place.",
+              "A pet's back paws have handles to move the legs.",
+              "Story pages: collect shots from Photo and save them as one page with captions."]],
 ]
 
 
@@ -2259,6 +2390,10 @@ def handle_get(h, path, qs):
     m = re.fullmatch(r"/api/studio/kids/([0-9a-f]{8})/([0-9a-f]{8})[.]json", path)
     if m:
         return kids_across(h, m.group(1), m.group(2), qs)
+    if path == "/api/studio/kidpairs.json":   # (0.36: the interactions with children and toddlers, for the page's menus)
+        return h._send(200, {"pairs": [[k, lab, kind, d] for k, lab, kind, d, *_ in KID_PAIRS]})
+    if path == "/api/studio/kidpair.json":
+        return kid_pair_route(h, qs)
     if path == "/api/studio/pair.json":
         return pair_across(h, qs)
     try:
@@ -2506,6 +2641,6 @@ def handle_post(h, path, body):
 # cross-site and hostile-request checks cover them all
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
-              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/sounds/voices1.json",
+              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]
