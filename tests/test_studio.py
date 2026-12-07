@@ -142,6 +142,53 @@ class CaptureHelper(TempCase):
                 self.helper._check(bad)
 
 
+class ReaderFuzz(unittest.TestCase):
+    """(0.33, the quality bar) Studio's readers given damaged or random data: each either reads it or says plainly
+    that it can't (its own error), never a crash of another kind, a hang or a huge sound. Seeded, so a failure repeats."""
+
+    def cases(self, heads, n=400):
+        import random
+        rnd = random.Random(20261207)
+        for k in range(n):
+            head = heads[k % len(heads)]
+            body = bytes(rnd.getrandbits(8) for _ in range(rnd.choice((0, 3, 17, 64, 300, 2000))))
+            data = head + body
+            if k % 3 == 0 and len(data) > 4:   # (and cut short anywhere)
+                data = data[:rnd.randrange(1, len(data))]
+            yield data
+
+    def test_sounds(self):
+        import time
+        from studio import sound
+        xa = b"XA\x00\x00" + struct.pack("<IHHI", 4000, 1, 1, 22050)
+        spx = b"SPX1" + b"\x00" + struct.pack("<IiH", 100, 0, 160)
+        for data in self.cases([b"", b"XA", xa, spx, b"SPX1", b"ID3", bytes([0xFF, 0xFB])]):
+            t = time.monotonic()
+            try:
+                ctype, out = sound.to_wav(data)
+                self.assertIn(ctype, ("audio/mpeg", "audio/wav"))
+                self.assertLess(len(out), 200_000_000)
+            except sound.SoundError:
+                pass
+            self.assertLess(time.monotonic() - t, 2.0, "a damaged sound took too long")
+
+    def test_animations_and_meshes(self):
+        import time
+        import face3d
+        for data in self.cases([b"cAnimResourceConst", b"cAnimResourceConst" + b"\x00" * 40, b"", b"junk"]):
+            t = time.monotonic()
+            with self.assertRaises(ValueError):
+                face3d.read_anim(data)
+            self.assertLess(time.monotonic() - t, 2.0)
+        for data in self.cases([struct.pack("<II", 0xFFFF0001, 0), struct.pack("<I", 0), b"", struct.pack("<II", 0xFFFF0001, 3)], n=200):
+            t = time.monotonic()
+            try:
+                face3d.parse_gmdc(data)
+            except (ValueError, struct.error, IndexError, KeyError, UnicodeDecodeError, OverflowError):
+                pass   # (each caller catches these and leaves the piece out)
+            self.assertLess(time.monotonic() - t, 2.0)
+
+
 class PhoneView(unittest.TestCase):
     def test_the_phone_view_has_no_studio(self):
         """(0.25) the phone shows the tracker's pages only: no Studio script or route in its page or its server."""
@@ -810,6 +857,13 @@ class SceneFiles(TempCase):
         self.sc.keep(jpeg, ["0000a002"], "N002")   # (the same ID in another neighbourhood)
         self.sc.unkeep(pid, "0000a002", "N002")
         self.assertEqual(len(self.sc.kept("N001", "0000a002")["kept"]), 1)
+        # (0.34) a picture from a saved scene remembers it (and keeps it when kept again without one)
+        self.sc.keep(jpeg, ["0000c001"], "N003", "0123456789abcdef")
+        self.assertEqual(self.sc.kept("N003", "0000c001")["kept"][0]["scene"], "0123456789abcdef")
+        self.sc.keep(jpeg, ["0000c002"], "N003")
+        self.assertEqual(self.sc.kept("N003", "0000c002")["kept"][0].get("scene"), "0123456789abcdef")
+        with self.assertRaises(studio.Bad):
+            self.sc.keep(jpeg, ["0000c001"], "N003", "../scene")
 
     def test_autosave(self):
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
@@ -880,6 +934,38 @@ class StudioRoutes(TempCase):
         raw = json.dumps({"scene": a_scene(sims=sims, items=[])}).encode()
         self.assertGreater(len(raw), server.MAX_BODY)
         self.assertEqual(self.req("POST", "/api/studio/scene", raw=raw)[0], 200)
+
+    def test_a_whole_session_leaves_the_game_alone(self):
+        """(0.33, the quality bar) every Studio route that writes, used in turn as a session would, and every file in the
+        game folder (saves and all) is byte for byte as it was: Studio writes only to its own data folder."""
+        import hashlib
+        def snapshot():
+            out = {}
+            for d, _, files in os.walk(self.game):
+                for f in files:
+                    p = os.path.join(d, f)
+                    with open(p, "rb") as fh:
+                        out[os.path.relpath(p, self.game)] = hashlib.sha256(fh.read()).hexdigest()
+            return out
+        for rel, data in ((("Neighborhoods", "N001", "N001_Neighborhood.package"), b"DBPF" + bytes(200)),
+                          (("Neighborhoods", "N001", "Characters", "N001_User00001.package"), b"DBPF" + bytes(100)),
+                          (("Downloads", "hair.package"), b"DBPF" + bytes(50))):
+            os.makedirs(os.path.join(self.game, *rel[:-1]), exist_ok=True)
+            with open(os.path.join(self.game, *rel), "wb") as fh:
+                fh.write(data)
+        before = snapshot()
+        self.assertEqual(len(before), 3, "the made-up game folder has its files to watch")
+        soi, eoi = bytes((0xFF, 0xD8, 0xFF, 0xE0)), bytes((0xFF, 0xD9))
+        jpeg = base64.b64encode(soi + bytes(200) + eoi).decode()
+        code, r = self.req("POST", "/api/studio/scene", {"scene": a_scene()})
+        self.assertEqual(code, 200)
+        for path, body in (("/api/studio/autosave", {"scene": a_scene()}), ("/api/studio/picture", {"data": jpeg}),
+                           ("/api/studio/scene/delete", {"id": r["id"]}), ("/api/studio/scene/restore", {"id": r["id"]}),
+                           ("/api/studio/video/part", {"index": 0, "data": base64.b64encode(bytes(4) + b"ftypisom" + bytes(500)).decode(), "last": True}),
+                           ("/api/studio/clear", {"what": "autosave"}), ("/api/studio/autosave", {"clear": True})):
+            with self.subTest(path=path):
+                self.assertIn(self.req("POST", path, body)[0], (200, 400))   # (400: a route that refuses this made-up input is fine too)
+        self.assertEqual(snapshot(), before, "a game file changed during a Studio session")
 
     def test_children_and_interactions_across_neighbourhoods(self):
         """(0.22) Studio's routes for parents or partners from two neighbourhoods refuse what they can't use."""

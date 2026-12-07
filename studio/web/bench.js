@@ -129,5 +129,28 @@ window.StudioBench = (() => {
     const st = tips.length ? tips.slice().sort((x, y) => x - y) : [0];
     return {tipMax: Math.round(st.at(-1)), tip95: Math.round(st[Math.floor(0.95 * (st.length - 1))]), jerksPerSec: +(jerks / (n / motion.fps)).toFixed(1)};
   }
-  return {run, scene, frames, sheet, compare, wobble};
+  // (0.33, the quality bar) a soak: the scene's timeline played over and over for `minutes`, the page's memory
+  // (Chrome's performance.memory) and the drawn frames counted every 10 s. Memory that keeps growing over the run is
+  // a leak; it should settle. {samples: [[seconds, MB, frames]], growthMB (the last minute's average against the
+  // second minute's), frames}
+  async function soak(minutes = 10) {
+    const S = StudioScene.state, mem = () => (performance.memory?.usedJSHeapSize || 0) / 1048576;
+    if (!S.anim) document.querySelector("#scAnim").click();
+    await sleep(300);
+    let frames = 0, live = true;
+    const count = () => { if (!live) return; frames++; requestAnimationFrame(count); };
+    requestAnimationFrame(count);
+    const samples = [], t0 = performance.now();
+    while (performance.now() - t0 < minutes * 60000) {
+      if (!S.playing) document.querySelector("#scTPlay")?.click();
+      await sleep(10000);
+      samples.push([Math.round((performance.now() - t0) / 1000), +mem().toFixed(1), frames]);
+    }
+    live = false;
+    if (S.playing) document.querySelector("#scTPlay")?.click();
+    const avg = (a, b) => { const xs = samples.filter(s => s[0] > a && s[0] <= b).map(s => s[1]); return xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : 0; };
+    const end = minutes * 60;
+    return {samples, growthMB: +(avg(end - 60, end) - avg(60, 120)).toFixed(1), frames};
+  }
+  return {run, scene, frames, sheet, compare, wobble, soak};
 })();

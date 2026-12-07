@@ -422,8 +422,26 @@
   const shownItems = () => S.items.filter(it => it.stage && !it.rec.hidden);
   // (step 4b) what's drawn: the pieces shown and the room, if there is one (never listed, picked or framed)
   const drawnItems = () => [...shownItems(), ...(S.room?.stage ? [S.room] : [])];
+  // (0.33) how hard the drawing works: High (sharp, as before), Balanced (a little softer), Light (plain: no floor
+  // shadows, the screen's own pixels); Auto starts at High and steps down if playing can't keep up (frames over about
+  // 33 ms), saying so once. Remembered on this PC.
+  const QUALITY = [["auto", "Auto"], ["high", "High"], ["balanced", "Balanced"], ["light", "Light"]];
+  const Q = {auto: "high", slow: 0, n: 0, told: false};
+  const quality = () => { const q = store.get("scQuality", "auto"); return q === "auto" ? Q.auto : q; };
+  const pixelCap = () => ({high: 2, balanced: 1.25, light: 1}[quality()] || 2);
+  function frameTime(ms) {   // (each played frame's drawing time: Auto steps down after a second of slow frames)
+    if (store.get("scQuality", "auto") !== "auto" || Q.auto === "light") return;
+    Q.n++; if (ms > 33) Q.slow++;
+    if (Q.n < 30) return;
+    const step = Q.slow > 20;
+    Q.n = Q.slow = 0;
+    if (!step) return;
+    Q.auto = Q.auto === "high" ? "balanced" : "light";
+    if (!Q.told) { Q.told = true; toast("Drawing more simply to keep up. Quality is in the View menu."); }
+    render();
+  }
   function canvasSize() {
-    const box = $("#scStage"), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const box = $("#scStage"), dpr = Math.min(pixelCap(), window.devicePixelRatio || 1);
     const w = Math.max(200, box?.clientWidth || 800), h = Math.max(200, box?.clientHeight || 600);
     return {w, h, px: [Math.round(w * dpr), Math.round(h * dpr)]};
   }
@@ -434,7 +452,7 @@
   const uids = list => { const seen = new Map(); return list.map(o => { const k = o.rec?.guid ? o.rec.guid + "@" + (o.rec.age || "") : ""; const n = seen.get(k) || 0; seen.set(k, n + 1); return uid(o, k ? n : 0); }); };   // (a Sim by who they are: Undo keeps their drawing)
   function build() {
     const have = shown(), its = drawnItems(), sz = canvasSize();
-    const key = [...have.map(a => stageId(a.stage)), "|", ...its.map(it => stageId(it.stage)), "|", sz.w, sz.h].join(",");
+    const key = [...have.map(a => stageId(a.stage)), "|", ...its.map(it => stageId(it.stage)), "|", sz.w, sz.h, sz.px[0]].join(",");   // (0.33: a new sharpness is a new picture)
     if (S.view && key === S.viewKey) return false;
     stopPlay();
     // (step 4) the same picture size: only the Sims and pieces that came, went or changed drawing are added or taken
@@ -465,7 +483,7 @@
     if (!have.length && !its.length) { fxLive(); return true; }
     if (!S3View.able()) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
-    S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows, ghost: ghostAt});
+    S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt});
     if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture)
     S.viewSize = sz.w + "x" + sz.h; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
@@ -1686,7 +1704,7 @@
     small.getContext("2d").drawImage(out, 0, 0, small.width, small.height);
     const jpeg = await new Promise(r => small.toBlob(r, "image/jpeg", 0.88));
     const data64 = await blobB64(jpeg);   // (kept with each Sim's page in their own neighbourhood)
-    for (const h of new Set(people.map(a => hoodOf(a.rec)))) await api("/api/studio/keep", {data: data64, guids: [...new Set(people.filter(a => hoodOf(a.rec) === h).map(a => a.sim.guid))], hood: h});
+    for (const h of new Set(people.map(a => hoodOf(a.rec)))) await api("/api/studio/keep", {data: data64, guids: [...new Set(people.filter(a => hoodOf(a.rec) === h).map(a => a.sim.guid))], hood: h, ...(S.id ? {scene: S.id} : {})});   // (0.34: the saved scene it came from)
     return people.length;
   }
   // (0.25) the tracker's own free-space check (always leaving room for the game to save) before a big file goes to
@@ -1932,13 +1950,13 @@
     const src = recordFrom();
     if (typeof MediaRecorder === "undefined" || !src?.captureStream) { S.err = "Couldn't record a video: this window can't record one. Photo still works."; sideAndTop(); return null; }
     try {
-      const chunks = [], type = MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm";
-      const rec = new MediaRecorder(src.captureStream(30), {mimeType: type});
+      const chunks = [], rt = recType(false);
+      const rec = new MediaRecorder(src.captureStream(30), {mimeType: rt.mime});
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
         const a = document.createElement("a");
-        a.href = URL.createObjectURL(new Blob(chunks, {type: "video/webm"}));
-        a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} video.webm`;
+        a.href = URL.createObjectURL(new Blob(chunks, {type: rt.type}));
+        a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} video.${rt.ext}`;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
         toast("Saved to your Downloads folder");
@@ -4533,13 +4551,13 @@
           me.dest = SND.ctx.createMediaStreamDestination();
           stream = new MediaStream([...stream.getVideoTracks(), ...me.dest.stream.getAudioTracks()]);
         }
-        const types = voiced ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"] : ["video/webm;codecs=vp9", "video/webm"];
-        const rec = new MediaRecorder(stream, {mimeType: types.find(t => MediaRecorder.isTypeSupported(t)) || "video/webm"});
+        const rt = recType(voiced);
+        const rec = new MediaRecorder(stream, {mimeType: rt.mime});
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         rec.onstop = () => {
           const a = document.createElement("a");
-          a.href = URL.createObjectURL(new Blob(chunks, {type: "video/webm"}));
-          a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} animation.webm`;
+          a.href = URL.createObjectURL(new Blob(chunks, {type: rt.type}));
+          a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} animation.${rt.ext}`;
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(a.href), 4000);
           toast("Saved to your Downloads folder");
@@ -4561,7 +4579,9 @@
       for (const a of who) showAt(a, at, alive);
       S.time = at;
       S.view.setLights?.(lights());   // (0.32: copied lighting changes as it plays)
+      const t0 = performance.now();
       S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
+      if (!record) frameTime(performance.now() - t0);   // (0.33: Auto quality; a recording keeps its quality)
       timeBar(true);
       if (end) { stopPlay(); return; }
       me.raf = requestAnimationFrame(tick);
@@ -4593,6 +4613,14 @@
     if (!si.length) return;
     await change(si.map(i => "s" + i), () => { for (const i of si) simRec(i).keys = keysOf(i).filter(k => Math.abs(k.at - at) >= 0.05); });
     timeBar(); sideAndTop();
+  }
+  // (0.34) the kind of video a recording is made as: MP4 (H.264, with AAC for sound) where the browser can make one,
+  // as every phone, editor and website plays it; else WebM as before
+  function recType(voiced) {
+    const tries = voiced ? [["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "mp4"], ["video/mp4", "mp4"], ["video/webm;codecs=vp9,opus", "webm"], ["video/webm;codecs=vp8,opus", "webm"]]
+                         : [["video/mp4;codecs=avc1.42E01E", "mp4"], ["video/mp4", "mp4"], ["video/webm;codecs=vp9", "webm"]];
+    const got = tries.find(([m]) => MediaRecorder.isTypeSupported(m)) || ["video/webm", "webm"];
+    return {mime: got[0], ext: got[1], type: got[1] === "mp4" ? "video/mp4" : "video/webm"};
   }
   // the bar under the picture while Animate is on
   function timeBar(onlyTime = false) {
@@ -4701,7 +4729,9 @@
       + `<div class="sc-grp sc-seg" role="group" aria-label="Tool">` + TOOLS.map(([k, n, tip]) => `<button type="button" class="chip-btn${S.tool === k ? " on" : ""}" data-sc-tool="${k}" aria-pressed="${S.tool === k}" title="${esc(tip)}">${n}</button>`).join("") + `</div>`
       + `<div class="sc-grp">` + btn("scUndo", "Undo", "Undo the last change (Ctrl+Z)", S.done.length ? "" : " disabled") + btn("scRedo", "Redo", "Redo what was undone (Ctrl+Y)", S.undone.length ? "" : " disabled") + `</div>`
       + `<div class="sc-grp">` + menu("scViewMenu", "View", "Look from the front, side or above, or fit everyone in",
-          VIEWS.map(([k, n, tip]) => mi(`data-sc-view="${k}"`, k === "fit" ? "Fit everyone in" : n, tip)).join("") + mi(`data-sc-view="reset"`, "Starting view", "Back to the starting view (Home)")) + `</div>`
+          VIEWS.map(([k, n, tip]) => mi(`data-sc-view="${k}"`, k === "fit" ? "Fit everyone in" : n, tip)).join("") + mi(`data-sc-view="reset"`, "Starting view", "Back to the starting view (Home)")
+          + `<div class="sc-mi-head">Quality</div>` + QUALITY.map(([k, n]) => mi(`data-sc-quality="${k}" aria-pressed="${store.get("scQuality", "auto") === k}"`, (store.get("scQuality", "auto") === k ? "✓ " : "") + n + (k === "auto" && store.get("scQuality", "auto") === "auto" ? ` (${QUALITY.find(x => x[0] === Q.auto)[1]} now)` : ""),
+            {auto: "Steps down by itself if playing can't keep up", high: "The sharpest picture, with floor shadows", balanced: "A little softer, for slower graphics", light: "Plainest and quickest: no floor shadows"}[k])).join("")) + `</div>`
       + `<div class="sc-grp" role="group" aria-label="Make">` + btn("scPhoto", "Photo", "Save this picture: size, format and more") + btn("scAnim", "Animate", "Poses on a timeline, played back smoothly", ` aria-pressed="${S.anim}"`)
       + (S.playing?.loopMs ? btn("scRecLoop", S.playing.rec ? "Recording…" : "Record one loop", "Save one run of what's playing as a video", S.playing.rec ? " disabled" : "") : "") + `</div>`
       + `<div class="sc-grp">` + menu("scFileMenu", "File", "Save this scene, or open another",
@@ -5184,6 +5214,8 @@
         return Studio.open(k, {a: a || "", b: b || ""});
       }
       const tool = t.closest("[data-sc-tool]"); if (tool) { S.tool = tool.dataset.scTool; store.set("scTool", S.tool); if (S.tool === "pose") S.rtab = "pose"; return sideAndTop(); }
+      const qu = t.closest("[data-sc-quality]");
+      if (qu) { store.set("scQuality", qu.dataset.scQuality); Q.auto = "high"; Q.n = Q.slow = 0; S.menu = ""; render(); return; }   // (0.33)
       const v = t.closest("[data-sc-view]");
       if (v) { if (v.dataset.scView === "reset") resetView(); else viewOf(v.dataset.scView); return redraw(); }
       const pick = t.closest("[data-sc-pick]");
@@ -5638,6 +5670,15 @@
       window.addEventListener("keydown", outside, true);
       window.addEventListener("resize", onResize);
       S.timer = setInterval(() => autosave(), AUTOSAVE_MS);
+    }
+    if (opts.scene) {   // (0.34) a kept picture's scene, from a Sim's page
+      let got = null;
+      try { got = await api(`/api/studio/scene?id=${encodeURIComponent(opts.scene)}`); } catch (e) { got = {error: e.message}; }
+      if (!S.open) return;
+      if (got?.scene && await openDoc(got.scene, opts.scene)) return;
+      toast(`Couldn't open that picture's scene: ${lc(got?.error || "it isn't saved any more").replace(/\.$/, "")}. Try again.`, true);
+      if (!S.scene) await openDoc(blank());
+      return;
     }
     if (opts.guids?.length) {   // from Faces, a Sim's page or a household: a new scene with them
       const prev = S.scene && (S.scene.sims.length || S.scene.items.length) ? {doc: sceneDoc(), id: S.id} : null;

@@ -16,6 +16,29 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.33** (the plan's quality bar, and the first of its entry points and export leftovers):
+  - **Quality** (View menu): Auto, High (as before), Balanced (a little softer picture) and Light (the screen's own
+    pixels, no floor shadows). Auto starts at High and steps down when playing can't keep up (most frames over about
+    33 ms for a second), saying so once; the menu shows what Auto is using now. Remembered on this PC.
+  - **Pausing while the game is in front:** covered by 0.25's pause while the page is hidden: Windows reports the
+    tracker's tab hidden when the game covers it.
+  - **Reader fuzzing** (tests): the game-sound readers (XA, SPX), the animation reader and the mesh reader given 400
+    damaged or random inputs each (seeded): each reads it or says plainly it can't, within 2 s, never a crash of
+    another kind or a huge sound.
+  - **A whole session leaves the game alone** (test): every Studio route that writes, used in turn, and every file in
+    a made-up game folder (a neighbourhood save, a Sim, a Downloads package) is byte for byte as it was.
+  - **Soak** (`StudioBench.soak(minutes)`): the timeline played over and over, memory sampled every 10 s.
+    10 minutes of a copied movement with copied lighting: 9,664 frames drawn (the pane was hidden, so Chrome slowed
+    it), memory between 20 and 27 MB throughout, the last minute 2.6 MB under the second: nothing leaking.
+  - **MP4 videos:** Record a video and the timeline's recording are made as MP4 (H.264, with AAC for sound) where the
+    browser can (Chrome can), else WebM as before.
+  - **Entry points:** "Their babies in 3D" beside the Baby planner on each couple in Relationships; a picture kept on
+    a Sim's page from a saved scene has "Open the scene", which opens that scene (the kept list now notes it). The
+    household page's "Pose in Studio" was already there.
+  - **Not done yet** from the quality bar: reference screenshots compared each version, a `--disable-gpu` check,
+    MediaPipe in a Worker (its tasks-vision code needs the page's own picture elements), and progress while a big
+    group loads.
+
 - **0.32** (the capture helper in Copy movement, from the plan): where the helper is set up on this PC (GVHMR in
   `Desktop\Claude\downloads\capture-helper`; see the For the owner notes and the helper's own SETUP.md), Copy movement
   shows **Use the capture helper**, with "The camera stays still". The video goes to the tracker (a file chosen is

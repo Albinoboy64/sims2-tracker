@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.32"
+VERSION = "0.33"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1575,7 +1575,10 @@ class Scenes:
         except (OSError, ValueError):
             return []
 
-    def keep(self, b64, guids, hood):
+    def keep(self, b64, guids, hood, scene=None):
+        """(0.34: scene, the saved scene it came from, if it was saved, so its Sims' pages can open it again)"""
+        if scene is not None and not (isinstance(scene, str) and re.fullmatch(r"[0-9a-f]{16}", scene)):
+            raise Bad("that scene isn't one the Studio knows")
         if not isinstance(guids, list) or not 0 < len(guids) <= 64 or not all(isinstance(g, str) and re.fullmatch(r"[0-9a-f]{8}", g) for g in guids):
             raise Bad("those Sims aren't ones the Studio knows")
         hood = _text(hood, 200, r"[^\x00-\x1f]*")
@@ -1585,7 +1588,8 @@ class Scenes:
             # Sims gets an entry for each, so it shows on every one's page)
             old = next((k for k in self._kept() if k["id"] == pid and k.get("hood") == hood), None)
             kept = [k for k in self._kept() if not (k["id"] == pid and k.get("hood") == hood)]
-            kept.insert(0, {"id": pid, "guids": sorted(set(guids) | set((old or {}).get("guids") or [])), "hood": hood, "made": int(time.time())})
+            kept.insert(0, {"id": pid, "guids": sorted(set(guids) | set((old or {}).get("guids") or [])), "hood": hood, "made": int(time.time()),
+                            **({"scene": scene} if scene else ({"scene": old["scene"]} if old and old.get("scene") else {}))})
             os.makedirs(self.root, exist_ok=True)
             safefile.write_json(self._kept_path(), kept[:self.MAX_KEPT])
         return {"id": pid}
@@ -1951,6 +1955,10 @@ WHATS_NEW = [
     ["0.32", ["Copy movement can use the capture helper, where it's set up on this PC: a body fitted by the graphics card, more accurate, above all in depth.",
               "Copy the lighting too: the scene is lit as the video or photo is, changing as the video does.",
               "Find the people starts at once, looking for cuts in just the part being used."]],
+    ["0.33", ["A Quality choice in the View menu: Auto steps down by itself if playing can't keep up.",
+              "Videos are recorded as MP4 where your browser can, which every phone and editor plays.",
+              "Their babies in 3D, from a couple in Relationships.",
+              "A picture kept on a Sim's page opens the scene it came from."]],
 ]
 
 
@@ -2456,7 +2464,7 @@ def handle_post(h, path, body):
             except (helper.HelperError, video.VideoError) as e:
                 raise Bad(str(e)) from None
         if path == "/api/studio/keep":
-            return h._send(200, sc.keep(body.get("data"), body.get("guids"), body.get("hood")))
+            return h._send(200, sc.keep(body.get("data"), body.get("guids"), body.get("hood"), body.get("scene")))
         if path == "/api/studio/clear":
             return h._send(200, sc.clear(body.get("what"), body.get("keep") or []))
         if path == "/api/studio/kept/delete":

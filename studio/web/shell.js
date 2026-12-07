@@ -16,7 +16,7 @@
   const Studio = window.Studio = {version: "", part: store.get("studioPart", "faces")};
   // (0.19) the Studio version these page files are; the server's own is asked for below. A test build left running while
   // it was updated serves new page files from an old program, and things such as picked videos and photos then fail.
-  const PAGE_VERSION = "0.32";
+  const PAGE_VERSION = "0.33";
 
   // ---- its styles
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "stylesheet", href: "/studio/studio.css"}));
@@ -180,7 +180,9 @@
       $("#studioKept")?.remove();
       body.insertAdjacentHTML("beforeend", `<section class="studio-kept" id="studioKept" aria-label="Studio pictures"><h3>Studio pictures</h3><div class="studio-kept-row">`
         + r.kept.map(k => `<figure><a href="/api/studio/picture?id=${k.id}" target="_blank" rel="noopener"><img src="/api/studio/picture?id=${k.id}" alt="A Studio picture of ${esc(s.first)}" loading="lazy"></a>`
+          + (k.scene ? `<button type="button" class="btn small" data-studio-openscene="${k.scene}" title="Open the scene this picture came from">Open the scene</button>` : "")
           + `<button type="button" class="btn small" data-studio-unkeep="${k.id}">Remove</button></figure>`).join("") + `</div></section>`);
+      body.querySelectorAll("[data-studio-openscene]").forEach(b => b.onclick = () => Studio.scene({scene: b.dataset.studioOpenscene}));   // (0.34)
       body.querySelectorAll("[data-studio-unkeep]").forEach(b => b.onclick = async () => {
         try {
           const got = await api("/api/studio/kept/delete", {id: b.dataset.studioUnkeep, guid: s.guid, hood: current});
@@ -203,9 +205,21 @@
     if (!who.length) return;
     $("#dActions").insertAdjacentHTML("beforeend", `<button class="btn small" type="button" data-studio-scene="${who.map(x => x.guid).join(",")}" title="Pose the household together in Scene">Pose in Studio</button>`);
   };
+  // (0.34) a couple's row in Relationships: their possible babies in 3D, beside the Baby planner
+  const relsPanel = renderRelsPanel;
+  renderRelsPanel = function () {
+    relsPanel();
+    $("#dBody")?.querySelectorAll("[data-baby-open]").forEach(b => {
+      const [a, c] = b.dataset.babyOpen.split(","), A = simsByGuid().get(a), B = simsByGuid().get(c);
+      if (!A || !B || !f3dAble(A) || !f3dAble(B)) return;
+      b.insertAdjacentHTML("afterend", ` <button class="btn link small" type="button" data-studio-babies="${a},${c}" title="Their possible babies in 3D, in Studio">Their babies in 3D</button>`);
+    });
+  };
   $("#drawer").addEventListener("click", e => {
     const b = e.target.closest("[data-studio-scene]");
     if (b) Studio.scene({guids: b.dataset.studioScene.split(",")});
+    const bb = e.target.closest("[data-studio-babies]");
+    if (bb) { const [a, c] = bb.dataset.studioBabies.split(","); Studio.open("babies", {a, b: c}); }
   });
 
   // ---- one 3D context for every face on Faces and Babies (R3)

@@ -194,6 +194,7 @@ body.studio-scene-open { overflow: hidden; }
 .sc-trimrow { align-items: center; }
 .sc-trimrow output { flex: 1; font-size: .8125rem; }
 /* (0.29) cuts in the video: a red mark on the trim bar each, and a chip each to go to it or take it away */
+.sc-mi-head { padding: 6px 10px 2px; font-size: .75rem; opacity: .7; text-transform: none; }   /* (0.33: a heading in a menu) */
 .sc-trim .sc-cut { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ff5252; pointer-events: none; }
 .sc-cutlist { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
 .sc-cutlist:empty { display: none; }
