@@ -424,6 +424,10 @@
       eq(sf.todo.map(f => [f, sf.why[f]]), [[10, "collapsed"], [15, "limb"], [20, "leap"], [25, "gap"]], "collapsed, too long, a leap and a gap; not the steady swing");
       const zoomed = Array.from({length: 30}, (_, f) => img(f, P => { if (f >= 15) for (const q of P) { q[0] = 0.5 + (q[0] - 0.5) * 2.2; q[1] = 0.5 + (q[1] - 0.5) * 2.2; } }));   // (a cut to a close-up)
       eq(StudioScene.suspectFrames({f: zoomed, cuts: new Set([15])}, 1000, 1000).todo, [], "a close-up after a cut isn't a body too big: sizes go shot by shot");
+      // (0.59) upright at full length in the picture, the torso can't lean far back: depth the model added is taken off
+      const leant = Array.from({length: 12}, (_, f) => person(0).map((q, i) => i <= 22 && f >= 4 && f <= 8 ? [q[0], q[1], q[2] + 0.4, q[3]] : q));
+      const fixed = S3.fixDepth(leant), dz = f => (fixed[f][11][2] + fixed[f][12][2]) / 2 - (fixed[f][23][2] + fixed[f][24][2]) / 2;
+      ok(Math.abs(dz(6)) < 0.1 && Math.abs(dz(0)) < 0.05, "a torso the model laid back 0.4 m while it stands straight in the picture is put upright (" + dz(6).toFixed(3) + ")");
       const walk = Array.from({length: 20}, () => person(0));
       walk.cuts = new Set(); walk.root = Array.from({length: 20}, (_, f) => [0.015 * f, 2.5 + 0.03 * f]); walk.root.across = true;   // (a camera that moved: across the picture only)
       const w = StudioScene.motionFrom({sk, start0: sk}, walk, true, false);

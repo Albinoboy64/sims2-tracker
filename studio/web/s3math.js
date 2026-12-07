@@ -379,6 +379,28 @@
       return Math.max(pct(ok.map(f => dist(f, i, j)), 0.9), pct(ok.map(f => dist(f, twin[0], twin[1])), 0.9), 0.9 * share * torso);
     });
     const out = frames.map(f => f && f.map(v => v.slice()));
+    // (0.59) the torso first: upright and at its full length in the picture, it can't lean far back or forward. The
+    // model's depth sometimes laid it back by 60 degrees while the dancer stood straight (the Lindy hop clip), and the
+    // Sim lay back with it. Depth beyond what the torso's length in the picture allows is taken off the upper body
+    // (eased over neighbouring frames, as below).
+    {
+      const hipM = f => mid(f[MPP.lhip], f[MPP.rhip]), shM = f => mid(f[MPP.lsh], f[MPP.rsh]);
+      const T = Math.max(torso, pct(ok.map(f => Math.hypot(shM(f)[0] - hipM(f)[0], shM(f)[1] - hipM(f)[1])), 0.9));
+      const shW = f => Math.hypot(f[MPP.lsh][0] - f[MPP.rsh][0], f[MPP.lsh][1] - f[MPP.rsh][1]), wide = pct(ok.map(shW), 0.9);
+      const shift = out.map(f => {
+        if (!f) return 0;
+        if (shW(f) < 0.75 * wide) return 0;   // (side or three-quarter on: the torso's length in the picture is the ruler's, not a sign it's upright)
+        const a = hipM(f), b = shM(f), flat2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, z = b[2] - a[2], most = Math.sqrt(Math.max(0, T * T - flat2));
+        return Math.abs(z) > most + 0.05 ? Math.sign(z) * most - z : 0;
+      });
+      out.forEach((f, n) => {
+        if (!f) return;
+        let sw = 0, sv = 0;
+        for (let m = -3; m <= 3; m++) { if (!out[n + m]) continue; const w = 4 - Math.abs(m); sv += w * shift[n + m]; sw += w; }
+        const d = sv / sw;
+        if (d) for (let c = 0; c <= 22; c++) f[c][2] += d;   // (the head, shoulders and arms move with the chest)
+      });
+    }
     DEPTH_BONES.forEach(([i, j, , kids], k) => {
       // which way the bone points along the camera, steadied over a few frames (a lone frame doesn't flip it)
       const dz = out.map(f => f ? f[j][2] - f[i][2] : 0);
@@ -386,7 +408,9 @@
         if (!f) return 0;
         const x = f[j][0] - f[i][0], y = f[j][1] - f[i][1], z = dz[n], flat2 = x * x + y * y;
         const r = Math.sqrt(flat2) / Math.max(1e-6, L[k]), part = Math.max(0, Math.min(1, (0.92 - r) / 0.12));
-        if (!part) return 0;   // (seen at nearly its full length: the small difference is the model's noise, not depth)
+        // (0.59) seen at nearly its full length, a bone can't point far towards or away from the camera: depth the
+        // model added beyond what its length allows is taken back off (only ever less, never more)
+        if (!part) { const most = Math.sqrt(Math.max(0, L[k] * L[k] - flat2)); return Math.abs(z) > most + 0.05 ? Math.sign(z) * most - z : 0; }
         let side = 0;
         for (let m = -2; m <= 2; m++) side += dz[n + m] || 0;
         if (Math.abs(z) < 0.03 && Math.abs(side) < 0.1) return 0;   // (no clear side: left as the model has it)

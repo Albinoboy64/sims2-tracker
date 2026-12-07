@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.58"
+VERSION = "0.59"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2748,6 +2748,7 @@ WHATS_NEW = [
     ["0.57", ["Behind the scenes: a measuring run that takes a photo all the way to a dancing Sim and scores every step, so each version can show what got better."]],
     ["0.58", ["Copy movement looks again, more carefully, at moments that can't be right, and a click to pick someone now counts from the moment you clicked, which follows them better after a cut.",
               "When the person leaves the picture for good, the Sim eases back to a relaxed stance instead of holding a guessed pose."]],
+    ["0.59", ["Copy movement checks which way someone faces against their face, so a person with their back to the camera is no longer copied facing it, and a body seen upright no longer leans far back."]],
 ]
 
 

@@ -145,6 +145,33 @@ def score_face(run, pictures, models):
     return float(rec.match(feats[0], feats[1], cv2.FaceRecognizerSF_FR_COSINE))
 
 
+def impossible_lean(run):
+    """(0.59) Frames where the picture shows the torso at nearly its full length (90% of its usual longest), so it can't
+    be leaning far towards or away from the camera, yet the Sim's torso leans more than 35 degrees that way. The
+    second body finder can't see this (it compares from in front), so it's counted from the pose model's own points
+    and the Sim's joints. [count, frames checked, the worst lean in degrees]"""
+    ours, sim = run["ours"], run["sim"]
+    lens = [float(np.linalg.norm((np.array(o[0]) + np.array(o[1])) / 2 - (np.array(o[6]) + np.array(o[7])) / 2)) for o in ours if o]
+    if not lens:
+        return [0, 0, 0]
+    full = float(np.percentile(lens, 90))
+    bad = checked = 0
+    worst = 0.0
+    for o, j in zip(ours, sim):
+        if not o or not j or any(x is None for x in j):
+            continue
+        l = float(np.linalg.norm((np.array(o[0]) + np.array(o[1])) / 2 - (np.array(o[6]) + np.array(o[7])) / 2))
+        if l < 0.9 * full:
+            continue
+        sh, hp = (np.array(j[0]) + np.array(j[1])) / 2, (np.array(j[6]) + np.array(j[7])) / 2
+        t = sh - hp
+        lean = float(np.degrees(np.arctan2(abs(t[1]), max(1e-6, t[2]))))   # (towards or away from the camera, in front of the Sim: y)
+        checked += 1
+        worst = max(worst, lean)
+        bad += lean > 35
+    return [bad, checked, round(worst)]
+
+
 def summary(rows):
     got = [r for r in rows if r.get("found")]
     if not got:
@@ -182,7 +209,8 @@ def main():
         worst = sorted([r for r in rows if r.get("found")], key=lambda r: -r["sim"])[:10]
         facing = [x for x in run["facing"] if x is not None]
         rep = run.get("report") or {}
-        res = {"body": body, "face_cosine": None if face is None else round(face, 4), "face_gap": run["photo"]["faceGap"], "photo": run["photo"],
+        lean = impossible_lean(run)
+        res = {"lean": lean, "body": body, "face_cosine": None if face is None else round(face, 4), "face_gap": run["photo"]["faceGap"], "photo": run["photo"],
                "facing_mean": round(float(np.mean(facing)), 4) if facing else None, "report": rep, "fix": run["fix"], "wobble": run["wobble"],
                "times": run["times"], "worst": [{"t": round(float(run["opts"]["from"]) + r["f"] / run["fps"], 2), "sim": round(r["sim"], 3), "ours": None if r["ours"] is None else round(r["ours"], 3), "filled": r["filled"]} for r in worst]}
         report[name] = res
@@ -194,13 +222,15 @@ def main():
                   f"- Photo: tone {run['photo']['tone']}, eyes {run['photo']['eye']}, hair {run['photo']['hair']}; style {run['photo']['style']}; clothes {run['photo']['outfit']}",
                   f"- Face: SFace {res['face_cosine']}, face gap {res['face_gap']}",
                   f"- Body: {body.get('checked', 0)} of {body['frames']} frames checked ({body.get('filled_checked', 0)} where the pose model had lost them, filled in: {body.get('filled_mean')}); Sim {body.get('sim_mean')} (median {body.get('sim_median')}, worst tenth {body.get('sim_p90')}); pose model alone {body.get('ours_mean')}; PCK {body.get('pck')}; person seen by the pose model in {round(100 * run.get('seen', 0))}% of frames",
+                  f"- Leaning where the picture shows them upright: {lean[0]} of {lean[1]} frames (worst {lean[2]} degrees)",
+                  f"- Facing check: {run.get('facingCheck') or 'none'}",
                   f"- Second look: {({k: v for k, v in (run.get('second') or {}).items() if k != 'frames'}) or 'none'}",
                   f"- Travel: across {run.get('travel', {}).get('x')} mm, nearer or further {run.get('travel', {}).get('y')} mm, turned {run.get('travel', {}).get('turn')} mrad",
                   f"- Facing against the person: {res['facing_mean']} rad; planted feet {run['fix'].get('slide', 0):.1f} cm/s; jitter {run['fix'].get('jitter', 0):.1f} mm; under the floor {run['fix'].get('under')} frames; tip {run['wobble'].get('tipMax')} deg; jerks {run['wobble'].get('jerksPerSec')}/s",
                   f"- Page report: joints {rep.get('err3')}, across the picture {rep.get('err2')}, slide {rep.get('slide')}, jitter {rep.get('jitter')}, through the body {rep.get('hits')}",
                   f"- Times (ms): {run['times']}",
                   "- Worst frames: " + ", ".join(f"{w['t']} s ({w['sim']}{', filled' if w['filled'] else ''})" for w in res["worst"]), ""]
-        print(name, json.dumps({k: res[k] for k in ("body", "face_cosine", "face_gap", "facing_mean")}), flush=True)
+        print(name, json.dumps({k: res[k] for k in ("body", "face_cosine", "face_gap", "facing_mean", "lean")}), flush=True)
     with open(os.path.join(a.out, f"golden-{stamp}.json"), "w", encoding="utf-8") as fh:
         json.dump(report, fh, indent=1)
     with open(os.path.join(a.out, f"golden-{stamp}.md"), "w", encoding="utf-8") as fh:

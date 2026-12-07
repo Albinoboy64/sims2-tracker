@@ -16,6 +16,28 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.59** (the merged plan's tracking step 2): **which way they face, and how far they lean.** The pose model sometimes
+  believes someone faces the camera while their back is to it: its depth and its left and right are then both the
+  wrong way round, and the Sim faced the camera with its knees bending backwards. Its own points can't tell, so
+  `facingCheck` asks the face model on a square round the head every third frame (heads under 22 pixels, cut off at the
+  picture's edge or that the model isn't sure of aren't asked): a clear head with no face, twice (the second
+  brightened, so a dark or hair-covered face isn't taken for a back), is a back turned; a face found is someone facing.
+  A stretch inside a shot (through side-on moments of up to 3 frames and absences of up to a second) where the body says
+  plainly one thing (within 60 degrees of facing the camera, or of facing away), with at least 0.6 s of them actually
+  seen, and three looks or more of which three in four say the other, is turned round properly: depth reversed and left and right swapped (`MIRROR_PT`), which
+  keeps every point where it is in the picture. Runs after the second look, on the same copy of the track (Use and
+  captureBench, each on its own switch). Measured: the Pexels man walking away was copied facing away in 2% of frames,
+  now 50% (a looser first version reached 77% but could have turned dancers looking down; the rest are frames where
+  he's too small or not found at all); the woman walking towards the camera stays 0%, and the dance
+  clips aren't touched (Vroom Vroom and ATE: nothing turned, the same figures). Also `fixDepth` now takes off depth the
+  model added to a limb or the torso seen at nearly its full length in the picture (it could only ever add depth
+  before), so a dancer standing straight can't be laid back (the torso only where the shoulders show broad: at three-quarter view
+  its length in the picture is the ruler's, not a sign it's upright). The Golden run's second body finder compares from in
+  front, so it can't see a lean: a new count, frames where the picture shows the torso at full length but the Sim
+  leans over 35 degrees towards or away from the camera, is 0 on every clip before and after (the worst 15 degrees,
+  Lindy hop). Known limit, for 0.60: where a partner hides most of a dancer's torso (Lindy hop at 4 s), the pose model
+  sees it a third of its length and the Sim drops into a deep crouch.
+
 - **0.58** (the merged plan's tracking step 1): **a second look at moments that can't be right.** Before a chosen
   person's movement is made (Use, and captureBench), `secondLook` finds their frames that can't be right, with sizes
   taken shot by shot (`suspectFrames`): the body collapsed in the picture (torso under 45% and the whole body under 60%

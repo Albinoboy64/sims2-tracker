@@ -3644,7 +3644,7 @@
   // (0.19) thresholds of 0.3, as MediaPipe's own guidance suggests for small or unusual poses; the picture model for
   // close looks at a small person is a second one, in IMAGE mode
   // (0.27) how the analysis runs (the measuring harness switches these to compare)
-  const CAPTURE = {heavy: true, smooth: true, body: true, depth: true, anchor: true, second: true, ease: true};   // (0.58: second, the second look; ease, lost limbs easing to a relaxed stance)
+  const CAPTURE = {heavy: true, smooth: true, body: true, depth: true, anchor: true, second: true, ease: true, facing: true};   // (0.58: second, the second look; ease, lost limbs easing to a relaxed stance)
   const MAX_SCENE_MOTION = 400000;   // (numbers in all the Sims' copied movement: studio_server.py's MAX_SCENE_MOTION)
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
@@ -4880,6 +4880,76 @@
     } finally { if (fine) try { fine.close(); } catch {} }
     return res;
   }
+  // (0.59) Back turned or facing? The pose model sometimes believes someone faces the camera while their back is to it
+  // (or the reverse): then its depth and its left and right are both the wrong way round, and the Sim faces the wrong
+  // way with its knees bending backwards. Its own points can't tell (they agree with its belief), so the face model
+  // is asked instead, on a square round the head every third frame: a clear head with no face is a back turned, a face
+  // found is someone facing. Where, over at least a second, the body says plainly one thing (within 60 degrees of
+  // facing the camera, or of facing away) and the face plainly the other (seven looks in ten), that stretch is turned
+  // round properly: depth reversed and left and right swapped (MIRROR_PT), which keeps every point where it is in the
+  // picture. Works on the copy of the track secondLook uses.
+  async function facingCheck(v, tr, from, step, job = {off: false}) {
+    const n = tr.f.length, W = v.videoWidth, H = v.videoHeight, res = {looked: 0, turned: 0, stretches: 0};
+    const shot = new Array(n).fill(0);
+    for (let f = 1; f < n; f++) shot[f] = shot[f - 1] + (tr.cuts?.has(f) ? 1 : 0);
+    const belief = tr.f.map(p => { if (!p?.w || p.w.length < 33) return null; const a = M.wrap(M.bodyFrame(p.w).heading + Math.PI / 2); return Math.abs(a) < Math.PI / 3 ? "front" : Math.abs(a) > 2 * Math.PI / 3 ? "back" : null; });
+    const saw = new Array(n).fill(null);   // ("face", "noface" or null: not asked, or the head too small to say)
+    let fm = null;
+    const cv = document.createElement("canvas"); cv.width = cv.height = 256;
+    const g = cv.getContext("2d", {willReadFrequently: true});
+    try {
+      fm = await faceModelOnce();
+      for (let f = 0; f < n; f += 3) {
+        if (job.off) return res;
+        const p = tr.f[f];
+        if (!belief[f] || !p?.img || p.img.length < 33) continue;
+        // (the head in the picture and the model sure of it: a head cut off at the top, or behind someone, isn't a back)
+        if ([0, 7, 8].some(i => p.img[i][0] < 0.02 || p.img[i][0] > 0.98 || p.img[i][1] < 0.02 || p.img[i][1] > 0.98 || (p.w?.[i]?.[3] ?? 1) < 0.5)) continue;
+        const hx = [0, 7, 8].map(i => p.img[i][0] * W), hy = [0, 7, 8].map(i => p.img[i][1] * H);
+        const ear = Math.hypot((p.img[7][0] - p.img[8][0]) * W, (p.img[7][1] - p.img[8][1]) * H), sh = Math.hypot((p.img[11][0] - p.img[12][0]) * W, (p.img[11][1] - p.img[12][1]) * H);
+        const head = Math.max(ear, 0.45 * sh);
+        if (head < 22) continue;   // (too small to say)
+        const cx = hx.reduce((a, b) => a + b) / 3, cy = hy.reduce((a, b) => a + b) / 3, side = 2.8 * head;
+        await seekTo(v, from + f * step);
+        const look = lift => {
+          g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256);
+          if (lift) g.filter = "brightness(1.8) contrast(1.3)";
+          g.drawImage(v, cx - side / 2, cy - side / 2, side, side, 0, 0, 256, 256);
+          g.filter = "none";
+          return (fm.detect(cv).faceLandmarks || []).filter(L => { const x = L[1].x, y = L[1].y; return x > 0.2 && x < 0.8 && y > 0.15 && y < 0.85; });   // (a face round the middle: theirs, not a neighbour's)
+        };
+        saw[f] = look(false).length || look(true).length ? "face" : "noface"; res.looked++;   // (no face twice, the second brightened: a dark or hair-covered face isn't a back)
+      }
+    } catch (e) { console.warn("facing check:", e); return res; }
+    // stretches inside a shot where the body's belief holds; turned round where the face plainly disagrees
+    for (let a = 0; a < n;) {
+      if (!belief[a]) { a++; continue; }
+      let b = a;
+      // (through frames where they weren't found, or a moment side on of up to 3 frames: one stretch, not several
+      // too short to say anything)
+      for (;;) {
+        let c = b + 1, side = 0;
+        while (c < n && shot[c] === shot[a] && tr.f[c] && !belief[c] && side < 4) { c++; side++; }
+        if (c < n && shot[c] === shot[a] && (belief[c] === belief[a] || !tr.f[c]) && side <= 3) {
+          if (!tr.f[c]) { let e = c; while (e < n && !tr.f[e] && shot[e] === shot[a]) e++; if ((e - c) * step > 1) break; }   // (not across a long absence)
+          b = c;
+        } else break;
+      }
+      const looks = saw.slice(a, b + 1).filter(Boolean), against = looks.filter(x => x === (belief[a] === "front" ? "noface" : "face")).length;
+      const found = tr.f.slice(a, b + 1).filter(Boolean).length;
+      if (found * step >= 0.6 && looks.length >= 3 && against >= 0.75 * looks.length) {   // (0.6 s of them actually seen; three looks in four)
+        for (let f = a; f <= b; f++) {
+          const p = tr.f[f];
+          if (!p?.w || !p.img) continue;
+          tr.f[f] = {...p, w: p.w.map((_, i) => { const q = p.w[MIRROR_PT[i]]; return [q[0], q[1], -q[2], q[3]]; }), img: p.img.map((_, i) => p.img[MIRROR_PT[i]]), turned: true};
+          res.turned++;
+        }
+        res.stretches++;
+      }
+      a = b + 1;
+    }
+    return res;
+  }
   async function detailPass(v, track, from, step, opts, job = {off: false}) {
     const W = v.videoWidth, H = v.videoHeight, cv = document.createElement("canvas"), out = [];
     cv.width = cv.height = 256;
@@ -4966,11 +5036,12 @@
     const lead = (pins.length && tracks.find(t => t.pick === Math.min(...pins.map(p => p.who)))) || (opts.lead ? tracks.slice().sort((x, y) => off(x) - off(y))[0] : tracks.slice().sort((x, y) => y.f.filter(Boolean).length - x.f.filter(Boolean).length)[0]);
     const looked = {...lead, f: lead.f.slice()};   // (0.58: on a copy, as the dialog does: track stays the pose model's own)
     const t1a = performance.now(), second = opts.second === false || !CAPTURE.second ? null : await secondLook(v, looked, from, step);
+    const t1f = performance.now(), facing = CAPTURE.facing ? await facingCheck(v, looked, from, step) : null;   // (0.59)
     const t1b = performance.now(), detail = opts.hands || opts.face ? await detailPass(v, looked, from, step, opts) : null, t1c = performance.now();
     const m = motionFrom(a, cleanTrack(looked), true, false, false, detail, null, opts.style || ""), t2 = performance.now();
     v.removeAttribute("src"); v.load();
     return {report: m.report, people: tracks.length, seen: lead.f.filter(Boolean).length / n, frames: n,
-            secTrack: (t1 - t0) / 1000, secSecond: (t1b - t1a) / 1000, secDetail: (t1c - t1b) / 1000, secRetarget: (t2 - t1c) / 1000, motion: m, track: lead, tracks, detail, second};
+            secTrack: (t1 - t0) / 1000, secSecond: (t1f - t1a) / 1000, secFacing: (t1b - t1f) / 1000, secDetail: (t1c - t1b) / 1000, secRetarget: (t2 - t1c) / 1000, motion: m, track: lead, looked, tracks, detail, second, facing};
   }
   // (0.26) each Sim's last copy's accuracy (kept while the page is open, not saved with the scene)
   const MOTION_REPORTS = new Map();
@@ -5823,7 +5894,7 @@
         // (0.58) a second, harder look at each chosen person's frames that can't be right, on a copy of their track (so
         // using it again starts from what was found), before hands, the face and their movement
         const use = new Map(picks.map(([k]) => [k, {...tracks[k], f: tracks[k].f.slice()}]));
-        if (!isPhoto && CAPTURE.second && picks.some(([k]) => !tracks[k].helper)) {
+        if (!isPhoto && (CAPTURE.second || CAPTURE.facing) && picks.some(([k]) => !tracks[k].helper)) {
           const ub = body.querySelector("#scMvUse"), prog = body.querySelector("#scMvProg"), vid = body.querySelector("#scMvVid");
           if (ub) ub.disabled = true;
           if (vid) { vid.pause(); vid.controls = false; }
@@ -5831,8 +5902,9 @@
           try {
             for (const [k] of picks) {
               if (tracks[k].helper) continue;
-              const got = await secondLook(vid, use.get(k), from, step, job, (q, all) => { if (prog) prog.textContent = `Looking again at moments that can't be right: ${Math.round(100 * q / all)}%`; });
+              const got = !CAPTURE.second ? null : await secondLook(vid, use.get(k), from, step, job, (q, all) => { if (prog) prog.textContent = `Looking again at moments that can't be right: ${Math.round(100 * q / all)}%`; });
               use.get(k).second = got;
+              if (CAPTURE.facing) { if (prog) prog.textContent = "Checking which way they face…"; use.get(k).facing = await facingCheck(vid, use.get(k), from, step, job); }
               if (job.off || !mine()) return;
             }
           } catch (e) { console.warn("second look:", e); }   // (it only improves what's there: without it, the movement is made as before)

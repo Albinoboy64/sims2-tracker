@@ -276,8 +276,9 @@ window.StudioBench = (() => {
     out.fix = StudioScene.fixMetrics(a, m); out.wobble = wobble(m);
     const span = arr => arr ? Math.round(Math.max(...arr) - Math.min(...arr)) : 0;
     out.travel = {x: span(m.x), y: span(m.y), turn: span(m.turn)};   // (how far they went across, nearer or further (mm), and turned (mrad))
-    out.secs = {track: bench.secTrack, second: bench.secSecond, detail: bench.secDetail, retarget: bench.secRetarget};
+    out.secs = {track: bench.secTrack, second: bench.secSecond, facing: bench.secFacing, detail: bench.secDetail, retarget: bench.secRetarget};
     out.second = bench.second;   // (0.58: what the second look found and did)
+    out.facingCheck = bench.facing;   // (0.59: stretches turned round, back turned against facing)
     // every frame: the Sim's joints (its own space: x to its right, y to its front, z up; the camera in front of its
     // place, as the copy faces them) and the pose model's own points for the same joints (0 to 1 across the picture)
     out.sim = []; out.ours = []; out.facing = [];
@@ -287,7 +288,8 @@ window.StudioBench = (() => {
       out.sim.push(JOINTS.map(([b]) => sk.at[b] === undefined ? null : W[sk.at[b]].t.map(v => +v.toFixed(4))));
       const p = bench.track.f[f];
       out.ours.push(p ? JOINTS.map(([, k]) => [+p.img[k][0].toFixed(4), +p.img[k][1].toFixed(4)]) : null);
-      if (p) { const fr = S3.bodyFrame(p.w, prev); prev = fr.heading; out.facing.push(+Math.abs(S3.wrap(m.turn[f] / 1000 - S3.wrap(fr.heading + Math.PI / 2))).toFixed(3)); } else out.facing.push(null);
+      const pu = (bench.looked || bench.track).f[f];   // (0.59: the facing against what was used, turned round where it was)
+      if (pu?.w) { const fr = S3.bodyFrame(pu.w, prev); prev = fr.heading; out.facing.push(+Math.abs(S3.wrap(m.turn[f] / 1000 - S3.wrap(fr.heading + Math.PI / 2))).toFixed(3)); } else out.facing.push(null);
     }
     // the filmstrip: the clip beside the Sim at evenly spaced moments
     const times = Array.from({length: o.sheetTimes}, (_, k) => +(k * (n - 1) / m.fps / Math.max(1, o.sheetTimes - 1)).toFixed(3));
