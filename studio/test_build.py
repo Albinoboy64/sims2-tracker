@@ -29,6 +29,7 @@ STUDIO_FILES = ["studio/__init__.py", "studio/studio_server.py", "studio/run_tes
                 "studio/vendor/mediapipe/vision_wasm_internal.wasm", "studio/vendor/mediapipe/pose_landmarker_full.task",
                 "studio/vendor/mediapipe/face_landmarker.task", "studio/vendor/mediapipe/hand_landmarker.task", "studio/vendor/mediapipe/pose_landmarker_heavy.task",
                 "studio/vendor/mediapipe/selfie_multiclass_256x256.tflite",
+                "studio/vendor/mp4box/mp4box.all.min.js", "studio/vendor/mp4box/LICENSE-mp4box.txt",
                 "studio/vendor/mediapipe/LICENSE-mediapipe.txt",
                 "studio/web/shell.js", "studio/web/scene.js", "studio/web/s3math.js", "studio/web/s3view.js", "studio/web/studio.css", "studio/web/mpworker.js"]
 SEED_FILES = ["face3d_index.json", "face3d_packages.json", "face_rig.json", "genetics_catalog.json"]

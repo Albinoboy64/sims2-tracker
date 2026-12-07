@@ -16,6 +16,28 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.51** (the owner's list, item 1: cuts quicker, and lighting changes aren't cuts): **a new cut search.**
+  - Every frame of an MP4 is read by the browser's own decoder (WebCodecs), the file read by mp4box.js (GPAC,
+    BSD-3-Clause, 147 KB, vendored in `studio\vendor\mp4box` with its licence and pinned by SHA-256 as the pose
+    model's files are; downloaded with the owner's approval). The owner's Vroom Vroom video (3 min 22 s): 3.3 s at
+    480p and 6.8 s at 1080p, every frame, against about 40 s before at ten frames a second. WebM, or a file the browser
+    can't decode, is looked through as before (a video moved along a tenth of a second at a time).
+  - Each small grey frame has its light evened out (its average and spread made the same), so a flash, strobe or
+    change of light doesn't look like a new picture, and black frames between shots are left out. A cut is a change
+    far bigger than round it and the largest near it, where the few frames before and after also differ on average
+    (lightning inside one shot averages out) and the picture doesn't come back a moment later (a flash) (`cutsFrom`).
+  - Measured on Vroom Vroom against hand-checked frames at every spot where the old and new ways disagreed (scratch
+    notes, contact sheets): 21 of 23 real cuts there found (the old way 3: it missed cuts into and out of dark shots,
+    the "light rod" shots and blurry close-ups), 12 of 30 lighting changes still taken for cuts (the old way 19: the
+    rest are lightning inside one shot, a white background turning black with the dancers in place, a light pulsing,
+    a slow change of light), and all 81 cuts both ways agreed on kept. 116 cuts in the whole video (100 before).
+    A white or black background flipping with the dancers where they were isn't a cut: tracking carries on across it.
+    A single-shot clip (ATE) still has none.
+  - Why a lighting change shouldn't count: at a cut, people are looked for again and matched by clothes, smoothing
+    and the copied camera start again and planted feet let go; for a flash that's a hitch for nothing.
+  - The background's own cut test (for the copied camera) now goes by the cut search where it has run, so a flash
+    doesn't restart the camera there; the capture helper's movement now knows the cuts in its part too.
+
 - **0.50** (from the plan: photo Sims, closest looks): **the closest clothes to the photo.** A Sim from a photo has
   Clothes (The game's choice, or one chosen) and Find the closest to the photo. On the photo: the pose model finds the
   person whose face it is, and the segmenter (0.48) says which pixels are clothes and which are skin; their top's

@@ -720,7 +720,8 @@ class SceneFiles(TempCase):
         spec.loader.exec_module(tb)
         for name in studio.MP_FILES:
             with self.subTest(name=name):
-                self.assertIn("studio/vendor/mediapipe/" + name, tb.STUDIO_FILES)
+                folder = os.path.basename(studio.MP_HOME.get(name, studio.MP))
+                self.assertIn("studio/vendor/%s/%s" % (folder, name), tb.STUDIO_FILES)
 
     def test_a_photo_sims_hairstyle(self):
         """(0.48) a photo Sim keeps a hairstyle by its key (older ones have none); hairstyles' outlines are cells a

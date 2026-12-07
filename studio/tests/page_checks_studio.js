@@ -382,12 +382,17 @@
       const gl2 = StudioScene.faceFrom({eyeLookOutLeft: 0.8, eyeLookInRight: 0.8, eyeLookUpLeft: 0.6, eyeLookUpRight: 0.6});
       ok(gl2.look_x > 0.9 && gl2.look_y > 0.8, "a look to their left and up (" + JSON.stringify([gl2.look_x, gl2.look_y]) + ")");
       ok(!StudioScene.state.view || typeof StudioScene.state.view.gaze === "function", "the view can move the eyes");
-      // (0.29) cuts: the one big change in light and shape is a cut; a fast move (shapes change, light doesn't) and the
-      // usual small changes aren't
-      const dd = Array.from({length: 40}, (_, k) => ({t: k / 10, sad: 6 + (k % 3), hd: 0.02}));
-      dd[12] = {t: 1.2, sad: 60, hd: 0.3}; dd[25] = {t: 2.5, sad: 30, hd: 0.03};
-      eq(StudioScene.cutsIn(dd), [1.2], "one cut found, the fast move left alone");
-      eq(StudioScene.cutsIn(dd.map(d => ({...d, sad: 6, hd: 0.02}))), [], "a steady shot has no cuts");
+      // (0.51) cuts: a new picture is a cut; a flash, a lasting change of light and black frames between aren't
+      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const pic = () => Array.from({length: 64 * 36}, () => 40 + 150 * rnd());
+      const P = pic(), Q = pic(), rgba = (base, k, light = 1, add = 0) => { const d = new Uint8ClampedArray(base.length * 4); base.forEach((v, q) => { const y = Math.max(0, Math.min(255, v * light + add + 4 * Math.sin(q + k))); d[4 * q] = d[4 * q + 1] = d[4 * q + 2] = y; d[4 * q + 3] = 255; }); return d; };
+      const fr = [];
+      for (let k = 0; k < 60; k++) {
+        const base = k < 25 ? P : Q, light = k === 8 ? 1.6 : k >= 45 ? 0.45 : 1, add = k === 8 ? 40 : k >= 45 ? 10 : 0;   // (a flash at 8, the light down for good from 45)
+        fr.push({t: k / 25, x: k === 35 || k === 36 ? StudioScene.greyOf(new Uint8ClampedArray(64 * 36 * 4)) : StudioScene.greyOf(rgba(base, k, light, add))});   // (black at 35-36)
+      }
+      eq(fr[35].x, null, "a black frame is left out");
+      eq(StudioScene.cutsFrom(fr), [0.999], "the one new picture is the one cut: not the flash, the black frames or the light going down");
       const down = StudioScene.faceFrom({browDownLeft: 0.8, browDownRight: 0.8, mouthPucker: 1, eyeBlinkRight: 1});
       ok(down.l_brow > 0.7 && down.zt_mouth > 0.5 && down.r_eye > 0.9 && down.l_eye === 0, "a frown, a pucker and the right eye shut (" + JSON.stringify(down) + ")");
       // (0.20) the camera copied: smoothing that keeps a steady value steady and follows a step; a copied camera track

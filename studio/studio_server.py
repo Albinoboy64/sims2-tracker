@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.50"
+VERSION = "0.51"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -40,7 +40,8 @@ MP = os.path.join(HERE, "vendor", "mediapipe")
 MP_FILES = {"vision_bundle.mjs": "text/javascript; charset=utf-8", "vision_wasm_internal.js": "text/javascript; charset=utf-8",
             "vision_wasm_internal.wasm": "application/wasm", "pose_landmarker_full.task": "application/octet-stream",
             "face_landmarker.task": "application/octet-stream", "hand_landmarker.task": "application/octet-stream",
-            "pose_landmarker_heavy.task": "application/octet-stream", "selfie_multiclass_256x256.tflite": "application/octet-stream"}
+            "pose_landmarker_heavy.task": "application/octet-stream", "selfie_multiclass_256x256.tflite": "application/octet-stream",
+            "mp4box.all.min.js": "text/javascript; charset=utf-8"}
 WORKER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; base-uri 'none'"
 # (0.25) each file's SHA-256 as it was checked when added: a changed file is never served (as sound.py's SPEEX_SHA256)
 MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db4019cc4d0430db7a9b5",
@@ -50,7 +51,8 @@ MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db
              "face_landmarker.task": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
              "hand_landmarker.task": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",   # (0.26, float16)
              "pose_landmarker_heavy.task": "64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b",   # (0.26, float16; MD5 matched Google's)
-             "selfie_multiclass_256x256.tflite": "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0"}   # (0.48: hair, skin and clothes in a photo; float32)
+             "selfie_multiclass_256x256.tflite": "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",   # (0.48: hair, skin and clothes in a photo; float32)
+             "mp4box.all.min.js": "07ccf31d127803dd1cca1208bbfd0983b21f795cb0d2b80687a7ec6bdb391219"}   # (0.51: GPAC mp4box.js 0.5.2, BSD-3-Clause, in vendor/mp4box)
 log = logging.getLogger("tracker")   # (0.48: the tracker's own log)
 _mp_ok = {}   # (name: (size, mtime) last found to match, so a file is hashed once, not on every request)
 
@@ -71,9 +73,12 @@ def downloads_folder():
     return os.path.join(os.path.expanduser("~"), "Downloads")
 
 
+MP_HOME = {"mp4box.all.min.js": os.path.join(HERE, "vendor", "mp4box")}   # (a vendored file kept apart from MediaPipe's)
+
+
 def mp_file(name):
-    """A MediaPipe file's bytes if it's still the one checked when it was added, else None."""
-    path = os.path.join(MP, name)
+    """A vendored page file's bytes (MediaPipe's, and mp4box.js) if it's still the one checked when it was added, else None."""
+    path = os.path.join(MP_HOME.get(name, MP), name)
     try:
         with open(path, "rb") as f:
             data = f.read()
@@ -2709,6 +2714,8 @@ WHATS_NEW = [
     ["0.48", ["A Sim from a photo can have the hairstyle closest to the photo's: Find the closest to the photo compares every installed hairstyle, your Downloads' too, and offers the five nearest."]],
     ["0.49", ["A photo Sim can keep their photo (off unless you tick it), so later you can change them from it: fit the face again or look for the closest hairstyle."]],
     ["0.50", ["A photo Sim can wear the clothes closest to the photo's: Find the closest to the photo, under Clothes, compares the colours and how much of the arms and legs every installed outfit covers."]],
+    ["0.51", ["Looking for cuts is much quicker for MP4 videos (a 3-minute music video in a few seconds) and checks every frame.",
+              "Flashes, strobes and changes of light are no longer taken for cuts, and cuts into or out of dark shots are found."]],
 ]
 
 

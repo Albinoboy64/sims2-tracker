@@ -3572,7 +3572,7 @@
       out.push(bgShift(g[f - 1], g[f], w, h, p ? boxOf(p.img) : null));
     }
     const sads = out.map(o => o.sad).filter(isFinite).sort((x, y) => x - y), med = sads[Math.floor(sads.length / 2)] || 0;
-    out.forEach((o, k) => { o.cut = o.sad > Math.max(30, 4 * med) || !!frames.cuts?.has(k); });   // (a cut: far more different than frames usually are, or one marked; unknown: none)
+    out.forEach((o, k) => { o.cut = (!frames.cutsKnown && o.sad > Math.max(30, 4 * med)) || !!frames.cuts?.has(k); });   // (a cut: one the cut search found or one marked; 0.51: only where it hasn't looked, far more different than frames usually are, which a flash can be too)
     frames._bgs.set(track, out);
     return out;
   }
@@ -3704,67 +3704,169 @@
     v.addEventListener("seeked", end, {once: true});
     v.currentTime = t;
   });
-  // (0.29) the cuts in an edited video: a small grey copy of the frame ten times a second, from a copy of the video of
-  // its own (the one shown isn't moved), and a cut wherever the picture changes far more than it does round it, in
-  // its shapes and in its light and dark at once (a fast move changes the shapes but not the light and dark much).
-  // Seconds into the video, to a tenth; null if stopped.
-  async function findCuts(url, t0, t1, job) {
+  // (0.51) The cuts in an edited video. Every frame where the browser can decode the file itself (an MP4, through
+  // WebCodecs and mp4box.js: several times quicker than moving a video along, and to the frame); else a frame every
+  // tenth of a second as before. Each frame is a small grey copy with its light evened out (its average and spread made
+  // the same), so a flash, strobe or lighting change doesn't look like a new picture; black frames between shots are
+  // left out. A cut is a change far bigger than round it, the largest near it, where the few frames before and the few
+  // after differ on average too (lightning inside one shot averages out), and the picture doesn't come back a moment
+  // later (a flash). Tried on the owner's Vroom Vroom video against hand-checked frames (scratch notes): 21 of 23
+  // disputed real cuts found (the old way 3), 12 of 30 lighting changes taken for cuts (the old way 19), and all 81
+  // cuts both ways agreed on kept. Seconds into the video, to a hundredth; null if stopped.
+  const CUT = {min: 0.35, rel: 3, win: 0.5, avg: 0.2, peak: 0.08, avgMin: 0.35, flash: 0.3, flashAbs: 0.45, flashRel: 0.5, w: 64};   // (avg, peak, win, flash: seconds)
+  const greyOf = d => {   // (RGBA to light, evened out: null for a black frame)
+    const N = d.length >> 2, g = new Float32Array(N);
+    let s = 0, s2 = 0;
+    for (let q = 0; q < N; q++) { const y = (d[4 * q] * 77 + d[4 * q + 1] * 150 + d[4 * q + 2] * 29) / 256; g[q] = y; s += y; s2 += y * y; }
+    const m = s / N, sd = Math.sqrt(Math.max(0, s2 / N - m * m));
+    if (m < 12 && sd < 4) return null;
+    const k = 1 / Math.max(sd, 4);
+    for (let q = 0; q < N; q++) g[q] = (g[q] - m) * k;
+    return g;
+  };
+  const meanAbs = (a, b) => { let s = 0; for (let q = 0; q < a.length; q++) s += Math.abs(a[q] - b[q]); return s / a.length; };
+  const evened = xs => {   // (the average of several evened-out frames, evened out again)
+    const n = xs[0].length, o = new Float32Array(n);
+    for (const x of xs) for (let q = 0; q < n; q++) o[q] += x[q] / xs.length;
+    let s = 0, s2 = 0; for (let q = 0; q < n; q++) { s += o[q]; s2 += o[q] * o[q]; }
+    const m = s / n, sd = Math.sqrt(Math.max(1e-6, s2 / n - m * m));
+    for (let q = 0; q < n; q++) o[q] = (o[q] - m) / sd;
+    return o;
+  };
+  // the cuts among frames [{t, x (evened-out grey, or null if black)}], in order
+  function cutsFrom(fr) {
+    const ks = fr.map((f, k) => (f.x ? k : -1)).filter(k => k >= 0);
+    if (ks.length < 3) return [];
+    const fps = (ks.length - 1) / Math.max(1e-3, fr[ks[ks.length - 1]].t - fr[ks[0]].t);
+    const d = new Map();
+    for (let i = 1; i < ks.length; i++) d.set(ks[i], [meanAbs(fr[ks[i]].x, fr[ks[i - 1]].x), ks[i - 1]]);
+    const kd = ks.slice(1), W = Math.max(5, Math.round(CUT.win * fps)), L = Math.round(CUT.flash * fps), out = [];
+    const AV = Math.max(3, Math.round(CUT.avg * fps)), PK = Math.max(1, Math.round(CUT.peak * fps));
+    kd.forEach((k, i) => {
+      const [dk, a] = d.get(k);
+      const near = kd.slice(Math.max(0, i - W), i + W + 1).filter(j => j !== k).map(j => d.get(j)[0]).sort((x, y) => x - y), med = near.length ? near[near.length >> 1] : 0;
+      if (!(dk > Math.max(CUT.min, CUT.rel * med))) return;
+      if (kd.slice(Math.max(0, i - PK), i + PK + 1).some(j => j !== k && d.get(j)[0] > dk)) return;   // (the largest near it)
+      const ii = i + 1, A = ks.slice(Math.max(0, ii - AV), ii).map(j => fr[j].x), B = ks.slice(ii, ii + AV).map(j => fr[j].x);
+      if (A.length && B.length && meanAbs(evened(A), evened(B)) < CUT.avgMin) return;   // (the same on average: lightning, not a new shot)
+      let later = null;
+      for (let j = k + L; j < Math.min(fr.length, k + L + 4) && !later; j++) later = fr[j].x;
+      if (later && meanAbs(later, fr[a].x) < Math.min(CUT.flashAbs, CUT.flashRel * dk)) return;   // (back as it was: a flash)
+      out.push(Math.round((fr[k].t - 0.001) * 1000) / 1000);   // (just before the new shot's first frame, to a thousandth)
+    });
+    return out;
+  }
+  // (0.51) mp4box.js (GPAC, BSD-3-Clause; vendored and pinned as the pose model's files are): reads an MP4's video
+  // samples for the browser's own decoder
+  let mp4boxP = null;
+  const mp4box = () => (mp4boxP ||= new Promise((ok, no) => {
+    if (window.MP4Box) return ok(window.MP4Box);
+    const s = document.createElement("script");
+    s.src = "/studio/mp/mp4box.all.min.js";
+    s.onload = () => (window.MP4Box ? ok(window.MP4Box) : no(new Error("its reader didn't start")));
+    s.onerror = () => { mp4boxP = null; no(new Error("its reader didn't load")); };
+    document.head.appendChild(s);
+  }));
+  // every frame from t0 to t1 of an MP4 (a File, or the tracker's own copy by its address), small and with its light
+  // evened out, decoded by the browser (WebCodecs); null if that can't be done here (WebM, an odd file, an old
+  // browser): the caller then moves a video along instead
+  async function framesDecoded(src, t0, t1, job) {
+    if (typeof VideoDecoder === "undefined" || !src) return null;
+    let buf;
+    try { buf = src instanceof Blob ? await src.arrayBuffer() : /^\/api\/studio\/video\?/.test(src) ? await (await fetch(src)).arrayBuffer() : null; } catch { return null; }
+    if (!buf || job.off) return null;
+    const MP4Box = await mp4box().catch(() => null);
+    if (!MP4Box) return null;
+    const file = MP4Box.createFile();
+    let info = null, bad = false;
+    file.onReady = i => { info = i; }; file.onError = () => { bad = true; };
+    try { buf.fileStart = 0; file.appendBuffer(buf); file.flush(); } catch { return null; }
+    const tr = info?.videoTracks?.[0];
+    if (bad || !tr) return null;
+    const entry = file.getTrackById(tr.id)?.mdia?.minf?.stbl?.stsd?.entries?.[0], box = entry && (entry.avcC || entry.hvcC || entry.vpcC || entry.av1C);
+    let description;
+    try { if (box) { const DS = window.DataStream || MP4Box.DataStream, ds = new DS(undefined, 0, DS.BIG_ENDIAN); box.write(ds); description = new Uint8Array(ds.buffer, 8); } } catch { return null; }   // (its DataStream is the page's own global)
+    const config = {codec: tr.codec, codedWidth: tr.video.width, codedHeight: tr.video.height, ...(description ? {description} : {})};
+    try { if (!(await VideoDecoder.isConfigSupported(config)).supported) return null; } catch { return null; }
+    // (the file's own times start where its edit list says: as the video shows them, its first frame at 0)
+    const trak = file.getTrackById(tr.id), shift = (trak?.edts?.elst?.entries || []).find(e => e.media_time >= 0)?.media_time || 0;
+    const samples = [];
+    file.onSamples = (id, user, got) => { for (const x of got) samples.push(x); };
+    try { file.setExtractionOptions(tr.id, null, {nbSamples: 1e9}); file.start(); file.flush(); } catch { return null; }
+    if (!samples.length) return null;
+    const ts = x => (x.cts - shift) / x.timescale;
+    let first = 0;   // (from the key frame at or before t0)
+    for (let k = 0; k < samples.length; k++) { if (samples[k].is_sync && ts(samples[k]) <= t0 + 1e-6) first = k; if (ts(samples[k]) > t0) break; }
+    const w = CUT.w, h = Math.max(8, Math.round(w * tr.video.height / Math.max(1, tr.video.width)));
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const g = cv.getContext("2d", {willReadFrequently: true}), out = [];
+    let failed = false;
+    const dec = new VideoDecoder({
+      output: f => {
+        try {
+          const t = f.timestamp / 1e6;
+          if (t >= t0 - 1e-3 && t <= t1 + 1e-3) { g.drawImage(f, 0, 0, w, h); out.push({t, x: greyOf(g.getImageData(0, 0, w, h).data)}); }
+        } finally { f.close(); }
+      },
+      error: () => { failed = true; },
+    });
+    try {
+      dec.configure(config);
+      const last = samples.findIndex(x => ts(x) > t1 + 1);   // (a second past the end: frames come out of order)
+      const end = last < 0 ? samples.length : last;
+      for (let k = first; k < end; k++) {
+        if (job.off) return null;
+        if (failed) return null;
+        while (dec.decodeQueueSize > 12 && !failed) await new Promise(r => { dec.addEventListener("dequeue", r, {once: true}); setTimeout(r, 50); });   // (its own dequeue event: timers alone are slowed to once a second in a hidden window)
+        const x = samples[k];
+        dec.decode(new EncodedVideoChunk({type: x.is_sync ? "key" : "delta", timestamp: Math.round(1e6 * ts(x)), duration: Math.round(1e6 * x.duration / x.timescale), data: x.data}));
+        x.data = null;   // (let go: the decoder has its own copy)
+        if (k % 30 === 0) job.tick?.(k - first + 1, end - first);
+      }
+      await dec.flush();
+    } catch { return null; }
+    finally { try { dec.close(); } catch {} }
+    if (failed || job.off) return null;
+    return out.sort((a, b) => a.t - b.t);
+  }
+  async function findCuts(url, t0, t1, job, src = null) {
+    const fast = await framesDecoded(src, t0, t1, job).catch(() => null);
+    if (job.off) return null;
+    if (fast?.length > 2) return cutsFrom(fast);
+    // (where the browser can't decode the file itself: a copy of the video of its own, moved along a tenth of a second
+    // at a time, then a closer look round each cut at a fortieth)
     const v = document.createElement("video");
     v.muted = true; v.preload = "auto"; v.src = url;
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
-    const STEP = 0.1, w = 64, h = Math.max(8, Math.round(64 * v.videoHeight / Math.max(1, v.videoWidth)));
+    const STEP = 0.1, w = CUT.w, h = Math.max(8, Math.round(w * v.videoHeight / Math.max(1, v.videoWidth)));
     const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
-    const g = cv.getContext("2d", {willReadFrequently: true}), N = w * h, diffs = [];
-    const grab = () => {
-      g.drawImage(v, 0, 0, w, h);
-      const d = g.getImageData(0, 0, w, h).data, gr = new Uint8Array(N), hist = new Float32Array(16);
-      for (let q = 0; q < N; q++) { const y = (d[4 * q] * 77 + d[4 * q + 1] * 150 + d[4 * q + 2] * 29) >> 8; gr[q] = y; hist[y >> 4]++; }
-      return {gr, hist};
-    };
-    const n = Math.max(2, Math.floor((t1 - t0) / STEP) + 1);
-    let prev = null;
+    const g = cv.getContext("2d", {willReadFrequently: true});
+    const grab = () => { g.drawImage(v, 0, 0, w, h); return greyOf(g.getImageData(0, 0, w, h).data); };
+    const n = Math.max(2, Math.floor((t1 - t0) / STEP) + 1), fr = [];
     try {
       for (let k = 0; k < n; k++) {
         while (document.hidden && !job.off) await new Promise(r => setTimeout(r, 400));
         if (job.off) return null;
-        const t = t0 + k * STEP;   // (the cuts come back to a hundredth of a second, after a closer look at each)
+        const t = t0 + k * STEP;
         await seekTo(v, t);
-        const cur = grab();
-        if (prev) {
-          let sad = 0, hd = 0;
-          for (let q = 0; q < N; q++) sad += Math.abs(cur.gr[q] - prev.gr[q]);
-          for (let b = 0; b < 16; b++) hd += Math.abs(cur.hist[b] - prev.hist[b]);
-          diffs.push({t: t - STEP / 2, sad: sad / N, hd: hd / (2 * N)});
-        }
-        prev = cur;
+        fr.push({t, x: grab()});
         job.tick?.(k + 1, n);
       }
-      // each cut found to within a frame: a closer look either side of it, at a fortieth of a second
       const out = [];
-      for (const c of cutsIn(diffs)) {
+      for (const c of cutsFrom(fr)) {   // (each to within a frame: the biggest change in a closer look either side)
         if (job.off) return null;
         let prevF = null, best = c, bestD = -1;
         for (let j = 0; j <= 6; j++) {
           const t = Math.max(0, c - 0.075 + j * 0.025);
           await seekTo(v, t);
           const cur = grab();
-          if (prevF) { let sad = 0; for (let q = 0; q < N; q++) sad += Math.abs(cur.gr[q] - prevF.gr[q]); if (sad > bestD) { bestD = sad; best = t - 0.0125; } }
-          prevF = cur;
+          if (prevF && cur) { const dd = meanAbs(cur, prevF); if (dd > bestD) { bestD = dd; best = t - 0.001; } }
+          if (cur) prevF = cur;
         }
-        out.push(Math.round(best * 100) / 100);
+        out.push(Math.round(best * 1000) / 1000);
       }
       return out;
     } finally { v.removeAttribute("src"); v.load(); }
-  }
-  // which of those changes are cuts (each {t, sad: the average change of each small pixel, hd: how much the light
-  // and dark moved, 0 to 1}): the largest change round it, well above the usual change there, with the light and dark
-  // moving too unless the change is huge
-  function cutsIn(diffs) {
-    return diffs.filter((d, k) => {
-      const near = diffs.slice(Math.max(0, k - 10), k + 11).filter(e => e !== d).map(e => e.sad).sort((x, y) => x - y), med = near.length ? near[near.length >> 1] : 0;
-      return d.sad > Math.max(18, 3.5 * med) && (d.hd > 0.1 || d.sad > Math.max(35, 6 * med))
-        && (k === 0 || d.sad >= diffs[k - 1].sad) && (k === diffs.length - 1 || d.sad >= diffs[k + 1].sad);
-    }).map(d => d.t);
   }
   const boxOf = img => {   // (a person's box in the picture, 0 to 1, from their points)
     const xs = img.map(q => q[0]), ys = img.map(q => q[1]);
@@ -3848,7 +3950,7 @@
   // were (they may be anywhere now): the whole frame is searched again, and someone found is the person from before
   // the cut whose clothes they match, if anyone's do.
   const STOPPED = Symbol("stopped");
-  async function bodyPoints(v, from, n, step, job, cuts = []) {
+  async function bodyPoints(v, from, n, step, job, cuts = [], cutsKnown = false) {
     let full = null, near = null, fine = null;
     const cutSet = new Set(cuts), before = [];
     const W = v.videoWidth, H = v.videoHeight, people = [], keep = Math.max(2, Math.round(1.5 / step));
@@ -3864,7 +3966,7 @@
       fine = CAPTURE.heavy ? await poseWorkers("IMAGE", 2, true, many).catch(() => near) : near;   // (the heavy model not starting: the full one does it)
       const out = [];
       out.grey = []; out.gw = fc.width; out.gh = fc.height; out.vw = W; out.vh = H;   // (0.20: for the background's moves)
-      out.cuts = cutSet;
+      out.cuts = cutSet; out.cutsKnown = cutsKnown;   // (0.51: the cut search's, which tells a flash from a cut, where it ran)
       for (let k = 0; k < n; k++) {
         while (document.hidden && !job.off) await new Promise(r => setTimeout(r, 400));   // (0.25: resting while the page is hidden)
         if (job.off) return null;
@@ -4578,7 +4680,7 @@
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
     const step = 1 / MOTION_FPS, n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor(dur / step) + 1)), t0 = performance.now();
     const cutFrames = (opts.cuts || []).filter(c => c > from && c < from + dur).map(c => Math.ceil((c - from) / step - 1e-6));   // (0.29: cuts, in seconds into the video)
-    const frames = await bodyPoints(v, from, n, step, {off: false, tick() {}}, cutFrames);
+    const frames = await bodyPoints(v, from, n, step, {off: false, tick() {}}, cutFrames, !!opts.cuts);
     const t1 = performance.now(), tracks = follow(frames);
     if (!tracks.length) throw new Error("no one was found");
     tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });
@@ -4708,7 +4810,7 @@
       + `<div id="scMvBody"></div>`, box => {
       const body = box.querySelector("#scMvBody"), fin = box.querySelector("#scMvFileIn");
       let name = "", tracks = null, from = 0, step = 1 / MOTION_FPS, trim = null, cuts = [], cutsDone = false, frames = null, isPhoto = false;
-      let srcFile = null, srcId = "", helperReady = false, cutSpans = [];   // (0.32: parts already looked through for cuts, when the whole video wasn't)   // (0.32: the video for the capture helper: the file chosen, or the tracker's copy of a fetched one)
+      let srcFile = null, srcId = "", helperReady = false, cutSpans = [], cutsFound = false;   // (0.51: cutsFound: the whole video's search ran)   // (0.32: parts already looked through for cuts, when the whole video wasn't)   // (0.32: the video for the capture helper: the file chosen, or the tracker's copy of a fetched one)
       api("/api/studio/helper").then(r => { helperReady = !!r.ready; const b = body.querySelector("#scMvHelp"); if (b && helperReady && !isPhoto) b.hidden = false; }).catch(() => {});
       const fmt = x => x.toFixed(1) + " s";
       const open = (url, nm, back = null) => {
@@ -4717,7 +4819,7 @@
         MV.url = url; MV.used = false; name = nm; tracks = null; isPhoto = false; trim = null;
         if (MV.job && !MV.job.bg) { MV.job.off = true; MV.job = null; }   // (0.30: a search still running on the last one stops)
         if (MV.cutJob) MV.cutJob.off = true;   // (0.29: the last video's cuts, and its search for them, go with it)
-        MV.cutJob = null; cuts = []; cutsDone = false; frames = null; cutSpans = [];
+        MV.cutJob = null; cuts = []; cutsDone = false; frames = null; cutSpans = []; cutsFound = false;
         body.innerHTML = `<div class="sc-mvview"><video id="scMvVid" muted playsinline controls preload="auto"></video><canvas id="scMvDots" aria-hidden="true"></canvas></div><div id="scMvSet"><p class="hint">Opening the video…</p></div>`;
         const v = body.querySelector("#scMvVid");
         const cant = why2 => { body.querySelector("#scMvSet").innerHTML = `<p class="err">Couldn't open that video: ${why2}. Try it saved as an MP4 (H.264).</p>`; };
@@ -4820,9 +4922,9 @@
         else {
           const cj = MV.cutJob = {off: false, tick: (k, all) => { const o = body.querySelector("#scMvCutSay"); if (o && !cutsDone) o.textContent = `Looking for cuts: ${Math.round(100 * k / all)}%`; }};
           const ours = () => !cj.off && MV.cutJob === cj && mine();
-          cj.done = findCuts(MV.url, 0, dur, cj).then(got => {
+          cj.done = findCuts(MV.url, 0, dur, cj, srcFile || (srcId ? `/api/studio/video?id=${srcId}` : null)).then(got => {
             if (!got || !ours()) return;
-            cuts = [...new Set([...cuts, ...got])].sort((x, y) => x - y); cutsDone = true; cutsChanged();
+            cuts = [...new Set([...cuts, ...got])].sort((x, y) => x - y); cutsDone = true; cutsFound = true; cutsChanged();
           }).catch(() => { if (ours()) { cutsDone = true; showCuts("Couldn't look for cuts: the video didn't open a second time. Try again, or add them with Add a cut here."); } });
         }
         if (back?.frames) { from = back.from; step = back.step; showPeople(v, back.frames, back.n); }
@@ -4877,7 +4979,7 @@
         if (!cutsDone && !cutSpans.some(([a, b]) => a <= f0 && b >= to)) {
           if (MV.cutJob) { MV.cutJob.off = true; MV.cutJob = null; }
           btn.disabled = true; prog.textContent = "Looking for cuts in this part…";
-          const got = await findCuts(MV.url, f0, to, {off: false}).catch(() => null);
+          const got = await findCuts(MV.url, f0, to, {off: false}, srcFile || (srcId ? `/api/studio/video?id=${srcId}` : null)).catch(() => null);
           btn.disabled = false;
           if (!mine()) return;
           if (got) { cuts = [...new Set([...cuts, ...got])].sort((x, y) => x - y); cutSpans.push([f0, to]); showCuts(); }
@@ -4897,7 +4999,7 @@
           bgBtn.onclick = () => { job.bg = true; MV.bgJob = job; closeDialog(); toast("Still finding the people: a message will say when they're found."); };
         }
         let got;
-        try { got = await bodyPoints(v, f0, n, step, job, cutFrames); }
+        try { got = await bodyPoints(v, f0, n, step, job, cutFrames, cutsFound || cutSpans.some(([a, b]) => a <= f0 && b >= to)); }
         catch (e) {
           console.warn("pose model:", e);
           if (job.bg) { MV.bgJob = null; MV.bgProg = ""; hint(); URL.revokeObjectURL(job.url); toast("Couldn't find the people: the pose model didn't start. Try again.", true); return; }
@@ -4955,7 +5057,8 @@
           const n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor((to - f0) / step + 1e-6) + 1));
           const pick = k => res.frames[Math.min(res.frames.length - 1, Math.round(k * step * res.fps))];
           const f = Array.from({length: n}, (_, k) => { const r2 = pick(k); return {w: r2.w, img: r2.img || null, id: 0}; });
-          const tr = {f, seen: 1, aspect: v.videoWidth / v.videoHeight, cuts: new Set(), stillCamera: still, metric: true, helper: true,
+          const inPart = new Set(cuts.filter(c => c > f0 && c < f0 + (n - 1) * step).map(c => Math.ceil((c - f0) / step - 1e-6)).filter(k => k > 0 && k < n));   // (0.51: the cuts in its part, as frames)
+          const tr = {f, seen: 1, aspect: v.videoWidth / v.videoHeight, cuts: inPart, stillCamera: still, metric: true, helper: true,
                       root: Array.from({length: n}, (_, k) => pick(k).root)};
           done("");
           showPeople(v, null, n, [tr]);
@@ -4967,7 +5070,7 @@
       const showPeople = (v, got, n, given = null) => {
         const prog = body.querySelector("#scMvProg"), f0 = from;
         if (given) {   // (0.32: the capture helper's one person; no frames of the page's own)
-          frames = Object.assign([], {cuts: new Set(), vw: v.videoWidth, vh: v.videoHeight});
+          frames = Object.assign([], {cuts: given[0]?.cuts || new Set(), cutsKnown: cutsFound || cutSpans.some(([a, b]) => a <= from && b >= from + (n - 1) * step), vw: v.videoWidth, vh: v.videoHeight});
           MV.frames = null; tracks = given;
         } else {
           frames = got;
@@ -6625,5 +6728,5 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsIn, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig};
 })();
