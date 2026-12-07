@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.36"
+VERSION = "0.37"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -809,9 +809,11 @@ def moves_for(planner, age, sex):
 # plays them: "a2c" a teen or older with a child, "c2c" two children, "a2p" a teen or older with a toddler, "c2p" a
 # child with a toddler, "p2p" two toddlers. dist as face3d's PAIRS (metres in front, facing; "shared": one space,
 # both on the same spot), the adults' measures for the same social, scaled with the Sims as theirs are; those with a
-# toddler, which the adults don't have, set by eye (each half is made standing on its own spot). Carrying
-# (a2p-carry, the snuggle and the toss) isn't here: the game aims the carrier's arms at the toddler as it plays
-# (their hands keyed only by targets on the toddler), which Studio doesn't do yet, so the arms stood straight out.
+# toddler, which the adults don't have, set by eye (each half is made standing on its own spot). "carried" (0.37):
+# one space, the toddler held. Both halves of the game's carry key their hands only as second targets
+# (l_/r_handcontrol1) on the other Sim, and the toddler's half stands on the floor, as the game lifts a carried
+# toddler onto the carrier; so the toddler is lifted first (hips to the carrier's hips, CARRY_LIFT above), then
+# pair_frames finds each hand's bone on the other within reach, as it does for a hug.
 KID_PAIRS = [("joke", "Tell a joke", "a2c", 0.7, "a2c-insidejoke-accept-teller", "c2a-insidejoke-accept-listener"),
              ("cheerup", "Cheer up", "a2c", 0.7, "a2c-soc-cheerup-cheerer-accept", "c2a-soc-cheerup-cheeree-accept"),
              ("highfive", "High five", "a2c", 0.56, "a2c-greethighfive-greet", "c2a-greethighfive-greet"),
@@ -832,14 +834,40 @@ KID_PAIRS = [("joke", "Tell a joke", "a2c", 0.7, "a2c-insidejoke-accept-teller",
              ("pillow", "Pillow fight", "c2c", 0.48, "c2c-pillowfight-fighter-loop1", "c2c-pillowfight-fightee-loop1"),
              ("slowdance", "Slow dance", "c2c", 0.52, "c2c-slowdance-sima-loop1", "c2c-slowdance-simb-loop1"),
              ("yell", "Yell at", "c2c", 0.7, "c2c-react-yellat-yeller", "c2c-react-yellat-yellee"),
+             ("carry", "Carry them", "a2p", "carried", "a2p-carry", "p2a-carry"),
+             ("snuggle", "Snuggle", "a2p", "carried", "a2p-soc-hugsnuggle-snuggler-accept", "p2a-soc-hugsnuggle-snugglee-accept"),
+             ("tossup", "Toss in the air", "a2p", "carried", "a2p-soc-playhorseplay-player-looptosshigh", "p2a-soc-playhorseplay-playee-looptosshigh"),
              ("tickle", "Tickle", "a2p", 0.5, "a2p-soc-play-tickle-tickler-accept", "p2a-soc-play-tickle-ticklee-accept"),
              ("peekaboo", "Peekaboo", "a2p", 0.65, "a2p-peekaboo-loop1", "p2a-peekaboo-loop1"),
              ("peekaboo", "Peekaboo", "c2p", 0.7, "c2p-peekaboo-loop1", "p2c-peekaboo-loop1"),
              ("tickle", "Tickle", "c2p", 0.45, "c2p-soc-play-tickle-accept", "p2c-soc-play-tickle-ticklee-accept"),
              ("talk", "Talk", "c2p", 0.6, "c2p-soc-sit-talk", "p2c-soc-sit-talk"),
              ("hug", "Hug", "p2p", 0.32, "p2p-toddlerhug-accepter", "p2p-toddlerhug-acceptee")]
+CARRY_LIFT = 0.05   # (a carried toddler's hips this far above the carrier's, in metres)
+# Where each held hand hangs (pair_frames' attach_to): the game's own "...target_surface" bones, the places on a body
+# its animations hold, chosen by trying every bone of the other Sim for the keyed target and keeping those in reach
+# and touching (0.37: the carrier's left hand on the toddler's left hip, its right on their back; the toddler's
+# hands on the carrier's right shoulder and back; a toss holds both hips)
+_CARRY_HOLD = {"a": {"l": ("l_hiptarget_surface",), "r": ("backtarget_surface", "r_hiptarget_surface", "l_shouldertarget_surface")},
+               "b": {"l": ("r_shouldertarget_surface",), "r": ("backtarget_surface", "r_shouldertarget_surface")}}
+KID_ATTACH = {"carry": _CARRY_HOLD, "snuggle": _CARRY_HOLD,
+              "tossup": {"a": {"l": ("l_hiptarget_surface",), "r": ("r_hiptarget_surface",)}}}
 KID_KINDS = {"a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,))}
 KID_PAIRS_FORMAT = 1
+# (0.37) A teen or older with a pet: the game's halves by the pet's skeleton letter (face3d.pet_letter: d large dog,
+# l small dog, f cat, w puppy, k kitten), "{p}" in the names; the Sim leads. dist as KID_PAIRS, set by eye.
+PET_PAIRS = [("praise", "Praise", "dlfwk", 0.8, "a2{p}-soc-praise-loop1", "{p}2a-soc-praise-loop1"),
+             ("scold", "Scold", "dlfwk", 1.0, "a2{p}-soc-scold-accept", "{p}2a-soc-scold-accept"),
+             ("yell", "Yell at", "dlf", 1.0, "a2{p}-soc-petyellat-accept", "{p}2a-soc-petyellat-accept"),
+             ("rubbelly", "Rub their belly", "dl", 0.95, "a2{p}-soc-rubbelly-loop1", "{p}2a-soc-rubbelly-loop1"),
+             ("razzle", "Play rough", "dl", 0.7, "a2{p}-soc-playrazzle-loop1", "{p}2a-soc-playrazzle-loop1"),
+             ("playdead", "Play dead", "dlf", 1.1, "a2{p}-soc-command-succeedplaydead", "{p}2a-soc-command-succeedplaydead")]
+# (Not here yet: the cat's hug, the toss and a puppy's or kitten's tickle, which hold the pet. Pets have none of the "...target_surface" bones the
+# toddler carry hangs its hands on, so the arms didn't find the pet: one up, one out, the kitten out of sight.)
+# Where a hand touches the pet, the distance is fine-tuned so it does (face3d.pair_distance, as for a kiss): the
+# Sim's joints, the pet's, and the gap when touching
+PET_TOUCH = {"praise": (("r_hand", "l_hand"), ("head",), 0.1), "razzle": (("r_hand", "l_hand"), ("head",), 0.1)}
+PET_LETTERS = "dlfwk"
 
 
 def kid_kind(age_a, age_b):
@@ -872,14 +900,24 @@ def kid_pair(planner, key, age_a, sex_a, age_b, sex_b):
 _KID_LOCK = threading.Lock()
 
 
+def _pair_names():
+    """Every animation KID_PAIRS and PET_PAIRS name (the pets' for each letter they're for)."""
+    return [n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]]
+
+
 def _kid_pair(planner, entry, ck):
-    import face3d
     key, age_a, sex_a, age_b, sex_b = ck
+    return _pair_of(planner, key, [(age_a, entry[4]), (age_b, entry[5])], entry[3])
+
+
+def _pair_of(planner, key, specs, dist, touch=None):
+    """(0.37) Two halves [(face3d age, or a pet's letter; animation name)] worked out together (see kid_pair)."""
+    import face3d
     with _USE_LOCK:
-        files = _anim_index(planner, re.compile("|".join(re.escape(n) for p in KID_PAIRS for n in p[4:6])), "_kid_pair_files", "kidpairs.json", KID_PAIRS_FORMAT)
+        files = _anim_index(planner, re.compile("|".join(re.escape(n) for n in _pair_names())), "_kid_pair_files", "kidpairs.json", KID_PAIRS_FORMAT)
     halves = []
-    for age, name in ((age_a, entry[4]), (age_b, entry[5])):
-        skn = face3d.SKELETONS.get(age)
+    for age, name in specs:
+        skn = age + "uskel_cres" if isinstance(age, str) else face3d.SKELETONS.get(age)
         sk = planner._body_res(skn, face3d.read_skeleton) if skn else None
         loc = files.get(name + "_anim")
         if not sk or not loc:
@@ -892,14 +930,90 @@ def _kid_pair(planner, entry, ck):
     k = (halves[0][2] + halves[1][2]) / 2
     for h in halves:
         h[1] = face3d.scaled_pair_anim(h[1], k, h[2])
-    dist = entry[3] * k if isinstance(entry[3], (int, float)) else entry[3]
-    return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist)
+    carried = dist == "carried"
+    dist = dist * k if isinstance(dist, (int, float)) else dist
+    if touch and isinstance(dist, (int, float)):
+        dist = face3d.pair_distance(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, touch)
+    if dist == "carried":
+        WA, WB = {}, {}
+        face3d.pose_skeleton(halves[0][0], halves[0][1], 0.0, world_out=WA)
+        face3d.pose_skeleton(halves[1][0], halves[1][1], 0.0, world_out=WB)
+        if "pelvis" not in WA or "pelvis" not in WB:
+            return None
+        halves[1][1] = _lifted(halves[1][1], WA["pelvis"][1][2] - WB["pelvis"][1][2] + CARRY_LIFT, halves[1][0])
+        for h in halves:
+            h[1] = _with_first_targets(h[1])
+        dist = "shared"
+    return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=KID_ATTACH.get(key) if carried else None)
+
+
+def pet_pair(planner, key, age_a, sex_a, letter):
+    """(0.37) A PET_PAIRS animation for a teen or older (face3d age 2 to 4) and a pet (its letter), kept as kid_pair's are."""
+    entry = next((p for p in PET_PAIRS if p[0] == key and letter in p[2]), None)
+    if not entry or age_a not in (2, 3, 4):
+        return None
+    cache = _cache(planner).setdefault("_kid_pairs", {})
+    ck = ("pet", key, age_a, sex_a, letter)
+    with _KID_LOCK:
+        if ck in cache:
+            cache[ck] = cache.pop(ck)
+            return cache[ck]
+        got = _pair_of(planner, key, [(age_a, entry[4].format(p=letter)), (letter, entry[5].format(p=letter))], entry[3], PET_TOUCH.get(key))
+        while len(cache) >= 12:
+            cache.pop(next(iter(cache)))
+        cache[ck] = got
+        return got
+
+
+def _lifted(anim, up, sk):
+    """(0.37) An animation raised by up metres: its root, its foot and hand pole targets and its first hand targets
+    (made where the Sim stands), not its second targets (on the other Sim). A root or height the animation doesn't
+    key is given one: the skeleton's resting place, raised."""
+    rest = list((sk.get("root_trans") or {}).get("t") or [0.0, 0.0, 0.0])
+    bones = {}
+    for name, ch in anim["bones"].items():
+        ch = dict(ch)
+        if "pos" in ch and len(ch["pos"]) == 3 and (name == "root_trans" or re.search(r"ikctr|ikpole|handcontrol0$", name)):
+            ch["pos"] = [ch["pos"][0], ch["pos"][1], [(t, v + up) for t, v in ch["pos"][2]] or [(0, (rest[2] if name == "root_trans" else 0.0) + up)]]
+        bones[name] = ch
+    if "pos" not in bones.get("root_trans", {}):
+        bones["root_trans"] = dict(bones.get("root_trans", {}), pos=[[(0, rest[0])], [(0, rest[1])], [(0, rest[2] + up)]])
+    return dict(anim, bones=bones)
+
+
+def _with_first_targets(anim):
+    """(0.37) face3d's pose_skeleton bends an arm only when the animation names its first hand target
+    (l_/r_handcontrol0); the game's carries name only the second (handcontrol1, on the other Sim), so a resting first
+    one is added where it's missing: the arm is then worked out from the second, as for a hug."""
+    bones, ik = dict(anim["bones"]), dict(anim["ik"])
+    for side in "lr":
+        w1 = side + "_handcontrol1_a"
+        if side + "_handcontrol1" in bones and w1 in ik:
+            bones.setdefault(side + "_handcontrol0", {"pos": [[(0, 0.0)], [(0, 0.0)], [(0, 0.0)]]})
+            ik[side + "_handcontrol0_a"] = ik[w1]   # (held exactly when the second is: let go, the arm keeps its own keys)
+    return dict(anim, bones=bones, ik=ik)
 
 
 def kid_pair_route(h, qs):
     """/api/studio/kidpair.json?pair=<key>&aa=<age>&sa=<f|m>&ab=<age>&sb=<f|m> (ages as face3d's, 0 toddler to 4
     elder): only ages and sexes count, so a possible child from Babies plays as a neighbourhood child does."""
     planner = h._get_planner()
+    pet = qs.get("pet", [""])[0]
+    if pet:   # (0.37: ...&pet=<letter> in place of ab and sb: a teen or older with a pet)
+        try:
+            age = int(qs.get("aa", [""])[0])
+        except ValueError:
+            return h._send(400, {"error": "bad request"})
+        key = qs.get("pair", [""])[0]
+        if pet not in PET_LETTERS or len(pet) != 1 or qs.get("sa", [""])[0] not in ("f", "m") or age not in (2, 3, 4) or not any(p[0] == key and pet in p[2] for p in PET_PAIRS):
+            return h._send(400, {"error": "bad request"})
+        if planner.status() != "ready":
+            return h._send(200, {"error": "The game's 3D files aren't read yet."})
+        try:
+            got = pet_pair(planner, key, age, qs["sa"][0], pet)
+        except Exception:  # noqa: BLE001 - one odd animation shouldn't break the Studio
+            got = None
+        return h._send(200, got if got else {"error": "The game's animation for that couldn't be read."})
     try:
         ages = [int(qs.get(n, [""])[0]) for n in ("aa", "ab")]
     except ValueError:
@@ -1087,6 +1201,9 @@ def sim_use(h, what, hood_key, guid, qs):
     if not sim and hood and re.fullmatch(r"[0-9a-f]{16}", guid):   # (a photo Sim: an adult of their sex, at any age asked for)
         ps = next((x for x in _scenes(h).photo_sims()["sims"] if x["id"] == guid), None)
         sim = ps and {"age": "Adult", "gender": "Female" if ps["sex"] == "f" else "Male"}
+    if not sim and hood and re.fullmatch(r"c[0-9a-f]{1,8}[de]\d{1,2}", guid) and qs.get("sex", [""])[0] in ("f", "m"):
+        # (0.37: a possible child from Babies, not a Sim in the neighbourhood: only the age (?age=) and sex count)
+        sim = {"age": "Child", "gender": "Female" if qs["sex"][0] == "f" else "Male"}
     if not sim or sim.get("species"):
         return h._send(404, {"error": "That Sim isn't in this neighbourhood any more."})
     own = AGES.get("Adult" if sim.get("age") == "Young Adult" else sim.get("age"))
@@ -2109,6 +2226,9 @@ WHATS_NEW = [
               "Children sit and lie on furniture in the right place.",
               "A pet's back paws have handles to move the legs.",
               "Story pages: collect shots from Photo and save them as one page with captions."]],
+    ["0.37", ["Carry a toddler, snuggle them or toss them in the air, the game's own way.",
+              "Interactions with pets: praise, scold, yell at, rub their belly, play rough, play dead.",
+              "Possible children from Babies sit and lie on furniture too."]],
 ]
 
 
@@ -2391,7 +2511,8 @@ def handle_get(h, path, qs):
     if m:
         return kids_across(h, m.group(1), m.group(2), qs)
     if path == "/api/studio/kidpairs.json":   # (0.36: the interactions with children and toddlers, for the page's menus)
-        return h._send(200, {"pairs": [[k, lab, kind, d] for k, lab, kind, d, *_ in KID_PAIRS]})
+        return h._send(200, {"pairs": [[k, lab, kind, d] for k, lab, kind, d, *_ in KID_PAIRS],
+                             "pets": [[k, lab, pets, d] for k, lab, pets, d, *_ in PET_PAIRS]})
     if path == "/api/studio/kidpair.json":
         return kid_pair_route(h, qs)
     if path == "/api/studio/pair.json":

@@ -1000,7 +1000,7 @@ class StudioRoutes(TempCase):
                 self.assertNotIn((key, kind), seen)
                 seen.add((key, kind))
                 self.assertTrue(a.startswith(kinds[kind][0]) and b.startswith(kinds[kind][1]), (a, b))
-                self.assertTrue(dist == "shared" or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
+                self.assertTrue(dist in ("shared", "carried") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
                 self.assertTrue(label[:1].isupper() and len(label.split()) <= 5 and "!" not in label, label)
         self.assertEqual(studio.kid_kind(3, 1), "a2c")
         self.assertEqual(studio.kid_kind(1, 3), None)   # (the older one leads: the page swaps them)
@@ -1016,6 +1016,27 @@ class StudioRoutes(TempCase):
         code, r = self.req("GET", "/api/studio/kidpair.json?pair=hug&aa=3&sa=f&ab=1&sb=m")
         self.assertEqual(code, 200)
         self.assertIn("error", r)   # (no game files here: refused plainly)
+        # (0.37) carrying: each carried pair says where its held hands may hang, on the game's target bones
+        for key, label, kind, dist, a, b in studio.KID_PAIRS:
+            if dist == "carried":
+                self.assertIn(key, studio.KID_ATTACH)
+                self.assertTrue(all("target_surface" in bone for who in studio.KID_ATTACH[key].values() for bones in who.values() for bone in bones))
+        # (0.37) a teen or older with a pet: the halves for each pet letter, and the route takes only a letter it has
+        seen = set()
+        for key, label, pets, dist, a, b in studio.PET_PAIRS:
+            with self.subTest(pet=key):
+                self.assertNotIn(key, seen)
+                seen.add(key)
+                self.assertTrue(pets and set(pets) <= set(studio.PET_LETTERS), pets)
+                for l in pets:   # (the same social, each side, for every pet it's offered for)
+                    aa, bb = a.format(p=l), b.format(p=l)
+                    self.assertTrue(aa == "a2" + l + aa[3:] and bb == l + "2a" + aa[3:], (aa, bb))
+                self.assertTrue(dist == "shared" or isinstance(dist, (int, float)), dist)
+        self.assertEqual(len(r := self.req("GET", "/api/studio/kidpairs.json")[1]["pets"]), len(studio.PET_PAIRS))
+        for q in ("pair=praise&aa=3&sa=f&pet=z", "pair=praise&aa=1&sa=f&pet=d", "pair=rubbelly&aa=3&sa=f&pet=f", "pair=praise&aa=3&sa=x&pet=d", "pair=praise&aa=3&sa=f&pet=dd"):
+            with self.subTest(q=q):
+                self.assertEqual(self.req("GET", "/api/studio/kidpair.json?" + q)[0], 400)
+        self.assertIn("error", self.req("GET", "/api/studio/kidpair.json?pair=praise&aa=3&sa=f&pet=d")[1])
 
     def test_background_pictures(self):
         soi, eoi = bytes((0xFF, 0xD8, 0xFF, 0xE0)), bytes((0xFF, 0xD9))

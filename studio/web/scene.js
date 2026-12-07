@@ -245,12 +245,15 @@
   const ALONG = new Set(["u-lounge", "u-nap"]);
   // (step 4b) what each Sim can do on furniture besides the game's own seat poses (Studio's USES), asked for once
   const usesBy = new Map();
+  // (0.37) a possible child's are asked for by their age and sex (they aren't a Sim in the neighbourhood)
+  const kidUseQuery = a => isKid(a) ? `age=${encodeURIComponent(a.sim.age)}&sex=${sexOf(a)}` : (a.rec.age ? "age=" + encodeURIComponent(a.rec.age) : "");
   function usesOf(a) {
-    if (!a?.sim || isPet(a) || isKid(a) || !a.stage) return [];
-    const k = `${hoodOf(a.rec)}|${a.sim.guid}|${a.rec.age || ""}`;
+    if (!a?.sim || isPet(a) || !a.stage) return [];
+    const k = `${hoodOf(a.rec)}|${a.sim.guid}|${a.rec.age || ""}|${isKid(a) ? a.sim.age : ""}`;
     if (!usesBy.has(k)) {
       usesBy.set(k, null);
-      api(`/api/studio/uses/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json${a.rec.age ? "?age=" + encodeURIComponent(a.rec.age) : ""}`)
+      const uq = kidUseQuery(a);
+      api(`/api/studio/uses/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json${uq ? "?" + uq : ""}`)
         .then(r => { if (r?.uses) { usesBy.set(k, r.uses); if (S.open) right(); } else usesBy.delete(k); }).catch(() => usesBy.delete(k));
     }
     return usesBy.get(k) || [];
@@ -285,7 +288,15 @@
       a.family = {ages: list.map(x => x.age), twin: !!got.twin, sex};
       a.sim = {guid: r.guid, first: kidWord(sex, A, B), last: "", age: st.age, gender: sex === "f" ? "Female" : "Male", kid: true};
       r.name = `${kidWord(sex, A, B)}, as ${aAge(st.age)}`;
-      a.stage = st; a.start = st.studio; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
+      let start = st.studio;
+      if (/^u-/.test(r.stance || "")) {   // (0.37: one of Studio's own poses on furniture, by their age and sex)
+        const uk = `kid|${st.age}|${sex}|${r.stance}`;
+        let u = useCache.get(uk);
+        try { u ||= await api(`/api/studio/use/${encodeURIComponent(S.scene.hood)}/${r.guid}.json?use=${encodeURIComponent(r.stance)}&${kidUseQuery(a)}`); } catch (e2) { u = {error: e2.message}; }
+        if (u?.studio) { useCache.set(uk, u); start = u.studio; }
+        else { S.err = `Couldn't use that pose for ${r.name || "their child"}: ${(u?.error || "it couldn't be read").replace(/\.$/, "")}. Try again with another pose.`; r.stance = ""; r.seat = null; a.pending = null; }
+      }
+      a.stage = st; a.start = start; a.sk = M.skeleton(a.start); a.start0 = M.skeleton(a.start); a.loaded = loadKey(r);
       applyPending(a);
     } catch (e) { a.err = `Couldn't put ${r.name || "their child"} in the scene: ${(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; }
     a.busy = false;
@@ -1146,18 +1157,29 @@
   const sexOf = a => a?.sim?.gender === "Female" ? "f" : "m";
   const KID_KINDS = {a2c: [[2, 3, 4], [1]], c2c: [[1], [1]], a2p: [[2, 3, 4], [0]], c2p: [[1], [0]], p2p: [[0], [0]]};
   const kidKind = (x, y) => Object.keys(KID_KINDS).find(k => KID_KINDS[k][0].includes(x) && KID_KINDS[k][1].includes(y));
+  // (0.37) a pet's skeleton letter (face3d.pet_letter: d large dog, l small dog, f cat, w puppy, k kitten), from the
+  // skeleton the pet is drawn on (checked: each pet skeleton's top bone is named for its file, "luskel" and so on)
+  const petLetter = a => (/^([dlfwk])uskel$/.exec(a?.sk?.names?.[0] || "") || [])[1];
+  function loadKidPairs() {   // (the lists of interactions with children, toddlers and pets, asked for once)
+    S.kidPairs = []; S.kidPairsErr = "";
+    api("/api/studio/kidpairs.json").then(r => { if (!r?.pairs) throw new Error(r?.error || "the tracker didn't send them"); S.kidPairs = r.pairs; S.petPairs = r.pets || []; })
+      .catch(e => { S.kidPairs = false; S.kidPairsErr = `Couldn't get the interactions for children and pets: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; })
+      .finally(() => { if (S.open) sideAndTop(); });
+  }
   function kidPairsFor(a, b) {
-    if (!a?.sim || !b?.sim || isPet(a) || isPet(b)) return [];
+    if (!a?.sim || !b?.sim || (isPet(a) && isPet(b))) return [];
+    if (isPet(a) || isPet(b)) {   // (0.37: a teen or older with a pet; the Sim leads)
+      const sim = isPet(a) ? b : a, pet = isPet(a) ? a : b, l = petLetter(pet);
+      if (!l || !(ageCode(sim) >= 2)) return [];
+      if (S.kidPairs === false) return [];
+      if (!S.kidPairs) { loadKidPairs(); return []; }
+      return (S.petPairs || []).filter(p => p[2].includes(l)).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, pet: l, swap: isPet(a)}]);
+    }
     const x = ageCode(a), y = ageCode(b);
     if (x === undefined || y === undefined) return [];
     if (x >= 2 && y >= 2) return null;
-    if (!S.kidPairs) {
-      S.kidPairs = []; S.kidPairsErr = "";
-      api("/api/studio/kidpairs.json").then(r => { if (!r?.pairs) throw new Error(r?.error || "the tracker didn't send them"); S.kidPairs = r.pairs; })
-        .catch(e => { S.kidPairs = null; S.kidPairsErr = `Couldn't get the interactions for children: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again.`; })
-        .finally(() => { if (S.open) sideAndTop(); });
-      return [];
-    }
+    if (S.kidPairs === false) return [];   // (couldn't be had: said once, asked again when Scene opens again)
+    if (!S.kidPairs) { loadKidPairs(); return []; }
     const kind = kidKind(x, y) || kidKind(y, x), swap = !kidKind(x, y);
     return S.kidPairs.filter(p => p[2] === kind).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap}]);
   }
@@ -1207,7 +1229,8 @@
       busy(`Getting ${A.sim.first} and ${B.sim.first} ready`, 30);
       try {
         const ha = hoodOf(A.rec), hb = hoodOf(B.rec);   // (0.22: from two neighbourhoods, Studio's own route; only their ages and sexes count)
-        got = await api(info[4]?.kid ? `/api/studio/kidpair.json?${new URLSearchParams({pair: key, aa: ageCode(A), sa: sexOf(A), ab: ageCode(B), sb: sexOf(B)})}`
+        got = await api(info[4]?.pet ? `/api/studio/kidpair.json?${new URLSearchParams({pair: key, aa: ageCode(A), sa: sexOf(A), pet: info[4].pet})}`
+          : info[4]?.kid ? `/api/studio/kidpair.json?${new URLSearchParams({pair: key, aa: ageCode(A), sa: sexOf(A), ab: ageCode(B), sb: sexOf(B)})}`
           : ha === hb ? `/api/face3d/${encodeURIComponent(ha)}/pair.json?pair=${encodeURIComponent(key)}&a=${A.sim.guid}&b=${B.sim.guid}`
           : `/api/studio/pair.json?${new URLSearchParams({pair: key, a: A.sim.guid, ha, b: B.sim.guid, hb})}`);
         if (got?.error || !got?.a || !got?.b) throw new Error(got?.error || "the animation couldn't be read");
@@ -1225,7 +1248,7 @@
         Object.assign(simRec(i).place, spot); Object.assign(simRec(j).place, spot);
       } else {
         const dd = typeof got.dist === "number" ? got.dist : info[2];
-        Object.assign(simRec(j).place, info[2] === "shared" ? {...pa} : {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: t + Math.PI});
+        Object.assign(simRec(j).place, info[2] === "shared" || info[2] === "carried" ? {...pa} : {x: pa.x - dd * Math.sin(t), y: pa.y + dd * Math.cos(t), turn: t + Math.PI});
       }
     });
     if (!got || !S.open) return sideAndTop();
@@ -5194,8 +5217,8 @@
       const i = si[0], a = act(i), r = simRec(i), dis = a.busy || playing || r.locked;
       const uses = usesOf(a), standUses = uses.filter(u => !u[2]);
       // (Studio's "Relaxing in bed" has the hands resting; the photo studio's own has them straight out)
-      const own = (a.stage?.object_poses || []).filter(p => !(p[0] === "o-relax" && r.stance !== "o-relax" && uses.some(u => u[0] === "u-relax")));
-      const seats = isKid(a) ? [] : S.items.flatMap((it, k) => [...own, ...uses].filter(p => p[2] && p[2] === it.use && !it.rec.hidden)
+      const own = (isKid(a) ? [] : a.stage?.object_poses || []).filter(p => !(p[0] === "o-relax" && r.stance !== "o-relax" && uses.some(u => u[0] === "u-relax")));
+      const seats = S.items.flatMap((it, k) => [...own, ...uses].filter(p => p[2] && p[2] === it.use && !it.rec.hidden)
         .flatMap(([pk, pt]) => ALONG.has(pk)   // (lying along a sofa: once, from its middle seat; not on an armchair)
           ? (["sofa", "loveseat"].includes(it.key) && it.slots.length ? [[`${k}|${pk}|${Math.floor((it.slots.length - 1) / 2)}`, pt, k]] : [])
           : it.slots.map((_, sl) => [`${k}|${pk}|${sl}`, `${pt}${it.slots.length > 1 ? ` (${it.use === "bed" ? (sl ? "right side" : "left side") : "seat " + (sl + 1)})` : ""}`, k])));
@@ -5266,8 +5289,8 @@
             + (pairs[0][4]?.swap ? `<p class="hint">${esc(who(j))} leads, ${esc(who(i))} answers.</p>` : `<p class="hint">${esc(who(i))} leads, ${esc(who(j))} answers.</p>`)
             + `<div class="sc-tools"><button type="button" class="btn small primary" id="scPlay"${S.scene.pair && !busyAny ? "" : " disabled"}>${playing ? "Play again" : "Play"}</button>`
             + `<button type="button" class="btn small" id="scStop"${playing ? "" : " disabled"}>Stop</button>`
-            + (pairs[0][4]?.kid && ageCode(A) !== ageCode(B) && !(ageCode(A) >= 2 && ageCode(B) >= 2) ? "" : `<button type="button" class="btn small" id="scSwap" title="${esc(who(j))} leads instead"${busyAny ? " disabled" : ""}>Swap roles</button>`) + `</div>`
-          : `<p class="hint">${isPet(A) || isPet(B) ? "Interactions with pets aren't in Studio yet." : S.kidPairsErr && kidPairsFor(A, B) !== null ? esc(S.kidPairsErr) : "No interactions for these two yet."}</p>`)
+            + (pairs[0][4]?.pet || (pairs[0][4]?.kid && ageCode(A) !== ageCode(B) && !(ageCode(A) >= 2 && ageCode(B) >= 2)) ? "" : `<button type="button" class="btn small" id="scSwap" title="${esc(who(j))} leads instead"${busyAny ? " disabled" : ""}>Swap roles</button>`) + `</div>`
+          : `<p class="hint">${isPet(A) && isPet(B) ? "Interactions between two pets aren't in Studio yet." : S.kidPairsErr && kidPairsFor(A, B) !== null ? esc(S.kidPairsErr) : "No interactions for these two yet."}</p>`)
           + (couples.length ? field("Couple pose", `<select id="scCouple"${busyAny || playing ? " disabled" : ""}><option value="">None</option>`
             + couples.map(([k, t]) => `<option value="${k}"${k === S.scene.couple && simRec(i).stance === `c-${k}-a` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
           // (0.22) their possible child, whichever neighbourhoods they're from (the same roll Babies makes)
@@ -5968,6 +5991,7 @@
   }
   async function close() {
     STORY.shots = []; STORY.title = "";   // (0.36: the story page's shots last while Scene is open)
+    if (S.kidPairs === false) S.kidPairs = null;   // (0.37: the interaction lists asked for again next time)
     if (!S.open) return;
     stopPlay(); soundStop(); mvStopAll(); faceModelClose();
     if (S.refVideo) { URL.revokeObjectURL(S.refVideo.url); S.refVideo = null; }

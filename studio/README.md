@@ -16,6 +16,25 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.37** (the rest of children and pets):
+  - **Carrying a toddler:** Carry them, Snuggle and Toss in the air are back, now held properly. Both halves of the
+    game's carries key their hands only as second targets on the other Sim, and the toddler's half stands on the
+    floor (the game lifts a carried toddler onto the carrier). Studio lifts the toddler to the carrier's hips first,
+    adds the first hand targets face3d's arm solver needs before it uses the second ones (Studio's own copy of the
+    halves; face3d.py is unchanged), and hangs each hand on the game's own "...target_surface" bones. Those were
+    found by trying every bone of the other Sim for the keyed target: the carrier's left hand on the toddler's left
+    hip and the right on their back, the toddler's hands on the carrier's right shoulder and back, and both hips for
+    the toss.
+  - **Interactions with pets:** a teen or older with a pet (`PET_PAIRS`, by the pet's skeleton: large dog, small
+    dog, cat, puppy, kitten): Praise, Scold, Yell at, Rub their belly, Play rough and Play dead, as the game has them
+    for each kind. Where a hand touches the pet (praise, play rough) the distance is fine-tuned until it does, as a
+    kiss's is.
+  - **Possible children on furniture:** their seat and bed poses are asked for by their age and sex, as a photo
+    Sim's are, so a possible child from Babies lounges on a sofa as a neighbourhood child does.
+  - **Looked into, not added:** the game has no toddler expressions to read, only six idle loops from the toddler's
+    pie menu. Held pet interactions (a cat's hug, the toss, a puppy's or kitten's tickle) are left out: pets have
+    none of the target bones the toddler carry hangs its hands on, and the arms missed the pet.
+
 - **0.36** (children and pets together, from the plan):
   - **Interactions with children and toddlers:** two Sims where one or both are a child or toddler get the game's
     own halves for their ages (`KID_PAIRS`, 26 in all): with a teen or older and a child, Tell a joke, Cheer up, High
@@ -663,10 +682,11 @@ once they exist.
 
 ## Known issues
 
-- A possible child (step 5) can't yet sit on furniture (it plays interactions since 0.36); toddler expressions
-  aren't read yet.
-- Carrying a toddler or baby isn't in yet (see 0.36), nor interactions between a Sim and a pet (`a2d`, `a2f`) or a
-  pet's face shapes (a pet's head has 15 blend shapes, not read yet).
+- A possible child (step 5) uses Studio's own furniture poses (0.37), not the game's plain "o-" seat poses, which
+  come only with a neighbourhood Sim's own stage.
+- Carrying a baby isn't in (Scene draws from toddler up). Holding a pet (a cat's hug, the toss, a tickle) isn't in
+  yet (see 0.37), nor a pet's face shapes (a pet's head has 15 blend shapes, not read yet). The game has no toddler
+  expressions beyond six idle loops.
 
 - Hands on furniture are ours (see 0.8): where the game holds a hand to the piece, Studio rests it on the Sim's own
   body instead; things held (a bowl, knitting needles) aren't drawn yet.
