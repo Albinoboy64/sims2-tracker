@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.33"
+VERSION = "0.34"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1047,7 +1047,7 @@ def _pose(v):
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
 SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
-            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound", "motion", "photo", "wear", "hood")
+            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound", "motion", "more", "photo", "wear", "hood")
 # (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
@@ -1110,11 +1110,11 @@ def check_scene(s):
                          "age": _text(x.get("age"), 10, "|".join(AGES)),
                          "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid")),
                          "keys": _keys(x.get("keys")), "sound": _sim_sound(x.get("sound")),
-                         "motion": _motion(x.get("motion")), "photo": _text(x.get("photo"), 16, r"[0-9a-f]{16}"), "wear": _wear(x.get("wear")),
+                         "motion": _motion(x.get("motion")), "more": _more(x.get("more"), x.get("motion")), "photo": _text(x.get("photo"), 16, r"[0-9a-f]{16}"), "wear": _wear(x.get("wear")),
                          "hood": _text(x.get("hood"), 200, r"[^\x00-\x1f]*")})   # (0.22: a Sim from another neighbourhood than the scene's)
     if sum(len(x["keys"]) for x in out_sims) > MAX_SCENE_KEYS:
         raise Bad("the scene has too many poses on its timeline")
-    if sum(len(x["motion"]["q"]) + len((x["motion"].get("face") or {}).get("v", [])) for x in out_sims if x["motion"]) > MAX_SCENE_MOTION:
+    if sum(len(m["q"]) + len((m.get("face") or {}).get("v", [])) for x in out_sims for m in ([x["motion"]] if x["motion"] else []) + (x["more"] or [])) > MAX_SCENE_MOTION:
         raise Bad("the scene has too much movement copied from videos")
     cam = _dict(s.get("camera") or {}, CAMERA_KEYS, "camera")
     pan = cam.get("pan", [0, 0])
@@ -1329,6 +1329,16 @@ def _camtrack(v):
     lim = {"yaw": (-100, 100), "zoom": (0.05, 20), "px": (-1000, 1000), "py": (-1000, 1000), "lift": (-100, 100)}
     out = {k: [_num(x, *lim[k]) for x in arr] for k, arr in lists.items()}
     return dict(out, at=_num(v.get("at", 0), 0, 60), fps=fps, pitch=_num(v.get("pitch", 0), -90, 90), name=_text(v.get("name"), 120))
+
+
+def _more(v, first):
+    """(0.34) Movements after a Sim's first, one after another (each joined smoothly to the one before): up to 7, each
+    as a copied movement is, and only with a first."""
+    if v is None or v == []:
+        return None
+    if not isinstance(v, list) or not first or len(v) > 7:
+        raise Bad("the scene's movements one after another aren't what the Studio writes")
+    return [_motion(m) for m in v]
 
 
 def _lighttrack(v):
@@ -1630,7 +1640,9 @@ class Scenes:
             if have:
                 have["guids"] = sorted(set(have["guids"]) | set(guids))
             else:
-                kept.insert(0, {"id": pid, "guids": sorted(set(guids)), "hood": _text(hood, 200, r"[^\x00-\x1f]*"), "made": int(time.time())})
+                sc = entry.get("scene")   # (0.33: Undo keeps the scene it came from)
+                kept.insert(0, {"id": pid, "guids": sorted(set(guids)), "hood": _text(hood, 200, r"[^\x00-\x1f]*"), "made": int(time.time()),
+                                **({"scene": sc} if isinstance(sc, str) and re.fullmatch(r"[0-9a-f]{16}", sc) else {})})
             safefile.write_json(self._kept_path(), kept[:self.MAX_KEPT])
         return {"id": pid}
 
@@ -1959,6 +1971,7 @@ WHATS_NEW = [
               "Videos are recorded as MP4 where your browser can, which every phone and editor plays.",
               "Their babies in 3D, from a couple in Relationships.",
               "A picture kept on a Sim's page opens the scene it came from."]],
+    ["0.34", ["One movement after another: copy another video for a Sim and choose Put this after it; each one flows into the next."]],
 ]
 
 

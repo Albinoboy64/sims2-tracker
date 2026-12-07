@@ -16,6 +16,26 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.34** (the owner's "one dance move after the other with seamless transitions", from the plan's poses, dances
+  and moves):
+  - **One after another:** copying another video for a Sim who already has a movement offers "With movement they
+    already have: Put this after it, joined smoothly / Replace it". Put after, it starts where their last movement
+    ends, facing and standing where that left them (its turn and travel carried on), up to 8 in all (`more` in the
+    scene, each checked as a copied movement is). For its first 0.4 s it eases from the last one's final pose into its
+    own along a cosine S-curve, as the game's own animations crossfade (`moved`, `JOIN`). Moving the first on the
+    timeline moves the rest with it; Remove takes them all.
+  - **Review fixes:** a ninth movement is refused instead of wiping the eight; a chain that would end after 60 s is
+    refused, and moving the first keeps the whole chain within 60 s; several people copied together start after
+    their movements at one shared moment, so they stay in step; the copied camera, lighting and the reference video
+    start with the new movement, not the playhead; a face eases out at a join when the next movement has none.
+  - **Checked:** ATE 2-4 s then JumpStyle 10-12 s: the biggest change in any joint between two screen frames across
+    the join was 7.5 degrees, against up to 22 in the dances themselves: no jump where one clip meets the next.
+  - **0.33's review fixes:** a new Quality now really changes the picture's sharpness (the view is made again), and
+    Auto's step down waits until playing stops instead of stopping it; opening a kept picture's scene offers Back to
+    the last one, shows one message if it can't, and never leaves an empty window; Undo of Remove keeps the picture's
+    scene; Their babies in 3D opens the 3D faces of their possible children; a recording that came out empty says so;
+    MP4 uses H.264 High profile, which takes pictures as big as Studio's.
+
 - **0.33** (the plan's quality bar, and the first of its entry points and export leftovers):
   - **Quality** (View menu): Auto, High (as before), Balanced (a little softer picture) and Light (the screen's own
     pixels, no floor shadows). Auto starts at High and steps down when playing can't keep up (most frames over about

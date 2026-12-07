@@ -438,7 +438,7 @@
     if (!step) return;
     Q.auto = Q.auto === "high" ? "balanced" : "light";
     if (!Q.told) { Q.told = true; toast("Drawing more simply to keep up. Quality is in the View menu."); }
-    render();
+    Q.redo = true;   // (made again once playing stops: doing it now would stop the animation)
   }
   function canvasSize() {
     const box = $("#scStage"), dpr = Math.min(pixelCap(), window.devicePixelRatio || 1);
@@ -458,7 +458,7 @@
     // (step 4) the same picture size: only the Sims and pieces that came, went or changed drawing are added or taken
     // away; the rest stay as they are (no reload, no flicker)
     const want = [...have, ...its];
-    if (S.view && S.viewSize === sz.w + "x" + sz.h && want.length && S.view.addStage) {
+    if (S.view && S.viewSize === sz.w + "x" + sz.h + "@" + sz.px[0] && want.length && S.view.addStage) {   // (0.33: a new sharpness: made again)
       const ids = uids(want);
       S.viewSlots.forEach((id, k) => { if (id && !ids.includes(id)) { S.view.dropStage(k); S.viewSlots[k] = null; } });
       S.actors.forEach(a => { a.slot = undefined; }); S.items.forEach(it => { it.slot = undefined; });
@@ -485,7 +485,7 @@
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt});
     if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture)
-    S.viewSize = sz.w + "x" + sz.h; S.viewSlots = uids([...have, ...its]);
+    S.viewSize = sz.w + "x" + sz.h + "@" + sz.px[0]; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     have.forEach((a, k) => { a.slot = k; });
     its.forEach((it, k) => { it.slot = have.length + k; });
@@ -1166,6 +1166,7 @@
     if (was.rec && was.rec.state !== "inactive") { try { was.rec.stop(); } catch {} }
     for (const a of was.who) { a.shown = null; posed(a); express(a); }
     if (was.timeline) { S.playCam = null; scrub(S.time); sideAndTop(); }
+    if (Q.redo) { Q.redo = false; setTimeout(() => { if (S.open && !S.playing) render(); }, 0); }   // (0.33: Auto's simpler drawing, now)
   }
   async function playPair(key) {
     const [i, j] = selSims();
@@ -1954,6 +1955,7 @@
       const rec = new MediaRecorder(src.captureStream(30), {mimeType: rt.mime});
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       rec.onstop = () => {
+        if (!chunks.length) { S.err = "Couldn't record a video: the browser stopped the recording. Try again."; sideAndTop(); onDone?.(); return; }   // (0.33)
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob(chunks, {type: rt.type}));
         a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} video.${rt.ext}`;
@@ -3863,8 +3865,26 @@
     + (r.unseenArms >= 0.05 ? ` An arm was out of view in ${Math.round(r.unseenArms * 100)}% of it and is held as last seen.` : "");
   // a Sim as their copied movement has them at this moment of the timeline (before it starts: as posed; after it
   // ends: its last frame). sk is a copy, changed in place.
+  // (0.34) a Sim's movements, one after another: the first, then the more after it. Each starts where the last ended;
+  // for its first JOIN seconds it eases from the last one's final pose into its own, along the game's own cosine
+  // S-curve (its animation crossfade), so one move flows into the next.
+  const JOIN = 0.4;
+  const copiedMoves = r => [r?.motion, ...(r?.more || [])].filter(Boolean);
+  const moveEnd = m => m.at + (m.lift.length - 1) / m.fps;
   function moved(a, sk, at) {
-    const m = a.rec.motion;
+    const list = copiedMoves(a.rec);
+    if (!list.length || !sk || at < list[0].at) return sk;
+    let k = list.length - 1;
+    while (k > 0 && at < list[k].at) k--;
+    if (k > 0 && at - list[k].at < JOIN) {   // (the join: from the last one's final pose into this one)
+      const A = movedOne(list[k - 1], M.copySk(sk), at), B = movedOne(list[k], M.copySk(sk), at), w = 0.5 - 0.5 * Math.cos(Math.PI * (at - list[k].at) / JOIN);
+      for (let i = 0; i < sk.q.length; i++) { sk.q[i] = M.slerp(A.q[i], B.q[i], w); const s = Math.hypot(...sk.q[i]) || 1; sk.q[i] = sk.q[i].map(c => c / s); }
+      for (let i = 0; i < sk.t.length; i++) sk.t[i] = A.t[i].map((c, j) => c + (B.t[i][j] - c) * w);
+      return sk;
+    }
+    return movedOne(list[k], sk, at);
+  }
+  function movedOne(m, sk, at) {
     if (!m || !sk || at < m.at) return sk;
     const n = m.lift.length, f = Math.min(n - 1, (at - m.at) * m.fps), f0 = Math.floor(f), f1 = Math.min(n - 1, f0 + 1), w = f - f0, B = m.bones.length;
     // (0.30) a smooth curve through the frames (Catmull-Rom, through each frame and the ones either side), not a
@@ -3895,7 +3915,11 @@
   }
   // (0.28) the face copied with a movement at this moment, or null
   function movedFace(a, at) {
-    const m = a.rec.motion, F = m?.face;
+    const list = copiedMoves(a.rec);
+    let seg = list.length - 1;
+    while (seg > 0 && at < list[seg].at) seg--;
+    while (seg > 0 && !list[seg].face && at - list[seg].at < JOIN) seg--;   // (0.34: no face in the next one: the last face eases out with the join)
+    const m = list[seg], F = m?.face;
     if (!F || at < m.at) return null;
     const n = m.lift.length, f = Math.min(n - 1, (at - m.at) * m.fps), f0 = Math.floor(f), f1 = Math.min(n - 1, f0 + 1), w = f - f0, k = F.names.length, out = {};
     F.names.forEach((nm, j) => { out[nm] = (F.v[f0 * k + j] + (F.v[f1 * k + j] - F.v[f0 * k + j]) * w) / 1000; });
@@ -3920,6 +3944,7 @@
   function motionHtml(a, r, dis) {
     const m = r.motion, first = esc(a.sim?.first || r.name || "this Sim");
     return (m ? `<p class="sc-snd">${esc(m.name || "Copied from a video")}, ${((m.lift.length - 1) / m.fps).toFixed(1)} s</p>`
+        + ((r.more || []).length ? `<p class="hint">Then ${r.more.length === 1 ? "1 more movement" : r.more.length + " more movements"}, each joined smoothly to the one before (${(copiedMoves(r).reduce((t, x) => Math.max(t, moveEnd(x)), 0) - m.at).toFixed(1)} s in all).</p>` : "")
         + field("Starts at (seconds)", `<input type="number" id="scMvAt" min="0" max="60" step="0.1" value="${m.at}"${dis ? " disabled" : ""}>`)
       : `<p class="hint">Copy how someone moves in a video onto ${first}.</p>`)
       + `<div class="sc-tools"><button type="button" class="btn small" id="scMvOpen"${dis ? " disabled" : ""}>${m ? "Another video…" : "Copy movement from a video…"}</button>`
@@ -4231,7 +4256,8 @@
           + (given ? `<p class="hint">Fitted by the capture helper.</p>` : `<label class="sc-check"><input type="checkbox" id="scMvCam"> Copy the camera's moves too (zoom, framing)</label>`)
           + (given ? "" : field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${orbitGuess ? " selected" : ""}>The camera goes round them</option></select>`))
           + (orbitGuess ? `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
-          + field("Starts at (seconds on the timeline)", `<input type="number" id="scMvStart" min="0" max="59" step="0.1" value="${(Math.round(S.time * 10) / 10).toFixed(1)}">`))
+          + field("Starts at (seconds on the timeline)", `<input type="number" id="scMvStart" min="0" max="59" step="0.1" value="${(Math.round(S.time * 10) / 10).toFixed(1)}">`)
+          + (people().some(([, a]) => a.rec.motion) ? field("With movement they already have", `<select id="scMvAfter"><option value="1">Put this after it, joined smoothly</option><option value="">Replace it</option></select>`) : ""))
           // (0.29) the backup when the numbers still jump from one person to another: swapped from where it happens
           + (tracks.length > 1 && !isPhoto ? `<div class="sc-mvrow sc-swaprow">${field("Swap", `<select id="scSwA">${tracks.map((_, k) => `<option value="${k}">Person ${k + 1}</option>`).join("")}</select>`)}${field("with", `<select id="scSwB">${tracks.map((_, k) => `<option value="${k}"${k === 1 ? " selected" : ""}>Person ${k + 1}</option>`).join("")}</select>`)}<button type="button" class="btn small" id="scSwap">Swap from here</button></div>`
             + hintMore("If a number jumps from one person to another, stop the video where it happens and swap them.", "The swap runs from that moment to the next cut, or to the end. Swap the same two again to put it back.") : "")
@@ -4340,7 +4366,7 @@
         if (!picks.length) return toast("Choose which Sim copies each person.", true);
         if (new Set(picks.map(p => p[1])).size !== picks.length) return toast("Each Sim can copy one person.", true);
         const dur = (n - 1) / MOTION_FPS, feet = !!body.querySelector("#scMvFeet")?.checked;
-        const at = Math.max(0, Math.min(60 - dur, Math.round((+body.querySelector("#scMvStart")?.value || 0) * 10) / 10)), len = LENGTHS.find(x => x >= at + dur) || LENGTHS[LENGTHS.length - 1];
+        const at0 = Math.max(0, Math.min(60 - dur, Math.round((+body.querySelector("#scMvStart")?.value || 0) * 10) / 10));
         // (0.28) the closer pass for hands and the face, person by person, with its progress shown
         const wantHands = !!body.querySelector("#scMvHands")?.checked, wantFace = !!body.querySelector("#scMvFace")?.checked;
         const game = !!body.querySelector("#scMvGame")?.checked, copyLight = !!body.querySelector("#scMvLight")?.checked;
@@ -4362,14 +4388,35 @@
           } finally { if (ub) ub.disabled = false; if (vid && !isPhoto) vid.controls = true; if (prog) prog.textContent = ""; }
           if (job.off || !mine()) return;
         }
-        const made = picks.map(([k, j]) => { const {report, ...mo} = motionFrom(act(j), cleanTrack(tracks[k]), feet, true, false, details.get(k) || null, null, game ? "game" : ""); return [j, {...mo, at, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]; });   // (the report stays in the page, not in the scene)
+        const made = picks.map(([k, j]) => { const {report, ...mo} = motionFrom(act(j), cleanTrack(tracks[k]), feet, true, false, details.get(k) || null, null, game ? "game" : ""); return [j, {...mo, at: at0, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]; });   // (the report stays in the page, not in the scene)
         // (0.28) the scene's limit on copied movement (as the tracker checks it when saving: MAX_SCENE_MOTION), checked
         // now rather than when the scene saves; fingers and the face make each copy bigger
         const size = mo => mo ? mo.q.length + (mo.face ? mo.face.v.length : 0) : 0, mine2 = new Set(made.map(([j]) => j));
         if (isPhoto) return usePose(made, picks, lightT);
-        if (S.actors.reduce((t, a, j) => t + (mine2.has(j) ? 0 : size(a.rec.motion)), 0) + made.reduce((t, [, mo]) => t + size(mo), 0) > MAX_SCENE_MOTION) {
+        const keepOld = !!body.querySelector("#scMvAfter")?.value;   // (0.34: after their movement, it's kept too)
+        if (S.actors.reduce((t, a, j) => t + (mine2.has(j) && !keepOld ? 0 : copiedMoves(a.rec).reduce((u, m) => u + size(m), 0)), 0) + made.reduce((t, [, mo]) => t + size(mo), 0) > MAX_SCENE_MOTION) {
           toast("Couldn't use this movement: the scene would hold too much copied movement. Use a shorter part, fewer people or untick hands and face, then try again.", true);
           return;
+        }
+        // (0.34) after what they have: every pick starts at the same moment (the latest end among them, so people
+        // copied together stay in step), each carrying on from where their own last movement left them
+        let at = at0;
+        if (keepOld) {
+          const chains = made.map(([j]) => copiedMoves(simRec(j)));
+          if (chains.some(c => c.length >= 8)) { toast("Couldn't put this after it: a Sim can have up to 8 movements. Try Replace it.", true); return; }
+          const start = Math.max(0, ...chains.filter(c => c.length).map(c => moveEnd(c.at(-1))));
+          if (start + dur > 60.001) { toast("Couldn't put this after it: it would end after 60 seconds, the timeline's longest. Use a shorter part, or Replace it.", true); return; }
+          at = Math.round(start * 100) / 100;
+          made.forEach(([j, m], q) => {
+            m.at = at;
+            const have = chains[q];
+            if (!have.length) return;   // (no movement yet: this is their first, at the shared start)
+            const last = have.at(-1), n = last.lift.length, T = last.turn[n - 1] / 1000, X = last.x?.[n - 1] || 0, Y = last.y?.[n - 1] || 0, c = Math.cos(T), s2 = Math.sin(T);
+            m.turn = m.turn.map(v => Math.max(-63000, Math.min(63000, Math.round(v + T * 1000))));
+            const xs = m.x || m.lift.map(() => 0), ys = m.y || m.lift.map(() => 0);
+            if (X || Y || m.x) { m.x = xs.map((v, f) => Math.max(-100000, Math.min(100000, Math.round(X + c * v - s2 * ys[f])))); m.y = ys.map((v, f) => Math.max(-100000, Math.min(100000, Math.round(Y + s2 * v + c * ys[f])))); }
+            m.after = true;
+          });
         }
         // (0.20) the camera copied from the framing of the person this was opened for (else the first chosen); when the
         // camera goes round them, their turning is the camera's and the others turn by what's left of theirs
@@ -4384,15 +4431,20 @@
         }
         MV.used = true;
         S.refVideo && S.refVideo.url !== MV.url && URL.revokeObjectURL(S.refVideo.url);
-        S.refVideo = {url: MV.url, from, speed: step * MOTION_FPS, who: made.map(([j]) => S.scene.sims[j].guid)};
+        S.refVideo = {url: MV.url, from, at, speed: step * MOTION_FPS, who: made.map(([j]) => S.scene.sims[j].guid)};   // (0.34: at, where this video's movement starts)
         closeDialog();
         const where = layoutFrom(picks);
+        const lastEnd = Math.max(at + dur, ...made.map(([, m]) => moveEnd(m)));
         await change(["bg", ...made.map(([j]) => "s" + j)], () => {
-          for (const [j, m] of made) simRec(j).motion = m;
+          for (const [j, m] of made) {
+            const {after: was, ...mm} = m;
+            if (was) simRec(j).more = [...(simRec(j).more || []), mm];
+            else { simRec(j).motion = mm; delete simRec(j).more; }
+          }
+          if (tl().len < lastEnd) tl().len = LENGTHS.find(x => x >= lastEnd) || 60;
           for (const [j, pl] of where) Object.assign(simRec(j).place, pl);   // (0.31: placed as they stood)
           if (lightT) { S.scene.lighttrack = {at, fps: MOTION_FPS, v: lightT.flat()}; S.scene.light = "copied"; }   // (0.32: lit as the video is, as it changes)
           if (camtrack) S.scene.camtrack = camtrack;
-          if (tl().len < at + dur) tl().len = len;
         });
         S.anim = true; S.time = at; scrub(at); sideAndTop(); onResize();
         toast(made.length > 1 ? "Their movement is on the timeline" : "The movement is on the timeline");
@@ -4433,7 +4485,7 @@
     });
   }
   // (the video beside the Sim while the timeline plays, when it was copied in this visit)
-  const refMotion = me => me.who.find(a => S.refVideo?.who.includes(a.rec.guid) && a.rec.motion)?.rec.motion;
+  const refMotion = me => { const m = me.who.find(a => S.refVideo?.who.includes(a.rec.guid) && a.rec.motion)?.rec.motion; return m && S.refVideo?.at !== undefined ? {...m, at: S.refVideo.at} : m; };   // (0.34: where its own movement starts)
   function refVideoStart(me, at) {
     const R = S.refVideo, st = $("#scStage"), m = refMotion(me);
     if (!R || !st || !m) return;
@@ -4555,6 +4607,7 @@
         const rec = new MediaRecorder(stream, {mimeType: rt.mime});
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         rec.onstop = () => {
+          if (!chunks.length) { S.err = "Couldn't record a video: the browser stopped the recording. Try again."; sideAndTop(); return; }   // (0.33)
           const a = document.createElement("a");
           a.href = URL.createObjectURL(new Blob(chunks, {type: rt.type}));
           a.download = `${(sceneTitle() || "Scene").replace(/[^\p{L}\p{N} .'-]/gu, "")} animation.${rt.ext}`;
@@ -4617,8 +4670,8 @@
   // (0.34) the kind of video a recording is made as: MP4 (H.264, with AAC for sound) where the browser can make one,
   // as every phone, editor and website plays it; else WebM as before
   function recType(voiced) {
-    const tries = voiced ? [["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "mp4"], ["video/mp4", "mp4"], ["video/webm;codecs=vp9,opus", "webm"], ["video/webm;codecs=vp8,opus", "webm"]]
-                         : [["video/mp4;codecs=avc1.42E01E", "mp4"], ["video/mp4", "mp4"], ["video/webm;codecs=vp9", "webm"]];
+    const tries = voiced ? [["video/mp4;codecs=avc1.640033,mp4a.40.2", "mp4"], ["video/mp4", "mp4"], ["video/webm;codecs=vp9,opus", "webm"], ["video/webm;codecs=vp8,opus", "webm"]]
+                         : [["video/mp4;codecs=avc1.640033", "mp4"], ["video/mp4", "mp4"], ["video/webm;codecs=vp9", "webm"]];   // (High profile, level 5.1: pictures as big as Studio's)
     const got = tries.find(([m]) => MediaRecorder.isTypeSupported(m)) || ["video/webm", "webm"];
     return {mime: got[0], ext: got[1], type: got[1] === "mp4" ? "video/mp4" : "video/webm"};
   }
@@ -5282,7 +5335,7 @@
         scMvOpen: () => motionDialog(selSims()[0]),
         scWard: () => wardrobeDialog(selSims()[0]),
         scPhEdit: async () => { const r = simRec(selSims()[0]), ps = (await photoSims()).find(x => x.id === r?.photo); if (ps) photoDialog(ps); else toast("Couldn't open that photo Sim: it isn't there any more. Try again.", true); },
-        scMvOff: async () => { const i = selSims()[0]; MOTION_REPORTS.delete(simRec(i)?.guid || ""); await change(["s" + i], () => { simRec(i).motion = null; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
+        scMvOff: async () => { const i = selSims()[0]; MOTION_REPORTS.delete(simRec(i)?.guid || ""); await change(["s" + i], () => { simRec(i).motion = null; delete simRec(i).more; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
         scSndOff: () => { hush(); setSound(selSims()[0], null); },
         scSndHear: () => { const s = simRec(selSims()[0])?.sound; if (s) hear(s.src, t.closest("button")); },
         scTRec: () => playTimeline(true),
@@ -5408,9 +5461,10 @@
       if (t.id === "scMvAt") {
         const i = si[0], m = simRec(i)?.motion;
         if (!m) return;
-        const dur = (m.lift.length - 1) / m.fps, at = Math.max(0, Math.min(60 - dur, Math.round((+t.value || 0) * 10) / 10));
+        const span = Math.max(...copiedMoves(simRec(i)).map(moveEnd)) - m.at, dur = span, at = Math.max(0, Math.min(60 - span, Math.round((+t.value || 0) * 10) / 10));   // (0.34: all its movements within 60 s)
         await change(["s" + i, "bg"], () => {
           simRec(i).motion = {...m, at};
+          if (simRec(i).more) simRec(i).more = simRec(i).more.map(x => ({...x, at: Math.round((x.at + at - m.at) * 100) / 100}));   // (0.34: the ones after it move with it)
           // (a camera copied with this movement keeps in step with it)
           const T = S.scene.camtrack;
           if (T && Math.abs(T.at - m.at) < 1e-6) S.scene.camtrack = {...T, at: Math.max(0, Math.min(60, at))};
@@ -5675,9 +5729,14 @@
       let got = null;
       try { got = await api(`/api/studio/scene?id=${encodeURIComponent(opts.scene)}`); } catch (e) { got = {error: e.message}; }
       if (!S.open) return;
-      if (got?.scene && await openDoc(got.scene, opts.scene)) return;
-      toast(`Couldn't open that picture's scene: ${lc(got?.error || "it isn't saved any more").replace(/\.$/, "")}. Try again.`, true);
-      if (!S.scene) await openDoc(blank());
+      const prev = S.scene && (S.scene.sims.length || S.scene.items.length) && S.id !== opts.scene ? {doc: sceneDoc(), id: S.id} : null;
+      if (got?.scene && await openDoc(got.scene, opts.scene)) {
+        if (prev) toast("Opened the picture's scene.", false, 0, {action: {label: "Back to the last one", run: () => openDoc(prev.doc, prev.id)}});
+        return;
+      }
+      if (!got?.scene) toast(`Couldn't open that picture's scene: ${lc(got?.error || "it isn't saved any more").replace(/\.$/, "")}. Try again.`, true);
+      if (S.scene?.hood === current) { shell(); S.viewKey = ""; return refresh(); }
+      await openDoc(blank());
       return;
     }
     if (opts.guids?.length) {   // from Faces, a Sim's page or a household: a new scene with them

@@ -628,6 +628,18 @@ class SceneFiles(TempCase):
                 sc2["sims"][0]["motion"] = bad
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
+        # (0.34) movements one after another: up to 7 after the first, each checked as the first is, only with a first
+        seq = a_scene()
+        seq["sims"][0]["motion"] = m
+        seq["sims"][0]["more"] = [dict(m, at=3), dict(m, at=6)]
+        self.assertEqual(len(studio.check_scene(seq)["sims"][0]["more"]), 2)
+        for bad_motion, bad_more in ((None, [m]), (m, [m] * 8), (m, [dict(m, q=[1])]), (m, {"a": 1})):
+            with self.subTest(more=str(bad_more)[:30]):
+                sc3 = a_scene()
+                sc3["sims"][0]["motion"] = bad_motion
+                sc3["sims"][0]["more"] = bad_more
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc3)
         many = a_scene()   # (too much copied movement in one scene)
         big = dict(m, bones=["b%d" % k for k in range(32)], lift=[0] * 450, turn=[0] * 450, q=[0, 0, 0, 10000] * 32 * 450)
         many["sims"] = [dict(many["sims"][0], guid="0000a%03x" % n, motion=big) for n in range(8)]
