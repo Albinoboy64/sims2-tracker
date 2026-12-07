@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.29"
+VERSION = "0.30"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1926,6 +1926,11 @@ WHATS_NEW = [
               "Cuts in an edited video are found as soon as it opens, and can be added or taken away; each shot is followed on its own.",
               "Finding the people can carry on in the background while you work.",
               "Arms and legs out of the picture stay as they were last seen instead of flailing."]],
+    ["0.30", ["Sims' eyes move the way the game moves them: they follow a copied face's gaze and look at what the Sim looks at.",
+              "Copied heads nod and turn as the person's do, and with the face copied they follow the face exactly.",
+              "Copy movement takes a photo too: each Sim takes the pose of the person you choose.",
+              "Move like a Sims 2 animation: an option that copies a dance pose to pose, as the game's own animations move.",
+              "Copied movement plays back more smoothly, and a blurry start no longer turns the Sim sideways."]],
 ]
 
 

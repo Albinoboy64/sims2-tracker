@@ -38,8 +38,19 @@ void main() {
   const GHOST_ALPHA = 0.55;   // how see-through a ghost is (ours)
   const FS = `#version 300 es
 precision mediump float; uniform sampler2D tex; uniform float cut; uniform float blend; uniform vec4 ghost; in vec2 vt; in vec3 vc; out vec4 o;
+uniform sampler2D eyeTex; uniform sampler2D topTex; uniform int eyes; uniform vec2 eyeOff;
 void main() {
   vec4 c = texture(tex, vt);
+  // (0.30) where the eyes look, the game's way: its face material's "eyedirection" slides the eye texture inside
+  // the eye openings (Code.c:1390049, a two-number texture shift like "alphaTrans", 518090). tex is then the skin
+  // alone, eyeTex the eye layer (its own see-through shows where the openings are, so they stay put while the iris
+  // and white slide) and topTex everything painted over the eyes (make-up, brows), laid on last.
+  if (eyes == 1) {
+    vec4 m = texture(eyeTex, vt), e = texture(eyeTex, vt + eyeOff), t = texture(topTex, vt);
+    vec3 ec = mix(m.rgb, e.rgb, e.a);
+    c = vec4(mix(c.rgb, ec, m.a), 1.0);
+    c.rgb = mix(c.rgb, t.rgb, t.a);
+  }
   if (cut > 0.0 && c.a < cut) discard;
   o = vec4(min(2.0 * c.rgb * vc, vec3(1.0)), blend > 0.5 ? c.a : 1.0);
   // (G3) a ghost: the Sim's own shading, washed in their ghost colour and see-through (ghost.a); ours, from how
@@ -126,7 +137,7 @@ void main() {
     const shadows = new Map();   // actor: {tex: [a, b], fbo: [a, b], half, dirty}
     const setup = () => {
       prog = program(VS, FS);
-      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost"].map(k => [k, gl.getUniformLocation(prog, k)]));
+      loc = Object.fromEntries(["frame", "rot", "cut", "place", "pan", "blend", "dist", "L", "K", "gain", "tex", "skinned", "B", "H", "ghost", "eyeTex", "topTex", "eyes", "eyeOff"].map(k => [k, gl.getUniformLocation(prog, k)]));
       Object.assign(loc, {p: gl.getAttribLocation(prog, "p"), t: gl.getAttribLocation(prog, "t"), n: gl.getAttribLocation(prog, "n"),
                           bi: gl.getAttribLocation(prog, "bi"), bw: gl.getAttribLocation(prog, "bw")});
       bgProg = program(BG_VS, BG_FS);
@@ -254,8 +265,8 @@ void main() {
     };
     setLights(null);
     let closed = false, deadTimer = 0, waiting = 0;
-    const upload = (part, src) => {
-      part.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part.tex);
+    const upload = (part, src, slot = "tex") => {
+      part[slot] = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, part[slot]);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, src.w, src.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, src.rgba);
       const wrap = part.kind === "hair" ? gl.REPEAT : gl.CLAMP_TO_EDGE;
@@ -265,7 +276,43 @@ void main() {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       const an = gl.getExtension("EXT_texture_filter_anisotropic");
       if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-      if (!closed) view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
+      if (!closed && slot === "tex") view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
+    };
+    // (0.30) a face's eye layer: the one named as the game names eye textures (…face-eye-…, or a custom eye), not
+    // brows. Its openings' size, from where it's painted, sets how far the eyes can slide.
+    const eyeLayer = list => list.findIndex(id => /(^|[-_])eye([-_]|s?$)/i.test(String(id).replace(/^t-/, "")) && !/brow|lash|liner|shadow/i.test(id));
+    const eyeSpan = img => {
+      let x0 = img.w, x1 = -1, y0 = img.h, y1 = -1;
+      for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) if (img.rgba[4 * (y * img.w + x) + 3] > 128) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      return x1 < 0 ? null : {w: (x1 - x0 + 1) / img.w / 2, h: (y1 - y0 + 1) / img.h};   // (each eye about half the painted width)
+    };
+    // which way the eye texture has to slide for a look to the Sim's left and up, from the face's own triangles under
+    // the eyes: how its points move as the texture's two directions do (the openings are painted at a slant, so a
+    // slide straight across the picture moves the eye diagonally on the face). The look travels about a fifth of an
+    // opening's width across and a sixth up and down, as far as an iris goes before it reaches the lids.
+    const eyeAxes = (part, img, span) => {
+      const P = part.pos, T = part.uv, I = part.tri, du = [0, 0, 0], dv = [0, 0, 0];
+      let n = 0;
+      for (let k = 0; k + 2 < I.length; k += 3) {
+        const [a, b, c] = [I[k], I[k + 1], I[k + 2]], u = (T[2 * a] + T[2 * b] + T[2 * c]) / 3, v = (T[2 * a + 1] + T[2 * b + 1] + T[2 * c + 1]) / 3;
+        const x = Math.floor(u * img.w), y = Math.floor(v * img.h);
+        if (x < 0 || y < 0 || x >= img.w || y >= img.h || img.rgba[4 * (y * img.w + x) + 3] < 128) continue;
+        const u1 = T[2 * b] - T[2 * a], v1 = T[2 * b + 1] - T[2 * a + 1], u2 = T[2 * c] - T[2 * a], v2 = T[2 * c + 1] - T[2 * a + 1], det = u1 * v2 - u2 * v1;
+        if (Math.abs(det) < 1e-12) continue;
+        for (let q = 0; q < 3; q++) {
+          const e1 = P[3 * b + q] - P[3 * a + q], e2 = P[3 * c + q] - P[3 * a + q];
+          du[q] += (e1 * v2 - e2 * v1) / det; dv[q] += (e2 * u1 - e1 * u2) / det;
+        }
+        n++;
+      }
+      if (n < 4) return null;
+      for (let q = 0; q < 3; q++) { du[q] /= n; dv[q] /= n; }
+      const dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+      const a11 = dot(du, du), a12 = dot(du, dv), a22 = dot(dv, dv), det = a11 * a22 - a12 * a12;
+      if (det < 1e-18) return null;
+      const width = span.w * Math.sqrt(a11);   // (an opening's width on the face)
+      const toUV = d => { const b1 = dot(du, d), b2 = dot(dv, d); return [-(a22 * b1 - a12 * b2) / det, -(a11 * b2 - a12 * b1) / det]; };   // (minus: sliding where it's read moves the picture the other way)
+      return {left: toUV([-0.2 * width, 0, 0]), up: toUV([0, 0, 0.16 * width])};
     };
     const texFor = (part, ids) => {
       if (ids?.coat) {
@@ -282,6 +329,18 @@ void main() {
         if (part.kind === "hair") imgs = imgs.filter(Boolean);
         if (!imgs[0] || gl.isContextLost() || closed) return;
         if (imgs.length === 1) return upload(part, imgs[0]);
+        const ei = part.kind === "face" ? eyeLayer(list) : -1;
+        if (ei > 0 && imgs[ei]) {   // (0.30: the eyes on their own, so they can look about)
+          const span = eyeSpan(imgs[ei]), over = imgs.slice(ei + 1).filter(Boolean);
+          const axes = span && eyeAxes(part, imgs[ei], span);
+          if (axes) {
+            const w = imgs[0].w, h = imgs[0].h, clear = {w, h, rgba: new Uint8Array(w * h * 4)};
+            upload(part, imgs[ei], "eyeTex");
+            upload(part, over.length ? f3dLayers([clear, ...over]) : clear, "topTex");
+            part.eyeSpan = span; part.eyeAxes = axes; part.eyeOff ||= [0, 0];
+            return upload(part, f3dLayers(imgs.slice(0, ei).filter(Boolean)));
+          }
+        }
         if (part.kind === "hair") {
           const w = Math.max(...imgs.map(m => m?.w || 0)), h = Math.max(...imgs.map(m => m?.h || 0));
           imgs = [{w, h, rgba: new Uint8Array(w * h * 4)}, ...imgs];
@@ -462,7 +521,7 @@ void main() {
     };
     // (step 4) one Sim or piece added, taken away or swapped without making the rest again: its own parts, textures
     // and blend shapes only; the framing stays as it was (the camera is the player's)
-    const freeParts = list => { if (gl.isContextLost()) return; for (const pt of list) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); if (pt.tex) gl.deleteTexture(pt.tex); } };
+    const freeParts = list => { if (gl.isContextLost()) return; for (const pt of list) { for (const b of [pt.p, pt.t, pt.n, pt.i, pt.bi, pt.bw]) if (b) gl.deleteBuffer(b); for (const t of [pt.tex, pt.eyeTex, pt.topTex]) if (t) gl.deleteTexture(t); } };
     const addStage = (stg, place, k = count) => {
       const got = partsOf(stg, k);
       parts.push(...got); order();
@@ -479,7 +538,13 @@ void main() {
       freeParts(gone);
     };
     const swapStage = (k, stg, place) => { dropStage(k); addStage(stg, place, k); };
-    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, express, project, unproject, placed, places, webgl2: true,
+    // (0.30) where an actor's eyes look: x towards the Sim's own left, y up, each -1 to 1 (the furthest the iris goes
+    // inside its opening, eyeAxes)
+    const gaze = (actor, x = 0, y = 0) => {
+      const cl = v => Math.max(-1, Math.min(1, +v || 0));
+      for (const pt of parts) if (pt.actor === actor && pt.eyeAxes) { const L = pt.eyeAxes.left, U = pt.eyeAxes.up; pt.eyeOff = [cl(x) * L[0] + cl(y) * U[0], cl(x) * L[1] + cl(y) * U[1]]; }
+    };
+    const view = {yaw: 0, tilt: 0, zoom: 1, lift: 0, pan: [0, 0], range, gl, poseActor, express, gaze, project, unproject, placed, places, webgl2: true,
       addStage, dropStage, swapStage,
       frame: {s, cx, cz}, setLights, gpuSkin: gpu,
       draw(yaw, tilt = 0, zoom = 1, lift = 0, pan = view.pan) {
@@ -498,6 +563,13 @@ void main() {
           const pl = places[pt.actor] || {x: 0, y: 0, turn: 0};
           gl.uniform4f(loc.place, pl.x || 0, pl.y || 0, Math.cos(pl.turn || 0), Math.sin(pl.turn || 0));
           gl.bindTexture(gl.TEXTURE_2D, pt.tex);
+          if (pt.eyeTex && pt.topTex) {
+            gl.uniform1i(loc.eyes, 1);
+            gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pt.eyeTex); gl.uniform1i(loc.eyeTex, 1);
+            gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, pt.topTex); gl.uniform1i(loc.topTex, 2);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.uniform2f(loc.eyeOff, pt.eyeOff[0], pt.eyeOff[1]);
+          } else gl.uniform1i(loc.eyes, 0);
           gl.uniform1f(loc.gain, pt.light);
           for (const [a, b, size] of [[loc.p, pt.p, 3], [loc.t, pt.t, 2], [loc.n, pt.n, 3]]) {
             gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0);
@@ -578,7 +650,7 @@ void main() {
       clearTimeout(deadTimer);
       if (closed) return;
       setup();
-      for (const pt of parts) { toCard(pt); pt.tex = null; }
+      for (const pt of parts) { toCard(pt); pt.tex = pt.eyeTex = pt.topTex = null; pt.eyeAxes = null; }   // (0.30: the eye layers too, made again with the face's)
       textures();
       view.draw(view.yaw, view.tilt, view.zoom, view.lift, view.pan);
       view.onRestore?.();

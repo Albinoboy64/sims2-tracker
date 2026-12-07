@@ -405,7 +405,13 @@
     return out;
   }
   const chestOf = P => frameOf(sub(mid(P[MPP.lsh], P[MPP.rsh]), mid(P[MPP.lhip], P[MPP.rhip])), sub(P[MPP.rsh], P[MPP.lsh]));
-  const headOf = P => frameOf(sub(mid(P[MPP.lear], P[MPP.rear]), mid(P[MPP.lsh], P[MPP.rsh])), sub(P[MPP.rear], P[MPP.lear]));
+  // (0.30) the head's turn from the ears and the nose: across from ear to ear, ahead from between the ears to the nose.
+  // Before, "up" was from the shoulders to the ears, which hardly moves when someone nods, so nods weren't copied.
+  const headOf = P => {
+    const right = sub(P[MPP.rear], P[MPP.lear]), ahead = sub(P[MPP.nose], mid(P[MPP.lear], P[MPP.rear]));
+    const up = cross(right, ahead);
+    return len(up) > 1e-6 ? frameOf(up, right) : frameOf(sub(mid(P[MPP.lear], P[MPP.rear]), mid(P[MPP.lsh], P[MPP.rsh])), right);
+  };
   // the head's usual turn against the chest over a whole clip (its average): the head moves from this, so a person who
   // holds their head a little forward doesn't give the Sim a bowed head
   function headRest(frames) {
@@ -495,6 +501,33 @@
     return a.map((c, i) => k0 * c + k1 * b[i]);
   };
   const near = (a, b, e = 1e-6) => (Array.isArray(a) ? a.every((c, i) => Math.abs(c - b[i]) < e) : Math.abs(a - b) < e);
+  // (0.30) "move like a Sims 2 animation": the game's own animations go pose to pose, each move easing out of one
+  // pose and into the next, where a person's movement is full of small shakes and drifts. seq: each frame's turns of
+  // one bone ([x, y, z, w]); speed: each frame's total movement (all the bones it's done for). The poses kept are where
+  // the movement slows to a stop (its lowest points), at least minGap frames apart and at most maxGap, with the first
+  // and last; between two, the bone eases from one to the other (smoothstep). Gives the frames the poses are at.
+  function keyPoses(speed, minGap = 3, maxGap = 12) {
+    const n = speed.length, keys = [0];
+    for (let f = 1; f < n - 1; f++) {
+      const last = keys[keys.length - 1];
+      if (f - last >= maxGap) { keys.push(f); continue; }
+      if (f - last >= minGap && speed[f] <= speed[f - 1] && speed[f] <= speed[f + 1]) keys.push(f);
+    }
+    if (n > 1 && keys[keys.length - 1] !== n - 1) {
+      if (n - 1 - keys[keys.length - 1] < minGap && keys.length > 1) keys[keys.length - 1] = n - 1; else keys.push(n - 1);
+    }
+    return keys;
+  }
+  function easeBetween(seq, keys) {
+    const out = seq.map(q => q.slice());
+    for (let k = 0; k + 1 < keys.length; k++) {
+      const a = keys[k], b = keys[k + 1];
+      for (let f = a + 1; f < b; f++) { const t = (f - a) / (b - a); out[f] = qnorm(slerp(seq[a], seq[b], t * t * (3 - 2 * t))); }
+    }
+    return out;
+  }
+  // a turn made bigger (by k, 1.12 = 12% more) away from where the bone rests
+  const exaggerate = (q, rest, k) => qnorm(slerp(rest, q, k));
   function check() {
     const bad = [];
     const t = (ok, what) => { if (!ok) bad.push(what); };
@@ -652,6 +685,17 @@
       t(fixed.every((f, n) => n === 0 || Math.abs(moved(n) - moved(n - 1)) < 0.12), "the change is eased in, not jumped to");
       t(fixed[0].every((v, i) => near(v, stand()[i], 1e-12)), "a limb seen at full length isn't touched");
     }
+    // (0.30) pose to pose: the stops in a movement are kept as poses, and the bone eases between them
+    {
+      const sp = [5, 4, 1, 3, 6, 6, 2, 0.5, 4, 5, 5, 1, 3];
+      const keys = keyPoses(sp);
+      t(keys[0] === 0 && keys[keys.length - 1] === sp.length - 1 && keys.includes(7) && keys.every((k, i) => !i || k - keys[i - 1] >= 3), "the stops are kept as poses, three frames apart at least (" + keys + ")");
+      const qa = axisQ([0, 0, 1], 0), qb = axisQ([0, 0, 1], 90 * deg), seq = Array.from({length: 5}, (_, f) => axisQ([0, 0, 1], (f % 2 ? 60 : 20) * deg));
+      seq[0] = qa; seq[4] = qb;
+      const e = easeBetween(seq, [0, 4]);
+      t(near(e[0], qa, 1e-9) && near(e[4], qb, 1e-9) && near(e[2], qnorm(slerp(qa, qb, 0.5)), 1e-9), "eased between the poses, the shakes between them gone");
+      t(Math.abs(angleOfQ(exaggerate(axisQ([1, 0, 0], 50 * deg), [0, 0, 0, 1], 1.2)) - 60 * deg) < 1e-6, "a turn made a fifth bigger");
+    }
     t(bodyHits(man) === 0, "arms by the sides pass through nothing");
     // the best fit never mirrors, and stays exact for flat points; points in a line give no fit
     const flat = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0.5, 2, 0]], tq = axisQ(unit([1, 2, 3]), 0.7);
@@ -664,5 +708,5 @@
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
-               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, fingerAngles, fingerPose, palmTurn, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
+               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, keyPoses, easeBetween, exaggerate, fingerAngles, fingerPose, palmTurn, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

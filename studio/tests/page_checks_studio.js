@@ -321,6 +321,10 @@
       // jaw as its surprise has them (brows negative, jaw positive), lowered brows as its frown, a pucker as its pout
       const up = StudioScene.faceFrom({browInnerUp: 1, browOuterUpLeft: 1, browOuterUpRight: 1, jawOpen: 1, eyeWideLeft: 1});
       ok(up.l_brow < -0.9 && up.r_brow < -0.9 && up.zb_mouth > 0.9 && up.l_eye < 0, "a surprised face: brows up, jaw open, eyes wide (" + JSON.stringify(up) + ")");
+      // (0.30) where they look: both eyes turned to the person's left is a look to the Sim's left; up is up
+      const gl2 = StudioScene.faceFrom({eyeLookOutLeft: 0.8, eyeLookInRight: 0.8, eyeLookUpLeft: 0.6, eyeLookUpRight: 0.6});
+      ok(gl2.look_x > 0.9 && gl2.look_y > 0.8, "a look to their left and up (" + JSON.stringify([gl2.look_x, gl2.look_y]) + ")");
+      ok(!StudioScene.state.view || typeof StudioScene.state.view.gaze === "function", "the view can move the eyes");
       // (0.29) cuts: the one big change in light and shape is a cut; a fast move (shapes change, light doesn't) and the
       // usual small changes aren't
       const dd = Array.from({length: 40}, (_, k) => ({t: k / 10, sad: 6 + (k % 3), hd: 0.02}));

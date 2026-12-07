@@ -16,6 +16,44 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.30** (the owner asked: is an eye fix worth it and how does the game do it; the rest of 0.29's list; another
+  matching pass; would moving it "the Sims 2 way" help):
+  - **Eyes, the game's way:** the Sims have no eye bones. The game's face material has an "eyedirection" setting, a
+    two-number texture shift of the same kind as its "alphaTrans" (Code.c:1390049 and 518090), plus "l_eyestretch"
+    and "r_eyestretch": it moves the eyes by sliding the eye texture inside the eye openings. Studio now does the
+    same: the face is drawn from the skin, the eye layer on its own (which the page already got as a separate layer)
+    and everything painted over it, and the eye layer slides inside the openings it's painted in (s3view `gaze`).
+    Which way it slides is worked out from the face's own triangles under the eyes (they're painted at a slant, so a
+    slide straight across the picture moved them diagonally). Copied faces carry the person's gaze (`look_x`,
+    `look_y` from the face model's eye scores), and a Sim looking at the camera or another Sim turns their eyes the
+    rest of the way after the head (`eyesAt`).
+  - **The head:** its turn now comes from the ears and the nose (nods weren't copied before: "up" came from the
+    shoulders to the ears, which barely moves in a nod). With the face copied, it comes from the face model's own
+    head turn (its matrix), checked against the body model's nose and ears on the hands lesson: the same direction
+    to within a few degrees, through a 35-degree turn.
+  - **Facing on the moving-camera clip:** the copy's starting direction came from its first frame, a blur at the
+    start of a shot whose guessed facing turned the whole copy about 130 degrees. It now starts from the first frame
+    the person is clearly seen. Error across the picture there went from 4.8 to 3.9 cm.
+  - **A pose from a photo:** Copy movement takes JPEG, PNG and WebP photos. The people in it are found as in a
+    two-frame video, with the same anchoring, hands and face, and each chosen Sim takes their pose in one step of Undo.
+    The photo is drawn straight from the file into the page; nothing is sent anywhere.
+  - **Move like a Sims 2 animation (an option):** the game's animations go pose to pose; a person's movement is full
+    of small shakes. With this ticked the upper body keeps the poses where the person pauses and eases between them
+    (`S3.keyPoses`, `S3.easeBetween`), each move 12% bigger (`S3.exaggerate`), and the hands take the nearest of the
+    game's own hand shapes, holding each for three frames before changing. The legs and hips stay as copied, so
+    planted feet don't slide. On the ATE clip it measured 4.0 cm from the picture (3.3 without) with less shake (2.7
+    cm against 3.0): it's a look, not more accuracy.
+  - **Smoother playback:** copied movement is stored 15 times a second; playback now follows a smooth curve through
+    the frames instead of straight lines between them, which changed speed at every frame.
+  - **Review fixes:** a video opened after a photo in the same dialog is a video again; a search still running stops
+    when another video or photo is opened; the face model's head turn is used only where the face was seen (in a
+    spin the body model has the head); the eye textures are made again after the graphics card resets; the first
+    clear frame is looked for in the first shot only; a photo's pose skips locked or loading Sims, waits for the
+    timeline to stop and adds to the face sliders rather than replacing them; pose to pose doesn't ease across a cut.
+  - **Not done:** people half out of the picture at the edge. Squares centred on each side edge were tried in the
+    search and taken out again: on the ATE clip the person cut off at the left still wasn't found until they came
+    further in, and they cost two more looks a sweep. The eyes' stretch ("l_eyestretch") isn't copied.
+
 - **0.29** (the owner checked their own videos: numbers jumping between dancers, Sims not matching the dance, cuts,
   limbs out of view; each found by watching the footage frame by frame with `StudioBench.sheet` and
   `StudioBench.compare`, grids of the video with each person's lines and number, and of the video beside the Sim):
@@ -488,11 +526,9 @@ once they exist.
   side photo yet); glasses, beards and make-up aren't read. An elder's face is drawn on the adult head with elder
   skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game.
 - Movement from a video: depth comes from one camera, so a limb pointing straight at it can still be placed a little
-  short or on the wrong side (the capture helper is the fix). Eyes can't follow the person's gaze: the Sims' eyes are
-  part of the face texture, with no eye bones, so it needs a change to how faces are drawn. The head's turn still
-  comes from the body model, not the face model. On a moving-camera clip the Sim can face sideways for a moment
-  where the person faces the camera. Someone half out of the picture at the edge may not be followed until they're
-  further in. A video copied
+  short or on the wrong side (the capture helper is the fix). Someone half out of the picture at the edge may not be
+  followed until they're further in. A pose from a photo can put the hands a little high when the arms point at the
+  camera. A video copied
   in an earlier visit doesn't play beside the Sim (videos aren't kept with the scene). Fast spins can confuse which
   way the person faces.
 - Sound: the game's voice clips aren't tied to a voice, age or sex yet (its track lists name them only by hashes),
