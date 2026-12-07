@@ -1217,6 +1217,18 @@ class StudioRoutes(TempCase):
             savebackup.free_space = was
         self.assertEqual(self.req("GET", "/api/studio/space?mb=lots")[0], 400)
 
+    def test_the_pose_worker_talks_only_to_the_tracker(self):
+        """(0.35) the pose model's worker gets its own rules (a worker doesn't take the page's): only this tracker
+        may be contacted, so MediaPipe's usage log to Google is refused there too."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("GET", "/studio/mpworker.js", headers={"Host": f"127.0.0.1:{self.port}"})
+        r = c.getresponse(); r.read(); c.close()
+        self.assertEqual(r.status, 200)
+        policy = r.getheader("Content-Security-Policy") or ""
+        self.assertIn("connect-src 'self'", policy)
+        self.assertIn("default-src 'none'", policy)
+        self.assertNotIn("http", policy)
+
     def test_switched_off_the_routes_dont_exist(self):
         server.STUDIO = None
         self.assertEqual(self.req("GET", "/api/studio/info")[0], 404)

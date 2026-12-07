@@ -16,6 +16,30 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.35** (the leftovers from the overnight run):
+  - **People at the edges:** someone half out of the picture at the side was rarely found, because a square that
+    held them also held a whole person and the model took the whole one. Each sweep now also looks at the two edges
+    as full-height strips, and each person's own look is an upright box round them rather than a square as wide as
+    they are tall (which, in a tall video, took in their neighbours). On the three-dancer clip (15 s): the two main
+    dancers are followed in 95% and 90% of frames (84% and 69% before), the one at the left edge in 45% (almost never
+    before); the accuracy across the picture is unchanged at 3.4 cm.
+  - **Quicker, in the background:** the pose model runs in workers (`web/mpworker.js`): the page stays responsive
+    while people are found, and each frame's looks (the whole frame, the sweep, everyone's close look) run at once,
+    up to three workers on a PC with 12 or more threads. The same clip took 78 s instead of 157 s, with the same
+    results. Where a worker can't start, the page's own model does it as before.
+  - **Add a family:** Add a household lists each couple with their children (from the family tree, those living and
+    able to be drawn) and sets them out in the family layout.
+  - **Keep, and add another:** a possible child stays in view while another roll of the same parents joins beside
+    them (Babies' "keep a roll in view").
+  - **Who's on it:** a piece of furniture lists the Sims on it, each a button that selects them.
+  - **Checks:** Scene's view now has a page check in the test's software drawing (the graphics card turned off);
+    four reference scenes (`StudioBench.shots` and `StudioBench.same`) are drawn and compared each version (0.00%
+    apart run to run; the pictures are kept in the session notes, as they hold the game's textures).
+  - **Eye stretch, looked into:** the game's `l_eyestretch`/`r_eyestretch` are set with the eye direction
+    (Code.c:518056: the stretch is 1 over a fixed scale for the eye texture and the slide is divided by the same
+    scale, so it doesn't squash the eye as it turns), and otherwise only by effect curves. Studio's sliding eyes
+    already behave that way, so nothing was added.
+
 - **0.34** (the owner's "one dance move after the other with seamless transitions", from the plan's poses, dances
   and moves):
   - **One after another:** copying another video for a Sim who already has a movement offers "With movement they
@@ -639,8 +663,9 @@ once they exist.
   side photo yet); glasses, beards and make-up aren't read. An elder's face is drawn on the adult head with elder
   skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game.
 - Movement from a video: depth comes from one camera, so a limb pointing straight at it can still be placed a little
-  short or on the wrong side (the capture helper is the fix). Someone half out of the picture at the edge may not be
-  followed until they're further in. A pose from a photo can put the hands a little high when the arms point at the
+  short or on the wrong side (the capture helper is the fix). Someone half out of the picture at the edge is followed
+  about half the time (0.35). A close-up from behind with the legs out of view isn't tested (no clip of one yet). A
+  pose from a photo can put the hands a little high when the arms point at the
   camera. A video copied
   in an earlier visit doesn't play beside the Sim (videos aren't kept with the scene). Fast spins can confuse which
   way the person faces.

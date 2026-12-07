@@ -7,7 +7,8 @@
    each frame. It reports the load time (Sims the page has already fetched come from its cache) and the average,
    95th-percentile and worst frame times.
    The numbers go in the README's technical notes; Scene's group cap is set from them.
-   (0.29) Also StudioBench.sheet and StudioBench.compare, the capture checks by eye (see below). */
+   (0.29) Also StudioBench.sheet and StudioBench.compare, the capture checks by eye (see below).
+   (0.35) And StudioBench.shots / StudioBench.same, the reference scenes compared each version. */
 "use strict";
 window.StudioBench = (() => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -54,6 +55,34 @@ window.StudioBench = (() => {
       console.log("Studio benchmark", JSON.stringify(row));
     }
     return out;
+  }
+  // (0.35) reference scenes: the same few scenes drawn the same way each version, so a change to the drawing shows up
+  // as a difference. shots() gives each as a small PNG (data URL, 320 wide); same(a, b) says how far two differ (the
+  // share of pixels more than 24 apart in any colour, after both are brought to the same size). The PNGs are kept in
+  // the notes folder (they hold the game's own textures, so never in the repo).
+  const SHOTS = [["one", 1, 0, 0], ["one-side", 1, 1.2, 0], ["four", 4, 0, "portrait"], ["four-above", 4, 0.5, "portrait", 0.5]];
+  async function shots() {
+    const out = {};
+    for (const [name, n, yaw, layout, tilt = 0] of SHOTS) {
+      await scene(n);
+      const S = StudioScene.state;
+      if (layout && S.actors.length > 1) { S.sel = S.actors.map((_, i) => "s" + i); document.querySelector(`[data-sc-group="${layout}"]`)?.click(); await sleep(400); S.sel = []; }
+      const v = S.view;
+      v.draw(yaw, -tilt, 1, 0, [0, 0]);
+      const c = document.createElement("canvas"); c.width = 320; c.height = Math.round(320 * v.gl.drawingBufferHeight / v.gl.drawingBufferWidth);
+      c.getContext("2d").drawImage(v.gl.canvas, 0, 0, c.width, c.height);
+      out[name] = c.toDataURL("image/png");
+    }
+    return out;
+  }
+  async function same(a, b) {
+    const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+    const [A, B] = await Promise.all([img(a), img(b)]), w = 160, h = Math.round(160 * A.height / A.width);
+    const px = I => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.drawImage(I, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; };
+    const p = px(A), q = px(B);
+    let off = 0;
+    for (let k = 0; k < p.length; k += 4) if (Math.max(Math.abs(p[k] - q[k]), Math.abs(p[k + 1] - q[k + 1]), Math.abs(p[k + 2] - q[k + 2])) > 24) off++;
+    return +(100 * off / (w * h)).toFixed(2);
   }
   // (0.29) capture checks, by eye: a grid of video frames with each followed person's lines and number (who is who
   // over time), and a grid of the video beside the Sim playing what was copied. Both are laid over the page; click
@@ -152,5 +181,5 @@ window.StudioBench = (() => {
     const end = minutes * 60;
     return {samples, growthMB: +(avg(end - 60, end) - avg(60, 120)).toFixed(1), frames};
   }
-  return {run, scene, frames, sheet, compare, wobble, soak};
+  return {run, scene, frames, sheet, compare, wobble, soak, shots, same};
 })();

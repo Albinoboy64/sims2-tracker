@@ -1268,6 +1268,7 @@
     S.sel = fresh.map(g => "s" + S.scene.sims.findIndex(r => sameSim(r, g, hood))).slice(0, 2);
     if (S.scene.sims.length === fresh.length) { render(); fit(); }
     sideAndTop();
+    return true;   // (0.35: someone was added)
   }
   const furniture = () => F3D_OBJECTS;
   // a piece added to the scene: behind the Sims, by its middle
@@ -1341,13 +1342,13 @@
                     ...(ha !== S.scene.hood ? {ha} : {}), ...(hb !== S.scene.hood ? {hb} : {})}]);
     sideAndTop();
   }
-  async function addKids(kids) {
+  async function addKids(kids, at = null) {
     const fresh = kids.filter(k => !S.scene.sims.some(r => r.guid === kidGuid(k)));
     if (!fresh.length) return;
     if (S.scene.sims.length + fresh.length > 64) return toast("A scene holds up to 64 Sims.", true);
     await change(["sims"], async () => {
       for (const kid of fresh) {
-        const rec = {guid: kidGuid(kid), name: "", stance: "", with: "", expr: "", hands: "", seat: null, place: freeSpot(), pose: null, hidden: false, locked: false, kid: {...kid}};
+        const rec = {guid: kidGuid(kid), name: "", stance: "", with: "", expr: "", hands: "", seat: null, place: at ? {...at} : freeSpot(), pose: null, hidden: false, locked: false, kid: {...kid}};
         S.scene.sims.push(rec); S.actors.push(newActor(rec));
       }
       await refresh();
@@ -2990,6 +2991,46 @@
       {baseOptions: {modelAssetPath: `/studio/mp/pose_landmarker_${heavy ? "heavy" : "full"}.task`, delegate: "CPU"}, runningMode: mode, numPoses,   // (CPU: no extra 3D context next to Scene's own)
        minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3});
   }
+  // (0.35) the pose model in workers (mpworker.js): finding people runs off the page, and several looks run at once,
+  // one worker each (count of them; VIDEO mode keeps to one, as its frames must come in order). Each detect takes a
+  // picture (canvas or video, copied as it is when called) and answers {landmarks, worldLandmarks} as MediaPipe does.
+  // Where a worker can't start, the page's own model does the same, so nothing else changes.
+  async function poseWorkers(mode, numPoses, heavy = false, count = 1) {
+    const kind = mode + (heavy ? "-heavy" : "");
+    poseWorkers.bad ||= new Set();   // (the kinds that couldn't start in a worker this visit: the page's model for those)
+    if (typeof Worker === "function" && !poseWorkers.bad.has(kind)) {
+      const ws = [];
+      try {
+        for (let i = 0; i < (mode === "VIDEO" ? 1 : count); i++) {
+          const w = new Worker("/studio/mpworker.js", {type: "module"}), pend = new Map();
+          let seq = 0;
+          w.onmessage = e => { const p = pend.get(e.data.id); if (p) { pend.delete(e.data.id); e.data.err ? p.no(new Error(e.data.err)) : p.ok(e.data); } };
+          w.onerror = e => { e.preventDefault?.(); for (const p of pend.values()) p.no(new Error(e.message || "the worker stopped")); pend.clear(); };
+          // (a worker that stops without a word, as one the browser closes for memory can, mustn't leave the search
+          // waiting for ever: each answer has a time limit)
+          const ask = (msg, give = [], ms = 60000) => new Promise((ok, no) => {
+            const id = ++seq, tm = setTimeout(() => { if (pend.delete(id)) no(new Error("the pose model stopped answering")); }, ms);
+            pend.set(id, {ok: v => { clearTimeout(tm); ok(v); }, no: e => { clearTimeout(tm); no(e); }});
+            w.postMessage({...msg, id}, give);
+          });
+          ws.push({w, ask, pend});
+          await ask({op: "init", mode, numPoses, heavy});
+        }
+        const pts = list => list.map(L => L.map(([x, y, z, v]) => ({x, y, z, visibility: v})));
+        const run = async (img, ts) => {
+          const bmp = await createImageBitmap(img), one = ws.reduce((a, b) => (b.pend.size < a.pend.size ? b : a));   // (the least busy)
+          const r = await one.ask({op: "detect", bmp, ts}, [bmp], 30000);
+          return {landmarks: pts(r.img), worldLandmarks: pts(r.world)};
+        };
+        return {detect: img => run(img), detectForVideo: (img, ts) => run(img, ts), close: () => ws.forEach(x => x.w.terminate()), workers: ws.length};
+      } catch (e) {
+        ws.forEach(x => x.w.terminate());
+        poseWorkers.bad.add(kind);   // (not here: the page's own model for this kind from now on)
+      }
+    }
+    const m = await poseModel(mode, numPoses, heavy);
+    return {detect: async img => m.detect(img), detectForVideo: async (img, ts) => m.detectForVideo(img, ts), close: () => m.close(), workers: 0};
+  }
   // a frame: seeked (the frame is ready to draw then; requestVideoFrameCallback doesn't come for a paused video that
   // isn't painted, so it isn't waited for)
   const seekTo = (v, t) => new Promise(ok => {
@@ -3069,13 +3110,18 @@
   // a square of the frame looked at close, drawn bigger: every pose in it, put back in the frame's own terms (the world
   // points are about the hips, so they stand as they are)
   const CROP = 384, MAX_PEOPLE = 6, PERSON_COLOURS = ["#4fc3f7", "#ffb74d", "#aed581", "#f06292", "#ce93d8", "#fff176"];   // (0.29: six people followed at once, up from four: a crowd of five had one left out and the others swapping)
-  function lookClose(v, cx, cy, side, model, cv) {
-    const W = v.videoWidth, H = v.videoHeight, x0 = cx - side / 2, y0 = cy - side / 2, g = cv.getContext("2d");
+  // (0.35) the place looked at can be an upright box (sw by sh), not only a square: drawn in the middle of the square
+  // crop with black either side, so a tall person's look isn't widened to take in the people beside them
+  // (0.35: answers a promise; each look has its own small canvas, as several run at once)
+  async function lookClose(v, cx, cy, side, model, sh = side) {
+    const cv = document.createElement("canvas"); cv.width = cv.height = CROP;
+    const W = v.videoWidth, H = v.videoHeight, sw = side, big = Math.max(sw, sh), x0 = cx - big / 2, y0 = cy - big / 2, g = cv.getContext("2d");
     g.fillStyle = "#000"; g.fillRect(0, 0, CROP, CROP);
-    g.drawImage(v, x0, y0, side, side, 0, 0, CROP, CROP);
-    const r = model.detect(cv);
-    return (r.landmarks || []).map((L, k) => r.worldLandmarks?.[k] && {w: r.worldLandmarks[k].map(q => [q.x, q.y, q.z, q.visibility ?? 1]),
-      img: L.map(q => [(x0 + q.x * side) / W, (y0 + q.y * side) / H])}).filter(Boolean);
+    const k = CROP / big, ax = cx - sw / 2, ay = cy - sh / 2;
+    g.drawImage(v, ax, ay, sw, sh, (ax - x0) * k, (ay - y0) * k, sw * k, sh * k);
+    const r = await model.detect(cv);
+    return (r.landmarks || []).map((L, j) => r.worldLandmarks?.[j] && {w: r.worldLandmarks[j].map(q => [q.x, q.y, q.z, q.visibility ?? 1]),
+      img: L.map(q => [(x0 + q.x * big) / W, (y0 + q.y * big) / H])}).filter(Boolean);
   }
   const hipOf = p => [(p.img[23][0] + p.img[24][0]) / 2, (p.img[23][1] + p.img[24][1]) / 2];
   // (what they're wearing tells people apart when they're close together: the average colour of nine points on the
@@ -3138,15 +3184,21 @@
   // cuts (0.29): frame numbers where the video cuts to another shot. Where it does, no one is looked for where they
   // were (they may be anywhere now): the whole frame is searched again, and someone found is the person from before
   // the cut whose clothes they match, if anyone's do.
+  const STOPPED = Symbol("stopped");
   async function bodyPoints(v, from, n, step, job, cuts = []) {
     let full = null, near = null, fine = null;
     const cutSet = new Set(cuts), before = [];
-    const cv = document.createElement("canvas"); cv.width = cv.height = CROP;
     const W = v.videoWidth, H = v.videoHeight, people = [], keep = Math.max(2, Math.round(1.5 / step));
     const fc = document.createElement("canvas"); fc.width = 160; fc.height = Math.max(1, Math.round(160 * H / W));
     let nextId = 0;
     try {
-      full = await poseModel("VIDEO", 4); near = await poseModel("IMAGE", 3); fine = CAPTURE.heavy ? await poseModel("IMAGE", 2, true).catch(() => near) : near;   // (the heavy model not starting: the full one does it)
+      // (0.35: in workers, the close looks three at a time on a PC with 12 or more threads, else two or one)
+      const many = Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 4) / 4)));
+      const pools = await Promise.allSettled([poseWorkers("VIDEO", 4), poseWorkers("IMAGE", 3, false, Math.min(2, many))]);
+      [full, near] = pools.map(p => p.value || null);   // (each that started, so the end closes it even if the other didn't)
+      const failed = pools.find(p => p.status === "rejected");
+      if (failed) throw failed.reason;
+      fine = CAPTURE.heavy ? await poseWorkers("IMAGE", 2, true, many).catch(() => near) : near;   // (the heavy model not starting: the full one does it)
       const out = [];
       out.grey = []; out.gw = fc.width; out.gh = fc.height; out.vw = W; out.vh = H;   // (0.20: for the background's moves)
       out.cuts = cutSet;
@@ -3155,7 +3207,40 @@
         if (job.off) return null;
         const t = from + k * step;
         await seekTo(v, t);
-        const r = full.detectForVideo(v, Math.round(t * 1000) + 1);
+        // (0.35) the whole frame, the sweep and everyone's close look asked for at once (each from where people were
+        // last frame), then sorted out in order as before
+        const whole = full.detectForVideo(v, Math.round(t * 1000) + 1);
+        const cut = cutSet.has(k), sweeping = k % Math.max(1, Math.round(3 / step)) === 0 || (!people.length && k % 8 === 0) || cut;
+        const sweepLooks = [];
+        if (sweeping) {   // (the sweep: squares of 75% of the short side, a quarter overlapping)
+          const side = 0.75 * Math.min(W, H), sx = Math.max(1, Math.ceil((W - side) / (side * 0.75)) + 1), sy = Math.max(1, Math.ceil((H - side) / (side * 0.75)) + 1);
+          for (let i = 0; i < sx; i++) for (let j = 0; j < sy; j++)
+            sweepLooks.push(lookClose(v, side / 2 + (sx > 1 ? i * (W - side) / (sx - 1) : (W - side) / 2), side / 2 + (sy > 1 ? j * (H - side) / (sy - 1) : (H - side) / 2), side, near));
+          // (0.35) and the two edges on their own: someone half out of the picture at the side is missed in a square
+          // that also holds a whole person (the model takes the whole one); a strip of the edge, the full height,
+          // finds them (on the three-dancer clip, the one at the left edge went from rarely to about half the time)
+          if (W < 1.2 * H) for (const ex of [0.225, 0.775]) sweepLooks.push(lookClose(v, ex * W, H / 2, 0.45 * W, near, H));
+          else for (const ex of [0.15, 0.85]) sweepLooks.push(lookClose(v, ex * W, H / 2, 0.3 * W, near, H));
+        }
+        const goodPose = p => p.img.length === 33 && sanePose(p, W / H);
+        const lookAt = cut ? [] : people.map(P => {   // (each one known: looked at close where they're heading)
+          const gap = k - P.lastK, h = [P.hip[0] + P.vel[0] * gap, P.hip[1] + P.vel[1] * gap];
+          // (0.29: missed for a frame or two, the box is a little bigger, as they may have moved further)
+          // (0.35: an upright box round them, not a square as wide as they're tall: in a tall video a square round a
+          // standing person took in their neighbours, and the model, picking the clearest, lost the one at the edge)
+          const grow = 1 + 0.12 * Math.min(gap - 1, 5), bw = (P.box[2] - P.box[0]) * W, bh = (P.box[3] - P.box[1]) * H;
+          const lh = Math.max(48, 1.5 * bh * grow), lw = Math.max(48, Math.min(lh, Math.max(1.8 * bw, 0.6 * bh) * grow));
+          return {P, gap, h, lw, lh};
+        });
+        const closeLooks = lookAt.map(L => lookClose(v, L.h[0] * W, L.h[1] * H, L.lw, fine, L.lh).then(got => got.filter(goodPose)));
+        // (stopped while the looks are out: answered at once, without waiting for them)
+        const orStop = p => new Promise((ok, no) => { const tm = setInterval(() => { if (job.off) { clearInterval(tm); ok(STOPPED); } }, 250); p.then(v => { clearInterval(tm); ok(v); }, e => { clearInterval(tm); no(e); }); });
+        const all3 = await orStop(Promise.all([whole, Promise.all(sweepLooks), Promise.all(closeLooks)]));
+        if (all3 === STOPPED) return null;
+        const [r, swept, close1] = all3;
+        // (0.27: the heavy model missed them in a blur: the full one has a look too)
+        const close2 = fine === near ? close1 : await orStop(Promise.all(close1.map((got, q) => got.length ? got : lookClose(v, lookAt[q].h[0] * W, lookAt[q].h[1] * H, lookAt[q].lw, near, lookAt[q].lh).then(g => g.filter(goodPose)))));
+        if (close2 === STOPPED) return null;
         fc.getContext("2d", {willReadFrequently: true}).drawImage(v, 0, 0, fc.width, fc.height); fc._px = null;
         {
           const d = fc.getContext("2d", {willReadFrequently: true}).getImageData(0, 0, fc.width, fc.height).data, gr = new Uint8Array(fc.width * fc.height);
@@ -3164,19 +3249,11 @@
         }
         let dets = (r.worldLandmarks || []).map((w, p) => ({w: w.map(q => [q.x, q.y, q.z, q.visibility ?? 1]), img: (r.landmarks?.[p] || []).map(q => [q.x, q.y])}))
           .filter(p => p.img.length === 33);
-        if (cutSet.has(k)) { before.push(...people.filter(P => P.col)); people.length = 0; }   // (a cut: start looking afresh, remembering their clothes)
-        if (k % Math.max(1, Math.round(3 / step)) === 0 || (!people.length && k % 8 === 0) || cutSet.has(k)) {   // (the sweep: squares of 75% of the short side, a quarter overlapping)
-          const side = 0.75 * Math.min(W, H), sx = Math.max(1, Math.ceil((W - side) / (side * 0.75)) + 1), sy = Math.max(1, Math.ceil((H - side) / (side * 0.75)) + 1);
-          for (let i = 0; i < sx; i++) for (let j = 0; j < sy; j++)
-            dets.push(...lookClose(v, side / 2 + (sx > 1 ? i * (W - side) / (sx - 1) : (W - side) / 2), side / 2 + (sy > 1 ? j * (H - side) / (sy - 1) : (H - side) / 2), side, near, cv));
-        }
+        if (cut) { before.push(...people.filter(P => P.col)); people.length = 0; }   // (a cut: start looking afresh, remembering their clothes)
+        for (const s of swept) dets.push(...s);
         const found = [];
-        for (const P of people) {   // (each one known: looked at close where they're heading)
-          const gap = k - P.lastK, h = [P.hip[0] + P.vel[0] * gap, P.hip[1] + P.vel[1] * gap];
-          // (0.29: missed for a frame or two, the square is a little bigger, as they may have moved further)
-          const side = Math.max(48, 1.8 * Math.max((P.box[2] - P.box[0]) * W, (P.box[3] - P.box[1]) * H) * (1 + 0.12 * Math.min(gap - 1, 5)));
-          let got = lookClose(v, h[0] * W, h[1] * H, side, fine, cv).filter(p => p.img.length === 33 && sanePose(p, W / H));
-          if (!got.length && fine !== near) got = lookClose(v, h[0] * W, h[1] * H, side, near, cv).filter(p => p.img.length === 33 && sanePose(p, W / H));   // (0.27: the heavy model missed them in a blur: the full one has a look too)
+        for (const [q, {P, gap, h}] of lookAt.entries()) {
+          const got = close2[q];
           let best = null, bd = 0.9;
           for (const p of got) {
             if (found.some(f => Math.hypot(hipOf(f)[0] - hipOf(p)[0], hipOf(f)[1] - hipOf(p)[1]) < 0.5 * Math.max(torsoOf(f), torsoOf(p)))) continue;   // (already someone's)
@@ -5063,6 +5140,7 @@
         + (isKid(a) && a.stage ? sec("looks", "Looks", field("Life stage", `<select id="scKidAge"${dis ? " disabled" : ""}>`
             + (a.family?.ages || []).map((t, n) => `<option value="${r.kid.k[0]}${n}"${r.kid.k === r.kid.k[0] + n ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)
           + `<div class="sc-tools"><button type="button" class="btn small" id="scKidRoll" title="Another possible child of the same parents"${dis ? " disabled" : ""}>Another child</button>`
+          + `<button type="button" class="btn small" id="scKidMore" title="Keep this child and add another beside them"${dis ? " disabled" : ""}>Keep, and add another</button>`
           + `<button type="button" class="btn small" id="scAges" title="This child at every age, side by side"${dis ? " disabled" : ""}>Through the ages</button></div>`
           + `<p class="hint">One of their possible children, as Babies rolled them; the game rolls its own at the birth.</p>`, false) : "")
         + (a.sim?.photo ? sec("photo", "Photo Sim", `<div class="sc-tools"><button type="button" class="btn small" id="scPhEdit"${dis ? " disabled" : ""}>Change their face and colours…</button></div>`
@@ -5106,6 +5184,10 @@
         html += `<h3 class="sc-sel">${esc(r.label || r.key)}</h3>` + sec("piece", "Furniture", (styles?.length > 1 ? field("Style", `<select id="scModel"${r.locked || playing ? " disabled" : ""}>`
             + styles.map(([m, t], n) => `<option value="${n ? esc(m) : ""}"${(n ? m : "") === (r.model || "") ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
           + turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
+          // (0.35) who's on it: each a button that selects them
+          + (() => { const on = S.scene.sims.map((x, i) => [x, i]).filter(([x]) => x.seat?.item === k);
+              return on.length ? `<div class="sc-field"><span>Who's on it</span><div class="sc-tools">${on.map(([x, i]) => `<button type="button" class="btn small" data-sc-pick="s${i}" title="Select ${esc(who(i))}">${esc(x.name || who(i))}</button>`).join("")}</div></div>`
+                : `<p class="hint">No one's on it: choose it under On furniture in a Sim's Pose tab.</p>`; })()
           + (r.locked ? `<p class="hint">Locked: unlock it on the left to move it.</p>` : `<p class="hint">With Select, drag it round the floor; anyone on it goes with it.</p>`));
       } else html += `<h3 class="sc-sel">${si.length + ii.length} selected</h3><p class="hint">With Select, drag in the picture to move them all together.</p>`
         + (si.length > 1 ? groupHtml(si) + copyHtml(si) : "");
@@ -5348,6 +5430,13 @@
           });
           sideAndTop();
         },
+        scKidMore: async () => {   // (0.35) this roll stays in view; another of the same parents joins the scene
+          const r = simRec(selSims()[0]);
+          if (!r?.kid) return;
+          const t = r.place.turn || 0, side = {x: r.place.x - Math.cos(t) * GAP, y: r.place.y - Math.sin(t) * GAP, turn: t};   // (as Through the ages places them)
+          await addKids([{...r.kid, seed: 1 + Math.floor(Math.random() * 1e9), oseed: 0, firstborn: ""}], side);
+          sideAndTop();
+        },
         scFaceReset: async () => { const i = selSims()[0]; await change(["s" + i], () => { simRec(i).face = {}; }); express(act(i)); draw(); sideAndTop(); },
         scPoseSave: () => savePoseDialog(), scPoseList: () => posesDialog(),
         scCopyPose: async () => {
@@ -5570,12 +5659,34 @@
       const legacyRow = lgAble.length ? `<li class="sc-row"><div><b>A legacy line-up</b><small>${esc(lgAble.map(x => x.first).join(", "))}, founder first`
         + `${lgGone.length ? `; ${esc(lgGone.map(x => x.first).join(", "))} as ${lgGone.length > 1 ? "ghosts" : "a ghost"}` : ""}</small></div>`
         + `<button type="button" class="btn small primary" data-sc-legacy="${lgAble.map(x => x.guid).join(",")}">Add</button></li>` : "";
-      return dialog("Add a household", hoodPick(hood) + (fams.length || legacyRow ? `<ul class="sc-list">` + legacyRow + fams.map(f => {
+      // (0.35) a couple and their children (from the family tree; those living and able to be drawn), set out as a family
+      const couples = [], seenPair = new Set();
+      for (const s of d.sims) {
+        if (s.dead || !f3dAble(s)) continue;
+        for (const g of s.tree?.spouses || []) {
+          const o = byGuid.get(g), key = [s.guid, g].sort().join(",");
+          if (!o || o.dead || !f3dAble(o) || seenPair.has(key)) continue;
+          seenPair.add(key);
+          const theirs = new Set(o.tree?.children || []), kids = [...new Set(s.tree?.children || [])].filter(c => theirs.has(c)).map(c => byGuid.get(c)).filter(c => c && !c.dead && f3dAble(c));   // (the children they had together)
+          if (kids.length && kids.length <= 30) couples.push([s, o, kids]);
+        }
+      }
+      couples.sort((a, b) => fullName(a[0]).localeCompare(fullName(b[0])));
+      const coupleRows = couples.map(([s, o, kids]) => `<li class="sc-row"><div><b>${esc(s.first)} and ${esc(o.first)} with their children</b><small>${esc(kids.map(c => c.first).join(", "))}</small></div>`
+        + `<button type="button" class="btn small primary" data-sc-fam2="${[s, o, ...kids].map(x => x.guid).join(",")}">Add</button></li>`).join("");
+      return dialog("Add a household", hoodPick(hood) + (fams.length || legacyRow || coupleRows ? `<ul class="sc-list">` + legacyRow + coupleRows + fams.map(f => {
         const ms = f.members.map(g => byGuid.get(g)).filter(s => s && f3dAble(s));
         return `<li class="sc-row"><div><b>${esc(f.name)}</b><small>${esc(ms.map(s => s.first).join(", "))}</small></div><button type="button" class="btn small primary" data-sc-fam="${ms.map(s => s.guid).join(",")}">Add</button></li>`;
       }).join("") + `</ul>` : `<p class="hint">No households with Sims who can be drawn.</p>`), box => {
         wireHood(box);
         box.querySelectorAll("[data-sc-fam]").forEach(b => b.onclick = () => { closeDialog(); addSims(b.dataset.scFam.split(","), hood); });
+        box.querySelectorAll("[data-sc-fam2]").forEach(b => b.onclick = async () => {   // (0.35: the family layout, tallest at the back)
+          const gs = b.dataset.scFam2.split(","); closeDialog();
+          if (!await addSims(gs, hood)) return;   // (nobody added: the Sims already there stay where they were put)
+          S.sel = gs.map(g => S.scene.sims.findIndex(r => sameSim(r, g, hood) && !r.age)).filter(i => i >= 0).map(i => "s" + i);
+          if (S.sel.length > 1) await arrange("family");
+          S.sel = []; render(); fit();
+        });
         box.querySelector("[data-sc-legacy]") && (box.querySelector("[data-sc-legacy]").onclick = async () => {
           const gs = box.querySelector("[data-sc-legacy]").dataset.scLegacy.split(","); closeDialog();
           await addSims(gs, hood);
@@ -5772,5 +5883,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, faceFrom, findCuts, cutsIn, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsIn, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();

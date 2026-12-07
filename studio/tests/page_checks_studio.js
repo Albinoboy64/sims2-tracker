@@ -184,6 +184,24 @@
       eq(bad, [], "steps still pointing at the old buttons");
     });
 
+    // (0.35) this window runs with the graphics card turned off (--disable-gpu), so Scene's own drawing gets its
+    // software-drawing check here: its shaders build, the background and floor draw, and no 3D error is raised
+    await check("Studio: Scene's view draws without a graphics card", async () => {
+      await Studio.scene({}); await until(() => sceneOpen() && window.S3View, "Scene's view code");
+      await closeScene();
+      ok(S3View.able(), "WebGL 2 should work in software drawing");
+      const cv = document.body.appendChild(Object.assign(document.createElement("canvas"), {style: "position:fixed;left:0;top:0;width:80px;height:60px;opacity:0;pointer-events:none"}));
+      const view = S3View(cv, [], {size: [80, 60], backdrop: () => [[0, "#c03030"], [1, "#c03030"]], places: [], shadows: () => true});
+      try {
+        ok(view, "the view didn't start");
+        view.draw(0.4, -0.2, 1, 0, [0, 0]);
+        const gl = view.gl, px = new Uint8Array(4);
+        gl.readPixels(40, 50, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        ok(px[0] > 150 && px[1] < 90, `the background didn't draw: ${[...px]}`);
+        eq(gl.getError(), gl.NO_ERROR, "a 3D error in software drawing");
+      } finally { view?.close?.(); cv.remove(); }
+    });
+
     await check("Studio: Scene opens full window, with its parts, and Escape steps back", async () => {
       await Studio.scene({});
       await until(() => sceneOpen() && q("#scTop .sc-parts"), "Scene");

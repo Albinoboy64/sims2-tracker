@@ -25,13 +25,13 @@ import time
 
 import safefile
 
-VERSION = "0.34"
+VERSION = "0.35"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
-         "bench.js": "text/javascript; charset=utf-8"}   # (bench.js: loaded by hand on a scratch tracker only)
+         "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
 # npm's SHA-512) and its pose model, Apache 2.0, in vendor/mediapipe; served from /studio/mp/ by this fixed list only
@@ -40,6 +40,7 @@ MP_FILES = {"vision_bundle.mjs": "text/javascript; charset=utf-8", "vision_wasm_
             "vision_wasm_internal.wasm": "application/wasm", "pose_landmarker_full.task": "application/octet-stream",
             "face_landmarker.task": "application/octet-stream", "hand_landmarker.task": "application/octet-stream",
             "pose_landmarker_heavy.task": "application/octet-stream"}
+WORKER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; base-uri 'none'"
 # (0.25) each file's SHA-256 as it was checked when added: a changed file is never served (as sound.py's SPEEX_SHA256)
 MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db4019cc4d0430db7a9b5",
              "vision_wasm_internal.js": "2aa5fd3fdd3d8208cd7587df0bb19fb6925c4ea16a76dd025aedc1f64d6a6309",
@@ -1972,6 +1973,11 @@ WHATS_NEW = [
               "Their babies in 3D, from a couple in Relationships.",
               "A picture kept on a Sim's page opens the scene it came from."]],
     ["0.34", ["One movement after another: copy another video for a Sim and choose Put this after it; each one flows into the next."]],
+    ["0.35", ["Finding the people in a video is about twice as quick, and the page stays responsive while it works.",
+              "People half out of the picture at the sides are followed far more often.",
+              "Add a household offers each couple with their children, set out as a family.",
+              "Keep, and add another: a possible child stays while another is rolled beside them.",
+              "A piece of furniture lists who's on it."]],
 ]
 
 
@@ -2240,7 +2246,10 @@ def handle_get(h, path, qs):
         if name not in FILES or not os.path.isfile(os.path.join(WEB, name)):   # (bench.js isn't in the test build)
             return h._send(404, {"error": "not found"})
         with open(os.path.join(WEB, name), "rb") as f:
-            return h._send(200, f.read(), FILES[name])
+            # (0.35) a worker takes its rules from its own script's reply, not the page's: the same "talk only to this
+            # tracker" rule (connect-src 'self'), so MediaPipe's usage log can't reach Google from there either, plus
+            # 'wasm-unsafe-eval' for the model's WebAssembly
+            return h._send(200, f.read(), FILES[name], {"Content-Security-Policy": WORKER_POLICY} if name == "mpworker.js" else None)
     m = re.fullmatch(r"/api/studio/sim/([^/]{1,80})/([0-9a-fA-F]{1,16})[.]json", path)
     if m:
         return sim_at_age(h, m.group(1), m.group(2), qs)
