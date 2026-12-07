@@ -8,7 +8,7 @@ import struct
 import tempfile
 import unittest
 
-from helpers import package as reference_package
+from helpers import objd, package as reference_package
 
 import ccscan
 import dbpf
@@ -26,8 +26,8 @@ INTERNAL = "couldn't be read ("                     # the checker's words for a 
 
 
 def world(**over):
-    args = {"game": {GMND_KEY[:3], (cc.T["TXTR"], 0x1C0532FA, 0xFF000001)}, "game_groups": {0x1C0532FA, 0xFFFFFFFF},
-            "skeletons": {"auskel": BONES}, "object_guids": {0x12345678}}
+    args = {"game": {GMND_KEY, (cc.T["TXTR"], 0x1C0532FA, 0xFF000001, 0)}, "game_groups": {0x1C0532FA, 0xFFFFFFFF},
+            "downloads": {}, "skeletons": {"auskel": BONES}, "object_guids": {0x12345678}}
     args.update(over)
     return cc.World(**args)
 
@@ -502,6 +502,217 @@ class FuzzTests(unittest.TestCase):
             self.refused(raw, "junk %d" % n)
         self.refused(None, "not bytes")
         self.refused("DBPF", "text")
+
+
+def gmdc(links, groups, els, joints=(), shapes=None):
+    """A GMDC put together by hand, to build broken ones: els [(ident, fmt, count, data)], links [(element numbers,
+    vertex count)], groups [(link, faces, bones)]."""
+    body = struct.pack("<I", len(els))
+    for ident, fmt, n, data in els:
+        body += struct.pack("<6I", n, ident, 0, fmt, 0, len(data)) + data + struct.pack("<I", 0)
+    body += struct.pack("<I", len(links))
+    for idx, verts in links:
+        body += struct.pack("<I", len(idx)) + b"".join(struct.pack("<H", k) for k in idx) + struct.pack("<2I", verts, len(idx)) + bytes(12)
+    body += struct.pack("<I", len(groups))
+    for li, faces, bones in groups:
+        body += struct.pack("<2I", 2, li) + w.s7("body") + struct.pack("<I", len(faces)) + struct.pack("<%dH" % len(faces), *faces)
+        body += struct.pack("<II", 0xFFFFFFFF, len(bones)) + struct.pack("<%dH" % len(bones), *bones)
+    body += struct.pack("<I", len(joints)) + b"".join(struct.pack("<7f", 0, 0, 0, 1, 0, 0, 0) for _ in joints)
+    body += struct.pack("<2I", 0, 0)
+    n = len(joints) if shapes is None else shapes
+    body += struct.pack("<I", n) + bytes(4 * n)
+    k, data = w.rcol(cc.T["GMDC"], "s2t_hand_mesh", 4, body)
+    return [k + (data,)]
+
+
+def full_els(verts):
+    return [(0x5B830781, 2, verts, bytes(12 * verts)), (0x3B83078B, 2, verts, bytes(12 * verts)), (0xBB8307AB, 1, verts, bytes(8 * verts))]
+
+
+@unittest.skipIf(cc is None, "Studio isn't part of this copy")
+class ReviewFixTests(unittest.TestCase):
+    """The gaps an independent review of b6194a1 found, each with the case that showed it."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="s2t-test-")
+        self.downloads = os.path.join(self.tmp, "Downloads")
+        os.makedirs(self.downloads)
+        self.made = w.MadeFolder(self.downloads, os.path.join(self.tmp, "data"), lambda: False)
+        self.raw = w.package_bytes(recolour())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def refused(self, res, words, wld=None):
+        rep = cc.check(w.package_bytes(res), wld or world())
+        self.assertFalse(rep.ok)
+        self.assertTrue(any(words in p for p in rep.problems), rep.problems)
+
+    # 1
+    def test_a_mesh_needs_its_vertex_data(self):
+        self.assertTrue(cc.check(w.package_bytes(gmdc([([0, 1, 2], 3)], [(0, [0, 1, 2], [])], full_els(3))), world()).ok)
+        empty = [(i, f, 100, b"") for i, f, _, _ in full_els(100)]
+        self.refused(gmdc([([0, 1, 2], 100)], [(0, [0, 50, 99], [])], empty), "no positions")
+        self.refused(gmdc([([], 3)], [(0, [0, 1, 2], [])], full_els(3)), "no positions")
+        no_uv = full_els(3)[:2]
+        self.refused(gmdc([([0, 1], 3)], [(0, [0, 1, 2], [])], no_uv), "no texture places")
+        nan = [(0x5B830781, 2, 3, struct.pack("<9f", *[float("nan")] * 9))] + full_els(3)[1:]
+        self.refused(gmdc([([0, 1, 2], 3)], [(0, [0, 1, 2], [])], nan), "isn't a real number")
+
+    # 2
+    def test_world_has_the_games_object_guids(self):
+        game = os.path.join(self.tmp, "Objects.package")
+        reference_package(game, [(cc.T["OBJD"], 0x7FD46CD0, 0x41A7, objd("Maxis chair", 0x1234ABCD), False)])
+        wld = cc.World.from_install([game], self.downloads)
+        self.assertIn(0x1234ABCD, wld.object_guids)
+
+    # 3
+    def test_a_file_whose_hash_differs_still_has_a_record_for_undo(self):
+        real = w.sha256
+        w.sha256 = lambda path: "0" * 64
+        try:
+            with self.assertRaisesRegex(w.Refused, "Undo moves it out"):
+                self.made.save("Blue top", self.raw, world())
+        finally:
+            w.sha256 = real
+        rec = self.made.manifest()["made"][0]
+        self.assertEqual(rec["state"], "damaged")
+        self.made.undo("Blue top.package")
+        self.assertFalse(os.path.exists(os.path.join(self.made.folder, "Blue top.package")))
+
+    def test_record_written_before_the_file_gets_its_name(self):
+        import safefile
+        real, calls = safefile.write_json, []
+
+        def fails_second(path, obj, **k):
+            calls.append(1)
+            if len(calls) == 2:
+                raise OSError(28, "No space left")
+            return real(path, obj, **k)
+        safefile.write_json = fails_second
+        try:
+            with self.assertRaisesRegex(w.Refused, "record of made files couldn't be written"):
+                self.made.save("Blue top", self.raw, world())
+        finally:
+            safefile.write_json = real
+        rec = self.made.manifest()["made"][0]
+        self.assertEqual(rec["state"], "pending")
+        self.made.undo("Blue top.package")          # the pending record is enough to undo it
+
+    def test_nothing_placed_if_the_record_cant_be_written(self):
+        import safefile
+        real = safefile.write_json
+        safefile.write_json = lambda *a, **k: (_ for _ in ()).throw(OSError(13, "Access is denied"))
+        try:
+            with self.assertRaisesRegex(w.Refused, "couldn't be written"):
+                self.made.save("Blue top", self.raw, world())
+        finally:
+            safefile.write_json = real
+        self.assertEqual(os.listdir(self.made.folder), [])
+
+    # 4
+    def test_a_damaged_record_stops_saving_and_is_kept(self):
+        os.makedirs(self.made.home)
+        path = os.path.join(self.made.home, w.MANIFEST)
+        for bad in (b"{not json", b'{"made": [1]}', b'{"made": [{"file": "..\\..", "state": "saved", "sha256": "' + b"0" * 64 + b'"}]}'):
+            with open(path, "wb") as f:
+                f.write(bad)
+            with self.assertRaisesRegex(w.Refused, "damaged"):
+                self.made.save("Blue top", self.raw, world())
+            with self.assertRaisesRegex(w.Refused, "damaged"):
+                self.made.undo("Blue top.package")
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), bad)
+        self.assertFalse(os.path.exists(os.path.join(self.made.folder, "Blue top.package")))
+
+    def test_the_record_keeps_a_backup_and_undo_stays_in_the_folder(self):
+        self.made.save("Blue top", self.raw, world())
+        self.made.save("Other", w.package_bytes([an_anim()]), world())
+        with open(os.path.join(self.made.home, w.MANIFEST + ".bak"), encoding="utf-8") as f:
+            self.assertIn("Blue top.package", f.read())
+        for name in ("..\\..", "../x.package", "Blue top.package\\..", None, 7):
+            with self.assertRaisesRegex(w.Refused, "no record"):
+                self.made.undo(name)
+
+    # 5
+    def test_animations_with_ik_or_events_refused(self):
+        k, d = an_anim()[:4], an_anim()[4]
+        head = d.index(b"auskel\0") - 64                    # the 64-byte header comes just before the skeleton name
+        ev = bytearray(d)
+        struct.pack_into("<H", ev, head + 4, 1)
+        self.refused([k + (bytes(ev),)], "events")
+        ik = bytearray(d)
+        tgt = d.index(b"auskel\0", head + 70) - 28          # the 28-byte target record comes just before its name
+        ik[tgt + 12] = 1                                     # its IK chain count
+        self.refused([k + (bytes(ik),)], "IK chains")
+
+    def test_timed_fixed_point_keys_are_range_checked(self):
+        top = struct.pack("<HH", 0x8000 | 10, 0x7FFF) + bytes(2)   # 3.13 value just under 8.0, past the 7.0 limit
+        with self.assertRaisesRegex(cc.Bad, "past what the game's own writer allows"):
+            cc.anim_keys(cc.R(top, "animation"), 1, 1, 3, 1000, "spine0")
+        ok = struct.pack("<HH", 10, 0x1000) + bytes(2)            # 1.0
+        cc.anim_keys(cc.R(ok, "animation"), 1, 1, 3, 1000, "spine0")
+
+    # 6
+    def test_clash_in_another_group_refused(self):
+        tex = recolour()[0]
+        self.refused(recolour(), "would replace it", world(game={GMND_KEY, (tex[0], 0x1C0532FA, tex[2], 0)}))
+        self.refused(recolour(), "in Downloads", world(downloads={(tex[0], 0x7F000001, tex[2], 99): "theirs.package"}))
+
+    def test_second_save_with_the_same_ids_refused(self):
+        wld = world()
+        self.made.save("Blue top", self.raw, wld)
+        with self.assertRaisesRegex(w.Refused, "same ID as one in"):
+            self.made.save("Blue top again", self.raw, wld)
+
+    def test_unread_game_or_downloads_refused(self):
+        rep = cc.check(self.raw, cc.World())
+        self.assertIn("game's own files couldn't be read", rep.problems[0])
+        rep = cc.check(self.raw, world(downloads=None))
+        self.assertIn("Downloads folder couldn't be read", rep.problems[0])
+        wld = cc.World.from_install([os.path.join(self.tmp, "missing.package")], self.downloads)
+        self.assertFalse(cc.check(self.raw, wld).ok)
+
+    # 7
+    def test_links_must_match_the_second_instance(self):
+        t, g, i, _ = GMND_KEY
+        self.refused(recolour(), "isn't in the package, the game or Downloads", world(game={(t, g, i, 5)}))
+
+    # 8
+    def test_xml_values_must_be_their_kind(self):
+        xml = b'<?xml version="1.0"?><cGZPropertySetString><AnyUint32 key="age">%s</AnyUint32></cGZPropertySetString>'
+        self.assertEqual(cc.read_cpf(xml % b"0x10", "part")["age"], 16)
+        for bad in (b"abc", b"-1", b"4294967296", b""):
+            with self.assertRaisesRegex(cc.Bad, "isn't the kind"):
+                cc.read_cpf(xml % bad, "part")
+        with self.assertRaisesRegex(cc.Bad, "isn't the kind"):
+            cc.read_cpf(b'<?xml version="1.0"?><cGZPropertySetString><AnyBoolean key="x">maybe</AnyBoolean></cGZPropertySetString>', "part")
+
+    def test_one_shape_for_each_bone(self):
+        self.refused(gmdc([([0, 1, 2], 3)], [(0, [0, 1, 2], [])], full_els(3), joints=[0, 1], shapes=1), "one shape for each")
+
+    def test_a_crashed_saves_part_file_is_left_alone(self):
+        os.makedirs(self.made.folder)
+        stale = os.path.join(self.made.folder, "Blue top.package" + w.safefile.TEMP)
+        with open(stale, "wb") as f:
+            f.write(b"left by a crash")
+        self.made.save("Blue top", self.raw, world())
+        with open(stale, "rb") as f:
+            self.assertEqual(f.read(), b"left by a crash")
+
+    def test_another_process_holding_the_lock_is_waited_for(self):
+        os.makedirs(self.made.home)
+        with open(os.path.join(self.made.home, "made.lock"), "a+b") as other:
+            w._lock_file(other, True)
+            real = w.LOCK_WAIT
+            w.LOCK_WAIT = 0.2
+            try:
+                with self.assertRaisesRegex(w.Refused, "busy"):
+                    self.made.save("Blue top", self.raw, world())
+            finally:
+                w.LOCK_WAIT = real
+                w._lock_file(other, False)
+        self.made.save("Blue top", self.raw, world())
 
 
 if __name__ == "__main__":

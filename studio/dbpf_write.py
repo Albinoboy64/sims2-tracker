@@ -11,10 +11,12 @@
   over another file), with a manifest in the tracker's data folder. Undo moves it out of Downloads (the game
   loads every .package in there, at any depth) into the data folder; nothing is ever deleted.
 """
+import contextlib
 import hashlib
 import json
 import os
 import re
+import secrets
 import struct
 import threading
 import time
@@ -242,9 +244,30 @@ def _place(tmp, final):
         os.remove(tmp)
 
 
+SAFE_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,80}\.package")
+STATES = ("pending", "saved", "damaged")
+LOCK_WAIT = 10.0          # seconds to wait for another copy of the tracker that's saving or undoing
+
+
+def _good_name(file_name):
+    """A file name the tracker may make: letters, digits, spaces, '-' and '_' only, no trailing space, not one of
+    Windows' own device names."""
+    stem = file_name[:-8] if isinstance(file_name, str) and file_name.endswith(".package") else ""
+    return bool(SAFE_FILE.fullmatch(file_name or "")) and not stem.endswith(" ") and \
+        not re.fullmatch(r"(con|prn|aux|nul|com\d|lpt\d)", stem, re.I)
+
+
+def _good_record(r):
+    return (isinstance(r, dict) and _good_name(r.get("file")) and r.get("state") in STATES
+            and isinstance(r.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", r["sha256"]) is not None
+            and (r.get("undone") is None or isinstance(r["undone"], dict))
+            and (r.get("sha256_on_disk") is None or isinstance(r["sha256_on_disk"], str)))
+
+
 class MadeFolder:
     """Packages the tracker made for one game: written into `downloads`\\Sims 2 Tracker made, recorded in
-    `data_dir`\\made\\manifest.json, undone into `data_dir`\\made\\undone."""
+    `data_dir`\\made\\manifest.json (with a backup of the one before), undone into `data_dir`\\made\\undone.
+    Saving and Undo hold a lock file in `data_dir`\\made, so two copies of the tracker never change it at once."""
 
     def __init__(self, downloads, data_dir, game_open):
         self.downloads = os.path.abspath(downloads)
@@ -257,93 +280,160 @@ class MadeFolder:
         if self.game_open():
             raise Refused(f"Couldn't {what}: The Sims 2 is open, and it reads Downloads while it runs. Try again once the game is closed.")
 
-    def manifest(self):
-        try:
-            with open(os.path.join(self.home, MANIFEST), encoding="utf-8") as f:
-                m = json.load(f)
-            return m if isinstance(m, dict) and isinstance(m.get("made"), list) else {"made": []}
-        except (OSError, ValueError):
-            return {"made": []}
+    @contextlib.contextmanager
+    def _locked(self, what):
+        """This process's lock, then the lock file (other processes); Refused if another copy holds it too long."""
+        with self.lock:
+            try:
+                os.makedirs(self.home, exist_ok=True)
+                f = open(os.path.join(self.home, "made.lock"), "a+b")
+            except OSError as e:
+                raise Refused(f"Couldn't {what}: {e.strerror or e}.") from None
+            try:
+                end = time.monotonic() + LOCK_WAIT
+                while True:
+                    try:
+                        _lock_file(f, True)
+                        break
+                    except OSError:
+                        if time.monotonic() > end:
+                            raise Refused(f"Couldn't {what}: another copy of the tracker is busy with the same folder. Try again.") from None
+                        time.sleep(0.05)
+                try:
+                    yield
+                finally:
+                    _lock_file(f, False)
+            finally:
+                f.close()
 
-    def _write_manifest(self, m):
-        os.makedirs(self.home, exist_ok=True)
-        safefile.write_json(os.path.join(self.home, MANIFEST), m, indent=1)
+    def manifest(self):
+        """The record of what was made. Refused if it's there but can't be read: saving over it would lose it."""
+        path = os.path.join(self.home, MANIFEST)
+        if not os.path.exists(path):
+            return {"made": []}
+        try:
+            with open(path, encoding="utf-8") as f:
+                m = json.load(f)
+            if not isinstance(m, dict) or not isinstance(m.get("made"), list) or not all(_good_record(r) for r in m["made"]):
+                raise ValueError("not a record of made files")
+            return m
+        except (OSError, ValueError, UnicodeError):
+            raise Refused("Couldn't go on: the tracker's record of the files it made (manifest.json in its data folder) "
+                          "is damaged, so nothing was changed. The copy before the last change is manifest.json.bak.") from None
+
+    def _write_manifest(self, m, what):
+        path = os.path.join(self.home, MANIFEST)
+        try:
+            os.makedirs(self.home, exist_ok=True)
+            if os.path.exists(path):
+                with open(path, "rb") as f:
+                    safefile.write_bytes(path + ".bak", f.read())
+            safefile.write_json(path, m, indent=1)
+        except OSError as e:
+            raise Refused(f"Couldn't {what}: the record of made files couldn't be written ({e.strerror or e}).") from None
 
     def save(self, file_name, raw, world, what="the item"):
-        """Write a checked package as `file_name`.package. Returns its manifest record; raises Refused."""
-        with self.lock:
-            if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _\-]{0,80}", file_name or "") or file_name.endswith(" ")
-                    or re.fullmatch(r"(con|prn|aux|nul|com\d|lpt\d)", file_name, re.I)):   # (Windows' own device names)
-                raise Refused(f"Couldn't save {what}: its file name can only have letters, digits, spaces, '-' and '_'.")
-            if not os.path.isdir(self.downloads):
-                raise Refused(f"Couldn't save {what}: the game's Downloads folder isn't there.")
-            self._closed(f"save {what}")
-            rep = cc_check.check(raw, world)
-            if not rep.ok:
-                raise Refused(f"Couldn't save {what}: {rep.problems[0]}")
+        """Write a checked package as `file_name`.package. Returns its manifest record; raises Refused. What it
+        wrote is added to `world`, so a second package with the same IDs is refused."""
+        doing = f"save {what}"
+        if not isinstance(file_name, str) or not _good_name(file_name + ".package"):
+            raise Refused(f"Couldn't {doing}: its file name can only have letters, digits, spaces, '-' and '_'.")
+        if not os.path.isdir(self.downloads):
+            raise Refused(f"Couldn't {doing}: the game's Downloads folder isn't there.")
+        self._closed(doing)
+        rep = cc_check.check(raw, world)
+        if not rep.ok:
+            raise Refused(f"Couldn't {doing}: {rep.problems[0]}")
+        with self._locked(doing):
+            m = self.manifest()
             final = os.path.join(self.folder, file_name + ".package")
             if os.path.lexists(final):
-                raise Refused(f"Couldn't save {what}: a file called “{file_name}.package” is already there, and the tracker never replaces one.")
-            os.makedirs(self.folder, exist_ok=True)
-            tmp = final + safefile.TEMP           # not ".package", so the game never loads a half-written file
+                raise Refused(f"Couldn't {doing}: a file called “{file_name}.package” is already there, and the tracker never replaces one.")
+            # a name of its own: never one a crashed save left, and never another save's (not ".package": the game skips it)
+            tmp = f"{final}.{os.getpid()}.{secrets.token_hex(4)}{safefile.TEMP}"
             digest = hashlib.sha256(raw).hexdigest()
+            rec = None
             try:
+                os.makedirs(self.folder, exist_ok=True)
                 with open(tmp, "xb") as f:
                     f.write(raw)
                     f.flush()
                     os.fsync(f.fileno())
                 with open(tmp, "rb") as f:
-                    back = f.read(cc_check.MAX_PACKAGE + 1)
-                if back != raw:
-                    raise Refused(f"Couldn't save {what}: the file read back from the disk wasn't what was written.")
+                    if f.read(cc_check.MAX_PACKAGE + 1) != raw:
+                        raise Refused(f"Couldn't {doing}: the file read back from the disk wasn't what was written.")
                 rep = cc_check.check_file(tmp, world)
                 if not rep.ok:
-                    raise Refused(f"Couldn't save {what}: on the disk, {rep.problems[0][0].lower()}{rep.problems[0][1:]}")
-                self._closed(f"save {what}")
+                    raise Refused(f"Couldn't {doing}: on the disk, {rep.problems[0][0].lower()}{rep.problems[0][1:]}")
+                self._closed(doing)
+                rec = {"file": file_name + ".package", "sha256": digest, "size": len(raw), "made": round(time.time()),
+                       "what": what, "state": "pending",
+                       "resources": [[r["type"], r["group"], r["instance"], r["instance2"]] for r in rep.resources],
+                       "needs_downloads": [list(n) for n in rep.needs_downloads], "undone": None}
+                m["made"].append(rec)
+                self._write_manifest(m, doing)    # recorded before it has its name: Undo can always find it
                 _place(tmp, final)
             except FileExistsError:
-                raise Refused(f"Couldn't save {what}: a file with that name appeared meanwhile, so nothing was replaced.") from None
+                raise Refused(f"Couldn't {doing}: a file with that name appeared meanwhile, so nothing was replaced.") from None
             except OSError as e:
-                raise Refused(f"Couldn't save {what}: {e.strerror or e}.") from None
+                raise Refused(f"Couldn't {doing}: {e.strerror or e}.") from None
             finally:
                 if os.path.exists(tmp):
                     try:
-                        os.remove(tmp)            # (only ever our own temporary file)
+                        os.remove(tmp)            # (only this save's own temporary file)
                     except OSError:
                         pass
-            if sha256(final) != digest:
-                raise Refused(f"Couldn't save {what}: the saved file doesn't match. It's in “{FOLDER}”; Undo moves it out.")
-            rec = {"file": file_name + ".package", "sha256": digest, "size": len(raw), "made": round(time.time()),
-                   "what": what, "resources": [[r["type"], r["group"], r["instance"], r["instance2"]] for r in rep.resources],
-                   "needs_downloads": [list(n) for n in rep.needs_downloads], "undone": None}
-            m = self.manifest()
-            m["made"].append(rec)
-            self._write_manifest(m)
+                if rec is not None and not os.path.exists(final):
+                    m["made"].remove(rec)         # never placed: drop the pending record again
+                    try:
+                        self._write_manifest(m, doing)
+                    except Refused:
+                        pass                      # (a pending record without its file is harmless)
+            on_disk = sha256(final)
+            rec["state"] = "saved" if on_disk == digest else "damaged"
+            if on_disk != digest:
+                rec["sha256_on_disk"] = on_disk
+            for k in rec["resources"]:
+                world.add_download(tuple(k), os.path.join(FOLDER, rec["file"]))
+            self._write_manifest(m, doing)
+            if on_disk != digest:
+                raise Refused(f"Couldn't {doing}: the saved file doesn't match what was written. It's in “{FOLDER}”; Undo moves it out.")
             return rec
 
     def undo(self, file_name):
         """Move a package the tracker made out of Downloads into the data folder. Raises Refused."""
-        with self.lock:
+        if not isinstance(file_name, str) or not _good_name(file_name):
+            raise Refused("Couldn't undo it: the tracker has no record of making that file.")
+        with self._locked("undo it"):
             m = self.manifest()
-            rec = next((r for r in reversed(m["made"]) if r.get("file") == file_name and not r.get("undone")), None)
+            rec = next((r for r in reversed(m["made"]) if r["file"] == file_name and not r.get("undone")), None)
             if rec is None:
                 raise Refused("Couldn't undo it: the tracker has no record of making that file.")
             self._closed("undo it")
             src = os.path.join(self.folder, file_name)
             if not os.path.isfile(src):
                 raise Refused(f"Couldn't undo it: “{file_name}” isn't in “{FOLDER}” any more.")
-            if sha256(src) != rec["sha256"]:
+            if sha256(src) not in {rec["sha256"], rec.get("sha256_on_disk")}:
                 raise Refused(f"Couldn't undo it: “{file_name}” has changed since the tracker made it, so it was left alone.")
-            dest_dir = os.path.join(self.home, "undone", time.strftime("%Y-%m-%d %H.%M.%S"))
+            dest_dir = os.path.join(self.home, "undone", time.strftime("%Y-%m-%d %H.%M.%S") + "." + secrets.token_hex(3))
             dest = os.path.join(dest_dir, file_name)
-            os.makedirs(dest_dir, exist_ok=True)
-            if os.path.lexists(dest):
-                raise Refused("Couldn't undo it: try again in a second.")
             import modchanges
             try:
+                os.makedirs(dest_dir)
                 modchanges._move_checked(src, dest)
             except OSError as e:
                 raise Refused(f"Couldn't undo it: {e.strerror or e}. Try again.") from None
             rec["undone"] = {"when": round(time.time()), "kept": os.path.relpath(dest, self.home)}
-            self._write_manifest(m)
+            self._write_manifest(m, "record the undo")
             return rec
+
+
+def _lock_file(f, on):
+    """Take (on) or let go of a lock on the first byte of an open file; OSError when another process has it."""
+    if os.name == "nt":
+        import msvcrt
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK if on else msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(f.fileno(), (fcntl.LOCK_EX | fcntl.LOCK_NB) if on else fcntl.LOCK_UN)

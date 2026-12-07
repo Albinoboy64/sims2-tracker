@@ -25,6 +25,7 @@ import xml.etree.ElementTree as ElementTree
 
 import ccscan
 import dbpf
+import safefile
 
 GROUP = 0x1C050000            # the group Body Shop and SimPE give custom content; the game's own files never use it
 PREFIX = "##0x1c050000!"      # the same group as a name prefix, which the game reads when one resource names another
@@ -44,6 +45,7 @@ RCOL_TYPES = {T["TXTR"]: ("cImageData", "_txtr"), T["TXMT"]: ("cMaterialDefiniti
 MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"]}
 NOT_YET = {T["GMND"], T["CRES"], T["LIFO"]}   # readable only after the in-game mesh study (plan 0.67, gate G-g)
 BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
+WATCHED = MADE | NOT_YET | {T["OBJD"], T["DIR"]}   # kinds whose keys a World keeps
 
 # Limits for what the tracker makes (the game's own items stay well inside them)
 MAX_PACKAGE = 64 << 20
@@ -59,6 +61,8 @@ MAX_VERTICES = 32767          # 16-bit corner numbers, which SimPE reads as sign
 MAX_BONES = 255               # bones one mesh group may use
 MAX_KEYS = 65535
 ANIM_LIMITS = {0: 255.0, 1: 31.0, 3: 7.0}   # largest value each fixed-point kind holds (the game's own encoders clamp)
+TIMED_LIMITS = {0: 511.0, 1: 31.0, 3: 7.0}  # the same for timed keys (9.7, 5.11 and 3.13 fixed point)
+IK_AND_EVENTS = False   # the tracker writes neither; only the research run over the game's own files reads them
 MAX_PROPS = 400
 # The game's own animations are data version 6; its writer (FUN_00e13490) writes 7, and its loader takes both
 # (it remaps 6's flag bits 12-23). Which the tracker writes is settled by the in-game gate (plan 0.67).
@@ -89,80 +93,114 @@ class Report:
 
 # ---------------------------------------------------------------- what's installed
 
-class World:
-    """What the checker compares against: every resource key the game and Downloads have, the groups the game
-    uses, object GUIDs, and skeletons' bone names. Built once from the files (from_install) or by hand in tests."""
+def _k4(t, g, i, i2):
+    return (t << 96) | (g << 64) | (i << 32) | i2
 
-    def __init__(self, game=(), game_groups=(), downloads=None, object_guids=(), skeletons=None):
-        self.game = set(game)                         # (type, group, instance)
-        self.game_loose = {(t, i) for t, _, i in self.game}
-        self.game_groups = set(game_groups) | {g for _, g, _ in self.game}
-        self.downloads = dict(downloads or {})        # (type, group, instance) -> file name
-        self.downloads_loose = {(t, i): f for (t, _, i), f in self.downloads.items()}
+
+def _k2(t, i):
+    return (t << 32) | i
+
+
+class World:
+    """What the checker compares against: the resource keys the game and Downloads have (for the kinds the tracker
+    makes and the kinds those link to), every group the game uses, object GUIDs, and skeletons' bone names. Built
+    once from the files (from_install) or by hand in tests. `game` and `downloads` are None when they weren't read:
+    the checker then refuses, as a clash could no longer be ruled out. Keys are kept as packed numbers (about
+    750,000 for the whole game)."""
+
+    def __init__(self, game=None, game_groups=(), downloads=None, object_guids=(), skeletons=None):
+        self.game_read = game is not None
+        self.downloads_read = downloads is not None
+        self._game, self._game_ti, groups = set(), set(), set()
+        for k in game or ():
+            t, g, i, i2 = tuple(k) + (0,) * (4 - len(k))
+            self._game.add(_k4(t, g, i, i2))
+            self._game_ti.add(_k2(t, i))
+            groups.add(g)
+        self.game_groups = set(game_groups) | groups
+        self._dl, self._dl_ti = {}, {}
+        for k, f in (downloads or {}).items():
+            self.add_download(k, f)
         self.object_guids = set(object_guids)
         self.skeletons = dict(skeletons or {})        # skeleton tag ("auskel") -> set of bone names
 
-    def has(self, t, g, i):
-        """Where a linked resource is: "game", a Downloads file name, or None. A link without a group (g None)
-        matches any group, as the game matches a name without a prefix."""
+    def add_download(self, k, file):
+        """Note a resource in Downloads (from_install, and each package the tracker saves there)."""
+        t, g, i, i2 = tuple(k) + (0,) * (4 - len(k))
+        self.downloads_read = True
+        self._dl.setdefault(_k4(t, g, i, i2), file)
+        self._dl_ti.setdefault(_k2(t, i), file)
+
+    def has(self, t, g, i, i2=0):
+        """Where a linked resource is: "game", a Downloads file name, or None. A link without a group (g None, from
+        a name without a prefix) matches any group and second instance, as the game matches such a name; one with
+        a group must match all four numbers."""
         if g is None:
-            if (t, i) in self.game_loose:
-                return "game"
-            return self.downloads_loose.get((t, i))
-        if (t, g, i) in self.game:
+            return "game" if _k2(t, i) in self._game_ti else self._dl_ti.get(_k2(t, i))
+        k = _k4(t, g, i, i2 or 0)
+        return "game" if k in self._game else self._dl.get(k)
+
+    def clash(self, t, i):
+        """Where a resource with this type and instance already is, in any group and whatever its second instance
+        ("game", a Downloads file name, or None): the game ignores the group when one resource names another."""
+        if _k2(t, i) in self._game_ti:
             return "game"
-        return self.downloads.get((t, g, i))
+        return self._dl_ti.get(_k2(t, i))
 
     @classmethod
     def from_install(cls, game_packages, downloads_folder=None, skeleton_tags=("auskel", "tuskel", "cuskel", "puskel")):
-        """The world from the installed game's packages (a list of paths) and a Downloads folder. Only indexes
-        are read, plus object GUIDs and the skeletons the animations name."""
+        """The world from the installed game's packages (a list of paths) and a Downloads folder: their indexes,
+        the object GUIDs of every object (OBJD) in both, and the skeletons the animations name. With no readable
+        game package, or no Downloads folder, that part stays unread and the checker refuses."""
         import face3d
+        skel_keys = {ccscan.name_key(s + "_cres", T["CRES"])[1]: s for s in skeleton_tags}
         game, groups, guids, skel_res = set(), set(), set(), {}
-        want = {s + "_cres" for s in skeleton_tags}
-        skel_keys = {}
-        for s in want:
-            _, i, _ = ccscan.name_key(s, T["CRES"])
-            skel_keys[i] = s[:-5]
-        for path in game_packages:
+
+        def read(path, on_entry):
             try:
                 entries = face3d._package_index(path)
+                if not entries:
+                    return False
+                with safefile.open_shared(path) as f:
+                    total = os.fstat(f.fileno()).st_size
+                    for t, g, i, i2, off, size, comp in entries:
+                        on_entry(t, g, i, i2)
+                        try:
+                            if t == T["OBJD"] and size >= 0x60:
+                                d = face3d._read_from(f, off, size, comp, 0x80, total)
+                                guids.add(struct.unpack_from("<I", d, 0x5C)[0])
+                            elif t == T["CRES"] and i in skel_keys and skel_keys[i] not in skel_res:
+                                skel_res[skel_keys[i]] = face3d._read_from(f, off, size, comp, None, total)
+                        except (ValueError, struct.error):
+                            pass
+                return True
             except OSError:
-                continue
-            for t, g, i, i2, off, size, comp in entries:
-                groups.add(g)
-                game.add((t, g, i))
-                if t == T["CRES"] and i in skel_keys and skel_keys[i] not in skel_res:
-                    try:
-                        skel_res[skel_keys[i]] = face3d.read_res(path, off, size, comp)
-                    except (OSError, ValueError):
-                        pass
+                return False
+
+        def in_game(t, g, i, i2):
+            groups.add(g)
+            if t in WATCHED:
+                game.add((t, g, i, i2))
+        read_any = False
+        for path in game_packages:
+            read_any = read(path, in_game) or read_any
         skeletons = {}
         for tag, d in skel_res.items():
             try:
                 skeletons[tag] = set(face3d.read_skeleton(d))
             except ValueError:
                 pass
-        downloads = {}
+        wld = cls(game if read_any else None, groups, None, guids, skeletons)
         if downloads_folder and os.path.isdir(downloads_folder):
+            wld.downloads_read = True
             for dp, _, files in os.walk(downloads_folder):
-                for f in files:
-                    if not f.lower().endswith(".package"):
-                        continue
-                    path = os.path.join(dp, f)
-                    rel = os.path.relpath(path, downloads_folder)
-                    try:
-                        entries = face3d._package_index(path)
-                    except OSError:
-                        continue
-                    for t, g, i, i2, off, size, comp in entries:
-                        downloads.setdefault((t, g, i), rel)
-                        if t == T["OBJD"] and size >= 0x60:
-                            try:
-                                guids.add(struct.unpack_from("<I", face3d.read_res(path, off, size, comp, 0x80), 0x5C)[0])
-                            except (OSError, ValueError, struct.error):
-                                pass
-        return cls(game, groups, downloads, guids, skeletons)
+                for fn in files:
+                    if fn.lower().endswith(".package"):
+                        path = os.path.join(dp, fn)
+                        rel = os.path.relpath(path, downloads_folder)
+                        read(path, lambda t, g, i, i2: wld.add_download((t, g, i, i2), rel))
+            wld.object_guids |= guids
+        return wld
 
 
 # ---------------------------------------------------------------- a strict reader
@@ -400,6 +438,8 @@ def read_mesh(r, ver):
             raise Bad("A vertex element's size in the mesh doesn't match its count.")
         if any(k >= number for k in items):
             raise Bad("A vertex element in the mesh changes a vertex the mesh hasn't got.")
+        if block_fmt != 4 and size and not all(math.isfinite(x) for x in struct.unpack("<%df" % (size // 4), data)):
+            raise Bad("A vertex element in the mesh holds a number that isn't a real number.")
         els.append({"ident": ident, "rep": rep, "fmt": block_fmt, "set": set_fmt, "n": number, "data": data, "items": items})
     links = []
     for _ in range(r.count(64, "linkages")):
@@ -414,6 +454,10 @@ def read_mesh(r, ver):
                 raise Bad("A vertex element in the mesh has a different number of vertices from its linkage.")
         if verts > MAX_VERTICES:
             raise Bad(f"A part of the mesh has {verts:,} vertices; at most {MAX_VERTICES:,} can be used.")
+        for ident, fmt, what in NEEDED_ELEMENTS:       # a part is drawn from these: each must be there, full size
+            e = next((els[k] for k in idx if els[k]["ident"] == ident and els[k]["rep"] == 0), None)
+            if not verts or e is None or e["fmt"] != fmt or e["items"] or len(e["data"]) != ELEMENT_SIZES[fmt] * verts:
+                raise Bad(f"A part of the mesh has no {what} for its vertices.")
         if any(alias):
             raise Bad("The mesh uses vertex aliases, which the tracker doesn't make.")
         links.append({"idx": idx, "verts": verts})
@@ -436,7 +480,9 @@ def read_mesh(r, ver):
     joints = [r.floats(7) for _ in range(r.count(MAX_BONES, "bones"))]
     morphs = [(r.s7(), r.s7()) for _ in range(r.count(64, "blend shapes"))]
     hull(r, "The mesh's bounding shape")
-    for _ in range(r.count(MAX_BONES, "bone shapes")):
+    if r.count(MAX_BONES, "bone shapes") != len(joints):
+        raise Bad("The mesh doesn't have one shape for each of its bones.")
+    for _ in joints:
         hull(r, "A bone's shape in the mesh")
     tris = sum(len(g["faces"]) // 3 for g in groups)
     if tris > MAX_TRIANGLES:
@@ -465,6 +511,7 @@ def hull(r, what):
 
 E_BONES, E_WEIGHTS = 0xFBD70111, 0x3BD70105    # which bones move each vertex (4 bytes), and how much (floats)
 ELEMENT_SIZES = {0: 4, 1: 8, 2: 12, 4: 4}       # one float, two, three, or four bytes (bone numbers)
+NEEDED_ELEMENTS = ((0x5B830781, 2, "positions"), (0x3B83078B, 2, "normals"), (0xBB8307AB, 1, "texture places"))
 
 
 def check_weights(els, link, group):
@@ -500,7 +547,8 @@ def check_weights(els, link, group):
 
 # ---------------------------------------------------------------- animations
 
-CHANNELS = {0: 1, 3: 3, 4: 3, 5: 2}   # channel kind -> parts, the only ones in the game's 7,238 animations (5: not the skeleton)
+CHANNELS = {0: 1, 3: 3, 4: 3, 5: 2}   # channel kind -> parts, the only ones in the game's 7,238 animations
+CHANNEL_PLACES = {(True, 0), (True, 3), (True, 4), (False, 0), (False, 5)}   # (on the skeleton?, kind), as there
 KEY_BYTES = {(0, 0): 2, (0, 1): 2, (0, 3): 2, (0, 4): 4, (1, 0): 6, (1, 1): 6, (1, 3): 6, (1, 4): 8,
              (2, 0): 8, (2, 1): 8, (2, 3): 8, (2, 4): 10}
 
@@ -515,6 +563,8 @@ def read_anim_block(r, ver):
     if size != len(r.d) - start:
         raise Bad("The animation's own size doesn't match the room it takes.")
     ticks, ntargets, nevents = r.take("3H")
+    if nevents and not IK_AND_EVENTS:
+        raise Bad("The animation has events, which the tracker never writes.")
     name_len, version = r.take("2B")
     flags = r.u32()
     if version not in ANIM_VERSIONS:
@@ -539,6 +589,8 @@ def read_anim_block(r, ver):
         nik, _ = r.take("2B")
         tag_len = r.u16()
         slots(r, 3)
+        if nik and not IK_AND_EVENTS:
+            raise Bad("The animation has IK chains, which the tracker never writes.")
         targets.append({"channels": nch, "ik": nik, "tag_len": tag_len, "chan": []})
     sec = r.o
     for tg in targets:
@@ -562,7 +614,7 @@ def read_anim_block(r, ver):
     for tg in targets:
         for c in tg["chan"]:
             ncomp, ckind = (c["flags"] >> 29) & 7, (c["flags"] >> 22) & 7
-            if CHANNELS.get(ckind) != ncomp or (ckind == 5) == (tg["tag"].lower() == skeleton.lower()):
+            if CHANNELS.get(ckind) != ncomp or (tg["tag"].lower() == skeleton.lower(), ckind) not in CHANNEL_PLACES:
                 raise Bad(f"The animation channel “{c['name']}” isn't a kind of channel the game's own animations use.")
             c["comp"] = []
             for _ in range(ncomp):
@@ -637,7 +689,10 @@ def anim_keys(r, count, kind, comp, dur, name):
             if abs(v) > 1e5:
                 raise Bad(f"The animation channel “{name}” has a value far outside the game's range.")
         else:
-            r.u16()
+            raw = (r.u16() << 1) | (t >> 15)         # 17 bits: the time's top bit is the value's lowest
+            v = (raw - 0x20000 if raw & 0x10000 else raw) / {0: 128, 1: 2048, 3: 8192}[comp]
+            if abs(v) > TIMED_LIMITS[comp]:
+                raise Bad(f"The animation channel “{name}” has a value past what the game's own writer allows.")
             t &= 0x7FFF
         r.raw(2 if kind == 1 else 4)
         if t < last or t > dur:      # (the game's own sometimes give two keys the same time)
@@ -693,8 +748,29 @@ def read_cpf(d, what):
         printable(key, what)
         if el.tag not in ("AnyString", "AnyUint32", "AnySint32", "AnyBoolean", "AnyFloat32") or key in out or len(el):
             raise Bad(f"The {what} has a value the game doesn't read.")
-        out[key] = el.text or ""
+        out[key] = xml_value(el.tag, (el.text or "").strip(), what)
     return out
+
+
+def xml_value(tag, text, what):
+    """An XML property-set value as the number, yes/no or text its tag says, or Bad."""
+    if tag == "AnyString":
+        return text
+    try:
+        if tag == "AnyBoolean":
+            v = {"true": True, "false": False, "1": True, "0": False}[text.lower()]
+        elif tag == "AnyFloat32":
+            v = float(text)
+            if not math.isfinite(v):
+                raise ValueError
+        else:
+            v = int(text, 0)
+            lo, hi = (0, 0xFFFFFFFF) if tag == "AnyUint32" else (-0x80000000, 0x7FFFFFFF)
+            if not lo <= v <= hi:
+                raise ValueError
+    except (KeyError, ValueError):
+        raise Bad(f"The {what} has a value that isn't the kind its label says.") from None
+    return v
 
 
 def read_idr(d):
@@ -804,8 +880,16 @@ def _check(raw, world, rep):
         raise Bad("That isn't a file's contents.")
     raw = bytes(raw)
     entries = read_header(raw)
+    if not world.game_read:
+        raise Bad("The game's own files couldn't be read, so the tracker can't rule out replacing one of them.")
+    if not world.downloads_read:
+        raise Bad("The Downloads folder couldn't be read, so the tracker can't rule out a clash with something in it.")
+    if GROUP in world.game_groups:
+        raise Bad("The game itself uses the tracker's group, so nothing can be added safely.")
     mine = {e[:4]: e for e in entries}
     mine3 = {(t, g, i) for t, g, i, i2 in mine}
+    if len({(t, i) for t, g, i, i2 in mine}) != len(mine):
+        raise Bad("The package holds two resources of the same kind with the same instance number.")
     needs = []          # (type, group or None, instance, instance2 or None, what needs it)
     parsed = {}
     for t, g, i, i2, off, size in entries:
@@ -820,12 +904,11 @@ def _check(raw, world, rep):
             raise Bad(f"The package holds a kind of resource (type {t:08X}) the tracker doesn't make.")
         if g != GROUP:
             raise Bad(f"{label(t).capitalize()} isn't in the tracker's own group.")
-        if world.game_groups and GROUP in world.game_groups:
-            raise Bad("The game itself uses the tracker's group, so nothing can be added safely.")
-        if (t, g, i) in world.game:
+        where = world.clash(t, i)       # (any group: the game ignores it when one resource names another)
+        if where == "game":
             raise Bad(f"{label(t).capitalize()} has the same ID as one of the game's own: it would replace it.")
-        if (t, g, i) in world.downloads:
-            raise Bad(f"{label(t).capitalize()} has the same ID as one in “{world.downloads[(t, g, i)]}” in Downloads.")
+        if where:
+            raise Bad(f"{label(t).capitalize()} has the same ID as one in “{where}” in Downloads.")
         name = None
         if t in RCOL_TYPES:
             res = read_rcol(d, t)
@@ -864,13 +947,11 @@ def _check(raw, world, rep):
     if comp or not has2 or sorted(seen) != sorted(entries):
         raise Bad("The tracker's own package reader sees this file differently.")
     for lt, lg, li, li2, who in needs:
-        if lg is not None and (lt, lg, li, li2 if li2 is not None else 0) in mine:
-            continue
-        if lg is not None and li2 is None and (lt, lg, li) in mine3:
+        if lg is not None and (lt, lg, li, li2 or 0) in mine:
             continue
         if lg is None and any((t, x) == (lt, li) for t, _, x in mine3):
             continue
-        where = world.has(lt, lg, li)
+        where = world.has(lt, lg, li, li2 or 0)
         if where is None:
             rep.refuse(f"{who.capitalize()} needs {label(lt)} (ID {li:08X}) that isn't in the package, the game or Downloads.")
         elif where != "game":

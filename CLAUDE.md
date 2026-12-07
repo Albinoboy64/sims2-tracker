@@ -45,10 +45,14 @@ heading.
 - **One way to write.** Only `studio/dbpf_write.py` writes packages, and only through `MadeFolder.save`, each on the
   player's click.
 - **Where it goes.** Only into `Downloads\Sims 2 Tracker made`, with the game closed (asked before and again just
-  before renaming). Each file is written under a temporary name, read back, checked, then renamed. It never
-  replaces a file that's already there.
-- **Record and Undo.** A manifest is kept in `<data>\made`. Undo moves a file out of Downloads (never deletes it)
-  and leaves a changed file alone.
+  before renaming). Each file is written under its own temporary name, read back, checked, then renamed. It never
+  replaces a file that's already there, and never touches another save's part file. A lock file in `<data>\made`
+  keeps two copies of the tracker apart.
+- **Record and Undo.** A manifest is kept in `<data>\made`.
+  - A file is recorded as pending before it's renamed, so Undo can always find it.
+  - The record before each change is kept as `manifest.json.bak`.
+  - A damaged manifest stops saving and Undo; it's never written over.
+  - Undo moves a file out of Downloads (never deletes it) and leaves a changed file alone.
 - **Checked twice.** `studio/cc_check.py` checks every package in memory before writing and again from the disk.
   Never skip it or loosen it to make something pass.
 - **Layout.**
@@ -59,16 +63,23 @@ heading.
   checker refuses if it ever does.
 - **Names and instances.** Scene-graph names are `##0x1c050000!s2t_<name>_<suffix>`. The instance is the CRC-24 of
   the name OR 0xFF000000, and the second instance is its CRC-32/MPEG-2, as `ccscan.name_key` works them out.
-- **No replacements or clashes.** Never a default replacement, never a clash. Every resource key and the group are
-  checked against the game's and Downloads' indexes (`World.from_install`) right before writing. An object recolour
-  must name an installed object GUID, and the tracker never adds an object GUID of its own.
+- **No replacements or clashes.** Never a default replacement, never a clash.
+  - Each resource's type and instance (in any group) and the group itself are checked against the game's and
+    Downloads' indexes (`World.from_install`) right before writing.
+  - What the tracker saves is added to those indexes.
+  - If the game or Downloads couldn't be read, nothing passes.
+  - An object recolour must name an installed object GUID (game or Downloads), and the tracker never adds an object
+    GUID of its own.
 - **No behaviour.** No BHAV or other code resources, and no scripts. Only TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT,
   BINX, 3IDR, STR# and CTSS. GMND, CRES and LIFO wait for the in-game mesh study.
 - **Content checks.**
-  - Every link resolves.
+  - Every link resolves, including its second instance.
   - Textures are power-of-two sides up to 1,024 with exact level sizes.
-  - Meshes have corners in range, existing bones, and weights adding up to 1, within 20,000 triangles.
-  - Animations are checked to the last byte, because the game's loader checks nothing.
+  - Meshes have full position, normal and texture-place data, corners in range, existing bones with one shape
+    each, and weights adding up to 1, within 20,000 triangles.
+  - Animations are checked to the last byte, because the game's loader checks nothing. They have no IK chains or
+    events.
+  - XML property values must be the kind their label says.
 - **Tests.** Tests use temporary folders only. The fuzz suite in `tests\test_ccwriter.py` must stay green.
 
 ## Checks
