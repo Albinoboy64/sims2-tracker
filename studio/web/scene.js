@@ -1336,10 +1336,10 @@
   const furniture = () => F3D_OBJECTS;
   // a piece added to the scene: behind the Sims, by its middle
   const MAX_PIECES = 64;
-  async function newItem(key) {
+  async function newItem(key, model = "") {
     if (S.scene.items.length >= MAX_PIECES) { toast(`A scene holds up to ${MAX_PIECES} pieces of furniture.`, true); return null; }
     const label = (furniture().find(o => o[0] === key) || [key, key])[1];
-    const rec = {key, label, place: {x: 0, y: 0, turn: 0}, hidden: false, locked: false};
+    const rec = {key, label, place: {x: 0, y: 0, turn: 0}, hidden: false, locked: false, ...(model ? {model} : {})};   // (0.43: a style of its own)
     S.scene.items.push(rec);
     const it = {key, rec, stage: null, use: "", slots: [], label, err: "", slot: undefined};
     S.items.push(it);
@@ -1453,6 +1453,27 @@
     render();
   }
   // a dining table with a chair at each side, facing it
+  // (0.43) a sectional sofa: the game's sectional pieces (one of the sofa's styles each) side by side, an end at
+  // either side; each stays its own piece, to move, turn or restyle
+  const SECTIONALS = [["diner", "Diner"], ["jock", "Sporty"]];
+  async function addSectional(kind = "diner") {
+    if (S.scene.items.length + 4 > MAX_PIECES) return toast(`A scene holds up to ${MAX_PIECES} pieces of furniture.`, true);
+    if (!await change(["items"], async () => {
+      try { await ready3d(); } catch (e) { if (e.message) S.err = `Couldn't add the sectional sofa: ${lc(e.message).replace(/\.$/, "")}. Try again.`; return; }   // (its styles come from the game's files)
+      const parts = ["endleft", "connector", "connector", "endright"], made = [];
+      for (const p of parts) {
+        const it = await newItem("sofa", `sofasectional${kind}${p}`);
+        if (!it) break;
+        made.push(it);
+      }
+      if (!made.length) return;
+      // (one tile apart by their own middles, as the game's grid puts them: their footprints differ, an end's arm
+      // narrower than a tile, so spacing them by footprint left gaps)
+      const back = Math.max(...made.map(it => pieceBox(it.stage).y1));
+      made.forEach((it, j) => Object.assign(it.rec.place, {x: j - (made.length - 1) / 2, y: -1.2 - back, turn: 0}));
+    })) return;
+    S.sel = []; render(); fit();
+  }
   async function addDiningSet() {
     if (!await change(["items"], async () => {
       const t = await newItem("diningtable");
@@ -5161,7 +5182,7 @@
       + `<div class="sc-tools"><button type="button" class="btn small" data-sc-add="sim">Add a Sim</button><button type="button" class="btn small" data-sc-add="family">Add a household</button></div></div>`
       + `<div class="sc-sec"><h3 class="sc-h">Furniture <span class="count">${S.scene.items.length}</span></h3>`
       + (items ? `<ul class="sc-items">${items}</ul>` : `<p class="hint">No furniture yet.</p>`)
-      + `<label class="sc-field"><span class="sr">Add furniture</span><select id="scAddItem"><option value="">Add furniture…</option>${furniture().map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("")}<option value="+dining">A dining set (table and four chairs)</option></select></label></div>`
+      + `<label class="sc-field"><span class="sr">Add furniture</span><select id="scAddItem"><option value="">Add furniture…</option>${furniture().map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("")}<option value="+dining">A dining set (table and four chairs)</option>${SECTIONALS.map(([k, t]) => `<option value="+sectional-${k}">A sectional sofa (${t.toLowerCase()})</option>`).join("")}</select></label></div>`
       + `<p class="hint">Click a name or the picture to select; Shift+click selects several.</p>`;
   }
   const sec = (id, title, body, open = true) => body ? `<details class="sc-sec" data-sc-fold="${id}"${(store.get("scFolds", {})[id] ?? open) ? " open" : ""}><summary class="sc-h">${title}</summary>${body}</details>` : "";
@@ -5733,7 +5754,7 @@
     });
     el.addEventListener("change", async e => {
       const t = e.target, si = selSims();
-      if (t.id === "scAddItem" && t.value) { const k = t.value; t.value = ""; return k === "+dining" ? addDiningSet() : addItem(k); }
+      if (t.id === "scAddItem" && t.value) { const k = t.value; t.value = ""; return k === "+dining" ? addDiningSet() : k.startsWith("+sectional-") ? addSectional(k.slice(11)) : addItem(k); }
       if (t.id === "scModel") return setModel(selItems()[0], t.value);
       if (t.id === "scFxLook" || t.dataset.scFx) {
         await change(["bg"], () => { const f = {...fxOf()}; if (t.id === "scFxLook") f.look = t.value; else f[t.dataset.scFx] = t.checked; S.scene.fx = f; });

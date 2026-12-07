@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.42"
+VERSION = "0.43"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2461,6 +2461,7 @@ WHATS_NEW = [
     ["0.40", ["Our own dances, not the game's: Floss, Macarena steps, YMCA and the Robot, as timeline poses you can change."]],
     ["0.41", ["The whole fight: Grapple and Tackle, and a Headlock whose arms reach round the other Sim, all kept above the floor."]],
     ["0.42", ["The Studio menu beside the side bar shows in full, instead of being cut off at the side bar's edge."]],
+    ["0.43", ["Add furniture has a sectional sofa, in the game's diner or sporty style: four pieces joined into one long sofa."]],
 ]
 
 

@@ -16,6 +16,11 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.43** (furniture extras, from the plan): **a sectional sofa** in Add furniture, in the game's diner or sporty
+  style: an end, two middle pieces and the other end (the sofa's own sectional styles), a tile apart by their
+  middles as the game's grid puts them, so they join into one long sofa. Each stays its own piece, to move, turn or
+  restyle, and Sims sit on them as on any sofa. It waits for the game's 3D files to be read, rather than failing.
+
 - **0.42** (owner's report): the "…" menu by Studio in the side bar (Faces, Babies, Scene) was cut off at the side
   bar's edge, so only a sliver showed. It now floats over the page beside its button, as the tracker's own menus do,
   kept on the screen, and closes if the window is resized or the side bar scrolled.
