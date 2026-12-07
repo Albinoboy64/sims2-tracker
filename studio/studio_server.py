@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.46"
+VERSION = "0.47"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1722,7 +1722,7 @@ GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
 ITEM_KEYS = ("key", "label", "place", "hidden", "locked", "model")
 CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
-SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys", "lot", "camtrack", "lighttrack")
+SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys", "lot", "camtrack", "lighttrack", "music", "refvideo")
 
 
 def _face(v):
@@ -1780,8 +1780,8 @@ def check_scene(s):
                          "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid")),
                          "keys": _keys(x.get("keys")), "sound": _sim_sound(x.get("sound")),
                          "motion": _motion(x.get("motion")), "more": _more(x.get("more"), x.get("motion")), "photo": _text(x.get("photo"), 16, r"[0-9a-f]{16}"), "wear": _wear(x.get("wear")),
-                         "hood": _text(x.get("hood"), 200, r"[^\x00-\x1f]*"),
-                         "hold": _text(x.get("hold"), 30, r"(?:%s)\|[lr]" % "|".join(HELD_KEYS))})   # (0.46: what they hold, and in which hand)   # (0.22: a Sim from another neighbourhood than the scene's)
+                         "hood": _text(x.get("hood"), 200, r"[^\x00-\x1f]*"),   # (0.22: a Sim from another neighbourhood than the scene's)
+                         "hold": _text(x.get("hold"), 30, r"(?:%s)\|[lr]" % "|".join(HELD_KEYS))})   # (0.46: what they hold, and in which hand)
     if sum(len(x["keys"]) for x in out_sims) > MAX_SCENE_KEYS:
         raise Bad("the scene has too many poses on its timeline")
     if sum(len(m["q"]) + len((m.get("face") or {}).get("v", [])) for x in out_sims for m in ([x["motion"]] if x["motion"] else []) + (x["more"] or [])) > MAX_SCENE_MOTION:
@@ -1800,7 +1800,8 @@ def check_scene(s):
             "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
             "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room")), "lot": _lot_ref(s.get("lot")), "camtrack": _camtrack(s.get("camtrack")), "lighttrack": _lighttrack(s.get("lighttrack")),
             "timeline": _timeline(s.get("timeline")), "fx": _fx(s.get("fx")), "captions": _captions(s.get("captions"), out_sims),
-            "camkeys": _camkeys(s.get("camkeys"))}
+            "camkeys": _camkeys(s.get("camkeys")), "music": _music(s.get("music")),
+            "refvideo": _refvideo(s.get("refvideo"), out_sims)}
 
 
 MAX_KEYS = 30   # poses on the timeline per Sim (step 6)
@@ -1948,6 +1949,35 @@ def _sim_sound(v):
     if not src:
         raise Bad("a Sim's sound in the scene isn't what the Studio writes")
     return {"src": src, "at": _num(v.get("at", 0), 0, 60), "lips": _flag(v.get("lips", True)), "name": _text(v.get("name"), 120)}
+
+
+def _music(v):
+    """(0.47) The whole scene's music on the timeline: {src (as a Sim's sound), at: seconds, vol: 0 to 1, name}."""
+    if v is None:
+        return None
+    v = _dict(v, ("src", "at", "vol", "name"), "music")
+    src = _text(v.get("src"), 80, r"game:[a-z0-9_.-]{1,60}:[0-9a-f]{8}|own:[0-9a-f]{16}")
+    if not src:
+        raise Bad("the scene's music isn't what the Studio writes")
+    return {"src": src, "at": _num(v.get("at", 0), 0, 60), "vol": _num(v.get("vol", 0.8), 0, 1), "name": _text(v.get("name"), 120)}
+
+
+def _refvideo(v, sims):
+    """(0.47) The video a movement was copied from, kept by the tracker (studio/videos) so it plays beside the Sim on a
+    later visit: {id, from: seconds into it, at: seconds on the timeline, speed, who: the Sims it was copied to}; one
+    not sent to the tracker yet (no id) isn't kept."""
+    if v is None:
+        return None
+    v = _dict(v, ("id", "from", "at", "speed", "who"), "video")
+    vid = _text(v.get("id"), 16, r"[0-9a-f]{16}")
+    who = v.get("who") or []
+    if not isinstance(who, list) or len(who) > 16 or not all(isinstance(g, str) and re.fullmatch(GUID, g) for g in who):
+        raise Bad("the scene's video isn't what the Studio writes")
+    if not vid:
+        return None
+    have = {x["guid"] for x in sims}
+    return {"id": vid, "from": _num(v.get("from", 0), 0, 86400), "at": _num(v.get("at", 0), 0, 60), "speed": _num(v.get("speed", 1), 0.1, 4),
+            "who": [g for g in who if g in have]}
 
 
 def _timeline(v):
@@ -2489,7 +2519,7 @@ class Scenes:
 
     # (0.25) what Help's About Studio lists: each part of the Studio's data folder
     USAGE_PARTS = (("scenes", "Saved scenes"), ("removed", "Deleted scenes kept for Undo"), ("autosave.json", "The scene kept as you left it"),
-                   ("pictures", "Pictures (backgrounds and kept pictures)"), ("sounds", "Your sounds"), ("videos", "Videos from links"))
+                   ("pictures", "Pictures (backgrounds and kept pictures)"), ("sounds", "Your sounds"), ("videos", "Videos from links and copied movements"))
 
     def usage(self):
         """{"total": bytes, "parts": [[key, label, bytes], ...]} the Studio keeps in the data folder; anything else
@@ -2666,6 +2696,8 @@ WHATS_NEW = [
     ["0.44", ["Furniture from your Downloads: custom sofas, chairs and beds with seats are in Add furniture, and Sims can use them."]],
     ["0.45", ["Scene opens in a Studio window of its own, beside the tracker; Faces and Babies stay in the tracker's window."]],
     ["0.46", ["A Sim can hold something: a phone, a rose, a bouquet, a guitar and more of the game's own, in either hand. It's on the Pose tab, under Holding."]],
+    ["0.47", ["Music for the whole scene: the game's music or your own, under everyone's sounds, with its own volume. It's in the Scene settings when nothing is selected.",
+              "The video a movement was copied from is kept with the scene, so it plays beside the Sim again next time."]],
 ]
 
 

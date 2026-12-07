@@ -111,7 +111,7 @@
   // everything about them), or "bg" (background and point set). take() copies a part, put() puts a copy back.
   const take = part => {
     if (part === "items") return S.scene.items.map(it => ({...it, place: {...it.place}}));
-    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", lighttrack: S.scene.lighttrack || null, free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null, lot: S.scene.lot ? {...S.scene.lot} : null,
+    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", lighttrack: S.scene.lighttrack || null, music: S.scene.music || null, refvideo: S.scene.refvideo || null, free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null, lot: S.scene.lot ? {...S.scene.lot} : null,
       timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}})), camtrack: S.scene.camtrack || null};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
@@ -489,6 +489,7 @@
     if (!S.open) return;
     await syncHeld();
     if (!S.open) return;
+    refVideoLoad();
     loadExtras();
     render();
   }
@@ -2556,6 +2557,16 @@
       node.stop(ctx.currentTime + (len - at));   // (the end of the timeline cuts it off)
       me.nodes.unshift(node);
     }
+    // (0.47) the whole scene's music, under the Sims' own sounds
+    const mu = S.scene.music, mbuf = mu && me.bufs.get(mu.src), moff = mu ? at - mu.at : 0;
+    if (mbuf && moff < mbuf.duration && mu.at < len) {
+      const node = ctx.createBufferSource(), gain = ctx.createGain(); node.buffer = mbuf;
+      gain.gain.value = mu.vol ?? 0.8; node.connect(gain); gain.connect(ctx.destination);
+      if (me.dest) gain.connect(me.dest);
+      node.start(ctx.currentTime + Math.max(0, -moff), Math.max(0, moff));
+      node.stop(ctx.currentTime + (len - at));
+      me.nodes.unshift(node); me.nodes.push(gain);
+    }
   }
   function soundsOff(me) {
     for (const n of me.nodes || []) {
@@ -2601,8 +2612,22 @@
     return (SND.own = got.sounds || []);
   }
   async function setSound(i, sound) {
+    if (i === "music") { await change(["bg"], () => { S.scene.music = sound ? {src: sound.src, at: sound.at, vol: sound.vol ?? S.scene.music?.vol ?? 0.8, name: sound.name} : null; }); sideAndTop(); timeBar(); return; }
     await change(["s" + i], () => { simRec(i).sound = sound; });
     sideAndTop(); timeBar();
+  }
+  // (0.47) the whole scene's music: one sound under everyone's, from the timeline's start or later
+  function musicHtml() {
+    const m = S.scene.music;
+    if (!m) return `<p class="hint">A song, the game's music or your own recording, played under the whole timeline.</p>`
+      + `<div class="sc-tools"><button type="button" class="btn small" id="scMusPick">Choose music…</button></div>`;
+    return `<p class="sc-snd">${esc(m.name || "Music")}</p>`
+      + `<div class="sc-two">` + field("Starts at (seconds)", `<input type="number" id="scMusAt" min="0" max="60" step="0.1" value="${m.at}">`)
+      + field("Volume", `<input type="range" id="scMusVol" min="0" max="100" step="5" value="${Math.round(100 * (m.vol ?? 0.8))}">`) + `</div>`
+      + `<div class="sc-tools"><button type="button" class="btn small" id="scMusHear">Hear it</button>`
+      + `<button type="button" class="btn small" id="scMusPick">Change…</button>`
+      + `<button type="button" class="btn small" id="scMusOff">Remove</button></div>`
+      + (S.anim ? "" : `<p class="hint">It plays with the timeline: choose Animate at the top.</p>`);
   }
   function soundHtml(a, r, dis) {
     const s = r.sound, first = esc(a.sim?.first || r.name || "this Sim");
@@ -2619,16 +2644,16 @@
   // the sound picker: the game's sounds by set, or the player's own
   const PAGE = 40;
   async function soundDialog(i) {
-    const r = simRec(i), want = store.get("scSndTab", "game");
+    const music = i === "music", r = music ? {name: "the scene"} : simRec(i), want = store.get(music ? "scMusTab" : "scSndTab", "game");
     let sets;
     try { sets = await soundSets(); } catch (e) { return toast(`Couldn't list the game's sounds: ${lc(e.message)}. Try again.`, true); }
-    const choose = async (src, name) => { closeDialog(); await setSound(i, {src, at: S.time >= tl().len - 0.05 ? 0 : Math.round(S.time * 10) / 10, lips: !isPet(act(i)), name: name.slice(0, 120)}); };
-    dialog(`A sound for ${esc(act(i)?.sim?.first || r.name || "this Sim")}`,
+    const choose = async (src, name) => { closeDialog(); await setSound(i, {src, at: music ? 0 : S.time >= tl().len - 0.05 ? 0 : Math.round(S.time * 10) / 10, ...(music ? {} : {lips: !isPet(act(i))}), name: name.slice(0, 120)}); };
+    dialog(music ? "Music for the scene" : `A sound for ${esc(act(i)?.sim?.first || r.name || "this Sim")}`,
       `<div class="sc-seg" role="tablist" aria-label="Where the sound comes from"><button type="button" class="chip-btn" data-snd-tab="game" role="tab">The game's</button><button type="button" class="chip-btn" data-snd-tab="own" role="tab">Your own</button></div>`
       + `<div id="scSndBody"></div>`, box => {
       const body = box.querySelector("#scSndBody");
       const tab = async which => {
-        store.set("scSndTab", which);
+        store.set(music ? "scMusTab" : "scSndTab", which);
         box.querySelectorAll("[data-snd-tab]").forEach(b => { const on = b.dataset.sndTab === which; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
         if (which === "game") return gameTab();
         body.innerHTML = `<p class="hint">Loading your sounds…</p>`;
@@ -2671,12 +2696,12 @@
       };
       const gameTab = () => {
         if (!sets.length) { body.innerHTML = `<p class="hint">The tracker didn't find the game's sound files.</p>`; return; }
-        const pick = store.get("scSndSet", ""), cur = sets.find(x => x.key === pick) || sets.find(x => x.group === "voice") || sets[0];
+        const pick = store.get(music ? "scMusSet" : "scSndSet", ""), cur = sets.find(x => x.key === pick) || sets.find(x => x.group === (music ? "music" : "voice")) || sets[0];
         body.innerHTML = field("Sounds", `<select id="scSndSet">${SOUND_GROUPS.map(([k, t]) => sets.some(x => x.group === k) ? `<optgroup label="${t}">${sets.filter(x => x.group === k).map(x => `<option value="${esc(x.key)}"${x === cur ? " selected" : ""}>${esc(x.label)}: ${x.count.toLocaleString("en-GB")}</option>`).join("")}</optgroup>` : "").join("")}</select>`)
           + `<div id="scSndClips" class="sc-sndlist"><p class="hint">Loading…</p></div>`
-          + `<p class="hint">The game doesn't name its voice clips, so they're numbered; play a few to find one.</p>`;
+          + `<p class="hint">The game doesn't name its ${music ? "music" : "voice clips"}, so they're numbered; play a few to find one.</p>`;
         const sel = body.querySelector("#scSndSet");
-        sel.onchange = () => { store.set("scSndSet", sel.value); clips(sets.find(x => x.key === sel.value), 0); };
+        sel.onchange = () => { store.set(music ? "scMusSet" : "scSndSet", sel.value); clips(sets.find(x => x.key === sel.value), 0); };
         clips(cur, 0);
       };
       const clips = async (set, page) => {
@@ -2712,14 +2737,14 @@
   }
   // (sounds for the timeline: ready before it plays, so they start in time)
   async function soundsReady(who) {
-    const want = [...new Set(who.map(a => a.rec.sound?.src).filter(Boolean))], bufs = new Map();
+    const want = [...new Set([...who.map(a => a.rec.sound?.src), S.scene.music?.src].filter(Boolean))], bufs = new Map();
     if (!want.length) return bufs;
     try { await audioCtx().resume?.(); } catch {}
     busy("Getting the sounds ready", 20);
     try {
       for (const src of want) {
         try { bufs.set(src, await soundBuf(src)); }
-        catch (e) { toast(`Couldn't play a Sim's sound: ${lc(e.message)}. Try again.`, true); }
+        catch (e) { toast(`Couldn't play ${src === S.scene.music?.src ? "the scene's music" : "a Sim's sound"}: ${lc(e.message)}. Try again.`, true); }
       }
     } finally { busy(""); }
     return bufs;
@@ -4638,16 +4663,9 @@
         try {
           if (!srcId) {   // (the file chosen, to the tracker in pieces of about 3 MB)
             if (!srcFile) return done("Couldn't use the capture helper: it needs the video file. Choose it again.");
-            const PART = 2_900_000, parts = Math.max(1, Math.ceil(srcFile.size / PART));
-            let token;
-            for (let k = 0; k < parts; k++) {
-              if (job.off || !mine()) return done();
-              prog.textContent = `Giving the video to the capture helper: ${Math.round(100 * k / parts)}%`;
-              const buf = new Uint8Array(await srcFile.slice(k * PART, (k + 1) * PART).arrayBuffer());
-              let bin = ""; for (let q = 0; q < buf.length; q += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(q, q + 0x8000));
-              const got = await api("/api/studio/video/part", {...(token ? {token} : {}), index: k, data: btoa(bin), last: k === parts - 1});
-              token = got.token; if (got.id) srcId = got.id;
-            }
+            const id = await sendVideo(srcFile, pct => { prog.textContent = `Giving the video to the capture helper: ${pct}%`; }, () => job.off || !mine());
+            if (!id) return done();
+            srcId = id;
           }
           let st;
           try { st = await api("/api/studio/helper/start", {id: srcId, from: Math.round(f0 * 1000) / 1000, length: Math.round((to - f0) * 1000) / 1000, still}); }
@@ -4878,6 +4896,9 @@
         MV.used = true;
         S.refVideo && S.refVideo.url !== MV.url && URL.revokeObjectURL(S.refVideo.url);
         S.refVideo = {url: MV.url, from, at, speed: step * MOTION_FPS, who: made.map(([j]) => S.scene.sims[j].guid)};   // (0.34: at, where this video's movement starts)
+        const kept = isPhoto ? null : {id: srcId || "", from: Math.round(from * 1000) / 1000, at: Math.round(at * 1000) / 1000, speed: Math.round(step * MOTION_FPS * 1000) / 1000, who: [...S.refVideo.who]};   // (0.47)
+        S.refVideo.id = kept?.id || "";
+        if (kept) REF_LOCAL.set(kept, S.refVideo);
         closeDialog();
         const where = layoutFrom(picks);
         const lastEnd = Math.max(at + dur, ...made.map(([, m]) => moveEnd(m)));
@@ -4891,7 +4912,16 @@
           for (const [j, pl] of where) Object.assign(simRec(j).place, pl);   // (0.31: placed as they stood)
           if (lightT) { S.scene.lighttrack = {at, fps: MOTION_FPS, v: lightT.flat()}; S.scene.light = "copied"; }   // (0.32: lit as the video is, as it changes)
           if (camtrack) S.scene.camtrack = camtrack;
+          if (kept) S.scene.refvideo = kept;   // (a photo has no video to keep)
         });
+        if (kept && !kept.id && srcFile && srcFile.size <= REF_KEEP_MAX) {   // (0.47: sent while the player carries on; the scene says which once it's there)
+          const ref = S.refVideo;
+          sendVideo(srcFile, null, () => !S.open).then(id => {
+            if (!id) return;
+            kept.id = id; ref.id = id; srcId ||= id;
+            if (S.open && S.scene.refvideo === kept) { S.dirty = true; sideAndTop(); }   // (now kept with the scene: Save keeps it)
+          }).catch(() => {});
+        }
         S.anim = true; S.time = at; scrub(at); sideAndTop(); onResize();
         toast(made.length > 1 ? "Their movement is on the timeline" : "The movement is on the timeline");
       };
@@ -4930,7 +4960,41 @@
       if (restore) open(restore.url, restore.name, restore);
     });
   }
-  // (the video beside the Sim while the timeline plays, when it was copied in this visit)
+  // (0.47) a video file to the tracker in pieces of about 3 MB: its id, or "" if stopped (off() says when)
+  const REF_KEEP_MAX = 60e6;   // (a video from this PC is kept with the scene up to this size: 60 MB)
+  const REF_LOCAL = new WeakMap();   // (a copy made in this visit -> its video as played then: Undo and Redo bring it back)
+  async function sendVideo(file, say, off) {
+    const PART = 2_900_000, parts = Math.max(1, Math.ceil(file.size / PART));
+    let token, id = "";
+    for (let k = 0; k < parts; k++) {
+      if (off?.()) return "";
+      say?.(Math.round(100 * k / parts));
+      const buf = new Uint8Array(await file.slice(k * PART, (k + 1) * PART).arrayBuffer());
+      let bin = ""; for (let q = 0; q < buf.length; q += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(q, q + 0x8000));
+      const got = await api("/api/studio/video/part", {...(token ? {token} : {}), index: k, data: btoa(bin), last: k === parts - 1});
+      token = got.token; if (got.id) id = got.id;
+    }
+    return id;
+  }
+  // (0.47) a scene opened with a kept video: fetched from the tracker once, to play beside the Sims again
+  async function refVideoLoad() {
+    const want = S.scene.refvideo, local = want && REF_LOCAL.get(want);
+    const drop = () => { if (S.refVideo?.fetched) URL.revokeObjectURL(S.refVideo.url); S.refVideo = null; };   // (only one fetched here is let go: this visit's own stay with their copy)
+    if (local) { if (S.refVideo !== local) { drop(); S.refVideo = local; } return; }
+    if (S.refVideo && (S.refVideo.id || "") !== (want?.id || "")) drop();   // (another scene's, or one undone: not shown)
+    if (!want?.id || S.refVideo?.id === want.id || S.refAsking === want.id || S.refGone?.has(want.id)) return;
+    S.refAsking = want.id;
+    try {
+      const r = await fetch(`/api/studio/video?id=${want.id}`);
+      if (!r.ok || !(r.headers.get("Content-Type") || "").startsWith("video/")) throw new Error("gone");
+      const url = URL.createObjectURL(await r.blob());
+      if (!S.open || S.scene.refvideo !== want) { URL.revokeObjectURL(url); return; }
+      if (S.refVideo?.fetched) URL.revokeObjectURL(S.refVideo.url);
+      S.refVideo = {url, fetched: true, id: want.id, from: want.from, at: want.at, speed: want.speed, who: [...want.who]};
+    } catch { (S.refGone ||= new Set()).add(want.id); }   // (the tracker keeps the last five videos: an older one may be gone)
+    finally { if (S.refAsking === want.id) S.refAsking = ""; }
+  }
+  // (the video beside the Sim while the timeline plays: copied in this visit, or kept with the scene)
   const refMotion = me => { const m = me.who.find(a => S.refVideo?.who.includes(a.rec.guid) && a.rec.motion)?.rec.motion; return m && S.refVideo?.at !== undefined ? {...m, at: S.refVideo.at} : m; };   // (0.34: where its own movement starts)
   function refVideoStart(me, at) {
     const R = S.refVideo, st = $("#scStage"), m = refMotion(me);
@@ -5584,6 +5648,7 @@
         + sec("light", "Lighting", field("Lighting", `<select id="scLight">${LIGHTS.map(([k, t]) => `<option value="${k}"${k === (S.scene.light || "") ? " selected" : ""}>${t}</option>`).join("")}${S.scene.lighttrack ? `<option value="copied"${S.scene.light === "copied" ? " selected" : ""}>Copied from the video or photo</option>` : ""}</select>`)
           + `<label class="sc-check"><input type="checkbox" id="scShadows"${S.scene.noshadows ? "" : " checked"}> Shadows on the floor</label>`
           + (S.scene.light ? `<p class="hint">Our own lighting, not the game's; it stays with the camera, as the game's portrait lights do.</p>` : ""))
+        + sec("music", "Music", musicHtml(), !!S.scene.music)
         + sec("fx", "Camera effects", effectsHtml(), false)
         + sec("captions", "Captions and bubbles", captionsHtml(), false)
         + sec("framing", "Framing", field("Frame", `<select id="scGuide">${GUIDES.map(([k, t]) => `<option value="${k}"${k === (S.scene.guide || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
@@ -5794,6 +5859,9 @@
         scTPlay: () => (S.playing?.timeline ? stopPlay() : playTimeline()),
         scTKey: setKey, scTDrop: dropKey,
         scSndPick: () => soundDialog(selSims()[0]),
+        scMusPick: () => soundDialog("music"),
+        scMusOff: () => { hush(); setSound("music", null); },
+        scMusHear: () => { const m = S.scene.music; if (m) hear(m.src, t.closest("button")); },
         scMvOpen: () => motionDialog(selSims()[0]),
         scWard: () => wardrobeDialog(selSims()[0]),
         scPhEdit: async () => { const r = simRec(selSims()[0]), ps = (await photoSims()).find(x => x.id === r?.photo); if (ps) photoDialog(ps); else toast("Couldn't open that photo Sim: it isn't there any more. Try again.", true); },
@@ -5953,6 +6021,11 @@
         });
         sideAndTop();
         return scrub(S.time);
+      }
+      if (t.id === "scMusAt" || t.id === "scMusVol") {
+        const m = S.scene.music;
+        if (!m) return;
+        return setSound("music", {...m, ...(t.id === "scMusAt" ? {at: Math.max(0, Math.min(60, Math.round((+t.value || 0) * 10) / 10))} : {vol: Math.max(0, Math.min(1, (+t.value || 0) / 100))})});
       }
       if (t.id === "scSndAt" || t.id === "scSndLips") {
         const i = si[0], s = simRec(i)?.sound;

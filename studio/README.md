@@ -16,6 +16,25 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.47** (from the plan: sound and look-at leftovers): **music for the whole scene**, and **the video kept with the
+  scene**.
+  - Music: with nothing selected, the Scene settings have Music (Choose music…: the sound picker, opening on the
+    game's music; or your own). It plays under the Sims' own sounds from the timeline's start (or Starts at), at its
+    own Volume, and goes into a recorded video. Kept with the scene (`music`: src, at, vol, name), one step of Undo.
+  - The video: when a movement is copied from a video, the tracker keeps the video with the scene (`refvideo`: its
+    id in `<data>\studio\videos`, where it starts, its speed and who it was copied to). A video from a link, or one
+    already given to the capture helper, is kept as it is; one chosen from this PC is sent in the background, up to
+    60 MB. Opening the scene again fetches it, so it plays beside the Sim as before. The tracker keeps the last five
+    videos, so an older scene's video may be gone: it's then left out, quietly. Not kept either: a file over 60 MB, a
+    movement found by a search left running in the background (its file isn't known to the new box), and an upload
+    the tracker dropped because two others were half-sent at once; each still plays for the rest of the visit.
+  - Look-at, the game's way: the decompile shows the game spreads a look-at turn over the spine, neck and head by a
+    fixed table of shares (`FUN_00de74a0`, Code.c:1922802, table `DAT_01250528`), eased in as elapsed / (elapsed +
+    duration), with no joint limits. The table's values aren't in the Steam copy's file in readable form (its code
+    is encrypted, and its data is laid out differently from the copy the decompile came from), so they need reading
+    from the game while it runs: left for the in-game checks on the Legacy copy. Scene's look-at stays ours.
+  - Voices by voice, age and sex: not yet (the game's track lists still name its clips only by hashes).
+
 - **0.46** (from the plan: held objects at the game's hand bone): **a Sim can hold something.** The Pose tab has
   Holding (Nothing, or 15 of the game's own hand props: mobile phone, rose, bouquet, microphone, guitar, violin,
   magic wand, bubble wand, handheld game, shopping bag, book, juice, tiki mug, TV remote, baby bottle) and In their
@@ -781,7 +800,8 @@ once they exist.
 - Couple portrait poses (Arm round the shoulder and the rest) look the same as in the tracker's photo studio, where
   the two Sims stand closer together than they seem to in the game: to compare in game.
 - Pets: a back paw's handle (0.36) bends the knee and calf only; the hip is turned with the rings.
-- Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) isn't traced yet.
+- Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) is a fixed per-bone share table whose values
+  need reading from the running game (see 0.47).
 - A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one front photo only (no
   side photo yet); glasses, beards and make-up aren't read. An elder's face is drawn on the adult head with elder
   skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game.
@@ -789,11 +809,10 @@ once they exist.
   short or on the wrong side (the capture helper is the fix). Someone half out of the picture at the edge is followed
   about half the time (0.35). A close-up from behind with the legs out of view isn't tested (no clip of one yet). A
   pose from a photo can put the hands a little high when the arms point at the
-  camera. A video copied
-  in an earlier visit doesn't play beside the Sim (videos aren't kept with the scene). Fast spins can confuse which
-  way the person faces.
+  camera. A video copied in an earlier visit plays beside the Sim only while the tracker still has it (the last
+  five, and a file from this PC up to 60 MB). Fast spins can confuse which way the person faces.
 - Sound: the game's voice clips aren't tied to a voice, age or sex yet (its track lists name them only by hashes),
-  so a clip can be any Sim's voice; one sound per Sim, no whole-scene music track yet. Lip sync is checked by eye on
+  so a clip can be any Sim's voice; one sound per Sim, plus the scene's music (0.47). Lip sync is checked by eye on
   one Sim, not against the game's own lip sync.
 
 ## For the owner

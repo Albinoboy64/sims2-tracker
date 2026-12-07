@@ -591,6 +591,40 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     studio.check_scene(sc2)
 
+    def test_music_for_the_whole_scene(self):
+        """(0.47) one sound under everyone's, kept with the scene; an older scene has none."""
+        sc = a_scene()
+        sc["music"] = {"src": "game:music1:0000beef", "at": 2, "vol": 0.5, "name": "Music 1, number 4"}
+        self.assertEqual(studio.check_scene(sc)["music"], {"src": "game:music1:0000beef", "at": 2, "vol": 0.5, "name": "Music 1, number 4"})
+        sc["music"] = {"src": "own:0123456789abcdef"}
+        self.assertEqual(studio.check_scene(sc)["music"], {"src": "own:0123456789abcdef", "at": 0, "vol": 0.8, "name": ""})
+        self.assertIsNone(studio.check_scene(a_scene())["music"])
+        for bad in ({"src": "http://example.com/a.mp3"}, {"src": "own:0123456789abcdef", "vol": 2}, {"src": "own:0123456789abcdef", "lips": True},
+                    {"src": "own:0123456789abcdef", "at": -1}, "own:0123456789abcdef", {"vol": 1}):
+            with self.subTest(bad=bad):
+                sc2 = a_scene()
+                sc2["music"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
+
+    def test_the_video_kept_with_a_scene(self):
+        """(0.47) the video a movement came from, by the tracker's id; one not sent yet isn't kept, and Sims no longer
+        in the scene are left out of who it was copied to."""
+        sc = a_scene()
+        guids = [x["guid"] for x in sc["sims"]]
+        sc["refvideo"] = {"id": "0123456789abcdef", "from": 3.5, "at": 1, "speed": 0.5, "who": [guids[0], "00000bad"]}
+        self.assertEqual(studio.check_scene(sc)["refvideo"], {"id": "0123456789abcdef", "from": 3.5, "at": 1, "speed": 0.5, "who": [guids[0]]})
+        sc["refvideo"] = {"id": "", "from": 0, "at": 0, "speed": 1, "who": []}
+        self.assertIsNone(studio.check_scene(sc)["refvideo"])
+        self.assertIsNone(studio.check_scene(a_scene())["refvideo"])
+        for bad in ({"id": "../x"}, {"id": "0123456789abcdef", "speed": 9}, {"id": "0123456789abcdef", "who": "all"},
+                    {"id": "0123456789abcdef", "who": ["a b"]}, {"id": "0123456789abcdef", "url": "blob:x"}, "0123456789abcdef"):
+            with self.subTest(bad=bad):
+                sc2 = a_scene()
+                sc2["refvideo"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
+
     def test_movement_copied_from_a_video_in_a_scene(self):
         m = {"at": 1.5, "fps": 15, "bones": ["pelvis", "l_upperarm"], "q": [0, 0, 0, 10000] * 2 * 3, "lift": [0, -20, -40], "turn": [0, 100, 200],
              "name": "Dance, person 1", "src": ""}
