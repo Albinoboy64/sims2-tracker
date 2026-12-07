@@ -1,0 +1,2 @@
+# Vendored third-party files are pinned by SHA-256 (studio_server.MP_SHA256): never change their line endings.
+studio/vendor/** -text
