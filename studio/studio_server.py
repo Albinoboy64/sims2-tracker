@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.26"
+VERSION = "0.27"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1217,7 +1217,7 @@ def _motion(v):
     turn: the body's turn per frame (milliradians)."""
     if v is None:
         return None
-    v = _dict(v, ("at", "fps", "bones", "q", "lift", "turn", "name", "src"), "copied movement")
+    v = _dict(v, ("at", "fps", "bones", "q", "lift", "turn", "x", "y", "name", "src"), "copied movement")
     fps = v.get("fps")
     bones = v.get("bones")
     if fps not in (10, 12, 15, 20, 24, 25, 30) or not isinstance(bones, list) or not 1 <= len(bones) <= 32 or \
@@ -1229,14 +1229,22 @@ def _motion(v):
     frames = len(lift)
     if not 2 <= frames <= MAX_MOTION_SECONDS * fps or len(turn) != frames or len(q) != frames * len(bones) * 4:
         raise Bad("the scene's copied movement isn't what the Studio writes")
-    for arr, lim in ((q, 10000), (lift, 3000), (turn, 63000)):
+    # (0.27) x, y: how far the body has travelled across the floor since the start (mm, up to 100 m), when planted
+    # feet carry it
+    x, y = v.get("x"), v.get("y")
+    if (x is None) != (y is None) or (x is not None and (not isinstance(x, list) or not isinstance(y, list) or len(x) != frames or len(y) != frames)):
+        raise Bad("the scene's copied movement isn't what the Studio writes")
+    for arr, lim in ((q, 10000), (lift, 3000), (turn, 63000), (x or [], 100000), (y or [], 100000)):
         if any(isinstance(n, bool) or not isinstance(n, int) or not -lim <= n <= lim for n in arr):
             raise Bad("a number in the scene's copied movement is out of range")
     for k in range(0, len(q), 4):   # (each a turn: about 10,000 long, never nothing)
         if not 0.81e8 <= q[k] * q[k] + q[k + 1] * q[k + 1] + q[k + 2] * q[k + 2] + q[k + 3] * q[k + 3] <= 1.21e8:
             raise Bad("a number in the scene's copied movement is out of range")
-    return {"at": _num(v.get("at", 0), 0, 60), "fps": fps, "bones": list(bones), "q": list(q), "lift": list(lift), "turn": list(turn),
-            "name": _text(v.get("name"), 120), "src": _text(v.get("src"), 200)}
+    out = {"at": _num(v.get("at", 0), 0, 60), "fps": fps, "bones": list(bones), "q": list(q), "lift": list(lift), "turn": list(turn),
+           "name": _text(v.get("name"), 120), "src": _text(v.get("src"), 200)}
+    if x is not None:
+        out["x"], out["y"] = list(x), list(y)
+    return out
 
 
 def _wear(v):
@@ -1895,6 +1903,9 @@ WHATS_NEW = [
               "Clearer high contrast in Scene, and longer hints fold under More about this."]],
     ["0.26", ["Copy movement from a video now says how close it came: the average distance of each joint from the person's.",
               "It also counts joints held at their limits, limbs passing through the body and feet sliding, to measure the next improvements."]],
+    ["0.27", ["Copied movement is steadier and truer: each person gets a closer look with a more accurate model, smoothed over the whole clip.",
+              "Planted feet stay put and carry the Sim across the floor; joints ease into their limits; hands no longer pass through the body.",
+              "Crouches and turns no longer kink the Sim's waist."]],
 ]
 
 

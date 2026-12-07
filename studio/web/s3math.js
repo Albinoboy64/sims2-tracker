@@ -120,6 +120,42 @@
     sk.q[i] = qnorm(qmul(q0, qmul(sw2, axisQ(a, tw2))));
     return true;
   }
+  // (0.27) for copied movement: a joint near its limit eases into it instead of stopping dead (the last fifth of the
+  // range is squeezed with tanh, so nothing pins or pops from frame to frame); how many joints went past their limit
+  const soften = (a, L, knee = 0.8) => { const k = knee * L, sgn = a < 0 ? -1 : 1, x = Math.abs(a); return x <= k ? a : sgn * (k + (L - k) * Math.tanh((x - k) / Math.max(1e-6, L - k))); };
+  function softClampBone(sk, start, i) {
+    const lim = limitOf(sk.names[i]);
+    if (!lim) return false;
+    const q = sk.q[i], q0 = start.q[i];
+    if (lim.hinge) {   // (only the bent end eases: a straight elbow or knee is left exactly as it is, sideways part and all)
+      const ang = 2 * Math.atan2(q[0] * (q[3] < 0 ? -1 : 1), Math.abs(q[3])), lo = lim.hinge[0] * deg, hi = lim.hinge[1] * deg, k = hi - 0.2 * (hi - lo);
+      if (ang >= lo - 1e-6 && ang <= k) return false;
+      sk.q[i] = axisQ([1, 0, 0], ang < lo ? lo : k + (hi - k) * Math.tanh((ang - k) / Math.max(1e-6, hi - k)));
+      return ang < lo - 1e-6 || ang > hi + 1e-6;
+    }
+    const fr = boneFrame(sk, i), d = qmul(conj(q0), q), v = swingTwist(d, fr), sw = Math.hypot(v[0], v[1]), L = lim[0] * deg, T = lim[1] * deg;
+    const sw2 = soften(sw, L), k = sw > 1e-9 ? sw2 / sw : 1;
+    sk.q[i] = qmul(q0, fromSwingTwist([v[0] * k, v[1] * k, soften(v[2], T)], fr));
+    return sw > L + 1e-6 || Math.abs(v[2]) > T + 1e-6;
+  }
+  const softClampPose = (sk, start) => { let n = 0; for (let i = 0; i < sk.q.length; i++) if (softClampBone(sk, start, i)) n++; return n; };
+  // (0.27) a hand that has gone into the chest is brought back out to its surface (the arm bent to reach it)
+  function pushOut(sk, limbs) {
+    const W = world(sk), at = n => sk.at[n] !== undefined ? W[sk.at[n]].t : null;
+    const lh = at("l_thigh"), rh = at("r_thigh"), chest = at("spine2"), pel = at("pelvis");
+    if (!lh || !rh || !chest || !pel) return 0;
+    const r = Math.max(0.05, 0.85 * len(sub(lh, rh))), ab = sub(chest, pel);
+    let moved = 0;
+    for (const s of ["l", "r"]) {
+      const h = at(s + "_hand"), chain = limbs[s + "_hand"];
+      if (!h || !chain) continue;
+      const t = Math.max(0, Math.min(1, dot(sub(h, pel), ab) / Math.max(1e-9, dot(ab, ab)))), c = add(pel, scale(ab, t)), off = sub(h, c), d = len(off);
+      if (d >= r * 0.8) continue;
+      const out = d > 1e-6 ? scale(off, 1 / d) : unit(cross(ab, [0, 0, 1]).map((x, k) => x || [s === "l" ? -1 : 1, 0, 0][k]));
+      if (reach(sk, ...chain, add(c, scale(out, r * 0.85)))) moved++;
+    }
+    return moved;
+  }
   // every limited bone back within its limit (after a drag, a slider or a pose); how many had to move
   const clampPose = (sk, start) => { let n = 0; for (let i = 0; i < sk.q.length; i++) if (clampBone(sk, start, i)) n++; return n; };
   // a turn as three angles (radians) about the bone's own x, y and z, applied in that order, and back again
@@ -273,6 +309,9 @@
     turnWorld(sk, i, unit([q[0] * s, q[1] * s, q[2] * s]), ang);
   };
   const part = (q, t) => slerp([0, 0, 0, 1], q, t);
+  // (0.27) the joint the whole body hangs from: the Sims' skeleton has the spine and the pelvis side by side under
+  // root_rot, so raising, carrying or turning only the pelvis moved the legs alone and kinked the waist
+  const bodyRoot = sk => sk.at.root_rot ?? sk.at.root_trans ?? sk.at.pelvis;
   // {sk, lift}: the Sim's skeleton (base, not changed) posed as the person's points P (in bodyFrame's space).
   // opts.feet (true unless false): hips lowered or raised so the lower foot stays on the floor; opts.rest: headRest's
   function fromPoints(base, P, opts = {}) {
@@ -287,7 +326,7 @@
       const floor = Math.min(T("l_foot")[2], T("r_foot")[2]), hipS = mid(T("l_thigh"), T("r_thigh"))[2] - floor;
       const hipP = -Math.min(P[MPP.lank][2], P[MPP.rank][2]) * legS / Math.max(0.05, legP);
       lift = Math.max(-hipS * 0.8, Math.min(0.3, hipP - hipS));
-      const pi = at("pelvis"), pp = sk.parent[pi];
+      const pi = bodyRoot(sk), pp = sk.parent[pi];
       sk.t[pi] = add(sk.t[pi], qrot(pp < 0 ? [0, 0, 0, 1] : conj(W[pp].q), [0, 0, lift]));
       W = world(sk);
     }
@@ -381,6 +420,15 @@
     t(near(qrot(twOnly, fr1.a), fr1.a, 1e-9), "a twist alone leaves the bone pointing the same way");
     const a1 = qrot(fromSwingTwist([0.5, 0, 0], fr1), fr1.a), a2 = qrot(fromSwingTwist([0.5, 0, 1.1], fr1), fr1.a);
     t(near(a1, a2, 1e-9), "twisting doesn't change where a bent bone points");
+    // (0.27) the whole body is raised from root_rot when the spine hangs beside the pelvis, not the legs alone
+    const rr = skeleton([["root_trans", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["root_rot", 0, 1, 0, 0, 0, 1, 0, 0, 1], ["pelvis", 1, 2, 0, 0, 0, 1, 0, 0, 0], ["spine0", 1, 3, 0, 0, 0, 1, 0, 0, 0.1]]);
+    t(bodyRoot(rr) === 1, "the body's root is root_rot when there is one");
+    // (0.27) soft limits: inside the easy part nothing changes; past the limit it lands just inside, never beyond
+    t(soften(0.5, 1) === 0.5 && soften(3, 1) < 1 && soften(3, 1) > 0.99 && soften(-3, 1) > -1, "a joint eases into its limit");
+    const el = copySk(body); el.q[1] = axisQ([1, 0, 0], 170 * deg);
+    t(softClampBone(el, start, 1) && 2 * Math.atan2(el.q[1][0], el.q[1][3]) <= 150 * deg + 1e-9, "a soft elbow still stops by 150 degrees");
+    const st0 = copySk(body); st0.q[1] = axisQ([1, 0, 0], 3 * deg); const was0 = st0.q[1].slice();
+    t(!softClampBone(st0, start, 1) && near(st0.q[1], was0, 1e-12), "a nearly straight elbow is left exactly as it is");
     // mirroring: a left arm raised gives a right arm raised the same way on the other side
     const two = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["l_upperarm", 0, 1, 0, 0, 0, 1, -0.2, 0, 1.4], ["r_upperarm", 0, 2, 0, 0, 0, 1, 0.2, 0, 1.4],
                           ["l_forearm", 1, 3, 0, 0, 0, 1, 0, 0, -0.3], ["r_forearm", 2, 4, 0, 0, 0, 1, 0, 0, -0.3]]);
@@ -467,5 +515,5 @@
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
-               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
+               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

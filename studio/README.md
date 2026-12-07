@@ -16,6 +16,25 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.27** (analysis quality first, then the body without distortion; measured with 0.26's harness on four clips):
+  - **Analysis:** each person's close look uses MediaPipe's heavy pose model (the full model has a second look when
+    the heavy one misses someone in a blur). Each track is smoothed over the whole clip both ways at once, every point
+    weighted by the model's confidence, with gaps filled between the frames where the person was seen
+    (`cleanTrack`). Following the dancer on the two-dancer clip went from 62% to 95% of frames.
+  - **Body:** joints ease into their limits (`S3.softClampPose`, tanh over the last fifth of each range) instead of
+    stopping dead. Planted feet (within 3.5 cm of the clip's floor for two frames) stay on their spot, the travel
+    that keeps them there carrying the Sim across the floor (`x`, `y` in the copied movement, checked by
+    `_motion`). A hand gone into the chest is brought back to its surface (`S3.pushOut`).
+  - **A long-standing bug fixed:** the hips' rise and fall, the body's turn and the travel were applied to the pelvis,
+    but the Sims' spine hangs beside it from `root_rot`, so only the legs moved: crouches and spins kinked the waist.
+    They now move the whole body (`S3.bodyRoot`).
+  - **Results** (baseline, then 0.27): planted-foot slide 3.0 to 0.2, 10.1 to 2.5, 6.8 to 2.4 and 9.1 to 6.8 cm a
+    frame; jitter 3.8 to 3.5, 9.4 to 5.6, 11.0 to 5.4 and 12.0 to 8.5 cm; limbs through the body from up to 30% of
+    frames to none; joint error 5.6 to 5.4, 7.5 to 6.9 and 9.5 to 7.7 cm (the moving-camera clip 10.0 to 10.5, for
+    0.29).
+  - **Still to come:** facing on fast spins and the head from the face model (0.28, with hands and face); the
+    capture helper (GVHMR and WiLoR, set up in its own folder; GVHMR's checkpoints still to download).
+
 - **0.26** (motion capture: research and a measuring harness, the owner's top request): research notes in the session
   notes folder (studio-capture-research-0.26.md: MediaPipe hands and face, body-model fitting with camera motion,
   retargeting, lighting, test clips, the Sims 2 animation format; studio-decomp-ik-anim-0.26.md: the game's IK, blending

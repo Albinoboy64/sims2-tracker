@@ -2872,6 +2872,8 @@
     const hip0 = orbit && lead && worldOf(lead, "pelvis"), b = S.view?.camera?.base;
     if (hip0 && b) { c0.pan = [hip0[0] - b[0], hip0[1]]; c0.lift = hip0[2] - b[1]; }
     const n = motion.lift.length, W = frames.vw || 1, H = frames.vh || 1, bg = backgroundMoves(frames, track);
+    const lt = lead?.rec?.place?.turn || 0, lc = Math.cos(lt), ls = Math.sin(lt);   // (the lead's travel, from their own space into the room's)
+    const travelAt = f => motion.x && !orbit ? [(lc * motion.x[f] - ls * motion.y[f]) / 1000, (ls * motion.x[f] + lc * motion.y[f]) / 1000] : [0, 0];
     const fe = {zoom: oneEuro(MOTION_FPS, 0.8, 0.2), px: oneEuro(MOTION_FPS, 0.8, 0.2), py: oneEuro(MOTION_FPS, 0.8, 0.2), lift: oneEuro(MOTION_FPS, 0.8, 0.2), yaw: oneEuro(MOTION_FPS, 1, 0.3)};
     const out = {at, fps: MOTION_FPS, pitch: c0.pitch, yaw: [], zoom: [], px: [], py: [], lift: []};
     let ref = null, last = null;
@@ -2888,7 +2890,10 @@
       const zoom = Math.max(ZOOM[0], Math.min(ZOOM[1], c0.zoom * Math.max(0.25, Math.min(4, hgt / ref.hgt))));
       const dxb = fromMid[0] - ref.fromMid[0], dyb = fromMid[1] - ref.fromMid[1];
       out.yaw.push(fe.yaw.f(yaw)); out.zoom.push(fe.zoom.f(zoom));
-      out.px.push(fe.px.f(c0.pan[0] + dxb * SIM_HEIGHT * Math.cos(yaw))); out.py.push(fe.py.f(c0.pan[1] - dxb * SIM_HEIGHT * Math.sin(yaw)));
+      // (0.27) a Sim that travels across the floor is followed, and the person's place in the picture is laid on top: a
+      // camera that tracked the dancer keeps them where they were in shot, a still one lets them cross it
+      const tw = travelAt(f);
+      out.px.push(fe.px.f(c0.pan[0] + tw[0] + dxb * SIM_HEIGHT * Math.cos(yaw))); out.py.push(fe.py.f(c0.pan[1] + tw[1] - dxb * SIM_HEIGHT * Math.sin(yaw)));
       out.lift.push(fe.lift.f(c0.lift + dyb * SIM_HEIGHT));
     }
     for (const k of ["yaw", "zoom", "px", "py", "lift"]) out[k] = out[k].map(v => Math.round(v * 1000) / 1000);
@@ -2914,10 +2919,14 @@
   const MV = {job: null, url: "", used: false, token: null};
   // (0.19) thresholds of 0.3, as MediaPipe's own guidance suggests for small or unusual poses; the picture model for
   // close looks at a small person is a second one, in IMAGE mode
-  async function poseModel(mode = "VIDEO", numPoses = 4) {
+  // (0.27) how the analysis runs (the measuring harness switches these to compare)
+  const CAPTURE = {heavy: true, smooth: true, body: true};
+  // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
+  // keeps the full one)
+  async function poseModel(mode = "VIDEO", numPoses = 4, heavy = false) {
     const {PoseLandmarker} = await import("/studio/mp/vision_bundle.mjs");
     return PoseLandmarker.createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
-      {baseOptions: {modelAssetPath: "/studio/mp/pose_landmarker_full.task", delegate: "CPU"}, runningMode: mode, numPoses,   // (CPU: no extra 3D context next to Scene's own)
+      {baseOptions: {modelAssetPath: `/studio/mp/pose_landmarker_${heavy ? "heavy" : "full"}.task`, delegate: "CPU"}, runningMode: mode, numPoses,   // (CPU: no extra 3D context next to Scene's own)
        minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3});
   }
   // a frame: seeked (the frame is ready to draw then; requestVideoFrameCallback doesn't come for a paused video that
@@ -2968,13 +2977,13 @@
   // nearest its middle kept), which holds who is who through crowds and crossings; the whole frame, and every two
   // seconds a sweep of overlapping squares, find anyone new (up to 4 at once).
   async function bodyPoints(v, from, n, step, job) {
-    let full = null, near = null;
+    let full = null, near = null, fine = null;
     const cv = document.createElement("canvas"); cv.width = cv.height = CROP;
     const W = v.videoWidth, H = v.videoHeight, people = [], keep = Math.max(2, Math.round(1.5 / step));
     const fc = document.createElement("canvas"); fc.width = 160; fc.height = Math.max(1, Math.round(160 * H / W));
     let nextId = 0;
     try {
-      full = await poseModel("VIDEO", 4); near = await poseModel("IMAGE", 3);
+      full = await poseModel("VIDEO", 4); near = await poseModel("IMAGE", 3); fine = CAPTURE.heavy ? await poseModel("IMAGE", 2, true).catch(() => near) : near;   // (the heavy model not starting: the full one does it)
       const out = [];
       out.grey = []; out.gw = fc.width; out.gh = fc.height; out.vw = W; out.vh = H;   // (0.20: for the background's moves)
       for (let k = 0; k < n; k++) {
@@ -3000,7 +3009,8 @@
         for (const P of people) {   // (each one known: looked at close where they're heading)
           const gap = k - P.lastK, h = [P.hip[0] + P.vel[0] * gap, P.hip[1] + P.vel[1] * gap];
           const side = Math.max(48, 1.8 * Math.max((P.box[2] - P.box[0]) * W, (P.box[3] - P.box[1]) * H));
-          const got = lookClose(v, h[0] * W, h[1] * H, side, near, cv).filter(p => p.img.length === 33);
+          let got = lookClose(v, h[0] * W, h[1] * H, side, fine, cv).filter(p => p.img.length === 33);
+          if (!got.length && fine !== near) got = lookClose(v, h[0] * W, h[1] * H, side, near, cv).filter(p => p.img.length === 33);   // (0.27: the heavy model missed them in a blur: the full one has a look too)
           let best = null, bd = 0.9;
           for (const p of got) {
             if (found.some(f => Math.hypot(hipOf(f)[0] - hipOf(p)[0], hipOf(f)[1] - hipOf(p)[1]) < 0.5 * Math.max(torsoOf(f), torsoOf(p)))) continue;   // (already someone's)
@@ -3041,7 +3051,7 @@
         job.tick?.(k + 1, n);
       }
       return out;
-    } finally { full?.close(); near?.close(); }
+    } finally { full?.close(); near?.close(); if (fine && fine !== near) fine.close(); }
   }
   const torsoOf = p => Math.max(0.02, Math.hypot((p.img[11][0] + p.img[12][0]) / 2 - hipOf(p)[0], (p.img[11][1] + p.img[12][1]) / 2 - hipOf(p)[1]));
   // the same people from frame to frame: each track's next place guessed from how it was moving, matched to the
@@ -3120,60 +3130,131 @@
   }
   // one person's points, frame by frame: gaps filled from the frame before (or the first seen), points the model
   // wasn't sure of kept from the frame before, then smoothed over three frames
+  // one person's points for every frame. (0.27) Smoothed over the whole clip both ways at once (so nothing lags), each
+  // point weighted by how sure the model was of it: a point it barely saw is taken mostly from the frames round it,
+  // and frames where the person wasn't found are filled between the frames where they were.
   function cleanTrack(tr) {
-    const n = tr.f.length, out = new Array(n);
-    let last = null;
-    for (let f = 0; f < n; f++) {
-      const p = tr.f[f];
-      if (p) last = p.w.map((v, i) => (v[3] < 0.3 && last ? last[i] : v));
-      out[f] = last;
+    const n = tr.f.length, seen = tr.f.map(p => p ? p.w : null), firstSeen = seen.findIndex(Boolean);
+    if (firstSeen < 0) return [];
+    const npts = seen[firstSeen].length, out = new Array(n);
+    if (!CAPTURE.smooth) {   // (as before 0.27: the last sure point held, a light 1-2-1 blur)
+      let last = null;
+      for (let f = 0; f < n; f++) { const p = tr.f[f]; if (p) last = p.w.map((v, i) => (v[3] < 0.3 && last ? last[i] : v)); out[f] = last; }
+      for (let f = 0; f < n && !out[f]; f++) out[f] = seen[firstSeen];
+      return out.map((pts, f) => pts.map((v, i) => [0, 1, 2].map(c => 0.25 * out[Math.max(0, f - 1)][i][c] + 0.5 * v[c] + 0.25 * out[Math.min(n - 1, f + 1)][i][c])));
     }
-    const first = out.find(Boolean);
-    for (let f = 0; f < n && !out[f]; f++) out[f] = first;
-    return out.map((pts, f) => pts.map((v, i) => [0, 1, 2].map(c => 0.25 * out[Math.max(0, f - 1)][i][c] + 0.5 * v[c] + 0.25 * out[Math.min(n - 1, f + 1)][i][c])));
+    const SIG = 1.1, R = 3, kern = Array.from({length: 2 * R + 1}, (_, k) => Math.exp(-((k - R) ** 2) / (2 * SIG * SIG)));
+    for (let f = 0; f < n; f++) {
+      out[f] = [];
+      for (let i = 0; i < npts; i++) {
+        let sw = 0, acc = [0, 0, 0], vis = 0;
+        for (let k = -R; k <= R; k++) {
+          const g = seen[f + k]; if (!g) continue;
+          const v = g[i], w = kern[k + R] * Math.max(0.02, Math.min(1, v[3])) ** 2;   // (sure points count far more)
+          acc = [acc[0] + w * v[0], acc[1] + w * v[1], acc[2] + w * v[2]]; sw += w; vis = Math.max(vis, v[3]);
+        }
+        out[f].push(sw > 0 ? [acc[0] / sw, acc[1] / sw, acc[2] / sw, vis] : null);
+      }
+    }
+    // (frames with no one near: filled between the nearest frames that have the point, straight across)
+    for (let i = 0; i < npts; i++) {
+      const has = [];
+      for (let f = 0; f < n; f++) if (out[f][i]) has.push(f);
+      if (!has.length) { for (let f = 0; f < n; f++) out[f][i] = [0, 0, 0, 0]; continue; }
+      for (let f = 0; f < n; f++) {
+        if (out[f][i]) continue;
+        const b = has.findIndex(h => h > f), hi = b < 0 ? has[has.length - 1] : has[b], lo = b <= 0 ? (b < 0 ? hi : has[0]) : has[b - 1];
+        const w = hi === lo ? 0 : (f - lo) / (hi - lo), A = out[lo][i], B = out[hi][i];
+        out[f][i] = [0, 1, 2].map(c => A[c] + (B[c] - A[c]) * Math.max(0, Math.min(1, w))).concat([0.2]);
+      }
+    }
+    return out.map(pts => pts.map(v => v.slice(0, 3).concat([v[3]])));
   }
   // a Sim's copied movement from one person's points: each frame's turns of the main bones (whole numbers, x 10,000),
   // how far the hips rise or drop (mm) and how far the body has turned since the start (milliradians)
-  function motionFrom(a, pts, feet, keepReport = true) {
+  function motionFrom(a, pts, feet, keepReport = true, quick = false) {
     const base = M.copySk(a.start0 || a.sk), frames = [];
     for (const p of pts) frames.push(M.bodyFrame(p, frames.length ? frames[frames.length - 1].heading : null));
-    const rest = M.headRest(frames.map(f => f.pts)), h0 = frames[0].heading;
-    const bones = MOTION_BONES.filter(n => base.at[n] !== undefined), q = [], lift = [], turn = [];
-    // (0.26) how close it comes, frame by frame: joint distance after the best fit (3D and across the picture), joints
-    // held at their limits, limbs through the body, feet sliding while planted, and jitter
+    const rest = M.headRest(frames.map(f => f.pts)), h0 = frames[0].heading, body = CAPTURE.body && !quick;   // (quick: only the turn is wanted)
+    const bones = MOTION_BONES.filter(n => base.at[n] !== undefined), q = [], lift = [], turn = [], tx = [], ty = [];
+    // pass 1: each frame's pose from the points, with the limits (0.27: eased into rather than stopped dead)
+    let was = 0;
+    const P = frames.map(fr => {
+      const got = M.fromPoints(base, fr.pts, {rest, feet});
+      const limits = S.scene.free ? 0 : body ? M.softClampPose(got.sk, base) : M.clampPose(got.sk, base);
+      was += M.wrap(M.wrap(fr.heading - h0) - was);   // (continuous: a full turn round keeps counting)
+      return {sk: got.sk, lift: got.lift, fr, limits, h: was, T: [0, 0]};
+    });
+    const turned = (p, v) => { const c = Math.cos(p.h), sn = Math.sin(p.h); return [c * v[0] - sn * v[1], sn * v[0] + c * v[1], v[2]]; };
+    const unturned = (p, v) => { const c = Math.cos(-p.h), sn = Math.sin(-p.h); return [c * v[0] - sn * v[1], sn * v[0] + c * v[1], v[2]]; };
+    const FEET = ["l_foot", "r_foot"].filter(n => base.at[n] !== undefined && LIMBS[n]);
+    // pass 2 (0.27): planted feet stay where they landed and the hips carry the body across the floor (travel), the
+    // way a foot-skate clean-up does: a foot is planted while it's within 3.5 cm of the floor (the low tenth of the
+    // clip's foot heights) for 2 frames or more; while planted, the travel is what keeps it on its spot
+    if (body && feet && FEET.length && P.length > 2) {
+      const footAt = (p, n) => turned(p, M.world(p.sk)[base.at[n]].t);
+      const zs = P.flatMap(p => FEET.map(n => footAt(p, n)[2])).sort((x, y) => x - y), floor = zs[Math.floor(zs.length * 0.1)];
+      const low = P.map(p => FEET.map(n => footAt(p, n)[2] < floor + 0.035));
+      const down = low.map((row, f) => row.map((v, k) => v && ((low[f - 1]?.[k]) || (low[f + 1]?.[k]))));
+      const lock = {};
+      let cur = [0, 0];
+      P.forEach((p, f) => {
+        const cands = [];
+        FEET.forEach((n, k) => {
+          const at = footAt(p, n);
+          if (!down[f][k]) { delete lock[n]; return; }
+          // (a foot that slides more than 10 cm from its spot, as in a shuffle, lets go and plants again where it is)
+          if (lock[n] && Math.hypot(at[0] + cur[0] - lock[n][0], at[1] + cur[1] - lock[n][1]) > 0.10) delete lock[n];
+          if (!lock[n]) lock[n] = [at[0] + cur[0], at[1] + cur[1], floor];
+          cands.push([lock[n][0] - at[0], lock[n][1] - at[1]]);
+        });
+        if (cands.length) cur = [cands.reduce((s2, c) => s2 + c[0], 0) / cands.length, cands.reduce((s2, c) => s2 + c[1], 0) / cands.length];
+        p.T = cur.slice(); p.locks = {...lock};
+      });
+      // (the travel smoothed a little so a change of planted foot doesn't jolt; each planted foot then bent onto its spot)
+      const Ts = P.map((_, f) => { let sx = 0, sy = 0, sw = 0; for (let k = -2; k <= 2; k++) { const o = P[f + k]; if (!o) continue; const w = 3 - Math.abs(k); sx += w * o.T[0]; sy += w * o.T[1]; sw += w; } return [sx / sw, sy / sw]; });
+      P.forEach((p, f) => {
+        p.T = Ts[f];
+        for (const [n, L] of Object.entries(p.locks || {})) {
+          const target = unturned(p, [L[0] - p.T[0], L[1] - p.T[1], L[2]]);
+          if (M.len(M.sub(M.world(p.sk)[base.at[n]].t, target)) > 0.004) M.reach(p.sk, ...LIMBS[n], target);
+        }
+      });
+    }
+    // (0.27) hands brought back out of the chest; then, for every frame, any joint a reach bent past its limit is put
+    // back at it (a hard stop only for those: joints already within their range aren't touched again)
+    if (body) for (const p of P) { M.pushOut(p.sk, LIMBS); if (!S.scene.free) p.limits += M.clampPose(p.sk, base); }
+    // (0.26) how close it comes, frame by frame, on the pose the Sim plays: joint distance after the best fit (3D and
+    // across the picture), joints at their limits, limbs through the body, feet sliding while planted, and jitter
     const rep = {err3: 0, err2: 0, n: 0, limits: 0, hits: 0, slide: 0, planted: 0, jitter: 0, jn: 0, frames: frames.length};
     let prevFeet = null, prevJ = null, prevJ2 = null;
-    let was = 0;
-    for (const fr of frames) {
-      const got = M.fromPoints(base, fr.pts, {rest, feet});
-      if (!S.scene.free) rep.limits += M.clampPose(got.sk, base);   // (limits first: everything below scores the pose the Sim plays)
-      const cam = [-Math.cos(fr.heading), Math.sin(fr.heading), 0];   // (the camera's direction in the person's own space)
-      const sc = M.poseScore(got.sk, fr.pts, cam);
+    for (const p of P) {
+      const cam = [-Math.cos(p.fr.heading), Math.sin(p.fr.heading), 0];   // (the camera's direction in the person's own space)
+      const sc = M.poseScore(p.sk, p.fr.pts, cam);
       if (sc && isFinite(sc.err3) && isFinite(sc.err2)) { rep.err3 += sc.err3; rep.err2 += sc.err2; rep.n++; }
-      rep.hits += M.bodyHits(got.sk) ? 1 : 0;
-      {
-        const Wg = M.world(got.sk), h = M.wrap(fr.heading - h0), c = Math.cos(h), sn = Math.sin(h);
-        const placed = v => [c * v[0] - sn * v[1], sn * v[0] + c * v[1], v[2]];   // (as the Sim stands: turned; the lift is already in the pelvis)
-        const ft = ["l_foot", "r_foot"].map(n => base.at[n] !== undefined ? placed(Wg[base.at[n]].t) : null);
-        const low = Math.min(...ft.filter(Boolean).map(v => v[2]));
-        if (prevFeet) ft.forEach((v, k) => { const u = prevFeet[k]; if (v && u && v[2] < low + 0.03 && u[2] < low + 0.03) { rep.slide += Math.hypot(v[0] - u[0], v[1] - u[1]); rep.planted++; } });
-        prevFeet = ft;
-        const J = M.SCORE_JOINTS.map(([b]) => base.at[b] !== undefined ? placed(Wg[base.at[b]].t) : null);
-        if (prevJ && prevJ2) J.forEach((v, k) => { if (v && prevJ[k] && prevJ2[k]) { rep.jitter += M.len(M.add(M.sub(v, M.scale(prevJ[k], 2)), prevJ2[k])); rep.jn++; } });
-        prevJ2 = prevJ; prevJ = J;
-      }
+      rep.limits += p.limits;
+      rep.hits += M.bodyHits(p.sk) ? 1 : 0;
+      const Wg = M.world(p.sk), placed = v => { const w = turned(p, v); return [w[0] + p.T[0], w[1] + p.T[1], w[2]]; };   // (as the Sim stands: turned and carried)
+      const ft = ["l_foot", "r_foot"].map(n => base.at[n] !== undefined ? placed(Wg[base.at[n]].t) : null);
+      const lowest = Math.min(...ft.filter(Boolean).map(v => v[2]));
+      if (prevFeet) ft.forEach((v, k) => { const u = prevFeet[k]; if (v && u && v[2] < lowest + 0.03 && u[2] < lowest + 0.03) { rep.slide += Math.hypot(v[0] - u[0], v[1] - u[1]); rep.planted++; } });
+      prevFeet = ft;
+      const J = M.SCORE_JOINTS.map(([b]) => base.at[b] !== undefined ? placed(Wg[base.at[b]].t) : null);
+      if (prevJ && prevJ2) J.forEach((v, k) => { if (v && prevJ[k] && prevJ2[k]) { rep.jitter += M.len(M.add(M.sub(v, M.scale(prevJ[k], 2)), prevJ2[k])); rep.jn++; } });
+      prevJ2 = prevJ; prevJ = J;
       for (const n of bones) {
-        const r = got.sk.q[base.at[n]], s = Math.hypot(...r) || 1;
-        q.push(...r.map(c => Math.max(-10000, Math.min(10000, Math.round(c / s * 1e4)))));
+        const r = p.sk.q[base.at[n]], s2 = Math.hypot(...r) || 1;
+        q.push(...r.map(c => Math.max(-10000, Math.min(10000, Math.round(c / s2 * 1e4)))));
       }
-      lift.push(Math.max(-3000, Math.min(3000, Math.round(got.lift * 1000))));
-      was += M.wrap(M.wrap(fr.heading - h0) - was);   // (continuous: a full turn round keeps counting)
-      turn.push(Math.max(-63000, Math.min(63000, Math.round(was * 1000))));
+      lift.push(Math.max(-3000, Math.min(3000, Math.round(p.lift * 1000))));
+      turn.push(Math.max(-63000, Math.min(63000, Math.round(p.h * 1000))));
+      tx.push(Math.max(-100000, Math.min(100000, Math.round(p.T[0] * 1000)))); ty.push(Math.max(-100000, Math.min(100000, Math.round(p.T[1] * 1000))));
     }
     const report = {err3: rep.n ? rep.err3 / rep.n : null, err2: rep.n ? rep.err2 / rep.n : null, limits: rep.frames ? rep.limits / rep.frames : 0,
                     hits: rep.frames ? rep.hits / rep.frames : 0, slide: rep.planted ? rep.slide / rep.planted : 0, jitter: rep.jn ? rep.jitter / rep.jn : 0, frames: rep.frames};
     if (keepReport) MOTION_REPORTS.set(a?.rec?.guid || "", report);
-    return {fps: MOTION_FPS, bones, q, lift, turn, report};
+    const travels = tx.some(Boolean) || ty.some(Boolean);
+    return {fps: MOTION_FPS, bones, q, lift, turn, ...(travels ? {x: tx, y: ty} : {}), report};
   }
   // (0.26) the measuring harness: a video clip copied onto Sim i exactly as the dialog does it (people found and
   // followed, the longest-seen person used), with the accuracy report and how long each part took; for the test pages
@@ -3214,11 +3295,13 @@
       const r = M.slerp(qa(f0, b), qa(f1, b), w), s = Math.hypot(...r) || 1;
       sk.q[i] = r.map(c => c / s);
     });
-    const pi = sk.at.pelvis;
+    const pi = M.bodyRoot(sk);   // (0.27: the whole body, not the legs alone)
     if (pi !== undefined) {
       const lift = (m.lift[f0] + (m.lift[f1] - m.lift[f0]) * w) / 1000, turn = (m.turn[f0] + (m.turn[f1] - m.turn[f0]) * w) / 1000;
       const pp = sk.parent[pi], W = M.world(sk);
-      if (lift) sk.t[pi] = M.add(sk.t[pi], M.qrot(pp < 0 ? [0, 0, 0, 1] : M.conj(W[pp].q), [0, 0, lift]));
+      // (0.27) travel across the floor, when planted feet carried the body
+      const gx = m.x ? (m.x[f0] + (m.x[f1] - m.x[f0]) * w) / 1000 : 0, gy = m.y ? (m.y[f0] + (m.y[f1] - m.y[f0]) * w) / 1000 : 0;
+      if (lift || gx || gy) sk.t[pi] = M.add(sk.t[pi], M.qrot(pp < 0 ? [0, 0, 0, 1] : M.conj(W[pp].q), [gx, gy, lift]));
       if (turn) M.turnWorld(sk, pi, [0, 0, 1], turn);
     }
     return sk;
@@ -3350,7 +3433,7 @@
         tracks = follow(frames);
         if (!tracks.length) { prog.textContent = "No one was found in that part of the video. Try a part where a whole person is in view."; body.querySelector("#scMvWho").innerHTML = ""; return; }
         prog.textContent = tracks.length > 1 ? `${tracks.length} people found: click one on the video to give them to ${act(i)?.sim?.first || "this Sim"}, or choose below.` : "One person found.";
-        const lead = tracks[0], orbitGuess = (() => { try { return orbitLikely(frames, lead.f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(lead), true, false)); } catch { return false; } })();
+        const lead = tracks[0], orbitGuess = (() => { try { return orbitLikely(frames, lead.f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(lead), true, false, true)); } catch { return false; } })();
         const who = people(), sel = (k, dflt) => `<select data-mv-who="${k}"><option value="">Not used</option>${who.map(([j, a]) => `<option value="${j}"${j === dflt ? " selected" : ""}>${esc(a.rec.name || "A Sim")}</option>`).join("")}</select>`;
         body.querySelector("#scMvWho").innerHTML = tracks.map((tr, k) => field(`Person ${k + 1} (in ${Math.round(tr.seen * 100)}% of it)`, sel(k, k === 0 ? i : (who[k]?.[0] ?? -1)))).join("")
           + `<label class="sc-check"><input type="checkbox" id="scMvFeet" checked> Keep feet on the floor</label>`
@@ -3413,7 +3496,10 @@
         if (body.querySelector("#scMvCam")?.checked) {
           const orbit = !!body.querySelector("#scMvOrbit")?.value, leadPick = picks.find(([, j]) => j === i) || picks[0], leadM = made.find(([j]) => j === leadPick[1])[1];
           camtrack = {...cameraFrom(tracks[leadPick[0]].f, MV.frames, leadM, orbit, at, act(leadPick[1])), name: name.slice(0, 120)};
-          if (orbit) { const base = leadM.turn.slice(); for (const [, m] of made) m.turn = m.turn.map((v, f) => Math.max(-63000, Math.min(63000, v - (base[f] || 0)))); }
+          if (orbit) {   // (the camera goes round them: travel is left out, as it was added up in the turned frame)
+            const base = leadM.turn.slice();
+            for (const [, m] of made) { m.turn = m.turn.map((v, f) => Math.max(-63000, Math.min(63000, v - (base[f] || 0)))); delete m.x; delete m.y; }
+          }
         }
         MV.used = true;
         S.refVideo && S.refVideo.url !== MV.url && URL.revokeObjectURL(S.refVideo.url);
@@ -4709,5 +4795,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();
