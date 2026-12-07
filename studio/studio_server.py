@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.28"
+VERSION = "0.29"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1921,6 +1921,11 @@ WHATS_NEW = [
     ["0.28", ["Copy movement can copy hands and fingers too, and, if you tick it, the person's face.",
               "Arms held out towards the camera now reach out instead of folding back to the chest.",
               "The accuracy note says how much of the clip showed the hands and face clearly."]],
+    ["0.29", ["Copied dances match the video more closely: arms, legs and hips follow what the picture shows.",
+              "With several people, each keeps their own number instead of jumping to whoever is next to them; Swap from here fixes any that still do.",
+              "Cuts in an edited video are found as soon as it opens, and can be added or taken away; each shot is followed on its own.",
+              "Finding the people can carry on in the background while you work.",
+              "Arms and legs out of the picture stay as they were last seen instead of flailing."]],
 ]
 
 

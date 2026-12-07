@@ -321,6 +321,12 @@
       // jaw as its surprise has them (brows negative, jaw positive), lowered brows as its frown, a pucker as its pout
       const up = StudioScene.faceFrom({browInnerUp: 1, browOuterUpLeft: 1, browOuterUpRight: 1, jawOpen: 1, eyeWideLeft: 1});
       ok(up.l_brow < -0.9 && up.r_brow < -0.9 && up.zb_mouth > 0.9 && up.l_eye < 0, "a surprised face: brows up, jaw open, eyes wide (" + JSON.stringify(up) + ")");
+      // (0.29) cuts: the one big change in light and shape is a cut; a fast move (shapes change, light doesn't) and the
+      // usual small changes aren't
+      const dd = Array.from({length: 40}, (_, k) => ({t: k / 10, sad: 6 + (k % 3), hd: 0.02}));
+      dd[12] = {t: 1.2, sad: 60, hd: 0.3}; dd[25] = {t: 2.5, sad: 30, hd: 0.03};
+      eq(StudioScene.cutsIn(dd), [1.2], "one cut found, the fast move left alone");
+      eq(StudioScene.cutsIn(dd.map(d => ({...d, sad: 6, hd: 0.02}))), [], "a steady shot has no cuts");
       const down = StudioScene.faceFrom({browDownLeft: 0.8, browDownRight: 0.8, mouthPucker: 1, eyeBlinkRight: 1});
       ok(down.l_brow > 0.7 && down.zt_mouth > 0.5 && down.r_eye > 0.9 && down.l_eye === 0, "a frown, a pucker and the right eye shut (" + JSON.stringify(down) + ")");
       // (0.20) the camera copied: smoothing that keeps a steady value steady and follows a step; a copied camera track

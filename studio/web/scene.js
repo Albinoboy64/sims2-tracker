@@ -2848,7 +2848,7 @@
       out.push(bgShift(g[f - 1], g[f], w, h, p ? boxOf(p.img) : null));
     }
     const sads = out.map(o => o.sad).filter(isFinite).sort((x, y) => x - y), med = sads[Math.floor(sads.length / 2)] || 0;
-    for (const o of out) o.cut = o.sad > Math.max(30, 4 * med);   // (a cut: far more different than frames usually are; unknown: none)
+    out.forEach((o, k) => { o.cut = o.sad > Math.max(30, 4 * med) || !!frames.cuts?.has(k); });   // (a cut: far more different than frames usually are, or one marked; unknown: none)
     frames._bg = {track, out};
     return out;
   }
@@ -2920,7 +2920,7 @@
   // (0.19) thresholds of 0.3, as MediaPipe's own guidance suggests for small or unusual poses; the picture model for
   // close looks at a small person is a second one, in IMAGE mode
   // (0.27) how the analysis runs (the measuring harness switches these to compare)
-  const CAPTURE = {heavy: true, smooth: true, body: true, depth: true};
+  const CAPTURE = {heavy: true, smooth: true, body: true, depth: true, anchor: true};
   const MAX_SCENE_MOTION = 400000;   // (numbers in all the Sims' copied movement: studio_server.py's MAX_SCENE_MOTION)
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
@@ -2939,13 +2939,75 @@
     v.addEventListener("seeked", end, {once: true});
     v.currentTime = t;
   });
+  // (0.29) the cuts in an edited video: a small grey copy of the frame ten times a second, from a copy of the video of
+  // its own (the one shown isn't moved), and a cut wherever the picture changes far more than it does round it, in
+  // its shapes and in its light and dark at once (a fast move changes the shapes but not the light and dark much).
+  // Seconds into the video, to a tenth; null if stopped.
+  async function findCuts(url, t0, t1, job) {
+    const v = document.createElement("video");
+    v.muted = true; v.preload = "auto"; v.src = url;
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
+    const STEP = 0.1, w = 64, h = Math.max(8, Math.round(64 * v.videoHeight / Math.max(1, v.videoWidth)));
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const g = cv.getContext("2d", {willReadFrequently: true}), N = w * h, diffs = [];
+    const grab = () => {
+      g.drawImage(v, 0, 0, w, h);
+      const d = g.getImageData(0, 0, w, h).data, gr = new Uint8Array(N), hist = new Float32Array(16);
+      for (let q = 0; q < N; q++) { const y = (d[4 * q] * 77 + d[4 * q + 1] * 150 + d[4 * q + 2] * 29) >> 8; gr[q] = y; hist[y >> 4]++; }
+      return {gr, hist};
+    };
+    const n = Math.max(2, Math.floor((t1 - t0) / STEP) + 1);
+    let prev = null;
+    try {
+      for (let k = 0; k < n; k++) {
+        while (document.hidden && !job.off) await new Promise(r => setTimeout(r, 400));
+        if (job.off) return null;
+        const t = t0 + k * STEP;   // (the cuts come back to a hundredth of a second, after a closer look at each)
+        await seekTo(v, t);
+        const cur = grab();
+        if (prev) {
+          let sad = 0, hd = 0;
+          for (let q = 0; q < N; q++) sad += Math.abs(cur.gr[q] - prev.gr[q]);
+          for (let b = 0; b < 16; b++) hd += Math.abs(cur.hist[b] - prev.hist[b]);
+          diffs.push({t: t - STEP / 2, sad: sad / N, hd: hd / (2 * N)});
+        }
+        prev = cur;
+        job.tick?.(k + 1, n);
+      }
+      // each cut found to within a frame: a closer look either side of it, at a fortieth of a second
+      const out = [];
+      for (const c of cutsIn(diffs)) {
+        if (job.off) return null;
+        let prevF = null, best = c, bestD = -1;
+        for (let j = 0; j <= 6; j++) {
+          const t = Math.max(0, c - 0.075 + j * 0.025);
+          await seekTo(v, t);
+          const cur = grab();
+          if (prevF) { let sad = 0; for (let q = 0; q < N; q++) sad += Math.abs(cur.gr[q] - prevF.gr[q]); if (sad > bestD) { bestD = sad; best = t - 0.0125; } }
+          prevF = cur;
+        }
+        out.push(Math.round(best * 100) / 100);
+      }
+      return out;
+    } finally { v.removeAttribute("src"); v.load(); }
+  }
+  // which of those changes are cuts (each {t, sad: the average change of each small pixel, hd: how much the light
+  // and dark moved, 0 to 1}): the largest change round it, well above the usual change there, with the light and dark
+  // moving too unless the change is huge
+  function cutsIn(diffs) {
+    return diffs.filter((d, k) => {
+      const near = diffs.slice(Math.max(0, k - 10), k + 11).filter(e => e !== d).map(e => e.sad).sort((x, y) => x - y), med = near.length ? near[near.length >> 1] : 0;
+      return d.sad > Math.max(18, 3.5 * med) && (d.hd > 0.1 || d.sad > Math.max(35, 6 * med))
+        && (k === 0 || d.sad >= diffs[k - 1].sad) && (k === diffs.length - 1 || d.sad >= diffs[k + 1].sad);
+    }).map(d => d.t);
+  }
   const boxOf = img => {   // (a person's box in the picture, 0 to 1, from their points)
     const xs = img.map(q => q[0]), ys = img.map(q => q[1]);
     return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   };
   // a square of the frame looked at close, drawn bigger: every pose in it, put back in the frame's own terms (the world
   // points are about the hips, so they stand as they are)
-  const CROP = 384;
+  const CROP = 384, MAX_PEOPLE = 6, PERSON_COLOURS = ["#4fc3f7", "#ffb74d", "#aed581", "#f06292", "#ce93d8", "#fff176"];   // (0.29: six people followed at once, up from four: a crowd of five had one left out and the others swapping)
   function lookClose(v, cx, cy, side, model, cv) {
     const W = v.videoWidth, H = v.videoHeight, x0 = cx - side / 2, y0 = cy - side / 2, g = cv.getContext("2d");
     g.fillStyle = "#000"; g.fillRect(0, 0, CROP, CROP);
@@ -2957,28 +3019,67 @@
   const hipOf = p => [(p.img[23][0] + p.img[24][0]) / 2, (p.img[23][1] + p.img[24][1]) / 2];
   // (what they're wearing tells people apart when they're close together: the average colour of nine points on the
   // torso, between the shoulders and the hips, from a small copy of the frame)
+  // (0.29) and four places, not one: the torso, the hair (above the face), the thighs and the shins, so two people in
+  // the same top are still told apart by their hair, trousers or shoes. [torso, hair, thighs, shins], each an
+  // [r, g, b] or null where that part is out of the picture.
   function colourOf(p, fc) {
-    if (!fc || p.img.length < 25) return null;
-    const g = fc.getContext("2d", {willReadFrequently: true}), d = fc._px || (fc._px = g.getImageData(0, 0, fc.width, fc.height).data), out = [0, 0, 0];
-    let n = 0;
-    for (const u of [0.25, 0.5, 0.75]) for (const w of [0.25, 0.5, 0.75]) {
-      const top = [p.img[11][0] + (p.img[12][0] - p.img[11][0]) * u, p.img[11][1] + (p.img[12][1] - p.img[11][1]) * u];
-      const bot = [p.img[23][0] + (p.img[24][0] - p.img[23][0]) * u, p.img[23][1] + (p.img[24][1] - p.img[23][1]) * u];
-      const x = Math.round((top[0] + (bot[0] - top[0]) * w) * fc.width), y = Math.round((top[1] + (bot[1] - top[1]) * w) * fc.height);
-      if (x < 0 || y < 0 || x >= fc.width || y >= fc.height) continue;
-      const o = 4 * (y * fc.width + x);
-      out[0] += d[o]; out[1] += d[o + 1]; out[2] += d[o + 2]; n++;
-    }
-    return n >= 3 ? out.map(c => c / n) : null;
+    if (!fc || p.img.length < 29) return null;
+    const g = fc.getContext("2d", {willReadFrequently: true}), d = fc._px || (fc._px = g.getImageData(0, 0, fc.width, fc.height).data);
+    const avg = pts => {
+      const out = [0, 0, 0]; let n = 0;
+      for (const [px, py] of pts) {
+        const x = Math.round(px * fc.width), y = Math.round(py * fc.height);
+        if (x < 0 || y < 0 || x >= fc.width || y >= fc.height) continue;
+        const o = 4 * (y * fc.width + x);
+        out[0] += d[o]; out[1] += d[o + 1]; out[2] += d[o + 2]; n++;
+      }
+      return n >= Math.max(2, pts.length / 3) ? out.map(c => c / n) : null;
+    };
+    const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], I = p.img, torso = [];
+    for (const u of [0.25, 0.5, 0.75]) for (const w of [0.25, 0.5, 0.75]) torso.push(lerp(lerp(I[11], I[12], u), lerp(I[23], I[24], u), w));
+    const sh = lerp(I[11], I[12], 0.5), up = [I[0][0] - sh[0], I[0][1] - sh[1]];   // (from the shoulders' middle to the nose, and on past it: the hair)
+    const hair = [0.6, 0.8].flatMap(t => [-0.15, 0, 0.15].map(o => [I[0][0] + up[0] * t + o * (I[8][0] - I[7][0]), I[0][1] + up[1] * t + o * (I[8][1] - I[7][1])]));
+    const thighs = [[23, 25], [24, 26]].flatMap(([a, b]) => [0.3, 0.6].map(t => lerp(I[a], I[b], t)));
+    const shins = [[25, 27], [26, 28]].flatMap(([a, b]) => [0.4, 0.7].map(t => lerp(I[a], I[b], t)));
+    const handsUp = I[15][1] < I[0][1] || I[16][1] < I[0][1];   // (a hand above the face covers the hair: not sampled then)
+    const out = [avg(torso), handsUp ? null : avg(hair), avg(thighs), avg(shins)];
+    return out.some(Boolean) ? out : null;
   }
-  const colourGap = (a, b) => (a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0);
+  // how different two people's colours are (0 the same; over 90 clearly someone else): the parts both show, mostly
+  // their average, the most different part counting a quarter (it tells apart people in the same top, but one part
+  // caught wrongly, as hair against the wall behind, mustn't decide). A plain [r, g, b] is a torso.
+  const colourGap = (a, b) => {
+    if (!a || !b) return null;   // (unknown: not the same as identical)
+    const A = typeof a[0] === "number" ? [a] : a, B = typeof b[0] === "number" ? [b] : b, wt = [1, 0.6, 1, 0.7], ds = [];
+    for (let k = 0; k < Math.min(A.length, B.length); k++) if (A[k] && B[k]) ds.push(wt[k] * Math.hypot(A[k][0] - B[k][0], A[k][1] - B[k][1], A[k][2] - B[k][2]));
+    return ds.length ? 0.75 * ds.reduce((x, y) => x + y, 0) / ds.length + 0.25 * Math.max(...ds) : null;
+  };
+  // a person's colours kept up to date: each part blended in as it's seen (a part out of the picture keeps its last)
+  const blendColour = (old, now, k = 0.2) => {
+    if (!now) return old; if (!old) return now;
+    const O = typeof old[0] === "number" ? [old] : old, N = typeof now[0] === "number" ? [now] : now;
+    return Array.from({length: Math.max(N.length, O.length)}, (_, j) => N[j] && O[j] ? O[j].map((v, q) => (1 - k) * v + k * N[j][q]) : N[j] || O[j] || null);
+  };
+  // (0.29) a pose that can't be a body: a limb in the picture far longer than the torso (a stray line to the floor
+  // when the model has half a person). asp: the picture's width over its height, so lengths across and up-down are
+  // measured alike (in a tall video, 0.1 across is far shorter than 0.1 up)
+  const sanePose = (p, asp, torso = 0) => {
+    const I = p.img, d = (a, b) => Math.hypot((a[0] - b[0]) * asp, a[1] - b[1]);
+    const t = Math.max(torso, d([(I[11][0] + I[12][0]) / 2, (I[11][1] + I[12][1]) / 2], [(I[23][0] + I[24][0]) / 2, (I[23][1] + I[24][1]) / 2]),
+      1.4 * d(I[11], I[12]), d(I[23], I[25]), d(I[24], I[26]), 0.02);   // (or the shoulders, or a thigh: a bow shrinks the torso, not those)
+    return [[11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]].every(([a, b]) => d(I[a], I[b]) < 1.3 * t);
+  };
   // each frame's people: [{id, w: 33 points in metres [x, y, z, how sure], img: the same 33 in the picture [x, y], 0 to 1}]
   // (0.19) The model alone finds only one of several people close together, and not the same one each frame. So once
   // someone is found they get a close look of their own in every frame (a square round where they're heading, the pose
   // nearest its middle kept), which holds who is who through crowds and crossings; the whole frame, and every two
   // seconds a sweep of overlapping squares, find anyone new (up to 4 at once).
-  async function bodyPoints(v, from, n, step, job) {
+  // cuts (0.29): frame numbers where the video cuts to another shot. Where it does, no one is looked for where they
+  // were (they may be anywhere now): the whole frame is searched again, and someone found is the person from before
+  // the cut whose clothes they match, if anyone's do.
+  async function bodyPoints(v, from, n, step, job, cuts = []) {
     let full = null, near = null, fine = null;
+    const cutSet = new Set(cuts), before = [];
     const cv = document.createElement("canvas"); cv.width = cv.height = CROP;
     const W = v.videoWidth, H = v.videoHeight, people = [], keep = Math.max(2, Math.round(1.5 / step));
     const fc = document.createElement("canvas"); fc.width = 160; fc.height = Math.max(1, Math.round(160 * H / W));
@@ -2987,6 +3088,7 @@
       full = await poseModel("VIDEO", 4); near = await poseModel("IMAGE", 3); fine = CAPTURE.heavy ? await poseModel("IMAGE", 2, true).catch(() => near) : near;   // (the heavy model not starting: the full one does it)
       const out = [];
       out.grey = []; out.gw = fc.width; out.gh = fc.height; out.vw = W; out.vh = H;   // (0.20: for the background's moves)
+      out.cuts = cutSet;
       for (let k = 0; k < n; k++) {
         while (document.hidden && !job.off) await new Promise(r => setTimeout(r, 400));   // (0.25: resting while the page is hidden)
         if (job.off) return null;
@@ -3001,7 +3103,8 @@
         }
         let dets = (r.worldLandmarks || []).map((w, p) => ({w: w.map(q => [q.x, q.y, q.z, q.visibility ?? 1]), img: (r.landmarks?.[p] || []).map(q => [q.x, q.y])}))
           .filter(p => p.img.length === 33);
-        if (k % Math.max(1, Math.round(3 / step)) === 0 || (!people.length && k % 8 === 0)) {   // (the sweep: squares of 75% of the short side, a quarter overlapping)
+        if (cutSet.has(k)) { before.push(...people.filter(P => P.col)); people.length = 0; }   // (a cut: start looking afresh, remembering their clothes)
+        if (k % Math.max(1, Math.round(3 / step)) === 0 || (!people.length && k % 8 === 0) || cutSet.has(k)) {   // (the sweep: squares of 75% of the short side, a quarter overlapping)
           const side = 0.75 * Math.min(W, H), sx = Math.max(1, Math.ceil((W - side) / (side * 0.75)) + 1), sy = Math.max(1, Math.ceil((H - side) / (side * 0.75)) + 1);
           for (let i = 0; i < sx; i++) for (let j = 0; j < sy; j++)
             dets.push(...lookClose(v, side / 2 + (sx > 1 ? i * (W - side) / (sx - 1) : (W - side) / 2), side / 2 + (sy > 1 ? j * (H - side) / (sy - 1) : (H - side) / 2), side, near, cv));
@@ -3009,9 +3112,10 @@
         const found = [];
         for (const P of people) {   // (each one known: looked at close where they're heading)
           const gap = k - P.lastK, h = [P.hip[0] + P.vel[0] * gap, P.hip[1] + P.vel[1] * gap];
-          const side = Math.max(48, 1.8 * Math.max((P.box[2] - P.box[0]) * W, (P.box[3] - P.box[1]) * H));
-          let got = lookClose(v, h[0] * W, h[1] * H, side, fine, cv).filter(p => p.img.length === 33);
-          if (!got.length && fine !== near) got = lookClose(v, h[0] * W, h[1] * H, side, near, cv).filter(p => p.img.length === 33);   // (0.27: the heavy model missed them in a blur: the full one has a look too)
+          // (0.29: missed for a frame or two, the square is a little bigger, as they may have moved further)
+          const side = Math.max(48, 1.8 * Math.max((P.box[2] - P.box[0]) * W, (P.box[3] - P.box[1]) * H) * (1 + 0.12 * Math.min(gap - 1, 5)));
+          let got = lookClose(v, h[0] * W, h[1] * H, side, fine, cv).filter(p => p.img.length === 33 && sanePose(p, W / H));
+          if (!got.length && fine !== near) got = lookClose(v, h[0] * W, h[1] * H, side, near, cv).filter(p => p.img.length === 33 && sanePose(p, W / H));   // (0.27: the heavy model missed them in a blur: the full one has a look too)
           let best = null, bd = 0.9;
           for (const p of got) {
             if (found.some(f => Math.hypot(hipOf(f)[0] - hipOf(p)[0], hipOf(f)[1] - hipOf(p)[1]) < 0.5 * Math.max(torsoOf(f), torsoOf(p)))) continue;   // (already someone's)
@@ -3021,14 +3125,17 @@
             const d = Math.hypot(hipOf(p)[0] - h[0], hipOf(p)[1] - h[1]) / Math.max(0.02, P.torso) + cg / 120;
             if (d < bd) { bd = d; best = p; }
           }
-          if (!best) continue;
-          if (best.col) P.col = P.col ? P.col.map((c, j) => 0.8 * c + 0.2 * best.col[j]) : best.col;
+          // (0.29) missed: their guessed place slows down rather than running on at their last speed, which carried the
+          // next look further away each frame until they were lost for good
+          if (!best) { P.vel = [P.vel[0] * 0.4, P.vel[1] * 0.4]; continue; }
+          P.col = blendColour(P.col, best.col);
           const hp = hipOf(best);
           P.vel = [0.5 * P.vel[0] + 0.5 * (hp[0] - P.hip[0]) / gap, 0.5 * P.vel[1] + 0.5 * (hp[1] - P.hip[1]) / gap];
           Object.assign(P, {hip: hp, box: boxOf(best.img), torso: torsoOf(best), lastK: k});
           found.push({...best, id: P.id});
         }
         for (const p of dets) {   // (anyone not already one of them: one of those missed a moment ago, else someone new)
+          if (!sanePose(p, W / H)) continue;
           if (found.some(f => Math.hypot(hipOf(f)[0] - hipOf(p)[0], hipOf(f)[1] - hipOf(p)[1]) < 0.7 * Math.max(torsoOf(f), torsoOf(p)))) continue;
           const hp = hipOf(p);
           p.col ||= colourOf(p, fc);
@@ -3039,12 +3146,16 @@
             if (d < bd) { bd = d; back = P; }
           }
           if (back) {
-            Object.assign(back, {hip: hp, box: boxOf(p.img), torso: torsoOf(p), lastK: k});
+            Object.assign(back, {hip: hp, box: boxOf(p.img), torso: torsoOf(p), lastK: k, col: blendColour(back.col, p.col)});
             found.push({...p, id: back.id});
             continue;
           }
-          if (people.filter(P => k - P.lastK <= keep).length >= 4) continue;
-          const P = {id: nextId++, hip: hipOf(p), vel: [0, 0], box: boxOf(p.img), torso: torsoOf(p), lastK: k, col: p.col};
+          if (people.filter(P => k - P.lastK <= keep).length >= MAX_PEOPLE) continue;
+          // (someone new: after a cut, the person from before it whose clothes they match, if anyone's do)
+          let was = -1, wd = 55;
+          before.forEach((B, j) => { if (people.some(Q => Q.id === B.id)) return; const d = colourGap(p.col, B.col); if (d !== null && d < wd) { wd = d; was = j; } });
+          const P = {id: was >= 0 ? before[was].id : nextId++, hip: hipOf(p), vel: [0, 0], box: boxOf(p.img), torso: torsoOf(p), lastK: k, col: was >= 0 ? blendColour(before[was].col, p.col) : p.col};
+          if (was >= 0) before.splice(was, 1);
           people.push(P); found.push({...p, id: P.id});
         }
         for (let q = people.length - 1; q >= 0; q--) if (k - people[q].lastK > keep) people.splice(q, 1);
@@ -3078,7 +3189,26 @@
         if (t.hip && f > t.lastF) t.vel = [0.5 * t.vel[0] + 0.5 * (h[0] - t.hip[0]) / (f - t.lastF), 0.5 * t.vel[1] + 0.5 * (h[1] - t.hip[1]) / (f - t.lastF)];
         Object.assign(t, {hip: h, box: boxOf(p.img), torso: torso(p), lastF: f}); t.f[f] = p;
       }));
-      tracks.push(...by.values());
+      // (0.29) one track that changes clothes is two people the close look swapped (side by side, in the same top):
+      // cut where its colours jump from what they've been for the last second and stay changed, and the pieces are
+      // joined up again below by whose colours they carry on
+      for (const t of [...by.values()]) {
+        const fs = t.f.map((p, f) => p ? f : -1).filter(f => f >= 0), cuts = [];
+        let ref = null, since = 0, odd = 0;
+        for (const f of fs) {
+          const c = t.f[f].col;
+          if (ref && c && colourGap(c, ref) > 85) { if (++odd >= 6) { cuts.push(fs[fs.indexOf(f) - 5]); ref = c; odd = 0; since = 0; } continue; }
+          odd = 0; ref = blendColour(ref, c, since < 5 ? 0.5 : 0.15); since++;
+        }
+        if (!cuts.length) { tracks.push(t); continue; }
+        let start = fs[0];
+        for (const cut of [...cuts, N]) {
+          const piece = {f: new Array(N).fill(null), vel: [0, 0], firstF: N, lastF: -1};
+          for (let f = start; f < cut; f++) if (t.f[f]) { piece.f[f] = t.f[f]; piece.firstF = Math.min(piece.firstF, f); piece.lastF = f; }
+          if (piece.lastF >= 0) { const p = piece.f[piece.lastF]; Object.assign(piece, {hip: hip(p), box: boxOf(p.img), torso: torso(p)}); tracks.push(piece); }
+          start = cut;
+        }
+      }
     } else frames.forEach((ppl, f) => {
       const live = tracks.filter(t => f - t.lastF <= keep), dets = ppl.filter(p => p.img.length >= 33 && p.w.length >= 33);
       const pairs = [];
@@ -3104,6 +3234,8 @@
         t.f[f] = p; tracks.push(t);
       }
     });
+    // a piece's colours at one end, over its eight frames nearest that end (dir -1: going back from its last frame)
+    const endColour = (t, from, dir) => { let c = null, n = 0; for (let f = from; f >= 0 && f < N && n < 8; f += dir) if (t.f[f]?.col) { c = blendColour(c, t.f[f].col, 1 / ++n); } return c; };
     // pieces of one person joined: a track that ends, and one that starts soon after near where it was heading
     for (let again = true; again;) {
       again = false;
@@ -3113,7 +3245,7 @@
         for (const b of tracks) {
           if (a === b || b.gone || b.firstF <= a.lastF || b.firstF - a.lastF > 2 * fps) continue;
           const p = b.f[b.firstF], gap = b.firstF - a.lastF, guess = [a.hip[0] + a.vel[0] * gap, a.hip[1] + a.vel[1] * gap];
-          const cg = colourGap(a.f[a.lastF]?.col, p.col);
+          const cg = colourGap(endColour(a, a.lastF, -1), endColour(b, b.firstF, 1));   // (0.29: over each piece's nearest eight frames, not one)
           if (cg > 90) continue;   // (someone else's clothes)
           const cost = Math.hypot(hip(p)[0] - guess[0], hip(p)[1] - guess[1]) / Math.max(a.torso, torso(p)) + cg / 120;
           if (cost >= bc) continue;
@@ -3127,15 +3259,49 @@
       }
     }
     return tracks.filter(t => !t.gone).map(t => ({f: t.f, seen: t.f.filter(Boolean).length / Math.max(1, N)})).filter(t => t.seen >= 0.15)
-      .sort((x, y) => y.seen - x.seen).slice(0, 4);
+      .sort((x, y) => y.seen - x.seen).slice(0, MAX_PEOPLE);
   }
   // one person's points, frame by frame: gaps filled from the frame before (or the first seen), points the model
   // wasn't sure of kept from the frame before, then smoothed over three frames
   // one person's points for every frame. (0.27) Smoothed over the whole clip both ways at once (so nothing lags), each
   // point weighted by how sure the model was of it: a point it barely saw is taken mostly from the frames round it,
   // and frames where the person wasn't found are filled between the frames where they were.
+  // (0.29) the points anchored to the picture. MediaPipe's 3D points are its own guess at the whole body, and they
+  // shrink limbs across the picture as well as in depth (an elbow 10 cm below the shoulder in the video came back 5 cm
+  // below), which the depth correction then had to make up in depth: elbows thrown forward, legs crouched. Across and
+  // up-down are far truer in the picture itself, so they're taken from there, in metres by the person's torso (its 3D
+  // length over the clip against its length in the picture, steadied over a second), and only the depth is the
+  // model's. aspect: the video's width over its height.
+  const OUT_OF_VIEW = -1;   // (a point's "seen" score when it's outside the picture: below any the model gives)
+  function anchored(tr, aspect) {
+    const n = tr.f.length, mid = (p, a, b, k) => (p[a][k] + p[b][k]) / 2;
+    const torsoW = tr.f.filter(Boolean).map(p => Math.hypot(...[0, 1, 2].map(k => mid(p.w, 11, 12, k) - mid(p.w, 23, 24, k)))).sort((x, y) => x - y);
+    if (!torsoW.length) return tr;
+    const Lw = torsoW[torsoW.length >> 1];
+    // (the ruler: the torso in the picture, or the shoulders' width in the torso's usual proportion to it if that's
+    // longer, so someone bowing or lying, whose torso shrinks in the picture, isn't blown up to a giant)
+    const shW = tr.f.filter(Boolean).map(p => Math.hypot(...[0, 1, 2].map(k => p.w[11][k] - p.w[12][k]))).sort((x, y) => x - y), ratio = Lw / Math.max(1e-4, shW[shW.length >> 1]);
+    const torsoI = tr.f.map(p => p && p.img?.length >= 25 ? Math.max(Math.hypot((mid(p.img, 11, 12, 0) - mid(p.img, 23, 24, 0)) * aspect, mid(p.img, 11, 12, 1) - mid(p.img, 23, 24, 1)),
+      ratio * Math.hypot((p.img[11][0] - p.img[12][0]) * aspect, p.img[11][1] - p.img[12][1])) : null);
+    const R = 7;
+    return {...tr, f: tr.f.map((p, f) => {
+      if (!p || !torsoI[f] || p.img.length < 33) return p;
+      const near = []; for (let k = -R; k <= R; k++) if (torsoI[f + k]) near.push(torsoI[f + k]);
+      near.sort((x, y) => x - y);
+      const sc = Lw / Math.max(1e-4, near[near.length >> 1]), hx = mid(p.img, 23, 24, 0), hy = mid(p.img, 23, 24, 1);
+      // (well outside the picture: a guess. Just past the edge, as feet tucked under someone sitting at the bottom of
+      // the frame, the model's guess is usually sound, so that still counts as seen.)
+      const inside = i => p.img[i][0] > -0.2 && p.img[i][0] < 1.2 && p.img[i][1] > -0.2 && p.img[i][1] < 1.2;   // (a fifth of the picture past its edge)
+      return {...p, w: p.w.map((v, i) => [(p.img[i][0] - hx) * aspect * sc, (p.img[i][1] - hy) * sc, v[2], inside(i) ? v[3] : OUT_OF_VIEW])};
+    })};
+  }
   function cleanTrack(tr) {
+    const cuts = tr.cuts;
+    if (CAPTURE.anchor && tr.aspect) tr = anchored(tr, tr.aspect);
     const n = tr.f.length, seen = tr.f.map(p => p ? p.w : null), firstSeen = seen.findIndex(Boolean);
+    // (0.29) each shot between cuts on its own: nothing is smoothed or filled across a cut
+    const shot = new Array(n).fill(0);
+    for (let f = 1; f < n; f++) shot[f] = shot[f - 1] + (cuts?.has(f) ? 1 : 0);
     if (firstSeen < 0) return [];
     const npts = seen[firstSeen].length, out = new Array(n);
     if (!CAPTURE.smooth) {   // (as before 0.27: the last sure point held, a light 1-2-1 blur)
@@ -3148,9 +3314,9 @@
     for (let f = 0; f < n; f++) {
       out[f] = [];
       for (let i = 0; i < npts; i++) {
-        let sw = 0, acc = [0, 0, 0], vis = 0;
+        let sw = 0, acc = [0, 0, 0], vis = -Infinity;   // (0.29: from below, so a point out of view everywhere round it stays OUT_OF_VIEW)
         for (let k = -R; k <= R; k++) {
-          const g = seen[f + k]; if (!g) continue;
+          const g = seen[f + k]; if (!g || shot[f + k] !== shot[f]) continue;
           const v = g[i], w = kern[k + R] * Math.max(0.02, Math.min(1, v[3])) ** 2;   // (sure points count far more)
           acc = [acc[0] + w * v[0], acc[1] + w * v[1], acc[2] + w * v[2]]; sw += w; vis = Math.max(vis, v[3]);
         }
@@ -3164,16 +3330,21 @@
       if (!has.length) { for (let f = 0; f < n; f++) out[f][i] = [0, 0, 0, 0]; continue; }
       for (let f = 0; f < n; f++) {
         if (out[f][i]) continue;
-        const b = has.findIndex(h => h > f), hi = b < 0 ? has[has.length - 1] : has[b], lo = b <= 0 ? (b < 0 ? hi : has[0]) : has[b - 1];
+        const hs = has.filter(h => shot[h] === shot[f]), H2 = hs.length ? hs : has;   // (0.29: filled from its own shot where it can be)
+        const b = H2.findIndex(h => h > f), hi = b < 0 ? H2[H2.length - 1] : H2[b], lo = b <= 0 ? (b < 0 ? hi : H2[0]) : H2[b - 1];
         const w = hi === lo ? 0 : (f - lo) / (hi - lo), A = out[lo][i], B = out[hi][i];
-        out[f][i] = [0, 1, 2].map(c => A[c] + (B[c] - A[c]) * Math.max(0, Math.min(1, w))).concat([0.2]);
+        out[f][i] = [0, 1, 2].map(c => A[c] + (B[c] - A[c]) * Math.max(0, Math.min(1, w))).concat([Math.min(A[3], B[3])]);   // (0.29: as sure as the frames it's filled between)
       }
     }
-    return out.map(pts => pts.map(v => v.slice(0, 3).concat([v[3]])));
+    const res = out.map(pts => pts.map(v => v.slice(0, 3).concat([v[3]])));
+    res.cuts = cuts;   // (for motionFrom: the turn and travel carry on across a cut rather than jumping with the camera)
+    return res;
   }
   // a Sim's copied movement from one person's points: each frame's turns of the main bones (whole numbers, x 10,000),
   // how far the hips rise or drop (mm) and how far the body has turned since the start (milliradians)
-  function motionFrom(a, pts, feet, keepReport = true, quick = false, detail = null) {
+  // ref (optional, for the measuring harness): other points to score against, so runs made different ways are
+  // measured against the same thing
+  function motionFrom(a, pts, feet, keepReport = true, quick = false, detail = null, ref = null) {
     const base = M.copySk(a.start0 || a.sk), frames = [];
     // (0.28) limbs pointing at the camera given their full length back first
     for (const p of (CAPTURE.depth && !quick ? M.fixDepth(pts) : pts)) frames.push(M.bodyFrame(p, frames.length ? frames[frames.length - 1].heading : null));
@@ -3182,13 +3353,51 @@
     const fingerBones = hasHands ? ["l", "r"].flatMap(sd => Object.values(M.FINGER_BONES).flat().map(b => sd + "_" + b)).filter(n => base.at[n] !== undefined) : [];
     const bones = MOTION_BONES.filter(n => base.at[n] !== undefined).concat(fingerBones), q = [], lift = [], turn = [], tx = [], ty = [], face = [];
     // pass 1: each frame's pose from the points, with the limits (0.27: eased into rather than stopped dead)
-    let was = 0;
-    const P = frames.map(fr => {
+    let was = 0, hb = h0;
+    const P = frames.map((fr, f) => {
       const got = M.fromPoints(base, fr.pts, {rest, feet});
       const limits = S.scene.free ? 0 : body ? M.softClampPose(got.sk, base) : M.clampPose(got.sk, base);
-      was += M.wrap(M.wrap(fr.heading - h0) - was);   // (continuous: a full turn round keeps counting)
+      if (pts.cuts?.has(f)) hb = fr.heading - was;   // (0.29: a cut: the camera moved, not the person, so the turn carries on from where it was)
+      was += M.wrap(M.wrap(fr.heading - hb) - was);   // (continuous: a full turn round keeps counting)
       return {sk: got.sk, lift: got.lift, fr, limits, h: was, T: [0, 0]};
     });
+    // pass 1b (0.29): limbs out of view. A hand or foot out of the picture (the model only guesses at it there)
+    // doesn't steer the limb: it keeps the pose it last had in view, easing to the Sim's own relaxed pose over a
+    // second or so, and eases back into what the video shows when it comes back. With both legs out of view the hips'
+    // rise and fall isn't taken from guessed ankles either: the last height seen is kept, easing back to standing
+    // over a few seconds.
+    const unseen = {};
+    if (body && pts.length > 1) {
+      const SETS = [["l_upperarm", "l_forearm", "l_hand", 13, 15], ["r_upperarm", "r_forearm", "r_hand", 14, 16], ["l_thigh", "l_calf", "l_foot", 25, 27], ["r_thigh", "r_calf", "r_foot", 26, 28]];
+      // (out of view: outside the picture, which the anchoring marks as OUT_OF_VIEW. The model's own low "seen" score
+      // inside the picture isn't enough: it gives one to crossed legs under a sari, which are plainly there.) Each
+      // point eased over seven frames: the upper arm (thigh) goes by the elbow (knee), the rest by the hand (foot).
+      const seenOf = i => { const raw = pts.map(f => f[i][3] > OUT_OF_VIEW / 2 ? 1 : 0); return raw.map((_, f) => { let s2 = 0, n = 0; for (let k = -3; k <= 3; k++) if (raw[f + k] !== undefined) { s2 += raw[f + k]; n++; } return s2 / n; }); };
+      const sees = SETS.map(([, , , mi, en]) => { const m = seenOf(mi), e = seenOf(en); return {m, e: e.map((x, f) => Math.min(x, m[f]))}; });
+      SETS.forEach(([a1, b1, c1], k) => {
+        const {m, e} = sees[k];
+        unseen[a1] = e.filter(x => x < 0.5).length / e.length;
+        if (e.every(x => x > 0.999)) return;
+        for (const n of [a1, b1, c1]) {
+          const b = base.at[n], w = n === a1 ? m : e;
+          if (b === undefined || w.every(x => x > 0.999)) continue;
+          let hold = null;
+          const fb = P.map((p, f) => (hold = w[f] > 0.999 ? p.sk.q[b].slice() : hold ? M.slerp(hold, base.q[b], 0.06) : base.q[b].slice()));
+          P.forEach((p, f) => { if (w[f] < 0.999) p.sk.q[b] = M.slerp(fb[f], p.sk.q[b], w[f]); });
+        }
+      });
+      const legs = sees[2].e.map((x, f) => Math.min(x, sees[3].e[f]));
+      if (legs.some(x => x < 0.999)) {
+        let hold = 0;
+        P.forEach((p, f) => {
+          hold = legs[f] > 0.999 ? p.lift : hold * 0.98;   // (back to standing over about three seconds)
+          if (legs[f] >= 0.999) return;
+          const want = legs[f] * p.lift + (1 - legs[f]) * hold, Wd = M.world(p.sk), pi = M.bodyRoot(p.sk), pp = p.sk.parent[pi];
+          p.sk.t[pi] = M.add(p.sk.t[pi], M.qrot(pp < 0 ? [0, 0, 0, 1] : M.conj(Wd[pp].q), [0, 0, want - p.lift]));
+          p.lift = want;
+        });
+      }
+    }
     const turned = (p, v) => { const c = Math.cos(p.h), sn = Math.sin(p.h); return [c * v[0] - sn * v[1], sn * v[0] + c * v[1], v[2]]; };
     const unturned = (p, v) => { const c = Math.cos(-p.h), sn = Math.sin(-p.h); return [c * v[0] - sn * v[1], sn * v[0] + c * v[1], v[2]]; };
     const FEET = ["l_foot", "r_foot"].filter(n => base.at[n] !== undefined && LIMBS[n]);
@@ -3204,6 +3413,7 @@
       let cur = [0, 0];
       P.forEach((p, f) => {
         const cands = [];
+        if (pts.cuts?.has(f)) for (const n in lock) delete lock[n];   // (0.29: a cut: planted feet plant again, the travel carrying on)
         FEET.forEach((n, k) => {
           const at = footAt(p, n);
           if (!down[f][k]) { delete lock[n]; return; }
@@ -3238,7 +3448,7 @@
     let prevFeet = null, prevJ = null, prevJ2 = null;
     for (const p of P) {
       const cam = [-Math.cos(p.fr.heading), Math.sin(p.fr.heading), 0];   // (the camera's direction in the person's own space)
-      const sc = M.poseScore(p.sk, p.fr.pts, cam);
+      const sc = M.poseScore(p.sk, ref ? M.bodyFrame(ref[P.indexOf(p)], p.fr.heading).pts : p.fr.pts, cam);
       if (sc && isFinite(sc.err3) && isFinite(sc.err2)) { rep.err3 += sc.err3; rep.err2 += sc.err2; rep.n++; }
       rep.limits += p.limits;
       rep.hits += M.bodyHits(p.sk) ? 1 : 0;
@@ -3264,6 +3474,7 @@
     if (keepReport) MOTION_REPORTS.set(a?.rec?.guid || "", report);
     const travels = tx.some(Boolean) || ty.some(Boolean);
     if (detail) report.hands = detail.handsSeen ?? null, report.face = detail.faceSeen ?? null;
+    report.unseenArms = Math.max(unseen.l_upperarm || 0, unseen.r_upperarm || 0); report.unseenLegs = Math.max(unseen.l_thigh || 0, unseen.r_thigh || 0);
     return {fps: MOTION_FPS, bones, q, lift, turn, ...(travels ? {x: tx, y: ty} : {}), ...(hasFace ? {face: {names: FACE_CHANNELS.slice(), v: face}} : {}), report};
   }
   // (0.28) the closer pass, for the people being copied: each frame, a square round each wrist for MediaPipe's hand model
@@ -3358,15 +3569,17 @@
     v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
     const step = 1 / MOTION_FPS, n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor(dur / step) + 1)), t0 = performance.now();
-    const frames = await bodyPoints(v, from, n, step, {off: false, tick() {}});
+    const cutFrames = (opts.cuts || []).filter(c => c > from && c < from + dur).map(c => Math.ceil((c - from) / step - 1e-6));   // (0.29: cuts, in seconds into the video)
+    const frames = await bodyPoints(v, from, n, step, {off: false, tick() {}}, cutFrames);
     const t1 = performance.now(), tracks = follow(frames);
     if (!tracks.length) throw new Error("no one was found");
+    tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; });
     const lead = tracks.slice().sort((x, y) => y.f.filter(Boolean).length - x.f.filter(Boolean).length)[0];
     const t1b = performance.now(), detail = opts.hands || opts.face ? await detailPass(v, lead, from, step, opts) : null, t1c = performance.now();
     const m = motionFrom(a, cleanTrack(lead), true, false, false, detail), t2 = performance.now();
     v.removeAttribute("src"); v.load();
     return {report: m.report, people: tracks.length, seen: lead.f.filter(Boolean).length / n, frames: n,
-            secTrack: (t1 - t0) / 1000, secDetail: (t1c - t1b) / 1000, secRetarget: (t2 - t1c) / 1000, motion: m};
+            secTrack: (t1 - t0) / 1000, secDetail: (t1c - t1b) / 1000, secRetarget: (t2 - t1c) / 1000, motion: m, track: lead, tracks};
   }
   // (0.26) each Sim's last copy's accuracy (kept while the page is open, not saved with the scene)
   const MOTION_REPORTS = new Map();
@@ -3378,7 +3591,10 @@
     // (0.28) how much of the clip the closer pass could see: the rest is filled in from the frames either side
     + (r.hands ? ` Their left hand was clear in ${Math.round(r.hands[0] * 100)}% of frames and their right in ${Math.round(r.hands[1] * 100)}%.` : "")
     + (r.face !== null && r.face !== undefined ? ` Their face was clear in ${Math.round(r.face * 100)}%.` : "")
-    + (r.hands || (r.face !== null && r.face !== undefined) ? " Frames in between are filled from the ones either side." : "");
+    + (r.hands || (r.face !== null && r.face !== undefined) ? " Frames in between are filled from the ones either side." : "")
+    // (0.29) limbs out of the picture: held steady rather than guessed
+    + (r.unseenLegs >= 0.05 ? ` Their legs were out of view in ${Math.round(r.unseenLegs * 100)}% of it, so the Sim's legs stay as last seen, easing to standing.` : "")
+    + (r.unseenArms >= 0.05 ? ` An arm was out of view in ${Math.round(r.unseenArms * 100)}% of it and is held as last seen.` : "");
   // a Sim as their copied movement has them at this moment of the timeline (before it starts: as posed; after it
   // ends: its last frame). sk is a copy, changed in place.
   function moved(a, sk, at) {
@@ -3413,10 +3629,19 @@
   }
   function mvStop() {
     MV.token = null;
-    if (MV.job) MV.job.off = true;
-    MV.job = null;
-    if (MV.url && !MV.used) URL.revokeObjectURL(MV.url);
+    const bg = !!MV.job?.bg;   // (0.29: a search sent to the background carries on, with its video)
+    if (MV.job && !bg) MV.job.off = true;
+    if (MV.cutJob) MV.cutJob.off = true;
+    MV.job = null; MV.cutJob = null;
+    if (MV.url && !MV.used && !bg) URL.revokeObjectURL(MV.url);
     MV.url = ""; MV.used = false;
+  }
+  // (0.29) Scene closing: a search in the background stops, and found people not looked at are let go
+  function mvStopAll() {
+    if (MV.bgJob) { MV.bgJob.off = true; MV.bgJob = null; }
+    if (MV.bgDone) { URL.revokeObjectURL(MV.bgDone.url); MV.bgDone = null; }
+    MV.bgProg = "";
+    mvStop();
   }
   function motionHtml(a, r, dis) {
     const m = r.motion, first = esc(a.sim?.first || r.name || "this Sim");
@@ -3429,8 +3654,11 @@
       + (m && MOTION_REPORTS.get(r.guid) ? hintMore(esc(reportHead(MOTION_REPORTS.get(r.guid))), esc(reportLine(MOTION_REPORTS.get(r.guid), S.scene.free))) : "");
   }
   // the dialog: a video (a file, or a direct link fetched on the button), the part to use and its speed, then who is who
-  function motionDialog(i) {
+  // restore (0.29): a search finished in the background, shown again as it was left
+  function motionDialog(i, restore = null) {
     mvStop();
+    restore ||= MV.bgDone;   // (0.29: people found in the background are shown when it's opened again, however it's opened)
+    if (restore && restore === MV.bgDone) { MV.bgDone = null; hint(); }
     const token = MV.token = {}, mine = () => MV.token === token;   // (a fetch or search from a dialog closed since is dropped)
     const people = () => S.actors.map((a, k) => [k, a]).filter(([, a]) => a.sk && !isPet(a));
     dialog("Copy movement from a video",
@@ -3440,18 +3668,21 @@
       + hintMore("Choose a video or drop one here.", "Sites such as YouTube don't allow downloading their videos; if you have the video file, choose it. It's only looked at on this PC.")
       + `<div id="scMvBody"></div>`, box => {
       const body = box.querySelector("#scMvBody"), fin = box.querySelector("#scMvFileIn");
-      let name = "", tracks = null, from = 0, step = 1 / MOTION_FPS, trim = null;
-      const open = (url, nm) => {
+      let name = "", tracks = null, from = 0, step = 1 / MOTION_FPS, trim = null, cuts = [], cutsDone = false, frames = null;
+      const fmt = x => x.toFixed(1) + " s";
+      const open = (url, nm, back = null) => {
         if (!mine()) { URL.revokeObjectURL(url); return; }
         if (MV.url && !MV.used) URL.revokeObjectURL(MV.url);
         MV.url = url; MV.used = false; name = nm; tracks = null;
+        if (MV.cutJob) MV.cutJob.off = true;   // (0.29: the last video's cuts, and its search for them, go with it)
+        MV.cutJob = null; cuts = []; cutsDone = false; frames = null;
         body.innerHTML = `<div class="sc-mvview"><video id="scMvVid" muted playsinline controls preload="auto"></video><canvas id="scMvDots" aria-hidden="true"></canvas></div><div id="scMvSet"><p class="hint">Opening the video…</p></div>`;
         const v = body.querySelector("#scMvVid");
         const cant = why2 => { body.querySelector("#scMvSet").innerHTML = `<p class="err">Couldn't open that video: ${why2}. Try it saved as an MP4 (H.264).</p>`; };
         v.onerror = () => cant(v.error?.code === 4 ? "its format can't be played here (often HEVC, from a phone)" : "it couldn't be read");
         v.onloadedmetadata = () => {
           if (!v.videoWidth) return cant("its picture couldn't be read, only its sound (often an HEVC video)");
-          settings(v);
+          settings(v, back);
         };
         let prevT = 0;
         v.ontimeupdate = () => {   // (the preview loops between the trim points when playing crosses the end, not when it's moved past it)
@@ -3464,22 +3695,25 @@
       };
       // the trim bar: two handles on one track over a strip of frames, a playhead; Set start / Set end from where the
       // video is; I and O keys; the arrows a tenth of a second (Shift: a second)
-      const settings = v => {
-        const dur = Math.max(0.2, isFinite(v.duration) ? v.duration : MOTION_MAX), fmt = x => x.toFixed(1) + " s";   // (a recording whose length isn't written in it: up to 30 s)
+      const settings = (v, back = null) => {
+        const dur = Math.max(0.2, isFinite(v.duration) ? v.duration : MOTION_MAX);   // (a recording whose length isn't written in it: up to 30 s)
         body.querySelector("#scMvSet").innerHTML = `<div class="sc-trim" role="group" aria-label="The part of the video to use"><canvas id="scMvStrip" aria-hidden="true"></canvas><i id="scTrimSpan" aria-hidden="true"></i><i id="scTrimHead" aria-hidden="true"></i>`
           + `<input type="range" id="scTrimA" min="0" max="${dur}" step="0.05" value="0" aria-label="Start of the part to use">`
           + `<input type="range" id="scTrimB" min="0" max="${dur}" step="0.05" value="${Math.min(dur, 10)}" aria-label="End of the part to use"></div>`
           + `<div class="sc-mvrow sc-trimrow"><output id="scTrimSay" aria-live="polite"></output><button type="button" class="btn small" id="scTrimIn" title="Start the part here (I)">Set start here</button><button type="button" class="btn small" id="scTrimOut" title="End the part here (O)">Set end here</button></div>`
-          + `<div class="sc-mvrow">${field("Speed", `<select id="scMvSpeed">${SPEEDS.map(([k, t]) => `<option value="${k}"${k === 1 ? " selected" : ""}>${t}</option>`).join("")}</select>`)}</div>`
-          + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMvFind">Find the people</button></div><p class="hint" id="scMvProg" aria-live="polite">Up to 30 seconds of movement, and up to 4 people.</p><div id="scMvWho"></div>`;
+          + `<div class="sc-mvrow sc-trimrow"><output id="scMvCutSay" aria-live="polite">Looking for cuts…</output><button type="button" class="btn small" id="scCutAdd" title="Mark a cut where the video is (C)">Add a cut here</button></div><div class="sc-cutlist" id="scMvCutList"></div>`
+          + `<div class="sc-mvrow">${field("Speed", `<select id="scMvSpeed">${SPEEDS.map(([k, t]) => `<option value="${k}"${k === (back?.speed ?? 1) ? " selected" : ""}>${t}</option>`).join("")}</select>`)}</div>`
+          + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMvFind">Find the people</button><button type="button" class="btn small" id="scMvBg" hidden>Keep going in the background</button></div><p class="hint" id="scMvProg" aria-live="polite">Up to 30 seconds of movement, and up to 6 people.</p><div id="scMvWho"></div>`;
         const A = body.querySelector("#scTrimA"), B = body.querySelector("#scTrimB"), say = body.querySelector("#scTrimSay");
         const show = () => {
           const pa = 100 * trim.from / dur, pb = 100 * trim.to / dur, sp = body.querySelector("#scTrimSpan");
           sp.style.left = pa + "%"; sp.style.width = (pb - pa) + "%";
           say.textContent = `From ${fmt(trim.from)} to ${fmt(trim.to)} (${fmt(trim.to - trim.from)})`;
           A.setAttribute("aria-valuetext", "Start " + fmt(trim.from)); B.setAttribute("aria-valuetext", "End " + fmt(trim.to));
+          if (cutsDone || cuts.length) showCuts();   // (0.29: the part's own cuts listed)
         };
-        trim = {from: 0, to: Math.min(dur, 10), dur, head: () => { const h = body.querySelector("#scTrimHead"); if (h) h.style.left = (100 * v.currentTime / dur) + "%"; }};
+        trim = {from: back?.trim.from ?? 0, to: back?.trim.to ?? Math.min(dur, 10), dur, head: () => { const h = body.querySelector("#scTrimHead"); if (h) h.style.left = (100 * v.currentTime / dur) + "%"; }};
+        A.value = trim.from; B.value = trim.to;
         const set = (which, t) => {
           t = Math.max(0, Math.min(dur, t));
           if (which === "from") trim.from = Math.min(t, trim.to - 0.2); else trim.to = Math.max(t, trim.from + 0.2);
@@ -3492,8 +3726,10 @@
         body.querySelector("#scTrimOut").onclick = () => set("to", v.currentTime);
         box.onkeydown = e => {   // (I and O, as video editors have them; not while typing in a box)
           if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range") return;
+          if (e.ctrlKey || e.metaKey || e.altKey) return;   // (Ctrl+C copies)
           if (e.key === "i" || e.key === "I") { set("from", v.currentTime); e.preventDefault(); }
           if (e.key === "o" || e.key === "O") { set("to", v.currentTime); e.preventDefault(); }
+          if (e.key === "c" || e.key === "C") { addCut(v.currentTime); e.preventDefault(); }
         };
         for (const R of [A, B]) R.addEventListener("keydown", e => {
           if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -3503,6 +3739,45 @@
         });
         show(); trim.head(); strip(v, dur);
         body.querySelector("#scMvFind").onclick = () => find(v, dur);
+        // (0.29) the cuts: looked for at once, in the background, from a copy of the video of their own; added and
+        // taken away by hand too
+        body.querySelector("#scCutAdd").onclick = () => addCut(v.currentTime);
+        body.querySelector("#scMvCutList").onclick = e => {
+          const go = e.target.closest("[data-cut-go]"), x = e.target.closest("[data-cut-x]");
+          if (go) v.currentTime = cuts[+go.dataset.cutGo];
+          if (x) { cuts.splice(+x.dataset.cutX, 1); cutsChanged(); }
+        };
+        if (back) { cuts = back.cuts.slice(); cutsDone = true; showCuts(); }
+        else {
+          const cj = MV.cutJob = {off: false, tick: (k, all) => { const o = body.querySelector("#scMvCutSay"); if (o && !cutsDone) o.textContent = `Looking for cuts: ${Math.round(100 * k / all)}%`; }};
+          const ours = () => !cj.off && MV.cutJob === cj && mine();
+          cj.done = findCuts(MV.url, 0, dur, cj).then(got => {
+            if (!got || !ours()) return;
+            cuts = [...new Set([...cuts, ...got])].sort((x, y) => x - y); cutsDone = true; cutsChanged();
+          }).catch(() => { if (ours()) { cutsDone = true; showCuts("Couldn't look for cuts: the video didn't open a second time. Try again, or add them with Add a cut here."); } });
+        }
+        if (back?.frames) { from = back.from; step = back.step; showPeople(v, back.frames, back.n); }
+      };
+      const showCuts = msg => {
+        const say = body.querySelector("#scMvCutSay"), list = body.querySelector("#scMvCutList"), bar = body.querySelector(".sc-trim");
+        if (!say || !list || !bar) return;
+        bar.querySelectorAll(".sc-cut").forEach(el => el.remove());
+        for (const c of cuts) { const t = document.createElement("i"); t.className = "sc-cut"; t.style.left = (100 * c / trim.dur) + "%"; t.setAttribute("aria-hidden", "true"); bar.appendChild(t); }
+        // (the part being used lists its own cuts; the whole video's are marked on the bar, which a music video can
+        // have a hundred of)
+        const inPart = cuts.map((c, k) => [c, k]).filter(([c]) => c > trim.from && c < trim.to), cutsWord = n2 => n2 === 1 ? "1 cut" : `${n2} cuts`;
+        say.textContent = msg || (!cutsDone && !cuts.length ? "Looking for cuts…" : !cuts.length ? "No cuts found."
+          : `${cutsWord(cuts.length)} in the video${cuts.length > inPart.length ? `, ${inPart.length} in this part` : ""}: each shot is followed on its own, and people are matched across cuts by their clothes.`);
+        list.innerHTML = inPart.map(([c, k]) => `<span class="sc-chip"><button type="button" class="btn link small" data-cut-go="${k}" title="Go to this cut">${fmt(c)}</button><button type="button" class="btn link small" data-cut-x="${k}" title="Remove this cut" aria-label="Remove the cut at ${fmt(c)}">×</button></span>`).join("");
+      };
+      const addCut = t => {
+        t = Math.round(t * 100) / 100;   // (where the video is, to a hundredth: the first frame of the new shot)
+        if (cuts.some(c => Math.abs(c - t) < 0.15)) return;
+        cuts.push(t); cuts.sort((x, y) => x - y); cutsChanged();
+      };
+      const cutsChanged = () => {
+        showCuts();
+        if (tracks) { const prog = body.querySelector("#scMvProg"); if (prog) prog.textContent = "The cuts changed: find the people again to use them."; }
       };
       // (a strip of frames under the handles, from a second copy of the video so the one shown isn't moved)
       const strip = async (v, dur) => {
@@ -3527,15 +3802,56 @@
         step = speed / MOTION_FPS; from = f0;
         const n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor((to - f0) / step + 1e-6) + 1)), prog = body.querySelector("#scMvProg"), btn = body.querySelector("#scMvFind");
         if (MV.job) MV.job.off = true;
-        const job = MV.job = {off: false, tick: (k, all) => { prog.textContent = `Finding the people: ${Math.round(100 * k / all)}%`; }};
+        // (0.29) the cuts found first, so the search uses them all
+        if (!cutsDone && MV.cutJob?.done) {
+          btn.disabled = true; prog.textContent = "Finishing the search for cuts…";
+          await MV.cutJob.done;
+          btn.disabled = false;
+          if (!mine()) return;
+        }
+        // (0.29) the cuts inside the part, as frame numbers
+        const usedCuts = cuts.slice(), cutFrames = usedCuts.filter(c => c > f0 && c < to).map(c => Math.ceil((c - f0) / step - 1e-6)).filter(k => k > 0 && k < n);
+        const job = MV.job = {off: false, url: MV.url, tick: (k, all) => {
+          const t = `Finding the people: ${Math.round(100 * k / all)}%`;
+          if (prog.isConnected) prog.textContent = t;
+          if (job.bg) { MV.bgProg = `${t} (in the background)`; hint(); }
+        }};
+        const bgBtn = body.querySelector("#scMvBg");
         btn.disabled = true; prog.textContent = "Getting the pose model ready (the first time takes a few seconds)…"; v.pause();
-        let frames;
-        try { frames = await bodyPoints(v, f0, n, step, job); }
-        catch (e) { console.warn("pose model:", e); if (MV.job === job && mine()) { prog.textContent = ""; btn.disabled = false; toast("Couldn't find the people: the pose model didn't start. Try again.", true); } return; }
-        if (!frames || MV.job !== job || !mine()) return;
-        MV.job = null; btn.disabled = false;
+        if (bgBtn && !MV.bgJob) {   // (0.29: the dialog can be closed while it looks; a message says when the people are found. One at a time.)
+          bgBtn.hidden = false;
+          bgBtn.onclick = () => { job.bg = true; MV.bgJob = job; closeDialog(); toast("Still finding the people: a message will say when they're found."); };
+        }
+        let got;
+        try { got = await bodyPoints(v, f0, n, step, job, cutFrames); }
+        catch (e) {
+          console.warn("pose model:", e);
+          if (job.bg) { MV.bgJob = null; MV.bgProg = ""; hint(); URL.revokeObjectURL(job.url); toast("Couldn't find the people: the pose model didn't start. Try again.", true); return; }
+          if (MV.job === job && mine()) { prog.textContent = ""; btn.disabled = false; if (bgBtn) bgBtn.hidden = true; toast("Couldn't find the people: the pose model didn't start. Try again.", true); }
+          return;
+        }
+        if (job.bg && !mine()) {   // (found in the background: kept until it's shown)
+          if (MV.bgJob === job) MV.bgJob = null;
+          MV.bgProg = ""; hint();
+          if (!got || job.off || !S.open) { URL.revokeObjectURL(job.url); return; }
+          if (MV.bgDone) URL.revokeObjectURL(MV.bgDone.url);
+          const saved = MV.bgDone = {url: job.url, name, trim: {from: trim.from, to: trim.to}, cuts: usedCuts, speed, from: f0, step, n, frames: got};
+          hint();
+          toast(`Found the people in ${name || "the video"}.`, false, 0, {keep: true, action: {label: "Show", run: () => { if (MV.bgDone !== saved || !S.open) return; motionDialog(i, saved); }}});
+          return;
+        }
+        if (job.bg) { MV.bgJob = null; MV.bgProg = ""; hint(); }
+        if (!got || MV.job !== job || !mine()) return;
+        MV.job = null; btn.disabled = false; if (bgBtn) bgBtn.hidden = true;
+        showPeople(v, got, n);
+      };
+      // who was found, and the choices for using them (after a search, or a search finished in the background)
+      const showPeople = (v, got, n) => {
+        const prog = body.querySelector("#scMvProg"), f0 = from;
+        frames = got;
         MV.frames = frames;   // (kept for the page checks and for looking into a video that went wrong)
         tracks = follow(frames);
+        tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; });   // (0.29: for anchoring the points to the picture, and each shot on its own)
         if (!tracks.length) { prog.textContent = "No one was found in that part of the video. Try a part where a whole person is in view."; body.querySelector("#scMvWho").innerHTML = ""; return; }
         prog.textContent = tracks.length > 1 ? `${tracks.length} people found: click one on the video to give them to ${act(i)?.sim?.first || "this Sim"}, or choose below.` : "One person found.";
         const lead = tracks[0], orbitGuess = (() => { try { return orbitLikely(frames, lead.f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(lead), true, false, true)); } catch { return false; } })();
@@ -3548,9 +3864,28 @@
           + field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${orbitGuess ? " selected" : ""}>The camera goes round them</option></select>`)
           + (orbitGuess ? `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
           + field("Starts at (seconds on the timeline)", `<input type="number" id="scMvStart" min="0" max="59" step="0.1" value="${(Math.round(S.time * 10) / 10).toFixed(1)}">`)
+          // (0.29) the backup when the numbers still jump from one person to another: swapped from where it happens
+          + (tracks.length > 1 ? `<div class="sc-mvrow sc-swaprow">${field("Swap", `<select id="scSwA">${tracks.map((_, k) => `<option value="${k}">Person ${k + 1}</option>`).join("")}</select>`)}${field("with", `<select id="scSwB">${tracks.map((_, k) => `<option value="${k}"${k === 1 ? " selected" : ""}>Person ${k + 1}</option>`).join("")}</select>`)}<button type="button" class="btn small" id="scSwap">Swap from here</button></div>`
+            + hintMore("If a number jumps from one person to another, stop the video where it happens and swap them.", "The swap runs from that moment to the next cut, or to the end. Swap the same two again to put it back.") : "")
           + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scMvUse">Use</button></div>`;
         body.querySelector("#scMvUse").onclick = () => use(n);
+        const sw = body.querySelector("#scSwap");
+        if (sw) sw.onclick = () => {
+          const a = +body.querySelector("#scSwA").value, b = +body.querySelector("#scSwB").value, N = tracks[0].f.length, f = Math.round((v.currentTime - from) / step);
+          if (a === b) return toast("Choose two different people to swap.", true);
+          if (f < 0 || f >= N) return toast("Go to the moment in the chosen part where they swap, then try again.", true);
+          const end = [...(frames.cuts || [])].filter(c => c > f).sort((x, y) => x - y)[0] ?? N;
+          const T = tracks;
+          swapPeople(a, b, f, end, v);
+          toast(`Swapped ${a + 1} and ${b + 1} from ${fmt(v.currentTime)}.`, false, 0, {action: {label: "Undo", run: () => { if (mine() && tracks === T) swapPeople(a, b, f, end, v); }}});
+        };
         v.currentTime = f0; dots(v);
+      };
+      const swapPeople = (a, b, f, end, v) => {
+        for (let g = f; g < end; g++) [tracks[a].f[g], tracks[b].f[g]] = [tracks[b].f[g], tracks[a].f[g]];
+        for (const t of tracks) t.seen = t.f.filter(Boolean).length / Math.max(1, t.f.length);
+        body.querySelectorAll("[data-mv-who]").forEach(s2 => { const k = +s2.dataset.mvWho, sp = s2.closest("label")?.querySelector("span"); if (sp) sp.textContent = `Person ${k + 1} (in ${Math.round(tracks[k].seen * 100)}% of it)`; });
+        dots(v);
       };
       const dots = v => {   // (who is who: each person's lines and number on the video)
         const cv = body.querySelector("#scMvDots");
@@ -3564,7 +3899,7 @@
         tracks.forEach((tr, k) => {
           const p = tr.f[f];
           if (!p) return;
-          g.strokeStyle = ["#4fc3f7", "#ffb74d", "#aed581", "#f06292"][k]; g.lineWidth = 3;
+          g.strokeStyle = PERSON_COLOURS[k % PERSON_COLOURS.length]; g.lineWidth = 3;
           for (const [x, y] of LINES) { const [ax, ay] = xy(p.img[x]), [bx, by] = xy(p.img[y]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); }
           const [nx, ny] = xy(p.img[0]);
           g.font = "bold 16px system-ui, sans-serif"; g.fillStyle = "#000"; g.fillRect(nx - 10, ny - 34, 20, 22); g.fillStyle = g.strokeStyle; g.fillText(String(k + 1), nx - 5, ny - 17);
@@ -3675,6 +4010,7 @@
         }
         finally { b.disabled = false; }
       };
+      if (restore) open(restore.url, restore.name, restore);
     });
   }
   // (the video beside the Sim while the timeline plays, when it was copied in this visit)
@@ -4312,7 +4648,7 @@
   }
   function hint() {
     const h = $("#scHint"); if (!h) return;
-    h.textContent = S.playing ? "Playing. Stop it (or press Space) to pose them again."
+    h.textContent = MV.bgProg ? MV.bgProg + "." : MV.bgDone ? `The people in ${MV.bgDone.name || "the video"} are found: choose Copy movement from a video to see them.` : S.playing ? "Playing. Stop it (or press Space) to pose them again."
       : S.tool === "pose" ? (selSims().length === 1 ? "Click a part of the body to turn it, or drag a round handle. Drag elsewhere to look round." : "Select one Sim to pose them.")
       : S.tool === "look" ? "Drag to look round. Right-drag or Shift+drag slides the view; scroll zooms."
       : selSims().length === 1 ? "Drag a Sim to move them, or a round handle to pose them. Right-drag slides the view."
@@ -4914,7 +5250,7 @@
   }
   async function close() {
     if (!S.open) return;
-    stopPlay(); soundStop(); mvStop(); faceModelClose();
+    stopPlay(); soundStop(); mvStopAll(); faceModelClose();
     if (S.refVideo) { URL.revokeObjectURL(S.refVideo.url); S.refVideo = null; }
     S.open = false;
     HOODS.clear();   // (other neighbourhoods' Sims fetched again next time: their newest saves)
@@ -4927,5 +5263,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, faceFrom, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, faceFrom, findCuts, cutsIn, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();

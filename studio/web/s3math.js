@@ -140,19 +140,50 @@
   }
   const softClampPose = (sk, start) => { let n = 0; for (let i = 0; i < sk.q.length; i++) if (softClampBone(sk, start, i)) n++; return n; };
   // (0.27) a hand that has gone into the chest is brought back out to its surface (the arm bent to reach it)
-  function pushOut(sk, limbs) {
+  // (0.29) the body's cross-section is an oval, wider than deep (a chest is about half as deep as it is wide), so a
+  // hand resting on the chest or belly isn't taken for one inside it. side and front: the oval's half-widths.
+  function torsoOval(sk) {
     const W = world(sk), at = n => sk.at[n] !== undefined ? W[sk.at[n]].t : null;
     const lh = at("l_thigh"), rh = at("r_thigh"), chest = at("spine2"), pel = at("pelvis");
-    if (!lh || !rh || !chest || !pel) return 0;
-    const r = Math.max(0.05, 0.85 * len(sub(lh, rh))), ab = sub(chest, pel);
+    if (!lh || !rh || !chest || !pel) return null;
+    const r = Math.max(0.05, 0.85 * len(sub(lh, rh))), ab = sub(chest, pel), axis = unit(ab);
+    let side = sub(rh, lh); side = sub(side, scale(axis, dot(side, axis)));
+    side = len(side) > 1e-6 ? unit(side) : unit(cross(axis, [0, 1, 0]));
+    const front = cross(axis, side);
+    // where p sits against the oval: c (the spine's nearest point), its offsets across and front-back, and how far
+    // out it is (1 = on the oval's edge)
+    const place = p => {
+      const t = Math.max(0, Math.min(1, dot(sub(p, pel), ab) / Math.max(1e-9, dot(ab, ab)))), c = add(pel, scale(ab, t)), off = sub(p, c);
+      const x = dot(off, side), y = dot(off, front);
+      return {c, x, y, e: Math.hypot(x / (0.8 * r), y / (0.5 * r))};
+    };
+    return {r, side, front, place, at};
+  }
+  function pushOut(sk, limbs) {
+    const T = torsoOval(sk);
+    if (!T) return 0;
     let moved = 0;
     for (const s of ["l", "r"]) {
-      const h = at(s + "_hand"), chain = limbs[s + "_hand"];
+      const h = T.at(s + "_hand"), chain = limbs[s + "_hand"];
       if (!h || !chain) continue;
-      const t = Math.max(0, Math.min(1, dot(sub(h, pel), ab) / Math.max(1e-9, dot(ab, ab)))), c = add(pel, scale(ab, t)), off = sub(h, c), d = len(off);
-      if (d >= r * 0.8) continue;
-      const out = d > 1e-6 ? scale(off, 1 / d) : unit(cross(ab, [0, 0, 1]).map((x, k) => x || [s === "l" ? -1 : 1, 0, 0][k]));
-      if (reach(sk, ...chain, add(c, scale(out, r * 0.85)))) moved++;
+      const {c, x, y, e} = T.place(h);
+      if (e >= 1) continue;
+      // (out along the same line from the spine, just past the oval's edge; dead centre: out to the side it's on)
+      const k = e > 1e-6 ? 1.06 / e : 0, nx = e > 1e-6 ? x * k : (s === "l" ? -1 : 1) * 0.85 * T.r, ny = e > 1e-6 ? y * k : 0;
+      if (reach(sk, ...chain, add(c, add(scale(T.side, nx), scale(T.front, ny))))) moved++;
+    }
+    // (0.29) a foot inside the other leg (crossed legs that pass through each other) moved out sideways, the shorter
+    // way (the side of the other leg it's already on), just far enough to touch rather than overlap. Legs touching
+    // side by side are further apart than this, so a real cross isn't undone.
+    const seg = (p, a, b) => { const ab = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / Math.max(1e-9, dot(ab, ab)))); return add(a, scale(ab, t)); };
+    for (const [sd, o] of [["l", "r"], ["r", "l"]]) {
+      const W2 = world(sk), at2 = n => sk.at[n] !== undefined ? W2[sk.at[n]].t : null;
+      const f = at2(sd + "_foot"), a = at2(o + "_thigh"), b = at2(o + "_calf"), c2 = at2(o + "_foot"), chain = limbs[sd + "_foot"];
+      if (!f || !a || !b || !c2 || !chain) continue;
+      const near = [seg(f, a, b), seg(f, b, c2)].sort((x, y) => len(sub(f, x)) - len(sub(f, y)))[0], d = len(sub(f, near)), need = T.r * 0.36;
+      if (d >= need) continue;
+      const across = dot(sub(f, near), T.side), dir = Math.abs(across) > 1e-4 ? Math.sign(across) : (sd === "l" ? -1 : 1);
+      if (reach(sk, ...chain, add(f, scale(T.side, dir * (need - Math.abs(across)))))) moved++;
     }
     return moved;
   }
@@ -244,10 +275,10 @@
     const W = world(sk), at = n => sk.at[n] !== undefined ? W[sk.at[n]].t : null;
     const lh = at("l_thigh"), rh = at("r_thigh"), chest = at("spine2"), pel = at("pelvis");
     if (!lh || !rh || !chest || !pel) return 0;
-    const r = Math.max(0.05, 0.85 * len(sub(lh, rh)));
+    const T = torsoOval(sk), r = T.r;
     const segDist = (p, a, b) => { const ab = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / Math.max(1e-9, dot(ab, ab)))); return len(sub(p, add(a, scale(ab, t)))); };
     let hits = 0;
-    for (const n of ["l_hand", "r_hand", "l_forearm", "r_forearm"]) { const p = at(n); if (p && segDist(p, pel, chest) < r * 0.8) hits++; }
+    for (const n of ["l_hand", "r_hand", "l_forearm", "r_forearm"]) { const p = at(n); if (p && T.place(p).e < 0.95) hits++; }   // (0.29: the oval, a little inside its edge)
     for (const [s, o] of [["l", "r"], ["r", "l"]]) {
       const a = at(o + "_thigh"), b = at(o + "_calf"), c2 = at(o + "_foot");
       for (const n of [s + "_calf", s + "_foot"]) { const p = at(n); if (p && a && b && c2 && Math.min(segDist(p, a, b), segDist(p, b, c2)) < r * 0.35) hits++; }
@@ -430,11 +461,21 @@
       turnBy(sk, at("head"), part(dw, has("neck") ? 0.6 : 1));
       W = world(sk);
     }
+    // (0.29) each bone points the way the person's does, at the Sim's own length: the elbow (knee) where the upper arm
+    // (thigh) points, the hand (foot) where the forearm (calf) points from there. Before, the whole shoulder-to-wrist
+    // line was stretched by one factor from the person's arm length, so an arm the model saw short (pointing at the
+    // camera) threw the hand far past where it was: a hand on the chest ended up beyond the other shoulder.
     const limb = (sd, a, b, c, pa, pb, pc) => {
       const A = T(sd + a), B = T(sd + b), C = T(sd + c);
       if (!A || !B || !C) return;
-      const k = (len(sub(B, A)) + len(sub(C, B))) / Math.max(0.05, len(sub(P[pb], P[pa])) + len(sub(P[pc], P[pb])));
-      reach(sk, sd + a, sd + b, sd + c, add(A, scale(sub(P[pc], P[pa]), k)), add(A, scale(sub(P[pb], P[pa]), k)));
+      const u1 = sub(P[pb], P[pa]), u2 = sub(P[pc], P[pb]);
+      if (opts.chain || len(u1) < 1e-6 || len(u2) < 1e-6) {   // (as before 0.29, kept for comparing)
+        const k = (len(sub(B, A)) + len(sub(C, B))) / Math.max(0.05, len(u1) + len(u2));
+        reach(sk, sd + a, sd + b, sd + c, add(A, scale(sub(P[pc], P[pa]), k)), add(A, scale(u1, k)));
+      } else {
+        const E = add(A, scale(unit(u1), len(sub(B, A))));
+        reach(sk, sd + a, sd + b, sd + c, add(E, scale(unit(u2), len(sub(C, B)))), E);
+      }
       W = world(sk);
     };
     limb("l_", "upperarm", "forearm", "hand", MPP.lsh, MPP.lel, MPP.lwr);

@@ -16,6 +16,56 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.29** (the owner checked their own videos: numbers jumping between dancers, Sims not matching the dance, cuts,
+  limbs out of view; each found by watching the footage frame by frame with `StudioBench.sheet` and
+  `StudioBench.compare`, grids of the video with each person's lines and number, and of the video beside the Sim):
+  - **Closer to the dance:**
+    - The points are anchored to the picture (`anchored` in scene.js): MediaPipe's 3D points shrink limbs across the
+      picture as well as in depth (an elbow 10 cm below the shoulder in the video came back 5 cm below), and the
+      depth correction then made it up in depth, throwing elbows forward and crouching the legs. Across and up-down
+      now come from the picture, in metres by the torso; only depth is the model's.
+    - Each bone points the way the person's does at the Sim's own length (`S3.fromPoints`): before, the whole
+      shoulder-to-wrist line was stretched by one factor, so a hand on the chest ended up past the other shoulder.
+    - The body's cross-section is an oval, wider than deep (`torsoOval`), so hands resting on the chest or belly
+      aren't pushed off it; a foot inside the other leg is moved out sideways, just far enough to touch.
+  - **Who is who:**
+    - Each person is known by four colours, not one: top, hair, trousers and shoes (`colourOf`), so two people in the
+      same red top are told apart. A track whose colours change for good is cut and the pieces joined up again by
+      whose colours they carry on.
+    - Someone missed for a frame no longer gets lost for good: their guessed place used to run on at their last speed,
+      carrying each next look further away.
+    - Poses that can't be a body (a stray line to the floor) are dropped; up to six people are followed, not four.
+    - Swap from here: if a number still jumps, stop the video there and swap the two people, to the next cut.
+  - **Cuts:** looked for as soon as a video opens (`findCuts`: a small copy of the frame ten times a second; a cut
+    where the picture changes far more than round it, in shapes and in light and dark together). 20 s of the Vroom
+    Vroom video took 4 s and found all 11 cuts, each checked by eye, to the frame. The whole 3 min 22 s video has
+    100; the bar marks them all and the part being used lists its own. Cuts can be added (C, or Add a cut here) and taken
+    away. At a cut, no one is looked for where they were; they're matched across it by their clothes, nothing is
+    smoothed across it, and the Sim's turn and travel carry on instead of jumping with the camera.
+  - **In the background:** Keep going in the background closes the dialog while the people are found; the status
+    line shows how far it's got, and a message that stays until closed (and the status line) says when they're found.
+    Copy movement from a video then opens on them.
+  - **Out of view:** a limb whose end is outside the picture or hidden keeps its last seen pose, easing to the Sim's
+    relaxed one, and eases back when it's seen again; with both legs out of view the hips' height isn't taken from
+    guessed ankles. The accuracy note says how much was out of view.
+  - **Results** (4 s each, error across the picture measured against the picture-anchored points, so 0.28's figures,
+    measured against the model's own points, aren't directly comparable): ATE dance 3.4 cm, no limbs through the
+    body; Vroom Vroom with the moving camera 4.8 cm; JumpStyle 5.5 cm, the dancer followed in 74% of
+    frames (46% before), 2% with a limb touching the body; Ghana 6.9 cm; the seated hands lesson 4.3 cm with no limbs
+    through the body (35% in 0.28). On the full 15 s of the ATE video, the dancer in black and the dancer in red each
+    keep their number throughout, including when they swap places; before, one number moved between the two red tops
+    and the dancer in black was split across two numbers.
+  - **Found and fixed while testing:** the first try at telling poses that can't be a body measured in the picture's
+    own units, which are stretched in a tall video, so arms held across the body were thrown away; the four-colour
+    comparison at first let one part decide, and hair sampled against the wall lost people; out of view at first went
+    by the model's own low "seen" score, so legs plainly in the picture under a sari were held still.
+  - **Review fixes:** a second video in the same dialog no longer keeps the first one's cuts; Find the people waits
+    for the cut search to finish, so it uses every cut; found cuts are refined to the frame (a closer look at a
+    fortieth of a second) and cuts added by hand keep the exact moment; Ctrl+C copies rather than adding a cut; the
+    swap's Undo only undoes its own swap; one search in the background at a time, and one finishing after Scene has
+    closed is let go; someone bowing or lying down is measured by their shoulders or thighs when their torso
+    shrinks in the picture; an unknown colour no longer counts as a match.
+
 - **0.28** (hands, fingers and face; measured with the harness):
   - **Hands:** after the body is found, a closer pass crops a square round each wrist (3.4 times the wrist-to-knuckle
     distance, then a wider 5.8 times if that misses) for MediaPipe's hand model. Its 21 points give each finger's bend
@@ -438,9 +488,11 @@ once they exist.
   side photo yet); glasses, beards and make-up aren't read. An elder's face is drawn on the adult head with elder
   skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game.
 - Movement from a video: depth comes from one camera, so a limb pointing straight at it can still be placed a little
-  short or on the wrong side (0.29's capture helper is the fix). About 3% of frames on the fast footwork clip have a
-  limb touching the body after the depth correction (none before it). Eyes don't turn with the person's gaze yet, and the
-  head turn still comes from the body model, not the face model. A video copied
+  short or on the wrong side (the capture helper is the fix). Eyes can't follow the person's gaze: the Sims' eyes are
+  part of the face texture, with no eye bones, so it needs a change to how faces are drawn. The head's turn still
+  comes from the body model, not the face model. On a moving-camera clip the Sim can face sideways for a moment
+  where the person faces the camera. Someone half out of the picture at the edge may not be followed until they're
+  further in. A video copied
   in an earlier visit doesn't play beside the Sim (videos aren't kept with the scene). Fast spins can confuse which
   way the person faces.
 - Sound: the game's voice clips aren't tied to a voice, age or sex yet (its track lists name them only by hashes),

@@ -192,6 +192,12 @@ body.studio-scene-open { overflow: hidden; }
 .sc-trim input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid #fff; }
 .sc-trimrow { align-items: center; }
 .sc-trimrow output { flex: 1; font-size: .8125rem; }
+/* (0.29) cuts in the video: a red mark on the trim bar each, and a chip each to go to it or take it away */
+.sc-trim .sc-cut { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ff5252; pointer-events: none; }
+.sc-cutlist { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
+.sc-cutlist:empty { display: none; }
+.sc-chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 12px; font-size: .8125rem; }
+.sc-swaprow { align-items: flex-end; gap: 6px; }
 .sc-dlg.sc-drop, .sc-dialog .sc-drop { outline: 3px dashed var(--accent-strong); outline-offset: -6px; }
 /* (0.21) posing any way round: the chosen joint's rings, its sliders with number boxes, pinned hands and feet */
 .studio-scene .sc-gizmo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; overflow: visible; outline: none; }

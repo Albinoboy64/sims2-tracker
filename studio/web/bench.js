@@ -6,7 +6,8 @@
    waited for on the graphics card (one pixel read back: gl.finish alone doesn't wait in Chrome), turning a little
    each frame. It reports the load time (Sims the page has already fetched come from its cache) and the average,
    95th-percentile and worst frame times.
-   The numbers go in the README's technical notes; Scene's group cap is set from them. */
+   The numbers go in the README's technical notes; Scene's group cap is set from them.
+   (0.29) Also StudioBench.sheet and StudioBench.compare, the capture checks by eye (see below). */
 "use strict";
 window.StudioBench = (() => {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -54,5 +55,58 @@ window.StudioBench = (() => {
     }
     return out;
   }
-  return {run, scene, frames};
+  // (0.29) capture checks, by eye: a grid of video frames with each followed person's lines and number (who is who
+  // over time), and a grid of the video beside the Sim playing what was copied. Both are laid over the page; click
+  // to remove.
+  const COLS = ["#4fc3f7", "#ffb74d", "#aed581", "#f06292", "#ffffff", "#ff5252"];
+  const LINES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+  const seek = (v, t) => new Promise(ok => { v.addEventListener("seeked", ok, {once: true}); v.currentTime = t; });
+  const lay = cv => { document.getElementById("benchSheet")?.remove(); cv.id = "benchSheet"; cv.style = "position:fixed;left:0;top:0;z-index:99999;max-width:100vw;background:#111;cursor:pointer"; cv.onclick = () => cv.remove(); document.body.appendChild(cv); return {w: cv.width, h: cv.height}; };
+  async function videoOf(url) { const v = document.createElement("video"); v.muted = true; v.src = url; await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; }); return v; }
+  async function sheet(url, tracks, from, step, times, {cols = 8, cw = 96} = {}) {
+    const v = await videoOf(url), ch = Math.round(cw * v.videoHeight / v.videoWidth), cv = document.createElement("canvas");
+    cv.width = cols * cw; cv.height = Math.ceil(times.length / cols) * (ch + 14);
+    const g = cv.getContext("2d"); g.fillStyle = "#111"; g.fillRect(0, 0, cv.width, cv.height);
+    for (let n = 0; n < times.length; n++) {
+      const t = times[n], x0 = (n % cols) * cw, y0 = Math.floor(n / cols) * (ch + 14), f = Math.round((t - from) / step);
+      await seek(v, t); g.drawImage(v, x0, y0 + 14, cw, ch);
+      g.fillStyle = "#ccc"; g.font = "10px sans-serif"; g.fillText(`${t.toFixed(1)}s`, x0 + 2, y0 + 10);
+      tracks.forEach((tr, k) => {
+        const p = tr.f[f]; if (!p) return;
+        g.strokeStyle = g.fillStyle = COLS[k % COLS.length]; g.lineWidth = 1.5;
+        for (const [a, b] of LINES) { g.beginPath(); g.moveTo(x0 + p.img[a][0] * cw, y0 + 14 + p.img[a][1] * ch); g.lineTo(x0 + p.img[b][0] * cw, y0 + 14 + p.img[b][1] * ch); g.stroke(); }
+        g.font = "bold 12px sans-serif"; g.fillText(String(k + 1), x0 + p.img[0][0] * cw - 3, y0 + 14 + p.img[0][1] * ch - 6);
+      });
+    }
+    v.removeAttribute("src"); v.load();
+    return lay(cv);
+  }
+  // bench: what StudioScene.captureBench gave (its motion and track); the Sim is the scene's first, on the timeline
+  async function compare(url, bench, from, times, {cols = 4, cw = 96, zoom = 1.9, yaw = 0} = {}) {
+    const S = StudioScene.state, a = S.actors[0];
+    if (!S.anim) document.querySelector("#scAnim").click();
+    await sleep(300);
+    a.rec.motion = {...bench.motion, at: 0, name: "bench", src: ""};
+    Object.assign(S.scene.camera, {zoom, lift: 0, yaw, pitch: 0, pan: [0, 0]});
+    const v = await videoOf(url), ch = 2 * cw, cv = document.createElement("canvas");
+    cv.width = cols * cw * 2; cv.height = Math.ceil(times.length / cols) * (ch + 12);
+    const g = cv.getContext("2d"); g.fillStyle = "#222"; g.fillRect(0, 0, cv.width, cv.height);
+    const scv = document.querySelector("#scCv");
+    for (let n = 0; n < times.length; n++) {
+      const t = times[n], x0 = (n % cols) * cw * 2, y0 = Math.floor(n / cols) * (ch + 12);
+      const p = bench.track.f[Math.round(t * 15)] || bench.track.f.find(Boolean);
+      await seek(v, from + t);
+      const xs = p.img.map(q => q[0]), ys = p.img.map(q => q[1]);
+      const hgt = (Math.max(...ys) - Math.min(...ys)) * v.videoHeight * 1.25, wid = hgt / 2;
+      g.drawImage(v, (Math.min(...xs) + Math.max(...xs)) / 2 * v.videoWidth - wid / 2, (Math.min(...ys) + Math.max(...ys)) / 2 * v.videoHeight - hgt / 2, wid, hgt, x0, y0 + 12, cw, ch);
+      const rng = document.querySelector("#scTimeAt");   // (found each time: moving the time draws the bar again)
+      rng.value = t; rng.dispatchEvent(new Event("input", {bubbles: true}));   // (drawn at once: the view keeps its picture)
+      const sH = scv.height * 0.9, sW = sH / 2;
+      g.drawImage(scv, scv.width / 2 - sW / 2, scv.height * 0.05, sW, sH, x0 + cw, y0 + 12, cw, ch);
+      g.fillStyle = "#ddd"; g.font = "10px sans-serif"; g.fillText(`${(from + t).toFixed(1)}s`, x0 + 2, y0 + 10);
+    }
+    v.removeAttribute("src"); v.load();
+    return lay(cv);
+  }
+  return {run, scene, frames, sheet, compare};
 })();
