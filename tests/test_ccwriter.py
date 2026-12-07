@@ -1,0 +1,508 @@
+"""Studio 0.66: the safe package writer (studio/dbpf_write.py) and the checker for what it makes (studio/cc_check.py).
+Everything here happens in memory or in a temporary folder: nothing touches the game, a real Downloads folder or the
+network. Skipped where the studio folder isn't present (Sims 2 Tracker Classic)."""
+import os
+import random
+import shutil
+import struct
+import tempfile
+import unittest
+
+from helpers import package as reference_package
+
+import ccscan
+import dbpf
+import face3d
+
+try:
+    from studio import cc_check as cc
+    from studio import dbpf_write as w
+except ImportError:
+    cc = w = None
+
+GMND_KEY = (0x7BA3838C, 0x1C0532FA, 0xFF123456, 0)     # a mesh node "in the game" that a part list points at
+BONES = {"root_trans", "root_rot", "spine0", "spine1", "neck", "head", "l_thigh", "r_thigh"}
+INTERNAL = "couldn't be read ("                     # the checker's words for a reader fault: must never appear
+
+
+def world(**over):
+    args = {"game": {GMND_KEY[:3], (cc.T["TXTR"], 0x1C0532FA, 0xFF000001)}, "game_groups": {0x1C0532FA, 0xFFFFFFFF},
+            "skeletons": {"auskel": BONES}, "object_guids": {0x12345678}}
+    args.update(over)
+    return cc.World(**args)
+
+
+def dxt1_levels(side, seed=1):
+    rnd = random.Random(seed)
+    out, s = [], 1
+    while s <= side:
+        out.append(bytes(rnd.randrange(256) for _ in range(((s + 3) // 4) ** 2 * 8)))
+        s *= 2
+    return out
+
+
+def recolour():
+    """A Create-a-Sim recolour as Studio will make it: texture, material, part with its list, name text."""
+    tex = w.texture("s2t_test_top_blue", 8, 8, 4, dxt1_levels(8))
+    mat = w.material("s2t_test_top_blue", "SimStandardMaterial",
+                     [("stdMatBaseTextureName", w.PREFIX + "s2t_test_top_blue"), ("stdMatAlphaBlendMode", "none")],
+                     [w.PREFIX + "s2t_test_top_blue"])
+    inst = 0x5172A001
+    gz = (cc.T["GZPS"], w.GROUP, inst, 0, w.property_set({"age": 8, "gender": 2, "outfit": 4, "name": "s2t top blue",
+                                                        "creator": "00000000-0000-0000-0000-000000000000", "flags": 0}))
+    idr = (cc.T["3IDR"], w.GROUP, inst, 0, w.part_list([GMND_KEY, mat[:4], (cc.T["STR#"], w.GROUP, inst, 0)]))
+    name = (cc.T["STR#"], w.GROUP, inst, 0, w.text_list([(1, "Blue top", "made by Studio")]))
+    return [tex, mat, gz, idr, name]
+
+
+def a_mesh():
+    pos = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)]
+    g = {"name": "body", "pos": pos, "norm": [(0, 0, 1)] * 4, "uv": [(0, 0), (1, 0), (0, 1), (1, 1)],
+         "faces": [0, 1, 2, 1, 3, 2], "bones": [0, 1], "assign": [(0, 1, 0xFF, 0xFF)] * 4,
+         "weights": [(0.75, 0.25, 0.0)] * 4}
+    joints = [((0, 0, 0, 1), (0, 0, 0)), ((0, 0, 0.6, 0.8), (0, 1, 0))]
+    return w.mesh("s2t_test_mesh", [g], joints)
+
+
+def an_anim(**over):
+    args = dict(name="s2t_test_dance", skeleton="auskel", ticks=1000,
+                channels=[("spine0", 3, [[(0, 0.0), (500, 0.3), (1000, 0.0)]] * 3),
+                          ("root_trans", 4, [[(0, 0.0), (1000, 0.5)], [(0, 1.0), (1000, 1.0)], [(0, 0.0)]])])
+    args.update(over)
+    return w.animation(**args)
+
+
+@unittest.skipIf(cc is None, "Studio isn't part of this copy")
+class WriterTests(unittest.TestCase):
+    def test_layout_header_and_index(self):
+        raw = w.package_bytes(recolour())
+        self.assertEqual(raw[:4], b"DBPF")
+        self.assertEqual(struct.unpack_from("<2I", raw, 4), (1, 1))
+        self.assertEqual(struct.unpack_from("<I", raw, 0x20)[0], 7)
+        count, off, size = struct.unpack_from("<3I", raw, 0x24)
+        self.assertEqual((count, size, off + size), (5, 120, len(raw)))
+        self.assertEqual(struct.unpack_from("<I", raw, 0x3C)[0], 2)
+        self.assertEqual(raw[0x40:96], bytes(32))
+        entries, comp, has2 = dbpf.read_index(lambda o, n: raw[o:o + n], len(raw))
+        self.assertTrue(has2)
+        self.assertEqual(comp, set())
+        self.assertEqual([e[:4] for e in entries], sorted(e[:4] for e in entries))
+
+    def test_same_resources_same_bytes_whatever_the_order(self):
+        res = recolour()
+        a = w.package_bytes(res)
+        for seed in range(5):
+            random.Random(seed).shuffle(res)
+            self.assertEqual(w.package_bytes(res), a)
+
+    def test_tracker_reader_reads_every_resource_back(self):
+        res = recolour()
+        raw = w.package_bytes(res)
+        pkg = dbpf.Package("made", raw=raw)
+        got = {e[:4]: pkg.data(e) for e in pkg.entries}
+        self.assertEqual(got, {r[:4]: r[4] for r in res})
+
+    def test_matches_the_reference_writer(self):
+        """tests/helpers.package writes the same resources the same way apart from the index type (it writes
+        20-byte entries): the tracker's reader gives the same contents from both."""
+        res = [(t, g, i, d) for t, g, i, i2, d in recolour() if i2 == 0]
+        tmp = tempfile.mkdtemp(prefix="s2t-test-")
+        try:
+            ref = dbpf.Package(reference_package(os.path.join(tmp, "ref.package"), [r + (False,) for r in res]))
+            ours = dbpf.Package("ours", raw=w.package_bytes([(t, g, i, 0, d) for t, g, i, d in res]))
+            self.assertEqual({e[:3]: ref.data(e) for e in ref.entries}, {e[:3]: ours.data(e) for e in ours.entries})
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_writer_refuses_what_it_cant_lay_out(self):
+        good = recolour()
+        for bad in ([], good + [good[0]], [(1, 2, 3, 4, b"")], [(1, 2, 3, 2 ** 32, b"x")], [(1, 2, 3, b"x")]):
+            with self.assertRaises(ValueError):
+                w.package_bytes(bad)
+        with self.assertRaises(ValueError):
+            w.texture("Capitals Not Allowed", 1, 1, 4, [bytes(8)])
+
+    def test_names_give_the_ids_the_tracker_reads(self):
+        tex = recolour()[0]
+        self.assertEqual(tex[:4], (cc.T["TXTR"],) + ccscan.name_key(w.PREFIX + "s2t_test_top_blue", cc.T["TXTR"]))
+        self.assertEqual(face3d._sgname(tex[4]), "s2t_test_top_blue_txtr")
+
+    def test_texture_round_trip(self):
+        tex = recolour()[0][4]
+        self.assertEqual(ccscan.texture_size(tex), (8, 8))
+        png = ccscan.texture_picture(tex)
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_material_and_parts_round_trip(self):
+        res = recolour()
+        self.assertEqual(ccscan.material_textures(res[1][4]), [w.PREFIX + "s2t_test_top_blue"])
+        props = ccscan.property_set(res[2][4])
+        self.assertEqual((props["age"], props["gender"], props["name"]), (8, 2, "s2t top blue"))
+        self.assertEqual(ccscan.idr_refs(res[3][4])[0], GMND_KEY)
+
+    def test_mesh_round_trip(self):
+        m = face3d.Mesh(a_mesh()[4])
+        self.assertEqual(m.v, [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)])
+        self.assertEqual(m.t, [(0, 1, 2), (1, 3, 2)])
+        self.assertEqual(m.groups, ["body"])
+        self.assertEqual(len(m._g["joints"]), 2)
+
+    def test_animation_round_trip(self):
+        a = face3d.read_anim(an_anim()[4])
+        self.assertEqual(a["skeleton"], "auskel")
+        self.assertEqual(a["ticks"], 1000)
+        self.assertEqual([round(v, 4) for _, v in a["bones"]["spine0"]["rot"][0]], [0.0, 0.3, 0.0])
+        self.assertEqual(a["bones"]["root_trans"]["pos"][1], [(0, 1.0), (1000, 1.0)])
+
+    def test_scan_sees_a_healthy_package(self):
+        tmp = tempfile.mkdtemp(prefix="s2t-test-")
+        try:
+            path = os.path.join(tmp, "made.package")
+            with open(path, "wb") as f:
+                f.write(w.package_bytes(recolour() + [a_mesh(), an_anim()]))
+            rec = ccscan.read_package(path)
+            self.assertEqual((rec["state"], rec["bad"]), ("ok", 0))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+@unittest.skipIf(cc is None, "Studio isn't part of this copy")
+class CheckerTests(unittest.TestCase):
+    def assertRefused(self, res_or_raw, words, wld=None):
+        raw = res_or_raw if isinstance(res_or_raw, bytes) else w.package_bytes(res_or_raw)
+        rep = cc.check(raw, wld or world())
+        self.assertFalse(rep.ok, "should have been refused")
+        self.assertTrue(any(words in p for p in rep.problems), rep.problems)
+        self.assertFalse(any(INTERNAL in p for p in rep.problems), rep.problems)
+
+    def test_good_packages_pass(self):
+        for res in (recolour(), [a_mesh()], [an_anim()], recolour() + [a_mesh(), an_anim()]):
+            rep = cc.check(w.package_bytes(res), world())
+            self.assertTrue(rep.ok, rep.problems)
+            self.assertEqual(len(rep.resources), len(res))
+
+    def test_never_a_default_replacement(self):
+        tex = recolour()[0]
+        wld = world(game={tex[:3], GMND_KEY[:3]})
+        self.assertRefused(recolour(), "uses the tracker's group", wld)   # (the game having anything in the group comes first)
+        wld.game_groups = {0x1C0532FA}
+        self.assertRefused(recolour(), "would replace it", wld)
+
+    def test_never_a_clash_with_downloads(self):
+        tex = recolour()[0]
+        self.assertRefused(recolour(), "Their Stuff.package", world(downloads={tex[:3]: "Their Stuff.package"}))
+
+    def test_refused_if_the_game_ever_uses_the_group(self):
+        self.assertRefused(recolour(), "uses the tracker's group", world(game_groups={w.GROUP}))
+
+    def test_every_link_must_resolve(self):
+        self.assertRefused(recolour(), "isn't in the package, the game or Downloads", world(game=set()))
+        res = recolour()
+        res[1] = w.material("s2t_test_top_blue", "SimStandardMaterial", [("stdMatBaseTextureName", w.PREFIX + "s2t_missing")])
+        self.assertRefused(res, "needs a texture")
+
+    def test_a_link_to_downloads_is_noted(self):
+        rep = cc.check(w.package_bytes(recolour()), world(game=set(), downloads={GMND_KEY[:3]: "mesh.package"}))
+        self.assertTrue(rep.ok, rep.problems)
+        self.assertEqual(rep.needs_downloads[0][3], "mesh.package")
+
+    def test_part_needs_its_list(self):
+        res = [r for r in recolour() if r[0] != cc.T["3IDR"]]
+        self.assertRefused(res, "no list of parts")
+
+    def test_behaviour_and_unknown_kinds_refused(self):
+        bhav = (ccscan.T["BHAV"], w.GROUP, 0x1001, 0, b"x" * 70)
+        self.assertRefused(recolour() + [bhav], "game behaviour")
+        self.assertRefused(recolour() + [(0x12345678, w.GROUP, 1, 0, b"x")], "doesn't make")
+        self.assertRefused(recolour() + [(cc.T["CRES"], w.GROUP, 1, 0, b"x")], "can't check yet")
+        self.assertRefused(recolour() + [(cc.T["DIR"], w.GROUP, 1, 0, b"x" * 20)], "uncompressed")
+
+    def test_own_group_only(self):
+        res = recolour()
+        t, g, i, i2, d = res[4]
+        res[4] = (t, 0x1C0532FA, i, i2, d)
+        self.assertRefused(res, "own group")
+
+    def test_id_must_match_name(self):
+        res = recolour()
+        t, g, i, i2, d = res[0]
+        res[0] = (t, g, i ^ 1, i2, d)
+        self.assertRefused(res, "doesn't match its name")
+
+    def test_texture_rules(self):
+        self.assertRefused([w.texture("s2t_odd", 6, 8, 4, [bytes(16)])], "power of two")
+        big = w.texture("s2t_big", 2048, 2048, 4, [bytes(8)])
+        self.assertRefused([big], "power of two from 1 to 1024")
+        self.assertRefused([w.texture("s2t_short", 8, 8, 4, [bytes(8), bytes(8), bytes(8), bytes(8)])], "not 32")
+        self.assertRefused([w.texture("s2t_fmt", 4, 4, 6, [bytes(16)])], "picture format 6")
+        self.assertRefused([w.texture("s2t_many", 4, 4, 4, [bytes(8)] * 4)], "at most 3")
+
+    def test_mesh_rules(self):
+        def broken(**g_over):
+            pos = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+            g = {"name": "body", "pos": pos, "norm": [(0, 0, 1)] * 3, "uv": [(0, 0)] * 3, "faces": [0, 1, 2],
+                 "bones": [0], "assign": [(0, 0xFF, 0xFF, 0xFF)] * 3, "weights": [(1.0, 0, 0)] * 3}
+            g.update(g_over)
+            return [w.mesh("s2t_bad_mesh", [g], [((0, 0, 0, 1), (0, 0, 0))])]
+        self.assertTrue(cc.check(w.package_bytes(broken()), world()).ok)
+        self.assertRefused(broken(faces=[0, 1, 3]), "uses a vertex the group hasn't got")
+        self.assertRefused(broken(faces=[0, 1]), "corner missing")
+        self.assertRefused(broken(bones=[4]), "uses a bone the mesh hasn't got")
+        self.assertRefused(broken(assign=[(2, 0xFF, 0xFF, 0xFF)] * 3), "moved by a bone the group hasn't got")
+        self.assertRefused(broken(weights=[(0.8, 0.5, 0)] * 3), "adding up to more than 1")
+        self.assertRefused(broken(weights=[(1.5, 0, 0)] * 3), "outside 0 to 1")
+        self.assertRefused(broken(faces=[0, 1, 2] * 20001), "corners")
+        g = {"name": "a", "pos": [(0, 0, 0)] * 3, "norm": [(0, 0, 1)] * 3, "uv": [(0, 0)] * 3, "faces": [0, 1, 2] * 10001}
+        self.assertRefused([w.mesh("s2t_heavy", [g, dict(g, name="b")])], "20,002 triangles")
+
+    def test_animation_rules(self):
+        self.assertRefused([an_anim(skeleton="zzskel")], "which the game hasn't got")
+        self.assertRefused([an_anim(channels=[("tail_wag", 0, [[(0, 1.0)]])])], "a bone the skeleton hasn't got")
+        self.assertRefused([an_anim(channels=[("spine0", 0, [[(0, 1e9)]])])], "far outside")
+        self.assertRefused([an_anim(channels=[("spine0", 0, [[(500, 1.0), (100, 1.0)]])])], "out of order")
+        self.assertRefused([an_anim(channels=[("spine0", 0, [[(0, 1.0), (2000, 1.0)]])])], "after its end")
+        self.assertRefused([an_anim(data_version=5)], "version 5")
+        self.assertRefused([an_anim(channels=[("spine0", 3, [[(0, 1.0)]] * 2)])], "kind of channel")
+
+    def test_object_recolour_needs_an_installed_object(self):
+        mm = (cc.T["MMAT"], w.GROUP, 0x5172A002, 0, w.property_set({"modelName": "chairdining_cres", "name": "##0x1c050000!s2t_test_top_blue",
+                                                                     "objectGUID": 0x99999999, "family": "x"}))
+        self.assertRefused(recolour() + [mm], "isn't installed")
+
+    def test_layout_rules(self):
+        raw = bytearray(w.package_bytes(recolour()))
+        for off, val, words in ((4, 2, "version 2.1"), (0x3C, 1, "index"), (0x18, 5, "never writes"), (0x30, 1, "holes"),
+                                (0x2C, 1, "index isn't where"), (0x24, 0, "no resources")):
+            bad = bytearray(raw)
+            struct.pack_into("<I", bad, off, val)
+            self.assertRefused(bytes(bad), words)
+        self.assertRefused(bytes(raw) + b"\0", "index isn't where")
+        self.assertRefused(b"DBPF" + bytes(200), "version 0.0")
+        self.assertRefused(b"", "too short")
+
+    def test_check_file_reads_the_disk(self):
+        tmp = tempfile.mkdtemp(prefix="s2t-test-")
+        try:
+            path = os.path.join(tmp, "x.package")
+            with open(path, "wb") as f:
+                f.write(w.package_bytes(recolour()))
+            self.assertTrue(cc.check_file(path, world()).ok)
+            self.assertFalse(cc.check_file(os.path.join(tmp, "missing.package"), world()).ok)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_world_from_install(self):
+        """The world is built from package indexes alone (here made-up "game" and "Downloads" folders)."""
+        tmp = tempfile.mkdtemp(prefix="s2t-test-")
+        try:
+            game = os.path.join(tmp, "game.package")
+            reference_package(game, [(GMND_KEY[0], GMND_KEY[1], GMND_KEY[2], b"node", False)])
+            dl = os.path.join(tmp, "Downloads")
+            reference_package(os.path.join(dl, "sub", "other.package"), [(cc.T["TXTR"], w.GROUP, 0xFF000002, b"t", False)])
+            wld = cc.World.from_install([game], dl)
+            self.assertEqual(wld.has(*GMND_KEY[:3]), "game")
+            self.assertEqual(wld.has(cc.T["TXTR"], w.GROUP, 0xFF000002), os.path.join("sub", "other.package"))
+            self.assertIn(0x1C0532FA, wld.game_groups)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+@unittest.skipIf(cc is None, "Studio isn't part of this copy")
+class MadeFolderTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="s2t-test-")
+        self.downloads = os.path.join(self.tmp, "Downloads")
+        os.makedirs(self.downloads)
+        self.open = False
+        self.made = w.MadeFolder(self.downloads, os.path.join(self.tmp, "data"), lambda: self.open)
+        self.raw = w.package_bytes(recolour())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def files(self):
+        return sorted(os.path.relpath(os.path.join(d, f), self.downloads) for d, _, fs in os.walk(self.downloads) for f in fs)
+
+    def test_save_writes_checks_and_records(self):
+        rec = self.made.save("Blue top", self.raw, world())
+        self.assertEqual(self.files(), [os.path.join(w.FOLDER, "Blue top.package")])
+        with open(os.path.join(self.made.folder, "Blue top.package"), "rb") as f:
+            self.assertEqual(f.read(), self.raw)
+        self.assertEqual(rec["size"], len(self.raw))
+        self.assertEqual(self.made.manifest()["made"][0]["file"], "Blue top.package")
+
+    def test_nothing_written_while_the_game_is_open(self):
+        self.open = True
+        with self.assertRaisesRegex(w.Refused, "The Sims 2 is open"):
+            self.made.save("Blue top", self.raw, world())
+        self.assertEqual(self.files(), [])
+
+    def test_game_opened_during_the_save_leaves_nothing(self):
+        calls = []
+
+        def opens_second_time():
+            calls.append(1)
+            return len(calls) > 1
+        self.made.game_open = opens_second_time
+        with self.assertRaisesRegex(w.Refused, "open"):
+            self.made.save("Blue top", self.raw, world())
+        self.assertEqual(self.files(), [])
+
+    def test_never_overwrites(self):
+        os.makedirs(self.made.folder)
+        with open(os.path.join(self.made.folder, "Blue top.package"), "wb") as f:
+            f.write(b"theirs")
+        with self.assertRaisesRegex(w.Refused, "never replaces"):
+            self.made.save("Blue top", self.raw, world())
+        with open(os.path.join(self.made.folder, "Blue top.package"), "rb") as f:
+            self.assertEqual(f.read(), b"theirs")
+
+    def test_a_package_that_fails_the_check_is_never_written(self):
+        with self.assertRaisesRegex(w.Refused, "isn't in the package, the game or Downloads"):
+            self.made.save("Blue top", self.raw, world(game=set()))
+        self.assertEqual(self.files(), [])
+
+    def test_bad_file_names_refused(self):
+        for name in ("", "..\\up", "a/b", "con:", "CON", "lpt1", "trailing ", "x" * 90, "dots.package"):
+            with self.assertRaisesRegex(w.Refused, "file name"):
+                self.made.save(name, self.raw, world())
+        self.assertEqual(self.files(), [])
+
+    def test_undo_moves_it_out_of_downloads(self):
+        self.made.save("Blue top", self.raw, world())
+        rec = self.made.undo("Blue top.package")
+        self.assertEqual(self.files(), [])
+        kept = os.path.join(self.made.home, rec["undone"]["kept"])
+        with open(kept, "rb") as f:
+            self.assertEqual(f.read(), self.raw)
+        with self.assertRaisesRegex(w.Refused, "no record"):
+            self.made.undo("Blue top.package")
+
+    def test_undo_leaves_a_changed_file_alone(self):
+        self.made.save("Blue top", self.raw, world())
+        path = os.path.join(self.made.folder, "Blue top.package")
+        with open(path, "ab") as f:
+            f.write(b"x")
+        with self.assertRaisesRegex(w.Refused, "has changed"):
+            self.made.undo("Blue top.package")
+        self.assertTrue(os.path.exists(path))
+
+    def test_undo_waits_for_the_game_to_close(self):
+        self.made.save("Blue top", self.raw, world())
+        self.open = True
+        with self.assertRaisesRegex(w.Refused, "open"):
+            self.made.undo("Blue top.package")
+        self.assertEqual(len(self.files()), 1)
+
+
+@unittest.skipIf(cc is None, "Studio isn't part of this copy")
+class FuzzTests(unittest.TestCase):
+    """Thousands of broken packages: each must be refused with a plain reason, and the checker must never raise."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.world = world()
+        cls.goods = [w.package_bytes(r) for r in (recolour(), [a_mesh()], [an_anim()], recolour() + [a_mesh(), an_anim()])]
+
+    def refused(self, raw, case):
+        rep = cc.check(raw, self.world)        # (must not raise)
+        self.assertFalse(rep.ok, case)
+        self.assertTrue(rep.problems[0].endswith("."), (case, rep.problems))
+        self.assertFalse(any(INTERNAL in p for p in rep.problems), (case, rep.problems))
+
+    def test_every_cut_and_every_addition(self):
+        n = 0
+        for raw in self.goods:
+            for cut in range(0, len(raw), max(1, len(raw) // 400)):
+                self.refused(raw[:cut], "cut at %d" % cut)
+                n += 1
+            for extra in (b"\0", b"\0" * 24, b"DBPF", os.urandom(7)):
+                self.refused(raw + extra, "added")
+                n += 1
+        self.assertGreater(n, 1500)
+
+    def test_header_fields(self):
+        rnd = random.Random(7)
+        for raw in self.goods:
+            for off in range(4, 96, 4):
+                cur = struct.unpack_from("<I", raw, off)[0]
+                for val in {0, 1, 2, 3, 0xFFFFFFFF, cur + 1, cur - 1 & 0xFFFFFFFF, rnd.getrandbits(32)} - {cur}:
+                    bad = bytearray(raw)
+                    struct.pack_into("<I", bad, off, val)
+                    self.refused(bytes(bad), "header %#x = %#x" % (off, val))
+
+    def test_index_entries(self):
+        rnd = random.Random(8)
+        for raw in self.goods:
+            count, off = struct.unpack_from("<2I", raw, 0x24)
+            for k in range(count):
+                for field in range(6):
+                    at = off + 24 * k + 4 * field
+                    cur = struct.unpack_from("<I", raw, at)[0]
+                    for val in {cur ^ 1, cur + 4 & 0xFFFFFFFF, cur - 1 & 0xFFFFFFFF, 0, 0xFFFFFFFF, rnd.getrandbits(32)} - {cur}:
+                        bad = bytearray(raw)
+                        struct.pack_into("<I", bad, at, val)
+                        self.refused(bytes(bad), "entry %d field %d = %#x" % (k, field, val))
+            if count > 1:   # two entries swapped, one entry twice
+                e = [raw[off + 24 * k:off + 24 * k + 24] for k in range(count)]
+                self.refused(raw[:off] + e[1] + e[0] + b"".join(e[2:]), "swapped")
+                self.refused(raw[:off] + e[0] + e[0] + b"".join(e[2:]), "twice")
+
+    def test_resources_cut_or_padded_inside(self):
+        """Each resource one byte shorter or longer (the package re-laid out round it, so only the resource is wrong)."""
+        for res in (recolour(), [a_mesh()], [an_anim()]):
+            for k, r in enumerate(res):
+                for d in (r[4][:-1], r[4] + b"\0", r[4][:len(r[4]) // 2], r[4][:12]):
+                    bad = list(res)
+                    bad[k] = r[:4] + (d,)
+                    self.refused(w.package_bytes(bad), "resource %d changed size" % k)
+
+    def test_random_damage(self):
+        """Random bytes changed anywhere. A changed value inside a resource can still be a good package (a pixel, a
+        vertex, a key): those must still read with every one of the tracker's own readers, and the header and
+        index can never be changed without a refusal."""
+        rnd = random.Random(2026)
+        passed = refused = 0
+        for n in range(3000):
+            raw = self.goods[n % len(self.goods)]
+            bad = bytearray(raw)
+            spots = sorted({rnd.randrange(len(raw)) for _ in range(rnd.choice((1, 1, 2, 4, 8)))})
+            for s in spots:
+                bad[s] ^= rnd.randrange(1, 256)
+            rep = cc.check(bytes(bad), self.world)
+            self.assertFalse(any(INTERNAL in p for p in rep.problems), rep.problems)
+            if not rep.ok:
+                refused += 1
+                continue
+            passed += 1
+            off = struct.unpack_from("<I", raw, 0x28)[0]
+            self.assertTrue(all(96 <= s < off for s in spots), "a changed header or index passed")
+            pkg = dbpf.Package("fuzz", raw=bytes(bad))
+            for e in pkg.entries:
+                d = pkg.data(e)
+                if e[0] == cc.T["ANIM"]:
+                    face3d.read_anim(d)
+                elif e[0] == cc.T["GMDC"]:
+                    face3d.parse_gmdc(d)
+                elif e[0] == cc.T["TXTR"]:
+                    self.assertIsNotNone(ccscan.texture_size(d))
+                elif e[0] == cc.T["TXMT"]:
+                    ccscan.material_textures(d)
+                elif e[0] in (cc.T["GZPS"], cc.T["MMAT"]):
+                    ccscan.property_set(d)
+                elif e[0] == cc.T["3IDR"]:
+                    ccscan.idr_refs(d)
+        self.assertGreater(refused, 1500)
+
+    def test_junk(self):
+        rnd = random.Random(9)
+        for n in range(500):
+            size = rnd.choice((0, 1, 95, 96, 97, 120, 200, 1000))
+            raw = (b"DBPF" + bytes(rnd.getrandbits(8) for _ in range(size)))[:size] if n % 2 else bytes(rnd.getrandbits(8) for _ in range(size))
+            self.refused(raw, "junk %d" % n)
+        self.refused(None, "not bytes")
+        self.refused("DBPF", "text")
+
+
+if __name__ == "__main__":
+    unittest.main()

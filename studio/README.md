@@ -906,6 +906,84 @@ Drawing isn't what limits a group on this PC, so the cap stays at 64 Sims (the s
 measure: the friend's mid-range PC and Edge with the graphics card off (`--disable-gpu`), and the quality levels
 once they exist.
 
+## Mods the tracker makes
+
+From 0.66 Studio has a writer (`dbpf_write.py`) and a checker (`cc_check.py`) for the custom content it will save
+into the game (dances, poses, photo Sims, recolours). Nothing else in the tracker writes a package. Each rule below
+is enforced by the code, not just written down; the in-game gates (0.67) decide which kinds ship.
+
+- **Only on the player's click, with the game closed, into one folder.** Packages go only into
+  `Downloads\Sims 2 Tracker made` of the game the player picked (`MadeFolder.save`). The game must be closed, asked
+  at the start and again just before the file gets its name. Each file is written under a temporary name (ending
+  `.tracker-part`, which the game doesn't load), read back, checked again from the disk, and only then renamed,
+  never over a file that's already there.
+- **A record and Undo.** Each file is recorded in `<data>\made\manifest.json` (hash, size, its resource IDs, and
+  anything it needs from Downloads). Undo moves the file out of Downloads into `<data>\made\undone`, because the game
+  loads every .package in Downloads at any depth. A file changed since it was made is left alone, and nothing is
+  ever deleted. Saves and the game's own files are never written. In-game tests use the Legacy copy only, never the
+  Ultimate Collection.
+- **Layout.**
+  - Header version 1.1. Index version 7, type 2: 24-byte entries with the second instance. SimPE calls this 7.2 and
+    the Mod The Sims wiki 7.1. It's what most of the Legacy game's 4,468 packages use (2,767 are 1.1 with type 2).
+  - The dates, user version, flags, hole list and spare header bytes are all 0.
+  - Resources sit in key order straight after the header, with no gaps, and the index comes last.
+  - Nothing is compressed, so there's no DIR record. The game reads uncompressed resources, and SimPE and Sims2Tools
+    write a DIR only when something is compressed.
+  - The same contents always give the same bytes.
+  - The game's own header check (`FUN_00dac9d0`, Code.c ~1882356) wants "DBPF", major version below 2, the index
+    and hole list inside the file, and an index type other than 0. Its DIR has the key E86B1EEF/E86B1EEF/286B1F03
+    (Code.c ~1878222), and its QFS reader takes 10FB, 11FB, 90FB and 91FB (Code.c ~1674422). The tracker needs
+    none of those.
+- **Group.** Everything goes in 0x1C050000, the custom-content group Body Shop and SimPE use (SimPE's
+  `CUSTOM_GROUP`). None of the game's packages use it: checked 7 Dec 2026 on the Legacy install, across 9,013
+  groups. The checker refuses to pass anything if the installed game ever does.
+- **Names and instances.**
+  - Scene-graph resources are named `##0x1c050000!s2t_<name>_<suffix>` in lower case, where the suffix is `_txtr`,
+    `_txmt`, `_gmdc`, `_shpe` or `_anim`.
+  - The instance is the CRC-24 of the name without its prefix, OR 0xFF000000. The second instance is its
+    CRC-32/MPEG-2. `ccscan.name_key` works them out the same way, as SimPE's Hashes do. A resource whose IDs don't
+    match its name is refused.
+  - Create-a-Sim parts, part lists, catalogue entries and text are also in the group, with a second instance of 0.
+    A part (GZPS) must have a part list (3IDR) with the same instance.
+- **Never a default replacement, never a clash.** No resource may share its type, group and instance with any of
+  the game's own resources (that would replace it), or with anything in Downloads. Every installed package's index
+  is checked (`World.from_install`) right before writing.
+- **No behaviour.**
+  - Not allowed: BHAV, BCON, TTAB, TTAs, TRCN, OBJf, OBJD, GLOB, TPRP, compressed parts, Lua or scripts.
+  - Allowed kinds: TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT, BINX, 3IDR, STR# and CTSS.
+  - GMND, CRES and large textures (LIFO) are refused until the mesh study (gate G-g) shows how the game reads them.
+- **GUIDs.** The tracker makes no objects, so it never adds an object GUID. An object recolour (MMAT) must name an
+  object GUID that's installed.
+- **Every link resolves.** This covers a material's textures, a shape's materials, a part list's parts, and an
+  object recolour's model and material. Each must be found in the package, the game or Downloads. Links into
+  Downloads go in the manifest, because the item breaks if that file goes.
+- **Textures.** DXT1, DXT3, DXT5, 24-bit or 32-bit. Each side is a power of two up to 1,024; 2,048 is a usual
+  cause of pink flashing. Every level is stored inside the file, smallest first, with exactly the bytes its size
+  needs, and the file ends with the creator ID and 10.0, as the game's own textures do.
+- **Meshes.**
+  - GMDC version 4.
+  - Every face corner is inside its part's vertex list.
+  - At most 32,767 vertices a part (SimPE reads corner numbers as signed) and 20,000 triangles a mesh (ccscan calls
+    more "very detailed").
+  - Every bone a group names exists. Each vertex's bones are in its group's list.
+  - Weights are 0 to 1 and add up to 1. The last weight is left out, as the game stores them.
+- **Animations.** These are checked to the last byte, because the game's loader (`FUN_00e12220`) checks nothing.
+  - Data version 6 or 7. The game's own animations are 6, and its writer (`FUN_00e13490`) writes 7; which one
+    ships is settled in game.
+  - Every count and string length agrees. Pointer slots hold the game's placeholder 0x11BA05F0, and padding is
+    0, 1, 2.
+  - Channels are only the four kinds the game's 7,238 animations use.
+  - Key kinds and fixed-point values stay inside what the game's own encoders allow. Keys are in time order and not
+    past the end.
+  - Every skeleton channel names a bone that skeleton has.
+- **Checked twice.** The checker reads every byte before writing and again from the disk afterwards.
+  - `tests\test_ccwriter.py` has about 6,700 broken packages, and each must be refused with a plain reason and no
+    crash. Random damage that still passes may only have changed values inside resources, and the tracker's own
+    readers must still read the result.
+  - The strict readers read 39,194 of the Legacy game's own resources byte for byte (7 Dec 2026). The rest are
+    forms the tracker never writes: large textures kept elsewhere, 3IDR version 1, the older link list, and odd
+    texture sizes.
+
 ## How it fits together
 
 - `studio_server.py`: routes under `/studio/` (its page files, a fixed list) and `/api/studio/` (scenes, autosave,
@@ -929,6 +1007,8 @@ once they exist.
 - `web/scene.js`, `web/s3math.js` and `web/s3view.js`: loaded the first time Scene opens. Scene draws with its own
   WebGL 2 view and the same server routes as the Photo studio. One scene object holds everything; Undo and Redo keep
   only the parts a change touched (one Sim with their pose, the furniture list, the background), 200 steps.
+- `dbpf_write.py` and `cc_check.py` (0.66): the package writer, its builders and the made folder, and the strict
+  checker. See "Mods the tracker makes"; tests in `tests\test_ccwriter.py`.
 - Tests: `tests\test_studio.py` (layout, files, routes, hostile requests) and `tests\test_studio_page.py` (its own
   page-test part, `studio\tests\page_checks_studio.js`). Both are skipped where this folder isn't present.
 

@@ -1,0 +1,925 @@
+"""The checker for custom content the tracker makes (Studio 0.66). Read only: it never changes a file.
+
+Every package Studio makes is checked here twice: in memory before it's written, and again from the disk once it's
+there (dbpf_write.save). It only passes what it can read to the last byte:
+- the header and the index: exactly the layout dbpf_write writes (version 1.1, index type 2, no holes, no gaps,
+  no overlaps, every size inside the file);
+- every resource read by a strict reader that must end exactly at the resource's last byte; a kind the checker
+  can't read that way is refused, never waved through;
+- every name, group and instance agreeing with each other (the "##0x1c050000!" prefix, CRC-24 and CRC-32 of the
+  name, as ccscan.name_key works them out);
+- every link resolving: in the package itself, in the game or in Downloads;
+- nothing the game or Downloads already has: no default replacements, no clashes, no group the game uses;
+- textures (formats, power-of-two sizes, every level's exact size), meshes (indices in range, bones that exist,
+  weights that add up, triangle limits) and animations (every count, string, key and value in the ranges the
+  game's own writer uses, since its loader checks nothing).
+
+check(raw, world) gives a Report; a problem is a plain sentence. Nothing in here may raise on a bad file: the fuzz
+tests feed it thousands of broken ones.
+"""
+import math
+import os
+import re
+import struct
+import xml.etree.ElementTree as ElementTree
+
+import ccscan
+import dbpf
+
+GROUP = 0x1C050000            # the group Body Shop and SimPE give custom content; the game's own files never use it
+PREFIX = "##0x1c050000!"      # the same group as a name prefix, which the game reads when one resource names another
+
+T = {"TXTR": 0x1C4A276C, "TXMT": 0x49596978, "GMDC": 0xAC4F8687, "SHPE": 0xFC6EB1F7, "ANIM": 0xFB00791E,
+     "GZPS": 0xEBCF3E27, "MMAT": 0x4C697E5A, "BINX": 0x0C560F39, "3IDR": 0xAC506764, "STR#": 0x53545223,
+     "CTSS": 0x43545353, "GMND": 0x7BA3838C, "CRES": 0xE519C933, "LIFO": 0xED534136, "DIR": 0xE86B1EEF,
+     "OBJD": 0x4F424A44}
+NAMES = {v: k for k, v in T.items()}
+WHAT = {T["TXTR"]: "texture", T["TXMT"]: "material", T["GMDC"]: "mesh", T["SHPE"]: "shape", T["ANIM"]: "animation",
+        T["GZPS"]: "Create-a-Sim part", T["MMAT"]: "object recolour", T["BINX"]: "catalogue entry",
+        T["3IDR"]: "list of parts", T["STR#"]: "text list", T["CTSS"]: "catalogue text", T["GMND"]: "mesh node",
+        T["CRES"]: "model", T["LIFO"]: "large texture"}
+RCOL_TYPES = {T["TXTR"]: ("cImageData", "_txtr"), T["TXMT"]: ("cMaterialDefinition", "_txmt"),
+              T["GMDC"]: ("cGeometryDataContainer", "_gmdc"), T["SHPE"]: ("cShape", "_shpe"),
+              T["ANIM"]: ("cAnimResourceConst", "_anim")}
+MADE = set(RCOL_TYPES) | {T["GZPS"], T["MMAT"], T["BINX"], T["3IDR"], T["STR#"], T["CTSS"]}
+NOT_YET = {T["GMND"], T["CRES"], T["LIFO"]}   # readable only after the in-game mesh study (plan 0.67, gate G-g)
+BEHAVIOUR = set(ccscan.BEHAVIOUR) - {T["STR#"]}
+
+# Limits for what the tracker makes (the game's own items stay well inside them)
+MAX_PACKAGE = 64 << 20
+MAX_RESOURCES = 4096
+MAX_RESOURCE = 16 << 20
+MAX_LINKS = 64
+MAX_BLOCKS = 16
+MAX_TEXT = 1024               # characters in one name or value
+MAX_TEXTURE = 1024            # pixels a side: 2048 is the usual cause of pink flashing (ccscan.BIG_TEXTURE)
+TEXTURE_FORMATS = {1: ("32-bit", 4), 2: ("24-bit", 3), 4: ("DXT1", 8), 5: ("DXT3", 16), 8: ("DXT5", 16)}
+MAX_TRIANGLES = 20000         # a whole mesh: ccscan flags 20,000 or more as very detailed
+MAX_VERTICES = 32767          # 16-bit corner numbers, which SimPE reads as signed
+MAX_BONES = 255               # bones one mesh group may use
+MAX_KEYS = 65535
+ANIM_LIMITS = {0: 255.0, 1: 31.0, 3: 7.0}   # largest value each fixed-point kind holds (the game's own encoders clamp)
+MAX_PROPS = 400
+# The game's own animations are data version 6; its writer (FUN_00e13490) writes 7, and its loader takes both
+# (it remaps 6's flag bits 12-23). Which the tracker writes is settled by the in-game gate (plan 0.67).
+ANIM_VERSIONS = (6, 7)
+
+
+class Bad(ValueError):
+    """Why a file can't be passed, as a plain sentence."""
+
+
+class Report:
+    def __init__(self):
+        self.problems = []        # plain sentences; empty means the package passed
+        self.resources = []       # {"type", "group", "instance", "instance2", "name", "kind"}
+        self.needs_downloads = [] # links that only Downloads can give (the item breaks if that file goes)
+
+    @property
+    def ok(self):
+        return not self.problems
+
+    def refuse(self, why):
+        if why not in self.problems:
+            self.problems.append(why)
+
+    def __repr__(self):
+        return "Report(ok)" if self.ok else "Report(%s)" % "; ".join(self.problems)
+
+
+# ---------------------------------------------------------------- what's installed
+
+class World:
+    """What the checker compares against: every resource key the game and Downloads have, the groups the game
+    uses, object GUIDs, and skeletons' bone names. Built once from the files (from_install) or by hand in tests."""
+
+    def __init__(self, game=(), game_groups=(), downloads=None, object_guids=(), skeletons=None):
+        self.game = set(game)                         # (type, group, instance)
+        self.game_loose = {(t, i) for t, _, i in self.game}
+        self.game_groups = set(game_groups) | {g for _, g, _ in self.game}
+        self.downloads = dict(downloads or {})        # (type, group, instance) -> file name
+        self.downloads_loose = {(t, i): f for (t, _, i), f in self.downloads.items()}
+        self.object_guids = set(object_guids)
+        self.skeletons = dict(skeletons or {})        # skeleton tag ("auskel") -> set of bone names
+
+    def has(self, t, g, i):
+        """Where a linked resource is: "game", a Downloads file name, or None. A link without a group (g None)
+        matches any group, as the game matches a name without a prefix."""
+        if g is None:
+            if (t, i) in self.game_loose:
+                return "game"
+            return self.downloads_loose.get((t, i))
+        if (t, g, i) in self.game:
+            return "game"
+        return self.downloads.get((t, g, i))
+
+    @classmethod
+    def from_install(cls, game_packages, downloads_folder=None, skeleton_tags=("auskel", "tuskel", "cuskel", "puskel")):
+        """The world from the installed game's packages (a list of paths) and a Downloads folder. Only indexes
+        are read, plus object GUIDs and the skeletons the animations name."""
+        import face3d
+        game, groups, guids, skel_res = set(), set(), set(), {}
+        want = {s + "_cres" for s in skeleton_tags}
+        skel_keys = {}
+        for s in want:
+            _, i, _ = ccscan.name_key(s, T["CRES"])
+            skel_keys[i] = s[:-5]
+        for path in game_packages:
+            try:
+                entries = face3d._package_index(path)
+            except OSError:
+                continue
+            for t, g, i, i2, off, size, comp in entries:
+                groups.add(g)
+                game.add((t, g, i))
+                if t == T["CRES"] and i in skel_keys and skel_keys[i] not in skel_res:
+                    try:
+                        skel_res[skel_keys[i]] = face3d.read_res(path, off, size, comp)
+                    except (OSError, ValueError):
+                        pass
+        skeletons = {}
+        for tag, d in skel_res.items():
+            try:
+                skeletons[tag] = set(face3d.read_skeleton(d))
+            except ValueError:
+                pass
+        downloads = {}
+        if downloads_folder and os.path.isdir(downloads_folder):
+            for dp, _, files in os.walk(downloads_folder):
+                for f in files:
+                    if not f.lower().endswith(".package"):
+                        continue
+                    path = os.path.join(dp, f)
+                    rel = os.path.relpath(path, downloads_folder)
+                    try:
+                        entries = face3d._package_index(path)
+                    except OSError:
+                        continue
+                    for t, g, i, i2, off, size, comp in entries:
+                        downloads.setdefault((t, g, i), rel)
+                        if t == T["OBJD"] and size >= 0x60:
+                            try:
+                                guids.add(struct.unpack_from("<I", face3d.read_res(path, off, size, comp, 0x80), 0x5C)[0])
+                            except (OSError, ValueError, struct.error):
+                                pass
+        return cls(game, groups, downloads, guids, skeletons)
+
+
+# ---------------------------------------------------------------- a strict reader
+
+class R:
+    """Reads a resource front to back; anything out of range raises Bad, and end() insists on the last byte."""
+
+    def __init__(self, d, what):
+        self.d, self.o, self.what = d, 0, what
+
+    def need(self, n):
+        if n < 0 or self.o + n > len(self.d):
+            raise Bad(f"The {self.what} is cut short.")
+
+    def take(self, fmt):
+        n = struct.calcsize("<" + fmt)
+        self.need(n)
+        v = struct.unpack_from("<" + fmt, self.d, self.o)
+        self.o += n
+        return v if len(v) > 1 else v[0]
+
+    def u8(self):
+        return self.take("B")
+
+    def u16(self):
+        return self.take("H")
+
+    def u32(self):
+        return self.take("I")
+
+    def f32(self):
+        v = self.take("f")
+        if not math.isfinite(v):
+            raise Bad(f"The {self.what} holds a number that isn't a real number.")
+        return v
+
+    def floats(self, n):
+        self.need(4 * n)
+        v = struct.unpack_from("<%df" % n, self.d, self.o)
+        self.o += 4 * n
+        if not all(math.isfinite(x) for x in v):
+            raise Bad(f"The {self.what} holds a number that isn't a real number.")
+        return v
+
+    def raw(self, n):
+        self.need(n)
+        v = self.d[self.o:self.o + n]
+        self.o += n
+        return v
+
+    def count(self, limit, what):
+        n = self.u32()
+        if n > limit:
+            raise Bad(f"The {self.what} says it has {n:,} {what}, more than the {limit:,} allowed.")
+        return n
+
+    def s7(self, limit=MAX_TEXT):
+        """A name with a 7-bits-a-byte length in front (at most two length bytes here)."""
+        n = shift = 0
+        for _ in range(3):
+            b = self.u8()
+            n |= (b & 0x7F) << shift
+            shift += 7
+            if not b & 0x80:
+                break
+        else:
+            raise Bad(f"The {self.what} has a name with a damaged length.")
+        if n > limit:
+            raise Bad(f"The {self.what} has a name {n:,} letters long.")
+        return self.raw(n).decode("latin1")
+
+    def cstr(self, limit=MAX_TEXT):
+        e = self.d.find(b"\0", self.o, self.o + limit + 1)
+        if e < 0:
+            raise Bad(f"The {self.what} has a name that never ends.")
+        s = self.d[self.o:e].decode("latin1")
+        self.o = e + 1
+        return s
+
+    def expect(self, value, what):
+        if value != what:
+            raise Bad(f"The {self.what} isn't laid out the way the game writes it.")
+
+    def end(self):
+        if self.o != len(self.d):
+            raise Bad(f"The {self.what} has {len(self.d) - self.o:,} bytes left over after its end.")
+
+
+def printable(s, what, empty=False):
+    if not s and not empty:
+        raise Bad(f"The {what} has an empty name.")
+    if any(not 32 <= ord(c) < 127 for c in s):
+        raise Bad(f"The {what} has a name with characters the game may not read.")
+    return s
+
+
+# ---------------------------------------------------------------- RCOL resources (scene graph)
+
+def read_rcol(d, t):
+    """{"links": [(type, group, instance, instance2)], "name", "block": {...}} of a scene-graph resource with one
+    block, read to its last byte."""
+    block_name, _ = RCOL_TYPES[t]
+    r = R(d, WHAT[t])
+    n = r.u32()
+    r.expect(n, 0xFFFF0001)                    # the versioned link list, as the game writes it
+    n = r.count(MAX_LINKS, "links")
+    links = []
+    for _ in range(n):
+        g, i, i2, lt = r.take("4I")
+        links.append((lt, g, i, i2))
+    nb = r.u32()
+    r.expect(nb, 1)                            # one block: everything the tracker makes is a single block
+    r.expect(r.u32(), t)
+    r.expect(r.s7(64), block_name)
+    r.expect(r.u32(), t)
+    ver = r.u32()
+    name = sg_resource(r)
+    block = BLOCKS[t](r, ver)
+    r.end()
+    return {"links": links, "name": name, "version": ver, "block": block}
+
+
+def sg_resource(r):
+    r.expect(r.s7(64), "cSGResource")
+    r.expect(r.u32(), 0)
+    r.expect(r.u32(), 2)
+    return r.s7()
+
+
+def read_image(r, ver):
+    """cImageData: a texture with every level inside it, smallest first."""
+    if ver not in (7, 8, 9):
+        raise Bad("The texture is a version the tracker doesn't make.")
+    w, h, fmt, mips = r.take("4I")
+    if fmt not in TEXTURE_FORMATS:
+        raise Bad(f"The texture uses picture format {fmt}, which the tracker doesn't make.")
+    for side in (w, h):
+        if not 1 <= side <= MAX_TEXTURE or side & (side - 1):
+            raise Bad(f"The texture is {w} by {h}: each side must be a power of two from 1 to {MAX_TEXTURE}.")
+    full = max(w, h).bit_length()
+    if not 1 <= mips <= full:
+        raise Bad(f"The texture says it has {mips} sizes, but a {w} by {h} picture has at most {full}.")
+    r.f32()                                    # its purpose (1.0)
+    outer = r.u32()
+    r.expect(outer, 1)
+    r.u32()
+    if ver == 9:
+        r.s7()                                 # a file name, empty in the game's own
+    inner = r.u32()
+    if inner != mips:
+        raise Bad("The texture's list of sizes doesn't match its header.")
+    kind, unit = TEXTURE_FORMATS[fmt]
+    for k in range(mips):
+        lw, lh = max(1, w >> (mips - 1 - k)), max(1, h >> (mips - 1 - k))
+        want = ((lw + 3) // 4) * ((lh + 3) // 4) * unit if fmt in (4, 5, 8) else lw * lh * unit
+        if r.u8() != 0:
+            raise Bad("The texture keeps a picture in another file (a large texture), which the tracker never does.")
+        size = r.u32()
+        if size != want:
+            raise Bad(f"A {lw} by {lh} {kind} picture in the texture is {size:,} bytes, not {want:,}.")
+        r.raw(size)
+    if ver in (8, 9):
+        r.u32()                                # the creator's ID
+        if r.u32() != 0x41200000:              # (10.0, in every one of the game's own)
+            raise Bad("The texture doesn't end the way the game's own textures end.")
+    return {"width": w, "height": h, "format": fmt, "levels": mips}
+
+
+def read_material(r, ver):
+    """cMaterialDefinition: a description, a material type, its properties, and (version 9 and later) its textures."""
+    if ver not in (8, 9, 10, 11):
+        raise Bad("The material is a version the tracker doesn't make.")
+    desc = r.s7()
+    kind = r.s7(64)
+    props = {}
+    for _ in range(r.count(MAX_PROPS, "properties")):
+        k = printable(r.s7(128), "material")
+        v = r.s7()
+        if k in props:
+            raise Bad(f"The material sets “{k}” twice.")
+        props[k] = v
+    textures = []
+    if ver > 8:
+        textures = [r.s7() for _ in range(r.count(64, "textures"))]
+    return {"description": desc, "kind": kind, "props": props, "textures": textures}
+
+
+def read_shape(r, ver):
+    """cShape: which mesh nodes it draws at each level of detail and the material each mesh group uses."""
+    if ver not in (6, 7, 8):
+        raise Bad("The shape is a version the tracker doesn't make.")
+    r.expect(r.s7(64), "cReferentNode")
+    r.take("2I")
+    r.expect(r.s7(64), "cObjectGraphNode")
+    r.u32()
+    graph_ver = r.u32()
+    n = r.count(64, "extensions")
+    r.raw(6 * n)
+    if graph_ver > 3:
+        r.s7()
+    if ver != 6:
+        r.raw(4 * r.count(64, "levels of detail"))
+    items = []
+    for _ in range(r.count(100, "mesh nodes")):
+        if ver >= 8:
+            r.raw(5)
+            items.append(r.s7())
+        else:
+            r.raw(10)
+    parts = []
+    for _ in range(r.count(500, "parts")):
+        group = r.s7()
+        material = r.s7()
+        r.raw(9)
+        parts.append((group, material))
+    return {"items": items, "parts": parts}
+
+
+def read_mesh(r, ver):
+    """cGeometryDataContainer (GMDC version 4): every element, linkage, group, bone and bounding shape, each
+    checked against the vertex counts it indexes."""
+    if ver != 4:
+        raise Bad("The mesh is a version the tracker doesn't make.")
+    els = []
+    for _ in range(r.count(128, "vertex elements")):
+        number, ident, rep, block_fmt, set_fmt, size = r.take("6I")
+        if size > MAX_RESOURCE:
+            raise Bad("A vertex element in the mesh is too big.")
+        data = r.raw(size)
+        items = [r.u16() for _ in range(r.count(MAX_VERTICES, "changed vertices"))]
+        unit = ELEMENT_SIZES.get(block_fmt)
+        if unit is None:
+            raise Bad(f"A vertex element in the mesh uses data format {block_fmt}, which the tracker doesn't make.")
+        if size != unit * len(items) if items else size not in (0, unit * number):
+            raise Bad("A vertex element's size in the mesh doesn't match its count.")
+        if any(k >= number for k in items):
+            raise Bad("A vertex element in the mesh changes a vertex the mesh hasn't got.")
+        els.append({"ident": ident, "rep": rep, "fmt": block_fmt, "set": set_fmt, "n": number, "data": data, "items": items})
+    links = []
+    for _ in range(r.count(64, "linkages")):
+        idx = [r.u16() for _ in range(r.count(64, "linkage elements"))]
+        verts = r.u32()
+        r.u32()
+        alias = [[r.u16() for _ in range(r.count(MAX_VERTICES, "vertex aliases"))] for _ in range(3)]
+        for k in idx:
+            if k >= len(els):
+                raise Bad("A linkage in the mesh points at a vertex element it hasn't got.")
+            if els[k]["n"] != verts and els[k]["data"] and not els[k]["items"]:   # (blend-shape elements list their own vertices)
+                raise Bad("A vertex element in the mesh has a different number of vertices from its linkage.")
+        if verts > MAX_VERTICES:
+            raise Bad(f"A part of the mesh has {verts:,} vertices; at most {MAX_VERTICES:,} can be used.")
+        if any(alias):
+            raise Bad("The mesh uses vertex aliases, which the tracker doesn't make.")
+        links.append({"idx": idx, "verts": verts})
+    groups = []
+    for _ in range(r.count(64, "groups")):
+        prim, li = r.take("2I")
+        name = r.s7()
+        faces = [r.u16() for _ in range(r.count(3 * MAX_TRIANGLES, "corners"))]
+        opacity = r.u32()
+        bones = [r.u16() for _ in range(r.count(MAX_BONES, "bones"))]
+        if prim != 2:
+            raise Bad(f"The mesh group “{name}” isn't made of triangles.")
+        if li >= len(links):
+            raise Bad(f"The mesh group “{name}” points at a linkage the mesh hasn't got.")
+        if len(faces) % 3:
+            raise Bad(f"The mesh group “{name}” has a triangle with a corner missing.")
+        if any(f >= links[li]["verts"] for f in faces):
+            raise Bad(f"A triangle in the mesh group “{name}” uses a vertex the group hasn't got.")
+        groups.append({"name": name, "link": li, "faces": faces, "bones": bones, "opacity": opacity})
+    joints = [r.floats(7) for _ in range(r.count(MAX_BONES, "bones"))]
+    morphs = [(r.s7(), r.s7()) for _ in range(r.count(64, "blend shapes"))]
+    hull(r, "The mesh's bounding shape")
+    for _ in range(r.count(MAX_BONES, "bone shapes")):
+        hull(r, "A bone's shape in the mesh")
+    tris = sum(len(g["faces"]) // 3 for g in groups)
+    if tris > MAX_TRIANGLES:
+        raise Bad(f"The mesh has {tris:,} triangles; the tracker makes {MAX_TRIANGLES:,} at most.")
+    for g in groups:
+        if any(b >= len(joints) for b in g["bones"]):
+            raise Bad(f"The mesh group “{g['name']}” uses a bone the mesh hasn't got.")
+        check_weights(els, links[g["link"]], g)
+    for q in joints:
+        if not 0.98 < q[0] ** 2 + q[1] ** 2 + q[2] ** 2 + q[3] ** 2 < 1.02:
+            raise Bad("A bone's turn in the mesh isn't a proper rotation.")
+    return {"groups": groups, "joints": len(joints), "morphs": morphs, "triangles": tris}
+
+
+def hull(r, what):
+    """A bounding shape: a point count, and only if there are points, a corner count, the points, the corners."""
+    n = r.count(MAX_VERTICES, "bounding points")
+    if not n:
+        return
+    nf = r.count(3 * MAX_TRIANGLES, "bounding corners")
+    r.floats(3 * n)
+    fs = [r.u16() for _ in range(nf)]
+    if nf % 3 or any(f >= n for f in fs):
+        raise Bad(f"{what} points at corners it hasn't got.")
+
+
+E_BONES, E_WEIGHTS = 0xFBD70111, 0x3BD70105    # which bones move each vertex (4 bytes), and how much (floats)
+ELEMENT_SIZES = {0: 4, 1: 8, 2: 12, 4: 4}       # one float, two, three, or four bytes (bone numbers)
+
+
+def check_weights(els, link, group):
+    """Each vertex's bones are among the group's, and its weights are 0 to 1 and add up to 1 (the last one is
+    left out when it's 1 minus the rest, as the game stores them)."""
+    mine = [els[k] for k in link["idx"]]
+    bones = next((e for e in mine if e["ident"] == E_BONES), None)
+    weights = next((e for e in mine if e["ident"] == E_WEIGHTS), None)
+    if bones is None and weights is None:
+        return
+    if bones is None or weights is None:
+        raise Bad(f"The mesh group “{group['name']}” has bones without weights, or weights without bones.")
+    nb = len(group["bones"])
+    per = {0: 1, 1: 2, 2: 3}.get(weights["fmt"])
+    if per is None:
+        raise Bad("The mesh's bone weights aren't stored the way the game stores them.")
+    w = struct.unpack("<%df" % (len(weights["data"]) // 4), weights["data"])
+    for v in range(link["verts"]):
+        used = bones["data"][4 * v:4 * v + 4]
+        ws = w[per * v:per * v + per]
+        total = 0.0
+        for k, x in enumerate(ws):
+            if not math.isfinite(x) or not -0.001 <= x <= 1.001:
+                raise Bad(f"A vertex in the mesh group “{group['name']}” has a bone weight outside 0 to 1.")
+            total += x
+            if x > 0.0005 and used[k] != 0xFF and used[k] >= nb:
+                raise Bad(f"A vertex in the mesh group “{group['name']}” is moved by a bone the group hasn't got.")
+        if total > 1.002:
+            raise Bad(f"A vertex in the mesh group “{group['name']}” has bone weights adding up to more than 1.")
+        if per < 4 and total < 0.998 and used[per] != 0xFF and used[per] >= nb:
+            raise Bad(f"A vertex in the mesh group “{group['name']}” is moved by a bone the group hasn't got.")
+
+
+# ---------------------------------------------------------------- animations
+
+CHANNELS = {0: 1, 3: 3, 4: 3, 5: 2}   # channel kind -> parts, the only ones in the game's 7,238 animations (5: not the skeleton)
+KEY_BYTES = {(0, 0): 2, (0, 1): 2, (0, 3): 2, (0, 4): 4, (1, 0): 6, (1, 1): 6, (1, 3): 6, (1, 4): 8,
+             (2, 0): 8, (2, 1): 8, (2, 3): 8, (2, 4): 10}
+
+
+def read_anim_block(r, ver):
+    """cAnimResourceConst, every byte: header, skeleton and name, targets, channels, components, keys, IK chains,
+    IK targets and events, with every count and value checked, because the game's loader checks none of them."""
+    if ver not in (6, 7):
+        raise Bad("The animation is a version the tracker doesn't make.")
+    size = r.u32()
+    start = r.o
+    if size != len(r.d) - start:
+        raise Bad("The animation's own size doesn't match the room it takes.")
+    ticks, ntargets, nevents = r.take("3H")
+    name_len, version = r.take("2B")
+    flags = r.u32()
+    if version not in ANIM_VERSIONS:
+        raise Bad(f"The animation's data is version {version}; the tracker writes {' or '.join(map(str, ANIM_VERSIONS))}.")
+    slots(r, 4)                                # places the game fills in once it's loaded
+    r.floats(9)
+    skel_len = flags >> 24
+    sec = r.o
+    skeleton = r.cstr(255)
+    name = r.cstr(255)
+    if len(skeleton) != skel_len or len(name) != name_len:
+        raise Bad("The animation's names don't match the lengths in its header.")
+    printable(skeleton, "animation's skeleton")
+    printable(name, "animation", empty=True)
+    pad(r, sec)
+    if not 1 <= ntargets <= 16:
+        raise Bad("The animation has no parts to move, or too many.")
+    targets = []
+    for _ in range(ntargets):
+        slots(r, 2)
+        _, nch = r.take("2H")
+        nik, _ = r.take("2B")
+        tag_len = r.u16()
+        slots(r, 3)
+        targets.append({"channels": nch, "ik": nik, "tag_len": tag_len, "chan": []})
+    sec = r.o
+    for tg in targets:
+        tg["tag"] = r.cstr(255)
+        if len(tg["tag"]) != tg["tag_len"]:
+            raise Bad("A part of the animation has a name that doesn't match its length.")
+    pad(r, sec)
+    for tg in targets:
+        for _ in range(tg["channels"]):
+            slots(r, 2)
+            r.u32()
+            slots(r, 1)
+            cflags = r.u32()
+            slots(r, 1)
+            tg["chan"].append({"flags": cflags})
+    sec = r.o
+    for tg in targets:
+        for c in tg["chan"]:
+            c["name"] = printable(r.cstr(255), "animation channel")
+    pad(r, sec)
+    for tg in targets:
+        for c in tg["chan"]:
+            ncomp, ckind = (c["flags"] >> 29) & 7, (c["flags"] >> 22) & 7
+            if CHANNELS.get(ckind) != ncomp or (ckind == 5) == (tg["tag"].lower() == skeleton.lower()):
+                raise Bad(f"The animation channel “{c['name']}” isn't a kind of channel the game's own animations use.")
+            c["comp"] = []
+            for _ in range(ncomp):
+                nk, packed, zero = r.take("HBB")
+                slots(r, 1)
+                if zero != 0 or packed & 0xC0:
+                    raise Bad(f"The animation channel “{c['name']}” isn't laid out the way the game writes it.")
+                kind, comp = packed & 3, (packed >> 2) & 7
+                if (kind, comp) not in KEY_BYTES:
+                    raise Bad(f"The animation channel “{c['name']}” uses a kind of key the game can't read.")
+                c["comp"].append((nk, kind, comp))
+    for tg in targets:
+        for c in tg["chan"]:
+            dur = (c["flags"] & 0x7FFF) or ticks
+            for nk, kind, comp in c["comp"]:
+                anim_keys(r, nk, kind, comp, dur, c["name"])
+    for tg in targets:
+        tg["chains"] = []
+        for _ in range(tg["ik"]):
+            tg["chains"].append(struct.unpack_from("<H", r.raw(0x46), 0xA)[0])   # its IK target count
+    for tg in targets:
+        for n in tg["chains"]:
+            r.raw(0x2B * n)
+    events = []
+    for _ in range(nevents):
+        slots(r, 1)
+        r.raw(4)
+        events.append(r.u16())
+        slots(r, 1)
+    for n in events:
+        if len(r.cstr(255)) != n:
+            raise Bad("An event in the animation has a name that doesn't match its length.")
+    return {"ticks": ticks, "skeleton": skeleton.lower(), "name": name,
+            "targets": [(tg["tag"].lower(), [c["name"].lower() for c in tg["chan"]]) for tg in targets]}
+
+
+SLOT = 0x11BA05F0      # what the game's writer puts wherever a pointer lives in memory
+
+
+def slots(r, n):
+    for _ in range(n):
+        if r.u32() != SLOT:
+            raise Bad("The animation isn't laid out the way the game writes it.")
+
+
+def pad(r, start):
+    """After a section of names come (its length mod 4) bytes 0, 1, 2 (face3d's reader, checked on the game's files)."""
+    n = (r.o - start) % 4
+    if r.raw(n) != bytes(range(n)):
+        raise Bad("The animation isn't padded the way the game writes it.")
+
+
+def anim_keys(r, count, kind, comp, dur, name):
+    if count > MAX_KEYS or count == 0:
+        raise Bad(f"The animation channel “{name}” has no keys, or too many.")
+    last = -1
+    limit = ANIM_LIMITS.get(comp)
+    for _ in range(count):
+        if kind == 0:
+            if comp == 4:
+                v = r.f32()
+                if abs(v) > 1e5:
+                    raise Bad(f"The animation channel “{name}” has a value far outside the game's range.")
+            else:
+                v = r.take("h") / {0: 128, 1: 1024, 3: 4096}[comp]
+                if abs(v) > limit:
+                    raise Bad(f"The animation channel “{name}” has a value past what the game's own writer allows.")
+            continue
+        t = r.u16()
+        if comp == 4:
+            v = r.f32()
+            if abs(v) > 1e5:
+                raise Bad(f"The animation channel “{name}” has a value far outside the game's range.")
+        else:
+            r.u16()
+            t &= 0x7FFF
+        r.raw(2 if kind == 1 else 4)
+        if t < last or t > dur:      # (the game's own sometimes give two keys the same time)
+            raise Bad(f"The animation channel “{name}” has keys out of order or after its end.")
+        last = t
+
+
+# ---------------------------------------------------------------- other resources
+
+def read_cpf(d, what):
+    """A property set, binary (as Body Shop writes) or XML (as some of the game's own are): {key: value}."""
+    if d[:4] == b"\xe0\x50\xe7\xcb":
+        r = R(d, what)
+        r.raw(4)
+        if r.u16() != 2:
+            raise Bad(f"The {what} is a version the tracker doesn't make.")
+        out = {}
+        for _ in range(r.count(MAX_PROPS, "values")):
+            typ = r.u32()
+            key = r.raw(r.count(128, "letters in a key")).decode("latin1")
+            printable(key, what)
+            if typ == 0x0B8BEA18:
+                v = r.raw(r.count(MAX_TEXT, "letters in a value")).decode("latin1")
+            elif typ == 0xCBA908E1:
+                v = r.u8()
+                if v > 1:
+                    raise Bad(f"The {what} has a yes-or-no value that's neither.")
+                v = bool(v)
+            elif typ in (0xEB61E4F7, 0x0C264712):
+                v = r.u32()
+            elif typ == 0xABC78708:
+                v = r.f32()
+            else:
+                raise Bad(f"The {what} has a value of a kind the game doesn't use.")
+            if key in out:
+                raise Bad(f"The {what} sets “{key}” twice.")
+            out[key] = v
+        r.end()
+        return out
+    if d[:5] != b"<?xml":
+        raise Bad(f"The {what} isn't a property set.")
+    if len(d) > 1 << 20 or b"<!" in d:
+        raise Bad(f"The {what} has XML the game's own files never use.")
+    try:
+        root = ElementTree.fromstring(d.decode("utf-8"))
+    except (ElementTree.ParseError, UnicodeDecodeError, ValueError):
+        raise Bad(f"The {what} has damaged XML.") from None
+    if root.tag != "cGZPropertySetString" or len(root) > MAX_PROPS:
+        raise Bad(f"The {what} isn't a property set.")
+    out = {}
+    for el in root:
+        key = el.get("key") or ""
+        printable(key, what)
+        if el.tag not in ("AnyString", "AnyUint32", "AnySint32", "AnyBoolean", "AnyFloat32") or key in out or len(el):
+            raise Bad(f"The {what} has a value the game doesn't read.")
+        out[key] = el.text or ""
+    return out
+
+
+def read_idr(d):
+    r = R(d, "list of parts")
+    r.expect(r.u32(), 0xDEADBEEF)
+    ver = r.u32()
+    if ver != 2:
+        raise Bad("The list of parts is a version the tracker doesn't make.")
+    refs = [r.take("4I") for _ in range(r.count(2000, "parts"))]
+    r.end()
+    return [(t, g, i, i2) for t, g, i, i2 in refs]
+
+
+def read_str(d, what):
+    """A text list (STR#, CTSS): a 64-byte name, format 0xFFFD, then per line a language, the text and a note."""
+    r = R(d, what)
+    printable(r.raw(64).split(b"\0", 1)[0].decode("latin1"), what, empty=True)
+    r.expect(r.u16(), 0xFFFD)
+    lines = []
+    for _ in range(r.u16()):
+        lang = r.u8()
+        if not 1 <= lang <= 44:
+            raise Bad(f"The {what} has a line in a language the game doesn't have.")
+        lines.append((lang, r.cstr(1 << 16), r.cstr(1 << 16)))
+    r.end()
+    return lines
+
+
+BLOCKS = {T["TXTR"]: read_image, T["TXMT"]: read_material, T["GMDC"]: read_mesh, T["SHPE"]: read_shape,
+          T["ANIM"]: read_anim_block}
+
+
+# ---------------------------------------------------------------- the whole package
+
+def read_header(raw):
+    """The index of a package as dbpf_write lays it out, every header field checked: [(t, g, i, i2, off, size)]."""
+    if len(raw) < 96 + 24:
+        raise Bad("The file is too short to be a package.")
+    if len(raw) > MAX_PACKAGE:
+        raise Bad("The file is bigger than anything the tracker makes.")
+    h = raw[:96]
+    if h[:4] != b"DBPF":
+        raise Bad("The file isn't a Sims 2 package.")
+    major, minor, umaj, umin, flags, created, modified, imaj = struct.unpack_from("<8I", h, 4)
+    count, off, size, hcount, hoff, hsize, itype = struct.unpack_from("<7I", h, 0x24)
+    if (major, minor) != (1, 1):
+        raise Bad(f"The package is version {major}.{minor}; the tracker writes 1.1, as the game does.")
+    if imaj != 7 or itype != 2:
+        raise Bad("The package's index isn't the kind the game's own files use (7, type 2).")
+    if (umaj, umin, flags, created, modified) != (0, 0, 0, 0, 0) or any(h[0x40:96]):
+        raise Bad("The package's header has values the tracker never writes.")
+    if (hcount, hoff, hsize) != (0, 0, 0):
+        raise Bad("The package has a list of holes, which the tracker never writes.")
+    if not 1 <= count <= MAX_RESOURCES:
+        raise Bad("The package says it holds no resources, or too many.")
+    if size != 24 * count or off + size != len(raw) or off < 96:
+        raise Bad("The package's index isn't where its header says, or doesn't end the file.")
+    entries = [struct.unpack_from("<6I", raw, off + 24 * k) for k in range(count)]
+    at = 96
+    for t, g, i, i2, o, s in sorted(entries, key=lambda e: e[4]):
+        if o != at:
+            raise Bad("The package has a gap or an overlap between its resources.")
+        if not 1 <= s <= MAX_RESOURCE:
+            raise Bad("A resource in the package is empty or too big.")
+        at = o + s
+    if at != off:
+        raise Bad("The package has room between its last resource and its index.")
+    keys = [e[:4] for e in entries]
+    if len(set(keys)) != len(keys):
+        raise Bad("The package holds the same resource twice.")
+    if keys != sorted(keys) or [e[4] for e in entries] != sorted(e[4] for e in entries):
+        raise Bad("The package's resources aren't in the order the tracker writes them.")
+    return entries
+
+
+def label(t, name=None):
+    what = WHAT.get(t, "resource")
+    return f"the {what} “{name}”" if name else f"a {what}"
+
+
+def check(raw, world):
+    """Report on a whole package (bytes) against `world`. Never raises for a bad file."""
+    rep = Report()
+    try:
+        _check(raw, world, rep)
+    except Bad as e:
+        rep.refuse(str(e))
+    except (struct.error, ValueError, IndexError, KeyError, TypeError, OverflowError, MemoryError, RecursionError) as e:
+        rep.refuse(f"The package couldn't be read ({type(e).__name__}).")   # a reader fault: the tests make sure there are none
+    return rep
+
+
+def check_file(path, world):
+    """check() on a file as it is on disk (read whole, with a size limit, and only once)."""
+    rep = Report()
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(MAX_PACKAGE + 1)
+    except OSError as e:
+        rep.refuse(f"The file couldn't be read: {e.strerror or e}.")
+        return rep
+    return check(raw, world)
+
+
+def _check(raw, world, rep):
+    if not isinstance(raw, (bytes, bytearray)):
+        raise Bad("That isn't a file's contents.")
+    raw = bytes(raw)
+    entries = read_header(raw)
+    mine = {e[:4]: e for e in entries}
+    mine3 = {(t, g, i) for t, g, i, i2 in mine}
+    needs = []          # (type, group or None, instance, instance2 or None, what needs it)
+    parsed = {}
+    for t, g, i, i2, off, size in entries:
+        d = raw[off:off + size]
+        if t in BEHAVIOUR or t == T["OBJD"]:
+            raise Bad("The package holds game behaviour (BHAV or another code resource), which the tracker never makes.")
+        if t == T["DIR"]:
+            raise Bad("The package has compressed resources; the tracker writes them uncompressed.")
+        if t in NOT_YET:
+            raise Bad(f"The package holds {label(t)}, which the tracker can't check yet.")
+        if t not in MADE:
+            raise Bad(f"The package holds a kind of resource (type {t:08X}) the tracker doesn't make.")
+        if g != GROUP:
+            raise Bad(f"{label(t).capitalize()} isn't in the tracker's own group.")
+        if world.game_groups and GROUP in world.game_groups:
+            raise Bad("The game itself uses the tracker's group, so nothing can be added safely.")
+        if (t, g, i) in world.game:
+            raise Bad(f"{label(t).capitalize()} has the same ID as one of the game's own: it would replace it.")
+        if (t, g, i) in world.downloads:
+            raise Bad(f"{label(t).capitalize()} has the same ID as one in “{world.downloads[(t, g, i)]}” in Downloads.")
+        name = None
+        if t in RCOL_TYPES:
+            res = read_rcol(d, t)
+            name = res["name"]
+            printable(name, WHAT[t])
+            if not name.lower().startswith(PREFIX + "s2t_") or not name.lower().endswith(RCOL_TYPES[t][1]):
+                raise Bad(f"The {WHAT[t]} “{name}” isn't named the way the tracker names things.")
+            want = name_key(name, t)
+            if (g, i, i2) != want:
+                raise Bad(f"The {WHAT[t]} “{name}” has an ID that doesn't match its name.")
+            for lt, lg, li, li2 in res["links"]:
+                needs.append((lt, lg, li, li2, label(t, name)))
+            parsed[(t, g, i, i2)] = res
+            _links_of(t, res, name, needs, world, rep)
+        elif t in (T["GZPS"], T["MMAT"], T["BINX"]):
+            props = read_cpf(d, WHAT[t])
+            parsed[(t, g, i, i2)] = props
+            if i2 != 0:
+                raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
+            if t == T["MMAT"]:
+                _mmat_links(props, needs, world)
+            elif t == T["GZPS"] and (T["3IDR"], g, i) not in mine3:
+                raise Bad("A Create-a-Sim part has no list of parts with the same ID, so the game can't find its pieces.")
+        elif t == T["3IDR"]:
+            if i2 != 0:
+                raise Bad("A list of parts has a second instance number; the game's own have none.")
+            for lt, lg, li, li2 in read_idr(d):
+                needs.append((lt, lg, li, li2, "a list of parts"))
+        else:
+            if i2 != 0:
+                raise Bad(f"{label(t).capitalize()} has a second instance number; the game's own have none.")
+            read_str(d, WHAT[t])
+        rep.resources.append({"type": t, "group": g, "instance": i, "instance2": i2, "name": name, "kind": NAMES[t]})
+    # cross-check with the tracker's own reader: what it sees must be exactly this
+    seen, comp, has2 = dbpf.read_index(lambda o, n: raw[o:o + n], len(raw))
+    if comp or not has2 or sorted(seen) != sorted(entries):
+        raise Bad("The tracker's own package reader sees this file differently.")
+    for lt, lg, li, li2, who in needs:
+        if lg is not None and (lt, lg, li, li2 if li2 is not None else 0) in mine:
+            continue
+        if lg is not None and li2 is None and (lt, lg, li) in mine3:
+            continue
+        if lg is None and any((t, x) == (lt, li) for t, _, x in mine3):
+            continue
+        where = world.has(lt, lg, li)
+        if where is None:
+            rep.refuse(f"{who.capitalize()} needs {label(lt)} (ID {li:08X}) that isn't in the package, the game or Downloads.")
+        elif where != "game":
+            rep.needs_downloads.append((lt, lg, li, where))
+
+
+def name_key(name, t):
+    """(group, instance, second instance) the game gives a resource called `name` (ccscan's rule; animations end
+    in "_anim")."""
+    if t == T["ANIM"]:
+        m = re.match(r"##0x([0-9a-fA-F]{8})!(.*)$", name.strip())
+        group, base = (int(m.group(1), 16), m.group(2)) if m else (None, name)
+        data = base.strip().lower().encode("latin1", "replace")
+        return group, ccscan.crc24(data) | 0xFF000000, ccscan.crc32_mpeg2(data)
+    return ccscan.name_key(name, t)
+
+
+def _links_of(t, res, name, needs, world, rep):
+    """What a material, shape or animation names inside itself."""
+    b = res["block"]
+    if t == T["TXMT"]:
+        tex = [v for k, v in b["props"].items() if k.startswith("stdMatBase") and k.endswith("TextureName")]
+        for v in dict.fromkeys(tex + b["textures"]):
+            if v and v.lower() not in ("null", "none"):
+                g, i, i2 = ccscan.name_key(v, T["TXTR"])
+                needs.append((T["TXTR"], g, i, i2 if g is not None else None, f"the material “{name}”"))
+    elif t == T["SHPE"]:
+        for group, mat in b["parts"]:
+            if mat and not ccscan.RUNTIME_MATERIAL.search(mat):
+                g, i, i2 = ccscan.name_key(mat, T["TXMT"])
+                needs.append((T["TXMT"], g, i, i2 if g is not None else None, f"the shape “{name}”"))
+    elif t == T["ANIM"]:
+        bones = world.skeletons.get(b["skeleton"])
+        if bones is None:
+            raise Bad(f"The animation “{name}” is for the skeleton “{b['skeleton']}”, which the game hasn't got.")
+        for tag, chans in b["targets"]:
+            if tag == b["skeleton"]:
+                stray = [c for c in chans if c not in bones and c.rsplit("_", 1)[0] not in bones]
+                if stray:
+                    raise Bad(f"The animation “{name}” moves “{stray[0]}”, a bone the skeleton hasn't got.")
+
+
+def _mmat_links(props, needs, world):
+    model, mat, guid = props.get("modelName"), props.get("name"), props.get("objectGUID")
+    if not isinstance(model, str) or not model or not isinstance(mat, str) or not mat:
+        raise Bad("An object recolour doesn't say which object and material it's for.")
+    if not isinstance(guid, int) or guid not in world.object_guids:
+        raise Bad("An object recolour is for an object (GUID) that isn't installed.")
+    g, i, i2 = ccscan.name_key(model, T["CRES"])
+    needs.append((T["CRES"], g, i, i2 if g is not None else None, f"the object recolour for “{model}”"))
+    g, i, i2 = ccscan.name_key(mat, T["TXMT"])
+    needs.append((T["TXMT"], g, i, i2 if g is not None else None, f"the object recolour for “{model}”"))

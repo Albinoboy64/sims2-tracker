@@ -38,6 +38,39 @@ touches their real game or their own copy of the tracker.
   `webbrowser.open`, `server.show_in_explorer`; the phone view binds `127.0.0.1` in tests, so Windows never asks
   about its firewall).
 
+## Mods the tracker makes
+
+Studio's custom content follows these rules. The full reasons and sources are in `studio/README.md` under the same
+heading.
+- **One way to write.** Only `studio/dbpf_write.py` writes packages, and only through `MadeFolder.save`, each on the
+  player's click.
+- **Where it goes.** Only into `Downloads\Sims 2 Tracker made`, with the game closed (asked before and again just
+  before renaming). Each file is written under a temporary name, read back, checked, then renamed. It never
+  replaces a file that's already there.
+- **Record and Undo.** A manifest is kept in `<data>\made`. Undo moves a file out of Downloads (never deletes it)
+  and leaves a changed file alone.
+- **Checked twice.** `studio/cc_check.py` checks every package in memory before writing and again from the disk.
+  Never skip it or loosen it to make something pass.
+- **Layout.**
+  - Header version 1.1; index version 7, type 2 (24-byte entries; "7.1" on the Mod The Sims wiki).
+  - Uncompressed, so no DIR record. Dates and spare fields are 0.
+  - Resources in key order with no gaps, the index last. The same input always gives the same bytes.
+- **Group.** Everything goes in 0x1C050000 (Body Shop's and SimPE's custom group). The game never uses it, and the
+  checker refuses if it ever does.
+- **Names and instances.** Scene-graph names are `##0x1c050000!s2t_<name>_<suffix>`. The instance is the CRC-24 of
+  the name OR 0xFF000000, and the second instance is its CRC-32/MPEG-2, as `ccscan.name_key` works them out.
+- **No replacements or clashes.** Never a default replacement, never a clash. Every resource key and the group are
+  checked against the game's and Downloads' indexes (`World.from_install`) right before writing. An object recolour
+  must name an installed object GUID, and the tracker never adds an object GUID of its own.
+- **No behaviour.** No BHAV or other code resources, and no scripts. Only TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT,
+  BINX, 3IDR, STR# and CTSS. GMND, CRES and LIFO wait for the in-game mesh study.
+- **Content checks.**
+  - Every link resolves.
+  - Textures are power-of-two sides up to 1,024 with exact level sizes.
+  - Meshes have corners in range, existing bones, and weights adding up to 1, within 20,000 triangles.
+  - Animations are checked to the last byte, because the game's loader checks nothing.
+- **Tests.** Tests use temporary folders only. The fuzz suite in `tests\test_ccwriter.py` must stay green.
+
 ## Checks
 
 - While working, run the test files for what you touched: `py -B -m unittest test_x` in `tests\` (the page test,
