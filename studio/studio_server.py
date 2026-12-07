@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.40"
+VERSION = "0.41"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -979,6 +979,12 @@ KID_PAIRS = [("joke", "Tell a joke", "a2c", 0.7, "a2c-insidejoke-accept-teller",
              ("boothr3", "Photo booth, romantic 3", "a2a", "shared", "a2a-photobooth-pose-romantic-03-sima", "a2a-photobooth-pose-romantic-03-simb"),
              ("boothr4", "Photo booth, romantic 4", "a2a", "shared", "a2a-photobooth-pose-romantic-04-sima", "a2a-photobooth-pose-romantic-04-simb"),
              ("bedplay", "Play in bed", "a2a", "bed", "a2a-bed-cuddler-playin-loop1", "a2a-bed-cuddlee-playin-loop1"),
+             # (0.41) the fight's loops, made on the floor and partly under it (the game hides that in its dust cloud):
+             # lifted frame by frame so no one goes below the floor (KID_FLOORED); the headlock, in place of face3d's,
+             # with the other Sim 25 cm nearer (KID_SHIFT), where its arms reach round them all through
+             ("grapple", "Grapple", "a2a", "shared", "a2a-soc-fightattack-fighter-loopgrapple", "a2a-soc-fightattack-fightee-loopgrapple"),
+             ("tackle", "Tackle", "a2a", "shared", "a2a-soc-fightattack-fighter-looptackle", "a2a-soc-fightattack-fightee-loopdodge"),
+             ("headlock", "Headlock", "a2a", "shared", "a2a-soc-fightattack-fighter-loopheadlock", "a2a-soc-fightattack-fightee-loopheadlock"),
              ("hug", "Hug", "p2p", 0.32, "p2p-toddlerhug-accepter", "p2p-toddlerhug-acceptee")]
 CARRY_LIFT = 0.05   # (a carried toddler's hips this far above the carrier's, in metres)
 # Where each held hand hangs (pair_frames' attach_to): the game's own "...target_surface" bones, the places on a body
@@ -991,6 +997,10 @@ KID_ATTACH = {"carry": _CARRY_HOLD, "snuggle": _CARRY_HOLD,
               "tossup": {"a": {"l": ("l_hiptarget_surface",), "r": ("r_hiptarget_surface",)}},
               "pillow": {"a": ("own:r_hand",), "b": ("own:r_hand",)}}   # (0.38: the pillow in their own right hand, as face3d.PAIR_ATTACH)
 KID_BASES = {"bedplay": "a2o-bed-relax-loop-breathe"}   # (0.38: the pose a pair is laid over, as face3d.PAIR_BASES)
+KID_FLOORED = {"grapple", "tackle", "headlock"}   # (0.41: kept above the floor, frame by frame)
+# (0.41) the second Sim moved across the floor (metres, in the first's frame) before the hands are worked out: found by
+# trying places for the headlock's other Sim until the first's hands reach a bone of theirs in every frame
+KID_SHIFT = {"headlock": (0.0, -0.25)}
 KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,))}
 KID_PAIRS_FORMAT = 1
 # (0.37) A teen or older with a pet: the game's halves by the pet's skeleton letter (face3d.pet_letter: d large dog,
@@ -1076,6 +1086,9 @@ def _pair_of(planner, key, specs, dist, touch=None):
     for h in halves:
         h[1] = face3d.over_base(face3d.scaled_pair_anim(h[1], k, h[2]), face3d.scaled_pair_anim(base, k, h[2]) if base else None)
     carried = dist == "carried"
+    if key in KID_SHIFT and all(isinstance(a, int) for a, _ in specs):
+        dx, dy = KID_SHIFT[key]
+        halves[1][1] = _shifted(halves[1][1], dx * k, dy * k, 0.0, halves[1][0])
     dist = dist * k if isinstance(dist, (int, float)) else dist
     if touch and isinstance(dist, (int, float)):
         dist = face3d.pair_distance(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, touch)
@@ -1090,6 +1103,8 @@ def _pair_of(planner, key, specs, dist, touch=None):
     if all(isinstance(a, int) for a, _ in specs):   # (0.38: every Sims' half that holds the other only by second targets; pets as they were)
         for h in halves:
             h[1] = _with_first_targets(h[1])
+    if key in KID_FLOORED and dist == "shared" and all(isinstance(a, int) for a, _ in specs):
+        _floor_both(halves)
     return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=KID_ATTACH.get(key))
 
 
@@ -1109,6 +1124,66 @@ def pet_pair(planner, key, age_a, sex_a, letter):
             cache.pop(next(iter(cache)))
         cache[ck] = got
         return got
+
+
+def _shifted(anim, dx, dy, dz, sk):
+    """(0.41) An animation moved by (dx, dy, dz): its root and its targets made where the Sim stands (feet, poles,
+    first hand targets), as _lifted raises one."""
+    rest = list((sk.get("root_trans") or {}).get("t") or [0.0, 0.0, 0.0])
+    d = (dx, dy, dz)
+    bones = {}
+    for name, ch in anim["bones"].items():
+        ch = dict(ch)
+        if "pos" in ch and len(ch["pos"]) == 3 and (name == "root_trans" or re.search(r"ikctr|ikpole|handcontrol0$", name)):
+            ch["pos"] = [[(t, v + d[c]) for t, v in ch["pos"][c]] or [(0, (rest[c] if name == "root_trans" else 0.0) + d[c])] for c in range(3)]
+        bones[name] = ch
+    if "pos" not in bones.get("root_trans", {}):
+        bones["root_trans"] = dict(bones.get("root_trans", {}), pos=[[(0, rest[c] + d[c])] for c in range(3)])
+    return dict(anim, bones=bones)
+
+
+TRUNK_DEPTH = 0.1   # (0.41: the hips', back's and head's joints this far above the floor, as they sit inside the body)
+FLOOR_HOLD = 5   # (frames either way the lift is held for, so it doesn't bob)
+
+
+def _floor_both(halves, fps=None):
+    """(0.41) Both halves raised together, frame by frame, by however far the lowest bone of either is below the floor
+    (their root's height keyed at every frame), so a fight made partly under the floor plays on it."""
+    import face3d
+    fps = fps or face3d.ANIM_FPS
+    ticks = [f * 1000 / fps for f in range(max(1, int(round(min(h[1]["ticks"] for h in halves) * fps / 1000))))]
+    # (the body's own joints, not its helper bones, and not the hands or forearms: a hand held on the other Sim is drawn
+    # there by pair_frames, not where it's posed here. The legs no lower than a standing toe; the hips, back and head
+    # TRUNK_DEPTH above the floor, as those joints sit inside the body)
+    legs = ("l_toe", "r_toe", "l_foot", "r_foot", "l_calf", "r_calf", "l_thigh", "r_thigh")
+    trunk = ("pelvis", "spine0", "spine1", "spine2", "neck", "head")
+    rest = min(p[2] for sk, _, _ in halves for n, (q, p) in face3d._skeleton_world(sk, {m: (b["q"], b["t"]) for m, b in sk.items()}).items() if n in legs)
+    ups = []
+    for t in ticks:
+        need = 0.0
+        for sk, an, _ in halves:
+            W = {}
+            face3d.pose_skeleton(sk, an, t, world_out=W)
+            need = max([need] + [rest - p[2] for n, (q, p) in W.items() if n in legs] + [TRUNK_DEPTH - p[2] for n, (q, p) in W.items() if n in trunk])
+        ups.append(need)
+    # (smoothed round the loop, the most needed within FLOOR_HOLD frames either way, so no one bobs up and down with
+    # each dip of a foot and the loop starts again where it ended)
+    n = len(ups)
+    ups = [max(ups[(f + d) % n] for d in range(-FLOOR_HOLD, FLOOR_HOLD + 1)) for f in range(n)]
+    if not any(u > 1e-3 for u in ups):
+        return
+    for h in halves:
+        sk, an, _ = h
+        rest = list((sk.get("root_trans") or {}).get("t") or [0.0, 0.0, 0.0])
+        ch = dict(an["bones"].get("root_trans", {}))
+        pos = ch.get("pos") if isinstance(ch.get("pos"), list) and len(ch.get("pos")) == 3 else [[(0, rest[0])], [(0, rest[1])], [(0, rest[2])]]
+        z = [(t, (face3d._key_at(pos[2], t) if pos[2] else rest[2]) + u) for t, u in zip(ticks, ups)]
+        bones = dict(an["bones"])
+        bones["root_trans"] = dict(ch, pos=[pos[0] or [(0, rest[0])], pos[1] or [(0, rest[1])], z])
+        for name, c in an["bones"].items():   # (its feet's targets with it, or the legs would stay down)
+            if name != "root_trans" and "pos" in c and len(c["pos"]) == 3 and re.search(r"ikctr|ikpole|handcontrol0$", name):
+                bones[name] = dict(c, pos=[c["pos"][0], c["pos"][1], [(t, face3d._key_at(c["pos"][2], t) + u if c["pos"][2] else u) for t, u in zip(ticks, ups)]])
+        h[1] = dict(an, bones=bones)
 
 
 def _lifted(anim, up, sk):
@@ -2384,6 +2459,7 @@ WHATS_NEW = [
     ["0.39", ["Your pose packs: poses and animations in your Downloads folder are in the poses list.",
               "Put it on the timeline: a pose, dance or move becomes timeline poses you can change."]],
     ["0.40", ["Our own dances, not the game's: Floss, Macarena steps, YMCA and the Robot, as timeline poses you can change."]],
+    ["0.41", ["The whole fight: Grapple and Tackle, and a Headlock whose arms reach round the other Sim, all kept above the floor."]],
 ]
 
 

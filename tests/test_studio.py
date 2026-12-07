@@ -1023,6 +1023,14 @@ class StudioRoutes(TempCase):
                 self.assertIn(key, studio.KID_ATTACH)
                 self.assertTrue(all("target_surface" in bone for who in studio.KID_ATTACH[key].values() for bones in who.values() for bone in bones))
         self.assertTrue(set(studio.KID_ATTACH) <= {p[0] for p in studio.KID_PAIRS})
+        k3 = lambda *v: [[(0, x)] for x in v]   # noqa: E731
+        moved = studio._shifted({"bones": {"root_trans": {"pos": k3(0.0, 0.0, 1.0)}, "l_handcontrol1": {"pos": k3(0.1, 0.2, 0.3)},
+                                           "l_foot_ikctr": {"pos": k3(0.1, 0.0, 0.0)}}}, 0.0, -0.25, 0.0, {"root_trans": {"t": [0, 0, 1]}})
+        self.assertEqual(moved["bones"]["root_trans"]["pos"], k3(0.0, -0.25, 1.0))
+        self.assertEqual(moved["bones"]["l_foot_ikctr"]["pos"], k3(0.1, -0.25, 0.0))
+        self.assertEqual(moved["bones"]["l_handcontrol1"]["pos"], k3(0.1, 0.2, 0.3))   # (on the other Sim: left alone)
+        a2a = {p[0] for p in studio.KID_PAIRS if p[2] == "a2a"}   # (0.41: the fight's loops, for two teens or older)
+        self.assertTrue(set(studio.KID_FLOORED) <= a2a and set(studio.KID_SHIFT) <= a2a)
         # (0.37) a teen or older with a pet: the halves for each pet letter, and the route takes only a letter it has
         seen = set()
         for key, label, pets, dist, a, b in studio.PET_PAIRS:

@@ -1190,7 +1190,8 @@
     if (!S.kidPairs) { loadKidPairs(); return []; }
     return S.kidPairs.filter(p => p[2] === "a2a" && (!["sofa", "bed"].includes(p[3]) || pieceFor(p[3]))).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap: false}]);
   }
-  const pairsFor = (a, b) => kidPairsFor(a, b) || [...adultPairsFor(a, b), ...extraPairsFor(a, b)];
+  // (0.41: one of Studio's in place of face3d's of the same name: the headlock, kept above the floor and reaching)
+  const pairsFor = (a, b) => kidPairsFor(a, b) || (ex => [...adultPairsFor(a, b).filter(p => !ex.some(e => e[0] === p[0])), ...ex])(extraPairsFor(a, b));
   const adultPairsFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) ? [] : a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
     && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
   const couplesFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) || hoodOf(a?.rec) !== hoodOf(b?.rec) ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));

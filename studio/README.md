@@ -16,6 +16,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.41** (the whole fight, from the plan):
+  - **Grapple, Tackle and Headlock** for two teens or older. The game makes its fight loops on the floor and partly
+    under it (its dust cloud hides that), so both Sims are raised together until their legs are no lower than a
+    standing toe and their hips, back and head 10 cm above the floor (those joints sit inside the body), the lift held
+    over a few frames so no one bobs (`KID_FLOORED`, `_floor_both`); the whole loop plays, not only its middle.
+  - **The headlock reaches:** Studio's replaces face3d's. Trying places for the other Sim found that 25 cm nearer the
+    first's hands reach a bone of theirs in every frame (`KID_SHIFT`), so the arms go round them instead of keeping
+    their own keys in the air.
+  - The make-out's hands were checked the same way: face3d's own choice (7.80) already lands each hand within reach,
+    so it's unchanged.
+
 - **0.40** (more poses and moves, from the plan):
   - **Our own dances:** Floss, Macarena steps, YMCA and the Robot, in the dances list under "Our own (made in Studio)".
     Each is a run of beats (`OUR_DANCES`, `ourBeats`): where the hands go, from the shoulders, chest, hips or head in
