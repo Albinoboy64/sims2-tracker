@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.52"
+VERSION = "0.53"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2717,6 +2717,7 @@ WHATS_NEW = [
     ["0.51", ["Looking for cuts is much quicker for MP4 videos (a 3-minute music video in a few seconds) and checks every frame.",
               "Flashes, strobes and changes of light are no longer taken for cuts, and cuts into or out of dark shots are found."]],
     ["0.52", ["Pick who to follow: click the person you want in each shot, and the movement keeps to them across cuts and swaps. Afterwards it shows the moments it wasn't sure of, to click them there too."]],
+    ["0.53", ["The capture helper follows the person you picked too, shot by shot, instead of whoever it saw most."]],
 ]
 
 

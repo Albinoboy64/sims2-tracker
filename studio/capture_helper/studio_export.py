@@ -1,6 +1,11 @@
 """Sims 2 Tracker Studio: the capture helper's run for Studio's Copy movement (0.32).
 
-    python studio_export.py <video> <start seconds> <length seconds> <still 0|1> <out.json>
+    python studio_export.py <video> <start seconds> <length seconds> <still 0|1> <out.json> [<picks.json>]
+
+(0.53) picks.json, when the player picked who to follow: {"picks": [{"t": seconds into the part, "x", "y": 0 to 1}],
+"cuts": [seconds into the part]}. Then the person is found shot by shot before GVHMR runs (YOLOv8, the same model
+GVHMR uses, at a lower confidence, with its own tracker), the one under each click kept, and their boxes written as
+GVHMR's preprocess/bbx.pt, which its demo then uses instead of its own choice (the one seen most).
 
 1. Cuts the part out of the video (ffmpeg, from tools\\ffmpeg).
 2. Runs GVHMR's own demo on it, unchanged (tools/demo/demo.py, -s when the camera stood still).
@@ -60,22 +65,130 @@ def env():
     return e
 
 
+def picked_boxes(clip, picks, cuts, fps=30.0):
+    """(0.53) The picked person's box (x0, y0, x1, y1 in pixels) in every frame of the part, or None if none of the
+    clicks lands on anyone. Shot by shot (cuts in seconds): from each click, the track under it (the person-finder's own
+    numbering, which holds within a shot) until the next click or the shot's end, and back to the shot's start; a shot
+    without a click keeps the person nearest where the last one was; gaps inside a shot are filled straight between
+    the boxes either side, and a frame with no box at all takes the nearest one."""
+    from ultralytics import YOLO
+    model = YOLO(os.path.join(GVHMR, "inputs", "checkpoints", "yolo", "yolov8x.pt"))
+    tracks = []   # (per frame: {id: box})
+    for r in model.track(clip, device="cuda", conf=0.25, classes=0, stream=True, verbose=False, persist=True):
+        boxes = {}
+        if r.boxes is not None and r.boxes.id is not None:
+            for tid, b in zip(r.boxes.id.int().cpu().tolist(), r.boxes.xyxy.cpu().numpy().tolist()):
+                boxes[tid] = b
+        tracks.append(boxes)
+        if len(tracks) % 30 == 0:
+            say(8 + min(10, len(tracks) / 60), "finding the person you picked")
+    del model
+    try:
+        import torch
+        torch.cuda.empty_cache()   # (its memory on the graphics card given back for GVHMR)
+    except Exception:  # noqa: BLE001 - only tidying
+        pass
+    if not tracks:
+        return None
+    import cv2
+    cap = cv2.VideoCapture(clip)
+    W, H = cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1, cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 1
+    cap.release()
+    return choose_boxes(tracks, W, H, picks, cuts, fps)
+
+
+def choose_boxes(tracks, W, H, picks, cuts, fps=30.0):
+    """picked_boxes' choice, from the person-finder's tracks ([{id: [x0, y0, x1, y1]}] a frame)."""
+    L = len(tracks)
+    if not L:
+        return None
+    cs = sorted(c for c in cuts if 0 < c * fps < L)
+    bounds = sorted({0, L} | {int(round(c * fps)) for c in cs})
+    shots = list(zip(bounds, bounds[1:]))
+    shot_of_t = lambda t: sum(1 for c in cs if c <= t)   # (by time: a click on a shot's last frame stays in it)
+    bound_shot = {a: sum(1 for c in cs if int(round(c * fps)) <= a) for a, _ in shots}
+    centre = lambda b: ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+
+    def under(f, x, y):
+        best, bd = None, 1e9
+        for tid, b in tracks[f].items():
+            if b[0] - 0.05 * (b[2] - b[0]) <= x <= b[2] + 0.05 * (b[2] - b[0]) and b[1] <= y <= b[3]:
+                d = abs(centre(b)[0] - x)
+                if d < bd:
+                    bd, best = d, tid
+        return best
+    out, any_pick, last = [None] * L, False, None
+    for a, b in shots:
+        here = sorted((min(b - 1, max(a, int(round(p["t"] * fps)))), p) for p in picks if shot_of_t(p["t"]) == bound_shot[a])
+        plan = []   # ([from, to), track id)
+        for j, (f, p) in enumerate(here):
+            tid = None
+            for g in [f] + [f + d for d in (1, -1, 2, -2, 3, -3)]:   # (the click's own frame, else one either side)
+                if a <= g < b:
+                    tid = under(g, p["x"] * W, p["y"] * H)
+                    if tid is not None:
+                        break
+            if tid is None:
+                continue
+            any_pick = True
+            plan.append((a if not plan else f, here[j + 1][0] if j + 1 < len(here) else b, tid))
+        if not plan and last is not None:   # (no click here: whoever is nearest where they were)
+            for f in range(a, b):
+                if tracks[f]:
+                    tid = min(tracks[f], key=lambda t: (centre(tracks[f][t])[0] - centre(last)[0]) ** 2 + (centre(tracks[f][t])[1] - centre(last)[1]) ** 2)
+                    plan.append((a, b, tid))
+                    break
+        for f0, f1, tid in plan:
+            lastbox, lost = None, 0
+            for f in range(f0, f1):
+                if tid not in tracks[f] and lastbox is not None:
+                    lost += 1
+                    if lost >= 5 and tracks[f]:   # (gone a while: a new number near where they were is them, found again)
+                        w = max(1.0, lastbox[2] - lastbox[0])
+                        near = [t for t, bx in tracks[f].items() if abs(centre(bx)[0] - centre(lastbox)[0]) < 0.6 * w and not any(t in tracks[g] for g in range(max(f0, f - lost), f))]
+                        if near:
+                            tid = min(near, key=lambda t: abs(centre(tracks[f][t])[0] - centre(lastbox)[0]))
+                if tid in tracks[f]:
+                    out[f] = tracks[f][tid]; lastbox = out[f]; lost = 0
+        seen = [f for f in range(a, b) if out[f] is not None]
+        for i in range(len(seen) - 1):   # (gaps inside the shot: straight between)
+            f0, f1 = seen[i], seen[i + 1]
+            for f in range(f0 + 1, f1):
+                w = (f - f0) / (f1 - f0)
+                out[f] = [out[f0][k] * (1 - w) + out[f1][k] * w for k in range(4)]
+        if seen:
+            last = out[seen[-1]]
+    if not any_pick:
+        return None
+    have = [f for f in range(L) if out[f] is not None]
+    if not have:
+        return None
+    for f in range(L):   # (a shot with no one: the nearest box, so GVHMR has one every frame)
+        if out[f] is None:
+            out[f] = out[min(have, key=lambda g: abs(g - f))]
+    return out
+
+
 def main():
-    if len(sys.argv) != 6:
-        print("error usage: studio_export.py <video> <start> <length> <still 0|1> <out.json>", flush=True)
+    if len(sys.argv) not in (6, 7):
+        print("error usage: studio_export.py <video> <start> <length> <still 0|1> <out.json> [<picks.json>]", flush=True)
         return 2
     video, start, length, still, out = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4] == "1", sys.argv[5]
+    picks = None
+    if len(sys.argv) == 7:
+        with open(sys.argv[6], encoding="utf-8") as fh:
+            picks = json.load(fh)
     if not os.path.isfile(video) or not (0 <= start <= 7200) or not (0.2 <= length <= 60):
         print("error the video or the part asked for isn't usable", flush=True)
         return 2
     work = tempfile.mkdtemp(prefix="studio-gvhmr-")
     try:
-        return run(video, start, length, still, out, work)
+        return run(video, start, length, still, out, work, picks)
     finally:
         shutil.rmtree(work, ignore_errors=True)   # (the cut part and GVHMR's working files: hundreds of MB a run)
 
 
-def run(video, start, length, still, out, work):
+def run(video, start, length, still, out, work, picks=None):
     clip = os.path.join(work, "part.mp4")
     say(2, "cutting the part out")
     r = subprocess.run([FFMPEG, "-y", "-v", "error", "-ss", f"{start:.3f}", "-i", video, "-t", f"{length:.3f}", "-an",
@@ -84,8 +197,21 @@ def run(video, start, length, still, out, work):
     if r.returncode or not os.path.isfile(clip):
         print("error the part couldn't be cut out of the video: " + (r.stderr or "").strip()[-200:], flush=True)
         return 3
-    say(8, "finding the person on the graphics card")
     outdir = os.path.join(work, "out")
+    if picks and picks.get("picks"):   # (0.53: the person picked, written where GVHMR's demo looks first)
+        say(8, "finding the person you picked")
+        boxes = picked_boxes(clip, picks["picks"], picks.get("cuts") or [])
+        if boxes is None:
+            print("error none of your clicks was on someone the helper could find: click the person again, nearer their middle", flush=True)
+            return 5
+        sys.path.insert(0, GVHMR)
+        import torch
+        from hmr4d.utils.geo.hmr_cam import get_bbx_xys_from_xyxy
+        xyxy = torch.tensor(boxes, dtype=torch.float32)
+        pre = os.path.join(outdir, "part", "preprocess")
+        os.makedirs(pre, exist_ok=True)
+        torch.save({"bbx_xyxy": xyxy, "bbx_xys": get_bbx_xys_from_xyxy(xyxy, base_enlarge=1.2).float()}, os.path.join(pre, "bbx.pt"))
+    say(18 if picks else 8, "fitting a body on the graphics card")
     cmd = [os.path.join(ROOT, "venv", "Scripts", "python.exe"), "tools/demo/demo.py", f"--video={clip}", f"--output_root={outdir}"] + (["-s"] if still else [])
     p = subprocess.Popen(cmd, cwd=GVHMR, env=env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     pct, tail = 8, []

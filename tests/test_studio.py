@@ -124,6 +124,39 @@ class CaptureHelper(TempCase):
         with open(dst, "rb") as a, open(self.helper.EXPORT, "rb") as b:
             self.assertEqual(a.read(), b.read())
 
+    def test_helper_follows_the_person_picked(self):
+        """(0.53) who to follow, given to the helper: clicks and cuts checked; shot by shot, the track under the click
+        (before and after it, to the next click or the shot's end), the nearest one in a shot without a click, gaps
+        filled inside a shot, never across a cut."""
+        root = os.path.join(self.tmp, "fake-helper2")
+        for rel in (("venv", "Scripts", "python.exe"), ("GVHMR", "tools", "demo", "demo.py")):
+            os.makedirs(os.path.join(root, *rel[:-1]), exist_ok=True)
+            open(os.path.join(root, *rel), "wb").close()
+        os.environ[self.helper.HELPER_ENV] = root
+        os.makedirs(self.folder, exist_ok=True)
+        with open(os.path.join(self.folder, "0123456789abcdef.mp4"), "wb") as f:
+            f.write(b"x")
+        for bad in ({"picks": [{"t": 1, "x": 2, "y": 0.5}]}, {"picks": [{"t": 1, "x": 0.5}]}, {"picks": "all"}, {"cuts": [99]}, {"picks": [{"t": 1, "x": 0.5, "y": 0.5, "z": 1}]}):
+            with self.subTest(bad=bad), self.assertRaises(self.helper.HelperError):
+                self.helper.start(self.folder, dict({"id": "0123456789abcdef", "from": 0, "length": 4, "still": True}, **bad))
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("studio_export_t", self.helper.EXPORT)
+        ex = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ex)
+        # 12 frames at 1 a second, a cut at 6 s: two people (A at x 10-20, B at 30-40); in shot 1 the click is on B
+        # at 2 s, and the finder loses B at 4 s; in shot 2 (new numbers) there's no click: the nearest to B's last place
+        T = [{1: [10, 0, 20, 50], 2: [30, 0, 40, 50]} if f < 6 and f != 4 else {1: [10, 0, 20, 50]} if f == 4 else {7: [12, 0, 22, 50], 8: [31, 0, 41, 50]} for f in range(12)]
+        got = ex.choose_boxes(T, 100, 100, [{"t": 2, "x": 0.35, "y": 0.2}], [6], fps=1)
+        self.assertEqual([b[0] for b in got], [30, 30, 30, 30, 30, 30, 31, 31, 31, 31, 31, 31])
+        self.assertIsNone(ex.choose_boxes(T, 100, 100, [{"t": 2, "x": 0.9, "y": 0.9}], [6], fps=1))   # (a click on no one)
+        got2 = ex.choose_boxes(T, 100, 100, [{"t": 1, "x": 0.35, "y": 0.2}, {"t": 3, "x": 0.15, "y": 0.2}], [6], fps=1)
+        self.assertEqual([b[0] for b in got2][:6], [30, 30, 30, 10, 10, 10])   # (a second click in the shot switches from there)
+        got3 = ex.choose_boxes(T, 100, 100, [{"t": 5.6, "x": 0.35, "y": 0.2}], [5.7], fps=1)   # (a click just before a cut rounding to after it: still its own shot)
+        self.assertEqual(got3[5][0], 30)
+        # someone hidden for a while and found again under a new number is followed on
+        T2 = [{1: [30, 0, 40, 50], 2: [70, 0, 80, 50]} if f < 3 else {2: [70, 0, 80, 50]} if f < 9 else {5: [32, 0, 42, 50], 2: [70, 0, 80, 50]} for f in range(12)]
+        self.assertEqual([b[0] for b in ex.choose_boxes(T2, 100, 100, [{"t": 0, "x": 0.35, "y": 0.2}], [], fps=1)][9:], [32, 32, 32])
+
     def test_copied_lighting_in_a_scene(self):
         """(0.32) lighting copied from a video: nine numbers a frame, directions -1..1, colours 0..3."""
         ok = {"at": 1, "fps": 15, "v": [0.3, 0.6, 0.7, 1.2, 1.1, 1.0, 0.4, 0.4, 0.5] * 2}

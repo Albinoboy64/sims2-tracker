@@ -153,15 +153,18 @@ atexit.register(lambda: _kill_tree(_proc["p"]))   # (the tracker closing stops a
 
 
 def _forget_out():
-    try:
-        if _job.get("out"):
-            os.remove(_job["out"])
-    except OSError:
-        pass
+    for k in ("out", "picks"):
+        try:
+            if _job.get(k):
+                os.remove(_job[k])
+        except OSError:
+            pass
 
 
 def start(folder, body):
-    """Starts the helper on a kept video: {"id" (a kept video's), "from", "length" (seconds), "still"}. {job}."""
+    """Starts the helper on a kept video: {"id" (a kept video's), "from", "length" (seconds), "still", and (0.53)
+    "picks" [{t (seconds into the part), x, y (0 to 1)}] and "cuts" [seconds into the part] when the player picked who
+    to follow}. {job}."""
     root = find()
     if not root:
         raise HelperError("the capture helper isn't set up on this PC")
@@ -174,13 +177,29 @@ def start(folder, body):
     fr, ln = body.get("from"), body.get("length")
     if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (fr, ln)) or not (0 <= fr <= 7200 and 0.2 <= ln <= 60):
         raise HelperError("that part of the video isn't one the helper can use")
+    num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
+    picks, cuts = body.get("picks") or [], body.get("cuts") or []
+    if not isinstance(picks, list) or not isinstance(cuts, list) or len(picks) > 200 or len(cuts) > 400 \
+            or not all(isinstance(p, dict) and set(p) == {"t", "x", "y"} and num(p["t"], 0, ln + 0.2) and num(p["x"], 0, 1) and num(p["y"], 0, 1) for p in picks) \
+            or not all(num(c, 0, ln + 0.2) for c in cuts):
+        raise HelperError("the people picked aren't what the Studio sends")
     try:
         script = _export_script(root)
     except OSError:
         raise HelperError("Studio's script couldn't be put in the helper's folder") from None
+    pk = None
+    if picks:   # (0.53: who to follow, in a file beside its answer)
+        try:
+            fd, pk = tempfile.mkstemp(prefix="studio-picks-", suffix=".json")
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump({"picks": picks, "cuts": cuts}, fh)
+        except OSError:
+            raise HelperError("the people picked couldn't be given to the helper") from None
     with _lock:
         _sweep_uploads()
         if _job.get("state") == "running":
+            if pk:
+                os.remove(pk)
             raise HelperError("the helper is already busy with another video")
         _forget_out()
         fd, out = tempfile.mkstemp(prefix="studio-helper-", suffix=".json")
@@ -189,6 +208,9 @@ def start(folder, body):
         _job.clear()
         _job.update({"job": job, "state": "running", "progress": 0, "what": "starting", "out": out, "error": ""})
     cmd = [os.path.join(root, "venv", "Scripts", "python.exe"), script, src, f"{float(fr):.3f}", f"{float(ln):.3f}", "1" if body.get("still") is True else "0", out]
+    if pk:
+        _job["picks"] = pk
+        cmd.append(pk)
     threading.Thread(target=_run, args=(job, cmd, root), daemon=True).start()
     return {"job": job}
 

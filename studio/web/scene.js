@@ -4912,7 +4912,7 @@
       + `<div id="scMvBody"></div>`, box => {
       const body = box.querySelector("#scMvBody"), fin = box.querySelector("#scMvFileIn");
       let name = "", tracks = null, from = 0, step = 1 / MOTION_FPS, trim = null, cuts = [], cutsDone = false, frames = null, isPhoto = false;
-      let srcFile = null, srcId = "", helperReady = false, cutSpans = [], cutsFound = false, pins = [], pickMode = null;   // (0.52: the player's clicks on people, and picking them)   // (0.51: cutsFound: the whole video's search ran)   // (0.32: parts already looked through for cuts, when the whole video wasn't)   // (0.32: the video for the capture helper: the file chosen, or the tracker's copy of a fetched one)
+      let srcFile = null, srcId = "", helperReady = false, cutSpans = [], cutsFound = false, pins = [], pickMode = null, helperPick = -1;   // (0.53: who the helper was asked to follow)   // (0.52: the player's clicks on people, and picking them)   // (0.51: cutsFound: the whole video's search ran)   // (0.32: parts already looked through for cuts, when the whole video wasn't)   // (0.32: the video for the capture helper: the file chosen, or the tracker's copy of a fetched one)
       api("/api/studio/helper").then(r => { helperReady = !!r.ready; const b = body.querySelector("#scMvHelp"); if (b && helperReady && !isPhoto) b.hidden = false; }).catch(() => {});
       const fmt = x => x.toFixed(1) + " s";
       const open = (url, nm, back = null) => {
@@ -5152,7 +5152,11 @@
             srcId = id;
           }
           let st;
-          try { st = await api("/api/studio/helper/start", {id: srcId, from: Math.round(f0 * 1000) / 1000, length: Math.round((to - f0) * 1000) / 1000, still}); }
+          // (0.53) who to follow: the clicks for the first person picked in this part, and the part's cuts
+          const inPins = pins.filter(p => p.t >= f0 - 0.05 && p.t <= to + 0.05), lead = inPins.length ? Math.min(...inPins.map(p => p.who)) : -1;
+          const hp = inPins.filter(p => p.who === lead).map(p => ({t: Math.max(0, Math.min(to - f0, Math.round((p.t - f0) * 1000) / 1000)), x: p.x, y: p.y}));
+          const hc = cuts.filter(c => c > f0 && c < to).map(c => Math.round((c - f0) * 1000) / 1000);
+          try { st = await api("/api/studio/helper/start", {id: srcId, from: Math.round(f0 * 1000) / 1000, length: Math.round((to - f0) * 1000) / 1000, still, ...(hp.length ? {picks: hp, cuts: hc} : {})}); helperPick = lead; }
           catch (e) { if (srcFile && /isn't there any more/.test(e.message || "")) srcId = ""; throw e; }   // (the tracker no longer keeps it: sent again next time)
           let res = null;
           const stop = () => api("/api/studio/helper/cancel", {job: st.job}).catch(() => {});
@@ -5171,7 +5175,7 @@
           const pick = k => res.frames[Math.min(res.frames.length - 1, Math.round(k * step * res.fps))];
           const f = Array.from({length: n}, (_, k) => { const r2 = pick(k); return {w: r2.w, img: r2.img || null, id: 0}; });
           const inPart = new Set(cuts.filter(c => c > f0 && c < f0 + (n - 1) * step).map(c => Math.ceil((c - f0) / step - 1e-6)).filter(k => k > 0 && k < n));   // (0.51: the cuts in its part, as frames)
-          const tr = {f, seen: 1, aspect: v.videoWidth / v.videoHeight, cuts: inPart, stillCamera: still, metric: true, helper: true,
+          const tr = {f, seen: 1, aspect: v.videoWidth / v.videoHeight, cuts: inPart, stillCamera: still, metric: true, helper: true, ...(helperPick >= 0 ? {pick: helperPick} : {}),
                       root: Array.from({length: n}, (_, k) => pick(k).root)};
           done("");
           showPeople(v, null, n, [tr]);

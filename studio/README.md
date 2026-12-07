@@ -16,6 +16,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.53** (the owner's list, item 2, second part): **the capture helper follows the person picked.** Use the
+  capture helper now sends the clicks for the first person picked in the part, and the part's cuts
+  (`helper.start`: `picks` [{t, x, y}] and `cuts`, checked; written to a file beside its answer and deleted with
+  it). Before GVHMR runs, the helper's script finds everyone with the same person-finder GVHMR uses (YOLOv8x, at a
+  confidence of 0.25 rather than GVHMR's 0.5, with its own tracker), and shot by shot keeps the one under each click
+  (to the next click or the shot's end, and back to its start), in a shot without a click the one nearest where they
+  were; gaps inside a shot are filled straight between, never across a cut (`choose_boxes`). Their boxes are written
+  as GVHMR's `preprocess/bbx.pt`, which its own demo uses instead of its choice, so GVHMR itself is unchanged. Before,
+  GVHMR kept whoever filled the most of the picture over the whole part, and filled frames it lost them in with a
+  straight line, so another shot's dancer was fitted in that box. A click on no one stops it with a message to click
+  nearer their middle. The movement it gives knows the part's cuts too (0.51).
+
 - **0.52** (the owner's list, item 2, first part: keeping the person wanted, and choosing them by hand): **Pick who
   to follow.**
   - In Copy movement, Pick who to follow… stops the video at each shot of the part being used, one after another
