@@ -254,6 +254,41 @@
     }
     return hits;
   }
+  // (0.28) a hand's bends in degrees from MediaPipe's 21 hand points (wrist 0; thumb 1-4; index 5-8; middle 9-12; ring
+  // 13-16; little 17-20), shaped as the game's hand poses are (F3D_HAND_SHAPES: thumb [turn in, base, tip], the others
+  // [knuckle, finger]); the Sims' middle finger stands for the middle and ring fingers together
+  function fingerAngles(H) {
+    const bend = (a, b, c) => { const u = sub(H[b], H[a]), v = sub(H[c], H[b]), nu = len(u), nv = len(v); return nu < 1e-6 || nv < 1e-6 ? 0 : Math.acos(Math.max(-1, Math.min(1, dot(u, v) / (nu * nv)))) / deg; };
+    const clampD = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const finger = (m, p, d, t) => [clampD(bend(0, m, p), 0, 90), clampD(0.65 * bend(m, p, d) + 0.35 * bend(p, d, t), 0, 100)];
+    const ix = finger(5, 6, 7, 8), md = finger(9, 10, 11, 12), rg = finger(13, 14, 15, 16), pk = finger(17, 18, 19, 20);
+    const th0 = clampD(Math.acos(Math.max(-1, Math.min(1, dot(unit(sub(H[2], H[1])), unit(sub(H[5], H[0])))))) / deg - 35, 0, 60);
+    return {thumb: [th0, -clampD(bend(1, 2, 3), 0, 80), -clampD(bend(2, 3, 4), 0, 80)], index: ix, mid: [(md[0] + rg[0]) / 2, (md[1] + rg[1]) / 2], pinky: pk};
+  }
+  // the fingers of one hand ("l" or "r") set to those bends, as the game's hand poses set them
+  const FINGER_BONES = {thumb: ["thumb0", "thumb1", "thumb2"], index: ["index0", "index1"], mid: ["mid0", "mid1"], pinky: ["pinky0", "pinky1"]};
+  function fingerPose(sk, s, ang) {
+    const sign = s === "r" ? 1 : -1;
+    for (const [f, bones] of Object.entries(FINGER_BONES)) bones.forEach((b, j) => {
+      const i = sk.at[s + "_" + b], v = ang[f]?.[j];
+      if (i === undefined || v === undefined || !isFinite(v)) return;
+      if (f !== "thumb") sk.q[i] = axisQ([0, 0, 1], sign * v * deg);
+      else if (j === 0) sk.q[i] = qmul([0.3827, 0, 0, 0.9239], axisQ([0, 0, 1], sign * v * deg));
+      else sk.q[i] = axisQ([1, 0, 0], v * deg);
+    });
+  }
+  // (0.28) the hand turned so its palm lies as the person's does: the line from the wrist to the knuckles and the line
+  // across the knuckles (little finger to index), from the body points (person's space, as bodyFrame gives them)
+  function palmTurn(sk, s, P) {
+    const h = sk.at[s + "_hand"], i0 = sk.at[s + "_index0"], p0 = sk.at[s + "_pinky0"];
+    const w = P[MPP[s + "wr"]], ix = P[MPP[s + "ix"]], pk = P[MPP[s + "pi"]];
+    if (h === undefined || i0 === undefined || p0 === undefined || !w || !ix || !pk) return false;
+    const W = world(sk), frame = (wr, a, b) => { const f = unit(sub(mid(a, b), wr)), x = unit(sub(sub(a, b), scale(f, dot(sub(a, b), f)))); return fromAxes(f, x, cross(f, x)); };
+    if (len(sub(ix, pk)) < 1e-4 || len(sub(mid(ix, pk), w)) < 1e-4) return false;
+    const Fp = frame(w, ix, pk), Fs = frame(W[h].t, W[i0].t, W[p0].t);
+    keepTurn(sk, h, qnorm(qmul(qmul(Fp, conj(Fs)), W[h].q)));
+    return true;
+  }
   // one side's arm, hand and leg posed as the other side's, mirrored across the Sim's middle (their x is to their
   // right, so a turn's y and z change sign): each bone's change from the start, in the Sim's own space
   const MIRRORED = ["clavicle", "upperarm", "forearm", "wrist", "hand", "thumb0", "thumb1", "thumb2", "index0", "index1",
@@ -275,7 +310,8 @@
   // their hips; x to the picture's right, y down, z away from the camera) as bone turns on a Sim's skeleton. The back
   // and head turn to match; each hand and foot is sent where the person's is, from the shoulder or hip, scaled to the
   // Sim's own limb, elbows and knees bending towards the person's; the hips drop so the lower foot stays on the floor.
-  const MPP = {nose: 0, lear: 7, rear: 8, lsh: 11, rsh: 12, lel: 13, rel: 14, lwr: 15, rwr: 16, lhip: 23, rhip: 24, lkn: 25, rkn: 26, lank: 27, rank: 28};
+  const MPP = {nose: 0, lear: 7, rear: 8, lsh: 11, rsh: 12, lel: 13, rel: 14, lwr: 15, rwr: 16, lpi: 17, rpi: 18, lix: 19, rix: 20, lth: 21, rth: 22,
+               lhip: 23, rhip: 24, lkn: 25, rkn: 26, lank: 27, rank: 28};
   const mid = (a, b) => scale(add(a, b), 0.5);
   const angleOfQ = q => 2 * Math.acos(Math.min(1, Math.abs(q[3])));
   // the turn whose z is `up` and whose x is `right` (made square to up)
@@ -288,6 +324,54 @@
     const hr = sub(p[MPP.rhip], p[MPP.lhip]), flat = Math.hypot(hr[0], hr[1]) < 0.02 && prev !== null;
     const R = flat ? cross([Math.cos(prev), Math.sin(prev), 0], [0, 0, 1]) : unit([hr[0], hr[1], 0]), F = cross([0, 0, 1], R), o = mid(p[MPP.lhip], p[MPP.rhip]);
     return {pts: p.map(v => { const d = sub(v, o); return [dot(d, R), dot(d, F), d[2]]; }), heading: Math.atan2(F[1], F[0])};
+  }
+  // (0.28) depth from bone length. One camera can't see how far a limb points towards it, and the pose model often
+  // guesses too little: arms held straight out at the camera come back bent, the upper arm shrunk to half. A person's
+  // bones keep their length, so over a clip each limb bone's true length is known (its longer showings, or the torso's
+  // usual proportions if the clip never shows it side on); a bone seen shorter than that has the rest of its length
+  // pointing towards or away from the camera, on the side the model put it. Across the picture nothing moves.
+  // frames: each frame's raw points [x, y, z (depth), sure]; changed copies are returned, the frames themselves aren't
+  const DEPTH_BONES = [[MPP.lsh, MPP.lel, 0.58, [13, 15, 17, 19, 21]], [MPP.lel, MPP.lwr, 0.5, [15, 17, 19, 21]],
+                       [MPP.rsh, MPP.rel, 0.58, [14, 16, 18, 20, 22]], [MPP.rel, MPP.rwr, 0.5, [16, 18, 20, 22]],
+                       [MPP.lhip, MPP.lkn, 0.83, [25, 27, 29, 31]], [MPP.lkn, MPP.lank, 0.8, [27, 29, 31]],
+                       [MPP.rhip, MPP.rkn, 0.83, [26, 28, 30, 32]], [MPP.rkn, MPP.rank, 0.8, [28, 30, 32]]];
+  function fixDepth(frames) {
+    const ok = frames.filter(f => f && f.length >= 33);
+    if (ok.length < 2) return frames;
+    const pct = (xs, q) => { const s = xs.filter(isFinite).sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0; };
+    const dist = (f, i, j) => Math.hypot(f[j][0] - f[i][0], f[j][1] - f[i][1], f[j][2] - f[i][2]);
+    const torso = pct(ok.map(f => len(sub(mid(f[MPP.lsh], f[MPP.rsh]).slice(0, 3), mid(f[MPP.lhip], f[MPP.rhip]).slice(0, 3)))), 0.5);
+    // each bone's length: the longer of its 90th-percentile showing on either side (left and right match), and never
+    // less than 90% of the usual share of the torso
+    const L = DEPTH_BONES.map(([i, j, share], k) => {
+      const twin = DEPTH_BONES[k ^ 2];   // (the same bone on the other side)
+      return Math.max(pct(ok.map(f => dist(f, i, j)), 0.9), pct(ok.map(f => dist(f, twin[0], twin[1])), 0.9), 0.9 * share * torso);
+    });
+    const out = frames.map(f => f && f.map(v => v.slice()));
+    DEPTH_BONES.forEach(([i, j, , kids], k) => {
+      // which way the bone points along the camera, steadied over a few frames (a lone frame doesn't flip it)
+      const dz = out.map(f => f ? f[j][2] - f[i][2] : 0);
+      const shift = out.map((f, n) => {
+        if (!f) return 0;
+        const x = f[j][0] - f[i][0], y = f[j][1] - f[i][1], z = dz[n], flat2 = x * x + y * y;
+        const r = Math.sqrt(flat2) / Math.max(1e-6, L[k]), part = Math.max(0, Math.min(1, (0.92 - r) / 0.12));
+        if (!part) return 0;   // (seen at nearly its full length: the small difference is the model's noise, not depth)
+        let side = 0;
+        for (let m = -2; m <= 2; m++) side += dz[n + m] || 0;
+        if (Math.abs(z) < 0.03 && Math.abs(side) < 0.1) return 0;   // (no clear side: left as the model has it)
+        return part * (Math.sign(side || z) * Math.sqrt(L[k] * L[k] - flat2) - z);
+      });
+      // (the change eased over neighbouring frames, so it never jumps from one frame to the next: a jump would shake
+      // the limb and make planted feet slide)
+      out.forEach((f, n) => {
+        if (!f) return;
+        let sw = 0, sv = 0;
+        for (let m = -3; m <= 3; m++) { if (!out[n + m]) continue; const w = 4 - Math.abs(m); sv += w * shift[n + m]; sw += w; }
+        const d = sv / sw;
+        if (d) for (const c of kids) f[c][2] += d;
+      });
+    });
+    return out;
   }
   const chestOf = P => frameOf(sub(mid(P[MPP.lsh], P[MPP.rsh]), mid(P[MPP.lhip], P[MPP.rhip])), sub(P[MPP.rsh], P[MPP.lsh]));
   const headOf = P => frameOf(sub(mid(P[MPP.lear], P[MPP.rear]), mid(P[MPP.lsh], P[MPP.rsh])), sub(P[MPP.rear], P[MPP.lear]));
@@ -429,6 +513,13 @@
     t(softClampBone(el, start, 1) && 2 * Math.atan2(el.q[1][0], el.q[1][3]) <= 150 * deg + 1e-9, "a soft elbow still stops by 150 degrees");
     const st0 = copySk(body); st0.q[1] = axisQ([1, 0, 0], 3 * deg); const was0 = st0.q[1].slice();
     t(!softClampBone(st0, start, 1) && near(st0.q[1], was0, 1e-12), "a nearly straight elbow is left exactly as it is");
+    // (0.28) a flat hand bends nothing; a fist bends every finger a long way
+    const flatH = [[0, 0, 0], [0.02, 0.02, 0], [0.04, 0.035, 0], [0.055, 0.045, 0], [0.07, 0.055, 0]];
+    for (const x of [0.01, 0.0, -0.01, -0.02]) for (let k = 1; k <= 4; k++) flatH.push([x, 0.06 + 0.025 * k, 0]);
+    const fa = fingerAngles(flatH);
+    t(fa.index[0] < 15 && fa.index[1] < 5 && fa.mid[1] < 5 && fa.pinky[1] < 5, "a flat hand bends almost nothing");
+    const fist = flatH.map((v, k) => k >= 6 && (k - 5) % 4 !== 1 ? [v[0], 0.085, -0.03 * ((k - 5) % 4 || 4)] : v);
+    t(fingerAngles(fist).index[1] > 40, "a curled finger bends a long way");
     // mirroring: a left arm raised gives a right arm raised the same way on the other side
     const two = skeleton([["root", -1, 0, 0, 0, 0, 1, 0, 0, 0], ["l_upperarm", 0, 1, 0, 0, 0, 1, -0.2, 0, 1.4], ["r_upperarm", 0, 2, 0, 0, 0, 1, 0.2, 0, 1.4],
                           ["l_forearm", 1, 3, 0, 0, 0, 1, 0, 0, -0.3], ["r_forearm", 2, 4, 0, 0, 0, 1, 0, 0, -0.3]]);
@@ -503,6 +594,23 @@
     pts2[MPP.lwr] = add(pts2[MPP.lwr], [0, 0, 0.3]);
     const sc1 = poseScore(sk2, pts2);
     t(sc1.err3 > 0.01 && sc1.err3 < 0.05, "a wrist 30 cm away shows as about 2.5 cm on average over 12 joints (" + (sc1 && sc1.err3.toFixed(3)) + ")");
+    // (0.28) depth from bone length: an arm held out at the camera, shrunk by the model, comes back at its length
+    {
+      const stand = () => { const f = Array.from({length: 33}, () => [0, 0, 0, 1]);
+        f[MPP.lsh] = [0.2, -0.5, 0, 1]; f[MPP.rsh] = [-0.2, -0.5, 0, 1]; f[MPP.lhip] = [0.1, 0, 0, 1]; f[MPP.rhip] = [-0.1, 0, 0, 1];
+        f[MPP.lel] = [0.2, -0.2, 0, 1]; f[MPP.lwr] = [0.2, 0.06, 0, 1]; f[MPP.rel] = [-0.2, -0.2, 0, 1]; f[MPP.rwr] = [-0.2, 0.06, 0, 1];
+        for (const [a, b] of [[MPP.lkn, MPP.lhip], [MPP.rkn, MPP.rhip]]) f[a] = [f[b][0], 0.42, 0, 1];
+        for (const [a, b] of [[MPP.lank, MPP.lkn], [MPP.rank, MPP.rkn]]) f[a] = [f[b][0], 0.82, 0, 1];
+        return f; };
+      const out = stand(); out[MPP.lel] = [0.2, -0.45, -0.12, 1]; out[MPP.lwr] = [0.2, -0.42, -0.2, 1];   // (arm out at the camera, too short)
+      const clip = [...Array.from({length: 6}, stand), ...Array.from({length: 12}, () => out.map(v => v.slice()))], fixed = fixDepth(clip);
+      const up = Math.hypot(...sub(fixed[12][MPP.lel], fixed[12][MPP.lsh]).slice(0, 3));
+      t(Math.abs(up - 0.3) < 0.01 && fixed[12][MPP.lwr][2] < -0.45, "an arm out at the camera comes back at its length (" + up.toFixed(3) + ")");
+      t(near(fixed[12][MPP.lwr].slice(0, 2), out[MPP.lwr].slice(0, 2), 1e-12), "and nothing moves across the picture");
+      const moved = n => fixed[n][MPP.lwr][2] - clip[n][MPP.lwr][2];
+      t(fixed.every((f, n) => n === 0 || Math.abs(moved(n) - moved(n - 1)) < 0.12), "the change is eased in, not jumped to");
+      t(fixed[0].every((v, i) => near(v, stand()[i], 1e-12)), "a limb seen at full length isn't touched");
+    }
     t(bodyHits(man) === 0, "arms by the sides pass through nothing");
     // the best fit never mirrors, and stays exact for flat points; points in a line give no fit
     const flat = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0.5, 2, 0]], tq = axisQ(unit([1, 2, 3]), 0.7);
@@ -515,5 +623,5 @@
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
-               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
+               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, fingerAngles, fingerPose, palmTurn, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

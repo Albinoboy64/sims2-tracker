@@ -2920,7 +2920,8 @@
   // (0.19) thresholds of 0.3, as MediaPipe's own guidance suggests for small or unusual poses; the picture model for
   // close looks at a small person is a second one, in IMAGE mode
   // (0.27) how the analysis runs (the measuring harness switches these to compare)
-  const CAPTURE = {heavy: true, smooth: true, body: true};
+  const CAPTURE = {heavy: true, smooth: true, body: true, depth: true};
+  const MAX_SCENE_MOTION = 400000;   // (numbers in all the Sims' copied movement: studio_server.py's MAX_SCENE_MOTION)
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
   async function poseModel(mode = "VIDEO", numPoses = 4, heavy = false) {
@@ -3172,11 +3173,14 @@
   }
   // a Sim's copied movement from one person's points: each frame's turns of the main bones (whole numbers, x 10,000),
   // how far the hips rise or drop (mm) and how far the body has turned since the start (milliradians)
-  function motionFrom(a, pts, feet, keepReport = true, quick = false) {
+  function motionFrom(a, pts, feet, keepReport = true, quick = false, detail = null) {
     const base = M.copySk(a.start0 || a.sk), frames = [];
-    for (const p of pts) frames.push(M.bodyFrame(p, frames.length ? frames[frames.length - 1].heading : null));
+    // (0.28) limbs pointing at the camera given their full length back first
+    for (const p of (CAPTURE.depth && !quick ? M.fixDepth(pts) : pts)) frames.push(M.bodyFrame(p, frames.length ? frames[frames.length - 1].heading : null));
     const rest = M.headRest(frames.map(f => f.pts)), h0 = frames[0].heading, body = CAPTURE.body && !quick;   // (quick: only the turn is wanted)
-    const bones = MOTION_BONES.filter(n => base.at[n] !== undefined), q = [], lift = [], turn = [], tx = [], ty = [];
+    const hasHands = !!detail?.some(r => r?.l || r?.r), hasFace = !!detail?.some(r => r?.face);
+    const fingerBones = hasHands ? ["l", "r"].flatMap(sd => Object.values(M.FINGER_BONES).flat().map(b => sd + "_" + b)).filter(n => base.at[n] !== undefined) : [];
+    const bones = MOTION_BONES.filter(n => base.at[n] !== undefined).concat(fingerBones), q = [], lift = [], turn = [], tx = [], ty = [], face = [];
     // pass 1: each frame's pose from the points, with the limits (0.27: eased into rather than stopped dead)
     let was = 0;
     const P = frames.map(fr => {
@@ -3223,6 +3227,10 @@
     }
     // (0.27) hands brought back out of the chest; then, for every frame, any joint a reach bent past its limit is put
     // back at it (a hard stop only for those: joints already within their range aren't touched again)
+    // (0.28) each wrist turned so the palm lies as the person's does, and, from the closer pass, every finger bent
+    if (body) P.forEach((p, f) => {
+      for (const sd of ["l", "r"]) { M.palmTurn(p.sk, sd, p.fr.pts); if (detail?.[f]?.[sd]) M.fingerPose(p.sk, sd, detail[f][sd]); }
+    });
     if (body) for (const p of P) { M.pushOut(p.sk, LIMBS); if (!S.scene.free) p.limits += M.clampPose(p.sk, base); }
     // (0.26) how close it comes, frame by frame, on the pose the Sim plays: joint distance after the best fit (3D and
     // across the picture), joints at their limits, limbs through the body, feet sliding while planted, and jitter
@@ -3249,17 +3257,101 @@
       lift.push(Math.max(-3000, Math.min(3000, Math.round(p.lift * 1000))));
       turn.push(Math.max(-63000, Math.min(63000, Math.round(p.h * 1000))));
       tx.push(Math.max(-100000, Math.min(100000, Math.round(p.T[0] * 1000)))); ty.push(Math.max(-100000, Math.min(100000, Math.round(p.T[1] * 1000))));
+      if (hasFace) { const fv = detail[P.indexOf(p)]?.face || {}; for (const n of FACE_CHANNELS) face.push(Math.max(-1000, Math.min(1000, Math.round((fv[n] || 0) * 1000)))); }
     }
     const report = {err3: rep.n ? rep.err3 / rep.n : null, err2: rep.n ? rep.err2 / rep.n : null, limits: rep.frames ? rep.limits / rep.frames : 0,
                     hits: rep.frames ? rep.hits / rep.frames : 0, slide: rep.planted ? rep.slide / rep.planted : 0, jitter: rep.jn ? rep.jitter / rep.jn : 0, frames: rep.frames};
     if (keepReport) MOTION_REPORTS.set(a?.rec?.guid || "", report);
     const travels = tx.some(Boolean) || ty.some(Boolean);
-    return {fps: MOTION_FPS, bones, q, lift, turn, ...(travels ? {x: tx, y: ty} : {}), report};
+    if (detail) report.hands = detail.handsSeen ?? null, report.face = detail.faceSeen ?? null;
+    return {fps: MOTION_FPS, bones, q, lift, turn, ...(travels ? {x: tx, y: ty} : {}), ...(hasFace ? {face: {names: FACE_CHANNELS.slice(), v: face}} : {}), report};
+  }
+  // (0.28) the closer pass, for the people being copied: each frame, a square round each wrist for MediaPipe's hand model
+  // (its 21 points give every finger's bend) and, if asked, one round the head for the face model (its 52 face
+  // movements); then each value smoothed over the clip, gaps filled between the frames where it was seen
+  async function handModel() {
+    const {HandLandmarker} = await import("/studio/mp/vision_bundle.mjs");
+    return HandLandmarker.createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
+      {baseOptions: {modelAssetPath: "/studio/mp/hand_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numHands: 2, minHandDetectionConfidence: 0.3, minHandPresenceConfidence: 0.3});
+  }
+  async function faceMoveModel() {
+    const {FaceLandmarker} = await import("/studio/mp/vision_bundle.mjs");
+    return FaceLandmarker.createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
+      {baseOptions: {modelAssetPath: "/studio/mp/face_landmarker.task", delegate: "CPU"}, runningMode: "IMAGE", numFaces: 1, minFaceDetectionConfidence: 0.3, outputFaceBlendshapes: true});
+  }
+  // the face's movements as the Sim's own face shapes (-1 to 1; the same shapes the game's expressions and Face sliders
+  // use), from MediaPipe's names (theirs are from the person's point of view, as ours are). Which way each shape goes
+  // is the game's: its own expressions have surprise at brows -1 and frown at +0.7 (so up is negative), kiss and wink at
+  // eyelids +1 (closed), laughing and yelling at jaw +1 (open), and pout at lips +1
+  const faceFrom = b => {
+    const g = n => b[n] || 0, c = v => Math.max(-1, Math.min(1, v));
+    return {l_brow: c(g("browDownLeft") - g("browInnerUp") * 0.5 - g("browOuterUpLeft")), r_brow: c(g("browDownRight") - g("browInnerUp") * 0.5 - g("browOuterUpRight")),
+            l_eye: c(g("eyeBlinkLeft") - 0.5 * g("eyeWideLeft")), r_eye: c(g("eyeBlinkRight") - 0.5 * g("eyeWideRight")),
+            l_ycorner: c(g("mouthSmileLeft") - g("mouthFrownLeft")), r_ycorner: c(g("mouthSmileRight") - g("mouthFrownRight")),
+            zb_mouth: c(g("jawOpen")), zt_mouth: c(0.5 * (g("mouthUpperUpLeft") + g("mouthUpperUpRight")) + 0.7 * g("mouthPucker")),
+            l_cheekpuff: c(g("cheekPuff")), r_cheekpuff: c(g("cheekPuff")), l_scrunch: c(g("noseSneerLeft")), r_scrunch: c(g("noseSneerRight"))};
+  };
+  const FACE_CHANNELS = ["l_brow", "r_brow", "l_eye", "r_eye", "l_ycorner", "r_ycorner", "zb_mouth", "zt_mouth", "l_cheekpuff", "r_cheekpuff", "l_scrunch", "r_scrunch"];
+  async function detailPass(v, track, from, step, opts, job = {off: false}) {
+    const W = v.videoWidth, H = v.videoHeight, cv = document.createElement("canvas"), out = [];
+    cv.width = cv.height = 256;
+    const g = cv.getContext("2d", {willReadFrequently: true});
+    const crop = (cx, cy, side) => { g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256); g.drawImage(v, cx - side / 2, cy - side / 2, side, side, 0, 0, 256, 256); };
+    let hm = null, fm = null;
+    try {
+      if (opts.hands) hm = await handModel();
+      if (opts.face) fm = await faceMoveModel();
+      for (let k = 0; k < track.f.length; k++) {
+        while (document.hidden && !job.off) await new Promise(r => setTimeout(r, 400));
+        if (job.off) return null;
+        const p = track.f[k], row = {l: null, r: null, face: null};
+        out.push(row);
+        if (!p?.img?.length) continue;
+        await seekTo(v, from + k * step);
+        const px = i => [p.img[i][0] * W, p.img[i][1] * H];
+        if (hm) for (const [s, wr, ix, pk] of [["l", 15, 19, 17], ["r", 16, 20, 18]]) {
+          const a = px(wr), b = px(ix), c = px(pk), d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3;
+          // a second, wider look when the first square misses (the body's hand points can lag a fast hand)
+          for (const side of [Math.max(48, 3.4 * d), Math.max(96, 5.8 * d)]) {
+            crop(cx, cy, side);
+            const r = hm.detect(cv);
+            // (the hand whose wrist is nearest the body's wrist point: the other hand may be in the square too)
+            let best = -1, bd = Infinity;
+            (r.landmarks || []).forEach((L, n) => { const wx = cx - side / 2 + L[0].x * side, wy = cy - side / 2 + L[0].y * side, dd = Math.hypot(wx - a[0], wy - a[1]); if (dd < bd) { bd = dd; best = n; } });
+            if (best >= 0 && bd < Math.max(side * 0.6, 2 * d) && r.worldLandmarks?.[best]) { row[s] = M.fingerAngles(r.worldLandmarks[best].map(q => [q.x, q.y, q.z])); break; }
+          }
+        }
+        if (fm) {
+          const e1 = px(7), e2 = px(8), n0 = px(0), side = Math.max(48, 2.6 * Math.hypot(e1[0] - e2[0], e1[1] - e2[1]));
+          crop((e1[0] + e2[0] + n0[0]) / 3, (e1[1] + e2[1] + n0[1]) / 3, side);
+          const r = fm.detect(cv), bs = r.faceBlendshapes?.[0]?.categories;
+          if (bs) row.face = faceFrom(Object.fromEntries(bs.map(c2 => [c2.categoryName, c2.score])));
+        }
+        job.tick?.(k + 1, track.f.length);
+      }
+    } finally { hm?.close(); fm?.close(); }
+    // smoothed over the clip, gaps filled: each number its own series
+    const series = (get, set) => {
+      const vals = out.map((_, f) => get(f)), has = vals.map((x, f) => x !== null && x !== undefined && isFinite(x) ? f : -1).filter(f => f >= 0);
+      if (!has.length) return false;
+      const filled = vals.map((x, f) => { if (x !== null && x !== undefined && isFinite(x)) return x; const b = has.findIndex(h => h > f), hi = b < 0 ? has.at(-1) : has[b], lo = b <= 0 ? (b < 0 ? hi : has[0]) : has[b - 1]; return hi === lo ? vals[hi] : vals[lo] + (vals[hi] - vals[lo]) * (f - lo) / (hi - lo); });
+      filled.forEach((_, f) => { let sw = 0, sv = 0; for (let k = -2; k <= 2; k++) { const x = filled[f + k]; if (x === undefined) continue; const w = 3 - Math.abs(k); sv += w * x; sw += w; } set(f, sv / sw); });
+      return true;
+    };
+    const res = out.map(() => ({l: null, r: null, face: null}));
+    for (const s of ["l", "r"]) for (const [fing, bones] of Object.entries(M.FINGER_BONES)) bones.forEach((_, j) => {
+      series(f => out[f][s]?.[fing]?.[j], (f, val) => { const h = res[f][s] ||= {thumb: [0, 0, 0], index: [0, 0], mid: [0, 0], pinky: [0, 0]}; h[fing][j] = val; });
+    });
+    for (const n of FACE_CHANNELS) series(f => out[f].face?.[n], (f, val) => { (res[f].face ||= {})[n] = val; });
+    res.handsSeen = opts.hands ? ["l", "r"].map(s => out.filter(r => r[s]).length / Math.max(1, out.length)) : null;
+    res.faceSeen = opts.face ? out.filter(r => r.face).length / Math.max(1, out.length) : null;
+    return res;
   }
   // (0.26) the measuring harness: a video clip copied onto Sim i exactly as the dialog does it (people found and
   // followed, the longest-seen person used), with the accuracy report and how long each part took; for the test pages
   // and scratch runs, never shown to players
-  async function captureBench(url, i, from = 0, dur = 4) {
+  async function captureBench(url, i, from = 0, dur = 4, opts = {hands: true, face: false}) {
     const a = act(i);
     if (!a?.sk) throw new Error("no Sim to copy onto");
     const v = document.createElement("video");
@@ -3270,10 +3362,11 @@
     const t1 = performance.now(), tracks = follow(frames);
     if (!tracks.length) throw new Error("no one was found");
     const lead = tracks.slice().sort((x, y) => y.f.filter(Boolean).length - x.f.filter(Boolean).length)[0];
-    const m = motionFrom(a, cleanTrack(lead), true, false), t2 = performance.now();
+    const t1b = performance.now(), detail = opts.hands || opts.face ? await detailPass(v, lead, from, step, opts) : null, t1c = performance.now();
+    const m = motionFrom(a, cleanTrack(lead), true, false, false, detail), t2 = performance.now();
     v.removeAttribute("src"); v.load();
     return {report: m.report, people: tracks.length, seen: lead.f.filter(Boolean).length / n, frames: n,
-            secTrack: (t1 - t0) / 1000, secRetarget: (t2 - t1) / 1000, motion: m};
+            secTrack: (t1 - t0) / 1000, secDetail: (t1c - t1b) / 1000, secRetarget: (t2 - t1c) / 1000, motion: m};
   }
   // (0.26) each Sim's last copy's accuracy (kept while the page is open, not saved with the scene)
   const MOTION_REPORTS = new Map();
@@ -3281,7 +3374,11 @@
   const reportLine = (r, free) => !r || r.err3 === null ? "" : `Across the picture it's ${(r.err2 * 100).toFixed(1)} cm. `
     + (free ? "" : `${r.limits ? r.limits.toFixed(1) + " joints a frame were held at their limits" : "No joints needed holding at their limits"}. `)
     + `${r.hits ? Math.round(r.hits * 100) + "% of frames had a limb through the body" : "No limbs passed through the body"}. `
-    + `Planted feet slid ${(r.slide * 100).toFixed(1)} cm a frame, and joints shook ${(r.jitter * 100).toFixed(1)} cm.`;
+    + `Planted feet slid ${(r.slide * 100).toFixed(1)} cm a frame, and joints shook ${(r.jitter * 100).toFixed(1)} cm.`
+    // (0.28) how much of the clip the closer pass could see: the rest is filled in from the frames either side
+    + (r.hands ? ` Their left hand was clear in ${Math.round(r.hands[0] * 100)}% of frames and their right in ${Math.round(r.hands[1] * 100)}%.` : "")
+    + (r.face !== null && r.face !== undefined ? ` Their face was clear in ${Math.round(r.face * 100)}%.` : "")
+    + (r.hands || (r.face !== null && r.face !== undefined) ? " Frames in between are filled from the ones either side." : "");
   // a Sim as their copied movement has them at this moment of the timeline (before it starts: as posed; after it
   // ends: its last frame). sk is a copy, changed in place.
   function moved(a, sk, at) {
@@ -3305,6 +3402,14 @@
       if (turn) M.turnWorld(sk, pi, [0, 0, 1], turn);
     }
     return sk;
+  }
+  // (0.28) the face copied with a movement at this moment, or null
+  function movedFace(a, at) {
+    const m = a.rec.motion, F = m?.face;
+    if (!F || at < m.at) return null;
+    const n = m.lift.length, f = Math.min(n - 1, (at - m.at) * m.fps), f0 = Math.floor(f), f1 = Math.min(n - 1, f0 + 1), w = f - f0, k = F.names.length, out = {};
+    F.names.forEach((nm, j) => { out[nm] = (F.v[f0 * k + j] + (F.v[f1 * k + j] - F.v[f0 * k + j]) * w) / 1000; });
+    return out;
   }
   function mvStop() {
     MV.token = null;
@@ -3437,6 +3542,8 @@
         const who = people(), sel = (k, dflt) => `<select data-mv-who="${k}"><option value="">Not used</option>${who.map(([j, a]) => `<option value="${j}"${j === dflt ? " selected" : ""}>${esc(a.rec.name || "A Sim")}</option>`).join("")}</select>`;
         body.querySelector("#scMvWho").innerHTML = tracks.map((tr, k) => field(`Person ${k + 1} (in ${Math.round(tr.seen * 100)}% of it)`, sel(k, k === 0 ? i : (who[k]?.[0] ?? -1)))).join("")
           + `<label class="sc-check"><input type="checkbox" id="scMvFeet" checked> Keep feet on the floor</label>`
+          + `<label class="sc-check"><input type="checkbox" id="scMvHands"${store.get("scMvHands", true) ? " checked" : ""}> Hands and fingers too</label>`
+          + `<label class="sc-check"><input type="checkbox" id="scMvFace"${store.get("scMvFace", false) ? " checked" : ""}> Their face too</label>`
           + `<label class="sc-check"><input type="checkbox" id="scMvCam"> Copy the camera's moves too (zoom, framing)</label>`
           + field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${orbitGuess ? " selected" : ""}>The camera goes round them</option></select>`)
           + (orbitGuess ? `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
@@ -3489,7 +3596,32 @@
         if (new Set(picks.map(p => p[1])).size !== picks.length) return toast("Each Sim can copy one person.", true);
         const dur = (n - 1) / MOTION_FPS, feet = !!body.querySelector("#scMvFeet")?.checked;
         const at = Math.max(0, Math.min(60 - dur, Math.round((+body.querySelector("#scMvStart").value || 0) * 10) / 10)), len = LENGTHS.find(x => x >= at + dur) || LENGTHS[LENGTHS.length - 1];
-        const made = picks.map(([k, j]) => { const {report, ...mo} = motionFrom(act(j), cleanTrack(tracks[k]), feet); return [j, {...mo, at, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]; });   // (the report stays in the page, not in the scene)
+        // (0.28) the closer pass for hands and the face, person by person, with its progress shown
+        const wantHands = !!body.querySelector("#scMvHands")?.checked, wantFace = !!body.querySelector("#scMvFace")?.checked;
+        store.set("scMvHands", wantHands); store.set("scMvFace", wantFace);
+        const details = new Map();
+        if (wantHands || wantFace) {
+          const ub = body.querySelector("#scMvUse"), prog = body.querySelector("#scMvProg"), vid = body.querySelector("#scMvVid");
+          if (ub) ub.disabled = true;
+          // (the pass seeks the preview video itself: held still, without its controls, so the frames it crops are its own)
+          if (vid) { vid.pause(); vid.controls = false; }
+          const job = MV.job = {off: false, tick: (k, all) => { if (prog) prog.textContent = `Looking closely at hands${wantFace ? " and faces" : ""}: ${Math.round(100 * k / all)}%`; }};
+          try {
+            for (const [k] of picks) { const d = await detailPass(vid, tracks[k], from, step, {hands: wantHands, face: wantFace}, job); if (!d) return; details.set(k, d); }
+          } catch (e) {
+            if (mine()) toast(`Couldn't look closely at the hands and face: ${(e.message || "the model didn't start").replace(/\.$/, "")}. Try again.`, true);
+            return;   // (the dialog stays open, so it can be tried again or the boxes unticked)
+          } finally { if (ub) ub.disabled = false; if (vid) vid.controls = true; if (prog) prog.textContent = ""; }
+          if (job.off || !mine()) return;
+        }
+        const made = picks.map(([k, j]) => { const {report, ...mo} = motionFrom(act(j), cleanTrack(tracks[k]), feet, true, false, details.get(k) || null); return [j, {...mo, at, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]; });   // (the report stays in the page, not in the scene)
+        // (0.28) the scene's limit on copied movement (as the tracker checks it when saving: MAX_SCENE_MOTION), checked
+        // now rather than when the scene saves; fingers and the face make each copy bigger
+        const size = mo => mo ? mo.q.length + (mo.face ? mo.face.v.length : 0) : 0, mine2 = new Set(made.map(([j]) => j));
+        if (S.actors.reduce((t, a, j) => t + (mine2.has(j) ? 0 : size(a.rec.motion)), 0) + made.reduce((t, [, mo]) => t + size(mo), 0) > MAX_SCENE_MOTION) {
+          toast("Couldn't use this movement: the scene would hold too much copied movement. Use a shorter part, fewer people or untick hands and face, then try again.", true);
+          return;
+        }
         // (0.20) the camera copied from the framing of the person this was opened for (else the first chosen); when the
         // camera goes round them, their turning is the camera's and the others turn by what's left of theirs
         let camtrack = null;
@@ -3620,9 +3752,9 @@
     if (alive && !isPet(a)) breathe(sk, at, a.blinks.seed % 1);
     const bones = M.bonesOf(sk, M.world(sk));
     S.view.poseActor(a.slot, bones);
-    const w = faceWeights(a) || {};
+    const w = {...(faceWeights(a) || {}), ...(movedFace(a, at) || {})};   // (0.28: a face copied from a video, over the expression)
     const bl = alive && !isPet(a) ? blinkAt(a, at) : 0;
-    const face = withLips(bl ? {...w, l_eye: Math.max(w.l_eye || 0, bl), r_eye: Math.max(w.r_eye || 0, bl)} : (faceWeights(a) || null), a);
+    const face = withLips(bl ? {...w, l_eye: Math.max(w.l_eye || 0, bl), r_eye: Math.max(w.r_eye || 0, bl)} : (Object.keys(w).length ? w : null), a);
     S.view.express(face, a.slot);
     a.shown = {sk, bones, face};   // (as a pair animation's: Photo draws what's shown)
   }
@@ -4795,5 +4927,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, faceFrom, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();

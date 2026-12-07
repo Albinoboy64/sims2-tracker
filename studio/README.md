@@ -16,6 +16,40 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.28** (hands, fingers and face; measured with the harness):
+  - **Hands:** after the body is found, a closer pass crops a square round each wrist (3.4 times the wrist-to-knuckle
+    distance, then a wider 5.8 times if that misses) for MediaPipe's hand model. Its 21 points give each finger's bend
+    (`S3.fingerAngles`, shaped as the game's hand poses: thumb turn, base and tip; the other fingers knuckle and
+    finger, the middle finger standing for middle and ring). Each wrist turns so the palm lies as the person's does
+    (`S3.palmTurn`, from the body model's wrist, index and little-finger points). On the dance-lesson hands clip the
+    hands were clear in 97% and 92% of frames (56% and 85% before the wider second look); the rest are filled from the
+    frames either side and smoothed. "Hands and fingers too" is on by default; the wrist turn needs only the body
+    model, so it's applied to every copy, with or without the box.
+  - **Face (an option, off by default):** a square round the head goes to MediaPipe's face model with its 52
+    expression scores on; they're mapped onto 12 of the Sim's face shapes (brows, eyelids, mouth corners, jaw and lips,
+    cheeks, nose scrunch) and laid over the Sim's expression (`face` in the copied movement: up to 16 named shapes,
+    each frame's value x 1000, checked by `_motion`). Clear in 87-100% of frames on the test clips.
+  - **Depth from bone length** (`S3.fixDepth`): one camera can't see how far a limb points at it, and the pose model
+    guesses too little, so arms held straight out at the camera came back folded at the chest. A person's bones keep
+    their length, so a limb seen shorter than its length over the clip has the rest pointing towards or away from the
+    camera, on the side the model put it. A bone seen at 92% of its length or more is left alone (that much is the
+    model's noise), with the full change from 80%, and the change is eased over neighbouring frames. Across the
+    picture nothing moves.
+  - **Results** (0.27, then 0.28; error across the picture is the honest measure here, as the 3D score is taken
+    against the corrected points): ATE dance 4.6 to 3.4 cm, jitter 3.8 to 3.5 cm, slide 0.2-1.1 to 1.3 cm, no
+    limbs through the body; JumpStyle 6.4 to 5.8 cm, slide 8.6 to 8.5, jitter 8.5 to 8.2, 3% of frames with a limb
+    touching the body. On the hands clip's seated stretch, limbs through the body went from 49% to 35% of frames
+    (the rest is mostly the dancer's own crossed shins, which the check counts).
+    The closer pass adds about 2.5 s a second of video for hands and face together.
+  - **Fixed in the first measured run:** the smoothing of the closer pass's numbers read rows instead of frame numbers
+    and stopped with an error.
+  - **Found by eye:** the face's brows went the wrong way (the game's surprise has brows at -1, its frown +0.7) and a
+    pucker pulled the lips the wrong way; a page check now holds both to the game's own expressions.
+  - **Review fixes:** an error in the closer pass now leaves the dialog open instead of copying without hands; the
+    preview video is held still during the pass; the accuracy note only mentions what was looked for; the scene's
+    copied-movement limit (fingers and face make copies bigger) is checked before the movement is used, and the
+    face's numbers count towards it when saving.
+
 - **0.27** (analysis quality first, then the body without distortion; measured with 0.26's harness on four clips):
   - **Analysis:** each person's close look uses MediaPipe's heavy pose model (the full model has a second look when
     the heavy one misses someone in a blur). Each track is smoothed over the whole clip both ways at once, every point
@@ -403,8 +437,10 @@ once they exist.
 - A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one front photo only (no
   side photo yet); glasses, beards and make-up aren't read. An elder's face is drawn on the adult head with elder
   skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game.
-- Movement from a video: hands keep their own turn (wrists don't follow the person's), the feet don't slide across
-  the floor (the Sim stays where it stands, turning on the spot), and fingers and face aren't copied. A video copied
+- Movement from a video: depth comes from one camera, so a limb pointing straight at it can still be placed a little
+  short or on the wrong side (0.29's capture helper is the fix). About 3% of frames on the fast footwork clip have a
+  limb touching the body after the depth correction (none before it). Eyes don't turn with the person's gaze yet, and the
+  head turn still comes from the body model, not the face model. A video copied
   in an earlier visit doesn't play beside the Sim (videos aren't kept with the scene). Fast spins can confuse which
   way the person faces.
 - Sound: the game's voice clips aren't tied to a voice, age or sex yet (its track lists name them only by hashes),

@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.27"
+VERSION = "0.28"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1114,7 +1114,7 @@ def check_scene(s):
                          "hood": _text(x.get("hood"), 200, r"[^\x00-\x1f]*")})   # (0.22: a Sim from another neighbourhood than the scene's)
     if sum(len(x["keys"]) for x in out_sims) > MAX_SCENE_KEYS:
         raise Bad("the scene has too many poses on its timeline")
-    if sum(len(x["motion"]["q"]) for x in out_sims if x["motion"]) > MAX_SCENE_MOTION:
+    if sum(len(x["motion"]["q"]) + len((x["motion"].get("face") or {}).get("v", [])) for x in out_sims if x["motion"]) > MAX_SCENE_MOTION:
         raise Bad("the scene has too much movement copied from videos")
     cam = _dict(s.get("camera") or {}, CAMERA_KEYS, "camera")
     pan = cam.get("pan", [0, 0])
@@ -1217,10 +1217,10 @@ def _motion(v):
     turn: the body's turn per frame (milliradians)."""
     if v is None:
         return None
-    v = _dict(v, ("at", "fps", "bones", "q", "lift", "turn", "x", "y", "name", "src"), "copied movement")
+    v = _dict(v, ("at", "fps", "bones", "q", "lift", "turn", "x", "y", "face", "name", "src"), "copied movement")
     fps = v.get("fps")
     bones = v.get("bones")
-    if fps not in (10, 12, 15, 20, 24, 25, 30) or not isinstance(bones, list) or not 1 <= len(bones) <= 32 or \
+    if fps not in (10, 12, 15, 20, 24, 25, 30) or not isinstance(bones, list) or not 1 <= len(bones) <= 48 or \
             len(set(map(str, bones))) != len(bones) or any(not isinstance(b, str) or not re.fullmatch(MOTION_BONE, b) for b in bones):
         raise Bad("the scene's copied movement isn't what the Studio writes")
     q, lift, turn = v.get("q"), v.get("lift"), v.get("turn")
@@ -1244,6 +1244,18 @@ def _motion(v):
            "name": _text(v.get("name"), 120), "src": _text(v.get("src"), 200)}
     if x is not None:
         out["x"], out["y"] = list(x), list(y)
+    # (0.28) face: the face's movements copied too, {names: up to 16 face shapes, v: each frame's values x 1000}
+    face = v.get("face")
+    if face is not None:
+        face = _dict(face, ("names", "v"), "copied face")
+        names, vals = face.get("names"), face.get("v")
+        ok = isinstance(names, list) and 1 <= len(names) <= 16 and len(set(map(str, names))) == len(names) \
+            and all(isinstance(nm, str) and len(nm) <= 40 and re.fullmatch(WORD, nm) for nm in names) \
+            and isinstance(vals, list) and len(vals) == frames * len(names) \
+            and all(not isinstance(n, bool) and isinstance(n, int) and -1000 <= n <= 1000 for n in vals)
+        if not ok:
+            raise Bad("the scene's copied face isn't what the Studio writes")
+        out["face"] = {"names": list(names), "v": list(vals)}
     return out
 
 
@@ -1906,6 +1918,9 @@ WHATS_NEW = [
     ["0.27", ["Copied movement is steadier and truer: each person gets a closer look with a more accurate model, smoothed over the whole clip.",
               "Planted feet stay put and carry the Sim across the floor; joints ease into their limits; hands no longer pass through the body.",
               "Crouches and turns no longer kink the Sim's waist."]],
+    ["0.28", ["Copy movement can copy hands and fingers too, and, if you tick it, the person's face.",
+              "Arms held out towards the camera now reach out instead of folding back to the chest.",
+              "The accuracy note says how much of the clip showed the hands and face clearly."]],
 ]
 
 

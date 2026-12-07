@@ -58,6 +58,15 @@ class StudioSources(unittest.TestCase):
                 self.assertEqual([k for k, c in collections.Counter(names).items() if c > 1], [])
 
 
+    def test_page_knows_the_scene_movement_limit(self):
+        """(0.28) the page checks copied movement against the same limit the tracker checks when a scene saves."""
+        web = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "studio", "web")
+        with open(os.path.join(web, "scene.js"), encoding="utf-8") as f:
+            got = re.search(r"const MAX_SCENE_MOTION = (\d+);", f.read())
+        self.assertIsNotNone(got)
+        self.assertEqual(int(got.group(1)), studio.MAX_SCENE_MOTION)
+
+
 class PhoneView(unittest.TestCase):
     def test_the_phone_view_has_no_studio(self):
         """(0.25) the phone shows the tracker's pages only: no Studio script or route in its page or its server."""
@@ -481,6 +490,17 @@ class SceneFiles(TempCase):
         sc["sims"][0]["motion"] = moving
         self.assertEqual(studio.check_scene(sc)["sims"][0]["motion"], moving)
         for bad in (dict(m, x=[0, 1, 2]), dict(m, x=[0, 1], y=[0, 1]), dict(moving, x=[0, 140000, 0]), dict(moving, y=[0, 0.5, 0])):
+            with self.subTest(bad=str(bad)[-60:]):
+                sc2 = a_scene()
+                sc2["sims"][0]["motion"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
+        # (0.28) the face copied too: named face shapes, each frame's values within -1000..1000
+        faced = dict(m, face={"names": ["zb_mouth", "l_brow"], "v": [0, 0, 500, -200, 1000, 0]})
+        sc["sims"][0]["motion"] = faced
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["motion"], faced)
+        for bad in (dict(m, face={"names": ["zb_mouth"], "v": [0, 0]}), dict(m, face={"names": ["a b"], "v": [0, 0, 0]}),
+                    dict(m, face={"names": ["x"], "v": [0, 0, 2000]}), dict(m, face={"names": ["x", "x"], "v": [0] * 6}), dict(m, face=[1])):
             with self.subTest(bad=str(bad)[-60:]):
                 sc2 = a_scene()
                 sc2["sims"][0]["motion"] = bad

@@ -317,6 +317,12 @@
       eq(tt.length, 2, "two people, the one lost for a frame joined back up");
       eq(tt.map(t => t.f.filter(Boolean).length).sort(), [4, 5], "each in the frames they were seen in");
       const clean = StudioScene.cleanTrack({f: [null, ...tr[0].f.slice(1)]});
+      // (0.28) a copied face moves the Sim's shapes the way the game's own expressions do: raised brows and a wide-open
+      // jaw as its surprise has them (brows negative, jaw positive), lowered brows as its frown, a pucker as its pout
+      const up = StudioScene.faceFrom({browInnerUp: 1, browOuterUpLeft: 1, browOuterUpRight: 1, jawOpen: 1, eyeWideLeft: 1});
+      ok(up.l_brow < -0.9 && up.r_brow < -0.9 && up.zb_mouth > 0.9 && up.l_eye < 0, "a surprised face: brows up, jaw open, eyes wide (" + JSON.stringify(up) + ")");
+      const down = StudioScene.faceFrom({browDownLeft: 0.8, browDownRight: 0.8, mouthPucker: 1, eyeBlinkRight: 1});
+      ok(down.l_brow > 0.7 && down.zt_mouth > 0.5 && down.r_eye > 0.9 && down.l_eye === 0, "a frown, a pucker and the right eye shut (" + JSON.stringify(down) + ")");
       // (0.20) the camera copied: smoothing that keeps a steady value steady and follows a step; a copied camera track
       // read at a moment in between its frames
       const fe = StudioScene.oneEuro(15);
