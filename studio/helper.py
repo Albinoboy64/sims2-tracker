@@ -1,0 +1,195 @@
+"""Sims 2 Tracker Studio: the capture helper (0.32), an optional add-on on this PC only.
+
+The helper is GVHMR (a body fitted to a video, with its path on the floor) in a folder of its own, set up by hand,
+never bundled or downloaded by the tracker (its models' licences don't allow passing them on). When it's there,
+Studio's Copy movement can send the part of the video being used to it and get back MediaPipe's 33 points per frame
+from a real body fit, in the camera's frame (see the helper's checks/studio_export.py).
+
+Nothing goes over the network: the video is handed to a program on this PC, which writes its answer to a file here.
+One job at a time; a job is stopped when the tracker closes (a daemon thread), and after 20 minutes.
+
+Videos picked from a file on the page reach the tracker in pieces (upload_part), as the tracker takes no more than 4 MB
+a request; they're kept with the fetched ones (studio/video.py's folder, the last few only).
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+import threading
+import time
+
+from studio import video as _video
+
+HELPER_ENV = "STUDIO_CAPTURE_HELPER"   # (tests point this at a folder of their own)
+TIMEOUT = 20 * 60
+MAX_PART = 3_000_000                    # bytes of video in one piece (base64 in a 4 MB request)
+
+
+class HelperError(ValueError):
+    pass
+
+
+def find():
+    """The helper's folder if it's set up here (its Python, GVHMR and Studio's export script), else None."""
+    root = os.environ.get(HELPER_ENV) or os.path.join(os.path.expanduser("~"), "Desktop", "Claude", "downloads", "capture-helper")
+    need = [os.path.join(root, "venv", "Scripts", "python.exe"), os.path.join(root, "GVHMR", "tools", "demo", "demo.py"),
+            os.path.join(root, "checks", "studio_export.py")]
+    return root if all(os.path.isfile(p) for p in need) else None
+
+
+# ---- videos in pieces
+_uploads = {}   # token: {"path", "next", "size", "at"}
+_lock = threading.Lock()
+
+
+def upload_part(folder, body):
+    """One piece of a video: {"token" (from the first piece's answer, absent for the first), "index", "data" (base64),
+    "last"}. The last piece's answer is {id, ext, size}, as a fetched video's is; the others' {token}."""
+    tok, idx, last = body.get("token"), body.get("index"), body.get("last") is True
+    data = body.get("data")
+    if not isinstance(idx, int) or isinstance(idx, bool) or not isinstance(data, str) or len(data) > MAX_PART * 4 // 3 + 8:
+        raise HelperError("that piece of the video isn't what the Studio sends")
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except ValueError:
+        raise HelperError("that piece of the video isn't what the Studio sends") from None
+    with _lock:
+        now = time.time()
+        for k in [k for k, u in _uploads.items() if now - u["at"] > 600]:   # (an upload left half-way for 10 minutes goes)
+            _drop(k)
+        if tok is None:
+            if idx != 0:
+                raise HelperError("that piece of the video isn't what the Studio sends")
+            fd, path = tempfile.mkstemp(prefix="studio-up-", suffix=".part")
+            os.close(fd)
+            tok = hashlib.sha256(os.urandom(16)).hexdigest()[:20]
+            _uploads[tok] = {"path": path, "next": 0, "size": 0, "at": now}
+        u = _uploads.get(tok) if isinstance(tok, str) else None
+        if not u or idx != u["next"]:
+            raise HelperError("the video arrived out of order")
+        if u["size"] + len(raw) > _video.MAX_VIDEO:
+            _drop(tok)
+            raise HelperError("it's bigger than 200 MB")
+        with open(u["path"], "ab") as f:
+            f.write(raw)
+        u["next"] += 1; u["size"] += len(raw); u["at"] = now
+        if not last:
+            return {"token": tok}
+        path = u["path"]
+        del _uploads[tok]
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        return _video.keep(data, folder)
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def _drop(tok):
+    u = _uploads.pop(tok, None)
+    if u:
+        try:
+            os.remove(u["path"])
+        except OSError:
+            pass
+
+
+# ---- the job
+_job = {}
+
+
+def start(folder, body):
+    """Starts the helper on a kept video: {"id" (a kept video's), "from", "length" (seconds), "still"}. {job}."""
+    root = find()
+    if not root:
+        raise HelperError("the capture helper isn't set up on this PC")
+    vid = body.get("id")
+    if not isinstance(vid, str) or not re.fullmatch(r"[0-9a-f]{16}", vid):
+        raise HelperError("that video isn't one the Studio kept")
+    src = next((os.path.join(folder, vid + "." + e) for e in ("mp4", "webm") if os.path.isfile(os.path.join(folder, vid + "." + e))), None)
+    if not src:
+        raise HelperError("that video isn't there any more")
+    fr, ln = body.get("from"), body.get("length")
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (fr, ln)) or not (0 <= fr <= 7200 and 0.2 <= ln <= 60):
+        raise HelperError("that part of the video isn't one the helper can use")
+    with _lock:
+        if _job.get("state") == "running":
+            raise HelperError("the helper is already busy with another video")
+        fd, out = tempfile.mkstemp(prefix="studio-helper-", suffix=".json")
+        os.close(fd)
+        job = hashlib.sha256(os.urandom(16)).hexdigest()[:16]
+        _job.clear()
+        _job.update({"job": job, "state": "running", "progress": 0, "what": "starting", "out": out, "error": ""})
+    cmd = [os.path.join(root, "venv", "Scripts", "python.exe"), os.path.join(root, "checks", "studio_export.py"),
+           src, f"{float(fr):.3f}", f"{float(ln):.3f}", "1" if body.get("still") is True else "0", out]
+    threading.Thread(target=_run, args=(job, cmd, root), daemon=True).start()
+    return {"job": job}
+
+
+def _run(job, cmd, root):
+    err = ""
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        p = subprocess.Popen(cmd, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", creationflags=flags)
+        end = time.monotonic() + TIMEOUT
+        for line in p.stdout:
+            m = re.match(r"progress (\d+) (.*)", line.strip())
+            if m and _job.get("job") == job:
+                _job["progress"], _job["what"] = min(100, int(m.group(1))), m.group(2)[:120]
+            elif line.startswith("error "):
+                err = line[6:].strip()[:300]
+            if time.monotonic() > end:
+                p.kill(); err = "it took longer than 20 minutes"
+                break
+        p.wait()
+        ok = p.returncode == 0 and not err
+    except OSError as e:
+        ok, err = False, f"the helper couldn't start ({e.strerror or e})"
+    if _job.get("job") == job:
+        _job["state"] = "done" if ok else "error"
+        _job["error"] = "" if ok else (err or "the helper stopped")
+
+
+def status(job):
+    """{state, progress, what, error} of the job, with its result {fps, frames} once it's done (then forgotten)."""
+    if not isinstance(job, str) or _job.get("job") != job:
+        raise HelperError("that helper job isn't one this tracker started")
+    out = {k: _job[k] for k in ("state", "progress", "what", "error")}
+    if _job["state"] == "done":
+        try:
+            with open(_job["out"], encoding="utf-8") as f:
+                res = json.load(f)
+            out["result"] = _check(res)
+        except (OSError, ValueError) as e:
+            out.update(state="error", error=f"its answer couldn't be read ({e})"[:200])
+    if _job["state"] in ("done", "error"):
+        try:
+            os.remove(_job["out"])
+        except OSError:
+            pass
+        _job.clear()
+    return out
+
+
+def _check(res):
+    """The helper's answer, checked: {fps, frames: [{w: 33 x [x, y, z, sure], img: 33 x [x, y] or None, root: [x, z]}]}."""
+    num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
+    if not isinstance(res, dict) or not num(res.get("fps"), 1, 120) or not isinstance(res.get("frames"), list) or not 1 <= len(res["frames"]) <= 4000:
+        raise ValueError("not the helper's answer")
+    frames = []
+    for fr in res["frames"]:
+        w, img, root = fr.get("w"), fr.get("img"), fr.get("root")
+        if not (isinstance(w, list) and len(w) == 33 and all(isinstance(p, list) and len(p) == 4 and all(num(c, -50, 50) for c in p) for p in w)):
+            raise ValueError("a frame's points aren't right")
+        if img is not None and not (isinstance(img, list) and len(img) == 33 and all(isinstance(p, list) and len(p) == 2 and all(num(c, -20, 20) for c in p) for p in img)):
+            raise ValueError("a frame's picture points aren't right")
+        if not (isinstance(root, list) and len(root) == 2 and all(num(c, -500, 500) for c in root)):
+            raise ValueError("a frame's place isn't right")
+        frames.append({"w": w, "img": img, "root": root})
+    return {"fps": float(res["fps"]), "frames": frames}

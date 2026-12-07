@@ -414,6 +414,40 @@
   };
   // the head's usual turn against the chest over a whole clip (its average): the head moves from this, so a person who
   // holds their head a little forward doesn't give the Sim a bowed head
+  // (0.31) the turn that takes off a clip's usual forward or backward lean of the chest (from the hips to the
+  // shoulders, in the person's own space as bodyFrame gives it: y ahead, z up): its average, about the person's
+  // left-right line only, so a sideways lean (which comes from the picture itself) and every change in the lean stay
+  function leanFix(frames) {
+    let y = 0, z = 0;
+    for (const P of frames) { const u = unit(sub(mid(P[MPP.lsh], P[MPP.rsh]), mid(P[MPP.lhip], P[MPP.rhip]))); y += u[1]; z += u[2]; }
+    const a = Math.atan2(y, z);   // (a clip mostly bowing, lying or crawling has no upright to go back to: left as it is)
+    return z > 0 && Math.abs(a) <= 30 * deg ? axisQ([1, 0, 0], Math.max(-25 * deg, Math.min(25 * deg, a))) : null;
+  }
+  // (0.31) a turn series steadied: seq, each frame's [x, y, z, w]. Spikes (a frame far from the in-between of the
+  // frames either side while those two are close: a twitch, not a fast move) are put back on that in-between; then,
+  // with sigma > 0, a light smoothing over the frames round each (quaternions made the same way round first)
+  function steadyTurns(seq, sigma = 0) {
+    const n = seq.length, out = seq.map(q => q.slice());
+    const ang = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3])));
+    for (let f = 1; f < n - 1; f++) {
+      const midq = qnorm(slerp(out[f - 1], out[f + 1], 0.5)), gap = ang(out[f - 1], out[f + 1]);
+      if (ang(out[f], midq) > 0.6 * gap + 8 * deg) out[f] = midq;
+    }
+    if (!(sigma > 0)) return out;
+    const R = Math.ceil(2 * sigma), kern = Array.from({length: 2 * R + 1}, (_, k) => Math.exp(-((k - R) ** 2) / (2 * sigma * sigma)));
+    return out.map((q, f) => {
+      const acc = [0, 0, 0, 0];
+      for (let k = -R; k <= R; k++) { const g = out[f + k]; if (!g) continue; const s = g[0] * q[0] + g[1] * q[1] + g[2] * q[2] + g[3] * q[3] < 0 ? -1 : 1; for (let c = 0; c < 4; c++) acc[c] += kern[k + R] * s * g[c]; }
+      return qnorm(acc);
+    });
+  }
+  // the same for a number series (the hips' height, the body's turn): a frame far from the in-between of its
+  // neighbours, while they're close, put back on it
+  function steadyNumbers(xs, tol) {
+    const out = xs.slice();
+    for (let f = 1; f < out.length - 1; f++) { const m = (out[f - 1] + out[f + 1]) / 2, gap = Math.abs(out[f + 1] - out[f - 1]); if (Math.abs(out[f] - m) > 0.6 * gap + tol) out[f] = m; }
+    return out;
+  }
   function headRest(frames) {
     const sum = [0, 0, 0, 0];
     for (const P of frames) {
@@ -455,7 +489,9 @@
     const torso = spine.length && ["l_upperarm", "r_upperarm", "l_thigh", "r_thigh"].every(has);
     if (torso) {   // (the back: hips-to-shoulders line and shoulder line, shared out along the spine)
       const Q0 = frameOf(sub(mid(T("l_upperarm"), T("r_upperarm")), mid(T("l_thigh"), T("r_thigh"))), sub(T("r_upperarm"), T("l_upperarm")));
-      const each = part(qmul(chestOf(P), conj(Q0)), 1 / spine.length);
+      // (0.31) opts.lean: the clip's usual forward lean taken off (leanFix): the model guesses how far the chest is
+      // in front of the hips, and its guess leaned an upright dancer 22 degrees
+      const each = part(qmul(opts.lean ? qmul(opts.lean, chestOf(P)) : chestOf(P), conj(Q0)), 1 / spine.length);
       for (const n of spine) turnBy(sk, at(n), each);
       W = world(sk);
     }
@@ -696,6 +732,14 @@
       t(near(e[0], qa, 1e-9) && near(e[4], qb, 1e-9) && near(e[2], qnorm(slerp(qa, qb, 0.5)), 1e-9), "eased between the poses, the shakes between them gone");
       t(Math.abs(angleOfQ(exaggerate(axisQ([1, 0, 0], 50 * deg), [0, 0, 0, 1], 1.2)) - 60 * deg) < 1e-6, "a turn made a fifth bigger");
     }
+    // (0.31) a twitch in a turn series is put back; a steady fast turn isn't
+    {
+      const tw = [0, 10, 20, 55, 40, 50].map(a => axisQ([0, 0, 1], a * deg)), st = steadyTurns(tw);
+      t(Math.abs(angleOfQ(qmul(st[3], conj(axisQ([0, 0, 1], 30 * deg))))) < 1e-6 && near(st[2], tw[2], 1e-9), "a one-frame twitch is put back, the frames round it kept");
+      const fast = [0, 30, 60, 90, 120].map(a => axisQ([0, 0, 1], a * deg)), sf = steadyTurns(fast);
+      t(sf.every((q, i) => near(q, fast[i], 1e-9)), "a steady fast turn is left alone");
+      t(near(steadyNumbers([0, 0, 50, 0, 0], 10)[2], 0), "a jump in a number for a frame is put back");
+    }
     t(bodyHits(man) === 0, "arms by the sides pass through nothing");
     // the best fit never mirrors, and stays exact for flat points; points in a line give no fit
     const flat = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0.5, 2, 0]], tq = axisQ(unit([1, 2, 3]), 0.7);
@@ -708,5 +752,5 @@
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
-               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, keyPoses, easeBetween, exaggerate, fingerAngles, fingerPose, palmTurn, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
+               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, softClampPose, pushOut, bodyRoot, fixDepth, leanFix, steadyTurns, steadyNumbers, keyPoses, easeBetween, exaggerate, fingerAngles, fingerPose, palmTurn, FINGER_BONES, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

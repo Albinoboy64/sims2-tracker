@@ -67,6 +67,59 @@ class StudioSources(unittest.TestCase):
         self.assertEqual(int(got.group(1)), studio.MAX_SCENE_MOTION)
 
 
+class CaptureHelper(TempCase):
+    """(0.32) The capture helper: an optional program on this PC only. The tests never start it: they check a video
+    sent in pieces, a helper that isn't there, and that only the helper's own kind of answer is taken."""
+
+    def setUp(self):
+        super().setUp()
+        from studio import helper
+        self.helper = helper
+        self.old = os.environ.get(helper.HELPER_ENV)
+        os.environ[helper.HELPER_ENV] = os.path.join(self.tmp, "no-helper")   # (never the real one)
+        self.folder = os.path.join(self.tmp, "videos")
+
+    def tearDown(self):
+        if self.old is None:
+            os.environ.pop(self.helper.HELPER_ENV, None)
+        else:
+            os.environ[self.helper.HELPER_ENV] = self.old
+        super().tearDown()
+
+    def test_video_in_pieces(self):
+        mp4 = b"\x00\x00\x00\x18ftypmp42" + bytes(range(256)) * 20
+        h = self.helper
+        a = h.upload_part(self.folder, {"index": 0, "data": base64.b64encode(mp4[:3000]).decode()})
+        got = h.upload_part(self.folder, {"token": a["token"], "index": 1, "data": base64.b64encode(mp4[3000:]).decode(), "last": True})
+        self.assertEqual(got["ext"], "mp4")
+        self.assertEqual(got["size"], len(mp4))
+        with open(os.path.join(self.folder, got["id"] + ".mp4"), "rb") as f:
+            self.assertEqual(f.read(), mp4)
+        b = h.upload_part(self.folder, {"index": 0, "data": base64.b64encode(mp4[:10]).decode()})
+        for bad in ({"token": b["token"], "index": 5, "data": ""}, {"index": 3, "data": ""}, {"index": 0, "data": "not base64!"}, {"index": True, "data": ""}):
+            with self.subTest(bad=bad), self.assertRaises(h.HelperError):
+                h.upload_part(self.folder, bad)
+        c = h.upload_part(self.folder, {"index": 0, "data": base64.b64encode(b"not a video at all").decode()})
+        from studio import video
+        with self.assertRaises(video.VideoError):
+            h.upload_part(self.folder, {"token": c["token"], "index": 1, "data": "", "last": True})
+
+    def test_no_helper_here(self):
+        self.assertIsNone(self.helper.find())
+        with self.assertRaises(self.helper.HelperError):
+            self.helper.start(self.folder, {"id": "0123456789abcdef", "from": 0, "length": 4, "still": True})
+        with self.assertRaises(self.helper.HelperError):
+            self.helper.status("nonsense")
+
+    def test_only_the_helpers_answer(self):
+        frame = {"w": [[0.1, 0.2, 0.3, 1.0]] * 33, "img": [[0.5, 0.5]] * 33, "root": [0.0, 2.5]}
+        self.assertEqual(self.helper._check({"fps": 30, "frames": [frame]})["frames"][0], frame)
+        for bad in ({"fps": 30, "frames": []}, {"fps": True, "frames": [frame]}, {"fps": 30, "frames": [dict(frame, w=[[0, 0, 0, 1]] * 32)]},
+                    {"fps": 30, "frames": [dict(frame, root=[0, 1e9])]}, {"fps": 30, "frames": [dict(frame, img=[[0, 0]] * 33 + [[1, 1]])]}, [1]):
+            with self.subTest(bad=str(bad)[:60]), self.assertRaises(ValueError):
+                self.helper._check(bad)
+
+
 class PhoneView(unittest.TestCase):
     def test_the_phone_view_has_no_studio(self):
         """(0.25) the phone shows the tracker's pages only: no Studio script or route in its page or its server."""

@@ -2857,8 +2857,24 @@
     return best;
   }
   // [{dx, dy, sad, cut}] for every frame (the first: no move), from bodyPoints' small grey frames
+  // (0.31) whether the camera stood still behind someone (its background moved less than a twentieth of the picture
+  // in all, cuts aside): only then is their place in the picture where they are on the floor. A photo stands still.
+  function stillCamera(frames, track) {
+    if (frames.length <= 2) return true;
+    const bg = backgroundMoves(frames, track.f), w = frames.gw || 1, h = frames.gh || 1;
+    let x = 0, y = 0, x0 = 0, x1 = 0, y0 = 0, y1 = 0, moved = 0;
+    bg.forEach(b => {
+      if (b.cut || !isFinite(b.dx)) { x = y = 0; return; }   // (each shot from where it starts)
+      x += b.dx; y += b.dy; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      if (Math.abs(b.dx) + Math.abs(b.dy) >= 2) moved++;
+    });
+    // (the background's drift in all, and how often it really moved: a tripod's shake and noise of a pixel either way
+    // doesn't add up to a moving camera)
+    return (x1 - x0) / w < 0.05 && (y1 - y0) / h < 0.05 && moved < 0.1 * bg.length;
+  }
   function backgroundMoves(frames, track) {
-    if (frames._bg?.track === track) return frames._bg.out;   // (worked out once for each person followed)
+    frames._bgs ||= new Map();
+    if (frames._bgs.has(track)) return frames._bgs.get(track);   // (worked out once for each person followed)
     const g = frames.grey, w = frames.gw, h = frames.gh, out = [{dx: 0, dy: 0, sad: 0, cut: false}];
     if (!g?.length) return frames.map(() => ({dx: 0, dy: 0, sad: 0, cut: false}));
     for (let f = 1; f < g.length; f++) {
@@ -2867,7 +2883,7 @@
     }
     const sads = out.map(o => o.sad).filter(isFinite).sort((x, y) => x - y), med = sads[Math.floor(sads.length / 2)] || 0;
     out.forEach((o, k) => { o.cut = o.sad > Math.max(30, 4 * med) || !!frames.cuts?.has(k); });   // (a cut: far more different than frames usually are, or one marked; unknown: none)
-    frames._bg = {track, out};
+    frames._bgs.set(track, out);
     return out;
   }
   // whether the camera looks to have gone round them while they turned: the background sliding sideways in the
@@ -3214,15 +3230,22 @@
       for (const t of [...by.values()]) {
         const fs = t.f.map((p, f) => p ? f : -1).filter(f => f >= 0), cuts = [];
         let ref = null, since = 0, odd = 0;
+        // (0.31) and where it jumps further in a frame than a person moves (more than a torso and a half from where it
+        // was a frame before, beyond any cut in the video): the close look took someone else there
+        for (let q = 1; q < fs.length; q++) {
+          const a = t.f[fs[q - 1]], b = t.f[fs[q]], gap = fs[q] - fs[q - 1];
+          if (gap <= 2 && !frames.cuts?.has?.(fs[q]) && Math.hypot(hip(b)[0] - hip(a)[0], hip(b)[1] - hip(a)[1]) > 1.5 * Math.max(torso(a), torso(b))) cuts.push(fs[q]);
+        }
         for (const f of fs) {
           const c = t.f[f].col;
           if (ref && c && colourGap(c, ref) > 85) { if (++odd >= 6) { cuts.push(fs[fs.indexOf(f) - 5]); ref = c; odd = 0; since = 0; } continue; }
           odd = 0; ref = blendColour(ref, c, since < 5 ? 0.5 : 0.15); since++;
         }
+        cuts.sort((x, y) => x - y);
         if (!cuts.length) { tracks.push(t); continue; }
         let start = fs[0];
         for (const cut of [...cuts, N]) {
-          const piece = {f: new Array(N).fill(null), vel: [0, 0], firstF: N, lastF: -1};
+          const piece = {f: new Array(N).fill(null), vel: [0, 0], firstF: N, lastF: -1, from: t};
           for (let f = start; f < cut; f++) if (t.f[f]) { piece.f[f] = t.f[f]; piece.firstF = Math.min(piece.firstF, f); piece.lastF = f; }
           if (piece.lastF >= 0) { const p = piece.f[piece.lastF]; Object.assign(piece, {hip: hip(p), box: boxOf(p.img), torso: torso(p)}); tracks.push(piece); }
           start = cut;
@@ -3268,7 +3291,7 @@
           if (cg > 90) continue;   // (someone else's clothes)
           const cost = Math.hypot(hip(p)[0] - guess[0], hip(p)[1] - guess[1]) / Math.max(a.torso, torso(p)) + cg / 120;
           if (cost >= bc) continue;
-          if (tracks.some(c => c !== a && c !== b && !c.gone && c.f.slice(a.lastF + 1, b.firstF).some(Boolean) && c.firstF > a.lastF)) continue;   // (not if someone else took over there)
+          if (tracks.some(c => c !== a && c !== b && !c.gone && !(c.from && c.from === a.from) && c.f.slice(a.lastF + 1, b.firstF).some(Boolean) && c.firstF > a.lastF)) continue;   // (not if someone else took over there; 0.31: a piece of the same track, cut at a jump, doesn't count)
           bc = cost; best = b;
         }
         if (!best) continue;
@@ -3302,22 +3325,31 @@
     const shW = tr.f.filter(Boolean).map(p => Math.hypot(...[0, 1, 2].map(k => p.w[11][k] - p.w[12][k]))).sort((x, y) => x - y), ratio = Lw / Math.max(1e-4, shW[shW.length >> 1]);
     const torsoI = tr.f.map(p => p && p.img?.length >= 25 ? Math.max(Math.hypot((mid(p.img, 11, 12, 0) - mid(p.img, 23, 24, 0)) * aspect, mid(p.img, 11, 12, 1) - mid(p.img, 23, 24, 1)),
       ratio * Math.hypot((p.img[11][0] - p.img[12][0]) * aspect, p.img[11][1] - p.img[12][1])) : null);
-    const R = 7;
-    return {...tr, f: tr.f.map((p, f) => {
+    const R = 7, root = new Array(n).fill(null), medI = torsoI.filter(Boolean).sort((x, y) => x - y)[torsoI.filter(Boolean).length >> 1] || 0;
+    const res = {...tr, root, f: tr.f.map((p, f) => {
       if (!p || !torsoI[f] || p.img.length < 33) return p;
+      // (0.31) a body collapsed in the picture (less than half its usual size from one frame to the next: the model
+      // lost them, as from behind in a close-up) is dropped, and filled from the frames round it
+      const nb = [torsoI[f - 1], torsoI[f + 1]].filter(Boolean);
+      if (torsoI[f] < 0.5 * medI && nb.length && nb.every(x => x > 1.5 * torsoI[f])) return null;
       const near = []; for (let k = -R; k <= R; k++) if (torsoI[f + k]) near.push(torsoI[f + k]);
       near.sort((x, y) => x - y);
       const sc = Lw / Math.max(1e-4, near[near.length >> 1]), hx = mid(p.img, 23, 24, 0), hy = mid(p.img, 23, 24, 1);
+      // (0.31) where they are, from the camera: across (the hips' place in the picture, in metres at their distance)
+      // and how far away (the bigger they look, the nearer: a camera seeing about 55 degrees up and down, which most
+      // phones and cameras do, puts someone whose torso fills a fifth of the picture about 2.5 m away)
+      root[f] = [(hx - 0.5) * aspect * sc, sc / 1.04];
       // (well outside the picture: a guess. Just past the edge, as feet tucked under someone sitting at the bottom of
       // the frame, the model's guess is usually sound, so that still counts as seen.)
       const inside = i => p.img[i][0] > -0.2 && p.img[i][0] < 1.2 && p.img[i][1] > -0.2 && p.img[i][1] < 1.2;   // (a fifth of the picture past its edge)
       return {...p, w: p.w.map((v, i) => [(p.img[i][0] - hx) * aspect * sc, (p.img[i][1] - hy) * sc, v[2], inside(i) ? v[3] : OUT_OF_VIEW])};
     })};
+    return res;
   }
   function cleanTrack(tr) {
-    const cuts = tr.cuts;
+    const cuts = tr.cuts, still = tr.stillCamera;
     if (CAPTURE.anchor && tr.aspect) tr = anchored(tr, tr.aspect);
-    const n = tr.f.length, seen = tr.f.map(p => p ? p.w : null), firstSeen = seen.findIndex(Boolean);
+    const n = tr.f.length, seen = despike(tr.f.map(p => p ? p.w : null), cuts), firstSeen = seen.findIndex(Boolean);
     // (0.29) each shot between cuts on its own: nothing is smoothed or filled across a cut
     const shot = new Array(n).fill(0);
     for (let f = 1; f < n; f++) shot[f] = shot[f - 1] + (cuts?.has(f) ? 1 : 0);
@@ -3357,7 +3389,38 @@
     }
     const res = out.map(pts => pts.map(v => v.slice(0, 3).concat([v[3]])));
     res.cuts = cuts;   // (for motionFrom: the turn and travel carry on across a cut rather than jumping with the camera)
+    // (0.31) the path across the floor from the picture, when the camera stood still: smoothed over about a second
+    // (within each shot), gaps filled, and each new shot carrying on from where the last one ended
+    if (still && tr.root?.some(Boolean)) {
+      const rt = tr.root, has = rt.map((v, f) => v ? f : -1).filter(f => f >= 0), path = new Array(n);
+      for (let f = 0; f < n; f++) {
+        if (rt[f]) { path[f] = rt[f]; continue; }
+        const b = has.findIndex(h => h > f), hi = b < 0 ? has.at(-1) : has[b], lo = b <= 0 ? (b < 0 ? hi : has[0]) : has[b - 1];
+        const w = hi === lo ? 0 : (f - lo) / (hi - lo); path[f] = [0, 1].map(c => rt[lo][c] + (rt[hi][c] - rt[lo][c]) * w);
+      }
+      const sm = path.map((_, f) => { let a = [0, 0], sw = 0; for (let k = -7; k <= 7; k++) { const g = f + k; if (g < 0 || g >= n || shot[g] !== shot[f]) continue; const w = 8 - Math.abs(k); a = [a[0] + w * path[g][0], a[1] + w * path[g][1]]; sw += w; } return [a[0] / sw, a[1] / sw]; });
+      let off = [0, 0];
+      res.root = sm.map((v, f) => { if (f && shot[f] !== shot[f - 1]) off = [off[0] + sm[f - 1][0] - v[0], off[1] + sm[f - 1][1] - v[1]]; return [v[0] + off[0], v[1] + off[1]]; });
+    }
     return res;
+  }
+  // (0.31) a point that jumps for a frame or two and comes back (the model's slip, or a glance at someone else) is
+  // put back where the frames round it have it: each point's distance from the middle of the seven frames round it,
+  // against how much it usually moves there (a Hampel filter); only jumps of 8 cm or more count
+  function despike(seen, cuts = null) {
+    const n = seen.length, out = seen.map(p => p && p.map(v => v.slice())), shot = new Array(n).fill(0);
+    for (let f = 1; f < n; f++) shot[f] = shot[f - 1] + (cuts?.has(f) ? 1 : 0);
+    const np = seen.find(Boolean)?.length || 0;
+    for (let i = 0; i < np; i++) for (let f = 0; f < n; f++) {
+      if (!seen[f]) continue;
+      const nb = []; for (let k = -3; k <= 3; k++) if (k && seen[f + k] && shot[f + k] === shot[f]) nb.push(seen[f + k][i]);
+      if (nb.length < 4) continue;
+      const medOf = c => nb.map(v => v[c]).sort((x, y) => x - y)[nb.length >> 1], md = [0, 1, 2].map(medOf);
+      const dists = nb.map(v => Math.hypot(v[0] - md[0], v[1] - md[1], v[2] - md[2])).sort((x, y) => x - y), mad = dists[dists.length >> 1];
+      const me = seen[f][i], d = Math.hypot(me[0] - md[0], me[1] - md[1], me[2] - md[2]);
+      if (d > Math.max(0.08, 3.5 * mad)) out[f][i] = [md[0], md[1], md[2], Math.min(me[3], 0.3)];
+    }
+    return out;
   }
   // a Sim's copied movement from one person's points: each frame's turns of the main bones (whole numbers, x 10,000),
   // how far the hips rise or drop (mm) and how far the body has turned since the start (milliradians)
@@ -3416,7 +3479,7 @@
       }
       return q;
     });
-    out.cuts = pts.cuts;
+    out.cuts = pts.cuts; out.root = pts.root;
     return out;
   }
   // ref (optional, for the measuring harness): other points to score against, so runs made different ways are
@@ -3435,6 +3498,7 @@
     const firstCut = Math.min(frames.length, ...[...(pts.cuts || [])].filter(c => c > 0)), clear0 = hipW.findIndex((w, f) => f < firstCut && w >= 0.6 * hipMed);
     const clear = Math.max(0, clear0);   // (in the first shot: nothing clear there, the first frame)
     const rest = M.headRest(frames.map(f => f.pts)), h0 = frames[clear].heading, body = CAPTURE.body && !quick;   // (quick: only the turn is wanted)
+    const lean = body ? M.leanFix(frames.map(f => f.pts)) : null;   // (0.31: the model's usual forward lean taken off)
     const hasHands = !!detail?.some(r => r?.l || r?.r), hasFace = !!detail?.some(r => r?.face);
     const fingerBones = hasHands ? ["l", "r"].flatMap(sd => Object.values(M.FINGER_BONES).flat().map(b => sd + "_" + b)).filter(n => base.at[n] !== undefined) : [];
     const bones = MOTION_BONES.filter(n => base.at[n] !== undefined).concat(fingerBones), q = [], lift = [], turn = [], tx = [], ty = [], face = [];
@@ -3442,12 +3506,21 @@
     let was = 0, hb = h0;
     const P = frames.map((fr0, f) => {
       const fr = f < clear ? frames[clear] : fr0;   // (0.30: before they're clearly seen, as they are when they first are)
-      const got = M.fromPoints(base, fr.pts, {rest, feet});
+      const got = M.fromPoints(base, fr.pts, {rest, feet, lean});
       const limits = S.scene.free ? 0 : body ? M.softClampPose(got.sk, base) : M.clampPose(got.sk, base);
       if (pts.cuts?.has(f)) hb = fr.heading - was;   // (0.29: a cut: the camera moved, not the person, so the turn carries on from where it was)
       was += M.wrap(M.wrap(fr.heading - hb) - was);   // (continuous: a full turn round keeps counting)
-      return {sk: got.sk, lift: got.lift, fr, limits, h: was, T: [0, 0]};
+      return {sk: got.sk, lift: got.lift, fr, limits, h: was, hb, T: [0, 0]};
     });
+    // (0.31) jumps in the body's turn and the hips' height put back now, before the feet and the travel use them
+    if (body && P.length > 2) {
+      const lifts = M.steadyNumbers(P.map(p => p.lift), 0.03), hs = M.steadyNumbers(P.map(p => p.h), 0.1);
+      P.forEach((p, f) => {
+        const pi = M.bodyRoot(p.sk);
+        if (pi !== undefined && lifts[f] !== p.lift) { const Wd = M.world(p.sk), pp = p.sk.parent[pi]; p.sk.t[pi] = M.add(p.sk.t[pi], M.qrot(pp < 0 ? [0, 0, 0, 1] : M.conj(Wd[pp].q), [0, 0, lifts[f] - p.lift])); }
+        p.lift = lifts[f]; p.h = hs[f];
+      });
+    }
     // pass 1b (0.29): limbs out of view. A hand or foot out of the picture (the model only guesses at it there)
     // doesn't steer the limb: it keeps the pose it last had in view, easing to the Sim's own relaxed pose over a
     // second or so, and eases back into what the video shows when it comes back. With both legs out of view the hips'
@@ -3491,6 +3564,28 @@
     // pass 2 (0.27): planted feet stay where they landed and the hips carry the body across the floor (travel), the
     // way a foot-skate clean-up does: a foot is planted while it's within 3.5 cm of the floor (the low tenth of the
     // clip's foot heights) for 2 frames or more; while planted, the travel is what keeps it on its spot
+    // (0.31) the path from the picture (cleanTrack's root, the camera standing still), in the Sim's own terms: the
+    // way the person faced at the start is the way the Sim faces, so their path turns with them; from the first
+    // clear frame. Someone walking towards the camera comes forward, walking away goes back, sideways goes across.
+    // (each step turned by its own shot's facing, hb: after a cut the camera looks from somewhere else)
+    let path = null;
+    if (body && pts.root) {
+      let acc = [0, 0];
+      path = pts.root.map((v, f) => {
+        if (f <= clear) return [0, 0];
+        const rot = Math.PI / 2 - P[f].hb, cr = Math.cos(rot), sr = Math.sin(rot), d = [v[0] - pts.root[f - 1][0], v[1] - pts.root[f - 1][1]];
+        acc = [acc[0] + cr * d[0] - sr * d[1], acc[1] + sr * d[0] + cr * d[1]];
+        return acc.slice();
+      });
+    }
+    // (a path no one walks: faster than 2 m a second, or over 6 m deep, is a camera zooming or moving that the background
+    // didn't show (a dark set): the planted feet carry the body instead, as before)
+    if (path) {
+      const fps = MOTION_FPS, ds = pts.root.map(v => v[1]);
+      const fast = path.some((v, f) => f > clear && Math.hypot(v[0] - path[f - 1][0], v[1] - path[f - 1][1]) * fps > 2.0);
+      if (fast || Math.max(...ds) - Math.min(...ds) > 6) path = null;
+    }
+    if (path && !(feet && FEET.length && P.length > 2)) P.forEach((p, f) => { p.T = path[f].slice(); });
     if (body && feet && FEET.length && P.length > 2) {
       const footAt = (p, n) => turned(p, M.world(p.sk)[base.at[n]].t);
       const zs = P.flatMap(p => FEET.map(n => footAt(p, n)[2])).sort((x, y) => x - y), floor = zs[Math.floor(zs.length * 0.1)];
@@ -3501,15 +3596,17 @@
       P.forEach((p, f) => {
         const cands = [];
         if (pts.cuts?.has(f)) for (const n in lock) delete lock[n];   // (0.29: a cut: planted feet plant again, the travel carrying on)
+        if (path) cur = path[f].slice();   // (0.31: the body goes where the picture has it; planted feet stay put on the floor meanwhile)
         FEET.forEach((n, k) => {
           const at = footAt(p, n);
           if (!down[f][k]) { delete lock[n]; return; }
-          // (a foot that slides more than 10 cm from its spot, as in a shuffle, lets go and plants again where it is)
-          if (lock[n] && Math.hypot(at[0] + cur[0] - lock[n][0], at[1] + cur[1] - lock[n][1]) > 0.10) delete lock[n];
+          // (a foot that slides more than 10 cm from its spot, as in a shuffle, lets go and plants again where it is;
+          // following the picture's path, 18 cm: a longer hold crossed the legs of someone swaying on the spot)
+          if (lock[n] && Math.hypot(at[0] + cur[0] - lock[n][0], at[1] + cur[1] - lock[n][1]) > (path ? 0.18 : 0.10)) delete lock[n];
           if (!lock[n]) lock[n] = [at[0] + cur[0], at[1] + cur[1], floor];
           cands.push([lock[n][0] - at[0], lock[n][1] - at[1]]);
         });
-        if (cands.length) cur = [cands.reduce((s2, c) => s2 + c[0], 0) / cands.length, cands.reduce((s2, c) => s2 + c[1], 0) / cands.length];
+        if (cands.length && !path) cur = [cands.reduce((s2, c) => s2 + c[0], 0) / cands.length, cands.reduce((s2, c) => s2 + c[1], 0) / cands.length];
         p.T = cur.slice(); p.locks = {...lock};
       });
       // (the travel smoothed a little so a change of planted foot doesn't jolt; each planted foot then bent onto its spot)
@@ -3531,6 +3628,17 @@
     });
     if (body && style === "game") gameStyle(P, base, pts.cuts);
     if (body) for (const p of P) { M.pushOut(p.sk, LIMBS); if (!S.scene.free) p.limits += M.clampPose(p.sk, base); }
+    // (0.31) steadied, last: twitches (a joint far off for a frame while the frames either side agree) put back in
+    // every bone, the hands' turn (from three noisy points of the hand) smoothed over about five frames, and jumps in
+    // the hips' height and the body's turn put back. On the owner's dance clips most of the twitching was the wrists.
+    if (body && P.length > 2) {
+      for (const n of bones) {
+        const i = base.at[n];
+        if (i === undefined) continue;
+        const st = M.steadyTurns(P.map(p => p.sk.q[i]), /^[lr]_hand$/.test(n) ? 1.0 : 0), leg = /^([lr])_(thigh|calf|foot|toe)/.exec(n);
+        P.forEach((p, f) => { if (!leg || !p.locks?.[leg[1] + "_foot"]) p.sk.q[i] = st[f]; });   // (a leg bent onto a planted foot stays as it is)
+      }
+    }
     // (0.26) how close it comes, frame by frame, on the pose the Sim plays: joint distance after the best fit (3D and
     // across the picture), joints at their limits, limbs through the body, feet sliding while planted, and jitter
     const rep = {err3: 0, err2: 0, n: 0, limits: 0, hits: 0, slide: 0, planted: 0, jitter: 0, jn: 0, frames: frames.length};
@@ -3673,7 +3781,7 @@
     const frames = await bodyPoints(v, from, n, step, {off: false, tick() {}}, cutFrames);
     const t1 = performance.now(), tracks = follow(frames);
     if (!tracks.length) throw new Error("no one was found");
-    tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; });
+    tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });
     const lead = tracks.slice().sort((x, y) => y.f.filter(Boolean).length - x.f.filter(Boolean).length)[0];
     const t1b = performance.now(), detail = opts.hands || opts.face ? await detailPass(v, lead, from, step, opts) : null, t1c = performance.now();
     const m = motionFrom(a, cleanTrack(lead), true, false, false, detail, null, opts.style || ""), t2 = performance.now();
@@ -3982,7 +4090,7 @@
         frames = got;
         MV.frames = frames;   // (kept for the page checks and for looking into a video that went wrong)
         tracks = follow(frames);
-        tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; });   // (0.29: for anchoring the points to the picture, and each shot on its own)
+        tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });   // (0.29: for anchoring the points to the picture, and each shot on its own; 0.31: whether the camera stood still)
         if (!tracks.length) { prog.textContent = isPhoto ? "No one was found in the photo. Try one where a whole person is in view." : "No one was found in that part of the video. Try a part where a whole person is in view."; body.querySelector("#scMvWho").innerHTML = ""; return; }
         prog.textContent = tracks.length > 1 ? `${tracks.length} people found: click one on the ${isPhoto ? "photo" : "video"} to give them to ${act(i)?.sim?.first || "this Sim"}, or choose below.` : "One person found.";
         const lead = tracks[0], orbitGuess = (() => { try { return orbitLikely(frames, lead.f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(lead), true, false, true)); } catch { return false; } })();
@@ -4017,13 +4125,28 @@
       };
       // (0.30) a photo's people as poses: each chosen Sim takes the pose of the first frame (and the face, as its
       // sliders, if that was ticked), in one step of Undo
-      const usePose = async made => {
+      // (0.31) several people copied together: each Sim placed as their person stands, across the picture and how far
+      // from the camera (the path from the picture, cleanTrack's root, at the start), round where the Sims are now,
+      // seen from where the scene's camera looks. Only when the camera stood still. [[j, {x, y}], ...]
+      const layoutFrom = picks => {
+        if (picks.length < 2) return [];
+        picks = picks.filter(([, j]) => !simRec(j)?.locked && !simRec(j)?.seat);   // (locked or seated Sims stay where they are)
+        if (picks.length < 2) return [];
+        const at0 = picks.map(([k, j]) => [j, cleanTrack(tracks[k]).root?.[0]]);
+        if (at0.some(([, r]) => !r)) return [];
+        const yaw = cam().yaw || 0, right = [-Math.cos(yaw), Math.sin(yaw)], away = [-Math.sin(yaw), -Math.cos(yaw)];
+        const mean = c => at0.reduce((t, [, r]) => t + r[c], 0) / at0.length, mL = mean(0), mD = mean(1);
+        const places = at0.map(([j]) => simRec(j).place), cx = places.reduce((t, pl) => t + (pl.x || 0), 0) / places.length, cy = places.reduce((t, pl) => t + (pl.y || 0), 0) / places.length;
+        return at0.map(([j, r]) => { const l = r[0] - mL, d = r[1] - mD; return [j, {x: Math.round((cx + l * right[0] + d * away[0]) * 1000) / 1000, y: Math.round((cy + l * right[1] + d * away[1]) * 1000) / 1000}]; });
+      };
+      const usePose = async (made, picks) => {
         if (S.playing) return toast("Stop the timeline first, then use the pose.", true);
         made = made.filter(([j]) => { const a = act(j); return a?.sk && !a.rec.locked && !a.busy; });
         if (!made.length) return toast("Couldn't use the pose: those Sims are locked or still loading. Try again.", true);
-        const keys = made.map(([j]) => "s" + j);
+        const keys = made.map(([j]) => "s" + j), where = layoutFrom(picks.filter(([, j]) => made.some(([m]) => m === j)));
         for (const [j] of made) { const a = act(j); if (a) a.pins = null; }
         await change(keys, () => {
+          for (const [j, pl] of where) Object.assign(simRec(j).place, pl);   // (0.31: placed as they stand in the photo)
           for (const [j, mo] of made) {
             const a = act(j);
             if (!a?.sk) continue;
@@ -4113,7 +4236,7 @@
         // (0.28) the scene's limit on copied movement (as the tracker checks it when saving: MAX_SCENE_MOTION), checked
         // now rather than when the scene saves; fingers and the face make each copy bigger
         const size = mo => mo ? mo.q.length + (mo.face ? mo.face.v.length : 0) : 0, mine2 = new Set(made.map(([j]) => j));
-        if (isPhoto) return usePose(made);
+        if (isPhoto) return usePose(made, picks);
         if (S.actors.reduce((t, a, j) => t + (mine2.has(j) ? 0 : size(a.rec.motion)), 0) + made.reduce((t, [, mo]) => t + size(mo), 0) > MAX_SCENE_MOTION) {
           toast("Couldn't use this movement: the scene would hold too much copied movement. Use a shorter part, fewer people or untick hands and face, then try again.", true);
           return;
@@ -4133,8 +4256,10 @@
         S.refVideo && S.refVideo.url !== MV.url && URL.revokeObjectURL(S.refVideo.url);
         S.refVideo = {url: MV.url, from, speed: step * MOTION_FPS, who: made.map(([j]) => S.scene.sims[j].guid)};
         closeDialog();
+        const where = layoutFrom(picks);
         await change(["bg", ...made.map(([j]) => "s" + j)], () => {
           for (const [j, m] of made) simRec(j).motion = m;
+          for (const [j, pl] of where) Object.assign(simRec(j).place, pl);   // (0.31: placed as they stood)
           if (camtrack) S.scene.camtrack = camtrack;
           if (tl().len < at + dur) tl().len = len;
         });

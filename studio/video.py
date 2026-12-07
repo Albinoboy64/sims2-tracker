@@ -158,9 +158,19 @@ def fetch(url, folder):
                 raise VideoError("it's bigger than 200 MB")
             if len(data) >= 12 and len(data) - len(chunk) < 12 and not any(test(data) for _, _, test in TYPES):
                 raise VideoError("that link isn't to an MP4 or WebM video file")
+    if not any(test(data) for _, _, test in TYPES):
+        raise VideoError("that link isn't to an MP4 or WebM video file")
+    return keep(bytes(data), folder)
+
+
+def keep(data, folder):
+    """{id, ext, size} of a video kept in folder (one fetched, or, 0.32, one sent from the page in pieces for the
+    capture helper), the last few only; VideoError if it isn't an MP4 or WebM."""
     ext = next((e for e, _, test in TYPES if test(data)), None)
     if not ext:
-        raise VideoError("that link isn't to an MP4 or WebM video file")
+        raise VideoError("it isn't an MP4 or WebM video file")
+    if len(data) > MAX_VIDEO:
+        raise VideoError("it's bigger than 200 MB")
     vid = hashlib.sha256(data).hexdigest()[:16]
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, vid + "." + ext)

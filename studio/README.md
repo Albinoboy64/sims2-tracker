@@ -16,6 +16,46 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.31** (the owner asked: filter jumps between people, depth when walking towards or away, no tipping, jitter or
+  erratic moves, and a full sweep watching whole routines; checked with two free Pexels clips of people walking,
+  in `Desktop\Claude\downloads\testvideo-pexels` with their sources, and a new steadiness measure,
+  `StudioBench.wobble`: the shoulders' tip from over the hips against the Sim's own rest, and twitches a second):
+  - **Depth and travel from the picture:** where the hips are across the picture and how big the person looks give
+    their path on the floor (cleanTrack's `root`, smoothed over about a second within each shot); the Sim's body
+    follows it and planted feet stay locked on the floor meanwhile, holding up to 18 cm. Before, travel came only
+    from planted feet, whose depth the model barely sees: a woman walking towards the camera (her torso growing from
+    a fifth to a third of the picture) walked on the spot; now the Sim comes about a metre forward over 8 s. It's
+    used only when the camera stood still (the background moved less than a twentieth of the picture, `stillCamera`)
+    and the path is one a person walks (no faster than 2 m a second, under 6 m deep); otherwise the feet carry it
+    as before. On the ATE video the dancer walking to the back of the room now goes back.
+  - **Placed as they stand:** several people copied together (from a video or a photo) are placed round where the
+    Sims are, across and in depth as the people stand, from where the scene's camera looks (`layoutFrom`).
+  - **Steadier:** the wrists' turn, from three noisy points of the hand, is smoothed over about five frames, and a
+    one-frame twitch in any bone, the hips' height or the turn is put back on the in-between of its neighbours
+    (`S3.steadyTurns`, `S3.steadyNumbers`); a point that jumps for a frame or two and comes back is put back before
+    anything else (`despike`, a Hampel filter, 8 cm or more); a body that collapses in the picture for a frame is
+    dropped and filled. Twitches a second went from 4.9 to 0.5 on the ATE dance, 5.9 to 3.2 on the fast Vroom Vroom
+    footage and 2.4 to 1.4 walking, with the same closeness to the picture.
+  - **No leaning:** the model's guess of how far the chest is in front of the hips leaned an upright dancer; the
+    clip's usual forward lean is taken off (`S3.leanFix`; leans that change, and sideways leans, which come from the
+    picture, stay). The tip from upright on the ATE dance went from 8 to 5 degrees (95th percentile).
+  - **Jumps between people:** a track that moves more than a torso and a half in one frame (beyond a cut) is cut
+    there and joined up again by clothes. On the full 15 s of the ATE video the two main dancers keep their numbers
+    throughout (followed in 84% and 69% of frames), error across the picture 3.0 cm.
+  - **Review fixes:** the face's head turn no longer switched the path off; the body's turn and the hips' height are
+    steadied before the feet use them; after a cut each shot's path turns with its own camera; a still camera is
+    judged by how far its background drifted in all (a tripod's shake no longer counts), worked out once per person;
+    a piece of a track cut at a jump no longer stops it joining back up; the lean fix is left out for clips mostly
+    bowing or lying, and capped; locked or seated Sims aren't moved by the group layout; the spike filter stays
+    within each shot; legs bent onto planted feet aren't steadied away from them.
+  - **The capture helper, groundwork:** the tracker can find the helper on this PC (`studio/helper.py`), take a chosen
+    video in pieces (`/api/studio/video/part`), run the helper's `checks/studio_export.py` on a part of it and hand back
+    its answer (`/api/studio/helper/start`, `/status`). Run by hand on the walking clip it took about a minute for
+    8 s and had her come from 5.1 m to 3.2 m away (1.9 m; the picture alone gives about 1 m, as it has to guess the
+    lens). Studio's button for it comes in 0.32.
+  - **Not done:** a close-up from behind with the legs out of the picture (one of the test clips) still copies
+    poorly: the model can't see a body there. Someone half out of the picture at the edge, the eyes' stretch.
+
 - **0.30** (the owner asked: is an eye fix worth it and how does the game do it; the rest of 0.29's list; another
   matching pass; would moving it "the Sims 2 way" help):
   - **Eyes, the game's way:** the Sims have no eye bones. The game's face material has an "eyedirection" setting, a

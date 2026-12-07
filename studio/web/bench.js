@@ -108,5 +108,26 @@ window.StudioBench = (() => {
     v.removeAttribute("src"); v.load();
     return lay(cv);
   }
-  return {run, scene, frames, sheet, compare};
+  // (0.31) how steady a copied movement is, frame by frame, on the scene's first Sim: how far the shoulders tip from
+  // over the hips, against the Sim's own rest pose (the most, and the 95th percentile, in degrees; the pelvis-to-chest
+  // line is no use: the Sims' spine curves, 15 degrees at rest), and jerks: a bone whose turning speed changes by more
+  // than 25 degrees a frame between frames (a twitch), counted per second
+  function wobble(motion) {
+    const S = StudioScene.state, a = S.actors[0], M = window.S3;
+    const n = motion.lift.length, tips = [], speed = [];
+    let jerks = 0;
+    const B = motion.bones.length, qa = (f, b) => { const o = (f * B + b) * 4; return [0, 1, 2, 3].map(c => motion.q[o + c] / 1e4); };
+    const ang = (x, y) => 2 * Math.acos(Math.min(1, Math.abs(x[0] * y[0] + x[1] * y[1] + x[2] * y[2] + x[3] * y[3]))) * 180 / Math.PI;
+    const upOf = sk => { const W = M.world(sk), g = nm => W[sk.at[nm]]?.t; if (!g("l_upperarm") || !g("l_thigh")) return null; return M.unit(M.sub(M.scale(M.add(g("l_upperarm"), g("r_upperarm")), 0.5), M.scale(M.add(g("l_thigh"), g("r_thigh")), 0.5))); };
+    const rest = upOf(M.copySk(a.start0 || a.sk));
+    for (let f = 0; f < n; f++) {
+      const sk = StudioScene.moved({rec: {motion: {...motion, at: 0}}}, M.copySk(a.start0 || a.sk), f / motion.fps), u = upOf(sk);
+      if (u && rest) { const t = Math.acos(Math.max(-1, Math.min(1, u[2]))) - Math.acos(Math.max(-1, Math.min(1, rest[2]))); tips.push(Math.abs(t) * 180 / Math.PI); }
+      if (f) speed.push(motion.bones.map((_, b) => ang(qa(f, b), qa(f - 1, b))));
+    }
+    for (let f = 1; f < speed.length; f++) speed[f].forEach((v, b) => { if (Math.abs(v - speed[f - 1][b]) > 25) jerks++; });
+    const st = tips.length ? tips.slice().sort((x, y) => x - y) : [0];
+    return {tipMax: Math.round(st.at(-1)), tip95: Math.round(st[Math.floor(0.95 * (st.length - 1))]), jerksPerSec: +(jerks / (n / motion.fps)).toFixed(1)};
+  }
+  return {run, scene, frames, sheet, compare, wobble};
 })();

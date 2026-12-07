@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.30"
+VERSION = "0.31"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1931,6 +1931,10 @@ WHATS_NEW = [
               "Copy movement takes a photo too: each Sim takes the pose of the person you choose.",
               "Move like a Sims 2 animation: an option that copies a dance pose to pose, as the game's own animations move.",
               "Copied movement plays back more smoothly, and a blurry start no longer turns the Sim sideways."]],
+    ["0.31", ["Someone walking towards or away from the camera now comes forward or goes back, instead of walking on the spot.",
+              "Several people copied together are placed as they stand in the video or photo.",
+              "Copied Sims are much steadier: no more twitching wrists, sudden jumps or leaning.",
+              "A person's number no longer jumps to someone next to them."]],
 ]
 
 
@@ -2330,6 +2334,15 @@ def handle_get(h, path, qs):
             except video.VideoError as e:
                 raise Bad(str(e)) from None
             return h._send(200, data, ctype, {"Cache-Control": "private, max-age=86400"})
+        if path == "/api/studio/helper":   # (0.32: whether the capture helper is set up on this PC)
+            from studio import helper
+            return h._send(200, {"ready": bool(helper.find())})
+        if path == "/api/studio/helper/status":
+            from studio import helper
+            try:
+                return h._send(200, helper.status(qs.get("job", [""])[0]))
+            except helper.HelperError as e:
+                raise Bad(str(e)) from None
         if path == "/api/studio/mysounds":
             return h._send(200, _scenes(h).sounds())
         if path == "/api/studio/mysound":
@@ -2414,6 +2427,12 @@ def handle_post(h, path, body):
                 return h._send(200, video.fetch(body.get("url"), os.path.join(sc.root, "videos")))
             except video.VideoError as e:
                 raise Bad(str(e)) from None
+        if path in ("/api/studio/video/part", "/api/studio/helper/start"):   # (0.32: a video for the capture helper, then its run)
+            from studio import helper, video
+            try:
+                return h._send(200, (helper.upload_part if path.endswith("part") else helper.start)(os.path.join(sc.root, "videos"), body))
+            except (helper.HelperError, video.VideoError) as e:
+                raise Bad(str(e)) from None
         if path == "/api/studio/keep":
             return h._send(200, sc.keep(body.get("data"), body.get("guids"), body.get("hood")))
         if path == "/api/studio/clear":
@@ -2433,8 +2452,8 @@ def handle_post(h, path, body):
 
 # Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
 # cross-site and hostile-request checks cover them all
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/sounds/voices1.json",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]
