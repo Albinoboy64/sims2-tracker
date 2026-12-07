@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.39"
+VERSION = "0.40"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2383,6 +2383,7 @@ WHATS_NEW = [
               "Held hands in more interactions reach the other Sim, as in the slow dance and the photo booth."]],
     ["0.39", ["Your pose packs: poses and animations in your Downloads folder are in the poses list.",
               "Put it on the timeline: a pose, dance or move becomes timeline poses you can change."]],
+    ["0.40", ["Our own dances, not the game's: Floss, Macarena steps, YMCA and the Robot, as timeline poses you can change."]],
 ]
 
 

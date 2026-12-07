@@ -16,6 +16,14 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.40** (more poses and moves, from the plan):
+  - **Our own dances:** Floss, Macarena steps, YMCA and the Robot, in the dances list under "Our own (made in Studio)".
+    Each is a run of beats (`OUR_DANCES`, `ourBeats`): where the hands go, from the shoulders, chest, hips or head in
+    an adult's measurements scaled to the Sim as quick poses are; a sway of the hips with the feet kept where they
+    stand; a turn of the head. Choosing one puts its beats on the timeline from the playhead (what was in that span
+    makes way) and plays it; every beat is a timeline pose to change by hand. They're ours, made in Studio, so the
+    game doesn't have them and they only exist as Studio timelines for now.
+
 - **0.39** (more poses and moves, from the plan):
   - **Your pose packs:** every animation in the game's Downloads folder (read only, as Try on reads custom
     content) is in the poses list under "Your pose packs", labelled with its package's name. A name with an age

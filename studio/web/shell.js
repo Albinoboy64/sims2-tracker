@@ -16,7 +16,7 @@
   const Studio = window.Studio = {version: "", part: store.get("studioPart", "faces")};
   // (0.19) the Studio version these page files are; the server's own is asked for below. A test build left running while
   // it was updated serves new page files from an old program, and things such as picked videos and photos then fail.
-  const PAGE_VERSION = "0.39";
+  const PAGE_VERSION = "0.40";
 
   // ---- its styles
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "stylesheet", href: "/studio/studio.css"}));

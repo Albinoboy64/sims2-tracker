@@ -2168,7 +2168,7 @@
   }
   const moveQuery = (a, extra = "") => `/api/studio/move/${encodeURIComponent(hoodOf(a.rec))}/${a.sim.guid}.json?${a.rec.age ? "age=" + encodeURIComponent(a.rec.age) + "&" : ""}${extra}`;
   function playMove(i, key) {   // (moving through the list with the arrow keys asks only for the one it stops on)
-    clearTimeout(moveTimer);
+    clearTimeout(moveTimer);   // (0.40: one of our dances chosen a moment ago is let go too)
     const req = ++moveReq;
     moveTimer = setTimeout(() => playMoveNow(i, key, req), 250);
   }
@@ -2263,13 +2263,109 @@
     if (opened) onResize();
     toast(poses.length === 1 ? "Added a pose to the timeline." : `Added ${poses.length} poses to the timeline.`);
   }
+  // (0.40) Our own dances, not the game's: each a run of beats, every beat the hands' places (from the shoulders,
+  // chest or hips, in an adult's measurements scaled to the Sim as quick poses do: x to their right, y forward, z up),
+  // a sway of the hips (feet kept where they stand) and a turn of the head. Choosing one puts its beats on the
+  // timeline from the playhead, as timeline poses to change by hand, and plays it.
+  const OUR_DANCES = [["floss", "Floss", 0.3], ["macarena", "Macarena steps", 0.42], ["ymca", "YMCA", 0.5], ["robot", "The Robot", 0.45]];
+  function ourBeats(kind) {
+    // hand: [from ("sh" own shoulder, "C" chest, "P" hips, "H" head), x, y, z, elbow pole out, y, z (from the shoulder;
+    // "out" is away from the body on that arm's own side, so one number does for both arms)]
+    const S_ = (x, y, z, px = 0.4, py = -0.2, pz = -0.3) => ["sh", x, y, z, px, py, pz];
+    const C_ = (x, y, z, px = 0.35, py = 0.2, pz = -0.4) => ["C", x, y, z, px, py, pz];
+    const P_ = (x, y, z, px = 0.3, py = -0.3, pz = -0.3) => ["P", x, y, z, px, py, pz];
+    const H_ = (x, y, z) => ["H", x, y, z, 0.5, 0, 0.1];
+    if (kind === "floss") {   // (both arms swung to one side, one in front of the hips and one behind, the hips the other way)
+      const right = {r: P_(0.42, -0.14, -0.16), l: P_(0.18, 0.2, -0.14), hips: -0.07}, left = {r: P_(-0.18, 0.2, -0.14), l: P_(-0.42, -0.14, -0.16), hips: 0.07};
+      return [right, left, {...right, r: P_(0.42, 0.14, -0.16), l: P_(0.18, -0.2, -0.14)}, {...left, r: P_(-0.18, -0.2, -0.14), l: P_(-0.42, 0.14, -0.16)}, right, left, right, left];
+    }
+    if (kind === "macarena") {   // (one arm then the other: forward, turned over, to the other shoulder, behind the head, to the other hip, own hip, then a sway)
+      const down = {r: P_(0.24, 0.02, -0.12), l: P_(-0.24, 0.02, -0.12)}, out = s => S_(s * 0.12, 0.6, -0.05, 0.3, -0.1, -0.4);
+      const steps = [{r: out(1)}, {l: out(-1)}, {r: out(1)}, {l: out(-1)}, {r: C_(-0.14, 0.12, 0.1)}, {l: C_(0.14, 0.12, 0.1)},
+                     {r: H_(0.05, -0.1, 0.02)}, {l: H_(-0.05, -0.1, 0.02)}, {r: P_(-0.1, 0.14, -0.02)}, {l: P_(0.1, 0.14, -0.02)},
+                     {r: P_(0.14, -0.14, 0.0)}, {l: P_(-0.14, -0.14, 0.0)}];
+      let have = {...down};
+      const out2 = steps.map(st => (have = {...have, ...st, hips: 0}));
+      const last = out2.at(-1);
+      return [...out2, {...last, hips: 0.06}, {...last, hips: -0.06}, {...last, hips: 0.06}];
+    }
+    if (kind === "ymca") {   // (Y: arms up and out; M: hands on the head; C: both arms to one side; A: hands together above)
+      const Y = {r: S_(0.32, 0.05, 0.5, 0.6, 0, 0.1), l: S_(-0.32, 0.05, 0.5, 0.6, 0, 0.1)};
+      const Mm = {r: H_(0.06, 0, 0.12), l: H_(-0.06, 0, 0.12)};
+      const Cc = {r: S_(-0.05, 0.15, 0.5, 0.3, 0.2, 0.3), l: C_(-0.3, 0.2, -0.05, 0.5, 0.2, -0.3)};
+      const A = {r: H_(0.03, 0.05, 0.32), l: H_(-0.03, 0.05, 0.32)};
+      return [Y, Y, Mm, Mm, Cc, Cc, A, A];
+    }
+    // the Robot: stiff square arms, a forearm up and the other down by turns, the head snapping round
+    const up = s => S_(s * 0.18, 0.28, 0.02, 0.6, -0.1, -0.2), low = s => S_(s * 0.18, 0.3, -0.3, 0.6, -0.1, -0.4);
+    return [{r: up(1), l: low(-1), head: 25}, {r: up(1), l: low(-1), head: 25}, {r: low(1), l: up(-1), head: -25}, {r: low(1), l: up(-1), head: -25},
+            {r: up(1), l: up(-1), head: 0}, {r: up(1), l: up(-1), head: 0}, {r: low(1), l: low(-1), head: 25}, {r: low(1), l: low(-1), head: -25}];
+  }
+  function chooseOurDance(i, kind) {   // (as the game's are chosen: arrowing past one doesn't put it on the timeline)
+    clearTimeout(moveTimer);
+    const req = ++moveReq;
+    busy("");
+    moveTimer = setTimeout(() => { if (req === moveReq) ourDance(i, kind); }, 250);
+  }
+  async function ourDance(i, kind) {
+    const a = act(i), r = simRec(i), d = OUR_DANCES.find(x => x[0] === kind);
+    if (!a?.sk || !d || isPet(a) || r.locked || a.busy) return;
+    const no = msg => { toast(msg, true); sideAndTop(); };   // (the list drawn again, so the same dance can be chosen again)
+    if (seated(a)) return no("Stand them up to dance: they're seated or in a couple pose.");
+    if (copiedMoves(r).length) return no("They have a movement copied from a video, which would play instead: remove it to dance.");
+    stopPlay();
+    const beats = ourBeats(kind), step = d[2], at0 = Math.round(S.time * 100) / 100;
+    const ats = beats.map((_, j) => Math.round((at0 + j * step) * 100) / 100).filter(t => t <= 60);
+    if (ats.length < 2) return no("Move the playhead earlier so the dance fits in the 60 seconds.");
+    const end = ats.at(-1);
+    const base = M.copySk(a.sk), W0 = M.world(base), at = n => base.at[n] !== undefined ? W0[base.at[n]].t : null;
+    const P = at("pelvis"), C = at("spine2") || P, H = at("head") || C;
+    if (!P) return;
+    const k = Math.max(0.35, Math.min(1.2, (P[2] - (at("l_foot")?.[2] ?? 0)) / 1.05)), round = v => Math.round(v * 1e5) / 1e5;
+    const feet = ["l_foot", "r_foot"].map(f => [f, at(f)]);
+    const poses = beats.slice(0, ats.length).map(b => {
+      const sk = M.copySk(base);
+      if (b.hips && base.at.root_trans !== undefined) {   // (the hips sway; the feet stay where they stand)
+        sk.t[base.at.root_trans] = [sk.t[base.at.root_trans][0] + b.hips * k, sk.t[base.at.root_trans][1], sk.t[base.at.root_trans][2]];
+        for (const [f, was] of feet) if (was) M.reach(sk, ...limbOf(a, f), was);
+      }
+      const W = M.world(sk), from = {P: W[sk.at.pelvis].t, C: sk.at.spine2 !== undefined ? W[sk.at.spine2].t : W[sk.at.pelvis].t, H: sk.at.head !== undefined ? W[sk.at.head].t : W[sk.at.pelvis].t};
+      for (const sd of ["l", "r"]) {
+        const h = b[sd], sh = sk.at[sd + "_upperarm"] !== undefined ? W[sk.at[sd + "_upperarm"]].t : from.C;
+        if (!h || sk.at[sd + "_hand"] === undefined) continue;
+        const o = h[0] === "sh" ? sh : from[h[0]];
+        const out = sd === "l" ? -1 : 1;
+        M.reach(sk, ...limbOf(a, sd + "_hand"), [o[0] + h[1] * k, o[1] + h[2] * k, o[2] + h[3] * k], [sh[0] + out * h[4] * k, sh[1] + h[5] * k, sh[2] + h[6] * k]);
+      }
+      if (b.head && sk.at.head !== undefined) M.turnWorld(sk, sk.at.head, [0, 0, 1], b.head * deg);
+      limit({...a, sk});
+      return sk;
+    });
+    let why = "";
+    const done = await change(["s" + i, "bg"], () => {
+      const have = keysOf(i).filter(x => x.at < at0 - 0.05 || x.at >= end + step - 0.01);   // (what was in its span makes way for it)
+      if (have.length + poses.length > 30) { why = "A Sim can have up to 30 poses on the timeline."; return false; }
+      if (beats.some(b => b.head)) r.look = "";   // (a head turned by the dance no longer looks at anything)
+      if (S.scene.sims.reduce((t, x, j) => t + (j === i ? have.length : (x.keys || []).length), 0) + poses.length > 200) { why = "A scene can have up to 200 poses on its timeline."; return false; }
+      r.keys = [...have, ...poses.map((sk, j) => ({at: ats[j], q: sk.q.map(q => q.map(round)), t: sk.t.map(x => x.map(round)), place: {...r.place}}))].sort((x, y) => x.at - y.at);
+      if (tl().len < end + step) tl().len = LENGTHS.find(x => x >= end + step) || 60;
+    });
+    if (why) return no(why);
+    if (!done || !S.open) return sideAndTop();
+    const opened = !S.anim;
+    S.anim = true; S.time = at0; scrub(at0); timeBar(); sideAndTop();
+    if (opened) onResize();
+    toast(`${d[1]} is on the timeline as ${poses.length} poses.`);
+    playTimeline();
+  }
   function movesHtml(a, dis) {
     const list = movesOf(a);
     if (!list) return a?.sim && !isPet(a) && !isKid(a) ? `<p class="hint">Reading the game's poses, dances and moves…</p>` : "";
     if (list.error) return `<p class="hint">Couldn't list the game's poses, dances and moves: ${esc(lc(list.error).replace(/\.$/, ""))}. Try again in a moment.</p>`;
     if (!list.length) return `<p class="hint">The game has none of these for ${esc(a.sim.first || "this Sim")}.</p>`;
     const find = S.moveFind.trim().toLowerCase(), tab = S.moveTab;
-    const shown = list.filter(x => x[1] === tab && (!find || (x[2] + " " + x[3]).toLowerCase().includes(find)));
+    const ours = tab === "dances" ? OUR_DANCES.map(([k, t]) => ["ours:" + k, "dances", "Our own (made in Studio)", t]) : [];
+    const shown = [...list, ...ours].filter(x => x[1] === tab && (!find || (x[2] + " " + x[3]).toLowerCase().includes(find)));
     const groups = [...new Set(shown.map(x => x[2]))];
     const playing = S.playing?.move;
     return `<div class="sc-seg" role="group" aria-label="Poses, dances and moves">${MOVE_TABS.map(([k, t]) => `<button type="button" class="chip-btn${tab === k ? " on" : ""}" data-sc-movetab="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}</div>`
@@ -5645,7 +5741,7 @@
       if (t.dataset.scCapwho) { const id = t.dataset.scCapwho; await change(["bg"], () => { S.scene.captions = capsOf().map(c => c.id === id ? {...c, who: t.value} : c); }); return draw(); }
       if (t.dataset.scCaptext) { const id = t.dataset.scCaptext; S.capDraft = null; await change(["bg"], () => { S.scene.captions = capsOf().map(c => c.id === id ? {...c, text: capText(t.value)} : c); }); return draw(); }
       if (t.id === "scMirrorLive") { store.set("scMirrorLive", t.checked); return; }
-      if (t.id === "scMove" && t.value) return playMove(si[0], t.value);
+      if (t.id === "scMove" && t.value) return t.value.startsWith("ours:") ? chooseOurDance(si[0], t.value.slice(5)) : playMove(si[0], t.value);
       if (t.id === "scTLen" || t.id === "scTLoop" || t.id === "scTAlive") {
         await change(["bg"], () => {
           const T = tl();
