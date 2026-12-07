@@ -712,6 +712,25 @@ class SceneFiles(TempCase):
         with self.assertRaises(studio.Bad):
             studio.check_scene(sc)
 
+    def test_a_photo_sims_hairstyle(self):
+        """(0.48) a photo Sim keeps a hairstyle by its key (older ones have none); hairstyles' outlines are cells a
+        mesh covers front on, asked for with a checked box and range."""
+        good = {"name": "Dolma", "sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
+        self.assertEqual(self.sc.photo_sim(self.sc.save_photo_sim(good)["id"])["style"], "")
+        got = self.sc.photo_sim(self.sc.save_photo_sim(dict(good, style="2c17b74a:0d1af19e", sname="afhairlong_black"))["id"])
+        self.assertEqual((got["style"], got["sname"]), ("2c17b74a:0d1af19e", "afhairlong_black"))
+        for bad in (dict(good, style="../x"), dict(good, style="2c17b74a"), dict(good, sname=7)):
+            with self.subTest(bad=str(bad)[-40:]):
+                with self.assertRaises(studio.Bad):
+                    self.sc.save_photo_sim(bad)
+        # one triangle over the grid's top-left quarter (x across, z up: the top row is the highest z)
+        bits = studio.hair_outline([(0, 0, 1), (0.5, 0, 1), (0, 0, 0.5)], [(0, 1, 2)], (0, 1, 0, 1), grid=8)
+        cells = [(i // 8, i % 8) for i in range(64) if bits[i >> 3] >> (i & 7) & 1]
+        self.assertIn((0, 0), cells)
+        self.assertTrue(all(r < 4 and c < 4 for r, c in cells), cells)
+        self.assertEqual(len(studio.hair_outline([], [], (0, 1, 0, 1))), studio.HAIR_GRID ** 2 // 8)
+        self.assertEqual(studio.hair_outline([(0, 0, 0)] * 3, [(0, 1, 2)], (1, 1, 0, 1), grid=8), bytes(8))   # (an empty box)
+
     def test_photo_fit_finds_the_sliders(self):
         # a made-up face basis: three sliders' point moves; the fit gets back the amounts that made a face's moves,
         # each held within -1..1; sliders that aren't fitted (fat) are left out
@@ -1163,6 +1182,15 @@ class StudioRoutes(TempCase):
         self.assertEqual(kept["label"], "Potted plant")   # (face3d's own copy unchanged)
         self.assertIsNone(studio.held_stage(g, "guitar"))   # (not in this game)
         self.assertIsNone(studio.held_stage(g, "sword"))
+
+    def test_hairstyle_outlines_through_the_route(self):
+        """(0.48) a bad box, range, age or sex is refused; before the game's files are read, it says so."""
+        for q in ("age=Adult&sex=x&box=0,1,0,1", "age=Adult&sex=f&box=0,1,0", "age=Adult&sex=f&box=0,1,0,nan", "age=Adult&sex=f&box=0,1,0,1&n=500",
+                  "age=Baby&sex=f&box=0,1,0,1", "age=Adult&sex=f&box=0,1,0,1&from=-1", "age=Adult&sex=f&box=a,b,c,d", "age=Adult&sex=f&box=0,1,0,1"):
+            with self.subTest(q=q):
+                code, r = self.req("GET", "/api/studio/photo/hairs.json?" + q)
+                self.assertIn(code, (200, 400))
+                self.assertTrue(code == 400 or "error" in r, r)
 
     def test_your_pose_packs(self):
         """(0.39) Downloads' animations: a name with an age letter is offered by age as the game's are, one without

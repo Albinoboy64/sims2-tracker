@@ -16,6 +16,20 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.48** (from the plan: photo Sims, closest looks): **the closest hairstyle to the photo.** A Sim from a photo has
+  Hairstyle (The game's choice, or one chosen) and Find the closest to the photo. MediaPipe's multiclass selfie
+  segmenter (16 MB, Apache 2.0, vendored and pinned as the other models: `selfie_multiclass_256x256.tflite`) finds
+  the photo's hair; the photo is laid on the game's plain head by the face points (a turn, size and shift, least
+  squares) and its hair read into a 64 x 64 grid over the head's picture. The tracker draws each hairstyle's outline
+  on the same head, front on, from its mesh alone (`hair_outlines`, `/api/studio/photo/hairs.json`, 40 at a time,
+  each worked out once per reading of the install: about 5 seconds for an adult woman's 267 here). They're scored by
+  overlap, counting only cells inside the photo (hair cut off by its edge doesn't count against a long style); a
+  style's colours are one choice, in the photo Sim's Hair colour (changing Hair colour moves it to that colour if the
+  style comes in it). The five nearest are offered, the closest put on; the face preview now draws the hair. Kept with
+  the photo Sim (`style`, `sname`) and worn in Scene at any age the style is made for (else the game's). Ours, a guide:
+  the outline only, not the hair's texture or curl. Tried on the owner's own test photo (long dark hair: Long,
+  Fuzzy long, Rockabilly, Dreads, Long parted). Shared code unchanged.
+
 - **0.47** (from the plan: sound and look-at leftovers): **music for the whole scene**, and **the video kept with the
   scene**.
   - Music: with nothing selected, the Scene settings have Music (Choose music…: the sound picker, opening on the
@@ -803,7 +817,8 @@ once they exist.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) is a fixed per-bone share table whose values
   need reading from the running game (see 0.47).
 - A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one front photo only (no
-  side photo yet); glasses, beards and make-up aren't read. An elder's face is drawn on the adult head with elder
+  side photo yet); glasses, beards and make-up aren't read. The closest hairstyle (0.48) goes by outline only and is
+  looked for among adult styles; clothes aren't matched yet. An elder's face is drawn on the adult head with elder
   skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game.
 - Movement from a video: depth comes from one camera, so a limb pointing straight at it can still be placed a little
   short or on the wrong side (the capture helper is the fix). Someone half out of the picture at the edge is followed

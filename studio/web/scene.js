@@ -2835,7 +2835,10 @@
   // differs from it. Colours are read from the photo and can be changed. Nothing is written to the game.
   const PH = {lm: null, lmP: null, maps: new Map(), sims: null};
   const faceModelOnce = () => (PH.lmP ||= faceModel().then(m => (PH.lm = m), e => { PH.lmP = null; throw e; }));   // (one, however many ask at once)
-  function faceModelClose() { try { PH.lm?.close(); } catch {} PH.lm = null; PH.lmP = null; }
+  function faceModelClose() {
+    try { PH.lm?.close(); } catch {} PH.lm = null; PH.lmP = null;
+    const sp = segP; segP = null; sp?.then(m => { try { m.close(); } catch {} }, () => {});   // (0.48: the hair segmenter too)
+  }
   const TONES = [[1, "Light"], [2, "Medium"], [3, "Tan"], [4, "Dark"]];
   const EYES = [["dkbrown", "Dark brown"], ["dkblue", "Dark blue"], ["ltblue", "Light blue"], ["green", "Green"], ["gray", "Grey"]];
   const HAIRS = [["black", "Black"], ["brown", "Brown"], ["blond", "Blond"], ["red", "Red"]];
@@ -2933,15 +2936,121 @@
         D[4 * o] = r * lit; D[4 * o + 1] = gg * lit; D[4 * o + 2] = bb * lit;
       }
     }
+    if (opts.hair && entry.hair?.mesh) {   // (0.48: the hair over the head, its see-through parts left out)
+      for (const hp of [{mesh: entry.hair.mesh, tex: entry.hair.tex}, ...(entry.hair.more || [])]) {
+        const m = hp.mesh, HP = b64(m.pos, Float32Array), HU = b64(m.uv, Float32Array), HT = b64(m.tri, m.tri32 ? Uint32Array : Uint16Array), HN = m.nor ? b64(m.nor, Float32Array) : null;
+        const ids = (Array.isArray(hp.tex) ? hp.tex : [hp.tex]).filter(Boolean), ims = (await Promise.all(ids.map(f3dTex))).filter(Boolean);
+        const ht = ims.length ? (ims.length > 1 ? f3dLayers(ims) : ims[ims.length - 1]) : null;
+        const hx = v => size / 2 + flip * (HP[3 * v] - cx) * S, hy = v => size / 2 - (HP[3 * v + 2] - cy) * S, hz = v => flip * HP[3 * v + 1];
+        for (let t = 0; t < HT.length; t += 3) {
+          const a = HT[t], b = HT[t + 1], c = HT[t + 2], ax = hx(a), ay = hy(a), bx = hx(b), by = hy(b), qx = hx(c), qy = hy(c);
+          const area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax);
+          if (Math.abs(area) < 1e-6) continue;
+          const za = hz(a), zb2 = hz(b), zc = hz(c);
+          const lx = Math.max(0, Math.floor(Math.min(ax, bx, qx))), mx = Math.min(size - 1, Math.ceil(Math.max(ax, bx, qx)));
+          const ly = Math.max(0, Math.floor(Math.min(ay, by, qy))), my = Math.min(size - 1, Math.ceil(Math.max(ay, by, qy)));
+          for (let y = ly; y <= my; y++) for (let x = lx; x <= mx; x++) {
+            const px = x + 0.5, py = y + 0.5;
+            const w0 = ((bx - px) * (qy - py) - (by - py) * (qx - px)) / area, w1 = ((qx - px) * (ay - py) - (qy - py) * (ax - px)) / area, w2 = 1 - w0 - w1;
+            if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+            const z = w0 * za + w1 * zb2 + w2 * zc, o = y * size + x;
+            if (z <= zb[o] - 0.002) continue;
+            let r = 90, gg = 60, bb = 40;
+            if (ht) {
+              const u = w0 * HU[2 * a] + w1 * HU[2 * b] + w2 * HU[2 * c], vv = w0 * HU[2 * a + 1] + w1 * HU[2 * b + 1] + w2 * HU[2 * c + 1];
+              const tx = Math.max(0, Math.min(ht.w - 1, Math.floor(u * ht.w))), ty = Math.max(0, Math.min(ht.h - 1, Math.floor((opts.vflip ? 1 - vv : vv) * ht.h))), ti = 4 * (ty * ht.w + tx);
+              if (ht.rgba[ti + 3] < 128) continue;
+              r = ht.rgba[ti]; gg = ht.rgba[ti + 1]; bb = ht.rgba[ti + 2];
+            }
+            zb[o] = z;
+            const lit = HN ? 0.55 + 0.45 * Math.max(0, flip * (w0 * HN[3 * a + 1] + w1 * HN[3 * b + 1] + w2 * HN[3 * c + 1])) : 1;
+            D[4 * o] = r * lit; D[4 * o + 1] = gg * lit; D[4 * o + 2] = bb * lit;
+          }
+        }
+      }
+    }
     g.putImageData(im, 0, 0);
     const seen = new Uint8Array(n);
     for (let v = 0; v < n; v++) {
       const x = Math.round(sx[v] - 0.5), y = Math.round(sy[v] - 0.5);
       if (x >= 0 && y >= 0 && x < size && y < size && sz[v] >= zb[y * size + x] - 0.004) seen[v] = 1;
     }
-    return {cv, sx, sy, sz, seen, S, flip, n};
+    return {cv, sx, sy, sz, seen, S, flip, n, cx, cy};
   }
   const PH_SIZE = 512;
+  // ---- (0.48) the closest hairstyles to a photo. MediaPipe's multiclass selfie segmenter (Apache 2.0, vendored and
+  // pinned as the other models) finds the photo's hair; the photo is laid on the game's plain head by the face points
+  // (a turn, size and shift, least squares) and the hair read into a 64 x 64 grid over the head's picture; each
+  // hairstyle's outline on the same head comes from the tracker (hair_outlines). Scored by overlap (cells inside the
+  // photo only, so hair cut off by its edge doesn't count against a long style). Ours, a guide: the player chooses.
+  const HAIR_GRID = 64;
+  let segP = null;
+  const segModel = () => (segP ||= (async () => {
+    const {ImageSegmenter} = await import("/studio/mp/vision_bundle.mjs");
+    return ImageSegmenter.createFromOptions({wasmLoaderPath: "/studio/mp/vision_wasm_internal.js", wasmBinaryPath: "/studio/mp/vision_wasm_internal.wasm"},
+      {baseOptions: {modelAssetPath: "/studio/mp/selfie_multiclass_256x256.tflite", delegate: "CPU"}, runningMode: "IMAGE", outputCategoryMask: true, outputConfidenceMasks: false});
+  })().catch(e => { segP = null; throw e; }));
+  // photo points P onto picture points R: [c, s, tx, ty] with R = [[c, -s], [s, c]] P + t
+  function laySimilar(P, R) {
+    const n = P.length, mp = [0, 1].map(i => P.reduce((t, p) => t + p[i], 0) / n), mr = [0, 1].map(i => R.reduce((t, p) => t + p[i], 0) / n);
+    let a = 0, b = 0, d = 0;
+    for (let k = 0; k < n; k++) { const px = P[k][0] - mp[0], py = P[k][1] - mp[1], rx = R[k][0] - mr[0], ry = R[k][1] - mr[1]; a += px * rx + py * ry; b += px * ry - py * rx; d += px * px + py * py; }
+    const c = d ? a / d : 1, s = d ? b / d : 0;
+    return [c, s, mr[0] - (c * mp[0] - s * mp[1]), mr[1] - (s * mp[0] + c * mp[1])];
+  }
+  // the photo's hair as the grid over the plain head's picture: {hair, known} (one byte a cell)
+  async function photoHair(src, L, map) {
+    const seg = await segModel(), res = seg.segment(src), mk = res.categoryMask;
+    try {
+      const W = mk.width, H = mk.height, cls = mk.getAsUint8Array();
+      const P = [], R = [];
+      for (let k = 0; k < Math.min(468, L.length, map.L.length); k++) { P.push([L[k].x * src.width, L[k].y * src.height]); R.push([map.L[k][0], map.L[k][1]]); }
+      const [c, s, tx, ty] = laySimilar(P, R), q = c * c + s * s || 1;
+      const G = HAIR_GRID, cell = PH_SIZE / G, hair = new Uint8Array(G * G), known = new Uint8Array(G * G);
+      for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+        const rx = (x + 0.5) * cell - tx, ry = (y + 0.5) * cell - ty;
+        const px = (c * rx + s * ry) / q, py = (-s * rx + c * ry) / q;   // (back into the photo)
+        if (px < 0 || py < 0 || px >= src.width || py >= src.height) continue;
+        const mx = Math.min(W - 1, Math.floor(px * W / src.width)), my = Math.min(H - 1, Math.floor(py * H / src.height));
+        known[y * G + x] = 1; hair[y * G + x] = cls[my * W + mx] === 1 ? 1 : 0;   // (class 1: hair)
+      }
+      return {hair, known};
+    } finally { mk?.close?.(); res?.close?.(); }
+  }
+  // the hairstyles a Sim of this sex can wear, best first: [[key, name, file, score 0-1, colours], ...] (say: how far,
+  // 0-100). One a style: its colours (the same outline) are grouped, as [[key, name, file], ...]
+  const hairIn = (list, colour) => list.find(([, nm]) => new RegExp(`(?:_|[^a-z])${colour}${colour === "blond" ? "e?" : ""}$`, "i").test(nm)) || list[0];
+  async function closestHair(ph, map, say) {
+    const ours = await photoHair(ph.src, ph.L, map), G = HAIR_GRID, half = PH_SIZE / 2 / map.S;
+    const box = [map.cx - half, map.cx + half, map.cy - half, map.cy + half].map(v => Math.round(v * 1e4) / 1e4).join(",");
+    const all = [];
+    let from = 0, total = 1;
+    while (from < total) {
+      const got = await api(`/api/studio/photo/hairs.json?hood=${encodeURIComponent(S.scene.hood)}&age=Adult&sex=${ph.spec.sex}&box=${box}&from=${from}&n=40`);
+      if (got?.error) throw new Error(got.error);
+      total = got.total || 0; from += 40; all.push(...got.items);
+      say?.(Math.round(100 * Math.min(from, total) / Math.max(1, total)));
+      if (!(got.items || []).length) break;
+    }
+    const out = [], groups = new Map();
+    for (const [key, name, file, b] of all) {
+      if (!b) continue;
+      const same = groups.get(b + "|" + file);
+      if (same) { same.push([key, name, file]); continue; }
+      const colours = [[key, name, file]]; groups.set(b + "|" + file, colours);
+      const bits = Uint8Array.from(atob(b), ch => ch.charCodeAt(0));
+      let both = 0, any = 0;
+      for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+        const i = y * G + x, j = y * G + (map.flip < 0 ? G - 1 - x : x);   // (the head drawn from behind: mirrored)
+        if (!ours.known[i]) continue;
+        const h = (bits[j >> 3] >> (j & 7)) & 1, p = ours.hair[i];
+        if (h && p) both++;
+        if (h || p) any++;
+      }
+      out.push([key, name, file, any ? both / any : 0, colours]);
+    }
+    return out.sort((a, b) => b[3] - a[3]).map(x => { const [k, nm, f] = hairIn(x[4], ph.spec.hair); return [k, nm, f, x[3], x[4]]; });
+  }
   // which head point each of MediaPipe's face points sits on, for one sex (worked out once per visit)
   async function headMap(sex) {
     if (PH.maps.has(sex)) return PH.maps.get(sex);
@@ -2964,7 +3073,7 @@
         }
         vert[k] = best;
       }
-      const map = {L: L.map(p => [p.x * PH_SIZE, p.y * PH_SIZE, p.z * PH_SIZE]), vert, S: h.S, flip: h.flip, opts};
+      const map = {L: L.map(p => [p.x * PH_SIZE, p.y * PH_SIZE, p.z * PH_SIZE]), vert, S: h.S, flip: h.flip, opts, cx: h.cx, cy: h.cy};
       PH.maps.set(sex, map);
       return map;
     }
@@ -3086,19 +3195,29 @@
           const got = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify(ph.spec))}`);
           if (got?.error) throw new Error(got.error);
           const map = PH.maps.get(ph.spec.sex) || {opts: {}};
-          const h = await drawHead(got.face, 360, map.opts);
+          const h = await drawHead(got.face, 360, {...map.opts, hair: true});
           if (n !== ph.n || !box.isConnected) return;
           simCv.width = simCv.height = 360; simCv.getContext("2d").drawImage(h.cv, 0, 0);
         } catch (e) { if (n === ph.n) prog.textContent = `Couldn't draw the face: ${lc(String(e.message || "the tracker didn't answer")).replace(/\.$/, "")}. Try again.`; }
       };
       let showT = 0;
       const later = () => { clearTimeout(showT); showT = setTimeout(show, 250); };
+      // (0.48) their hairstyle: the game's choice, or one of the closest to the photo (once looked for)
+      const hairStyleHtml = sp => {
+        const list = [...(ph.styles || [])];
+        if (sp.style && !list.some(x => x[0] === sp.style)) list.unshift([sp.style, sp.sname || "Chosen before", "", -1]);
+        return `<div class="sc-mvrow">` + field("Hairstyle", `<select id="scPhStyle"><option value="">The game's choice</option>`
+            + list.map(([k, nm, file, sc]) => `<option value="${esc(k)}"${k === sp.style ? " selected" : ""}>${esc(wearName(nm))}${file ? " (Downloads)" : ""}${sc >= 0 ? `: ${Math.round(sc * 100)}% alike` : ""}</option>`).join("") + `</select>`)
+          + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhStyleFind"${ph.finding ? " disabled" : ""}>${ph.styles ? "Look again" : "Find the closest to the photo"}</button></div>` : "")
+          + `</div>`;
+      };
       const settings = () => {
         const sp = ph.spec, opt = (list, v) => list.map(([k, t]) => `<option value="${k}"${k === v ? " selected" : ""}>${t}</option>`).join("");
         const grp = store.get("scPhGroup", "nose"), names = Object.keys(S.photoSliders || {});
         set.innerHTML = field("Name", `<input type="text" id="scPhName" maxlength="60" value="${esc(sp.name)}">`)
           + `<div class="sc-mvrow">${field("Skin", `<select id="scPhTone">${opt(TONES, sp.tone)}</select>`)}${field("Eyes", `<select id="scPhEye">${opt(EYES, sp.eye)}</select>`)}`
           + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hair)}</select>`)}${field("Brows", `<select id="scPhBrow">${opt(BROWS, sp.brow)}</select>`)}</div>`
+          + hairStyleHtml(sp)
           + (ph.L ? field("How closely to follow the photo", `<input type="range" id="scPhStrength" min="50" max="200" step="10" value="${Math.round(ph.strength * 100)}">`) : "")
           + `<div class="sc-seg" role="group" aria-label="Face sliders">${SLIDER_GROUPS.map(([k, t]) => `<button type="button" class="chip-btn${k === grp ? " on" : ""}" data-ph-grp="${k}" aria-pressed="${k === grp}">${t}</button>`).join("")}</div>`
           + `<div class="sc-phsliders">${names.filter(n => (SLIDER_GROUPS.find(g => g[0] === grp)?.[2] || /x^/).test(n.replace(/^uumod/, ""))).map(n =>
@@ -3138,7 +3257,8 @@
           ph.L = ph.faces[ph.pick].L;
           drawFaces();
           const sex = box.querySelector("#scPhSex")?.value || "f", col = photoColours(ph.src, ph.L);
-          ph.spec = {name: ph.spec?.name || ph.raw || "A photo Sim", sex, fit: {}, tone: col.tone, eye: col.eye, brow: "combed", hair: col.hair};
+          ph.spec = {name: ph.spec?.name || ph.raw || "A photo Sim", sex, fit: {}, tone: col.tone, eye: col.eye, brow: "combed", hair: col.hair, style: "", sname: ""};
+          ph.styles = null;
           prog.textContent = "Fitting the game's face sliders…";
           await fitNow(n);
           if (n !== ph.run) return;
@@ -3193,13 +3313,34 @@
         if (t.id === "scPhName") sp.name = t.value.trim().slice(0, 60) || "A photo Sim";
         if (t.id === "scPhTone") { sp.tone = +t.value; show(); }
         if (t.id === "scPhEye") { sp.eye = t.value; show(); }
-        if (t.id === "scPhHair") { sp.hair = t.value; show(); }
+        if (t.id === "scPhHair") {
+          sp.hair = t.value;
+          const at = (ph.styles || []).findIndex(x => x[0] === sp.style || x[4]?.some(c => c[0] === sp.style));   // (0.48: the style in that colour, if it comes in it)
+          if (at >= 0) { const x = ph.styles[at], [k, nm, f] = hairIn(x[4], sp.hair); ph.styles[at] = [k, nm, f, x[3], x[4]]; sp.style = k; sp.sname = nm.slice(0, 120); settings(); }
+          show();
+        }
         if (t.id === "scPhBrow") { sp.brow = t.value; show(); }
+        if (t.id === "scPhStyle") { const x = [...(ph.styles || [])].find(s => s[0] === t.value); sp.style = t.value; sp.sname = t.value ? (x ? x[1].slice(0, 120) : sp.sname || "") : ""; show(); }
         if (t.id === "scPhStrength") { ph.strength = +t.value / 100; const n = ++ph.run; prog.textContent = "Fitting the game's face sliders…"; try { await fitNow(n); if (n !== ph.run) return; prog.textContent = "Done."; settings(); show(); } catch (er) { if (n === ph.run) prog.textContent = `Couldn't fit the face: ${why(er)}. Try again.`; } }
       });
       set.addEventListener("click", async e => {
         const g = e.target.closest("[data-ph-grp]");
         if (g) { store.set("scPhGroup", g.dataset.phGrp); settings(); return; }
+        if (e.target.closest("#scPhStyleFind") && ph.L && !ph.finding) {   // (0.48)
+          ph.finding = true; settings();
+          const src = ph.src, L = ph.L, still = () => ph.src === src && ph.L === L && box.isConnected;   // (the photo and face as they were: a slider moved meanwhile doesn't matter)
+          try {
+            const map = await headMap(ph.spec.sex);
+            prog.textContent = "Finding the hair in the photo…";
+            const got = await closestHair(ph, map, pct => { if (still()) prog.textContent = `Comparing the hairstyles: ${pct}%`; });
+            if (!still()) return;
+            ph.styles = got.slice(0, 5);
+            if (ph.styles.length) { ph.spec.style = ph.styles[0][0]; ph.spec.sname = ph.styles[0][1].slice(0, 120); show(); }
+            prog.textContent = ph.styles.length ? "The closest is on them; the others are under Hairstyle." : "Couldn't find a hairstyle to compare: none could be read. Try again.";
+          } catch (er) { if (still()) prog.textContent = `Couldn't find the closest hairstyles: ${why(er, "the photo model didn't start")}. Try again.`; console.warn("hairstyles:", er); }
+          finally { ph.finding = false; if (box.isConnected) settings(); }
+          return;
+        }
         if (e.target.closest("#scPhDel")) {
           let got;
           try { got = await api("/api/studio/photosim/delete", {id: ph.id}); } catch (er) { return toast(`Couldn't remove them: ${why(er)}. Try again.`, true); }
@@ -3216,7 +3357,7 @@
           const sp = ph.spec;
           sp.name = (box.querySelector("#scPhName")?.value || sp.name).trim().slice(0, 60) || "A photo Sim";
           let got;
-          try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair}, id: ph.id}); }
+          try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, style: sp.style || "", sname: sp.sname || ""}, id: ph.id}); }
           catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
           await photoSims(true); closeDialog();
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again)

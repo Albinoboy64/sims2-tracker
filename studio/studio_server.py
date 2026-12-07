@@ -15,6 +15,7 @@ It never reads or writes saves or game files.
 import base64
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -25,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.47"
+VERSION = "0.48"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -39,7 +40,7 @@ MP = os.path.join(HERE, "vendor", "mediapipe")
 MP_FILES = {"vision_bundle.mjs": "text/javascript; charset=utf-8", "vision_wasm_internal.js": "text/javascript; charset=utf-8",
             "vision_wasm_internal.wasm": "application/wasm", "pose_landmarker_full.task": "application/octet-stream",
             "face_landmarker.task": "application/octet-stream", "hand_landmarker.task": "application/octet-stream",
-            "pose_landmarker_heavy.task": "application/octet-stream"}
+            "pose_landmarker_heavy.task": "application/octet-stream", "selfie_multiclass_256x256.tflite": "application/octet-stream"}
 WORKER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; base-uri 'none'"
 # (0.25) each file's SHA-256 as it was checked when added: a changed file is never served (as sound.py's SPEEX_SHA256)
 MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db4019cc4d0430db7a9b5",
@@ -48,7 +49,9 @@ MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db
              "pose_landmarker_full.task": "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1",
              "face_landmarker.task": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
              "hand_landmarker.task": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",   # (0.26, float16)
-             "pose_landmarker_heavy.task": "64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b"}   # (0.26, float16; MD5 matched Google's)
+             "pose_landmarker_heavy.task": "64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b",   # (0.26, float16; MD5 matched Google's)
+             "selfie_multiclass_256x256.tflite": "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0"}   # (0.48: hair, skin and clothes in a photo; float32)
+log = logging.getLogger("tracker")   # (0.48: the tracker's own log)
 _mp_ok = {}   # (name: (size, mtime) last found to match, so a file is hashed once, not on every request)
 
 
@@ -2698,6 +2701,7 @@ WHATS_NEW = [
     ["0.46", ["A Sim can hold something: a phone, a rose, a bouquet, a guitar and more of the game's own, in either hand. It's on the Pose tab, under Holding."]],
     ["0.47", ["Music for the whole scene: the game's music or your own, under everyone's sounds, with its own volume. It's in the Scene settings when nothing is selected.",
               "The video a movement was copied from is kept with the scene, so it plays beside the Sim again next time."]],
+    ["0.48", ["A Sim from a photo can have the hairstyle closest to the photo's: Find the closest to the photo compares every installed hairstyle, your Downloads' too, and offers the five nearest."]],
 ]
 
 
@@ -2717,7 +2721,7 @@ NOT_FITTED = ("uumodfat", "uumodteethonly", "uumodeyelashbigsmall", "uumodpincho
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "made", "id"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "style", "sname", "made", "id"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 80 or any(not isinstance(k, str) or not re.fullmatch(SLIDER, k) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -2726,7 +2730,8 @@ def _photo_spec(v):
         raise Bad("that photo Sim isn't what the Studio writes")
     name = re.sub(r"[\x00-\x1f\x7f]+", " ", v.get("name") if isinstance(v.get("name"), str) else "").strip()[:60]
     return {"name": name or "A photo Sim", "sex": v["sex"], "fit": {k: round(_num(x, -1, 1), 4) for k, x in fit.items()},
-            "tone": v["tone"], "eye": v["eye"], "brow": v["brow"], "hair": v["hair"]}
+            "tone": v["tone"], "eye": v["eye"], "brow": v["brow"], "hair": v["hair"],
+            "style": _text(v.get("style"), 17, WEAR_KEY), "sname": _text(v.get("sname"), 120)}   # (0.48: a hairstyle of the game's or Downloads', by its key)
 
 
 def _photo_names(spec, age):
@@ -2866,6 +2871,70 @@ def wardrobe(planner, age, sex, kind, downloads=None):
     for x in out:   # (the same part in several packs: listed once, from the first)
         once.setdefault((x[1], x[2]), x)
     return sorted(once.values(), key=lambda x: (not x[2], x[1]))   # (custom content first)
+
+
+HAIR_GRID = 64   # (0.48) a hairstyle's outline, front on, as 64 x 64 cells
+
+
+def hair_outline(V, T, box, grid=HAIR_GRID):
+    """Which cells of a grid laid over box (x0, x1, z0, z1, in the head's own space: x across, z up; row 0 at the
+    top, column 0 at x0) the mesh covers seen front on, as bytes (a bit a cell, row by row)."""
+    x0, x1, z0, z1 = box
+    cw, ch = (x1 - x0) / grid, (z1 - z0) / grid
+    if cw <= 0 or ch <= 0:
+        return bytes(grid * grid // 8)
+    on = bytearray(grid * grid // 8)
+    P = [((v[0] - x0) / cw, (z1 - v[2]) / ch) for v in V]
+    for t in T:
+        (ax, ay), (bx, by), (qx, qy) = P[t[0]], P[t[1]], P[t[2]]
+        area = (bx - ax) * (qy - ay) - (by - ay) * (qx - ax)
+        if abs(area) < 1e-9:
+            continue
+        lx, hx = max(0, int(min(ax, bx, qx))), min(grid - 1, int(max(ax, bx, qx)))
+        ly, hy = max(0, int(min(ay, by, qy))), min(grid - 1, int(max(ay, by, qy)))
+        for y in range(ly, hy + 1):
+            py = y + 0.5
+            for x in range(lx, hx + 1):
+                px = x + 0.5
+                w0 = ((bx - px) * (qy - py) - (by - py) * (qx - px)) / area
+                w1 = ((qx - px) * (ay - py) - (qy - py) * (ax - px)) / area
+                if w0 >= 0 and w1 >= 0 and w0 + w1 <= 1:
+                    i = y * grid + x
+                    on[i >> 3] |= 1 << (i & 7)
+    return bytes(on)
+
+
+def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None):
+    """(0.48) {"total", "items": [[key, name, file, outline (base64 of hair_outline, "" if it can't be read)], ...]}
+    for the hairstyles a Sim of this age and sex can wear (wardrobe's, custom content first), count of them from
+    start; each worked out once (meshes only, no textures). downloads: that game folder's Downloads, readied first, as
+    the wardrobe route does (the cache goes with each reading of the install)."""
+    box = tuple(round(float(b), 4) for b in box)
+    out = []
+    with planner.__dict__.setdefault("_work", threading.Lock()):
+        if downloads:
+            planner.install.ready(downloads)
+        items = wardrobe(planner, age, sex, "hair", downloads)
+        cache = _cache(planner).setdefault("_hair_outlines", {})
+        if cache.get("idx") is not planner.install.idx:
+            cache.clear(); cache["idx"] = planner.install.idx
+        for key, name, file in items[start:start + count]:
+            got = cache.get((key, box))
+            if got is None:
+                got = ""
+                try:
+                    mname = planner._hair_materials(key)[0]
+                    hm = planner._mesh(mname[:-len("_tslocator_gmdc")]) if mname else None
+                    if hm and hm.v and hm.t:
+                        got = base64.b64encode(hair_outline(hm.v, hm.t, box)).decode()
+                except Exception as e:  # noqa: BLE001 - one odd custom hair shouldn't stop the rest
+                    log.info("Studio: the outline of hairstyle %s couldn't be made: %s", key, e)
+                    got = ""
+                if len(cache) > 4000:
+                    cache.clear(); cache["idx"] = planner.install.idx
+                cache[(key, box)] = got
+            out.append([key, name, file, got])
+    return {"total": len(items), "items": out}
 
 
 def wear_on(planner, game, out, age, sex, stance, outfit=None, hair=None, tone=None, skin_guid=""):
@@ -3086,6 +3155,13 @@ def handle_get(h, path, qs):
             try:
                 wear, whair = _wear_args(qs)
                 out = photo_face(planner, game, spec, qs.get("outfit", ["everyday"])[0], oseed, stance, age, whole=qs.get("view", [""])[0] != "face")
+                if spec.get("style") and not whair:   # (0.48: their own hairstyle; one not made for this age, or gone, leaves the game's)
+                    try:
+                        out = wear_on(planner, game, out, age, spec["sex"], stance, None, spec["style"], tone=spec["tone"])
+                    except Bad:
+                        pass   # (not made for this age, or no longer installed)
+                    except Exception as e:  # noqa: BLE001 - an odd custom content file shouldn't stop the Sim being drawn
+                        log.info("Studio: a photo Sim's hairstyle couldn't be put on: %s", e)
                 if wear or whair:
                     try:
                         out = wear_on(planner, game, out, age, spec["sex"], stance, wear, whair, tone=spec["tone"])
@@ -3147,6 +3223,23 @@ def handle_get(h, path, qs):
         if path == "/api/studio/room":
             got = room_stage(h._get_planner(), qs.get("floor", [""])[0], qs.get("wall", [""])[0])
             return h._send(200, got or {"error": "The tracker couldn't read that floor or wall from the game."})
+        if path == "/api/studio/photo/hairs.json":   # (0.48: hairstyles' outlines, for the closest to a photo)
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            age, sex = AGES.get(qs.get("age", ["Adult"])[0] or "Adult"), qs.get("sex", [""])[0]
+            try:
+                box = [float(x) for x in qs.get("box", [""])[0].split(",")]
+                start, count = int(qs.get("from", ["0"])[0]), int(qs.get("n", ["40"])[0])
+            except ValueError:
+                raise Bad("bad request") from None
+            if age is None or sex not in ("f", "m") or len(box) != 4 or not all(math.isfinite(b) and abs(b) < 10 for b in box) \
+                    or not 0 <= start < 100000 or not 1 <= count <= 80:
+                raise Bad("bad request")
+            game = _game_of(h, qs.get("hood", [""])[0])
+            if not game:
+                return h._send(404, {"error": "no such neighbourhood"})
+            return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads")))
         if path == "/api/studio/held.json":   # (0.46: things a Sim holds)
             planner, key = h._get_planner(), qs.get("item", [""])[0]
             if not key:
@@ -3259,5 +3352,5 @@ def handle_post(h, path, body):
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
-              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json"]
+              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]
