@@ -349,6 +349,41 @@
       await closeScene();
     });
 
+    await check("Studio: Smooth and fix: under the floor, a turn-around, a spike and a still stretch", async () => {
+      await Studio.scene({guids: [sim("Arthur").guid]});
+      await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 1, "Arthur in the scene");
+      // (a small body of our own, as the page checks have no game models: hips 1 m up, legs, toes 1.6 cm up, back, head, arms)
+      const bones = [["pelvis", -1, [0, 0, 1]], ["l_thigh", 0, [-0.08, 0, -0.05]], ["l_calf", 1, [0, 0, -0.45]], ["l_foot", 2, [0, 0, -0.43]], ["l_toe", 3, [0, 0.12, -0.054]],
+                     ["r_thigh", 0, [0.08, 0, -0.05]], ["r_calf", 5, [0, 0, -0.45]], ["r_foot", 6, [0, 0, -0.43]], ["r_toe", 7, [0, 0.12, -0.054]],
+                     ["spine1", 0, [0, 0, 0.15]], ["spine2", 9, [0, 0, 0.15]], ["head", 10, [0, 0, 0.3]],
+                     ["l_upperarm", 10, [-0.18, 0, 0.1]], ["l_forearm", 12, [0, 0, -0.28]], ["l_hand", 13, [0, 0, -0.26]],
+                     ["r_upperarm", 10, [0.18, 0, 0.1]], ["r_forearm", 15, [0, 0, -0.28]], ["r_hand", 16, [0, 0, -0.26]]];
+      const sk = {names: bones.map(b => b[0]), at: Object.fromEntries(bones.map((b, i) => [b[0], i])), parent: bones.map(b => b[1]), t: bones.map(b => b[2]), q: bones.map(() => [0, 0, 0, 1])};
+      const a = {sk, start0: sk}, base = sk, names = sk.names;
+      const n = 40, B = names.length, q = [];
+      let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+      for (let f = 0; f < n; f++) names.forEach(nm => { const r = base.q[base.at[nm]], w = [r[0] + 0.004 * rnd(), r[1] + 0.004 * rnd(), r[2] + 0.004 * rnd(), r[3]], l = Math.hypot(...w); q.push(...w.map(c => Math.round(c / l * 1e4))); });
+      const m0 = {fps: 15, bones: names, q, at: 0, name: "Page check",
+                  lift: Array.from({length: n}, (_, f) => f === 20 ? 300 : -30),   // (3 cm under the floor, a spike up at 20)
+                  turn: Array.from({length: n}, (_, f) => f >= 10 && f < 13 ? 3142 : 0),   // (the hips seemed to swap sides for three frames)
+                  x: Array(n).fill(0), y: Array(n).fill(0)};
+      const was = JSON.stringify(m0), before = StudioScene.fixMetrics(a, m0);
+      ok(before.under > 30 && before.flips === 2, "under the floor and two turns-around before (" + JSON.stringify(before) + ")");
+      const m = StudioScene.smoothFix(a, m0, {flips: true, smooth: "normal", still: true, floor: true, feet: true, limits: true, stay: false}), after = StudioScene.fixMetrics(a, m);
+      eq([after.under, after.flips], [0, 0], "never under the floor, no turns-around (" + JSON.stringify(after) + ")");
+      ok(after.jitter < before.jitter / 2, "steadier (" + before.jitter.toFixed(1) + " to " + after.jitter.toFixed(1) + " mm)");
+      ok(Math.max(...m.lift) - Math.min(...m.lift) < 15, "the spike gone and the body held on the floor (" + Math.min(...m.lift) + " to " + Math.max(...m.lift) + ")");
+      ok(Math.max(...m.x.map(Math.abs), ...m.y.map(Math.abs)) < 20, "standing still, it doesn't wander");
+      ok(m.q.length === m0.q.length && m.q.every(Number.isInteger) && JSON.stringify(m0) === was, "whole numbers, the same size, and the movement it was given left as it was");
+      const st = StudioScene.smoothFix(a, m0, {stay: true});
+      ok(!st.x && !st.y, "Stay on the spot takes the travel out");
+      const dip = {...m0, lift: Array.from({length: n}, (_, f) => f === 15 || f === 16 ? -50 : 0), turn: Array(n).fill(0)};   // (5 cm through the floor for two frames)
+      eq(StudioScene.fixMetrics(a, StudioScene.smoothFix(a, dip, {floor: true, smooth: "normal"})).under, 0, "a short dip through the floor lifted out too");
+      const small = {...sk, t: sk.t.map(v => v.map(c => c * 0.6))}, ms = StudioScene.smoothFix({sk: small, start0: small}, m0, {floor: true, smooth: "normal"});
+      eq([Math.min(...ms.lift), Math.max(...ms.lift)].map(v => Math.abs(v) <= 2), [true, true], "a child-sized body stands on the floor too (" + Math.min(...ms.lift) + ")");
+      await closeScene();
+    });
+
     await check("Studio: Copy movement from a video: the dialog, and the pose model runs in the page", async () => {
       await Studio.scene({guids: [sim("Arthur").guid]});
       await until(() => sceneOpen() && StudioScene.state.scene.sims.length === 1, "Arthur in the scene");

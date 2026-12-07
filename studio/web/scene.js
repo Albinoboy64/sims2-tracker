@@ -4857,6 +4857,218 @@
     }
     return sk;
   }
+  // ---- (0.54) Smooth and fix: a pass over a finished copied movement, run by hand, without tracking it again.
+  // Each step can be left out: turns-around undone (a jump of more than 2 rad in a frame, where the hips' left and
+  // right swapped, is taken off), spikes removed and the movement smoothed (Hampel, then Savitzky-Golay, order 2),
+  // stillness held (where everything barely moves for 0.4 s or more, held at its average, eased in and out), the floor
+  // (the lowest part of the body, feet, knees, hips, hands, back or head, never under it, and put on it when they're
+  // low: sitting, kneeling, lying), planted feet locked (a foot on the floor that barely moves stays where it was put
+  // down, the body carried instead, with no creeping), and joints kept within a body's range. "Stay on the spot" takes
+  // the travel out. Measured before and after: jitter, feet sliding, frames under the floor, turns-around.
+  // (bone, how far its joint sits above whatever it rests on, for an adult: toes and feet are measured from the Sim's
+  // own standing pose instead, and the rest scaled by their hip height, so a child's or a toddler's feet are on the floor too)
+  const FIX_PARTS = [["l_toe", 0], ["r_toe", 0], ["l_foot", 0.07], ["r_foot", 0.07], ["l_calf", 0.06], ["r_calf", 0.06], ["pelvis", 0.1],
+                     ["l_hand", 0.03], ["r_hand", 0.03], ["spine1", 0.12], ["spine2", 0.12], ["head", 0.1]];
+  const fixParts = base => {
+    const W = M.world(base), z = b => W[base.at[b]].t[2], feet = ["l_toe", "r_toe"].filter(b => base.at[b] !== undefined);
+    const floor = feet.length ? Math.min(...feet.map(z)) : 0, k = base.at.pelvis !== undefined ? Math.max(0.3, Math.min(1.5, (z("pelvis") - floor) / 1.11)) : 1;
+    return {floor, parts: FIX_PARTS.filter(([b]) => base.at[b] !== undefined).map(([b, r]) => [b, /_(toe|foot)$/.test(b) ? Math.max(0, z(b) - floor) : r * k])};
+  };
+  const sgWeights = (half, order = 2) => {   // (Savitzky-Golay smoothing weights for the middle of a window, by least squares)
+    const n = 2 * half + 1, A = [];
+    for (let i = -half; i <= half; i++) A.push(Array.from({length: order + 1}, (_, p) => i ** p));
+    const AtA = Array.from({length: order + 1}, (_, r) => Array.from({length: order + 1}, (_, c) => A.reduce((t, row) => t + row[r] * row[c], 0)));
+    const inv = (m => {   // (small matrix inverse, Gauss-Jordan)
+      const k = m.length, a = m.map((row, r) => [...row, ...Array.from({length: k}, (_, c) => +(r === c))]);
+      for (let c = 0; c < k; c++) { let p = c; for (let r = c + 1; r < k; r++) if (Math.abs(a[r][c]) > Math.abs(a[p][c])) p = r; [a[c], a[p]] = [a[p], a[c]]; const d = a[c][c]; for (let j = 0; j < 2 * k; j++) a[c][j] /= d; for (let r = 0; r < k; r++) if (r !== c) { const f = a[r][c]; for (let j = 0; j < 2 * k; j++) a[r][j] -= f * a[c][j]; } }
+      return a.map(row => row.slice(k));
+    })(AtA);
+    return Array.from({length: n}, (_, i) => inv[0].reduce((t, v, p) => t + v * A[i][p], 0));
+  };
+  const smoothSeries = (xs, half, spikes = true) => {   // (spikes taken out, then smoothed; the ends kept by mirroring)
+    const n = xs.length, h = Math.max(1, half);
+    if (n < 5) return xs.slice();
+    const y = xs.slice();
+    if (spikes) for (let f = 0; f < n; f++) {   // (Hampel: a value far from the median round it, by three times their spread, is the median)
+      const win = xs.slice(Math.max(0, f - 3), f + 4).sort((a, b) => a - b), med = win[win.length >> 1];
+      const mad = win.map(v => Math.abs(v - med)).sort((a, b) => a - b)[win.length >> 1] * 1.4826;
+      if (Math.abs(xs[f] - med) > 3 * Math.max(mad, 1e-9) && Math.abs(xs[f] - med) > 1e-6) y[f] = med;
+    }
+    const w = sgWeights(Math.min(h, (n - 1) >> 1)), H = (w.length - 1) / 2, at = f => y[f < 0 ? -f : f >= n ? 2 * (n - 1) - f : f];
+    return y.map((_, f) => w.reduce((t, c, j) => t + c * at(f + j - H), 0));
+  };
+  function fixMetrics(a, m) {   // ({jitter mm, slide cm/s of planted feet, under frames, flips})
+    const n = m.lift.length, P = [], base = a.start0 || a.sk, {floor: floorRest, parts} = fixParts(base);
+    for (let f = 0; f < n; f++) { const sk = movedOne({...m, at: 0}, M.copySk(base), f / m.fps), W = M.world(sk); P.push(Object.fromEntries(parts.map(([b, r]) => [b, [W[sk.at[b]].t, r]]))); }
+    let jit = 0, jn = 0, slide = 0, sn = 0, under = 0, flips = 0;
+    for (let f = 1; f + 1 < n; f++) for (const b of ["l_hand", "r_hand", "l_foot", "r_foot", "head"]) {
+      const p0 = P[f - 1][b]?.[0], p1 = P[f][b]?.[0], p2 = P[f + 1][b]?.[0];
+      if (p0 && p1 && p2) { jit += Math.hypot(p2[0] - 2 * p1[0] + p0[0], p2[1] - 2 * p1[1] + p0[1], p2[2] - 2 * p1[2] + p0[2]); jn++; }
+    }
+    // (a planted foot: on the floor and still against the body, its turn taken off, so a step that brushes the floor
+    // isn't counted, and a foot a spin turns on is)
+    const onBody = (f, p) => { const h = -m.turn[f] / 1000, c = Math.cos(h), sn2 = Math.sin(h), d = M.sub(p, P[f].pelvis?.[0] || [0, 0, 0]); return [c * d[0] - sn2 * d[1], sn2 * d[0] + c * d[1]]; };
+    for (let f = 1; f < n; f++) for (const b of ["l_toe", "r_toe"]) {
+      const p0 = P[f - 1][b]?.[0], p1 = P[f][b]?.[0];
+      if (!p0 || !p1 || p1[2] - floorRest >= 0.03 || p0[2] - floorRest >= 0.03) continue;
+      const r0 = onBody(f - 1, p0), r1 = onBody(f, p1);
+      if (Math.hypot(r1[0] - r0[0], r1[1] - r0[1]) * m.fps < 0.35) { slide += Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * m.fps; sn++; }
+    }
+    for (let f = 0; f < n; f++) if (Math.min(...Object.values(P[f]).map(([p, r]) => p[2] - r)) < floorRest - 0.02) under++;
+    for (let f = 1; f < n; f++) if (Math.abs(m.turn[f] - m.turn[f - 1]) > 2000) flips++;
+    return {jitter: jn ? 1000 * jit / jn : 0, slide: sn ? 100 * slide / sn : 0, under, flips};
+  }
+  function smoothFix(a, m0, o) {
+    const n = m0.lift.length, B = m0.bones.length, fps = m0.fps, base = a.start0 || a.sk;
+    const m = {...m0, q: m0.q.slice(), lift: m0.lift.slice(), turn: m0.turn.slice(), ...(m0.x ? {x: m0.x.slice(), y: m0.y.slice()} : {})};
+    const half = {light: 2, normal: 3, strong: 5}[o.smooth] || 0;
+    if (o.flips) {   // (turns-around: more than 2 rad in one frame is no person's turn; whole half-turns taken off)
+      let off = 0;
+      const t = m.turn.slice();
+      for (let f = 1; f < n; f++) { const d = t[f] - t[f - 1]; if (Math.abs(d) > 2000) off -= Math.round(d / 3141.59) * 3141.59; m.turn[f] = t[f] + off; }
+    }
+    if (o.stay) { delete m.x; delete m.y; }
+    if (half) {
+      for (const k of ["lift", "turn", "x", "y"]) if (m[k]) m[k] = smoothSeries(m[k], half);
+      for (let b = 0; b < B; b++) {   // (each bone's turn: the same way round frame to frame, smoothed, made whole again)
+        const Q = Array.from({length: n}, (_, f) => [0, 1, 2, 3].map(c => m.q[(f * B + b) * 4 + c]));
+        for (let f = 1; f < n; f++) if (Q[f].reduce((t, c, j) => t + c * Q[f - 1][j], 0) < 0) Q[f] = Q[f].map(c => -c);
+        const S2 = [0, 1, 2, 3].map(c => smoothSeries(Q.map(q => q[c]), half));
+        for (let f = 0; f < n; f++) { const q = S2.map(s => s[f]), l = Math.hypot(...q) || 1; for (let c = 0; c < 4; c++) m.q[(f * B + b) * 4 + c] = q[c] / l * 1e4; }
+      }
+    }
+    if (o.still) {   // (where everything barely moves for 0.4 s or more: held at its average, eased in and out)
+      const move = new Array(n).fill(0);
+      for (let f = 1; f < n; f++) {
+        let ang = 0;
+        for (let b = 0; b < B; b++) { const o4 = b * 4, A = (f - 1) * B * 4 + o4, C = f * B * 4 + o4; ang += 2 * Math.acos(Math.min(1, Math.abs((m.q[A] * m.q[C] + m.q[A + 1] * m.q[C + 1] + m.q[A + 2] * m.q[C + 2] + m.q[A + 3] * m.q[C + 3]) / 1e8))); }
+        const tr = Math.hypot((m.x?.[f] ?? 0) - (m.x?.[f - 1] ?? 0), (m.y?.[f] ?? 0) - (m.y?.[f - 1] ?? 0), m.lift[f] - m.lift[f - 1]) / 1000;
+        move[f] = (ang / B) * fps * 0.3 + tr * fps + Math.abs(m.turn[f] - m.turn[f - 1]) / 1000 * fps * 0.3;   // (a mix of the joints' and the body's speed)
+      }
+      const quiet = move.map(v => v < 0.06), runs = [];
+      for (let f = 0; f < n;) { if (!quiet[f]) { f++; continue; } let e = f; while (e < n && quiet[e]) e++; if (e - f >= Math.round(0.4 * fps)) runs.push([f, e]); f = e; }
+      for (const [s, e] of runs) {
+        const ease = f => Math.min(1, (f - s + 1) / 3, (e - f) / 3), avg = arr => arr.slice(s, e).reduce((t, v) => t + v, 0) / (e - s);
+        for (const k of ["lift", "turn", "x", "y"]) if (m[k]) { const v = avg(m[k]); for (let f = s; f < e; f++) m[k][f] += (v - m[k][f]) * ease(f); }
+        for (let b = 0; b < B; b++) {
+          const mean = [0, 0, 0, 0], ref = [0, 1, 2, 3].map(c => m.q[(s * B + b) * 4 + c]);
+          for (let f = s; f < e; f++) { const q = [0, 1, 2, 3].map(c => m.q[(f * B + b) * 4 + c]), sg = q.reduce((t, c, j) => t + c * ref[j], 0) < 0 ? -1 : 1; q.forEach((c, j) => { mean[j] += sg * c; }); }
+          const l = Math.hypot(...mean) || 1;
+          for (let f = s; f < e; f++) { const q = [0, 1, 2, 3].map(c => m.q[(f * B + b) * 4 + c] / 1e4), w = ease(f), out = M.slerp(q, mean.map(c => c / l), w), l2 = Math.hypot(...out) || 1; for (let c = 0; c < 4; c++) m.q[(f * B + b) * 4 + c] = out[c] / l2 * 1e4; }
+        }
+      }
+    }
+    if (o.limits && !S.scene.free && a.start0) {   // (joints within a body's range)
+      for (let f = 0; f < n; f++) {
+        const sk = movedOne({...m, at: 0}, M.copySk(base), f / fps);
+        if (!M.clampPose(sk, a.start0)) continue;
+        const root = M.bodyRoot(sk);   // (left alone: movedOne has already turned it by the movement's own turn)
+        m.bones.forEach((nm, b) => { const i = sk.at[nm]; if (i !== undefined && i !== root) for (let c = 0; c < 4; c++) m.q[(f * B + b) * 4 + c] = sk.q[i][c] * 1e4; });
+      }
+    }
+    const rest = M.world(base), {floor: floorRest, parts} = fixParts(base);
+    const hip0 = base.at.pelvis !== undefined ? rest[base.at.pelvis].t[2] - floorRest : 1;
+    const posAt = f => { const sk = movedOne({...m, at: 0}, M.copySk(base), f / fps), W = M.world(sk); return Object.fromEntries(parts.map(([b, r]) => [b, [W[sk.at[b]].t, r]])); };
+    if (o.floor) {   // (never under the floor; on it when low)
+      const lift = new Array(n).fill(0);
+      for (let f = 0; f < n; f++) {
+        const P = posAt(f), low = Math.min(...Object.values(P).map(([p, r]) => p[2] - r)) - floorRest, hipH = (P.pelvis?.[0][2] ?? hip0) - floorRest;
+        if (low < -0.01) lift[f] = -low;
+        else if (low > 0.01 && (hipH < 0.7 * hip0 || low < 0.06)) lift[f] = -low;   // (low down, or only just off the floor: on it; higher up, a jump is left alone)
+      }
+      // (smoothed so it eases in and out, but never less than each frame needs: a short dip is still lifted out, and
+      // the first frame of a sit gets all of its lift)
+      const sm = smoothSeries(lift, 2, false);
+      for (let f = 0; f < n; f++) m.lift[f] = Math.max(-3000, Math.min(3000, m.lift[f] + Math.max(lift[f], sm[f]) * 1000));
+    }
+    const FEET = ["l_foot", "r_foot"].filter(b => base.at[b] !== undefined && LIMBS[b]?.every(n => base.at[n] !== undefined));
+    if (o.feet && FEET.length) {   // (a planted foot stays where it was put down: the body carried, then the leg bent onto its spot)
+      if (!o.stay && !m.x) { m.x = new Array(n).fill(0); m.y = new Array(n).fill(0); }
+      const toeOf = b => b[0] + "_toe", ankle0 = Math.min(...FEET.map(b => rest[base.at[b]].t[2])) - floorRest;
+      const down = (P, b) => Math.min(P[b][0][2] - floorRest - ankle0, P[toeOf(b)] ? P[toeOf(b)][0][2] - floorRest : 9) < 0.035;   // (heel or toe on the floor)
+      // (whether a foot is still is judged against the body, its turn taken off: in a spin the whole body turns and
+      // the foot it turns on sweeps round the hips, but it hasn't moved against them, so it stays planted and the body
+      // is carried round it)
+      const onBody = (P, f, p) => { const h = -m.turn[f] / 1000, c = Math.cos(h), sn = Math.sin(h), d = M.sub(p, P.pelvis?.[0] || [0, 0, 0]); return [c * d[0] - sn * d[1], sn * d[0] + c * d[1]]; };
+      let ox = 0, oy = 0;
+      const anchor = {}, pins = [], prev = {};
+      for (let f = 0; f < n; f++) {
+        if (!o.stay) { m.x[f] += ox * 1000; m.y[f] += oy * 1000; }
+        const P = posAt(f), planted = [];
+        pins.push({});
+        for (const b of FEET) {
+          const p = (P[toeOf(b)] || P[b])?.[0];   // (held at the ball of the foot, which a spin turns on)
+          if (!p) continue;
+          const r = onBody(P, f, p), v = prev[b] ? Math.hypot(r[0] - prev[b][0], r[1] - prev[b][1]) * fps : 0;
+          prev[b] = r;
+          // (planted while on the floor and still against the body; a foot dragged more than 10 cm, as in a slide, lets go)
+          if (down(P, b) && (anchor[b] ? Math.hypot(r[0] - anchor[b][2], r[1] - anchor[b][3]) < 0.10 : v < 0.35)) {
+            anchor[b] ||= [p[0], p[1], r[0], r[1]];
+            planted.push([anchor[b][0] - p[0], anchor[b][1] - p[1]]);
+            pins[f][b] = anchor[b];
+          } else delete anchor[b];
+        }
+        if (planted.length && !o.stay) {
+          const dx = planted.reduce((t, d) => t + d[0], 0) / planted.length, dy = planted.reduce((t, d) => t + d[1], 0) / planted.length;
+          ox += dx; oy += dy; m.x[f] += dx * 1000; m.y[f] += dy * 1000;
+        }
+      }
+      if (!o.stay) { m.x = smoothSeries(m.x, 1); m.y = smoothSeries(m.y, 1); }   // (only a lone jolt taken out: smoothing it more slid the feet more)
+      // (then each planted foot bent onto its spot: the travel can only carry the body, not two feet apart)
+      const at = Object.fromEntries(m.bones.map((nm, b) => [nm, b]));
+      for (let f = 0; f < n; f++) for (const [b, A] of Object.entries(pins[f])) {
+        if (LIMBS[b].some(nm => at[nm] === undefined)) continue;
+        const sk = movedOne({...m, at: 0}, M.copySk(base), f / fps), W = M.world(sk), p = W[sk.at[b]].t, ti = sk.at[toeOf(b)], tp = ti !== undefined ? W[ti].t : p;
+        if (Math.hypot(tp[0] - A[0], tp[1] - A[1]) < 0.004) continue;
+        if (!M.reach(sk, ...LIMBS[b], [A[0] + p[0] - tp[0], A[1] + p[1] - tp[1], p[2]])) continue;
+        for (const nm of LIMBS[b]) { const i = sk.at[nm], k = (f * B + at[nm]) * 4; for (let c = 0; c < 4; c++) m.q[k + c] = sk.q[i][c] * 1e4; }
+      }
+    }
+    const ints = (arr, lim) => arr.map(v => Math.max(-lim, Math.min(lim, Math.round(v))));
+    const out = {...m, q: m.q.map(v => Math.max(-1e4, Math.min(1e4, Math.round(v)))), lift: ints(m.lift, 3000), turn: ints(m.turn, 63000), ...(m.x ? {x: ints(m.x, 100000), y: ints(m.y, 100000)} : {})};
+    for (let k = 0; k < out.q.length; k += 4) {   // (each turn whole again after rounding)
+      const l = Math.hypot(out.q[k], out.q[k + 1], out.q[k + 2], out.q[k + 3]) || 1;
+      if (Math.abs(l - 1e4) > 50) for (let c = 0; c < 4; c++) out.q[k + c] = Math.round(out.q[k + c] / l * 1e4);
+    }
+    return out;
+  }
+  function fixDialog(i) {
+    const a = act(i), r = simRec(i), list = copiedMoves(r);
+    if (!a?.sk || !list.length) return;
+    const was = store.get("scFix", {flips: true, smooth: "normal", still: true, floor: true, feet: true, limits: true, stay: false});
+    const tick = (k, t, tip) => `<label class="sc-check"${tip ? ` title="${tip}"` : ""}><input type="checkbox" data-fix="${k}"${was[k] ? " checked" : ""}> ${t}</label>`;
+    dialog(`Smooth and fix ${a.sim?.first || r.name ? esc(a.sim?.first || r.name) + "'s" : "their"} movement`,
+      tick("flips", "Undo sudden turns-around", "Where the video's hips seemed to swap sides")
+      + field("Smoothing", `<select id="scFixSmooth"><option value="">None</option><option value="light"${was.smooth === "light" ? " selected" : ""}>Light</option><option value="normal"${was.smooth === "normal" ? " selected" : ""}>Normal</option><option value="strong"${was.smooth === "strong" ? " selected" : ""}>Strong</option></select>`)
+      + tick("still", "Hold still where they stand still") + tick("floor", "Sit, kneel and lie on the floor, never through it")
+      + tick("feet", "Keep planted feet where they are") + tick("limits", "Keep joints within a body's range")
+      + tick("stay", "Stay on the spot (no travel)")
+      + `<p class="hint" id="scFixSay" aria-live="polite">It works on the movement already copied; Undo puts it back.</p>`
+      + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scFixGo">Fix it</button></div>`, box => {
+      box.querySelector("#scFixGo").onclick = async () => {
+        const o = {smooth: box.querySelector("#scFixSmooth").value};
+        box.querySelectorAll("[data-fix]").forEach(c => { o[c.dataset.fix] = c.checked; });
+        store.set("scFix", o);
+        const say = box.querySelector("#scFixSay"), btn = box.querySelector("#scFixGo");
+        btn.disabled = true; say.textContent = "Working on it…";
+        await new Promise(res => setTimeout(res, 30));
+        let before, after, made;
+        try {
+          before = list.map(m => fixMetrics(a, m));
+          made = list.map(m => smoothFix(a, m, o));
+          after = made.map(m => fixMetrics(a, m));
+        } catch (e) { btn.disabled = false; say.textContent = "Couldn't fix the movement: a step went wrong. Try again."; console.warn("smooth and fix:", e); return; }
+        if (!await change(["s" + i], () => { const rr = simRec(i); rr.motion = made[0]; if (made.length > 1) rr.more = made.slice(1); })) {
+          btn.disabled = false; say.textContent = "Couldn't fix the movement: the scene is busy. Try again."; return;
+        }
+        MOTION_REPORTS.delete(r.guid || "");   // (the figures from copying it no longer apply)
+        const sum = (xs, k) => xs.reduce((t, x) => t + x[k], 0), avg = (xs, k) => sum(xs, k) / xs.length;
+        a.shown = null; posed(a); draw(); sideAndTop();
+        closeDialog();
+        toast(`Fixed: jitter ${avg(before, "jitter").toFixed(1)} to ${avg(after, "jitter").toFixed(1)} mm, planted feet sliding ${avg(before, "slide").toFixed(1)} to ${avg(after, "slide").toFixed(1)} cm/s, frames under the floor ${sum(before, "under")} to ${sum(after, "under")}, turns-around ${sum(before, "flips")} to ${sum(after, "flips")}.`, false, 0, {keep: true});
+      };
+    });
+  }
   // (0.28) the face copied with a movement at this moment, or null
   function movedFace(a, at) {
     const list = copiedMoves(a.rec);
@@ -4892,7 +5104,7 @@
         + field("Starts at (seconds)", `<input type="number" id="scMvAt" min="0" max="60" step="0.1" value="${m.at}"${dis ? " disabled" : ""}>`)
       : `<p class="hint">Copy how someone moves in a video onto ${first}.</p>`)
       + `<div class="sc-tools"><button type="button" class="btn small" id="scMvOpen"${dis ? " disabled" : ""}>${m ? "Another video…" : "Copy movement from a video…"}</button>`
-      + (m ? `<button type="button" class="btn small" id="scMvOff"${dis ? " disabled" : ""}>Remove</button>` : "") + `</div>`
+      + (m ? `<button type="button" class="btn small" id="scMvFix" title="Smooth it, hold still, the floor and planted feet"${dis ? " disabled" : ""}>Smooth and fix…</button><button type="button" class="btn small" id="scMvOff"${dis ? " disabled" : ""}>Remove</button>` : "") + `</div>`
       + (m && !S.anim ? `<p class="hint">It plays with the timeline: choose Animate at the top.</p>` : "")
       + (m && MOTION_REPORTS.get(r.guid) ? hintMore(esc(reportHead(MOTION_REPORTS.get(r.guid))), esc(reportLine(MOTION_REPORTS.get(r.guid), S.scene.free))) : "");
   }
@@ -6451,6 +6663,7 @@
         scMvOpen: () => motionDialog(selSims()[0]),
         scWard: () => wardrobeDialog(selSims()[0]),
         scPhEdit: async () => { const r = simRec(selSims()[0]), ps = (await photoSims()).find(x => x.id === r?.photo); if (ps) photoDialog(ps); else toast("Couldn't open that photo Sim: it isn't there any more. Try again.", true); },
+        scMvFix: () => fixDialog(selSims()[0]),
         scMvOff: async () => { const i = selSims()[0]; MOTION_REPORTS.delete(simRec(i)?.guid || ""); await change(["s" + i], () => { simRec(i).motion = null; delete simRec(i).more; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
         scSndOff: () => { hush(); setSound(selSims()[0], null); },
         scSndHear: () => { const s = simRec(selSims()[0])?.sound; if (s) hear(s.src, t.closest("button")); },
@@ -6942,5 +7155,5 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, movedOne};
 })();

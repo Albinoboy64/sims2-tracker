@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.53"
+VERSION = "0.54"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2718,6 +2718,7 @@ WHATS_NEW = [
               "Flashes, strobes and changes of light are no longer taken for cuts, and cuts into or out of dark shots are found."]],
     ["0.52", ["Pick who to follow: click the person you want in each shot, and the movement keeps to them across cuts and swaps. Afterwards it shows the moments it wasn't sure of, to click them there too."]],
     ["0.53", ["The capture helper follows the person you picked too, shot by shot, instead of whoever it saw most."]],
+    ["0.54", ["Smooth and fix, for a copied movement: steadier, still where they stand still, on the floor and never through it, planted feet kept still, with before and after figures. Undo puts it back."]],
 ]
 
 

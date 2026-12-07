@@ -16,6 +16,21 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.54** (the owner's list, item 3, first part): **Smooth and fix.** A Sim with a copied movement has Smooth and
+  fix… in Animate, which works on the movement already copied, without tracking the video again, each step a tick
+  box: sudden turns-around undone (a jump of more than 2 rad in a frame, where the hips seemed to swap sides), spikes
+  taken out and the movement smoothed (Hampel, then Savitzky-Golay; Light, Normal or Strong), stillness held (0.4 s
+  or more of barely moving, held at its average and eased in and out), the floor (the lowest part of the body never
+  under it, and put on it when low, as in sitting, kneeling or lying), planted feet kept where they were put down
+  (judged against the body with its turn taken off, so the foot a spin turns on stays planted; the body is carried
+  and then each leg bent onto its spot), joints within a body's range, and Stay on the spot. It says the figures
+  before and after (jitter, planted feet sliding, frames under the floor, turns-around), and Undo puts it back. On
+  Vroom Vroom 116-130 s (Charli, picked by hand): frames under the floor 88 to 0, jitter 72 to 59 mm (44 on Strong),
+  planted feet sliding 3.8 to 3.5 cm/s, turns-around 1 to 0, in about 50 ms. Known limit: where the in-page body
+  finder misreads someone (Charli in black on black at 128.9 s comes out lying back), the fix puts that pose on the
+  floor but can't make it right; the capture helper reads her correctly. Keeping the Sim in frame and the copied camera are the
+  next part.
+
 - **0.53** (the owner's list, item 2, second part): **the capture helper follows the person picked.** Use the
   capture helper now sends the clicks for the first person picked in the part, and the part's cuts
   (`helper.start`: `picks` [{t, x, y}] and `cuts`, checked; written to a file beside its answer and deleted with
