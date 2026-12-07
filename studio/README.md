@@ -16,6 +16,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.39** (more poses and moves, from the plan):
+  - **Your pose packs:** every animation in the game's Downloads folder (read only, as Try on reads custom
+    content) is in the poses list under "Your pose packs", labelled with its package's name. A name with an age
+    letter ("a-pose-...") is offered at each age as the game's are; one without is tried on any Sim. Only animations
+    made for a Sim's skeleton are listed (not an object's or a pet's), and one with a game name (a replacement) is left
+    to the game's list. Each package is read once and kept in the data folder by its size and time, so only new or
+    changed ones are read again (at most 3,000 animations). Checked with a test package in the scratch copy's own
+    Downloads.
+  - **Put it on the timeline:** while a pose, dance or move plays, this turns up to eight of its moments (spread
+    over it, at least a quarter of a second apart; a still pose as one) into the Sim's timeline poses from the
+    playhead, so a game animation can be changed by hand and played smoothly.
+
 - **0.38** (more poses and moves, from the plan):
   - **For two teens or older,** beside face3d's own list: the photo booth's twelve poses (normal, goofy and romantic,
     four each; standing, as the booth's bench isn't drawn) and Play in bed (the playful cuddle, laid over relaxing in

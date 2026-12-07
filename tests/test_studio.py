@@ -1051,6 +1051,16 @@ class StudioRoutes(TempCase):
         self.assertEqual(studio._with_first_targets(own), own)
         self.assertNotIn("r_handcontrol0", studio._with_first_targets(held_only)["bones"])
 
+    def test_your_pose_packs(self):
+        """(0.39) Downloads' animations: a name with an age letter is offered by age as the game's are, one without
+        keeps its own; labels are the creator's words, numbers without leading zeros."""
+        self.assertEqual(studio._cc_move_key("a-pose-wave_anim"), "cc:{a}-pose-wave")
+        self.assertEqual(studio._cc_move_key("a2o-sofa-pose1_anim"), "cc:{a}2o-sofa-pose1")
+        self.assertEqual(studio._cc_move_key("MyPose_Sitting_anim"), "cc:MyPose_Sitting")
+        self.assertEqual(studio._cc_names("cc:MyPose_Sitting", 3, "f"), ["MyPose_Sitting_anim"])
+        self.assertEqual(studio._cc_label("pose_wave-02"), "Pose wave 2")
+        self.assertEqual(studio._cc_move_key("a-" + "x" * 50 + "_anim"), "cc:{a}-" + "x" * 50)   # (moves_for leaves out keys over 60)
+
     def test_background_pictures(self):
         soi, eoi = bytes((0xFF, 0xD8, 0xFF, 0xE0)), bytes((0xFF, 0xD9))
         jpeg = soi + bytes(200) + eoi

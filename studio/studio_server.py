@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.38"
+VERSION = "0.39"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -784,6 +784,115 @@ def _move_label(rest, group):
     return text[:1].upper() + text[1:] if text else group
 
 
+# (0.39) "Your pose packs": every animation in the game's Downloads folder (read only, as custom content is read for
+# Try on), listed in the poses menu by its package's name. A name with an age letter ("a-...", "a2o-...") is offered
+# at each age as the game's are; one without is tried on any Sim, and kept where it plays on their skeleton.
+CC_ANIMS_MAX = 3000
+CC_ANIMS_FORMAT = 1
+CC_SKELETONS = {"auskel", "tuskel", "cuskel", "puskel"}   # (a Sim's: an object's or a pet's own animations aren't offered)
+_CC_LOCK = threading.Lock()
+
+
+def _cc_package(p, total_left):
+    """One package's Sim animations: {name: [offset, size, compressed]} of those made for a Sim's skeleton."""
+    import face3d
+    out = {}
+    with safefile.open_shared(p) as fh:
+        total = os.fstat(fh.fileno()).st_size
+        for t, g, i, i2, off, size, comp in face3d._package_index(p):
+            if t != face3d.T_ANIM or size > 1 << 22 or len(out) >= total_left:
+                continue
+            try:
+                an = face3d.read_anim(face3d._read_from(fh, off, size, comp, total=total))
+            except (ValueError, IndexError, KeyError, struct.error):
+                continue
+            name = (an.get("name") or "") if isinstance(an, dict) else ""
+            name = name or face3d._sgname(face3d._read_from(fh, off, size, comp, limit=200, total=total)) or ""
+            if an.get("skeleton") in CC_SKELETONS and name.endswith("_anim") and re.fullmatch(WORD[:-6] + "{1,120}", name):
+                out.setdefault(name, [off, size, comp])
+    return out
+
+
+def _cc_anims(planner):
+    """{animation name: (package, offset, size, compressed)} of the Sim animations in Downloads' packages (at most
+    CC_ANIMS_MAX). Worked out once per reading of the install (face3d's Install checks Downloads every couple of
+    minutes), and kept in <data>/studio/ccanims.json one package at a time by its size and time, so only a new or
+    changed package is read again. Names the game's own move lists have (a replacement animation) are left to them."""
+    import face3d
+    idx = planner.install.idx
+    cache = _cache(planner)
+    got = cache.get("_cc_anims")
+    if got and got[0] is idx:
+        return got[1]
+    with _CC_LOCK:
+        got = cache.get("_cc_anims")
+        if got and got[0] is idx:
+            return got[1]
+        pkgs = idx["pkgs"][idx.get("cc_from", len(idx["pkgs"])):]
+        obj = getattr(planner, "objects_file", None)
+        path = os.path.join(os.path.dirname(obj), "studio", "ccanims.json") if obj else None
+        saved = {}
+        try:
+            with open(path, encoding="utf-8") as f:
+                j = json.load(f)
+            if isinstance(j, dict) and j.get("v") == CC_ANIMS_FORMAT and isinstance(j.get("pkgs"), dict):
+                saved = j["pkgs"]
+        except (OSError, TypeError, ValueError):
+            pass
+        keep, out, changed = {}, {}, False
+        with _USE_LOCK:
+            game = set(_move_files(planner))
+        for p in pkgs:
+            if len(out) >= CC_ANIMS_MAX:
+                break
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            was = saved.get(p)
+            if isinstance(was, list) and len(was) == 3 and was[0] == st.st_size and was[1] == int(st.st_mtime) and isinstance(was[2], dict):
+                found = was[2]
+            else:
+                try:
+                    found = _cc_package(p, CC_ANIMS_MAX - len(out))
+                except (OSError, ValueError, struct.error):
+                    continue
+                changed = True
+            keep[p] = [st.st_size, int(st.st_mtime), found]
+            for n, v in found.items():
+                if (n not in game and isinstance(v, list) and len(v) == 3 and type(v[0]) is int and type(v[1]) is int and type(v[2]) in (bool, int)
+                        and re.fullmatch(WORD[:-6] + "{1,120}", n)):
+                    out.setdefault(n, (p, *v))
+        if path and (changed or set(keep) != set(saved)):
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                safefile.write_json(path, {"v": CC_ANIMS_FORMAT, "pkgs": keep})
+            except OSError:
+                pass
+        cache["_cc_anims"] = (idx, out)
+        return out
+
+
+def _cc_move_key(name):
+    """'a-pose-wave_anim' -> 'cc:{a}-pose-wave' (offered by age, as the game's are); a name without an age letter
+    keeps its own."""
+    base = name[:-5]
+    return "cc:{a}" + base[1:] if re.match(r"[pctae](2o)?-", base) else "cc:" + base
+
+
+def _cc_label(rest):
+    """A creator's animation name in plain words: 'pose_wave-02' -> 'Pose wave 2' (their own spelling kept: the game's
+    word list is for its own names)."""
+    words = [str(int(w)) if w.isdigit() else w for w in re.split(r"[-_. ]+", rest) if w]
+    text = " ".join(words) or rest
+    return text[:1].upper() + text[1:]
+
+
+def _cc_names(key, age, sex):
+    import face3d
+    return face3d.anim_names([key[3:]], age, sex) if "{a}" in key else [key[3:] + "_anim"]
+
+
 def moves_for(planner, age, sex):
     """[[name ("{a}-..."), menu, group, label], ...] of MOVE_FAMILIES this age and sex has an animation for."""
     import face3d
@@ -805,6 +914,15 @@ def moves_for(planner, age, sex):
                 seen.add(key)
                 out.append([key, menu, group, _move_label(m.group(1) if group != "Create-a-Sim" else m.group(1)[1:], group)])
             break
+    cc = _cc_anims(planner)
+    for n in sorted(cc):
+        key = _cc_move_key(n)
+        if key in seen or len(key) > 130 or not any(x in cc for x in _cc_names(key, age, sex)):
+            continue
+        seen.add(key)
+        pack = os.path.splitext(os.path.basename(cc[n][0]))[0]
+        rest = re.sub(r"^[pctae](2o)?-", "", n[:-5])
+        out.append([key, "poses", "Your pose packs", ("%s: %s" % (pack, _cc_label(rest)))[:80]])
     return out
 
 
@@ -1065,9 +1183,12 @@ def move_anim(planner, age, sex, key, tick=None):
     import face3d
     skn = face3d.SKELETONS.get(age)
     sk = planner._body_res(skn, face3d.read_skeleton) if skn and age != 5 else None
-    with _USE_LOCK:
-        files = _move_files(planner)
-    for name in face3d.anim_names([key], age, sex) if sk else []:
+    if key.startswith("cc:"):
+        files = _cc_anims(planner)
+    else:
+        with _USE_LOCK:
+            files = _move_files(planner)
+    for name in (_cc_names(key, age, sex) if key.startswith("cc:") else face3d.anim_names([key], age, sex)) if sk else []:
         loc = files.get(name)
         if not loc:
             continue
@@ -1082,7 +1203,7 @@ def move_anim(planner, age, sex, key, tick=None):
             local = {}
             face3d.pose_skeleton(sk, an, max(0.0, min(float(an["ticks"]), tick)), None, local)
             return {"studio": face3d.studio_json(sk, local)}
-        except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError, struct.error):
+        except (OSError, ValueError, KeyError, TypeError, IndexError, ZeroDivisionError, struct.error):
             continue
     return None
 
@@ -1248,7 +1369,7 @@ def sim_use(h, what, hood_key, guid, qs):
             if key not in {x[0] for x in moves_for(planner, age, sex)} or not re.fullmatch(r"(\d{1,6}(\.\d{1,3})?)?", tick):
                 return h._send(400, {"error": "bad request"})
             got = move_anim(planner, age, sex, key, float(tick) if tick else None)
-            return h._send(200, got or {"error": "The game's animation for that couldn't be read."})
+            return h._send(200, got or {"error": "That animation couldn't be read." if key.startswith("cc:") else "The game's animation for that couldn't be read."})
         if what == "uses":
             return h._send(200, {"uses": uses_for(planner, age, sex)})
         key = qs.get("use", [""])[0]
@@ -2260,6 +2381,8 @@ WHATS_NEW = [
     ["0.38", ["The photo booth's twelve poses for two, and playing in bed, as interactions.",
               "On furniture: bouncing on the sofa, lounging with the remote, laughing at TV in bed.",
               "Held hands in more interactions reach the other Sim, as in the slow dance and the photo booth."]],
+    ["0.39", ["Your pose packs: poses and animations in your Downloads folder are in the poses list.",
+              "Put it on the timeline: a pose, dance or move becomes timeline poses you can change."]],
 ]
 
 

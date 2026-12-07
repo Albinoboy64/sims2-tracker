@@ -2219,6 +2219,50 @@
     await change(["s" + i], () => { a.sk.q = sk.q; a.sk.t = sk.t; simRec(i).hands = ""; });
     posed(a); draw(); sideAndTop();
   }
+  // (0.39) a timeline started from a game animation: up to eight of its moments (spread over it, a quarter of a second
+  // apart at least) as the Sim's timeline poses, from the playhead on; the timeline then plays them smoothly
+  async function moveToKeys() {
+    const m = S.playing?.move;
+    if (!m) return;
+    const i = m.i, a = act(i), got = moveFrames.get(`${moveQuery(a)}|${m.key}`);
+    if (!a?.sk || typeof got?.ticks !== "number") return;
+    stopPlay();
+    const ms = got.ticks, n = ms > 0 ? Math.max(2, Math.min(8, Math.floor(ms / 250) + 1)) : 1, at0 = Math.round(S.time * 100) / 100;   // (a still pose: one)
+    const ticks = [...Array(n).keys()].map(j => n > 1 ? j * ms / (n - 1) : 0).filter(t => at0 + t / 1000 <= 60);
+    const room = () => {   // (asked again when the poses are written: the timeline may have changed meanwhile)
+      const have = keysOf(i).filter(k => k.at < at0 - 0.05 || k.at > at0 + ms / 1000 + 0.05);
+      if (have.length + ticks.length > 30) return [null, "A Sim can have up to 30 poses on the timeline."];
+      if (S.scene.sims.reduce((t, r, j) => t + (j === i ? have.length : (r.keys || []).length), 0) + ticks.length > 200) return [null, "A scene can have up to 200 poses on its timeline."];
+      return [have, ""];
+    };
+    { const [ok, why] = room(); if (!ok) return toast(why, true); }
+    busy("Putting it on the timeline", 30);
+    const poses = [];
+    try {
+      for (const t of ticks) {
+        const r = await api(moveQuery(a, `name=${encodeURIComponent(m.key)}&tick=${t.toFixed(1)}`));
+        if (!r?.studio) throw new Error(r?.error || "the tracker didn't answer");
+        poses.push([t, M.skeleton(r.studio)]);
+      }
+    } catch (e) { busy(""); S.err = `Couldn't put it on the timeline: ${lc(e.message).replace(/\.$/, "")}. Try again.`; return sideAndTop(); }
+    busy("");
+    if (act(i) !== a || !a.sk || poses.some(([, sk]) => sk.q.length !== a.sk.q.length)) return;
+    const r = simRec(i), round = v => Math.round(v * 1e5) / 1e5;
+    let why = "";
+    const done = await change(["s" + i, "bg"], () => {   // ("bg": the timeline's length comes back with Undo too)
+      const [have, no] = room();
+      if (!have) { why = no; return false; }
+      r.keys = [...have, ...poses.map(([t, sk]) => ({at: Math.round((at0 + t / 1000) * 100) / 100, q: sk.q.map(q => q.map(round)), t: sk.t.map(x => x.map(round)), place: {...r.place}}))].sort((x, y) => x.at - y.at);
+      const end = at0 + ms / 1000;
+      if (tl().len < end) tl().len = LENGTHS.find(x => x >= end) || 60;
+    });
+    if (why) return toast(why, true);
+    if (!done || !S.open) return;
+    const opened = !S.anim;
+    S.anim = true; S.time = at0; scrub(at0); timeBar(); sideAndTop();   // (shown at the playhead, in the first new pose)
+    if (opened) onResize();
+    toast(poses.length === 1 ? "Added a pose to the timeline." : `Added ${poses.length} poses to the timeline.`);
+  }
   function movesHtml(a, dis) {
     const list = movesOf(a);
     if (!list) return a?.sim && !isPet(a) && !isKid(a) ? `<p class="hint">Reading the game's poses, dances and moves…</p>` : "";
@@ -2234,8 +2278,9 @@
         + groups.map(g => `<optgroup label="${esc(g)}">${shown.filter(x => x[2] === g).map(x => `<option value="${esc(x[0])}"${playing?.key === x[0] ? " selected" : ""}>${esc(x[3])}</option>`).join("")}</optgroup>`).join("") + `</select>`
         : `<p class="hint">Nothing here matches.</p>`)
       + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMoveHold"${playing && playing.i === S.actors.indexOf(a) && !a.rec.locked ? "" : " disabled"} title="Keep the pose they're in now, to change by hand">Hold this moment</button>`
-      + `<button type="button" class="btn small" id="scMoveStop"${playing ? "" : " disabled"}>Stop</button></div>`
-      + `<p class="hint">The game's own animations; choosing one plays it.</p>`;
+      + `<button type="button" class="btn small" id="scMoveStop"${playing ? "" : " disabled"}>Stop</button>`
+      + `<button type="button" class="btn small" id="scMoveKeys" title="Its poses as timeline poses, from the playhead on"${playing && playing.i === S.actors.indexOf(a) && !a.rec.locked ? "" : " disabled"}>Put it on the timeline</button></div>`
+      + `<p class="hint">The game's own animations, and any in your Downloads; choosing one plays it.</p>`;
   }
 
   // ---------------------------------------------------------------- own animations (step 6, E4)
@@ -5533,7 +5578,7 @@
         scLot: () => lotSceneDialog(),
         scTCam: setCamKey, scTCamDrop: dropCamKey,
         scTCamTrackOff: async () => { await change(["bg"], () => { S.scene.camtrack = null; }); timeBar(); draw(); },
-        scMoveHold: holdMove, scMoveStop: () => { stopPlay(); sideAndTop(); },
+        scMoveHold: holdMove, scMoveStop: () => { stopPlay(); sideAndTop(); }, scMoveKeys: moveToKeys,
         scAnim: () => {
           S.anim = !S.anim;
           if (!S.anim && S.playing?.timeline) stopPlay();
