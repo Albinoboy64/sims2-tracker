@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.49"
+VERSION = "0.50"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2708,6 +2708,7 @@ WHATS_NEW = [
               "The video a movement was copied from is kept with the scene, so it plays beside the Sim again next time."]],
     ["0.48", ["A Sim from a photo can have the hairstyle closest to the photo's: Find the closest to the photo compares every installed hairstyle, your Downloads' too, and offers the five nearest."]],
     ["0.49", ["A photo Sim can keep their photo (off unless you tick it), so later you can change them from it: fit the face again or look for the closest hairstyle."]],
+    ["0.50", ["A photo Sim can wear the clothes closest to the photo's: Find the closest to the photo, under Clothes, compares the colours and how much of the arms and legs every installed outfit covers."]],
 ]
 
 
@@ -2727,7 +2728,7 @@ NOT_FITTED = ("uumodfat", "uumodteethonly", "uumodeyelashbigsmall", "uumodpincho
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "style", "sname", "photo", "pick", "strength", "made", "id"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "style", "sname", "outfit", "oname", "photo", "pick", "strength", "made", "id"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 80 or any(not isinstance(k, str) or not re.fullmatch(SLIDER, k) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -2738,6 +2739,7 @@ def _photo_spec(v):
     return {"name": name or "A photo Sim", "sex": v["sex"], "fit": {k: round(_num(x, -1, 1), 4) for k, x in fit.items()},
             "tone": v["tone"], "eye": v["eye"], "brow": v["brow"], "hair": v["hair"],
             "style": _text(v.get("style"), 17, WEAR_KEY), "sname": _text(v.get("sname"), 120),   # (0.48: a hairstyle of the game's or Downloads', by its key)
+            "outfit": _text(v.get("outfit"), 17, WEAR_KEY), "oname": _text(v.get("oname"), 120),   # (0.50: their everyday clothes, by key)
             "photo": _text(v.get("photo"), 16, r"[0-9a-f]{16}"),   # (0.49: the photo, only if the player chose to keep it: a picture in studio/pictures)
             "pick": int(_num(v.get("pick", 0), 0, 9)), "strength": _num(v.get("strength", 1.5), 0.5, 2)}   # (0.49: which face in it, and how closely it was followed)
 
@@ -2942,6 +2944,76 @@ def hair_outlines(planner, age, sex, box, start=0, count=40, downloads=None):
                     cache.clear(); cache["idx"] = planner.install.idx
                 cache[(key, box)] = got
             out.append([key, name, file, got])
+    return {"total": len(items), "items": out}
+
+
+# (0.50) What an outfit looks like, for the closest to a photo: its main colours and how much of each limb it
+# covers, from its own mesh (arms down, as Sims stand), bone weights and texture. Each point goes with its strongest
+# bone: these are the skeleton's bone numbers (as face3d.ARM_BONES), checked on an adult's skeleton.
+LOOK_PARTS = {"top": {2, 3, 4, 5, 9, 24, 40}, "up": {10, 11, 51, 25, 26, 53}, "fore": {12, 13, 27, 28, 50, 52},
+              "thigh": {41, 45}, "shin": {42, 46}}
+
+
+class _WithBones(dict):
+    """An empty pose (nothing turned) that asks _body_mesh for each part's bone weights ("rig")."""
+    skin = True
+
+
+def outfit_look(planner, okey, head):
+    """{"top": [r, g, b] or None, "low": [r, g, b] or None, "cover": [upper arm, forearm, thigh, shin], each 0-1 or
+    -1 where the outfit has no points}, or None if it can't be read. Cloth is what isn't see-through over the skin."""
+    v = planner.install.idx.get("outfits", {}).get(okey)
+    parts = planner._body_mesh(v, okey, -1e9, _WithBones(), head) if v else None
+    if not parts:
+        return None
+    acc = {r: [0, 0, 0, 0, 0] for r in LOOK_PARTS}   # (red, green, blue, cloth, all)
+    for mesh, cloth, skin in parts:
+        rig, img = mesh.get("rig"), planner.tex._load(cloth, 64)
+        if not rig or not img:
+            continue
+        w, h, px = img
+        uvb, idx = base64.b64decode(mesh["uv"]), base64.b64decode(rig["idx"])
+        uv = struct.unpack("<%df" % (len(uvb) // 4), uvb)
+        for j in range(min(mesh["n"], len(idx) // 4, len(uv) // 2)):
+            part = next((r for r, bones in LOOK_PARTS.items() if idx[4 * j] in bones), None)
+            if not part:
+                continue
+            x, y = min(w - 1, max(0, int(uv[2 * j] * w))), min(h - 1, max(0, int(uv[2 * j + 1] * h)))
+            o, a = 4 * (y * w + x), acc[part]
+            a[4] += 1
+            if not skin or px[o + 3] >= 128:
+                a[0] += px[o]; a[1] += px[o + 1]; a[2] += px[o + 2]; a[3] += 1
+    colour = lambda r: [round(acc[r][i] / acc[r][3]) for i in range(3)] if acc[r][3] else None
+    return {"top": colour("top"), "low": colour("thigh") or colour("shin"),
+            "cover": [round(acc[r][3] / acc[r][4], 2) if acc[r][4] else -1 for r in ("up", "fore", "thigh", "shin")]}
+
+
+def outfit_looks(planner, age, sex, start=0, count=25, downloads=None):
+    """(0.50) {"total", "items": [[key, name, file, look (outfit_look's, or None)], ...]} for the everyday outfits a
+    Sim of this age and sex can wear (wardrobe's, as a photo Sim's own clothes are their everyday ones), count of them
+    from start; each worked out once per reading of the install. The lock is let go between outfits, so Sims waiting
+    to be drawn don't wait for the whole batch."""
+    work = planner.__dict__.setdefault("_work", threading.Lock())
+    with work:
+        if downloads:
+            planner.install.ready(downloads)
+        every = set(planner.outfit_choices(age, sex, "everyday"))
+        items = [x for x in wardrobe(planner, age, sex, "outfit", downloads) if x[0] in every]
+        cache = _cache(planner).setdefault("_outfit_looks", {})
+        if cache.get("idx") is not planner.install.idx or len(cache) > 4000:
+            cache.clear(); cache["idx"] = planner.install.idx
+        head = planner.model.head(age, sex)
+    out = []
+    for key, name, file in items[start:start + count]:
+        if (key, age, sex) not in cache:
+            with work:
+                try:
+                    look = outfit_look(planner, key, head) if head and head.v else None
+                except Exception as e:  # noqa: BLE001 - one odd custom outfit shouldn't stop the rest
+                    log.info("Studio: the look of outfit %s couldn't be read: %s", key, e)
+                    look = None
+            cache[(key, age, sex)] = look
+        out.append([key, name, file, cache[(key, age, sex)]])
     return {"total": len(items), "items": out}
 
 
@@ -3163,13 +3235,16 @@ def handle_get(h, path, qs):
             try:
                 wear, whair = _wear_args(qs)
                 out = photo_face(planner, game, spec, qs.get("outfit", ["everyday"])[0], oseed, stance, age, whole=qs.get("view", [""])[0] != "face")
-                if spec.get("style") and not whair:   # (0.48: their own hairstyle; one not made for this age, or gone, leaves the game's)
+                own = [(None, spec.get("style"))] if spec.get("style") and not whair else []   # (0.48: their own hairstyle)
+                if spec.get("outfit") and not wear and qs.get("outfit", ["everyday"])[0] in ("", "everyday") and qs.get("view", [""])[0] != "face":   # (0.50: their own everyday clothes; the dialog's face alone needs none)
+                    own.append((spec["outfit"], None))
+                for o, hk in own:   # (one not made for this age, or gone, leaves the game's)
                     try:
-                        out = wear_on(planner, game, out, age, spec["sex"], stance, None, spec["style"], tone=spec["tone"])
+                        out = wear_on(planner, game, out, age, spec["sex"], stance, o, hk, tone=spec["tone"])
                     except Bad:
-                        pass   # (not made for this age, or no longer installed)
+                        pass
                     except Exception as e:  # noqa: BLE001 - an odd custom content file shouldn't stop the Sim being drawn
-                        log.info("Studio: a photo Sim's hairstyle couldn't be put on: %s", e)
+                        log.info("Studio: a photo Sim's %s couldn't be put on: %s", "clothes" if o else "hairstyle", e)
                 if wear or whair:
                     try:
                         out = wear_on(planner, game, out, age, spec["sex"], stance, wear, whair, tone=spec["tone"])
@@ -3248,6 +3323,21 @@ def handle_get(h, path, qs):
             if not game:
                 return h._send(404, {"error": "no such neighbourhood"})
             return h._send(200, hair_outlines(planner, age, sex, box, start, count, os.path.join(game, "Downloads")))
+        if path == "/api/studio/photo/outfits.json":   # (0.50: outfits' looks, for the closest to a photo)
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            age, sex = AGES.get(qs.get("age", ["Adult"])[0] or "Adult"), qs.get("sex", [""])[0]
+            try:
+                start, count = int(qs.get("from", ["0"])[0]), int(qs.get("n", ["25"])[0])
+            except ValueError:
+                raise Bad("bad request") from None
+            if age is None or sex not in ("f", "m") or not 0 <= start < 100000 or not 1 <= count <= 80:
+                raise Bad("bad request")
+            game = _game_of(h, qs.get("hood", [""])[0])
+            if not game:
+                return h._send(404, {"error": "no such neighbourhood"})
+            return h._send(200, outfit_looks(planner, age, sex, start, count, os.path.join(game, "Downloads")))
         if path == "/api/studio/held.json":   # (0.46: things a Sim holds)
             planner, key = h._get_planner(), qs.get("item", [""])[0]
             if not key:
@@ -3360,5 +3450,5 @@ def handle_post(h, path, body):
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
-              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json"]
+              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]

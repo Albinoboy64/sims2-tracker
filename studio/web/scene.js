@@ -3017,6 +3017,73 @@
       return {hair, known};
     } finally { mk?.close?.(); res?.close?.(); }
   }
+  // ---- (0.50) the closest outfits to a photo: the person's top and bottom colours and how much of each upper arm,
+  // forearm, thigh and shin their clothes cover (the segmenter's clothes against its skin, read along the pose model's
+  // limbs), against each outfit's own (studio_server.outfit_look). Only what the photo shows counts: a head-and-
+  // shoulders photo is matched on the top alone. Ours, a guide.
+  const LOOK_LIMBS = [[[11, 13], [12, 14]], [[13, 15], [14, 16]], [[23, 25], [24, 26]], [[25, 27], [26, 28]]];   // (upper arms, forearms, thighs, shins)
+  async function photoLook(ph) {
+    const src = ph.src, W = src.width, H = src.height, img = src.getContext("2d").getImageData(0, 0, W, H).data;
+    const seg = await segModel(), res = seg.segment(src), mk = res?.categoryMask;
+    let cls, mw, mh;
+    try { if (!mk) throw new Error("the photo model found nothing"); mw = mk.width; mh = mk.height; cls = mk.getAsUint8Array().slice(); }
+    finally { mk?.close?.(); res?.close?.(); }
+    const kind = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? -1 : cls[Math.min(mh - 1, Math.floor(y * mh / H)) * mw + Math.min(mw - 1, Math.floor(x * mw / W))];
+    let pm = null, P = null;
+    try {   // (the person whose face this photo Sim has)
+      pm = await poseModel("IMAGE", 6);
+      const fb = ph.faces?.[ph.pick || 0]?.box, fx = fb ? (fb[0] + fb[2]) / 2 : 0.5, fy = fb ? (fb[1] + fb[3]) / 2 : 0.3;
+      P = (pm.detect(src).landmarks || []).map(L => [L, Math.hypot(L[0].x - fx, L[0].y - fy)]).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
+    } finally { pm?.close?.(); }
+    if (!P) throw new Error("their body wasn't found in the photo");
+    const pt = k => P[k] && (P[k].visibility ?? 1) > 0.5 && P[k].x >= 0 && P[k].x <= 1 && P[k].y >= 0 && P[k].y <= 1 ? [P[k].x * W, P[k].y * H] : null;
+    const cloth = [0, 0, 0, 0], low = [0, 0, 0, 0], shin = [0, 0, 0, 0];
+    const add = (acc, x, y) => { const o = 4 * (Math.floor(y) * W + Math.floor(x)); acc[0] += img[o]; acc[1] += img[o + 1]; acc[2] += img[o + 2]; acc[3]++; };
+    const cover = LOOK_LIMBS.map((pairs, li) => {
+      let c = 0, s = 0;
+      for (const [i, j] of pairs) {
+        const a = pt(i), b = pt(j); if (!a || !b) continue;
+        for (let t = 0.15; t <= 0.86; t += 0.07) {
+          const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, k = kind(x, y);
+          if (k === 4) { c++; if (li === 2) add(low, x, y); if (li === 3) add(shin, x, y); } else if (k === 2) s++;   // (4: clothes, 2: skin)
+        }
+      }
+      return c + s >= 4 ? c / (c + s) : -1;
+    });
+    const q = [11, 12, 24, 23].map(pt);   // (the top: between the shoulders and the hips)
+    if (q.every(Boolean)) for (let u = 0.2; u <= 0.81; u += 0.1) for (let v = 0.15; v <= 0.86; v += 0.1) {
+      const tx = q[0][0] + (q[1][0] - q[0][0]) * u, ty = q[0][1] + (q[1][1] - q[0][1]) * u, bx = q[3][0] + (q[2][0] - q[3][0]) * u, by = q[3][1] + (q[2][1] - q[3][1]) * u;
+      const x = tx + (bx - tx) * v, y = ty + (by - ty) * v;
+      if (kind(x, y) === 4) add(cloth, x, y);
+    }
+    else if (pt(11) && pt(12)) {   // (shoulders only: just below them)
+      const [a, b] = [pt(11), pt(12)], dy = Math.abs(a[0] - b[0]) * 0.4;
+      for (let u = 0.2; u <= 0.81; u += 0.1) { const x = a[0] + (b[0] - a[0]) * u, y = Math.min(H - 1, (a[1] + b[1]) / 2 + dy); if (kind(x, y) === 4) add(cloth, x, y); }
+    }
+    const mean = acc => acc[3] >= 3 ? [0, 1, 2].map(i => Math.round(acc[i] / acc[3])) : null;
+    return {top: mean(cloth), low: mean(low) || mean(shin), cover};
+  }
+  function lookScore(me, o) {
+    let d = 0, w = 0;
+    const col = (a, b, k) => { if (!a) return; w += k; d += b ? k * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 441.7 : k * 0.5; };   // (the photo shows it, the outfit hasn't it: half against)
+    col(me.top, o.top, 2); col(me.low, o.low, 1.5);
+    me.cover.forEach((c, i) => { const oc = o.cover?.[i] ?? -1; if (c < 0) return; w += 1; d += oc < 0 ? 0.5 : Math.abs(c - oc); });
+    return w ? Math.max(0, 1 - 2.5 * d / w) : 0;   // (spread out: most outfits are within a few per cent of each other otherwise)
+  }
+  async function closestOutfits(ph, say) {
+    const me = await photoLook(ph);
+    if (!me.top && me.cover.every(c => c < 0)) throw new Error("their clothes couldn't be seen clearly in the photo");
+    const all = [];
+    let from = 0, total = 1;
+    while (from < total) {
+      const got = await api(`/api/studio/photo/outfits.json?hood=${encodeURIComponent(S.scene.hood)}&age=Adult&sex=${ph.spec.sex}&from=${from}&n=25`);
+      if (got?.error) throw new Error(got.error);
+      total = got.total || 0; from += 25; all.push(...(got.items || []));
+      say?.(Math.round(100 * Math.min(from, total) / Math.max(1, total)));
+      if (!(got.items || []).length) break;
+    }
+    return all.filter(x => x[3]).map(([k, nm, f, look]) => [k, nm, f, lookScore(me, look)]).sort((a, b) => b[3] - a[3]);
+  }
   // the hairstyles a Sim of this sex can wear, best first: [[key, name, file, score 0-1, colours], ...] (say: how far,
   // 0-100). One a style: its colours (the same outline) are grouped, as [[key, name, file], ...]
   const hairIn = (list, colour) => list.find(([, nm]) => new RegExp(`(?:_|[^a-z])${colour}${colour === "blond" ? "e?" : ""}$`, "i").test(nm)) || list[0];
@@ -3204,6 +3271,14 @@
       let showT = 0;
       const later = () => { clearTimeout(showT); showT = setTimeout(show, 250); };
       // (0.48) their hairstyle: the game's choice, or one of the closest to the photo (once looked for)
+      const outfitHtml = sp => {   // (0.50) their everyday clothes: the game's choice, or one of the closest to the photo
+        const list = [...(ph.outfits || [])];
+        if (sp.outfit && !list.some(x => x[0] === sp.outfit)) list.unshift([sp.outfit, sp.oname || "Chosen before", "", -1]);
+        return `<div class="sc-mvrow">` + field("Clothes", `<select id="scPhOutfit"><option value="">The game's choice</option>`
+            + list.map(([k, nm, file, sc]) => `<option value="${esc(k)}"${k === sp.outfit ? " selected" : ""}>${esc(wearName(nm))}${file ? " (Downloads)" : ""}${sc >= 0 ? `: ${Math.round(sc * 100)}% alike` : ""}</option>`).join("") + `</select>`)
+          + (ph.L ? `<div class="sc-tools"><button type="button" class="btn small" id="scPhOutfitFind"${ph.finding ? " disabled" : ""}>${ph.outfits ? "Look again" : "Find the closest to the photo"}</button></div>` : "")
+          + `</div>`;
+      };
       const hairStyleHtml = sp => {
         const list = [...(ph.styles || [])];
         if (sp.style && !list.some(x => x[0] === sp.style)) list.unshift([sp.style, sp.sname || "Chosen before", "", -1]);
@@ -3218,7 +3293,7 @@
         set.innerHTML = field("Name", `<input type="text" id="scPhName" maxlength="60" value="${esc(sp.name)}">`)
           + `<div class="sc-mvrow">${field("Skin", `<select id="scPhTone">${opt(TONES, sp.tone)}</select>`)}${field("Eyes", `<select id="scPhEye">${opt(EYES, sp.eye)}</select>`)}`
           + `${field("Hair colour", `<select id="scPhHair">${opt(HAIRS, sp.hair)}</select>`)}${field("Brows", `<select id="scPhBrow">${opt(BROWS, sp.brow)}</select>`)}</div>`
-          + hairStyleHtml(sp)
+          + hairStyleHtml(sp) + outfitHtml(sp)
           + (ph.L ? field("How closely to follow the photo", `<input type="range" id="scPhStrength" min="50" max="200" step="10" value="${Math.round(ph.strength * 100)}">`) : "")
           + `<div class="sc-seg" role="group" aria-label="Face sliders">${SLIDER_GROUPS.map(([k, t]) => `<button type="button" class="chip-btn${k === grp ? " on" : ""}" data-ph-grp="${k}" aria-pressed="${k === grp}">${t}</button>`).join("")}</div>`
           + `<div class="sc-phsliders">${names.filter(n => (SLIDER_GROUPS.find(g => g[0] === grp)?.[2] || /x^/).test(n.replace(/^uumod/, ""))).map(n =>
@@ -3258,8 +3333,8 @@
           ph.L = ph.faces[ph.pick].L;
           drawFaces();
           const sex = box.querySelector("#scPhSex")?.value || ph.spec?.sex || "f", col = photoColours(ph.src, ph.L);
-          ph.spec = {name: ph.spec?.name || ph.raw || "A photo Sim", sex, fit: {}, tone: col.tone, eye: col.eye, brow: "combed", hair: col.hair, style: "", sname: ""};
-          ph.styles = null;
+          ph.spec = {name: ph.spec?.name || ph.raw || "A photo Sim", sex, fit: {}, tone: col.tone, eye: col.eye, brow: "combed", hair: col.hair, style: "", sname: "", outfit: "", oname: ""};
+          ph.styles = null; ph.outfits = null;
           prog.textContent = "Fitting the game's face sliders…";
           await fitNow(n);
           if (n !== ph.run) return;
@@ -3322,12 +3397,27 @@
           show();
         }
         if (t.id === "scPhBrow") { sp.brow = t.value; show(); }
+        if (t.id === "scPhOutfit") { const x = (ph.outfits || []).find(s => s[0] === t.value); sp.outfit = t.value; sp.oname = t.value ? (x ? x[1].slice(0, 120) : sp.oname || "") : ""; }
         if (t.id === "scPhStyle") { const x = [...(ph.styles || [])].find(s => s[0] === t.value); sp.style = t.value; sp.sname = t.value ? (x ? x[1].slice(0, 120) : sp.sname || "") : ""; show(); }
         if (t.id === "scPhStrength") { ph.strength = +t.value / 100; const n = ++ph.run; prog.textContent = "Fitting the game's face sliders…"; try { await fitNow(n); if (n !== ph.run) return; prog.textContent = "Done."; settings(); show(); } catch (er) { if (n === ph.run) prog.textContent = `Couldn't fit the face: ${why(er)}. Try again.`; } }
       });
       set.addEventListener("click", async e => {
         const g = e.target.closest("[data-ph-grp]");
         if (g) { store.set("scPhGroup", g.dataset.phGrp); settings(); return; }
+        if (e.target.closest("#scPhOutfitFind") && ph.L && !ph.finding) {   // (0.50)
+          ph.finding = true; settings();
+          const src = ph.src, L = ph.L, still = () => ph.src === src && ph.L === L && box.isConnected;
+          try {
+            prog.textContent = "Finding their clothes in the photo…";
+            const got = await closestOutfits(ph, pct => { if (still()) prog.textContent = `Comparing the outfits (the first time takes half a minute): ${pct}%`; });
+            if (!still()) return;
+            ph.outfits = got.slice(0, 5);
+            if (ph.outfits.length) { ph.spec.outfit = ph.outfits[0][0]; ph.spec.oname = ph.outfits[0][1].slice(0, 120); }
+            prog.textContent = ph.outfits.length ? "The closest is chosen; you'll see it on them in the scene. The others are under Clothes." : "Couldn't find an outfit to compare: none could be read. Try again.";
+          } catch (er) { if (still()) prog.textContent = `Couldn't find the closest outfits: ${why(er, "the photo model didn't start")}. Try again.`; console.warn("outfits:", er); }
+          finally { ph.finding = false; if (box.isConnected) settings(); }
+          return;
+        }
         if (e.target.closest("#scPhStyleFind") && ph.L && !ph.finding) {   // (0.48)
           ph.finding = true; settings();
           const src = ph.src, L = ph.L, still = () => ph.src === src && ph.L === L && box.isConnected;   // (the photo and face as they were: a slider moved meanwhile doesn't matter)
@@ -3370,7 +3460,7 @@
             } catch (er) { return toast(`Couldn't keep the photo: ${why(er)}. Try again, or untick Keep the photo.`, true); }
           }
           let got;
-          try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, style: sp.style || "", sname: sp.sname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength}, id: ph.id}); }
+          try { got = await api("/api/studio/photosim", {sim: {name: sp.name, sex: sp.sex, fit: sp.fit, tone: sp.tone, eye: sp.eye, brow: sp.brow, hair: sp.hair, style: sp.style || "", sname: sp.sname || "", outfit: sp.outfit || "", oname: sp.oname || "", photo: sp.photo || "", pick: Math.max(0, Math.min(9, ph.pick || 0)), strength: ph.strength}, id: ph.id}); }
           catch (er) { return toast(`Couldn't save them: ${why(er)}. Try again.`, true); }
           await photoSims(true); closeDialog();
           if (ph.id) {   // (changed: everyone in the scene who is them drawn again)

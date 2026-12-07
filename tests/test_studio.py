@@ -758,6 +758,42 @@ class SceneFiles(TempCase):
                 with self.assertRaises(studio.Bad):
                     self.sc.save_photo_sim(dict(good, photo=bad))
 
+    def test_a_photo_sims_clothes(self):
+        """(0.50) a photo Sim keeps their everyday clothes by key; an outfit's look comes from its own points, each with
+        its strongest bone (the arm bones as face3d's own), cloth where the texture isn't see-through over skin."""
+        import face3d
+        good = {"name": "Dolma", "sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
+        got = self.sc.photo_sim(self.sc.save_photo_sim(dict(good, outfit="2c17b74a:acbbfbbb", oname="afbodypajamas"))["id"])
+        self.assertEqual((got["outfit"], got["oname"]), ("2c17b74a:acbbfbbb", "afbodypajamas"))
+        with self.assertRaises(studio.Bad):
+            self.sc.save_photo_sim(dict(good, outfit="pyjamas"))
+        arms = set().union(*(face3d.ARM_BONES[s][0] | face3d.ARM_BONES[s][1] for s in "lr"))
+        self.assertTrue((studio.LOOK_PARTS["up"] | studio.LOOK_PARTS["fore"]) <= arms)
+        parts = list(studio.LOOK_PARTS.values())
+        self.assertEqual(sum(len(p) for p in parts), len(set().union(*parts)))   # (no bone in two parts)
+
+        def b64f(xs):
+            return base64.b64encode(struct.pack("<%df" % len(xs), *xs)).decode()
+
+        class Tex:
+            def _load(self, name, want):   # (2 x 1: left half cloth (red), right half see-through)
+                return (2, 1, bytes((200, 0, 0, 255, 0, 0, 0, 0)))
+
+        class Game:
+            tex = Tex()
+            install = type("I", (), {"idx": {"outfits": {"k": ["afbodytest"]}}})()
+
+            def _body_mesh(self, v, key, cut, turns, head):
+                assert getattr(turns, "skin", False) and not turns
+                mesh = {"n": 3, "uv": b64f([0.1, 0.5, 0.9, 0.5, 0.1, 0.5]),
+                        "rig": {"idx": base64.b64encode(bytes((3, 0, 0, 0, 10, 0, 0, 0, 12, 0, 0, 0))).decode()}}
+                return [(mesh, "cloth", True)]
+        look = studio.outfit_look(Game(), "k", None)
+        self.assertEqual(look["top"], [200, 0, 0])
+        self.assertEqual(look["cover"], [0.0, 1.0, -1, -1])   # (upper arm see-through, forearm cloth, no legs)
+        self.assertIsNone(look["low"])
+        self.assertIsNone(studio.outfit_look(Game(), "missing", None))
+
     def test_photo_fit_finds_the_sliders(self):
         # a made-up face basis: three sliders' point moves; the fit gets back the amounts that made a face's moves,
         # each held within -1..1; sliders that aren't fitted (fat) are left out
@@ -1216,6 +1252,14 @@ class StudioRoutes(TempCase):
                   "age=Baby&sex=f&box=0,1,0,1", "age=Adult&sex=f&box=0,1,0,1&from=-1", "age=Adult&sex=f&box=a,b,c,d", "age=Adult&sex=f&box=0,1,0,1"):
             with self.subTest(q=q):
                 code, r = self.req("GET", "/api/studio/photo/hairs.json?" + q)
+                self.assertIn(code, (200, 400))
+                self.assertTrue(code == 400 or "error" in r, r)
+
+    def test_outfit_looks_through_the_route(self):
+        """(0.50) a bad range, age or sex is refused; before the game's files are read, it says so."""
+        for q in ("age=Adult&sex=x", "age=Adult&sex=f&n=500", "age=Baby&sex=f", "age=Adult&sex=f&from=-1", "age=Adult&sex=f&from=a", "age=Adult&sex=f"):
+            with self.subTest(q=q):
+                code, r = self.req("GET", "/api/studio/photo/outfits.json?" + q)
                 self.assertIn(code, (200, 400))
                 self.assertTrue(code == 400 or "error" in r, r)
 

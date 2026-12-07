@@ -16,6 +16,22 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.50** (from the plan: photo Sims, closest looks): **the closest clothes to the photo.** A Sim from a photo has
+  Clothes (The game's choice, or one chosen) and Find the closest to the photo. On the photo: the pose model finds the
+  person whose face it is, and the segmenter (0.48) says which pixels are clothes and which are skin; their top's
+  colour is read between the shoulders and hips (or just below the shoulders in a head-and-shoulders photo), the
+  bottom's along the thighs, and how much of each upper arm, forearm, thigh and shin is covered along the limb. On
+  the game's side (`outfit_look`, `/api/studio/photo/outfits.json`, 25 at a time, each read once per reading of the
+  install: under half a minute for an adult woman's 497 everyday outfits here, then at once): the outfit's own mesh with the arms
+  down, each point with its strongest bone (the skeleton's numbers, `LOOK_PARTS`, as face3d's arm bones), and its
+  texture at that point (cloth where it isn't see-through over the skin). Scored on what the photo shows (colours
+  weighted 2 for the top and 1.5 for the bottom, each limb's cover 1; what the photo shows but the outfit hasn't, such
+  as a top's legs, counts half against it); everyday outfits only, as they become the photo Sim's everyday clothes;
+  the five nearest offered, the closest chosen.
+  Kept with the photo Sim (`outfit`, `oname`) and worn as their everyday clothes in Scene at any age it's made for;
+  the dialog's face preview doesn't show clothes. Ours, a guide: colour and cover only, not pattern or cut. Tried on
+  the owner's test photo (black lace, long sleeves: a black gothic dress, a black suit, a brown frilled jacket).
+
 - **0.49** (from the plan: photo Sims, "Keep the photo", off by default): once a photo is chosen, A Sim from a photo
   shows Keep the photo with them. Ticked, Save sends the photo (as the dialog holds it, 1280 pixels at most, as a
   JPEG) to Studio's pictures (`<data>\studio\pictures`, never the game) and the photo Sim names it (`photo`); tidying
@@ -826,7 +842,8 @@ once they exist.
   need reading from the running game (see 0.47).
 - A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one front photo only (no
   side photo yet); glasses, beards and make-up aren't read. The closest hairstyle (0.48) goes by outline only and is
-  looked for among adult styles; clothes aren't matched yet. An elder's face is drawn on the adult head with elder
+  looked for among adult styles; the closest clothes (0.50) by colour and how much of the arms and legs they
+  cover, not pattern or cut. An elder's face is drawn on the adult head with elder
   skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game. The photo is kept only when asked (0.49).
 - Movement from a video: depth comes from one camera, so a limb pointing straight at it can still be placed a little
   short or on the wrong side (the capture helper is the fix). Someone half out of the picture at the edge is followed
