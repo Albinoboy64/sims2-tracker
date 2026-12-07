@@ -16,7 +16,7 @@
   const Studio = window.Studio = {version: "", part: store.get("studioPart", "faces")};
   // (0.19) the Studio version these page files are; the server's own is asked for below. A test build left running while
   // it was updated serves new page files from an old program, and things such as picked videos and photos then fail.
-  const PAGE_VERSION = "0.44";
+  const PAGE_VERSION = "0.45";
 
   // ---- its styles
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "stylesheet", href: "/studio/studio.css"}));
@@ -72,14 +72,98 @@
   // Scene and its maths are loaded the first time Scene opens (Faces and Babies never load them)
   let loading = null;
   const script = src => new Promise((ok, fail) => document.head.appendChild(Object.assign(document.createElement("script"), {src, onload: ok, onerror: () => fail(new Error("its files didn't load"))})));
+  // (0.45) Scene in a window of its own: the tracker's page again, opened as "?studio=1" in a window named for Studio,
+  // which opens Scene by itself once the neighbourhood is read and closes when Scene does. From the tracker's window,
+  // Scene opens there (or that window comes to the front and opens what was asked for); Faces and Babies stay here.
+  // Where no window can be opened (the browser refused one), Scene opens in this page as before. Studio.here: Scene
+  // in this page whatever (the page checks use it).
+  const IN_WINDOW = new URLSearchParams(location.search).get("studio") === "1";
+  Studio.inWindow = IN_WINDOW;
+  const WIN_SIZE = () => store.get("studioWin", {w: Math.min(1600, screen.availWidth - 40), h: Math.min(1000, screen.availHeight - 40)});
+  function toWindow(opts) {
+    const {w, h} = WIN_SIZE();
+    let win = null;
+    try { win = window.open("", "s2studio", `popup=yes,width=${w},height=${h}`); } catch { win = null; }
+    if (!win) return false;
+    Studio.win = win;
+    const ask = {...(opts || {}), hood: (opts || {}).hood || current};   // (Scene opens on this window's neighbourhood)
+    // (a window just opened, still loading, or on another address (the tracker started again on a new port) is sent
+    // to the Studio page with what to open; one that's ready is told, without starting again)
+    let ready = false;
+    try { ready = !!win.Studio?.inWindow && win.location.origin === location.origin; } catch { ready = false; }
+    if (ready) win.postMessage({studioScene: ask}, location.origin);
+    else win.location.replace(`${location.origin}/?studio=1#${encodeURIComponent(JSON.stringify(ask))}`);
+    try { win.focus(); } catch {}
+    return true;
+  }
+  if (!IN_WINDOW && typeof window.quitTracker === "function") {   // (closing the tracker closes Studio's window too)
+    const quit = window.quitTracker;
+    window.quitTracker = async (...a) => { const r = await quit(...a); if (typeof trackerClosed !== "undefined" && trackerClosed) try { Studio.win?.close(); } catch {} return r; };
+  }
   Studio.scene = async (opts = {}) => {
+    if (!IN_WINDOW && !Studio.here && toWindow(opts)) { Studio.part = "scene"; store.set("studioPart", "scene"); return; }
+    return sceneHere(opts);
+  };
+  async function sceneHere(opts = {}) {
     Studio.part = "scene"; store.set("studioPart", "scene");
     try {
       loading ||= script("/studio/s3math.js").then(() => script("/studio/s3view.js")).then(() => script("/studio/scene.js"));
       await loading;
     } catch (e) { loading = null; return toast(`Couldn't open Scene: ${e.message}. Try again.`, true); }
     await window.StudioScene.open(opts);
-  };
+  }
+  if (IN_WINDOW) {
+    // (Studio's own window: its name in the title bar, Scene opened once the neighbourhood is read, what the tracker's
+    // window asks for opened here, its size remembered, and the window closed when Scene is)
+    const title = () => { if (document.title !== "Studio · Sims 2 Tracker") document.title = "Studio · Sims 2 Tracker"; };
+    title();
+    new MutationObserver(title).observe(document.querySelector("title") || document.head, {childList: true, subtree: true, characterData: true});
+    document.documentElement.classList.add("studio-window");
+    let first = {};
+    try { first = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}") || {}; } catch { first = {}; }
+    history.replaceState(null, "", "/?studio=1");
+    // (what's asked for opens once the neighbourhood is read, on the tracker window's neighbourhood; a request while
+    // it's still being read waits its turn rather than being dropped)
+    let pending = first, since = Date.now(), busy = false;
+    const openAsked = async o => {
+      busy = true;
+      try {
+        if (o.hood && o.hood !== current && typeof hoods !== "undefined" && hoods.some(x => x.id === o.hood)) await select(o.hood);
+        if (data) await sceneHere(o);
+      } finally { busy = false; }
+    };
+    const go = setInterval(() => {
+      if (pending && data && !busy) { const o = pending; pending = null; since = Date.now(); openAsked(o); }
+      else if (pending && !data && Date.now() - since > 30000) {
+        pending = null;
+        toast("Couldn't open Scene: the neighbourhood didn't load. Close this window and try again.", true);
+      }
+    }, 150);
+    addEventListener("message", e => {
+      if (e.origin !== location.origin || !e.data || typeof e.data.studioScene !== "object") return;
+      pending = e.data.studioScene; since = Date.now();
+    });
+    // (closed with the window's own X: the scene's copy is kept on the way out, as the tracker's page can't wait)
+    addEventListener("pagehide", () => {
+      const sc = window.StudioScene;
+      if (!sc?.state?.open || !sc.state.scene) return;
+      const doc = sc.sceneDoc();
+      if (!doc.sims.length && !doc.items.length) return;
+      try { fetch("/api/studio/autosave", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({scene: doc})}); } catch {}
+    });
+    let sizeT = 0;
+    addEventListener("resize", () => { clearTimeout(sizeT); sizeT = setTimeout(() => store.set("studioWin", {w: outerWidth, h: outerHeight}), 400); });
+    Studio.closed = () => window.close();
+    // (Faces and Babies from here: in the tracker's window, which comes to the front)
+    Studio.elsewhere = (part, opts) => {
+      const main = window.opener && !window.opener.closed && window.opener.Studio ? window.opener : null;
+      if (!main) return false;
+      const go = () => main.Studio.open(part, opts);
+      if (main.current !== current && typeof main.select === "function") Promise.resolve(main.select(current)).then(go); else go();   // (the Sims are this neighbourhood's)
+      try { main.focus(); } catch {}
+      return true;
+    };
+  }
 
   // ---- the part tabs on Faces and Babies
   const partsBar = now => `<div class="studio-parts" role="group" aria-label="Studio">`

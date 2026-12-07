@@ -45,7 +45,9 @@
       for (let i = 0; i < 20 && q("#tourCard"); i++) { await until(() => q("#tourNext"), "the next step"); q("#tourNext").click(); await sleep(60); }
       ok(!q("#tourCard"), "the welcome tour didn't finish");
       await until(() => window.Studio && q("#studioBtn"), "the Studio button");
+      Studio.here = true;   // (0.45: Scene in this page, not a window of its own, for the checks below)
     });
+
 
     await check("Studio: Faces and Babies don't load Scene's code", async () => {   // (0.25: before anything opens Scene)
       const [x, y] = data.sims.filter(s => f3dAble(s)).slice(0, 2);   // (with two Sims, so their 3D paths run)
@@ -53,6 +55,28 @@
       Studio.open("babies", {a: x?.guid || "", b: y?.guid || ""}); await sleep(400);
       ok(!scripts().includes("/studio/scene.js") && !window.StudioScene && !window.S3, "Scene's code was loaded by Faces or Babies");
       closePanel(true);
+    });
+
+    await check("Studio: Scene opens in a window of its own, or here when none can be opened", async () => {   // (0.45)
+      const was = window.open, asked = [];
+      const fake = {location: {href: "about:blank", replace: u => { fake.went = u; }}, focus() {}, postMessage(m) { fake.msg = m; }};
+      try {
+        Studio.here = false;
+        window.open = (...a) => { asked.push(a); return fake; };
+        await Studio.scene({guids: ["0000a001"]});
+        eq(asked[0]?.[1], "s2studio", "the window's name");
+        ok(fake.went?.startsWith(`${location.origin}/?studio=1#`) && JSON.parse(decodeURIComponent(fake.went.split("#")[1])).guids[0] === "0000a001", "what to open is passed on");
+        fake.Studio = {inWindow: true}; fake.location.origin = location.origin;   // (already open: told, not reloaded)
+        fake.went = "";
+        await Studio.scene({scene: "abc"});
+        eq(fake.msg?.studioScene?.scene, "abc", "the open window is told what to open");
+        eq(fake.went, "", "the open window isn't reloaded");
+        ok(!sceneOpen(), "Scene shouldn't open in this page as well");
+        window.open = () => null;   // (a window refused: Scene opens here)
+        await Studio.scene({});
+        await until(() => sceneOpen(), "Scene in this page");
+        await closeScene();
+      } finally { window.open = was; Studio.here = true; }
     });
 
     await check("Studio: the 3D maths module passes its own tests", async () => {

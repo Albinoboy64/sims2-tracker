@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.44"
+VERSION = "0.45"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2612,6 +2612,7 @@ WHATS_NEW = [
     ["0.42", ["The Studio menu beside the side bar shows in full, instead of being cut off at the side bar's edge."]],
     ["0.43", ["Add furniture has a sectional sofa, in the game's diner or sporty style: four pieces joined into one long sofa."]],
     ["0.44", ["Furniture from your Downloads: custom sofas, chairs and beds with seats are in Add furniture, and Sims can use them."]],
+    ["0.45", ["Scene opens in a Studio window of its own, beside the tracker; Faces and Babies stay in the tracker's window."]],
 ]
 
 

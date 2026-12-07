@@ -16,6 +16,19 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.45** (the owner's choice: Studio in a window of its own, the HTML kept): Scene opens in a window named
+  "Studio · Sims 2 Tracker", beside the tracker's own (an app-style window of the same Edge, as the launcher opens the
+  tracker's). It's the tracker's page again as `/?studio=1`, which opens Scene by itself once the neighbourhood is
+  read, keeps its title, remembers its size and closes when Scene is closed (once the scene's copy is kept). Anything
+  that opens Scene from the tracker's window (the Studio button, a Sim's page, Babies' Open in Scene, a kept picture)
+  opens it there, or brings that window to the front and tells it what to open; Faces and Babies stay in the
+  tracker's window, and Scene's Faces and Babies buttons go back to it. Where a window can't be opened (a browser
+  that refuses one), Scene opens in the tracker's page as before. Checked in a real Edge: the window opened on the
+  Studio page with Scene in it and nothing opened in the main window, a second request used the same window, and
+  Close shut it. After the review: the window follows the neighbourhood it was asked for (and the tracker's
+  window follows Scene's when its Faces or Babies buttons are used), "Back to the last one" still finds the scene
+  saved last, the scene is saved when the window is closed with its own X, and quitting the tracker closes it too.
+
 - **0.44** (furniture extras, from the plan): **furniture from your Downloads.** Add furniture lists, under "From
   your Downloads", custom sofas, chairs and beds, labelled by their package's file name: a piece whose scene graph
   has the game's own seat spots ("slot_0"...), or one named as a bed or a dining chair (the game's own have no spots;

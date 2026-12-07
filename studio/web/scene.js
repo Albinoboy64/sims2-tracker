@@ -5652,7 +5652,8 @@
         const k = part.dataset.scPart;
         if (k === "scene") return;
         const [a, b] = S.scene.sims.map(r => r.guid);
-        close();
+        if (Studio.elsewhere?.(k, {a: a || "", b: b || ""})) return;   // (0.45: in Studio's own window: Faces and Babies in the tracker's, this one stays)
+        S.elsewhere = true; close();
         return Studio.open(k, {a: a || "", b: b || ""});
       }
       const tool = t.closest("[data-sc-tool]"); if (tool) { S.tool = tool.dataset.scTool; store.set("scTool", S.tool); if (S.tool === "pose") S.rtab = "pose"; return sideAndTop(); }
@@ -6143,6 +6144,12 @@
       window.addEventListener("resize", onResize);
       S.timer = setInterval(() => autosave(), AUTOSAVE_MS);
     }
+    if ((opts.scene || opts.guids?.length) && !S.scene) {
+      // (0.45) nothing in memory (a Studio window just opened): the last scene as it was left, so starting another
+      // still offers "Back to the last one" instead of quietly overwriting it
+      try { const last = await api("/api/studio/autosave"); if (last?.scene && S.open) { S.scene = last.scene; S.id = last.id || ""; } } catch {}
+      if (!S.open) return;
+    }
     if (opts.scene) {   // (0.34) a kept picture's scene, from a Sim's page
       let got = null;
       try { got = await api(`/api/studio/scene?id=${encodeURIComponent(opts.scene)}`); } catch (e) { got = {error: e.message}; }
@@ -6183,7 +6190,7 @@
     if (S.refVideo) { URL.revokeObjectURL(S.refVideo.url); S.refVideo = null; }
     S.open = false;
     HOODS.clear();   // (other neighbourhoods' Sims fetched again next time: their newest saves)
-    autosave(true);   // (the scene stays in memory; the window goes now)
+    const saved = autosave(true);   // (the scene stays in memory; the window goes now)
     clearInterval(S.timer);
     window.removeEventListener("keydown", outside, true);
     window.removeEventListener("resize", onResize);
@@ -6191,6 +6198,8 @@
     $("#studioScene")?.remove();
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
+    if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
+    S.elsewhere = false;
   }
   window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsIn, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();

@@ -17,6 +17,7 @@ window.StudioBench = (() => {
     return [...data.sims.filter(s => ok(s) && s.playable), ...data.sims.filter(s => ok(s) && !s.playable)].map(s => s.guid);
   };
   async function scene(n) {
+    Studio.here = true;   // (0.45: measured in this page, not in Studio's own window)
     const pool = drawable();
     if (!pool.length) throw new Error("no Sims to draw");
     const guids = [...new Set(pool)].slice(0, n);
