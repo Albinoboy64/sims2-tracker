@@ -1546,6 +1546,22 @@ class StudioRoutes(TempCase):
             savebackup.free_space = was
         self.assertEqual(self.req("GET", "/api/studio/space?mb=lots")[0], 400)
 
+    def test_their_own_colouring_at_another_age(self):
+        """(0.56) a life stage the game saved no face for: that stage's skin in their own tone (an alien's green too),
+        their own eyes and brows, no make-up on a younger face; a saved one is used as it is."""
+        import face3d
+        alien_teen = {"sex": "m", "faces": {2: ["tmface-s5", "uuface-eye-green", "uuface-browtweased-blond"], 4: ["emface-s5", "uuface-eye-green", "uuface-browtweased-grey"]}}
+        self.assertEqual(face3d.other_age_face(alien_teen, {}, 1), ["cuface-s5", "uuface-eye-green", "uuface-browtweased-blond"])
+        self.assertEqual(face3d.other_age_face(alien_teen, {}, 0), ["puface-s5", "uuface-eye-green", "uuface-browtweased-blond"])
+        elder_only = {"sex": "m", "faces": {4: ["emface-s5", "uuface-eye-alien", "uuface-browcombed-grey"]}}
+        self.assertEqual(face3d.other_age_face(elder_only, {"hair": ["Red", "Red"]}, 3), ["amface-s5", "uuface-eye-alien", "uuface-browcombed-red"])
+        made_up = {"sex": "f", "faces": {3: ["afface-s4", "uuface-eye-gray", "uuface-lip-sparklingwine", "uuface-eyeliner", "uuface-browbushy-black"]}}
+        self.assertEqual(face3d.other_age_face(made_up, {}, 2), ["afface-s4", "uuface-eye-gray", "uuface-browbushy-black"])   # (a teen girl: the women's face)
+        self.assertEqual(face3d.other_age_face(made_up, {}, 4), ["efface-s4", "uuface-eye-gray", "uuface-browbushy-grey"])
+        custom = {"sex": "f", "faces": {3: ["##0x1c0532fa!mycustomskin"]}}
+        self.assertEqual(face3d.other_age_face(custom, {"skin": ["Dark"], "eyes": ["Light Blue"], "hair": ["Blond"]}, 1),
+                         ["cuface-s4", "uuface-eye-ltblue", "uuface-browcombed-blond"])
+
     def test_the_pose_worker_talks_only_to_the_tracker(self):
         """(0.35) the pose model's worker gets its own rules (a worker doesn't take the page's): only this tracker
         may be contacted, so MediaPipe's usage log to Google is refused there too."""

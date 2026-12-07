@@ -4161,7 +4161,7 @@ class Planner:
                 if rig is None:
                     raise ValueError(rule_why)
                 self.job = {"pct": 40, "text": "Reading their face"}
-                P = self.parent(charfile, rig, need_adult=age in (None, 3, 4))
+                P = self.parent(charfile, rig, need_adult=age in (None, 3, 4) and not other_age)   # (Studio, 0.56: an elder drawn younger has no saved adult face)
                 outfit = outfit if outfit in OUTFIT_CATS else "everyday"
                 self.job = {"pct": 70, "text": "Making the face"}
                 face = self._parent_face(P, genes, 1, outfit, random.Random(oseed or 1), rig, age, other_age=other_age)
@@ -4808,7 +4808,10 @@ class Planner:
         own life stage (0 toddler ... 4 elder, 5 baby), drawn from their stored face shapes and saved face for it."""
         try:
             sex = P["sex"]
-            if age is not None and age not in (3, 4):
+            if other_age and age in (0, 1, 2, 3, 4, 5):   # (Studio) their own colouring at an age the game hasn't saved a face for
+                fs = P.get("faces") or {}
+                names = list(fs.get(age) or (fs.get(7) if age == 3 else None) or other_age_face(P, genes, age))   # (7: a young adult's saved face)
+            elif age is not None and age not in (3, 4):
                 skin0 = "%sface-s3" % (HEAD_PFX[age] if age in (0, 1, 5) else "af" if sex == "f" else "tm")
                 names = list((P.get("faces") or {}).get(age) or [skin0, "uuface-eye-dkbrown", "uuface-browcombed-brown"])
             else:
@@ -4901,6 +4904,38 @@ class Planner:
         finally:
             if self.__dict__.get("_whole"):
                 self._turns = self.__dict__.get("_head_turns")
+
+
+def other_age_face(P, genes, age):
+    """(Sims 2 Tracker Studio, 0.56) The face texture layers for a life stage the game hasn't saved one for (it keeps
+    the Sim's current age and the ones still to come, never the ones before): the stage's own skin in the Sim's skin
+    tone, an alien's green (tone 5) included, their own eye colour, and their own brows in their own colour (an elder
+    face's grey brows take the colour of their hair genes instead, unless the Sim is drawn as an elder). Make-up, stubble
+    and face paint are left off a younger face. Skin names as the game's saved faces have them, checked across every
+    Sim in six neighbourhoods: pu (toddler), cu (child), tm for a teen boy and af for a teen girl (the game gives teen
+    girls the women's face), a/e with f or m for adults and elders, bu for a baby."""
+    sex = P.get("sex") or "f"
+    faces = {a: v for a, v in (P.get("faces") or {}).items() if v}
+    near = sorted(faces, key=lambda a: (a == 4 and age != 4, abs((3.5 if a == 7 else a) - age)))   # (the nearest saved age, an elder's last)
+    skins = [bare(faces[a][0]) for a in near]
+    tone = next((int(m.group(1)) for m in (re.match(r"[a-z]{2}face-s(\d)", k) for k in skins) if m), None)
+    if tone is None:   # (a custom skin: the game's tone nearest it, from their genes)
+        tone = SKIN_NUM.get((genes.get("skin") or ["Medium"])[0], 2)
+    pfx = {0: "pu", 1: "cu", 5: "bu", 2: "tm" if sex == "m" else "af", 3: "a" + sex, 4: "e" + sex}[age]
+    layers = [n for a in near for n in faces[a][1:]]
+    eye = next((n for n in layers if bare(n).startswith("uuface-eye-")), None)
+    if not eye:
+        eye = "uuface-eye-" + EYE_TEX.get((genes.get("eyes") or ["Dark Brown"])[0], "dkbrown")
+    brows = [(a, bare(n)) for a in near for n in faces[a][1:] if re.match(r"uuface-brow(combed|bushy|tweased)-", bare(n))]
+    custom = next((n for a in near if a != 4 for n in faces[a][1:] if "brow" in bare(n) and not re.match(r"uuface-brow(combed|bushy|tweased)-", bare(n))), None)
+    colour = {"Black": "black", "Brown": "brown", "Blond": "blond", "Red": "red"}.get((genes.get("hair") or ["Brown"])[0], "brown")
+    style = brows[0][1].split("-")[1] if brows else "uuface-browcombed".split("-")[1]
+    if age == 4:
+        brow = "uuface-%s-grey" % style
+    else:
+        young = next((b for a, b in brows if a != 4), None)
+        brow = young or custom or "uuface-%s-%s" % (style, colour)   # (custom brows kept as they are)
+    return ["%sface-s%d" % (pfx, tone), eye, brow]
 
 
 def _mend_shapes(shapes, rig, charfile=""):

@@ -16,6 +16,19 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.56** (the owner's list, item 4): **their own colouring at every age.** The game keeps a Sim's face textures for
+  their current age and the ones still to come, never the ones they've passed (a teen has teen, adult and elder; an
+  elder only elder). A life stage with none saved used to fall back to a plain medium skin (tone 3), dark brown eyes
+  and brown brows, so an alien drawn as a child was pink with brown eyes, and their bald scalp and body skin followed
+  that tone. Now (face3d.py `other_age_face`, used only when the Studio draws a Sim at an age that isn't theirs) it's
+  that stage's skin in their own tone (an alien's green, tone 5, included, so scalp and body are green too), their own
+  eye colour, and their own brows in their own colour (grey only as an elder; an elder drawn younger takes the brow
+  colour of their hair genes). Make-up, stubble and face paint are left off. Skin names checked against every saved
+  face in six neighbourhoods: pu toddler, cu child, tm teen boy, af teen girl (the game gives teen girls the women's
+  face), a/e with f or m. A Sim who only has an elder face saved (Pollination Technician #9) can now be shown younger
+  at all; before, asking for him as an adult failed. Checked on Strangetown's Smiths and Curious brothers; the
+  shared-code rule's regression hashes (62 outputs: Sims, babies and pets) are identical before and after.
+
 - **0.55** (the owner's list, item 3, second part): **facing and staying in view.** A copied movement's turn used to
   count from the person's first clear frame and carry on across each cut, so someone a little turned at the start, or
   a cut to a new angle, left the Sim facing away while the person faced the camera (Vroom Vroom 116-130 s: 35 to 70

@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.55"
+VERSION = "0.56"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2727,6 +2727,7 @@ WHATS_NEW = [
     ["0.53", ["The capture helper follows the person you picked too, shot by shot, instead of whoever it saw most."]],
     ["0.54", ["Smooth and fix, for a copied movement: steadier, still where they stand still, on the floor and never through it, planted feet kept still, with before and after figures. Undo puts it back."]],
     ["0.55", ["A copied movement faces the camera the way the person faces it in every shot, and a camera that follows them keeps the Sim in view instead of letting them wander off."]],
+    ["0.56", ["A Sim shown at another life stage keeps their own skin tone, eyes and brows, and aliens stay green at every age."]],
 ]
 
 
