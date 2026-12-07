@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.31"
+VERSION = "0.32"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -1053,7 +1053,7 @@ GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
 ITEM_KEYS = ("key", "label", "place", "hidden", "locked", "model")
 CAMERA_KEYS = ("yaw", "pitch", "zoom", "lift", "pan")
-SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys", "lot", "camtrack")
+SCENE_KEYS = ("v", "name", "hood", "sims", "items", "camera", "backdrop", "pair", "couple", "guide", "grid", "points", "light", "free", "noshadows", "room", "timeline", "fx", "captions", "camkeys", "lot", "camtrack", "lighttrack")
 
 
 def _face(v):
@@ -1128,7 +1128,7 @@ def check_scene(s):
             "backdrop": _text(s.get("backdrop"), 40, WORD), "pair": _text(s.get("pair"), 60, WORD),
             "couple": _text(s.get("couple"), 60, WORD), "guide": _text(s.get("guide"), 20, WORD),
             "grid": _flag(s.get("grid")), "points": _text(s.get("points"), 20, WORD), "light": _text(s.get("light"), 20, WORD),
-            "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room")), "lot": _lot_ref(s.get("lot")), "camtrack": _camtrack(s.get("camtrack")),
+            "free": _flag(s.get("free")), "noshadows": _flag(s.get("noshadows")), "room": _room(s.get("room")), "lot": _lot_ref(s.get("lot")), "camtrack": _camtrack(s.get("camtrack")), "lighttrack": _lighttrack(s.get("lighttrack")),
             "timeline": _timeline(s.get("timeline")), "fx": _fx(s.get("fx")), "captions": _captions(s.get("captions"), out_sims),
             "camkeys": _camkeys(s.get("camkeys"))}
 
@@ -1329,6 +1329,19 @@ def _camtrack(v):
     lim = {"yaw": (-100, 100), "zoom": (0.05, 20), "px": (-1000, 1000), "py": (-1000, 1000), "lift": (-100, 100)}
     out = {k: [_num(x, *lim[k]) for x in arr] for k, arr in lists.items()}
     return dict(out, at=_num(v.get("at", 0), 0, 60), fps=fps, pitch=_num(v.get("pitch", 0), -90, 90), name=_text(v.get("name"), 120))
+
+
+def _lighttrack(v):
+    """The lighting copied from a video or photo (0.32): {at, fps, v}, v nine numbers a frame (the main light's
+    direction x, y, z, -1 to 1; its colour r, g, b and the light all round r, g, b, 0 to 3), up to 30 seconds."""
+    if v is None:
+        return None
+    v = _dict(v, ("at", "fps", "v"), "copied lighting")
+    fps, vals = v.get("fps"), v.get("v")
+    if fps not in (10, 12, 15, 20, 24, 25, 30) or not isinstance(vals, list) or not vals or len(vals) % 9 or len(vals) > 9 * MAX_MOTION_SECONDS * fps:
+        raise Bad("the scene's copied lighting isn't what the Studio writes")
+    out = [_num(x, -1, 1) if k % 9 < 3 else _num(x, 0, 3) for k, x in enumerate(vals)]
+    return {"at": _num(v.get("at", 0), 0, 60), "fps": fps, "v": out}
 
 
 def _lot_ref(v):
@@ -1935,6 +1948,9 @@ WHATS_NEW = [
               "Several people copied together are placed as they stand in the video or photo.",
               "Copied Sims are much steadier: no more twitching wrists, sudden jumps or leaning.",
               "A person's number no longer jumps to someone next to them."]],
+    ["0.32", ["Copy movement can use the capture helper, where it's set up on this PC: a body fitted by the graphics card, more accurate, above all in depth.",
+              "Copy the lighting too: the scene is lit as the video or photo is, changing as the video does.",
+              "Find the people starts at once, looking for cuts in just the part being used."]],
 ]
 
 
@@ -2427,6 +2443,12 @@ def handle_post(h, path, body):
                 return h._send(200, video.fetch(body.get("url"), os.path.join(sc.root, "videos")))
             except video.VideoError as e:
                 raise Bad(str(e)) from None
+        if path == "/api/studio/helper/cancel":
+            from studio import helper
+            try:
+                return h._send(200, helper.cancel(body.get("job")))
+            except helper.HelperError as e:
+                raise Bad(str(e)) from None
         if path in ("/api/studio/video/part", "/api/studio/helper/start"):   # (0.32: a video for the capture helper, then its run)
             from studio import helper, video
             try:
@@ -2456,4 +2478,4 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/sounds/voices1.json",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]

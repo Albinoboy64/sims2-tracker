@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import build_portable as bp  # noqa: E402
 
 NAME = "Sims 2 Tracker Studio (test)"
-STUDIO_FILES = ["studio/__init__.py", "studio/studio_server.py", "studio/run_test_build.py", "studio/sound.py", "studio/video.py",
+STUDIO_FILES = ["studio/__init__.py", "studio/studio_server.py", "studio/run_test_build.py", "studio/sound.py", "studio/video.py", "studio/helper.py", "studio/capture_helper/studio_export.py",
                 "studio/vendor/libspeex-1.dll", "studio/vendor/LICENSE-speex.txt",
                 "studio/vendor/mediapipe/vision_bundle.mjs", "studio/vendor/mediapipe/vision_wasm_internal.js",
                 "studio/vendor/mediapipe/vision_wasm_internal.wasm", "studio/vendor/mediapipe/pose_landmarker_full.task",

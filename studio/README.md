@@ -16,6 +16,36 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.32** (the capture helper in Copy movement, from the plan): where the helper is set up on this PC (GVHMR in
+  `Desktop\Claude\downloads\capture-helper`; see the For the owner notes and the helper's own SETUP.md), Copy movement
+  shows **Use the capture helper**, with "The camera stays still". The video goes to the tracker (a file chosen is
+  sent in pieces of about 3 MB; one fetched from a link is already there), the helper runs Studio's export script
+  (`studio/capture_helper/studio_export.py`, copied into the helper's folder when it differs) on the part being used,
+  and its answer becomes the person: MediaPipe's 33 points from the fitted SMPL-X body (joints 0-21, the nose, eyes,
+  ears, heels, toes and finger knuckles), in metres in the camera's frame, with each point's place in the picture and
+  the hips' place from the camera. Everything after (hands and face, the steadying, Sims 2 style, Use) is as before;
+  the points aren't anchored again, being a body fit already.
+  - **On the walking clip** (8 s): about a minute; error across the picture 2.4 cm (4.0 with the page's own look),
+    the shoulders' tip 3 degrees, and the Sim walks 2.3 m towards the camera with a natural stride.
+  - **Limits:** one person, the one the helper finds most; no camera copy (that needs the page's own frames); the
+    helper is never bundled (its models can't be passed on) and only runs on the player's button.
+  - **Safe to leave running:** one run at a time; a watchdog stops a run after 20 minutes even if it goes quiet; a
+    stopped run takes GVHMR and ffmpeg with it (`taskkill /T`), as does the tracker closing; closing the dialog stops
+    the run (`/api/studio/helper/cancel`); the helper's working files (hundreds of MB a run) are deleted afterwards;
+    the part is cut at an even 30 frames a second, so a phone's varying frame rate can't drift; at most two
+    half-sent videos are kept, for 10 minutes. (From the review of this version.)
+  - **Copy the lighting too (an option, from the plan):** while the people are found, each frame's light is read
+    from the biggest person: the main light's side from their torso's left half against its right (top against
+    bottom was fooled by clothes, so the light's height is a ceiling's), its colour from the brighter side, and the
+    light all round from the whole picture's colour and brightness (`lightOf`, smoothed over about a second). Ticked,
+    the scene is lit that way ("Copied from the video or photo" in Lighting), changing as the video does
+    (`lighttrack` in the scene, checked by the tracker); a photo gives one setting.
+  - **Quicker start:** Find the people no longer waits for the whole video's cut search: it stops it and looks
+    through just the part being used (a few seconds on a 3-minute music video).
+  - **Noticed while testing:** MediaPipe's own code (tasks-vision 1.2.3) tries to send usage logs to
+    odml.pa.googleapis.com; the page's security policy (connect-src 'self') blocks every attempt, so nothing leaves
+    the PC. The console shows the blocked attempts.
+
 - **0.31** (the owner asked: filter jumps between people, depth when walking towards or away, no tipping, jitter or
   erratic moves, and a full sweep watching whole routines; checked with two free Pexels clips of people walking,
   in `Desktop\Claude\downloads\testvideo-pexels` with their sources, and a new steadiness measure,

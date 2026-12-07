@@ -11,6 +11,7 @@ One job at a time; a job is stopped when the tracker closes (a daemon thread), a
 Videos picked from a file on the page reach the tracker in pieces (upload_part), as the tracker takes no more than 4 MB
 a request; they're kept with the fetched ones (studio/video.py's folder, the last few only).
 """
+import atexit
 import base64
 import hashlib
 import json
@@ -32,12 +33,31 @@ class HelperError(ValueError):
     pass
 
 
+EXPORT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "capture_helper", "studio_export.py")   # (Studio's own copy)
+
+
 def find():
-    """The helper's folder if it's set up here (its Python, GVHMR and Studio's export script), else None."""
+    """The helper's folder if it's set up here (its Python and GVHMR), else None."""
     root = os.environ.get(HELPER_ENV) or os.path.join(os.path.expanduser("~"), "Desktop", "Claude", "downloads", "capture-helper")
-    need = [os.path.join(root, "venv", "Scripts", "python.exe"), os.path.join(root, "GVHMR", "tools", "demo", "demo.py"),
-            os.path.join(root, "checks", "studio_export.py")]
+    need = [os.path.join(root, "venv", "Scripts", "python.exe"), os.path.join(root, "GVHMR", "tools", "demo", "demo.py")]
     return root if all(os.path.isfile(p) for p in need) else None
+
+
+def _export_script(root):
+    """The helper's copy of Studio's export script, brought up to date from Studio's own when they differ."""
+    dst = os.path.join(root, "checks", "studio_export.py")
+    with open(EXPORT, "rb") as f:
+        mine = f.read()
+    try:
+        with open(dst, "rb") as f:
+            if f.read() == mine:
+                return dst
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    with open(dst, "wb") as f:
+        f.write(mine)
+    return dst
 
 
 # ---- videos in pieces
@@ -58,11 +78,12 @@ def upload_part(folder, body):
         raise HelperError("that piece of the video isn't what the Studio sends") from None
     with _lock:
         now = time.time()
-        for k in [k for k, u in _uploads.items() if now - u["at"] > 600]:   # (an upload left half-way for 10 minutes goes)
-            _drop(k)
+        _sweep_uploads()
         if tok is None:
             if idx != 0:
                 raise HelperError("that piece of the video isn't what the Studio sends")
+            if len(_uploads) >= 2:   # (no more than two half-sent videos at once)
+                _drop(min(_uploads, key=lambda k: _uploads[k]["at"]))
             fd, path = tempfile.mkstemp(prefix="studio-up-", suffix=".part")
             os.close(fd)
             tok = hashlib.sha256(os.urandom(16)).hexdigest()[:20]
@@ -91,6 +112,13 @@ def upload_part(folder, body):
             pass
 
 
+def _sweep_uploads():
+    """An upload left half-way for 10 minutes goes (called with _lock held)."""
+    now = time.time()
+    for k in [k for k, u in _uploads.items() if now - u["at"] > 600]:
+        _drop(k)
+
+
 def _drop(tok):
     u = _uploads.pop(tok, None)
     if u:
@@ -102,6 +130,34 @@ def _drop(tok):
 
 # ---- the job
 _job = {}
+_proc = {"p": None}
+
+
+def _kill_tree(p):
+    """Stops the helper and everything it started (GVHMR's own Python, ffmpeg): on Windows, taskkill /T."""
+    if p is None or p.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=20)
+        else:
+            p.kill()
+    except (OSError, subprocess.SubprocessError):
+        try:
+            p.kill()
+        except OSError:
+            pass
+
+
+atexit.register(lambda: _kill_tree(_proc["p"]))   # (the tracker closing stops a run still going)
+
+
+def _forget_out():
+    try:
+        if _job.get("out"):
+            os.remove(_job["out"])
+    except OSError:
+        pass
 
 
 def start(folder, body):
@@ -118,76 +174,97 @@ def start(folder, body):
     fr, ln = body.get("from"), body.get("length")
     if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (fr, ln)) or not (0 <= fr <= 7200 and 0.2 <= ln <= 60):
         raise HelperError("that part of the video isn't one the helper can use")
+    try:
+        script = _export_script(root)
+    except OSError:
+        raise HelperError("Studio's script couldn't be put in the helper's folder") from None
     with _lock:
+        _sweep_uploads()
         if _job.get("state") == "running":
             raise HelperError("the helper is already busy with another video")
+        _forget_out()
         fd, out = tempfile.mkstemp(prefix="studio-helper-", suffix=".json")
         os.close(fd)
         job = hashlib.sha256(os.urandom(16)).hexdigest()[:16]
         _job.clear()
         _job.update({"job": job, "state": "running", "progress": 0, "what": "starting", "out": out, "error": ""})
-    cmd = [os.path.join(root, "venv", "Scripts", "python.exe"), os.path.join(root, "checks", "studio_export.py"),
-           src, f"{float(fr):.3f}", f"{float(ln):.3f}", "1" if body.get("still") is True else "0", out]
+    cmd = [os.path.join(root, "venv", "Scripts", "python.exe"), script, src, f"{float(fr):.3f}", f"{float(ln):.3f}", "1" if body.get("still") is True else "0", out]
     threading.Thread(target=_run, args=(job, cmd, root), daemon=True).start()
     return {"job": job}
 
 
 def _run(job, cmd, root):
-    err = ""
+    err, p = "", None
     try:
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        p = subprocess.Popen(cmd, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", creationflags=flags)
-        end = time.monotonic() + TIMEOUT
+        e = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+        p = subprocess.Popen(cmd, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                             env=e, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        _proc["p"] = p
+        timer = threading.Timer(TIMEOUT, lambda: (_job.get("job") == job and _job.update(error="it took longer than 20 minutes")) or _kill_tree(p))
+        timer.daemon = True
+        timer.start()   # (a watchdog: a run that hangs without a word is stopped too)
         for line in p.stdout:
             m = re.match(r"progress (\d+) (.*)", line.strip())
             if m and _job.get("job") == job:
                 _job["progress"], _job["what"] = min(100, int(m.group(1))), m.group(2)[:120]
             elif line.startswith("error "):
                 err = line[6:].strip()[:300]
-            if time.monotonic() > end:
-                p.kill(); err = "it took longer than 20 minutes"
-                break
         p.wait()
-        ok = p.returncode == 0 and not err
-    except OSError as e:
-        ok, err = False, f"the helper couldn't start ({e.strerror or e})"
+        timer.cancel()
+        ok = p.returncode == 0 and not err and not (_job.get("job") == job and _job.get("error"))
+    except OSError as ex:
+        ok, err = False, f"the helper couldn't start ({ex.strerror or ex})"
+    finally:
+        if _proc["p"] is p:
+            _proc["p"] = None
     if _job.get("job") == job:
         _job["state"] = "done" if ok else "error"
-        _job["error"] = "" if ok else (err or "the helper stopped")
+        _job["error"] = "" if ok else (_job.get("error") or err or "the helper stopped")
+
+
+def cancel(job):
+    """Stops a run the page no longer wants (its dialog closed). {}."""
+    if not isinstance(job, str) or not re.fullmatch(r"[0-9a-f]{16}", job):
+        raise HelperError("that helper job isn't one this tracker started")
+    if isinstance(job, str) and _job.get("job") == job and _job.get("state") == "running":
+        _job["error"] = "it was stopped"
+        _kill_tree(_proc["p"])
+    return {}
 
 
 def status(job):
     """{state, progress, what, error} of the job, with its result {fps, frames} once it's done (then forgotten)."""
     if not isinstance(job, str) or _job.get("job") != job:
         raise HelperError("that helper job isn't one this tracker started")
+    with _lock:
+        _sweep_uploads()
     out = {k: _job[k] for k in ("state", "progress", "what", "error")}
     if _job["state"] == "done":
         try:
             with open(_job["out"], encoding="utf-8") as f:
                 res = json.load(f)
             out["result"] = _check(res)
-        except (OSError, ValueError) as e:
+        except Exception as e:  # noqa: BLE001 - anything odd in its answer is said plainly, and the job forgotten
             out.update(state="error", error=f"its answer couldn't be read ({e})"[:200])
-    if _job["state"] in ("done", "error"):
-        try:
-            os.remove(_job["out"])
-        except OSError:
-            pass
+    if out["state"] in ("done", "error"):
+        _forget_out()
         _job.clear()
     return out
 
 
 def _check(res):
-    """The helper's answer, checked: {fps, frames: [{w: 33 x [x, y, z, sure], img: 33 x [x, y] or None, root: [x, z]}]}."""
+    """The helper's answer, checked: {fps, frames: [{w: 33 x [x, y, z, sure], img: 33 x [x, y], root: [x, z]}]}."""
     num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
     if not isinstance(res, dict) or not num(res.get("fps"), 1, 120) or not isinstance(res.get("frames"), list) or not 1 <= len(res["frames"]) <= 4000:
         raise ValueError("not the helper's answer")
     frames = []
     for fr in res["frames"]:
+        if not isinstance(fr, dict):
+            raise ValueError("a frame isn't right")
         w, img, root = fr.get("w"), fr.get("img"), fr.get("root")
         if not (isinstance(w, list) and len(w) == 33 and all(isinstance(p, list) and len(p) == 4 and all(num(c, -50, 50) for c in p) for p in w)):
             raise ValueError("a frame's points aren't right")
-        if img is not None and not (isinstance(img, list) and len(img) == 33 and all(isinstance(p, list) and len(p) == 2 and all(num(c, -20, 20) for c in p) for p in img)):
+        if not (isinstance(img, list) and len(img) == 33 and all(isinstance(p, list) and len(p) == 2 and all(num(c, -20, 20) for c in p) for p in img)):
             raise ValueError("a frame's picture points aren't right")
         if not (isinstance(root, list) and len(root) == 2 and all(num(c, -500, 500) for c in root)):
             raise ValueError("a frame's place isn't right")

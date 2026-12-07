@@ -107,7 +107,7 @@
   // everything about them), or "bg" (background and point set). take() copies a part, put() puts a copy back.
   const take = part => {
     if (part === "items") return S.scene.items.map(it => ({...it, place: {...it.place}}));
-    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null, lot: S.scene.lot ? {...S.scene.lot} : null,
+    if (part === "bg") return {backdrop: S.scene.backdrop, couple: S.scene.couple, pair: S.scene.pair, light: S.scene.light || "", lighttrack: S.scene.lighttrack || null, free: !!S.scene.free, noshadows: !!S.scene.noshadows, room: S.scene.room ? {...S.scene.room} : null, lot: S.scene.lot ? {...S.scene.lot} : null,
       timeline: {...tl()}, fx: {...fxOf()}, captions: capsOf().map(c => ({...c})), camkeys: camKeys().map(k => ({...k, camera: {...k.camera, pan: [...k.camera.pan]}})), camtrack: S.scene.camtrack || null};
     if (part === "sims") return {sims: S.scene.sims.map((_, i) => take("s" + i)), items: take("items")};
     const i = +part.slice(1), r = simRec(i), a = act(i);
@@ -541,7 +541,13 @@
     return w;
   };
   const express = a => { if (S.view && a.slot !== undefined) S.view.express(faceWeights(a), a.slot); };
-  const lights = () => (LIGHTS.find(l => l[0] === (S.scene.light || "")) || LIGHTS[0])[2] || null;
+  const lights = () => {
+    if (S.scene.light === "copied" && S.scene.lighttrack) {   // (0.32: copied from a video or photo, as it is at this moment)
+      const T = S.scene.lighttrack, n = T.v.length / 9, f = Math.max(0, Math.min(n - 1, Math.round(((S.playCam ? S.time : S.time) - T.at) * T.fps))), v = T.v.slice(f * 9, f * 9 + 9);
+      return [[v.slice(0, 3), v.slice(3, 6)], [[0, 0, 1], v.slice(6, 9)], [[-v[0], 0.4, 0.3], v.slice(6, 9).map(c => c * 0.6)]];
+    }
+    return (LIGHTS.find(l => l[0] === (S.scene.light || "")) || LIGHTS[0])[2] || null;
+  };
   function draw() {
     if (!S.view) { place(); return; }
     const c = cam();
@@ -3194,11 +3200,45 @@
           people.push(P); found.push({...p, id: P.id});
         }
         for (let q = people.length - 1; q >= 0; q--) if (k - people[q].lastK > keep) people.splice(q, 1);
+        (out.light ||= []).push(lightOf(fc, found));   // (0.32: the frame's light, for Copy the lighting too)
         out.push(found);
         job.tick?.(k + 1, n);
       }
       return out;
     } finally { full?.close(); near?.close(); if (fine && fine !== near) fine.close(); }
+  }
+  // (0.32) a frame's light, from its small copy (fc) and the biggest person in it: where the main light comes from
+  // (the torso's halves: brighter on the right means lit from the right), its
+  // colour (the brighter side's), and the light all round (the whole picture's colour). [key x (screen right),
+  // key y (towards the viewer), key z (up), key r, g, b, all-round r, g, b], colours 0 to 2 as Scene's lights are; or
+  // null when no one's there.
+  function lightOf(fc, ppl) {
+    const d = fc?._px, w = fc?.width, h = fc?.height;
+    if (!d || !ppl.length) return null;
+    const p = ppl.reduce((a, b) => (boxOf(b.img)[3] - boxOf(b.img)[1] > boxOf(a.img)[3] - boxOf(a.img)[1] ? b : a));
+    const I = p.img, xs = [11, 12, 23, 24].map(i => I[i][0]), ys = [11, 12, 23, 24].map(i => I[i][1]);
+    const x0 = Math.max(0, Math.floor(Math.min(...xs) * w)), x1 = Math.min(w - 1, Math.ceil(Math.max(...xs) * w)), y0 = Math.max(0, Math.floor(Math.min(...ys) * h)), y1 = Math.min(h - 1, Math.ceil(Math.max(...ys) * h));
+    if (x1 - x0 < 4 || y1 - y0 < 4) return null;
+    const side = (ax, bx, ay, by) => { let s = [0, 0, 0], n = 0; for (let y = ay; y <= by; y++) for (let x = ax; x <= bx; x++) { const o = 4 * (y * w + x); s[0] += d[o]; s[1] += d[o + 1]; s[2] += d[o + 2]; n++; } return n ? s.map(c => c / n) : [0, 0, 0]; };
+    const lum = c => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], mx = (x0 + x1) >> 1;
+    const L = side(x0, mx, y0, y1), Rr = side(mx + 1, x1, y0, y1), all = side(0, w - 1, 0, h - 1);
+    const lx = (lum(Rr) - lum(L)) / Math.max(1, lum(Rr) + lum(L));
+    // (only across: top against bottom is fooled by clothes, a dark top over bare legs reading as light from below, so
+    // the light's height is a ceiling's)
+    const dir = M.unit([Math.max(-0.9, Math.min(0.9, 3 * lx)), 0.6, 0.55]);
+    const bright = lum(Rr) > lum(L) ? Rr : L, scale = c => { const m = Math.max(1, ...c); return c.map(v => v / m); };
+    const level = Math.min(1.2, lum(all) / 128);   // (a dark picture: dimmer all round)
+    return [...dir, ...scale(bright).map(v => +(v * (0.9 + 0.8 * level)).toFixed(3)), ...scale(all).map(v => +(v * (0.25 + 0.45 * level)).toFixed(3))].map(v => +(+v).toFixed(3));
+  }
+  // the light over a stretch of frames, steadied: each number smoothed over about a second, gaps filled
+  function lightTrack(list, n, cuts = null) {
+    const has = list.map((v, f) => v ? f : -1).filter(f => f >= 0);
+    if (!has.length) return null;
+    const shot = list.map(() => 0);
+    for (let f = 1; f < list.length; f++) shot[f] = shot[f - 1] + (cuts?.has(f) ? 1 : 0);   // (each shot's light on its own: a cut changes it at once)
+    const near = f => { const same = has.filter(h => shot[h] === shot[f]), from = same.length ? same : has; return from.reduce((b, h) => Math.abs(h - f) < Math.abs(b - f) ? h : b, from[0]); };
+    const filled = list.map((v, f) => v || list[near(f)]);
+    return filled.slice(0, n).map((_, f) => Array.from({length: 9}, (__, c) => { let s = 0, sw = 0; for (let k = -7; k <= 7; k++) { const g = filled[f + k]; if (!g || shot[f + k] !== shot[f]) continue; const wt = 8 - Math.abs(k); s += wt * g[c]; sw += wt; } return Math.round(s / sw * 1000) / 1000; }));
   }
   const torsoOf = p => Math.max(0.02, Math.hypot((p.img[11][0] + p.img[12][0]) / 2 - hipOf(p)[0], (p.img[11][1] + p.img[12][1]) / 2 - hipOf(p)[1]));
   // the same people from frame to frame: each track's next place guessed from how it was moving, matched to the
@@ -3348,7 +3388,7 @@
   }
   function cleanTrack(tr) {
     const cuts = tr.cuts, still = tr.stillCamera;
-    if (CAPTURE.anchor && tr.aspect) tr = anchored(tr, tr.aspect);
+    if (CAPTURE.anchor && tr.aspect && !tr.metric) tr = anchored(tr, tr.aspect);   // (0.32: the capture helper's points are a body fit already, in metres)
     const n = tr.f.length, seen = despike(tr.f.map(p => p ? p.w : null), cuts), firstSeen = seen.findIndex(Boolean);
     // (0.29) each shot between cuts on its own: nothing is smoothed or filled across a cut
     const shot = new Array(n).fill(0);
@@ -3885,6 +3925,8 @@
       + `<div id="scMvBody"></div>`, box => {
       const body = box.querySelector("#scMvBody"), fin = box.querySelector("#scMvFileIn");
       let name = "", tracks = null, from = 0, step = 1 / MOTION_FPS, trim = null, cuts = [], cutsDone = false, frames = null, isPhoto = false;
+      let srcFile = null, srcId = "", helperReady = false, cutSpans = [];   // (0.32: parts already looked through for cuts, when the whole video wasn't)   // (0.32: the video for the capture helper: the file chosen, or the tracker's copy of a fetched one)
+      api("/api/studio/helper").then(r => { helperReady = !!r.ready; const b = body.querySelector("#scMvHelp"); if (b && helperReady && !isPhoto) b.hidden = false; }).catch(() => {});
       const fmt = x => x.toFixed(1) + " s";
       const open = (url, nm, back = null) => {
         if (!mine()) { URL.revokeObjectURL(url); return; }
@@ -3892,7 +3934,7 @@
         MV.url = url; MV.used = false; name = nm; tracks = null; isPhoto = false; trim = null;
         if (MV.job && !MV.job.bg) { MV.job.off = true; MV.job = null; }   // (0.30: a search still running on the last one stops)
         if (MV.cutJob) MV.cutJob.off = true;   // (0.29: the last video's cuts, and its search for them, go with it)
-        MV.cutJob = null; cuts = []; cutsDone = false; frames = null;
+        MV.cutJob = null; cuts = []; cutsDone = false; frames = null; cutSpans = [];
         body.innerHTML = `<div class="sc-mvview"><video id="scMvVid" muted playsinline controls preload="auto"></video><canvas id="scMvDots" aria-hidden="true"></canvas></div><div id="scMvSet"><p class="hint">Opening the video…</p></div>`;
         const v = body.querySelector("#scMvVid");
         const cant = why2 => { body.querySelector("#scMvSet").innerHTML = `<p class="err">Couldn't open that video: ${why2}. Try it saved as an MP4 (H.264).</p>`; };
@@ -3942,7 +3984,10 @@
           + `<div class="sc-mvrow sc-trimrow"><output id="scTrimSay" aria-live="polite"></output><button type="button" class="btn small" id="scTrimIn" title="Start the part here (I)">Set start here</button><button type="button" class="btn small" id="scTrimOut" title="End the part here (O)">Set end here</button></div>`
           + `<div class="sc-mvrow sc-trimrow"><output id="scMvCutSay" aria-live="polite">Looking for cuts…</output><button type="button" class="btn small" id="scCutAdd" title="Mark a cut where the video is (C)">Add a cut here</button></div><div class="sc-cutlist" id="scMvCutList"></div>`
           + `<div class="sc-mvrow">${field("Speed", `<select id="scMvSpeed">${SPEEDS.map(([k, t]) => `<option value="${k}"${k === (back?.speed ?? 1) ? " selected" : ""}>${t}</option>`).join("")}</select>`)}</div>`
-          + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMvFind">Find the people</button><button type="button" class="btn small" id="scMvBg" hidden>Keep going in the background</button></div><p class="hint" id="scMvProg" aria-live="polite">Up to 30 seconds of movement, and up to 6 people.</p><div id="scMvWho"></div>`;
+          + `<div class="sc-tools"><button type="button" class="btn small primary" id="scMvFind">Find the people</button><button type="button" class="btn small" id="scMvBg" hidden>Keep going in the background</button>`
+          + `<button type="button" class="btn small" id="scMvHelp"${helperReady ? "" : " hidden"} title="Fits a body with this PC's graphics card: one person, more accurate">Use the capture helper</button></div>`
+          + `<label class="sc-check" id="scMvStillRow"${helperReady ? "" : " hidden"}><input type="checkbox" id="scMvStill" checked> The camera stays still (for the capture helper)</label>`
+          + `<p class="hint" id="scMvProg" aria-live="polite">Up to 30 seconds of movement, and up to 6 people.</p><div id="scMvWho"></div>`;
         const A = body.querySelector("#scTrimA"), B = body.querySelector("#scTrimB"), say = body.querySelector("#scTrimSay");
         const show = () => {
           const pa = 100 * trim.from / dur, pb = 100 * trim.to / dur, sp = body.querySelector("#scTrimSpan");
@@ -3978,6 +4023,8 @@
         });
         show(); trim.head(); strip(v, dur);
         body.querySelector("#scMvFind").onclick = () => find(v, dur);
+        body.querySelector("#scMvHelp").onclick = () => helperFind(v, dur);
+        if (helperReady) body.querySelector("#scMvStillRow").hidden = false;
         // (0.29) the cuts: looked for at once, in the background, from a copy of the video of their own; added and
         // taken away by hand too
         body.querySelector("#scCutAdd").onclick = () => addCut(v.currentTime);
@@ -4005,8 +4052,9 @@
         // (the part being used lists its own cuts; the whole video's are marked on the bar, which a music video can
         // have a hundred of)
         const inPart = cuts.map((c, k) => [c, k]).filter(([c]) => c > trim.from && c < trim.to), cutsWord = n2 => n2 === 1 ? "1 cut" : `${n2} cuts`;
-        say.textContent = msg || (!cutsDone && !cuts.length ? "Looking for cuts…" : !cuts.length ? "No cuts found."
-          : `${cutsWord(cuts.length)} in the video${cuts.length > inPart.length ? `, ${inPart.length} in this part` : ""}: each shot is followed on its own, and people are matched across cuts by their clothes.`);
+        const partly = !cutsDone && cutSpans.length;   // (only parts looked through, not the whole video)
+        say.textContent = msg || (!cutsDone && !partly && !cuts.length ? "Looking for cuts…" : !cuts.length ? (partly ? "No cuts found in this part." : "No cuts found.")
+          : `${partly ? `${cutsWord(inPart.length)} in this part` : `${cutsWord(cuts.length)} in the video${cuts.length > inPart.length ? `, ${inPart.length} in this part` : ""}`}: each shot is followed on its own, and people are matched across cuts by their clothes.`);
         list.innerHTML = inPart.map(([c, k]) => `<span class="sc-chip"><button type="button" class="btn link small" data-cut-go="${k}" title="Go to this cut">${fmt(c)}</button><button type="button" class="btn link small" data-cut-x="${k}" title="Remove this cut" aria-label="Remove the cut at ${fmt(c)}">×</button></span>`).join("");
       };
       const addCut = t => {
@@ -4041,12 +4089,16 @@
         step = speed / MOTION_FPS; from = f0;
         const n = isPhoto ? 2 : Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor((to - f0) / step + 1e-6) + 1)), prog = body.querySelector("#scMvProg"), btn = body.querySelector("#scMvFind");
         if (MV.job) MV.job.off = true;
-        // (0.29) the cuts found first, so the search uses them all
-        if (!cutsDone && MV.cutJob?.done) {
-          btn.disabled = true; prog.textContent = "Finishing the search for cuts…";
-          await MV.cutJob.done;
+        // (0.29) the cuts found first, so the search uses them all; (0.32) a search of the whole video still going is
+        // stopped and just this part looked through, which is quick
+        if (!cutsDone && !cutSpans.some(([a, b]) => a <= f0 && b >= to)) {
+          if (MV.cutJob) { MV.cutJob.off = true; MV.cutJob = null; }
+          btn.disabled = true; prog.textContent = "Looking for cuts in this part…";
+          const got = await findCuts(MV.url, f0, to, {off: false}).catch(() => null);
           btn.disabled = false;
           if (!mine()) return;
+          if (got) { cuts = [...new Set([...cuts, ...got])].sort((x, y) => x - y); cutSpans.push([f0, to]); showCuts(); }
+          else showCuts("Couldn't look for cuts in this part: the video didn't open a second time. Try again, or add them with Add a cut here.");
         }
         // (0.29) the cuts inside the part, as frame numbers
         const usedCuts = cuts.slice(), cutFrames = usedCuts.filter(c => c > f0 && c < to).map(c => Math.ceil((c - f0) / step - 1e-6)).filter(k => k > 0 && k < n);
@@ -4084,25 +4136,82 @@
         MV.job = null; btn.disabled = false; if (bgBtn) bgBtn.hidden = true;
         showPeople(v, got, n);
       };
+      // (0.32) the capture helper: GVHMR on this PC's graphics card fits a body to the part being used (one person, the
+      // one it finds most), more accurate than the page's own look, above all in depth. Its answer becomes the person.
+      const helperFind = async (v, dur) => {
+        const prog = body.querySelector("#scMvProg"), btn = body.querySelector("#scMvHelp"), fb = body.querySelector("#scMvFind");
+        const f0 = Math.max(0, Math.min(dur, trim?.from || 0)), speed = +body.querySelector("#scMvSpeed").value || 1;
+        let to = Math.max(f0, Math.min(dur, trim?.to ?? dur));
+        if ((to - f0) / speed > MOTION_MAX) to = f0 + MOTION_MAX * speed;
+        const still = !!body.querySelector("#scMvStill")?.checked, job = MV.job = {off: false};
+        btn.disabled = fb.disabled = true; v.pause();
+        const done = msg => { if (mine()) { btn.disabled = fb.disabled = false; if (msg) prog.textContent = msg; } if (MV.job === job) MV.job = null; };
+        try {
+          if (!srcId) {   // (the file chosen, to the tracker in pieces of about 3 MB)
+            if (!srcFile) return done("Couldn't use the capture helper: it needs the video file. Choose it again.");
+            const PART = 2_900_000, parts = Math.max(1, Math.ceil(srcFile.size / PART));
+            let token;
+            for (let k = 0; k < parts; k++) {
+              if (job.off || !mine()) return done();
+              prog.textContent = `Giving the video to the capture helper: ${Math.round(100 * k / parts)}%`;
+              const buf = new Uint8Array(await srcFile.slice(k * PART, (k + 1) * PART).arrayBuffer());
+              let bin = ""; for (let q = 0; q < buf.length; q += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(q, q + 0x8000));
+              const got = await api("/api/studio/video/part", {...(token ? {token} : {}), index: k, data: btoa(bin), last: k === parts - 1});
+              token = got.token; if (got.id) srcId = got.id;
+            }
+          }
+          let st;
+          try { st = await api("/api/studio/helper/start", {id: srcId, from: Math.round(f0 * 1000) / 1000, length: Math.round((to - f0) * 1000) / 1000, still}); }
+          catch (e) { if (srcFile && /isn't there any more/.test(e.message || "")) srcId = ""; throw e; }   // (the tracker no longer keeps it: sent again next time)
+          let res = null;
+          const stop = () => api("/api/studio/helper/cancel", {job: st.job}).catch(() => {});
+          while (true) {
+            if (job.off || !mine()) { stop(); return done(); }   // (the dialog closed, or another search began: the helper stops too)
+            await new Promise(r => setTimeout(r, 1000));
+            const s2 = await api(`/api/studio/helper/status?job=${encodeURIComponent(st.job)}`);
+            if (s2.state === "error") return done(`Couldn't use the capture helper: ${lc(s2.error || "it stopped").replace(/\.$/, "")}. Try again, or use Find the people.`);
+            prog.textContent = `The capture helper: ${s2.progress}%, ${s2.what}.`;
+            if (s2.state === "done") { res = s2.result; break; }
+          }
+          if (!res || job.off || !mine()) return done();
+          // (its frames, one per frame of the video, read at Studio's own rate and speed)
+          step = speed / MOTION_FPS; from = f0;
+          const n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor((to - f0) / step + 1e-6) + 1));
+          const pick = k => res.frames[Math.min(res.frames.length - 1, Math.round(k * step * res.fps))];
+          const f = Array.from({length: n}, (_, k) => { const r2 = pick(k); return {w: r2.w, img: r2.img || null, id: 0}; });
+          const tr = {f, seen: 1, aspect: v.videoWidth / v.videoHeight, cuts: new Set(), stillCamera: still, metric: true, helper: true,
+                      root: Array.from({length: n}, (_, k) => pick(k).root)};
+          done("");
+          showPeople(v, null, n, [tr]);
+        } catch (e) {
+          done(`Couldn't use the capture helper: ${lc(e.message || "the tracker didn't answer").replace(/\.$/, "")}. Try again, or use Find the people.`);
+        }
+      };
       // who was found, and the choices for using them (after a search, or a search finished in the background)
-      const showPeople = (v, got, n) => {
+      const showPeople = (v, got, n, given = null) => {
         const prog = body.querySelector("#scMvProg"), f0 = from;
-        frames = got;
-        MV.frames = frames;   // (kept for the page checks and for looking into a video that went wrong)
-        tracks = follow(frames);
-        tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });   // (0.29: for anchoring the points to the picture, and each shot on its own; 0.31: whether the camera stood still)
+        if (given) {   // (0.32: the capture helper's one person; no frames of the page's own)
+          frames = Object.assign([], {cuts: new Set(), vw: v.videoWidth, vh: v.videoHeight});
+          MV.frames = null; tracks = given;
+        } else {
+          frames = got;
+          MV.frames = frames;   // (kept for the page checks and for looking into a video that went wrong)
+          tracks = follow(frames);
+          tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });   // (0.29: for anchoring the points to the picture, and each shot on its own; 0.31: whether the camera stood still)
+        }
         if (!tracks.length) { prog.textContent = isPhoto ? "No one was found in the photo. Try one where a whole person is in view." : "No one was found in that part of the video. Try a part where a whole person is in view."; body.querySelector("#scMvWho").innerHTML = ""; return; }
         prog.textContent = tracks.length > 1 ? `${tracks.length} people found: click one on the ${isPhoto ? "photo" : "video"} to give them to ${act(i)?.sim?.first || "this Sim"}, or choose below.` : "One person found.";
-        const lead = tracks[0], orbitGuess = (() => { try { return orbitLikely(frames, lead.f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(lead), true, false, true)); } catch { return false; } })();
+        const lead = tracks[0], orbitGuess = given ? false : (() => { try { return orbitLikely(frames, lead.f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(lead), true, false, true)); } catch { return false; } })();
         const who = people(), sel = (k, dflt) => `<select data-mv-who="${k}"><option value="">Not used</option>${who.map(([j, a]) => `<option value="${j}"${j === dflt ? " selected" : ""}>${esc(a.rec.name || "A Sim")}</option>`).join("")}</select>`;
         body.querySelector("#scMvWho").innerHTML = tracks.map((tr, k) => field(`Person ${k + 1} (in ${Math.round(tr.seen * 100)}% of it)`, sel(k, k === 0 ? i : (who[k]?.[0] ?? -1)))).join("")
           + `<label class="sc-check"><input type="checkbox" id="scMvFeet" checked> Keep feet on the floor</label>`
           + `<label class="sc-check"><input type="checkbox" id="scMvHands"${store.get("scMvHands", true) ? " checked" : ""}> Hands and fingers too</label>`
           + `<label class="sc-check"><input type="checkbox" id="scMvFace"${store.get("scMvFace", false) ? " checked" : ""}> Their face too</label>`
+          + (frames?.light?.some(Boolean) ? `<label class="sc-check"><input type="checkbox" id="scMvLight"${store.get("scMvLight", false) ? " checked" : ""}> Copy the lighting too</label>` : "")
           + (isPhoto ? "" : `<label class="sc-check"><input type="checkbox" id="scMvGame"${store.get("scMvGame", false) ? " checked" : ""}> Move like a Sims 2 animation</label>`
           + hintMore("Pose to pose, as the game's own animations move.", "The upper body eases from one pose to the next where the person pauses, a little bigger, and the hands take the game's own shapes. The legs stay as copied, so the feet don't slide.")
-          + `<label class="sc-check"><input type="checkbox" id="scMvCam"> Copy the camera's moves too (zoom, framing)</label>`
-          + field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${orbitGuess ? " selected" : ""}>The camera goes round them</option></select>`)
+          + (given ? `<p class="hint">Fitted by the capture helper.</p>` : `<label class="sc-check"><input type="checkbox" id="scMvCam"> Copy the camera's moves too (zoom, framing)</label>`)
+          + (given ? "" : field("When they turn", `<select id="scMvOrbit"><option value="">They turn</option><option value="1"${orbitGuess ? " selected" : ""}>The camera goes round them</option></select>`))
           + (orbitGuess ? `<p class="hint">The background slides as they turn, so the camera probably went round them.</p>` : "")
           + field("Starts at (seconds on the timeline)", `<input type="number" id="scMvStart" min="0" max="59" step="0.1" value="${(Math.round(S.time * 10) / 10).toFixed(1)}">`))
           // (0.29) the backup when the numbers still jump from one person to another: swapped from where it happens
@@ -4139,14 +4248,15 @@
         const places = at0.map(([j]) => simRec(j).place), cx = places.reduce((t, pl) => t + (pl.x || 0), 0) / places.length, cy = places.reduce((t, pl) => t + (pl.y || 0), 0) / places.length;
         return at0.map(([j, r]) => { const l = r[0] - mL, d = r[1] - mD; return [j, {x: Math.round((cx + l * right[0] + d * away[0]) * 1000) / 1000, y: Math.round((cy + l * right[1] + d * away[1]) * 1000) / 1000}]; });
       };
-      const usePose = async (made, picks) => {
+      const usePose = async (made, picks, lightT = null) => {
         if (S.playing) return toast("Stop the timeline first, then use the pose.", true);
         made = made.filter(([j]) => { const a = act(j); return a?.sk && !a.rec.locked && !a.busy; });
         if (!made.length) return toast("Couldn't use the pose: those Sims are locked or still loading. Try again.", true);
         const keys = made.map(([j]) => "s" + j), where = layoutFrom(picks.filter(([, j]) => made.some(([m]) => m === j)));
         for (const [j] of made) { const a = act(j); if (a) a.pins = null; }
-        await change(keys, () => {
+        await change(lightT ? [...keys, "bg"] : keys, () => {
           for (const [j, pl] of where) Object.assign(simRec(j).place, pl);   // (0.31: placed as they stand in the photo)
+          if (lightT) { S.scene.lighttrack = {at: 0, fps: MOTION_FPS, v: lightT[0]}; S.scene.light = "copied"; }   // (0.32: lit as the photo is)
           for (const [j, mo] of made) {
             const a = act(j);
             if (!a?.sk) continue;
@@ -4215,7 +4325,9 @@
         const at = Math.max(0, Math.min(60 - dur, Math.round((+body.querySelector("#scMvStart")?.value || 0) * 10) / 10)), len = LENGTHS.find(x => x >= at + dur) || LENGTHS[LENGTHS.length - 1];
         // (0.28) the closer pass for hands and the face, person by person, with its progress shown
         const wantHands = !!body.querySelector("#scMvHands")?.checked, wantFace = !!body.querySelector("#scMvFace")?.checked;
-        const game = !!body.querySelector("#scMvGame")?.checked;
+        const game = !!body.querySelector("#scMvGame")?.checked, copyLight = !!body.querySelector("#scMvLight")?.checked;
+        if (body.querySelector("#scMvLight")) store.set("scMvLight", copyLight);
+        const lightT = copyLight ? lightTrack(frames.light, n, frames.cuts) : null;   // (0.32)
         store.set("scMvHands", wantHands); store.set("scMvFace", wantFace); if (body.querySelector("#scMvGame")) store.set("scMvGame", game);
         const details = new Map();
         if (wantHands || wantFace) {
@@ -4236,7 +4348,7 @@
         // (0.28) the scene's limit on copied movement (as the tracker checks it when saving: MAX_SCENE_MOTION), checked
         // now rather than when the scene saves; fingers and the face make each copy bigger
         const size = mo => mo ? mo.q.length + (mo.face ? mo.face.v.length : 0) : 0, mine2 = new Set(made.map(([j]) => j));
-        if (isPhoto) return usePose(made, picks);
+        if (isPhoto) return usePose(made, picks, lightT);
         if (S.actors.reduce((t, a, j) => t + (mine2.has(j) ? 0 : size(a.rec.motion)), 0) + made.reduce((t, [, mo]) => t + size(mo), 0) > MAX_SCENE_MOTION) {
           toast("Couldn't use this movement: the scene would hold too much copied movement. Use a shorter part, fewer people or untick hands and face, then try again.", true);
           return;
@@ -4260,6 +4372,7 @@
         await change(["bg", ...made.map(([j]) => "s" + j)], () => {
           for (const [j, m] of made) simRec(j).motion = m;
           for (const [j, pl] of where) Object.assign(simRec(j).place, pl);   // (0.31: placed as they stood)
+          if (lightT) { S.scene.lighttrack = {at, fps: MOTION_FPS, v: lightT.flat()}; S.scene.light = "copied"; }   // (0.32: lit as the video is, as it changes)
           if (camtrack) S.scene.camtrack = camtrack;
           if (tl().len < at + dur) tl().len = len;
         });
@@ -4280,7 +4393,7 @@
         openFile(f);
       });
       const isImage = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name);
-      const openFile = f => { const nm = f.name.replace(/\.[^.]+$/, "").slice(0, 80); if (isImage(f)) openPhoto(f, nm || "A photo"); else open(URL.createObjectURL(f), nm || "A video"); };
+      const openFile = f => { const nm = f.name.replace(/\.[^.]+$/, "").slice(0, 80); if (isImage(f)) openPhoto(f, nm || "A photo"); else { open(URL.createObjectURL(f), nm || "A video"); srcFile = f; srcId = ""; } };
       fin.onchange = () => { const f = fin.files[0]; fin.value = ""; if (f) openFile(f); };
       box.querySelector("#scMvGet").onclick = async e => {
         const url = box.querySelector("#scMvUrl").value.trim(), b = e.currentTarget;
@@ -4290,7 +4403,7 @@
           const got = await api("/api/studio/video/fetch", {url});
           const r = await fetch(`/api/studio/video?id=${got.id}`);
           if (!r.ok) throw new Error("the tracker didn't send it");
-          if (mine()) open(URL.createObjectURL(await r.blob()), (((n) => { try { return decodeURIComponent(n); } catch { return n; } })(url.split(/[?#]/)[0].split("/").pop() || "") || "A video").replace(/\.[^.]+$/, "").slice(0, 80));
+          if (mine()) { srcFile = null; srcId = got.id; } if (mine()) open(URL.createObjectURL(await r.blob()), (((n) => { try { return decodeURIComponent(n); } catch { return n; } })(url.split(/[?#]/)[0].split("/").pop() || "") || "A video").replace(/\.[^.]+$/, "").slice(0, 80));
         } catch (err) {
           if (!mine()) return;
           const why = lc(String(err.message || "the tracker didn't answer")).replace(/\.$/, "");
@@ -4446,8 +4559,10 @@
       else refVideoAt(me, at, false);
       const c = S.playCam = camTrackAt(at) || camAt(at) || cam();   // (before the Sims: one looking at the camera follows it)
       for (const a of who) showAt(a, at, alive);
+      S.time = at;
+      S.view.setLights?.(lights());   // (0.32: copied lighting changes as it plays)
       S.view.draw(c.yaw, -c.pitch * deg, c.zoom, c.lift, c.pan);
-      S.time = at; timeBar(true);
+      timeBar(true);
       if (end) { stopPlay(); return; }
       me.raf = requestAnimationFrame(tick);
     };
@@ -4922,7 +5037,7 @@
           + `<div class="sc-tools"><button type="button" class="btn small" id="scLot">${S.scene.lot ? `Change the lot (${esc(S.scene.lot.name || "a lot")})…` : "A lot from this neighbourhood…"}</button></div>`
           + (!booth && S.extras ? `<p class="hint">Nightlife adds the photo booth backdrop.</p>` : "")
           + `<input type="file" id="scPicFile" accept="image/png, image/jpeg, image/webp, image/gif, image/bmp" hidden>`)
-        + sec("light", "Lighting", field("Lighting", `<select id="scLight">${LIGHTS.map(([k, t]) => `<option value="${k}"${k === (S.scene.light || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)
+        + sec("light", "Lighting", field("Lighting", `<select id="scLight">${LIGHTS.map(([k, t]) => `<option value="${k}"${k === (S.scene.light || "") ? " selected" : ""}>${t}</option>`).join("")}${S.scene.lighttrack ? `<option value="copied"${S.scene.light === "copied" ? " selected" : ""}>Copied from the video or photo</option>` : ""}</select>`)
           + `<label class="sc-check"><input type="checkbox" id="scShadows"${S.scene.noshadows ? "" : " checked"}> Shadows on the floor</label>`
           + (S.scene.light ? `<p class="hint">Our own lighting, not the game's; it stays with the camera, as the game's portrait lights do.</p>` : ""))
         + sec("fx", "Camera effects", effectsHtml(), false)
@@ -5267,6 +5382,8 @@
           // (a camera copied with this movement keeps in step with it)
           const T = S.scene.camtrack;
           if (T && Math.abs(T.at - m.at) < 1e-6) S.scene.camtrack = {...T, at: Math.max(0, Math.min(60, at))};
+          const LT = S.scene.lighttrack;   // (0.32: and the lighting copied with it)
+          if (LT && Math.abs(LT.at - m.at) < 1e-6) S.scene.lighttrack = {...LT, at: Math.max(0, Math.min(60, at))};
           if (tl().len < at + dur) tl().len = LENGTHS.find(x => x >= at + dur) || 60;
         });
         sideAndTop();

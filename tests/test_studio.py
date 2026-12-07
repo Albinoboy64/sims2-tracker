@@ -80,6 +80,8 @@ class CaptureHelper(TempCase):
         self.folder = os.path.join(self.tmp, "videos")
 
     def tearDown(self):
+        for tok in list(self.helper._uploads):   # (uploads the tests left half-way: their temporary files go)
+            self.helper._drop(tok)
         if self.old is None:
             os.environ.pop(self.helper.HELPER_ENV, None)
         else:
@@ -110,6 +112,26 @@ class CaptureHelper(TempCase):
             self.helper.start(self.folder, {"id": "0123456789abcdef", "from": 0, "length": 4, "still": True})
         with self.assertRaises(self.helper.HelperError):
             self.helper.status("nonsense")
+
+    def test_helper_found_and_given_studios_script(self):
+        root = os.path.join(self.tmp, "fake-helper")
+        for rel in (("venv", "Scripts", "python.exe"), ("GVHMR", "tools", "demo", "demo.py")):
+            os.makedirs(os.path.join(root, *rel[:-1]), exist_ok=True)
+            open(os.path.join(root, *rel), "wb").close()
+        os.environ[self.helper.HELPER_ENV] = root
+        self.assertEqual(self.helper.find(), root)
+        dst = self.helper._export_script(root)
+        with open(dst, "rb") as a, open(self.helper.EXPORT, "rb") as b:
+            self.assertEqual(a.read(), b.read())
+
+    def test_copied_lighting_in_a_scene(self):
+        """(0.32) lighting copied from a video: nine numbers a frame, directions -1..1, colours 0..3."""
+        ok = {"at": 1, "fps": 15, "v": [0.3, 0.6, 0.7, 1.2, 1.1, 1.0, 0.4, 0.4, 0.5] * 2}
+        self.assertEqual(studio._lighttrack(ok)["v"], ok["v"])
+        self.assertIsNone(studio._lighttrack(None))
+        for bad in ({"at": 0, "fps": 15, "v": [0.1] * 8}, {"at": 0, "fps": 7, "v": [0.1] * 9}, {"at": 0, "fps": 15, "v": [5] + [0.1] * 8}, [1]):
+            with self.subTest(bad=str(bad)[:40]), self.assertRaises(studio.Bad):
+                studio._lighttrack(bad)
 
     def test_only_the_helpers_answer(self):
         frame = {"w": [[0.1, 0.2, 0.3, 1.0]] * 33, "img": [[0.5, 0.5]] * 33, "root": [0.0, 2.5]}
