@@ -914,13 +914,20 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
 
 - **Only on the player's click, with the game closed, into one folder.** Packages go only into
   `Downloads\Sims 2 Tracker made` of the game the player picked (`MadeFolder.save`). The game must be closed, asked
-  at the start and again just before the file gets its name. Each file is written under a temporary name (ending
-  `.tracker-part`, which the game doesn't load), read back, checked again from the disk, and only then renamed,
-  never over a file that's already there.
+  at the start and again just before the file gets its name. Each file is written under a temporary name of its
+  own (ending `.tracker-part`, which the game doesn't load), read back, checked again from the disk, and only then
+  renamed, never over a file that's already there. A part file another save or a crash left is never touched.
+  Saving and Undo hold a lock file in `<data>\made`, so two copies of the tracker never change the folder or its
+  record at once.
 - **A record and Undo.** Each file is recorded in `<data>\made\manifest.json` (hash, size, its resource IDs, and
-  anything it needs from Downloads). Undo moves the file out of Downloads into `<data>\made\undone`, because the game
-  loads every .package in Downloads at any depth. A file changed since it was made is left alone, and nothing is
-  ever deleted. Saves and the game's own files are never written. In-game tests use the Legacy copy only, never the
+  anything it needs from Downloads).
+  - The record is written as "pending" before the file gets its name. It then becomes "saved", or "damaged" if the
+    file on the disk doesn't match, so Undo can always find a file the tracker placed.
+  - The record before each change is kept as `manifest.json.bak`.
+  - A record that can't be read, or that holds an entry that isn't a proper record (such as a file name outside the
+    made folder), stops saving and Undo. It's never written over.
+  - Undo moves the file out of Downloads into `<data>\made\undone`, because the game loads every .package in
+    Downloads at any depth. A file changed since it was made is left alone, and nothing is ever deleted. Saves and the game's own files are never written. In-game tests use the Legacy copy only, never the
   Ultimate Collection.
 - **Layout.**
   - Header version 1.1. Index version 7, type 2: 24-byte entries with the second instance. SimPE calls this 7.2 and
@@ -945,44 +952,59 @@ is enforced by the code, not just written down; the in-game gates (0.67) decide 
     match its name is refused.
   - Create-a-Sim parts, part lists, catalogue entries and text are also in the group, with a second instance of 0.
     A part (GZPS) must have a part list (3IDR) with the same instance.
-- **Never a default replacement, never a clash.** No resource may share its type, group and instance with any of
-  the game's own resources (that would replace it), or with anything in Downloads. Every installed package's index
-  is checked (`World.from_install`) right before writing.
+- **Never a default replacement, never a clash.**
+  - No resource may share its type and instance with any of the game's own resources (that would replace it) or
+    with anything in Downloads. This holds in any group and whatever the second instance, because the game ignores
+    the group when one resource names another.
+  - Every installed package's index is checked (`World.from_install`) right before writing. Each package the
+    tracker saves is added to that list, so a second one with the same IDs is refused.
+  - If the game's files or the Downloads folder couldn't be read, nothing passes.
+  - Within a package, no two resources of one kind share an instance.
 - **No behaviour.**
   - Not allowed: BHAV, BCON, TTAB, TTAs, TRCN, OBJf, OBJD, GLOB, TPRP, compressed parts, Lua or scripts.
   - Allowed kinds: TXTR, TXMT, GMDC, SHPE, ANIM, GZPS, MMAT, BINX, 3IDR, STR# and CTSS.
   - GMND, CRES and large textures (LIFO) are refused until the mesh study (gate G-g) shows how the game reads them.
 - **GUIDs.** The tracker makes no objects, so it never adds an object GUID. An object recolour (MMAT) must name an
-  object GUID that's installed.
+  object GUID that's installed, in the game or in Downloads.
 - **Every link resolves.** This covers a material's textures, a shape's materials, a part list's parts, and an
-  object recolour's model and material. Each must be found in the package, the game or Downloads. Links into
-  Downloads go in the manifest, because the item breaks if that file goes.
+  object recolour's model and material. Each must be found in the package, the game or Downloads.
+  - A link that names a group must match the group, instance and second instance.
+  - A link from a name without a prefix matches the type and instance in any group.
+  - Links into Downloads go in the manifest, because the item breaks if that file goes.
 - **Textures.** DXT1, DXT3, DXT5, 24-bit or 32-bit. Each side is a power of two up to 1,024; 2,048 is a usual
   cause of pink flashing. Every level is stored inside the file, smallest first, with exactly the bytes its size
   needs, and the file ends with the creator ID and 10.0, as the game's own textures do.
 - **Meshes.**
   - GMDC version 4.
+  - Every part has its positions, normals and texture places, one of each for every vertex, and every number in
+    them is a real number. A part with no vertex data is refused.
   - Every face corner is inside its part's vertex list.
   - At most 32,767 vertices a part (SimPE reads corner numbers as signed) and 20,000 triangles a mesh (ccscan calls
     more "very detailed").
-  - Every bone a group names exists. Each vertex's bones are in its group's list.
+  - Every bone a group names exists, and the mesh has one bone shape for each bone. Each vertex's bones are in its
+    group's list.
   - Weights are 0 to 1 and add up to 1. The last weight is left out, as the game stores them.
 - **Animations.** These are checked to the last byte, because the game's loader (`FUN_00e12220`) checks nothing.
   - Data version 6 or 7. The game's own animations are 6, and its writer (`FUN_00e13490`) writes 7; which one
     ships is settled in game.
   - Every count and string length agrees. Pointer slots hold the game's placeholder 0x11BA05F0, and padding is
     0, 1, 2.
-  - Channels are only the four kinds the game's 7,238 animations use.
-  - Key kinds and fixed-point values stay inside what the game's own encoders allow. Keys are in time order and not
-    past the end.
+  - Channels are only the kinds the game's 7,238 animations use, in the places they use them: turns and positions
+    (3 parts each) on the skeleton, single values anywhere, and the 2-part kind off the skeleton.
+  - No IK chains and no events. The tracker writes neither, so a file with them is refused.
+  - Key kinds and fixed-point values, plain and timed, stay inside what the game's own encoders allow.
+  - Keys are in time order and not past the end. Two keys may share a time, as in the game's own.
   - Every skeleton channel names a bone that skeleton has.
+- **Property sets.** Binary (as Body Shop writes them) or XML. An XML value must be the kind its label says: a
+  number in range, true or false, or a real number.
 - **Checked twice.** The checker reads every byte before writing and again from the disk afterwards.
   - `tests\test_ccwriter.py` has about 6,700 broken packages, and each must be refused with a plain reason and no
     crash. Random damage that still passes may only have changed values inside resources, and the tracker's own
     readers must still read the result.
-  - The strict readers read 39,194 of the Legacy game's own resources byte for byte (7 Dec 2026). The rest are
-    forms the tracker never writes: large textures kept elsewhere, 3IDR version 1, the older link list, and odd
-    texture sizes.
+  - The strict readers read 39,122 of the Legacy game's own resources byte for byte (7 Dec 2026; IK chains and
+    events were allowed for that run only). The rest are forms the tracker never writes: large textures kept
+    elsewhere, 3IDR version 1, the older link list, odd texture sizes, and meshes without texture places or with
+    numbers that aren't real numbers.
 
 ## How it fits together
 
