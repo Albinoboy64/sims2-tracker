@@ -16,6 +16,10 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.42** (owner's report): the "…" menu by Studio in the side bar (Faces, Babies, Scene) was cut off at the side
+  bar's edge, so only a sliver showed. It now floats over the page beside its button, as the tracker's own menus do,
+  kept on the screen, and closes if the window is resized or the side bar scrolled.
+
 - **0.41** (the whole fight, from the plan):
   - **Grapple, Tackle and Headlock** for two teens or older. The game makes its fight loops on the floor and partly
     under it (its dust cloud hides that), so both Sims are raised together until their legs are no lower than a

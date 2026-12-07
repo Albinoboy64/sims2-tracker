@@ -4,7 +4,9 @@
 .studio-rail { position: relative; display: flex; align-items: center; }
 .studio-rail #studioBtn { flex: 1; min-width: 0; }
 .studio-rail .studio-more { width: 28px; height: 28px; flex: none; color: var(--muted); }
-.studio-menu { position: absolute; left: calc(100% - 8px); top: 0; }
+/* (the side bar clips what sticks out past its edge: the menu floats over the page as the tracker's own menus do,
+   placed beside its button when it opens; see shell.js) */
+.studio-menu { position: fixed; z-index: 60; }
 .studio-menu a { display: block; padding: 7px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; }
 .studio-menu a:hover, .studio-menu a:focus-visible { background: var(--hh); }
 .studio-menu a small { display: block; color: var(--muted); font-size: .75rem; }
