@@ -4812,11 +4812,22 @@
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
     const step = 1 / MOTION_FPS, n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor(dur / step) + 1)), t0 = performance.now();
     const cutFrames = (opts.cuts || []).filter(c => c > from && c < from + dur).map(c => Math.ceil((c - from) / step - 1e-6));   // (0.29: cuts, in seconds into the video)
-    const frames = await bodyPoints(v, from, n, step, {off: false, tick() {}}, cutFrames, !!opts.cuts);
+    // (0.57: opts.pins [{t seconds into the part, x, y, who}]: clicks, placed as Pick who to follow places them, a click
+    // within 0.4 s after a cut on that shot's first frame)
+    const pins = (opts.pins || []).map(p => {
+      let k = Math.max(0, Math.min(n - 1, Math.round(p.t / step)));
+      const c = cutFrames.filter(c2 => c2 <= k && (k - c2) * step <= 0.4).pop();
+      if (c !== undefined) k = c;
+      return {who: p.who || 0, k, x: p.x, y: p.y};
+    });
+    const frames = await bodyPoints(v, from, n, step, {off: false, tick() {}}, cutFrames, !!opts.cuts, pins);
     const t1 = performance.now(), tracks = follow(frames);
     if (!tracks.length) throw new Error("no one was found");
     tracks.forEach(t => { t.aspect = frames.vw / frames.vh; t.cuts = frames.cuts; t.stillCamera = stillCamera(frames, t); });
-    const lead = tracks.slice().sort((x, y) => y.f.filter(Boolean).length - x.f.filter(Boolean).length)[0];
+    // (0.57: opts.lead {t seconds into the part, x, y 0-1}: the person whose hips are nearest that point then, as a
+    // click picks them; else the one seen longest)
+    const off = p => { const L = opts.lead, im = p.f[Math.max(0, Math.min(n - 1, Math.round(L.t / step)))]?.img; return im ? Math.hypot((im[23][0] + im[24][0]) / 2 - L.x, (im[23][1] + im[24][1]) / 2 - L.y) : 9; };
+    const lead = (pins.length && tracks.find(t => t.pick === Math.min(...pins.map(p => p.who)))) || (opts.lead ? tracks.slice().sort((x, y) => off(x) - off(y))[0] : tracks.slice().sort((x, y) => y.f.filter(Boolean).length - x.f.filter(Boolean).length)[0]);
     const t1b = performance.now(), detail = opts.hands || opts.face ? await detailPass(v, lead, from, step, opts) : null, t1c = performance.now();
     const m = motionFrom(a, cleanTrack(lead), true, false, false, detail, null, opts.style || ""), t2 = performance.now();
     v.removeAttribute("src"); v.load();
@@ -7191,5 +7202,5 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, movedOne};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, movedOne, findFaces, blank};
 })();

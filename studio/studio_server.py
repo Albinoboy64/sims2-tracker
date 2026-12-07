@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.56"
+VERSION = "0.57"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2217,6 +2217,23 @@ class Scenes:
     # most 2048 pixels, so nothing but the picture comes along); kept by its content's hash, never run or opened.
     MAX_PICTURE = 2_800_000
 
+    def save_bench(self, name, data):
+        """(0.57) A piece of the golden run's results (JSON text the bench page made), kept as bench/<name>.json for the
+        scoring script. Only reachable on a scratch tracker started with S2T_STUDIO_BENCH=1 (handle_post)."""
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,60}", name):
+            raise Bad("that isn't a bench result's name")
+        if not isinstance(data, str) or len(data) > MAX_BODY:
+            raise Bad("that bench result is too big")
+        try:
+            json.loads(data)
+        except ValueError:
+            raise Bad("that bench result isn't JSON") from None
+        folder = os.path.join(self.root, "bench")
+        with _lock:
+            os.makedirs(folder, exist_ok=True)
+            safefile.write_bytes(os.path.join(folder, name + ".json"), data.encode("utf-8"))
+        return {"ok": True}
+
     def save_picture(self, b64):
         if not isinstance(b64, str) or len(b64) > MAX_BODY:
             raise Bad("that picture is too big")
@@ -2728,6 +2745,7 @@ WHATS_NEW = [
     ["0.54", ["Smooth and fix, for a copied movement: steadier, still where they stand still, on the floor and never through it, planted feet kept still, with before and after figures. Undo puts it back."]],
     ["0.55", ["A copied movement faces the camera the way the person faces it in every shot, and a camera that follows them keeps the Sim in view instead of letting them wander off."]],
     ["0.56", ["A Sim shown at another life stage keeps their own skin tone, eyes and brows, and aliens stay green at every age."]],
+    ["0.57", ["Behind the scenes: a measuring run that takes a photo all the way to a dancing Sim and scores every step, so each version can show what got better."]],
 ]
 
 
@@ -3455,6 +3473,10 @@ def handle_post(h, path, body):
             return h._send(200, sc.unkeep(body.get("id"), body.get("guid"), body["hood"] if isinstance(body.get("hood"), str) else None))
         if path == "/api/studio/kept/restore":
             return h._send(200, sc.rekeep(body.get("was")))
+        if path == "/api/studio/bench":   # (0.57) the golden run's results: only on a scratch tracker started with S2T_STUDIO_BENCH=1
+            if os.environ.get("S2T_STUDIO_BENCH") != "1":
+                return h._send(404, {"error": "not found"})
+            return h._send(200, sc.save_bench(body.get("name"), body.get("data")))
         if path == "/api/studio/autosave":
             if body.get("clear") is True:
                 return h._send(200, sc.clear_autosave())
@@ -3470,4 +3492,4 @@ GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/a
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
               "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json", "/api/studio/photo/hairs.json", "/api/studio/photo/outfits.json"]
-POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit", "/api/studio/bench"]

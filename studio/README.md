@@ -16,6 +16,34 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.57** (the merged plan's first step): **the golden run.** `StudioBench.golden` (studio/web/bench.js) takes one
+  photo and one clip through the whole chain as a player does: the real photo dialog (face fitted, closest hairstyle
+  and clothes found, saved, added to an empty scene), then the clip copied onto that photo Sim (`captureBench`, which
+  now also takes Pick who to follow's clicks, `pins`, or a person by place, `lead`). It records the page's own figures
+  (face-shape gap between the Sim and the photo, the copy's report, Smooth and fix's figures, wobble, facing against
+  the person, travel) and a filmstrip, and hands every frame's joints to `tools/studio_golden.py`. That script, run with
+  the capture helper's Python, checks the movement against a second body finder that Studio doesn't use (YOLOv8x-pose:
+  the Sim's twelve limb joints drawn from in front, laid on its joints, in torso lengths, frames where the pose model
+  had lost the person scored too) and the face against a face recogniser (SFace). The results route
+  `/api/studio/bench` exists only on a scratch tracker started with `S2T_STUDIO_BENCH=1`. Test set (free licences,
+  kept in `Desktop\Claude\downloads\golden-*` with sources and hashes): nine portraits, club lighting, a seven-dancer
+  practice, partner dancing, plus the owner's videos and photo. Baseline (body: torso lengths, PCK = joints within a
+  fifth of a torso):
+
+  | Clip | Body | PCK | Filled-in frames | Facing (rad) |
+  |---|---|---|---|---|
+  | ATE (close-ups) | 0.094 | 95% | 0.143 | 0.05 |
+  | You da One (7 dancers) | 0.109 | 91% | 0.175 | 0.07 |
+  | Vroom Vroom 116-130 s, Charli clicked | 0.160 | 77% | 0.273 | 0.08 |
+  | Hiplet (ballet and hip-hop) | 0.199 | 57% | 0.252 | 0.33 |
+  | Lindy hop (spins) | 0.267 | 56% | 0.346 | 0.26 |
+  | Club lights | person seen in 15% of frames | | | 0.45 |
+
+  Photo Sims: face recogniser 0.09-0.27 (0.36 is usually the same person), face-shape gap 0.014-0.095 eye spans (0.014-0.016 on close-ups; small faces in full-length photos 0.035-0.095; measured with each picture's own shape, after the review). Found:
+  black hair read as red and dark skin as Tan or Medium on two portraits, eye colours often wrong; filled-in frames are
+  the worst everywhere. Those drive 0.58 onwards. Also merged: 0.65-0.66's safe package writer and checker
+  (`studio/dbpf_write.py`, `studio/cc_check.py`, built in a side session; see Mods the tracker makes).
+
 - **0.56** (the owner's list, item 4): **their own colouring at every age.** The game keeps a Sim's face textures for
   their current age and the ones still to come, never the ones they've passed (a teen has teen, adult and elder; an
   elder only elder). A life stage with none saved used to fall back to a plain medium skin (tone 3), dark brown eyes

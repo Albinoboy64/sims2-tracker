@@ -182,5 +182,118 @@ window.StudioBench = (() => {
     const end = minutes * 60;
     return {samples, growthMB: +(avg(end - 60, end) - avg(60, 120)).toFixed(1), frames};
   }
-  return {run, scene, frames, sheet, compare, wobble, soak, shots, same};
+  // (0.57) The golden run: the whole chain on one photo and one clip, as a player does it. The photo goes through the
+  // real photo dialog (the face fitted, the closest hairstyle and clothes found, saved, added to an empty scene); the
+  // clip is copied onto that photo Sim (captureBench, the same steps as the dialog); then everything that can be
+  // measured in the page is, and the rest is handed to tools/studio_golden.py (a second body finder and a face
+  // recogniser, run with the capture helper's Python) through /api/studio/bench, which exists only on a scratch tracker
+  // started with S2T_STUDIO_BENCH=1. Pictures go through /api/studio/picture.
+  // opts: {name, photo (URL), sex, video (URL, a blob: URL so it can seek), from, dur, cuts (seconds into the video),
+  //        lead {t, x, y} and pins [{t, x, y, who}] (t in seconds into the part, unlike the dialog's clicks; x and y 0 to 1),
+  //        hands, sheetTimes (how many filmstrip frames)}
+  const JOINTS = [["l_upperarm", 11], ["r_upperarm", 12], ["l_forearm", 13], ["r_forearm", 14], ["l_hand", 15], ["r_hand", 16],
+                  ["l_thigh", 23], ["r_thigh", 24], ["l_calf", 25], ["r_calf", 26], ["l_foot", 27], ["r_foot", 28]];   // (Sim bone, its joint's place in the pose model's 33)
+  const until = async (ok, what, ms = 120000) => { const t0 = performance.now(); while (!ok()) { if (performance.now() - t0 > ms) throw new Error("waited too long for " + what); await sleep(150); } };
+  const jpeg = async (cv, q = 0.92) => {
+    const blob = await new Promise(ok => cv.toBlob(ok, "image/jpeg", q));
+    const data = await new Promise(ok => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(",")[1]); rd.readAsDataURL(blob); });
+    const r = await fetch("/api/studio/picture", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({data})});
+    const id = r.ok ? (await r.json()).id : null;
+    if (!id) throw new Error("a picture couldn't be kept (" + r.status + ")");
+    return id;
+  };
+  const post = async (name, obj) => {
+    const r = await fetch("/api/studio/bench", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name, data: JSON.stringify(obj)})});
+    if (!r.ok) throw new Error("the bench route answered " + r.status + " (start the scratch tracker with S2T_STUDIO_BENCH=1)");
+  };
+  // how far apart two faces' shapes are: the 468 face points of each, laid on each other (turned, moved and sized to fit
+  // best), the average distance left, in eye spans (outer eye corners 33 and 263)
+  // (A and B are findFaces' points, 0 to 1 across and down their own canvas: wa/ha and wb/hb are those canvases' sizes,
+  // so a portrait photo isn't squashed against the square Sim picture)
+  function faceGap(A, B, wa = 1, ha = 1, wb = 1, hb = 1) {
+    const n = Math.min(468, A.length, B.length), a = [], b = [];
+    for (let k = 0; k < n; k++) { a.push([A[k].x * wa, A[k].y * ha]); b.push([B[k].x * wb, B[k].y * hb]); }
+    const mean = P => P.reduce((t, p) => [t[0] + p[0] / n, t[1] + p[1] / n], [0, 0]), ma = mean(a), mb = mean(b);
+    const A0 = a.map(p => [p[0] - ma[0], p[1] - ma[1]]), B0 = b.map(p => [p[0] - mb[0], p[1] - mb[1]]);
+    let sxx = 0, sxy = 0, nb = 0;
+    for (let k = 0; k < n; k++) { sxx += A0[k][0] * B0[k][0] + A0[k][1] * B0[k][1]; sxy += A0[k][0] * B0[k][1] - A0[k][1] * B0[k][0]; nb += A0[k][0] ** 2 + A0[k][1] ** 2; }
+    const th = Math.atan2(sxy, sxx), s = Math.hypot(sxx, sxy) / nb, c = Math.cos(th) * s, sn = Math.sin(th) * s;
+    const fit = A0.map(p => [c * p[0] - sn * p[1], sn * p[0] + c * p[1]]), eye = Math.hypot(B0[33][0] - B0[263][0], B0[33][1] - B0[263][1]) || 1;
+    return fit.reduce((t, p, k) => t + Math.hypot(p[0] - B0[k][0], p[1] - B0[k][1]), 0) / n / eye;
+  }
+  async function golden(opts) {
+    const o = {sex: "f", from: 0, dur: 8, cuts: [], hands: true, sheetTimes: 16, ...opts};
+    const out = {name: o.name, at: new Date().toISOString(), opts: {...o, photo: String(o.photo).slice(0, 80), video: String(o.video).slice(0, 80)}, times: {}};
+    Studio.here = true;
+    await post("check", {at: Date.now()});   // (the results route first: a tracker without it fails here, before anything is made)
+    const ready = async () => { try { const r = await (await fetch("/api/face3d/status")).json(); return r.state === "ready"; } catch { return false; } };
+    for (let k = 0; !(await ready()); k++) { if (k > 400) throw new Error("the game's 3D files weren't read within ten minutes"); await sleep(1500); }
+    await Studio.scene({});   // (an empty scene: the photo Sim is its first Sim)
+    const S = window.StudioScene.state;
+    await until(() => S.open && S.scene, "the scene");
+    if (S.actors.length || S.scene.items?.length) { await StudioScene.openDoc(StudioScene.blank()); await until(() => !S.actors.length, "an empty scene"); }
+    // the photo, through the photo dialog
+    let t = performance.now();
+    StudioScene.photoDialog();
+    await until(() => document.querySelector("#scPhIn"), "the photo dialog");
+    const box = document.querySelector("#scDialog");
+    box.querySelector("#scPhSex").value = o.sex;
+    const blob = await (await fetch(o.photo)).blob(), dt = new DataTransfer();
+    dt.items.add(new File([blob], (o.name || "photo") + ".jpg", {type: blob.type || "image/jpeg"}));
+    const fin = box.querySelector("#scPhIn"); fin.files = dt.files; fin.dispatchEvent(new Event("change"));
+    const prog = () => box.querySelector("#scPhProg")?.textContent || "";
+    await until(() => box.querySelector("#scPhSave") || /^Couldn't/.test(prog()), "the face to be fitted");
+    if (!box.querySelector("#scPhSave")) throw new Error("photo: " + prog());
+    out.times.fit = Math.round(performance.now() - t);
+    for (const [btn, what] of [["#scPhStyleFind", "hairstyles"], ["#scPhOutfitFind", "outfits"]]) {
+      t = performance.now();
+      box.querySelector(btn)?.click();
+      await sleep(300);
+      await until(() => !box.querySelector(btn)?.disabled && !/Comparing|Finding/.test(prog()), what, 300000);
+      out.times[what] = Math.round(performance.now() - t);
+    }
+    await sleep(1500);   // (the fitted face drawn with the chosen hair)
+    const val = id => box.querySelector(id)?.selectedOptions?.[0]?.textContent || box.querySelector(id)?.value || "";
+    out.photo = {tone: val("#scPhTone"), eye: val("#scPhEye"), hair: val("#scPhHair"), style: val("#scPhStyle"), outfit: val("#scPhOutfit"), progress: prog()};
+    const photoCv = box.querySelector("#scPhPhoto"), simCv = box.querySelector("#scPhSim");
+    out.photo.photoPic = await jpeg(photoCv); out.photo.simPic = await jpeg(simCv);
+    const P = (await StudioScene.findFaces(photoCv))[0], Q = (await StudioScene.findFaces(simCv))[0];
+    out.photo.faceGap = P && Q ? +faceGap(Q.L, P.L, simCv.width, simCv.height, photoCv.width, photoCv.height).toFixed(4) : null;   // (the Sim's face against the photo's, in eye spans)
+    t = performance.now();
+    box.querySelector("#scPhSave").click();
+    await until(() => S.actors.length && S.actors[0].sk && !S.actors[0].busy, "the photo Sim in the scene", 180000);
+    out.times.add = Math.round(performance.now() - t);
+    // the clip, copied onto them
+    t = performance.now();
+    const bench = await StudioScene.captureBench(o.video, 0, o.from, o.dur, {hands: o.hands, face: false, cuts: o.cuts, ...(o.lead ? {lead: o.lead} : {}), ...(o.pins ? {pins: o.pins} : {})});
+    out.times.copy = Math.round(performance.now() - t);
+    const m = bench.motion, a = S.actors[0], base = a.start0 || a.sk, n = m.lift.length;
+    out.report = bench.report; out.people = bench.people; out.seen = bench.seen; out.frames = n; out.fps = m.fps;
+    out.fix = StudioScene.fixMetrics(a, m); out.wobble = wobble(m);
+    const span = arr => arr ? Math.round(Math.max(...arr) - Math.min(...arr)) : 0;
+    out.travel = {x: span(m.x), y: span(m.y), turn: span(m.turn)};   // (how far they went across, nearer or further (mm), and turned (mrad))
+    out.secs = {track: bench.secTrack, detail: bench.secDetail, retarget: bench.secRetarget};
+    // every frame: the Sim's joints (its own space: x to its right, y to its front, z up; the camera in front of its
+    // place, as the copy faces them) and the pose model's own points for the same joints (0 to 1 across the picture)
+    out.sim = []; out.ours = []; out.facing = [];
+    let prev = null;
+    for (let f = 0; f < n; f++) {
+      const sk = StudioScene.moved({rec: {motion: {...m, at: 0}}}, S3.copySk(base), f / m.fps), W = S3.world(sk);
+      out.sim.push(JOINTS.map(([b]) => sk.at[b] === undefined ? null : W[sk.at[b]].t.map(v => +v.toFixed(4))));
+      const p = bench.track.f[f];
+      out.ours.push(p ? JOINTS.map(([, k]) => [+p.img[k][0].toFixed(4), +p.img[k][1].toFixed(4)]) : null);
+      if (p) { const fr = S3.bodyFrame(p.w, prev); prev = fr.heading; out.facing.push(+Math.abs(S3.wrap(m.turn[f] / 1000 - S3.wrap(fr.heading + Math.PI / 2))).toFixed(3)); } else out.facing.push(null);
+    }
+    // the filmstrip: the clip beside the Sim at evenly spaced moments
+    const times = Array.from({length: o.sheetTimes}, (_, k) => +(k * (n - 1) / m.fps / Math.max(1, o.sheetTimes - 1)).toFixed(3));
+    const {x: _x, y: _y, ...still} = m;   // (the filmstrip shows the pose: travel is measured on its own, above)
+    await compare(o.video, {...bench, motion: still}, o.from, times, {cols: 4, cw: 120});
+    const sheetCv = document.getElementById("benchSheet");
+    out.sheet = sheetCv ? await jpeg(sheetCv, 0.85) : null;
+    sheetCv?.remove();
+    out.sheetTimes = times;
+    await post(o.name, out);
+    return {name: o.name, faceGap: out.photo.faceGap, report: out.report, fix: out.fix, wobble: out.wobble, travel: out.travel, times: out.times, sheet: out.sheet};
+  }
+  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap};
 })();

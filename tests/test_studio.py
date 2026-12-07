@@ -1079,6 +1079,22 @@ class StudioRoutes(TempCase):
         except ValueError:
             return r.status, got
 
+    def test_the_bench_route_is_only_on_a_bench_scratch_tracker(self):
+        """(0.57) the golden run's results route answers only when the tracker was started with S2T_STUDIO_BENCH=1."""
+        os.environ.pop("S2T_STUDIO_BENCH", None)
+        self.assertEqual(self.req("POST", "/api/studio/bench", {"name": "run", "data": "{}"})[0], 404)
+        os.environ["S2T_STUDIO_BENCH"] = "1"
+        try:
+            self.assertEqual(self.req("POST", "/api/studio/bench", {"name": "vroom-a8", "data": '{"ok": 1}'}), (200, {"ok": True}))
+            with open(os.path.join(self.data, "studio", "bench", "vroom-a8.json"), encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh), {"ok": 1})
+            for bad in ({"name": "../x", "data": "{}"}, {"name": "A", "data": "{}"}, {"name": "run", "data": "not json"}, {"name": "run", "data": 5}, {"name": "x" * 70, "data": "{}"}):
+                with self.subTest(bad=str(bad)[:40]):
+                    self.assertEqual(self.req("POST", "/api/studio/bench", bad)[0], 400)
+            self.assertEqual(sorted(os.listdir(os.path.join(self.data, "studio", "bench"))), ["vroom-a8.json"])
+        finally:
+            os.environ.pop("S2T_STUDIO_BENCH", None)
+
     def test_status_says_studio_is_here(self):
         self.assertEqual(self.req("GET", "/api/status")[1]["studio"], studio.VERSION)
 
@@ -1497,8 +1513,8 @@ class StudioRoutes(TempCase):
     def test_what_isnt_sent_by_its_page_is_refused(self):
         for path in studio.POST_ROUTES:
             for raw in (b"[1, 2]", b"not json", b'"text"', b'{"scene": {"v": 1, "sims": [{"guid": "x y"}]}}'):
-                with self.subTest(path=path, raw=raw):
-                    self.assertEqual(self.req("POST", path, raw=raw)[0], 400)
+                with self.subTest(path=path, raw=raw):   # (0.57: the bench route doesn't exist unless switched on, so it's not found)
+                    self.assertEqual(self.req("POST", path, raw=raw)[0], 404 if path == "/api/studio/bench" and raw.startswith(b"{") else 400)
         self.assertEqual(self.req("GET", "/api/studio/scene?id=../../x")[0], 400)
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)   # too big: refused before it's read
         c.putrequest("POST", "/api/studio/scene")
