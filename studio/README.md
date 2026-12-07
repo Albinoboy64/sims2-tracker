@@ -16,6 +16,19 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.26** (motion capture: research and a measuring harness, the owner's top request): research notes in the session
+  notes folder (studio-capture-research-0.26.md: MediaPipe hands and face, body-model fitting with camera motion,
+  retargeting, lighting, test clips, the Sims 2 animation format; studio-decomp-ik-anim-0.26.md: the game's IK, blending
+  and animation file from the decompile). Every copied movement is now scored frame by frame (`S3.poseScore`: the 12 main
+  joints after the best fit of size, turn and place, Umeyama, in 3D and across the picture; `S3.bodyHits`: limbs through
+  the body; plus joints held at limits, planted feet sliding and jitter), shown under the Sim's copied movement, and
+  `StudioScene.captureBench` runs a clip exactly as the dialog does for measuring. Baseline on the owner's three videos
+  and three free Wikimedia Commons clips: joint error 5-10 cm, feet sliding 3-10 cm a frame, jitter 4-12 cm, 2.6-4.1
+  joints a frame pinned at limits, up to 30% of frames with a limb through the body (studio-capture-baseline-0.26.md).
+  MediaPipe's hand model (7.8 MB) and heavy pose model (30.7 MB; both Apache 2.0, owner approved) added to `studio/vendor/mediapipe` and pinned, for the 0.27 accuracy pass and 0.28's hands. Honest
+  limit, kept in mind from here on: one ordinary video can't give 100%; each version reports these numbers before and
+  after.
+
 - **0.25** (audit fixes and tidy, from the plan review on 6-7 Dec): the docs brought up to date (For the owner, Known
   issues, docs/PARKED.md, the notes and the master plan), and CLAUDE.md given the owner's new rules (in-game tests on the
   Legacy test copy; music, dances and poses into the game on the player's click). Every Studio route is now listed and

@@ -153,6 +153,71 @@
     const swing = ang < 1e-12 ? [0, 0, 0, 1] : axisQ(scale(r, 1 / ang), ang);
     return qnorm(qmul(swing, axisQ(fr.a, twist)));
   }
+  // (0.26) how closely a Sim's pose matches a person's points (from S3.bodyFrame: their own space, metres): the
+  // Sim's joints and the person's matched up, the best fit of size, turn and place between them (Umeyama), then the
+  // distance left at each joint, in 3D and across the picture (seen from the camera, `camDir` in the person's space)
+  const SCORE_JOINTS = [["l_upperarm", "lsh"], ["r_upperarm", "rsh"], ["l_forearm", "lel"], ["r_forearm", "rel"], ["l_hand", "lwr"], ["r_hand", "rwr"],
+                        ["l_thigh", "lhip"], ["r_thigh", "rhip"], ["l_calf", "lkn"], ["r_calf", "rkn"], ["l_foot", "lank"], ["r_foot", "rank"]];
+  function jacobiEig3(A) {   // eigenvalues and vectors of a symmetric 3x3 (columns of V), for the best-fit turn
+    const a = A.map(r => r.slice()), V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    for (let it = 0; it < 50; it++) {
+      let p = 0, q = 1;
+      for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) if (Math.abs(a[i][j]) > Math.abs(a[p][q])) { p = i; q = j; }
+      if (Math.abs(a[p][q]) < 1e-12) break;
+      const th = 0.5 * Math.atan2(2 * a[p][q], a[q][q] - a[p][p]), c = Math.cos(th), sn = Math.sin(th);
+      for (let k = 0; k < 3; k++) { const x = a[k][p], y = a[k][q]; a[k][p] = c * x - sn * y; a[k][q] = sn * x + c * y; }
+      for (let k = 0; k < 3; k++) { const x = a[p][k], y = a[q][k]; a[p][k] = c * x - sn * y; a[q][k] = sn * x + c * y; }
+      for (let k = 0; k < 3; k++) { const x = V[k][p], y = V[k][q]; V[k][p] = c * x - sn * y; V[k][q] = sn * x + c * y; }
+    }
+    return {vals: [a[0][0], a[1][1], a[2][2]], V};
+  }
+  // the turn R, scale s and shift t that best put points X onto points Y (least squares, never a mirror image; Umeyama):
+  // R = U0 V0' + U1 V1' + (U0 x U1)(V0 x V1)' from the two largest singular directions, which is always a proper turn
+  // and stays exact for flat point sets; null when the points are all in a line (no turn can be told)
+  function bestFit(X, Y) {
+    const n = X.length, mx = scale(X.reduce(add, [0, 0, 0]), 1 / n), my = scale(Y.reduce(add, [0, 0, 0]), 1 / n);
+    const Xc = X.map(v => sub(v, mx)), Yc = Y.map(v => sub(v, my)), C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    let vx = 0;
+    for (let k = 0; k < n; k++) { vx += dot(Xc[k], Xc[k]); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i][j] += Yc[k][i] * Xc[k][j]; }
+    if (!(vx > 1e-12) || !C.flat().every(Number.isFinite)) return null;
+    const CtC = [0, 1, 2].map(i => [0, 1, 2].map(j => C[0][i] * C[0][j] + C[1][i] * C[1][j] + C[2][i] * C[2][j]));
+    const {vals, V} = jacobiEig3(CtC), order = [0, 1, 2].sort((a, b) => vals[b] - vals[a]);
+    const Vc = order.map(k => [V[0][k], V[1][k], V[2][k]]), sv = order.map(k => Math.sqrt(Math.max(0, vals[k])));
+    if (!(sv[1] > 1e-6 * sv[0])) return null;
+    const Cv = v => [0, 1, 2].map(i => C[i][0] * v[0] + C[i][1] * v[1] + C[i][2] * v[2]);
+    const U0 = unit(Cv(Vc[0])), u1 = Cv(Vc[1]), U1 = unit(sub(u1, scale(U0, dot(u1, U0))));
+    const V0 = Vc[0], V1 = unit(sub(Vc[1], scale(V0, dot(Vc[1], V0)))), U2 = cross(U0, U1), V2 = cross(V0, V1);
+    const rot = v => add(add(scale(U0, dot(V0, v)), scale(U1, dot(V1, v))), scale(U2, dot(V2, v)));
+    const detC = C[0][0] * (C[1][1] * C[2][2] - C[1][2] * C[2][1]) - C[0][1] * (C[1][0] * C[2][2] - C[1][2] * C[2][0]) + C[0][2] * (C[1][0] * C[2][1] - C[1][1] * C[2][0]);
+    const s = (sv[0] + sv[1] + (detC < 0 ? -1 : 1) * sv[2]) / vx;
+    return {rot, s, apply: v => add(scale(rot(sub(v, mx)), s), my)};
+  }
+  function poseScore(sk, pts, camDir = [0, 1, 0]) {
+    const W = world(sk), X = [], Y = [];
+    for (const [b, m] of SCORE_JOINTS) if (sk.at[b] !== undefined && pts[MPP[m]]) { X.push(W[sk.at[b]].t); Y.push(pts[MPP[m]]); }
+    if (X.length < 6) return null;
+    const fit = bestFit(X, Y), c = unit(camDir);
+    if (!fit) return null;
+    let e3 = 0, e2 = 0;
+    X.forEach((v, k) => { const r = sub(fit.apply(v), Y[k]); e3 += len(r); e2 += len(sub(r, scale(c, dot(r, c)))); });
+    return {err3: e3 / X.length, err2: e2 / X.length};
+  }
+  // limbs passing through the body: a hand or elbow inside the chest, or a knee or foot inside the other leg (simple
+  // round capsules sized from the Sim's hips)
+  function bodyHits(sk) {
+    const W = world(sk), at = n => sk.at[n] !== undefined ? W[sk.at[n]].t : null;
+    const lh = at("l_thigh"), rh = at("r_thigh"), chest = at("spine2"), pel = at("pelvis");
+    if (!lh || !rh || !chest || !pel) return 0;
+    const r = Math.max(0.05, 0.85 * len(sub(lh, rh)));
+    const segDist = (p, a, b) => { const ab = sub(b, a), t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / Math.max(1e-9, dot(ab, ab)))); return len(sub(p, add(a, scale(ab, t)))); };
+    let hits = 0;
+    for (const n of ["l_hand", "r_hand", "l_forearm", "r_forearm"]) { const p = at(n); if (p && segDist(p, pel, chest) < r * 0.8) hits++; }
+    for (const [s, o] of [["l", "r"], ["r", "l"]]) {
+      const a = at(o + "_thigh"), b = at(o + "_calf"), c2 = at(o + "_foot");
+      for (const n of [s + "_calf", s + "_foot"]) { const p = at(n); if (p && a && b && c2 && Math.min(segDist(p, a, b), segDist(p, b, c2)) < r * 0.35) hits++; }
+    }
+    return hits;
+  }
   // one side's arm, hand and leg posed as the other side's, mirrored across the Sim's middle (their x is to their
   // right, so a turn's y and z change sign): each bone's change from the start, in the Sim's own space
   const MIRRORED = ["clavicle", "upperarm", "forearm", "wrist", "hand", "thumb0", "thumb1", "thumb2", "index0", "index1",
@@ -379,8 +444,28 @@
     const side = person(); side[MPP.rhip] = [0.1, -0.2, 0, 1];   // (hips one above the other: the heading of the frame before)
     t(near(bodyFrame(side, 0.5).heading, 0.5, 1e-9), "lying on one side keeps the heading");
     t(turned.pts.every((v, i) => near(v, fr.pts[i], 1e-9)), "turning round doesn't change the pose");
+    // (0.26) the accuracy score: a Sim's own pose scores nothing against its own joints, and a moved wrist shows
+    const sk2 = copySk(man), Wm2 = world(sk2), pts2 = Array.from({length: 33}, () => null);
+    for (const [b, m] of SCORE_JOINTS) pts2[MPP[m]] = scale(Wm2[man.at[b]].t, 1.7).map((v, k) => v + [0.3, -0.2, 1][k]);   // (bigger and moved: the fit takes that out)
+    const sc0 = poseScore(sk2, pts2);
+    t(sc0 && sc0.err3 < 1e-6 && sc0.err2 < 1e-6, "a pose scores nothing against its own joints, whatever the size and place");
+    const turnQ = qmul(axisQ([0, 0, 1], 40 * deg), axisQ([1, 0, 0], 20 * deg)), pts3 = pts2.map(v => v && qrot(turnQ, v));
+    const sc2 = poseScore(sk2, pts3);
+    t(sc2 && sc2.err3 < 1e-6, "turned round as well: still nothing (" + (sc2 && sc2.err3.toExponential(1)) + ")");
+    pts2[MPP.lwr] = add(pts2[MPP.lwr], [0, 0, 0.3]);
+    const sc1 = poseScore(sk2, pts2);
+    t(sc1.err3 > 0.01 && sc1.err3 < 0.05, "a wrist 30 cm away shows as about 2.5 cm on average over 12 joints (" + (sc1 && sc1.err3.toFixed(3)) + ")");
+    t(bodyHits(man) === 0, "arms by the sides pass through nothing");
+    // the best fit never mirrors, and stays exact for flat points; points in a line give no fit
+    const flat = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0.5, 2, 0]], tq = axisQ(unit([1, 2, 3]), 0.7);
+    const fitF = bestFit(flat, flat.map(v => qrot(tq, v)));
+    t(fitF && flat.every(v => near(fitF.apply(v), qrot(tq, v), 1e-9)), "a flat set of points is fitted exactly");
+    const mir = flat.map(v => [-v[0], v[1], v[2] + 0.1 * v[0] * v[1]]), fitM = bestFit(flat.map(v => [v[0], v[1], 0.1 * v[0] * v[1]]), mir);
+    const Rx = fitM && fitM.rot([1, 0, 0]), Ry = fitM && fitM.rot([0, 1, 0]), Rz = fitM && fitM.rot([0, 0, 1]);
+    t(fitM && dot(cross(Rx, Ry), Rz) > 0.999, "a mirror image is fitted with a proper turn, never a mirror");
+    t(bestFit([[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 0, 0], [0, 1, 0], [0, 2, 0]]) === null, "points in a line give no fit");
     return bad;
   }
   window.S3 = {qmul, conj, qrot, add, sub, scale, dot, len, unit, cross, axisQ, deg, fromAxes, skeleton, copySk, world, bonesOf,
-               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
+               turnWorld, keepTurn, reach, wrap, slerp, LIMITS, limitOf, clampBone, clampPose, toAngles, fromAngles, boneFrame, swingTwist, fromSwingTwist, poseScore, bodyHits, bestFit, SCORE_JOINTS, mirror, MIRRORED, MPP, bodyFrame, headRest, fromPoints, check};
 })();

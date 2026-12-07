@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.25"
+VERSION = "0.26"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -38,13 +38,16 @@ FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascr
 MP = os.path.join(HERE, "vendor", "mediapipe")
 MP_FILES = {"vision_bundle.mjs": "text/javascript; charset=utf-8", "vision_wasm_internal.js": "text/javascript; charset=utf-8",
             "vision_wasm_internal.wasm": "application/wasm", "pose_landmarker_full.task": "application/octet-stream",
-            "face_landmarker.task": "application/octet-stream"}
+            "face_landmarker.task": "application/octet-stream", "hand_landmarker.task": "application/octet-stream",
+            "pose_landmarker_heavy.task": "application/octet-stream"}
 # (0.25) each file's SHA-256 as it was checked when added: a changed file is never served (as sound.py's SPEEX_SHA256)
 MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db4019cc4d0430db7a9b5",
              "vision_wasm_internal.js": "2aa5fd3fdd3d8208cd7587df0bb19fb6925c4ea16a76dd025aedc1f64d6a6309",
              "vision_wasm_internal.wasm": "225bc06c0f51a9cf31fea0e9e0b0243e9e01fb5ef332cc1a7fa6656dbdfdaabf",
              "pose_landmarker_full.task": "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1",
-             "face_landmarker.task": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"}
+             "face_landmarker.task": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+             "hand_landmarker.task": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",   # (0.26, float16)
+             "pose_landmarker_heavy.task": "64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b"}   # (0.26, float16; MD5 matched Google's)
 _mp_ok = {}   # (name: (size, mtime) last found to match, so a file is hashed once, not on every request)
 
 
@@ -1890,6 +1893,8 @@ WHATS_NEW = [
     ["0.25", ["Help's About Studio shows how much room Studio's files take, with Clear for deleted scenes, unused pictures and videos.",
               "Studio checks there's room before saving a video or a 4K picture, and rests while its window is hidden.",
               "Clearer high contrast in Scene, and longer hints fold under More about this."]],
+    ["0.26", ["Copy movement from a video now says how close it came: the average distance of each joint from the person's.",
+              "It also counts joints held at their limits, limbs passing through the body and feet sliding, to measure the next improvements."]],
 ]
 
 

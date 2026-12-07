@@ -3134,15 +3134,34 @@
   }
   // a Sim's copied movement from one person's points: each frame's turns of the main bones (whole numbers, x 10,000),
   // how far the hips rise or drop (mm) and how far the body has turned since the start (milliradians)
-  function motionFrom(a, pts, feet) {
+  function motionFrom(a, pts, feet, keepReport = true) {
     const base = M.copySk(a.start0 || a.sk), frames = [];
     for (const p of pts) frames.push(M.bodyFrame(p, frames.length ? frames[frames.length - 1].heading : null));
     const rest = M.headRest(frames.map(f => f.pts)), h0 = frames[0].heading;
     const bones = MOTION_BONES.filter(n => base.at[n] !== undefined), q = [], lift = [], turn = [];
+    // (0.26) how close it comes, frame by frame: joint distance after the best fit (3D and across the picture), joints
+    // held at their limits, limbs through the body, feet sliding while planted, and jitter
+    const rep = {err3: 0, err2: 0, n: 0, limits: 0, hits: 0, slide: 0, planted: 0, jitter: 0, jn: 0, frames: frames.length};
+    let prevFeet = null, prevJ = null, prevJ2 = null;
     let was = 0;
     for (const fr of frames) {
       const got = M.fromPoints(base, fr.pts, {rest, feet});
-      if (!S.scene.free) M.clampPose(got.sk, base);
+      if (!S.scene.free) rep.limits += M.clampPose(got.sk, base);   // (limits first: everything below scores the pose the Sim plays)
+      const cam = [-Math.cos(fr.heading), Math.sin(fr.heading), 0];   // (the camera's direction in the person's own space)
+      const sc = M.poseScore(got.sk, fr.pts, cam);
+      if (sc && isFinite(sc.err3) && isFinite(sc.err2)) { rep.err3 += sc.err3; rep.err2 += sc.err2; rep.n++; }
+      rep.hits += M.bodyHits(got.sk) ? 1 : 0;
+      {
+        const Wg = M.world(got.sk), h = M.wrap(fr.heading - h0), c = Math.cos(h), sn = Math.sin(h);
+        const placed = v => [c * v[0] - sn * v[1], sn * v[0] + c * v[1], v[2]];   // (as the Sim stands: turned; the lift is already in the pelvis)
+        const ft = ["l_foot", "r_foot"].map(n => base.at[n] !== undefined ? placed(Wg[base.at[n]].t) : null);
+        const low = Math.min(...ft.filter(Boolean).map(v => v[2]));
+        if (prevFeet) ft.forEach((v, k) => { const u = prevFeet[k]; if (v && u && v[2] < low + 0.03 && u[2] < low + 0.03) { rep.slide += Math.hypot(v[0] - u[0], v[1] - u[1]); rep.planted++; } });
+        prevFeet = ft;
+        const J = M.SCORE_JOINTS.map(([b]) => base.at[b] !== undefined ? placed(Wg[base.at[b]].t) : null);
+        if (prevJ && prevJ2) J.forEach((v, k) => { if (v && prevJ[k] && prevJ2[k]) { rep.jitter += M.len(M.add(M.sub(v, M.scale(prevJ[k], 2)), prevJ2[k])); rep.jn++; } });
+        prevJ2 = prevJ; prevJ = J;
+      }
       for (const n of bones) {
         const r = got.sk.q[base.at[n]], s = Math.hypot(...r) || 1;
         q.push(...r.map(c => Math.max(-10000, Math.min(10000, Math.round(c / s * 1e4)))));
@@ -3151,8 +3170,37 @@
       was += M.wrap(M.wrap(fr.heading - h0) - was);   // (continuous: a full turn round keeps counting)
       turn.push(Math.max(-63000, Math.min(63000, Math.round(was * 1000))));
     }
-    return {fps: MOTION_FPS, bones, q, lift, turn};
+    const report = {err3: rep.n ? rep.err3 / rep.n : null, err2: rep.n ? rep.err2 / rep.n : null, limits: rep.frames ? rep.limits / rep.frames : 0,
+                    hits: rep.frames ? rep.hits / rep.frames : 0, slide: rep.planted ? rep.slide / rep.planted : 0, jitter: rep.jn ? rep.jitter / rep.jn : 0, frames: rep.frames};
+    if (keepReport) MOTION_REPORTS.set(a?.rec?.guid || "", report);
+    return {fps: MOTION_FPS, bones, q, lift, turn, report};
   }
+  // (0.26) the measuring harness: a video clip copied onto Sim i exactly as the dialog does it (people found and
+  // followed, the longest-seen person used), with the accuracy report and how long each part took; for the test pages
+  // and scratch runs, never shown to players
+  async function captureBench(url, i, from = 0, dur = 4) {
+    const a = act(i);
+    if (!a?.sk) throw new Error("no Sim to copy onto");
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
+    const step = 1 / MOTION_FPS, n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor(dur / step) + 1)), t0 = performance.now();
+    const frames = await bodyPoints(v, from, n, step, {off: false, tick() {}});
+    const t1 = performance.now(), tracks = follow(frames);
+    if (!tracks.length) throw new Error("no one was found");
+    const lead = tracks.slice().sort((x, y) => y.f.filter(Boolean).length - x.f.filter(Boolean).length)[0];
+    const m = motionFrom(a, cleanTrack(lead), true, false), t2 = performance.now();
+    v.removeAttribute("src"); v.load();
+    return {report: m.report, people: tracks.length, seen: lead.f.filter(Boolean).length / n, frames: n,
+            secTrack: (t1 - t0) / 1000, secRetarget: (t2 - t1) / 1000, motion: m};
+  }
+  // (0.26) each Sim's last copy's accuracy (kept while the page is open, not saved with the scene)
+  const MOTION_REPORTS = new Map();
+  const reportHead = r => !r || r.err3 === null ? "" : `On average each joint is ${(r.err3 * 100).toFixed(1)} cm from the video's.`;
+  const reportLine = (r, free) => !r || r.err3 === null ? "" : `Across the picture it's ${(r.err2 * 100).toFixed(1)} cm. `
+    + (free ? "" : `${r.limits ? r.limits.toFixed(1) + " joints a frame were held at their limits" : "No joints needed holding at their limits"}. `)
+    + `${r.hits ? Math.round(r.hits * 100) + "% of frames had a limb through the body" : "No limbs passed through the body"}. `
+    + `Planted feet slid ${(r.slide * 100).toFixed(1)} cm a frame, and joints shook ${(r.jitter * 100).toFixed(1)} cm.`;
   // a Sim as their copied movement has them at this moment of the timeline (before it starts: as posed; after it
   // ends: its last frame). sk is a copy, changed in place.
   function moved(a, sk, at) {
@@ -3189,7 +3237,8 @@
       : `<p class="hint">Copy how someone moves in a video onto ${first}.</p>`)
       + `<div class="sc-tools"><button type="button" class="btn small" id="scMvOpen"${dis ? " disabled" : ""}>${m ? "Another video…" : "Copy movement from a video…"}</button>`
       + (m ? `<button type="button" class="btn small" id="scMvOff"${dis ? " disabled" : ""}>Remove</button>` : "") + `</div>`
-      + (m && !S.anim ? `<p class="hint">It plays with the timeline: choose Animate at the top.</p>` : "");
+      + (m && !S.anim ? `<p class="hint">It plays with the timeline: choose Animate at the top.</p>` : "")
+      + (m && MOTION_REPORTS.get(r.guid) ? hintMore(esc(reportHead(MOTION_REPORTS.get(r.guid))), esc(reportLine(MOTION_REPORTS.get(r.guid), S.scene.free))) : "");
   }
   // the dialog: a video (a file, or a direct link fetched on the button), the part to use and its speed, then who is who
   function motionDialog(i) {
@@ -3301,7 +3350,7 @@
         tracks = follow(frames);
         if (!tracks.length) { prog.textContent = "No one was found in that part of the video. Try a part where a whole person is in view."; body.querySelector("#scMvWho").innerHTML = ""; return; }
         prog.textContent = tracks.length > 1 ? `${tracks.length} people found: click one on the video to give them to ${act(i)?.sim?.first || "this Sim"}, or choose below.` : "One person found.";
-        const lead = tracks[0], orbitGuess = (() => { try { return orbitLikely(frames, lead.f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(lead), true)); } catch { return false; } })();
+        const lead = tracks[0], orbitGuess = (() => { try { return orbitLikely(frames, lead.f, motionFrom(act(i) || people()[0]?.[1], cleanTrack(lead), true, false)); } catch { return false; } })();
         const who = people(), sel = (k, dflt) => `<select data-mv-who="${k}"><option value="">Not used</option>${who.map(([j, a]) => `<option value="${j}"${j === dflt ? " selected" : ""}>${esc(a.rec.name || "A Sim")}</option>`).join("")}</select>`;
         body.querySelector("#scMvWho").innerHTML = tracks.map((tr, k) => field(`Person ${k + 1} (in ${Math.round(tr.seen * 100)}% of it)`, sel(k, k === 0 ? i : (who[k]?.[0] ?? -1)))).join("")
           + `<label class="sc-check"><input type="checkbox" id="scMvFeet" checked> Keep feet on the floor</label>`
@@ -3357,7 +3406,7 @@
         if (new Set(picks.map(p => p[1])).size !== picks.length) return toast("Each Sim can copy one person.", true);
         const dur = (n - 1) / MOTION_FPS, feet = !!body.querySelector("#scMvFeet")?.checked;
         const at = Math.max(0, Math.min(60 - dur, Math.round((+body.querySelector("#scMvStart").value || 0) * 10) / 10)), len = LENGTHS.find(x => x >= at + dur) || LENGTHS[LENGTHS.length - 1];
-        const made = picks.map(([k, j]) => [j, {...motionFrom(act(j), cleanTrack(tracks[k]), feet), at, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]);
+        const made = picks.map(([k, j]) => { const {report, ...mo} = motionFrom(act(j), cleanTrack(tracks[k]), feet); return [j, {...mo, at, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]; });   // (the report stays in the page, not in the scene)
         // (0.20) the camera copied from the framing of the person this was opened for (else the first chosen); when the
         // camera goes round them, their turning is the camera's and the others turn by what's left of theirs
         let camtrack = null;
@@ -4240,7 +4289,7 @@
         scMvOpen: () => motionDialog(selSims()[0]),
         scWard: () => wardrobeDialog(selSims()[0]),
         scPhEdit: async () => { const r = simRec(selSims()[0]), ps = (await photoSims()).find(x => x.id === r?.photo); if (ps) photoDialog(ps); else toast("Couldn't open that photo Sim: it isn't there any more. Try again.", true); },
-        scMvOff: async () => { const i = selSims()[0]; await change(["s" + i], () => { simRec(i).motion = null; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
+        scMvOff: async () => { const i = selSims()[0]; MOTION_REPORTS.delete(simRec(i)?.guid || ""); await change(["s" + i], () => { simRec(i).motion = null; }); const a = act(i); if (a) { a.shown = null; posed(a); } draw(); sideAndTop(); },
         scSndOff: () => { hush(); setSound(selSims()[0], null); },
         scSndHear: () => { const s = simRec(selSims()[0])?.sound; if (s) hear(s.src, t.closest("button")); },
         scTRec: () => playTimeline(true),
@@ -4660,5 +4709,5 @@
     document.body.classList.remove("studio-scene-open");
     if (S.returnTo?.isConnected) S.returnTo.focus(); else $("#main")?.focus({preventScroll: true});
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, oneEuro, camTrackAt, cameraFrom, jointLabels, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
 })();
