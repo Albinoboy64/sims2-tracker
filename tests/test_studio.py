@@ -1079,6 +1079,57 @@ class StudioRoutes(TempCase):
         self.assertEqual(view.other, "kept")
         self.assertEqual(view._objects(), {"txtr": {}, "cres": {}})
 
+    def test_things_a_sim_holds(self):
+        """(0.46) the hand props: each a game piece and a grip, kept with a scene as "<item>|<hand>", asked for by key
+        only; the piece's drawing is copied, never changed where face3d keeps it."""
+        keys = [h[0] for h in studio.HELD]
+        self.assertEqual(len(keys), len(set(keys)))
+        for k, label, base, hand, grip in studio.HELD:
+            with self.subTest(k=k):
+                self.assertRegex(k, r"^[a-z]+$")
+                self.assertRegex(base, r"^[a-z0-9]+$")
+                self.assertIn(hand, ("l", "r"))
+                self.assertTrue(label[:1].isupper() and len(label.split()) <= 3, label)
+                self.assertEqual(len(grip), 6)
+                self.assertTrue(all(abs(v) < 1 for v in grip[:3]) and all(-360 <= v <= 360 for v in grip[3:]), grip)
+        sc = a_scene()
+        sc["sims"][0]["hold"] = "rose|l"
+        self.assertEqual(studio.check_scene(sc)["sims"][0]["hold"], "rose|l")
+        self.assertEqual(studio.check_scene(a_scene())["sims"][0]["hold"], "")   # (an older scene: holding nothing)
+        for bad in ("rose", "rose|x", "sword|r", "rose|r|r", 1, True):
+            with self.subTest(bad=bad):
+                sc2 = a_scene()
+                sc2["sims"][0]["hold"] = bad
+                with self.assertRaises(studio.Bad):
+                    studio.check_scene(sc2)
+        self.assertEqual(self.req("GET", "/api/studio/held.json?item=sword")[0], 404)
+        self.assertEqual(self.req("GET", "/api/studio/held.json?item=../x")[0], 404)
+        self.assertIn("items", self.req("GET", "/api/studio/held.json")[1])
+
+        kept = {"body": {"parts": [{"mesh": {}, "tex": "t"}]}, "hair": None, "use": "", "label": "Potted plant", "item": "plant", "slots": []}
+
+        class Game:
+            asked = []
+
+            def status(self):
+                return "ready"
+
+            def _objects(self):
+                return {"shpe": {"accessoryrose_untagged0_shpe": 1}}
+
+            def object_stage(self, key, model=None):
+                self.asked.append((key, model))
+                return kept
+        g = Game()
+        self.assertEqual(studio.held_list(g), [["rose", "Rose", "r"]])   # (only what the game has)
+        got = studio.held_stage(g, "rose")
+        self.assertEqual((got["label"], got["item"], got["hand"], got["held"]), ("Rose", "rose", "r", True))
+        self.assertEqual(len(got["grip"]), 6)
+        self.assertEqual(g.asked, [("plant", "accessoryrose")])
+        self.assertEqual(kept["label"], "Potted plant")   # (face3d's own copy unchanged)
+        self.assertIsNone(studio.held_stage(g, "guitar"))   # (not in this game)
+        self.assertIsNone(studio.held_stage(g, "sword"))
+
     def test_your_pose_packs(self):
         """(0.39) Downloads' animations: a name with an age letter is offered by age as the game's are, one without
         keeps its own; labels are the creator's words, numbers without leading zeros."""

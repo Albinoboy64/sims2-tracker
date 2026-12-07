@@ -41,8 +41,8 @@ pets.
 
 - **The playful cuddle in bed:** fails the "do the legs reach" check (its leg targets sit under the covers); offer it
   with that check relaxed for beds, after a look.
-- **More furniture:** sectional sofas and custom content furniture; things held in the hand (a bowl, knitting
-  needles), which the studio can't draw yet.
+- **More furniture:** things held while a Sim uses a piece (a bowl, knitting needles): Studio's Holding has the
+  game's hand props (0.46), not yet the ones its furniture animations hand over.
 - **Children, toddlers and babies together:** the game's `a2c`, `c2c` and toddler animations, with each skeleton's
   own scale.
 - **Pets with Sims:** the game's Sim-with-dog and Sim-with-cat animations (`a2d`, `a2f`); the classic Photo studio

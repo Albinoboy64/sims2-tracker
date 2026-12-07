@@ -406,6 +406,64 @@
     return {x0, x1, y0, y1};
   };
 
+  // ---- (0.46) things a Sim holds: the game's own hand props (studio_server.HELD), each drawn as a piece of its own
+  // whose points are all tied to the hand bone, so the view moves it with the hand as it skins the Sim (every pose,
+  // move and dance). rec.hold is "<item>|<l or r>"; a.held is what's drawn for it ({key, stage, rec}).
+  const heldOf = r => { const m = /^([a-z]+)\|([lr])$/.exec(r?.hold || ""); return m ? {item: m[1], hand: m[2]} : null; };
+  const heldWant = a => { const h = heldOf(a.rec); return h && a.sk && !isPet(a) && a.sk.at[h.hand + "_hand"] !== undefined ? `${h.item}|${h.hand}` : ""; };
+  async function heldList() {
+    if (S.heldList?.length) return S.heldList;
+    if (S.heldAsking) return S.heldAsking;
+    S.heldAsking = (async () => {
+      try { const r = await api("/api/studio/held.json"); if (r?.items?.length) S.heldList = r.items; } catch {}
+      setTimeout(() => { S.heldAsking = null; }, S.heldList ? 0 : 15000);   // (none yet: asked again in a while, not on every redraw)
+      return S.heldList || [];
+    })();
+    return S.heldAsking;
+  }
+  const toB64 = arr => { const u = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength); let t = ""; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(t); };
+  // a copy of the prop's stage with every point on joint n (the hand bone's number in the Sim's own meshes), placed
+  // in that bone's space by the grip: x, y, z in metres, then turns about x, y and z in degrees
+  function heldRig(r, n, grip, hand) {
+    // (the left hand's bone has its x axis the other way across the body: the grip mirrored, as the hand is)
+    const [x0, y, z, rx, ry0, rz0] = (grip || []).concat([0, 0, 0, 0, 0, 0]).slice(0, 6), m = hand === "l" ? -1 : 1, x = m * x0, ry = m * ry0, rz = m * rz0;
+    const q = M.qmul(M.axisQ([0, 0, 1], rz * deg), M.qmul(M.axisQ([0, 1, 0], ry * deg), M.axisQ([1, 0, 0], rx * deg)));
+    const J = new Float32Array(7 * (n + 1)); J.set([...q, x, y, z], 7 * n);
+    const joints = toB64(J);
+    const rig = m => { const idx = new Uint8Array(4 * m.n), w = new Float32Array(4 * m.n); for (let v = 0; v < m.n; v++) { idx[4 * v] = n; w[4 * v] = 1; } return {idx: toB64(idx), w: toB64(w), joints}; };
+    const part = pt => ({...pt, mesh: {...pt.mesh, rig: rig(pt.mesh)}});
+    return {...r, body: {parts: (r.body?.parts || []).map(part)}, hair: r.hair?.more ? {more: r.hair.more.map(part)} : null};
+  }
+  async function loadHeld(a) {
+    const want = heldWant(a);
+    if (!want) { a.held = null; return; }
+    const [item, hand] = want.split("|"), n = a.sk.num[a.sk.at[hand + "_hand"]];
+    const key = `${want}|${n}`;
+    if (a.held?.key === key) return;
+    S.heldStages ||= new Map();
+    if (S.heldStages.has(item) && !S.heldStages.get(item)) { a.held = null; return; }   // (couldn't be had: said once)
+    let r = S.heldStages.get(item);
+    if (!r) {
+      try { r = await api(`/api/studio/held.json?item=${encodeURIComponent(item)}`); } catch (e) { r = {error: e.message}; }
+      if (r?.error || !r?.body) {
+        S.heldStages.set(item, null); a.held = null;
+        const what = S.heldList?.find(h => h[0] === item)?.[1] || "it", name = what === "it" ? "it" : "the " + (/^[A-Z]{2}/.test(what) ? what : what[0].toLowerCase() + what.slice(1));
+        const why = (r?.error || "the tracker didn't answer").replace(/\.$/, "").replace(/^The /, "the ");
+        S.err = `Couldn't give ${who(S.actors.indexOf(a))} ${name}: ${why}. Try again.`;
+        return;
+      }
+      S.heldStages.set(item, r);
+    }
+    if (!(n >= 0 && n < 96)) { a.held = null; return; }
+    a.held = {key, owner: a, label: r.label, stage: heldRig(r, n, r.grip, hand), rec: {get place() { return a.rec.place; }, get hidden() { return a.rec.hidden; }}};
+  }
+  const syncHeld = async () => { for (const a of S.actors) if (a.sk) await loadHeld(a); };
+  // a view that moves each Sim's prop with them: poseActor for a Sim poses its prop too (slotOf: the prop's slot)
+  const heldFollow = (view, slotOf) => {
+    const raw = view.poseActor;
+    view.poseActor = (k, bones) => { raw(k, bones); const j = slotOf(k); if (j !== undefined && j >= 0) raw(j, bones); };
+  };
+
   // everything the scene needs, fetched; then the picture is made again if what's in it changed
   async function refresh() {
     const need = S.actors.filter(a => !a.busy && (!a.stage || a.loaded !== loadKey(a.rec)) && !a.err);
@@ -429,6 +487,8 @@
     S.actors.forEach(a => { if (a.pending && a.sk) applyPending(a); });
     S.actors.forEach((a, i) => { if (a.rec.seat) seatPlace(i); });
     if (!S.open) return;
+    await syncHeld();
+    if (!S.open) return;
     loadExtras();
     render();
   }
@@ -437,7 +497,7 @@
   const shown = () => S.actors.filter(a => a.stage && !a.rec.hidden);
   const shownItems = () => S.items.filter(it => it.stage && !it.rec.hidden);
   // (step 4b) what's drawn: the pieces shown and the room, if there is one (never listed, picked or framed)
-  const drawnItems = () => [...shownItems(), ...(S.room?.stage ? [S.room] : [])];
+  const drawnItems = () => [...shownItems(), ...shown().filter(a => a.held?.stage && heldWant(a)).map(a => a.held), ...(S.room?.stage ? [S.room] : [])];   // (0.46: and what Sims hold)
   // (0.33) how hard the drawing works: High (sharp, as before), Balanced (a little softer), Light (plain: no floor
   // shadows, the screen's own pixels); Auto starts at High and steps down if playing can't keep up (frames over about
   // 33 ms), saying so once. Remembered on this PC.
@@ -501,6 +561,7 @@
     const places = [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)];
     S.view = S3View(cv, [...have.map(a => a.stage), ...its.map(it => it.stage)], {backdrop: backdropOf, size: sz.px, places, shadows: () => !S.scene.noshadows && quality() !== "light", ghost: ghostAt});
     if (S.view) { const raw = S.view.draw; S.view.draw = function (...x) { raw.apply(this, x); fxLive(); }; }   // (step 8: effects and captions follow every picture)
+    if (S.view) heldFollow(S.view, k => { const a = S.actors.find(x => x.slot === k); return a?.held && heldWant(a) ? a.held.slot : undefined; });
     S.viewSize = sz.w + "x" + sz.h + "@" + sz.px[0]; S.viewSlots = uids([...have, ...its]);
     if (!S.view) { S.err = "Scene needs WebGL 2, which this window doesn't have, so it can't draw. Faces and Babies still work."; return true; }
     have.forEach((a, k) => { a.slot = k; });
@@ -653,10 +714,10 @@
   }
 
   // ---------------------------------------------------------------- posing
-  function handShape(a, key) {
+  function handShape(a, key, sides = ["l", "r"]) {
     if (!a.sk || !a.start) return;
     const start = M.skeleton(a.start);
-    for (const s of ["l", "r"]) {
+    for (const s of sides) {
       const sign = s === "r" ? 1 : -1, shape = F3D_HAND_SHAPES[key];
       for (const [f, bones] of Object.entries(FINGERS)) bones.forEach((b, j) => {
         const i = a.sk.at[s + "_" + b];
@@ -1839,6 +1900,7 @@
                         ghost: k => k < have.length ? ghostOfActor(have[k]) : null,   // (this view numbers them in order, not by the scene view's slots)
                         places: [...have.map(a => a.rec.place), ...its.map(it => it.rec.place)]});
       if (!v2) throw new Error("3D isn't available");
+      heldFollow(v2, k => { const j = have[k] ? its.indexOf(have[k].held) : -1; return j >= 0 ? have.length + j : undefined; });
       try {
       await Promise.race([ready, new Promise(r => setTimeout(r, 4000))]);
       await new Promise(r => setTimeout(r, 150));
@@ -5216,6 +5278,15 @@
   // (0.25) a hint is one sentence; the rest folds under "More about this" (the Words rules)
   const hintMore = (first, more) => `<div class="hint sc-hintmore">${first} <details class="sc-moreabout"><summary>More about this</summary><p>${more}</p></details></div>`;
   const field = (label, control) => `<label class="sc-field"><span>${label}</span>${control}</label>`;
+  // (0.46) what a Sim holds, and in which hand
+  function holdHtml(a, r, dis) {
+    if (!S.heldList?.length) { heldList().then(l => { if (l.length && S.open) sideAndTop(); }); return ""; }
+    const h = heldOf(r);
+    return `<div class="sc-two">` + field("Holding", `<select id="scHold"${dis ? " disabled" : ""}><option value="">Nothing</option>`
+        + S.heldList.map(([k, t]) => `<option value="${esc(k)}"${h?.item === k ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`)
+      + (h ? field("In their", `<select id="scHoldHand"${dis ? " disabled" : ""}><option value="r"${h.hand === "r" ? " selected" : ""}>Right hand</option><option value="l"${h.hand === "l" ? " selected" : ""}>Left hand</option></select>`) : "")
+      + `</div>`;
+  }
   const turnSlider = (id, turn, label, dis) => field("Turn", `<input type="range" id="${id}" min="-180" max="180" step="5" value="${Math.round(((turn || 0) / deg + 540) % 360 - 180)}" aria-label="${esc(label)}"${dis ? " disabled" : ""}>`);
   async function mirrorPose(from) {
     const i = selSims()[0], a = act(i);
@@ -5414,6 +5485,7 @@
             + a.stage.stances.map(k => `<option value="${esc(k)}"${!/^c-/.test(r.stance) && !r.seat && k === (r.stance || "stand") ? " selected" : ""}>${esc(F3D_STANCES[k] || k)}</option>`).join("")
             + standUses.map(([k, t]) => `<option value="${esc(k)}"${!r.seat && k === r.stance ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
           + (isPet(a) ? "" : field("Hands", `<select id="scHands"${dis ? " disabled" : ""}>${F3D_HANDS.map(([k, t]) => `<option value="${k}"${k === (r.hands || "") ? " selected" : ""}>${t}</option>`).join("")}</select>`)) + `</div>`
+          + (isPet(a) ? "" : holdHtml(a, r, dis))
           + (seats.length ? field("On furniture", `<select id="scSeat"${dis ? " disabled" : ""}><option value="">Not on furniture</option>`
             + [...new Set(seats.map(x => x[2]))].map(k => `<optgroup label="${esc(S.items[k].label)}${S.items.filter(x => x.label === S.items[k].label).length > 1 ? " " + (S.items.filter((x, n) => n <= k && x.label === S.items[k].label).length) : ""}">`
               + seats.filter(x => x[2] === k).map(([v, t]) => `<option value="${v}"${r.seat && v === `${r.seat.item}|${r.stance}|${r.seat.slot}` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</optgroup>`).join("") + `</select>`) : "")
@@ -5821,6 +5893,16 @@
         await change(["bg", ...S.scene.sims.map((_, i) => "s" + i)], () => { S.scene.free = t.checked; if (!t.checked) S.actors.forEach(limit); });
         S.actors.forEach(posed); draw(); return sideAndTop();
       }
+      if (t.id === "scHold" || t.id === "scHoldHand") {
+        const i = si[0], a = act(i), r0 = simRec(i), h = heldOf(r0);
+        const item = t.id === "scHold" ? t.value : h?.item, hand = t.id === "scHoldHand" ? t.value : h?.hand || S.heldList?.find(x => x[0] === t.value)?.[2] || "r";
+        await change(["s" + i], () => {
+          const r = simRec(i); r.hold = item ? `${item}|${hand}` : "";
+          if (h && (!item || h.hand !== hand)) handShape(a, r.hands || "", [h.hand]);   // (the hand let go of: as the Hands choice has it)
+          if (item && (!h || h.hand !== hand)) handShape(a, "fist", [hand]);
+        });
+        posed(a); await refresh(); return sideAndTop();
+      }
       if (t.id === "scLook") { const i = si[0]; await change(["s" + i], () => { simRec(i).look = t.value; }); posed(act(i)); return draw(); }
       if (t.id === "scKidAge") {   // (the same child at another age: their pose starts again)
         const i = si[0], r0 = simRec(i), want = kidGuid({...r0.kid, k: t.value});
@@ -6201,5 +6283,5 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsIn, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsIn, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig};
 })();

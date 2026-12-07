@@ -86,6 +86,21 @@
       await closeScene();
     });
 
+    await check("Studio: something held is tied to the hand bone by its grip, mirrored for the left hand", async () => {   // (0.46)
+      const f = b64 => new Float32Array(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+      const u = b64 => [...Uint8Array.from(atob(b64), c => c.charCodeAt(0))];
+      const stg = {label: "Rose", body: {parts: [{tex: "t", mesh: {n: 2, pos: "", uv: "", tri: ""}}]}, hair: null};
+      const r = StudioScene.heldRig(stg, 3, [0.1, 0.2, 0.3, 0, 0, 90], "r"), m = r.body.parts[0].mesh;
+      eq(u(m.rig.idx), [3, 0, 0, 0, 3, 0, 0, 0], "every point on the hand bone");
+      eq([...f(m.rig.w)], [1, 0, 0, 0, 1, 0, 0, 0], "and only on it");
+      const J = [...f(m.rig.joints)].map(v => Math.round(v * 1000) / 1000);
+      eq(J.length, 28, "a joint for every bone up to the hand's");
+      eq(J.slice(21), [0, 0, 0.707, 0.707, 0.1, 0.2, 0.3], "the grip, as a turn and a place");
+      const L = [...f(StudioScene.heldRig(stg, 3, [0.1, 0.2, 0.3, 0, 0, 90], "l").body.parts[0].mesh.rig.joints)].map(v => Math.round(v * 1000) / 1000);
+      eq(L.slice(21), [0, 0, -0.707, 0.707, -0.1, 0.2, 0.3], "the left hand's: mirrored across");
+      eq(stg.body.parts[0].mesh.rig, undefined, "the piece itself unchanged");
+    });
+
     await check("Studio: the side bar has Studio in place of Baby planner and 3D faces", async () => {
       ok(q("#babyBtn").hidden && q("#facesBtn").hidden, "Baby planner and 3D faces are still in the side bar");
       const order = qa("#rail [role=group]")[1].querySelectorAll(".rail-item:not([hidden])");

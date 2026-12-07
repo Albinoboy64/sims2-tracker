@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.45"
+VERSION = "0.46"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -207,6 +207,57 @@ def object_models(planner, key):
         return _models.get(key, [])
     return _models[key]
 
+
+
+# (0.46) Things a Sim holds: the game's own hand props from its Objects packages, drawn by face3d's object_stage (as
+# a piece with no seats) and moved with the hand bone on the page. key, label, the piece's name in the game's files,
+# the hand it's held in by default, and the grip: where the piece sits in the right hand's own space (x, y, z in
+# metres, then turns about x, y and z in degrees; scene.js mirrors it for the left hand). Worked out by eye in Scene
+# on a closed fist: the hand bone runs from the wrist down the fingers (+y), its +x out of the back of the hand and +z
+# out past the thumb, so a closed fist's hole is about (-0.01, 0.065, 0) and runs along z. The game moves these props
+# with their own animations rather than a fixed grip, so these are ours.
+HELD = [("phone", "Mobile phone", "accessorycellphone", "r", (-0.03, 0.06, 0, 180, 0, 0)),
+        ("rose", "Rose", "accessoryrose", "r", (-0.01, 0.065, 0, 0, 0, 0)),
+        ("bouquet", "Bouquet", "daterewardbouquet", "r", (-0.01, 0.185, 0, 90, 0, 0)),
+        ("mic", "Microphone", "accessorymicrophone", "r", (-0.01, 0.065, 0.03, 90, 0, 0)),
+        ("guitar", "Guitar", "accessoryguitar", "l", (-0.01, 0.715, 0, 180, 0, 0)),
+        ("violin", "Violin", "accessoryviolin", "l", (-0.01, 0.665, 0, 180, 0, 0)),
+        ("wand", "Magic wand", "accessorywandgood", "r", (-0.01, 0.065, 0.06, 90, 0, 0)),
+        ("bubbles", "Bubble wand", "accessorybubblewand", "r", (-0.01, 0.065, -0.03, 0, 0, 0)),
+        ("game", "Handheld game", "accessoryhandheldgame", "r", (-0.035, 0.165, 0, 0, 0, 90)),
+        ("bag", "Shopping bag", "accessoryshoppingbag", "r", (-0.01, 0.065, 0, 90, 0, 0)),
+        ("book", "Book", "bookromance", "r", (-0.02, 0.125, 0, 90, 0, 0)),
+        ("juice", "Juice", "foodjuicedrink", "r", (-0.05, 0.149, 0, 90, 0, 0)),
+        ("mug", "Tiki mug", "tikimug", "r", (-0.06, 0.205, 0, 90, 0, 0)),
+        ("remote", "TV remote", "tvaccessoryremote", "r", (-0.01, 0.065, 0.05, 90, 0, 0)),
+        ("bottle", "Baby bottle", "babybottle", "r", (-0.04, 0.207, 0, 90, 0, 0))]
+HELD_KEYS = [k for k, *_ in HELD]
+
+
+def held_list(planner):
+    """[[key, label, hand], ...] of HELD the game has (an expansion pack's prop may be missing)."""
+    try:
+        if planner.status() != "ready":
+            return []
+        shapes = planner._objects()["shpe"]
+    except Exception:  # noqa: BLE001 - an odd game file shouldn't break the Studio: nothing to hold for now
+        return []
+    return [[k, label, hand] for k, label, base, hand, _ in HELD if any(n.startswith(base + "_") for n in shapes)]
+
+
+def held_stage(planner, key):
+    """One of HELD as the page draws it: object_stage's answer (a copy) with "label", "hand" and "grip"; None if the
+    game hasn't got it or it can't be read."""
+    entry = next((h for h in HELD if h[0] == key), None)
+    if not entry or planner.status() != "ready":
+        return None
+    _, label, base, hand, grip = entry
+    if not any(n.startswith(base + "_") for n in planner._objects()["shpe"]):
+        return None
+    got = planner.object_stage("plant", base)   # (a piece Sims don't use: no seats, nothing moved)
+    if not got:
+        return None
+    return dict(got, label=label, item=key, use="", slots=[], hand=hand, grip=list(grip), held=True)
 
 # (0.44) Furniture from the game's Downloads folder (read only, as Try on reads custom content): a piece is offered
 # when its scene graph (CRES) has the game's own seat or bed spots ("slot_0"...), so a Sim can use it. It's drawn by
@@ -1665,7 +1716,7 @@ def _pose(v):
 GUID = r"[0-9a-fA-F]{1,16}"
 WORD = r"[A-Za-z0-9_.:|-]{1,60}"
 SIM_KEYS = ("guid", "name", "stance", "with", "expr", "hands", "seat", "place", "pose", "hidden", "locked",
-            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound", "motion", "more", "photo", "wear", "hood")
+            "outfit", "oseed", "face", "look", "age", "ghost", "kid", "keys", "sound", "motion", "more", "photo", "wear", "hood", "hold")
 # (G3) how a Sim who died is drawn: as a ghost of this kind (scene.js GHOSTS), or as in life ("")
 GHOSTS = ("oldage", "drowning", "fire", "electrocution", "starvation", "fright", "illness", "satellite", "flies", "cowplant",
           "sunlight", "rally", "hail", "wishingwell", "murphybed")
@@ -1729,7 +1780,8 @@ def check_scene(s):
                          "ghost": _text(x.get("ghost"), 20, "|".join(GHOSTS)), "kid": _kid(x.get("kid")),
                          "keys": _keys(x.get("keys")), "sound": _sim_sound(x.get("sound")),
                          "motion": _motion(x.get("motion")), "more": _more(x.get("more"), x.get("motion")), "photo": _text(x.get("photo"), 16, r"[0-9a-f]{16}"), "wear": _wear(x.get("wear")),
-                         "hood": _text(x.get("hood"), 200, r"[^\x00-\x1f]*")})   # (0.22: a Sim from another neighbourhood than the scene's)
+                         "hood": _text(x.get("hood"), 200, r"[^\x00-\x1f]*"),
+                         "hold": _text(x.get("hold"), 30, r"(?:%s)\|[lr]" % "|".join(HELD_KEYS))})   # (0.46: what they hold, and in which hand)   # (0.22: a Sim from another neighbourhood than the scene's)
     if sum(len(x["keys"]) for x in out_sims) > MAX_SCENE_KEYS:
         raise Bad("the scene has too many poses on its timeline")
     if sum(len(m["q"]) + len((m.get("face") or {}).get("v", [])) for x in out_sims for m in ([x["motion"]] if x["motion"] else []) + (x["more"] or [])) > MAX_SCENE_MOTION:
@@ -2613,6 +2665,7 @@ WHATS_NEW = [
     ["0.43", ["Add furniture has a sectional sofa, in the game's diner or sporty style: four pieces joined into one long sofa."]],
     ["0.44", ["Furniture from your Downloads: custom sofas, chairs and beds with seats are in Add furniture, and Sims can use them."]],
     ["0.45", ["Scene opens in a Studio window of its own, beside the tracker; Faces and Babies stay in the tracker's window."]],
+    ["0.46", ["A Sim can hold something: a phone, a rose, a bouquet, a guitar and more of the game's own, in either hand. It's on the Pose tab, under Holding."]],
 ]
 
 
@@ -3062,6 +3115,17 @@ def handle_get(h, path, qs):
         if path == "/api/studio/room":
             got = room_stage(h._get_planner(), qs.get("floor", [""])[0], qs.get("wall", [""])[0])
             return h._send(200, got or {"error": "The tracker couldn't read that floor or wall from the game."})
+        if path == "/api/studio/held.json":   # (0.46: things a Sim holds)
+            planner, key = h._get_planner(), qs.get("item", [""])[0]
+            if not key:
+                return h._send(200, {"items": held_list(planner)})
+            if key not in HELD_KEYS:
+                return h._send(404, {"error": "not found"})
+            try:
+                got = held_stage(planner, key)
+            except Exception:  # noqa: BLE001 - one odd game file shouldn't break the Studio
+                got = None
+            return h._send(200, got or {"error": "The tracker couldn't read that from the game."})
         if path == "/api/studio/ccfurniture.json":   # (0.44: furniture from Downloads with seat or bed spots)
             planner = h._get_planner()
             if planner.status() != "ready":
@@ -3163,5 +3227,5 @@ def handle_post(h, path, body):
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
-              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json"]
+              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json", "/api/studio/held.json"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]

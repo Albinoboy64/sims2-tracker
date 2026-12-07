@@ -16,6 +16,17 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.46** (from the plan: held objects at the game's hand bone): **a Sim can hold something.** The Pose tab has
+  Holding (Nothing, or 15 of the game's own hand props: mobile phone, rose, bouquet, microphone, guitar, violin,
+  magic wand, bubble wand, handheld game, shopping bag, book, juice, tiki mug, TV remote, baby bottle) and In their
+  (right or left hand). The prop is the game's own piece from its Objects packages (`studio_server.HELD`, drawn by
+  face3d's object_stage as a piece with no seats; one the game hasn't got isn't listed), with every point tied to
+  the hand bone, so it moves with the hand in every pose, move, dance and copied movement, in the picture and in
+  Photo. Choosing it closes that hand into a fist (a later Hands choice or pose can open it again; the hand let go of goes back to the Hands choice); it's one step of Undo and is kept with the scene
+  (`"hold": "<item>|<l or r>"`). The game moves these props with their own animations rather than a fixed grip, so
+  each grip is ours, set by eye on a closed fist (the hand bone runs from the wrist down the fingers, +x out of the
+  back of the hand, +z past the thumb) and mirrored for the left hand. Shared code unchanged.
+
 - **0.45** (the owner's choice: Studio in a window of its own, the HTML kept): Scene opens in a window named
   "Studio · Sims 2 Tracker", beside the tracker's own (an app-style window of the same Edge, as the launcher opens the
   tracker's). It's the tracker's page again as `/?studio=1`, which opens Scene by itself once the neighbourhood is
