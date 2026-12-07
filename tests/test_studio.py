@@ -58,6 +58,15 @@ class StudioSources(unittest.TestCase):
                 self.assertEqual([k for k, c in collections.Counter(names).items() if c > 1], [])
 
 
+class PhoneView(unittest.TestCase):
+    def test_the_phone_view_has_no_studio(self):
+        """(0.25) the phone shows the tracker's pages only: no Studio script or route in its page or its server."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for name in ("phone.html", "phone.py"):
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                self.assertNotIn("studio", f.read().lower(), name)
+
+
 class SceneLayout(unittest.TestCase):
     def test_a_good_scene_comes_back_as_it_went_in(self):
         sc = studio.check_scene(a_scene())
@@ -650,6 +659,29 @@ class SceneFiles(TempCase):
         with self.assertRaisesRegex(studio.Bad, "isn't there any more"):
             self.sc.own_sound(got["id"])
 
+    def test_disk_use_and_clear(self):
+        """(0.25) Help lists what Studio keeps, by part, and clears only what's safe to let go."""
+        jpeg = base64.b64encode(bytes((0xFF, 0xD8, 0xFF, 0xE0)) + b"y" * 100 + bytes((0xFF, 0xD9))).decode()
+        sid = self.sc.save(a_scene())["id"]
+        self.sc.delete(sid)
+        pid = self.sc.save_picture(jpeg)["id"]   # (a picture nothing names)
+        os.makedirs(os.path.join(self.sc.root, "videos"), exist_ok=True)
+        with open(os.path.join(self.sc.root, "videos", "0123456789abcdef.mp4"), "wb") as f:
+            f.write(bytes(500))
+        u = self.sc.usage()
+        parts = {k: n for k, _, n in u["parts"]}
+        self.assertGreater(parts["removed"], 0); self.assertGreater(parts["pictures"], 0); self.assertEqual(parts["videos"], 500)
+        self.assertEqual(u["total"], sum(parts.values()))
+        self.assertEqual(self.sc.clear("removed")["gone"], 1)
+        self.assertEqual(self.sc.clear("pictures")["gone"], 0)   # (made in the last hour: kept)
+        old = os.path.join(self.sc.root, "pictures", pid + ".jpg"); os.utime(old, (1, 1))
+        self.assertEqual(self.sc.clear("pictures", [pid])["gone"], 0)   # (named by the open scene or its Undo: kept)
+        self.assertEqual(self.sc.clear("pictures")["gone"], 1)
+        self.assertFalse(os.path.exists(os.path.join(self.sc.root, "pictures", pid + ".jpg")))
+        self.assertEqual(self.sc.clear("videos")["gone"], 1)
+        with self.assertRaises(studio.Bad):
+            self.sc.clear("../scenes")
+
     def test_pictures_kept_with_sims(self):
         jpeg = base64.b64encode(bytes((0xFF, 0xD8, 0xFF, 0xE0)) + b"x" * 100 + bytes((0xFF, 0xD9))).decode()
         pid = self.sc.keep(jpeg, ["0000a001", "0000a002"], "N001")["id"]
@@ -683,7 +715,7 @@ class SceneFiles(TempCase):
         self.assertIn("Couldn't read the last autosave", self.sc.last_autosave()["error"])
         self.sc.clear_autosave()
         self.assertEqual(self.sc.last_autosave(), {"scene": None})
-        self.assertGreaterEqual(self.sc.usage(), 0)
+        self.assertGreaterEqual(self.sc.usage()["total"], 0)
 
 
 @unittest.skipUnless(studio, "the studio folder isn't here")
@@ -811,6 +843,13 @@ class StudioRoutes(TempCase):
                 self.assertEqual((r.status, r.getheader("Content-Type")), (200, ctype))
                 self.assertGreater(len(r.read()), 1000)
                 c.close()
+        self.assertEqual(set(studio.MP_SHA256), set(studio.MP_FILES))   # (0.25) every file pinned
+        was = studio.MP_SHA256["face_landmarker.task"]
+        studio.MP_SHA256["face_landmarker.task"] = "0" * 64; studio._mp_ok.clear()
+        try:
+            self.assertEqual(self.req("GET", "/studio/mp/face_landmarker.task")[0], 404)   # (a changed file isn't served)
+        finally:
+            studio.MP_SHA256["face_landmarker.task"] = was; studio._mp_ok.clear()
         for path in ("/studio/mp/LICENSE-mediapipe.txt", "/studio/mp/../sound.py", "/studio/mp/vision_bundle.mjs.map"):
             with self.subTest(path=path):
                 self.assertEqual(self.req("GET", path)[0], 404)
@@ -944,6 +983,36 @@ class StudioRoutes(TempCase):
         for path in studio.POST_ROUTES:
             with self.subTest(path=path):
                 self.assertEqual(self.req("POST", path, {}, headers=CROSS_SITE)[0], 403)
+
+    def test_every_route_is_listed(self):
+        """(0.25) every path handle_get and handle_post answer is in GET_ROUTES or POST_ROUTES (patterns by an example),
+        so the cross-site and hostile-request checks reach them all."""
+        src = open(studio.__file__, encoding="utf-8").read()
+        get_src = src[src.index("def handle_get("):src.index("def handle_post(")]
+        post_src = src[src.index("def handle_post("):src.index("GET_ROUTES = [")]
+        for part, listed in ((get_src, studio.GET_ROUTES), (post_src, studio.POST_ROUTES)):
+            literals = set(re.findall(r'path == "(/api/studio/[^"]+)"', part))
+            for group in re.findall(r'path in \(([^)]*)\)', part):
+                literals |= set(re.findall(r'"(/api/studio/[^"]+)"', group))
+            patterns = re.findall(r're\.fullmatch\(r"(/api/studio/[^"]+)", path\)', part)
+            with self.subTest(handler="get" if listed is studio.GET_ROUTES else "post"):
+                self.assertEqual(sorted(literals - set(listed)), [])
+                for pat in patterns:
+                    self.assertTrue(any(re.fullmatch(pat, x) for x in listed), pat + " has no example in the list")
+
+    def test_room_for_a_video_or_picture(self):
+        """(0.25) the tracker's own free-space check, asked before a video or a big picture goes to Downloads."""
+        import savebackup
+        self.assertEqual(self.req("GET", "/api/studio/space?mb=1&what=this+video"), (200, {"ok": True}))
+        was = savebackup.free_space
+        savebackup.free_space = lambda path: 10_000_000   # (a nearly full drive)
+        try:
+            code, r = self.req("GET", "/api/studio/space?mb=300&what=this+video")
+            self.assertEqual(code, 200)
+            self.assertTrue(r["error"].startswith("Couldn't save this video:") and r["error"].endswith("try again."), r["error"])
+        finally:
+            savebackup.free_space = was
+        self.assertEqual(self.req("GET", "/api/studio/space?mb=lots")[0], 400)
 
     def test_switched_off_the_routes_dont_exist(self):
         server.STUDIO = None

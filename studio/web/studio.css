@@ -264,3 +264,17 @@ body.studio-scene-open { overflow: hidden; }
 #scFileMenuPop, .sc-time .sc-menu-pop { left: auto; right: 0; }
 .sc-two.one { grid-template-columns: 1fr; }
 .sc-two:empty { display: none; }
+/* (0.25) high contrast (the tracker's own theme): every Studio control has an edge, and the chosen tab, tool and joint
+   show in the accent colour, not only by shade; less motion is already handled for the whole page by the tracker */
+:root[data-theme="contrast"] .sc-tab, :root[data-theme="contrast"] .sc-mi, :root[data-theme="contrast"] .sc-menu-pop,
+:root[data-theme="contrast"] .sc-hello, :root[data-theme="contrast"] .sc-jointbox { border: 1px solid var(--line); }
+:root[data-theme="contrast"] .sc-tab.on { border-bottom: 3px solid var(--accent); color: var(--accent); }
+:root[data-theme="contrast"] .studio-scene .f3d-handle { outline: 2px solid var(--line); }
+:root[data-theme="contrast"] .sc-gz-ball { fill: transparent; stroke: var(--line); stroke-width: 2; }
+:root[data-theme="contrast"] .sc-gz-ring .back { opacity: .7; }
+/* (0.25) "More about this" under a one-sentence hint */
+.sc-moreabout { display: inline; }
+.sc-moreabout summary { display: inline; cursor: pointer; color: var(--accent); text-decoration: underline; list-style: none; }
+.sc-moreabout summary::-webkit-details-marker { display: none; }
+.sc-moreabout[open] summary { display: none; }
+.sc-moreabout p { margin: 4px 0 0; }

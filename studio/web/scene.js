@@ -1625,7 +1625,7 @@
           + `${s.items ? ` · ${s.items} piece${s.items === 1 ? "" : "s"} of furniture` : ""} · ${s.hood === current ? "" : esc(hoodName(s.hood)) + " · "}${esc(when(s.saved))}</small></div>`
           + `<button type="button" class="btn small primary" data-sc-open="${s.id}">Open</button>`
           + `<button type="button" class="btn small sq" data-sc-del="${s.id}" aria-label="Delete ${esc(s.name)}" title="Delete this saved scene">✕</button></li>`).join("") + `</ul>`
-      : `<p class="hint">No saved scenes yet. Save scene keeps the one you're working on.</p>`)
+      : `<p class="hint">No saved scenes yet: Save scene keeps the one you're working on.</p>`)
       + `<div class="sc-dlg-end"><button type="button" class="btn" id="scNew">New empty scene</button></div>`, box => {
       box.querySelectorAll("[data-sc-open]").forEach(b => b.onclick = async () => {
         try {
@@ -1665,9 +1665,19 @@
     for (const h of new Set(people.map(a => hoodOf(a.rec)))) await api("/api/studio/keep", {data: data64, guids: [...new Set(people.filter(a => hoodOf(a.rec) === h).map(a => a.sim.guid))], hood: h});
     return people.length;
   }
+  // (0.25) the tracker's own free-space check (always leaving room for the game to save) before a big file goes to
+  // Downloads; false (with the reason shown) when there isn't room
+  async function spaceFor(mb, what) {
+    try {
+      const r = await api(`/api/studio/space?mb=${Math.ceil(mb)}&what=${encodeURIComponent(what)}`);
+      if (r?.error) { S.err = r.error; sideAndTop(); return false; }
+    } catch {}   // (the check itself failing never stops the player)
+    return true;
+  }
   async function photo(o = {size: "1080", fmt: "png"}) {
     const have = shown(), its = drawnItems();
     if (!S.view || (!have.length && !its.length)) return toast("Add a Sim or a piece of furniture first.");
+    if ((o.size === "2160" || (o.size === "custom" && o.h > 1440)) && !await spaceFor(o.fmt === "png" ? 80 : 20, "this picture")) return;
     const cv = $("#scCv"), ids = new Set();
     const walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
       if (k === "tex" || k === "coat") (Array.isArray(v) ? v.flat(2) : [v]).forEach(t => typeof t === "string" ? ids.add(t) : walk(t)); else if (k !== "pos" && k !== "uv" && k !== "tri") walk(v); } };
@@ -1915,9 +1925,10 @@
       return rec;
     } catch (e) { S.err = `Couldn't record a video: ${lc(e.message || "the recording didn't start").replace(/\.$/, "")}. Try again.`; sideAndTop(); return null; }
   }
-  function recordLoop() {
+  async function recordLoop() {
     const p = S.playing;
     if (!p?.loopMs || p.rec) return;
+    if (!await spaceFor(100, "this video") || S.playing !== p || p.rec) return;
     p.rec = startRecording(p.loopMs, () => { if (S.playing === p) p.rec = null; sideAndTop(); });
     sideAndTop();
   }
@@ -2212,7 +2223,7 @@
         body.innerHTML = `<div class="sc-sndlist">${own.length ? own.map(x => `<div class="sc-sndrow"><button type="button" class="btn small" data-snd-hear="own:${x.id}">Play</button><span>${esc(x.name)}</span><button type="button" class="btn small primary" data-snd-use="own:${x.id}" data-snd-name="${esc(x.name)}">Use</button></div>`).join("") : `<p class="hint">None yet.</p>`}</div>`
           + `<div class="sc-tools"><button type="button" class="btn small" id="scSndFile">Add a sound file…</button><button type="button" class="btn small${SND.rec ? " on" : ""}" id="scSndMic">${SND.rec ? "Stop recording" : "Record with the microphone"}</button></div>`
           + `<input type="file" id="scSndFileIn" accept="audio/wav, audio/mpeg, audio/ogg, audio/mp4, audio/webm, .wav, .mp3, .ogg, .m4a, .webm" hidden>`
-          + `<p class="hint">WAV, MP3, OGG or M4A, about 3 MB at most. They're kept in the tracker's data folder, never in the game.</p>`;
+          + hintMore("WAV, MP3, OGG or M4A, about 3 MB at most.", "They're kept in the tracker's data folder, never in the game.");
         const fin = body.querySelector("#scSndFileIn");
         body.querySelector("#scSndFile").onclick = () => fin.click();
         fin.onchange = async () => { const f = fin.files[0]; fin.value = ""; if (f) await upload(f, f.name.replace(/\.[^.]+$/, "")); };
@@ -2967,6 +2978,7 @@
       const out = [];
       out.grey = []; out.gw = fc.width; out.gh = fc.height; out.vw = W; out.vh = H;   // (0.20: for the background's moves)
       for (let k = 0; k < n; k++) {
+        while (document.hidden && !job.off) await new Promise(r => setTimeout(r, 400));   // (0.25: resting while the page is hidden)
         if (job.off) return null;
         const t = from + k * step;
         await seekTo(v, t);
@@ -3188,7 +3200,7 @@
       `<div class="sc-tools"><button type="button" class="btn small primary" id="scMvFile">Choose a video…</button></div>`
       + `<input type="file" id="scMvFileIn" accept="video/mp4, video/webm, video/quicktime, .mp4, .webm, .mov, .m4v" hidden>`
       + `<div class="sc-mvlink">${field("Or a link to a video file", `<input type="url" id="scMvUrl" maxlength="2000" placeholder="https://…/dance.mp4">`)}<button type="button" class="btn small" id="scMvGet">Get it</button></div>`
-      + `<p class="hint">Choose a video or drop one here. Sites such as YouTube don't allow downloading their videos; if you have the video file, choose it. It's only looked at on this PC.</p>`
+      + hintMore("Choose a video or drop one here.", "Sites such as YouTube don't allow downloading their videos; if you have the video file, choose it. It's only looked at on this PC.")
       + `<div id="scMvBody"></div>`, box => {
       const body = box.querySelector("#scMvBody"), fin = box.querySelector("#scMvFileIn");
       let name = "", tracks = null, from = 0, step = 1 / MOTION_FPS, trim = null;
@@ -3495,6 +3507,7 @@
   async function playTimeline(record = false) {
     if (S.soundWait) { S.soundWait.off = true; return; }   // (pressed again while the sounds load: not played)
     if (!S.view || S.playing) return;
+    if (record && !await spaceFor(300, "this video")) return;
     if (record) S.time = 0;
     const wait = S.soundWait = {off: false};
     let bufs;
@@ -3723,6 +3736,8 @@
     return `<div class="sc-tabs" role="tablist" aria-label="Settings">` + have.map(([k, t]) => `<button type="button" role="tab" class="sc-tab${k === on ? " on" : ""}" id="scTab-${k}" data-sc-tab="${k}" aria-selected="${k === on}" aria-controls="scTabP-${k}" tabindex="${k === on ? 0 : -1}">${t}</button>`).join("") + `</div>`
       + have.map(([k, , body]) => `<div class="sc-tabp" role="tabpanel" id="scTabP-${k}" aria-labelledby="scTab-${k}"${k === on ? "" : " hidden"}>${body}</div>`).join("");
   }
+  // (0.25) a hint is one sentence; the rest folds under "More about this" (the Words rules)
+  const hintMore = (first, more) => `<div class="hint sc-hintmore">${first} <details class="sc-moreabout"><summary>More about this</summary><p>${more}</p></details></div>`;
   const field = (label, control) => `<label class="sc-field"><span>${label}</span>${control}</label>`;
   const turnSlider = (id, turn, label, dis) => field("Turn", `<input type="range" id="${id}" min="-180" max="180" step="5" value="${Math.round(((turn || 0) / deg + 540) % 360 - 180)}" aria-label="${esc(label)}"${dis ? " disabled" : ""}>`);
   async function mirrorPose(from) {
@@ -3736,7 +3751,7 @@
     const a = act(selSims()[0]);
     if (!a?.sk) return;
     dialog("Save this pose", field("Name", `<input type="text" id="scPoseName" maxlength="80" value="">`)
-      + `<p class="hint">Saved poses fit any Sim of the same age group, in any scene. They're kept in the tracker's data folder.</p>`
+      + hintMore("Saved poses fit any Sim of the same age group, in any scene.", "They're kept in the tracker's data folder.")
       + `<div class="sc-dlg-end"><button type="button" class="btn primary" id="scPoseGo">Save pose</button></div>`, box => {
       const go = async () => {
         const name = box.querySelector("#scPoseName").value.trim();
@@ -3970,7 +3985,7 @@
           + (r.oseed || r.wear?.outfit ? `<button type="button" class="btn small" id="scOwnOutfit"${dis ? " disabled" : ""}>Their own</button>` : "") + `</div>`
           + (r.wear && /^c-/.test(r.stance || "") ? `<p class="hint">In a couple pose they wear their own clothes and hair.</p>` : "")
           + `<div class="sc-tools"><button type="button" class="btn small" id="scAges" title="${esc(a.sim?.first || "")} at every life stage, side by side"${dis ? " disabled" : ""}>Through the ages</button></div>`
-          + `<p class="hint">A new life stage or outfit starts the body pose again. At another age they wear their own clothes for it if the game kept some, else the game's.</p>` : "", false);
+          + hintMore("A new life stage or outfit starts the body pose again.", "At another age they wear their own clothes for it if the game kept some, else the game's.") : "", false);
       html += `<h3 class="sc-sel">${esc(r.name || "A Sim")}</h3>`
         + (r.locked ? `<p class="hint">Locked: unlock them on the left to move or pose them.</p>` : "")
         + tabsHtml([["pose", "Pose", tPose], ["face", isPet(a) ? "Head" : "Face", tFace], ["looks", "Looks", tLooks], ["animate", "Animate", tAnim]]);
@@ -4132,6 +4147,12 @@
   function wire() {
     const el = $("#studioScene");
     el.addEventListener("keydown", keys);
+    // (0.25) kind to the PC: a playing animation or interaction stops while the page is hidden. A recording is left
+    // alone (stopping it would lose it), though the browser pauses drawing while hidden, so it's best kept in view.
+    if (!S.hideWired) {
+      S.hideWired = true;
+      document.addEventListener("visibilitychange", () => { if (document.hidden && S.open && S.playing && !S.playing.record && !S.playing.rec) { stopPlay(); sideAndTop(); } });
+    }
     el.addEventListener("click", async e => {
       const t = e.target;
       // (0.23) menus: the button opens and closes one; a choice, or a click anywhere else, closes it
@@ -4496,11 +4517,33 @@
                   ["P (on a hand or foot)", "Pin it while you pose the rest"], ["Shift+drag or the wheel (on a hand or foot)", "Nearer or further away"],
                   ["Shift+click", "Select several"], ["Double-click", "Centre on a Sim or piece"], ["?", "This list"]];
     dialog("Keys", `<table class="sc-keys"><tbody>${rows.map(([k, w]) => `<tr><th scope="row"><kbd>${esc(k)}</kbd></th><td>${esc(w)}</td></tr>`).join("")}</tbody></table>`
-      + `<details class="sc-about"><summary>About Studio${Studio.version ? " " + esc(Studio.version) : ""}</summary><div id="scNews"><p class="hint">Loading…</p></div></details>`, box => {
+      + `<details class="sc-about"><summary>About Studio${Studio.version ? " " + esc(Studio.version) : ""}</summary><div id="scDisk"></div><div id="scNews"><p class="hint">Loading…</p></div></details>`, box => {
+      // (0.25) what Studio keeps in the tracker's data folder, with Clear for what's safe to let go
+      const mb = n => n < 1e6 ? `${(n > 0 ? Math.max(1, Math.round(n / 1e3)) : 0).toLocaleString("en-GB")} KB` : `${(n / 1e6).toLocaleString("en-GB", {maximumFractionDigits: 1})} MB`;
+      const CLEARS = {removed: "Clear", pictures: "Clear unused", videos: "Clear"};
+      const disk = u => {
+        const el = box.querySelector("#scDisk");
+        if (!el || !u?.parts) return;
+        el.innerHTML = `<h4>Studio's files: ${mb(u.total)}</h4><table class="sc-keys sc-disk"><tbody>` + u.parts.filter(([, , n]) => n > 0).map(([k, label, n]) =>
+          `<tr><th scope="row">${esc(label)}</th><td>${mb(n)}</td><td>${CLEARS[k] ? `<button type="button" class="btn small" data-sc-clear="${k}">${CLEARS[k]}</button>` : ""}</td></tr>`).join("")
+          + `</tbody></table><p class="hint">They're in the tracker's data folder; nothing here is in the game.</p>`;
+        el.querySelectorAll("[data-sc-clear]").forEach(b => b.onclick = async () => {
+          const what = b.dataset.scClear;
+          // (deleted scenes go for good: a second click says so first)
+          if (what === "removed" && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Clear for good? They can't be put back"; return; }
+          b.disabled = true;
+          // (pictures: the scene as it is now is kept first, and anything the scene or its Undo names stays)
+          let keep = [];
+          if (what === "pictures") { await autosave(true); keep = [...new Set(JSON.stringify([S.scene, S.done, S.undone]).match(/[0-9a-f]{16}/g) || [])]; }
+          try { const r = await api("/api/studio/clear", {what, keep}); disk(r.usage); toast(r.gone ? "Cleared" : "Nothing to clear"); }
+          catch (e) { b.disabled = false; toast(`Couldn't clear them: ${(e.message.replace(/\.$/, ""))}. Try again.`, true); }
+        });
+      };
       box.querySelector(".sc-about").addEventListener("toggle", async () => {
         try {
           const r = await api("/api/studio/info");
-          box.querySelector("#scNews").innerHTML = r.whats_new.map(([v, lines]) => `<h4>${esc(v)}</h4><ul>${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>`).join("");
+          disk(r.usage);
+          box.querySelector("#scNews").innerHTML = r.whats_new.slice().reverse().map(([v, lines]) => `<h4>${esc(v)}</h4><ul>${lines.map(l => `<li>${esc(l)}</li>`).join("")}</ul>`).join("");
         } catch (e) { box.querySelector("#scNews").innerHTML = `<p class="hint">Couldn't load what's new: ${esc(e.message.replace(/\.$/, ""))}. Try again.</p>`; }
       }, {once: true});
     });

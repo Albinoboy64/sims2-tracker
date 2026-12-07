@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.24"
+VERSION = "0.25"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -39,6 +39,46 @@ MP = os.path.join(HERE, "vendor", "mediapipe")
 MP_FILES = {"vision_bundle.mjs": "text/javascript; charset=utf-8", "vision_wasm_internal.js": "text/javascript; charset=utf-8",
             "vision_wasm_internal.wasm": "application/wasm", "pose_landmarker_full.task": "application/octet-stream",
             "face_landmarker.task": "application/octet-stream"}
+# (0.25) each file's SHA-256 as it was checked when added: a changed file is never served (as sound.py's SPEEX_SHA256)
+MP_SHA256 = {"vision_bundle.mjs": "fb0c02c296f44ce0cc324ba16bd646d8773eb4a7847db4019cc4d0430db7a9b5",
+             "vision_wasm_internal.js": "2aa5fd3fdd3d8208cd7587df0bb19fb6925c4ea16a76dd025aedc1f64d6a6309",
+             "vision_wasm_internal.wasm": "225bc06c0f51a9cf31fea0e9e0b0243e9e01fb5ef332cc1a7fa6656dbdfdaabf",
+             "pose_landmarker_full.task": "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1",
+             "face_landmarker.task": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"}
+_mp_ok = {}   # (name: (size, mtime) last found to match, so a file is hashed once, not on every request)
+
+
+def downloads_folder():
+    """Where the browser saves: Windows' own Downloads folder (it may have been moved to another drive or OneDrive)."""
+    try:
+        import ctypes
+        guid = (ctypes.c_byte * 16).from_buffer_copy(bytes.fromhex("90e24d373f126545916439c4925e467b"))   # FOLDERID_Downloads
+        out = ctypes.c_wchar_p()
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(out)) == 0:
+            path = out.value
+            ctypes.windll.ole32.CoTaskMemFree(out)
+            if path:
+                return path
+    except (AttributeError, OSError, ValueError):
+        pass
+    return os.path.join(os.path.expanduser("~"), "Downloads")
+
+
+def mp_file(name):
+    """A MediaPipe file's bytes if it's still the one checked when it was added, else None."""
+    path = os.path.join(MP, name)
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+            st = os.fstat(f.fileno())   # (the file as read, not as it was a moment before)
+    except OSError:
+        return None
+    sig = (st.st_size, st.st_mtime_ns)
+    if _mp_ok.get(name) != sig:
+        if hashlib.sha256(data).hexdigest() != MP_SHA256.get(name):
+            return None
+        _mp_ok[name] = sig
+    return data
 
 
 def page_policy(csp):
@@ -1439,16 +1479,19 @@ class Scenes:
 
     KEEP_LOOSE_PICTURES = 30
 
-    def _prune_pictures(self, folder, keep):
-        """(0.24) Pictures no scene, autosave or kept picture names any more are deleted, the newest few kept for Undo.
-        Called with _lock held; only ever touches <data>/studio/pictures."""
+    def _prune_pictures(self, folder, keep, spare=None, at_least=None, newer=0):
+        """(0.24) Pictures no scene, autosave or kept picture names any more are deleted, the newest few (spare) kept
+        for Undo; only once there are more than at_least. Called with _lock held; only ever touches
+        <data>/studio/pictures. How many were deleted."""
+        spare = self.KEEP_LOOSE_PICTURES if spare is None else spare
+        at_least = 2 * self.KEEP_LOOSE_PICTURES if at_least is None else at_least
         try:
             names = [f for f in os.listdir(folder) if re.fullmatch(r"[0-9a-f]{16}\.jpg", f)]
         except OSError:
-            return
-        if len(names) <= 2 * self.KEEP_LOOSE_PICTURES:
-            return
-        used = {keep}
+            return 0
+        if len(names) <= at_least:
+            return 0
+        used = {keep} if isinstance(keep, str) else set()
         for dp, _, fn in os.walk(self.root):   # (every scene, the autosave, deleted scenes and kept.json: any picture ID in them)
             if os.path.normcase(dp).startswith(os.path.normcase(folder)):
                 continue
@@ -1457,14 +1500,20 @@ class Scenes:
                     try:
                         with open(os.path.join(dp, f), encoding="utf-8") as fh:
                             used.update(re.findall(r"[0-9a-f]{16}", fh.read()))
-                    except OSError:
-                        return   # (anything unreadable: nothing deleted this time)
-        loose = sorted((f for f in names if f[:16] not in used), key=lambda f: os.path.getmtime(os.path.join(folder, f)), reverse=True)
-        for f in loose[self.KEEP_LOOSE_PICTURES:]:
+                    except (OSError, ValueError):
+                        return 0   # (anything unreadable: nothing deleted this time)
+        used |= set(keep) if isinstance(keep, (set, list, tuple)) else set()
+        cut = time.time() - newer   # (newer than this: kept whatever names it, for a scene not yet kept or Undo)
+        loose = sorted((f for f in names if f[:16] not in used and os.path.getmtime(os.path.join(folder, f)) < cut),
+                       key=lambda f: os.path.getmtime(os.path.join(folder, f)), reverse=True)
+        gone = 0
+        for f in loose[spare:]:
             try:
                 os.remove(os.path.join(folder, f))
+                gone += 1
             except OSError:
                 pass
+        return gone
 
     def picture(self, pid):
         if not isinstance(pid, str) or not re.fullmatch(r"[0-9a-f]{16}", pid):
@@ -1716,16 +1765,55 @@ class Scenes:
             safefile.write_json(self._poses_path(), {"poses": keep}, ensure_ascii=False, separators=(",", ":"))
         return {"ok": True, "pose": next(p for p in have if p["id"] == pid)}
 
+    # (0.25) what Help's About Studio lists: each part of the Studio's data folder
+    USAGE_PARTS = (("scenes", "Saved scenes"), ("removed", "Deleted scenes kept for Undo"), ("autosave.json", "The scene kept as you left it"),
+                   ("pictures", "Pictures (backgrounds and kept pictures)"), ("sounds", "Your sounds"), ("videos", "Videos from links"))
+
     def usage(self):
-        """Bytes the Studio keeps in the data folder (Settings shows it)."""
-        total = 0
-        for d, _, fs in os.walk(self.root):
-            for f in fs:
-                try:
-                    total += os.path.getsize(os.path.join(d, f))
-                except OSError:
-                    pass
-        return total
+        """{"total": bytes, "parts": [[key, label, bytes], ...]} the Studio keeps in the data folder; anything else
+        (poses, photo Sims, lists) counted as "Poses, photo Sims and lists"."""
+        def size(path):
+            if os.path.isfile(path):
+                return os.path.getsize(path)
+            n = 0
+            for d, _, fs in os.walk(path):
+                for f in fs:
+                    try:
+                        n += os.path.getsize(os.path.join(d, f))
+                    except OSError:
+                        pass
+            return n
+        total = size(self.root) if os.path.isdir(self.root) else 0
+        parts = [[k, label, size(os.path.join(self.root, k))] for k, label in self.USAGE_PARTS]
+        parts.append(["other", "Poses, photo Sims and lists", max(0, total - sum(p[2] for p in parts))])
+        return {"total": total, "parts": parts}
+
+    def clear(self, what, keep=()):
+        """(0.25) Help's Clear buttons: "removed" (deleted scenes kept for Undo), "autosave", "pictures" (those nothing
+        names any more) or "videos" (fetched from links). Only ever inside <data>/studio. How many files went."""
+        if what not in ("removed", "autosave", "pictures", "videos"):
+            raise Bad("that isn't something Studio can clear")
+        gone = 0
+        with _lock:
+            if what == "autosave":
+                path = os.path.join(self.root, "autosave.json")
+                if os.path.isfile(path):
+                    os.remove(path)
+                    gone = 1
+            elif what == "pictures":
+                ids = {k for k in (keep if isinstance(keep, list) else []) if isinstance(k, str) and re.fullmatch(r"[0-9a-f]{16}", k)}
+                gone = self._prune_pictures(os.path.join(self.root, "pictures"), ids, spare=0, at_least=0, newer=3600)
+            else:
+                folder = os.path.join(self.root, what)
+                pat = r"[0-9a-f]{16}\.json" if what == "removed" else r"[0-9a-f]{16}\.(mp4|webm)"
+                for f in (os.listdir(folder) if os.path.isdir(folder) else []):
+                    if re.fullmatch(pat, f):
+                        try:
+                            os.remove(os.path.join(folder, f))
+                            gone += 1
+                        except OSError:
+                            pass
+        return {"gone": gone, "usage": self.usage()}
 
 
 # ---------------------------------------------------------------- requests
@@ -1799,6 +1887,9 @@ WHATS_NEW = [
     ["0.24", ["Every feature checked: Photo saves a picture again (it had opened A Sim from a photo).",
               "Undo now takes back a first look, life stage, outfit or furniture style; a furniture style is saved with the scene.",
               "30 seconds of copied movement saves, a recording isn't lost when you change tab, and many smaller fixes."]],
+    ["0.25", ["Help's About Studio shows how much room Studio's files take, with Clear for deleted scenes, unused pictures and videos.",
+              "Studio checks there's room before saving a video or a 4K picture, and rests while its window is hidden.",
+              "Clearer high contrast in Scene, and longer hints fold under More about this."]],
 ]
 
 
@@ -2058,8 +2149,10 @@ def handle_get(h, path, qs):
         name = path[len("/studio/mp/"):]
         if name not in MP_FILES:
             return h._send(404, {"error": "not found"})
-        with open(os.path.join(MP, name), "rb") as f:
-            return h._send(200, f.read(), MP_FILES[name], {"Cache-Control": "private, max-age=604800"})
+        data = mp_file(name)
+        if data is None:   # (changed or missing since it was checked: never served)
+            return h._send(404, {"error": "Couldn't load Studio's pose model: its files changed since they were checked. Build the test copy again."})
+        return h._send(200, data, MP_FILES[name], {"Cache-Control": "private, max-age=604800"})
     if path.startswith("/studio/"):
         name = path[len("/studio/"):]
         if name not in FILES or not os.path.isfile(os.path.join(WEB, name)):   # (bench.js isn't in the test build)
@@ -2081,6 +2174,20 @@ def handle_get(h, path, qs):
         if path == "/api/studio/info":
             sc = _scenes(h)
             return h._send(200, {"version": VERSION, "whats_new": WHATS_NEW, "usage": sc.usage()})
+        if path == "/api/studio/space":   # (0.25) room in Downloads for a video or a big picture, the tracker's own check
+            import savebackup
+            try:
+                mb = max(1, min(4000, int(qs.get("mb", ["100"])[0])))
+            except ValueError:
+                raise Bad("bad request") from None
+            what = {"this video": "save this video", "this picture": "save this picture"}.get(qs.get("what", [""])[0], "save that")
+            free = savebackup.free_space(downloads_folder())
+            need = mb * 1_000_000 * 1.1 + savebackup.RESERVE
+            if free is not None and free < need:
+                gb = lambda n: f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{max(1, round(n / 1e6))} MB"
+                return h._send(200, {"error": f"Couldn't {what}: the drive with your Downloads folder has {gb(free)} free and it needs about "
+                                              f"{gb(mb * 1_000_000)}, with 1 GB kept free so The Sims 2 can save. Free up some space and try again."})
+            return h._send(200, {"ok": True})
         if path == "/api/studio/scenes":
             return h._send(200, {"scenes": _scenes(h).list()})
         if path == "/api/studio/scene":
@@ -2268,6 +2375,8 @@ def handle_post(h, path, body):
                 raise Bad(str(e)) from None
         if path == "/api/studio/keep":
             return h._send(200, sc.keep(body.get("data"), body.get("guids"), body.get("hood")))
+        if path == "/api/studio/clear":
+            return h._send(200, sc.clear(body.get("what"), body.get("keep") or []))
         if path == "/api/studio/kept/delete":
             return h._send(200, sc.unkeep(body.get("id"), body.get("guid"), body["hood"] if isinstance(body.get("hood"), str) else None))
         if path == "/api/studio/kept/restore":
@@ -2281,5 +2390,10 @@ def handle_post(h, path, body):
     return h._send(404, {"error": "not found"})
 
 
-GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json"]
-POST_ROUTES = ["/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]
+# Every route Studio serves (a test checks each handler's path is listed; one example for each pattern), so the
+# cross-site and hostile-request checks cover them all
+GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
+              "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
+              "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/sounds/voices1.json",
+              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space"]
+POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]

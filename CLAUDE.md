@@ -18,7 +18,14 @@ touches their real game or their own copy of the tracker.
   (a test checks); on a lot it reads the Sims there for live data (`live.py`), and the tracker writes only its
   request file `TS2Tracker\want.txt` next to it. Test on copies of saves (a scratch folder with its own `--data` folder and a port outside
   8722-8799, the range the owner's own tracker can use), never the real `Neighborhoods` folder.
-- Never launch The Sims 2 without asking first.
+  Studio only (owner approved, 6 Dec 2026), each on the player's click, game closed, with Undo and never a default
+  replacement: the player's music copied into the game's own Music folders, and Studio dances and poses saved as
+  custom packages in `Downloads\Sims 2 Tracker made` (each kind only after its in-game test). Own video on TVs only
+  once research finds a clean custom-item way and the owner has heard how.
+- Never launch The Sims 2 without asking first. The one standing exception (owner, 6 Dec 2026): Studio's in-game
+  tests may start, drive and then close the **Legacy** test copy (`Documents\EA Games\The Sims 2 Legacy`; game
+  `C:\Program Files (x86)\Steam\steamapps\common\The Sims 2 Legacy Collection\EP9\TSBin\Sims2EP9.exe`), backing up
+  that user folder once first. Never the Ultimate Collection copy, and never the owner's own saves.
 - Network: the tracker contacts GitHub (its own update check; TS2 Extender's latest release and download, only when
   the owner opens its note or presses a button) and, only when the owner presses a custom content button, Mod The
   Sims' own domains (`ccsources.mts_host`). Studio only (owner approved, 6 Dec 2026): a video from a link the player

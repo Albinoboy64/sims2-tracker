@@ -47,6 +47,14 @@
       await until(() => window.Studio && q("#studioBtn"), "the Studio button");
     });
 
+    await check("Studio: Faces and Babies don't load Scene's code", async () => {   // (0.25: before anything opens Scene)
+      const [x, y] = data.sims.filter(s => f3dAble(s)).slice(0, 2);   // (with two Sims, so their 3D paths run)
+      Studio.open("faces", {a: x?.guid || "", b: y?.guid || ""}); await sleep(400);
+      Studio.open("babies", {a: x?.guid || "", b: y?.guid || ""}); await sleep(400);
+      ok(!scripts().includes("/studio/scene.js") && !window.StudioScene && !window.S3, "Scene's code was loaded by Faces or Babies");
+      closePanel(true);
+    });
+
     await check("Studio: the 3D maths module passes its own tests", async () => {
       await Studio.scene({});   // (loads s3math.js and scene.js)
       await until(() => sceneOpen(), "Scene");
@@ -95,7 +103,6 @@
       ok(q("#babyF3d") && !q("#babyTo3d"), "Babies should draw the children itself, not send you to 3D faces");
       openPanel({kind: "faces", a: a.guid, b: b.guid, mode: "kids"}); await sleep(150);   // an old link to Their children
       eq(panel.kind, "baby", "an old Their children link opens Babies");
-      ok(!scripts().includes("/studio/scene.js") || window.StudioScene, "(loaded earlier by the maths check)");
       closePanel(true);
     });
 

@@ -34,29 +34,22 @@ file by file (say what the file is, where it comes from and roughly how big it i
 
 ## Photo studio: in the Studio plan
 
-These come from the 3D faces work after 7.79 and are in the Studio plan (the planning notes for the next round of
-Photo studio work, kept outside the repo); take each off here when it's built.
+These came from the 3D faces work after 7.79 and are in the Studio plan (kept outside the repo); each is taken off
+here when it's built. Already built in Studio's Scene (hidden from releases until Studio is ready): seated knitting,
+furniture styles, the dining set, rooms with soft shadows, using furniture, Sims lying on one side in bed, and posing
+pets.
 
-- **Lying on the side and the playful cuddle in bed:** both fail the "do the legs reach" check (their leg targets
-  sit under the covers); offer them with that check relaxed for beds, after a look.
-- **Knitting while seated:** the game's knitting idles put the Sim behind the seat; an offset (the difference to
-  the plain sitting pose) would place them.
-- **More furniture:** a choice of style or colour per piece (the game's other names are already indexed), sectional
-  sofas, a dining table with chairs round it, custom content furniture.
-- **Rooms rather than backgrounds:** a floor, walls and a window from the game's own textures, and a soft shadow
-  under each Sim and piece.
-- **Using furniture:** watching TV, playing the stereo or piano, eating at the table (the game's `a2o-...`
-  animations; many hold an object in the hand, which the studio can't do yet).
+- **The playful cuddle in bed:** fails the "do the legs reach" check (its leg targets sit under the covers); offer it
+  with that check relaxed for beds, after a look.
+- **More furniture:** sectional sofas and custom content furniture; things held in the hand (a bowl, knitting
+  needles), which the studio can't draw yet.
 - **Children, toddlers and babies together:** the game's `a2c`, `c2c` and toddler animations, with each skeleton's
   own scale.
-- **Pets in the Photo studio:** a posing skeleton for pets, and the game's Sim-with-dog and Sim-with-cat
-  animations (`a2d`, `a2f`).
+- **Pets with Sims:** the game's Sim-with-dog and Sim-with-cat animations (`a2d`, `a2f`); the classic Photo studio
+  still can't pose pets (Studio's Scene can).
 - **Pet faces:** a pet's head has 15 blend shapes, unused so far: pet expressions and face animations.
 - **Toddler expressions:** their face rig differs from the adults'; the game's toddler face poses need their own
   reader.
-- **The whole fight:** the grapple and tackle loops fail the reach check (both Sims sink into the game's dust
-  cloud); a dust cloud, or trimming, could bring them in.
-
 ## Waiting on game research
 
 - **Open for Business takings and pets' learned commands in Live** (7.56 audit): which person data or simulator

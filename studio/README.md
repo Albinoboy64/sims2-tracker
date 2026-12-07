@@ -16,6 +16,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.25** (audit fixes and tidy, from the plan review on 6-7 Dec): the docs brought up to date (For the owner, Known
+  issues, docs/PARKED.md, the notes and the master plan), and CLAUDE.md given the owner's new rules (in-game tests on the
+  Legacy test copy; music, dances and poses into the game on the player's click). Every Studio route is now listed and
+  a test fails if one isn't, so the cross-site and hostile checks reach them all. MediaPipe's files are pinned by
+  SHA-256 and a changed one is never served (`MP_SHA256`, as sound.py's Speex pin). Help's About Studio lists Studio's
+  files by part (`Scenes.usage()`) with Clear for deleted scenes, unused pictures and videos from links. Before a video
+  or a 4K picture the tracker's own free-space check runs (`/api/studio/space`, `savebackup.check_space`). A playing
+  animation stops and video tracking rests while the page is hidden. High contrast gets edges on Studio's tabs, menus,
+  handles and rings (less motion was already handled by the tracker for the whole page). Hints over one sentence fold
+  the rest under "More about this". New checks: the phone view has no Studio; Faces and Babies don't load Scene's code
+  (a real page check now, run before anything opens Scene).
+
 - **0.24** (every feature checked): four read-only checks by area (Scene core, posing and animation, media, shell and
   server) and a hands-on pass on a copy of the owner's saves (checklist in the notes folder, studio-check-0.24.md).
   Fixed:
@@ -353,8 +365,8 @@ once they exist.
 - A ghost's cause of death is chosen by hand: the game keeps it on the Sim's grave, which the tracker doesn't read.
 - Couple portrait poses (Arm round the shoulder and the rest) look the same as in the tracker's photo studio, where
   the two Sims stand closer together than they seem to in the game: to compare in game.
-- Pets: only the front paws have handles (the back legs have an extra knee that the two-joint reach doesn't
-  handle); every joint can still be turned on its own.
+- Pets: only the front paws have round handles (the back legs have an extra knee that the two-joint reach doesn't
+  handle); clicking a back leg (0.21) still chooses its joints for the rings and sliders.
 - Look-at is ours: the game's own (cIKStrategyLookAt, Code.c:1922709) isn't traced yet.
 - A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one front photo only (no
   side photo yet); glasses, beards and make-up aren't read. An elder's face is drawn on the adult head with elder
@@ -369,5 +381,15 @@ once they exist.
 
 ## For the owner
 
-- Try the test build: Faces, Babies, Scene, saving a scene, Photo. Screenshots of 0.1 are in the session notes.
-- R3 and Relationships were answered on 6 Dec (R3 built in 0.6 without changing the 3D faces code; Relationships kept).
+- **Try the test build** (close it first if it's open, then double-click Start Studio (test)). Worth a look:
+  - **Scene:** posing any way round (click the body, drag the rings or use the sliders, pin a hand), the four tabs and
+    the View and File menus;
+  - **Mixing neighbourhoods:** Add a Sim from another neighbourhood, Their child for two Sims;
+  - **Sound and video:** a game voice or your own sound with lip sync; Copy movement from a video, with the camera;
+  - **Photo Sims and Try on:** A Sim from a photo; Try on an outfit or hairstyle;
+  - **Backdrops and output:** a lot as the backdrop; Photo, and Animate with Record a video.
+- **What changed for you:** every version's notes are above; screenshots and checklists are in the session notes
+  folder.
+- **In-game checks** (gates G-b to G-i) are now run by Studio's builder on the Legacy test copy, as agreed on 6 Dec.
+- **Still yours:** the SMPL body model sign-up when asked (for the most accurate motion capture), and how own video
+  on TVs would work, before it's built.
