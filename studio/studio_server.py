@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.43"
+VERSION = "0.44"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -206,6 +206,155 @@ def object_models(planner, key):
             _models[key] = [[own, label(own)]] + [[b, label(b)] for b in bases if b != own]
         return _models.get(key, [])
     return _models[key]
+
+
+# (0.44) Furniture from the game's Downloads folder (read only, as Try on reads custom content): a piece is offered
+# when its scene graph (CRES) has the game's own seat or bed spots ("slot_0"...), so a Sim can use it. It's drawn by
+# face3d's own object_stage, looking in Downloads' packages first and the game's second (a custom piece often borrows
+# the game's meshes or textures). What it's for is guessed from its name ("bed", "dining") and its spots; it's labelled
+# by its package's file name, as players know their downloads.
+CC_FURNITURE_MAX = 300
+_CC_OBJ_LOCK = threading.Lock()
+
+
+class _CCObjects:
+    """face3d's Planner, its furniture index Downloads' packages (then the game's), for object_stage. Names are looked
+    up without their "##0x1c050000!" group prefix (the index keeps them bare; SimPE-made custom content writes its
+    references with it), textures likewise, and a custom piece's pictures get ids of their own, so one that shares a
+    texture name with a game piece isn't drawn with the game's."""
+
+    class _Tex:
+        def __init__(self, tex):
+            self._tex = tex
+
+        def __getattr__(self, name):
+            return getattr(self._tex, name)
+
+        def _load(self, name, *a, **k):
+            import face3d
+            return self._tex._load(face3d.bare(name), *a, **k)
+
+    def __init__(self, planner, idx):
+        self._planner, self._idx = planner, idx
+        self.tex = _CCObjects._Tex(planner.tex) if hasattr(planner, "tex") else None
+
+    def __getattr__(self, name):
+        return getattr(self._planner, name)
+
+    def _objects(self):
+        return self._idx
+
+    def _tid(self, kind, name, *a):
+        return self._planner._tid("c" + kind, name, *a)
+
+    def _obj_res(self, kind, name):
+        import face3d
+        name = face3d.bare(name)
+        loc = self._idx.get(kind, {}).get(name)
+        if loc:
+            try:
+                return face3d.read_res(*loc)
+            except (OSError, ValueError):
+                return None
+        return self._planner._obj_res(kind, name)
+
+
+def _cc_label_name(base):
+    return _cc_label(re.sub(r"^0x[0-9a-f]+!", "", base))
+
+
+def cc_furniture(planner):
+    """[{"id", "base", "label", "use", "key", "spots"}] of Downloads' pieces with seat or bed spots, and their parts'
+    index ({kind: {name: place}}); worked out once per reading of the install."""
+    import face3d
+    idx = planner.install.idx
+    cache = _cache(planner)
+    got = cache.get("_cc_furniture")
+    if got and got[0] is idx:
+        return got[1], got[2]
+    with _CC_OBJ_LOCK:
+        got = cache.get("_cc_furniture")
+        if got and got[0] is idx:
+            return got[1], got[2]
+        kinds = {face3d.T_CRES: "cres", face3d.T_SHPE: "shpe", face3d.T_GMND: "gmnd", face3d.T_GMDC: "gmdc", face3d.T_TXMT: "txmt", face3d.T_TXTR: "txtr"}
+        parts, owner, spots_of = {v: {} for v in kinds.values()}, {}, {}
+
+        def bed_or_dining(low):   # (the game's own beds and dining chairs have no spots: object_stage gives them theirs)
+            return "bed" if re.search(r"bed(?!side|spread|ding|room)", low) else "dine" if re.search(r"chairdining|diningchair|dining_?chair", low) else ""
+        # (first only each package's scene graphs, so a folder of clothes and hair isn't read whole: then every part
+        # of the packages that hold a piece Sims can use, kept only while they're needed)
+        for p in idx["pkgs"][idx.get("cc_from", len(idx["pkgs"])):]:
+            try:
+                with safefile.open_shared(p) as fh:
+                    total, here = os.fstat(fh.fileno()).st_size, []
+                    entries = list(face3d._package_index(p))
+                    for t, g, i, i2, off, size, comp in entries:
+                        if t != face3d.T_CRES or size > 32 << 20:
+                            continue
+                        d = face3d._read_from(fh, off, size, comp, total=total)
+                        name = face3d.bare(face3d._sgname(d[:300]) or "")
+                        if not name.endswith("_cres"):
+                            continue
+                        sp = face3d.object_slots(d)
+                        if sp or bed_or_dining(name.lower()):
+                            here.append((name, sp))
+                    if not here:
+                        continue
+                    for name, sp in here:
+                        owner.setdefault(name, p); spots_of.setdefault(name, sp)
+                    for t, g, i, i2, off, size, comp in entries:
+                        kind = kinds.get(t)
+                        if not kind or size > 32 << 20:
+                            continue
+                        name = face3d._sgname(face3d._read_from(fh, off, size, comp, limit=300, total=total))
+                        if name:
+                            parts[kind].setdefault(face3d.bare(name), (p, off, size, comp))
+            except (OSError, ValueError, struct.error):
+                continue
+        found, seen = [], {}
+        for cname in sorted(spots_of):
+            if len(found) >= CC_FURNITURE_MAX:
+                break
+            spots, base = spots_of[cname], cname[:-5]
+            if not any(n.startswith(base + "_") for n in parts["shpe"]):
+                base = base.split("_", 1)[0]   # (a bed's only scene graph is its thumbnail's: "<name>_thumbnail_..._cres")
+                if base in (f["base"] for f in found) or not any(n.startswith(base + "_") for n in parts["shpe"]):
+                    continue
+            low, n = base.lower(), len(spots)
+            kind = bed_or_dining(low)
+            if kind == "bed":
+                use, key = "bed", "doublebed" if n >= 2 or re.search(r"double|dbl|queen|king", low) else "singlebed"
+            elif kind == "dine":
+                use, key = "dine", "diningchair"
+            elif spots:
+                use, key = "sit", "sofa" if n >= 3 else "loveseat" if n == 2 else "armchair"
+            else:
+                continue
+            label = os.path.splitext(os.path.basename(owner.get(cname, "")))[0] or _cc_label_name(base)
+            seen[label] = seen.get(label, 0) + 1
+            found.append({"id": "cc" + hashlib.sha256(base.encode("utf-8", "replace")).hexdigest()[:16], "base": base,
+                          "label": (label if seen[label] == 1 else "%s %d" % (label, seen[label]))[:60], "use": use, "key": key, "spots": n})
+        cache["_cc_furniture"] = (idx, found, parts)
+        return found, parts
+
+
+def cc_object(planner, cid):
+    """One of cc_furniture's pieces as the page draws it (face3d's object_stage, labelled as it's listed);
+    {"error": reason} if it can't be had."""
+    import face3d
+    found, parts = cc_furniture(planner)
+    piece = next((f for f in found if f["id"] == cid), None)
+    if not piece:
+        return {"error": "it isn't in your Downloads any more"}
+    # (only its own shapes and scene graphs: a set's other pieces named after it, "mysofa_loveseat_...", left out)
+    base = piece["base"]
+    longer = [f["base"] for f in found if f["base"] != base and f["base"].startswith(base + "_")]
+    own = lambda n: not any(n.startswith(b + "_") for b in longer)   # noqa: E731
+    view = _CCObjects(planner, {**parts, "shpe": {n: v for n, v in parts["shpe"].items() if own(n)}, "cres": {n: v for n, v in parts["cres"].items() if own(n)}})
+    got = face3d.Planner.object_stage(view, piece["key"], base)
+    if not got:
+        return {"error": "the tracker couldn't read it"}
+    return dict(got, label=piece["label"], model=cid, use=piece["use"])
 
 
 # Rooms: a floor 8 by 6 tiles and three walls 3 m high (the back and both sides, open to the camera), each tile and
@@ -2462,6 +2611,7 @@ WHATS_NEW = [
     ["0.41", ["The whole fight: Grapple and Tackle, and a Headlock whose arms reach round the other Sim, all kept above the floor."]],
     ["0.42", ["The Studio menu beside the side bar shows in full, instead of being cut off at the side bar's edge."]],
     ["0.43", ["Add furniture has a sectional sofa, in the game's diner or sporty style: four pieces joined into one long sofa."]],
+    ["0.44", ["Furniture from your Downloads: custom sofas, chairs and beds with seats are in Add furniture, and Sims can use them."]],
 ]
 
 
@@ -2911,6 +3061,22 @@ def handle_get(h, path, qs):
         if path == "/api/studio/room":
             got = room_stage(h._get_planner(), qs.get("floor", [""])[0], qs.get("wall", [""])[0])
             return h._send(200, got or {"error": "The tracker couldn't read that floor or wall from the game."})
+        if path == "/api/studio/ccfurniture.json":   # (0.44: furniture from Downloads with seat or bed spots)
+            planner = h._get_planner()
+            if planner.status() != "ready":
+                return h._send(200, {"pieces": [], "error": "The game's 3D files aren't read yet."})
+            return h._send(200, {"pieces": [{k: f[k] for k in ("id", "label", "use", "key")} for f in cc_furniture(planner)[0]]})
+        if path == "/api/studio/ccobject.json":
+            planner, cid = h._get_planner(), qs.get("id", [""])[0]
+            if not re.fullmatch(r"cc[0-9a-f]{16}", cid):
+                return h._send(400, {"error": "bad request"})
+            if planner.status() != "ready":
+                return h._send(200, {"error": "The game's 3D files aren't read yet."})
+            try:
+                got = cc_object(planner, cid)
+            except Exception:  # noqa: BLE001 - one odd custom piece shouldn't break the Studio
+                got = {"error": "the tracker couldn't read it"}
+            return h._send(200, got)
         m = re.fullmatch(r"/api/studio/object/([a-z]{1,30})[.]json", path)
         if m:
             planner, key, model = h._get_planner(), m.group(1), qs.get("model", [""])[0]
@@ -2996,5 +3162,5 @@ def handle_post(h, path, body):
 GET_ROUTES = ["/api/studio/info", "/api/studio/scenes", "/api/studio/scene", "/api/studio/autosave", "/api/studio/picture", "/api/studio/extras", "/api/studio/poses", "/api/studio/kept", "/api/studio/mysounds", "/api/studio/mysound", "/api/studio/sounds", "/api/studio/video", "/api/studio/helper", "/api/studio/helper/status", "/api/studio/photosims", "/api/studio/photo/face.json", "/api/studio/photo/sliders.json", "/api/studio/wardrobe.json", "/api/studio/lots.json", "/api/studio/lot.json",
               "/api/studio/sim/1~N001/00000001.json", "/api/studio/uses/1~N001/00000001.json", "/api/studio/use/1~N001/00000001.json", "/api/studio/moves/1~N001/00000001.json",
               "/api/studio/move/1~N001/00000001.json", "/api/studio/kids/00000001/00000002.json", "/api/studio/pair.json", "/api/studio/kidpairs.json", "/api/studio/kidpair.json", "/api/studio/sounds/voices1.json",
-              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space"]
+              "/api/studio/sound/voices1/00000001.wav", "/api/studio/models", "/api/studio/rooms", "/api/studio/room", "/api/studio/object/sofa.json", "/api/studio/space", "/api/studio/ccfurniture.json", "/api/studio/ccobject.json"]
 POST_ROUTES = ["/api/studio/clear", "/api/studio/scene", "/api/studio/scene/delete", "/api/studio/scene/restore", "/api/studio/autosave", "/api/studio/picture", "/api/studio/pose", "/api/studio/pose/delete", "/api/studio/keep", "/api/studio/kept/delete", "/api/studio/kept/restore", "/api/studio/mysound", "/api/studio/video/fetch", "/api/studio/video/part", "/api/studio/helper/start", "/api/studio/helper/cancel", "/api/studio/photosim", "/api/studio/photosim/delete", "/api/studio/photo/fit"]

@@ -16,6 +16,18 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.44** (furniture extras, from the plan): **furniture from your Downloads.** Add furniture lists, under "From
+  your Downloads", custom sofas, chairs and beds, labelled by their package's file name: a piece whose scene graph
+  has the game's own seat spots ("slot_0"...), or one named as a bed or a dining chair (the game's own have no spots;
+  face3d gives them theirs). It's drawn by face3d's own furniture reader looking in Downloads first and the game's
+  files second (a custom piece often borrows the game's meshes or textures), names looked up without SimPE's
+  "##0x1c050000!" group prefix, its pictures kept apart from the game's, and a set's other pieces named after it left
+  out. Only packages holding such a piece are read whole. Read only; at most 300 pieces. A custom piece has no Style
+  menu (it has no game styles to change to). Checked with a test sofa and a test bed made in the scratch copy's own
+  Downloads (the game's club sofa and country double bed with every part renamed): both listed and drawn with their
+  textures, a Sim seated on the sofa and asleep on the bed. A real custom piece hasn't been tried yet: the PC has no
+  custom furniture.
+
 - **0.43** (furniture extras, from the plan): **a sectional sofa** in Add furniture, in the game's diner or sporty
   style: an end, two middle pieces and the other end (the sofa's own sectional styles), a tile apart by their
   middles as the game's grid puts them, so they join into one long sofa. Each stays its own piece, to move, turn or

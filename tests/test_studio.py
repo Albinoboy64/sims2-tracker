@@ -1059,6 +1059,26 @@ class StudioRoutes(TempCase):
         self.assertEqual(studio._with_first_targets(own), own)
         self.assertNotIn("r_handcontrol0", studio._with_first_targets(held_only)["bones"])
 
+    def test_furniture_from_downloads(self):
+        """(0.44) custom furniture: the list and a piece are asked for by a short id only, and a view of Downloads'
+        parts falls back to the game's own (a custom piece often borrows its meshes or textures)."""
+        self.assertEqual(self.req("GET", "/api/studio/ccobject.json?id=../x")[0], 400)
+        self.assertEqual(self.req("GET", "/api/studio/ccobject.json?id=cc0123")[0], 400)
+        code, r = self.req("GET", "/api/studio/ccobject.json?id=cc0123456789abcdef")
+        self.assertEqual(code, 200)
+        self.assertIn("error", r)
+        self.assertIn("pieces", self.req("GET", "/api/studio/ccfurniture.json")[1])
+
+        class Game:
+            def _obj_res(self, kind, name):
+                return b"game:" + name.encode()
+            other = "kept"
+        view = studio._CCObjects(Game(), {"txtr": {}, "cres": {}})
+        self.assertEqual(view._obj_res("txtr", "wood"), b"game:wood")
+        self.assertEqual(view._obj_res("txmt", "##0x1c050000!wood_txmt"), b"game:wood_txmt")   # (a SimPE-made reference: looked up bare)
+        self.assertEqual(view.other, "kept")
+        self.assertEqual(view._objects(), {"txtr": {}, "cres": {}})
+
     def test_your_pose_packs(self):
         """(0.39) Downloads' animations: a name with an age letter is offered by age as the game's are, one without
         keeps its own; labels are the creator's words, numbers without leading zeros."""

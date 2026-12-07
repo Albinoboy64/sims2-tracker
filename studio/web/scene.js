@@ -387,7 +387,8 @@
       let r = objCache.get(ck);
       if (!r) {
         // (step 4b) another of the game's styles of this piece, through Studio's own route
-        r = await api(model ? `/api/studio/object/${encodeURIComponent(it.key)}.json?model=${encodeURIComponent(model)}` : `/api/face3d/object/${encodeURIComponent(it.key)}.json`);
+        r = await api(/^cc[0-9a-f]{16}$/.test(model) ? `/api/studio/ccobject.json?id=${model}`   // (0.44: a piece from Downloads)
+          : model ? `/api/studio/object/${encodeURIComponent(it.key)}.json?model=${encodeURIComponent(model)}` : `/api/face3d/object/${encodeURIComponent(it.key)}.json`);
         if (r?.error || !r?.body) throw new Error(r?.error || "the tracker didn't answer");
         objCache.set(ck, r);
       }
@@ -1472,6 +1473,20 @@
       const back = Math.max(...made.map(it => pieceBox(it.stage).y1));
       made.forEach((it, j) => Object.assign(it.rec.place, {x: j - (made.length - 1) / 2, y: -1.2 - back, turn: 0}));
     })) return;
+    S.sel = []; render(); fit();
+  }
+  // (0.44) furniture from the game's Downloads folder with seat or bed spots, asked for once a visit
+  function ccPieces() {
+    if (S.ccPieces === undefined) {
+      S.ccPieces = null;
+      api("/api/studio/ccfurniture.json").then(r => { S.ccPieces = r?.error ? undefined : r?.pieces || []; if (S.open && !r?.error) left(); }).catch(() => { S.ccPieces = undefined; });
+    }
+    return S.ccPieces || [];
+  }
+  async function addCC(id) {
+    const p = (S.ccPieces || []).find(x => x.id === id);
+    if (!p) return;
+    if (!await change(["items"], async () => { await newItem(p.key, p.id); })) return;
     S.sel = []; render(); fit();
   }
   async function addDiningSet() {
@@ -5182,7 +5197,7 @@
       + `<div class="sc-tools"><button type="button" class="btn small" data-sc-add="sim">Add a Sim</button><button type="button" class="btn small" data-sc-add="family">Add a household</button></div></div>`
       + `<div class="sc-sec"><h3 class="sc-h">Furniture <span class="count">${S.scene.items.length}</span></h3>`
       + (items ? `<ul class="sc-items">${items}</ul>` : `<p class="hint">No furniture yet.</p>`)
-      + `<label class="sc-field"><span class="sr">Add furniture</span><select id="scAddItem"><option value="">Add furniture…</option>${furniture().map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("")}<option value="+dining">A dining set (table and four chairs)</option>${SECTIONALS.map(([k, t]) => `<option value="+sectional-${k}">A sectional sofa (${t.toLowerCase()})</option>`).join("")}</select></label></div>`
+      + `<label class="sc-field"><span class="sr">Add furniture</span><select id="scAddItem"><option value="">Add furniture…</option>${furniture().map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join("")}<option value="+dining">A dining set (table and four chairs)</option>${SECTIONALS.map(([k, t]) => `<option value="+sectional-${k}">A sectional sofa (${t.toLowerCase()})</option>`).join("")}${(cc => cc.length ? `<optgroup label="From your Downloads">${cc.map(p => `<option value="+cc-${p.id}">${esc(p.label)}</option>`).join("")}</optgroup>` : "")(ccPieces())}</select></label></div>`
       + `<p class="hint">Click a name or the picture to select; Shift+click selects several.</p>`;
   }
   const sec = (id, title, body, open = true) => body ? `<details class="sc-sec" data-sc-fold="${id}"${(store.get("scFolds", {})[id] ?? open) ? " open" : ""}><summary class="sc-h">${title}</summary>${body}</details>` : "";
@@ -5473,7 +5488,7 @@
         const k = ii[0], r = S.scene.items[k];
         const styles = S.styles?.[r.key];
         if (!styles && !S.stylesAsked?.[r.key]) { (S.stylesAsked ||= {})[r.key] = 1; modelsOf(r.key).then(list => { if (list.length) (S.styles ||= {})[r.key] = list; else delete S.stylesAsked[r.key]; if (S.open && list.length) right(); }); }
-        html += `<h3 class="sc-sel">${esc(r.label || r.key)}</h3>` + sec("piece", "Furniture", (styles?.length > 1 ? field("Style", `<select id="scModel"${r.locked || playing ? " disabled" : ""}>`
+        html += `<h3 class="sc-sel">${esc(r.label || r.key)}</h3>` + sec("piece", "Furniture", (styles?.length > 1 && !/^cc[0-9a-f]{16}$/.test(r.model || "") ? field("Style", `<select id="scModel"${r.locked || playing ? " disabled" : ""}>`
             + styles.map(([m, t], n) => `<option value="${n ? esc(m) : ""}"${(n ? m : "") === (r.model || "") ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
           + turnSlider("scItemTurn", r.place.turn, `Turn the ${(r.label || "piece").toLowerCase()}`, r.locked || playing)
           // (0.35) who's on it: each a button that selects them
@@ -5754,7 +5769,7 @@
     });
     el.addEventListener("change", async e => {
       const t = e.target, si = selSims();
-      if (t.id === "scAddItem" && t.value) { const k = t.value; t.value = ""; return k === "+dining" ? addDiningSet() : k.startsWith("+sectional-") ? addSectional(k.slice(11)) : addItem(k); }
+      if (t.id === "scAddItem" && t.value) { const k = t.value; t.value = ""; return k === "+dining" ? addDiningSet() : k.startsWith("+sectional-") ? addSectional(k.slice(11)) : k.startsWith("+cc-") ? addCC(k.slice(4)) : addItem(k); }
       if (t.id === "scModel") return setModel(selItems()[0], t.value);
       if (t.id === "scFxLook" || t.dataset.scFx) {
         await change(["bg"], () => { const f = {...fxOf()}; if (t.id === "scFxLook") f.look = t.value; else f[t.dataset.scFx] = t.checked; S.scene.fx = f; });
