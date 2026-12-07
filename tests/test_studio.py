@@ -741,6 +741,23 @@ class SceneFiles(TempCase):
         self.assertEqual(len(studio.hair_outline([], [], (0, 1, 0, 1))), studio.HAIR_GRID ** 2 // 8)
         self.assertEqual(studio.hair_outline([(0, 0, 0)] * 3, [(0, 1, 2)], (1, 1, 0, 1), grid=8), bytes(8))   # (an empty box)
 
+    def test_a_photo_sims_kept_photo(self):
+        """(0.49) a photo Sim can keep their photo (a picture by its id); Clear and tidying leave it while they name it."""
+        jpeg = base64.b64encode(bytes((0xFF, 0xD8, 0xFF, 0xE0)) + b"z" * 100 + bytes((0xFF, 0xD9))).decode()
+        pic = self.sc.save_picture(jpeg)["id"]
+        good = {"name": "Dolma", "sex": "f", "fit": {}, "tone": 3, "eye": "dkbrown", "brow": "combed", "hair": "black"}
+        self.assertEqual(self.sc.photo_sim(self.sc.save_photo_sim(good)["id"])["photo"], "")   # (older ones, and not kept: none)
+        pid = self.sc.save_photo_sim(dict(good, photo=pic))["id"]
+        self.assertEqual(self.sc.photo_sim(pid)["photo"], pic)
+        path = os.path.join(self.sc.root, "pictures", pic + ".jpg")
+        os.utime(path, (1, 1))
+        self.sc.clear("pictures")
+        self.assertTrue(os.path.isfile(path), "a photo Sim's kept photo was cleared")
+        for bad in ("../x", "0123", 7):
+            with self.subTest(bad=bad):
+                with self.assertRaises(studio.Bad):
+                    self.sc.save_photo_sim(dict(good, photo=bad))
+
     def test_photo_fit_finds_the_sliders(self):
         # a made-up face basis: three sliders' point moves; the fit gets back the amounts that made a face's moves,
         # each held within -1..1; sliders that aren't fitted (fat) are left out

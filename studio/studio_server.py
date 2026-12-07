@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.48"
+VERSION = "0.49"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2223,6 +2223,11 @@ class Scenes:
             path = os.path.join(folder, pid + ".jpg")
             if not os.path.isfile(path):
                 safefile.write_bytes(path, raw)
+            else:
+                try:
+                    os.utime(path)   # (0.49: sent again: as new, so tidying doesn't take it as long unused)
+                except OSError:
+                    pass
             self._prune_pictures(folder, pid)
         return {"id": pid}
 
@@ -2702,6 +2707,7 @@ WHATS_NEW = [
     ["0.47", ["Music for the whole scene: the game's music or your own, under everyone's sounds, with its own volume. It's in the Scene settings when nothing is selected.",
               "The video a movement was copied from is kept with the scene, so it plays beside the Sim again next time."]],
     ["0.48", ["A Sim from a photo can have the hairstyle closest to the photo's: Find the closest to the photo compares every installed hairstyle, your Downloads' too, and offers the five nearest."]],
+    ["0.49", ["A photo Sim can keep their photo (off unless you tick it), so later you can change them from it: fit the face again or look for the closest hairstyle."]],
 ]
 
 
@@ -2721,7 +2727,7 @@ NOT_FITTED = ("uumodfat", "uumodteethonly", "uumodeyelashbigsmall", "uumodpincho
 
 def _photo_spec(v):
     """A photo Sim as the page sends it: {name, sex, fit {slider: -1..1}, tone 1-4, eye, brow, hair}."""
-    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "style", "sname", "made", "id"), "photo Sim")
+    v = _dict(v, ("name", "sex", "fit", "tone", "eye", "brow", "hair", "style", "sname", "photo", "pick", "strength", "made", "id"), "photo Sim")
     fit = v.get("fit") or {}
     if not isinstance(fit, dict) or len(fit) > 80 or any(not isinstance(k, str) or not re.fullmatch(SLIDER, k) for k in fit):
         raise Bad("that photo Sim's face isn't what the Studio writes")
@@ -2731,7 +2737,9 @@ def _photo_spec(v):
     name = re.sub(r"[\x00-\x1f\x7f]+", " ", v.get("name") if isinstance(v.get("name"), str) else "").strip()[:60]
     return {"name": name or "A photo Sim", "sex": v["sex"], "fit": {k: round(_num(x, -1, 1), 4) for k, x in fit.items()},
             "tone": v["tone"], "eye": v["eye"], "brow": v["brow"], "hair": v["hair"],
-            "style": _text(v.get("style"), 17, WEAR_KEY), "sname": _text(v.get("sname"), 120)}   # (0.48: a hairstyle of the game's or Downloads', by its key)
+            "style": _text(v.get("style"), 17, WEAR_KEY), "sname": _text(v.get("sname"), 120),   # (0.48: a hairstyle of the game's or Downloads', by its key)
+            "photo": _text(v.get("photo"), 16, r"[0-9a-f]{16}"),   # (0.49: the photo, only if the player chose to keep it: a picture in studio/pictures)
+            "pick": int(_num(v.get("pick", 0), 0, 9)), "strength": _num(v.get("strength", 1.5), 0.5, 2)}   # (0.49: which face in it, and how closely it was followed)
 
 
 def _photo_names(spec, age):

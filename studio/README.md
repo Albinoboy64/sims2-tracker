@@ -16,6 +16,14 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.49** (from the plan: photo Sims, "Keep the photo", off by default): once a photo is chosen, A Sim from a photo
+  shows Keep the photo with them. Ticked, Save sends the photo (as the dialog holds it, 1280 pixels at most, as a
+  JPEG) to Studio's pictures (`<data>\studio\pictures`, never the game) and the photo Sim names it (`photo`); tidying
+  and Clear leave it while they do. Changing them later shows the photo again and finds its face, so How closely to
+  follow the photo and Find the closest to the photo work as when they were made, on the same face of the photo and at the
+  same closeness (`pick`, `strength`); their saved settings stay until changed. Unticked, the photo Sim no longer names it and it's tidied away with other loose pictures. Shared code
+  unchanged.
+
 - **0.48** (from the plan: photo Sims, closest looks): **the closest hairstyle to the photo.** A Sim from a photo has
   Hairstyle (The game's choice, or one chosen) and Find the closest to the photo. MediaPipe's multiclass selfie
   segmenter (16 MB, Apache 2.0, vendored and pinned as the other models: `selfie_multiclass_256x256.tflite`) finds
@@ -819,7 +827,7 @@ once they exist.
 - A Sim from a photo: a likeness in the game's own sliders, not a portrait (see 0.16); one front photo only (no
   side photo yet); glasses, beards and make-up aren't read. The closest hairstyle (0.48) goes by outline only and is
   looked for among adult styles; clothes aren't matched yet. An elder's face is drawn on the adult head with elder
-  skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game.
+  skin, as for Sims without stored shapes. Photo Sims are only in the Studio: nothing is written to the game. The photo is kept only when asked (0.49).
 - Movement from a video: depth comes from one camera, so a limb pointing straight at it can still be placed a little
   short or on the wrong side (the capture helper is the fix). Someone half out of the picture at the edge is followed
   about half the time (0.35). A close-up from behind with the legs out of view isn't tested (no clip of one yet). A

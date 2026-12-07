@@ -458,7 +458,8 @@
       await until(() => q("#scAddPhoto"), "A Sim from a photo in Add a Sim");
       q("#scAddPhoto").click();
       await until(() => q("#scPhFile") && q("#scPhSex"), "Choose a photo and Sex");
-      ok(/isn.t kept/.test(q("#scDialog").textContent), "says the photo isn't kept");
+      ok(/Unless you keep it/.test(q("#scDialog").textContent), "says the photo isn't kept unless asked");
+      ok(q("#scPhKeepRow").hidden && !q("#scPhKeep").checked, "Keep the photo: off, and shown once there's a photo");   // (0.49)
       eq([StudioScene.sliderLabel("uumodnosesmallbig"), StudioScene.sliderLabel("uumodchkbonesupdown"), StudioScene.sliderLabel("uumodmouthlipthickthinu")],
          ["Nose small big", "Cheekbones up down", "Mouth lip thick thin upper"], "slider names in words");
       // points turned, moved and made bigger are laid back where they were
