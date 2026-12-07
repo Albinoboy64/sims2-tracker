@@ -16,6 +16,16 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.38** (more poses and moves, from the plan):
+  - **For two teens or older,** beside face3d's own list: the photo booth's twelve poses (normal, goofy and romantic,
+    four each; standing, as the booth's bench isn't drawn) and Play in bed (the playful cuddle, laid over relaxing in
+    bed as face3d lays its bed pairs: `KID_BASES`).
+  - **Held hands:** halves that hold the other Sim only by the game's second hand targets now reach them in every
+    Studio pair, not only the carries (`_with_first_targets`): a romantic booth pose's arm goes round the other Sim
+    instead of out to the side. That also reaches the children's slow dance, pillow fight (the pillow kept in their
+    own right hand, as face3d does for adults) and dance on their feet.
+  - **On furniture:** Bouncing on it and Lounging with the remote on a sofa, Laughing at TV in bed.
+
 - **0.37** (the rest of children and pets):
   - **Carrying a toddler:** Carry them, Snuggle and Toss in the air are back, now held properly. Both halves of the
     game's carries key their hands only as second targets on the other Sim, and the toddler's half stands on the

@@ -1177,13 +1177,21 @@
     }
     const x = ageCode(a), y = ageCode(b);
     if (x === undefined || y === undefined) return [];
-    if (x >= 2 && y >= 2) return null;
+    if (x >= 2 && y >= 2) return null;   // (two teens or older: face3d's list, with Studio's few beside it: extraPairsFor)
     if (S.kidPairs === false) return [];   // (couldn't be had: said once, asked again when Scene opens again)
     if (!S.kidPairs) { loadKidPairs(); return []; }
     const kind = kidKind(x, y) || kidKind(y, x), swap = !kidKind(x, y);
     return S.kidPairs.filter(p => p[2] === kind).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap}]);
   }
-  const pairsFor = (a, b) => kidPairsFor(a, b) || (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) ? [] : a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
+  // (0.38) two teens or older: Studio's own few (the photo booth's poses, playing in bed) beside face3d's list
+  function extraPairsFor(a, b) {
+    if (!a?.sim || !b?.sim || isPet(a) || isPet(b) || !(ageCode(a) >= 2 && ageCode(b) >= 2)) return [];
+    if (S.kidPairs === false) return [];
+    if (!S.kidPairs) { loadKidPairs(); return []; }
+    return S.kidPairs.filter(p => p[2] === "a2a" && (!["sofa", "bed"].includes(p[3]) || pieceFor(p[3]))).map(([k, lab, , d]) => [k, lab, d, "ab", {kid: true, swap: false}]);
+  }
+  const pairsFor = (a, b) => kidPairsFor(a, b) || [...adultPairsFor(a, b), ...extraPairsFor(a, b)];
+  const adultPairsFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) ? [] : a?.stage?.pairs || []).filter(([k, , d, r]) => r.includes("a") && (typeof d !== "string" || !["sofa", "bed"].includes(d) || pieceFor(d))
     && (b?.stage?.pairs || []).some(p => p[0] === k && p[3].includes("b")));
   const couplesFor = (a, b) => (a?.rec?.age || b?.rec?.age || isKid(a) || isKid(b) || hoodOf(a?.rec) !== hoodOf(b?.rec) ? [] : a?.stage?.couples || []).filter(([k, , r]) => r.includes("a") && (b?.stage?.couples || []).some(p => p[0] === k && p[2].includes("b")));
   const frameReader = anim => {   // face3d.anim_frames: every bone's place in the room, anim.fps frames a second
@@ -5290,7 +5298,7 @@
             + `<div class="sc-tools"><button type="button" class="btn small primary" id="scPlay"${S.scene.pair && !busyAny ? "" : " disabled"}>${playing ? "Play again" : "Play"}</button>`
             + `<button type="button" class="btn small" id="scStop"${playing ? "" : " disabled"}>Stop</button>`
             + (pairs[0][4]?.pet || (pairs[0][4]?.kid && ageCode(A) !== ageCode(B) && !(ageCode(A) >= 2 && ageCode(B) >= 2)) ? "" : `<button type="button" class="btn small" id="scSwap" title="${esc(who(j))} leads instead"${busyAny ? " disabled" : ""}>Swap roles</button>`) + `</div>`
-          : `<p class="hint">${isPet(A) && isPet(B) ? "Interactions between two pets aren't in Studio yet." : S.kidPairsErr && kidPairsFor(A, B) !== null ? esc(S.kidPairsErr) : "No interactions for these two yet."}</p>`)
+          : `<p class="hint">${isPet(A) && isPet(B) ? "Interactions between two pets aren't in Studio yet." : S.kidPairsErr && S.kidPairs === false ? esc(S.kidPairsErr) : "No interactions for these two yet."}</p>`)
           + (couples.length ? field("Couple pose", `<select id="scCouple"${busyAny || playing ? " disabled" : ""}><option value="">None</option>`
             + couples.map(([k, t]) => `<option value="${k}"${k === S.scene.couple && simRec(i).stance === `c-${k}-a` ? " selected" : ""}>${esc(t)}</option>`).join("") + `</select>`) : "")
           // (0.22) their possible child, whichever neighbourhoods they're from (the same roll Babies makes)

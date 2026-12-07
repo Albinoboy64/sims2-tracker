@@ -25,7 +25,7 @@ import time
 
 import safefile
 
-VERSION = "0.37"
+VERSION = "0.38"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -474,6 +474,9 @@ USES = [("u-crossleg", "Sitting, legs crossed", "sit", ["{a}2o-chairliving-idle-
         ("u-bedtv", "Watching TV in bed", "bed", ["{a}2o-bed-relax-tv-loopneutral"], ("belly", "belly")),
         ("u-bedmusic", "Listening to music in bed", "bed", ["{a}2o-bed-relax-listenmusic-headbob"], ("head", "belly")),
         ("u-sleepside", "Asleep on their side", "bed", ["{a}2o-bed-sleep-side-loop"], ("belly", "belly")),
+        ("u-bounce", "Bouncing on it", "sit", ["{a}2o-sofa-playful-bounce-loop1"], ("lap", "lap")),
+        ("u-remote", "Lounging with the remote", "sit", ["{a}2o-sofa-lounge-idle-loopremoteuse"], ("head", "belly")),
+        ("u-bedlaugh", "Laughing at TV in bed", "bed", ["{a}2o-bed-relax-tv-looplaugh"], ("belly", "belly")),
         ("u-warmhands", "Warming hands by the fire", "", ["{a}2o-fireplace-warmhands"], ("together", "together"))]
 USE_KEYS = [k for k, *_ in USES]
 # Each use is placed where the game's plain pose for that piece puts the Sim (the photo studio's seat and bed spots
@@ -842,6 +845,22 @@ KID_PAIRS = [("joke", "Tell a joke", "a2c", 0.7, "a2c-insidejoke-accept-teller",
              ("peekaboo", "Peekaboo", "c2p", 0.7, "c2p-peekaboo-loop1", "p2c-peekaboo-loop1"),
              ("tickle", "Tickle", "c2p", 0.45, "c2p-soc-play-tickle-accept", "p2c-soc-play-tickle-ticklee-accept"),
              ("talk", "Talk", "c2p", 0.6, "c2p-soc-sit-talk", "p2c-soc-sit-talk"),
+             # (0.38) two teens or older, beside face3d's own list: the photo booth's poses for two (made in one space,
+             # as the booth's bench seats them side by side) and the playful bed cuddle, laid over relaxing in bed as
+             # face3d lays its bed pairs
+             ("boothn1", "Photo booth, normal 1", "a2a", "shared", "a2a-photobooth-pose-normal-01-sima", "a2a-photobooth-pose-normal-01-simb"),
+             ("boothn2", "Photo booth, normal 2", "a2a", "shared", "a2a-photobooth-pose-normal-02-sima", "a2a-photobooth-pose-normal-02-simb"),
+             ("boothn3", "Photo booth, normal 3", "a2a", "shared", "a2a-photobooth-pose-normal-03-sima", "a2a-photobooth-pose-normal-03-simb"),
+             ("boothn4", "Photo booth, normal 4", "a2a", "shared", "a2a-photobooth-pose-normal-04-sima", "a2a-photobooth-pose-normal-04-simb"),
+             ("boothg1", "Photo booth, goofy 1", "a2a", "shared", "a2a-photobooth-pose-goofy-01-sima", "a2a-photobooth-pose-goofy-01-simb"),
+             ("boothg2", "Photo booth, goofy 2", "a2a", "shared", "a2a-photobooth-pose-goofy-02-sima", "a2a-photobooth-pose-goofy-02-simb"),
+             ("boothg3", "Photo booth, goofy 3", "a2a", "shared", "a2a-photobooth-pose-goofy-03-sima", "a2a-photobooth-pose-goofy-03-simb"),
+             ("boothg4", "Photo booth, goofy 4", "a2a", "shared", "a2a-photobooth-pose-goofy-04-sima", "a2a-photobooth-pose-goofy-04-simb"),
+             ("boothr1", "Photo booth, romantic 1", "a2a", "shared", "a2a-photobooth-pose-romantic-01-sima", "a2a-photobooth-pose-romantic-01-simb"),
+             ("boothr2", "Photo booth, romantic 2", "a2a", "shared", "a2a-photobooth-pose-romantic-02-sima", "a2a-photobooth-pose-romantic-02-simb"),
+             ("boothr3", "Photo booth, romantic 3", "a2a", "shared", "a2a-photobooth-pose-romantic-03-sima", "a2a-photobooth-pose-romantic-03-simb"),
+             ("boothr4", "Photo booth, romantic 4", "a2a", "shared", "a2a-photobooth-pose-romantic-04-sima", "a2a-photobooth-pose-romantic-04-simb"),
+             ("bedplay", "Play in bed", "a2a", "bed", "a2a-bed-cuddler-playin-loop1", "a2a-bed-cuddlee-playin-loop1"),
              ("hug", "Hug", "p2p", 0.32, "p2p-toddlerhug-accepter", "p2p-toddlerhug-acceptee")]
 CARRY_LIFT = 0.05   # (a carried toddler's hips this far above the carrier's, in metres)
 # Where each held hand hangs (pair_frames' attach_to): the game's own "...target_surface" bones, the places on a body
@@ -851,8 +870,10 @@ CARRY_LIFT = 0.05   # (a carried toddler's hips this far above the carrier's, in
 _CARRY_HOLD = {"a": {"l": ("l_hiptarget_surface",), "r": ("backtarget_surface", "r_hiptarget_surface", "l_shouldertarget_surface")},
                "b": {"l": ("r_shouldertarget_surface",), "r": ("backtarget_surface", "r_shouldertarget_surface")}}
 KID_ATTACH = {"carry": _CARRY_HOLD, "snuggle": _CARRY_HOLD,
-              "tossup": {"a": {"l": ("l_hiptarget_surface",), "r": ("r_hiptarget_surface",)}}}
-KID_KINDS = {"a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,))}
+              "tossup": {"a": {"l": ("l_hiptarget_surface",), "r": ("r_hiptarget_surface",)}},
+              "pillow": {"a": ("own:r_hand",), "b": ("own:r_hand",)}}   # (0.38: the pillow in their own right hand, as face3d.PAIR_ATTACH)
+KID_BASES = {"bedplay": "a2o-bed-relax-loop-breathe"}   # (0.38: the pose a pair is laid over, as face3d.PAIR_BASES)
+KID_KINDS = {"a2a": ((2, 3, 4), (2, 3, 4)), "a2c": ((2, 3, 4), (1,)), "c2c": ((1,), (1,)), "a2p": ((2, 3, 4), (0,)), "c2p": ((1,), (0,)), "p2p": ((0,), (0,))}
 KID_PAIRS_FORMAT = 1
 # (0.37) A teen or older with a pet: the game's halves by the pet's skeleton letter (face3d.pet_letter: d large dog,
 # l small dog, f cat, w puppy, k kitten), "{p}" in the names; the Sim leads. dist as KID_PAIRS, set by eye.
@@ -902,7 +923,7 @@ _KID_LOCK = threading.Lock()
 
 def _pair_names():
     """Every animation KID_PAIRS and PET_PAIRS name (the pets' for each letter they're for)."""
-    return [n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]]
+    return [n for p in KID_PAIRS for n in p[4:6]] + [t.format(p=x) for p in PET_PAIRS for x in p[2] for t in p[4:6]] + list(KID_BASES.values())
 
 
 def _kid_pair(planner, entry, ck):
@@ -928,8 +949,14 @@ def _pair_of(planner, key, specs, dist, touch=None):
             return None
         halves.append([sk, an, k])
     k = (halves[0][2] + halves[1][2]) / 2
+    base = None
+    if key in KID_BASES and isinstance(specs[0][0], int):   # (0.38: laid over its pose, the rest of the body from it)
+        loc = files.get(KID_BASES[key] + "_anim")
+        if not loc:
+            return None
+        base = face3d.read_anim(face3d.read_res(*loc))
     for h in halves:
-        h[1] = face3d.scaled_pair_anim(h[1], k, h[2])
+        h[1] = face3d.over_base(face3d.scaled_pair_anim(h[1], k, h[2]), face3d.scaled_pair_anim(base, k, h[2]) if base else None)
     carried = dist == "carried"
     dist = dist * k if isinstance(dist, (int, float)) else dist
     if touch and isinstance(dist, (int, float)):
@@ -941,10 +968,11 @@ def _pair_of(planner, key, specs, dist, touch=None):
         if "pelvis" not in WA or "pelvis" not in WB:
             return None
         halves[1][1] = _lifted(halves[1][1], WA["pelvis"][1][2] - WB["pelvis"][1][2] + CARRY_LIFT, halves[1][0])
+        dist = "shared"
+    if all(isinstance(a, int) for a, _ in specs):   # (0.38: every Sims' half that holds the other only by second targets; pets as they were)
         for h in halves:
             h[1] = _with_first_targets(h[1])
-        dist = "shared"
-    return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=KID_ATTACH.get(key) if carried else None)
+    return face3d.pair_frames(halves[0][0], halves[0][1], halves[1][0], halves[1][1], dist, attach_to=KID_ATTACH.get(key))
 
 
 def pet_pair(planner, key, age_a, sex_a, letter):
@@ -988,9 +1016,9 @@ def _with_first_targets(anim):
     bones, ik = dict(anim["bones"]), dict(anim["ik"])
     for side in "lr":
         w1 = side + "_handcontrol1_a"
-        if side + "_handcontrol1" in bones and w1 in ik:
-            bones.setdefault(side + "_handcontrol0", {"pos": [[(0, 0.0)], [(0, 0.0)], [(0, 0.0)]]})
-            ik[side + "_handcontrol0_a"] = ik[w1]   # (held exactly when the second is: let go, the arm keeps its own keys)
+        if side + "_handcontrol1" in bones and w1 in ik and side + "_handcontrol0" not in bones and side + "_handcontrol0_a" not in ik:
+            bones[side + "_handcontrol0"] = {"pos": [[(0, 0.0)], [(0, 0.0)], [(0, 0.0)]]}
+            ik[side + "_handcontrol0_a"] = ik[w1]   # (only where the hand has no first target of its own: theirs stand)   # (held exactly when the second is: let go, the arm keeps its own keys)
     return dict(anim, bones=bones, ik=ik)
 
 
@@ -2229,6 +2257,9 @@ WHATS_NEW = [
     ["0.37", ["Carry a toddler, snuggle them or toss them in the air, the game's own way.",
               "Interactions with pets: praise, scold, yell at, rub their belly, play rough, play dead.",
               "Possible children from Babies sit and lie on furniture too."]],
+    ["0.38", ["The photo booth's twelve poses for two, and playing in bed, as interactions.",
+              "On furniture: bouncing on the sofa, lounging with the remote, laughing at TV in bed.",
+              "Held hands in more interactions reach the other Sim, as in the slow dance and the photo booth."]],
 ]
 
 

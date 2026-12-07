@@ -993,19 +993,20 @@ class StudioRoutes(TempCase):
     def test_childrens_interactions(self):
         """(0.36) the interactions with children and toddlers: the table is the game's own halves for each pair of
         ages, the list goes to the page, and the route takes only ages, sexes and a key it has for those ages."""
-        kinds = {"a2c": ("a2c-", "c2a-"), "c2c": ("c2c-", "c2c-"), "a2p": ("a2p-", "p2a-"), "c2p": ("c2p-", "p2c-"), "p2p": ("p2p-", "p2p-")}
+        kinds = {"a2a": ("a2a-", "a2a-"), "a2c": ("a2c-", "c2a-"), "c2c": ("c2c-", "c2c-"), "a2p": ("a2p-", "p2a-"), "c2p": ("c2p-", "p2c-"), "p2p": ("p2p-", "p2p-")}
         seen = set()
         for key, label, kind, dist, a, b in studio.KID_PAIRS:
             with self.subTest(key=key, kind=kind):
                 self.assertNotIn((key, kind), seen)
                 seen.add((key, kind))
                 self.assertTrue(a.startswith(kinds[kind][0]) and b.startswith(kinds[kind][1]), (a, b))
-                self.assertTrue(dist in ("shared", "carried") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
+                self.assertTrue(dist in ("shared", "carried", "bed", "sofa") or (isinstance(dist, (int, float)) and 0 < dist < 1.5), dist)
                 self.assertTrue(label[:1].isupper() and len(label.split()) <= 5 and "!" not in label, label)
         self.assertEqual(studio.kid_kind(3, 1), "a2c")
         self.assertEqual(studio.kid_kind(1, 3), None)   # (the older one leads: the page swaps them)
         self.assertEqual(studio.kid_kind(0, 0), "p2p")
-        self.assertEqual(studio.kid_kind(3, 3), None)   # (two teens or older have face3d's own)
+        self.assertEqual(studio.kid_kind(3, 3), "a2a")   # (0.38: two teens or older: Studio's few beside face3d's own)
+        self.assertTrue(set(studio.KID_BASES) <= {p[0] for p in studio.KID_PAIRS})
         code, r = self.req("GET", "/api/studio/kidpairs.json")
         self.assertEqual(code, 200)
         self.assertEqual(len(r["pairs"]), len(studio.KID_PAIRS))
@@ -1021,6 +1022,7 @@ class StudioRoutes(TempCase):
             if dist == "carried":
                 self.assertIn(key, studio.KID_ATTACH)
                 self.assertTrue(all("target_surface" in bone for who in studio.KID_ATTACH[key].values() for bones in who.values() for bone in bones))
+        self.assertTrue(set(studio.KID_ATTACH) <= {p[0] for p in studio.KID_PAIRS})
         # (0.37) a teen or older with a pet: the halves for each pet letter, and the route takes only a letter it has
         seen = set()
         for key, label, pets, dist, a, b in studio.PET_PAIRS:
@@ -1037,6 +1039,17 @@ class StudioRoutes(TempCase):
             with self.subTest(q=q):
                 self.assertEqual(self.req("GET", "/api/studio/kidpair.json?" + q)[0], 400)
         self.assertIn("error", self.req("GET", "/api/studio/kidpair.json?pair=praise&aa=3&sa=f&pet=d")[1])
+
+    def test_first_hand_targets_fill_only_what_is_missing(self):
+        """(0.38) a half held only by second targets gets a first one with the same weight; one with its own keeps it."""
+        k = lambda v: [[(0, v)], [(0, v)], [(0, v)]]   # noqa: E731
+        held_only = {"bones": {"l_handcontrol1": {"pos": k(0.1)}}, "ik": {"l_handcontrol1_a": [(0, 1.0)]}}
+        got = studio._with_first_targets(held_only)
+        self.assertIn("l_handcontrol0", got["bones"])
+        self.assertEqual(got["ik"]["l_handcontrol0_a"], [(0, 1.0)])
+        own = {"bones": {"r_handcontrol0": {"pos": k(0.2)}, "r_handcontrol1": {"pos": k(0.1)}}, "ik": {"r_handcontrol0_a": [(0, 1.0)], "r_handcontrol1_a": [(0, 0.0)]}}
+        self.assertEqual(studio._with_first_targets(own), own)
+        self.assertNotIn("r_handcontrol0", studio._with_first_targets(held_only)["bones"])
 
     def test_background_pictures(self):
         soi, eoi = bytes((0xFF, 0xD8, 0xFF, 0xE0)), bytes((0xFF, 0xD9))
