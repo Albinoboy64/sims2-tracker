@@ -130,6 +130,10 @@ window.StudioBench = (() => {
       const hgt = (Math.max(...ys) - Math.min(...ys)) * v.videoHeight * 1.25, wid = hgt / 2;
       g.drawImage(v, (Math.min(...xs) + Math.max(...xs)) / 2 * v.videoWidth - wid / 2, (Math.min(...ys) + Math.max(...ys)) / 2 * v.videoHeight - hgt / 2, wid, hgt, x0, y0 + 12, cw, ch);
       const rng = document.querySelector("#scTimeAt");   // (found each time: moving the time draws the bar again)
+      // (0.58: the scene's timeline is only 4 s long unless something lengthened it, and the slider stops at its end:
+      // every later moment showed the 4 s pose. The timeline made long enough, and the slider with it.)
+      if (S.scene.timeline && S.scene.timeline.len < t + 1) S.scene.timeline.len = 60;
+      if (+rng.max < t + 1) rng.max = "60";
       rng.value = t; rng.dispatchEvent(new Event("input", {bubbles: true}));   // (drawn at once: the view keeps its picture)
       const sH = scv.height * 0.9, sW = sH / 2;
       g.drawImage(scv, scv.width / 2 - sW / 2, scv.height * 0.05, sW, sH, x0 + cw, y0 + 12, cw, ch);
@@ -272,7 +276,8 @@ window.StudioBench = (() => {
     out.fix = StudioScene.fixMetrics(a, m); out.wobble = wobble(m);
     const span = arr => arr ? Math.round(Math.max(...arr) - Math.min(...arr)) : 0;
     out.travel = {x: span(m.x), y: span(m.y), turn: span(m.turn)};   // (how far they went across, nearer or further (mm), and turned (mrad))
-    out.secs = {track: bench.secTrack, detail: bench.secDetail, retarget: bench.secRetarget};
+    out.secs = {track: bench.secTrack, second: bench.secSecond, detail: bench.secDetail, retarget: bench.secRetarget};
+    out.second = bench.second;   // (0.58: what the second look found and did)
     // every frame: the Sim's joints (its own space: x to its right, y to its front, z up; the camera in front of its
     // place, as the copy faces them) and the pose model's own points for the same joints (0 to 1 across the picture)
     out.sim = []; out.ours = []; out.facing = [];

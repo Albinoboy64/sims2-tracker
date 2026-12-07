@@ -411,6 +411,19 @@
       back.cuts = new Set([10]);
       const mb = StudioScene.motionFrom({sk, start0: sk}, back, true, false);
       ok(Math.abs(mb.turn[10] - mb.turn[9] - 283) < 5, "from nearly facing away to nearly facing away the other side: the short way round (" + (mb.turn[10] - mb.turn[9]) + ")");
+      // (0.58) the frames the second look looks at again: a body collapsed in the picture, an arm too long, a wrist that
+      // leaps out and straight back, and a short gap where no one was found; a fast steady arm swing isn't one
+      const img = (f, edit) => { const P = J.map(([x, y]) => [0.5 + x * 0.3 + 0.001 * f, 0.5 + y * 0.3]); edit?.(P); return {img: P, w: person(0)}; };
+      const fr = Array.from({length: 30}, (_, f) => f === 25 ? null : img(f, P => {
+        if (f === 10) for (const q of P) { q[0] = 0.5 + (q[0] - 0.5) * 0.3; q[1] = 0.5 + (q[1] - 0.5) * 0.3; }
+        if (f === 15) { P[15][1] = P[13][1] + 0.4; }   // (forearm about three times as long)
+        if (f === 20) for (const i of [12, 14, 16]) P[i][0] += 0.15;   // (the right arm out and straight back, its lengths unchanged)
+        if (f >= 3 && f <= 6) { P[15][0] += 0.03 * (f - 3); P[13][0] += 0.015 * (f - 3); }   // (a steady swing)
+      }));
+      const sf = StudioScene.suspectFrames({f: fr, cuts: new Set()}, 1000, 1000);
+      eq(sf.todo.map(f => [f, sf.why[f]]), [[10, "collapsed"], [15, "limb"], [20, "leap"], [25, "gap"]], "collapsed, too long, a leap and a gap; not the steady swing");
+      const zoomed = Array.from({length: 30}, (_, f) => img(f, P => { if (f >= 15) for (const q of P) { q[0] = 0.5 + (q[0] - 0.5) * 2.2; q[1] = 0.5 + (q[1] - 0.5) * 2.2; } }));   // (a cut to a close-up)
+      eq(StudioScene.suspectFrames({f: zoomed, cuts: new Set([15])}, 1000, 1000).todo, [], "a close-up after a cut isn't a body too big: sizes go shot by shot");
       const walk = Array.from({length: 20}, () => person(0));
       walk.cuts = new Set(); walk.root = Array.from({length: 20}, (_, f) => [0.015 * f, 2.5 + 0.03 * f]); walk.root.across = true;   // (a camera that moved: across the picture only)
       const w = StudioScene.motionFrom({sk, start0: sk}, walk, true, false);

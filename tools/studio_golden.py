@@ -41,9 +41,9 @@ def ffmpeg():
 
 
 def frames_of(video, start, n, fps, folder):
-    """The part's frames as the page reads them: from `start`, one every 1/fps seconds (each the source frame showing at
-    that moment, as a video element seeked there shows it: rounded down)."""
-    subprocess.run([ffmpeg(), "-loglevel", "error", "-y", "-ss", f"{start:.3f}", "-i", video, "-t", f"{n / fps + 0.5:.3f}", "-vf", f"fps={fps}:round=down",
+    """The part's frames as the page reads them: from `start`, one every 1/fps seconds, the nearest source frame (checked:
+    on Vroom Vroom the Sim lines up better with the nearest, 0.160 torso lengths, than with the one before, 0.170)."""
+    subprocess.run([ffmpeg(), "-loglevel", "error", "-y", "-ss", f"{start:.3f}", "-i", video, "-t", f"{n / fps + 0.5:.3f}", "-vf", f"fps={fps}:round=near",
                     "-frames:v", str(n), os.path.join(folder, "f%05d.jpg")], check=True)
     return [os.path.join(folder, f"f{k + 1:05d}.jpg") for k in range(n)]
 
@@ -194,6 +194,7 @@ def main():
                   f"- Photo: tone {run['photo']['tone']}, eyes {run['photo']['eye']}, hair {run['photo']['hair']}; style {run['photo']['style']}; clothes {run['photo']['outfit']}",
                   f"- Face: SFace {res['face_cosine']}, face gap {res['face_gap']}",
                   f"- Body: {body.get('checked', 0)} of {body['frames']} frames checked ({body.get('filled_checked', 0)} where the pose model had lost them, filled in: {body.get('filled_mean')}); Sim {body.get('sim_mean')} (median {body.get('sim_median')}, worst tenth {body.get('sim_p90')}); pose model alone {body.get('ours_mean')}; PCK {body.get('pck')}; person seen by the pose model in {round(100 * run.get('seen', 0))}% of frames",
+                  f"- Second look: {({k: v for k, v in (run.get('second') or {}).items() if k != 'frames'}) or 'none'}",
                   f"- Travel: across {run.get('travel', {}).get('x')} mm, nearer or further {run.get('travel', {}).get('y')} mm, turned {run.get('travel', {}).get('turn')} mrad",
                   f"- Facing against the person: {res['facing_mean']} rad; planted feet {run['fix'].get('slide', 0):.1f} cm/s; jitter {run['fix'].get('jitter', 0):.1f} mm; under the floor {run['fix'].get('under')} frames; tip {run['wobble'].get('tipMax')} deg; jerks {run['wobble'].get('jerksPerSec')}/s",
                   f"- Page report: joints {rep.get('err3')}, across the picture {rep.get('err2')}, slide {rep.get('slide')}, jitter {rep.get('jitter')}, through the body {rep.get('hits')}",

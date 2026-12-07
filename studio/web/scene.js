@@ -3644,7 +3644,7 @@
   // (0.19) thresholds of 0.3, as MediaPipe's own guidance suggests for small or unusual poses; the picture model for
   // close looks at a small person is a second one, in IMAGE mode
   // (0.27) how the analysis runs (the measuring harness switches these to compare)
-  const CAPTURE = {heavy: true, smooth: true, body: true, depth: true, anchor: true};
+  const CAPTURE = {heavy: true, smooth: true, body: true, depth: true, anchor: true, second: true, ease: true};   // (0.58: second, the second look; ease, lost limbs easing to a relaxed stance)
   const MAX_SCENE_MOTION = 400000;   // (numbers in all the Sims' copied movement: studio_server.py's MAX_SCENE_MOTION)
   // (0.27) heavy: MediaPipe's most accurate pose model, for each person's own close look (slower; the search for people
   // keeps the full one)
@@ -3878,18 +3878,23 @@
   // (0.35) the place looked at can be an upright box (sw by sh), not only a square: drawn in the middle of the square
   // crop with black either side, so a tall person's look isn't widened to take in the people beside them
   // (0.35: answers a promise; each look has its own small canvas, as several run at once)
-  async function lookClose(v, cx, cy, side, model, sh = side, lift = false) {
+  async function lookClose(v, cx, cy, side, model, sh = side, lift = false, flip = false) {
     const cv = document.createElement("canvas"); cv.width = cv.height = CROP;
     const W = v.videoWidth, H = v.videoHeight, sw = side, big = Math.max(sw, sh), x0 = cx - big / 2, y0 = cy - big / 2, g = cv.getContext("2d");
     g.fillStyle = "#000"; g.fillRect(0, 0, CROP, CROP);
     const k = CROP / big, ax = cx - sw / 2, ay = cy - sh / 2;
     if (lift) g.filter = "brightness(2.2) contrast(1.3)";   // (0.52: brightened: dark clothes on a dark background show up)
+    if (flip) { g.translate(CROP, 0); g.scale(-1, 1); }   // (0.58: the picture mirrored, its answer mirrored back: a second opinion on left and right)
     g.drawImage(v, ax, ay, sw, sh, (ax - x0) * k, (ay - y0) * k, sw * k, sh * k);
-    g.filter = "none";
+    g.setTransform(1, 0, 0, 1, 0, 0); g.filter = "none";
     const r = await model.detect(cv);
-    return (r.landmarks || []).map((L, j) => r.worldLandmarks?.[j] && {w: r.worldLandmarks[j].map(q => [q.x, q.y, q.z, q.visibility ?? 1]),
-      img: L.map(q => [(x0 + q.x * big) / W, (y0 + q.y * big) / H])}).filter(Boolean);
+    const back = arr => flip ? arr.map((_, i) => arr[MIRROR_PT[i]]) : arr;
+    return (r.landmarks || []).map((L, j) => r.worldLandmarks?.[j] && {w: back(r.worldLandmarks[j].map(q => [flip ? -q.x : q.x, q.y, q.z, q.visibility ?? 1])),
+      img: back(L.map(q => [(x0 + (flip ? 1 - q.x : q.x) * big) / W, (y0 + q.y * big) / H]))}).filter(Boolean);
   }
+  // (0.58) each of the pose model's 33 points and its other-side partner (left eye and right eye, and so on)
+  const MIRROR_PT = Array.from({length: 33}, (_, i) => i);
+  [[1, 4], [2, 5], [3, 6], [7, 8], [9, 10], [11, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22], [23, 24], [25, 26], [27, 28], [29, 30], [31, 32]].forEach(([a, b]) => { MIRROR_PT[a] = b; MIRROR_PT[b] = a; });
   const hipOf = p => [(p.img[23][0] + p.img[24][0]) / 2, (p.img[23][1] + p.img[24][1]) / 2];
   // (what they're wearing tells people apart when they're close together: the average colour of nine points on the
   // torso, between the shoulders and the hips, from a small copy of the frame)
@@ -4391,6 +4396,22 @@
         out[f][i] = [0, 1, 2].map(c => A[c] + (B[c] - A[c]) * Math.max(0, Math.min(1, w))).concat([Math.min(A[3], B[3])]);   // (0.29: as sure as the frames it's filled between)
       }
     }
+    // (0.58) lost for good in a shot (no frame of theirs after, or before): after half a second their arms and legs count
+    // as out of view, so the Sim eases back to a relaxed stance (motionFrom's limbs-out-of-view easing) instead of
+    // holding the last pose the model guessed, which was often a collapsed one (the Lindy hop clip lay back for 8 s)
+    const seenAt = new Array(n).fill(false);
+    for (let f = 0; f < n; f++) seenAt[f] = !!seen[f];
+    const HOLD = 8;   // (frames: about half a second)
+    for (let f = 0; f < n && CAPTURE.ease; f++) {
+      if (seenAt[f]) continue;
+      let a = f - 1, b = f + 1;
+      while (a >= 0 && !seenAt[a] && shot[a] === shot[f]) a--;
+      while (b < n && !seenAt[b] && shot[b] === shot[f]) b++;
+      const before = a >= 0 && seenAt[a] && shot[a] === shot[f], after = b < n && seenAt[b] && shot[b] === shot[f];
+      if (before && after) continue;   // (a gap with them on both sides: filled straight between, as before)
+      if (Math.min(before ? f - a : Infinity, after ? b - f : Infinity) <= HOLD) continue;
+      for (let i = 13; i < Math.min(npts, 33); i++) if (i <= 22 || i >= 25) out[f][i] = [...out[f][i].slice(0, 3), OUT_OF_VIEW];
+    }
     const res = out.map(pts => pts.map(v => v.slice(0, 3).concat([v[3]])));
     res.cuts = cuts;   // (for motionFrom: the turn and travel carry on across a cut rather than jumping with the camera)
     // (0.31) the path across the floor from the picture, when the camera stood still: smoothed over about a second
@@ -4739,6 +4760,126 @@
             look_y: c(0.7 * (g("eyeLookUpLeft") + g("eyeLookUpRight") - g("eyeLookDownLeft") - g("eyeLookDownRight")))};
   };
   const FACE_CHANNELS = ["l_brow", "r_brow", "l_eye", "r_eye", "l_ycorner", "r_ycorner", "zb_mouth", "zt_mouth", "l_cheekpuff", "r_cheekpuff", "l_scrunch", "r_scrunch", "look_x", "look_y"];
+  // (0.58) A second, harder look at the frames of a chosen person that can't be right, before their movement is made.
+  // Suspect (sizes taken shot by shot): the body collapsed, torso under 45% and the whole body under 60% of their
+  // usual size in the picture (the model lost them and guessed; a bow only shrinks the torso); an arm or leg longer
+  // than it can be (1.35 times its usual longest); a joint that leaps out and straight back (over 0.9 of a torso from
+  // both frames either side while those agree); and short gaps inside a shot where they weren't found (up to 1.5 s). Each is looked at again with the heavy model, on a
+  // square round where the frames either side put them: as it is, wider, brightened (dark clothes on a dark set),
+  // and mirrored (the model's own second opinion on left and right). The answer kept is the one closest to what the
+  // frames either side say (in torso lengths), if it's close enough; a suspect frame nothing explains is dropped,
+  // and filled from either side like a frame where they weren't seen. The Golden run measured this (README 0.58).
+  const LIMB2D = [[11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]];
+  const BODY12 = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+  // the frames that can't be right, and why ("collapsed", "limb", "leap", "gap"), with what the second look needs
+  // (W, H: the picture's size in pixels)
+  function suspectFrames(tr, W, H, step = 1 / MOTION_FPS) {
+    const n = tr.f.length, px = (p, i) => [p.img[i][0] * W, p.img[i][1] * H];
+    const shot = new Array(n).fill(0);
+    for (let f = 1; f < n; f++) shot[f] = shot[f - 1] + (tr.cuts?.has(f) ? 1 : 0);
+    const torso = p => { const a = px(p, 11), b = px(p, 12), c = px(p, 23), d = px(p, 24); return Math.hypot((a[0] + b[0] - c[0] - d[0]) / 2, (a[1] + b[1] - c[1] - d[1]) / 2); };
+    const med = arr => { const s2 = arr.filter(x => x > 0).sort((x, y) => x - y); return s2.length ? s2[s2.length >> 1] : 0; };
+    const T = tr.f.map(p => p?.img?.length === 33 ? torso(p) : 0);
+    if (!med(T)) return null;
+    const pct = (arr, q) => { const s2 = arr.filter(x => x > 0).sort((x, y) => x - y); return s2.length ? s2[Math.min(s2.length - 1, Math.floor(q * s2.length))] : 0; };
+    const limbLen = (p, a, b) => Math.hypot(px(p, a)[0] - px(p, b)[0], px(p, a)[1] - px(p, b)[1]);
+    const tall = p => { const ys = BODY12.map(i => p.img[i][1] * H), xs = BODY12.map(i => p.img[i][0] * W); return Math.max(Math.max(...ys) - Math.min(...ys), Math.max(...xs) - Math.min(...xs)); };
+    // (sizes shot by shot: a close-up and a wide shot of the same person differ several times over. A shot with too few
+    // frames of them to say takes the whole clip's.)
+    const sizes = frames => { const ps = frames.map(f => tr.f[f]).filter(p => p?.img?.length === 33);
+      return {T: med(ps.map(torso)), tall: med(ps.map(tall)), top: LIMB2D.map(([a, b]) => pct(ps.map(p => limbLen(p, a, b)), 0.9)), n: ps.length}; };
+    const all = sizes([...Array(n).keys()]), byShot = new Map();
+    for (let f = 0; f < n; f++) { if (!byShot.has(shot[f])) byShot.set(shot[f], []); byShot.get(shot[f]).push(f); }
+    const sz = new Map([...byShot].map(([k, fs]) => { const z = sizes(fs); return [k, z.n >= 6 && z.T ? z : all]; }));
+    const mT = f => sz.get(shot[f]).T;
+    const good = new Array(n).fill(false), why = new Array(n).fill("");
+    for (let f = 0; f < n; f++) {
+      const p = tr.f[f];
+      if (!p?.img || p.img.length !== 33) continue;
+      // (a bow or a crouch shrinks the torso, so collapsed means the whole body shrank too)
+      const z = sz.get(shot[f]), medT = z.T;
+      if (T[f] < 0.45 * medT && tall(p) < 0.6 * z.tall) { why[f] = "collapsed"; continue; }
+      if (LIMB2D.some(([a, b], j) => z.top[j] > 0 && limbLen(p, a, b) > 1.35 * z.top[j])) { why[f] = "limb"; continue; }
+      // (a leap: a joint far from both frames either side while they agree with each other: out and straight back, not
+      // a fast arm swinging through)
+      const q0 = tr.f[f - 1], q1 = tr.f[f + 1];
+      if (q0?.img?.length === 33 && q1?.img?.length === 33 && shot[f - 1] === shot[f] && shot[f + 1] === shot[f]
+          && BODY12.some(i => { const a = [q0.img[i][0] * W, q0.img[i][1] * H], b = [q1.img[i][0] * W, q1.img[i][1] * H], c = px(p, i);
+            return Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5 * medT && Math.min(Math.hypot(c[0] - a[0], c[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1])) > 0.9 * medT; })) { why[f] = "leap"; continue; }
+      good[f] = true;
+    }
+    const todo = [], dir = new Array(n).fill(0);
+    for (let f = 0; f < n; f++) {
+      if (why[f]) todo.push(f);
+      else if (!tr.f[f]) {   // (not found: a short gap inside the shot, with them found on both sides)
+        let a = f - 1, b = f + 1;
+        while (a >= 0 && !tr.f[a] && shot[a] === shot[f]) a--;
+        while (b < n && !tr.f[b] && shot[b] === shot[f]) b++;
+        const inA = a >= 0 && tr.f[a] && shot[a] === shot[f], inB = b < n && tr.f[b] && shot[b] === shot[f];
+        if (inA && inB && (b - a) * step <= 1.5) { why[f] = "gap"; todo.push(f); }
+        // (lost at the start or end of a shot: looked for up to 2 s from where they were last seen, frame by frame, so
+        // the Sim only eases to a relaxed stance if they've really gone)
+        else if ((inA && !inB && (f - a) * step <= 2) || (inB && !inA && (b - f) * step <= 2)) { why[f] = "tail"; dir[f] = inA ? 1 : -1; todo.push(f); }
+      }
+    }
+    return {todo, why, good, shot, mT, torso, px, dir};
+  }
+  async function secondLook(v, tr, from, step, job = {off: false}, tick = null) {
+    const n = tr.f.length, W = v.videoWidth, H = v.videoHeight, sf = suspectFrames(tr, W, H, step);
+    if (!sf) return {suspect: 0, fixed: 0, dropped: 0, found: 0};
+    const {todo, why, good, shot, mT, torso, dir} = sf;
+    // (where the frames either side put them: their 33 points straight between the nearest good frames in this shot)
+    const expect = f => {
+      let a = f - 1, b = f + 1;
+      while (a >= 0 && !(good[a] && shot[a] === shot[f])) a--;
+      while (b < n && !(good[b] && shot[b] === shot[f])) b++;
+      const A = a >= 0 ? tr.f[a] : null, B = b < n ? tr.f[b] : null;
+      if (!A && !B) return null;
+      if (!A || !B) return {img: (A || B).img, span: Math.abs(f - (A ? a : b)), one: true};
+      const w = (f - a) / (b - a);
+      return {img: A.img.map((q, i) => [q[0] + (B.img[i][0] - q[0]) * w, q[1] + (B.img[i][1] - q[1]) * w]), span: Math.min(f - a, b - f), one: false};
+    };
+    const gap = (p, E, f) => BODY12.reduce((t, i) => t + Math.hypot((p.img[i][0] - E.img[i][0]) * W, (p.img[i][1] - E.img[i][1]) * H), 0) / BODY12.length / mT(f);
+    const lost = f => why[f] === "gap" || why[f] === "tail";
+    const res = {suspect: todo.filter(f => !lost(f)).length, fixed: 0, dropped: 0, found: 0, gaps: todo.filter(lost).length, frames: []};
+    // (tails in order away from where they were last seen, so each frame found is the next one's guide; a tail stops at
+    // the first frame where they aren't found)
+    const order = [...todo.filter(f => why[f] !== "tail"), ...todo.filter(f => dir[f] === 1).sort((x, y) => x - y), ...todo.filter(f => dir[f] === -1).sort((x, y) => y - x)];
+    const stopped = new Set(), key = f => shot[f] + ":" + dir[f];
+    if (!todo.length) return res;
+    let fine = null;
+    try {
+      fine = await poseWorkers("IMAGE", 2, CAPTURE.heavy, 1).catch(() => poseModel("IMAGE", 2, false));
+      for (let q = 0; q < order.length; q++) {
+        if (job.off) return res;
+        while (document.hidden && !job.off) await new Promise(r => setTimeout(r, 400));
+        tick?.(q, order.length);
+        const f = order[q];
+        if (why[f] === "tail" && (stopped.has(key(f)) || !(tr.f[f - dir[f]] && shot[f - dir[f]] === shot[f]))) continue;   // (a tail goes one frame at a time from where they were)
+        const E = expect(f);
+        if (!E) { if (!lost(f)) { tr.f[f] = null; res.dropped++; } continue; }
+        await seekTo(v, from + f * step);
+        const medT = mT(f), hx = (E.img[23][0] + E.img[24][0]) / 2 * W, hy = (E.img[23][1] + E.img[24][1]) / 2 * H, side = 3.4 * medT;
+        const cands = [];
+        for (const [sd, lift, flip] of [[side, false, false], [side * 1.5, false, false], [side, true, false], [side, false, true]]) {
+          for (const c of await lookClose(v, hx, hy - 0.2 * medT, sd, fine, sd, lift, flip)) if (c.img.length === 33 && sanePose(c, W / H)) cands.push(c);
+        }
+        const keepAt = (why[f] === "gap" ? 0.25 : why[f] === "tail" ? 0.3 : E.one ? 0.45 : 0.35) + 0.03 * Math.min(E.span, 5);   // (further from good frames: a little more room; a gap, found from nothing, less)
+        const tE = torso({img: E.img});
+        let best = null, bd = Infinity;
+        for (const c of cands) { const d = gap(c, E, f), tc = torso(c); if (d < bd && tc >= 0.7 * tE && tc <= 1.4 * tE) { bd = d; best = c; } }   // (their own size there, not someone nearer or further away)
+        const was = tr.f[f] && !lost(f) ? gap(tr.f[f], E, f) : Infinity;
+        if (best && bd < keepAt && bd < was) {
+          tr.f[f] = {...(tr.f[f] || {}), ...best, again: why[f]};
+          if (why[f] === "tail") good[f] = true;   // (the next frame of the tail is guided by this one)
+          res[lost(f) ? "found" : "fixed"]++;
+        } else if (why[f] === "tail") stopped.add(key(f));
+        else if (!lost(f)) { tr.f[f] = null; res.dropped++; }
+        res.frames.push([f, why[f], best ? +bd.toFixed(3) : null]);
+      }
+    } finally { if (fine) try { fine.close(); } catch {} }
+    return res;
+  }
   async function detailPass(v, track, from, step, opts, job = {off: false}) {
     const W = v.videoWidth, H = v.videoHeight, cv = document.createElement("canvas"), out = [];
     cv.width = cv.height = 256;
@@ -4812,14 +4953,9 @@
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
     const step = 1 / MOTION_FPS, n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor(dur / step) + 1)), t0 = performance.now();
     const cutFrames = (opts.cuts || []).filter(c => c > from && c < from + dur).map(c => Math.ceil((c - from) / step - 1e-6));   // (0.29: cuts, in seconds into the video)
-    // (0.57: opts.pins [{t seconds into the part, x, y, who}]: clicks, placed as Pick who to follow places them, a click
-    // within 0.4 s after a cut on that shot's first frame)
-    const pins = (opts.pins || []).map(p => {
-      let k = Math.max(0, Math.min(n - 1, Math.round(p.t / step)));
-      const c = cutFrames.filter(c2 => c2 <= k && (k - c2) * step <= 0.4).pop();
-      if (c !== undefined) k = c;
-      return {who: p.who || 0, k, x: p.x, y: p.y};
-    });
+    // (0.57: opts.pins [{t seconds into the part, x, y, who}]: clicks, placed as Pick who to follow places them)
+    const pinK = t => { const x = t / step, k = Math.max(0, Math.min(n - 1, Math.round(x))); return cutFrames.includes(k) && x < k - 1e-6 ? k - 1 : k; };   // (a click before a cut stays in its own shot)
+    const pins = (opts.pins || []).map(p => ({who: p.who || 0, k: pinK(p.t), x: p.x, y: p.y}));
     const frames = await bodyPoints(v, from, n, step, {off: false, tick() {}}, cutFrames, !!opts.cuts, pins);
     const t1 = performance.now(), tracks = follow(frames);
     if (!tracks.length) throw new Error("no one was found");
@@ -4828,11 +4964,13 @@
     // click picks them; else the one seen longest)
     const off = p => { const L = opts.lead, im = p.f[Math.max(0, Math.min(n - 1, Math.round(L.t / step)))]?.img; return im ? Math.hypot((im[23][0] + im[24][0]) / 2 - L.x, (im[23][1] + im[24][1]) / 2 - L.y) : 9; };
     const lead = (pins.length && tracks.find(t => t.pick === Math.min(...pins.map(p => p.who)))) || (opts.lead ? tracks.slice().sort((x, y) => off(x) - off(y))[0] : tracks.slice().sort((x, y) => y.f.filter(Boolean).length - x.f.filter(Boolean).length)[0]);
-    const t1b = performance.now(), detail = opts.hands || opts.face ? await detailPass(v, lead, from, step, opts) : null, t1c = performance.now();
-    const m = motionFrom(a, cleanTrack(lead), true, false, false, detail, null, opts.style || ""), t2 = performance.now();
+    const looked = {...lead, f: lead.f.slice()};   // (0.58: on a copy, as the dialog does: track stays the pose model's own)
+    const t1a = performance.now(), second = opts.second === false || !CAPTURE.second ? null : await secondLook(v, looked, from, step);
+    const t1b = performance.now(), detail = opts.hands || opts.face ? await detailPass(v, looked, from, step, opts) : null, t1c = performance.now();
+    const m = motionFrom(a, cleanTrack(looked), true, false, false, detail, null, opts.style || ""), t2 = performance.now();
     v.removeAttribute("src"); v.load();
     return {report: m.report, people: tracks.length, seen: lead.f.filter(Boolean).length / n, frames: n,
-            secTrack: (t1 - t0) / 1000, secDetail: (t1c - t1b) / 1000, secRetarget: (t2 - t1c) / 1000, motion: m, track: lead, tracks, detail};
+            secTrack: (t1 - t0) / 1000, secSecond: (t1b - t1a) / 1000, secDetail: (t1c - t1b) / 1000, secRetarget: (t2 - t1c) / 1000, motion: m, track: lead, tracks, detail, second};
   }
   // (0.26) each Sim's last copy's accuracy (kept while the page is open, not saved with the scene)
   const MOTION_REPORTS = new Map();
@@ -5363,12 +5501,12 @@
           bgBtn.onclick = () => { job.bg = true; MV.bgJob = job; closeDialog(); toast("Still finding the people: a message will say when they're found."); };
         }
         let got;
-        const starts = [0, ...cutFrames], partPins = pins.filter(p => p.t >= f0 - 0.05 && p.t <= to + 0.05).map(p => {
-          let k = Math.max(0, Math.min(n - 1, Math.round((p.t - f0) / step)));
-          const s = starts.filter(c => c <= k).pop() ?? 0;
-          if ((k - s) * step <= 0.4) k = s;   // (0.52: clicked as the shot begins: from its first frame)
-          return {who: p.who, k, x: p.x, y: p.y};
-        });
+        // (0.58: each click on the frame it was made on. 0.52 moved a click made in a shot's first 0.4 s onto the shot's
+        // first frame, but that's often a dark or blurred frame with no one on it, and following already runs back from a
+        // click to the shot's start: on Vroom Vroom, keeping the click where it was put the Sim 0.159 torso lengths from a
+        // second body finder against 0.179 moved)
+        const pinK = t => { const x = (t - f0) / step, k = Math.max(0, Math.min(n - 1, Math.round(x))); return cutFrames.includes(k) && x < k - 1e-6 ? k - 1 : k; };   // (a click before a cut stays in its own shot)
+        const partPins = pins.filter(p => p.t >= f0 - 0.05 && p.t <= to + 0.05).map(p => ({who: p.who, k: pinK(p.t), x: p.x, y: p.y}));
         try { got = await bodyPoints(v, f0, n, step, job, cutFrames, cutsFound || cutSpans.some(([a, b]) => a <= f0 && b >= to), partPins); }
         catch (e) {
           console.warn("pose model:", e);
@@ -5682,6 +5820,25 @@
         const lightT = copyLight ? lightTrack(frames.light, n, frames.cuts) : null;   // (0.32)
         store.set("scMvHands", wantHands); store.set("scMvFace", wantFace); if (body.querySelector("#scMvGame")) store.set("scMvGame", game);
         const details = new Map();
+        // (0.58) a second, harder look at each chosen person's frames that can't be right, on a copy of their track (so
+        // using it again starts from what was found), before hands, the face and their movement
+        const use = new Map(picks.map(([k]) => [k, {...tracks[k], f: tracks[k].f.slice()}]));
+        if (!isPhoto && CAPTURE.second && picks.some(([k]) => !tracks[k].helper)) {
+          const ub = body.querySelector("#scMvUse"), prog = body.querySelector("#scMvProg"), vid = body.querySelector("#scMvVid");
+          if (ub) ub.disabled = true;
+          if (vid) { vid.pause(); vid.controls = false; }
+          const job = MV.job = {off: false};
+          try {
+            for (const [k] of picks) {
+              if (tracks[k].helper) continue;
+              const got = await secondLook(vid, use.get(k), from, step, job, (q, all) => { if (prog) prog.textContent = `Looking again at moments that can't be right: ${Math.round(100 * q / all)}%`; });
+              use.get(k).second = got;
+              if (job.off || !mine()) return;
+            }
+          } catch (e) { console.warn("second look:", e); }   // (it only improves what's there: without it, the movement is made as before)
+          finally { if (ub) ub.disabled = false; if (vid) vid.controls = true; if (prog) prog.textContent = ""; }
+          if (job.off || !mine()) return;
+        }
         if (wantHands || wantFace) {
           const ub = body.querySelector("#scMvUse"), prog = body.querySelector("#scMvProg"), vid = body.querySelector("#scMvVid, #scMvImg");
           if (ub) ub.disabled = true;
@@ -5689,14 +5846,14 @@
           if (vid && !isPhoto) { vid.pause(); vid.controls = false; }
           const job = MV.job = {off: false, tick: (k, all) => { if (prog) prog.textContent = `Looking closely at hands${wantFace ? " and faces" : ""}: ${Math.round(100 * k / all)}%`; }};
           try {
-            for (const [k] of picks) { const d = await detailPass(vid, tracks[k], from, step, {hands: wantHands, face: wantFace}, job); if (!d) return; details.set(k, d); }
+            for (const [k] of picks) { const d = await detailPass(vid, use.get(k), from, step, {hands: wantHands, face: wantFace}, job); if (!d) return; details.set(k, d); }
           } catch (e) {
             if (mine()) toast(`Couldn't look closely at the hands and face: ${(e.message || "the model didn't start").replace(/\.$/, "")}. Try again.`, true);
             return;   // (the dialog stays open, so it can be tried again or the boxes unticked)
           } finally { if (ub) ub.disabled = false; if (vid && !isPhoto) vid.controls = true; if (prog) prog.textContent = ""; }
           if (job.off || !mine()) return;
         }
-        const made = picks.map(([k, j]) => { const {report, ...mo} = motionFrom(act(j), cleanTrack(tracks[k]), feet, true, false, details.get(k) || null, null, game ? "game" : ""); return [j, {...mo, at: at0, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]; });   // (the report stays in the page, not in the scene)
+        const made = picks.map(([k, j]) => { const {report, ...mo} = motionFrom(act(j), cleanTrack(use.get(k)), feet, true, false, details.get(k) || null, null, game ? "game" : ""); return [j, {...mo, at: at0, name: `${name}, person ${k + 1}`.slice(0, 120), src: ""}]; });   // (the report stays in the page, not in the scene)
         // (0.28) the scene's limit on copied movement (as the tracker checks it when saving: MAX_SCENE_MOTION), checked
         // now rather than when the scene saves; fingers and the face make each copy bigger
         const size = mo => mo ? mo.q.length + (mo.face ? mo.face.v.length : 0) : 0, mine2 = new Set(made.map(([j]) => j));
@@ -5732,7 +5889,7 @@
         let camtrack = null;
         if (body.querySelector("#scMvCam")?.checked) {
           const orbit = !!body.querySelector("#scMvOrbit")?.value, leadPick = picks.find(([, j]) => j === i) || picks[0], leadM = made.find(([j]) => j === leadPick[1])[1];
-          camtrack = {...cameraFrom(tracks[leadPick[0]].f, MV.frames, leadM, orbit, at, act(leadPick[1])), name: name.slice(0, 120)};
+          camtrack = {...cameraFrom(use.get(leadPick[0]).f, MV.frames, leadM, orbit, at, act(leadPick[1])), name: name.slice(0, 120)};
           if (orbit) {   // (the camera goes round them: travel is left out, as it was added up in the turned frame)
             const base = leadM.turn.slice();
             for (const [, m] of made) { m.turn = m.turn.map((v, f) => Math.max(-63000, Math.min(63000, v - (base[f] || 0)))); delete m.x; delete m.y; }
@@ -7202,5 +7359,5 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, movedOne, findFaces, blank};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, movedOne, findFaces, blank, suspectFrames};
 })();

@@ -16,6 +16,28 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.58** (the merged plan's tracking step 1): **a second look at moments that can't be right.** Before a chosen
+  person's movement is made (Use, and captureBench), `secondLook` finds their frames that can't be right, with sizes
+  taken shot by shot (`suspectFrames`): the body collapsed in the picture (torso under 45% and the whole body under 60%
+  of their usual size: a bow only shrinks the torso), a limb longer than it can be (1.35 times its usual longest), a
+  joint that leaps out and straight back (over 0.9 of a torso from both frames either side while those agree), short
+  gaps inside a shot (up to 1.5 s) and the first and last 2 s where they were lost at a shot's start or end. Each is
+  looked at again with the heavy pose model, on a square round where the frames either side put them: as it is,
+  wider, brightened, and mirrored (`lookClose`'s new flip, left and right swapped back: the model's second opinion).
+  The answer closest to what the frames either side say is kept if close enough (and their own size there); a suspect
+  frame nothing explains is dropped and filled from either side. It works on a copy of the track, so using it again
+  starts from what was found. When someone is lost for good in a shot, after half a second their arms and legs count
+  as out of view, so the Sim eases to a relaxed stance instead of holding the last guess (`cleanTrack`). Pick who to
+  follow's clicks now count from the frame they were made on: 0.52 moved a click in a shot's first 0.4 s onto its
+  first frame, often a dark or blurred one with no one on it (and a click on a shot's last frame no longer rounds into
+  the next). Golden run, against 0.57 (torso lengths from the second body finder): Vroom Vroom 0.160 to 0.158 (and
+  copies made through the dialog, which had the 0.52 rule, 0.179 to 0.158), ATE 0.094 to 0.094, You da One 0.109 to
+  0.109, Lindy hop 0.267 to 0.266 (facing steadier in the first run with it, 0.26 to 0.21), Hiplet 0.199 to 0.203 (the
+  dancer stays in view where the pose model loses her, so a relaxed stance is a little further off than the held pose:
+  a known trade-off, for 0.60's stronger body fitter to remove). The club clip, where people leave the frame, eases to
+  a relaxed stance instead of guessing legs (seen in its filmstrip). Also fixed in the bench: the filmstrip showed the
+  4 s pose after 4 s (the scene's timeline was 4 s long), and the scorer reads the nearest source frame.
+
 - **0.57** (the merged plan's first step): **the golden run.** `StudioBench.golden` (studio/web/bench.js) takes one
   photo and one clip through the whole chain as a player does: the real photo dialog (face fitted, closest hairstyle
   and clothes found, saved, added to an empty scene), then the clip copied onto that photo Sim (`captureBench`, which
