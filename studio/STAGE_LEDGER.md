@@ -246,7 +246,8 @@ FaceNet rises as much as SFace (+0.10, every portrait level or better; a7 0.255 
 search fitting its own judge: the game can draw faces much closer to these people than the photo fit finds. The gap
 is in the search's guard, range and length, not the game's own limit. Which of the three matters, and whether the
 faces stay believable without the guard, is the first thing 0.67 measures (screened on the tuning set, then three
-seeds, then the held-out set).
+seeds, then the held-out set). Next after it (owner, 8 Dec): the photo's age, an Age menu with a suggestion (B11),
+so children's and teens' photos are fitted on their own age's head; it gets its own table here.
 
 ### Bigger portrait set (0.67a step 4)
 
