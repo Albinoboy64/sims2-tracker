@@ -30,6 +30,15 @@ Create parts) fill the window.
   a near-black stretch has none, and OpenCV stops. Studio only uses the body in the camera's own view, so the helper
   now runs it again as a still camera when that step fails (GVHMR itself unchanged; its earlier steps are kept on
   disk, so the second run is quick).
+  **A newer body fitter tried and not adopted (8 Dec):** PromptHMR-Vid (2025; better than GVHMR on the published
+  EMDB and RICH tests) was run in WSL2 on the same clips, photos and clicks, as the helper's body fit, with its body
+  rebuilt exactly as GVHMR's is (SMPL-X, in the camera's view). ATE 0.100 against GVHMR's 0.088 (the same both
+  times it ran), Vroom Vroom 0.186 against 0.151; on Hiplet its tracker split her into five overlapping tracks and kept
+  her in only 64 of 359 frames; You da One stopped twice with a graphics-card fault in its image model (random on
+  this RTX 4070 under WSL; switching off flash attention didn't cure it, and the plain attention needs 8 GB at once).
+  It was also slower (ATE 4 min 40 s against 2 min 50 s end to end), used 11.7 of the card's 12 GB, and is
+  Linux-only. GVHMR stays. The test kit (runner, setup, the helper switch as a diff, sources and hashes) is kept in
+  `Desktop\Claude\downloads\prompthmr-studio` and `downloads\prompthmr` (non-commercial licence: never bundled).
 - **0.59** (the merged plan's tracking step 2): **which way they face, and how far they lean.** The pose model sometimes
   believes someone faces the camera while their back is to it: its depth and its left and right are then both the
   wrong way round, and the Sim faced the camera with its knees bending backwards. Its own points can't tell, so
