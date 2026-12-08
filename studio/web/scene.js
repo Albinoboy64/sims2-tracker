@@ -3181,7 +3181,19 @@
   }
   // the photo's colours at a few face points: skin (cheeks, forehead), eyes (the middle of each iris), hair (above
   // the forehead); each matched to the nearest of the game's choices
-  function photoColours(cv, L) {
+  // sRGB 0-1 to CIE L*a*b* (D65)
+  function toLab(c) {
+    const lin = v => v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92, [r, g, b] = c.map(lin);
+    const f = t => t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116;
+    const X = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), Y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), Z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+    return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+  }
+  // the photo's colours: skin by the cheeks' and forehead's brightness; eyes from the middle of each iris (too dark to
+  // tell: dark brown); (0.62) hair from the segmenter's own hair (class 1) round this face, from its lit pixels (see
+  // pick), else the spot above the forehead. Measured on ten portraits: hair 8 right (grey included) against 4 from the spot (short and
+  // tied-back hair put the spot on skin or the background, read as red). Skin by the segmenter's face skin, by its
+  // typology angle (ITA) or against the whites of the eyes did no better than brightness, so it stays as it was.
+  async function photoColours(cv, L) {
     const g = cv.getContext("2d"), W = cv.width, H = cv.height;
     const at = (x, y, r) => {
       const x0 = Math.max(0, Math.round(x - r)), y0 = Math.max(0, Math.round(y - r)), w = Math.max(1, Math.min(W - x0, Math.round(2 * r))), h = Math.max(1, Math.min(H - y0, Math.round(2 * r)));
@@ -3192,19 +3204,44 @@
     const P = k => [L[k].x * W, L[k].y * H], face = Math.hypot(P(10)[0] - P(152)[0], P(10)[1] - P(152)[1]);
     const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
     const skin = [50, 280, 151].map(k => at(...P(k), face * 0.03)).reduce((s, c) => s.map((v, i) => v + c[i] / 3), [0, 0, 0]);
+    const top = P(10);
+    let hc = at(top[0], top[1] - face * 0.12, face * 0.04), from = "spots";
+    try {
+      const seg = await segModel(), res = seg.segment(cv), mk = res.categoryMask;
+      try {
+        const MW = mk.width, MH = mk.height, cls = mk.getAsUint8Array(), px = g.getImageData(0, 0, W, H).data;
+        const xs = L.slice(0, 468).map(p => p.x * W), ys = L.slice(0, 468).map(p => p.y * H);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), fw = x1 - x0;
+        const pick = (bx0, by0, bx1, by1, want) => {
+          const out = [[], [], []], st = Math.max(1, Math.round((bx1 - bx0) / 90));
+          for (let y = Math.max(0, Math.round(by0)); y < Math.min(H, by1); y += st) for (let x = Math.max(0, Math.round(bx0)); x < Math.min(W, bx1); x += st) {
+            if (cls[Math.min(MH - 1, Math.floor(y * MH / H)) * MW + Math.min(MW - 1, Math.floor(x * MW / W))] !== want) continue;
+            const o = (y * W + x) * 4; out[0].push(px[o]); out[1].push(px[o + 1]); out[2].push(px[o + 2]);
+          }
+          if (out[0].length < 40) return null;
+          // (the lit part, as the eye takes a colour: the 55th to 90th brightest, past shadow and short of shine)
+          const ord = out[0].map((_, i) => i).sort((p, q) => (0.2126 * out[0][p] + 0.7152 * out[1][p] + 0.0722 * out[2][p]) - (0.2126 * out[0][q] + 0.7152 * out[1][q] + 0.0722 * out[2][q]));
+          const use = ord.slice(Math.floor(ord.length * 0.55), Math.max(Math.floor(ord.length * 0.55) + 1, Math.floor(ord.length * 0.9)));
+          return [0, 1, 2].map(c => use.reduce((t, i) => t + out[c][i], 0) / use.length / 255);
+        };
+        const hr = pick(x0 - 0.6 * fw, y0 - 0.6 * (y1 - y0), x1 + 0.6 * fw, y1 + 0.4 * (y1 - y0), 1);   // (round this head, not someone else's)
+        if (hr) { hc = hr; from = "segmenter"; }
+      } finally { mk?.close?.(); res?.close?.(); }
+    } catch (e) { console.warn("photo colours: the segmenter", e); }
     const ls = lum(skin), tone = ls > 0.62 ? 1 : ls > 0.47 ? 2 : ls > 0.3 ? 3 : 4;
-    let eye = "dkbrown";
+    let eye = "dkbrown", ec = null;
     if (L.length > 473) {
       const ir = Math.hypot(P(469)[0] - P(471)[0], P(469)[1] - P(471)[1]) / 2;
-      const e = [468, 473].map(k => at(...P(k), Math.max(1, ir * 0.45))).reduce((s, c) => s.map((v, i) => v + c[i] / 2), [0, 0, 0]);
-      const le = lum(e), sat = Math.max(...e) - Math.min(...e);
-      eye = e[2] > e[0] + 0.03 ? (le > 0.4 ? "ltblue" : "dkblue") : e[1] > e[0] && e[1] > e[2] ? "green" : sat < 0.06 && le > 0.3 ? "gray" : "dkbrown";
+      ec = [468, 473].map(k => at(...P(k), Math.max(1, ir * 0.45))).reduce((s, c) => s.map((v, i) => v + c[i] / 2), [0, 0, 0]);
+      const le = lum(ec), sat = Math.max(...ec) - Math.min(...ec);
+      eye = le < 0.12 ? "dkbrown" : ec[2] > ec[0] + 0.03 ? (le > 0.4 ? "ltblue" : "dkblue") : ec[1] > ec[0] && ec[1] > ec[2] ? "green" : sat < 0.06 && le > 0.3 ? "gray" : "dkbrown";
     }
-    const top = P(10), up = [top[0], top[1] - face * 0.12];
-    const hc = at(...up, face * 0.04), lh = lum(hc), hs = Math.max(...hc) - Math.min(...hc);
-    const hair = lh < 0.16 ? "black" : hc[0] > hc[1] * 1.25 && hs > 0.15 ? "red" : lh > 0.5 && hc[2] < hc[0] * 0.85 ? "blond" : "brown";
-    return {tone, eye, hair, grey: hs < 0.07 && lh > 0.38};
+    const [hl, ha, hb] = toLab(hc), hcr = Math.hypot(ha, hb), hh = (Math.atan2(hb, ha) * 180 / Math.PI + 360) % 360;
+    const hair = hl < HAIR_LAB.black ? "black" : hcr > HAIR_LAB.redC && (hh < 45 || hh > 300) ? "red" : hl > HAIR_LAB.blondL && hh > 55 && hh < 105 ? "blond" : "brown";
+    return {tone, eye, hair, grey: hcr < 2.5 && hl > 26,   // (grey: no colour at all; black hair lit by the room keeps a little (the portraits' 2.6-3.3))
+      raw: {skin: +ls.toFixed(3), hairLab: [hl, hcr, hh].map(v => +v.toFixed(1)), eye: ec && ec.map(v => +v.toFixed(3)), from}};
   }
+  const HAIR_LAB = {black: 22, redC: 25, blondL: 55};
   async function photoSims(again = false) {
     if (!PH.sims || again) { const got = await api("/api/studio/photosims"); PH.sims = got.sims || []; }
     return PH.sims;
@@ -3247,7 +3284,7 @@
   }
   // the dialog: a photo, then the face fitted to it beside it, its colours and sliders to change, then Save
   function photoDialog(edit = null) {
-    const ph = {run: 0, spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0};   // (1.5: the pose model sees only about half a face's shape, checked by fitting faces drawn from known sliders)
+    const ph = {run: 0, spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
     dialog(edit ? `Change ${esc(edit.name)}` : "A Sim from a photo",
       (edit ? "" : `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhFile">Choose a photo…</button>`
         + field("Sex", `<select id="scPhSex"><option value="f">Female</option><option value="m">Male</option></select>`) + `</div>`
@@ -3300,22 +3337,52 @@
               field(esc(sliderLabel(n)), `<input type="range" min="-100" max="100" step="5" data-ph-slider="${n}" value="${Math.round(100 * (sp.fit[n] || 0))}">`)).join("")}</div>`
           + `<div class="sc-dlg-end">${ph.id ? `<button type="button" class="btn" id="scPhDel">Remove from My photo Sims</button>` : ""}<button type="button" class="btn primary" id="scPhSave">${ph.id ? "Save" : "Save and add to the scene"}</button></div>`;
       };
-      const fitNow = async (n = ph.run) => {
-        const sex = ph.spec.sex, spec = ph.spec, map = await headMap(sex);
-        if (n !== ph.run) return;
+      // (0.62) the face points' moves from the plain head, in the head's own units and axes, for points P (MediaPipe's,
+      // on a picture w x h); several face points on one head point: their average
+      const movesOf = (map, P, w, h) => {
         const pairs = [];
-        for (let k = 0; k < Math.min(468, ph.L.length); k++) if (map.vert[k] >= 0) pairs.push(k);
+        for (let k = 0; k < Math.min(468, P.length); k++) if (map.vert[k] >= 0) pairs.push(k);
         if (pairs.length < 40) throw new Error("too few face points matched");
-        const Q = pairs.map(k => [ph.L[k].x * ph.cv.width, ph.L[k].y * ph.cv.height, ph.L[k].z * ph.cv.width]), R = pairs.map(k => map.L[k]);
+        const Q = pairs.map(k => [P[k].x * w, P[k].y * h, P[k].z * w]), R = pairs.map(k => map.L[k]);
         const laid = lay(Q, R), by = new Map();
-        pairs.forEach((k, j) => {   // (in the head's own units and axes; several face points on one head point: their average)
+        pairs.forEach((k, j) => {
           const d = [(laid[j][0] - R[j][0]) / map.S * map.flip, -(laid[j][2] - R[j][2]) / map.S * map.flip, -(laid[j][1] - R[j][1]) / map.S], v = map.vert[k];
           const was = by.get(v) || [0, 0, 0, 0];
           by.set(v, [was[0] + d[0], was[1] + d[1], was[2] + d[2], was[3] + 1]);
         });
-        const rows = [...by.keys()], d = rows.map(v => { const s = by.get(v); return [s[0] / s[3], s[1] / s[3], s[2] / s[3]].map(x => Math.max(-0.99, Math.min(0.99, x))); });
-        const got = await api("/api/studio/photo/fit", {sex, rows, d, wz: 0.3, strength: ph.strength});
+        return new Map([...by].map(([v, s]) => [v, [s[0] / s[3], s[1] / s[3], s[2] / s[3]]]));
+      };
+      const clip = d => d.map(x => Math.max(-0.99, Math.min(0.99, x)));
+      const fitNow = async (n = ph.run) => {
+        const sex = ph.spec.sex, spec = ph.spec, map = await headMap(sex);
+        if (n !== ph.run) return;
+        const want = movesOf(map, ph.L, ph.cv.width, ph.cv.height), rows = [...want.keys()];
+        let ask = rows.map(v => clip(want.get(v)));
+        let got = await api("/api/studio/photo/fit", {sex, rows, d: ask, wz: 0.3, strength: ph.strength});
         if (got?.error) throw new Error(got.error);
+        if (n !== ph.run) return;
+        // (0.62) draw, compare and adjust: the face model sees only part of a slider's change on the game's head (about
+        // half, more for some, less for others), so the fitted head is drawn, its points found as the photo's were,
+        // and what's still off is asked for again, a few rounds. Its target is the photo's own moves as the face model
+        // saw them, scaled by How closely to follow the photo (150%, the default, is the photo as it is).
+        const rounds = PH.rounds ?? 3;   // (3: measured on ten portraits, the face recogniser 0.178 to 0.194 on average; more rounds settle at the same)
+        if (rounds > 0) {
+          const k = ph.strength / 1.5, lm = await faceModelOnce();
+          ask = ask.map(d => d.map(x => x * ph.strength));
+          try { for (let r = 0; r < rounds && n === ph.run; r++) {
+            const plain = {name: "", sex, fit: got.fit || {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown"};
+            const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify(plain))}`);
+            if (f?.error || n !== ph.run) break;
+            const h = await drawHead(f.face, PH_SIZE, map.opts), L = lm.detect(h.cv).faceLandmarks?.[0];
+            if (!L) break;
+            const seen = movesOf(map, L, PH_SIZE, PH_SIZE);
+            ask = rows.map((v, j) => { const s2 = seen.get(v) || [0, 0, 0], w = want.get(v); return ask[j].map((x, i) => Math.max(-0.99 * ph.strength, Math.min(0.99 * ph.strength, x + (PH.gain ?? 1) * (k * w[i] - s2[i])))); });
+            // (sent as the first fit was, so a move can go as far: the server holds each within -1..1, then scales)
+            const next = await api("/api/studio/photo/fit", {sex, rows, d: ask.map(d => d.map(x => x / ph.strength)), wz: 0.3, strength: ph.strength});
+            if (next?.error) break;
+            got = next;
+          } } catch (e) { console.warn("photo Sim: a round of adjusting failed, the fit before it is kept", e); }
+        }
         if (n === ph.run) spec.fit = got.fit || {};
       };
       const run = async () => {
@@ -3332,7 +3399,8 @@
           if (!ph.faces.length) { ph.spec = null; set.innerHTML = ""; drawFaces(); prog.textContent = "Couldn't find a face in that photo: none is clear enough. Try another where the face can be seen."; return; }
           ph.L = ph.faces[ph.pick].L;
           drawFaces();
-          const sex = box.querySelector("#scPhSex")?.value || ph.spec?.sex || "f", col = photoColours(ph.src, ph.L);
+          const sex = box.querySelector("#scPhSex")?.value || ph.spec?.sex || "f", col = await photoColours(ph.src, ph.L);
+          if (n !== ph.run) return;
           ph.spec = {name: ph.spec?.name || ph.raw || "A photo Sim", sex, fit: {}, tone: col.tone, eye: col.eye, brow: "combed", hair: col.hair, style: "", sname: "", outfit: "", oname: ""};
           ph.styles = null; ph.outfits = null;
           prog.textContent = "Fitting the game's face sliders…";
@@ -7504,5 +7572,5 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
 })();

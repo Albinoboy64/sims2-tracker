@@ -26,7 +26,7 @@ import time
 
 import safefile
 
-VERSION = "0.61"
+VERSION = "0.62"
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
@@ -2751,6 +2751,7 @@ WHATS_NEW = [
     ["0.59", ["Copy movement checks which way someone faces against their face, so a person with their back to the camera is no longer copied facing it, and a body seen upright no longer leans far back."]],
     ["0.60", ["The capture helper no longer stops on dark videos: where it can't follow the camera, it treats the camera as still and carries on."]],
     ["0.61", ["Hands are found more often in fast moves.", "Smooth and fix is suggested when a copied movement shakes, turns around or sinks into the floor."]],
+    ["0.62", ["Photo Sims look more like the photo: the face is checked and adjusted a few times.", "Hair colour is read from the whole of the hair, so short and tied-back hair no longer comes out red."]],
 ]
 
 

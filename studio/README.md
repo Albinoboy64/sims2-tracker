@@ -16,6 +16,29 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.62** (the merged plan's photo Sims step 1, first part): **a closer face and the right hair colour.**
+  - Draw, compare and adjust: the fitted face is drawn, the face model finds its points as it found the photo's, and
+    what's still off is asked of the sliders again, three rounds (`PH.rounds`). Before, one fit was made 1.5 times as
+    strong throughout, because the face model sees only about half a slider's change; now each slider gets what it
+    needs. How closely to follow the photo keeps its meaning (150%, the default, is the photo as it is). Measured on
+    ten portraits with the face recogniser (SFace, higher is more alike; `StudioBench.photos`): 0.178 to 0.193 on
+    average, seven better (a dark-skinned woman 0.236 to 0.292, an older man 0.155 to 0.189) and three a little worse
+    (the worst, a fair man, 0.109 to 0.080). One, two, five and eight rounds gave 0.180-0.193, so three it is. It adds
+    under a second; a round that fails keeps the fit before it. Sliders now go further, often to their ends, so a photo Sim fitted again (changing a kept photo)
+    looks a little different.
+  - The "many slider changes, keep what looks more like the person" search wasn't built: the face recogniser runs
+    only in the capture helper's Python, and the page's own score (face points) is what the rounds already bring down.
+    It needs a face recogniser in the page (onnxruntime-web, about 10 MB), which is a new download to ask about.
+  - Hair colour is read from the segmenter's own hair round the face, from its lit pixels (the 55th to 90th brightest,
+    past shadow and short of shine), not one spot above the forehead: right on 8 of the ten portraits against 4
+    (short and tied-back hair put the spot on skin or the background, read as red), and grey hair is now spotted.
+    Very dark irises read as dark brown, not dark blue.
+  - Skin tone stays as it was. The segmenter's face skin, its typology angle (ITA) and its brightness against the
+    whites of the eyes all did no better than the cheeks' and forehead's brightness; exposure changes too much from
+    photo to photo, and the eyes' whites are too often squinted or shaded. Fair, light and dark skin are still
+    sometimes a tone out; the player can change it.
+  - Still to do in this step: body shape from the outline, a side photo, custom skins, and hair and clothes picks
+    scored on the harness.
 - **0.61** (the merged plan's tracking step 4): **hands, face, lip sync and Sims-style movement.**
   - Hands: two more looks along the forearm, past the wrist, when the body's hand points miss a fast hand. Measured
     on five clips (`StudioBench.details`, `tools\studio_details.py`), they found 5-10 points more hands for about a

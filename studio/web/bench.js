@@ -302,6 +302,54 @@ window.StudioBench = (() => {
     await post(o.name, out);
     return {name: o.name, faceGap: out.photo.faceGap, report: out.report, fix: out.fix, wobble: out.wobble, travel: out.travel, times: out.times, sheet: out.sheet};
   }
+  // (0.62) photo Sims alone: each photo through the photo dialog (o.list: [{name, photo, sex}]), at o.rounds of draw,
+  // compare and adjust; the face fitted, its gap to the photo and both pictures (for tools/studio_golden.py's face
+  // recogniser, --faces), saved as bench/<o.name>.json. Nothing is saved as a photo Sim.
+  async function rawColours(blob) {   // (the photo as the dialog reads it, 1280 pixels at most, without its markings)
+    const bmp = await createImageBitmap(blob, {imageOrientation: "from-image"}), k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas");
+    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+    const F = (await StudioScene.findFaces(cv))[0];
+    return F ? (await StudioScene.photoColours(cv, F.L)).raw : null;
+  }
+  async function photos(o) {
+    Studio.here = true;
+    await post("check", {at: Date.now()});
+    const ready = async () => { try { const r = await (await fetch("/api/face3d/status")).json(); return r.state === "ready"; } catch { return false; } };
+    for (let k = 0; !(await ready()); k++) { if (k > 400) throw new Error("the game's 3D files weren't read within ten minutes"); await sleep(1500); }
+    await Studio.scene({});
+    const S = window.StudioScene.state;
+    await until(() => S.open && S.scene, "the scene");
+    const was = StudioScene.photoRounds, res = [];   // (undefined: the page's own default)
+    StudioScene.photoRounds = o.rounds || 0;
+    try {
+      for (const p of o.list) {
+        const t = performance.now();
+        StudioScene.photoDialog();
+        await until(() => document.querySelector("#scPhIn"), "the photo dialog");
+        const box = document.querySelector("#scDialog");
+        box.querySelector("#scPhSex").value = p.sex;
+        const blob = await (await fetch(p.photo)).blob(), dt = new DataTransfer();
+        dt.items.add(new File([blob], p.name + ".jpg", {type: blob.type || "image/jpeg"}));
+        const fin = box.querySelector("#scPhIn"); fin.files = dt.files; fin.dispatchEvent(new Event("change"));
+        const prog = () => box.querySelector("#scPhProg")?.textContent || "";
+        await until(() => box.querySelector("#scPhSave") || /^Couldn't/.test(prog()), "the face to be fitted", 180000);
+        if (!box.querySelector("#scPhSave")) { res.push({name: p.name, error: prog()}); StudioScene.closeDialog(); continue; }
+        const secs = (performance.now() - t) / 1000;
+        await sleep(1500);   // (the fitted face drawn)
+        const val = id => box.querySelector(id)?.selectedOptions?.[0]?.textContent || box.querySelector(id)?.value || "";
+        const photoCv = box.querySelector("#scPhPhoto"), simCv = box.querySelector("#scPhSim");
+        const P = (await StudioScene.findFaces(photoCv))[0], Q = (await StudioScene.findFaces(simCv))[0];
+        const fit = {};
+        box.querySelectorAll("[data-ph-slider]").forEach(i => { if (+i.value) fit[i.dataset.phSlider] = +i.value / 100; });
+        res.push({name: p.name, secs, photo: {tone: val("#scPhTone"), eye: val("#scPhEye"), hair: val("#scPhHair"), photoPic: await jpeg(photoCv), simPic: await jpeg(simCv),
+                  faceGap: P && Q ? +faceGap(Q.L, P.L, simCv.width, simCv.height, photoCv.width, photoCv.height).toFixed(4) : null,
+                  colours: await rawColours(blob)}, fit});
+        StudioScene.closeDialog();
+      }
+    } finally { StudioScene.photoRounds = was; }
+    await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, photos: res});
+    return res.map(r => ({name: r.name, gap: r.photo?.faceGap, secs: r.secs && +r.secs.toFixed(1), error: r.error}));
+  }
   // (0.61) the hands and face on one clip, with each set of looks in o.variants ({name, handTries, faceTries}, as
   // detailPass takes them), on the same track; saved as bench/<o.name>.json for tools/studio_details.py
   async function details(o) {
@@ -314,5 +362,5 @@ window.StudioBench = (() => {
     await post(o.name, out);
     return r.variants.map(v => ({name: v.name, secs: Math.round(v.secs), hands: ["l", "r"].map(sd => v.raw.filter(x => x[sd]).length / v.raw.length), face: v.raw.filter(x => x.face).length / v.raw.length}));
   }
-  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap, details};
+  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap, details, photos};
 })();
