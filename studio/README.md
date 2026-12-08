@@ -16,6 +16,20 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.60** (the merged plan's tracking step 3): **the capture helper measured against the page, and dark videos.**
+  The golden run can now go through the capture helper (`captureBench` with `helperId`), and the scorer keeps every
+  frame's result so two routes can be compared frame by frame. Against the page's own tracking (torso lengths from a
+  second body finder, lower is better): ATE 0.088 against 0.094, Hiplet 0.121 against 0.203 on the frames both
+  found (the page also lost her in 33 frames the helper kept), Vroom Vroom 0.151 against 0.158, You da One 0.115
+  against 0.109. Choosing the better route stretch by stretch would gain about 0.02 at most, but nothing the page can
+  see says which route is right (how far the helper's points sit from the page's has almost no link to it; choosing
+  by it gains under 0.003), and averaging the two Sims, even turned to face the same way, is worse than either. So
+  there's no mixing: the helper, where it's installed, is the better choice on its own. Lindy hop wasn't comparable:
+  the click lands between two dancers and each route took a different one, so any later mixing must first check
+  both are on the same person. Vroom Vroom stopped the helper: GVHMR follows the camera by matching picture features,
+  a near-black stretch has none, and OpenCV stops. Studio only uses the body in the camera's own view, so the helper
+  now runs it again as a still camera when that step fails (GVHMR itself unchanged; its earlier steps are kept on
+  disk, so the second run is quick).
 - **0.59** (the merged plan's tracking step 2): **which way they face, and how far they lean.** The pose model sometimes
   believes someone faces the camera while their back is to it: its depth and its left and right are then both the
   wrong way round, and the Sim faced the camera with its knees bending backwards. Its own points can't tell, so

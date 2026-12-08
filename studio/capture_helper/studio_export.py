@@ -188,6 +188,31 @@ def main():
         shutil.rmtree(work, ignore_errors=True)   # (the cut part and GVHMR's working files: hundreds of MB a run)
 
 
+CAMERA_STEP = ("flann", "knnmatch", "simplevo", "relpose", "cv2_matcher", "dpvo")
+
+
+def camera_step_failed(tail):
+    """True when GVHMR's last words are from its camera-following step (feature matching or visual odometry)."""
+    low = " ".join(tail).lower()
+    return any(k in low for k in CAMERA_STEP)
+
+
+def demo(clip, outdir, still, pct=8):
+    """Runs GVHMR's own demo, passing its progress on (never below `pct`); returns its last lines."""
+    cmd = [os.path.join(ROOT, "venv", "Scripts", "python.exe"), "tools/demo/demo.py", f"--video={clip}", f"--output_root={outdir}"] + (["-s"] if still else [])
+    p = subprocess.Popen(cmd, cwd=GVHMR, env=env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    tail = []
+    for line in p.stdout:
+        tail = (tail + [line.rstrip()])[-40:]
+        low = line.lower()
+        for key, at in (("yolo", 20), ("vitpose", 40), ("vit", 45), ("hmr2", 60), ("feature", 60), ("slam", 70), ("simplevo", 70), ("gvhmr", 80), ("render", 85)):
+            if key in low and at > pct:
+                pct = at
+                say(pct, "fitting a body")
+    p.wait()
+    return tail
+
+
 def run(video, start, length, still, out, work, picks=None):
     clip = os.path.join(work, "part.mp4")
     say(2, "cutting the part out")
@@ -212,18 +237,15 @@ def run(video, start, length, still, out, work, picks=None):
         os.makedirs(pre, exist_ok=True)
         torch.save({"bbx_xyxy": xyxy, "bbx_xys": get_bbx_xys_from_xyxy(xyxy, base_enlarge=1.2).float()}, os.path.join(pre, "bbx.pt"))
     say(18 if picks else 8, "fitting a body on the graphics card")
-    cmd = [os.path.join(ROOT, "venv", "Scripts", "python.exe"), "tools/demo/demo.py", f"--video={clip}", f"--output_root={outdir}"] + (["-s"] if still else [])
-    p = subprocess.Popen(cmd, cwd=GVHMR, env=env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    pct, tail = 8, []
-    for line in p.stdout:
-        tail = (tail + [line.rstrip()])[-12:]
-        low = line.lower()
-        for key, at in (("yolo", 20), ("vitpose", 40), ("vit", 45), ("hmr2", 60), ("feature", 60), ("slam", 70), ("simplevo", 70), ("gvhmr", 80), ("render", 85)):
-            if key in low and at > pct:
-                pct = at
-                say(pct, "fitting a body")
-    p.wait()
     res = os.path.join(outdir, "part", "hmr4d_results.pt")
+    tail = demo(clip, outdir, still)
+    if not os.path.isfile(res) and not still and camera_step_failed(tail):
+        # (0.60: GVHMR follows the camera by matching picture features between frames; a near-black stretch has none
+        # and OpenCV stops. Studio only uses the body in the camera's own view, so a still-camera run gives the same
+        # body. GVHMR keeps its earlier steps on disk, so this second run is quick.)
+        say(70, "fitting a body (the video is too dark to follow the camera, so treating it as still)")
+        still = True
+        tail = demo(clip, outdir, True, 70)
     if not os.path.isfile(res):
         print("error GVHMR stopped: " + " | ".join(tail[-3:])[-300:], flush=True)
         return 4

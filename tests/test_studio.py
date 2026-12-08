@@ -156,6 +156,11 @@ class CaptureHelper(TempCase):
         # someone hidden for a while and found again under a new number is followed on
         T2 = [{1: [30, 0, 40, 50], 2: [70, 0, 80, 50]} if f < 3 else {2: [70, 0, 80, 50]} if f < 9 else {5: [32, 0, 42, 50], 2: [70, 0, 80, 50]} for f in range(12)]
         self.assertEqual([b[0] for b in ex.choose_boxes(T2, 100, 100, [{"t": 0, "x": 0.35, "y": 0.2}], [], fps=1)][9:], [32, 32, 32])
+        # (0.60) a dark video stops GVHMR's camera step: that, and only that, is tried again as a still camera
+        dark = ["  File \"hmr4d/utils/preproc/relpose/model/cv2_matcher.py\", line 26, in match_np", "    matches = flann.knnMatch(des0, des1, k=2)",
+                "cv2.error: OpenCV(4.11.0) miniflann.cpp:336: error: (-210:Unsupported format or combination of formats) in function 'cv::flann::buildIndex_'"]
+        self.assertTrue(ex.camera_step_failed(dark))
+        self.assertFalse(ex.camera_step_failed(["torch.OutOfMemoryError: CUDA out of memory", "in vitpose"]))
 
     def test_copied_lighting_in_a_scene(self):
         """(0.32) lighting copied from a video: nine numbers a frame, directions -1..1, colours 0..3."""

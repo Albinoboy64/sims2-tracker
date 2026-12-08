@@ -212,7 +212,9 @@ def main():
         lean = impossible_lean(run)
         res = {"lean": lean, "body": body, "face_cosine": None if face is None else round(face, 4), "face_gap": run["photo"]["faceGap"], "photo": run["photo"],
                "facing_mean": round(float(np.mean(facing)), 4) if facing else None, "report": rep, "fix": run["fix"], "wobble": run["wobble"],
-               "times": run["times"], "worst": [{"t": round(float(run["opts"]["from"]) + r["f"] / run["fps"], 2), "sim": round(r["sim"], 3), "ours": None if r["ours"] is None else round(r["ours"], 3), "filled": r["filled"]} for r in worst]}
+               "times": run["times"], "worst": [{"t": round(float(run["opts"]["from"]) + r["f"] / run["fps"], 2), "sim": round(r["sim"], 3), "ours": None if r["ours"] is None else round(r["ours"], 3), "filled": r["filled"]} for r in worst],
+               # (0.60: every frame's result, so two routes on the same clip can be compared frame by frame)
+               "rows": [{"f": r["f"], "sim": round(r["sim"], 4), "pck": round(r["pck"], 3), "filled": r.get("filled", False)} if r.get("found") else {"f": r["f"]} for r in rows]}
         report[name] = res
         if run.get("sheet"):
             src = os.path.join(pictures, run["sheet"] + ".jpg")

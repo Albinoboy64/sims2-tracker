@@ -5018,6 +5018,7 @@
   async function captureBench(url, i, from = 0, dur = 4, opts = {hands: true, face: false}) {
     const a = act(i);
     if (!a?.sk) throw new Error("no Sim to copy onto");
+    if (opts.helperId) return helperBench(a, url, from, dur, opts);
     const v = document.createElement("video");
     v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
@@ -5042,6 +5043,34 @@
     v.removeAttribute("src"); v.load();
     return {report: m.report, people: tracks.length, seen: lead.f.filter(Boolean).length / n, frames: n,
             secTrack: (t1 - t0) / 1000, secSecond: (t1f - t1a) / 1000, secFacing: (t1b - t1f) / 1000, secDetail: (t1c - t1b) / 1000, secRetarget: (t2 - t1c) / 1000, motion: m, track: lead, looked, tracks, detail, second, facing};
+  }
+  // (0.60) the same through the capture helper (GVHMR on the graphics card), as the dialog's Use the capture helper
+  // does it: opts.helperId (a kept video's id), opts.still (the camera stood still), opts.pins and opts.cuts (as above:
+  // seconds into the part, and into the video). For the Golden run's comparison of the two.
+  async function helperBench(a, url, from, dur, opts) {
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error("the video wouldn't open")); });
+    const step = 1 / MOTION_FPS, to = from + dur, t0 = performance.now();
+    const pins = (opts.pins || []).filter(p => (p.who || 0) === Math.min(...opts.pins.map(q => q.who || 0))).map(p => ({t: Math.round(p.t * 1000) / 1000, x: p.x, y: p.y}));
+    const cutsIn = (opts.cuts || []).filter(c => c > from && c < to).map(c => Math.round((c - from) * 1000) / 1000);
+    const st = await api("/api/studio/helper/start", {id: opts.helperId, from, length: dur, still: !!opts.still, ...(pins.length ? {picks: pins, cuts: cutsIn} : {})});
+    let res = null;
+    for (;;) {
+      await new Promise(r => setTimeout(r, 1000));
+      const s2 = await api(`/api/studio/helper/status?job=${encodeURIComponent(st.job)}`);
+      if (s2.state === "error") throw new Error("the capture helper: " + (s2.error || "it stopped"));
+      if (s2.state === "done") { res = s2.result; break; }
+      if (performance.now() - t0 > 30 * 60000) { api("/api/studio/helper/cancel", {job: st.job}).catch(() => {}); throw new Error("the capture helper took over 30 minutes"); }
+    }
+    const n = Math.max(2, Math.min(MOTION_MAX * MOTION_FPS, Math.floor(dur / step + 1e-6) + 1));
+    const pick = k => res.frames[Math.min(res.frames.length - 1, Math.round(k * step * res.fps))];
+    const f = Array.from({length: n}, (_, k) => { const r2 = pick(k); return {w: r2.w, img: r2.img || null, id: 0}; });
+    const cutSet = new Set((opts.cuts || []).filter(c => c > from && c < from + (n - 1) * step).map(c => Math.ceil((c - from) / step - 1e-6)).filter(k => k > 0 && k < n));
+    const tr = {f, seen: 1, aspect: v.videoWidth / v.videoHeight, cuts: cutSet, stillCamera: !!opts.still, metric: true, helper: true, root: Array.from({length: n}, (_, k) => pick(k).root)};
+    const t1 = performance.now(), m = motionFrom(a, cleanTrack(tr), true, false, false, null, null, opts.style || ""), t2 = performance.now();
+    v.removeAttribute("src"); v.load();
+    return {report: m.report, people: 1, seen: 1, frames: n, secTrack: (t1 - t0) / 1000, secSecond: 0, secFacing: 0, secDetail: 0, secRetarget: (t2 - t1) / 1000, motion: m, track: tr, looked: tr, tracks: [tr], detail: null, second: null, facing: null};
   }
   // (0.26) each Sim's last copy's accuracy (kept while the page is open, not saved with the scene)
   const MOTION_REPORTS = new Map();

@@ -269,7 +269,7 @@ window.StudioBench = (() => {
     out.times.add = Math.round(performance.now() - t);
     // the clip, copied onto them
     t = performance.now();
-    const bench = await StudioScene.captureBench(o.video, 0, o.from, o.dur, {hands: o.hands, face: false, cuts: o.cuts, ...(o.lead ? {lead: o.lead} : {}), ...(o.pins ? {pins: o.pins} : {})});
+    const bench = await StudioScene.captureBench(o.video, 0, o.from, o.dur, {hands: o.hands, face: false, cuts: o.cuts, ...(o.lead ? {lead: o.lead} : {}), ...(o.pins ? {pins: o.pins} : {}), ...(o.helperId ? {helperId: o.helperId, still: !!o.still} : {})});
     out.times.copy = Math.round(performance.now() - t);
     const m = bench.motion, a = S.actors[0], base = a.start0 || a.sk, n = m.lift.length;
     out.report = bench.report; out.people = bench.people; out.seen = bench.seen; out.frames = n; out.fps = m.fps;
