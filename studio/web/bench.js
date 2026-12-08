@@ -320,7 +320,7 @@ window.StudioBench = (() => {
     const S = window.StudioScene.state;
     await until(() => S.open && S.scene, "the scene");
     const was = StudioScene.photoRounds, wasTries = StudioScene.photoTries, res = [];   // (undefined: the page's own default)
-    StudioScene.photoRounds = o.rounds || 0; StudioScene.photoTries = o.tries || 0; StudioScene.photoLimit = o.limit; StudioScene.photoTemplates = o.templates; StudioScene.photoScore = o.score;
+    StudioScene.photoRounds = o.rounds || 0; StudioScene.photoTries = o.tries || 0; StudioScene.photoLimit = o.limit; StudioScene.photoTemplates = o.templates; StudioScene.photoScore = o.score; StudioScene.photoSmile = o.smile; StudioScene.photoSeed = o.seed;
     try {
       for (const p of o.list) {
         const t = performance.now();
@@ -346,8 +346,8 @@ window.StudioBench = (() => {
                   colours: await rawColours(blob)}, fit});
         StudioScene.closeDialog();
       }
-    } finally { StudioScene.photoRounds = was; StudioScene.photoTries = wasTries; StudioScene.photoLimit = undefined; StudioScene.photoTemplates = undefined; StudioScene.photoScore = undefined; }
-    await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, tries: o.tries || 0, limit: o.limit, templates: o.templates, score: o.score, photos: res});
+    } finally { StudioScene.photoRounds = was; StudioScene.photoTries = wasTries; StudioScene.photoLimit = undefined; StudioScene.photoTemplates = undefined; StudioScene.photoScore = undefined; StudioScene.photoSmile = undefined; StudioScene.photoSeed = undefined; }
+    await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, tries: o.tries || 0, limit: o.limit, templates: o.templates, score: o.score, smile: o.smile, prior: o.prior, seed: o.seed, photos: res});
     return res.map(r => ({name: r.name, gap: r.photo?.faceGap, secs: r.secs && +r.secs.toFixed(1), error: r.error}));
   }
   // (0.61) the hands and face on one clip, with each set of looks in o.variants ({name, handTries, faceTries}, as

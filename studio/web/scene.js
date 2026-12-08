@@ -2839,6 +2839,10 @@
     try { PH.lm?.close(); } catch {} PH.lm = null; PH.lmP = null;
     const sp = segP; segP = null; sp?.then(m => { try { m.close(); } catch {} }, () => {});   // (0.48: the hair segmenter too)
   }
+  // (0.67) MediaPipe's lip points and the chin and jaw points below them: what a smile or an open mouth moves
+  const MOUTH_POINTS = [0, 13, 14, 17, 37, 39, 40, 61, 78, 80, 81, 82, 84, 87, 88, 91, 95, 146, 178, 181, 185, 191, 267, 269, 270, 291, 308, 310,
+                        311, 312, 314, 317, 318, 321, 324, 375, 402, 405, 409, 415, 18, 83, 313, 200, 199, 175, 152, 148, 176, 149, 377, 400, 378,
+                        57, 287, 43, 273, 106, 335, 182, 406, 204, 424, 211, 431, 32, 262, 194, 418, 201, 421];
   const TONES = [[1, "Light"], [2, "Medium"], [3, "Tan"], [4, "Dark"]];
   const EYES = [["dkbrown", "Dark brown"], ["dkblue", "Dark blue"], ["ltblue", "Light blue"], ["green", "Green"], ["gray", "Grey"]];
   const HAIRS = [["black", "Black"], ["brown", "Brown"], ["blond", "Blond"], ["red", "Red"]];
@@ -3482,7 +3486,7 @@
           if (!start) return fit0;   // (no face found on the drawn Sim: nothing to compare against)
           let best = {fit: {...fit0}, ...start};
           const gap0 = best.gap, from = best.alike, ok = r2 => r2 && r2.gap <= gap0 * 1.15;
-          let seed = 1 + (ph.L.length * 7919 + Math.round(ph.L[1].x * 1e6)) % 2147483646;   // (the same photo always searches the same way)
+          let seed = 1 + (ph.L.length * 7919 + Math.round(ph.L[1].x * 1e6) + 104729 * (PH.seed || 0)) % 2147483646;   // (PH.seed: the bench's other seeds)   // (the same photo always searches the same way)
           const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
           const gauss = () => { const u = Math.max(1e-9, rnd()), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
           if (how.method === "cma") {
@@ -3536,13 +3540,35 @@
           return Object.fromEntries(Object.entries(best.fit).filter(([, v]) => Math.abs(v) >= 1e-4));
         }
       };
+      // (0.67, B1, the cheap baseline) The photo's smile and open mouth from MediaPipe's face shapes; the mouth and chin
+      // points then count for less in the fit (1 - PH.smile x the larger of the two), so a smile doesn't become wide-mouth
+      // and jaw sliders. Off (null) while PH.smile is 0 or the face isn't found again.
+      const smileWeights = async (map, rows, n) => {
+        if (!(PH.smile > 0)) return null;
+        let bs = null;
+        try {
+          const fm = await (PH.fmP ||= faceMoveModel());
+          const r = fm.detect(ph.cv), L = r.faceLandmarks?.[0];
+          const near = L && Math.hypot(L[1].x - ph.L[1].x, L[1].y - ph.L[1].y) < 0.05;   // (the same face: nose tips within 5% of the picture)
+          if (near) bs = Object.fromEntries((r.faceBlendshapes?.[0]?.categories || []).map(c => [c.categoryName, c.score]));
+        } catch (e) { console.warn("face shapes:", e); }
+        if (!bs || n !== ph.run) return null;
+        const e = Math.max(bs.mouthSmileLeft || 0, bs.mouthSmileRight || 0, bs.jawOpen || 0);
+        ph.smileSeen = +e.toFixed(3);
+        const keep = Math.max(0, 1 - PH.smile * e), low = new Set();
+        for (const k of MOUTH_POINTS) if (map.vert[k] >= 0) low.add(map.vert[k]);
+        return rows.map(v => low.has(v) ? +keep.toFixed(3) : 1);
+      };
       const fitNow = async (n = ph.run) => {
         ph.fitV = undefined;   // (a fit left unfinished doesn't decide how the next tries are drawn)
         const sex = ph.spec.sex, spec = ph.spec, map = await headMap(sex);
         if (n !== ph.run) return;
         const want = movesOf(map, ph.L, ph.cv.width, ph.cv.height), rows = [...want.keys()];
         let ask = rows.map(v => clip(want.get(v)));
-        let got = await api("/api/studio/photo/fit", {sex, rows, d: ask, wz: 0.3, strength: ph.strength, limit: PH.limit ?? 1, templates: PH.templates ?? 0});
+        const w = await smileWeights(map, rows, n);   // (0.67, B1: a smiling or open mouth counts for less; null when off)
+        if (n !== ph.run) return;
+        const wb = w ? {w} : {};
+        let got = await api("/api/studio/photo/fit", {sex, rows, d: ask, wz: 0.3, strength: ph.strength, limit: PH.limit ?? 1, templates: PH.templates ?? 0, ...wb});
         if (got?.error) throw new Error(got.error);
         if (n !== ph.run) return;
         const fv = got.v === 2 ? 2 : 1;   // (0.64: which face model the fit is in; the photo Sim keeps it, and it's drawn with it)
@@ -3564,7 +3590,7 @@
             const seen = movesOf(map, L, PH_SIZE, PH_SIZE);
             ask = rows.map((v, j) => { const s2 = seen.get(v) || [0, 0, 0], w = want.get(v); return ask[j].map((x, i) => Math.max(-0.99 * ph.strength, Math.min(0.99 * ph.strength, x + (PH.gain ?? 1) * (k * w[i] - s2[i])))); });
             // (sent as the first fit was, so a move can go as far: the server holds each within -1..1, then scales)
-            const next = await api("/api/studio/photo/fit", {sex, rows, d: ask.map(d => d.map(x => x / ph.strength)), wz: 0.3, strength: ph.strength, limit: PH.limit ?? 1, templates: PH.templates ?? 0});
+            const next = await api("/api/studio/photo/fit", {sex, rows, d: ask.map(d => d.map(x => x / ph.strength)), wz: 0.3, strength: ph.strength, limit: PH.limit ?? 1, templates: PH.templates ?? 0, ...wb});
             if (next?.error) break;
             got = next;
           } } catch (e) { console.warn("photo Sim: a round of adjusting failed, the fit before it is kept", e); }
@@ -7791,5 +7817,5 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoTemplates(v) { PH.templates = v; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
 })();

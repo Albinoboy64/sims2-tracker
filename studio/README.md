@@ -17,8 +17,9 @@ Create parts) fill the window.
 ## What's new
 
 - **0.64b** (owner's choice, 8 Dec): **photo Sims are fitted on the game's face model**, so the face Studio draws is
-  one the game can make. On the ten portraits SFace stays at 0.267 and FaceNet falls from 0.284 to 0.250, a dip to be
-  won back from 0.67 on. `S2T_STUDIO_GAME_FACES=0` brings back the 0.63 fit for measuring. Each version's ups and
+  one the game can make. On the ten portraits, averaged over three seeds of the likeness search, SFace goes from
+  0.267 to 0.262 and FaceNet from 0.268 to 0.256, nearly all on one full-body photo with a small face; a dip to be
+  won back from 0.67 on. (On one seed it first read 0.284 to 0.250: one seed moves a mean by up to 0.03.) `S2T_STUDIO_GAME_FACES=0` brings back the 0.63 fit for measuring. Each version's ups and
   downs are kept in `STAGE_LEDGER.md`.
 - **0.64** (the game's own face model, measured): **faces built as the game builds them.**
   - `face3d.GameFaces` copies the game's face formula (TS2Anthropometry `STUDIO_DATA.md` section 7): template
@@ -42,7 +43,7 @@ Create parts) fill the window.
   - Photo Sims can be fitted on the game's model (`photo_fit`, Create-a-Sim's units and sign, each slider's own
     adult scale per side, spec version 2, older ones moved within 0.5 mm with the file kept first), but this is
     off (`PHOTO_GAME_MODEL`, or `S2T_STUDIO_GAME_FACES=1` for measuring) until the owner decides: on the ten
-    portraits SFace stays at 0.267 but FaceNet falls from 0.284 to 0.250 (0.236 with sliders to 1.5), because the
+    portraits (one seed) SFace stays at 0.267 but FaceNet falls from 0.284 to 0.250 (0.236 with sliders to 1.5), because the
     tracker's model draws faces the game can't make (ears up to twice Ear Size's reach, bigger moves on men).
     With it off, the ten photo Sims come out identical to 0.63.
 - **0.63** (photo Sims step 1, second part): **a much closer face, and facial hair.**

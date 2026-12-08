@@ -12,6 +12,7 @@ import os
 import re
 import struct
 import unittest
+from unittest import mock
 import urllib.error
 
 from helpers import TempCase, package
@@ -948,6 +949,44 @@ class SceneFiles(TempCase):
             with self.subTest(rows=bad_rows, d=bad_d):
                 with self.assertRaises(studio.Bad):
                     studio.photo_fit(Planner(), "f", bad_rows, bad_d)
+
+    def test_photo_fit_prior_and_point_weights(self):
+        # 0.67: the prior (B3) holds a slider towards real Sims' average for it, harder the less real Sims use it; the
+        # point weights (B1) let some points count for less (a smiling mouth)
+        import random
+        rnd = random.Random(7)
+        V = 30
+        names = ["uumodjawnarrwide", "uumodnosesmallbig"]
+        cols = {n: [rnd.uniform(-0.01, 0.01) for _ in range(3 * V)] for n in names}
+        cols["uumodnosesmallbig"] = [0.0] * (3 * V // 2) + cols["uumodnosesmallbig"][3 * V // 2:]   # (the nose moves only the second half)
+        class GF:
+            names_sliders = names
+            sliders = {"uumodjawnarrwide": {"name": "Jaw Width"}, "uumodnosesmallbig": {"name": "Nose Size"}}
+            def columns(self, age, sex):
+                return [], [], [cols[n] for n in self.names_sliders]
+            def scale(self, n, age, v):
+                return 1.0
+        class Planner:
+            def game_faces(self):
+                return GF()
+        def moves(w):
+            return [[sum(w.get(n, 0) * cols[n][3 * v + i] for n in names) for i in range(3)] for v in range(V)]
+        rows = list(range(V))
+        real = {"f": {"Jaw Width": [0.0, 0.3], "Nose Size": [0.5, 0.05]}}
+        with mock.patch.object(studio, "_face_prior", return_value=real):
+            plain = studio.photo_fit(Planner(), "f", rows, moves({}), wz=1.0, prior=0)
+            held = studio.photo_fit(Planner(), "f", rows, moves({}), wz=1.0, prior=1)
+            # (a plain face: off, nothing moves; on, the little-used nose is held near real Sims' 0.5 even though the points
+            # say 0, while the jaw, held towards 0, stays there)
+            self.assertEqual(plain, {})
+            self.assertGreater(held.get("uumodnosesmallbig", 0), 0.05)
+            self.assertLess(abs(held.get("uumodjawnarrwide", 0)), 0.05)   # (only what it takes to offset the nose)
+            same = studio.photo_fit(Planner(), "f", rows, moves({"uumodjawnarrwide": 0.5}), wz=1.0, prior=1)
+            self.assertAlmostEqual(same["uumodjawnarrwide"], 0.5, delta=0.1, msg="what the points show still wins")
+        nose = moves({"uumodnosesmallbig": 0.8})
+        w = [1.0] * (V // 2) + [0.0] * (V - V // 2)   # (the nose's points count for nothing)
+        self.assertAlmostEqual(studio.photo_fit(Planner(), "f", rows, nose, wz=1.0, prior=0)["uumodnosesmallbig"], 0.8, delta=0.1)
+        self.assertNotIn("uumodnosesmallbig", studio.photo_fit(Planner(), "f", rows, nose, wz=1.0, prior=0, weights=w))
 
     def test_photo_fit_on_the_trackers_model(self):
         # (the fit before 0.64b, kept for measuring with S2T_STUDIO_GAME_FACES=0)

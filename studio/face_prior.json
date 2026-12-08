@@ -1,0 +1,472 @@
+{
+ "sexes": {
+  "f": {
+   "faces": 217,
+   "sliders": {
+    "Bridge Curve": [
+     0.0112,
+     0.1824
+    ],
+    "Bridge Width": [
+     -0.0125,
+     0.0983
+    ],
+    "Brow Arch": [
+     -0.1039,
+     0.2352
+    ],
+    "Brow In Out": [
+     0.0154,
+     0.1365
+    ],
+    "Brow Orbit Shape": [
+     -0.0177,
+     0.1445
+    ],
+    "Brow Rotate": [
+     -0.0136,
+     0.167
+    ],
+    "Brow Thickness": [
+     -0.0285,
+     0.1831
+    ],
+    "Brow Up Down": [
+     0.0181,
+     0.1612
+    ],
+    "Cheek Size": [
+     0.0046,
+     0.1614
+    ],
+    "Cheekbone Fwd Back": [
+     -0.0058,
+     0.1474
+    ],
+    "Cheekbone Up Down": [
+     0.0444,
+     0.2368
+    ],
+    "Cheekbone size": [
+     0.0427,
+     0.1606
+    ],
+    "Chin In Out": [
+     -0.018,
+     0.1498
+    ],
+    "Chin Point": [
+     0.0163,
+     0.2216
+    ],
+    "Chin Up Down": [
+     0.0045,
+     0.1691
+    ],
+    "Ear Size": [
+     0.0043,
+     0.1075
+    ],
+    "Eye Closeness": [
+     -0.0373,
+     0.1117
+    ],
+    "Eye Deepness": [
+     -0.026,
+     0.1331
+    ],
+    "Eye Size": [
+     -0.0349,
+     0.1733
+    ],
+    "Eye Squint": [
+     0.0229,
+     0.16
+    ],
+    "Eye Width": [
+     -0.0012,
+     0.1732
+    ],
+    "Eyelash Size": [
+     -0.1315,
+     0.3341
+    ],
+    "Eyes Rotate": [
+     0.0111,
+     0.1008
+    ],
+    "Eyes Up Down": [
+     -0.0292,
+     0.1481
+    ],
+    "Face Short-Long": [
+     -0.0441,
+     0.2047
+    ],
+    "Forehead In Out": [
+     0.019,
+     0.1649
+    ],
+    "Jaw In Out": [
+     0.014,
+     0.0999
+    ],
+    "Jaw Square-Angled": [
+     0.0779,
+     0.235
+    ],
+    "Jaw Taper": [
+     0.0078,
+     0.1335
+    ],
+    "Jaw Width": [
+     -0.0329,
+     0.1832
+    ],
+    "Lips Thickness": [
+     -0.1361,
+     0.3155
+    ],
+    "Lower Face Width": [
+     -0.0306,
+     0.181
+    ],
+    "Lower Lip Pinch": [
+     -0.0307,
+     0.2211
+    ],
+    "Lower Lip Thickness": [
+     0.0366,
+     0.1665
+    ],
+    "Moon Eyes": [
+     0.0492,
+     0.2481
+    ],
+    "Mouth Corner Down-Up": [
+     0.0389,
+     0.2025
+    ],
+    "Mouth Corner Fwd-Back": [
+     -0.002,
+     0.1357
+    ],
+    "Mouth In Out": [
+     0.0237,
+     0.1817
+    ],
+    "Mouth Up Down": [
+     -0.047,
+     0.3027
+    ],
+    "Mouth Width": [
+     -0.0608,
+     0.2447
+    ],
+    "Nose In Out": [
+     -0.0061,
+     0.1045
+    ],
+    "Nose Length": [
+     0.0336,
+     0.1831
+    ],
+    "Nose Size": [
+     -0.0044,
+     0.1035
+    ],
+    "Nose Tip Turn": [
+     -0.0439,
+     0.1845
+    ],
+    "Nose Tip Up Down": [
+     0.0022,
+     0.2415
+    ],
+    "Nose Up Down": [
+     -0.0359,
+     0.1611
+    ],
+    "Nose Width": [
+     -0.0004,
+     0.1475
+    ],
+    "Nostril Width": [
+     0.0596,
+     0.2413
+    ],
+    "Orbit Up Down": [
+     -0.0019,
+     0.1206
+    ],
+    "Upper Face Width": [
+     0.008,
+     0.0798
+    ],
+    "Upper Lip Pinch": [
+     0.0023,
+     0.1514
+    ],
+    "Upper Lip Thickness": [
+     0.002,
+     0.0887
+    ],
+    "bridge in-out": [
+     0.0052,
+     0.1554
+    ],
+    "face gaunt-plump": [
+     0.0206,
+     0.1512
+    ],
+    "face pull-push": [
+     -0.0043,
+     0.0615
+    ],
+    "nose turned up-down": [
+     -0.0102,
+     0.1378
+    ],
+    "underneck up down": [
+     0.1408,
+     0.3901
+    ]
+   }
+  },
+  "m": {
+   "faces": 223,
+   "sliders": {
+    "Bridge Curve": [
+     -0.0206,
+     0.1717
+    ],
+    "Bridge Width": [
+     -0.0275,
+     0.1528
+    ],
+    "Brow Arch": [
+     -0.032,
+     0.2087
+    ],
+    "Brow In Out": [
+     -0.036,
+     0.2488
+    ],
+    "Brow Orbit Shape": [
+     0.0005,
+     0.1517
+    ],
+    "Brow Rotate": [
+     0.0205,
+     0.2468
+    ],
+    "Brow Thickness": [
+     0.0415,
+     0.2241
+    ],
+    "Brow Up Down": [
+     0.0109,
+     0.1428
+    ],
+    "Cheek Size": [
+     0.0132,
+     0.1963
+    ],
+    "Cheekbone Fwd Back": [
+     0.0117,
+     0.187
+    ],
+    "Cheekbone Up Down": [
+     0.0283,
+     0.1243
+    ],
+    "Cheekbone size": [
+     0.0179,
+     0.1506
+    ],
+    "Chin In Out": [
+     -0.0115,
+     0.2647
+    ],
+    "Chin Point": [
+     0.021,
+     0.3053
+    ],
+    "Chin Up Down": [
+     -0.0496,
+     0.2167
+    ],
+    "Ear Size": [
+     -0.0002,
+     0.1595
+    ],
+    "Eye Closeness": [
+     -0.067,
+     0.1652
+    ],
+    "Eye Deepness": [
+     0.0048,
+     0.1772
+    ],
+    "Eye Size": [
+     -0.0512,
+     0.1973
+    ],
+    "Eye Squint": [
+     -0.009,
+     0.1246
+    ],
+    "Eye Width": [
+     -0.0061,
+     0.2133
+    ],
+    "Eyelash Size": [
+     -0.0424,
+     0.1655
+    ],
+    "Eyes Rotate": [
+     0.0001,
+     0.1074
+    ],
+    "Eyes Up Down": [
+     -0.006,
+     0.1095
+    ],
+    "Face Short-Long": [
+     -0.0551,
+     0.2678
+    ],
+    "Forehead In Out": [
+     -0.0039,
+     0.1623
+    ],
+    "Jaw In Out": [
+     -0.0071,
+     0.1347
+    ],
+    "Jaw Square-Angled": [
+     0.0614,
+     0.264
+    ],
+    "Jaw Taper": [
+     -0.0008,
+     0.1248
+    ],
+    "Jaw Width": [
+     0.0212,
+     0.2344
+    ],
+    "Lips Thickness": [
+     -0.0845,
+     0.3249
+    ],
+    "Lower Face Width": [
+     -0.034,
+     0.2119
+    ],
+    "Lower Lip Pinch": [
+     -0.024,
+     0.2263
+    ],
+    "Lower Lip Thickness": [
+     -0.0017,
+     0.1101
+    ],
+    "Moon Eyes": [
+     0.0351,
+     0.2235
+    ],
+    "Mouth Corner Down-Up": [
+     0.0706,
+     0.2579
+    ],
+    "Mouth Corner Fwd-Back": [
+     0.0072,
+     0.1278
+    ],
+    "Mouth In Out": [
+     -0.0398,
+     0.2561
+    ],
+    "Mouth Up Down": [
+     0.0068,
+     0.2741
+    ],
+    "Mouth Width": [
+     -0.0932,
+     0.273
+    ],
+    "Nose In Out": [
+     0.0096,
+     0.1639
+    ],
+    "Nose Length": [
+     0.0971,
+     0.3037
+    ],
+    "Nose Size": [
+     -0.0301,
+     0.1561
+    ],
+    "Nose Tip Turn": [
+     -0.0504,
+     0.2133
+    ],
+    "Nose Tip Up Down": [
+     0.0092,
+     0.2048
+    ],
+    "Nose Up Down": [
+     0.0373,
+     0.1932
+    ],
+    "Nose Width": [
+     -0.003,
+     0.1696
+    ],
+    "Nostril Width": [
+     -0.0006,
+     0.2206
+    ],
+    "Orbit Up Down": [
+     0.0204,
+     0.1974
+    ],
+    "Upper Face Width": [
+     0.0047,
+     0.1041
+    ],
+    "Upper Lip Pinch": [
+     0.0445,
+     0.1782
+    ],
+    "Upper Lip Thickness": [
+     -0.0281,
+     0.1318
+    ],
+    "bridge in-out": [
+     -0.0052,
+     0.2434
+    ],
+    "face gaunt-plump": [
+     0.048,
+     0.1638
+    ],
+    "face pull-push": [
+     0.0114,
+     0.0833
+    ],
+    "nose turned up-down": [
+     -0.022,
+     0.205
+    ],
+    "underneck up down": [
+     0.0837,
+     0.2808
+    ]
+   }
+  }
+ },
+ "source": "TS2Anthropometry data/slider_faces.json (8 Dec 2026), adult faces with R^2 >= 0.6",
+ "units": "slider value on the game's -1.5..+1.5 range"
+}
