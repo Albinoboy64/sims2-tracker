@@ -366,6 +366,43 @@ B14 candidates, judged by people against his three photos.
 - **A new search check:** one person's photos should give the same face. Rod's three photos give faces 1.3-2.4 mm apart
   without the search and up to 9.6 mm apart with it.
 
+### B12, the people's likeness test: first set (8 Dec)
+`tools/likeness_test.py` serves a blind page on 127.0.0.1 (never 8722-8799) and keeps every answer the moment it's
+given, so a session can stop and carry on. The page never learns which method made a face: labels stay on the
+server, and the sides are swapped at random. `summary` gives each pair's counts, a Bradley-Terry score per method
+and each method's line-up hits against chance.
+
+The first set is 136 questions, about 15 minutes, kept in `Desktop\Claude\likeness-test` with its 111 pictures:
+- **Four faces per portrait** (the 24 tuning portraits and Rod's three photos), from the no-search fit (`prop-ns`):
+  plain (no sliders); literal (the fit as it is); distinct (the shared push for that sex taken off); and a first
+  Sims-style try (distinct, small values under 0.15 dropped, the rest × 1.6, within ±1.5). Rod also has the
+  artist's face.
+- **98 pairs:** literal, distinct and Sims style against each other for every portrait; plain against literal for 8
+  (a sanity check: literal should win); the artist's Rod against our three for each of his photos.
+- **38 line-ups:** 12 portraits × 3 methods, plus the artist's Rod and our literal Rod. Each has the right photo and 4
+  foils of the same sex, nearest in age band (child, teen, adult, elder, read from the pictures; nothing about
+  background or skin tone is labelled).
+- **Every Sim has the same hair, brows, eyes and skin tone**, so this set judges face shape alone. The set with each
+  Sim's own hair and colours follows once D1 and B10 exist.
+
+Waiting on the owner's answers. The judges are then checked against people's picks, and B14's settings start from
+whichever method people prefer.
+
+### Research pass, part 3 (8 Dec; reading only, nothing downloaded)
+Full notes in the session notes (`model_research_8dec_part3.md`). What each open item starts from:
+- **B11 age:** MiVOLO v2 (best open model in a February 2026 test of 34) in the capture helper. Its weights are
+  CC BY-NC 4.0, so it suits a free app but nothing sold. The page fallback, Kámárí CNN v0 (ONNX, Apache-2.0), is the
+  only candidate reporting error by age group and skin tone, and is worse for under-18s with darker skin. But it was
+  trained on non-commercial sets and its author is unknown. No candidate reports accuracy by sex, so B11's own
+  fairness check decides. DeepFace is ruled out (it outputs race).
+- **B13 heads:** MakeHuman / MPFB2 in Blender Cycles (CC0 outputs, every age band). GNM Head has no texture and no
+  children.
+- **D3 hair:** the closest game hairstyle, bent to the photo's outline by a Laplacian/ARAP least-squares solve in our
+  own code (no model or GPU). HairDeck and SAFE-Hair (late 2026) have no released code yet.
+- **B4:** studies of caricatures agree with the rewrite: exaggerate from people's average, not slider zero, scaled
+  by spread (about 15%, 30% and 45% steps). Colour cues (skin, brows, hair) count as much as shape for faces people
+  know, and big eye changes cost likeness first.
+
 ## Version notes
 
 - **0.64** (4e0f662): the game's face model, the held-pose expressions, the regression and other-age tools. Photo
