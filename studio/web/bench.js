@@ -311,6 +311,41 @@ window.StudioBench = (() => {
     const F = (await StudioScene.findFaces(cv))[0];
     return F ? (await StudioScene.photoColours(cv, F.L)).raw : null;
   }
+  // (0.67a) the loss breakdown's photo side. steady: how far the face points move when the photo is found again at
+  // 70% size, per point, in eye distances (how sure the points are); skinGap: the colour difference (CIE76 delta E)
+  // between the photo's and the Sim's skin, at the forehead and cheeks
+  async function steadiness(cv, L) {
+    const small = document.createElement("canvas"); small.width = Math.round(cv.width * 0.7); small.height = Math.round(cv.height * 0.7);
+    small.getContext("2d").drawImage(cv, 0, 0, small.width, small.height);
+    const near = (await StudioScene.findFaces(small)).sort((a, b) => Math.hypot(a.L[1].x - L[1].x, a.L[1].y - L[1].y) - Math.hypot(b.L[1].x - L[1].x, b.L[1].y - L[1].y))[0];
+    if (!near) return null;
+    const W = cv.width, H = cv.height, eye = Math.hypot((L[33].x - L[263].x) * W, (L[33].y - L[263].y) * H) || 1;
+    let t = 0;
+    for (let k = 0; k < 468; k++) t += Math.hypot((near.L[k].x - L[k].x) * W, (near.L[k].y - L[k].y) * H);
+    return +(t / 468 / eye).toFixed(4);
+  }
+  const SKIN_POINTS = [10, 151, 9, 50, 280, 205, 425, 117, 346];
+  function skinGap(cvA, LA, cvB, LB) {
+    const mean = (cv, L) => {
+      const g = cv.getContext("2d"), s = [0, 0, 0];
+      let n = 0;
+      for (const k of SKIN_POINTS) {
+        const x = Math.round(L[k].x * cv.width), y = Math.round(L[k].y * cv.height);
+        const d = g.getImageData(Math.max(0, x - 2), Math.max(0, y - 2), 5, 5).data;
+        for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; }
+      }
+      return s.map(v => v / Math.max(1, n));
+    };
+    const lab = ([r, g, b]) => {
+      const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+      const [R, G, B] = [lin(r), lin(g), lin(b)];
+      const X = (0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.9505, Y = 0.2126 * R + 0.7152 * G + 0.0722 * B, Z = (0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.089;
+      const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+      return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+    };
+    const a = lab(mean(cvA, LA)), b = lab(mean(cvB, LB));
+    return +Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]).toFixed(2);
+  }
   async function photos(o) {
     Studio.here = true;
     await post("check", {at: Date.now()});
@@ -320,7 +355,7 @@ window.StudioBench = (() => {
     const S = window.StudioScene.state;
     await until(() => S.open && S.scene, "the scene");
     const was = StudioScene.photoRounds, wasTries = StudioScene.photoTries, res = [];   // (undefined: the page's own default)
-    StudioScene.photoRounds = o.rounds || 0; StudioScene.photoTries = o.tries || 0; StudioScene.photoLimit = o.limit; StudioScene.photoTemplates = o.templates; StudioScene.photoScore = o.score; StudioScene.photoSmile = o.smile; StudioScene.photoSeed = o.seed;
+    StudioScene.photoRounds = o.rounds || 0; StudioScene.photoTries = o.tries || 0; StudioScene.photoLimit = o.limit; StudioScene.photoTemplates = o.templates; StudioScene.photoScore = o.score; StudioScene.photoSmile = o.smile; StudioScene.photoSeed = o.seed; StudioScene.photoExpr = o.expr; StudioScene.photoRefine = o.refine; StudioScene.photoLmFit = o.lmFit; StudioScene.photoLmRidge = o.lmRidge; StudioScene.photoLmReg = o.lmReg; StudioScene.photoPointRounds = o.pointRounds; StudioScene.photoPointGain = o.pointGain; StudioScene.photoLmAim = o.lmAim; StudioScene.photoAimGain = o.aimGain;
     try {
       for (const p of o.list) {
         const t = performance.now();
@@ -328,7 +363,7 @@ window.StudioBench = (() => {
         await until(() => document.querySelector("#scPhIn"), "the photo dialog");
         const box = document.querySelector("#scDialog");
         box.querySelector("#scPhSex").value = p.sex;
-        const blob = await (await fetch(p.photo)).blob(), dt = new DataTransfer();
+        const blob = p.blob || await (await fetch(p.photo)).blob(), dt = new DataTransfer();   // (0.67a: or the picture itself, the ground-truth test's drawn Sims)
         dt.items.add(new File([blob], p.name + ".jpg", {type: blob.type || "image/jpeg"}));
         const fin = box.querySelector("#scPhIn"); fin.files = dt.files; fin.dispatchEvent(new Event("change"));
         const prog = () => box.querySelector("#scPhProg")?.textContent || "";
@@ -339,16 +374,119 @@ window.StudioBench = (() => {
         const val = id => box.querySelector(id)?.selectedOptions?.[0]?.textContent || box.querySelector(id)?.value || "";
         const photoCv = box.querySelector("#scPhPhoto"), simCv = box.querySelector("#scPhSim");
         const P = (await StudioScene.findFaces(photoCv))[0], Q = (await StudioScene.findFaces(simCv))[0];
-        const fit = {};
-        box.querySelectorAll("[data-ph-slider]").forEach(i => { if (+i.value) fit[i.dataset.phSlider] = +i.value / 100; });
+        const stats = {...(StudioScene.photoStats || {}), steady: P ? await steadiness(photoCv, P.L) : null, skinGap: P && Q ? skinGap(photoCv, P.L, simCv, Q.L) : null};
+        const fit = {};   // (the whole fit: the dialog's sliders show only one group, rounded to steps of 5)
+        for (const [k, v] of Object.entries(StudioScene.photoFit || {})) if (v) fit[k] = v;
         res.push({name: p.name, secs, photo: {tone: val("#scPhTone"), eye: val("#scPhEye"), hair: val("#scPhHair"), photoPic: await jpeg(photoCv), simPic: await jpeg(simCv),
                   faceGap: P && Q ? +faceGap(Q.L, P.L, simCv.width, simCv.height, photoCv.width, photoCv.height).toFixed(4) : null,
-                  colours: await rawColours(blob)}, fit});
+                  colours: await rawColours(blob)}, fit, stats});
         StudioScene.closeDialog();
       }
-    } finally { StudioScene.photoRounds = was; StudioScene.photoTries = wasTries; StudioScene.photoLimit = undefined; StudioScene.photoTemplates = undefined; StudioScene.photoScore = undefined; StudioScene.photoSmile = undefined; StudioScene.photoSeed = undefined; }
-    await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, tries: o.tries || 0, limit: o.limit, templates: o.templates, score: o.score, smile: o.smile, prior: o.prior, seed: o.seed, photos: res});
+    } finally { StudioScene.photoRounds = was; StudioScene.photoTries = wasTries; StudioScene.photoLimit = undefined; StudioScene.photoTemplates = undefined; StudioScene.photoScore = undefined; StudioScene.photoSmile = undefined; StudioScene.photoSeed = undefined; StudioScene.photoExpr = undefined; StudioScene.photoRefine = undefined; StudioScene.photoLmFit = undefined; StudioScene.photoLmRidge = undefined; StudioScene.photoLmReg = undefined; StudioScene.photoPointRounds = undefined; StudioScene.photoPointGain = undefined; StudioScene.photoLmAim = undefined; StudioScene.photoAimGain = undefined; }
+    await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, tries: o.tries || 0, limit: o.limit, templates: o.templates, score: o.score, smile: o.smile, prior: o.prior, seed: o.seed, expr: o.expr, refine: o.refine, lmFit: o.lmFit, lmRidge: o.lmRidge, lmReg: o.lmReg, pointRounds: o.pointRounds, pointGain: o.pointGain, lmAim: o.lmAim, aimGain: o.aimGain, photos: res});
+    if (o.full) return res;
     return res.map(r => ({name: r.name, gap: r.photo?.faceGap, secs: r.secs && +r.secs.toFixed(1), error: r.error}));
+  }
+  // (0.67a) The ground-truth test: saved game Sims (o.sims: [{guid, sex}] of the scene's neighbourhood) drawn by
+  // Studio's own face view with their hair, put through the photo pipeline as if each picture were a photo, and the
+  // fit measured against the face the game stored for them (bench_truth: mm per point, the best the sliders could
+  // do, the plain head, the Sim's own values). The judges then compare the drawn Sim (photoPic) with the fitted one.
+  async function truth(o) {
+    Studio.here = true;
+    await Studio.scene({});
+    const S = window.StudioScene.state;
+    await until(() => S.open && S.scene, "the scene");
+    const hood = S.scene.hood, list = [];
+    for (const s of o.made || []) {   // (faces made from known sliders: {name, sex, fit}, drawn as photo Sims are)
+      const spec = {name: "", sex: s.sex, fit: s.fit, tone: s.tone || 2, eye: "dkbrown", brow: "combed", hair: s.hair || "brown", v: 2};
+      const got = await (await fetch(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(hood)}&spec=${encodeURIComponent(JSON.stringify(spec))}`)).json();
+      if (got?.error || !got.face) { list.push({name: s.name, sex: s.sex, error: got?.error || "no face"}); continue; }
+      const h = await StudioScene.drawHead(got.face, o.size || 720, {hair: true});
+      list.push({name: s.name, sex: s.sex, made: s.fit, blob: await new Promise(r => h.cv.toBlob(r, "image/jpeg", 0.92))});
+    }
+    for (const s of o.sims || []) {
+      const got = await (await fetch(`/api/face3d/${encodeURIComponent(hood)}/${s.guid}.json`)).json();
+      if (got?.error || !got.face) { list.push({name: s.guid, sex: s.sex, error: got?.error || "no face"}); continue; }
+      try {   // (a Sim the face view can't draw is listed as missing, the rest go on)
+        const h = await StudioScene.drawHead(got.face, o.size || 720, {hair: true});
+        list.push({name: s.guid, sex: s.sex, blob: await new Promise(r => h.cv.toBlob(r, "image/jpeg", 0.92))});
+      } catch (e) { list.push({name: s.guid, sex: s.sex, error: String(e)}); }
+    }
+    {
+      const res = await photos({...o, name: o.name + "-photos", list: list.filter(x => x.blob), full: true});
+      for (const r of res) {
+        const s = list.find(x => x.name === r.name);
+        if (!r.fit) continue;
+        r.truth = await (await fetch("/api/studio/bench", {method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({truth: true, hood, guid: r.name, sex: s.sex, fit: r.fit, moves: r.stats?.moves, made: s.made})})).json();
+      }
+      await post(o.name, {name: o.name, at: new Date().toISOString(), rounds: o.rounds || 0, tries: o.tries || 0, expr: o.expr, seed: o.seed, hood, photos: res, missing: list.filter(x => x.error)});
+      return res.map(r => ({name: r.name, ...(r.truth || {}), truth: undefined}));
+    }
+  }
+  // (0.67a) Training drawings for the face points model (tools\make_face_points_model.py): the face points found on
+  // drawn faces, saved as bench results. o.photo: photo Sims per sex, with random sliders (spread 0.15, 0.3 or 0.45)
+  // and most with one or two face templates; o.hoods: game Sims (adults and young adults) of these neighbourhoods,
+  // drawn front on and at one random turn, whose stored faces give the answers. Every picture goes through a JPEG
+  // first, as photos do. Strangetown is left out by default: its Sims are the ground-truth test's.
+  async function pointsData(o) {
+    Studio.here = true;
+    await Studio.scene({});
+    const SS = window.StudioScene, S = SS.state;
+    await until(() => S.open && S.scene, "the scene");
+    let seed = o.seed || 99991;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const gauss = () => Math.sqrt(-2 * Math.log(Math.max(1e-9, rnd()))) * Math.cos(2 * Math.PI * rnd());
+    const lm = await SS.faceModel(), hood = S.scene.hood, done = {photo: 0, game: 0};
+    const pts = (L, size) => L.map(q => [+(q.x * size).toFixed(2), +(q.y * size).toFixed(2), +(q.z * size).toFixed(2)]);
+    const seen = async (cv, size) => {   // (toDataURL: toBlob waits about a second in a hidden tab)
+      const im = new Image(); im.src = cv.toDataURL("image/jpeg", 0.85 + 0.1 * rnd()); await im.decode();
+      const c2 = document.createElement("canvas"); c2.width = im.width; c2.height = im.height; c2.getContext("2d").drawImage(im, 0, 0);
+      const L = lm.detect(c2).faceLandmarks?.[0];
+      return L ? pts(L, size) : null;
+    };
+    const names = Object.keys((await (await fetch("/api/studio/photo/sliders.json")).json()).sliders || {}).filter(n => /^uumod/.test(n));
+    const TPL = ["Heart", "Cara", "Caus", "Cban", "Ccel", "Ceth", "Cind", "Cino", "Cmas", "Cmay", "Cmed", "Cper", "Cpla", "Cpol", "Csla", "Cteu", "Eafr", "Easi", "Ecer", "Eeas", "Eelf", "Eeng", "Emed", "Erus", "Este", "Etge"];
+    for (const sex of o.photo ? ["m", "f"] : []) {
+      const map = await SS.headMap(sex);
+      await post(`${o.name}-ref-${sex}`, {name: `${o.name}-ref-${sex}`, sex, L: map.L, size: 512});
+      let buf = [], part = 0;
+      for (let t = 0; t < o.photo; t++) {
+        const sd = [0.15, 0.3, 0.45][t % 3], fit = Object.fromEntries(names.map(n => [n, +Math.max(-1, Math.min(1, sd * gauss())).toFixed(3)]));
+        const u = rnd();
+        if (u < 0.6) fit[TPL[Math.floor(rnd() * TPL.length)]] = +(0.4 + 0.6 * rnd()).toFixed(3);
+        else if (u < 0.85) { const a = 0.3 + 0.7 * rnd(); fit[TPL[Math.floor(rnd() * TPL.length)]] = +(a * rnd()).toFixed(3); const b = TPL[Math.floor(rnd() * TPL.length)]; fit[b] = +Math.min(1, (fit[b] || 0) + a * rnd()).toFixed(3); }
+        const spec = {name: "", sex, fit, tone: 1 + Math.floor(rnd() * 4), eye: ["dkbrown", "dkblue", "ltblue", "green", "gray"][Math.floor(rnd() * 5)],
+                      brow: ["combed", "bushy", "tweased"][Math.floor(rnd() * 3)], hair: ["black", "brown", "blond", "red", "grey"][Math.floor(rnd() * 5)], v: 2};
+        const f = (await (await fetch(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(hood)}&spec=${encodeURIComponent(JSON.stringify(spec))}`)).json()).face;
+        if (!f) continue;
+        const size = [512, 640, 720][t % 3], turn = rnd() < 0.5 ? [0.3 * (rnd() * 2 - 1), 0.15 * (rnd() * 2 - 1)] : null;
+        const L = await seen((await SS.drawHead(f, size, {hair: rnd() < 0.7, ...(turn ? {turn} : {})})).cv, size);
+        if (!L) continue;
+        buf.push({fit, size, turn, L}); done.photo++;
+        if (buf.length >= 25) { await post(`${o.name}-photo-${sex}-${part}`, {name: `${o.name}-photo-${sex}-${part++}`, sex, items: buf}); buf = []; }
+      }
+      if (buf.length) await post(`${o.name}-photo-${sex}-${part}`, {name: `${o.name}-photo-${sex}-${part++}`, sex, items: buf});
+    }
+    for (const hd of o.hoods || []) {
+      const r = await (await fetch(`/api/hood/${encodeURIComponent(hd)}`)).json();
+      const sims = (r.sims || []).filter(s => (s.age === "Adult" || s.age === "Young Adult") && /^[0-9a-f]{8}$/.test(s.guid));
+      let buf = [], part = 0;
+      for (const s of sims) {
+        const got = await (await fetch(`/api/face3d/${encodeURIComponent(hd)}/${s.guid}.json`)).json().catch(() => null);
+        if (!got?.face) continue;
+        for (const k of [0, 1]) {
+          const turn = k ? [0.3 * (rnd() * 2 - 1), 0.15 * (rnd() * 2 - 1)] : null, size = [512, 640, 720][Math.floor(rnd() * 3)];
+          try {
+            const L = await seen((await SS.drawHead(got.face, size, {hair: true, ...(turn ? {turn} : {})})).cv, size);
+            if (L) { buf.push({hood: hd, guid: s.guid, sex: s.gender === "Male" ? "m" : "f", size, turn, L}); done.game++; }
+          } catch (e) { /* (a Sim the face view can't draw) */ }
+        }
+        if (buf.length >= 25) { const nm = `${o.name}-game-${hd.replace(/\W/g, "").toLowerCase()}-${part++}`; await post(nm, {name: nm, items: buf}); buf = []; }
+      }
+      if (buf.length) { const nm = `${o.name}-game-${hd.replace(/\W/g, "").toLowerCase()}-${part++}`; await post(nm, {name: nm, items: buf}); }
+    }
+    return done;
   }
   // (0.61) the hands and face on one clip, with each set of looks in o.variants ({name, handTries, faceTries}, as
   // detailPass takes them), on the same track; saved as bench/<o.name>.json for tools/studio_details.py
@@ -362,5 +500,5 @@ window.StudioBench = (() => {
     await post(o.name, out);
     return r.variants.map(v => ({name: v.name, secs: Math.round(v.secs), hands: ["l", "r"].map(sd => v.raw.filter(x => x[sd]).length / v.raw.length), face: v.raw.filter(x => x.face).length / v.raw.length}));
   }
-  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap, details, photos};
+  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap, details, photos, truth, pointsData};
 })();

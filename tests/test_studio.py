@@ -987,6 +987,12 @@ class SceneFiles(TempCase):
         w = [1.0] * (V // 2) + [0.0] * (V - V // 2)   # (the nose's points count for nothing)
         self.assertAlmostEqual(studio.photo_fit(Planner(), "f", rows, nose, wz=1.0, prior=0)["uumodnosesmallbig"], 0.8, delta=0.1)
         self.assertNotIn("uumodnosesmallbig", studio.photo_fit(Planner(), "f", rows, nose, wz=1.0, prior=0, weights=w))
+        # (0.67a) held towards a guess: where the points say nothing (the nose's count for nothing) the guess decides;
+        # where they show something, they still win
+        aimed = studio.photo_fit(Planner(), "f", rows, nose, wz=1.0, prior=0, weights=w, aim={"uumodnosesmallbig": 0.4, "uumodjawnarrwide": 0.0}, aim_hold=1.0)
+        self.assertAlmostEqual(aimed["uumodnosesmallbig"], 0.4, delta=0.02)
+        aimed = studio.photo_fit(Planner(), "f", rows, moves({"uumodjawnarrwide": 0.5}), wz=1.0, prior=0, aim={"uumodjawnarrwide": -0.3})
+        self.assertAlmostEqual(aimed["uumodjawnarrwide"], 0.5, delta=0.1)
 
     def test_photo_fit_on_the_trackers_model(self):
         # (the fit before 0.64b, kept for measuring with S2T_STUDIO_GAME_FACES=0)
@@ -1249,10 +1255,15 @@ class StudioRoutes(TempCase):
 
     def test_its_page_files_and_nothing_else(self):
         for name in studio.FILES:
+            if name == "face_points_model.json" and not os.path.exists(os.path.join(studio.WEB, name)):
+                continue   # (0.67a: the measuring-only model, made locally by tools\make_face_points_model.py, not kept in the repo)
             with self.subTest(name=name):
                 code, body = self.req("GET", "/studio/" + name)
                 self.assertEqual(code, 200)
-                self.assertGreater(len(body), 100)
+                if name.endswith(".json"):   # (0.67a: the face points model, read as JSON)
+                    self.assertEqual(set(body["sexes"]), {"m", "f"})
+                else:
+                    self.assertGreater(len(body), 100)
         for path in ("/studio/studio_server.py", "/studio/../server.py", "/studio/web/shell.js", "/studio/", "/studio/%2e%2e/server.py"):
             with self.subTest(path=path):
                 self.assertEqual(self.req("GET", path)[0], 404)

@@ -32,7 +32,8 @@ WEB = os.path.join(HERE, "web")
 # The page files the Studio serves, and their types. Anything else under /studio/ is "not found".
 FILES = {"shell.js": "text/javascript; charset=utf-8", "scene.js": "text/javascript; charset=utf-8",
          "s3math.js": "text/javascript; charset=utf-8", "s3view.js": "text/javascript; charset=utf-8", "studio.css": "text/css; charset=utf-8",
-         "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
+         "bench.js": "text/javascript; charset=utf-8", "mpworker.js": "text/javascript; charset=utf-8",
+         "face_points_model.json": "application/json"}   # (bench.js: loaded by hand on a scratch tracker only; mpworker.js: 0.35, the pose model in workers)
 
 # MediaPipe (step 10: body points from a video, in the page): Google's tasks-vision 1.2.3 from npm (checked against
 # npm's SHA-512) and its pose model, Apache 2.0, in vendor/mediapipe; served from /studio/mp/ by this fixed list only
@@ -2934,7 +2935,7 @@ def photo_face(planner, game, spec, outfit="everyday", oseed=0, stance="", age=N
             planner._whole, planner._anim_key, planner._studio, planner._partner_age = False, "", False, None
 
 
-def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templates=0.0, prior=None, weights=None):
+def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templates=0.0, prior=None, weights=None, report=None, aim=None, aim_hold=1.0):
     """{slider: amount}: Create-a-Sim's sliders that move these points of the plain adult head (rows: point numbers
     in the head's order) by these amounts (metres, the head's own axes), each kept within -limit..limit (a ridge fit,
     then held within range one slider at a time). wz: how much the depth counts (the photo's is a guess). templates
@@ -2944,7 +2945,11 @@ def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templ
     the game would make are the same.
     prior (0.67, B3): above 0, each slider is held towards real Sims' average for it rather than 0, held harder the
     less real Sims use it (face_prior.json, from the saves); that many times the plain hold. None: PHOTO_PRIOR.
-    weights (0.67, B1): how much each point counts (0..1, one per row; None: all 1)."""
+    weights (0.67, B1): how much each point counts (0..1, one per row; None: all 1).
+    report (0.67a): a dict given the share of the asked moves the fitted sliders leave unexplained ("resid", 0..1+,
+    weighted as the fit weights them), for the bench's loss breakdown.
+    aim (0.67a): {slider: value} each slider is held towards instead of 0 (the learned mapping's guess from the face
+    points), aim_hold times the plain hold; sliders it leaves out keep the plain hold towards 0."""
     prior = PHOTO_PRIOR if prior is None else prior
     gf = planner.game_faces()
     if gf is None:
@@ -2981,7 +2986,7 @@ def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templ
     lam = PHOTO_RIDGE * (sum(G[i][i] for i in range(n)) / n or 1.0)
     hold = [lam * (templates if names[k] in TEMPLATES else 1.0) for k in use]
     tpl = [names[k] in TEMPLATES for k in use]
-    aim = [0.0] * n   # (the value each one is held towards)
+    aim, aim_to = [0.0] * n, aim   # (the value each one is held towards)
     if prior > 0:
         real, gnames = _face_prior().get(sex, {}), {k: v.get("name") for k, v in gf.sliders.items()}
         sds = sorted(sd for _, sd in real.values() if sd > 0)
@@ -2991,6 +2996,10 @@ def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templ
             if got and got[1] > 0 and mid:
                 hold[i] = lam * prior * (mid / max(got[1], 0.25 * mid)) ** 2
                 aim[i] = got[0]
+    if aim_to:
+        for i, k in enumerate(use):
+            if not tpl[i] and names[k] in aim_to:
+                hold[i], aim[i] = lam * aim_hold, aim_to[names[k]]
     c = [0.0] * n
     for _ in range(300):   # (box-constrained: one at a time, each held in range; the ridge is on the slider's value, so per side: measured
                            # against a ridge on the move, which judged 0.246 / 0.235 against 0.267 / 0.250)
@@ -3015,6 +3024,10 @@ def photo_fit(planner, sex, rows, deltas, wz=0.3, strength=1.0, limit=1.0, templ
             c[i] = new
         if moved < 1e-6:
             break
+    if report is not None:   # (what's left: the asked moves the sliders can't make, against the moves asked)
+        left = sum(w * (y - sum(cols[k][r] * c[i] for i, k in enumerate(use))) ** 2 for r, w, y in A)
+        asked = sum(w * y * y for r, w, y in A)
+        report["resid"] = round(math.sqrt(left / asked), 4) if asked > 0 else 0.0
     out = {}
     for i, k in enumerate(use):
         sc = side[i][0] if c[i] >= 0 else side[i][1]
@@ -3103,6 +3116,63 @@ def migrate_photo_fit(planner, spec):
     now = gf.project(fit, 3, sex)
     worst = max((math.dist(n, t) for n, t, m in zip(now, target, moved) if m), default=0.0) * 1000
     return fit, worst
+
+
+def bench_truth(planner, charfile, sex, fit, moves=None, made=None):
+    """(0.67a, the ground-truth test; bench only) How close a photo fit of a drawn game Sim came to the face the game
+    stored for them (resource 0xCCCEF852, their adult face of their own sex). Gives, in mm per point over the head:
+    "fit_mm", the fitted face against the stored one; "best_mm", the closest the photo fit's own sliders can come
+    (fitted to the stored face directly, held within -1..1, no templates: what a perfect pipeline would reach); and
+    "plain_mm", the plain head against it (doing nothing). Also the Sim's own values (sliders and templates, the
+    game's model fitted to the stored face) as "truth", to set beside the photo fit's. None if unreadable.
+    moves ({"rows", "want"}: the head points and the moves the page saw on the drawn Sim, as fitNow sends them): the
+    loss broken down. "seen": how the seen moves follow the true ones (per axis of the head, the slope of seen against
+    true, its R^2, and the true moves' size in mm); "given_true_mm": the photo fit given the true moves at those
+    points (perfect face points); "first_mm": the first fit from the seen moves alone, before the rounds.
+    made (instead of charfile): a face made from these sliders (a photo Sim's values), for faces the sliders can make."""
+    import face3d
+    from ts2gen import genetics as G
+    gf = planner.game_faces()
+    if gf is None:
+        return None
+    (rig, _) = planner.rig()
+    s01 = 1 if sex == "f" else 0
+    if made is not None:
+        y = gf.project(dict(made), 3, sex)
+    else:
+        faces = None
+        for t, g, i, i2, off, size, comp in face3d._package_index(charfile):
+            if t == face3d.T_LXNR:
+                faces = G.parent_faces(face3d.read_res(charfile, off, size, comp), rig)
+                break
+        if not faces or (3, s01) not in faces:
+            return None
+        base = rig["vertexBase"]["3|%d|0|0" % s01]
+        y = [[a - b for a, b in zip(v, h)] for v, h in zip(faces[(3, s01)], base)]
+    rms = lambda P: 1000 * math.sqrt(sum(math.dist(p, q) ** 2 for p, q in zip(P, y)) / len(y))
+    allowed = [k for k in gf.names_sliders if re.fullmatch(SLIDER, k) and k not in NOT_FITTED]
+    best = gf.fit_within(y, 3, sex, limit=1.0, use=allowed)
+    truth = gf.fit(y, 3, sex)
+    out = {"fit_mm": round(rms(gf.project(dict(fit), 3, sex)), 3), "best_mm": round(rms(gf.project(best, 3, sex)), 3),
+           "plain_mm": round(rms([[0.0, 0.0, 0.0]] * len(y)), 3),
+           "truth": {k: round(v, 3) for k, v in truth.items() if abs(v) >= 0.01}}
+    rows, want = (moves or {}).get("rows"), (moves or {}).get("want")
+    if isinstance(rows, list) and isinstance(want, list) and 10 <= len(rows) == len(want) <= 600             and all(isinstance(v, int) and 0 <= v < len(y) for v in rows) and all(isinstance(d, list) and len(d) == 3 for d in want):
+        want = [[_num(x, -1, 1) for x in d] for d in want]
+        yr = [y[v] for v in rows]
+        seen = []
+        for i in range(3):   # (seen = slope x true, per axis, through 0)
+            st = sum(t[i] * t[i] for t in yr) or 1e-12
+            k = sum(w[i] * t[i] for w, t in zip(want, yr)) / st
+            sw = sum(w[i] * w[i] for w in want) or 1e-12
+            r2 = 1 - sum((w[i] - k * t[i]) ** 2 for w, t in zip(want, yr)) / sw
+            seen.append({"slope": round(k, 3), "r2": round(r2, 3), "true_mm": round(1000 * math.sqrt(st / len(yr)), 3),
+                         "seen_mm": round(1000 * math.sqrt(sw / len(yr)), 3)})
+        out["seen"] = seen
+        out["given_true_mm"] = round(rms(gf.project(photo_fit(planner, sex, rows, yr), 3, sex)), 3)
+        out["given_true_wz1_mm"] = round(rms(gf.project(photo_fit(planner, sex, rows, yr, wz=1.0), 3, sex)), 3)
+        out["first_mm"] = round(rms(gf.project(photo_fit(planner, sex, rows, want, strength=1.5), 3, sex)), 3)
+    return out
 
 
 # ---------------------------------------------------------------- your mod collection (step 12a, read only)
@@ -3694,13 +3764,19 @@ def handle_post(h, path, body):
             if ws is not None and not (isinstance(ws, list) and len(ws) == len(rows)):
                 raise Bad("those face points aren't what the Studio sends")
             ws = [_num(x, 0, 1) for x in ws] if ws is not None else None
+            rep = {}
             if PHOTO_GAME_MODEL:
+                aim = body.get("aim")   # (0.67a: the learned mapping's guess, each slider held towards it; measuring for now)
+                if aim is not None and not (isinstance(aim, dict) and len(aim) <= 200 and all(isinstance(k, str) and re.fullmatch(SLIDER, k) for k in aim)):
+                    raise Bad("those face points aren't what the Studio sends")
+                aim = {k: _num(v, -SLIDER_LIMIT, SLIDER_LIMIT) for k, v in aim.items()} if aim else None
                 fit = photo_fit(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2),
-                                _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100), weights=ws)
+                                _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100), weights=ws, report=rep,
+                                aim=aim, aim_hold=_num(body.get("aimHold", 1), 0, 1000))
             else:
                 fit = photo_fit_tracker(planner, body["sex"], rows, deltas, _num(body.get("wz", 0.3), 0, 1), _num(body.get("strength", 1), 0, 2),
                                         _num(body.get("limit", 1), 0.5, SLIDER_LIMIT), _num(body.get("templates", 0), 0, 100))
-            return h._send(200, {"fit": fit,
+            return h._send(200, {"fit": fit, **rep,
                                  "v": PHOTO_SPEC if PHOTO_GAME_MODEL else 1})   # (which model the fit is in, kept with the photo Sim)
         if path == "/api/studio/video/fetch":   # (only on the player's button press: a direct link to a video file)
             from studio import video
@@ -3731,6 +3807,21 @@ def handle_post(h, path, body):
         if path == "/api/studio/bench":   # (0.57) the golden run's results: only on a scratch tracker started with S2T_STUDIO_BENCH=1
             if os.environ.get("S2T_STUDIO_BENCH") != "1":
                 return h._send(404, {"error": "not found"})
+            if body.get("truth"):   # (0.67a: the ground-truth test, a fit of a drawn game Sim against their stored face)
+                hood, guid, sex, fit, made = body.get("hood"), body.get("guid"), body.get("sex"), body.get("fit"), body.get("made")
+                if sex not in ("f", "m") or not isinstance(fit, dict):
+                    raise Bad("bad request")
+                mv = body.get("moves") if isinstance(body.get("moves"), dict) else None
+                if isinstance(made, dict):   # (a face made from known sliders)
+                    return h._send(200, bench_truth(h._get_planner(), None, sex, {k: _num(v, -2, 2) for k, v in fit.items()}, mv,
+                                                    {k: _num(v, -1.5, 1.5) for k, v in made.items() if isinstance(k, str)}) or {"error": "no face"})
+                if not isinstance(guid, str) or not re.fullmatch(r"[0-9a-f]{8}", guid):
+                    raise Bad("bad request")
+                import face3d
+                hood_dir = h.watcher.hood_path(h._hood(hood)) if h._hood(hood) else None
+                f = face3d.character_file(hood_dir, guid) if hood_dir else None
+                planner = h._get_planner()
+                return h._send(200, (bench_truth(planner, f, sex, {k: _num(v, -2, 2) for k, v in fit.items()}, mv) if f else None) or {"error": "no stored face"})
             return h._send(200, sc.save_bench(body.get("name"), body.get("data")))
         if path == "/api/studio/autosave":
             if body.get("clear") is True:

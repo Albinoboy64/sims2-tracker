@@ -92,6 +92,138 @@ Each option alone on the game model, then the kept ones together. Screened on se
 | Smile and open mouth count for less (B1 baseline, 0.7) | 0.261 | 0.236 | 5/10, 3/10 | dropped: both below 0.64b |
 | Lighter ridge (0.01 instead of 0.02) | 0.274 | 0.235 | 7/10, 5/10 | not kept: FaceNet below 0.64b |
 
+**Without the likeness search** (fit and its three rounds only, 1-2 s a portrait and the same every run, so it shows
+a fit change's own effect; 0.64b gives 0.180 / 0.194):
+
+| Try (no search) | SFace | FaceNet | Verdict |
+|---|---|---|---|
+| Expression-aware fit (B1), full strength | 0.189 | 0.189 | mixed |
+| Expression-aware fit (B1), half strength | 0.184 | 0.200 | best so far: three-seed test with the search |
+| Smile and open mouth count for less (0.7) | 0.185 | 0.188 | mixed |
+
+(B1's face shapes are read from a square round the face, as the face finder does: on the whole full-length a9
+photo they weren't found.)
+
+## 0.67a measuring foundations
+
+### Ground truth: game Sims put through the photo fit (`StudioBench.truth`)
+
+Sixteen Strangetown adults (eight women, eight men; most are one face template at full weight, four are mixes) drawn
+by Studio's face view with their hair, then fitted as if each picture were a photo (no likeness search, three
+rounds). Measured against the face the game stored for them, in mm per point over the whole head. "Aligned": after
+the best size, place and turn, which a single photo can't tell.
+
+| Mean of 16 (mm per point) | Raw | Aligned |
+|---|---|---|
+| Plain head (doing nothing) | 4.62 | 3.62 |
+| 0.64b's photo fit (whole fit, re-measured; see the correction below) | — | 4.38 |
+| Perfect face points (the true moves at the fitted points) | 2.54 | — |
+| The closest the fitted sliders can come | 2.20 | 2.16 |
+
+Twelve faces made from known random sliders (spread 0.4), drawn and fitted the same way: plain 3.87 (aligned),
+while perfect face points reach 0.4-0.7 raw.
+
+**Correction (bench bug, found 8 Dec):** the truth bench first read each fit back from the photo dialog's sliders,
+which show one group at a time (Nose, the default) in steps of 5. So its "0.64b's fit" numbers (4.81 raw and 3.75
+aligned here, 3.83 on the made faces, 2.89 on validation) scored only the nose sliders. The bench now reads the whole
+fit from the page (`StudioScene.photoFit`). With the whole fit, 0.64b's fit is worse than doing nothing on game Sims:
+4.38 against 3.62 on the test set and 3.60 against 2.72 on validation. The photo judges were never affected: they
+compare the pictures the page drew with the whole fit.
+
+**Where the shape is lost (loss breakdown):** not in the server's fit (given the true moves it lands within 0.4 mm
+of the best). It's lost in reading the face points. MediaPipe's face points on a drawn Sim follow the true moves
+with slopes of 0.0-0.4 and R² mostly under 0.3 across and up, and not at all in depth. A single slider at +1 shows at
+30-50% of its true size (Mouth Width 85%; Nose Length, a depth slider, under 5%), and the points don't add up: the
+sum of each slider's own seen effect predicts a combined face's seen points with a correlation of only 0.23 across
+the face. Drawing noise is small (hair, skin tone and picture size move the points 0.1-0.3 mm). So no fit that
+treats the points as a straight-line view of the face can work, which is why 0.64b's fit (worse than the plain
+head once measured on its whole fit) and a fit through each slider's own seen effect (tried, 4.83 raw) don't recover
+the face.
+
+**Learned mapping (EasyCraft-style, 0.67a step 5):** 800 random-slider faces drawn and their points read; a ridge
+regression from the points to the sliders. Held out: about 20 of 54 sliders recovered (R² 0.3-0.87: eye placement,
+mouth width and corners, chin height, nose size, brow height, face width); the depth sliders can't be seen from the
+front. On the twelve made faces: 3.87 → 2.69 mm aligned (0.64b 3.83). On the sixteen game Sims it made things worse
+(3.62 → 4.06), because it had never seen a template face: retrained below on faces with templates, aiming at the
+closest slider-only face.
+
+**Splits (fixed from here):** the 16 Sims above are the **test** set, judged only when a choice is made. Seventeen
+other Strangetown adults (24 picked, 7 without a drawable stored face) are the **validation** set, used to choose
+settings. Training drawings never include Strangetown: photo Sims with random sliders and templates, and game Sims of
+the other five neighbourhoods (their stored faces give the answers). Validation starts closer to the plain head
+(2.72 mm aligned; 0.64b's whole fit 3.60).
+
+| Mapping (ridge), mm aligned | Validation (17) | Test (16) | Slider faces (12) |
+|---|---|---|---|
+| Plain head | 2.72 | 3.62 | 3.87 |
+| 0.64b's fit (whole fit) | 3.60 | 4.38 | 3.90 |
+| 1,700 photo-Sim drawings with templates, head-point features | — | 3.41 | 2.71 |
+| 4,800 photo-Sim drawings, raw face points, light ridge (100) | 3.06 | 3.58 | 2.69 |
+| Same, strong ridge (10,000) | 2.62 | — | — |
+| Same, plus 118 game-Sim drawings | 2.54 | — | — |
+| 1,991 game-Sim drawings alone (five other neighbourhoods), ridge 3,000 / 100 / 10 / 1 | 2.35 / 2.26 / 2.17 / 2.12 | — | — |
+| Both, game drawings counted 4 times, ridge 1,000 | 2.28 | — | 3.14 |
+| Both, game drawings counted 3 times, ridge 300 | 2.28 | — | 3.02 |
+| Both, game drawings counted 10 times, ridge 300 | 2.18 | — | 3.27 |
+| Both, game drawings counted 30 times, ridge 30 (best on validation) | 2.08 | 2.53 | 3.35 |
+| Both, game drawings counted 30 / 100 times, ridge 10 | 2.07 / 2.10 | — | — |
+
+The best on game Sims is both kinds of drawing with the game ones counted 30 times (ridge 30): validation 2.08 mm, and
+on the test set 3.62 → 2.53 mm with all 16 Sims closer (0.64b's whole fit 4.38). The more the game's drawings count,
+the worse the made slider faces do (3.02 at the lightest, 3.35 there): game Sims and photo Sims are drawn
+differently (skins, brows, make-up). The page computes exactly what the offline tool does (validation 2.076 in the
+page, 2.077 offline).
+
+**The face judges agree with the millimetres on game Sims.** Each truth run's drawn Sim against its fitted Sim
+(the right answer is known here):
+
+| Fit | SFace, validation / test | FaceNet, validation / test | mm aligned, validation / test |
+|---|---|---|---|
+| 0.64b's fit | 0.707 / 0.682 | 0.764 / 0.729 | 3.60 / 4.38 |
+| Learned mapping (game ×30, ridge 30) | 0.772 / 0.754 | 0.827 / 0.786 | 2.08 / 2.53 |
+
+**Real photos are a third kind of picture.** On the ten portraits without the likeness search (0.64b: SFace 0.180,
+FaceNet 0.194), the mappings rank the other way round. A real face's points sit further from the drawings the mapping
+learned from (1.74 training SDs on average, against 0.97 for the validation Sims; a9, the full-length photo, 3.62):
+
+| Mapping, no search | SFace | FaceNet | Portraits not worse (SFace, FaceNet) | Validation mm | Test mm |
+|---|---|---|---|---|---|
+| 0.64b's fit | 0.180 | 0.194 | — | 3.60 | 4.38 |
+| Photo-Sim drawings only, ridge 10,000 | 0.181 | 0.193 | 8/10, 6/10 | 2.62 | 3.14 |
+| Both, game ×3, ridge 300 | 0.164 | 0.196 | 5/10, 7/10 | 2.28 | 2.68 |
+| Both, game ×30, ridge 30 | 0.133 | 0.133 | 4/10, 3/10 | 2.08 | 2.53 |
+| Same, plus 3 rounds drawn, seen and corrected through the mapping | 0.104 | 0.082 | 1/10, 3/10 | — | — |
+
+(The test-set column for the first two mappings was looked at while choosing, so for those it counts as a second
+validation set.) The photo-only mapping holds 0.64b's likeness on real photos and is still well ahead on game Sims,
+so it went to the three-seed test with the search:
+
+| With the search (seeds 0 / 1 / 2) | SFace | FaceNet | Mean |
+|---|---|---|---|
+| 0.64b's fit (ph-064, g-base-s1, g-base-s2) | 0.267 / 0.248 / 0.271 | 0.250 / 0.262 / 0.256 | 0.262 / 0.256 |
+| Photo-only mapping as the start | 0.229 / 0.234 / 0.247 | 0.235 / 0.243 / 0.259 | 0.237 / 0.246 |
+
+Not kept: down 0.025 and 0.010. Without the search the two starts were level, so the search does less from the
+mapping's face than from 0.64b's.
+
+**Second round: 0.64b's fit held towards the mapping's guess** (`lmAim`: each slider held towards the game-heavy
+mapping's value instead of 0, so what the photo's points show still decides and the mapping fills in the rest).
+Without the search, hold 1: SFace 0.183, FaceNet 0.190 (10/10 and 8/10 not worse); hold 3: 0.179 / 0.172. On the
+validation Sims, hold 1 gives 3.55 mm against 0.64b's 3.60: the points, asked for at 1.5 times, still decide, so
+the mapping's gain on game Sims doesn't come through. Not taken further.
+
+**Stopping rule applied (two rounds without a gain on real photos):** the learned mapping isn't adopted for photo
+Sims. What it showed stays: on drawn Sims the face points can be read about twice as well as 0.64b reads them, and the
+face judges agree with the millimetres there, so the shortfall on real photos is the gap between drawn and real
+faces, not the judges. Closing that gap needs training pictures that look like real photos, which is the research
+pass's job (step 5: identity-only face reconstruction, newer face points). The mapping, its tool and the bench
+options (`lmReg`, `lmAim`, `pointRounds`) stay for measuring. The model is made locally
+(`tools\make_face_points_model.py --lam 30 --game-weight 30`, about a minute) and isn't kept in the repo (839 KB).
+
+A small network on the 1,700 drawings: test 3.17, slider faces 2.96 (it overfits within 20 rounds of training, so it
+needs more drawings). The strong ridge doing best on game Sims shows a gap between photo-Sim drawings and the
+game's own drawings of its Sims (their skins, brows and make-up), which is why game Sims join the training.
+
 ## Version notes
 
 - **0.64** (4e0f662): the game's face model, the held-pose expressions, the regression and other-age tools. Photo

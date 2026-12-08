@@ -18,3 +18,6 @@ wants.json
 __pycache__/
 *.pyc
 *.part
+
+# Studio's measuring-only face points model (tools\make_face_points_model.py makes it from a scratch tracker's drawings)
+studio/web/face_points_model.json

@@ -2900,6 +2900,21 @@
       }
     } catch (e) { console.warn("pose model:", e); }
     finally { pm?.close(); }
+    if (PH.refine) {   // (0.67a, measured before it's kept) each face looked at again on a square round it, enlarged: a small face in a big photo gets the model's full size
+      const crop = document.createElement("canvas"); crop.width = crop.height = 512;
+      const g = crop.getContext("2d");
+      for (const o of out) {
+        const bw = (o.box[2] - o.box[0]) * W, bh = (o.box[3] - o.box[1]) * H, side = 1.8 * Math.max(bw, bh, 8);
+        const x0 = (o.box[0] + o.box[2]) / 2 * W - side / 2, y0 = (o.box[1] + o.box[3]) / 2 * H - side / 2;
+        g.fillStyle = "#000"; g.fillRect(0, 0, 512, 512); g.drawImage(src, x0, y0, side, side, 0, 0, 512, 512);
+        const L = (fl.detect(crop).faceLandmarks || [])[0];
+        if (!L) continue;
+        const pts = L.map(p => ({x: x0 / W + p.x * side / W, y: y0 / H + p.y * side / H, z: p.z * side / W}));
+        if (Math.hypot((pts[1].x - o.L[1].x) * W, (pts[1].y - o.L[1].y) * H) > 0.15 * side) continue;   // (another face: kept as it was)
+        const xs = pts.slice(0, 468).map(p => p.x), ys = pts.slice(0, 468).map(p => p.y);
+        o.L = pts; o.box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      }
+    }
     return out.sort((a, b) => (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]) - (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]));
   }
   const why = (e, dflt = "the tracker didn't answer") => lc(String(e?.message || dflt)).replace(/[.?!]+$/, "");   // (a reason after "Couldn't X: ")
@@ -2917,8 +2932,22 @@
     }
     return out;
   }
+  // (0.67, B1) a face's points wearing an expression ({blend shape: weight}, the game's own faceblends and teeth, signed,
+  // never clamped: the tracker's express() does the same), from the face's own blend shapes; P as it is without them
+  function withExpression(f, P, expr) {
+    if (!expr || !f.morph) return P;
+    const m = f.morph, idx = Uint8Array.from(atob(m.idx), ch => ch.charCodeAt(0)), d = b64(m.d, Float32Array);
+    const w = m.names.map((nm, k) => /^(faceblends|topteethblends|botteethblends)$/.test(m.groups?.[k] || "faceblends") ? expr[nm] || 0 : 0);
+    if (!w.some(Boolean)) return P;
+    const out = P.slice();
+    for (let v = 0; v < out.length / 3; v++) for (let s2 = 0; s2 < 4; s2++) {
+      const k = w[idx[4 * v + s2]];
+      if (k) for (let c = 0; c < 3; c++) out[3 * v + c] += k * d[12 * v + 3 * s2 + c];
+    }
+    return out;
+  }
   async function drawHead(entry, size, opts = {}) {
-    const f = entry.face, P0 = b64(f.pos, Float32Array), U = b64(f.uv, Float32Array), T = b64(f.tri, f.tri32 ? Uint32Array : Uint16Array), N0 = f.nor ? b64(f.nor, Float32Array) : null, n = f.n;
+    const f = entry.face, P0 = withExpression(f, b64(f.pos, Float32Array), opts.expr), U = b64(f.uv, Float32Array), T = b64(f.tri, f.tri32 ? Uint32Array : Uint16Array), N0 = f.nor ? b64(f.nor, Float32Array) : null, n = f.n;
     let mid = null;
     if (opts.turn) { mid = [0, 0, 0]; for (let v = 0; v < n; v++) for (let i = 0; i < 3; i++) mid[i] += P0[3 * v + i] / n; }
     const P = turnedCopy(P0, opts.turn, mid), N = turnedCopy(N0, opts.turn, mid, true);
@@ -3357,6 +3386,7 @@
   // the dialog: a photo, then the face fitted to it beside it, its colours and sliders to change, then Save
   function photoDialog(edit = null) {
     const ph = {run: 0, spec: edit ? {...edit, fit: {...edit.fit}} : null, L: null, cv: null, strength: edit?.strength || 1.5, raw: null, id: edit?.id || null, n: 0};   // (1.5, the default: the photo as it is (0.62: fitNow draws and adjusts until the Sim matches); first, because the face model sees only about half a face's shape)
+    PH.open = ph;   // (the bench reads the whole fit from here: the dialog shows one slider group, in steps of 5)
     dialog(edit ? `Change ${esc(edit.name)}` : "A Sim from a photo",
       (edit ? "" : `<div class="sc-tools"><button type="button" class="btn small primary" id="scPhFile">Choose a photo…</button>`
         + field("Sex", `<select id="scPhSex"><option value="f">Female</option><option value="m">Male</option></select>`) + `</div>`
@@ -3448,7 +3478,7 @@
           const draw = async (fit, turn) => {
             const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify({...spec, fit, v: ph.fitV ?? spec.v}))}`);
             if (f?.error) throw new Error(f.error);
-            const h = await drawHead(f.face, 360, {...map.opts, hair: true, turn});
+            const h = await drawHead(f.face, 360, {...map.opts, hair: true, turn, expr: ph.expr});
             return {h, L: lm.detect(h.cv).faceLandmarks?.[0]};
           };
           // (the head's angle in the photo: a few turns tried once, the one whose face points lie best on the photo's)
@@ -3543,21 +3573,165 @@
       // (0.67, B1, the cheap baseline) The photo's smile and open mouth from MediaPipe's face shapes; the mouth and chin
       // points then count for less in the fit (1 - PH.smile x the larger of the two), so a smile doesn't become wide-mouth
       // and jaw sliders. Off (null) while PH.smile is 0 or the face isn't found again.
-      const smileWeights = async (map, rows, n) => {
-        if (!(PH.smile > 0)) return null;
+      // the photo's face shapes (MediaPipe's 52), once a photo and face; null if the face isn't found again
+      const photoShapes = async () => {
+        const key = ph.src + "|" + ph.pick;
+        if (ph.bsKey === key) return ph.bs;
         let bs = null;
-        try {
-          const fm = await (PH.fmP ||= faceMoveModel());
-          const r = fm.detect(ph.cv), L = r.faceLandmarks?.[0];
-          const near = L && Math.hypot(L[1].x - ph.L[1].x, L[1].y - ph.L[1].y) < 0.05;   // (the same face: nose tips within 5% of the picture)
+        try {   // (on a square round the face already found, as findFaces looks again: a small face in a full-length photo is found there)
+          const fm = await (PH.fmP ||= faceMoveModel()), W = ph.cv.width, H = ph.cv.height;
+          const xs = ph.L.slice(0, 468).map(q => q.x * W), ys = ph.L.slice(0, 468).map(q => q.y * H);
+          const side = 1.8 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), 8);
+          const x0 = (Math.max(...xs) + Math.min(...xs)) / 2 - side / 2, y0 = (Math.max(...ys) + Math.min(...ys)) / 2 - side / 2;
+          const crop = document.createElement("canvas"); crop.width = crop.height = 512;
+          const g = crop.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, 512, 512); g.drawImage(ph.cv, x0, y0, side, side, 0, 0, 512, 512);
+          const r = fm.detect(crop), L = r.faceLandmarks?.[0];
+          const near = L && Math.hypot(x0 + L[1].x * side - ph.L[1].x * W, y0 + L[1].y * side - ph.L[1].y * H) < 0.1 * side;   // (the same face: nose tips close)
           if (near) bs = Object.fromEntries((r.faceBlendshapes?.[0]?.categories || []).map(c => [c.categoryName, c.score]));
         } catch (e) { console.warn("face shapes:", e); }
+        ph.bsKey = key; ph.bs = bs;
+        return bs;
+      };
+      // (0.67, B1) the photo's expression as the game's blend shapes (faceFrom, without where they look), scaled by
+      // PH.expr; null when off or not found. The fit then takes the expression's own moves off the photo's, and the
+      // rounds and the likeness search draw the Sim wearing it, so a smile isn't fitted as face shape. Saved neutral.
+      const photoExpr = async () => {
+        if (!(PH.expr > 0)) return null;
+        const bs = await photoShapes();
+        if (!bs) return null;
+        const w = faceFrom(bs), out = {};
+        for (const [k, v] of Object.entries(w)) if (!/^look_/.test(k) && Math.abs(v * PH.expr) >= 0.02) out[k] = v * PH.expr;
+        return Object.keys(out).length ? out : null;
+      };
+      const smileWeights = async (map, rows, n) => {
+        if (!(PH.smile > 0)) return null;
+        const bs = await photoShapes();
         if (!bs || n !== ph.run) return null;
         const e = Math.max(bs.mouthSmileLeft || 0, bs.mouthSmileRight || 0, bs.jawOpen || 0);
         ph.smileSeen = +e.toFixed(3);
         const keep = Math.max(0, 1 - PH.smile * e), low = new Set();
         for (const k of MOUTH_POINTS) if (map.vert[k] >= 0) low.add(map.vert[k]);
         return rows.map(v => low.has(v) ? +keep.toFixed(3) : 1);
+      };
+      // (0.67a, the ground-truth finding) The face model's points follow a Sim's true face shape only weakly (slope 0.0-0.4,
+      // R^2 mostly under 0.3 on 16 drawn game Sims), so moves read from them and fitted as head-point moves lose most of
+      // the shape. Instead each slider's effect is measured as the face model sees it: the plain head drawn with the
+      // slider at +1 and at -1, its points found, their moves kept per head point. The fit then matches the photo's
+      // points with those, so both sides are seen through the same model. Once per sex a session (about 80 drawings).
+      const lmBasis = async (sex, map, n) => {
+        const key = sex + "|" + JSON.stringify(map.opts);
+        if (PH.lmb?.key === key) return PH.lmb;
+        const lm = await faceModelOnce(), names = Object.keys(S.photoSliders || {}).filter(nm => !/^[A-Z]/.test(nm));
+        const seenAt = async fit => {
+          const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify({name: "", sex, fit, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: 2}))}`);
+          if (f?.error) throw new Error(f.error);
+          const L = lm.detect((await drawHead(f.face, PH_SIZE, map.opts)).cv).faceLandmarks?.[0];
+          return L ? movesOf(map, L, PH_SIZE, PH_SIZE) : null;
+        };
+        const base = await seenAt({});
+        if (!base) throw new Error("the face model couldn't find the plain head");
+        const cols = {};
+        for (const nm of names) {
+          if (n !== undefined && n !== ph.run) return null;
+          const one = [];
+          for (const sgn of [1, -1]) {
+            const s = await seenAt({[nm]: sgn});
+            one.push(s ? new Map([...base].map(([v, b]) => [v, (s.get(v) || b).map((x, i) => x - b[i])])) : null);
+          }
+          if (one[0] && one[1]) cols[nm] = one;
+        }
+        return (PH.lmb = {key, names: Object.keys(cols), cols, base});
+      };
+      // the sliders (-lim..lim) whose seen moves best make target t (per row), each side its own column; a ridge on the
+      // values (PH.lmRidge times the columns' mean strength); w: per-row weights, wz: the depth's weight
+      const lmSolve = (B, rows, t, w, start = {}) => {
+        const lim = PH.limit ?? 1, wz = 0.3, W = [1, wz, 1], D = B.names.length;
+        const col = (nm, s) => rows.flatMap(v => B.cols[nm][s].get(v) || [0, 0, 0]);
+        const P = B.names.map(nm => col(nm, 0)), N = B.names.map(nm => col(nm, 1));
+        const wt = rows.flatMap((v, j) => W.map(a => a * (w ? w[j] : 1))), T = rows.flatMap((v, j) => t[j]);
+        const dot = (a, b) => a.reduce((s, x, k) => s + wt[k] * x * b[k], 0);
+        const pp = P.map(a => dot(a, a)), nn = N.map(a => dot(a, a));
+        const lam = (PH.lmRidge ?? 0.02) * (pp.concat(nn).reduce((s, x) => s + x, 0) / (2 * D) || 1);
+        const c = B.names.map(nm => Math.max(-lim, Math.min(lim, start[nm] || 0))), r = T.slice();
+        const add = (i, x, sg) => { if (!x) return; const a = x > 0 ? P[i] : N[i], m = Math.abs(x) * sg; for (let k = 0; k < r.length; k++) r[k] -= m * a[k]; };
+        c.forEach((x, i) => add(i, x, 1));
+        for (let it = 0; it < 200; it++) {
+          let moved = 0;
+          for (let i = 0; i < D; i++) {
+            add(i, c[i], -1);   // (its own share back in)
+            const up = Math.min(lim, Math.max(0, dot(P[i], r) / (pp[i] + lam))), dn = Math.min(lim, Math.max(0, dot(N[i], r) / (nn[i] + lam)));
+            const cu = -2 * up * dot(P[i], r) + up * up * (pp[i] + lam), cd = -2 * dn * dot(N[i], r) + dn * dn * (nn[i] + lam);
+            const x = cu <= cd ? up : -dn;
+            moved = Math.max(moved, Math.abs(x - c[i]));
+            c[i] = x; add(i, x, 1);
+          }
+          if (moved < 1e-4) break;
+        }
+        const out = {};
+        B.names.forEach((nm, i) => { if (Math.abs(c[i]) >= 1e-3) out[nm] = Math.round(c[i] * 1e4) / 1e4; });
+        return out;
+      };
+      // what the columns predict for fit c, per row
+      const lmPredict = (B, rows, fit) => rows.map(v => { const d = [0, 0, 0]; for (const [nm, x] of Object.entries(fit)) { const a = B.cols[nm]?.[x > 0 ? 0 : 1]?.get(v); if (a) for (let i = 0; i < 3; i++) d[i] += Math.abs(x) * a[i]; } return d; });
+      const fitSeen = async (n, sex, map, want, rows, first, w) => {
+        const B = await lmBasis(sex, map, n);
+        if (!B || n !== ph.run) return null;
+        let fit = lmSolve(B, rows, first, w);   // (first: the photo's moves less its expression's)
+        const lm = await faceModelOnce();
+        for (let r = 0; r < (PH.rounds ?? 3) && n === ph.run; r++) {   // (drawn, seen and corrected: the columns are only a straight-line guess)
+          const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify({name: "", sex, fit, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: 2}))}`);
+          if (f?.error) break;
+          const L = lm.detect((await drawHead(f.face, PH_SIZE, {...map.opts, expr: ph.expr})).cv).faceLandmarks?.[0];
+          if (!L) break;
+          const seen = movesOf(map, L, PH_SIZE, PH_SIZE), pred = lmPredict(B, rows, fit);
+          let off = 0, all = 0;
+          const t = rows.map((v, j) => { const s2 = seen.get(v) || [0, 0, 0], a = want.get(v); return a.map((x, i) => { off += (x - s2[i]) ** 2; all += x * x; return pred[j][i] + x - s2[i]; }); });
+          PH.stats.drawn = all > 0 ? +Math.sqrt(off / all).toFixed(4) : null;
+          fit = lmSolve(B, rows, t, w, fit);
+        }
+        return fit;
+      };
+      // (0.67a) the learned mapping from the face points to the sliders (face_points_model.json, made by
+      // tools\make_face_points_model.py from drawn faces): the points laid on the plain head's (turn, size and place
+      // taken out), their moves scaled as in training, times the weights. PH.pmodel: the file, once a session. Measuring only:
+      // the file is made locally on a scratch tracker and isn't in the repo (see studio\STAGE_LEDGER.md, 0.67a).
+      const pointsModel = async () => PH.pmodel ||= (async () => {
+        const r = await fetch("/studio/face_points_model.json");
+        if (!r.ok) throw new Error("the face points model isn't there");
+        const j = await r.json(), f32 = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Float32Array(u.buffer); };
+        for (const k of Object.keys(j.sexes)) for (const a of ["ref", "mx", "sx", "my", "W"]) j.sexes[k][a] = f32(j.sexes[k][a]);
+        return j;
+      })();
+      const pointsFeatures = (M, P) => {   // (M: one sex's model; P: points in pixels, [x, y, z] each)
+        const n = M.ref.length / 3, R = Array.from({length: n}, (_, k) => [M.ref[3 * k], M.ref[3 * k + 1], M.ref[3 * k + 2]]);
+        const laid = lay(P.slice(0, n), R), x = new Float32Array(3 * n);
+        for (let k = 0; k < n; k++) for (let i = 0; i < 3; i++) x[3 * k + i] = (laid[k][i] - R[k][i] - M.mx[3 * k + i]) / M.sx[3 * k + i];
+        return x;
+      };
+      const pointsApply = (M, x, base) => {   // (sliders: base + W x; base: M.my for a first guess, or a fit to correct)
+        const D = M.names.length, F = x.length, out = {}, lim = PH.limit ?? 1;
+        for (let d = 0; d < D; d++) {
+          let v = base[d];
+          for (let f = 0; f < F; f++) v += M.W[f * D + d] * x[f];
+          out[M.names[d]] = Math.round(Math.max(-lim, Math.min(lim, v)) * 1e4) / 1e4;
+        }
+        return out;
+      };
+      const fitPoints = async (n, sex) => {
+        const J = await pointsModel(), M = J.sexes[sex];
+        if (!M || n !== ph.run) return null;
+        const P = ph.L.map(q => [q.x * ph.cv.width, q.y * ph.cv.height, q.z * ph.cv.width]), x0 = pointsFeatures(M, P);
+        let fit = pointsApply(M, x0, M.my);
+        const lm = await faceModelOnce(), map = await headMap(sex);
+        for (let r = 0; r < (PH.pointRounds ?? 0) && n === ph.run; r++) {   // (drawn, seen and corrected: the change in the points, through the same weights)
+          const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify({name: "", sex, fit, tone: ph.spec.tone, eye: ph.spec.eye, brow: "combed", hair: ph.spec.hair, v: 2}))}`);
+          if (f?.error) break;
+          const L = lm.detect((await drawHead(f.face, PH_SIZE, {...map.opts, hair: true, expr: ph.expr})).cv).faceLandmarks?.[0];
+          if (!L) break;
+          const xs = pointsFeatures(M, L.map(q => [q.x * PH_SIZE, q.y * PH_SIZE, q.z * PH_SIZE])), dx = x0.map((v, i) => (v - xs[i]) * (PH.pointGain ?? 1));
+          fit = pointsApply(M, dx, M.names.map(nm => fit[nm] || 0));
+        }
+        return Object.fromEntries(Object.entries(fit).filter(([, v]) => Math.abs(v) >= 1e-3));
       };
       const fitNow = async (n = ph.run) => {
         ph.fitV = undefined;   // (a fit left unfinished doesn't decide how the next tries are drawn)
@@ -3566,9 +3740,43 @@
         const want = movesOf(map, ph.L, ph.cv.width, ph.cv.height), rows = [...want.keys()];
         let ask = rows.map(v => clip(want.get(v)));
         const w = await smileWeights(map, rows, n);   // (0.67, B1: a smiling or open mouth counts for less; null when off)
+        const expr = await photoExpr();
+        ph.expr = expr;   // (the likeness search draws with it too)
         if (n !== ph.run) return;
+        if (expr) {   // (what the expression alone moves on the plain head, as the face model sees it, taken off the photo's moves)
+          const plain0 = {name: "", sex, fit: {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: 2};
+          const f0 = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify(plain0))}`);
+          if (n !== ph.run) return;
+          const L0 = !f0?.error && (await faceModelOnce()).detect((await drawHead(f0.face, PH_SIZE, {...map.opts, expr})).cv).faceLandmarks?.[0];
+          if (L0) {
+            const ex = movesOf(map, L0, PH_SIZE, PH_SIZE);
+            ask = rows.map((v, j) => clip(want.get(v).map((x, i) => x - (ex.get(v) || [0, 0, 0])[i])));
+            ph.exprMoves = ex;
+          }
+        } else ph.exprMoves = null;
         const wb = w ? {w} : {};
-        let got = await api("/api/studio/photo/fit", {sex, rows, d: ask, wz: 0.3, strength: ph.strength, limit: PH.limit ?? 1, templates: PH.templates ?? 0, ...wb});
+        if (PH.lmAim && !PH.lmReg && !PH.lmFit) {   // (0.67a: each slider held towards the learned mapping's guess instead of 0; measuring for now)
+          const g = await fitPoints(n, sex);
+          if (n !== ph.run) return;
+          if (g) { const k = PH.aimGain ?? 1; wb.aim = Object.fromEntries(Object.entries(g).map(([nm, v]) => [nm, +(v * k).toFixed(4)])); wb.aimHold = PH.lmAim; }
+        }
+        let got = null;
+        if (PH.lmReg) {   // (0.67a: the learned mapping from the face points; measuring for now)
+          PH.stats = {resid0: null, expr: ph.expr ? Object.keys(ph.expr).length : 0, moves: {rows, want: rows.map(v => want.get(v).map(x => +x.toFixed(5)))},
+                      L: ph.L.map(q => [+(q.x * ph.cv.width).toFixed(2), +(q.y * ph.cv.height).toFixed(2), +(q.z * ph.cv.width).toFixed(2)])};
+          const fit = await fitPoints(n, sex);
+          if (n !== ph.run || !fit) return;
+          got = {fit, v: 2};
+        } else if (PH.lmFit) {   // (0.67a: fitted through the face model's own view of each slider; measuring for now)
+          PH.stats = {resid0: null, expr: ph.expr ? Object.keys(ph.expr).length : 0, moves: {rows, want: rows.map(v => want.get(v).map(x => +x.toFixed(5)))}};
+          const fit = await fitSeen(n, sex, map, want, rows, ask, w);
+          if (n !== ph.run || !fit) return;
+          got = {fit, v: 2};
+        }
+        got = got || await api("/api/studio/photo/fit", {sex, rows, d: ask, wz: 0.3, strength: ph.strength, limit: PH.limit ?? 1, templates: PH.templates ?? 0, ...wb});
+        if (!PH.lmFit && !PH.lmReg) PH.stats = {resid0: got?.resid ?? null, expr: ph.expr ? Object.keys(ph.expr).length : 0,   // (0.67a: the bench's loss breakdown;
+                    moves: {rows, want: rows.map(v => want.get(v).map(x => +x.toFixed(5)))},      // the moves seen, for the ground-truth test)
+                    L: ph.L.map(q => [+(q.x * ph.cv.width).toFixed(2), +(q.y * ph.cv.height).toFixed(2), +(q.z * ph.cv.width).toFixed(2)])};
         if (got?.error) throw new Error(got.error);
         if (n !== ph.run) return;
         const fv = got.v === 2 ? 2 : 1;   // (0.64: which face model the fit is in; the photo Sim keeps it, and it's drawn with it)
@@ -3578,21 +3786,24 @@
         // and what's still off is asked for again, a few rounds. Its target is the photo's own moves as the face model
         // saw them, scaled by How closely to follow the photo (150%, the default, is the photo as it is).
         const rounds = PH.rounds ?? 3;   // (3: measured on ten portraits, the face recogniser 0.178 to 0.194 on average; more rounds settle at the same)
-        if (rounds > 0) {
+        if (rounds > 0 && !PH.lmFit && !PH.lmReg) {
           const k = ph.strength / 1.5, lm = await faceModelOnce();
           ask = ask.map(d => d.map(x => x * ph.strength));
           try { for (let r = 0; r < rounds && n === ph.run; r++) {
             const plain = {name: "", sex, fit: got.fit || {}, tone: 2, eye: "dkbrown", brow: "combed", hair: "brown", v: fv};
             const f = await api(`/api/studio/photo/face.json?view=face&hood=${encodeURIComponent(S.scene.hood)}&spec=${encodeURIComponent(JSON.stringify(plain))}`);
             if (f?.error || n !== ph.run) break;
-            const h = await drawHead(f.face, PH_SIZE, map.opts), L = lm.detect(h.cv).faceLandmarks?.[0];
+            const h = await drawHead(f.face, PH_SIZE, {...map.opts, expr: ph.expr}), L = lm.detect(h.cv).faceLandmarks?.[0];
             if (!L) break;
-            const seen = movesOf(map, L, PH_SIZE, PH_SIZE);
+            const seen = movesOf(map, L, PH_SIZE, PH_SIZE);   // (with the photo's expression on, as in the photo)
+            { let off = 0, all = 0; rows.forEach(v => { const s2 = seen.get(v) || [0, 0, 0], w = want.get(v); for (let i = 0; i < 3; i++) { off += (k * w[i] - s2[i]) ** 2; all += (k * w[i]) ** 2; } });
+              PH.stats.drawn = all > 0 ? +Math.sqrt(off / all).toFixed(4) : null; }   // (how far the drawn face's points are from what was asked, this round)
             ask = rows.map((v, j) => { const s2 = seen.get(v) || [0, 0, 0], w = want.get(v); return ask[j].map((x, i) => Math.max(-0.99 * ph.strength, Math.min(0.99 * ph.strength, x + (PH.gain ?? 1) * (k * w[i] - s2[i])))); });
             // (sent as the first fit was, so a move can go as far: the server holds each within -1..1, then scales)
             const next = await api("/api/studio/photo/fit", {sex, rows, d: ask.map(d => d.map(x => x / ph.strength)), wz: 0.3, strength: ph.strength, limit: PH.limit ?? 1, templates: PH.templates ?? 0, ...wb});
             if (next?.error) break;
             got = next;
+            PH.stats.resid = next.resid ?? null;
           } } catch (e) { console.warn("photo Sim: a round of adjusting failed, the fit before it is kept", e); }
         }
         if ((PH.tries ?? 0) > 0 && n === ph.run) {   // (the measuring runs)
@@ -7817,5 +8028,5 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
+  window.StudioScene = {get photoRounds() { return PH.rounds; }, set photoRounds(v) { PH.rounds = v; }, set photoGain(v) { PH.gain = v; }, set photoTries(v) { PH.tries = v; }, set photoLimit(v) { PH.limit = v; }, set photoTemplates(v) { PH.templates = v; }, set photoSmile(v) { PH.smile = v; }, set photoSeed(v) { PH.seed = v; }, set photoExpr(v) { PH.expr = v; }, set photoRefine(v) { PH.refine = v; }, set photoLmFit(v) { PH.lmFit = v; }, set photoLmRidge(v) { PH.lmRidge = v; }, set photoLmReg(v) { PH.lmReg = v; }, set photoPointRounds(v) { PH.pointRounds = v; }, set photoPointGain(v) { PH.pointGain = v; }, set photoLmAim(v) { PH.lmAim = v; }, set photoAimGain(v) { PH.aimGain = v; }, get photoStats() { return PH.stats; }, get photoFit() { return PH.open?.spec?.fit ? {...PH.open.spec.fit} : null; }, set photoScore(v) { PH.score = v; }, get photoTries() { return PH.tries; }, faceFeatures, faceAlike, closeDialog: () => closeDialog(), photoColours, open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
 })();
