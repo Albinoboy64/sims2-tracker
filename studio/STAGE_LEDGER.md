@@ -224,6 +224,39 @@ A small network on the 1,700 drawings: test 3.17, slider faces 2.96 (it overfits
 needs more drawings). The strong ridge doing best on game Sims shows a gap between photo-Sim drawings and the
 game's own drawings of its Sims (their skins, brows and make-up), which is why game Sims join the training.
 
+**Fixed on the way:** Studio's face view failed on game Sims whose face comes with one texture rather than a list
+(`(entry.tex || []).map is not a function`). Four of the seven validation Sims that couldn't be drawn now draw; the
+other three have no readable stored face. The validation numbers above stay on the first seventeen.
+Also, the scratch tracker's picture tidy-up deletes pictures nothing names, which took the bench's portraits away
+mid-stage, and the bench then waited for ever on a photo it couldn't fetch. A `portraits` bench file now names them,
+and the bench lists a photo it can't fetch as an error and goes on.
+
+### Cheat upper bound (0.67a step 3; measuring only, never for photo Sims)
+
+The likeness search let loose on 0.64b's fit: no face points guard (normally each try must keep the face points
+within 15% of the fit's), sliders to the game's ±1.5, 400 tries instead of 120 (`score: {guard: false}`, seed 0).
+The search chases the page's SFace, so FaceNet is the fair judge here:
+
+| Seed 0 | SFace | FaceNet | Portraits not worse (SFace, FaceNet) | Face points gap |
+|---|---|---|---|---|
+| 0.64b (ph-064) | 0.267 | 0.250 | — | 0.0328 |
+| Cheat upper bound (cheat-s0) | 0.363 | 0.353 | 9/10, 10/10 | 0.0360 |
+
+FaceNet rises as much as SFace (+0.10, every portrait level or better; a7 0.255 → 0.640), so the gain isn't only the
+search fitting its own judge: the game can draw faces much closer to these people than the photo fit finds. The gap
+is in the search's guard, range and length, not the game's own limit. Which of the three matters, and whether the
+faces stay believable without the guard, is the first thing 0.67 measures (screened on the tuning set, then three
+seeds, then the held-out set).
+
+### Bigger portrait set (0.67a step 4)
+
+Twenty-five more Pexels portraits (8 Dec; `downloads\golden-portraits2\SOURCES.txt` has each one's page, hash and
+size), chosen to widen the first ten: broad smiles and laughs, four children and five teenagers, five people over
+70, glasses and sunglasses, full beards, three-quarter and side views, tilted heads, and faces small in the frame,
+with deep, medium and light skin and both sexes. Named b1-b25 on the bench. **Split, fixed once:** b2, b5, b6, b8,
+b11, b14, b17, b20, b23 and b25 are held out (judged only when a version closes); the other fifteen join a1-a10 as
+the tuning set (25 portraits).
+
 ## Version notes
 
 - **0.64** (4e0f662): the game's face model, the held-pose expressions, the regression and other-age tools. Photo

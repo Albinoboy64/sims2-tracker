@@ -2951,7 +2951,7 @@
     let mid = null;
     if (opts.turn) { mid = [0, 0, 0]; for (let v = 0; v < n; v++) for (let i = 0; i < 3; i++) mid[i] += P0[3 * v + i] / n; }
     const P = turnedCopy(P0, opts.turn, mid), N = turnedCopy(N0, opts.turn, mid, true);
-    const imgs = await Promise.all((entry.tex || []).map(f3dTex)), tex = imgs[0] ? f3dLayers(imgs) : null;
+    const imgs = await Promise.all([].concat(entry.tex || []).map(f3dTex)), tex = imgs[0] ? f3dLayers(imgs) : null;   // (one texture's name, or a list of layers)
     const flip = opts.back ? -1 : 1;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let v = 0; v < n; v++) { x0 = Math.min(x0, P[3 * v]); x1 = Math.max(x1, P[3 * v]); y0 = Math.min(y0, P[3 * v + 2]); y1 = Math.max(y1, P[3 * v + 2]); }
@@ -3515,7 +3515,7 @@
           const start = await look(fit0);
           if (!start) return fit0;   // (no face found on the drawn Sim: nothing to compare against)
           let best = {fit: {...fit0}, ...start};
-          const gap0 = best.gap, from = best.alike, ok = r2 => r2 && r2.gap <= gap0 * 1.15;
+          const gap0 = best.gap, from = best.alike, guard = how.guard !== false, ok = r2 => r2 && (!guard || r2.gap <= gap0 * 1.15);   // (guard off: the bench's cheat upper bound only)
           let seed = 1 + (ph.L.length * 7919 + Math.round(ph.L[1].x * 1e6) + 104729 * (PH.seed || 0)) % 2147483646;   // (PH.seed: the bench's other seeds)   // (the same photo always searches the same way)
           const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
           const gauss = () => { const u = Math.max(1e-9, rnd()), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
@@ -3533,7 +3533,7 @@
               for (let k = 0; k < lam && used < tries && live(); k++, used++) {
                 const z = names.map(() => gauss()), x = m.map((v, i) => v + sig * Math.sqrt(C[i]) * z[i]);
                 const fit = clampFit({...best.fit, ...Object.fromEntries(names.map((nm, i) => [nm, x[i]]))});
-                const r2 = await look(fit), score = r2 ? r2.alike - 4 * Math.max(0, r2.gap - gap0 * 1.15) : -9;
+                const r2 = await look(fit), score = r2 ? r2.alike - (guard ? 4 * Math.max(0, r2.gap - gap0 * 1.15) : 0) : -9;
                 // (the step as drawn, before holding the sliders in range: measured that way; the textbook's clamped
                 // step and generation count changed the path and came out mixed, 0.278 / 0.260 against 0.267 / 0.284)
                 pop.push({z, x: names.map(nm => fit[nm]), score});

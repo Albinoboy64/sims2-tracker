@@ -363,11 +363,13 @@ window.StudioBench = (() => {
         await until(() => document.querySelector("#scPhIn"), "the photo dialog");
         const box = document.querySelector("#scDialog");
         box.querySelector("#scPhSex").value = p.sex;
-        const blob = p.blob || await (await fetch(p.photo)).blob(), dt = new DataTransfer();   // (0.67a: or the picture itself, the ground-truth test's drawn Sims)
+        const got = p.blob ? null : await fetch(p.photo);
+        if (got && !got.ok) { res.push({name: p.name, error: `the photo couldn't be fetched (${got.status})`}); StudioScene.closeDialog(); continue; }   // (else the dialog waits for ever)
+        const blob = p.blob || await got.blob(), dt = new DataTransfer();   // (0.67a: or the picture itself, the ground-truth test's drawn Sims)
         dt.items.add(new File([blob], p.name + ".jpg", {type: blob.type || "image/jpeg"}));
         const fin = box.querySelector("#scPhIn"); fin.files = dt.files; fin.dispatchEvent(new Event("change"));
         const prog = () => box.querySelector("#scPhProg")?.textContent || "";
-        await until(() => box.querySelector("#scPhSave") || /^Couldn't/.test(prog()), "the face to be fitted", 600000);
+        await until(() => box.querySelector("#scPhSave") || /^Couldn't/.test(prog()), "the face to be fitted", o.wait || 600000);   // (o.wait: longer searches)
         if (!box.querySelector("#scPhSave")) { res.push({name: p.name, error: prog()}); StudioScene.closeDialog(); continue; }
         const secs = (performance.now() - t) / 1000;
         await sleep(1500);   // (the fitted face drawn)
