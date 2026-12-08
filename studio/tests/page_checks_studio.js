@@ -375,6 +375,8 @@
       ok(Math.max(...m.lift) - Math.min(...m.lift) < 15, "the spike gone and the body held on the floor (" + Math.min(...m.lift) + " to " + Math.max(...m.lift) + ")");
       ok(Math.max(...m.x.map(Math.abs), ...m.y.map(Math.abs)) < 20, "standing still, it doesn't wander");
       ok(m.q.length === m0.q.length && m.q.every(Number.isInteger) && JSON.stringify(m0) === was, "whole numbers, the same size, and the movement it was given left as it was");
+      ok(StudioScene.fixAdvice(a, {motion: m0}).includes("Smooth and fix"), "Smooth and fix suggested for the shaky copy");
+      eq(StudioScene.fixAdvice(a, {motion: m}), "", "and not once it's fixed");
       const st = StudioScene.smoothFix(a, m0, {stay: true});
       ok(!st.x && !st.y, "Stay on the spot takes the travel out");
       const dip = {...m0, lift: Array.from({length: n}, (_, f) => f === 15 || f === 16 ? -50 : 0), turn: Array(n).fill(0)};   // (5 cm through the floor for two frames)

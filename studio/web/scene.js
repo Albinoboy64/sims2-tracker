@@ -4954,7 +4954,15 @@
     const W = v.videoWidth, H = v.videoHeight, cv = document.createElement("canvas"), out = [];
     cv.width = cv.height = 256;
     const g = cv.getContext("2d", {willReadFrequently: true});
-    const crop = (cx, cy, side) => { g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256); g.drawImage(v, cx - side / 2, cy - side / 2, side, side, 0, 0, 256, 256); };
+    const crop = (cx, cy, side, bright = false) => { g.filter = bright ? "brightness(1.9) contrast(1.15)" : "none"; g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256); g.drawImage(v, cx - side / 2, cy - side / 2, side, side, 0, 0, 256, 256); g.filter = "none"; };
+    // (0.61 measuring: opts.tries, the looks taken at each hand and the face, in order, until one finds it:
+    // {side: the square's size in hand spans (or eye spans), at: "pts" (the body's hand points) or "arm" (along the
+    // forearm past the wrist), bright: brightened})
+    // (0.61, measured on four clips: two looks along the forearm find 5-10 points more hands, and what they find sits
+    // as close to the frames round it as the first looks' finds do; brightened looks and a wider face square added
+    // almost nothing, so they're left out)
+    const handTries = opts.handTries || [{side: 3.4, at: "pts"}, {side: 5.8, at: "pts"}, {side: 4, at: "arm"}, {side: 6.5, at: "arm"}];
+    const faceTries = opts.faceTries || [{side: 2.6}];
     let hm = null, fm = null;
     try {
       if (opts.hands) hm = await handModel();
@@ -4969,25 +4977,36 @@
         const px = i => [p.img[i][0] * W, p.img[i][1] * H];
         if (hm) for (const [s, wr, ix, pk] of [["l", 15, 19, 17], ["r", 16, 20, 18]]) {
           const a = px(wr), b = px(ix), c = px(pk), d = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3;
+          const el = px(s === "l" ? 13 : 14), fa = Math.hypot(a[0] - el[0], a[1] - el[1]);
           // a second, wider look when the first square misses (the body's hand points can lag a fast hand)
-          for (const side of [Math.max(48, 3.4 * d), Math.max(96, 5.8 * d)]) {
-            crop(cx, cy, side);
+          for (const t of handTries) {
+            if (t.at === "arm" && fa <= 4) continue;   // (no forearm to look along)
+            const arm = t.at === "arm", hs = arm ? Math.max(d, 0.35 * fa) : d;   // (along the forearm: a hand is about a third of it)
+            const cx = arm ? a[0] + (a[0] - el[0]) * 0.3 : (a[0] + b[0] + c[0]) / 3, cy = arm ? a[1] + (a[1] - el[1]) * 0.3 : (a[1] + b[1] + c[1]) / 3;
+            const side = Math.max(t.side > 4 ? 96 : 48, t.side * hs);
+            crop(cx, cy, side, !!t.bright);
             const r = hm.detect(cv);
             // (the hand whose wrist is nearest the body's wrist point: the other hand may be in the square too)
             let best = -1, bd = Infinity;
             (r.landmarks || []).forEach((L, n) => { const wx = cx - side / 2 + L[0].x * side, wy = cy - side / 2 + L[0].y * side, dd = Math.hypot(wx - a[0], wy - a[1]); if (dd < bd) { bd = dd; best = n; } });
-            if (best >= 0 && bd < Math.max(side * 0.6, 2 * d) && r.worldLandmarks?.[best]) { row[s] = M.fingerAngles(r.worldLandmarks[best].map(q => [q.x, q.y, q.z])); break; }
+            // (a look along the forearm is wider, so its wrist must still be near the body's: the other hand, in a clap, isn't)
+            const near = arm ? Math.min(side * 0.6, Math.max(2 * d, 0.5 * fa)) : Math.max(side * 0.6, 2 * d);
+            if (best >= 0 && bd < near && r.worldLandmarks?.[best]) { row[s] = M.fingerAngles(r.worldLandmarks[best].map(q => [q.x, q.y, q.z])); row[s + "Try"] = handTries.indexOf(t); break; }
           }
         }
         if (fm) {
-          const e1 = px(7), e2 = px(8), n0 = px(0), side = Math.max(48, 2.6 * Math.hypot(e1[0] - e2[0], e1[1] - e2[1]));
-          crop((e1[0] + e2[0] + n0[0]) / 3, (e1[1] + e2[1] + n0[1]) / 3, side);
-          const r = fm.detect(cv), bs = r.faceBlendshapes?.[0]?.categories;
+          const e1 = px(7), e2 = px(8), n0 = px(0);
+          let r = null, bs = null;
+          for (const t of faceTries) {
+            const side = Math.max(48, t.side * Math.hypot(e1[0] - e2[0], e1[1] - e2[1]));
+            crop((e1[0] + e2[0] + n0[0]) / 3, (e1[1] + e2[1] + n0[1]) / 3, side, !!t.bright);
+            r = fm.detect(cv); bs = r.faceBlendshapes?.[0]?.categories;
+            if (bs) { row.faceTry = faceTries.indexOf(t); break; }
+          }
           if (bs) row.face = faceFrom(Object.fromEntries(bs.map(c2 => [c2.categoryName, c2.score])));
           // (0.30) the head's turn: the face model's own (its matrix turns its face, +z out of the face, +x to the
           // person's left, in the camera's terms, y up), put in the body model's terms (y down, z away)
-          const mt = r.facialTransformationMatrixes?.[0]?.data;
+          const mt = r?.facialTransformationMatrixes?.[0]?.data;
           if (mt && mt.length === 16) row.head = [mt[8], -mt[9], -mt[10], mt[0], -mt[1], -mt[2]];   // (ahead, then their left: the matrix's third and first columns)
         }
         job.tick?.(k + 1, track.f.length);
@@ -5010,6 +5029,7 @@
     res.forEach((r, f) => { r.headSeen = !!(out[f].head || out[f - 1]?.head || out[f + 1]?.head); });   // (where the face itself was seen, or a frame from it)
     res.handsSeen = opts.hands ? ["l", "r"].map(s => out.filter(r => r[s]).length / Math.max(1, out.length)) : null;
     res.faceSeen = opts.face ? out.filter(r => r.face).length / Math.max(1, out.length) : null;
+    if (opts.raw) res.raw = out;   // (0.61 measuring: each frame's own finding, before smoothing and filling)
     return res;
   }
   // (0.26) the measuring harness: a video clip copied onto Sim i exactly as the dialog does it (people found and
@@ -5017,7 +5037,7 @@
   // and scratch runs, never shown to players
   async function captureBench(url, i, from = 0, dur = 4, opts = {hands: true, face: false}) {
     const a = act(i);
-    if (!a?.sk) throw new Error("no Sim to copy onto");
+    if (!a?.sk && !opts.detailVariants) throw new Error("no Sim to copy onto");
     if (opts.helperId) return helperBench(a, url, from, dur, opts);
     const v = document.createElement("video");
     v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
@@ -5038,6 +5058,12 @@
     const looked = {...lead, f: lead.f.slice()};   // (0.58: on a copy, as the dialog does: track stays the pose model's own)
     const t1a = performance.now(), second = opts.second === false || !CAPTURE.second ? null : await secondLook(v, looked, from, step);
     const t1f = performance.now(), facing = CAPTURE.facing ? await facingCheck(v, looked, from, step) : null;   // (0.59)
+    if (opts.detailVariants) {   // (0.61 measuring: the hands and face found with each set of looks, on the same track)
+      const res = [];
+      for (const dv of opts.detailVariants) { const t = performance.now(), d = await detailPass(v, looked, from, step, {hands: true, face: true, raw: true, ...dv}); res.push({name: dv.name, secs: (performance.now() - t) / 1000, raw: d.raw, track: looked.f.map(p => p ? {img: p.img} : null)}); }
+      v.removeAttribute("src"); v.load();
+      return {variants: res, frames: n, seen: looked.f.filter(Boolean).length / n};
+    }
     const t1b = performance.now(), detail = opts.hands || opts.face ? await detailPass(v, looked, from, step, opts) : null, t1c = performance.now();
     const m = motionFrom(a, cleanTrack(looked), true, false, false, detail, null, opts.style || ""), t2 = performance.now();
     v.removeAttribute("src"); v.load();
@@ -5340,6 +5366,7 @@
         try {
           before = list.map(m => fixMetrics(a, m));
           made = list.map(m => smoothFix(a, m, o));
+          made.forEach(m => FIXED.add(m));
           after = made.map(m => fixMetrics(a, m));
         } catch (e) { btn.disabled = false; say.textContent = "Couldn't fix the movement: a step went wrong. Try again."; console.warn("smooth and fix:", e); return; }
         if (!await change(["s" + i], () => { const rr = simRec(i); rr.motion = made[0]; if (made.length > 1) rr.more = made.slice(1); })) {
@@ -5381,6 +5408,22 @@
     MV.bgProg = "";
     mvStop();
   }
+  // (0.61) Smooth and fix suggested when a copy's own figures are poor. Thresholds from the test clips: copies that
+  // look right shook 6-34 mm with at most one frame under the floor and no turns-around; the poor ones (Vroom Vroom,
+  // You da One, the Lindy and club clips) shook 54-186 mm, sank in 26-168 frames, or turned around.
+  const FIX_ADVICE = new WeakMap(), FIXED = new WeakSet();
+  function fixAdvice(a, r) {
+    const list = copiedMoves(r);
+    let bad = false;
+    try {
+      bad = list.some(m => {
+        if (FIXED.has(m)) return false;   // (already through Smooth and fix: not suggested again)
+        if (!FIX_ADVICE.has(m)) { const x = fixMetrics(a, m); FIX_ADVICE.set(m, x.jitter > 45 || x.flips > 0 || x.under > Math.max(5, 0.1 * m.lift.length)); }
+        return FIX_ADVICE.get(m);
+      });
+    } catch (e) { console.warn("fix advice:", e); }
+    return bad ? `<p class="hint" id="scMvAdvice">It shakes, turns around or sinks into the floor in places: Smooth and fix should help.</p>` : "";
+  }
   function motionHtml(a, r, dis) {
     const m = r.motion, first = esc(a.sim?.first || r.name || "this Sim");
     return (m ? `<p class="sc-snd">${esc(m.name || "Copied from a video")}, ${((m.lift.length - 1) / m.fps).toFixed(1)} s</p>`
@@ -5390,6 +5433,7 @@
       + `<div class="sc-tools"><button type="button" class="btn small" id="scMvOpen"${dis ? " disabled" : ""}>${m ? "Another video…" : "Copy movement from a video…"}</button>`
       + (m ? `<button type="button" class="btn small" id="scMvFix" title="Smooth it, hold still, the floor and planted feet"${dis ? " disabled" : ""}>Smooth and fix…</button><button type="button" class="btn small" id="scMvOff"${dis ? " disabled" : ""}>Remove</button>` : "") + `</div>`
       + (m && !S.anim ? `<p class="hint">It plays with the timeline: choose Animate at the top.</p>` : "")
+      + (m && !dis ? fixAdvice(a, r) : "")
       + (m && MOTION_REPORTS.get(r.guid) ? hintMore(esc(reportHead(MOTION_REPORTS.get(r.guid))), esc(reportLine(MOTION_REPORTS.get(r.guid), S.scene.free))) : "");
   }
   // the dialog: a video (a file, or a direct link fetched on the button), the part to use and its speed, then who is who
@@ -7460,5 +7504,5 @@
     if (window.Studio?.closed && !S.elsewhere) Promise.resolve(saved).finally(() => window.Studio.closed());   // (0.45: Studio's own window goes with Scene, once its copy is kept)
     S.elsewhere = false;
   }
-  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, movedOne, findFaces, blank, suspectFrames};
+  window.StudioScene = {open, close, get state() { return S; }, get sound() { return SND; }, get lastFrames() { return MV.frames; }, get copying() { return MV; }, oneEuro, camTrackAt, cameraFrom, jointLabels, get motionReports() { return MOTION_REPORTS; }, captureBench, bodyPoints, sanePose, faceFrom, findCuts, cutsFrom, greyOf, framesDecoded, capture: CAPTURE, backgroundMoves, lotSceneDialog, soundDialog, motionDialog, photoDialog, wardrobeDialog, headMap, lay, sliderLabel, faceModel, drawHead, motionFrom, moved, follow, cleanTrack, poseModel, sceneDoc, step, addSims, addItem, openDoc, heldRig, smoothFix, fixMetrics, fixAdvice, movedOne, findFaces, blank, suspectFrames};
 })();

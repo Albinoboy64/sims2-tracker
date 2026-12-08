@@ -302,5 +302,17 @@ window.StudioBench = (() => {
     await post(o.name, out);
     return {name: o.name, faceGap: out.photo.faceGap, report: out.report, fix: out.fix, wobble: out.wobble, travel: out.travel, times: out.times, sheet: out.sheet};
   }
-  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap};
+  // (0.61) the hands and face on one clip, with each set of looks in o.variants ({name, handTries, faceTries}, as
+  // detailPass takes them), on the same track; saved as bench/<o.name>.json for tools/studio_details.py
+  async function details(o) {
+    Studio.here = true;
+    await post("check", {at: Date.now()});
+    const r = await StudioScene.captureBench(o.video, 0, o.from, o.dur, {cuts: o.cuts || [], ...(o.pins ? {pins: o.pins} : {}), detailVariants: o.variants});
+    const round = x => Array.isArray(x) ? x.map(round) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, round(v)])) : typeof x === "number" ? Math.round(x * 1000) / 1000 : x;
+    const out = {name: o.name, at: new Date().toISOString(), opts: {...o, video: String(o.video).slice(0, 80)}, frames: r.frames, seen: r.seen, fps: 15,
+                 track: round(r.variants[0].track), variants: r.variants.map(v => ({name: v.name, secs: v.secs, raw: round(v.raw)}))};
+    await post(o.name, out);
+    return r.variants.map(v => ({name: v.name, secs: Math.round(v.secs), hands: ["l", "r"].map(sd => v.raw.filter(x => x[sd]).length / v.raw.length), face: v.raw.filter(x => x.face).length / v.raw.length}));
+  }
+  return {run, scene, frames, sheet, compare, wobble, soak, shots, same, golden, faceGap, details};
 })();

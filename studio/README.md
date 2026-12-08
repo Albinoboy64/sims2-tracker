@@ -16,6 +16,29 @@ Create parts) fill the window.
 
 ## What's new
 
+- **0.61** (the merged plan's tracking step 4): **hands, face, lip sync and Sims-style movement.**
+  - Hands: two more looks along the forearm, past the wrist, when the body's hand points miss a fast hand. Measured
+    on five clips (`StudioBench.details`, `tools\studio_details.py`), they found 5-10 points more hands for about a
+    fifth more time, and what they found in short gaps sat as close to the fill between its neighbours as the first
+    looks' own finds do (ATE 8.1 against 8.8 degrees, Vroom Vroom 14.2 against 13.5). A review then pointed out that
+    the wider square could take the other hand in a clap, so a find must now have its wrist within half a forearm
+    (or two hand spans) of the body's wrist. Measured again on ATE: left hand 64% to 69% (the new finds as steady as
+    the old, 7.3 against 7.9 degrees), right 81% to 85%. The other clips weren't measured again. Brightened looks
+    found a few more but jumpier hands, and a wider face square found one face in 1,000 frames, so neither was kept.
+  - Lip sync from the sound: tried and dropped. Loudness in the voice band against the face model's jaw, where the
+    face is seen: ATE r=0.31, You da One 0.0-0.1, Vroom Vroom about 0, even with the voice separated from the music
+    first (Demucs 4.1, MIT licence, tried in its own folder and removed). Singers hold notes with the mouth still and
+    open it without a sound, so the sound doesn't say where the mouth is.
+  - Smooth and fix is suggested in the movement panel when a copy shakes more than 45 mm a frame, turns around, or
+    sinks into the floor in more than a tenth of its frames. On the test clips, copies that look right shook 6-34 mm
+    with at most one frame under the floor; the poor ones shook 54-186 mm or sank in 26-168 frames.
+  - Move like a Sims 2 animation, measured against 58 of the game's own dances (spins left out): they settle into a
+    pose about once every 3 seconds, hold still in 8% of frames, and their fast moves are 1.9 times their usual
+    speed. Copies hold still far more (17-72%) and are burstier (2.6-6.0). Today's setting already brings ATE and
+    You da One closer (ATE held 22% to 17%, burstiness 2.6 to 2.2). Key poses further apart, or straight-line
+    easing, didn't do better on every clip, so the setting stays as it was. Known limit: the game's figures are
+    read from bones' turns in the room, the copies' from each bone's own turn, so only the shapes are compared, not
+    the sizes.
 - **0.60** (the merged plan's tracking step 3): **the capture helper measured against the page, and dark videos.**
   The golden run can now go through the capture helper (`captureBench` with `helperId`), and the scorer keeps every
   frame's result so two routes can be compared frame by frame. Against the page's own tracking (torso lengths from a
