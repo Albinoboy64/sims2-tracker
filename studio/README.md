@@ -37,8 +37,8 @@ Create parts) fill the window.
   her in only 64 of 359 frames; You da One stopped twice with a graphics-card fault in its image model (random on
   this RTX 4070 under WSL; switching off flash attention didn't cure it, and the plain attention needs 8 GB at once).
   It was also slower (ATE 4 min 40 s against 2 min 50 s end to end), used 11.7 of the card's 12 GB, and is
-  Linux-only. GVHMR stays. The test kit (runner, setup, the helper switch as a diff, sources and hashes) is kept in
-  `Desktop\Claude\downloads\prompthmr-studio` and `downloads\prompthmr` (non-commercial licence: never bundled).
+  Linux-only. GVHMR stays. The test kit, its downloads and the Ubuntu install were removed afterwards at the owner's
+  request (WSL2 itself stays switched on in Windows).
 - **0.59** (the merged plan's tracking step 2): **which way they face, and how far they lean.** The pose model sometimes
   believes someone faces the camera while their back is to it: its depth and its left and right are then both the
   wrong way round, and the Sim faced the camera with its knees bending backwards. Its own points can't tell, so
